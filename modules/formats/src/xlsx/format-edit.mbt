@@ -1,5 +1,5 @@
 ///|
-fn Session::format_reason(
+fn Session::format_area_reason(
   self : Session,
   sheet : Sheet,
   range : Range,
@@ -19,32 +19,99 @@ fn Session::format_reason(
     return "Formatting exceeds \{CellFragmentCells} cells"
   }
   for merge in sheet.merges {
-    if merge.intersects(range) &&
-      !(range.top <= merge.top &&
-      range.left <= merge.left &&
-      range.bottom >= merge.bottom &&
-      range.right >= merge.right) {
+    if merge.intersects(range) && !range.covers(merge) {
       return "Formatting must include complete merged cells"
     }
   }
+  ""
+}
+
+///|
+fn Session::format_cell_reason(
+  self : Session,
+  sheet : Sheet,
+  address : Address,
+) -> String {
   try {
-    for row in range.top..<=range.bottom {
-      for column in range.left..<=range.right {
-        let address : Address = { row, column, }
-        if sheet.cells.get(address.name()) is Some(cell) &&
-          !cell.read_only.is_empty() {
-          return cell.read_only
-        }
-        let style = self.styles[sheet.style_at(address)]
-        if !style.diagnostic.is_empty() {
-          return style.diagnostic
-        }
+    if sheet.cells.get(address.name()) is Some(cell) {
+      if !cell.read_only.is_empty() {
+        return cell.read_only
       }
+      return self.styles[cell.style].diagnostic
     }
-    ""
+    self.styles[sheet.style_at(address)].diagnostic
   } catch {
     @failure.Failure(message~, ..) => message
   }
+}
+
+///|
+fn Session::format_reason(
+  self : Session,
+  sheet : Sheet,
+  range : Range,
+) -> String {
+  let reason = self.format_area_reason(sheet, range)
+  if !reason.is_empty() {
+    return reason
+  }
+  for row in range.top..<=range.bottom {
+    for column in range.left..<=range.right {
+      let address : Address = { row, column, }
+      let reason = self.format_cell_reason(sheet, address)
+      if !reason.is_empty() {
+        return reason
+      }
+    }
+  }
+  ""
+}
+
+///|
+fn Session::areas_format_reason(
+  self : Session,
+  sheet : Sheet,
+  areas : Array[Range],
+  addresses : Array[Address],
+) -> String {
+  for area in areas {
+    let reason = self.format_area_reason(sheet, area)
+    if !reason.is_empty() {
+      return reason
+    }
+  }
+  for address in addresses {
+    let reason = self.format_cell_reason(sheet, address)
+    if !reason.is_empty() {
+      return reason
+    }
+  }
+  ""
+}
+
+///|
+fn Session::format_edit_addresses(
+  self : Session,
+  sheet : Sheet,
+  areas : Array[Range],
+  budget_message : String,
+) -> Array[Address] raise @failure.Failure {
+  if areas.length() == 1 {
+    let reason = self.format_reason(sheet, areas[0])
+    guard reason.is_empty() else {
+      @failure.reject("protected-content", reason)
+    }
+  }
+  guard bounded_area_cells(areas, CellFragmentCells) is Some(addresses) else {
+    @failure.reject("limit-exceeded", budget_message)
+  }
+  if areas.length() > 1 {
+    let reason = self.areas_format_reason(sheet, areas, addresses)
+    guard reason.is_empty() else {
+      @failure.reject("protected-content", reason)
+    }
+  }
+  addresses
 }
 
 ///|
@@ -104,10 +171,20 @@ pub fn Session::format_cells(
 ) -> Json raise @failure.Failure {
   let sheet = self.sheets[self.sheet_index(self.selection.0)]
   let target = sheet.merge_target(self.selection.1)
-  if [patch.left, patch.right, patch.top, patch.bottom].any(edge => {
-      edge is Some(_)
-    }) &&
-    sheet.merges.any(range => range.intersects(target)) {
+  let areas = self.selected_areas()
+  let borders = [patch.left, patch.right, patch.top, patch.bottom].any(edge => {
+    edge is Some(_)
+  })
+  if areas.length() > 1 {
+    return self.format_pattern(
+      revision,
+      [[patch]],
+      target,
+      areas=areas.map(area => sheet.merge_target(area)),
+      merged_borders=borders,
+    )
+  }
+  if borders && sheet.merges.any(range => range.intersects(target)) {
     self.check_revision(revision)
     let reason = self.format_reason(sheet, target)
     guard reason.is_empty() else {
@@ -135,6 +212,8 @@ fn Session::format_pattern(
   pattern : Array[Array[CellFormat]],
   target : Range,
   merges~ : Array[Range]? = None,
+  areas~ : Array[Range] = [target],
+  merged_borders~ : Bool = false,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let patches : Array[CellFormat] = []
@@ -157,70 +236,73 @@ fn Session::format_pattern(
   let sheet = self.selection.0
   let index = self.sheet_index(sheet)
   let current = self.sheets[index]
-  let reason = self.format_reason(current, target)
-  guard reason.is_empty() else { @failure.reject("protected-content", reason) }
+  let addresses = self.format_edit_addresses(
+    current, areas, "Formatting selection exceeds cell budget",
+  )
+  let multiple = areas.length() > 1
   let originals : Map[String, (Int32, Int32)] = Map([])
   let table_styles = self.table_styles(
     current,
-    {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: self.focus,
-      names: self.formula_names(),
-    },
+    self.formula_work(origin=self.focus),
     self.parts,
   )
   guard table_styles.reason.is_empty() ||
-    !table_styles.tables.any(table => table.range.intersects(target)) else {
+    !table_styles.tables.any(table => {
+      areas.any(area => table.range.intersects(area))
+    }) else {
     @failure.reject("protected-content", table_styles.reason)
   }
-  for row in target.top..<=target.bottom {
-    for column in target.left..<=target.right {
-      let address : Address = { row, column, }
-      let style = current.style_at(address)
-      let id = positions[(row - target.top) %
-        pattern.length() *
-        pattern[0].length() +
-        (column - target.left) % pattern[0].length()]
-      let patch = patches[id]
-      let base = table_styles.applied(self.styles[style], current, address)
-      let changed = {
-        ..patch.applied(base),
-        border_priority: base.border_priority,
+  for address in addresses {
+    let style = current.style_at(address)
+    let id = if multiple {
+      positions[0]
+    } else {
+      positions[(address.row - target.top) %
+      pattern.length() *
+      pattern[0].length() +
+      (address.column - target.left) % pattern[0].length()]
+    }
+    let patch = if merged_borders {
+      patches[id].for_merged_cell(address, current.cell_range(address))
+    } else {
+      patches[id]
+    }
+    let base = table_styles.applied(self.styles[style], current, address)
+    let changed = {
+      ..patch.applied(base),
+      border_priority: base.border_priority,
+    }
+    let changed_borders = changed.borders.copy()
+    for side, edge in [patch.left, patch.right, patch.top, patch.bottom] {
+      if edge is Some({ style: "none", .. }) &&
+        self.styles[style].borders[side].style == "none" {
+        changed_borders[side] = base.borders[side]
       }
-      let changed_borders = changed.borders.copy()
-      for side, edge in [patch.left, patch.right, patch.top, patch.bottom] {
-        if edge is Some({ style: "none", .. }) &&
-          self.styles[style].borders[side].style == "none" {
-          changed_borders[side] = base.borders[side]
-        }
+    }
+    let changed = { ..changed, borders: changed_borders, }
+    if changed != base {
+      let patch = if table_styles.reason.is_empty() &&
+        table_styles.tables.any(table => {
+          table.style == Some("TableStyleMedium2") &&
+          table.range.contains(address)
+        }) {
+        patch.for_table(base)
+      } else {
+        patch
       }
-      let changed = { ..changed, borders: changed_borders, }
-      if changed != base {
-        let patch = if table_styles.reason.is_empty() &&
-          table_styles.tables.any(table => {
-            table.style == Some("TableStyleMedium2") &&
-            table.range.contains(address)
-          }) {
-          patch.for_table(base)
-        } else {
-          patch
-        }
-        let id = if pool.get(patch) is Some(id) {
-          id
-        } else {
-          let id = patches.length()
-          patches.push(patch)
-          pool[patch] = id
-          id
-        }
-        originals[address.name()] = (style, id)
+      let id = if pool.get(patch) is Some(id) {
+        id
+      } else {
+        let id = patches.length()
+        patches.push(patch)
+        pool[patch] = id
+        id
       }
+      originals[address.name()] = (style, id)
     }
   }
   if originals.is_empty() && merges.unwrap_or(current.merges) == current.merges {
-    return if target.name() == self.selection.1.name() {
+    return if multiple || target.name() == self.selection.1.name() {
       self.query()
     } else {
       self.select(revision, sheet, target.name())
@@ -266,7 +348,12 @@ fn Session::format_pattern(
     self.workbook,
     self.calculation.unwrap(),
     edits,
-    (sheet, target),
+    if multiple {
+      self.selection
+    } else {
+      (sheet, target)
+    },
+    preserve_selection=multiple,
     parts=plan.map(plan => plan.parts).unwrap_or(self.parts),
     created_parts=plan.map(plan => plan.created_parts).unwrap_or(Map([])),
   )

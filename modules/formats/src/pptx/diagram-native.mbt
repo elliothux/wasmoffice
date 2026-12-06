@@ -9,7 +9,7 @@ fn Ref::diagram_child(self : Ref, name : String) -> Ref raise @failure.Failure {
 ///|
 fn diagram_part(
   opc : @opc.Package,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   data : Ref,
   key : String,
   kind : String,
@@ -183,7 +183,7 @@ fn diagram_text_markup(
 ///|
 fn read_diagram_native(
   opc : @opc.Package,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   frame : Object,
   data : Ref,
   root : Ref,
@@ -448,6 +448,7 @@ fn read_diagram_native(
     let tree = Tree::new(root.tree.part, document)
     let object = read_object(
       opc,
+      cache,
       theme,
       [{ tree, node: tree.root("sp"), }],
       master,
@@ -461,6 +462,7 @@ fn read_diagram_native(
     )
     let object = {
       ..object,
+      hidden: frame.hidden || object.hidden,
       id: frame.id + "/native-" + node.key,
       parent: frame.id,
       geometry: Some(geometry),
@@ -526,6 +528,7 @@ fn read_diagram_native(
       let tree = Tree::new(root.tree.part, document)
       let connector = read_object(
         opc,
+        cache,
         theme,
         [{ tree, node: tree.root("sp"), }],
         master,
@@ -566,6 +569,7 @@ fn read_diagram_native(
       )
       connectors.push({
         ..connector,
+        hidden: frame.hidden || connector.hidden,
         id: frame.id + "/native-link-" + transition,
         parent: frame.id,
         kind: "shape",

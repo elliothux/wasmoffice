@@ -234,6 +234,14 @@ pub fn ImageTile::equal(Self, Self) -> Bool
 pub fn ImageTile::not_equal(Self, Self) -> Bool
 pub fn ImageTile::to_repr(Self) -> @debug.Repr
 
+pub(all) enum ImageTileField {
+  OffsetX(Double)
+  OffsetY(Double)
+  ScaleX(Double)
+  ScaleY(Double)
+  Alignment(String)
+}
+
 #derive(Eq, @json.ToJson)
 pub(all) struct LineEnd {
   kind : String
@@ -301,10 +309,14 @@ pub(all) enum ObjectEdit {
   ImageFill(Array[String], Bytes, String)
   ImageFillMode(String)
   ImageMode(String)
+  ImageTile(ImageTileField)
+  ImageRotateWithShape(Bool)
   ImageInsets(Array[Double])
   ImageCrop(Double, Double, Double, Double)
+  ImageFrameCrop(Array[Double])
   ImageOpacity(Double)
   Hyperlink(String, String)
+  Visibility(String, String, Bool)
   Remove
   Duplicate(Double, Double)
   Rotate(Double)
@@ -327,10 +339,12 @@ pub(all) enum ObjectEdit {
   ShapeAdjustment(String, Double?)
   ShapeType(String)
   TextInsets(Double, Double, Double, Double)
+  TextInsetsPatch(Double?, Double?, Double?, Double?)
   TextAnchor(String)
   TextWrap(Bool)
   TextFit(String)
   TextColumns(Int32, Double, Bool)
+  TextColumnsPatch(Int32?, Double?, Bool?)
   TextDirection(String)
   TextRotation(Double)
   TextUpright(Bool)
@@ -382,8 +396,10 @@ pub fn PresentationWriter::finish(Self, () -> Unit) -> Bytes raise @failure.Fail
 pub struct Session {
   // private fields
 }
-pub fn Session::begin(Self, Int32, String) -> @json.Json raise @failure.Failure
+pub fn Session::begin(Self, Int32, String, candidate_only? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::begin_drag(Self, Int32, String, Double, Double, Int32, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?, candidate_only? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::begin_guide(Self, Int32, Double, Double, Double) -> @json.Json raise @failure.Failure
+pub fn Session::begin_table_divider(Self, Int32, Int32, Double, Double, Double) -> @json.Json raise @failure.Failure
 pub fn Session::cancel(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::check_idle(Self) -> Unit raise @failure.Failure
 pub fn Session::close(Self) -> Unit
@@ -391,10 +407,11 @@ pub fn Session::control_show(Self, Int32, String, String, Double, custom? : Stri
 pub fn Session::copy(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::create(@archive.Budget, date_time? : String) -> Self raise @failure.Failure
 pub fn Session::create_content(Array[ContentSlide], Double, Double, @archive.Budget, @layout.TextProbe, Map[String, String]) -> Self raise @failure.Failure
+pub fn Session::decode_image_for_export(Self, String) -> @layout.ImageResource? raise @failure.Failure
 pub fn Session::delete(Self, Int32, Bool, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
-pub fn Session::drag(Self, Int32, Int32, Double, Double, Int32, tolerance? : Double, shift? : Bool, center? : Bool) -> @json.Json raise @failure.Failure
-pub fn Session::edit_objects(Self, Int32, ObjectEdit, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
-pub fn Session::edit_slides(Self, Int32, String, SlideEdit, probe? : @layout.TextProbe, profile? : Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::drag(Self, Int32, Int32, Double, Double, Int32, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?, candidate_only? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::edit_objects(Self, Int32, ObjectEdit, @layout.TextProbe, Map[String, String], defer_query? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::edit_slides(Self, Int32, String, SlideEdit, probe? : @layout.TextProbe, profile? : Map[String, String], defer_query? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::find(Self, Int32, String, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::finish(Self, Int32, Int32, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::follow_hyperlink(Self, Int32) -> @json.Json raise @failure.Failure
@@ -416,14 +433,22 @@ pub fn Session::open(Bytes, @archive.Budget, date_time? : String) -> Self raise 
 pub fn Session::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, @archive.Budget, date_time? : String) -> Self raise @failure.Failure
 pub fn Session::paste_object_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::paste_text_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
-pub fn Session::prepare_image(Self, String, @layout.Images, preview? : String) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
-pub fn Session::preview_drawing(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::prepare_image(Self, String, @layout.Images, preview? : String, batch? : Array[String]) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
+pub fn Session::preview_crop(Self, Int32, String, Array[Double], @layout.TextProbe, Map[String, String], @layout.Images, resize_frame? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::preview_drawing(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images, current_images? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::preview_keys(Self, Int32, String) -> Array[String] raise @failure.Failure
+pub fn Session::preview_object_drag(Self, Int32, String, Double, Double, Int32, candidate_id? : Int32?, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?) -> @json.Json raise @failure.Failure
+pub fn Session::preview_opacity(Self, Int32, String, String, Double, @layout.TextProbe, Map[String, String], @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::preview_shape_adjustment(Self, Int32, String, String, Double?, @layout.TextProbe, Map[String, String], @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::preview_table_divider(Self, Int32, Int32, Double, Double, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::preview_transform_drag(Self, Int32, Double, Double, Int32, candidate_id? : Int32?, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?) -> @json.Json raise @failure.Failure
 pub fn Session::print_drawing(Self, Int32, Bool, Bool, @layout.TextProbe, Map[String, String], @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::print_layout(Self, Int32, Bool, Bool, @layout.TextProbe, Map[String, String]) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::query(Self) -> @json.Json raise @failure.Failure
-pub fn Session::replace(Self, Int32, String, @layout.TextProbe, Map[String, String], candidate_id? : Int32?) -> @json.Json raise @failure.Failure
+pub fn Session::register_image(Self, @layout.Images, String, Int32, Int32, Bytes, preview~ : Bool, batch? : Array[String]) -> @layout.ImageResource raise @failure.Failure
+pub fn Session::replace(Self, Int32, String, @layout.TextProbe, Map[String, String], candidate_id? : Int32?, input_group? : Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, String, String, FindOptions, String, Int32?, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::revealed_image_keys(Self, Int32, String, String) -> Array[String] raise @failure.Failure
 pub fn Session::save(Self, Int32) -> Bytes raise @failure.Failure
 pub fn Session::select(Self, Int32, String, String, String, Int32, Int32, objects? : Array[String]?) -> @json.Json raise @failure.Failure
 pub fn Session::selection_geometry(Self, Int32, grid_scale? : Double?) -> @json.Json raise @failure.Failure
@@ -431,7 +456,7 @@ pub fn Session::set_date_time(Self, Int32, String, @layout.TextProbe, Map[String
 pub fn Session::show_image_keys(Self) -> Array[String] raise @failure.Failure
 pub fn Session::show_layout(Self, Int32, Double, @layout.TextProbe, Map[String, String], @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::start_save(Self, Int32) -> PresentationWriter raise @failure.Failure
-pub fn Session::transform(Self, Int32, Int32, Double, Double, Double, Double) -> @json.Json raise @failure.Failure
+pub fn Session::transform(Self, Int32, Int32, Double, Double, Double, Double, slide_position? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::undo(Self, Int32, redo? : Bool) -> @json.Json raise @failure.Failure
 
 pub(all) enum ShowInkChange {

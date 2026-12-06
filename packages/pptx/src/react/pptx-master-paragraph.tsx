@@ -1,15 +1,13 @@
+import { ParagraphField } from "./pptx-paragraph-field.js";
+import { pptxReason } from "../web/presentation-messages.js";
 import type {
   PptxMasterParagraphFormat,
   PptxMasterParagraphStyle,
 } from "../web/pptx.js";
 import type { UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
-import {
-  ParagraphField,
-  PptxTabs,
-  PptxListFields,
-  TextField,
-} from "./pptx-format.js";
+import { PptxTabs, PptxListFields } from "./pptx-format.js";
+import { TextField } from "./pptx-text-field.js";
 import { Icon } from "@open-document/ui/icons";
 
 export function PptxMasterParagraph({
@@ -21,12 +19,12 @@ export function PptxMasterParagraph({
   state: UiSnapshot;
   paragraph: PptxMasterParagraphStyle;
   disabled: boolean;
-  apply: (format: PptxMasterParagraphFormat | null) => void;
+  apply: (format: PptxMasterParagraphFormat | null) => void | Promise<void>;
 }) {
   const t = messages(state.locale),
     blocked = disabled || !!paragraph.reason;
   return (
-    <fieldset disabled={blocked}>
+    <fieldset disabled={!!paragraph.reason}>
       <legend>
         <Icon name="paragraph-spacing" />
         {t.pptxMasterParagraph}
@@ -42,6 +40,7 @@ export function PptxMasterParagraph({
         <button
           key={alignment}
           type="button"
+          disabled={blocked}
           aria-pressed={paragraph.alignment === alignment}
           onClick={() => apply({ alignment })}
         >
@@ -52,7 +51,10 @@ export function PptxMasterParagraph({
         <input
           type="checkbox"
           checked={paragraph.rtl === true}
-          onChange={(event) => apply({ rtl: event.currentTarget.checked })}
+          aria-disabled={blocked || undefined}
+          onChange={(event) => {
+            if (!blocked) apply({ rtl: event.currentTarget.checked });
+          }}
         />
         {t.paragraphRtl}
       </label>
@@ -67,7 +69,7 @@ export function PptxMasterParagraph({
         ] as const
       ).map(([property, label]) => (
         <ParagraphField
-          key={`${property}:${JSON.stringify(paragraph[property])}`}
+          key={property}
           property={property}
           label={label}
           value={paragraph[property]}
@@ -77,7 +79,7 @@ export function PptxMasterParagraph({
         />
       ))}
       <PptxTabs
-        key={`tabs:${JSON.stringify(paragraph.tabs)}:${paragraph.defaultTab}`}
+        key={JSON.stringify(paragraph.tabs)}
         state={state}
         tabs={paragraph.tabs}
         defaultTab={paragraph.defaultTab}
@@ -112,7 +114,6 @@ export function PptxMasterParagraph({
         />
       ))}
       <ParagraphField
-        key={JSON.stringify(paragraph.listSize)}
         property="listSize"
         label={t.listSize}
         value={paragraph.listSize}
@@ -122,6 +123,7 @@ export function PptxMasterParagraph({
       />
       <button
         type="button"
+        disabled={blocked}
         onClick={() =>
           apply({ listFont: null, listColor: null, listSize: null })
         }
@@ -129,11 +131,11 @@ export function PptxMasterParagraph({
         <Icon name="format-painter" />
         {t.listTextStyle}
       </button>
-      <button type="button" onClick={() => apply(null)}>
+      <button type="button" disabled={blocked} onClick={() => apply(null)}>
         <Icon name="undo" />
         {t.pptxResetMasterParagraph}
       </button>
-      {paragraph.reason && <p>{paragraph.reason}</p>}
+      {paragraph.reason && <p>{pptxReason(state.locale, paragraph.reason)}</p>}
     </fieldset>
   );
 }

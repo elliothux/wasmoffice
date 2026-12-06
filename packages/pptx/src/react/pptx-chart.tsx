@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { ChartFields, initialChart } from "@open-document/ui/chart-fields";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
@@ -64,7 +65,7 @@ export function PptxCharts({
           {chart ? t.chartApply : fill ? t.chartFill : t.chartInsert}
         </button>
         {chart && selected?.chartDataReason && (
-          <p>{selected.chartDataReason}</p>
+          <p>{pptxReason(state.locale, selected.chartDataReason)}</p>
         )}
       </fieldset>
     </form>

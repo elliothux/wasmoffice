@@ -3,6 +3,37 @@ fn Object::adjustment_values(self : Object) -> Array[(String, Double, Double)] {
   if self.kind != "shape" {
     return []
   }
+  if self.preset == "mathPlus" {
+    return [
+      ("adj1", self.adjustments.0.clamp(min=0, max=MathPlusSpan), MathPlusSpan),
+    ]
+  }
+  if self.preset == "mathEqual" {
+    let (thickness, gap, gap_limit) = math_equal_adjustments(self.adjustments)
+    return [
+      ("adj1", thickness, MathEqualThicknessMax),
+      ("adj2", gap, gap_limit),
+    ]
+  }
+  if self.preset == "curvedRightArrow" &&
+    self.geometry is Some(geometry) &&
+    geometry.width > 0 &&
+    geometry.height > 0 {
+    let (shaft, width, length) = curved_right_arrow_guides(
+        geometry.width,
+        geometry.height,
+        self.adjustments,
+      ).limits
+    return [
+      ("adj1", self.adjustments.0, shaft),
+      ("adj2", self.adjustments.1, width),
+      ("adj3", self.adjustments.2, length),
+    ].map(item => {
+      let (name, value, limit) = item
+      let maximum = limit.min(21474.83647)
+      (name, value.clamp(min=0, max=maximum), maximum)
+    })
+  }
   if elbow_arrow_shape(self.preset) {
     let (shaft, width, length) = elbow_arrow_adjustments(
       self.preset,
@@ -158,6 +189,39 @@ fn Session::shape_adjustments(self : Session, object : Object) -> Json {
 }
 
 ///|
+fn adjustment_units(value : Double) -> Int64 {
+  (value * 100000).round().to_int64()
+}
+
+///|
+fn check_adjustment_value(value : Double) -> Unit raise @failure.Failure {
+  guard !value.is_nan() && !value.is_inf() && value >= 0 && value <= 21474.83647 else {
+    @failure.reject("invalid-operation", "Invalid shape adjustment value")
+  }
+}
+
+///|
+fn Object::adjustment_source(
+  self : Object,
+  name : String,
+) -> (Ref, Ref?, @xml.Node?) raise @failure.Failure {
+  let geometry = self.source
+    .child("spPr", uri=presentation_uri)
+    .unwrap()
+    .child("prstGeom")
+    .unwrap()
+  let list = geometry.child("avLst")
+  let guide = list.bind(list => {
+    list.tree.children
+    .get(list.node.id)
+    .unwrap_or([])
+    .iter()
+    .find_first(n => n.attribute("name") == Some(name))
+  })
+  (geometry, list, guide)
+}
+
+///|
 fn Session::adjust_shape(
   self : Session,
   name : String,
@@ -167,12 +231,7 @@ fn Session::adjust_shape(
     @failure.reject("invalid-operation", "Unknown shape adjustment")
   }
   if value is Some(value) {
-    guard !value.is_nan() &&
-      !value.is_inf() &&
-      value >= 0 &&
-      value <= 21474.83647 else {
-      @failure.reject("invalid-operation", "Invalid shape adjustment value")
-    }
+    check_adjustment_value(value)
   }
   guard self.selection.mode == "object" && !self.selection.objects.is_empty() else {
     @failure.reject(
@@ -199,23 +258,27 @@ fn Session::adjust_shape(
         )
       }
     }
-    let geometry = object.source
-      .child("spPr", uri=presentation_uri)
-      .unwrap()
-      .child("prstGeom")
-      .unwrap()
-    let list = geometry.child("avLst")
-    let guide = list.bind(list => {
-      list.tree.children
-      .get(list.node.id)
-      .unwrap_or([])
-      .iter()
-      .find_first(n => n.attribute("name") == Some(name))
-    })
+    let (geometry, list, guide) = object.adjustment_source(name)
     if value is Some(value) {
-      let formula = "val \{(value * 100000).round().to_int64()}"
-      if guide is None && (item.1 * 100000).round() == (value * 100000).round() {
-        continue
+      let rounded = adjustment_units(value)
+      // A native guide uses whole units. Rounding can cross a geometric limit.
+      let units = if object.preset == "curvedRightArrow" &&
+        rounded.to_double() / 100000 > item.2 {
+        rounded - 1L
+      } else {
+        rounded
+      }
+      let formula = "val \{units}"
+      if guide is None {
+        let previous = match (object.preset, name) {
+          ("curvedRightArrow", "adj1") => object.adjustments.0
+          ("curvedRightArrow", "adj2") => object.adjustments.1
+          ("curvedRightArrow", "adj3") => object.adjustments.2
+          _ => item.1
+        }
+        if adjustment_units(previous) == units {
+          continue
+        }
       }
       if guide is Some(guide) {
         if guide.attribute("fmla") != Some(formula) {

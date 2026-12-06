@@ -45,7 +45,7 @@ fn read_image_tile(tile : Ref) -> ImageTile raise @failure.Failure {
   }
   let align = tile.node.attribute("algn").unwrap_or("tl")
   let flip = tile.node.attribute("flip").unwrap_or("none")
-  guard ["tl", "t", "tr", "l", "ctr", "r", "bl", "b", "br"].contains(align) &&
+  guard valid_image_tile_alignment(align) &&
     ["none", "x", "y", "xy"].contains(flip) else {
     @failure.reject("unsupported-style", "Unknown image tile alignment or flip")
   }
@@ -95,7 +95,7 @@ fn ImageTile::grid(
   let columns = ((shape_width - x) / width).ceil() - left
   let rows = ((shape_height - y) / height).ceil() - top
   guard columns > 0 && rows > 0 && columns * rows <= 65536 else {
-    @failure.reject("limit-exceeded", "Slide image tiles exceed 65536")
+    @failure.reject("limit-exceeded", image_tile_limit_message)
   }
   {
     width,
@@ -119,32 +119,56 @@ fn Session::tile_sizes(
 ) -> Map[String, (Int32, Int32)] raise @failure.Failure {
   let sizes : Map[String, (Int32, Int32)] = Map([])
   let mut count = 0
-  let entries : Array[(String, ImageTile, Double, Double)] = []
+  let entries : Array[(String, ImageTile, @layout.Border, Bool)] = []
   if slide.background is Picture(key, _, _, Some(tile), _) {
-    entries.push((key, tile, width, height))
+    entries.push((key, tile, { x: 0, y: 0, width, height, }, false))
   }
   for object in slide.objects {
-    if object.tile is Some(tile) &&
+    if object.hidden {
+      continue
+    }
+    if object.image is Some(key) &&
       object.geometry is Some(geometry) &&
       object.diagnostic.is_empty() {
-      let bounds = object.fill_bounds(geometry)
-      entries.push((object.image.unwrap(), tile, bounds.width, bounds.height))
+      if object.tile is Some(tile) {
+        let (bounds, inverse) = object.image_paint_frame(geometry)
+        entries.push((key, tile, bounds, inverse is Some(_)))
+      } else if !object.image_rotates_with_shape() {
+        ignore(object.image_paint_frame(geometry))
+      }
     }
   }
-  for (key, tile, width, height) in entries {
+  for (key, tile, bounds, fixed) in entries {
     let pixels = sizes
       .get(key)
       .unwrap_or_else(() => {
-        let (_, _, width, height) = raster_image_info(
-          media.get(key).unwrap_or_else(() => self.opc.read(key)),
-        )
+        let source = media.get(key).unwrap_or_else(() => self.opc.read(key))
+        let (width, height) = match @image.tiff_rgb_dimensions(source) {
+          Some(size) => size
+          None => {
+            let (_, _, width, height) = raster_image_info(source)
+            (width, height)
+          }
+        }
         sizes[key] = (width, height)
         (width, height)
       })
-    let grid = tile.grid(width, height, pixels)
+    let grid = tile.grid(bounds.width, bounds.height, pixels)
+    if fixed {
+      let x = bounds.x + grid.x
+      let y = bounds.y + grid.y
+      guard [
+        x,
+        y,
+        x + grid.width * grid.columns.to_double(),
+        y + grid.height * grid.rows.to_double(),
+      ].all(value => value.abs() <= 1.0e9) else {
+        @failure.reject("limit-exceeded", image_tile_bounds_message)
+      }
+    }
     count += grid.columns * grid.rows
     guard count <= 65536 else {
-      @failure.reject("limit-exceeded", "Slide image tiles exceed 65536")
+      @failure.reject("limit-exceeded", image_tile_limit_message)
     }
   }
   sizes
@@ -158,9 +182,35 @@ fn ImageTile::paint(
   width : Double,
   height : Double,
   pixels : (Int32, Int32),
+  direct_placement~ : Bool = true,
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   let grid = tile.grid(width, height, pixels)
   let result : Array[@layout.PositionedPrimitive] = []
+  // A repeated unmirrored texture needs only image placements. Keep a single
+  // cell in its own scope so the caller's clip is not folded into a source crop.
+  if direct_placement &&
+    tile.flip == "none" &&
+    (grid.rows > 1 || grid.columns > 1) {
+    for row in 0..<grid.rows {
+      let y = grid.y + row.to_double() * grid.height
+      for column in 0..<grid.columns {
+        result.push(
+          Image(
+            {
+              key,
+              interpolate: None,
+              x: grid.x + column.to_double() * grid.width,
+              y,
+              width: grid.width,
+              height: grid.height,
+            },
+            opacity,
+          ),
+        )
+      }
+    }
+    return result
+  }
   for row in 0..<grid.rows {
     let index_y = grid.top + row.to_double()
     let flip_y = ["y", "xy"].contains(tile.flip) &&
@@ -234,6 +284,25 @@ fn image_fill_mode_change(
 }
 
 ///|
+let local_image_fill_required = "Set a local image fill before changing its mode"
+
+///|
+fn Object::local_image_fill(self : Object) -> Ref? {
+  if self.image is Some(_) &&
+    self.fill_source is Some((fill, _)) &&
+    fill.tree.part == self.source.tree.part &&
+    self.source.tree
+    .all(self.source.node.id, "spPr", uri=presentation_uri)
+    .get(0)
+    is Some(properties) &&
+    fill.node.parent == properties.id {
+    Some(fill)
+  } else {
+    None
+  }
+}
+
+///|
 fn Session::set_image_fill_mode(
   self : Session,
   mode : String,
@@ -242,12 +311,8 @@ fn Session::set_image_fill_mode(
   let targets = self.image_fill_targets()
   let changes : Array[@xml.SourceChange] = []
   for object in targets {
-    guard object.image is Some(_) &&
-      object.fill_source is Some((fill, _)) &&
-      fill.tree.part == object.source.tree.part else {
-      @failure.reject(
-        "protected-content", "Set a local image fill before changing its mode",
-      )
+    guard object.local_image_fill() is Some(fill) else {
+      @failure.reject("protected-content", local_image_fill_required)
     }
     if mode == "stretch" {
       let geometry = object.geometry.unwrap()

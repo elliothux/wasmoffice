@@ -24,6 +24,7 @@ fn check_picture_bullet(source : Ref) -> Ref raise @failure.Failure {
 ///|
 fn read_picture_bullet(
   opc : @opc.Package,
+  cache : SourceCache,
   styles : Array[Ref],
   parts : Map[String, @xml.Document],
   media : Map[String, Bytes],
@@ -43,17 +44,28 @@ fn read_picture_bullet(
     relationship_uri + "/image",
     parts,
   )
-  guard target is Some(key) &&
-    [Some("image/png"), Some("image/jpeg"), Some("image/gif")].contains(
-      image_content_type(opc, key, parts),
-    ) else {
+  guard target is Some(key) else {
+    @failure.reject(
+      "unsupported-text", "Missing unsupported or external picture bullet image",
+    )
+  }
+  let mime = image_content_type(opc, key, parts)
+  if mime == Some("image/tiff") {
+    guard cache.embedded_tiff_size(opc, key, media) is Some((width, height)) else {
+      @failure.reject(
+        "unsupported-text", "Unsupported TIFF encoding or dimensions",
+      )
+    }
+    return (key, width.to_double() / height.to_double())
+  }
+  guard mime is Some("image/png" | "image/jpeg" | "image/gif") else {
     @failure.reject(
       "unsupported-text", "Missing unsupported or external picture bullet image",
     )
   }
   let bytes = media.get(key).unwrap_or_else(() => opc.read(key))
-  let (_, mime, width, height) = raster_image_info(bytes)
-  guard image_content_type(opc, key, parts) == Some(mime) else {
+  let (_, actual, width, height) = raster_image_info(bytes)
+  guard mime == Some(actual) else {
     @failure.reject(
       "unsupported-text", "Picture bullet image type does not match its content type",
     )

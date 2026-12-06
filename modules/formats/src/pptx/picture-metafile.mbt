@@ -63,11 +63,45 @@ fn duotone_paint(
 }
 
 ///|
+priv enum PictureMetafileFormat {
+  Emf
+  Wmf
+}
+
+///|
+fn picture_metafile_format(content_type : String?) -> PictureMetafileFormat? {
+  match content_type {
+    Some("image/wmf") | Some("image/x-wmf") => Some(Wmf)
+    Some("image/x-emf") | Some("image/emf") => Some(Emf)
+    _ => None
+  }
+}
+
+///|
+fn PictureMetafileFormat::decode(
+  self : PictureMetafileFormat,
+  bytes : Bytes,
+) -> @layout.Metafile raise @failure.Failure {
+  let file = match self {
+    Emf => @image.read_emf(bytes)
+    Wmf => @image.read_wmf(bytes)
+  }
+  guard file.image_keys().is_empty() else {
+    @failure.reject(
+      "unsupported-image", "PPTX metafile bitmaps require resource exposure",
+    )
+  }
+  file
+}
+
+///|
 fn read_picture_metafile(
   opc : @opc.Package,
   frame : Object,
   theme : Theme,
   parts : Map[String, @xml.Document],
+  media : Map[String, Bytes],
+  metafiles : Map[String, @layout.Metafile]?,
 ) -> Object raise @failure.Failure {
   guard frame.kind == "image" &&
     frame.source.node.name == "pic" &&
@@ -81,8 +115,11 @@ fn read_picture_metafile(
       relationship_uri + "/image",
       parts,
     )
-    is Some(target) &&
-    image_content_type(opc, target, parts) == Some("image/x-wmf") else {
+    is Some(target) else {
+    return frame
+  }
+  guard picture_metafile_format(image_content_type(opc, target, parts))
+    is Some(format) else {
     return frame
   }
   guard ["", "Unsupported or external image", "Unsupported picture effect"].contains(
@@ -92,44 +129,67 @@ fn read_picture_metafile(
     frame.geometry is Some(geometry) &&
     frame.shadow.map(s => s.alpha == 0).unwrap_or(true) else {
     @failure.reject(
-      "unsupported-style", "Unsupported WMF picture geometry or effects",
+      "unsupported-style", "Unsupported metafile picture geometry or effects",
     )
   }
   let (_, crop, opacity, tile, insets) = shape_image_source(fill, duotone=true)
   guard insets.all(v => v == 0) && tile is None else {
     @failure.reject(
-      "unsupported-style", "WMF picture tile or insets require support",
+      "unsupported-style", "Metafile picture tile or insets require support",
     )
   }
   check_image_crop_bounds(geometry.width, geometry.height, crop)
   let colors = picture_duotone(theme, blip)
-  let file = @image.read_wmf(opc.read(target))
-  let commands = file.commands.map(command => {
-    match command {
-      @layout.Vector(path, fill, stroke, width, pen, clip) =>
-        @layout.Vector(
-          path,
-          duotone_paint(fill, colors),
-          duotone_paint(stroke, colors),
-          width,
-          {
-            ..pen,
-            fillAlpha: pen.fillAlpha * opacity,
-            strokeAlpha: pen.strokeAlpha * opacity,
-          },
-          clip,
-        )
-      _ =>
-        @failure.reject(
-          "unsupported-image", "WMF picture requires vector content",
-        )
+  let file = match metafiles.bind(cache => cache.get(target)) {
+    Some(decoded) => decoded
+    None => {
+      // Keep this picture's read and decode limits local to the object.
+      let decoded = format.decode(
+        media.get(target).unwrap_or_else(() => opc.read(target)),
+      ) catch {
+        @failure.Failure(code="limit-exceeded", message~, part~, offset~) =>
+          @failure.reject("unsupported-image", message, part~, offset~)
+        error => raise error
+      }
+      if metafiles is Some(cache) {
+        cache[target] = decoded
+      }
+      decoded
     }
-  })
+  }
+  let styled = if colors.is_empty() && opacity == 1 {
+    file
+  } else {
+    let commands = file.commands.map(command => {
+      match command {
+        @layout.Vector(path, fill, stroke, width, pen, clip) =>
+          @layout.Vector(
+            path,
+            duotone_paint(fill, colors),
+            duotone_paint(stroke, colors),
+            width,
+            {
+              ..pen,
+              fillAlpha: pen.fillAlpha * opacity,
+              strokeAlpha: pen.strokeAlpha * opacity,
+            },
+            clip,
+          )
+        @layout.Label(label) if opacity == 1 =>
+          @layout.Label({ ..label, color: duotone_paint(label.color, colors), })
+        _ =>
+          @failure.reject(
+            "unsupported-style", "Metafile text opacity requires support",
+          )
+      }
+    })
+    @layout.Metafile::new(file.bounds, commands)
+  }
   {
     ..frame,
     image: None,
     crop,
-    metafile: Some(@layout.Metafile::new(file.bounds, commands)),
+    metafile: Some(styled),
     opacity,
     diagnostic: "",
     read_only: if frame.read_only == frame.diagnostic {

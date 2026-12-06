@@ -80,6 +80,18 @@ priv struct SetChartRequest {
 
 ///|
 #derive(@json.FromJson)
+priv struct ChartColorRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  series : @common.RequestInt
+  point : @common.RequiredNullable[@common.RequestInt]
+  color : @common.RequiredNullable[String]
+  profile : @common.RequestProfile
+}
+
+///|
+#derive(@json.FromJson)
 priv struct InsertRangeChartRequest {
   revision : @common.RequestInt
   sheet : String
@@ -134,6 +146,19 @@ let chart_handlers : Map[
       command.sheet,
       command.id,
       command.settings.value,
+      context.probe,
+      command.profile.value,
+    )
+  },
+  "setXlsxChartColor": (context, session, input) => {
+    let command : ChartColorRequest = @common.request(input)
+    session.set_chart_color(
+      command.revision.value,
+      command.sheet,
+      command.id,
+      command.series.value,
+      command.point.value.map(index => index.value),
+      command.color.value,
       context.probe,
       command.profile.value,
     )

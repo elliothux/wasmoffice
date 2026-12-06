@@ -1,5 +1,6 @@
 import { EditorState } from "@open-document/web-core/editor-state";
 import type { PdfQuery } from "../core/pdf.js";
+import type { PdfMarqueeMode } from "./pdf-marquee.js";
 
 export interface PdfMatch {
   page: string;
@@ -18,6 +19,7 @@ export interface PdfEditorData {
   readonly property: string;
   readonly propertyReason: string;
   readonly applying: boolean;
+  readonly marqueeMode: PdfMarqueeMode | null;
 }
 
 export interface PdfViewHooks {
@@ -28,18 +30,32 @@ export interface PdfViewHooks {
     property: string;
     propertyReason: string;
     applying: boolean;
+    marqueeMode?: PdfMarqueeMode | null;
   };
+  marqueeActive?(): boolean;
   pauseChanged?(): void;
   checkDraft?(): void;
   checkClose?(): void;
   stateChanged?(): void;
+  annotationClick?(id: string | null): Promise<void>;
 }
+
+export const idlePdfInput: ReturnType<NonNullable<PdfViewHooks["inputState"]>> =
+  {
+    draft: false,
+    composition: false,
+    property: "",
+    propertyReason: "",
+    applying: false,
+    marqueeMode: null,
+  };
 
 export function createPdfEditorState(
   state: PdfQuery,
 ): EditorState<PdfEditorData> {
   return new EditorState("pdf", {
     revision: state.revision,
+    contentRevision: state.contentRevision,
     canUndo: state.canUndo,
     canRedo: state.canRedo,
     page: state.pages.findIndex((page) => page.id === state.page),
@@ -58,6 +74,7 @@ export function createPdfEditorState(
       property: "",
       propertyReason: "",
       applying: false,
+      marqueeMode: null,
     },
   });
 }

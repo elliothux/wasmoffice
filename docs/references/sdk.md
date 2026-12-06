@@ -96,7 +96,7 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 - 默认 UI 通过框架无关的 Web SDK 调用会话与命令。宿主可用普通 JS 挂载，也可替换 UI；核心、Worker 通信和 Renderer 不依赖 React。
 - 文档权威状态、编辑语义、历史、布局与序列化继续归 MoonBit。GenOffice 中依赖 Tiptap、Univer 或 Electron 的调用改接本项目接口，不引入第二套编辑模型。
 - Canvas、原生输入和无障碍语义节点保持稳定。React 更新 UI 状态，不因工具栏或面板变化重建编辑表面；保留输入法、选区、保存与释放流程。
-- Tailwind 产物与基础样式放入 ShadowRoot，主题变量在 `:host` 或实例容器定义；不要求宿主安装 Tailwind。UI 主题不改变文档颜色，UI 尺寸不改变文档缩放。
+- Tailwind 产物与基础样式放入 ShadowRoot，主题变量在 `:host` 或实例容器定义；不要求宿主安装 Tailwind。UI 主题不改变文档颜色。缩放菜单区分固定比例和自动适应，并显示当前比例。DOCX 和 PDF 可自动适应页宽，PPTX 可自动适应窗口；窗口或侧栏尺寸变化时，固定比例保持不变。翻页后的缩放保留正在浏览的页面。在 DOCX 正文或 PPTX 文本框里使用输入法时，自动适应仍随窗口变化；原生输入框的光标位置随画布缩放，候选文字由输入法确认或取消。
 - Base UI 的 Portal 明确指定实例内弹层容器。焦点查询、外部点击判断和键盘处理按实际 ShadowRoot 工作；菜单关闭后恢复相应焦点与编辑选区。Portal 容器可配置不等于全部交互已验证。
 - 按实际使用的控件引入依赖，在接入时固定版本并更新依赖记录。复用 GenOffice 源码或资源时保留对应许可与来源。
 

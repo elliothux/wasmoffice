@@ -117,14 +117,35 @@ fn compute_scale_bounds(
   work : FormulaWork,
 ) -> Array[Double] raise @failure.Failure {
   let numbers : Array[Double] = []
-  for cell in sheets[index].cells.values() {
-    work.spend()
-    if rule.ranges.any(range => {
-        work.spend()
-        range.contains(cell.address)
-      }) &&
-      calculated_cell(sheets, values, index, cell.address) is Number(value) {
+  let cells = sheets[index].cells
+  fn collect_number(address : Address) -> Unit raise @failure.Failure {
+    if calculated_cell(sheets, values, index, address) is Number(value) {
       numbers.push(value)
+    }
+  }
+  // A small rule on a populated sheet can look up its cells directly.
+  if rule.ranges is [range] &&
+    (range.bottom - range.top + 1).to_int64() *
+    (range.right - range.left + 1).to_int64() <=
+    (cells.length() / 16).to_int64() {
+    for row in range.top..<=range.bottom {
+      for column in range.left..<=range.right {
+        work.spend()
+        let address : Address = { row, column, }
+        if cells.contains(address.name()) {
+          collect_number(address)
+        }
+      }
+    }
+  } else {
+    for cell in cells.values() {
+      work.spend()
+      if rule.ranges.any(range => {
+          work.spend()
+          range.contains(cell.address)
+        }) {
+        collect_number(cell.address)
+      }
     }
   }
   let bounds : Array[Double] = []

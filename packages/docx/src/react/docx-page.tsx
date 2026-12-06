@@ -1,3 +1,5 @@
+import type { DocumentPageSettings } from "../web/document-page.js";
+import { DocxPageSetupForm } from "./docx-page-setup-form.js";
 import { DocxRunning } from "./docx-running.js";
 import { DocxBodyField } from "./docx-body-field.js";
 import { DocxCaption } from "./docx-caption.js";
@@ -5,11 +7,9 @@ import { DocxNotes } from "./docx-notes.js";
 import { DocxNoteNumbering } from "./docx-note-numbering.js";
 import { DocxCover } from "./docx-cover.js";
 import { DocxWatermark } from "./docx-watermark.js";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import type {
-  DocxPageSettings,
-  DocxPageSetup,
   DocxPageNumbering,
   DocxColumns,
   DocxSectionBreak,
@@ -23,6 +23,10 @@ import {
 import { DocxPageBordersForm } from "./docx-page-borders.js";
 import { listFormats } from "../web/foundation.js";
 import { Icon } from "@open-document/ui/icons";
+
+function sameSettings(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
 
 export function DocxPage({
   controller,
@@ -38,11 +42,13 @@ export function DocxPage({
   task?: "layout" | "running" | "notes";
 }) {
   const t = messages(state.locale);
-  const [settings, setSettings] = useState<DocxPageSettings>();
+  const [loaded, setLoaded] = useState<{
+    section: number;
+    value: DocumentPageSettings;
+  }>();
   const [section, setSection] = useState(0);
   const [sectionBreak, setSectionBreak] =
     useState<DocxSectionBreak>("nextPage");
-  const [draft, setDraft] = useState<DocxPageSetup>();
   const [numbering, setNumbering] = useState<DocxPageNumbering>({
     start: null,
     format: "decimal",
@@ -54,30 +60,65 @@ export function DocxPage({
     separator: false,
     custom: [],
   });
-  const [orientation, setOrientation] = useState<"portrait" | "landscape">(
-    "portrait",
-  );
-  const load = async (index = section) => {
-    const value = await editor.pages.pageSetup(index);
-    setSettings(value);
-    setDraft(value.page ?? undefined);
-    setNumbering(value.numbering.value ?? { start: null, format: "decimal" });
-    setColumns(
-      value.columns.value ?? {
-        count: 1,
-        gap: 36,
-        separator: false,
-        custom: [],
-      },
-    );
-    setColor(`#${value.background.color ?? "ffffff"}`);
-    setOrientation(
-      value.page && value.page.width > value.page.height
-        ? "landscape"
-        : "portrait",
-    );
-  };
-  const stale = settings?.revision !== state.document?.revision;
+  const { revision } = state.document ?? {};
+  const requestedSection = task === "running" ? 0 : section;
+  const settings =
+    loaded?.value.revision === revision && loaded?.section === requestedSection
+      ? loaded.value
+      : undefined;
+
+  useEffect(() => {
+    if (settings || revision === undefined) return;
+    let activeRead = true;
+    const current = () =>
+      activeRead && editor.getSnapshot().revision === revision;
+    void (async () => {
+      try {
+        let index = requestedSection;
+        // History can remove the selected section. Resolve the count first.
+        let value = await editor.pages.pageSetup(
+          loaded?.value.revision === revision ? index : 0,
+        );
+        if (!current() || value.revision !== revision) return;
+        index = Math.min(index, Math.max(0, value.sectionCount - 1));
+        if (index && loaded?.value.revision !== revision) {
+          value = await editor.pages.pageSetup(index);
+          if (!current() || value.revision !== revision) return;
+        }
+        if (task !== "running") {
+          const previous = loaded?.section === index ? loaded.value : undefined;
+          // Keep work in other forms when their committed values did not change.
+          if (!previous || !sameSettings(previous.numbering, value.numbering))
+            setNumbering(
+              value.numbering.value ?? { start: null, format: "decimal" },
+            );
+          if (!previous || !sameSettings(previous.columns, value.columns))
+            setColumns(
+              value.columns.value ?? {
+                count: 1,
+                gap: 36,
+                separator: false,
+                custom: [],
+              },
+            );
+          if (!previous || !sameSettings(previous.background, value.background))
+            setColor(`#${value.background.color ?? "ffffff"}`);
+          if (index !== requestedSection) setSection(index);
+        } else {
+          setSection((selected) =>
+            Math.min(selected, Math.max(0, value.sectionCount - 1)),
+          );
+        }
+        setLoaded({ section: index, value });
+      } catch (error) {
+        if (current()) controller.report(error);
+      }
+    })();
+    return () => {
+      activeRead = false;
+    };
+  }, [controller, editor, loaded, requestedSection, revision, settings, task]);
+
   const fullWidth = settings?.columns.availableWidth ?? 468;
   const lastColumnWidth =
     Math.round(
@@ -100,30 +141,22 @@ export function DocxPage({
           gap: columns.gap,
         },
     );
-  const sectionChooser = (
-    <>
-      {settings && settings.sectionCount > 1 && (
-        <label>
-          {t.pageSection}
-          <select
-            aria-label={t.pageSection}
-            value={section}
-            disabled={disabled}
-            onChange={(event) => {
-              const index = Number(event.currentTarget.value);
-              setSection(index);
-              controller.run(() => load(index));
-            }}
-          >
-            {Array.from({ length: settings.sectionCount }, (_, index) => (
-              <option key={index} value={index}>
-                {t.pageSectionLabel} {index + 1}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-    </>
+  const sectionChooser = loaded && loaded.value.sectionCount > 1 && (
+    <label>
+      {t.pageSection}
+      <select
+        aria-label={t.pageSection}
+        value={section}
+        disabled={disabled}
+        onChange={(event) => setSection(Number(event.currentTarget.value))}
+      >
+        {Array.from({ length: loaded.value.sectionCount }, (_, index) => (
+          <option key={index} value={index}>
+            {t.pageSectionLabel} {index + 1}
+          </option>
+        ))}
+      </select>
+    </label>
   );
   if (task !== "layout")
     return (
@@ -131,20 +164,9 @@ export function DocxPage({
         aria-label={task === "running" ? t.headerFooterTab : t.noteNumbering}
       >
         {sectionChooser}
-        {!settings && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => controller.run(load)}
-          >
-            <Icon name="refresh" />
-            {t.loadPageSetup}
-          </button>
-        )}
         {task === "running" ? (
           <DocxRunning
-            key={`running:${section}`}
-            section={section}
+            section={settings ? section : undefined}
             controller={controller}
             state={state}
             editor={editor}
@@ -183,167 +205,18 @@ export function DocxPage({
         {t.pageSetup}
       </h3>
       {sectionChooser}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => controller.run(load)}
-      >
-        <Icon name="refresh" />
-        {t.loadPageSetup}
-      </button>
       {settings?.reason && <p>{settings.reason}</p>}
-      {draft && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            controller.run(async () => {
-              await editor.pages.setPageSetup({ ...draft, orientation });
-              await load();
-            });
-          }}
-        >
-          <fieldset disabled={disabled || stale || draft.section !== section}>
-            <label>
-              {t.footnotesPosition}
-              <select
-                aria-label={t.footnotesPosition}
-                value={draft.footnotesAt}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    footnotesAt:
-                      event.currentTarget.value === "beneathText"
-                        ? "beneathText"
-                        : "pageBottom",
-                  })
-                }
-              >
-                <option value="pageBottom">{t.footnotesPageBottom}</option>
-                <option value="beneathText">{t.footnotesBeneathText}</option>
-              </select>
-            </label>
-            <label>
-              {t.sectionStartType}
-              <select
-                aria-label={t.sectionStartType}
-                value={draft.startType}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  setDraft({
-                    ...draft,
-                    startType:
-                      value === "continuous" ||
-                      value === "oddPage" ||
-                      value === "evenPage"
-                        ? value
-                        : "nextPage",
-                  });
-                }}
-              >
-                <option value="nextPage">{t.sectionBreakNext}</option>
-                <option value="continuous">{t.sectionBreakContinuous}</option>
-                <option value="oddPage">{t.sectionBreakOdd}</option>
-                <option value="evenPage">{t.sectionBreakEven}</option>
-              </select>
-            </label>
-            <label>
-              {t.pageOrientation}
-              <select
-                aria-label={t.pageOrientation}
-                value={orientation}
-                onChange={(event) => {
-                  setOrientation(
-                    event.currentTarget.value === "landscape"
-                      ? "landscape"
-                      : "portrait",
-                  );
-                }}
-              >
-                <option value="portrait">{t.portrait}</option>
-                <option value="landscape">{t.landscape}</option>
-              </select>
-            </label>
-            <label>
-              {t.marginPresets}
-              <select
-                aria-label={t.marginPresets}
-                value={
-                  draft.top === 72 &&
-                  draft.bottom === 72 &&
-                  draft.left === 72 &&
-                  draft.right === 72
-                    ? "72"
-                    : draft.top === 36 &&
-                        draft.bottom === 36 &&
-                        draft.left === 36 &&
-                        draft.right === 36
-                      ? "36"
-                      : ""
-                }
-                onChange={(event) => {
-                  const margin = Number(event.currentTarget.value);
-                  setDraft({
-                    ...draft,
-                    top: margin,
-                    right: margin,
-                    bottom: margin,
-                    left: margin,
-                  });
-                }}
-              >
-                <option value="" disabled>
-                  {t.customMargins}
-                </option>
-                <option value="72">{t.normalMargins}</option>
-                <option value="36">{t.narrowMargins}</option>
-              </select>
-            </label>
-            {(
-              [
-                ["width", t.pageWidth],
-                ["height", t.pageHeight],
-                ["top", t.pageTop],
-                ["right", t.pageRight],
-                ["bottom", t.pageBottom],
-                ["left", t.pageLeft],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  type="number"
-                  min={key === "width" || key === "height" ? 36 : 0}
-                  max={14400}
-                  step={0.05}
-                  required
-                  value={Number.isFinite(draft[key]) ? draft[key] : ""}
-                  onChange={(event) => {
-                    const value = {
-                      ...draft,
-                      [key]: event.currentTarget.valueAsNumber,
-                    };
-                    setDraft(value);
-                    if (key === "width" || key === "height")
-                      setOrientation(
-                        value.width > value.height ? "landscape" : "portrait",
-                      );
-                  }}
-                />
-              </label>
-            ))}
-            <button
-              type="submit"
-              disabled={
-                draft.width - draft.left - draft.right < 12 ||
-                draft.height - draft.top - draft.bottom < 12
-              }
-            >
-              <Icon name="check" />
-              {t.applyPageSetup}
-            </button>
-          </fieldset>
-          {stale && <p>{t.reloadPageSetup}</p>}
-        </form>
+      {loaded?.section === section && loaded.value.page && (
+        <DocxPageSetupForm
+          key={`page-setup:${section}`}
+          settings={loaded.value}
+          page={loaded.value.page}
+          current={!!settings}
+          disabled={disabled}
+          t={t}
+          editor={editor}
+          controller={controller}
+        />
       )}
       <label>
         {t.sectionBreakType}
@@ -372,10 +245,7 @@ export function DocxPage({
         type="button"
         disabled={disabled || !editor.getSnapshot().data.selection}
         onClick={() =>
-          controller.run(async () => {
-            await editor.pages.insertSectionBreak(sectionBreak);
-            await load();
-          })
+          controller.run(() => editor.pages.insertSectionBreak(sectionBreak))
         }
       >
         <Icon name="plus" />
@@ -439,23 +309,21 @@ export function DocxPage({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            controller.run(async () => {
-              await editor.pages.setPageColumns(section, {
+            controller.run(() =>
+              editor.pages.setPageColumns(section, {
                 ...columns,
                 custom: columns.custom.map((column, index) =>
                   index === columns.custom.length - 1
                     ? { ...column, width: lastColumnWidth }
                     : column,
                 ),
-              });
-              await load();
-            });
+              }),
+            );
           }}
         >
           <fieldset
             disabled={
               disabled ||
-              stale ||
               !!settings.columns.reason ||
               settings.page?.section !== section
             }
@@ -611,10 +479,7 @@ export function DocxPage({
             <button
               type="button"
               onClick={() =>
-                controller.run(async () => {
-                  await editor.pages.setPageColumns(section, null);
-                  await load();
-                })
+                controller.run(() => editor.pages.setPageColumns(section, null))
               }
             >
               <Icon name="undo" />
@@ -628,16 +493,14 @@ export function DocxPage({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            controller.run(async () => {
-              await editor.pages.setPageNumbering(section, numbering);
-              await load();
-            });
+            controller.run(() =>
+              editor.pages.setPageNumbering(section, numbering),
+            );
           }}
         >
           <fieldset
             disabled={
               disabled ||
-              stale ||
               !!settings.numbering.reason ||
               settings.page?.section !== section
             }
@@ -711,10 +574,9 @@ export function DocxPage({
             <button
               type="button"
               onClick={() =>
-                controller.run(async () => {
-                  await editor.pages.setPageNumbering(section, null);
-                  await load();
-                })
+                controller.run(() =>
+                  editor.pages.setPageNumbering(section, null),
+                )
               }
             >
               <Icon name="undo" />
@@ -724,18 +586,15 @@ export function DocxPage({
           {settings.numbering.reason && <p>{settings.numbering.reason}</p>}
         </form>
       )}
-      {settings && (
+      {loaded?.section === section && (
         <DocxPageBordersForm
-          key={`${settings.revision}:${settings.page?.section ?? -1}`}
-          value={settings.borders.value}
-          reason={settings.borders.reason}
-          disabled={disabled || stale || settings.page?.section !== section}
+          key={JSON.stringify([section, loaded.value.borders])}
+          value={loaded.value.borders.value}
+          reason={loaded.value.borders.reason}
+          disabled={disabled || !settings || settings.page?.section !== section}
           state={state}
           apply={(borders) =>
-            controller.run(async () => {
-              await editor.pages.setPageBorders(section, borders);
-              await load();
-            })
+            controller.run(() => editor.pages.setPageBorders(section, borders))
           }
         />
       )}
@@ -743,15 +602,12 @@ export function DocxPage({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            controller.run(async () => {
-              await editor.pages.setPageBackground(color.slice(1));
-              await load();
-            });
+            controller.run(() =>
+              editor.pages.setPageBackground(color.slice(1)),
+            );
           }}
         >
-          <fieldset
-            disabled={disabled || stale || !!settings.background.reason}
-          >
+          <fieldset disabled={disabled || !!settings.background.reason}>
             <legend>
               <Icon name="paint-bucket" />
               {t.pageBackground}
@@ -771,10 +627,7 @@ export function DocxPage({
             <button
               type="button"
               onClick={() =>
-                controller.run(async () => {
-                  await editor.pages.setPageBackground(null);
-                  await load();
-                })
+                controller.run(() => editor.pages.setPageBackground(null))
               }
             >
               <Icon name="undo" />

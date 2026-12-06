@@ -164,6 +164,7 @@ fn WordTree::check_structure_paragraph(
   paragraph : Int32,
   running~ : Bool = false,
   sectionBoundary~ : Bool = false,
+  allowParagraphIdentity~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   for id in [paragraph] + self.paragraph_runs(paragraph, running~) {
     let node = self.nodes[id]
@@ -175,7 +176,13 @@ fn WordTree::check_structure_paragraph(
     guard node.attributes
       .iter()
       .all(attribute => {
-        attribute.uri == word_uri && allowed.contains(attribute.name)
+        (attribute.uri == word_uri && allowed.contains(attribute.name)) ||
+        (
+          allowParagraphIdentity &&
+          id == paragraph &&
+          attribute.uri == comment_para_uri &&
+          ["paraId", "textId"].contains(attribute.name)
+        )
       }) else {
       @failure.reject(
         "protected-content", "Unknown paragraph or run attributes prevent structural editing",

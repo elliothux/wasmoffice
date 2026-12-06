@@ -18,6 +18,14 @@ MoonBit 以 144 dpi 生成临时 PNG 遮罩，Canvas 和 PDF 复用既有图片�
 
 当前接受 `sx=sy=100000`、`kx=ky=0`。单遮罩最多 4194304 像素，每轴最多 4096，模糊半径最多 128 pt；轮廓、扫描、卷积及编码继续受工作和图片预算限制。非均匀填充透明度、缩放或倾斜阴影、组合/表格/图表阴影和其他扩展效果仍保护。高倍率输出沿用 144 dpi 遮罩，整份 C13 的 Office 视觉对照尚未通过。实现归 [shadow.mbt](../../../modules/formats/src/pptx/shadow.mbt)和 [shadow-raster.mbt](../../../modules/formats/src/pptx/shadow-raster.mbt)，验证范围归[测试说明](../testing.md#当前兼容证据入口)。
 
+### 内嵌图片的 TIFF 编码
+
+幻灯片中的图片部件可以声明为 `image/tiff`，也有文稿将 TIFF 声明为 JPEG。画布、缩略图和单页导出支持单页、正向、按条带存储的未压缩 RGB 或 RGBA，包括大小端的 8 位或 16 位无符号样本。RGBA 可使用预乘或非预乘透明度。每个源图像的长和宽最多各 4096 像素。编码依据 [TIFF 6.0 规范](https://pdfa.org/wp-content/uploads/2020/07/TIFF6.pdf)。
+
+打开文稿时，ZIP 直接存储的原生 TIFF 只读取文件头、目录和必需的字段。显示图片时才读取完整部件并验证 CRC。ZIP Deflate 压缩的部件沿完整解压、预算和校验路径读取。暂不支持的 TIFF 编码或尺寸会标在对应图片上。
+
+一批图片的 RGBA 数据可以放入 16 MiB 时保留原分辨率。空间不足时先为常规图片预留空间，再按各 TIFF 的源像素数分配剩余额度。按面积和透明度加权缩小时直接采样源条带，PNG 和 PDF 使用相同的显示分辨率。保存 PPTX 保留原图片部件。
+
 ### PPTX WMF 图片
 
 矩形图片可读取内部 `image/x-wmf` 的 placeable WMF 矢量内容。支持实色或空画刷、实线或空画笔、多边形、折线、窗口原点/有符号范围、对象选择及句柄复用。窗口反向范围保留原生翻转；图元通过既有元文件布局输出到 Canvas/PDF，保存保留原 WMF 和关系。移动、缩放、旋转、翻转及同稿复制沿已有对象事务，组成员保留原有保护。读取参照 [ONLYOFFICE WMF 多边形](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/DesktopEditor/raster/Metafile/Wmf/WmfParser/CWmfParserBase.cpp#L1178-L1194)与[窗口映射](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/DesktopEditor/raster/Metafile/Wmf/WmfParser/CWmfParserBase.cpp#L1657-L1694)。实现归 [wmf.mbt](../../../modules/formats/src/internal/image/wmf.mbt)。
@@ -82,6 +90,10 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 扇形 `pie` 已接通读取、插入、类型修改、填充、图片裁剪、阴影、复制、变换及精确历史。原生 `adj1/adj2` 保留以 1/60000 度计的起止角，默认 0/16200000，计算时限制为 0–21599999。轮廓按顺时针跨越零度，起止相同表示一周；非圆椭圆先把中心射线转换为椭圆参数，再按象限分段。填充按扇区命中，空白角区不命中；两条半径和曲线描边可选择。文字采用椭圆内接矩形，四个连接点依次为右、下、左、上。角度调节控件尚未实现，未知或重复导引继续保护，非法数字拒绝打开。实现归 [pie.mbt](../../../modules/formats/src/pptx/pie.mbt)，依据 [ONLYOFFICE 扇形预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6448-L6486)及[椭圆弧](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/ArcTo.js#L42-L245)，未复制上游执行代码。
 
+流程图形状“可选过程”（`flowChartAlternateProcess`）采用短边六分之一的固定圆角。路径从左边起笔，虚线相位、文字内边距和四个连接点随形状尺寸计算。插入或更改类型后保存原生预设名。
+
+右弧形箭头（`curvedRightArrow`）可插入和编辑。箭身、折回处和轮廓使用独立的原生路径，画布、PNG 和 PDF 共用这三条路径。纯色折回处保留不透明度，并将各颜色通道乘以 0.8。三个黄色调节点分别控制箭杆宽度、箭头宽度和箭头长度，旋转后仍沿形状自身的轴拖动。五个连接点按原生顺序随形状变换。
+
 圆角矩形标注 `wedgeRoundRectCallout` 已接通读取、插入、类型修改、文字、填充、描边、阴影、复制、变换及精确历史。`adj1/adj2` 分别表示尾尖相对框中心的横向宽度比例与纵向高度比例，`adj3` 表示圆角半径占短边的比例，默认 `-0.20833/0.625/0.16667`。原生导引按十万分之一保存，接受有符号 32 位整数常量；按原生公式显示，不将其钳制到普通圆角范围。四段圆弧、尾尖方向、文字留白和五个连接点共用核心几何。填充按真实轮廓命中，描边保持既有容差；框外尾部可选择，渐变、图片、平铺及阴影使用实际轮廓边界，资源上限保持。尾部和圆角调节控件尚未实现，原导引随普通编辑保留；未知、重复或扩展导引继续保护，非法数字拒绝打开。实现归 [callout.mbt](../../../modules/formats/src/pptx/callout.mbt)，依据 [ONLYOFFICE 圆角标注预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L9007-L9095)，未复制执行代码。
 
 文字框继承的 `prstTxWarp=textNoShape` 表示不变形，按普通文字布局。读取采用最近的声明，并检查空导引及已知属性；其他变形和扩展元数据仍保护。读取与源保存继续沿 [text-read.mbt](../../../modules/formats/src/pptx/text-read.mbt)，语义依据 [ONLYOFFICE 普通文字判断](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L2094-L2104)。
@@ -112,6 +124,8 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 五边形 `pentagon`、六边形 `hexagon`、八边形 `octagon`、十字 `plus` 和五角星 `star5` 已接通同一导入、插入、文字区域、命中、外观、变换、复制、历史和 Canvas/PDF。六边形的 `adj` 是短边偏移，默认 0.25，上限宽/(2×短边)；八边形切角默认 0.29289，十字内缩默认 0.25，五角星内半径默认 0.19098，三者上限均为 0.5。五边形没有可编辑调节项。默认面板提供类型及对应调节值、恢复预设。读取并保留默认 hf/vf 归一化参数，自定义比例及未知公式保持保护；零宽导入框不产生非有限坐标。依据 [ONLYOFFICE 六边形](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L4635-L4674)、[八边形与五边形](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6348-L6451)、[十字](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6570-L6607)及[五角星](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L8052-L8111)，实现复用上述多边形模块。
 
+数学加号 `mathPlus` 和等号 `mathEqual` 保留原生预设，可插入、替换及调整。加号笔画粗细按短边计算，默认 23.52%，上限 73.49%。等号每条横线的粗细按高度计算，默认 23.52%，上限 36.745%。两条横线的净间距默认占高度的 11.76%，最多为总高度减去两条横线的厚度。等号有六个连接点，加号有四个。几何和调整柄依据 [ONLYOFFICE 加号定义](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6139)和[等号定义](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L5927)。
+
 四角星 `star4` 和八角星 `star8` 已接通同一插入、类型修改、内半径、连接点、文字和历史路径。两者 `adj` 范围均为 0–0.5，默认分别为 0.125 和 0.375；不含归一化导引，未知导引继续保护。四角星具有 8 个轮廓顶点、4 个轴向连接点，八角星具有 16 个轮廓顶点、8 个连接点；文本矩形和纵向 XY 手柄沿原生导引计算。几何依据 [ONLYOFFICE star4](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L8022-L8051)与 [star8](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L8218-L8274)，未复制执行代码。只有一个无项目符号的空段落时，保留字体和光标测量，但不把空行高度当作可见文字溢出；宽度检查保持。新增带文字固定框仍检查实际容量，原生输入继续保留溢出文字并报告诊断。
 
 七角星 `star7`、十六角星 `star16`、二十四角星 `star24` 和三十二角星 `star32` 已接通相同编辑路径。七角星默认 `adj=0.34601`，仅接受标准归一化 `hf=1.02572`、`vf=1.05210`；其余三种默认 `adj=0.375`，四种均限制在 0–0.5。轮廓分别为 14/32/48/64 个顶点，保留原生取整系数；文字内框和纵向 XY 手柄沿原生导引计算。连接点数量分别为 7/16/4/4，按原生顺序写回。几何依据 [ONLYOFFICE star7](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L8149-L8217)、[star16](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L7602-L7709)、[star24](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L7710-L7845) 和 [star32](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L7846-L8021)，未复制执行代码。
@@ -130,13 +144,13 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 `editObjects({ action: "shapeAdjustment", name, value })` 修改所选本地预设形状的一个调节值，包含组成员。圆角 `adj` 为短边的 0–0.5 倍；单向/双向实心箭头的 `adj1` 为箭身占横向宽度的 0–1 倍，`adj2` 为箭头长度占短边的倍数，单向箭头的上限是方向边长除以短边，双向箭头再除以 2。数值按十万分之一保存，沿现有公式整数范围限制在 0–21474.83647。null 只移除该调节值，恢复预设默认值；其他调节值和源内容保留。规则依据 [ONLYOFFICE 预设几何](https://github.com/ONLYOFFICE/sdkjs/blob/b2f0aa1d5ca8c82e827ff3af6577d8edf913a2e7/common/Drawings/Format/CreateGeometry.js#L6947-L6981)，实现归 [`shape-adjustment.mbt`](../../../modules/formats/src/pptx/shape-adjustment.mbt)。
 
-对象查询的 `shapeAdjustments` 返回 `preset`、`reason` 和 `values`；各值包含 `name/value/maximum`，使用与命令相同的比例。默认面板显示百分比，支持分别应用、恢复预设值及相同调节项的多选混合查询。任一对象锁定 `noAdjustHandles`、未知调节源、所选形状不支持该项或数值越过几何上限时，整项拒绝。无变化不新增历史。修改与派生的字体缩小或形状自动尺寸合为一项历史，保留文字、身份、选择及非目标部件；保存重开后可继续修改。继承对象和任意自定义几何编辑继续实施。
+对象查询的 `shapeAdjustments` 返回 `preset`、`reason` 和 `values`；各值包含 `name/value/maximum`，使用与命令相同的比例。默认面板以百分比显示调节值。输入有效数值时，画布预览所选形状的轮廓；按 Enter、Tab 或移开焦点提交一次修改，按 Esc 恢复。多选且数值不同时显示混合状态，恢复预设值保留同一形状的其他调节项。 Worker 命令 `previewShapeAdjustmentPptx` 接收当前修订、幻灯片、字体映射、调节项名称和数值，返回 `PptxPrintLayout`。传入 null 可预览预设默认值。预览保留当前编辑布局及历史。任一对象锁定 `noAdjustHandles`、未知调节源、所选形状不支持该项或数值越过几何上限时，整项拒绝。无变化不新增历史。修改与派生的字体缩小或形状自动尺寸合为一项历史，保留文字、身份、选择及非目标部件；保存重开后可继续修改。继承对象和任意自定义几何编辑继续实施。
 
 缺口右箭头使用 `notchedRightArrow`，复用单向箭头的 `adj1/adj2`：默认均为 0.5，箭杆比例范围 0–1，箭头长度上限为宽度/短边。缺口横坐标为有效箭杆比例乘以有效箭头长度，原生轮廓共 8 个顶点；文字左右同时避开该长度，四个连接点依次位于上肩、缺口尖端、下肩和右尖端。箭杆手柄位于右边框，箭头长度手柄位于上肩。导入、默认插入、类型修改、数值与手柄编辑、命中、复制及 Canvas/PDF 共用现有事务与几何；越界编辑拒绝，未知公式继续保留源并诊断。规则依据 [ONLYOFFICE 缺口右箭头](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6316-L6350)，实现归 [preset-shapes.mbt](../../../modules/formats/src/pptx/preset-shapes.mbt)、[connection-sites.mbt](../../../modules/formats/src/pptx/connection-sites.mbt)及[adjustment-gesture.mbt](../../../modules/formats/src/pptx/adjustment-gesture.mbt)。
 
 单选可调本地形状时，`selectionPptx` 的 `adjustmentHandles` 返回最多三个 `{ name, x, y }` 页面坐标，顺序与 `shapeAdjustments.values` 一致。圆角矩形、单向/双向、三向/四向、左上双向及折弯向上箭头、三角形、平行四边形、梯形、六边形、八边形、十字、四角星、五角星、六角星、八角星、十角星、十二角星、燕尾形和五边形箭头使用标准 XY 调节位置；旋转、翻转及父容器缩放沿对象矩阵。受保护、多选、文字选择及无调节项时返回空数组。既有 `handles` 继续表示尺寸或连接线端点。
 
-默认 Canvas 用黄色菱形绘制调节手柄，命中优先于尺寸手柄；参数面板继续提供键盘入口。`beginPptx` 使用 `kind="adjustment"`，后续 `dragPptx` 的 `handle=1/2` 对应该项顺序，`dx/dy` 是相对手势起始指针的页面位移。核心逆变换到局部轴，忽略垂直于该轴的位移，并限制在当前几何上限。候选显示预览，revision、已提交源及历史保持；回到起点无历史，松开将最终调节和必要文字适配合为一项历史，Escape、指针取消及丢失捕获使用现有取消路径。旧身份、锁定、无效手柄、字体/布局及资源失败保持最后有效候选和已提交源。位置与拖动规则参考 [ONLYOFFICE 预设 XY 调节](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6950-L6982)及[逆变换与上下限](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/AdjustmentTracks.js#L195-L252)，实现归 [`adjustment-gesture.mbt`](../../../modules/formats/src/pptx/adjustment-gesture.mbt)。
+默认 Canvas 用黄色菱形绘制调节点。在指针周围 6 个 CSS 像素内选择中心最近的手柄。调节点和尺寸手柄距离相同时，优先选择调节点。参数面板提供键盘入口。`beginPptx` 使用 `kind="adjustment"`，后续 `dragPptx` 的 `handle=1/2` 对应该项顺序，`dx/dy` 是相对手势起始指针的页面位移。核心逆变换到局部轴，忽略垂直于该轴的位移，并限制在当前几何上限。候选显示预览，revision、已提交源及历史保持；回到起点无历史，松开将最终调节和必要文字适配合为一项历史，Escape、指针取消及丢失捕获使用现有取消路径。旧身份、锁定、无效手柄、字体/布局及资源失败保持最后有效候选和已提交源。位置与拖动规则参考 [ONLYOFFICE 预设 XY 调节](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6950-L6982)及[逆变换与上下限](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/AdjustmentTracks.js#L195-L252)，实现归 [`adjustment-gesture.mbt`](../../../modules/formats/src/pptx/adjustment-gesture.mbt)。
 
 旋转使用 `{ action: "rotate", angle }`，绝对角度为 -360°–360°，核心舍入到 1/60000°。`{ action: "flip", axis: "horizontal" | "vertical" }` 切换局部水平/垂直翻转。`{ action: "layer", order: "front" | "back" | "forward" | "backward" }` 调整本地顶层对象或同组成员的源顺序。三者均支持同一父容器中的本地对象集合，组作为一个对象处理。各操作保留位置、尺寸、对象身份、文字、裁剪和关系；相同角度与层次边界不新增历史。旋转独立保持各对象自身中心点；翻转分别反转各对象的局部轴状态。文字、图形、图片、命中和选区消费同一矩阵。`geometry` 返回源有效 `rotation/flipX/flipY`，`rotateReason/arrangeReason` 返回对应保护原因。`noRot` 仅阻止旋转；继承、跨父组选择与原有变换锁继续保护。默认 UI 提供角度、翻转及四种层次操作。
 
@@ -158,6 +172,8 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 组的 `cNvPr` 可包含标准 `a16:creationId` 创建标识。核心验证扩展 UUID、命名空间、单一 GUID 属性及无额外子节点；此元数据不影响绘制，普通变换保留原 XML。未知扩展和非法 GUID 继续保护。原件的读取、组拖动、精确历史和独立保存重开范围见[测试说明](../testing.md#当前兼容证据入口)。
 
+形状可以用 DrawingML 的 `grpFill` 引用组合的纯色或无填充。组合颜色中的主题色和不透明度在子形状上生效。显式设置了自身填充的成员继续使用自己的颜色。编辑成员填充只修改该成员。组合、取消组合和跨文稿复制按新父级是否仍能提供原有填充来保留或展开引用。删除成员后，如果组合只剩一个成员并自动解组，幸存成员保留原来的颜色和不透明度。
+
 取消组合使用 `{ action: "ungroup" }`，选择须全部为同一父容器中的受支持组。包含非等比缩放及嵌套组，成员回到原组所在层次，选择展开为直接成员，最多 256 项。核心先把累计组缩放换算为成员框的位置与尺寸，再以旋转/翻转矩阵绘制；文字字号、边距及描边宽度保持原值，文字按新框排版。候选预览和源重读使用同一几何规则；取消组合还原世界位置、尺寸、旋转及翻转，保留成员身份、命名空间和组内注释。子组保留成员和页面姿态，可继续逐层取消组合。组内组合与显式取消组合沿相同事务，坐标与保护规则见下文。
 
 组内组合先在父组方向计算包围盒，再按累计父组缩放写入原生 `off/ext` 和成员局部框；新组的 `chOff=0`、`chExt=ext`。父组保持身份、元数据及关系。取消组合把直接成员提升一级，转换到被移除组原父容器的坐标，不把嵌套成员直接提升到页面。两者保持成员页面位置、尺寸和方向，误差限于整数 EMU；组内成员集合变化与现有祖先边界重算合为一项历史。支持形状、图片和子组，混合父组及继承内容继续保护。
@@ -168,7 +184,7 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 `PptxQuery.groupReason/ungroupReason` 返回当前选择的保护原因，默认 UI 用它禁用按钮。继承占位符、未知组效果/扩展、成员锁定、`noGrp/noUngrp`、拆散连接关系的组合、计时引用和取消组合所移除组的引用继续保护。操作只改所属 slide XML，保留其他部件及资源；一次提交一项有界历史，撤销恢复原源与选择，失败不消耗新身份或提交部分成员。
 
-组内形状文字沿现有 `selectPptx`、`replacePptx`、格式、链接和查找替换命令编辑。`parent` 保留直接父组，`textReadOnlyReason` 独立于成员对象的 `readOnlyReason`；成员移动、缩放、旋转和翻转沿下文几何入口；复制、删除、层次及对齐复用下文同组事务，成员外观沿原属性命令编辑。`hitPptx` 的可选 `text: true` 返回最上层可编辑的文字成员及核心光标位置；普通命中仍返回顶层组，前方图片、形状或未知对象继续遮挡后方文字。核心使用累计组矩阵计算光标及选区，不在 Web 中反算文字坐标。
+组内形状文字沿现有 `selectPptx`、`replacePptx`、格式、链接和查找替换命令编辑。`parent` 保留直接父组，`textReadOnlyReason` 独立于成员对象的 `readOnlyReason`。对象列表和面板显示对象本身的限制；“文本模式”按钮说明文字编辑限制。成员移动、缩放、旋转和翻转沿下文几何入口；复制、删除、层次及对齐复用下文同组事务，成员外观沿原属性命令编辑。`hitPptx` 的可选 `text: true` 返回最上层可编辑的文字成员及核心光标位置；普通命中仍返回顶层组，前方图片、形状或未知对象继续遮挡后方文字。核心使用累计组矩阵计算光标及选区，不在 Web 中反算文字坐标。
 
 默认指针双击进入文字，文字拖选使用同一成员命中。对象列表按父子层次展开所选组及成员祖先；成员按钮进入文字，Escape 返回直接父组。文字输入、组合候选取消、字符/段落格式、框边距/垂直对齐/换行和三种适配共用原事务及默认面板。自动尺寸按累计组缩放还原局部整数 EMU，保留成员旋转/翻转和其他成员的页面姿态；本地父组外框与子坐标在同一事务中更新。缩放不改变字号、边距和线宽。
 
@@ -194,13 +210,13 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 祖先组的 `noDrilldown/noSelect`、未知组源、继承内容、原对象保护及属性专用锁继续拒绝。祖先移动/缩放锁允许不改框的外观操作；调节值引起的框变化仍遵守自动适配保护。既有未知属性、图片解码、源/资源/输出和历史预算原样执行，失败不提交部分成员。权限归 [`object-paint.mbt`](../../../modules/formats/src/pptx/object-paint.mbt)，图片沿 [`image-edit.mbt`](../../../modules/formats/src/pptx/image-edit.mbt)。局部填充/描边覆盖参考下文 ONLYOFFICE `changeFill/changeLine`，调节锁参考 [canChangeAdjustments](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/GraphicObjectBase.js#L1065-L1070)。
 
-`editPptxObjects` / `PresentationEditor.editObjects` 支持 `{ action: "fill", color }` 和 `{ action: "stroke", color, width }`。颜色为不带 `#` 的六位 RGB，核心统一小写；null 写显式 `noFill`，表示无填充或无边框。宽度为 0.1–1000 pt，舍入到整数 EMU。操作作用于对象模式下所选的本地形状（含组成员），包含文本框和基本形状；多选原子提交为一次历史。查询中每个对象带 `appearance: { fill, gradient, imageFill, imageFillMode, imageFillReason, stroke, width, fillOpacity, strokeOpacity, fillOpacityReason, strokeOpacityReason, dash, dashReason, cap, join, miterLimit, penReason, reason }`，颜色为有效 RGB 或 null，宽度为有效 pt，reason 说明保护原因。默认 UI 显示混合状态，分别应用填充和边框，草稿随选择或实际外观值更新。
+`editPptxObjects` / `PresentationEditor.editObjects` 支持 `{ action: "fill", color }` 和 `{ action: "stroke", color, width }`。颜色为不带 `#` 的六位 RGB，核心统一小写；null 写显式 `noFill`，表示无填充或无边框。宽度为 0.1–1000 pt，舍入到整数 EMU。操作作用于对象模式下所选的本地形状（含组成员），包含文本框和基本形状；多选原子提交为一次历史。查询中每个对象带 `appearance: { fill, gradient, imageFill, imageFillMode, imageFillModeReason, imageFillReason, stroke, width, fillOpacity, strokeOpacity, fillOpacityReason, strokeOpacityReason, dash, dashPattern?, dashReason, cap, join, miterLimit, penReason, reason }`，颜色为有效 RGB 或 null，宽度为有效 pt，reason 说明保护原因。默认 UI 显示混合状态，分别应用填充和边框，草稿随选择或实际外观值更新。
 
 修改只覆盖目标属性，保留几何、顺序、身份、文字、其他线条属性与部件。缺失的填充/边框按 DrawingML 顺序创建，空边框保留原属性；填充覆盖会关闭 `useBgFill`。直接设置相同值不增加历史；候选、过期 revision、锁定、未知填充属性/注释及预算失败不提交任何成员。组本身、继承装饰和独立图片的形状填充/描边仍受保护，非居中径向渐变及复杂效果编辑待扩展；图片拉伸填充见下节。纯色与受支持线型沿共同 Canvas/静态 PDF 路径绘制。实现参考 [ONLYOFFICE CShape.changeFill/changeLine](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L6421-L6461) 的局部属性覆盖及背景填充处理。
 
 `editObjects({ action: "gradientFill", stops, angle, scaled })` 将所选本地形状（含组成员）设为多色标线性渐变。色标使用[页面背景](pptx-editing.md#pptx)的 2–32 项颜色、位置与不透明度规则。角度为 0–360° 并按 1/60000° 舍入，360° 归一为 0°；`scaled` 为必需布尔值。角度及比例规则复用页面背景，保留形状的轮廓、调节点、几何、描边和文字，随对象旋转/翻转。默认外观面板与背景共用色标增删、位置/颜色/不透明度控件，另有类型、角度和按形状比例缩放。查询 `appearance.gradient` 返回 `{ kind: "linear", stops, angle, scaled }`、`{ kind: "radial", stops }` 或 null；渐变时 `fill` 为 null、`fillOpacity` 为 1；整体填充不透明度命令受保护，各色标不透明度沿 `gradientFill` 或 `radialGradientFill` 编辑，纯色描边仍可调整。纯色/无填充命令可替换已有受支持渐变。
 
-读取本地、版式/母版继承及主题的 2–32 项 RGBA 渐变色标；源的 `rotWithShape` 为缺省/真值，`flip` 为缺省或 `none`。固定页面方向、其他路径类型和未知标记保留源并诊断。线性渐变的 tileRect 四边仍须为零；圆形渐变的原生点与平铺元数据按下文读取。操作先校验全部成员，复用原子源事务、无操作和精确历史；非法值、保护成员和输出预算失败保持整个文档。定位图元 `ClipPath(path, evenOdd)` 复用既有绘制命令，Canvas/PDF 沿相同预设路径裁剪，矩形以外区域及后续图元保持原样。实现归 [`shape-gradient.mbt`](../../../modules/formats/src/pptx/shape-gradient.mbt)；参考 [ONLYOFFICE 形状渐变绘制](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1970-L2037)的逐色标位置绘制。
+读取本地、版式/母版继承及主题的 2–32 项 RGBA 渐变色标。绘制时按位置排序，同位置的色标保留源顺序。源的 `rotWithShape` 为缺省/真值，`flip` 为缺省或 `none`。固定页面方向、其他路径类型和未知标记保留源并诊断。线性渐变的 tileRect 四边仍须为零；圆形渐变的原生点与平铺元数据按下文读取。操作先校验全部成员，复用原子源事务、无操作和精确历史；非法值、保护成员和输出预算失败保持整个文档。定位图元 `ClipPath(path, evenOdd)` 复用既有绘制命令，Canvas/PDF 沿相同预设路径裁剪，矩形以外区域及后续图元保持原样。实现归 [`shape-gradient.mbt`](../../../modules/formats/src/pptx/shape-gradient.mbt)；参考 [ONLYOFFICE 形状渐变绘制](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1970-L2037)的逐色标位置绘制。
 
 形状使用 `editObjects({ action: "radialGradientFill", stops })` 设置居中圆形径向渐变，背景使用上述 `kind: "radial"`。两者共用 2–32 项 RGBA 色标、原子事务和默认控件；径向类型没有角度或比例参数。原生存储为 `a:path path="circle"`，接受省略 `fillToRect` 或有效的零面积点。点的四边为 0–100000 的整数，缺省为零，左右与上下之和各为 100000。径向 tileRect 接受 i32 整数边距，须保留正宽高；未知属性、文字、子节点和其他路径继续保护。普通编辑保留原始元数据，显式新建或替换渐变写入四边均为 50000 的中心点。
 
@@ -214,7 +230,7 @@ PPTX 图片接受标准扩展 `{28A0092B-C50C-407E-A947-70E740481C1C}` 中的 `a
 
 `insets: [left, top, right, bottom]` 是对象或页面宽高的比例。正数向内，负数向外；四个零恢复完整目标。每项须在 DrawingML 有符号百分比范围 −21474.83648–21474.83647 内，按 1/100000 舍入后，左右与上下之和分别小于 1。默认控件使用百分比，支持四边设置、重置及一次应用。当前仅拉伸支持目标内缩；切为平铺会移除拉伸矩形，再切回拉伸使用零内缩，源裁剪继续保留。
 
-核心先把有效源裁剪映射到目标矩形，再同时裁剪到该矩形与形状轮廓或页面。内缩留白不会露出被裁掉的源像素。目标随对象旋转/翻转，透明度乘源像素 alpha；Canvas、PNG/JPEG 和 PDF 复用同一图元。读取支持本地、版式、母版与主题来源；对象内缩编辑要求本地图片或填充。替换图片、透明度及同模式格式编辑保留目标矩形；不改变对象外框、文字、图片字节或现有关系。非目标源保持，同值不增加历史，混合输入和设置可精确撤销并保存重开。
+核心先把有效源裁剪映射到目标矩形，再同时裁剪到该矩形与形状轮廓或页面。内缩留白不会露出被裁掉的源像素。目标矩形按[图片绘制方向](#平铺参数与图片绘制方向)建立，透明度乘源像素 alpha；Canvas、PNG/JPEG 和 PDF 复用同一图元。读取支持本地、版式、母版与主题来源；对象内缩编辑要求本地图片或填充。替换图片、透明度及同模式格式编辑保留目标矩形；不改变对象外框、文字、图片字节或现有关系。非目标源保持，同值不增加历史，混合输入和设置可精确撤销并保存重开。
 
 目标展开后的图片宽高与位置绝对值不超过 1e9 pt，并继续遵守图片、输出和历史预算。空矩形、未知源、保护及预算失败整体拒绝。实现归 [`image-insets.mbt`](../../../modules/formats/src/pptx/image-insets.mbt)，目标与源矩形的组合依据 [ONLYOFFICE drawBlipFillStretch](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1778-L1834)，未复制上游源码。
 
@@ -224,21 +240,39 @@ PPTX 图片接受标准扩展 `{28A0092B-C50C-407E-A947-70E740481C1C}` 中的 `a
 
 `editObjects({ action: "imageFill", objects, bytes, mode })` 将所选本地闭合形状（含组成员）设为 PNG/JPEG/GIF 图片填充，`mode` 必须为 `stretch` 或 `tile`。`objects` 是文件读取前捕获的有序选择，提交时须与当前选择完全一致，防止异步读取后修改其他对象。图片沿既有 4 MiB、尺寸、资源数量、输出和历史预算校验，Web 提交前检查实际解码。多选共享一个新资源及关系，保留各自身份、几何、轮廓、描边、文字、已有裁剪和有效填充不透明度。核心沿既有图片事务提交，失败不增加资源或历史；相同本地图片无操作。默认面板选择图片后直接应用，清除和纯色/渐变命令可替换受支持图片填充。
 
-查询 `appearance.imageFill` 返回资源键或 null，`imageFillMode` 返回 `stretch`、`tile` 或 null，`imageFillReason` 返回保护原因。读取本地、版式/母版和主题的内部图片关系，按来源部件解析；支持非负四边源裁剪及常量 `alphaModFix`。图片按预设形状轮廓裁剪，随对象旋转/翻转，Canvas/PDF 共用同一图元。已有本地图片填充可用 `fillOpacity` 修改透明度；继承图片先设置本地图片覆盖。带裁剪元数据的平铺复用 [ONLYOFFICE drawBlipFillTile](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1687-L1777)：使用整张源图的 96 DPI 尺寸、对齐和翻转，保留 `srcRect`；切回拉伸才应用裁剪。模式切换、替换、透明度和精确历史保留这些值；切回拉伸的扩展尺寸及平铺数量超限原子拒绝。目标内缩归[图片目标内缩](#图片目标内缩)；固定页面方向、外链、背景关联图片填充及未知/重复/不透明源继续保护，仍归 P12 后续实现。实现归 [`shape-image.mbt`](../../../modules/formats/src/pptx/shape-image.mbt)和 [`object-image.mbt`](../../../modules/formats/src/pptx/object-image.mbt)，语义参考 [ONLYOFFICE 图片拉伸、裁剪和透明度绘制](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1778-L1848)，未复制上游源码。
+查询 `appearance.imageFill` 返回资源键或 null，`imageFillMode` 返回 `stretch`、`tile` 或 null，`imageFillReason` 返回设置图片填充的保护原因。`imageFillModeReason` 说明当前图片填充是否需要本地覆盖才能改变模式。读取本地、版式/母版和主题的内部图片关系，按来源部件解析；支持非负四边源裁剪及常量 `alphaModFix`。图片按预设形状轮廓裁剪，默认随对象旋转/翻转，Canvas/PDF 共用同一图元。已有本地图片填充可用 `fillOpacity` 修改透明度；继承图片先设置本地图片覆盖。带裁剪元数据的平铺复用 [ONLYOFFICE drawBlipFillTile](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1687-L1777)：使用整张源图的 96 DPI 尺寸、对齐和翻转，保留 `srcRect`；切回拉伸才应用裁剪。模式切换、替换、透明度和精确历史保留这些值；切回拉伸的扩展尺寸及平铺数量超限原子拒绝。目标内缩归[图片目标内缩](#图片目标内缩)；外链、背景关联图片填充及未知、重复或无法解析的源继续受保护。实现归 [`shape-image.mbt`](../../../modules/formats/src/pptx/shape-image.mbt)和 [`object-image.mbt`](../../../modules/formats/src/pptx/object-image.mbt)，语义参考 [ONLYOFFICE 图片拉伸、裁剪和透明度绘制](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1778-L1848)，未复制上游源码。
 
-`editObjects({ action: "imageFillMode", mode })` 在已有本地图片上切换拉伸和平铺，不新增图片或关系；继承填充须先设置本地覆盖。默认面板提供模式选择、应用及按所选模式上传文件。平铺采用 96 DPI，即源像素乘 0.75 pt，不读取嵌入 DPI。导入支持 `sx/sy`（1–100000000，以 100000 为一倍）、`tx/ty`（±182880000 EMU）、九种 `algn` 及 `flip=none/x/y/xy`；偏移和对齐确定原始格点，负索引仍保持交替镜像相位。换图保留已有平铺参数，切换回平铺使用默认顶左对齐、原尺寸和无翻转。非零源裁剪在平铺时保留，切回拉伸后生效；未知源继续保留并诊断。
+`editObjects({ action: "imageFillMode", mode })` 在已有本地图片上切换拉伸和平铺，不新增图片或关系；继承填充须先设置本地覆盖。所有选中形状均有本地图片填充时，面板在选定模式后直接提交，多选共用一次撤销。继承图片填充的模式下拉框会显示保护原因，仍可上传本地覆盖。尚未全部设置图片填充时，模式用于下一次上传。平铺采用 96 DPI，即源像素乘 0.75 pt，不读取嵌入 DPI。导入支持 `sx/sy`（1–100000000，以 100000 为一倍）、`tx/ty`（±182880000 EMU）、九种 `algn` 及 `flip=none/x/y/xy`；偏移和对齐确定原始格点，负索引仍保持交替镜像相位。换图保留已有平铺参数，切换回平铺使用默认顶左对齐、原尺寸和无翻转。非零源裁剪在平铺时保留，切回拉伸后生效；未知源继续保留并诊断。
 
 核心只生成覆盖形状的有限图片图元，沿同一轮廓裁剪供 Canvas/PDF 使用。每页最多 65536 个重复单元；应用、复制、尺寸修改及单选/多选变换预览超过预算时，在资源、历史或候选变化前拒绝。已有超预算源仍可原样保存，输出受预算保护。实现归 [`shape-tile.mbt`](../../../modules/formats/src/pptx/shape-tile.mbt)，尺寸、对齐和交替镜像依据 [ONLYOFFICE 平铺绘制](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1685-L1776)及[镜像纹理](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/Graphics.js#L870-L949)。未复制上游源码，未增加渲染后端或依赖。
+
+#### 平铺参数与图片绘制方向
+
+`PptxObject.imageTile` 在对象顶层返回平铺参数，无平铺时为 `null`。`editObjects({ action: "imageTile", field, value })` 一次修改选区中的一个参数。独立图片和形状图片填充使用同一命令。
+
+| `field` | 单位和范围 | 原生属性 |
+| --- | --- | --- |
+| `offsetX`、`offsetY` | −14400 至 14400 pt，写入时舍入到整数 EMU | `tx`、`ty` |
+| `scaleX`、`scaleY` | 0.001% 至 100000%，写入时舍入到 0.001 个百分点 | `sx`、`sy` |
+| `alignment` | `tl`、`t`、`tr`、`l`、`ctr`、`r`、`bl`、`b`、`br`，依次为上、中、下三行各自的左、中、右 | `algn` |
+
+数值必须有限，范围含端点。默认对象面板用 Enter 或 Tab 提交数值，选择对齐时直接提交。混选全部为平铺时仍可改一项，其余数值及各自的原生 `flip` 保留。`flip` 继续用于交替镜像，不属于可编辑字段。
+
+`editObjects({ action: "imageRotateWithShape", value })` 接受布尔值，适用于拉伸和平铺。对象顶层的 `imageRotatesWithShape` 返回有效值，无适用图片时为 `null`。缺省随形状旋转，显式关闭保存为 `rotWithShape="0"`。关闭时，源图按页面 X/Y 轴布置，以变换后填充框在页面上的轴对齐包围盒为基准。剪裁仍沿变换后的形状轮廓，描边、文字、选框及对象原生变换保持各自的几何。Canvas 和 PDF 使用同一剪裁与图片图元。
+
+两个命令要求对象模式和可编辑的本地图片源，平铺参数还要求所有目标当前为平铺。普通幻灯片中的继承对象只读，可进入实际归属的母版或版式编辑。形状自身继承的图片填充须先建立本地覆盖。已知继承值仍可读取和绘制。未知源、锁定对象及不可编辑填充沿已有保护规则拒绝修改。
+
+两个命令通过 `editPptxObjects` 执行。每次编辑把所有选中目标的原生属性变化作为同一次事务，复用原图片字节及关系。同值不新增历史。候选在提交前检查每页 65536 个重复单元及绘图坐标边界，超限整项拒绝。源 XML、选择及历史保持，合法编辑仍可继续。实现归 [平铺属性事务](../../../modules/formats/src/pptx/image-tile-edit.mbt)和[图片绘制框](../../../modules/formats/src/pptx/shape-image.mbt)。
 
 `editObjects({ action: "fillOpacity" | "strokeOpacity", opacity })` 分别设置纯色/本地图片填充和纯色边框的不透明度，值为 0–1，按 1/100000 舍入。默认 UI 使用百分比输入；查询返回两项有效值及各自保护原因，支持混合多选。无填充的一侧须先设置填充，0 保留形状和选择。100% 写入明确的不透明覆盖，不表示恢复继承。
 
 读取已有颜色的 alpha、alphaMod 和 alphaOff，按声明顺序计算并归一到 0–1。修改保留 RGB/系统色/主题色及 tint、shade、lumMod、lumOff 等关联；继承填充写为本地声明，主题 phClr 绑定到原引用颜色，保留主题和父级源。颜色与线宽修改保留已有有效不透明度；明确移除填充后不保留隐藏的 alpha 状态。操作复用同一多选源事务、待输入文字屏障和精确历史。未知颜色标记、保留注释、只读对象及预算失败拒绝全部成员。文字和页面背景的透明度仍受原保护。算法参考 [ONLYOFFICE 颜色 alpha 变换](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L2089-L2108)，实现归 [`shape-opacity.mbt`](../../../modules/formats/src/pptx/shape-opacity.mbt)。
 
-`editObjects({ action: "strokeDash", dash })` 修改所选本地形状（含组成员）的预设线型，适用已有多选、文字框和基础形状。`dash` 接受 `solid`、`dash`、`dashDot`、`dot`、`lgDash`、`lgDashDot`、`lgDashDotDot`、`sysDash`、`sysDashDot`、`sysDashDotDot` 或 `sysDot`；null 移除局部 `prstDash` 并恢复主题/父级，缺省为实线。`appearance.dash` 返回有效线型，`dashReason` 返回本操作的保护原因。默认 UI 提供线型选择、应用和恢复继承，混合选择继续显示混合状态。
+`editObjects({ action: "strokeDash", dash })` 修改所选本地形状（含组成员）的预设线型，适用已有多选、文字框和基础形状。`dash` 接受 `solid`、`dash`、`dashDot`、`dot`、`lgDash`、`lgDashDot`、`lgDashDotDot`、`sysDash`、`sysDashDot`、`sysDashDotDot` 或 `sysDot`；null 移除局部线型并恢复主题或父级定义，缺省为实线。`appearance.dash` 返回有效预设或 `custom`。自定义线型的 `dashPattern` 按线段、间隔的顺序给出线宽倍数。`dashReason` 说明保护原因。选择预设即应用，恢复继承可单独撤销。选中导入的自定义线型时，面板显示“导入的自定义线型”；所选对象的实际虚线序列不同时显示混合状态。
 
-修改只写目标 `prstDash`；缺少 `ln` 时按 DrawingML 顺序创建局部边框，保留颜色和宽度继承，明确的 `solid` 可覆盖主题虚线。行宽、颜色、填充、几何、文字、身份及其他部件保持，整组共用一次精确历史。重复同一直接值不新增历史，源注释/处理指令或未知线型属性保护修改；自定义 dash、重复声明及未知预设保留源并诊断。
+选择预设会替换目标 `prstDash` 或 `custDash`；缺少 `ln` 时按 DrawingML 顺序创建局部边框，保留颜色和宽度继承，明确的 `solid` 可覆盖主题虚线。行宽、颜色、填充、几何、文字、身份及其他部件保持，整组共用一次精确历史。重复同一直接值不新增历史，源注释/处理指令或未知线型属性保护修改。重复声明、无效自定义序列及未知预设保留源并诊断。
 
-预设使用 [ONLYOFFICE DashPatternPresets](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Metafile.js#L1767-L1820)的线宽倍数，普通短划线为 4/3，长划线为 8/3，系统短划线为 3/1。有效线宽变化同步缩放 dash。定位后的路径携带点值数组，Canvas 沿已有绘制样式执行并复原，PDF 使用单路径作用域中的 dash 指令，后续图元继续沿自身样式绘制。自定义 dash 继续实施。
+预设使用 [ONLYOFFICE DashPatternPresets](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Metafile.js#L1767-L1820)的线宽倍数，普通短划线为 4/3，长划线为 8/3，系统短划线为 3/1。有效线宽变化同步缩放 dash。定位后的路径携带点值数组，Canvas 沿已有绘制样式执行并复原，PDF 使用单路径作用域中的 dash 指令，后续图元继续沿自身样式绘制。导入的 `custDash` 支持最多 128 对线段与间隔，允许个别长度为零。两者以有效线宽为基准，整数 100000 对应一倍线宽。例如 0.5 磅边框上的 600000/600000 在画布和 PDF 中均为 3 磅线段、3 磅间隔。跨文稿复制保留有效自定义序列。
 
 `editObjects({ action: "strokeCap", cap })` 设置 `flat/rnd/sq` 平头/圆头/方头，null 恢复继承。`{ action: "strokeJoin", join }` 设置 `round/bevel` 圆角/斜角，null 恢复继承；`{ action: "strokeJoin", join: "miter", miterLimit }` 设置斜接，比例为 1–1000，按 1/100000 舍入。查询返回有效 `cap/join/miterLimit` 及 `penReason`，默认 UI 提供两类样式、斜接上限和各自恢复按钮。
 
@@ -254,7 +288,7 @@ PPTX 图片接受标准扩展 `{28A0092B-C50C-407E-A947-70E740481C1C}` 中的 `a
 
 导入读取局部、版式/母版及主题声明，缺省为无端点和中尺寸。编辑只替换指定节点，保留线宽、颜色、几何、文字、身份及其他部件；多选共享原子事务、精确历史和保存重开。重复直接值不增加历史。`noChangeArrowheads` 锁、只读/继承/组内对象、未知类型/尺寸/属性/子节点、重复声明、端点内注释及预算失败继续保护。连接线端点拖动及目标联动见[连接线](#连接线)。尺寸参考 [ONLYOFFICE EndArrow](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L7331-L7400)，轮廓参考 [DrawLineEnd](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L51-L500)；未复制上游源码。实现归 [`line-end.mbt`](../../../modules/formats/src/pptx/line-end.mbt)、[`line-end-edit.mbt`](../../../modules/formats/src/pptx/line-end-edit.mbt)及 [`pptx-line-ends.tsx`](../../../packages/pptx/src/react/pptx-line-ends.tsx)。
 
-主题颜色支持 sRGB、带 `lastClr` 的系统色、主题/颜色映射以及 tint、shade、lumMod、lumOff。支持无填充、纯色填充、实线及标准预设虚线、主题填充/边框/背景引用和无效果样式。未知颜色变换、填充或可见效果保留源并诊断，不静默宣称完整。占位符依类型/索引匹配，当前属性按具体声明覆盖继承值；写回不修改共享主题、母版或版式。
+主题颜色支持 sRGB、带 `lastClr` 的系统色、主题/颜色映射以及 tint、shade、lumMod、lumOff。支持无填充、纯色填充、实线、标准预设虚线及自定义虚线、主题填充/边框/背景引用和无效果样式。未知颜色变换、填充或可见效果保留源并诊断，不静默宣称完整。占位符依类型/索引匹配，当前属性按具体声明覆盖继承值；写回不修改共享主题、母版或版式。
 
 DrawingML `tint/shade` 先把 sRGB 转为线性 RGB，混色后再转回；`tint` 保留所给比例的原色，`shade` 乘该比例。两者仅接收 0–100000，按源顺序与 HSL、透明度变换组合。文字、形状、背景和表格共用此规则；既有表样式 XML 保持。参考 [ONLYOFFICE 色彩转换](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L2034-L2066)及 [tint/shade](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L2275-L2290)。
 
@@ -262,7 +296,7 @@ DrawingML `tint/shade` 先把 sRGB 转为线性 RGB，混色后再转回；`tint
 
 文本框读取基本字号、粗体/斜体、文字色、段落对齐、内边距、缩进、点值/百分比段距及行距、软换行和字符项目符号的字体/大小/颜色。形状 `fontRef` 颜色覆盖母版默认值；显式文字颜色仍优先。默认允许框外文字，`horzOverflow/vertOverflow="clip"` 裁剪对应轴。可完整测量的原生溢出用于屏幕与 PDF，不报告为显示不完整；编辑时的适配校验保持。无法建立文字几何时保留诊断、边界占位和对象文本查询。默认与锚定依据 [ONLYOFFICE 文字溢出](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L2396-L2434)。
 
-导入字号按半点精度显示，原始 XML 保持。`normAutofit` 存有 `fontScale` 时应用比例，再将文字字号四舍五入到整数点，至少 1 pt。缺少该属性时保留读取字号和原生溢出；实际编辑或显式适配才重算，并保存明确比例。百分比列表标记基于缩放后的文字字号计算，固定点数标记保持所给大小。规则依据 [ONLYOFFICE 字号导入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L9075-L9083)、[缩放取整](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Styles.js#L13965-L13978)及[列表大小](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Numbering/PresentationNumbering.js#L390-L401)。
+对象、表格文字和母版默认文字的字号按 DrawingML 原值查询和保存，精度为 0.01 pt。字号与字符间距输入框在 Enter 或失焦时提交有效值，Escape 恢复原值。画布和 PDF 排版沿用 ONLYOFFICE 的半磅精度。`normAutofit` 存有 `fontScale` 时应用比例，再将文字字号四舍五入到整数点，至少 1 pt。缺少该属性时保留读取字号和原生溢出；实际编辑或显式适配才重算，并保存明确比例。百分比列表标记基于缩放后的文字字号计算，固定点数标记保持所给大小。规则依据 [ONLYOFFICE 字号导入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L9075-L9083)、[缩放取整](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Styles.js#L13965-L13978)及[列表大小](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Numbering/PresentationNumbering.js#L390-L401)。
 
 `lnSpcReduction` 只缩减继承的自动行距，显式段落行距优先。普通文字先将每种实际字体的升降部归一至字号的 120%，再分别取本行最大升部、降部并相加。混合字体的自然行高可以超过单个字体的 120%；基线使用合并后的升部。上下标或行内对象仍保留较大行框。规则依据 [ONLYOFFICE 字体归一](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Drawing/DrawingDocument.js#L69-L93)及[行度量合并](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph_Recalculate.js#L2955-L2978)。首尾段距默认不计入边界，由 `spcFirstLastPara` 控制。居中和右对齐不计行尾空格；文字对中的负剩余空间允许原生溢出。PPTX 默认关闭字偶距和可选连字，保留阿拉伯文必需塑形；显式字符间距继续按原值应用。
 
@@ -277,6 +311,8 @@ DrawingML `tint/shade` 先把 sRGB 转为线性 RGB，混色后再转回；`tint
 编辑或显式适配时，以 5% 步长求解 25%–100% 的字体缩放，并将继承行距缩减设为字体缩减量的 20%；标题占位符最低为 90%。检查可用宽高，写回必要 `fontScale/lnSpcReduction` 并保留基准字号。依据 [ONLYOFFICE 自动适配](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L5080-L5179)和[显式行距合并](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph.js#L11364-L11380)。字段所在框保持文字编辑保护；简单编号字段的显示见下节。其他字段、扩展图片列表、东亚字符直排及文字变形继续诊断或保护。
 
 `editPptxObjects` / `PresentationEditor.editObjects` 已支持 `{ action: "textInsets", left, top, right, bottom }`、`{ action: "textAnchor", anchor }`、`{ action: "textWrap", wrap }` 和 `{ action: "textFit", fit }`。四边距离为 0–14400 pt，舍入为整数 EMU，须保留有效文字区域；anchor 为 `t`、`ctr` 或 `b`。布尔 wrap 控制框内换行。fit 为 `none`（固定框）、`shrink`（缩小字体）或 `resize`（形状随文字调整大小），分别保存 `noAutofit`、`normAutofit` 或 `spAutoFit`。它们作用于所选本地顶层文本形状，文字模式和对象模式均可调用，多选合为一次源事务。默认 UI 提供四边输入、垂直对齐、换行开关和适配模式，保留待提交的原生文字输入。
+
+文本框面板按字段提交。边距、文字角度、列数和列间距在按 Enter 或离开输入框时应用，Esc 取消本次输入。方向、对齐、文字适配和复选项在选择时应用。多选时，每个属性分别显示一致值或混合状态。`textInsets` 和 `textColumns` 均可只传需要更改的字段，至少传一个。每次确认只生成一次编辑，保留各对象的其他边距和列设置；设置多列时按原有规则开启换行。无法为文字留下可用区域时，用户可以在原面板修正数值。
 
 每个 `PptxObject.textFrame` 返回有效 `left/top/right/bottom/anchor/wrap/fit/columns/columnGap/rtlColumns/direction/rotation/upright` 及保护原因 `reason`。修改保留文字、字符格式、身份、选择和其他部件；缺失 `bodyPr` 与适配节点按 DrawingML 顺序创建，其他属性和非目标注释原样保留。`shrink` 重新测量并保存比例，最低允许字号仍无法容纳时原子拒绝。`none` 保留当前尺寸及原生溢出设置。
 
@@ -325,6 +361,8 @@ script 接受 `baseline`、`superscript` 或 `subscript`，分别写入 DrawingM
 `{ action: "clearParagraphFormat" }` 清除所涉段落的直接对齐、左/右/首行缩进、行段距、制表位/默认间隔及本地项目符号、编号、符号字体/大小/颜色定义，恢复继承。保留 `lvl`、`defRPr`、字符内容及其元信息；扩展图片项目符号和未支持的编号类型仍保护。段落选择沿用 `textParagraph` 的范围规则，对象模式处理全部所选框。清除沿现有源事务、字体预检、适配与输出预算执行；未知格式标记或失败保持源与历史，撤销精确恢复原属性和选择。默认 UI 提供两个清除按钮，宿主与 Worker 沿 `editObjects` 调用。语义参考 [ONLYOFFICE 段落清除](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph.js#L11606-L11663)。
 
 `{ action: "textParagraph", format }` 修改段距、行距、缩进、方向及列表。`PptxParagraphFormat` 可含 `left/right/first/before/after/line/list/level/rtl/listFont/listSize/listColor/tabs/defaultTab`，至少提供一项，省略项保持。三个标记样式字段和两个制表位字段接受 null，含义见下文；拒绝其他 null 和未知字段。left/right 为 0–4032 pt，first 为 -4032–4032 pt，相对段落起始侧缩进指定首行或悬挂缩进，核心舍入为整数 EMU。before/after/line 使用 `PptxTextSpacing`：`{ unit: "point" | "percent", value }`。段前/段后点值为 0–1584 pt，百分比为 0–1000%；行距点值至少 0.01 pt，百分比至少 0.001%，上限相同。点值和百分比分别保存到百分之一点和千分之一百分比；100% 为单倍行距。输出范围与顺序参考 [ONLYOFFICE TextSpacing](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/TextSpacing.cpp#L90-L162)及[段落属性](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/TextParagraphPr.cpp#L196-L218)。
+
+普通段落和母版分级面板的缩进、段前段后距、行距、列表字号和默认制表间隔可用 Enter、Tab 或失焦提交。Enter 保留数值框焦点，Escape 恢复已提交值。切换单位会用原数字和新单位提交一项修改。选区值混合，或原数字超出新单位的范围或精度时，输入框留空并等待新值；取消或离开这组控件会恢复原设置。切换文字选区或母版级别会丢弃未提交的旧草稿。母版中可在同一数值框连续输入，第一笔修改确认时保留正在输入的第二笔草稿。两次有效提交可分别撤销。
 
 `tabs` 使用最多 32 项的 `PptxParagraphTab { position, align }`；position 为 0–1584 pt 内的整数 twip，严格递增且不重复，align 为 `left/center/right/decimal`。写入原生 `tabLst/tab`，对齐分别为 `l/ctr/r/dec`，不生成引导符或竖线。`defaultTab` 为 0–1584 pt，舍入到整数 EMU 后写 `defTabSz`；零关闭后续默认间隔。缺省沿 [ONLYOFFICE 演示文稿的 25.4 mm／72 pt](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L2889-L2899)。查询返回共同有效值，混合项为 null。DrawingML 的位置和对齐定义见[原生制表位](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.tabstop?view=openxml-3.0.1)。
 
@@ -386,6 +424,8 @@ RTL 悬挂文字列表在测量时给文本框增加 0.01 mm。换行、正文�
 P6 基础与检查边界归 [P6 结果](../../implemented/p6-pptx-editing.md)，已交付创作能力归 [P12](../../implemented/p12-pptx-core.md)，其他兼容归 [P14](../roadmap.md#p14-兼容与性能已完成)。Chromium 受控输入事件已验证；没有追加系统输入源、Windows/PowerPoint、VoiceOver、其他浏览器或性能验收。
 
 ### 连接线
+
+同一幻灯片上的连接线可以引用另一个组内的形状。读取时校验引用和连接点，并按文件保存的连接线几何绘制到画布和 PDF。跨父组的重连以及需要重新计算这些连接线的移动受编辑保护。
 
 `PresentationEditor.editObjects({ action: "insertConnector", kind, start, end })` 创建原生 `p:cxnSp`。必填 `kind` 与原生预设的对应关系见下表。`connectorEndpoints` 用相同的类型和两端参数修改唯一选中的连接线；显式切换类型与端点修改合为一项历史，新类型恢复默认调节点。MoonBit 使用 `InsertConnector(kind, start, end)` / `ConnectorEndpoints(kind, start, end)` 及 `ConnectorEnd`，Wasm/Web 导出 `PptxConnectorEnd`：`{ x, y, target, site }`。坐标使用磅；`target=""` 表示自由端点，`site` 必须为 0。创建时连接线及目标位于顶层。编辑时 `target` 须属于同一源部件、同一直接父容器；坐标由目标的原生连接点计算，输入坐标仍须有限且有界。自由端点与查询端点始终使用页面坐标。
 

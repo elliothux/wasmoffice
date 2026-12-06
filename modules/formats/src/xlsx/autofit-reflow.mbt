@@ -87,12 +87,13 @@ fn Sheet::apply_fitted_sizes(
   strings : Array[(String, Bool)],
   styles : Int32,
   rows~ : Bool,
+  best_fit~ : Bool = true,
 ) -> Sheet raise @failure.Failure {
   if sizes.is_empty() {
     return self
   }
   let (document, edit) = self.document.edit_source(
-    self.fitted_changes(sizes, rows~),
+    self.fitted_changes(sizes, rows~, best_fit~),
   )
   if document.source() == self.document.source() {
     return self
@@ -110,6 +111,69 @@ fn Sheet::apply_fitted_sizes(
 }
 
 ///|
+fn Session::grow_default_columns(
+  self : Session,
+  sheets : Array[Sheet],
+  index : Int32,
+  cells : Array[String],
+  calculation : Calculation,
+  styles : Array[CellStyle],
+  edits : Array[(String, @xml.Edit)],
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  work : FitWork,
+) -> Sheet raise @failure.Failure {
+  let sheet = sheets[index]
+  guard self.dimension_reason(sheet).is_empty() && !sheet.view.formulas else {
+    return sheet
+  }
+  let columns : Set[Int32] = Set([])
+  let changed : Map[(Int32, Int32), Bool] = Map([])
+  for name in cells {
+    let address = Address::parse(name)
+    if sheet.dimensions.rows.size(address.row) == 0 ||
+      sheet.dimensions.columns.spans.any(span => {
+        span.first <= address.column && address.column <= span.last
+      }) ||
+      sheet.merges.any(range => range.contains(address)) {
+      continue
+    }
+    columns.add(address.column)
+    changed[(address.row, address.column)] = true
+  }
+  if columns.is_empty() {
+    return sheet
+  }
+  let sizes = self.fit_sizes(
+    sheet,
+    sheets,
+    index,
+    calculation,
+    styles,
+    columns.to_array(),
+    probe,
+    profile,
+    work,
+    rows=false,
+    grow_default=true,
+    changed=Some(changed),
+  ) catch {
+    @failure.Failure(code="protected-content" | "missing-font", ..) =>
+      return sheet
+    error => raise error
+  }
+  // A one-time expansion is not a request to keep the column in AutoFit mode.
+  sheet.apply_fitted_sizes(
+    sizes,
+    edits,
+    self.strings,
+    styles.length(),
+    rows=false,
+    best_fit=false,
+  )
+}
+
+///|
 fn Session::reflow_dimensions(
   self : Session,
   sheets : Array[Sheet],
@@ -120,6 +184,7 @@ fn Session::reflow_dimensions(
   work : FitWork,
   parts : Map[String, @xml.Document],
   workbook : @xml.Document,
+  fit_default_columns : (Int32, Array[String])?,
 ) -> Unit raise @failure.Failure {
   let view = {
     ..self,
@@ -127,6 +192,12 @@ fn Session::reflow_dimensions(
     workbook,
     parts,
     calculation: Some(calculation),
+  }
+  if fit_default_columns is Some((index, cells)) &&
+    context is Some((probe, profile)) {
+    sheets[index] = view.grow_default_columns(
+      sheets, index, cells, calculation, styles, edits, probe, profile, work,
+    )
   }
   let old : Map[String, (Int32, Sheet)] = Map([])
   for index, sheet in self.sheets {
@@ -189,16 +260,19 @@ fn Session::reflow_dimensions(
         .get((index, cell.address))
         .unwrap_or(cell.value)
       let before = previous.bind(entry => entry.1.cells.get(name))
-      if before is Some(before) && previous is Some((old_index, old_sheet)) {
+      if previous is Some((old_index, old_sheet)) &&
+        (before is Some(_) || (value == Blank && cell.formula is None)) {
         let original = self.calculation
-          .bind(item => item.values.get((old_index, before.address)))
-          .unwrap_or(before.value)
+          .bind(item => item.values.get((old_index, cell.address)))
+          .unwrap_or_else(() => {
+            before.map(entry => entry.value).unwrap_or(Blank)
+          })
         original_work.remaining = work.formulas.remaining
         let original_style = old_conditional
           .unwrap()
           .applied(
-            self.styles[old_sheet.style_at(before.address)],
-            before.address,
+            self.styles[old_sheet.style_at(cell.address)],
+            cell.address,
             self.sheets,
             old_index,
             self.calculation.map(c => c.values).unwrap_or(Map([])),
@@ -213,9 +287,19 @@ fn Session::reflow_dimensions(
           calculation.values,
           work.formulas,
         )
-        if original == value &&
+        // Materializing a blank may add font height, an icon, or a cell to an across-cell text run.
+        let same_presence_for_fit = before is Some(_) ||
+          (
+            candidate_style.font == self.normal_font &&
+            candidate_style.size == self.normal_size &&
+            candidate_style.icon is None &&
+            !(candidate_style.horizontal is ("centerContinuous" | "fill")) &&
+            candidate_style.diagnostic.is_empty()
+          )
+        if same_presence_for_fit &&
+          original == value &&
           rich_before.get(name) == rich_after.get(name) &&
-          before.formula == cell.formula &&
+          before.bind(entry => entry.formula) == cell.formula &&
           original_style.measurement_key() == candidate_style.measurement_key() &&
           original_style.diagnostic == candidate_style.diagnostic {
           continue

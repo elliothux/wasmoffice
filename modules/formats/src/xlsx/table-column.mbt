@@ -32,13 +32,7 @@ fn Session::set_table_column_formula(
         "limit-exceeded", "Calculated column authoring requires 1..4096 data cells",
       )
     }
-    let work : FormulaWork = {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: self.focus,
-      names: self.formula_names(),
-    }
+    let work : FormulaWork = self.formula_work(origin=self.focus)
     for row in first..<=last {
       let address = Address::{ row, column: table.range.left + position, }.name()
       let formula = expression.source(rows=row - first, invalid_ref=true)

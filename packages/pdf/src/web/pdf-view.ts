@@ -1,5 +1,7 @@
+import { observeViewportSize } from "@open-document/web-core/viewport-zoom";
 import { CommandQueue } from "@open-document/web-core/command-queue";
-import { pdfSearchTextUnits } from "@open-document/wasm/engine-source";
+import { PdfBitmapCache } from "./pdf-bitmap-cache.js";
+import { PdfSearchRunner } from "./pdf-search-runner.js";
 import type {
   PdfLayout,
   PdfQuery,
@@ -7,24 +9,31 @@ import type {
   PdfRangeSelection,
 } from "../core/pdf.js";
 import type { PdfClient } from "./pdf.js";
+import {
+  bindPdfViewInput,
+  createPdfViewElements,
+  fitPdfWidth,
+  pdfAvailableWidth,
+  isPdfAnnotationHit,
+  protectedPdfInput,
+} from "./pdf-view-elements.js";
 import { PdfCanvas } from "./pdf-canvas.js";
 import { PdfReading, readingPoint, type ReadingPage } from "./pdf-reading.js";
-import { bindPdfKeyboard } from "./pdf-keyboard.js";
+import { copyPdfSelection } from "./pdf-keyboard.js";
 import {
   type EditorOutput,
   type EditorSnapshot,
 } from "@open-document/web-core/editor-state";
 import {
   createPdfEditorState,
+  idlePdfInput,
   type PdfMatch,
   type PdfEditorData,
   type PdfViewHooks,
 } from "./pdf-viewer-state.js";
-
+const fitZoom = Symbol("fit zoom");
 /** Bounded reading views, with text and geometry supplied by the core. */
 export class PdfView {
-  readonly element = document.createElement("section");
-  readonly viewport = document.createElement("div");
   private singleSurface = new PdfCanvas();
   surface = this.singleSurface;
   private reading: PdfReading | undefined;
@@ -42,82 +51,47 @@ export class PdfView {
   readonly observable: ReturnType<typeof createPdfEditorState>;
   errorMessage = "";
   pageDiagnostics: readonly string[] = [];
-  private searching = false;
-  private searchPage = 0;
   private cleanup: Promise<void> | undefined;
   private zoom = 1;
-  private readonly semantics = document.createElement("pre");
+  private autoZoom = true;
+  private readonly elements = createPdfViewElements(this.surface);
+  readonly setLocale = this.elements.setLocale;
+  readonly element = this.elements.element;
+  readonly viewport = this.elements.viewport;
+  private readonly semantics = this.elements.semantics;
   private readonly events = new AbortController();
   private readonly queue = new CommandQueue(
     128,
     () => new Error("PDF input queue exceeds budget"),
   );
-  private backgroundPending = 0;
-  private searchId = 0;
-  private matches: PdfMatch[] = [];
-  private searchQuery = "";
-  private matchIndex = -1;
+  private readonly searchRunner = new PdfSearchRunner();
+  private readonly singleBitmapCache = new PdfBitmapCache();
   private selection = { anchor: 0, focus: 0 };
   private gesture = 0;
   private anchor = 0;
   private dragging = false;
   private moving = false;
   private latestPoint:
-    | {
-        x: number;
-        y: number;
-        gesture: number;
-        page?: string;
-        layoutId?: number;
-      }
-    | undefined;
-
+    (ReturnType<typeof readingPoint> & { clickRevision?: number }) | undefined;
   constructor(
     readonly client: PdfClient,
     state: PdfQuery,
-    root: HTMLElement,
+    private readonly root: HTMLElement,
     profile: Record<string, string>,
     private readonly hooks: PdfViewHooks = {},
   ) {
     this.state = state;
     this.profile = profile;
     this.observable = createPdfEditorState(state);
-    Object.assign(this.element.style, {
-      display: "flex",
-      flexDirection: "column",
-      flex: "1",
-      minHeight: "0",
-    });
-    this.element.setAttribute("aria-label", "PDF document");
-    this.viewport.tabIndex = 0;
-    this.viewport.setAttribute("role", "group");
-    this.viewport.setAttribute(
-      "aria-label",
-      "PDF page; Page Up and Page Down navigate pages",
-    );
-    Object.assign(this.viewport.style, {
-      position: "relative",
-      flex: "1",
-      minHeight: "0",
-      maxWidth: "100%",
-      overflow: "auto",
-      touchAction: "none",
-    });
-    this.viewport.append(this.surface.canvas, this.surface.overlay);
-    Object.assign(this.semantics.style, {
-      position: "absolute",
-      width: "1px",
-      height: "1px",
-      overflow: "hidden",
-      clipPath: "inset(50%)",
-      whiteSpace: "pre-wrap",
-    });
-    this.semantics.setAttribute("aria-label", "PDF page text in content order");
-    this.element.append(this.viewport, this.semantics);
     root.append(this.element);
+    observeViewportSize(root, this.events.signal, () => {
+      if (this.layout && this.autoZoom && !this.paused && !this.closing)
+        this.perform(() =>
+          this.enqueue(() => this.resize(), false, "viewport"),
+        );
+    });
     this.bindInput();
   }
-
   readonly getSnapshot = (): EditorSnapshot<PdfEditorData> =>
     this.observable.getSnapshot();
   readonly subscribe = (listener: () => void): (() => void) =>
@@ -140,57 +114,63 @@ export class PdfView {
     this.hooks.pauseChanged?.();
     this.publish();
     if (paused) await this.queue.whenIdle();
+    else if (this.autoZoom && this.layout)
+      await this.enqueue(() => this.resize());
   }
-  inputState(): {
-    draft: boolean;
-    composition: boolean;
-    dragging?: boolean;
-    property: string;
-    propertyReason: string;
-    applying: boolean;
-  } {
-    return {
-      draft: false,
-      composition: false,
-      property: "",
-      propertyReason: "",
-      applying: false,
-    };
+  inputState() {
+    return { ...idlePdfInput };
+  }
+  get readingView(): PdfReading | undefined {
+    return this.reading;
+  }
+  fieldPage(id: string) {
+    if (this.reading) {
+      const page = this.reading.get(id);
+      if (page) return { canvas: page.surface.canvas, scale: page.scale };
+    } else if (this.layout?.page === id) {
+      return { canvas: this.surface.canvas, scale: this.scale };
+    }
   }
   publish(): void {
     const input = this.hooks.inputState?.() ?? this.inputState();
+    const marqueeMode = input.marqueeMode ?? null;
+    const sr = this.searchRunner;
     const old = this.observable.getSnapshot().data;
     const data =
       old.query === this.state &&
       old.readingMode === this.readingMode &&
-      old.matches === this.matches &&
-      old.searchQuery === this.searchQuery &&
-      old.matchIndex === this.matchIndex &&
-      old.searching === this.searching &&
-      old.searchPage === this.searchPage &&
+      old.matches === sr.matches &&
+      old.searchQuery === sr.searchQuery &&
+      old.matchIndex === sr.matchIndex &&
+      old.searching === sr.searching &&
+      old.searchPage === sr.searchPage &&
       old.property === input.property &&
       old.propertyReason === input.propertyReason &&
-      old.applying === input.applying
+      old.applying === input.applying &&
+      old.marqueeMode === marqueeMode
         ? old
         : {
             readingMode: this.readingMode,
             query: this.state,
-            matches: this.matches,
-            searchQuery: this.searchQuery,
-            matchIndex: this.matchIndex,
-            searching: this.searching,
-            searchPage: this.searchPage,
+            matches: sr.matches,
+            searchQuery: sr.searchQuery,
+            matchIndex: sr.matchIndex,
+            searching: sr.searching,
+            searchPage: sr.searchPage,
             property: input.property,
             propertyReason: input.propertyReason,
             applying: input.applying,
+            marqueeMode,
           };
     this.observable.update({
       revision: this.state.revision,
+      contentRevision: this.state.contentRevision,
       canUndo: this.state.canUndo && !input.draft && !input.applying,
       canRedo: this.state.canRedo && !input.draft && !input.applying,
       page: this.state.pages.findIndex((page) => page.id === this.state.page),
       pageCount: this.state.pages.length,
       zoom: this.zoom,
+      autoZoom: this.autoZoom,
       selection: this.rangeSelection
         ? "pages"
         : this.selection.anchor === this.selection.focus
@@ -199,10 +179,7 @@ export class PdfView {
       composition: input.composition,
       dragging: this.dragging || input.dragging === true,
       draft: input.draft,
-      busy: Math.max(
-        this.queue.pending - this.backgroundPending,
-        input.applying ? 1 : 0,
-      ),
+      busy: Math.max(this.queue.blocking, input.applying ? 1 : 0),
       paused: this.paused,
       stopped: this.stopped,
       closed: this.closed,
@@ -212,27 +189,24 @@ export class PdfView {
       data,
     });
   }
-
   get snapshot(): Readonly<PdfQuery> {
     return this.state;
   }
   get displayedPage(): Readonly<PdfLayout> | undefined {
     return this.layout;
   }
-
   perform(action: () => Promise<unknown>): void {
-    void action().catch((error) => {
-      if (!this.closed && !this.closing) {
-        this.errorMessage =
-          error instanceof Error ? error.message : String(error);
-        this.publish();
-      }
-    });
+    void action().catch(this.report);
   }
+  readonly report = (error: unknown): void => {
+    if (this.closed || this.closing) return;
+    this.errorMessage = error instanceof Error ? error.message : String(error);
+    this.publish();
+  };
   enqueue<T>(
     action: () => Promise<T>,
     output = false,
-    background = false,
+    background: boolean | "viewport" = false,
   ): Promise<T> {
     if (this.closed || this.closing)
       return Promise.reject(new Error("PDF viewer is closed"));
@@ -241,27 +215,23 @@ export class PdfView {
     return this.queue.enqueue(
       action,
       () => {
-        if (background) this.backgroundPending++;
         this.publish();
-        this.element.setAttribute(
-          "aria-busy",
-          String(this.queue.pending > this.backgroundPending),
-        );
+        this.element.setAttribute("aria-busy", String(this.queue.blocking > 0));
       },
       (result) => {
-        if (!background && result.status === "rejected") {
+        if (background !== true && result.status === "rejected") {
           const error: unknown = result.reason;
           this.errorMessage =
             error instanceof Error ? error.message : String(error);
         }
-        if (background) this.backgroundPending--;
         this.publish();
         if (!this.closed)
           this.element.setAttribute(
             "aria-busy",
-            String(this.queue.pending > this.backgroundPending),
+            String(this.queue.blocking > 0),
           );
       },
+      background,
     );
   }
   checkDraft(): void {
@@ -276,14 +246,8 @@ export class PdfView {
     else this.publish();
   }
   retainSearch(): void {
-    this.cancelSearch();
-    const order = new Map(
-      this.state.pages.map((page, index) => [page.id, index]),
-    );
-    this.matches = this.matches
-      .filter((match) => order.has(match.page))
-      .sort((left, right) => order.get(left.page)! - order.get(right.page)!);
-    this.matchIndex = -1;
+    this.singleBitmapCache.clear();
+    this.searchRunner.retain(this.state.pages, () => this.publish());
   }
   private useReadingPage({ layout, surface, scale }: ReadingPage): void {
     this.layout = layout;
@@ -300,7 +264,17 @@ export class PdfView {
     this.errorMessage = "";
     this.stateChanged();
   }
-  async paint(page = this.state.page): Promise<void> {
+  activateFieldPage(id: string): void {
+    if (id === this.state.page) return;
+    this.perform(() =>
+      this.enqueue(async () => {
+        const page = this.reading?.get(id);
+        if (page && page.layout.page !== this.state.page)
+          await this.paintReadingPage(page);
+      }),
+    );
+  }
+  async paint(page = this.state.page, navigate = true): Promise<void> {
     this.rangeSelection = undefined;
     this.gesture++;
     this.dragging = false;
@@ -308,13 +282,30 @@ export class PdfView {
     this.selection = { anchor: 0, focus: 0 };
     try {
       if (this.reading) {
+        if (this.autoZoom) this.zoom = this.fittedZoom();
         await this.paintReadingPage(
-          await this.reading.update(this.state, page, this.zoom),
+          await this.reading.update(this.state, page, this.zoom, navigate),
         );
         return;
       }
       const previous = this.layout;
+      const dpr = window.devicePixelRatio;
       if (previous && previous.page !== page) {
+        if (
+          previous.images.length > 0 &&
+          previous.revision === this.state.revision
+        ) {
+          this.singleBitmapCache.store(
+            this.singleBitmapCache.key(
+              previous.revision,
+              previous.page,
+              this.zoom,
+              dpr,
+            ),
+            this.surface.canvas,
+            this.scale,
+          );
+        }
         await this.client.execute({
           operation: "releasePdfView",
           layoutId: previous.id,
@@ -329,9 +320,25 @@ export class PdfView {
       if (this.closing || this.closed) return;
       this.state = { ...this.state, page: layout.page };
       this.layout = layout;
-      await this.surface.prepare(this.client, layout);
-      if (this.closing || this.closed) return;
-      this.scale = this.surface.draw(layout, 0, this.zoom);
+      if (this.autoZoom) this.zoom = this.fittedZoom();
+      const cachedBitmap =
+        layout.images.length > 0
+          ? this.singleBitmapCache.get(
+              this.singleBitmapCache.key(
+                this.state.revision,
+                layout.page,
+                this.zoom,
+                dpr,
+              ),
+            )
+          : undefined;
+      if (cachedBitmap) {
+        this.scale = this.surface.blitCached(cachedBitmap);
+      } else {
+        await this.surface.prepare(this.client, layout);
+        if (this.closing || this.closed) return;
+        this.scale = this.surface.draw(layout, 0, this.zoom);
+      }
       this.stopped = false;
       this.semantics.textContent = layout.text;
       this.pageDiagnostics = [
@@ -357,9 +364,8 @@ export class PdfView {
     return this.enqueue(async () => {
       const state = await this.client.execute({ operation: "queryPdf" });
       if (state.revision !== this.state.revision) {
-        this.matches = [];
-        this.matchIndex = -1;
-        this.cancelSearch();
+        this.singleBitmapCache.clear();
+        this.searchRunner.reset(() => this.publish());
       }
       this.state = state;
       await this.paint();
@@ -372,30 +378,58 @@ export class PdfView {
   async navigatePage(delta: number): Promise<void> {
     this.checkDraft();
     return this.enqueue(async () => {
-      const index = this.state.pages.findIndex(
-        (page) => page.id === this.state.page,
-      );
-      const next =
-        this.state.pages[
-          Math.max(0, Math.min(this.state.pages.length - 1, index + delta))
-        ];
+      const { pages, page } = this.state;
+      const index = pages.findIndex(({ id }) => id === page);
+      const target = Math.max(0, Math.min(pages.length - 1, index + delta));
+      const next = pages[target];
       if (next) await this.paint(next.id);
     });
   }
-  async setZoom(zoom: number): Promise<void> {
-    if (!Number.isFinite(zoom) || zoom < 0.25 || zoom > 4)
-      throw new Error("Invalid PDF zoom");
+  readonly setZoom = (zoom: number) => this.changeZoom(zoom);
+  readonly fitToView = () => this.changeZoom(fitZoom);
+  private async changeZoom(value: number | typeof fitZoom, minimum = 0.25) {
+    const valid = typeof value === "number" && value >= minimum && value <= 4;
+    if (value !== fitZoom && !valid) throw new Error("Invalid PDF zoom");
     return this.enqueue(async () => {
-      if (!this.layout) throw new Error("PDF page is not displayed");
-      this.zoom = zoom;
+      const zoom = value === fitZoom ? this.fittedZoom() : value;
+      await this.applyZoom(zoom, value === fitZoom);
+    });
+  }
+  private fittedZoom = () => fitPdfWidth(this, this.root, this.readingMode);
+  private async resize(): Promise<void> {
+    if (!this.autoZoom || !this.layout || this.paused || this.stopped) return;
+    const zoom = this.fittedZoom();
+    if (zoom !== this.zoom) await this.applyZoom(zoom);
+  }
+  private async applyZoom(zoom: number, autoZoom = this.autoZoom) {
+    const layout = this.layout;
+    if (!layout) throw new Error("PDF page is not displayed");
+    const { scrollLeft, scrollTop } = this.viewport;
+    const draw = async (factor: number) => {
       if (this.reading) {
         this.useReadingPage(
-          await this.reading.update(this.state, this.state.page, zoom),
+          await this.reading.update(this.state, this.state.page, factor),
         );
-      } else this.scale = this.surface.draw(this.layout, 0, zoom);
+      } else {
+        this.singleBitmapCache.clear();
+        if (layout.images.length > 0)
+          await this.surface.prepare(this.client, layout);
+        this.scale = this.surface.draw(layout, 0, factor);
+      }
       await this.updateSelection();
-      this.publish();
-    });
+    };
+    try {
+      await draw(zoom);
+    } catch (error) {
+      await draw(this.zoom);
+      this.viewport.scrollLeft = scrollLeft;
+      this.viewport.scrollTop = scrollTop;
+      throw error;
+    }
+    this.zoom = zoom;
+    this.autoZoom = autoZoom;
+    this.errorMessage = "";
+    this.publish();
   }
   async updateSelection(
     anchor?: number,
@@ -463,25 +497,42 @@ export class PdfView {
       throw new Error("Unknown PDF reading mode");
     return this.enqueue(async () => {
       if (mode === this.readingMode) return;
-      await this.reading?.dispose();
-      if (this.readingMode === "single") this.singleSurface.dispose();
-      this.reading = undefined;
-      this.readingMode = mode;
-      if (mode === "single") {
-        this.singleSurface = new PdfCanvas();
-        this.surface = this.singleSurface;
-        this.viewport.replaceChildren(
-          this.surface.canvas,
-          this.surface.overlay,
-        );
-      } else {
-        this.reading = new PdfReading(
-          this.client,
-          this.viewport,
-          this.profile,
-          mode,
-          (action) =>
-            this.enqueue(async () => {
+      const previous = this.readingMode;
+      const zoom = this.zoom;
+      const { scrollLeft, scrollTop } = this.viewport;
+      await this.mountReadingMode(mode);
+      try {
+        await this.paint();
+      } catch (error) {
+        await this.mountReadingMode(previous);
+        this.zoom = zoom;
+        await this.paint();
+        this.viewport.scrollLeft = scrollLeft;
+        this.viewport.scrollTop = scrollTop;
+        throw error;
+      }
+    });
+  }
+  private async mountReadingMode(mode: "single" | "continuous" | "double") {
+    this.singleBitmapCache.clear();
+    await this.reading?.dispose();
+    if (this.readingMode === "single") this.singleSurface.dispose();
+    this.reading = undefined;
+    this.readingMode = mode;
+    if (mode === "single") {
+      this.singleSurface = new PdfCanvas();
+      this.surface = this.singleSurface;
+      this.viewport.replaceChildren(this.surface.canvas, this.surface.overlay);
+    } else {
+      this.reading = new PdfReading(
+        this.client,
+        this.viewport,
+        this.profile,
+        mode,
+        () => pdfAvailableWidth(this.root, this.viewport),
+        (action) =>
+          this.enqueue(
+            async () => {
               const page = await action(
                 !this.dragging &&
                   !this.rangeSelection &&
@@ -490,11 +541,12 @@ export class PdfView {
               );
               if (page && this.layout?.id !== page.layout.id)
                 await this.paintReadingPage(page);
-            }),
-        );
-      }
-      await this.paint();
-    });
+            },
+            false,
+            "viewport",
+          ),
+      );
+    }
   }
   async selectRange(
     anchorPage: string,
@@ -527,81 +579,40 @@ export class PdfView {
     return result;
   }
   cancelSearch(): void {
-    this.searchId++;
-    this.searching = false;
-    this.publish();
+    this.searchRunner.cancel(() => this.publish());
   }
   async search(
     query: string,
   ): Promise<{ complete: boolean; matches: PdfMatch[] }> {
-    if (!query || query.length > pdfSearchTextUnits)
-      throw new Error(
-        `Search requires 1 through ${pdfSearchTextUnits} UTF-16 units`,
-      );
-    const id = ++this.searchId,
-      revision = this.state.revision,
-      pages = this.state.pages.map((page) => page.id);
-    const matches: PdfMatch[] = [];
-    this.matches = [];
-    this.searchQuery = query;
-    this.matchIndex = -1;
-    this.searching = true;
-    this.searchPage = 0;
-    this.publish();
-    let complete = true;
-    try {
-      for (const [index, page] of pages.entries()) {
-        if (
-          id !== this.searchId ||
-          this.closing ||
-          this.closed ||
-          this.state.revision !== revision
-        )
-          return { complete: false, matches: [...matches] };
-        const result = await this.enqueue(() =>
-          this.client.execute({
-            operation: "searchPdfPage",
-            revision,
-            page,
-            query,
-            profile: this.profile,
-          }),
-        );
-        if (
-          id !== this.searchId ||
-          this.closing ||
-          this.closed ||
-          this.state.revision !== revision
-        )
-          return { complete: false, matches: [...matches] };
-        if (matches.length + result.hits.length > 10000)
-          throw new Error(
-            "Viewer search results exceed 10000; use a narrower query",
-          );
-        matches.push(
-          ...result.hits.map((hit) => ({
-            page,
-            start: hit.start,
-            end: hit.end,
-          })),
-        );
-        complete &&= result.complete;
-        this.matches = [...matches];
-        this.searchPage = index + 1;
-        this.publish();
-      }
-    } finally {
-      if (id === this.searchId) {
-        this.searching = false;
-        this.publish();
-      }
-    }
-    return { complete, matches: [...matches] };
+    return this.searchRunner.run(
+      {
+        getState: () => this.state,
+        isStopped: () => this.closing || this.closed,
+        searchPage: (revision, page, text) =>
+          this.enqueue(
+            () =>
+              this.client.execute({
+                operation: "searchPdfPage",
+                revision,
+                page,
+                query: text,
+                profile: this.profile,
+              }),
+            false,
+            true,
+          ),
+        publish: () => this.publish(),
+      },
+      query,
+    );
   }
   async nextMatch(delta = 1): Promise<void> {
     return this.navigateMatch(
       () =>
-        (this.matchIndex + delta + this.matches.length) % this.matches.length,
+        (this.searchRunner.matchIndex +
+          delta +
+          this.searchRunner.matches.length) %
+        this.searchRunner.matches.length,
       true,
     );
   }
@@ -613,12 +624,12 @@ export class PdfView {
     focus: boolean,
   ): Promise<void> {
     this.checkDraft();
-    const search = this.searchId;
+    const search = this.searchRunner.searchId;
     return this.enqueue(async () => {
       const target = index();
-      const match = this.matches[target];
-      if (search !== this.searchId || !match) return;
-      this.matchIndex = target;
+      const match = this.searchRunner.matches[target];
+      if (search !== this.searchRunner.searchId || !match) return;
+      this.searchRunner.matchIndex = target;
       if (match.page !== this.state.page) await this.paint(match.page);
       await this.updateSelection(match.start, match.end);
       if (focus) this.viewport.focus();
@@ -650,6 +661,7 @@ export class PdfView {
             x: point.x,
             y: point.y,
           });
+          if (point.gesture !== this.gesture) continue;
           if (
             point.page &&
             (point.page !== this.anchorPage || this.rangeSelection)
@@ -660,7 +672,18 @@ export class PdfView {
               point.page,
               hit.offset,
             );
-          else await this.updateSelection(this.anchor, hit.offset);
+          else {
+            await this.updateSelection(this.anchor, hit.offset);
+            if (
+              point.gesture === this.gesture &&
+              hit.revision === point.clickRevision &&
+              hit.layoutId === point.layoutId &&
+              this.hooks.annotationClick &&
+              !protectedPdfInput(this.hooks) &&
+              isPdfAnnotationHit(this, hit)
+            )
+              await this.hooks.annotationClick(hit.annotation);
+          }
         }
       }).finally(() => {
         this.moving = false;
@@ -668,9 +691,15 @@ export class PdfView {
     );
   }
   private bindInput(): void {
-    const signal = this.events.signal;
-    this.viewport.addEventListener(
-      "pointerdown",
+    let clickLayout: PdfLayout | undefined;
+    bindPdfViewInput(
+      this,
+      {
+        getSnapshot: this.getSnapshot,
+        getMinimumZoom: this.fittedZoom,
+        setZoom: (zoom) => this.changeZoom(zoom, Number.MIN_VALUE),
+      },
+      this.events.signal,
       (event) => {
         const page = this.reading?.at(event.clientX, event.clientY);
         if (page) this.useReadingPage(page);
@@ -679,14 +708,16 @@ export class PdfView {
           !this.layout ||
           this.paused ||
           this.stopped ||
+          this.hooks.marqueeActive?.() ||
           event.target !== this.surface.canvas
         )
-          return;
+          return false;
         event.preventDefault();
-        this.viewport.focus();
+        const protectedInput = protectedPdfInput(this.hooks);
+        if (!protectedInput) this.viewport.focus();
+        clickLayout = protectedInput ? undefined : this.layout;
         this.gesture++;
         this.dragging = true;
-        this.viewport.setPointerCapture(event.pointerId);
         const point = this.point(event);
         this.perform(() =>
           this.enqueue(async () => {
@@ -697,51 +728,29 @@ export class PdfView {
               x: point.x,
               y: point.y,
             });
+            if (point.gesture !== this.gesture) return;
             this.anchor = hit.offset;
             this.anchorPage = this.layout.page;
             await this.updateSelection(hit.offset, hit.offset);
           }),
         );
+        return true;
       },
-      { signal },
-    );
-    this.viewport.addEventListener(
-      "pointermove",
-      (event) => {
+      (event, released, click) => {
         if (!this.dragging) return;
-        this.latestPoint = this.point(event);
+        this.dragging = !released;
+        const point = this.point(event);
+        if (point.layoutId !== clickLayout?.id) clickLayout = undefined;
+        this.latestPoint =
+          click && clickLayout
+            ? { ...point, clickRevision: clickLayout.revision }
+            : point;
         this.movePointer();
       },
-      { signal },
-    );
-    this.viewport.addEventListener(
-      "pointerup",
-      (event) => {
-        if (!this.dragging) return;
-        this.dragging = false;
-        this.latestPoint = this.point(event);
-        this.movePointer();
-        if (this.viewport.hasPointerCapture(event.pointerId))
-          this.viewport.releasePointerCapture(event.pointerId);
-      },
-      { signal },
-    );
-    this.viewport.addEventListener(
-      "pointercancel",
       () => {
         this.dragging = false;
         this.latestPoint = undefined;
         this.gesture++;
-      },
-      { signal },
-    );
-    bindPdfKeyboard(
-      this,
-      signal,
-      (action) => this.perform(action),
-      (message) => {
-        this.errorMessage = message;
-        this.publish();
       },
     );
   }
@@ -760,23 +769,7 @@ export class PdfView {
     await this.dispose();
   }
   copy(): Promise<void> {
-    return this.enqueue(async () => {
-      if (this.rangeSelection) {
-        const selection = await this.client.execute({
-          operation: "selectedPdfRange",
-          revision: this.state.revision,
-          profile: this.profile,
-        });
-        await navigator.clipboard.writeText(selection.text);
-        return;
-      }
-      if (!this.layout) throw new Error("PDF page is not displayed");
-      const { text } = await this.client.execute({
-        operation: "selectedPdfText",
-        layoutId: this.layout.id,
-      });
-      await navigator.clipboard.writeText(text);
-    });
+    return this.enqueue(() => copyPdfSelection(this, !!this.rangeSelection));
   }
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;
@@ -787,11 +780,13 @@ export class PdfView {
     this.events.abort();
     this.observable.close();
     this.cleanup = this.queue.whenIdle().finally(async () => {
+      this.singleBitmapCache.clear();
       await this.reading?.dispose();
       this.singleSurface.dispose();
       this.element.remove();
       this.layout = undefined;
-      this.matches = [];
+      this.searchRunner.matches = [];
+      this.searchRunner.invalidate();
     });
     return this.cleanup;
   }

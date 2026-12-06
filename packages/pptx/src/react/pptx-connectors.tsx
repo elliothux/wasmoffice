@@ -1,9 +1,67 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxConnectorEnd } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
+import type { Messages } from "@open-document/ui/messages-en";
+import type { PptxObject } from "../core/pptx-query.js";
 import { messages } from "@open-document/ui/messages";
 import { Icon } from "@open-document/ui/icons";
+
+function connectionLabels(t: Messages, target?: PptxObject): string[] {
+  if (!target?.connectionSiteCount) return [];
+  switch (target.shapeAdjustments.preset) {
+    case "mathEqual":
+      return [
+        t.connectorTopRight,
+        t.connectorBottomRight,
+        t.connectorBottom,
+        t.connectorTopLeft,
+        t.connectorBottomLeft,
+        t.connectorTop,
+      ];
+    case "mathPlus":
+    case "pie":
+    case "snip1Rect":
+    case "snip2SameRect":
+    case "snip2DiagRect":
+    case "round2SameRect":
+    case "round2DiagRect":
+    case "snipRoundRect":
+      return [
+        t.connectorRight,
+        t.connectorBottom,
+        t.connectorLeft,
+        t.connectorTop,
+      ];
+    case "ellipse":
+    case "donut":
+      return [
+        t.connectorTop,
+        t.connectorTopLeft,
+        t.connectorLeft,
+        t.connectorBottomLeft,
+        t.connectorBottom,
+        t.connectorBottomRight,
+        t.connectorRight,
+        t.connectorTopRight,
+      ];
+  }
+  if (
+    target.connectionSiteCount === 4 &&
+    target.shapeAdjustments.preset !== "custom"
+  )
+    return [
+      t.connectorTop,
+      t.connectorLeft,
+      t.connectorBottom,
+      t.connectorRight,
+    ];
+  return Array.from(
+    { length: target.connectionSiteCount },
+    (_, site) => `${t.connectorSite} ${site + 1}`,
+  );
+}
 
 export function PptxConnectors({
   controller,
@@ -19,7 +77,7 @@ export function PptxConnectors({
   insert: boolean;
 }) {
   const t = messages(state.locale),
-    query = editor.query;
+    query = editor.getSnapshot().data;
   const selected = query.objects.find((o) => o.id === query.selection.object);
   const connector = selected?.connector;
   const [kind, setKind] = useState<
@@ -35,7 +93,7 @@ export function PptxConnectors({
   >(!insert && connector?.kind ? connector.kind : "straight");
   const [points, setPoints] = useState<PptxConnectorEnd[]>(
     !insert && connector?.start && connector.end
-      ? [connector.start, connector.end]
+      ? [{ ...connector.start }, { ...connector.end }]
       : [
           { x: 72, y: 72, target: "", site: 0 },
           { x: 240, y: 180, target: "", site: 0 },
@@ -131,6 +189,7 @@ export function PptxConnectors({
                         o.parent === (insert ? "" : (selected?.parent ?? "")) &&
                         o.id.startsWith(query.selection.slide + "#") &&
                         o.connectionSiteCount > 0 &&
+                        (!o.hidden || o.id === point.target) &&
                         !o.connector &&
                         o.kind !== "group" &&
                         o.kind !== "table" &&
@@ -154,29 +213,7 @@ export function PptxConnectors({
                     set({ site: Number(event.currentTarget.value) })
                   }
                 >
-                  {(target?.shapeAdjustments.preset === "ellipse"
-                    ? [
-                        t.connectorTop,
-                        t.connectorTopLeft,
-                        t.connectorLeft,
-                        t.connectorBottomLeft,
-                        t.connectorBottom,
-                        t.connectorBottomRight,
-                        t.connectorRight,
-                        t.connectorTopRight,
-                      ]
-                    : target?.connectionSiteCount === 4
-                      ? [
-                          t.connectorTop,
-                          t.connectorLeft,
-                          t.connectorBottom,
-                          t.connectorRight,
-                        ]
-                      : Array.from(
-                          { length: target?.connectionSiteCount ?? 0 },
-                          (_, site) => `${t.connectorSite} ${site + 1}`,
-                        )
-                  ).map((label, site) => (
+                  {connectionLabels(t, target).map((label, site) => (
                     <option key={site} value={site}>
                       {label}
                     </option>
@@ -207,7 +244,7 @@ export function PptxConnectors({
           {insert ? t.insertConnector : t.applyConnector}
         </button>
       </fieldset>
-      {reason && <p role="status">{reason}</p>}
+      {reason && <p role="status">{pptxReason(state.locale, reason)}</p>}
     </form>
   );
 }

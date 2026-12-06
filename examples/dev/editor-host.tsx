@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import {
   mountEditor,
+  previewErrorMessage,
   type EditorOptions,
   type MountedEditor,
 } from "./formats.js";
@@ -50,8 +51,10 @@ export function EditorHost({
         mounted = editor;
         onReady(editor);
       })
-      .catch((error) => {
-        if (!abort.signal.aborted) onError(String(error));
+      .catch(async (error) => {
+        if (abort.signal.aborted) return;
+        const message = await previewErrorMessage(options.format, error);
+        if (!abort.signal.aborted) onError(message);
       });
     return () => {
       abort.abort();

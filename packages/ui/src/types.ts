@@ -117,10 +117,16 @@ export interface EditorHost {
   subscribe(listener: () => void): () => void;
   setPaused(paused: boolean): Promise<void>;
   setReadOnly(readOnly: boolean): void;
+  setLocale?(locale: Locale): void;
   setZoom(zoom: number): Promise<void>;
+  fitToView?(): Promise<void>;
   undo(): Promise<unknown>;
   redo(): Promise<unknown>;
   copy(): Promise<void>;
+  prepareContextMenu?(
+    event: MouseEvent,
+    signal: AbortSignal,
+  ): Promise<void> | undefined;
   focus(): void;
   markSaved(output: EditorOutput): void;
   markDownloaded(output: EditorOutput): void;
@@ -165,7 +171,8 @@ export interface PanelProps<E extends EditorHost = EditorHost> {
   workspace?: {
     readonly task: string | undefined;
     readonly portal: HTMLElement;
-    showTask(task?: string): void;
+    readonly taskSelection?: Promise<unknown> | undefined;
+    showTask(task?: string, selection?: Promise<unknown>): void;
   };
 }
 export type PanelSlot =
@@ -228,8 +235,28 @@ export interface Product<E extends EditorHost> {
     locale: Locale,
   ): Promise<OwnedFile<E>>;
   render(slot: PanelSlot, props: PanelProps<E>): ReactNode;
+  localizeError?(locale: Locale, message: string): string;
   selectionKey?(editor: E): string;
   tabs?(props?: PanelProps<E>): readonly RibbonTab[];
+  /** Primary action for a document object reached by pointer or keyboard. */
+  objectAction?(
+    props: PanelProps<E>,
+    target: EventTarget | null,
+    event?: MouseEvent,
+  ): RibbonAction | undefined;
+  /** Additional context menu actions for a document object after objectAction. */
+  objectContextActions?(
+    props: PanelProps<E>,
+    target: EventTarget | null,
+  ): readonly RibbonAction[] | undefined;
+  /** Optional action for a plain pointer click that did not move. */
+  objectClickAction?(
+    props: PanelProps<E>,
+    target: EventTarget | null,
+    event: MouseEvent,
+  ): RibbonAction | undefined;
+  /** Close a task for the focused object before the editor handles Escape. */
+  objectEscape?(props: PanelProps<E>, target: EventTarget | null): boolean;
   contextActions?(props: PanelProps<E>): readonly RibbonAction[];
   fileActions?(props: PanelProps<E>): readonly RibbonAction[];
   commands?(props: PanelProps<E>): readonly CommandDefinition[];

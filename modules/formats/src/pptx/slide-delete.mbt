@@ -55,7 +55,8 @@ fn Session::delete_slides(
   self : Session,
   targets : Array[String],
   section~ : String? = None,
-) -> Json raise @failure.Failure {
+  checkpoint~ : () -> Unit raise @failure.Failure = () => (),
+) -> Unit raise @failure.Failure {
   let deleted = self.slides.filter(slide => targets.contains(slide.tree.part))
   guard deleted.length() < self.slides.length() else {
     @failure.reject(
@@ -277,6 +278,14 @@ fn Session::delete_slides(
   } else {
     self.selection
   }
-  self.commit_slides(main, slides, edits, after, parts~, deleted~, removed~)
-  self.query()
+  self.commit_slides(
+    main,
+    slides,
+    edits,
+    after,
+    parts~,
+    deleted~,
+    removed~,
+    checkpoint~,
+  )
 }

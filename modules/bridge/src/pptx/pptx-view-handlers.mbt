@@ -1,7 +1,8 @@
 ///|
 #derive(@json.FromJson)
-priv struct ProfileRequest {
+priv struct LayoutRequest {
   profile : @common.RequestProfile
+  compactImageRows : Bool?
 }
 
 ///|
@@ -71,9 +72,56 @@ priv struct PreviewTargetRequest {
 
 ///|
 #derive(@json.FromJson)
+priv struct PreviewDrawingRequest {
+  revision : @common.RequestInt
+  slide : String
+  profile : @common.RequestProfile
+  currentImages : Bool?
+}
+
+///|
+#derive(@json.FromJson)
+priv struct PreviewCropRequest {
+  resizeFrame : Bool?
+  revision : @common.RequestInt
+  slide : String
+  crop : Array[@common.RequestNumber]
+  profile : @common.RequestProfile
+}
+
+///|
+#derive(@json.FromJson)
+priv struct PreviewOpacityRequest {
+  revision : @common.RequestInt
+  slide : String
+  action : String
+  opacity : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+
+///|
+#derive(@json.FromJson)
+priv struct PreviewShapeAdjustmentRequest {
+  revision : @common.RequestInt
+  slide : String
+  profile : @common.RequestProfile
+  name : String
+  value : @common.RequiredNullable[@common.RequestNumber]
+}
+
+///|
+#derive(@json.FromJson)
 priv struct ImageKeysRequest {
   all : Bool
   hidden : Bool
+}
+
+///|
+#derive(@json.FromJson)
+priv struct RevealImageKeysRequest {
+  revision : @common.RequestInt
+  slide : String
+  object : String
 }
 
 ///|
@@ -91,8 +139,9 @@ fn Context::retain_image_keys(
   guard retained.length() <= 256 else {
     @failure.reject("limit-exceeded", "Presentation images exceed 256")
   }
-  // Keep the editor's current images while the slideshow prepares other pages.
-  self.images.retain(retained)
+  // Keep recent slides warm in the bounded LRU cache while prioritizing the active batch.
+  self.images.touch(retained)
+  self.image_batch = Some(retained)
   Json(keys)
 }
 
@@ -101,7 +150,13 @@ let view_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
-  "queryPptx": (_context, session, _input) => session.query(),
+  "queryPptx": (context, session, _input) => {
+    let value = session.query()
+    if context.ranged is Some(ranged) {
+      ranged.ranges.require_ranges()
+    }
+    value
+  },
   "savePptx": (context, session, input) => {
     let revision = @common.request_revision(input)
     let bytes = match context.ranged {
@@ -111,8 +166,17 @@ let view_handlers : Map[
     { "bytes": context.output.add(bytes) }
   },
   "layoutPptx": (context, session, input) => {
-    let command : ProfileRequest = @common.request(input)
-    session.layout(context.probe, command.profile.value, context.images)
+    let command : LayoutRequest = @common.request(input)
+    let layout = session.layout(
+      context.probe,
+      command.profile.value,
+      context.images,
+    )
+    if command.compactImageRows is Some(true) {
+      pack_layout_image_rows(layout)
+    } else {
+      layout
+    }
   },
   "printLayoutPptx": (context, session, input) => {
     let command : PrintRequest = @common.request(input)
@@ -127,22 +191,10 @@ let view_handlers : Map[
   },
   "exportPptxPdf": (context, session, input) => {
     let command : PrintRequest = @common.request(input)
-    let document = session.print_layout(
-      command.revision.value,
-      command.all,
-      command.hidden,
-      context.probe,
-      command.profile.value,
-    )
     let output : PdfExportRequest = @common.request(input)
     {
       "bytes": context.output.add(
-        @pdf.write(
-          document,
-          context.probe,
-          context.images,
-          output.outputBytes.value,
-        ),
+        context.export_pptx_pdf(session, command, output.outputBytes.value),
       ),
     }
   },
@@ -179,12 +231,16 @@ let view_handlers : Map[
   "prepareImagePptx": (context, session, input) => {
     let command : ResourceKeyRequest = @common.request(input)
     let preview = command.preview
-    let images = if preview is Some(_) {
-      context.preview_images
-    } else {
-      context.images
+    let (images, batch) = match preview {
+      Some(_) => (context.preview_images, None)
+      None => (context.images, context.image_batch)
     }
-    let (source, image) = session.prepare_image(command.key, images, preview?)
+    let (source, image) = session.prepare_image(
+      command.key,
+      images,
+      preview?,
+      batch?,
+    )
     @common.image_response(context.output, source, image)
   },
   "imagePptx": (context, session, input) => {
@@ -196,40 +252,122 @@ let view_handlers : Map[
       context.images
     }
     ignore(session.image_bytes(command.key, preview?))
-    images.add(
+    let image = session.register_image(
+      images,
       command.key,
       command.width.value,
       command.height.value,
       @common.byte_input(command.bytes, @layout.ImageBytes),
+      preview=preview is Some(_),
+      batch?=if preview is Some(_) { None } else { context.image_batch },
     )
-    if preview is None {
-      session.invalidate_geometry()
-    }
-    { "key": images.get(command.key).identity }
+    { "key": image.identity }
   },
   "previewKeysPptx": (context, session, input) => {
     let target : PreviewTargetRequest = @common.request(input)
+    let keys = session.preview_keys(target.revision.value, target.slide)
     context.preview_images.clear()
-    Json(session.preview_keys(target.revision.value, target.slide))
+    Json(keys)
   },
   "previewPptx": (context, session, input) => {
-    let target : PreviewTargetRequest = @common.request(input)
-    let command : ProfileRequest = @common.request(input)
-    defer context.preview_images.clear()
-    session.preview_drawing(
-      target.revision.value,
-      target.slide,
+    let command : PreviewDrawingRequest = @common.request(input)
+    if command.currentImages is Some(true) {
+      return session.preview_drawing(
+        command.revision.value,
+        command.slide,
+        context.probe,
+        command.profile.value,
+        context.images,
+        current_images=true,
+      )
+    }
+    let value = session.preview_drawing(
+      command.revision.value,
+      command.slide,
       context.probe,
       command.profile.value,
       context.preview_images,
+    ) catch {
+      @failure.Failure(code="source-range-required", ..) as error => raise error
+      error => {
+        context.preview_images.clear()
+        raise error
+      }
+    }
+    context.preview_images.clear()
+    value
+  },
+  "previewOpacityPptx": (context, session, input) => {
+    let command : PreviewOpacityRequest = @common.request(input)
+    session.preview_opacity(
+      command.revision.value,
+      command.slide,
+      command.action,
+      command.opacity.value,
+      context.probe,
+      command.profile.value,
+      context.images,
+    )
+  },
+  "previewShapeAdjustmentPptx": (context, session, input) => {
+    let command : PreviewShapeAdjustmentRequest = @common.request(input)
+    session.preview_shape_adjustment(
+      command.revision.value,
+      command.slide,
+      command.name,
+      command.value.value.map(value => value.value),
+      context.probe,
+      command.profile.value,
+      context.images,
+    )
+  },
+  "previewCropPptx": (context, session, input) => {
+    let command : PreviewCropRequest = @common.request(input)
+    session.preview_crop(
+      command.revision.value,
+      command.slide,
+      command.crop.map(value => value.value),
+      context.probe,
+      command.profile.value,
+      context.images,
+      resize_frame=command.resizeFrame.unwrap_or(false),
     )
   },
   "imageKeysPptx": (context, session, input) => {
     let command : ImageKeysRequest = @common.request(input)
-    context.retain_image_keys(
-      session,
-      session.image_keys(command.all, command.hidden),
-    )
+    let keys = if input is Object(fields) &&
+      fields.get("reveal") is Some(reveal) {
+      guard !command.all &&
+        !command.hidden &&
+        fields.length() == 4 &&
+        reveal is Object(target) &&
+        target.length() == 3 else {
+        @failure.reject(
+          "invalid-operation", "Invalid PPTX object reveal image request",
+        )
+      }
+      let request : RevealImageKeysRequest = @common.request(reveal)
+      guard !request.slide.is_empty() &&
+        request.slide.length() <= 1024 &&
+        !request.object.is_empty() &&
+        request.object.length() <= 1024 else {
+        @failure.reject(
+          "invalid-operation", "Invalid PPTX object reveal image request",
+        )
+      }
+      let keys = session.revealed_image_keys(
+        request.revision.value,
+        request.slide,
+        request.object,
+      )
+      if context.ranged is Some(ranged) {
+        ranged.ranges.require_ranges()
+      }
+      keys
+    } else {
+      session.image_keys(command.all, command.hidden)
+    }
+    context.retain_image_keys(session, keys)
   },
   "imageKeysShowPptx": (context, session, _input) => {
     context.retain_image_keys(session, session.show_image_keys())

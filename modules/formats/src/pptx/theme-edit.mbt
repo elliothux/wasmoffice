@@ -19,6 +19,37 @@ fn Session::theme_trees(self : Session) -> Array[Tree] raise @failure.Failure {
 }
 
 ///|
+priv struct ThemeQuery {
+  revision : Int32
+  colors : Array[ThemeColorSlot]
+  fonts : Array[ThemeFontSlot]
+}
+
+///|
+#derive(ToJson)
+priv struct ThemeColorSlot {
+  slot : String
+  color : QueryNullable[String]
+  reason : String
+}
+
+///|
+fn Session::query_theme(self : Session) -> ThemeQuery raise @failure.Failure {
+  // Gestures and selection changes share the committed deck's theme parts.
+  if self.theme_query is Some(theme) && theme.revision == self.revision {
+    return theme
+  }
+  let trees = self.theme_trees()
+  let theme : ThemeQuery = {
+    revision: self.revision,
+    colors: theme_colors(trees),
+    fonts: theme_fonts(trees),
+  }
+  self.theme_query = Some(theme)
+  theme
+}
+
+///|
 fn theme_color_source(
   theme : Theme,
   slot : String,
@@ -53,36 +84,28 @@ fn theme_color_source(
 }
 
 ///|
-fn Session::theme_colors(self : Session) -> Json raise @failure.Failure {
-  let themes = self.theme_trees().map(tree => read_theme(tree, []))
-  Json(
-    theme_color_slots.map(slot => {
-      let mut value : String? = None
-      let mut mixed = false
-      let mut reason = ""
-      for theme in themes {
-        try {
-          let source = theme_color_source(theme, slot)
-          let current = color(theme, source)
-          if value is Some(previous) && previous != current {
-            mixed = true
-          }
-          value = Some(current)
-        } catch {
-          @failure.Failure(message~, ..) => reason = message
+fn theme_colors(
+  trees : Array[Tree],
+) -> Array[ThemeColorSlot] raise @failure.Failure {
+  let themes = trees.map(tree => read_theme(tree, []))
+  theme_color_slots.map(slot => {
+    let mut value : String? = None
+    let mut mixed = false
+    let mut reason = ""
+    for theme in themes {
+      try {
+        let source = theme_color_source(theme, slot)
+        let current = color(theme, source)
+        if value is Some(previous) && previous != current {
+          mixed = true
         }
+        value = Some(current)
+      } catch {
+        @failure.Failure(message~, ..) => reason = message
       }
-      {
-        "slot": Json(slot),
-        "color": if mixed {
-          Json::null()
-        } else {
-          value.map(Json::string).unwrap_or(Json::null())
-        },
-        "reason": Json(reason),
-      }
-    }),
-  )
+    }
+    { slot, color: { value: if mixed { None } else { value }, }, reason, }
+  })
 }
 
 ///|

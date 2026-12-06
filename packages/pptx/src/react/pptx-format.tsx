@@ -1,15 +1,21 @@
+import { ParagraphField } from "./pptx-paragraph-field.js";
+import { TextField } from "./pptx-text-field.js";
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import { EditorCommandButton } from "@open-document/ui";
 import { pptxParagraphTabCount } from "@open-document/wasm/engine-source";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type {
   PptxTextFormat,
-  PptxTextSpacing,
   PptxParagraphFormat,
   PptxListFormat,
   PptxParagraphTab,
 } from "../web/pptx.js";
-import type { EditorController, UiSnapshot } from "./context.js";
+import {
+  panelEditingUnavailable,
+  type EditorController,
+  type UiSnapshot,
+} from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import { Icon } from "@open-document/ui/icons";
 
@@ -19,191 +25,6 @@ export const pptxTextToggles = [
   "underline",
   "strike",
 ] as const;
-
-export function TextField({
-  property,
-  label,
-  value,
-  mixed,
-  apply,
-  disabled,
-  onApply,
-}: {
-  property: "font" | "size" | "spacing" | "color" | "highlight";
-  label: string;
-  value: string | number | null;
-  mixed: string;
-  apply: string;
-  disabled: boolean;
-  onApply: (format: PptxTextFormat) => void;
-}) {
-  const [draft, setDraft] = useState(value === null ? "" : String(value));
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onApply(
-          property === "size" || property === "spacing"
-            ? { [property]: Number(draft) }
-            : { [property]: draft },
-        );
-      }}
-    >
-      <label>
-        {label}
-        <input
-          aria-label={label}
-          required
-          value={draft}
-          type={
-            property === "size" || property === "spacing" ? "number" : "text"
-          }
-          min={
-            property === "size" ? 1 : property === "spacing" ? -1584 : undefined
-          }
-          max={
-            property === "size"
-              ? 1024
-              : property === "spacing"
-                ? 1584
-                : undefined
-          }
-          step={
-            property === "size" || property === "spacing" ? "0.01" : undefined
-          }
-          maxLength={
-            property === "font"
-              ? 200
-              : property === "color" || property === "highlight"
-                ? 6
-                : undefined
-          }
-          pattern={
-            property === "color" || property === "highlight"
-              ? "[0-9a-fA-F]{6}"
-              : undefined
-          }
-          placeholder={value === null ? mixed : ""}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-        />
-      </label>
-      <button type="submit" disabled={disabled || !draft}>
-        {apply} {label}
-      </button>
-    </form>
-  );
-}
-
-export function ParagraphField({
-  property,
-  label,
-  value,
-  state,
-  disabled,
-  onApply,
-}: {
-  property:
-    | "left"
-    | "right"
-    | "first"
-    | "before"
-    | "after"
-    | "line"
-    | "listSize"
-    | "defaultTab";
-  label: string;
-  value: number | PptxTextSpacing | null;
-  state: UiSnapshot;
-  disabled: boolean;
-  onApply: (format: PptxParagraphFormat) => void;
-}) {
-  const t = messages(state.locale),
-    spacing =
-      property === "before" ||
-      property === "after" ||
-      property === "line" ||
-      property === "listSize";
-  const [draft, setDraft] = useState(
-    value === null
-      ? ""
-      : String(typeof value === "number" ? value : value.value),
-  );
-  const [unit, setUnit] = useState<PptxTextSpacing["unit"]>(
-    value !== null && typeof value !== "number"
-      ? value.unit
-      : property === "line"
-        ? "percent"
-        : "point",
-  );
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onApply(
-          spacing
-            ? { [property]: { unit, value: Number(draft) } }
-            : { [property]: Number(draft) },
-        );
-      }}
-    >
-      <label>
-        {label}
-        <input
-          aria-label={label}
-          type="number"
-          required
-          value={draft}
-          placeholder={value === null ? t.mixed : ""}
-          min={
-            property === "listSize"
-              ? 1
-              : property === "first"
-                ? -4032
-                : property === "line"
-                  ? unit === "point"
-                    ? 0.01
-                    : 0.001
-                  : 0
-          }
-          max={
-            property === "listSize"
-              ? unit === "point"
-                ? 1024
-                : 400
-              : spacing
-                ? unit === "point"
-                  ? 1584
-                  : 1000
-                : property === "defaultTab"
-                  ? 1584
-                  : 4032
-          }
-          step={spacing ? (unit === "point" ? 0.01 : 0.001) : "any"}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-        />
-      </label>
-      {spacing && (
-        <label>
-          {t.spacingUnit}
-          <select
-            aria-label={`${label} ${t.spacingUnit}`}
-            value={unit}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (value === "point" || value === "percent") setUnit(value);
-            }}
-          >
-            <option value="point">{t.pointUnit}</option>
-            <option value="percent">{t.percentUnit}</option>
-          </select>
-        </label>
-      )}
-      <button type="submit" disabled={disabled || !draft}>
-        {t.apply} {label}
-      </button>
-    </form>
-  );
-}
 
 export function PptxParagraph({
   controller,
@@ -217,18 +38,20 @@ export function PptxParagraph({
   disabled: boolean;
 }) {
   const t = messages(state.locale),
-    paragraph = editor.query.paragraph;
+    paragraph = editor.getSnapshot().data.paragraph;
+  const target = controller.commands.captureTarget();
+  const apply = (format: PptxParagraphFormat) => {
+    if (target)
+      controller.run(() =>
+        editor.editObjects({ action: "textParagraph", format }, () =>
+          controller.commands.assertTarget(target),
+        ),
+      );
+  };
   return (
     <fieldset
-      disabled={
-        !!paragraph.reason ||
-        state.loading ||
-        state.saving ||
-        !!state.document?.composition ||
-        !!state.document?.paused ||
-        !!state.document?.dragging ||
-        !!state.document?.closed
-      }
+      key={target?.selection}
+      disabled={!target || !!paragraph.reason || panelEditingUnavailable(state)}
     >
       <legend>
         <Icon name="paragraph-spacing" />
@@ -241,12 +64,10 @@ export function PptxParagraph({
           ref={(input) => {
             if (input) input.indeterminate = paragraph.rtl === null;
           }}
-          disabled={disabled}
+          aria-disabled={disabled || undefined}
           onChange={(event) => {
             const rtl = event.currentTarget.checked;
-            controller.run(() =>
-              editor.editObjects({ action: "textParagraph", format: { rtl } }),
-            );
+            if (!disabled) apply({ rtl });
           }}
         />
         {t.paragraphRtl}
@@ -262,30 +83,22 @@ export function PptxParagraph({
         ] as const
       ).map(([key, label]) => (
         <ParagraphField
-          key={`${key}:${JSON.stringify(paragraph[key])}`}
+          key={key}
           property={key}
           label={label}
           value={paragraph[key]}
           state={state}
           disabled={disabled}
-          onApply={(format) =>
-            controller.run(() =>
-              editor.editObjects({ action: "textParagraph", format }),
-            )
-          }
+          onApply={apply}
         />
       ))}
       <PptxTabs
-        key={`tabs:${JSON.stringify(paragraph.tabs)}:${paragraph.defaultTab}`}
+        key={JSON.stringify(paragraph.tabs)}
         state={state}
         tabs={paragraph.tabs}
         defaultTab={paragraph.defaultTab}
         disabled={disabled}
-        apply={(format) =>
-          controller.run(() =>
-            editor.editObjects({ action: "textParagraph", format }),
-          )
-        }
+        apply={apply}
       />
       <PptxListFields
         key={`list:${JSON.stringify(paragraph.list)}:${paragraph.level}`}
@@ -293,11 +106,7 @@ export function PptxParagraph({
         disabled={disabled}
         list={paragraph.list}
         level={paragraph.level}
-        onApply={(format) =>
-          controller.run(() =>
-            editor.editObjects({ action: "textParagraph", format }),
-          )
-        }
+        onApply={apply}
       />
       {(
         [
@@ -313,28 +122,16 @@ export function PptxParagraph({
           mixed={t.mixed}
           apply={t.apply}
           disabled={disabled}
-          onApply={(format) =>
-            controller.run(() =>
-              editor.editObjects({
-                action: "textParagraph",
-                format: { [field]: format[property] },
-              }),
-            )
-          }
+          onApply={(format) => apply({ [field]: format[property] })}
         />
       ))}
       <ParagraphField
-        key={`listSize:${JSON.stringify(paragraph.listSize)}`}
         property="listSize"
         label={t.listSize}
         value={paragraph.listSize}
         state={state}
         disabled={disabled}
-        onApply={(format) =>
-          controller.run(() =>
-            editor.editObjects({ action: "textParagraph", format }),
-          )
-        }
+        onApply={apply}
       />
       <button
         type="button"
@@ -363,7 +160,7 @@ export function PptxParagraph({
         <Icon name="eraser" />
         {t.clearParagraph}
       </button>
-      {paragraph.reason && <p>{paragraph.reason}</p>}
+      {paragraph.reason && <p>{pptxReason(state.locale, paragraph.reason)}</p>}
     </fieldset>
   );
 }
@@ -399,8 +196,10 @@ export function PptxTabs({
       />
       <button
         type="button"
-        disabled={disabled}
-        onClick={() => apply({ defaultTab: null })}
+        aria-disabled={disabled || undefined}
+        onClick={() => {
+          if (!disabled) apply({ defaultTab: null });
+        }}
       >
         <Icon name="undo" />
         {t.restoreDefaultTab}
@@ -411,7 +210,9 @@ export function PptxTabs({
           apply({ tabs: [...draft].sort((a, b) => a.position - b.position) });
         }}
       >
-        <fieldset disabled={disabled}>
+        <fieldset
+          disabled={disabled || !!state.file?.editor.pendingDocumentCommands}
+        >
           <legend>
             <Icon name="key-tab" />
             {t.tabStops}
@@ -679,21 +480,18 @@ export function PptxFormat({
   disabled: boolean;
 }) {
   const t = messages(state.locale),
-    format = editor.query.formatting;
-  const apply = (format: PptxTextFormat) =>
-    controller.run(() => editor.editObjects({ action: "textFormat", format }));
+    format = editor.getSnapshot().data.formatting;
+  const target = controller.commands.captureTarget();
+  const apply = (format: PptxTextFormat) => {
+    if (target)
+      controller.run(() =>
+        editor.editObjects({ action: "textFormat", format }, () =>
+          controller.commands.assertTarget(target),
+        ),
+      );
+  };
   return (
-    <fieldset
-      disabled={
-        !!format.reason ||
-        state.loading ||
-        state.saving ||
-        !!state.document?.composition ||
-        !!state.document?.paused ||
-        !!state.document?.dragging ||
-        !!state.document?.closed
-      }
-    >
+    <fieldset disabled={!!format.reason || panelEditingUnavailable(state)}>
       <legend>
         <Icon name="format-painter" />
         {t.textFormat}
@@ -708,13 +506,19 @@ export function PptxFormat({
         ] as const
       ).map(([key, label]) => (
         <TextField
-          key={`${key}:${format[key]}`}
+          key={JSON.stringify([
+            key,
+            target?.selection,
+            key === "size" || key === "spacing" ? null : format[key],
+          ])}
           property={key}
           label={label}
           value={format[key]}
           mixed={t.mixed}
           apply={t.apply}
-          disabled={disabled}
+          disabled={!target}
+          busy={editor.pendingDocumentCommands > 0}
+          revision={target?.revision}
           onApply={apply}
         />
       ))}
@@ -768,7 +572,7 @@ export function PptxFormat({
         <Icon name="eraser" />
         {t.highlight_none}
       </button>
-      {format.reason && <p>{format.reason}</p>}
+      {format.reason && <p>{pptxReason(state.locale, format.reason)}</p>}
       <button
         type="button"
         disabled={disabled}

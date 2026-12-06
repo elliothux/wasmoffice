@@ -4,6 +4,7 @@ priv struct GridKey {
   revision : Int32
   drawing_selection : (String, String)?
   slicer_hover : (String, Int32)?
+  editing_shape_text : String?
   sheet : String
   x : Double
   y : Double
@@ -87,6 +88,21 @@ fn Session::digit_width(
 }
 
 ///|
+fn Grid::measured_dimensions(
+  self : Grid,
+  probe : @layout.TextProbe,
+  font_count : Int32,
+  profile : Map[String, String],
+) -> Dimensions? {
+  let (previous, count, fonts) = self.dimension_fonts
+  if physical_equal(previous, probe) && count == font_count && fonts == profile {
+    Some(self.dimensions)
+  } else {
+    None
+  }
+}
+
+///|
 fn Session::resolved_dimensions(
   self : Session,
   sheet : Sheet,
@@ -113,9 +129,48 @@ pub fn Session::viewport(
   reveal~ : Bool = false,
   images~ : @layout.Images = @layout.Images::new(),
   slicer_hover~ : (String, Int32)? = None,
+  editing_shape_text~ : String? = None,
   screen_scale~ : Double? = None,
   chart_wire~ : Bool = false,
   compact_cells~ : Bool = false,
+) -> Json raise @failure.Failure {
+  self.build_viewport(
+    sheet,
+    scroll_x,
+    scroll_y,
+    width,
+    height,
+    probe,
+    profile,
+    reveal~,
+    images~,
+    slicer_hover~,
+    editing_shape_text~,
+    screen_scale~,
+    chart_wire~,
+    compact_cells~,
+  )
+}
+
+///|
+fn Session::build_viewport(
+  self : Session,
+  sheet : String,
+  scroll_x : Double,
+  scroll_y : Double,
+  width : Double,
+  height : Double,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  reveal~ : Bool = false,
+  images~ : @layout.Images,
+  slicer_hover~ : (String, Int32)? = None,
+  editing_shape_text~ : String? = None,
+  screen_scale~ : Double? = None,
+  chart_wire~ : Bool = false,
+  compact_cells~ : Bool = false,
+  preview_objects~ : Array[SheetObject]? = None,
+  measured~ : Dimensions? = None,
 ) -> Json raise @failure.Failure {
   let index = self.sheet_index(sheet)
   if slicer_hover is Some((object, member_index)) {
@@ -138,29 +193,36 @@ pub fn Session::viewport(
   }
   let current = self.sheets[index]
   let (header_width, header_height) = current.view.header_size()
-  guard current.frozen.layout_reason.is_empty() else {
-    @failure.reject("unsupported-view", current.frozen.layout_reason)
+  if current.frozen.view is Unsupported {
+    @failure.reject("unsupported-view", current.frozen.edit_reason)
   }
   let fonts = probe.font_info()
-  let dimensions = if self.grid is Some(grid) &&
-    grid.revision == self.revision &&
-    grid.sheet == sheet &&
-    grid.dimension_fonts is (previous_probe, previous_count, previous_profile) &&
-    physical_equal(previous_probe, probe) &&
-    previous_count == fonts.length() &&
-    previous_profile == profile {
-    grid.dimensions
-  } else {
-    self.resolved_dimensions(current, probe, profile)
+  let measured = match measured {
+    Some(_) => measured
+    None =>
+      if self.grid is Some(grid) &&
+        grid.revision == self.revision &&
+        grid.sheet == sheet {
+        grid.measured_dimensions(probe, fonts.length(), profile)
+      } else {
+        None
+      }
   }
+  let dimensions = measured.unwrap_or_else(() => {
+    self.resolved_dimensions(current, probe, profile)
+  })
   let mut picture_reason = ""
   let preview_diagnostics : Array[String] = []
-  let objects = self.sheet_objects(current, dimensions, preview_diagnostics~) catch {
-    @failure.Failure(code="limit-exceeded", ..) as error => raise error
-    @failure.Failure(message~, ..) => {
-      picture_reason = message
-      []
-    }
+  let objects = match preview_objects {
+    Some(objects) => objects
+    None =>
+      self.sheet_objects(current, dimensions, preview_diagnostics~) catch {
+        @failure.Failure(code="limit-exceeded", ..) as error => raise error
+        @failure.Failure(message~, ..) => {
+          picture_reason = message
+          []
+        }
+      }
   }
   let notes : Map[String, CellNote] = Map([])
   let source_notes = self.read_sheet_notes(current, allow_threads=true) catch {
@@ -203,14 +265,16 @@ pub fn Session::viewport(
       }
     }
   }
-  let extent_row = (used.bottom
-  .max(current.frozen.rows + 1)
-  .max(if self.selection.0 == sheet { self.selection.1.bottom } else { 1 }) +
-  100).min(WorksheetRows)
-  let extent_column = (used.right
-  .max(current.frozen.columns + 1)
-  .max(if self.selection.0 == sheet { self.selection.1.right } else { 1 }) +
-  20).min(WorksheetColumns)
+  let mut bottom = used.bottom.max(current.frozen.rows + 1)
+  let mut right = used.right.max(current.frozen.columns + 1)
+  if self.selection.0 == sheet {
+    for area in self.selected_areas() {
+      bottom = bottom.max(area.bottom)
+      right = right.max(area.right)
+    }
+  }
+  let extent_row = (bottom + 100).min(WorksheetRows)
+  let extent_column = (right + 20).min(WorksheetColumns)
   let extent_width = dimensions.columns.position(extent_column + 1)
   let extent_height = dimensions.rows.position(extent_row + 1)
   let mut x = scroll_x.min((extent_width - width + header_width).max(0))
@@ -245,6 +309,7 @@ pub fn Session::viewport(
     revision: self.revision,
     drawing_selection: self.drawing_selection,
     slicer_hover,
+    editing_shape_text,
     sheet,
     x,
     y,
@@ -258,7 +323,7 @@ pub fn Session::viewport(
     chart_wire,
     compact_cells,
   }
-  if self.grid is Some(grid) && grid.key == key {
+  if preview_objects is None && self.grid is Some(grid) && grid.key == key {
     self.font_context = Some((probe, profile.copy()))
     return grid.result
   }
@@ -292,7 +357,7 @@ pub fn Session::viewport(
     conditional,
   ) = self.paint_grid(
     index, dimensions, rows, columns, width, height, probe, profile, notes, objects,
-    slicer_hover, screen_scale, chart_wire, compact_cells,
+    slicer_hover, editing_shape_text, screen_scale, chart_wire, compact_cells,
   )
   let document : @layout.PositionedDocument = {
     links: [],
@@ -307,6 +372,9 @@ pub fn Session::viewport(
     !conditional.renders(diagnostic, current) &&
     !(picture_reason.is_empty() && drawing_diagnostic(current, diagnostic))
   })
+  if current.frozen.view is Split {
+    diagnostics.push(current.frozen.edit_reason)
+  }
   if !picture_reason.is_empty() {
     diagnostics.push("unrendered:" + current.id + ":" + picture_reason)
   } else {
@@ -359,6 +427,7 @@ pub fn Session::viewport(
       []
     },
   }
+  let drawing_editable = self.dimension_reason(current).is_empty()
   let fields : Map[String, Json] = {
     "id": self.grid_id,
     "revision": self.revision,
@@ -393,6 +462,7 @@ pub fn Session::viewport(
       picture.grid_object(
         grid,
         self.drawing_selection == Some((sheet, picture.id)),
+        drawing_editable,
         probe,
         profile,
       )
@@ -486,6 +556,109 @@ pub fn Session::invalidate_geometry(self : Session) -> Unit {
 }
 
 ///|
+pub fn Session::select(
+  self : Session,
+  revision : Int32,
+  sheet : String,
+  range : String,
+  extend_selection~ : Bool = false,
+  append_selection~ : Bool = false,
+) -> Json raise @failure.Failure {
+  self.check_revision(revision)
+  let index = self.sheet_index(sheet)
+  guard self.sheets[index].state == "visible" else {
+    @failure.reject(
+      "invalid-sheet", "Show a hidden worksheet before selecting it",
+    )
+  }
+  let (first, last) = selection_endpoints(range)
+  let point = if first == last { Some(first) } else { None }
+  let (first, focus) = if point is Some(address) {
+    let merged = self.sheets[index].cell_range(address)
+    let origin : Address = { row: merged.top, column: merged.left, }
+    (origin, origin)
+  } else {
+    (first, last)
+  }
+  let anchor = if extend_selection {
+    guard self.selection.0 == sheet && point is Some(_) else {
+      @failure.reject(
+        "invalid-address", "Extend to one cell on the active sheet",
+      )
+    }
+    self.anchor
+  } else {
+    first
+  }
+  let mut selected : Range = {
+    top: anchor.row.min(focus.row),
+    bottom: anchor.row.max(focus.row),
+    left: anchor.column.min(focus.column),
+    right: anchor.column.max(focus.column),
+  }
+  if extend_selection {
+    let merges = self.sheets[index].merges
+    while true {
+      let previous = selected
+      for merge in merges {
+        if selected.intersects(merge) && !selected.covers(merge) {
+          selected = {
+            top: selected.top.min(merge.top),
+            bottom: selected.bottom.max(merge.bottom),
+            left: selected.left.min(merge.left),
+            right: selected.right.max(merge.right),
+          }
+        }
+      }
+      if selected == previous {
+        break
+      }
+    }
+  }
+  let next : SelectionSnapshot = {
+    active: (sheet, selected),
+    prior_areas: [],
+    prior_endpoints: [],
+    anchor,
+    focus,
+  }
+  let next = if extend_selection {
+    let previous = self.selection_snapshot()
+    let previous = if previous.prior_areas.search_by(area => area == selected)
+      is Some(index) {
+      previous.without_prior(index)
+    } else {
+      previous
+    }
+    {
+      ..next,
+      prior_areas: previous.prior_areas,
+      prior_endpoints: previous.prior_endpoints,
+    }
+  } else if append_selection && self.selection.0 == sheet {
+    self.selection_snapshot().toggle(next, point)
+  } else {
+    next
+  }
+  guard next.prior_areas.length() < 256 else {
+    @failure.reject("limit-exceeded", "Selection exceeds 256 areas")
+  }
+  let candidate = {
+    ..self,
+    selection: next.active,
+    prior_areas: next.prior_areas,
+    prior_endpoints: next.prior_endpoints,
+    anchor: next.anchor,
+    focus: next.focus,
+    drawing_selection: None,
+  }
+  let result = candidate.query()
+  self.restore_selection(next)
+  self.drawing_selection = None
+  result
+}
+
+///|
 pub fn Session::selection_geometry(
   self : Session,
   id : Int32,
@@ -497,27 +670,20 @@ pub fn Session::selection_geometry(
     grid.sheet == self.selection.0 else {
     @failure.reject("stale-layout", "Selection requires current grid geometry")
   }
-  if self.sheets[self.sheet_index(grid.sheet)].is_chart() {
+  let sheet = self.sheets[self.sheet_index(grid.sheet)]
+  if sheet.is_chart() {
     return { x: 0, y: 0, width: 0, height: 0, rects: [], }
   }
-  let range = self.selection.1
-  let first = self.sheets[self.sheet_index(grid.sheet)].cell_range({
-    row: range.top,
-    column: range.left,
-  })
-  let last = self.sheets[self.sheet_index(grid.sheet)].cell_range({
-    row: range.bottom,
-    column: range.right,
-  })
-  grid.range_geometry(
-    {
-      top: first.top,
-      left: first.left,
-      bottom: last.bottom,
-      right: last.right,
-    },
-    self.sheets[self.sheet_index(grid.sheet)].frozen,
-  )
+  let active = sheet.selection_geometry_for(grid, self.selection.1)
+  if self.prior_areas.is_empty() {
+    return active
+  }
+  let rects : Array[@layout.Border] = []
+  for area in self.prior_areas {
+    rects.append(sheet.selection_geometry_for(grid, area).rects)
+  }
+  rects.append(active.rects)
+  { ..active, rects, }
 }
 
 ///|
@@ -596,17 +762,5 @@ pub fn Session::navigate(
   } else {
     { ..focus, row: value, }
   }
-  let merged = sheet.cell_range(focus)
-  focus = { row: merged.top, column: merged.left, }
-  let anchor = if extend_selection { self.anchor } else { focus }
-  let range : Range = {
-    top: anchor.row.min(focus.row),
-    bottom: anchor.row.max(focus.row),
-    left: anchor.column.min(focus.column),
-    right: anchor.column.max(focus.column),
-  }
-  let result = self.select(revision, sheet.id, range.name())
-  self.anchor = anchor
-  self.focus = focus
-  result
+  self.select(revision, sheet.id, focus.name(), extend_selection~)
 }

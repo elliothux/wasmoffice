@@ -187,14 +187,12 @@ fn ChartData::paint_legend(
 }
 
 ///|
-pub fn ChartData::paint(
+fn ChartData::validate_chart_frame(
   self : ChartData,
   width : Double,
   height : Double,
-  probe : TextProbe,
-  profile : Map[String, String],
-  visible~ : ChartVisibility? = None,
-) -> Array[PositionedPrimitive] raise @failure.Failure {
+  visible : ChartVisibility?,
+) -> Unit raise @failure.Failure {
   if visible is Some(_) {
     self.validate_sources()
   } else {
@@ -205,7 +203,20 @@ pub fn ChartData::paint(
       "layout-overflow", "Chart frame requires at least 180 x 150 points",
     )
   }
-  let (data, colors) = self.visible_data(visible)
+}
+
+///|
+pub fn ChartData::paint(
+  self : ChartData,
+  width : Double,
+  height : Double,
+  probe : TextProbe,
+  profile : Map[String, String],
+  visible~ : ChartVisibility? = None,
+  point_colors~ : Map[(Int32, Int32), String]? = None,
+) -> Array[PositionedPrimitive] raise @failure.Failure {
+  self.validate_chart_frame(width, height, visible)
+  let (data, colors, sources) = self.visible_data(visible)
   let out : Array[PositionedPrimitive] = [
     Rectangle({ x: 0, y: 0, width, height, color: "ffffff", }),
     Stroke({ x: 0, y: 0, width, height, }, "d9d9d9", 0.5),
@@ -222,6 +233,19 @@ pub fn ChartData::paint(
     return out
   }
   data.validate()
+  let bar_color = (series, point) => {
+    let point_color = point_colors.bind(overrides => {
+      if sources is Some(sources) {
+        let (source_series, source_points) = sources[series]
+        source_points
+        .get(point)
+        .bind(source_point => overrides.get((source_series, source_point)))
+      } else {
+        overrides.get((series, point))
+      }
+    })
+    point_color.unwrap_or_else(() => chart_paint_color(colors, series))
+  }
   let layout = data.legend_layout(width, height, probe, profile)
   out.push(Clip(layout.plot))
   out.push(
@@ -234,6 +258,7 @@ pub fn ChartData::paint(
       probe,
       profile,
       colors,
+      bar_color,
     ),
   )
   out.push(Restore)

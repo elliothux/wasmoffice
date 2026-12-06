@@ -250,13 +250,7 @@ export function draftCommand(
         fields: { [draft.id]: String(value) },
       };
     case "field":
-      return {
-        operation: "setPdfFieldValue",
-        revision,
-        field: draft.id,
-        value,
-        profile,
-      };
+      return pdfFieldValueCommand(revision, draft.id, value, profile);
     case "annotation":
       return {
         operation: "updatePdfAnnotation",
@@ -275,4 +269,13 @@ export function draftCommand(
         text: String(value),
       };
   }
+}
+
+export function pdfFieldValueCommand(
+  revision: number,
+  field: string,
+  value: string | boolean | string[],
+  profile: Record<string, string>,
+): Extract<EditCommand, { operation: "setPdfFieldValue" }> {
+  return { operation: "setPdfFieldValue", revision, field, value, profile };
 }

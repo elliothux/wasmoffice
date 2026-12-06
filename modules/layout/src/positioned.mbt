@@ -390,6 +390,7 @@ pub fn TextProbe::text_block(
   profile : Map[String, String],
   width : Double,
   wrap : Bool,
+  justify~ : Bool = false,
   cell~ : Bool = false,
 ) -> TextBlock raise @failure.Failure {
   self.span_block(
@@ -398,6 +399,7 @@ pub fn TextProbe::text_block(
     profile,
     width,
     wrap,
+    justify~,
     cell~,
   )
 }
@@ -426,14 +428,15 @@ pub fn TextProbe::span_block(
   }
   let mut units = 0
   for span in spans {
-    guard span.text.length() <= 32767 - units else {
+    guard span.text.length() <= CellTextUnits - units else {
       @failure.reject("limit-exceeded", "Cell text layout exceeds budget")
     }
     units += span.text.length()
   }
-  guard spans.length() <= 32767 && width > 0 && width <= 14400 else {
+  guard spans.length() <= CellTextUnits && width > 0 && width <= 14400 else {
     @failure.reject("limit-exceeded", "Cell text layout exceeds budget")
   }
+  let justify_paragraph = justify && !cell && !distributed
   let paragraph : Paragraph = {
     id: 0,
     container: 0,
@@ -442,7 +445,8 @@ pub fn TextProbe::span_block(
     defaultTab: 36,
     tabs: [],
     decimalSymbol: ".",
-    expandSoftBreak: true,
+    // DrawingML shape text joins native paragraphs with a newline.
+    expandSoftBreak: !justify_paragraph,
     spans,
     before: 0,
     after: 0,
@@ -451,7 +455,11 @@ pub fn TextProbe::span_block(
     left: 0,
     right: 0,
     first: 0,
-    align: "left",
+    align: if justify_paragraph {
+      "both"
+    } else {
+      "left"
+    },
     pageBreakBefore: false,
     keepLines: false,
     keepNext: false,
@@ -460,20 +468,45 @@ pub fn TextProbe::span_block(
     marker: None,
     readOnlyReason: "",
   }
-  let cache = ParagraphCache::new(self, profile, text_block=true)
+  let cache = ParagraphCache::new(self, profile)
+  let key = if paragraph.finite_geometry() {
+    Some({
+      source: Block(
+        nominal_size.reinterpret_as_uint64(),
+        spans.map(span => (span.node, span.text, span.style)),
+        justify,
+        distributed,
+      ),
+      width: width.reinterpret_as_uint64(),
+      profile: cache.profile,
+      startOffset: 0,
+      baseLevel: None,
+      inTable: false,
+      wrap,
+      ligatures: true,
+      cell,
+      writerTwips: true,
+    })
+  } else {
+    None
+  }
+  if key is Some(key) &&
+    self.paragraphs.get(key) is Some({ block: Some(block), .. }) {
+    return block.copy_geometry()
+  }
   let available = if wrap { width } else { 1000000000.0 }
-  let measured = cache.lines(self, paragraph, profile, available, cell~) catch {
+  let measured = paragraph_lines(self, paragraph, profile, available, cell~) catch {
     Failure(code="layout-overflow", ..) =>
-      cache.lines(self, paragraph, profile, 1000000000.0, cell~)
+      paragraph_lines(self, paragraph, profile, 1000000000.0, cell~)
     error => raise error
   }
-  self.retain_text_cache(cache)
   let lines : Array[Array[PositionedPrimitive]] = []
   let widths : Array[Double] = []
   let mut y = 0.0
   let fonts = self.font_info()
   for index, item in measured {
-    let line = if distributed || (justify && index + 1 < measured.length()) {
+    let line = if distributed ||
+      (cell && justify && index + 1 < measured.length()) {
       justified_line(item.line, width, wordsOnly=true)
     } else {
       item.line
@@ -495,7 +528,15 @@ pub fn TextProbe::span_block(
     widths.push(line.width)
     y += line.height
   }
-  { lines, widths, height: y, }
+  let block = { lines, widths, height: y, }
+  if key is Some(key) && block.cache_entry(key.units()) is Some(entry) {
+    cache.keep(key, entry)
+    self.retain_text_cache(cache)
+    if self.paragraphs.contains(key) {
+      return block.copy_geometry()
+    }
+  }
+  block
 }
 
 ///|

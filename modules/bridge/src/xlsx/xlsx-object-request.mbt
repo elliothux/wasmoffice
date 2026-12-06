@@ -50,12 +50,34 @@ priv struct SelectDrawingRequest {
 
 ///|
 #derive(@json.FromJson)
+priv struct ChartSeriesAtRequest {
+  revision : @common.RequestInt
+  layout : @common.RequestInt
+  objectId : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+}
+
+///|
+#derive(@json.FromJson)
+priv struct RotateDrawingRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  rotation : @common.RequestInt
+  profile : @common.RequestProfile
+}
+
+///|
+#derive(@json.FromJson)
 priv struct DrawingGestureRequest {
   revision : @common.RequestInt
   layout : @common.RequestInt
   handle : @common.RequestInt
   dx : @common.RequestNumber
   dy : @common.RequestNumber
+  rotation : @common.RequestInt?
+  previewObjectId : String?
   commit : Bool
   profile : @common.RequestProfile
 }

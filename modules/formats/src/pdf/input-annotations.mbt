@@ -17,16 +17,32 @@ fn annotation_refs(
 }
 
 ///|
+fn PdfSession::annotation_identity(
+  self : PdfSession,
+  page : SourcePage,
+  reference : @syntax.PdfObject,
+  index : Int32,
+) -> String {
+  match reference {
+    PdfIndirect(n) => "\{n}:\{self.generations.get(n).unwrap_or(0)}"
+    _ => "\{page.id}:direct:\{index}"
+  }
+}
+
+///|
+fn supported_annotation_kind(object : @syntax.PdfObject) -> Bool {
+  ["Text", "Highlight", "Underline", "StrikeOut", "Stamp"].any(kind => {
+    is_name(raw(object, "Subtype"), kind)
+  }) ||
+  drawing_annotation_kind(object)
+}
+
+///|
 fn annotation_reason(
   document : @pdflite.PdfDocument,
   object : @syntax.PdfObject,
 ) -> String raise @failure.Failure {
-  if !is_name(raw(object, "Subtype"), "Text") &&
-    !is_name(raw(object, "Subtype"), "Highlight") &&
-    !is_name(raw(object, "Subtype"), "Underline") &&
-    !is_name(raw(object, "Subtype"), "StrikeOut") &&
-    !is_name(raw(object, "Subtype"), "Stamp") &&
-    !drawing_annotation_kind(object) {
+  if !supported_annotation_kind(object) {
     return "Unsupported annotation type"
   }
   let flags = raw(object, "F")
@@ -313,10 +329,11 @@ fn annotation_appearance(
 fn render_appearances(
   context : ContentContext,
   state : GraphicsState,
-) -> Unit raise {
+) -> Array[(PdfAnnotationHit, Int32, Int32)] raise {
   let document = context.session.document
   let page = document.lookup_object_or_null(context.page.number)
   let mut fields : Array[FormField]? = None
+  let hits : Array[(PdfAnnotationHit, Int32, Int32)] = []
   for index, reference in annotation_refs(document, page) {
     let mut object = resolve(document, reference)
     if is_name(raw(object, "Subtype"), "Popup") {
@@ -431,6 +448,9 @@ fn render_appearances(
         ),
       )
       let resources = get(document, normal, "Resources")
+      let page_complete = context.displayComplete
+      context.displayComplete = true
+      let draws_from = context.commands.length()
       interpret(
         context,
         stream_bytes(document, normal),
@@ -443,7 +463,40 @@ fn render_appearances(
         { ..state, matrix, clips: 0, },
         0,
       )
+      let appearance_complete = context.displayComplete
+      context.displayComplete = page_complete && appearance_complete
+      let draws_end = context.commands.length()
       context.restore()
+      if context.session.ranged is None &&
+        appearance_complete &&
+        supported_annotation_kind(object) &&
+        context.commands[draws_from:draws_end].iter().any(annotation_draws) {
+        let page = context.page
+        let (a, b) = page.matrix.point(x, y)
+        let (c, d) = page.matrix.point(r, t)
+        let left = a.min(c)
+        let top = b.min(d)
+        let right = a.max(c)
+        let bottom = b.max(d)
+        if left >= page.width || top >= page.height || right <= 0 || bottom <= 0 {
+          continue
+        }
+        hits.push(
+          (
+            {
+              id: context.session.annotation_identity(page, reference, index),
+              bounds: {
+                x: left,
+                y: top,
+                width: right - left,
+                height: bottom - top,
+              },
+            },
+            draws_from,
+            draws_end,
+          ),
+        )
+      }
     } catch {
       @failure.Failure(code="limit-exceeded", ..) as error => raise error
       @failure.Failure(message~, ..) => {
@@ -467,6 +520,42 @@ fn render_appearances(
         context.diagnostics.push("Malformed PDF annotation appearance")
       }
     }
+  }
+  hits
+}
+
+///|
+fn annotation_draws(command : @layout.DrawCommand) -> Bool {
+  match command {
+    Transform(_)
+    | ClipRect(_)
+    | GradientClipRect(_, _)
+    | Style(_)
+    | PixelCenters
+    | IntegerScreenGlyphs
+    | ClipPath(_, _)
+    | GradientClipPath(_, _, _)
+    | Restore => false
+    Layer(_, commands) | Tile(_, _, _, _, _, _, _, commands) =>
+      commands.any(annotation_draws)
+    Mask(_, commands, ..) => commands.any(annotation_draws)
+    _ => true
+  }
+}
+
+///|
+fn annotation_uses_failed_image(
+  command : @layout.DrawCommand,
+  failed : Set[String],
+) -> Bool {
+  match command {
+    Image(image, ..) => failed.contains(image.key)
+    Layer(_, commands) | Tile(_, _, _, _, _, _, _, commands) =>
+      commands.any(child => annotation_uses_failed_image(child, failed))
+    Mask(mask, commands, ..) =>
+      mask.any(child => annotation_uses_failed_image(child, failed)) ||
+      commands.any(child => annotation_uses_failed_image(child, failed))
+    _ => false
   }
 }
 

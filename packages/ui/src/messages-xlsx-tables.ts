@@ -1,5 +1,8 @@
 export const tableEn = {
   tableStyle: "Table style",
+  tableStyleLight: "Light",
+  tableStyleMedium: "Medium",
+  tableStyleDark: "Dark",
   tableStyleDefinition: "Custom table style",
   newTableStyle: "New style",
   saveTableStyle: "Save style definition",
@@ -61,7 +64,7 @@ export const tableEn = {
     "Fill replaces every data cell in the selected column. Relative references start at its first data row. Removing the template keeps existing cell formulas.",
   structuredTables: "Structured tables",
   tableCreateHelp:
-    "Select a header and at least one data row. Blank or duplicate headers receive unique names. Creation uses Medium2 style.",
+    "Select a header and at least one data row. Blank or duplicate headers receive unique names. Creation uses the Medium 2 style.",
   tableCreateName: "New table name",
   createStructuredTable: "Create structured table",
   tableRange: "Table range",
@@ -79,6 +82,9 @@ export const tableEn = {
 };
 export const tableZh = {
   tableStyle: "表样式",
+  tableStyleLight: "浅色",
+  tableStyleMedium: "中等",
+  tableStyleDark: "深色",
   tableStyleDefinition: "自定义表样式",
   newTableStyle: "新建样式",
   saveTableStyle: "保存样式定义",
@@ -139,7 +145,7 @@ export const tableZh = {
     "填入会改写所选列的全部数据格。相对引用从首行数据起算。移除模板保留现有单元格公式。",
   structuredTables: "结构化表",
   tableCreateHelp:
-    "选区须包含标题及至少一行数据。空白或重复标题自动补唯一名称，使用 Medium2 样式。",
+    "选区须包含标题及至少一行数据。空白或重复标题自动补唯一名称，使用中等 2 样式。",
   tableCreateName: "新表名称",
   createStructuredTable: "创建结构化表",
   tableRange: "表范围",

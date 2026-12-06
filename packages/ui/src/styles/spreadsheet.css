@@ -69,9 +69,30 @@
   max-width: none;
 }
 
-.od-xlsx-font-toggles {
+.od-xlsx-font-toggles,
+.od-xlsx-align-toggles,
+.od-xlsx-quick-controls {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 2px;
+}
+
+.od-xlsx-format-badge {
+  min-width: 26px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+@container od-editor (max-width: 720px) {
+  .od-ribbon[data-format="xlsx"] .od-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .od-ribbon[data-format="xlsx"] select.od-xlsx-number-format {
+    width: min(124px, 38cqw);
+  }
 }
 
 /* The cell-format group is wider, so XLSX folds its tools earlier. */
@@ -86,10 +107,10 @@
 
 @container od-editor (max-width: 1080px) {
   [data-format="xlsx"] .od-font-family {
-    width: min(128px, 42cqw);
+    width: min(112px, 42cqw);
   }
   .od-ribbon-compact[data-format="xlsx"] select.od-xlsx-number-format {
-    width: min(176px, 44cqw);
+    width: min(138px, 44cqw);
   }
 }
 
@@ -188,4 +209,29 @@
 /* The cell editor's draft border is its focus indicator. */
 .od-surface[data-format="xlsx"] textarea:focus {
   outline: none;
+}
+
+.od-sort-grip {
+  display: inline-flex;
+  padding: 3px;
+  color: var(--od-ui-muted);
+  cursor: grab;
+  user-select: none;
+}
+.od-sort-condition[data-drop-edge="top"] {
+  box-shadow: inset 0 2px var(--od-ui-accent);
+}
+.od-sort-condition[data-drop-edge="bottom"] {
+  box-shadow: inset 0 -2px var(--od-ui-accent);
+}
+
+.od-conditional-color {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: end;
+  gap: 8px;
+}
+.od-conditional-color input[type="color"] {
+  width: 32px;
+  height: 32px;
 }

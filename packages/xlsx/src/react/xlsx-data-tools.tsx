@@ -1,3 +1,4 @@
+import { hasMultipleAreas } from "./xlsx-selection.js";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { XlsxTextColumns } from "./xlsx-text-columns.js";
@@ -11,7 +12,8 @@ export function XlsxDataTools(props: {
   state: UiSnapshot;
   disabled: boolean;
 }) {
-  const key = `${props.state.document?.documentId}:${props.editor.currentState.sheet}:${props.editor.currentState.selection.address}`;
+  const { sheet, selection } = props.editor.currentState;
+  const key = `${props.state.document?.documentId}:${sheet}:${selection.address}:${hasMultipleAreas(selection)}`;
   return (
     <>
       <XlsxTextColumns key={`columns:${key}`} {...props} />

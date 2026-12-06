@@ -93,13 +93,7 @@ fn Session::copied_sheet_names(
   }
   let changes : Array[@xml.SourceChange] = []
   let mut bytes = 0L
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   for node in originals {
     guard tree.children.get(node.id).unwrap_or([]).is_empty() &&
       node.attributes

@@ -37,13 +37,7 @@ fn Session::chart_visibility(
   chart : @chart.WorksheetChart,
   cached_only~ : Bool = false,
 ) -> @layout.ChartVisibility raise @failure.Failure {
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   {
     categories: if chart.categories.is_empty() &&
       (chart.native_circular is Some(_) || chart.native_surface is Some(_)) {

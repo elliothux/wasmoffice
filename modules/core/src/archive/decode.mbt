@@ -81,16 +81,20 @@ fn Source::decode_entry(
     if entry.decoded <= EntryChunkBytes {
       return self.read(entry.payload, entry.decoded).to_owned()
     }
-    let output = FixedArray::make(entry.decoded, b'\x00')
-    for offset = 0; offset < entry.decoded; {
-      let length = (entry.decoded - offset).min(EntryChunkBytes)
-      output.blit_from_bytesview(
-        offset,
-        self.read(entry.payload + offset, length),
+    // A ranged source may suspend on any chunk and retry this read from the
+    // beginning. Assemble the entry only after every immutable view is ready.
+    let chunks = Array::makei((entry.decoded - 1) / EntryChunkBytes + 1, i => {
+      let offset = i * EntryChunkBytes
+      self.read(
+        entry.payload + offset,
+        (entry.decoded - offset).min(EntryChunkBytes),
       )
-      continue offset + length
+    })
+    let output = FixedArray::make(entry.decoded, b'\x00')
+    for i, chunk in chunks {
+      output.blit_from_bytesview(i * EntryChunkBytes, chunk)
     }
-    return Bytes::from_array(output)
+    return output.unsafe_reinterpret_as_bytes()
   }
   let output = FixedArray::make(entry.decoded, b'\x00')
   let inflater = EntryInflater::new(entry.decoded)

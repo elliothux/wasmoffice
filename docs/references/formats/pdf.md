@@ -83,7 +83,7 @@ TilingType 1/3 在 BBox 等于步长且内外样式均为 alpha=1 的 Normal 时
 | `defaultPdfBudget` / `openPdf` / `createPdf` / `queryPdf` | 默认预算；以 bytes/budget 和可选 password 打开，或以 width/height/budget 创建单页空白文档；查询当前源快照 |
 | `renderPdfPage` / `releasePdfView` | revision、page、profile；返回 `PdfLayout`、DrawingBatch、文字 spans 与独立完整性/诊断。`activate: false` 不切换活动页；`reuse: true` 可复用匹配视图，结果 `reused` 表示复用；按 layoutId 显式释放 |
 | `extractPdfText` / `searchPdfPage` | revision、page、profile；提取或给出 query 的字面命中与 quads，不切换展示页 |
-| `hitTestPdf` / `selectPdf` / `selectedPdfText` | layoutId；point 命中、UTF-16 anchor/focus 选区和复制文字；未知映射明确失败 |
+| `hitTestPdf` / `selectPdf` / `selectedPdfText` | 按 layoutId 和显示页坐标命中。返回 UTF-16 文字偏移和 `annotation`。点落在多个已绘制批注的矩形内时取最上层批注 ID，未命中或使用分段只读预览时为 `null`。文字选区使用 anchor/focus，复制未知映射的文字会返回错误 |
 | `selectPdfRange` / `selectedPdfRange` | revision、两端 page/offset、profile；按文档顺序返回跨页文字和逐页 quads |
 | `imagePdf` / `decodedImagePdf` | 按 layoutId/key 返回 RGBA 或供宿主解码的 JPEG。JPEG 带 `sourceSamples: true` 时，宿主回传每个目标像素的四组 RGB 源样本。其余 JPEG 回传目标尺寸的 RGBA。核心应用 Decode、SMask 和 Matte。`imagePdf` 可选 `size: { width, height }`，按 alpha 加权缩小已解码资源 |
 | `pdfNavigation` / `pdfMetadata` / `setPdfMetadata` | 查询目录、链接和 Title/Author/Subject/Keywords。`pdfNavigation` 可用 `page` 限定链接所属页。元数据修改按 revision 提交 |
@@ -156,7 +156,9 @@ PDF 核心只为当前开放子路径输出一次闭合。显式 `h`、矩形 `r
 
 字段支持 text、checkbox、radio、choice 和 list。设计包含名称、提示、当前/默认值、只读/必填、多行/多选、最大长度、选项及字体/颜色/边框；更新保持字段类型并提交全部现有 widget，不能用设计更新隐式增加或遗漏成员。新字段和更新外观使用明确供应的可嵌入字体；`profile.form` 可指定表单默认字体。选项 export value 与显示 label 分开；不接受未知值或重复选择。
 
-在编辑器中选择字段时，当前页有该字段的 widget 就留在当前页，否则定位到首个 widget 所在页。
+在编辑模式下，可以直接点击页面上的可填写字段。单行文本按 Enter 或移出焦点提交，按 Escape 放弃当前输入。复选框、单选按钮、下拉框和列表在选择后提交。保存会提交仍有焦点的文本。跨页的同一字段共享值，每次提交都可以撤销。单页、连续和双页视图按实际渲染的页面定位控件。只读模式、受保护的字段和隐藏的 widget 不提供页内输入。
+
+在侧栏选择字段时，当前页有该字段的 widget 就留在当前页，否则定位到首个 widget 所在页。
 
 多笔画墨迹和可视签名通过 pointer 采集，拖动期间应用与保存受草稿屏障保护；Escape、pointercancel 或失焦恢复本笔开始前的笔画，完成后显式应用为一次事务。
 

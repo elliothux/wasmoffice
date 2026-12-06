@@ -1,10 +1,10 @@
 ///|
 #derive(@json.FromJson)
 priv struct TextInsetsRequest {
-  left : @common.RequestNumber
-  top : @common.RequestNumber
-  right : @common.RequestNumber
-  bottom : @common.RequestNumber
+  left : @common.RequestNumber?
+  top : @common.RequestNumber?
+  right : @common.RequestNumber?
+  bottom : @common.RequestNumber?
 }
 
 ///|
@@ -40,9 +40,26 @@ priv struct TextDirectionRequest {
 ///|
 #derive(@json.FromJson)
 priv struct TextColumnsRequest {
-  columns : @common.RequestInt
-  gap : @common.RequestNumber
-  rtl : Bool
+  columns : @common.RequestInt?
+  gap : @common.RequestNumber?
+  rtl : Bool?
+}
+
+///|
+fn check_text_frame_patch(
+  input : Json,
+  keys : Array[String],
+  reason : String,
+) -> Unit raise @failure.Failure {
+  guard input is Object(fields) &&
+    fields.length() > 1 &&
+    fields
+    .iter()
+    .all(pair => {
+      pair.0 == "action" || (keys.contains(pair.0) && !(pair.1 is Null))
+    }) else {
+    @failure.reject("invalid-operation", reason)
+  }
 }
 
 ///|
@@ -52,13 +69,21 @@ fn pptx_text_frame(
 ) -> @model.ObjectEdit raise @failure.Failure {
   match action {
     "textInsets" => {
-      let request : TextInsetsRequest = @common.request(change)
-      @model.TextInsets(
-        request.left.value,
-        request.top.value,
-        request.right.value,
-        request.bottom.value,
+      check_text_frame_patch(
+        change,
+        ["left", "top", "right", "bottom"],
+        "Invalid text inset fields",
       )
+      let request : TextInsetsRequest = @common.request(change)
+      let left = request.left.map(value => value.value)
+      let top = request.top.map(value => value.value)
+      let right = request.right.map(value => value.value)
+      let bottom = request.bottom.map(value => value.value)
+      match (left, top, right, bottom) {
+        (Some(left), Some(top), Some(right), Some(bottom)) =>
+          @model.TextInsets(left, top, right, bottom)
+        _ => @model.TextInsetsPatch(left, top, right, bottom)
+      }
     }
     "textAnchor" => {
       let request : TextAnchorRequest = @common.request(change)
@@ -94,11 +119,19 @@ fn pptx_text_frame(
       @model.TextDirection(request.direction)
     }
     "textColumns" => {
-      guard change is Object(fields) && fields.length() == 4 else {
-        @failure.reject("invalid-operation", "Invalid text column fields")
-      }
+      check_text_frame_patch(
+        change,
+        ["columns", "gap", "rtl"],
+        "Invalid text column fields",
+      )
       let request : TextColumnsRequest = @common.request(change)
-      @model.TextColumns(request.columns.value, request.gap.value, request.rtl)
+      let columns = request.columns.map(value => value.value)
+      let gap = request.gap.map(value => value.value)
+      match (columns, gap, request.rtl) {
+        (Some(columns), Some(gap), Some(rtl)) =>
+          @model.TextColumns(columns, gap, rtl)
+        _ => @model.TextColumnsPatch(columns, gap, request.rtl)
+      }
     }
     _ => @failure.reject("invalid-operation", "Unknown text frame action")
   }

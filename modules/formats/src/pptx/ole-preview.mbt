@@ -137,9 +137,15 @@ fn read_ole_preview(
       "unsupported-image", "PPTX metafile bitmaps require resource exposure",
     )
   }
+  let picture_hidden = picture
+    .child("nvPicPr", uri=presentation_uri)
+    .bind(node => node.child("cNvPr", uri=presentation_uri))
+    .map(node => flag(node.node, "hidden"))
+    .unwrap_or(false)
   let reason = "Stored OLE previews are read-only"
   {
     ..frame,
+    hidden: frame.hidden || picture_hidden,
     kind: "ole",
     metafile: Some(file),
     diagnostic: "",

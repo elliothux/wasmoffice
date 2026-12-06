@@ -34,6 +34,24 @@ export function observeGridViewport(
   return resize;
 }
 
+/** Move the viewport one step while a captured drag is held at its edge. */
+export function scrollGridEdge(
+  viewport: HTMLElement,
+  x: number,
+  y: number,
+): boolean {
+  const rect = viewport.getBoundingClientRect();
+  const step = (value: number, start: number, end: number) =>
+    value < start + 24 ? -16 : value > end - 24 ? 16 : 0;
+  const dx = step(x, rect.left, rect.right);
+  const dy = step(y, rect.top, rect.bottom);
+  if (!dx && !dy) return false;
+  const left = viewport.scrollLeft;
+  const top = viewport.scrollTop;
+  viewport.scrollBy(dx, dy);
+  return left !== viewport.scrollLeft || top !== viewport.scrollTop;
+}
+
 function gridScrollX(viewport: HTMLElement, scale: number): number {
   return ((viewport.dir === "rtl" ? -1 : 1) * viewport.scrollLeft) / scale;
 }
@@ -81,6 +99,20 @@ export function updateGridScroll(
   viewport.scrollTop = layout.scrollY * scale;
 }
 
+export function setGridLocale(
+  container: HTMLElement,
+  viewport: HTMLElement,
+  locale: string,
+): void {
+  const zh = locale === "zh-CN";
+  container.lang = locale;
+  container.setAttribute(
+    "aria-label",
+    zh ? "电子表格编辑器" : "Spreadsheet editor",
+  );
+  viewport.setAttribute("aria-label", zh ? "工作表单元格" : "Worksheet cells");
+}
+
 export function createGridElements(
   root: HTMLElement,
   surface: CanvasSurface,
@@ -97,12 +129,15 @@ export function createGridElements(
     flexDirection: "column",
     flex: "1",
     minHeight: "0",
+    // Give the fixed cell editor a containing block outside the scrollport.
+    contain: "layout",
   });
   container.setAttribute("role", "region");
-  container.setAttribute("aria-label", "Spreadsheet editor");
   viewport.setAttribute("role", "grid");
-  viewport.setAttribute("aria-label", "Worksheet cells");
+  viewport.setAttribute("aria-multiselectable", "true");
+  setGridLocale(container, viewport, "en-US");
   viewport.tabIndex = 0;
+  viewport.setAttribute("data-od-canvas-input", "");
   Object.assign(viewport.style, {
     position: "relative",
     overflow: "auto",

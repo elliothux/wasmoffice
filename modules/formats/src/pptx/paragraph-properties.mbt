@@ -174,7 +174,8 @@ fn paragraph_line_spacing(paragraph : TextParagraph) -> TextSpacing {
   match paragraph.spacing {
     Auto(value) =>
       { unit: "percent", value: (value * 100000 / 240).round() / 1000, }
-    Exact(value) | AtLeast(value) => { unit: "point", value: value / 20, }
+    Exact(value) | AtLeast(value) =>
+      { unit: "point", value: (value * 5).round() / 100, }
   }
 }
 
@@ -310,7 +311,9 @@ fn paragraph_markup(
       left = Some(left.unwrap_or(base))
       first = Some(first.unwrap_or(0))
     } else if paragraph.list is NoList {
-      let indent = (paragraph.runs[0].style().size * 0.305954545 + 2.378363636) *
+      let indent = (
+          paragraph.runs[0].display_size() * 0.305954545 + 2.378363636
+        ) *
         72 /
         25.4
       left = Some(left.unwrap_or(base + indent))

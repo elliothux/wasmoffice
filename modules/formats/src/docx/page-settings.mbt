@@ -38,6 +38,59 @@ fn default_page_setup() -> @layout.PageSetup {
 }
 
 ///|
+fn WordTree::page_orientation(self : WordTree, section : Int32?) -> String? {
+  section
+  .bind(id => self.child(id, "pgSz"))
+  .bind(id => self.nodes[id].attribute("orient", uri=word_uri))
+}
+
+///|
+fn WordTree::page_orientation_change(
+  self : WordTree,
+  document : @xml.Document,
+  id : Int32,
+  orientation : String,
+) -> @xml.SourceChange raise @failure.Failure {
+  let node = self.nodes[id]
+  let source = document.source()[node.start:node.end]
+  guard !source.contains("<!--") && !source.contains("<?") else {
+    @failure.reject(
+      "protected-content", "Unknown property markup prevents formatting",
+    )
+  }
+  if node.attributes
+    .iter()
+    .find_first(a => a.uri == word_uri && a.name == "orient")
+    is Some(attribute) {
+    return {
+      node: id,
+      offset: attribute.start - node.start,
+      length: attribute.end - attribute.start,
+      xml: orientation,
+    }
+  }
+  let bindings = self.namespace_bindings(id)
+  let (prefix, declaration) = if bindings
+    .iter()
+    .find_first(binding => !binding.0.is_empty() && binding.1 == word_uri)
+    is Some((prefix, _)) {
+    (prefix, "")
+  } else {
+    let mut prefix = "od"
+    while bindings.contains(prefix) {
+      prefix = prefix + "_"
+    }
+    (prefix, " xmlns:\{prefix}=\"\{word_uri}\"")
+  }
+  {
+    node: id,
+    offset: node.opening_end - node.start - (if node.empty { 2 } else { 1 }),
+    length: 0,
+    xml: "\{declaration} \{prefix}:orient=\"\{orientation}\"",
+  }
+}
+
+///|
 fn validate_page_setup(page : @layout.PageSetup) -> Unit raise @failure.Failure {
   guard page.width >= 36 &&
     page.width <= 14400 &&
@@ -196,20 +249,26 @@ pub fn Session::page_setup(
       None => default_page_setup()
     }
     validate_page_setup(page)
+    let value : Map[String, Json] = {
+      "section": index,
+      "startType": tree.section_start_type(section),
+      "footnotesAt": self.section_footnotes_at(tree, section),
+      "width": page.width,
+      "height": page.height,
+      "top": page.top,
+      "right": page.right,
+      "bottom": page.bottom,
+      "left": page.left,
+    }
+    if page.width == page.height {
+      value["orientation"] = Json::string(
+        tree.page_orientation(section).unwrap_or("portrait"),
+      )
+    }
     {
       "revision": revision,
       "sectionCount": section_count,
-      "page": {
-        "section": index,
-        "startType": tree.section_start_type(section),
-        "footnotesAt": self.section_footnotes_at(tree, section),
-        "width": page.width,
-        "height": page.height,
-        "top": page.top,
-        "right": page.right,
-        "bottom": page.bottom,
-        "left": page.left,
-      },
+      "page": Json::object(value),
       "reason": "",
       "background": self.page_background_query(tree),
       "borders": self.page_borders_query(tree, index),
@@ -293,12 +352,19 @@ pub fn Session::set_page_setup(
     None => default_page_setup()
   }
   ignore(tree.page_columns(section).width(page))
-  let page_changed = !(current.width == page.width &&
-    current.height == page.height &&
-    current.top == page.top &&
+  let square = page.width == page.height
+  let size_changed = current.width != page.width ||
+    current.height != page.height
+  let margins_changed = !(current.top == page.top &&
     current.right == page.right &&
     current.bottom == page.bottom &&
     current.left == page.left)
+  let page_changed = size_changed || margins_changed
+  let native_orientation = tree.page_orientation(section)
+  let orientation_changed = square &&
+    orientation
+    .map(value => value != native_orientation.unwrap_or("portrait"))
+    .unwrap_or(false)
   let start_changed = startType
     .map(kind => kind != tree.section_start_type(section))
     .unwrap_or(false)
@@ -306,7 +372,7 @@ pub fn Session::set_page_setup(
     Some(position) => position != self.section_footnotes_at(tree, section)
     None => false
   }
-  if !page_changed && !start_changed && !notes_changed {
+  if !page_changed && !orientation_changed && !start_changed && !notes_changed {
     return self.edit_state()
   }
   let (initial, edits, section) = page_section(original, tree, section)
@@ -320,13 +386,21 @@ pub fn Session::set_page_setup(
           ("h", Some((page.height * 20).to_int().to_string())),
           (
             "orient",
-            Some(
-              if page.width > page.height {
-                "landscape"
+            if square {
+              if orientation_changed {
+                orientation
               } else {
-                "portrait"
-              },
-            ),
+                native_orientation
+              }
+            } else {
+              Some(
+                if page.width > page.height {
+                  "landscape"
+                } else {
+                  "portrait"
+                },
+              )
+            },
           ),
           ("code", None),
         ]),
@@ -341,10 +415,30 @@ pub fn Session::set_page_setup(
         ]),
       ),
     ] {
-    if !page_changed {
+    if !(if !square {
+        page_changed
+      } else if name == "pgSz" {
+        size_changed || orientation_changed
+      } else {
+        margins_changed
+      }) {
       continue
     }
     let tree = WordTree::new(candidate)
+    if square &&
+      name == "pgSz" &&
+      !size_changed &&
+      tree.child(section, name) is Some(id) {
+      let change = tree.page_orientation_change(
+        candidate,
+        id,
+        orientation.unwrap(),
+      )
+      let (updated, edit) = candidate.edit_source([change])
+      candidate = updated
+      edits.push(edit)
+      continue
+    }
     let markup = property_markup(
       tree,
       candidate,

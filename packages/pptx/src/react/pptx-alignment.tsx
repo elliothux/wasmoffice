@@ -17,7 +17,7 @@ export function PptxAlignment({
   disabled: boolean;
 }) {
   const t = messages(state.locale),
-    query = editor.query;
+    query = editor.getSnapshot().data;
   const [relativeTo, setRelativeTo] =
     useState<Extract<PptxObjectEdit, { action: "align" }>["relativeTo"]>(
       "slide",

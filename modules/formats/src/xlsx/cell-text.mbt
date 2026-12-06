@@ -47,6 +47,25 @@ fn CellStyle::cell_text_block(
   let mut spans = spans.unwrap_or([
     { node: 0, text, style: self.text_style(), drawing: None, field: "", },
   ])
+  // Shape CR and CRLF as line breaks without changing the stored cell text.
+  if spans.any(span => span.text.contains("\r")) {
+    let mut trailing_cr = false
+    spans = spans.map(span => {
+      let text = span.text
+      if text.is_empty() {
+        return span
+      }
+      let skip_lf = trailing_cr && text.has_prefix("\n")
+      trailing_cr = text.has_suffix("\r")
+      let text = if skip_lf { text[1:].to_owned() } else { text }
+      {
+        ..span,
+        text: text
+        .replace_all(old="\r\n", new="\n")
+        .replace_all(old="\r", new="\n"),
+      }
+    })
+  }
   if self.rotation == 255 {
     spans = stacked_spans(spans)
   }
@@ -115,12 +134,14 @@ fn place_block(
   rotation~ : Int32 = 0,
   cell~ : Bool = false,
   mirror~ : Double? = None,
+  ink_clip? : @layout.Border,
 ) -> Array[@layout.Border] raise @failure.Failure {
   if rotation != 0 && rotation != 255 {
     return place_rotated_block(
       page, block, rect, horizontal, vertical, indent, rotation,
     )
   }
+  let clip = ink_clip.unwrap_or(rect)
   let free = (rect.height - (if cell { 0 } else { 3 }) - block.height).max(0)
   let spread = vertical == "justify" || vertical == "distributed"
   let gap = if spread && block.lines.length() > 1 {
@@ -156,10 +177,7 @@ fn place_block(
         0.75
       mirror.map(width => width - x - block.widths[index]).unwrap_or(x)
     } else {
-      rect.x +
-      2.25 +
-      (if ["left", "distributed"].contains(horizontal) { indent } else { 0.0 }) +
-      (if horizontal == "right" {
+      let alignment = if horizontal == "right" {
         // The right grid edge contributes one pixel to the cell's usable width.
         rect.width -
         (if cell { 3.75 } else { 4.5 }) -
@@ -169,7 +187,16 @@ fn place_block(
         (rect.width - 4.5 - block.widths[index]) / 2
       } else {
         0.0
-      }).max(0)
+      }
+      rect.x +
+      2.25 +
+      (if ["left", "distributed"].contains(horizontal) { indent } else { 0.0 }) +
+      (if cell && horizontal == "right" {
+        // Keep the trailing edge aligned while the cell clip hides the prefix.
+        alignment
+      } else {
+        alignment.max(0)
+      })
     }
     page.texts.push(
       (
@@ -178,7 +205,7 @@ fn place_block(
           ..line,
           @layout.Restore,
         ],
-        rect,
+        clip,
       ),
     )
     let rect = grid_intersection(
@@ -192,7 +219,7 @@ fn place_block(
         .unwrap_or(block.height) -
         offsets[index].f,
       },
-      rect,
+      clip,
     )
     if rect.width > 0 && rect.height > 0 {
       bounds.push(rect)

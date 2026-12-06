@@ -148,7 +148,8 @@ fn Session::spacing_neighbors(
   for object in slide.objects {
     if object.parent != parent ||
       selected.contains(object.id) ||
-      object.source.tree.part != slide.tree.part {
+      object.source.tree.part != slide.tree.part ||
+      !object.is_canvas_target() {
       continue
     }
     let points = object.snap_points()

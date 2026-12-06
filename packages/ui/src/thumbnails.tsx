@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useSyncExternalStore,
 } from "react";
 
@@ -13,6 +14,7 @@ type LoadThumbnail = (
 ) => Promise<Blob>;
 type Entry = { url: string; bytes: number; version: number };
 
+const navigationSettleMs = 160;
 const entryLimit = 96;
 const byteLimit = 16 * 1024 * 1024;
 
@@ -49,6 +51,12 @@ class ThumbnailCache {
     revision: number,
     version: (key: string) => number,
   ) {
+    // Let rapid page navigation settle before starting another background decode.
+    if (
+      this.revision !== -1 &&
+      (this.active !== active || this.revision !== revision)
+    )
+      this.readyAt = performance.now() + navigationSettleMs;
     if (this.active !== active) {
       this.active = active;
       this.attempted.delete(active);
@@ -56,7 +64,6 @@ class ThumbnailCache {
     }
     if (revision !== this.revision) {
       this.running?.abort();
-      if (this.revision !== -1) this.readyAt = performance.now() + 160;
       this.revision = revision;
     }
     this.versions = new Map(keys.map((key) => [key, version(key)]));
@@ -232,6 +239,9 @@ class ThumbnailCache {
       if (old) URL.revokeObjectURL(old.url);
       this.bytes += blob.size;
       this.attempted.set(key, version);
+      // Give a page click priority before starting a neighboring page's decode.
+      if (key === this.active)
+        this.readyAt = performance.now() + navigationSettleMs;
       this.notify(key);
     } catch {
       if (!abort.signal.aborted && this.versions.get(key) === version)
@@ -254,7 +264,7 @@ export function useThumbnails(
   const { paused = false, version } = options;
   const identity = keys.join("\0");
   useEffect(() => () => cache.reset(), [cache]);
-  useEffect(() => cache.setPaused(paused), [cache, paused]);
+  useLayoutEffect(() => cache.setPaused(paused), [cache, paused]);
   useEffect(() => {
     cache.update(
       identity ? identity.split("\0") : [],

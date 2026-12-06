@@ -30,7 +30,9 @@ fn paint_fill(properties : Ref) -> @xml.Node? raise @failure.Failure {
     return Some(fill)
   }
   let source = tree.document.source()[fill.start:fill.end]
-  guard ["noFill", "solidFill"].contains(fill.name) &&
+  let group_fill = fill.name == "grpFill" &&
+    ["spPr", "grpSpPr"].contains(properties.node.name)
+  guard (["noFill", "solidFill"].contains(fill.name) || group_fill) &&
     fill.attributes.is_empty() &&
     fill.text.trim().is_empty() &&
     !source.contains("<!--") &&
@@ -40,7 +42,13 @@ fn paint_fill(properties : Ref) -> @xml.Node? raise @failure.Failure {
     )
   }
   let children = tree.children.get(fill.id).unwrap_or([])
-  if fill.name == "noFill" {
+  if group_fill {
+    guard children.is_empty() && !source.contains("<![CDATA[") else {
+      @failure.reject(
+        "protected-content", "Unknown group fill markup is protected",
+      )
+    }
+  } else if fill.name == "noFill" {
     guard children.is_empty() else {
       @failure.reject(
         "protected-content", "Unknown no-fill markup is protected",

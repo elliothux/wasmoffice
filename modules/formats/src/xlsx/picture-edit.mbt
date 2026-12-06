@@ -117,12 +117,23 @@ pub fn Session::insert_picture(
 }
 
 ///|
+fn SheetObject::can_select(self : SheetObject) -> Bool {
+  try {
+    self.check_change(false)
+    true
+  } catch {
+    @failure.Failure(..) => false
+  }
+}
+
+///|
 fn SheetObject::check_change(
   self : SheetObject,
   remove : Bool,
   rect? : @layout.Border,
   crop? : Array[Double],
   analysis_frame~ : Bool = false,
+  from_resize_handle~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   guard self.timeline is None || analysis_frame else {
     @failure.reject(
@@ -137,18 +148,18 @@ fn SheetObject::check_change(
   if self.slicer is Some(slicer) && analysis_frame && slicer.control.locked {
     @failure.reject("protected-content", "Slicer frame is locked")
   }
-  for node in self.tree.document.nodes() {
-    if node.start < self.source.start ||
-      node.end > self.source.end ||
-      !node.name.has_suffix("Locks") {
-      continue
-    }
+  for node in self.locks {
     guard !flag(node, "noSelect") &&
       (
         remove ||
         rect
         .map(r => {
-          (r.x == self.rect.x && r.y == self.rect.y) || !flag(node, "noMove")
+          (r.x == self.rect.x && r.y == self.rect.y) ||
+          !flag(node, "noMove") ||
+          (
+            from_resize_handle &&
+            (r.width != self.rect.width || r.height != self.rect.height)
+          )
         })
         .unwrap_or(true)
       ) &&
@@ -195,12 +206,45 @@ pub fn Session::set_picture(
   profile : Map[String, String],
   crop~ : Array[Double],
 ) -> Json raise @failure.Failure {
+  self.update_picture(
+    revision,
+    sheet,
+    id,
+    anchor,
+    rect,
+    name,
+    description,
+    probe,
+    profile,
+    crop~,
+  )
+  self.query()
+}
+
+///|
+fn Session::update_picture(
+  self : Session,
+  revision : Int32,
+  sheet : String,
+  id : String,
+  anchor : String,
+  rect : @layout.Border,
+  name : String,
+  description : String,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  crop~ : Array[Double],
+  measured~ : Dimensions? = None,
+  from_resize_handle~ : Bool = false,
+) -> Unit raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   check_picture_text(name, description)
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = measured.unwrap_or_else(() => {
+    self.resolved_dimensions(current, probe, profile)
+  })
   check_picture_rect(anchor, rect, dimensions)
   let crop = checked_picture_crop(crop, rect)
   let picture = self
@@ -210,7 +254,7 @@ pub fn Session::set_picture(
     .unwrap_or_else(() => {
       @failure.reject("invalid-operation", "Worksheet picture no longer exists")
     })
-  picture.check_change(false, rect~, crop~)
+  picture.check_change(false, rect~, crop~, from_resize_handle~)
   if picture.anchor == anchor &&
     picture.rect.x == rect.x &&
     picture.rect.y == rect.y &&
@@ -219,7 +263,7 @@ pub fn Session::set_picture(
     picture.name == name &&
     picture.description == description &&
     picture.crop == crop {
-    return self.query()
+    return
   }
   let tree = picture.tree
   let nv = tree.picture_node(picture.source.id, "nvPicPr")
@@ -231,8 +275,8 @@ pub fn Session::set_picture(
   changes.push(picture.transform_change(rect))
   changes.append(picture.crop_changes(crop))
   let (document, style_edit) = tree.document.edit_source(changes)
-  let markup = Tree::new(document).picture_markup(picture.source.id)
   let next = Tree::new(document)
+  let markup = next.picture_markup(picture.source.id)
   let frame = next.nodes[picture.frame.id]
   let client_data = next
     .picture_child(frame.id, "clientData")
@@ -260,7 +304,6 @@ pub fn Session::set_picture(
     parts~,
     font_context=Some((probe, profile.copy())),
   )
-  self.query()
 }
 
 ///|

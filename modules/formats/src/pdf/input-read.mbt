@@ -429,6 +429,7 @@ fn PdfSession::from_source(
     layoutId: 0,
     display: None,
     views: Map([]),
+    searchCache: Map([]),
     encodedDisplay: None,
     current: pages[0].id,
     selection: (0, 0),

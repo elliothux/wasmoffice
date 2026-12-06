@@ -7,21 +7,28 @@ export type DocxBookmarkEdit =
   | { action: "rename"; name: string; replacement: string }
   | { action: "remove" | "goTo"; name: string };
 
+const bookmarkName = /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Nd}\p{M}_]*$/u;
+export const bookmarkNamePattern = bookmarkName.source;
+
+export function isDocxBookmarkName(value: unknown): value is string {
+  return (
+    typeof value === "string" && value.length <= 40 && bookmarkName.test(value)
+  );
+}
+
 export function checkDocxBookmark(change: DocxBookmarkEdit): void {
   const value = record(change);
   if (typeof value.name !== "string" || !value.name || value.name.length > 4096)
     throw new Error("Invalid bookmark name");
-  const name = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
   switch (value.action) {
     case "create":
-      if (!name.test(value.name) || !isDocxSelection(value.selection))
+      if (!isDocxBookmarkName(value.name))
+        throw new Error("Invalid bookmark name");
+      if (!isDocxSelection(value.selection))
         throw new Error("Invalid bookmark creation");
       break;
     case "rename":
-      if (
-        typeof value.replacement !== "string" ||
-        !name.test(value.replacement)
-      )
+      if (!isDocxBookmarkName(value.replacement))
         throw new Error("Invalid bookmark name");
       break;
     case "remove":

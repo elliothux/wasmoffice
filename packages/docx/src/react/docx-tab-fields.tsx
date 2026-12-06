@@ -2,41 +2,80 @@ import type { TabStop } from "../web/foundation.js";
 import type { UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import { Icon } from "@open-document/ui/icons";
+import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { tabStopCount } from "@open-document/wasm/engine-source";
 
 export function DocxTabFields({
   draft,
-  setDraft,
+  editStops,
   locale,
   prefix = "",
+  commitPositions = false,
+  allowAdd = true,
 }: {
   draft: TabStop[];
-  setDraft: (draft: TabStop[]) => void;
+  editStops: (edit: (stops: TabStop[]) => TabStop[]) => void;
   locale: UiSnapshot["locale"];
   prefix?: string;
+  commitPositions?: boolean;
+  allowAdd?: boolean;
 }) {
   const t = messages(locale);
   const update = (index: number, change: Partial<TabStop>) =>
-    setDraft(
-      draft.map((stop, i) => (i === index ? { ...stop, ...change } : stop)),
-    );
+    editStops((stops) => {
+      const stop = stops[index];
+      if (
+        !stop ||
+        (change.position !== undefined &&
+          commitPositions &&
+          stops.some(
+            (other, i) => i !== index && other.position === change.position,
+          )) ||
+        (stop.align === "bar" &&
+          !change.align &&
+          change.leader &&
+          change.leader !== "none")
+      )
+        return stops;
+      return stops.map((item, i) =>
+        i === index ? { ...item, ...change } : item,
+      );
+    });
   return (
     <>
       {draft.map((stop, index) => (
         <div key={index}>
           <label>
             {t.tabPosition}
-            <input
-              type="number"
-              aria-label={`${prefix}${t.tabPosition} ${index + 1}`}
-              required
-              min={0}
-              max={1584}
-              step={0.05}
-              value={Number.isFinite(stop.position) ? stop.position : ""}
-              onChange={(event) =>
-                update(index, { position: event.currentTarget.valueAsNumber })
-              }
-            />
+            {commitPositions ? (
+              <CommitNumberInput
+                label={`${prefix}${t.tabPosition} ${index + 1}`}
+                min={0}
+                max={1584}
+                step={0.05}
+                value={stop.position}
+                accept={(position) =>
+                  Number.isInteger(position * 20) &&
+                  !draft.some(
+                    (other, i) => i !== index && other.position === position,
+                  )
+                }
+                apply={(position) => update(index, { position })}
+              />
+            ) : (
+              <input
+                type="number"
+                aria-label={`${prefix}${t.tabPosition} ${index + 1}`}
+                required
+                min={0}
+                max={1584}
+                step={0.05}
+                value={Number.isFinite(stop.position) ? stop.position : ""}
+                onChange={(event) =>
+                  update(index, { position: event.currentTarget.valueAsNumber })
+                }
+              />
+            )}
           </label>
           <label>
             {t.tabAlignment}
@@ -92,7 +131,11 @@ export function DocxTabFields({
           <button
             type="button"
             aria-label={`${prefix}${t.removeTabStop} ${index + 1}`}
-            onClick={() => setDraft(draft.filter((_, i) => i !== index))}
+            onClick={() =>
+              editStops((stops) =>
+                stops[index] ? stops.filter((_, i) => i !== index) : stops,
+              )
+            }
           >
             <Icon name="trash" />
             {t.removeTabStop}
@@ -102,28 +145,36 @@ export function DocxTabFields({
       <button
         type="button"
         aria-label={`${prefix}${t.addTabStop}`}
-        disabled={
-          draft.length >= 64 ||
-          draft.some(
-            (stop) => !Number.isFinite(stop.position) || stop.position >= 1584,
-          )
-        }
+        disabled={!allowAdd || !canAddStop(draft)}
         onClick={() =>
-          setDraft([
-            ...draft,
-            {
-              position: Math.min(
-                1584,
-                Math.max(0, ...draft.map((stop) => stop.position)) + 36,
-              ),
-              align: "left",
-            },
-          ])
+          editStops((stops) =>
+            canAddStop(stops)
+              ? [
+                  ...stops,
+                  {
+                    position: Math.min(
+                      1584,
+                      Math.max(0, ...stops.map((stop) => stop.position)) + 36,
+                    ),
+                    align: "left",
+                  },
+                ]
+              : stops,
+          )
         }
       >
         <Icon name="plus" />
         {t.addTabStop}
       </button>
     </>
+  );
+}
+
+function canAddStop(stops: TabStop[]): boolean {
+  return (
+    stops.length < tabStopCount &&
+    stops.every(
+      (stop) => Number.isFinite(stop.position) && stop.position < 1584,
+    )
   );
 }

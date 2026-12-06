@@ -9,12 +9,16 @@ priv struct LayoutChoice {
 ///|
 fn Session::layout_choices(
   self : Session,
-) -> Array[LayoutChoice] raise @failure.Failure {
+) -> ReadOnlyArray[LayoutChoice] raise @failure.Failure {
+  let snapshot = self.relationship_source(self.parts)
+  if snapshot.layouts is Some(choices) {
+    return choices
+  }
   let choices : Array[LayoutChoice] = []
-  let links = self.relationships()
+  let links = snapshot.links
   let seen : Map[String, Bool] = Map([])
   let mut units = 0
-  for (master, master_name) in self.master_choices() {
+  for (master, master_name) in self.master_choices_for(snapshot) {
     let root = master.root("sldMaster")
     if master.one(root.id, "sldLayoutIdLst", uri=presentation_uri) is Some(list) {
       for item in master.all(list.id, "sldLayoutId", uri=presentation_uri) {
@@ -64,6 +68,8 @@ fn Session::layout_choices(
       }
     }
   }
+  let choices = ReadOnlyArray::from_array(choices)
+  snapshot.layouts = Some(choices)
   choices
 }
 
@@ -100,12 +106,15 @@ fn Session::layout_query(self : Session, slide : Slide) -> SlideLayoutQuery {
     }
     {
       current,
-      choices: choices.map(choice => {
+      choices: choices
+      .iter()
+      .map(choice => {
         id: choice.tree.part,
         name: choice.name,
         master: choice.master.part,
         masterName: choice.master_name,
-      }),
+      })
+      .to_array(),
       reason: self.slide_visibility_reason(),
     }
   } catch {
@@ -334,7 +343,9 @@ fn Session::apply_layout(
             changes.append(layout_table_changes(object, slot))
             tables.push(object.id)
           } else {
-            guard slot.geometry is Some(geometry) && slot.diagnostic.is_empty() else {
+            guard slot.geometry is Some(geometry) &&
+              !slot.default_placeholder_bounds &&
+              slot.diagnostic.is_empty() else {
               @failure.reject(
                 "protected-content", "Missing target chart placeholder geometry",
               )
@@ -463,6 +474,7 @@ fn Session::apply_layout(
   for object in candidate.objects {
     if affected.contains(object.id) {
       guard object.geometry is Some(_) &&
+        !object.default_placeholder_bounds &&
         object.diagnostic.is_empty() &&
         (
           object.text_reason.is_empty() ||

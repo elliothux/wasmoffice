@@ -124,6 +124,8 @@ DOCX、XLSX、PPTX 也接受 `document: { name, blank: true }`，`OfficeDocument
 
 框架无关的四类编辑宿主提供 `getSnapshot()`、`subscribe()`、`focus()`、`setPaused()`、`markSaved(output)` 和 `markDownloaded(output)`。快照包含会话身份、revision、导航、缩放、选区摘要、历史、诊断、停止/错误、在途操作及组合/拖动/草稿状态，并附格式当前查询。未变化时保持对象身份；已提交但绘制失败仍发布新 revision，保留保存与恢复入口。低层宿主借用 client，调用者等待宿主释放后另行关闭 client。
 
+快照中的 `revision` 随已提交的编辑、撤销和重做递增。`contentRevision` 标识当前内容。打开文件时以原始内容为保存基准，确认原格式保存后以该次输出的内容为基准。撤销或重做回到基准时，界面恢复“已保存”。
+
 编辑宿主的原格式保存、Office PDF、DOCX/PPTX PNG、PPTX JPEG、XLSX CSV 和 DOCX HTML/Markdown 输出统一返回 `EditorOutput = { documentId, revision, format, bytes }`。`format` 另包含 `csv`、`png`、`jpeg`、`html` 和 `markdown`；编辑器输入格式仍为 DOCX/XLSX/PPTX/PDF。默认 UI 另加文件名 `name`。PDF 还提供 PNG/JPEG、HTML/Markdown 和原生 Office 转换；选页、分文件和清理副本即使格式仍为 PDF，也不能用 `markSaved` 确认源保存。全页图片返回按页序排列的只读 `EditorOutput` 数组，具体合同见[DOCX 页面 PNG](docx-output.md#docx-页面-png)及[PPTX 图片输出](pptx-show.md#当前页-png-输出)。此约定不改变原始 Wasm/client 的保存结果。只有该宿主 `save()` 实际产生的原格式输出可以 `markSaved`；旧会话、其他格式和任意裸 revision 都不能确认保存。确认的是输出 revision，其后新编辑仍显示未保存。导航、缩放和 UI 变化不修改文档。
 
 原格式 `onSave` 成功才确认保存基线；失败保留修改并允许重试。缺省下载只提示“已生成下载”，不确认磁盘持久化，也不清除修改。PDF、PNG 和 CSV 导出不清除 Office 修改。关闭前选择“导出并继续”明确包含放弃内存会话。`dispose` 不等待宿主存储回调，晚到回执不更新已释放实例。
@@ -189,7 +191,7 @@ PDF 图案原点按五位小数写出，变换基向量与页面内容保留布�
 
 插值随每张图片传递。PDF 读取源 `Interpolate`，省略时为 false；EMF 位图及生成的阴影明确使用 true。普通 Office 图片使用 null。DOCX 宿主对轴对齐或 90°、两个设备轴均放大的已解码位图保留源像素；缩小、剪切及实时图片保持平滑。明确的 true/false 优先，每次绘图恢复本图策略。图片字段始终序列化，包括 null，旧全局样式字段已移除。
 
-PPTX 宿主为含透明像素的图片缓存独立颜色位图，全透明像素的 RGB 归白，颜色面的 Alpha 为 255。原始 RGBA、压缩源和资源身份保持。全不透明图片跳过该资源。普通图片的插值为 null、平滑开启且设备矩阵为正向轴缩放时，Canvas 按相同小数几何独立采样颜色与原始透明遮罩；最终八位 Alpha 合并对象透明度，再以一次像素拷贝合成。完整源覆盖的优化裁剪使用相同路径。实际源裁剪、旋转、剪切、明确的 true/false 及最近像素路径保留既有采样。派生位图随资源淘汰、替换和表面销毁关闭。
+PPTX 宿主为含透明像素的图片缓存独立颜色位图，全透明像素的 RGB 归白，颜色面的 Alpha 为 255。原始 RGBA、压缩源和资源身份保持。全不透明图片跳过该资源。普通图片的插值为 null、平滑开启且设备矩阵为正向轴缩放时，Canvas 按相同小数几何独立采样颜色与原始透明遮罩；最终八位 Alpha 合并对象透明度，再以一次像素拷贝合成。完整源覆盖的优化裁剪使用相同路径。实际源裁剪、旋转、剪切、明确的 true/false 及最近像素路径保留既有采样。派生位图随资源淘汰、替换和表面销毁关闭。PPTX 导出 PDF 时，普通图片的 RGB 色面也将全透明像素归白，软遮罩保留原 Alpha。
 
 采样目标限制在 backing canvas 内。每次区域绘制按两次 RGBA 回读计入累计 67108864 像素工作预算。主画布和活跃层合计最多 16777216 像素，离屏层最多八层。源图沿用单边 4096、总计 4194304 像素上限。归白及独立遮罩依据固定 [ONLYOFFICE `CPdfWriter::LoadImage`](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/PdfWriter.cpp#L3367-L3448)，由三个透明调色板控制和普通图片编辑流程核对。
 

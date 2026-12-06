@@ -20,6 +20,7 @@ fn PdfSession::build_display(
   profile : Map[String, String],
   images : @layout.Images,
   extract~ : Bool = false,
+  search_only~ : Bool = false,
 ) -> PageDisplay raise @failure.Failure {
   if self.ranged is Some(source) {
     return source.with_objects(self.document, id, check_source => {
@@ -29,11 +30,12 @@ fn PdfSession::build_display(
         profile,
         images,
         extract~,
+        search_only~,
         check_source~,
       )
     })
   }
-  self.interpret_display(id, supplied, profile, images, extract~)
+  self.interpret_display(id, supplied, profile, images, extract~, search_only~)
 }
 
 ///|
@@ -44,6 +46,7 @@ fn PdfSession::interpret_display(
   profile : Map[String, String],
   images : @layout.Images,
   extract~ : Bool,
+  search_only~ : Bool = false,
   check_source~ : () -> Unit raise @failure.Failure = () => (),
 ) -> PageDisplay raise @failure.Failure {
   let page = self.page(id)
@@ -56,8 +59,9 @@ fn PdfSession::interpret_display(
       } else {
         None
       },
+      searchOnly: search_only,
       sources: [],
-      collectSource: true,
+      collectSource: !search_only,
       session: self,
       page,
       probe,
@@ -189,9 +193,56 @@ fn PdfSession::interpret_display(
     let bodyComplete = context.textComplete
     context.marked.clear()
     context.collectSource = false
-    render_appearances(context, state)
+    if search_only {
+      return {
+        response: None,
+        extraction: None,
+        sources: [],
+        profile: profile.copy(),
+        supplied_fonts: "",
+        resources: images,
+        imageBytes: 0,
+        page: id,
+        id: self.layoutId + 1,
+        revision: self.revision,
+        region: {
+          width: page.width,
+          height: page.height,
+          strokeRaster: CoverageStroke,
+          glyphRaster: CoverageGlyphs,
+          commands: [],
+        },
+        text: bodyText,
+        spans: bodySpans,
+        annotationHits: [],
+        textComplete: bodyComplete,
+        displayComplete: context.displayComplete,
+        diagnostics: context.diagnostics,
+        images: [],
+        jpeg: Map([]),
+        flateImages: Map([]),
+        probe,
+        outlines: [],
+      }
+    }
+    let appearances = render_appearances(context, state)
     check_source()
-    let imageBytes = context.fit_image_budget()
+    let failed_images : Set[String] = Set([])
+    let imageBytes = context.fit_image_budget(failed_images)
+    let annotationHits = appearances
+      .iter()
+      .filter_map(fn(appearance) {
+        let (hit, start, end) = appearance
+        if !failed_images.is_empty() &&
+          context.commands[start:end]
+          .iter()
+          .any(command => annotation_uses_failed_image(command, failed_images)) {
+          None
+        } else {
+          Some(hit)
+        }
+      })
+      .to_array()
     let outlines : Map[String, @layout.Outline] = Map([])
     for outline in probe.outline_resources() {
       outlines[outline.key] = outline
@@ -227,6 +278,7 @@ fn PdfSession::interpret_display(
       },
       text: bodyText,
       spans: bodySpans,
+      annotationHits,
       textComplete: bodyComplete,
       displayComplete: context.displayComplete,
       diagnostics: context.diagnostics,
@@ -304,6 +356,9 @@ fn PdfSession::retain_display(
     self.views.remove(id)
   }
   self.views[display.id] = display
+  if self.searchCache.length() < self.budget.pages {
+    self.searchCache[page] = text_result(display)
+  }
   self.layoutId = display.id
   pdf_layout_serial.val = display.id
   if activate {
@@ -456,84 +511,6 @@ fn text_result(display : PageDisplay) -> PdfText {
 }
 
 ///|
-pub const SearchTextUnits : Int32 = 1024
-
-///|
-pub fn PdfSession::search(
-  self : PdfSession,
-  revision : Int32,
-  page : String,
-  query : String,
-  supplied : @layout.TextProbe,
-  profile : Map[String, String],
-) -> PdfSearch raise @failure.Failure {
-  self.check(revision)
-  guard !query.is_empty() && query.length() <= SearchTextUnits else {
-    @failure.reject(
-      "limit-exceeded",
-      "PDF query must contain 1 through \{SearchTextUnits} UTF-16 units",
-    )
-  }
-  check_pdf_text(query)
-  let temporary = !(self.display is Some(display) &&
-    display.page == page &&
-    display.revision == revision)
-  let display = if temporary {
-    self.build_display(page, supplied, profile, @layout.Images::new())
-  } else {
-    self.display.unwrap()
-  }
-  errdefer (if temporary { display.probe.close() })
-  let result = search_result(display, query)
-  if temporary {
-    display.probe.close()
-  }
-  result
-}
-
-///|
-fn search_result(
-  display : PageDisplay,
-  query : String,
-) -> PdfSearch raise @failure.Failure {
-  let hits : Array[PdfSearchHit] = []
-  let visible = crop_visible_ranges(display)
-  let mut offset = 0
-  while offset + query.length() <= display.text.length() {
-    let end = offset + query.length()
-    if display.text[offset:end] == query &&
-      !display.spans.any(span => {
-        (!span.mapped || !visible.contains((span.start, span.end))) &&
-        span.start < end &&
-        span.end > offset
-      }) {
-      guard hits.length() < 10000 else {
-        @failure.reject("limit-exceeded", "PDF search result exceeds budget")
-      }
-      hits.push({
-        start: offset,
-        end,
-        quads: display.spans
-        .filter(span => {
-          span.cropVisible && span.start < end && span.end > offset
-        })
-        .map(span => span.quad),
-      })
-      offset = end
-    } else {
-      offset += 1
-    }
-  }
-  {
-    page: display.page,
-    revision: display.revision,
-    complete: display.textComplete,
-    hits,
-    diagnostics: display.diagnostics,
-  }
-}
-
-///|
 pub fn PdfSession::select_text(
   self : PdfSession,
   layout_id : Int32,
@@ -627,7 +604,28 @@ pub fn PdfSession::hit(
     Some((span, _, u)) => if u < 0.5 { span.start } else { span.end }
     None => 0
   }
-  { page: display.page, layoutId: layout_id, revision: self.revision, offset, }
+  let mut annotation = None
+  if x >= 0 && y >= 0 && x <= display.region.width && y <= display.region.height {
+    let hits = display.annotationHits
+    for i = hits.length() - 1; i >= 0; i = i - 1 {
+      let hit = hits[i]
+      let rect = hit.bounds
+      if x >= rect.x &&
+        x <= rect.x + rect.width &&
+        y >= rect.y &&
+        y <= rect.y + rect.height {
+        annotation = Some(hit.id)
+        break
+      }
+    }
+  }
+  {
+    page: display.page,
+    layoutId: layout_id,
+    revision: self.revision,
+    offset,
+    annotation,
+  }
 }
 
 ///|

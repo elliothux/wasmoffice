@@ -62,7 +62,7 @@ fn Session::show_media_query(
     @failure.Failure(message~, ..) => (Map([]), message)
   }
   for object in self.slides[show.index].objects {
-    guard object.media is Some(media) else { continue }
+    guard !object.hidden && object.media is Some(media) else { continue }
     let state = show.media_state(object.id)
     let reason = if !media.reason.is_empty() {
       media.reason
@@ -113,7 +113,10 @@ fn Session::change_show_media(
   scripted~ : Bool = false,
 ) -> (ShowState, Int32) raise @failure.Failure {
   let object = self.slides[show.index].object(change.object)
-  guard object.media is Some(media) else {
+  if scripted && object.hidden {
+    return (show, sequence)
+  }
+  guard !object.hidden && object.media is Some(media) else {
     @failure.reject("invalid-operation", "Target is not a media object")
   }
   let old = show.media_state(change.object)

@@ -35,6 +35,7 @@ priv struct PdfQueryAnnotation {
 #derive(ToJson)
 priv struct PdfQueryState {
   revision : Int32
+  contentRevision : Int32
   page : String
   pages : Array[PdfQueryPage]
   annotations : Array[PdfQueryAnnotation]
@@ -64,10 +65,7 @@ pub fn PdfSession::query(self : PdfSession) -> Json raise @failure.Failure {
           continue
         }
         let contents = get(self.document, object, "Contents")
-        let id = match reference {
-          PdfIndirect(n) => "\{n}:\{self.generations.get(n).unwrap_or(0)}"
-          _ => "\{page.id}:direct:\{index}"
-        }
+        let id = self.annotation_identity(page, reference, index)
         let subtype = match get(self.document, object, "Subtype") {
           PdfNameObject(name) => @utf8.decode_lossy(name.bytes())[1:].to_owned()
           _ => "Unknown"
@@ -102,16 +100,25 @@ pub fn PdfSession::query(self : PdfSession) -> Json raise @failure.Failure {
       self.readOnlyReason
     }
     let pages = self.pages.map(SourcePage::query_page)
+    let fields = if self.ranged is None {
+      let fields = self.fields()
+      let widget_pages : Map[String, SourcePage] = Map([])
+      if !fields.is_empty() {
+        for page in self.pages {
+          widget_pages[page.id] = page
+        }
+      }
+      fields.map(field => field_query(field, self.document, widget_pages))
+    } else {
+      []
+    }
     let state : PdfQueryState = {
       revision: self.revision,
+      contentRevision: self.stateId,
       page: self.current,
       pages,
       annotations,
-      fields: if self.ranged is None {
-        self.fields().map(field_query)
-      } else {
-        []
-      },
+      fields,
       readOnlyReason: self.readOnlyReason,
       pageOrderReason: order_reason,
       canUndo: !self.undo.is_empty(),

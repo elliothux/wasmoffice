@@ -73,7 +73,7 @@ fn Flow::note_reference_values(
   let result : Map[(Int32, Int32), String] = Map([])
   for (paragraph, node, offset, reference) in fields {
     let mut text = "Error! Bookmark not defined."
-    if self.bookmarks.get(reference.bookmark.to_lower())
+    if self.bookmarks.get(bookmark_name_key(reference.bookmark))
       is Some((start_p, start, end_p, end)) &&
       order.get(start_p) is Some(first) &&
       order.get(end_p) is Some(last) {

@@ -52,9 +52,11 @@ export function ProductEditor<
     current.current = props;
   }, [props]);
 
-  useLayoutEffect(() => {
-    const element = host.current;
+  // UI effects can replay while the same DOM node still owns an open document.
+  const [hostRef] = useState(() => attachHost);
+  function attachHost(element: HTMLDivElement | null) {
     if (!element) return;
+    host.current = element;
     const { options, product } = initial.current;
     const dom = element.ownerDocument;
     const shadow = element.shadowRoot ?? element.attachShadow({ mode: "open" });
@@ -116,6 +118,7 @@ export function ProductEditor<
     };
     setBinding(session);
     return () => {
+      host.current = null;
       session.active = false;
       // Detach this mount immediately; an in-flight candidate can only release its own nodes.
       style.remove();
@@ -125,7 +128,7 @@ export function ProductEditor<
         .dispose()
         .catch((error: unknown) => current.current.onError?.(error));
     };
-  }, []);
+  }
 
   useLayoutEffect(() => {
     if (!binding?.active) return;
@@ -153,7 +156,7 @@ export function ProductEditor<
         },
         async (error: unknown) => {
           if (!binding.active) return;
-          setFailure(error instanceof Error ? error.message : String(error));
+          setFailure(controller.errorMessage(error));
           try {
             await controller.dispose();
           } catch (cleanup) {
@@ -172,7 +175,7 @@ export function ProductEditor<
   return (
     <div
       className="open-document-editor"
-      ref={host}
+      ref={hostRef}
       style={{ height: "100%", minHeight: 0 }}
     >
       {binding &&

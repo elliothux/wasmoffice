@@ -39,6 +39,7 @@ pub fn Document::source(Self) -> String
 pub struct Edit {
   // private fields
 }
+pub fn Edit::join_insert(Self, Self) -> Self?
 pub fn Edit::payload_bytes(Self) -> Int64
 
 pub(all) struct Node {

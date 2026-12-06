@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type {
   PresentationEditor,
@@ -51,15 +52,21 @@ export function PptxShowSettings({
   disabled: boolean;
   labels: PresentationShowLabels;
 }) {
-  const current = editor.query.showSettings;
+  const {
+    showSettings: current,
+    slides,
+    customShows,
+  } = editor.getSnapshot().data;
   const t = state.locale === "zh-CN" ? zh : en;
-  const [draft, setDraft] = useState<Settings>(
-    current.value ?? {
-      slides: { kind: "all" },
-      timings: true,
-      animations: true,
-      loop: false,
-    },
+  const [draft, setDraft] = useState<Settings>(() =>
+    current.value
+      ? { ...current.value, slides: { ...current.value.slides } }
+      : {
+          slides: { kind: "all" },
+          timings: true,
+          animations: true,
+          loop: false,
+        },
   );
   return (
     <fieldset disabled={disabled}>
@@ -102,10 +109,7 @@ export function PptxShowSettings({
             >
               <option value="all">{t.all}</option>
               <option value="range">{t.range}</option>
-              <option
-                value="custom"
-                disabled={!editor.query.customShows.items.length}
-              >
+              <option value="custom" disabled={!customShows.items.length}>
                 {t.custom}
               </option>
             </select>
@@ -139,7 +143,7 @@ export function PptxShowSettings({
                   type="number"
                   required
                   min={draft.slides.first}
-                  max={editor.query.slides.length}
+                  max={slides.length}
                   step={1}
                   value={draft.slides.last}
                   onChange={(event) => {
@@ -169,7 +173,7 @@ export function PptxShowSettings({
                   })
                 }
               >
-                {editor.query.customShows.items.map((show) => (
+                {customShows.items.map((show) => (
                   <option key={show.id} value={show.id}>
                     {show.name}
                   </option>
@@ -205,7 +209,7 @@ export function PptxShowSettings({
         <Icon name="play" />
         {t.start}
       </button>
-      {current.reason && <p>{current.reason}</p>}
+      {current.reason && <p>{pptxReason(state.locale, current.reason)}</p>}
     </fieldset>
   );
 }

@@ -7,6 +7,7 @@ fn SheetObject::paint(
   profile : Map[String, String],
   slicer_hover~ : Int32? = None,
   view~ : Bool = false,
+  hide_shape_text~ : Bool = false,
   after_bar3d~ : Bool = false,
   screen_scale~ : Double? = None,
   chart_tiles~ : ChartTiles? = None,
@@ -59,36 +60,75 @@ fn SheetObject::paint(
     }
     return
   }
+  if !self.visible ||
+    (self.shape is None && (rect.width <= 0 || rect.height <= 0)) {
+    return
+  }
+  let rotation = self.rotation_transform(rect)
+  if rotation is Some(matrix) {
+    primitives.push(Transform(matrix))
+  }
   if self.shape is Some(shape) {
-    if self.visible {
-      shape.paint(primitives, rect, probe, profile)
+    shape.paint(primitives, rect, probe, profile, hide_text=hide_shape_text)
+  } else {
+    let width = rect.width / (1 - self.crop[0] - self.crop[2])
+    let height = rect.height / (1 - self.crop[1] - self.crop[3])
+    primitives.push(Clip(rect))
+    let (flip_x, flip_y) = self.picture_flip
+    if flip_x || flip_y {
+      // Mirror the cropped image within its frame before the outer rotation.
+      primitives.push(
+        Transform({
+          a: if flip_x {
+            -1
+          } else {
+            1
+          },
+          b: 0,
+          c: 0,
+          d: if flip_y {
+            -1
+          } else {
+            1
+          },
+          e: if flip_x {
+            2 * rect.x + rect.width
+          } else {
+            0
+          },
+          f: if flip_y {
+            2 * rect.y + rect.height
+          } else {
+            0
+          },
+        }),
+      )
     }
-    return
-  }
-  if !self.visible || rect.width <= 0 || rect.height <= 0 {
-    return
-  }
-  let width = rect.width / (1 - self.crop[0] - self.crop[2])
-  let height = rect.height / (1 - self.crop[1] - self.crop[3])
-  primitives.push(Clip(rect))
-  primitives.push(
-    Image(
-      {
-        key: picture_key(self.media.unwrap()),
-        interpolate: if !view && self.crop.any(value => value != 0) {
-          Some(false)
-        } else {
-          None
+    primitives.push(
+      Image(
+        {
+          key: picture_key(self.media.unwrap()),
+          interpolate: if !view && self.crop.any(value => value != 0) {
+            Some(false)
+          } else {
+            None
+          },
+          x: rect.x - self.crop[0] * width,
+          y: rect.y - self.crop[1] * height,
+          width,
+          height,
         },
-        x: rect.x - self.crop[0] * width,
-        y: rect.y - self.crop[1] * height,
-        width,
-        height,
-      },
-      1,
-    ),
-  )
-  primitives.push(Restore)
+        1,
+      ),
+    )
+    if flip_x || flip_y {
+      primitives.push(Restore)
+    }
+    primitives.push(Restore)
+  }
+  if rotation is Some(_) {
+    primitives.push(Restore)
+  }
 }
 
 ///|
@@ -98,22 +138,29 @@ fn drawing_used(
   dimensions : Dimensions,
 ) -> Range {
   pictures.fold(init=used, (range, picture) => {
-    top: range.top.min(dimensions.rows.locate(picture.rect.y)),
-    left: range.left.min(dimensions.columns.locate(picture.rect.x)),
-    bottom: range.bottom.max(
-      if picture.rect.height == 0 {
-        dimensions.rows.locate(picture.rect.y)
-      } else {
-        dimensions.rows.last_before(picture.rect.y + picture.rect.height)
-      },
-    ),
-    right: range.right.max(
-      if picture.rect.width == 0 {
-        dimensions.columns.locate(picture.rect.x)
-      } else {
-        dimensions.columns.last_before(picture.rect.x + picture.rect.width)
-      },
-    ),
+    let rect = if picture.rotation == 0 {
+      picture.rect
+    } else {
+      picture.paint_bounds(picture.rect)
+    }
+    {
+      top: range.top.min(dimensions.rows.locate(rect.y)),
+      left: range.left.min(dimensions.columns.locate(rect.x)),
+      bottom: range.bottom.max(
+        if rect.height == 0 {
+          dimensions.rows.locate(rect.y)
+        } else {
+          dimensions.rows.last_before(rect.y + rect.height)
+        },
+      ),
+      right: range.right.max(
+        if rect.width == 0 {
+          dimensions.columns.locate(rect.x)
+        } else {
+          dimensions.columns.last_before(rect.x + rect.width)
+        },
+      ),
+    }
   })
 }
 

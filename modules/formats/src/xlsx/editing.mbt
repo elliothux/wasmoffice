@@ -260,8 +260,22 @@ pub fn Session::replace(
   values : Array[Array[String]],
   literal~ : Bool = false,
   accept_warnings~ : Bool = false,
+  date~ : String? = None,
 ) -> Json raise @failure.Failure {
-  self.check_revision(revision)
+  self.with_command_date(revision, date, () => {
+    self.replace_current(sheet, range, values, literal, accept_warnings)
+  })
+}
+
+///|
+fn Session::replace_current(
+  self : Session,
+  sheet : String,
+  range : String,
+  values : Array[Array[String]],
+  literal : Bool,
+  accept_warnings : Bool,
+) -> Json raise @failure.Failure {
   guard self.revision < 2147483647 else {
     @failure.reject("limit-exceeded", "Workbook revision exhausted")
   }
@@ -299,6 +313,7 @@ pub fn Session::replace(
     )
   }
   let updates : Map[String, CellContent] = Map([])
+  let dates : Map[String, (Int32, Int32)] = Map([])
   let mut units = 0
   for row, fields in values {
     for column, text in fields {
@@ -321,7 +336,7 @@ pub fn Session::replace(
         @failure.reject("limit-exceeded", "Edit input exceeds UTF-16 budget")
       }
       units += text.length()
-      let value = cell_content(text, literal)
+      let (value, expression) = parsed_cell_input(text, literal)
       if value.formula is Some(formula) &&
         cell.bind(cell => cell.formula) == Some(formula) {
         continue
@@ -329,13 +344,42 @@ pub fn Session::replace(
       if cell.map(cell => cell.value).unwrap_or(Blank) != value.value ||
         cell.bind(cell => cell.formula) != value.formula {
         updates[key] = value
+        if expression is Some(Function("TODAY", _)) && !current.locked {
+          let base = current.style_at(address)
+          if self.styles[base].format == "General" {
+            dates[key] = (base, 0)
+          }
+        }
       }
     }
   }
   if updates.is_empty() {
     return self.query(sheet=Some(sheet), range=Some(target.name()))
   }
-  self.commit_cells(Map([(index, updates)]), (sheet, target), accept_warnings~)
+  let formatting = if dates.is_empty() {
+    None
+  } else {
+    Some(
+      self.derive_formats(dates, [
+        CellFormat::new(numberFormat=Some("yyyy/mm/dd")),
+      ]),
+    )
+  }
+  self.commit_cells(
+    Map([(index, updates)]),
+    (sheet, target),
+    accept_warnings~,
+    formatting~,
+    fit_default_columns=if dates.is_empty() {
+      None
+    } else {
+      Some((index, dates.keys().to_array()))
+    },
+    styles=match formatting {
+      Some(plan) => Map([(index, plan.indices)])
+      None => Map([])
+    },
+  )
 }
 
 ///|
@@ -350,13 +394,19 @@ fn Session::validate(
   let mut cells = 0
   let mut units = 0
   let workbook = workbook.unwrap_or(self.workbook)
-  let replacements = self.replacements(
-    sheets,
-    workbook,
-    parts.unwrap_or(self.parts),
-    media~,
-  )
+  let xml_parts = parts.unwrap_or(self.parts)
+  let replacements = self.replacements(sheets, workbook, xml_parts, media~)
+  let validated_xml : Set[String] = Set([])
+  for name, _ in xml_parts {
+    validated_xml.add(name)
+  }
+  if !workbook.is_original() {
+    validated_xml.add(workbook.part())
+  }
   for sheet in sheets {
+    if !sheet.document.is_original() {
+      validated_xml.add(sheet.id)
+    }
     cells += sheet.cells.length()
     for cell in sheet.cells.values() {
       match cell.value {
@@ -368,7 +418,7 @@ fn Session::validate(
   guard cells <= 100000 && units <= 4194304 else {
     @failure.reject("limit-exceeded", "Workbook cells or text exceed budget")
   }
-  self.opc.validate_changes(replacements, removed~)
+  self.opc.validate_changes(replacements, removed~, validated_xml~)
 }
 
 ///|
@@ -531,7 +581,11 @@ pub fn Session::undo(
     workbook,
     parts~,
     removed=removed_parts,
-    restored_random=if redo { entry.after_random } else { entry.before_random },
+    restored_volatile=if redo {
+      entry.after_volatile
+    } else {
+      entry.before_volatile
+    },
   )
   // Retain XML identity allocation from later undone edits for their next redo.
   if removed is Some(_) {
@@ -553,17 +607,20 @@ pub fn Session::undo(
   self.sheets = sheets
   self.styles = styles
   self.calculation = Some(calculation)
-  self.selection = if redo { entry.after } else { entry.before }
+  self.restore_selection(if redo { entry.after } else { entry.before })
   self.drawing_selection = if redo {
     entry.after_picture
   } else {
     entry.before_picture
   }
-  self.anchor = { row: self.selection.1.top, column: self.selection.1.left, }
-  self.focus = { row: self.selection.1.bottom, column: self.selection.1.right, }
   self.grid = None
   ignore(source.pop())
   target.push(entry)
+  self.content_revision = if redo {
+    entry.after_content_revision
+  } else {
+    entry.before_content_revision
+  }
   self.revision += 1
   self.query()
 }

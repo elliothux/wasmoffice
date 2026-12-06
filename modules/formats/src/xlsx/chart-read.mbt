@@ -110,24 +110,12 @@ fn Session::read_sheet_chart(
       @failure.reject("unsupported-chart", message, part=link.target, offset~)
     error => raise error
   }
-  let chart = if chart.native_line is Some(_) ||
-    chart.native_radar is Some(_) ||
-    chart.native_area is Some(_) ||
-    chart.native_bubble is Some(_) ||
-    chart.native_circular is Some(_) ||
-    chart.native_bar is Some(_) ||
-    chart.native_surface is Some(_) {
+  let chart = if chart.has_native_format() {
     chart.with_native_theme(self.theme, self.chart_theme_line_width())
   } else {
     chart
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   let inputs = self.chart_input_state(sheet.id, chart, work)
   let pending = inputs.pending
   let manual = self.calculation.map(c => c.manual).unwrap_or(false) &&
@@ -164,10 +152,15 @@ fn Session::read_sheet_chart(
     source,
     rect,
     anchor,
+    rotation: 0,
+    picture_flip: (false, false),
     name: identity.attribute("name").unwrap_or("Chart"),
     description: identity.attribute("descr").unwrap_or(""),
     media: None,
     shape: None,
+    locks: tree.drawing_locks(source),
+    pointer_selectable: true,
+    shape_text_editable: false,
     slicer: None,
     timeline: None,
     chart: Some((link.target, chart)),

@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useEffect, useState } from "react";
 import { pptxFooterTextUnits } from "@open-document/wasm/engine-source";
 import type { PanelProps } from "./panels.js";
@@ -34,6 +35,9 @@ export function PptxFooter({ controller, state, file, disabled }: PanelProps) {
   if (file.format !== "pptx" || !current) return null;
   const editor = file.editor,
     t = messages(state.locale);
+  const languageNames = new Intl.DisplayNames(state.locale, {
+    type: "language",
+  });
   const apply = (allSlides: boolean) =>
     controller.run(() =>
       editor.editSlides({
@@ -129,9 +133,11 @@ export function PptxFooter({ controller, state, file, disabled }: PanelProps) {
                           setLanguage(value);
                       }}
                     >
-                      <option value="en-US">English (United States)</option>
-                      <option value="zh-CN">中文（简体）</option>
-                      <option value="zh-TW">中文（繁體）</option>
+                      {(["en-US", "zh-CN", "zh-TW"] as const).map((value) => (
+                        <option key={value} value={value}>
+                          {languageNames.of(value)}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label>
@@ -209,7 +215,7 @@ export function PptxFooter({ controller, state, file, disabled }: PanelProps) {
           <Icon name="refresh" />
           {t.refreshSlideDates}
         </button>
-        {current.reason && <p>{current.reason}</p>}
+        {current.reason && <p>{pptxReason(state.locale, current.reason)}</p>}
       </form>
     </>
   );

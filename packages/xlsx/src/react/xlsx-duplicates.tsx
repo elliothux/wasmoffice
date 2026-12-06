@@ -1,3 +1,4 @@
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useState } from "react";
 import { xlsxDuplicateCells } from "@open-document/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
@@ -37,7 +38,9 @@ export function XlsxDuplicates({
       : [],
   );
   const [preview, setPreview] = useState<XlsxDuplicates>();
+  const multi = hasMultipleAreas(query.selection);
   const blocked =
+    multi ||
     disabled ||
     snapshot.composition ||
     snapshot.dragging ||
@@ -59,6 +62,7 @@ export function XlsxDuplicates({
         <Icon name="copy" />
         {t.removeDuplicates}
       </legend>
+      {multi && <p>{singleRangeHelp(state.locale)}</p>}
       <p>{address}</p>
       <p>{t.duplicateNotice}</p>
       {!bounded && <p>{t.duplicateLimit}</p>}

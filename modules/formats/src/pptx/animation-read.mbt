@@ -152,7 +152,7 @@ fn validate_animations(
       let previous = intervals.get(channel).unwrap_or([])
       guard !previous.any(pair => start < pair.1 && finish > pair.0) else {
         @failure.reject(
-          "protected-content", "Concurrent animations of one property require additional composition support",
+          "protected-content", "These effects overlap on the same object property. Choose After previous or increase the delay.",
         )
       }
       previous.push((start, finish))

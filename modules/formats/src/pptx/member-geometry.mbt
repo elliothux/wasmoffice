@@ -95,14 +95,8 @@ fn Object::member_transform_reason(
     if !problem.is_empty() {
       return problem
     }
-    let locks = group
-      .child("nvGrpSpPr", uri=presentation_uri)
-      .bind(nv => nv.child("cNvGrpSpPr", uri=presentation_uri))
-      .bind(properties => properties.child("grpSpLocks"))
-    if locks is Some(locks) &&
-      ["noDrilldown", "noSelect", "noMove", "noResize"].any(key => {
-        flag(locks.node, key)
-      }) {
+    let locks = group.group_locks()
+    if group_member_edit_locked(locks) {
       return "Group member transforms are locked"
     }
     if locks is Some(locks) && action == "rotate" && flag(locks.node, "noRot") {

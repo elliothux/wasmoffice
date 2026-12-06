@@ -35,11 +35,13 @@ fn Session::prepare_fitted(
   profile : Map[String, String],
 ) -> (Slide, @xml.Edit) raise @failure.Failure {
   let prepared = self.prepare(original, changes)
+  let mut refit = false
   for id in ids {
     let target = prepared.0.object(id)
     if target.table is Some(_) {
       let fit = target.table_fit_changes(probe, profile)
       if !fit.is_empty() {
+        refit = true
         let (document, _) = prepared.0.tree.document.edit_source(fit)
         let tree = Tree::new(original.tree.part, document)
         let source = original.object(id).source
@@ -67,6 +69,7 @@ fn Session::prepare_fitted(
     if target.body.fit == "resize" {
       let geometry = resize_text_frame(target, probe, profile)
       for change in resized_frame_changes(original.object(id), geometry) {
+        refit = true
         let existing = changes.search_by(item => {
           item.node == change.node &&
           item.offset == change.offset &&
@@ -90,9 +93,17 @@ fn Session::prepare_fitted(
     guard diagnostic.is_empty() else {
       @failure.reject("layout-overflow", diagnostic, part=original.tree.part)
     }
-    changes.append(normal_fit_changes(original.object(id), scale))
+    let fit = normal_fit_changes(original.object(id), scale)
+    if !fit.is_empty() {
+      refit = true
+      changes.append(fit)
+    }
   }
-  self.prepare(original, changes)
+  if refit {
+    self.prepare(original, changes)
+  } else {
+    prepared
+  }
 }
 
 ///|

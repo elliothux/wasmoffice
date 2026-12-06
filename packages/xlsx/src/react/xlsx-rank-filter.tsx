@@ -75,7 +75,7 @@ export function XlsxRankFilterForm({
             max={draft.percent ? 100 : 500}
             step={1}
             required
-            value={draft.value}
+            value={Number.isFinite(draft.value) ? draft.value : ""}
             onChange={(event) =>
               setDraft({ ...draft, value: event.currentTarget.valueAsNumber })
             }

@@ -118,9 +118,7 @@ fn Session::edit_connector(
       .find_first(o => o.id == point.target)
       .map(o => o.parent) !=
       Some(owner) {
-      @failure.reject(
-        "protected-content", "Connections must share their coordinate owner",
-      )
+      @failure.reject("protected-content", ConnectorOwnerReason)
     }
   }
   let start = start.resolved(slide.objects)

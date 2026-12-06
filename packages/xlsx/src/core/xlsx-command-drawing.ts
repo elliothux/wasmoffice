@@ -1,3 +1,4 @@
+import { integer } from "@open-document/wasm/abi/validation";
 import type { XlsxDrawingClipboard } from "./xlsx-drawing-clipboard.js";
 import {
   type XlsxCharts,
@@ -35,6 +36,57 @@ import {
 import type { XlsxRuntime } from "./xlsx-session.js";
 import type { ImagePreparation } from "@open-document/wasm/abi/drawing";
 export const xlsxDrawingCommands = {
+  rotateDrawingXlsx(
+    session: XlsxRuntime,
+    command: {
+      revision: number;
+      sheet: string;
+      id: string;
+      rotation: number;
+      profile: Record<string, string>;
+    },
+  ) {
+    if (!integer(command.rotation, 0, 21599999))
+      throw new Error("Invalid worksheet drawing rotation");
+    return session.call<XlsxQuery>({
+      ...command,
+      operation: "rotateDrawingXlsx",
+    });
+  },
+  chartSeriesAtXlsx(
+    session: XlsxRuntime,
+    {
+      revision,
+      layout,
+      objectId,
+      x,
+      y,
+    }: {
+      revision: number;
+      layout: number;
+      objectId: string;
+      x: number;
+      y: number;
+    },
+  ) {
+    if (
+      !integer(revision, 0, 2147483647) ||
+      !integer(layout, 0, 2147483647) ||
+      typeof objectId !== "string" ||
+      !objectId ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    )
+      throw new Error("Invalid worksheet chart point");
+    return session.call<number | null>({
+      operation: "chartSeriesAtXlsx",
+      revision,
+      layout,
+      objectId,
+      x,
+      y,
+    });
+  },
   slicerGestureXlsx(
     session: XlsxRuntime,
     {
@@ -269,6 +321,46 @@ export const xlsxDrawingCommands = {
       sheet,
       id,
       settings,
+      profile,
+    });
+  },
+  setXlsxChartColor(
+    session: XlsxRuntime,
+    {
+      revision,
+      sheet,
+      id,
+      series,
+      point,
+      color,
+      profile,
+    }: {
+      revision: number;
+      sheet: string;
+      id: string;
+      series: number;
+      point: number | null;
+      color: string | null;
+      profile: Record<string, string>;
+    },
+  ): XlsxQuery {
+    if (
+      !integer(series, 0, 0x7fffffff) ||
+      (point !== null && !integer(point, 0, 0x7fffffff)) ||
+      (color !== null &&
+        (typeof color !== "string" ||
+          color.length !== 6 ||
+          !/^[0-9a-f]+$/i.test(color)))
+    )
+      throw new Error("Invalid worksheet chart color");
+    return session.call<XlsxQuery>({
+      operation: "setXlsxChartColor",
+      revision,
+      sheet,
+      id,
+      series,
+      point,
+      color,
       profile,
     });
   },

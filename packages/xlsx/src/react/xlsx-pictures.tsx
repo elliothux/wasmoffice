@@ -1,12 +1,18 @@
+import { useXlsxDrawingCatalog } from "./xlsx-drawing-catalog.js";
+import { xlsxMessage } from "./xlsx-message.js";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
-import type { XlsxPictures as Catalog, XlsxPicture } from "../web/xlsx.js";
-import type { EditorController, UiSnapshot } from "./context.js";
+import {
+  preserveGridDraft,
+  type EditorController,
+  type UiSnapshot,
+} from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import {
   xlsxDrawingDescriptionUnits,
   xlsxDrawingNameUnits,
 } from "@open-document/wasm/engine-source";
+import { CommitNumberInput } from "@open-document/ui/commit-number-input";
 import { Icon } from "@open-document/ui/icons";
 
 export function XlsxPictures({
@@ -14,96 +20,105 @@ export function XlsxPictures({
   state,
   editor,
   disabled,
+  targetId,
+  onTargetChange,
 }: {
   controller: EditorController;
   state: UiSnapshot;
   editor: SpreadsheetEditor;
   disabled: boolean;
+  targetId?: string;
+  onTargetChange?(id: string): void;
 }) {
   const t = messages(state.locale);
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [draft, setDraft] = useState<XlsxPicture>();
   const [size, setSize] = useState({ width: 120, height: 80 });
-  const load = async (last = false) => {
-    const value = await editor.objects.pictures();
-    setCatalog(value);
-    setDraft(
-      (last
-        ? value.items.at(-1)
-        : value.items.find((item) => item.id === draft?.id)) ?? value.items[0],
-    );
-  };
-  const stale =
-    catalog?.revision !== state.document?.revision ||
-    catalog?.sheet !== editor.currentState.sheet;
+  const { catalog, draft, setDraft, stale, load } = useXlsxDrawingCatalog(
+    controller,
+    state,
+    editor,
+    "pictures",
+    editor.objects.pictures,
+    targetId,
+    onTargetChange,
+  );
   return (
-    <section aria-label={t.pictureProperties}>
-      <h3>
-        <Icon name="image" />
-        {t.pictureProperties}
-      </h3>
-      <p>{t.xlsxPictureHint}</p>
-      <fieldset disabled={disabled}>
-        <legend>
-          <Icon name="image" />
-          {t.insertImage}
-        </legend>
-        {(
-          [
-            ["width", t.insertPictureWidth],
-            ["height", t.insertPictureHeight],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <input
-              type="number"
-              min={0.1}
-              max={14400}
-              step="any"
-              value={Number.isFinite(size[key]) ? size[key] : ""}
-              onChange={(event) => {
-                const value = event.currentTarget.valueAsNumber;
-                setSize((current) => ({ ...current, [key]: value }));
-              }}
-            />
-          </label>
-        ))}
-        <label>
-          <Icon name="upload" />
-          {t.pictureFile}
-          <input
-            type="file"
-            accept=".png,.jpg,.jpeg,image/png,image/jpeg"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (!file) return;
-              controller.run(async () => {
-                if (!file.size || file.size > editor.inputLimits.imageBytes)
-                  throw new Error(t.xlsxPictureLimit);
-                await editor.objects.insertPicture(
-                  new Uint8Array(await file.arrayBuffer()),
-                  size.width,
-                  size.height,
-                  file.name,
-                );
-                await load(true);
-              });
-            }}
-          />
-        </label>
-      </fieldset>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => controller.run(() => load())}
-      >
-        <Icon name="refresh" />
-        {t.loadPictures}
-      </button>
-      {catalog?.reason && <p>{catalog.reason}</p>}
-      {catalog && catalog.items.length > 0 && (
+    <section
+      aria-label={t.pictureProperties}
+      onMouseDown={targetId ? preserveGridDraft : undefined}
+    >
+      {!targetId && (
+        <>
+          <h3>
+            <Icon name="image" />
+            {t.pictureProperties}
+          </h3>
+          <p>{t.xlsxPictureHint}</p>
+          <fieldset disabled={disabled}>
+            <legend>
+              <Icon name="image" />
+              {t.insertImage}
+            </legend>
+            {(
+              [
+                ["width", t.insertPictureWidth],
+                ["height", t.insertPictureHeight],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input
+                  type="number"
+                  min={0.1}
+                  max={14400}
+                  step="any"
+                  value={Number.isFinite(size[key]) ? size[key] : ""}
+                  onChange={(event) => {
+                    const value = event.currentTarget.valueAsNumber;
+                    setSize((current) => ({ ...current, [key]: value }));
+                  }}
+                />
+              </label>
+            ))}
+            <label>
+              <Icon name="upload" />
+              {t.pictureFile}
+              <input
+                type="file"
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
+                  controller.run(async () => {
+                    if (!file.size || file.size > editor.inputLimits.imageBytes)
+                      throw new Error(t.xlsxPictureLimit);
+                    await editor.objects.insertPicture(
+                      new Uint8Array(await file.arrayBuffer()),
+                      size.width,
+                      size.height,
+                      file.name,
+                    );
+                    await load(true);
+                  });
+                }}
+              />
+            </label>
+          </fieldset>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => controller.run(() => load())}
+          >
+            <Icon name="refresh" />
+            {t.loadPictures}
+          </button>
+        </>
+      )}
+      {targetId && catalog && !stale && !draft && !catalog.reason && (
+        <p>{t.worksheetPictureMissing}</p>
+      )}
+      {catalog?.reason && <p>{xlsxMessage(state.locale, catalog.reason)}</p>}
+      {!targetId && catalog && catalog.items.length > 0 && (
         <label>
           {t.choosePicture}
           <select
@@ -130,22 +145,36 @@ export function XlsxPictures({
           onSubmit={(event) => {
             event.preventDefault();
             controller.run(async () => {
-              await editor.objects.setPicture(draft.id, draft);
+              await editor.objects.setPicture(draft.id, (picture) => ({
+                ...picture,
+                anchor: draft.anchor,
+                name: draft.name,
+                description: draft.description,
+                crop: draft.crop,
+              }));
               await load();
             });
           }}
         >
-          <fieldset disabled={disabled || stale || !!catalog?.reason}>
+          <fieldset
+            disabled={
+              disabled || !!catalog?.reason || draft.selectable === false
+            }
+          >
             <label>
               <Icon name="upload" />
               {t.xlsxReplacePicture}
               <input
                 type="file"
+                aria-disabled={stale || undefined}
+                onClick={(event) => {
+                  if (stale) event.preventDefault();
+                }}
                 accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = "";
-                  if (!file) return;
+                  if (!file || stale) return;
                   controller.run(async () => {
                     const source = editor.currentState;
                     if (!file.size || file.size > editor.inputLimits.imageBytes)
@@ -165,6 +194,7 @@ export function XlsxPictures({
             <label>
               {t.xlsxPictureName}
               <input
+                readOnly={stale}
                 value={draft.name}
                 maxLength={xlsxDrawingNameUnits}
                 onChange={(event) =>
@@ -175,6 +205,7 @@ export function XlsxPictures({
             <label>
               {t.xlsxPictureAlt}
               <input
+                readOnly={stale}
                 value={draft.description}
                 maxLength={xlsxDrawingDescriptionUnits}
                 onChange={(event) =>
@@ -186,6 +217,7 @@ export function XlsxPictures({
               {t.xlsxPictureAnchor}
               <select
                 aria-label={t.xlsxPictureAnchor}
+                disabled={stale}
                 value={draft.anchor}
                 onChange={(event) => {
                   const anchor = event.currentTarget.value;
@@ -202,6 +234,11 @@ export function XlsxPictures({
                 <option value="size">{t.xlsxPictureSize}</option>
               </select>
             </label>
+          </fieldset>
+          <fieldset disabled={!!catalog?.reason || draft.selectable === false}>
+            <legend>{t.xlsxPictureFrame}</legend>
+            {draft.canMove === false && <p>{t.xlsxDrawingPositionLocked}</p>}
+            {draft.canResize === false && <p>{t.xlsxDrawingSizeLocked}</p>}
             {(
               [
                 ["x", t.objectX],
@@ -209,30 +246,57 @@ export function XlsxPictures({
                 ["width", t.objectWidth],
                 ["height", t.objectHeight],
               ] as const
-            ).map(([key, label]) => (
-              <label key={key}>
-                {label}
-                <input
-                  type="number"
-                  min={key === "x" || key === "y" ? 0 : 0.1}
-                  max={key === "x" || key === "y" ? 1e9 : 14400}
-                  step="any"
-                  value={Number.isFinite(draft[key]) ? draft[key] : ""}
-                  onChange={(event) => {
-                    const value = event.currentTarget.valueAsNumber;
-                    setDraft({
-                      ...draft,
-                      [key]: value,
-                      ...(key === "width"
-                        ? { height: (value * draft.height) / draft.width }
-                        : key === "height"
-                          ? { width: (value * draft.width) / draft.height }
-                          : {}),
-                    });
-                  }}
-                />
-              </label>
-            ))}
+            ).map(([key, label]) => {
+              const size = key === "width" || key === "height";
+              const other = key === "width" ? "height" : "width";
+              return (
+                <label key={JSON.stringify([catalog?.sheet, draft.id, key])}>
+                  {label}
+                  <CommitNumberInput
+                    value={draft[key]}
+                    min={size ? 0.1 : 0}
+                    max={size ? 14400 : 1e9}
+                    disabled={
+                      (size ? draft.canResize : draft.canMove) === false
+                    }
+                    readOnly={disabled}
+                    preserveFocusedDraft
+                    pendingCommands={state.document?.busy}
+                    step="any"
+                    accept={(next) => {
+                      if (!size) return true;
+                      const paired = (next * draft[other]) / draft[key];
+                      return paired >= 0.1 && paired <= 14400;
+                    }}
+                    apply={(next) => {
+                      const write = editor.objects.setPicture(
+                        draft.id,
+                        (picture) => ({
+                          ...picture,
+                          [key]: next,
+                          ...(size
+                            ? {
+                                [other]: (next * picture[other]) / picture[key],
+                              }
+                            : {}),
+                        }),
+                      );
+                      controller.run(() => write);
+                      return write;
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </fieldset>
+          <fieldset
+            disabled={
+              disabled ||
+              stale ||
+              !!catalog?.reason ||
+              draft.selectable === false
+            }
+          >
             {[t.cropLeft, t.cropTop, t.cropRight, t.cropBottom].map(
               (label, index) => (
                 <label key={label}>
@@ -271,14 +335,10 @@ export function XlsxPictures({
               type="button"
               onClick={() =>
                 controller.run(async () => {
-                  const picture = catalog?.items.find(
-                    (item) => item.id === draft.id,
-                  );
-                  if (!picture) return;
-                  await editor.objects.setPicture(draft.id, {
-                    ...picture,
+                  await editor.objects.setPicture(draft.id, (current) => ({
+                    ...current,
                     crop: [0, 0, 0, 0],
-                  });
+                  }));
                   await load();
                 })
               }

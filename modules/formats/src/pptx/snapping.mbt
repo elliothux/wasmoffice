@@ -214,8 +214,11 @@ fn Session::grid_geometry(
   scale : Double?,
 ) -> Json raise @failure.Failure {
   guard scale is Some(scale) else { return Json::null() }
-  guard !scale.is_nan() && !scale.is_inf() && scale >= 0.1 && scale <= 16 else {
+  guard !scale.is_nan() && !scale.is_inf() && scale > 0 && scale <= 16 else {
     @failure.reject("invalid-operation", "Invalid grid display scale")
+  }
+  if self.width.max(self.height) * scale < 1 {
+    return Json::null()
   }
   let settings = read_snapping(self.guide_properties())
   let pixels = (units : Double) => (units / grid_units * scale + 0.5).floor()

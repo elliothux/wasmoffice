@@ -111,7 +111,7 @@ fn Flow::text_reference_values(
       active[key] = false
     }
     let reference = TextReference::parse(references[key].field)
-    guard self.bookmarks.get(reference.bookmark.to_lower())
+    guard self.bookmarks.get(bookmark_name_key(reference.bookmark))
       is Some((start_p, start, end_p, end)) else {
       return "Error! Reference source not found."
     }

@@ -175,24 +175,26 @@ fn gradient_source(
       n.attributes.length() == 1
     }) else {
     @failure.reject(
-      "unsupported-style", "Background requires 2..32 ordered gradient stops",
+      "unsupported-style", "Gradient requires 2..32 supported stops",
     )
   }
   let positions : Array[(Ref, Double)] = []
   for point in points {
     let position = number(point.attribute("pos").unwrap_or(""), 0, 100000)
-    guard position.floor() == position &&
-      positions
-      .last()
-      .map(previous => previous.1 <= position / 100000)
-      .unwrap_or(true) else {
+    guard position.floor() == position else {
       @failure.reject(
-        "unsupported-style", "Gradient stop positions must be ordered integer percentages",
+        "unsupported-style", "Gradient stop positions must use whole thousandths of a percent",
       )
     }
     let reference = { tree: fill.tree, node: point, }
     background_color_markup(reference)
-    positions.push((reference, position / 100000))
+    let offset = position / 100000
+    let mut at = positions.length()
+    // Most files are ordered. Keep equal-position colors in their source order.
+    while at > 0 && positions[at - 1].1 > offset {
+      at -= 1
+    }
+    positions.insert(at, (reference, offset))
   }
   let line = children[1]
   let radial = line.name == "path"
@@ -279,7 +281,9 @@ fn read_background_fill(
   theme : Theme,
   properties : Ref,
   opc~ : @opc.Package,
+  cache~ : SourceCache,
   parts~ : Map[String, @xml.Document],
+  media~ : Map[String, Bytes],
   placeholder~ : Ref? = None,
 ) -> BackgroundFill raise @failure.Failure {
   let image = if properties.node.name == "blipFill" {
@@ -293,8 +297,10 @@ fn read_background_fill(
     }
     let (key, crop, opacity, tile, insets) = read_shape_image(
       opc,
+      cache,
       image,
       parts,
+      media,
       background=true,
     )
     return Picture(key, crop, opacity, tile, insets)
@@ -323,7 +329,15 @@ fn read_background_fill(
       }) else {
       @failure.reject("unsupported-style", "Ambiguous gradient background")
     }
-    return read_background_fill(theme, fill, opc~, parts~, placeholder~)
+    return read_background_fill(
+      theme,
+      fill,
+      opc~,
+      cache~,
+      parts~,
+      media~,
+      placeholder~,
+    )
   }
   let value = if properties.node.name == "solidFill" {
     color(theme, properties, placeholder~)

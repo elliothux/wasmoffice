@@ -1,18 +1,29 @@
-import { CommandQueue } from "@open-document/web-core/command-queue";
 import {
   createGridElements,
   gridScrollChanged,
   observeGridViewport,
-  prepareGridViewport,
-  updateGridScroll,
+  setGridLocale,
 } from "./spreadsheet-elements.js";
+import { SpreadsheetShapeTextSession } from "./spreadsheet-shape-text-session.js";
+import { SpreadsheetEditorQueue } from "./spreadsheet-editor-queue.js";
+import {
+  GridViewportCache,
+  applyCommittedDrawingLayout,
+  carryGridPictures,
+  createGridRenderTarget,
+  disposeGridResources,
+  initializeGridEditor,
+  loadGridViewport,
+  presentGridSelection,
+  type GridRenderTarget,
+} from "./spreadsheet-viewport.js";
 import { createSpreadsheetSearch } from "./spreadsheet-search.js";
 export type { SpreadsheetSearchResult } from "./spreadsheet-search.js";
 import {
-  updateGridSemantics,
+  createSpreadsheetState,
+  publishSpreadsheetState,
   updateGridSelection,
   activeGridCell,
-  spreadsheetSnapshotData,
   type SpreadsheetEditorData,
 } from "./spreadsheet-semantics.js";
 export type { SpreadsheetEditorData } from "./spreadsheet-semantics.js";
@@ -24,8 +35,11 @@ import { createSpreadsheetClipboard } from "./spreadsheet-clipboard-host.js";
 import { SpreadsheetFormula } from "./spreadsheet-formula.js";
 import { SpreadsheetPointer } from "./spreadsheet-pointer.js";
 import {
-  spreadsheetKey,
-  styleCellDraft,
+  type GridDirection,
+  type CellDraft,
+  commitCellDraft,
+  bindSpreadsheetKeys,
+  syncCellDraftUi,
   bindCellDraft,
   requireCellCompositionEnd,
   showCellDraft,
@@ -38,9 +52,11 @@ import {
 } from "./spreadsheet-format.js";
 import { bindSpreadsheetClipboard } from "./spreadsheet-clipboard.js";
 import {
-  EditorState,
+  focusedElement,
+  type EditorState,
   type EditorOutput,
 } from "@open-document/web-core/editor-state";
+import type { SheetEdit } from "./spreadsheet-host.js";
 import type { XlsxClient } from "./xlsx.js";
 import type {
   XlsxQuery,
@@ -60,11 +76,10 @@ export class SpreadsheetEditor {
   readonly search: ReturnType<typeof createSpreadsheetSearch>;
   private readonly container: HTMLDivElement;
   private readonly viewport: HTMLDivElement;
-  private readonly holder: HTMLDivElement;
-  private readonly spacer: HTMLDivElement;
   private readonly input: HTMLTextAreaElement;
   private readonly semantics: HTMLDivElement;
   private readonly surface = new SpreadsheetCanvas();
+  private readonly target: GridRenderTarget;
   private readonly printView: SpreadsheetPrint;
   private readonly observable: EditorState<SpreadsheetEditorData>;
   private paused = false;
@@ -74,25 +89,24 @@ export class SpreadsheetEditor {
   private readonly listeners = new AbortController();
   private readonly formula: SpreadsheetFormula;
   private readonly pointer: SpreadsheetPointer;
+  private readonly shapeText: SpreadsheetShapeTextSession;
   private readonly resize: ResizeObserver;
   private state: XlsxQuery;
   private layout: XlsxViewport | undefined;
+  private readonly viewportCache = new GridViewportCache();
   private scale = 96 / 72;
-  private zoomValue = 1;
-  private draft:
-    { sheet: string; address: string; revision: number } | undefined;
+  readonly getMinimumZoom = () => 0.1;
+  private draft: CellDraft | undefined;
   private draftIntent: object | undefined;
   private composing = false;
   private committing = false;
   private closed = false;
-  private readonly queue = new CommandQueue(
-    64,
-    () => new Error("Spreadsheet command queue exceeds budget"),
+  private readonly queue = new SpreadsheetEditorQueue(
+    () => ({ closed: this.closed, paused: this.paused, blocked: this.blocked }),
+    () => this.present(),
+    () => this.publish(),
+    (error) => this.report(error),
   );
-  private activeCommands = 0;
-  private frame = 0;
-  private generation = 0;
-  private rendering = false;
   readonly inputLimits: ReturnType<XlsxClient["inputLimits"]>;
   private constructor(
     root: HTMLElement,
@@ -105,21 +119,16 @@ export class SpreadsheetEditor {
     this.printView = new SpreadsheetPrint(client, profile, () =>
       this.publish(),
     );
-    this.observable = new EditorState("xlsx", {
-      revision: state.revision,
-      canUndo: state.canUndo,
-      canRedo: state.canRedo,
-      readOnlyReason: state.readOnlyReason,
-      diagnostics: state.diagnostics,
-      data: { query: state, printPage: 0, printPages: 0, printVisible: false },
-    });
+    this.observable = createSpreadsheetState(state);
     const host = {
-      read: <T>(action: () => Promise<T>, commit?: boolean) =>
-        this.read(action, commit),
-      change: (action: () => Promise<XlsxQuery>) => this.change(action),
+      read: this.read.bind(this),
+      change: this.change.bind(this),
       state: () => this.state,
       snapshot: () => this.getSnapshot(),
       closed: () => this.closed,
+      drawAngleSelection: (grid: XlsxViewport) =>
+        this.pointer.drawAngleSelection(grid),
+      view: () => ({ layout: this.layout, scale: this.scale }),
       selectedDrawing: () =>
         this.layout?.objects.find((object) => object.selected)?.id,
       acceptWarnings: () => this.acceptValidationWarnings,
@@ -141,13 +150,44 @@ export class SpreadsheetEditor {
     const elements = createGridElements(root, this.surface, this.printView);
     this.container = elements.container;
     this.viewport = elements.viewport;
-    this.holder = elements.holder;
-    this.spacer = elements.spacer;
     this.input = elements.input;
     this.semantics = elements.semantics;
+    this.target = createGridRenderTarget(
+      elements,
+      this.surface,
+      this.viewportCache,
+    );
+    this.shapeText = new SpreadsheetShapeTextSession(
+      elements.holder,
+      client,
+      profile,
+      {
+        current: () => ({
+          state: this.state,
+          ...host.view(),
+          disabled:
+            this.closed ||
+            this.blocked ||
+            client.readOnly ||
+            this.printView.visible,
+        }),
+        enqueue: (action) => this.queue.run(action),
+        prepare: () => this.commitCellDraft(),
+        commit: (returnFocus) => {
+          if (!this.paused && !this.closed)
+            this.handle(() =>
+              this.queue.run(() => this.commitDraft(true, returnFocus)),
+            );
+        },
+        changed: (repaint) => {
+          if (repaint) this.queue.request();
+          this.publish();
+        },
+      },
+    );
     this.formula = new SpreadsheetFormula(
       this.input,
-      this.holder,
+      elements.holder,
       this.listeners.signal,
       {
         edit: () => this.handle(() => this.editFormula()),
@@ -155,9 +195,10 @@ export class SpreadsheetEditor {
         queue: this.queue,
       },
     );
-    const options = { signal: this.listeners.signal };
-    const keydown = (event: KeyboardEvent) =>
-      spreadsheetKey(event, {
+    bindSpreadsheetKeys(
+      [this.viewport, this.formula.element],
+      this.listeners.signal,
+      () => ({
         rtl: this.state.view.rtl,
         paused: this.paused,
         readOnly: this.client.readOnly,
@@ -168,51 +209,76 @@ export class SpreadsheetEditor {
         move: (direction, extend) => this.move(direction, extend),
         undo: () => this.undo(),
         redo: () => this.redo(),
-        edit: () => this.enqueue(async () => this.beginDraft(false)),
+        edit: () => this.queue.run(async () => this.beginDraft(false)),
         clear: () => this.clear(),
-      });
-    this.viewport.addEventListener("keydown", keydown, options);
-    this.formula.element.addEventListener("keydown", keydown, options);
+      }),
+    );
     this.pointer = new SpreadsheetPointer(
       this.surface,
-      this.holder,
+      elements.holder,
       this.viewport,
-      this.spacer,
+      elements.spacer,
       this.input,
       client,
       this.listeners.signal,
       {
+        zoom: this,
+        shapeTextSelected: (selection) => this.shapeText.seed(selection),
         current: () => ({
           query: this.state,
-          layout: this.layout,
-          scale: this.scale,
+          ...host.view(),
           profile: this.profile,
           disabled:
-            this.closed || this.paused || this.blocked || this.composing,
+            this.closed ||
+            this.paused ||
+            this.blocked ||
+            this.composing ||
+            this.shapeText.composing,
         }),
         run: (action, quiet = false) =>
-          this.enqueue(action, false, false, quiet),
+          this.queue.run(action, false, false, quiet ? "viewport" : false),
         prepare: async () => {
           await this.commitDraft();
-          await this.present(false, true);
+          if (
+            !this.viewportCache.isCurrent(
+              this.target,
+              this.layout,
+              this.state,
+              this.pointer.slicerHover,
+              this.shapeText.editingId(this.state.sheet),
+            )
+          )
+            await this.present(false, true);
         },
         assign: (query) => (this.state = query),
+        carryPictures: (from, to) =>
+          carryGridPictures(this.target, client, this.state, from, to, profile),
+        applyDrawingCommit: (query, layout) => {
+          if (this.closed || this.viewport.hidden) return false;
+          this.state = query;
+          this.applyLayout(query, layout);
+          this.pointer.syncDrawingLayout();
+          this.publish();
+          return true;
+        },
         render: async (paintOnly = false) => {
-          this.generation++;
+          this.queue.viewportGeneration++;
           await this.present(false, true, paintOnly);
         },
+        renderSelection: () => this.presentSelection(),
         focus: () => this.handle(async () => this.focus()),
         edit: () =>
-          this.handle(() => this.enqueue(async () => this.beginDraft(false))),
-        report: (error) => this.report(error),
+          this.handle(() => this.queue.run(async () => this.beginDraft(false))),
+        report: this.report,
         changed: () => this.publish(),
       },
     );
     bindCellDraft(this.input, this.listeners.signal, {
       start: () => this.queueDraft(),
-      composition: (active) => {
+      composition: (active, discardDraft) => {
         this.composing = active;
-        this.publish();
+        if (discardDraft) this.cancelDraft();
+        else this.publish();
       },
       changed: () => {
         this.styleInput();
@@ -225,9 +291,9 @@ export class SpreadsheetEditor {
           !this.composing &&
           !this.committing
         )
-          this.handle(() => this.enqueue(() => this.commitDraft()));
+          this.handle(() => this.queue.run(() => this.commitCellDraft()));
       },
-      reject: (error) => this.report(error),
+      reject: this.report,
     });
     bindSpreadsheetClipboard(
       this.input,
@@ -236,7 +302,7 @@ export class SpreadsheetEditor {
       () => this.composing,
       () => this.draft !== undefined || this.draftIntent !== undefined,
       (action) => this.handle(action),
-      (error) => this.report(error),
+      this.report,
     );
     this.resize = observeGridViewport(
       this.viewport,
@@ -247,7 +313,7 @@ export class SpreadsheetEditor {
         scale: this.scale,
         drawingScroll: this.pointer.ownsDrawingScroll(),
       }),
-      () => this.requestRender(),
+      () => this.queue.request(),
     );
     this.publish();
     this.styleInput();
@@ -263,43 +329,54 @@ export class SpreadsheetEditor {
       profile,
       await client.execute({ operation: "queryXlsx" }),
     );
-    try {
-      await editor.enqueue(() => editor.present(true));
-      editor.state = await editor.enqueue(() =>
+    return initializeGridEditor(editor, async () => {
+      await editor.queue.run(() => editor.present(true));
+      editor.state = await editor.queue.run(() =>
         client.execute({ operation: "queryXlsx" }),
       );
       editor.publish();
-      return editor;
-    } catch (error) {
-      await editor.dispose();
-      throw error;
-    }
+    });
   }
-  get currentState(): XlsxQuery {
+  get currentState() {
     return this.state;
   }
-  get currentLayout(): XlsxViewport | undefined {
+  get currentLayout() {
     return this.layout;
   }
-  get formulaBar(): HTMLElement {
+  get formulaBar() {
     return this.formula.element;
+  }
+  readonly setLocale = (locale: string) => {
+    setGridLocale(this.container, this.viewport, locale);
+    this.formula.setLocale(locale);
+    this.pointer.setLocale(locale);
+    this.shapeText.setLocale(locale);
+  };
+  setFormulaLocale(locale: string, label: string): void {
+    this.formula.setLocale(locale, label);
   }
   readonly getSnapshot = () => this.observable.getSnapshot();
   readonly subscribe = (listener: () => void): (() => void) =>
     this.observable.subscribe(listener);
   readonly markSaved = (output: EditorOutput) =>
     this.observable.markSaved(output);
-  markDownloaded(output: EditorOutput): void {
+  readonly markDownloaded = (output: EditorOutput) =>
     this.observable.markDownloaded(output);
-  }
+  readonly prepareContextMenu = (event: MouseEvent, signal: AbortSignal) =>
+    this.pointer.prepareContextMenu(event, signal, this.getSnapshot());
   readonly copy = () => this.clipboard.copy();
   focus(): void {
     if (this.closed) throw new Error("Editor is disposed");
     this.input.focus({ preventScroll: true });
   }
+  editShapeText(id: string, trigger: HTMLElement): Promise<void> {
+    if (this.composing || this.paused) return Promise.resolve();
+    return this.shapeText.open(id, trigger, this.pointer.shapeText(id));
+  }
   setReadOnly(readOnly: boolean): void {
     if (readOnly === this.client.readOnly) return;
     this.client.readOnly = readOnly;
+    if (readOnly) this.shapeText.cancel();
     this.pointer.cancel();
     this.input.readOnly = readOnly || this.paused || this.committing;
     this.publish();
@@ -307,102 +384,57 @@ export class SpreadsheetEditor {
   async setPaused(paused: boolean): Promise<void> {
     if (this.closed) throw new Error("Editor is disposed");
     this.paused = paused;
+    if (!paused) {
+      this.shapeText.resume();
+      this.queue.request();
+    }
     this.pointer.cancel();
     this.container.inert = paused;
     this.input.readOnly = this.client.readOnly || paused || this.committing;
     this.publish();
     if (paused) await this.queue.whenIdle();
   }
-  whenIdle(): Promise<void> {
-    return this.queue.whenIdle();
-  }
-  private enqueue<T>(
-    action: () => Promise<T>,
-    recovery = false,
-    output = false,
-    quiet = false,
-  ): Promise<T> {
-    if (this.closed)
-      return Promise.reject(new Error("Spreadsheet editor is disposed"));
-    if ((this.paused && !output) || (this.blocked && !recovery && !output))
-      return Promise.reject(
-        new Error(
-          this.paused
-            ? "Editor input is paused"
-            : "Refresh or undo before editing",
-        ),
-      );
-    return this.queue.enqueue(
-      async () => {
-        try {
-          return await action();
-        } catch (error) {
-          this.report(error);
-          throw error;
-        }
-      },
-      () => {
-        // Background repaint must not disable a control between pointer down and click.
-        if (!quiet) {
-          this.activeCommands++;
-          this.publish();
-        }
-      },
-      () => {
-        if (!quiet) {
-          this.activeCommands--;
-          this.publish();
-        }
-      },
-    );
-  }
+  whenIdle = () => this.queue.whenIdle();
   private handle(action: () => Promise<unknown>): void {
-    void action().then(
-      () => {
-        if (!this.closed && !this.blocked) {
-          this.errorMessage = "";
-          this.publish();
-        }
-      },
-      (error) => this.report(error),
-    );
+    void action().then(() => {
+      if (!this.closed && !this.blocked && !this.draft) {
+        this.errorMessage = "";
+        this.publish();
+      }
+    }, this.report);
   }
-  private report(error: unknown): void {
+  private readonly report = (error: unknown): void => {
     if (!this.closed) {
       this.errorMessage =
         error instanceof Error ? error.message : String(error);
       this.publish();
       if (this.draft && !this.paused) this.input.focus({ preventScroll: true });
     }
-  }
-  private active() {
-    return activeGridCell(this.state, this.layout);
-  }
+  };
+  private active = () => activeGridCell(this.state, this.layout);
   private editFormula(): Promise<void> {
-    return this.enqueue(async () => {
+    return this.queue.run(async () => {
       requireCellCompositionEnd(this.composing);
       if (!this.draft) this.beginDraft(false);
       this.formula.show(true);
       this.styleInput();
     });
   }
-  private queueDraft(): void {
-    if (this.draft || this.draftIntent) return;
+  private queueDraft(): boolean {
+    if (this.client.readOnly || this.draft || this.draftIntent) return false;
     if (this.queue.pending === 0) {
       this.beginDraft(true);
-      return;
-    }
-    const intent = (this.draftIntent = {});
-    this.handle(() =>
-      this.enqueue(async () => {
-        if (this.draftIntent !== intent) return;
-        try {
-          this.beginDraft(true, true);
-        } finally {
+    } else {
+      const intent = (this.draftIntent = {});
+      this.handle(() =>
+        this.queue.run(async () => {
+          if (this.draftIntent !== intent) return;
           this.draftIntent = undefined;
-        }
-      }),
-    );
+          this.beginDraft(true, true);
+        }),
+      );
+    }
+    return true;
   }
   private beginDraft(replace: boolean, retainValue = false): void {
     if (this.closed || this.paused || this.committing)
@@ -421,12 +453,13 @@ export class SpreadsheetEditor {
       () => this.styleInput(),
       retainValue ? undefined : replace ? "" : cell.input,
     );
+    if (!replace) this.draft.originalInput = this.input.value;
     this.publish();
   }
   cancelDraft(): void {
-    if (this.closed || this.committing || this.composing)
+    if (this.closed || this.committing || this.composing || this.shapeText.busy)
       throw new Error("Finish the accepted edit or composition first");
-    this.composing = false;
+    this.shapeText.cancel();
     this.draft = undefined;
     this.draftIntent = undefined;
     this.formula.show(false);
@@ -435,49 +468,48 @@ export class SpreadsheetEditor {
     this.styleInput();
     this.publish();
   }
-  private async commitDraft(paint = true): Promise<void> {
+  private async commitDraft(
+    paint = true,
+    returnShapeFocus = false,
+  ): Promise<void> {
+    requireCellCompositionEnd(this.composing);
+    const shaped = await this.shapeText.commit(returnShapeFocus);
+    if (shaped) {
+      this.state = shaped;
+      this.errorMessage = "";
+      this.queue.viewportGeneration++;
+      if (paint) await this.present(true);
+    }
+    return this.commitCellDraft(paint);
+  }
+  private async commitCellDraft(paint = true): Promise<void> {
     const draft = this.draft;
     if (!draft) return;
     requireCellCompositionEnd(this.composing);
     this.committing = true;
     this.input.readOnly = true;
     try {
-      this.state = await this.client.execute({
-        operation: "replaceXlsx",
-        revision: draft.revision,
-        sheet: draft.sheet,
-        range: draft.address,
-        values: [[this.input.value]],
-        literal: false,
-        acceptWarnings: this.acceptValidationWarnings,
-      });
+      const updated = await commitCellDraft(
+        this.client,
+        draft,
+        this.input.value,
+        this.acceptValidationWarnings,
+      );
+      if (updated) this.state = updated;
       this.draft = undefined;
+      this.errorMessage = "";
       this.formula.show(false);
       this.input.value = "";
-      this.generation++;
-      if (paint) await this.present(true);
+      if (updated) {
+        this.queue.viewportGeneration++;
+        if (paint) await this.present(true);
+      }
     } finally {
       this.committing = false;
       this.input.readOnly = this.client.readOnly || this.paused;
       this.styleInput();
       this.publish();
     }
-  }
-  private requestRender(): void {
-    if (this.closed || this.paused || this.blocked) return;
-    this.generation++;
-    if (this.frame || this.rendering) return;
-    this.frame = requestAnimationFrame(() => {
-      this.frame = 0;
-      this.rendering = true;
-      const generation = this.generation;
-      this.handle(() =>
-        this.enqueue(() => this.present(), false, false, true).finally(() => {
-          this.rendering = false;
-          if (generation !== this.generation) this.requestRender();
-        }),
-      );
-    });
   }
   private async present(
     reveal = false,
@@ -487,46 +519,31 @@ export class SpreadsheetEditor {
     if (this.viewport.hidden) return;
     if (!paintOnly) this.publish();
     try {
-      const generation = this.generation;
-      await this.surface.prepare(
+      const generation = this.queue.viewportGeneration;
+      const { layout, viewport, scale } = await loadGridViewport(
         this.client,
-        this.state.revision,
-        [this.state.sheet],
+        this.target,
+        this.state,
+        this.layout?.scrollX ?? 0,
         this.profile,
         this.listeners.signal,
-      );
-      const slicerHover = this.pointer.slicerHover;
-      const viewport = prepareGridViewport(
-        this.viewport,
-        this.state.view.rtl,
-        this.layout?.scrollX ?? 0,
-        this.scale,
-      );
-      const layout = await this.client.execute({
-        operation: "viewportXlsx",
-        ...viewport,
-        sheet: this.state.sheet,
-        profile: this.profile,
         reveal,
-        screenScale: ((this.zoomValue * 96) / 72) * window.devicePixelRatio,
-        ...(slicerHover ? { slicerHover } : {}),
-      });
+        this.pointer.slicerHover,
+        this.shapeText.editingId(this.state.sheet),
+      );
       // Queued commands must reveal their selection despite intervening scroll events.
       if (this.closed) return;
       // The DOM may have scrolled before its scroll event reaches requestRender.
       if (
         !force &&
-        (generation !== this.generation ||
-          gridScrollChanged(this.viewport, viewport, this.scale))
+        (generation !== this.queue.viewportGeneration ||
+          gridScrollChanged(this.viewport, viewport, scale))
       ) {
-        this.requestRender();
+        this.queue.request();
         return;
       }
-      this.layout = layout;
-      this.scale = this.surface.draw(layout, 0, this.zoomValue);
+      this.applyLayout(this.state, layout, paintOnly);
       if (paintOnly) return;
-      updateGridScroll(this.viewport, this.spacer, layout, this.scale);
-      updateGridSemantics(this.semantics, layout, this.state);
       this.publish();
       await this.presentSelection();
     } catch (error) {
@@ -535,97 +552,94 @@ export class SpreadsheetEditor {
       throw error;
     }
   }
-  private async presentSelection(): Promise<void> {
+  private applyLayout(
+    query: XlsxQuery,
+    layout: XlsxViewport,
+    paintOnly = false,
+  ) {
+    this.layout = layout;
+    this.scale = applyCommittedDrawingLayout(
+      this.target,
+      query,
+      layout,
+      this.pointer.slicerHover,
+      this.shapeText.editingId(query.sheet),
+      paintOnly,
+    );
+    this.shapeText.update(layout, this.scale);
+  }
+  private presentSelection(): Promise<void> {
     const layout = this.layout;
-    if (!layout) return;
-    const rect = await this.client.execute({
-      operation: "selectionXlsx",
-      layoutId: layout.id,
-    });
-    if (this.closed || layout !== this.layout) return;
-    this.pointer.update(rect);
-    updateGridSelection(this.semantics, this.active());
-    this.styleInput(rect);
+    return presentGridSelection(
+      this.client,
+      layout,
+      () => !this.closed && layout === this.layout,
+      (rect) => {
+        this.pointer.update(rect);
+        updateGridSelection(this.semantics, this.state.selection.areas);
+        this.styleInput(rect);
+      },
+    );
   }
   private styleInput(selection?: XlsxSelectionGeometry): void {
-    this.formula.prepare();
-    styleCellDraft(
+    syncCellDraftUi(
       this.input,
+      this.formula,
       this.draft,
+      !!this.draftIntent,
       this.scale,
       this.layout,
       this.viewport.clientWidth,
-      selection,
-      this.active()?.address,
-    );
-    this.formula.update(
-      !!this.draft || !!this.draftIntent,
       this.active(),
-      this.client.readOnly ||
-        this.paused ||
-        this.blocked ||
-        !this.active() ||
-        !!this.active()?.readOnlyReason,
+      this.client.readOnly || this.paused || this.blocked,
+      selection,
     );
   }
   private publish(): void {
     if (!this.observable) return;
-    const data = spreadsheetSnapshotData(
-      this.state,
-      this.printView,
-      this.observable.getSnapshot().data,
-    );
-    this.observable.update({
-      revision: this.state.revision,
-      canUndo: this.state.canUndo,
-      canRedo: this.state.canRedo,
-      page: this.printView.visible ? this.printView.page : 0,
-      pageCount: this.printView.visible ? this.printView.pageCount : 1,
-      zoom: this.zoomValue,
-      selection: this.active()?.address ?? "",
-      composition: this.composing,
+    const cell = this.active();
+    publishSpreadsheetState(this.observable, {
+      state: this.state,
+      layout: this.layout,
+      printView: this.printView,
+      zoom: this.surface.sheetZoom(this.state),
+      activeAddress: cell?.address ?? "",
+      activeReadOnly: cell?.readOnlyReason ?? "",
+      composition: this.composing || this.shapeText.composing,
       dragging: this.pointer.dragging,
-      draft: !!this.draft || !!this.draftIntent,
-      busy: this.activeCommands,
+      draft: !!this.draft || !!this.draftIntent || this.shapeText.active,
+      busy: this.queue.pendingDocumentCommands,
+      blocking: this.queue.blocking,
       paused: this.paused,
       stopped: this.blocked,
       closed: this.closed,
       error: this.errorMessage,
-      readOnlyReason:
-        this.state.readOnlyReason || this.active()?.readOnlyReason || "",
-      diagnostics:
-        this.layout?.sheet === this.state.sheet &&
-        this.layout.revision === this.state.revision
-          ? this.layout.diagnostics
-          : this.state.diagnostics,
-      data,
     });
   }
-  autoFit(axis: "rows" | "columns"): Promise<void> {
-    return this.change(() =>
-      autoFitGrid(this.client, this.state, axis, this.profile),
-    );
-  }
-  formatCells(patch: XlsxCellFormat, verify?: () => void): Promise<void> {
-    return this.change(() =>
+  autoFit = (axis: "rows" | "columns") =>
+    this.change(() => autoFitGrid(this.client, this.state, axis, this.profile));
+  formatCells = (patch: XlsxCellFormat, verify?: () => void) =>
+    this.change(() =>
       formatGrid(this.client, this.state, patch, this.profile, verify),
     );
-  }
-  captureFormat(): Promise<CopiedCellFormat> {
-    return this.read(() =>
+  captureFormat = (): Promise<CopiedCellFormat> =>
+    this.read(() =>
       this.client.execute({
         operation: "captureXlsxFormat",
         revision: this.state.revision,
       }),
     );
-  }
-  private read<T>(action: () => Promise<T>, commit = true): Promise<T> {
-    if (!commit) return this.enqueue(action, false, false, true);
-    return this.enqueue(async () => {
-      requireCellCompositionEnd(this.composing);
+  private read<T>(
+    action: () => Promise<T>,
+    commit = true,
+    nonBlocking = false,
+  ): Promise<T> {
+    if (!commit) return this.queue.run(action, false, false, "viewport");
+    const run = async () => {
       await this.commitDraft();
       return action();
-    });
+    };
+    return this.queue.run(run, false, false, nonBlocking);
   }
   applyFormat(format: CopiedCellFormat): Promise<void> {
     return this.change(() => {
@@ -637,25 +651,24 @@ export class SpreadsheetEditor {
       });
     });
   }
-  private change(action: () => Promise<XlsxQuery>): Promise<void> {
+  private change(action: SheetEdit, focusGrid = true, nonBlocking = false) {
     this.pointer.cancel();
-    return this.read(async () => {
+    const update = async () => {
       this.state = await action();
       this.errorMessage = "";
       if (this.printView.visible) {
         this.printView.hide();
         this.viewport.hidden = false;
       }
-      this.generation++;
+      this.queue.viewportGeneration++;
       await this.present(true);
-      this.input.focus({ preventScroll: true });
-    });
+      if (focusGrid) this.input.focus({ preventScroll: true });
+    };
+    return this.read(update, true, nonBlocking);
   }
-  move(
-    direction: "left" | "right" | "up" | "down" | "home",
-    extend = false,
-  ): Promise<void> {
-    return this.enqueue(async () => {
+  move(direction: GridDirection, extend = false): Promise<void> {
+    const origin = focusedElement(this.input);
+    return this.queue.run(async () => {
       await this.commitDraft(false);
       try {
         this.state = await this.client.execute({
@@ -667,77 +680,66 @@ export class SpreadsheetEditor {
       } finally {
         await this.present(true);
       }
-      this.input.focus({ preventScroll: true });
+      if (!this.closed && focusedElement(this.input) === origin) this.focus();
     });
   }
   private history(redo: boolean): Promise<void> {
-    return this.enqueue(async () => {
-      requireCellCompositionEnd(this.composing);
-      if (this.draft)
-        throw new Error(
-          "Finish or cancel the cell draft before workbook history",
-        );
+    return this.queue.run(async () => {
+      requireCellCompositionEnd(this.composing || this.shapeText.composing);
+      if (this.draft || this.shapeText.active)
+        throw new Error("Finish or cancel the draft before workbook history");
       this.state = await this.client.execute({
         operation: redo ? "redoXlsx" : "undoXlsx",
         revision: this.state.revision,
       });
       this.blocked = false;
-      this.generation++;
+      this.queue.viewportGeneration++;
       await this.present(true);
-      this.input.focus({ preventScroll: true });
     }, !redo);
   }
-  undo(): Promise<void> {
-    return this.history(false);
-  }
-  redo(): Promise<void> {
-    return this.history(true);
-  }
+  undo = () => this.history(false);
+  redo = () => this.history(true);
   refresh(): Promise<void> {
-    return this.enqueue(async () => {
+    return this.queue.run(async () => {
       this.state = await this.client.execute({ operation: "queryXlsx" });
       this.blocked = false;
-      this.generation++;
+      this.queue.viewportGeneration++;
       await this.present(true);
     }, true);
   }
   setZoom(zoom: number): Promise<void> {
-    if (!Number.isFinite(zoom) || zoom < 0.25 || zoom > 4)
+    if (!Number.isFinite(zoom) || zoom < this.getMinimumZoom() || zoom > 4)
       return Promise.reject(new Error("Invalid zoom"));
-    return this.enqueue(async () => {
-      this.zoomValue = zoom;
-      this.scale = (zoom * 96) / 72;
-      this.generation++;
+    return this.queue.run(async () => {
+      this.surface.setSheetZoom(this.state, zoom);
+      this.queue.viewportGeneration++;
       await this.present(true);
     });
   }
-  save(): Promise<EditorOutput> {
-    return this.output("xlsx", () =>
-      this.client.execute({ operation: "saveXlsx" }),
-    );
-  }
-  exportCsv(selection = false): Promise<EditorOutput> {
-    return this.output("csv", () =>
+  save = () =>
+    this.output("xlsx", () => this.client.execute({ operation: "saveXlsx" }));
+  exportCsv = (selection = false) =>
+    this.output("csv", () =>
       this.client.execute({
         operation: "exportXlsxCsv",
         revision: this.state.revision,
-        selection: selection,
+        selection,
       }),
     );
-  }
   private output(
     format: EditorOutput["format"],
     bytes: () => Promise<Uint8Array>,
   ): Promise<EditorOutput> {
     this.pointer.cancel();
-    return this.enqueue(
+    return this.queue.run(
       async () => {
-        requireCellCompositionEnd(this.composing);
         await this.commitDraft();
         return this.observable.output(
           this.state.revision,
           format,
           await bytes(),
+          format === "xlsx",
+          this.state.contentRevision,
         );
       },
       false,
@@ -753,24 +755,19 @@ export class SpreadsheetEditor {
       return layout;
     });
   }
-  exportPdf(
+  exportPdf = (
     options: PrintOptions | null = null,
     outputBytes = this.inputLimits.exportBytes,
-  ): Promise<EditorOutput> {
-    return this.output("pdf", () =>
+  ) =>
+    this.output("pdf", () =>
       this.printView.exportPdf(this.state, options, outputBytes),
     );
-  }
-  clear(mode: XlsxClearMode = "contents"): Promise<void> {
-    return this.change(() =>
-      clearGrid(this.client, this.state, this.profile, mode),
-    );
-  }
-  showPrintPage(index: number): Promise<void> {
-    return this.enqueue(async () => this.printView.showPage(index));
-  }
+  clear = (mode: XlsxClearMode = "contents") =>
+    this.change(() => clearGrid(this.client, this.state, this.profile, mode));
+  showPrintPage = (index: number) =>
+    this.queue.run(async () => this.printView.showPage(index));
   closePrintPreview(): Promise<void> {
-    return this.enqueue(async () => {
+    return this.queue.run(async () => {
       this.printView.hide();
       this.viewport.hidden = false;
       this.pointer.cancel();
@@ -783,15 +780,18 @@ export class SpreadsheetEditor {
     this.container.inert = true;
     this.listeners.abort();
     this.resize.disconnect();
-    cancelAnimationFrame(this.frame);
+    this.queue.disposeViewport();
+    this.shapeText.cancel();
     this.draftIntent = undefined;
     this.observable.close();
     this.cleanup = this.queue.whenIdle().finally(() => {
       this.draft = undefined;
-      this.surface.dispose();
-      this.printView.dispose();
-      this.formula.element.remove();
-      this.container.remove();
+      disposeGridResources(
+        this.surface,
+        this.printView,
+        this.formula.element,
+        this.container,
+      );
     });
     return this.cleanup;
   }

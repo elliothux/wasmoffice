@@ -2,6 +2,7 @@ import { useLayoutEffect } from "react";
 import { Command, NativeSlot } from "@open-document/ui/controls";
 import { messages } from "@open-document/ui/messages";
 import type { PanelProps } from "./context.js";
+import { pdfReason } from "./pdf-messages.js";
 import { ImageInput, usePdfObjects } from "./objects.js";
 import { Icon } from "@open-document/ui/icons";
 
@@ -23,7 +24,6 @@ export function PdfProperties({
   );
   useLayoutEffect(() => {
     const t = messages(state.locale);
-    file.editor.setPropertyLocale(state.locale);
     for (const [key, text] of [
       ["text", t.propertyText],
       ["checked", t.checked],
@@ -189,20 +189,26 @@ export function PdfProperties({
                 </option>
               ))}
             {task === "annotations" &&
-              data.query.annotations.map((annotation) => (
-                <option
-                  key={annotation.id}
-                  value={`annotation:${annotation.id}`}
-                >
-                  {annotation.kind}: {annotation.text || annotation.id}
-                </option>
-              ))}
+              data.query.annotations
+                .filter((annotation) => annotation.kind !== "Widget")
+                .map((annotation) => (
+                  <option
+                    key={annotation.id}
+                    value={`annotation:${annotation.id}`}
+                  >
+                    {annotation.kind}: {annotation.text || annotation.id}
+                  </option>
+                ))}
           </select>
         </label>
       )}
-      <NativeSlot node={editor.propertyInput} />
-      {objectState.error && <p role="status">{objectState.error}</p>}
-      {data.propertyReason && <p role="status">{data.propertyReason}</p>}
+      {data.property && <NativeSlot node={editor.propertyInput} />}
+      {objectState.error && (
+        <p role="status">{pdfReason(state.locale, objectState.error)}</p>
+      )}
+      {data.propertyReason && (
+        <p role="status">{pdfReason(state.locale, data.propertyReason)}</p>
+      )}
       {data.property && (
         <div className="flex gap-1">
           <button

@@ -8,6 +8,7 @@ fn ConditionalRules::alignment_ranges(
   index : Int32,
   values : Map[(Int32, Address), Value],
   work : FormulaWork,
+  indexed~ : Bool = false,
 ) -> Array[Range] raise @failure.Failure {
   if !styles.any(style => {
       ["centerContinuous", "fill"].contains(style.horizontal)
@@ -18,19 +19,36 @@ fn ConditionalRules::alignment_ranges(
     self.table_styles.custom.is_empty() {
     return []
   }
-  work.spend(amount=current.cells.length())
-  let cells = current.cells
-    .values()
-    .filter(cell => rows.contains(cell.address.row))
-    .to_array()
-  cells.sort_by((a, b) => {
-    let row = a.address.row.compare(b.address.row)
-    if row == 0 {
-      a.address.column.compare(b.address.column)
-    } else {
-      row
+  let cells = if indexed {
+    let cells : Array[Cell] = []
+    let ordered_rows = rows.keys().collect()
+    ordered_rows.sort()
+    for row in ordered_rows {
+      if current.cell_columns.get(row) is Some(columns) {
+        work.spend(amount=columns.length())
+        for column in columns {
+          let address : Address = { row, column, }
+          cells.push(current.cells[address.name()])
+        }
+      }
     }
-  })
+    cells
+  } else {
+    work.spend(amount=current.cells.length())
+    let cells = current.cells
+      .values()
+      .filter(cell => rows.contains(cell.address.row))
+      .to_array()
+    cells.sort_by((a, b) => {
+      let row = a.address.row.compare(b.address.row)
+      if row == 0 {
+        a.address.column.compare(b.address.column)
+      } else {
+        row
+      }
+    })
+    cells
+  }
   let result : Array[Range] = []
   let mut active : (Int32, String, Range)? = None
   let finish = fn(run : (Int32, String, Range)?) {

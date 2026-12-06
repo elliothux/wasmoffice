@@ -26,6 +26,7 @@ priv struct ReplaceImageRequest {
 ///|
 #derive(@json.FromJson)
 priv struct ImageCropRequest {
+  resizeFrame : Bool?
   left : @common.RequestNumber
   top : @common.RequestNumber
   right : @common.RequestNumber
@@ -70,6 +71,15 @@ fn pptx_image_edit(
         @model.ImageMode(request.mode)
       }
     }
+    "imageTile" => pptx_image_tile(change)
+    "imageRotateWithShape" => {
+      guard change is { "value": True | False, .. } else {
+        @failure.reject(
+          "invalid-image-tile", "Image rotation with shape requires a boolean value",
+        )
+      }
+      @model.ImageRotateWithShape(change is { "value": True, .. })
+    }
     "imageInsets" => @model.ImageInsets(pptx_image_insets(change))
     "imageOpacity" => {
       let request : ImageOpacityRequest = @common.request(change)
@@ -84,12 +94,21 @@ fn pptx_image_edit(
     }
     "imageCrop" => {
       let request : ImageCropRequest = @common.request(change)
-      @model.ImageCrop(
-        request.left.value,
-        request.top.value,
-        request.right.value,
-        request.bottom.value,
-      )
+      if request.resizeFrame.unwrap_or(false) {
+        @model.ImageFrameCrop([
+          request.left.value,
+          request.top.value,
+          request.right.value,
+          request.bottom.value,
+        ])
+      } else {
+        @model.ImageCrop(
+          request.left.value,
+          request.top.value,
+          request.right.value,
+          request.bottom.value,
+        )
+      }
     }
     "insertImage" => {
       let source : @common.BytesRequest = @common.request(change)
@@ -105,4 +124,25 @@ fn pptx_image_edit(
     }
     _ => @failure.reject("invalid-operation", "Unknown image edit")
   }
+}
+
+///|
+fn pptx_image_tile(change : Json) -> @model.ObjectEdit raise @failure.Failure {
+  let field : @model.ImageTileField = match change {
+    { "field": String("offsetX"), "value": Number(value, ..), .. } =>
+      OffsetX(value)
+    { "field": String("offsetY"), "value": Number(value, ..), .. } =>
+      OffsetY(value)
+    { "field": String("scaleX"), "value": Number(value, ..), .. } =>
+      ScaleX(value)
+    { "field": String("scaleY"), "value": Number(value, ..), .. } =>
+      ScaleY(value)
+    { "field": String("alignment"), "value": String(value), .. } =>
+      Alignment(value)
+    _ =>
+      @failure.reject(
+        "invalid-image-tile", "Image tile editing requires a known field and a value of the matching type",
+      )
+  }
+  @model.ImageTile(field)
 }

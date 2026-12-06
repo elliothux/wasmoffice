@@ -65,7 +65,13 @@ export async function presentationOutputs(
   if (collection) assertOpen();
   return Object.freeze(
     buffers.map((bytes) =>
-      observable.output(revision, collection ? imageFormat : format, bytes),
+      observable.output(
+        revision,
+        collection ? imageFormat : format,
+        bytes,
+        true,
+        state.contentRevision,
+      ),
     ),
   );
 }

@@ -28,7 +28,11 @@ pub const SearchTextUnits : Int32 = 1024
 
 pub const TextUnits : Int32 = 32767
 
+pub fn collect_document_images(@layout.PositionedDocument, white_transparent_rgb? : Bool) -> Array[(String, Bool)]
+
 pub fn decode_upload_raster(Bytes) -> (Int32, Int32, Bytes)?
+
+pub fn encode_image_for_pdf(@layout.ImageResource, Int32, white_transparent_rgb? : Bool) -> PdfEncodedImage raise @failure.Failure
 
 pub fn read_bounds(Array[Double]) -> (Double, Double, Double, Double)
 
@@ -42,7 +46,7 @@ pub fn read_text_lines(PdfExtraction, Map[String, String], Array[String], Int32)
 
 pub fn read_warning(Array[String], String) -> Unit
 
-pub fn write(@layout.PositionedDocument, @layout.TextProbe, @layout.Images, Int32, clean_fonts? : Bool, text_groups? : Array[PdfTextGroup], image_smoothing? : Bool) -> Bytes raise @failure.Failure
+pub fn write(@layout.PositionedDocument, @layout.TextProbe, @layout.Images, Int32, clean_fonts? : Bool, text_groups? : Array[PdfTextGroup], image_smoothing? : Bool, white_transparent_rgb? : Bool, encoded_images? : Map[(String, Bool), PdfEncodedImage]) -> Bytes raise @failure.Failure
 
 // Errors
 
@@ -119,6 +123,14 @@ pub(all) struct PdfDrawingAnnotation {
   author : String
   text : String
   arrow : Bool
+}
+
+pub struct PdfEncodedImage {
+  width : Int32
+  height : Int32
+  rgb_flate : Bytes
+  alpha_flate : Bytes?
+  encoded_bytes : Int32
 }
 
 pub(all) struct PdfExtractedGlyph {
@@ -245,14 +257,15 @@ pub fn PdfFieldWidgetDesign::to_json(Self) -> @json.Json
 
 type PdfHistory
 
-#derive(@json.ToJson)
 pub struct PdfHit {
   page : String
   layoutId : Int32
   revision : Int32
   offset : Int32
+  annotation : String?
 }
 pub fn PdfHit::to_json(Self) -> @json.Json
+pub impl @json.ToJson for PdfHit
 
 pub(all) struct PdfImageCrop {
   x : Double

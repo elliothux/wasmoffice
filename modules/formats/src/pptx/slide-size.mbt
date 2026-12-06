@@ -186,7 +186,11 @@ fn Session::slide_size_reason(self : Session) -> String {
       ignore(guide_size_changes(tree, 1, 1))
     }
     for tree in self.size_trees() {
-      ignore(size_changes(tree, 1, 1))
+      // The XML tree is immutable. Edits construct a new tree and must validate it again.
+      if !tree.size_checked {
+        ignore(size_changes(tree, 1, 1))
+        tree.size_checked = true
+      }
     }
     ""
   } catch {

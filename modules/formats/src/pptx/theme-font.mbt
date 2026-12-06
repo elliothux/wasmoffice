@@ -58,8 +58,18 @@ fn theme_font_source(
 }
 
 ///|
-fn Session::theme_fonts(self : Session) -> Json raise @failure.Failure {
-  let trees = self.theme_trees()
+#derive(ToJson)
+priv struct ThemeFontSlot {
+  kind : String
+  script : String
+  font : QueryNullable[String]
+  reason : String
+}
+
+///|
+fn theme_fonts(
+  trees : Array[Tree],
+) -> Array[ThemeFontSlot] raise @failure.Failure {
   let scripts : Array[String] = ["latin", "ea", "cs"]
   for tree in trees {
     for kind in ["major", "minor"] {
@@ -76,7 +86,7 @@ fn Session::theme_fonts(self : Session) -> Json raise @failure.Failure {
   guard scripts.length() <= 128 else {
     @failure.reject("limit-exceeded", "Theme font slots exceed 256")
   }
-  let values : Array[Json] = []
+  let values : Array[ThemeFontSlot] = []
   for kind in ["major", "minor"] {
     for script in scripts {
       let mut value : String? = None
@@ -97,18 +107,14 @@ fn Session::theme_fonts(self : Session) -> Json raise @failure.Failure {
         }
       }
       values.push({
-        "kind": kind,
-        "script": script,
-        "font": if mixed {
-          Json::null()
-        } else {
-          value.map(Json::string).unwrap_or(Json::null())
-        },
-        "reason": reason,
+        kind,
+        script,
+        font: { value: if mixed { None } else { value }, },
+        reason,
       })
     }
   }
-  Json(values)
+  values
 }
 
 ///|

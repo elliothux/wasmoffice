@@ -14,22 +14,19 @@ fn Session::commit(
   media~ : Map[String, Bytes] = self.media,
   added_media~ : Map[String, Bytes] = Map([]),
   drawing_selection~ : (String, String)? = None,
+  preserve_selection~ : Bool = false,
   table_edits~ : Array[String] = [],
   pivot_edits~ : Array[String] = [],
   pivot_moves~ : Map[String, Range] = Map([]),
   recalculate~ : Bool = false,
+  chart_inputs_changed~ : Bool = true,
   font_context~ : (@layout.TextProbe, Map[String, String])? = self.font_context,
+  fit_default_columns~ : (Int32, Array[String])? = None,
   fit_work~ : FitWork = {
     axes: 0,
     cells: 0,
     units: 0,
-    formulas: {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: { row: 1, column: 1, },
-      names: calculation.names,
-    },
+    formulas: self.formula_work(names=calculation.names),
   },
 ) -> Unit raise @failure.Failure {
   guard self.workbook.nodes()[0].uri != strict_spreadsheet_uri else {
@@ -53,28 +50,46 @@ fn Session::commit(
     pivot_moves,
     removed=context.removed,
   )
-  context.maintain_charts(
-    sheets,
-    workbook,
-    calculation,
-    parts,
-    edits,
-    media,
-    recalculate~,
-  )
+  if chart_inputs_changed {
+    context.maintain_charts(
+      sheets,
+      workbook,
+      calculation,
+      parts,
+      edits,
+      media,
+      recalculate~,
+    )
+  }
   self.protect_table_cells(sheets, calculation.names.tables, edited=table_edits)
   guard self.revision < 2147483647 else {
     @failure.reject("limit-exceeded", "Workbook revision exhausted")
   }
-  let styles = self.styles_from_parts(parts)
-  ignore(self.font_keys(styles~, tables=calculation.names.tables, parts~))
-  guard sheets.all(sheet => {
-    sheet.cells.values().all(cell => cell.style < styles.length())
-  }) else {
-    @failure.reject("malformed-xlsx", "Cell style is outside candidate styles")
+  let styles_unchanged = (match
+      (parts.get("xl/styles.xml"), self.parts.get("xl/styles.xml")) {
+      (None, None) => true
+      (Some(a), Some(b)) => physical_equal(a, b)
+      _ => false
+    }) &&
+    !created_parts.contains("xl/styles.xml") &&
+    !removed.contains("xl/styles.xml")
+  let styles = if styles_unchanged {
+    self.styles
+  } else {
+    self.styles_from_parts(parts)
   }
-  let after_random = calculation.random_values()
-  if !after_random.is_empty() {
+  if !styles_unchanged || !physical_equal(sheets, self.sheets) {
+    ignore(self.font_keys(styles~, tables=calculation.names.tables, parts~))
+    guard sheets.all(sheet => {
+      sheet.cells.values().all(cell => cell.style < styles.length())
+    }) else {
+      @failure.reject(
+        "malformed-xlsx", "Cell style is outside candidate styles",
+      )
+    }
+  }
+  let after_volatile = calculation.volatile_values(sheets)
+  if !after_volatile.is_empty() {
     // Metadata edits can also recalculate volatile formulas.
     edits.append(
       self.cache_edits(sheets, calculation, style_count=styles.length()),
@@ -82,6 +97,7 @@ fn Session::commit(
   }
   context.reflow_dimensions(
     sheets, calculation, styles, edits, font_context, fit_work, parts, workbook,
+    fit_default_columns,
   )
   let drawings = {
     ..context,
@@ -110,12 +126,16 @@ fn Session::commit(
     .fold(init=0L, (sum, document) => {
       sum + document.source().length().to_int64() * 2
     })
-  let before_random = self.calculation
-    .map(c => c.random_values())
+  let before_volatile = self.calculation
+    .map(c => c.volatile_values(self.sheets))
     .unwrap_or(Map([]))
+  let before_selection = self.selection_snapshot()
+  let after_selection = self.selection_after_edit(after, preserve_selection)
   let payload = payload +
-    random_history_bytes(before_random) +
-    random_history_bytes(after_random)
+    volatile_history_bytes(before_volatile) +
+    volatile_history_bytes(after_volatile) +
+    before_selection.history_bytes() +
+    after_selection.history_bytes()
   guard payload <= 4194304 else {
     @failure.reject("limit-exceeded", "Edit exceeds history payload budget")
   }
@@ -126,8 +146,10 @@ fn Session::commit(
   }
   self.redo.clear()
   let entry : History = {
-    before_random,
-    after_random,
+    before_content_revision: self.content_revision,
+    after_content_revision: self.revision + 1,
+    before_volatile,
+    after_volatile,
     edits,
     created,
     created_parts,
@@ -135,8 +157,8 @@ fn Session::commit(
     removed,
     added_media,
     bytes: payload.to_int(),
-    before: self.selection,
-    after,
+    before: before_selection,
+    after: after_selection,
     before_picture: self.drawing_selection,
     after_picture: drawing_selection,
   }
@@ -154,10 +176,9 @@ fn Session::commit(
   self.styles = styles
   self.calculation = Some(calculation)
   self.font_context = font_context
-  self.selection = after
+  self.restore_selection(after_selection)
   self.drawing_selection = drawing_selection
-  self.anchor = { row: after.1.top, column: after.1.left, }
-  self.focus = { row: after.1.bottom, column: after.1.right, }
   self.grid = None
   self.revision += 1
+  self.content_revision = self.revision
 }

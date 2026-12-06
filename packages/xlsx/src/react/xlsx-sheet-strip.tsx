@@ -1,0 +1,231 @@
+import { useRef, useState } from "react";
+import {
+  RibbonContextMenuPopup,
+  RibbonContextMenuRoot,
+  RibbonContextMenuTrigger,
+  type RibbonAction,
+} from "@open-document/ui/ribbon";
+import { messages } from "@open-document/ui/messages";
+import { Icon } from "@open-document/ui/icons";
+import { xlsxWorksheetCount } from "@open-document/wasm/engine-source";
+import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
+import {
+  preserveGridDraft,
+  type EditorController,
+  type UiSnapshot,
+} from "./context.js";
+
+export function XlsxSheetStrip({
+  controller,
+  state,
+  editor,
+  disabled,
+  manage,
+  portal,
+  onOpenPanel,
+}: {
+  controller: EditorController;
+  state: UiSnapshot;
+  editor: SpreadsheetEditor;
+  disabled: boolean;
+  manage?: (() => void) | undefined;
+  portal?: HTMLElement | undefined;
+  onOpenPanel?: ((task: "sheets" | "review") => void) | undefined;
+}) {
+  const t = messages(state.locale);
+  const query = editor.currentState;
+  const visible = query.sheets.filter((sheet) => sheet.state === "visible");
+  const contextSheetRef = useRef<string | undefined>(undefined);
+  const [contextSheet, setContextSheet] = useState<string | undefined>(
+    undefined,
+  );
+  const canEdit = state.mode === "edit" && !state.document?.stopped && !!portal;
+  const targetId =
+    query.sheets.find((sheet) => sheet.id === contextSheet)?.id ?? query.sheet;
+  const targetPosition = query.sheets.findIndex(
+    (sheet) => sheet.id === targetId,
+  );
+  const activateAndOpen = (task: "sheets" | "review") => {
+    if (targetId === query.sheet) {
+      onOpenPanel?.(task);
+      return;
+    }
+    controller.run(async () => {
+      await editor.objects.select("A1", targetId);
+      onOpenPanel?.(task);
+    });
+  };
+  const contextActions: RibbonAction[] = [
+    {
+      label: t.addSheet,
+      icon: "plus",
+      disabled:
+        query.sheets.length >= xlsxWorksheetCount || !!query.sheetEditReason,
+      run: () =>
+        controller.run(() => editor.objects.editSheet({ action: "add" })),
+    },
+    {
+      label: t.copySheet,
+      icon: "copy",
+      disabled:
+        query.sheets.length >= xlsxWorksheetCount || !!query.sheetCopyReason,
+      run: () =>
+        controller.run(() =>
+          editor.objects.editSheet({ action: "copy" }, targetId),
+        ),
+    },
+    {
+      label: t.renameSheet,
+      icon: "pen",
+      disabled: !!query.sheetRenameReason,
+      run: () => activateAndOpen("sheets"),
+    },
+    {
+      label: t.sheetEarlier,
+      icon: "chevron-up",
+      disabled: targetPosition <= 0 || !!query.sheetEditReason,
+      run: () =>
+        controller.run(() =>
+          editor.objects.editSheet(
+            { action: "move", index: targetPosition - 1 },
+            targetId,
+          ),
+        ),
+    },
+    {
+      label: t.sheetLater,
+      icon: "chevron-down",
+      disabled:
+        targetPosition < 0 ||
+        targetPosition >= query.sheets.length - 1 ||
+        !!query.sheetEditReason,
+      run: () =>
+        controller.run(() =>
+          editor.objects.editSheet(
+            { action: "move", index: targetPosition + 1 },
+            targetId,
+          ),
+        ),
+    },
+    {
+      label: t.hideSheet,
+      icon: "eye-off",
+      disabled: visible.length <= 1 || !!query.sheetEditReason,
+      run: () =>
+        controller.run(() =>
+          editor.objects.editSheet(
+            { action: "visibility", state: "hidden" },
+            targetId,
+          ),
+        ),
+    },
+    {
+      label: t.manageSheets,
+      icon: "file-spreadsheet",
+      disabled: false,
+      run: () => onOpenPanel?.("sheets"),
+    },
+    {
+      label: t.sheetProtection,
+      icon: "lock",
+      disabled: false,
+      run: () => activateAndOpen("review"),
+    },
+    {
+      label: t.deleteSheet,
+      icon: "trash",
+      disabled: visible.length <= 1 || !!query.sheetDeleteReason,
+      run: () =>
+        controller.run(() =>
+          editor.objects.editSheet({ action: "delete" }, targetId),
+        ),
+    },
+  ];
+  const nav = (
+    <nav
+      className="od-sheets"
+      aria-label={t.sheet}
+      onMouseDown={preserveGridDraft}
+    >
+      {visible.map((sheet) => (
+        <button
+          type="button"
+          key={sheet.id}
+          data-sheet-id={sheet.id}
+          aria-current={sheet.id === query.sheet ? "page" : undefined}
+          disabled={disabled}
+          onClick={() =>
+            controller.run(() => editor.objects.select("A1", sheet.id))
+          }
+        >
+          {sheet.name}
+        </button>
+      ))}
+      {manage && (
+        <div className="od-sheets-actions">
+          <button
+            type="button"
+            className="od-icon-command"
+            aria-label={t.addSheet}
+            title={t.addSheet}
+            disabled={
+              disabled ||
+              query.sheets.length >= xlsxWorksheetCount ||
+              !!query.sheetEditReason
+            }
+            onClick={() =>
+              controller.run(() => editor.objects.editSheet({ action: "add" }))
+            }
+          >
+            <Icon name="plus" />
+          </button>
+          <button
+            type="button"
+            className="od-icon-command"
+            aria-label={t.manageSheets}
+            title={t.manageSheets}
+            disabled={disabled}
+            onClick={manage}
+          >
+            <Icon name="more-horizontal" />
+          </button>
+        </div>
+      )}
+    </nav>
+  );
+  if (!canEdit || !portal) return nav;
+  return (
+    <RibbonContextMenuRoot
+      onOpenChange={(open, details) => {
+        if (open) {
+          if (!contextSheetRef.current || disabled) details.cancel();
+          return;
+        }
+        contextSheetRef.current = undefined;
+      }}
+    >
+      <RibbonContextMenuTrigger
+        render={nav}
+        onContextMenuCapture={(event) => {
+          const entry =
+            event.target instanceof Element
+              ? event.target.closest<HTMLElement>("[data-sheet-id]")
+              : null;
+          const id = entry?.getAttribute("data-sheet-id") ?? undefined;
+          if (!id || disabled) {
+            contextSheetRef.current = undefined;
+            return;
+          }
+          contextSheetRef.current = id;
+          setContextSheet(id);
+        }}
+      />
+      <RibbonContextMenuPopup
+        actions={contextActions}
+        label={t.sheetActions}
+        portal={portal}
+        disabled={disabled}
+      />
+    </RibbonContextMenuRoot>
+  );
+}

@@ -71,14 +71,16 @@ fn Session::paint_cells(
     @failure.reject("limit-exceeded", "Visible cells exceed 4096 cells")
   }
   let sheet = self.sheets[index]
+  let values = self.calculation.map(c => c.values).unwrap_or(Map([]))
   let aligned = conditional.alignment_ranges(
     sheet,
     self.styles,
     Map(rows.map(row => (row, true))),
     self.sheets,
     index,
-    self.calculation.map(c => c.values).unwrap_or(Map([])),
+    values,
     work,
+    indexed=!printing,
   )
   let text_ranges : Map[String, Range] = Map([])
   let paint_columns = Map(rows.map(row => (row, columns.copy())))
@@ -91,6 +93,10 @@ fn Session::paint_cells(
       range.right >= first &&
       range.left <= columns.last().unwrap() &&
       !requested.contains(range.left) &&
+      (
+        printing ||
+        (range.left <= sheet.frozen.columns) == (first <= sheet.frozen.columns)
+      ) &&
       dimensions.columns.size(range.left) > 0 {
       count += 1
       guard count <= 4096 else {
@@ -102,40 +108,40 @@ fn Session::paint_cells(
     }
   }
   let overflow_sources : Map[(Int32, Int32), Bool] = Map([])
-  if !printing &&
-    !sheet.view.rtl &&
-    !sheet.view.formulas &&
-    columns is [first, ..] &&
-    first > sheet.frozen.columns + 1 {
-    work.spend(amount=sheet.cells.length())
-    let preceding : Map[Int32, Cell] = Map([])
-    for cell in sheet.cells.values() {
-      let row = cell.address.row
-      let column = cell.address.column
-      if column > sheet.frozen.columns &&
-        column < first &&
-        paint_columns.contains(row) &&
-        cell.blocks_text_overflow() &&
-        preceding
-        .get(row)
-        .map(other => other.address.column < column)
-        .unwrap_or(true) {
-        preceding[row] = cell
-      }
+  if !printing && !sheet.view.formulas && columns is [first, ..] {
+    let last = columns.last().unwrap()
+    let frozen = sheet.frozen.columns
+    let pane_last = if first <= frozen {
+      frozen
+    } else {
+      dimensions.columns.limit
     }
-    for row, cell in preceding {
-      let column = cell.address.column
-      if (cell.value is Text(_) || cell.formula is Some(_)) &&
-        dimensions.columns.size(column) > 0 &&
-        !paint_columns[row].contains(column) {
-        count += 1
-        guard count <= 4096 else {
-          @failure.reject(
-            "limit-exceeded", "Visible cells including overflowing text exceed 4096 cells",
+    for row in rows {
+      for (edge, toward_lower) in [(first, true), (last, false)] {
+        if self.screen_overflow_source(
+            sheet,
+            index,
+            row,
+            edge,
+            toward_lower,
+            dimensions.columns,
+            1,
+            pane_last,
+            conditional,
+            values,
+            work,
           )
+          is Some(column) &&
+          !paint_columns[row].contains(column) {
+          count += 1
+          guard count <= 4096 else {
+            @failure.reject(
+              "limit-exceeded", "Visible cells including overflowing text exceed 4096 cells",
+            )
+          }
+          paint_columns[row].push(column)
+          overflow_sources[(row, column)] = true
         }
-        paint_columns[row].push(column)
-        overflow_sources[(row, column)] = true
       }
     }
   }
@@ -475,9 +481,8 @@ fn Session::paint_cells(
             )
           }
         }
-        // shortcut: left-aligned LTR text; extend other alignments with native controls.
-        let text_rect = if horizontal == "left" &&
-          !sheet.view.rtl &&
+        // Neighboring empty cells extend the clip, never the alignment origin.
+        let ink_clip = if ["left", "center", "right"].contains(horizontal) &&
           !sheet.view.formulas &&
           !style.wrap &&
           !style.shrink &&
@@ -486,11 +491,13 @@ fn Session::paint_cells(
           range.top == range.bottom &&
           value is Text(_) &&
           block.widths.any(width => width > available) {
-          sheet.extend_text_rect(
+          sheet.overflow_clip(
             address,
             dimensions.columns,
             text_rect,
-            block.widths.fold(init=0.0, Double::max) + 3.75 + indent,
+            horizontal,
+            block.widths.fold(init=0.0, Double::max) - available,
+            segment.x.max(0),
             overflow_right.unwrap_or(
               (segment.x + segment.width).min(page.width),
             ),
@@ -499,7 +506,11 @@ fn Session::paint_cells(
         } else {
           text_rect
         }
-        if overflow_source && text_rect.x + text_rect.width <= segment.x {
+        if overflow_source &&
+          (
+            ink_clip.x + ink_clip.width <= segment.x ||
+            ink_clip.x >= segment.x + segment.width
+          ) {
           continue
         }
         let bounds = place_block(
@@ -515,6 +526,7 @@ fn Session::paint_cells(
           indent,
           rotation=style.rotation,
           cell=true,
+          ink_clip~,
           mirror=if sheet.view.rtl { Some(mirror_width) } else { None },
         )
         if printing {
@@ -538,18 +550,16 @@ fn Session::paint_cells(
         }
         if !printing {
           let start = page.texts.length() - block.lines.length()
-          let clip : @layout.Border = {
-            x: text_rect.x.max(if sheet.view.rtl { 0 } else { header_width }),
-            y: text_rect.y.max(header_height),
-            width: ((text_rect.x + text_rect.width).min(
-              page.width - (if sheet.view.rtl { header_width } else { 0 }),
-            ) -
-            text_rect.x.max(if sheet.view.rtl { 0 } else { header_width })).max(
-              0,
-            ),
-            height: ((text_rect.y + text_rect.height).min(page.height) -
-            text_rect.y.max(header_height)).max(0),
-          }
+          let clip = grid_intersection(ink_clip, {
+            x: if sheet.view.rtl {
+              0
+            } else {
+              header_width
+            },
+            y: header_height,
+            width: page.width - header_width,
+            height: page.height - header_height,
+          })
           for i in start..<page.texts.length() {
             page.texts[i] = (page.texts[i].0, clip)
           }
@@ -619,31 +629,51 @@ fn Cell::blocks_text_overflow(self : Cell) -> Bool {
 }
 
 ///|
-fn Sheet::extend_text_rect(
+fn Sheet::overflow_clip(
   self : Sheet,
   address : Address,
   columns : Axis,
   rect : @layout.Border,
-  needed : Double,
-  limit : Double,
+  alignment : String,
+  excess : Double,
+  left_limit : Double,
+  right_limit : Double,
   work : FormulaWork,
 ) -> @layout.Border raise @failure.Failure {
-  let maximum = (limit - rect.x).max(rect.width)
-  let mut width = rect.width
-  for next in (address.column + 1)..<=columns.limit {
-    if width >= needed || width >= maximum {
-      break
+  let needed = if alignment == "center" { excess / 2 + 0.75 } else { excess }
+  fn blank_extent(
+    step : Int32,
+    limit : Double,
+  ) -> Double raise @failure.Failure {
+    guard limit > 0 else { return 0 }
+    let lower = step < 0
+    let origin = columns.position(address.column + (if lower { 0 } else { 1 }))
+    let target = columns.locate(origin + step.to_double() * needed.min(limit))
+    let blocker = self.overflow_blocker(
+      address.row,
+      address.column,
+      lower,
+      work,
+      first=if lower { target } else { address.column + 1 },
+      last=if lower { address.column - 1 } else { target },
+    )
+    let edge = if lower {
+      blocker.map(column => column + 1).unwrap_or(target)
+    } else {
+      blocker.unwrap_or(target + 1)
     }
-    work.spend(amount=self.merges.length() + columns.spans.length() + 1)
-    let neighbor : Address = { row: address.row, column: next, }
-    if self.cells
-      .get(neighbor.name())
-      .map(Cell::blocks_text_overflow)
-      .unwrap_or(false) ||
-      self.merges.any(range => range.contains(neighbor)) {
-      break
-    }
-    width = (width + columns.size(next)).min(maximum)
+    (columns.position(edge) - origin).abs().min(limit)
   }
-  { ..rect, width, }
+  let step = if self.view.rtl { -1 } else { 1 }
+  let left = if alignment == "left" {
+    0.0
+  } else {
+    blank_extent(-step, rect.x - left_limit)
+  }
+  let right = if alignment == "right" {
+    0.0
+  } else {
+    blank_extent(step, right_limit - rect.x - rect.width)
+  }
+  { ..rect, x: rect.x - left, width: rect.width + left + right, }
 }

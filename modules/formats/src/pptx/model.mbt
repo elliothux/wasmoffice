@@ -26,6 +26,24 @@ fn TextRun::style(self : TextRun) -> @layout.TextStyle {
 }
 
 ///|
+/// Native presentation layout uses half points for DrawingML text.
+fn drawingml_display_size(size : Double) -> Double {
+  (size * 2).round() / 2
+}
+
+///|
+fn TextRun::display_size(
+  self : TextRun,
+  size~ : Double = self.style().size,
+) -> Double {
+  if self.math is Some(_) {
+    size
+  } else {
+    drawingml_display_size(size)
+  }
+}
+
+///|
 priv struct TextParagraph {
   source : Ref
   runs : Array[TextRun]
@@ -97,7 +115,10 @@ priv struct Object {
   name : String
   kind : String
   source : Ref
+  hidden : Bool
+  group_has_visible_member : Bool
   geometry : Geometry?
+  default_placeholder_bounds : Bool
   // Cached SmartArt text-frame edges, normalized to the shape frame.
   text_rect : (Double, Double, Double, Double)?
   preset : String
@@ -113,7 +134,7 @@ priv struct Object {
   fill_source : (Ref, Ref?)?
   stroke_source : (Ref, Ref?)?
   line_width : Double
-  dash : String
+  dash : LineDash
   cap : String
   join : String
   miter : Double
@@ -133,6 +154,11 @@ priv struct Object {
   read_only : String
   text_reason : String
   diagnostic : String
+}
+
+///|
+fn Object::is_canvas_target(self : Object) -> Bool {
+  !self.hidden && (self.kind != "group" || self.group_has_visible_member)
 }
 
 ///|
@@ -172,7 +198,16 @@ priv struct Slide {
 }
 
 ///|
-#derive(ToJson)
+fn Slide::title(self : Slide) -> String {
+  self.objects
+  .iter()
+  .find_first(object => !object.hidden && !object.text().is_empty())
+  .map(object => object.text())
+  .unwrap_or("")
+}
+
+///|
+#derive(Eq, ToJson)
 priv struct Selection {
   slide : String
   object : String
@@ -184,6 +219,8 @@ priv struct Selection {
 
 ///|
 priv struct History {
+  before_content_revision : Int32
+  mut after_content_revision : Int32
   edits : Array[(String, @xml.Edit)]
   mut created : Array[(Slide, @xml.Document)]
   created_parts : Map[String, @xml.Document]
@@ -191,8 +228,8 @@ priv struct History {
   mut deleted : Array[Slide]
   removed : Map[String, @xml.Document]
   before : Selection
-  after : Selection
-  bytes : Int32
+  mut after : Selection
+  mut bytes : Int32
   media_bytes : Int32
 }
 
@@ -205,6 +242,7 @@ priv struct Candidate {
   edit : @xml.Edit?
   kind : String
   guide : GuideDrag?
+  table_divider : TableDivider?
   snap_lines : Array[Guide]
   snap_spacing : (Bool, Bool)
   snap_size : (Bool, Bool)

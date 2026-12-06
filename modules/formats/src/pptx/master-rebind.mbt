@@ -19,7 +19,7 @@ fn layout_match_name(tree : Tree) -> String raise @failure.Failure {
 ///|
 fn replacement_master_layout(
   original : Tree,
-  choices : Array[LayoutChoice],
+  choices : ReadOnlyArray[LayoutChoice],
 ) -> LayoutChoice raise @failure.Failure {
   guard !choices.is_empty() else {
     @failure.reject("invalid-layout", "Replacement master has no layouts")

@@ -41,7 +41,8 @@ fn Session::edit_sections(
         targets.push(self.slides[i].tree.part)
       }
     }
-    return self.delete_slides(targets, section=Some(section.id))
+    self.delete_slides(targets, section=Some(section.id))
+    return self.query()
   }
   let mut next = self.object_sequence
   fn fresh() -> String raise @failure.Failure {

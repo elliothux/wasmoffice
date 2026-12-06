@@ -375,7 +375,11 @@ fn Object::with_shadow_image(self : Object) -> Object raise @failure.Failure {
   }
   let path = if !self.has_fill() {
     @layout.stroke_contour(
-      self.shape_path(geometry),
+      if self.preset == "curvedRightArrow" {
+        curved_right_arrow(geometry.width, geometry.height, self.adjustments).outline
+      } else {
+        self.shape_path(geometry)
+      },
       pen,
       self.cap,
       self.join,

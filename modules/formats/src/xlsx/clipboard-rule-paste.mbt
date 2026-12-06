@@ -60,13 +60,10 @@ fn Session::prepare_copied_rules(
       changes.append(updates)
     }
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: target.top, column: target.left, },
-    names: plan.calculation.names,
-  }
+  let work : FormulaWork = self.formula_work(
+    origin={ row: target.top, column: target.left, },
+    names=plan.calculation.names,
+  )
   let markup = StringBuilder()
   // Candidate priorities are renumbered together after insertion.
   let mut priority = sheet.document

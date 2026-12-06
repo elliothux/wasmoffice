@@ -1,5 +1,45 @@
-.od-sidebar.od-slide-list {
-  width: 164px;
+.od-pptx-slide-rail {
+  --od-pptx-rail-default: 184px;
+  --od-pptx-rail-min: 96px;
+  --od-pptx-rail-max: 360px;
+  --od-pptx-rail-share: 40cqw;
+  position: relative;
+  display: flex;
+  flex: none;
+  min-height: 0;
+  width: var(--od-pptx-rail-default);
+  max-width: min(var(--od-pptx-rail-max), var(--od-pptx-rail-share));
+}
+
+.od-pptx-slide-divider {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-start: calc(100% - 4px);
+  width: 24px;
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  padding-inline-start: 2px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.od-pptx-slide-divider::after {
+  content: "";
+  width: 3px;
+  height: 28px;
+  border-radius: var(--od-ui-radius);
+  background: var(--od-ui-line-strong);
+}
+
+.od-pptx-slide-divider:is(:hover, :focus-visible)::after {
+  background: var(--od-ui-accent);
+}
+
+.od-pptx-slide-divider:focus-visible {
+  outline: 2px solid var(--od-ui-accent);
+  outline-offset: -2px;
 }
 
 .od-pptx-arrange-actions {
@@ -29,6 +69,23 @@
   display: none;
 }
 
+.od-pptx-object-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 4px;
+}
+
+.od-pptx-object-row > [data-object] {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.od-pptx-object-row > ol {
+  grid-column: 1 / -1;
+  padding-inline-start: 8px;
+}
+
 .od-slide-entry {
   position: relative;
   margin: 0 0 6px;
@@ -40,7 +97,8 @@
 }
 
 .od-sidebar.od-slide-list {
-  width: 184px;
+  width: 100%;
+  min-width: 0;
   padding: 12px 10px;
 }
 
@@ -206,4 +264,25 @@
   min-height: 64px;
   max-height: 180px;
   resize: vertical;
+}
+
+.od-pptx-source-picker select:focus-visible {
+  outline: 2px solid var(--od-ui-accent);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+.od-pptx-crop-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+.od-pptx-crop-overlay [data-grip]:focus-visible {
+  outline: 2px solid var(--od-ui-accent);
+}
+:has(> .od-pptx-crop-overlay) > canvas:nth-of-type(2) {
+  visibility: hidden;
 }

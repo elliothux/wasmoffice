@@ -1,9 +1,50 @@
 ///|
+const FitAxisLimit : Int32 = 4096
+
+///|
 priv struct FitWork {
   mut axes : Int32
   mut cells : Int32
   mut units : Int32
   formulas : FormulaWork
+}
+
+///|
+fn FitWork::charge_text(
+  self : FitWork,
+  units : Int32,
+) -> Unit raise @failure.Failure {
+  self.cells += 1
+  self.units += units
+  guard self.cells <= 4096 && self.units <= 262144 else {
+    @failure.reject("limit-exceeded", "Automatic fitting text exceeds budget")
+  }
+}
+
+///|
+const FitNumberCharacters : String = "0123456789.+-Ee"
+
+///|
+fn fit_number_row_height(
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  style : @layout.TextStyle,
+  work : FitWork,
+) -> Double? raise @failure.Failure {
+  guard @layout.font_profile_identity(profile, style.font) is Some(identity) else {
+    return None
+  }
+  let font = probe.font_index(identity)
+  work.charge_text(FitNumberCharacters.length())
+  // Verify the whole General-format alphabet stays in the primary face.
+  let sample = probe.shape(FitNumberCharacters, style.size, "und", primary=font)
+  guard sample.diagnostics.is_empty() &&
+    !sample.runs.is_empty() &&
+    sample.runs.all(run => run.font == font) else {
+    return None
+  }
+  let (ascent, descent) = probe.cell_metrics(font, style.size)
+  Some(ascent + descent)
 }
 
 ///|
@@ -20,13 +61,17 @@ fn Session::fit_sizes(
   work : FitWork,
   rows~ : Bool,
   grow~ : Bool = false,
+  grow_default~ : Bool = false,
   reading~ : Bool = false,
   changed~ : Map[(Int32, Int32), Bool]? = None,
   parts~ : Map[String, @xml.Document] = self.parts,
 ) -> Map[Int32, Double] raise @failure.Failure {
-  work.axes += axes.length()
-  guard work.axes <= 4096 else {
-    @failure.reject("limit-exceeded", "Automatic fitting exceeds 4096 axes")
+  let grow = grow || grow_default
+  if !reading {
+    work.axes += axes.length()
+    guard work.axes <= FitAxisLimit else {
+      @failure.reject("limit-exceeded", "Automatic fitting exceeds 4096 axes")
+    }
   }
   let tree = Tree::new(current.document)
   let root = tree.root("worksheet")
@@ -132,29 +177,37 @@ fn Session::fit_sizes(
     let address : Address = { row: range.top, column: range.left, }
     text_ranges[address.name()] = range
   }
+  let cells = if changed is Some(addresses) {
+    let selected : Array[Cell] = []
+    for (row, column) in addresses.keys() {
+      if !sizes.contains(if rows { row } else { column }) {
+        continue
+      }
+      let address : Address = { row, column, }
+      if current.cells.get(address.name()) is Some(cell) {
+        selected.push(cell)
+      }
+    }
+    selected.iter()
+  } else {
+    current.cells.values()
+  }
+  let cells = cells
+    .filter(cell => {
+      sizes.contains(if rows { cell.address.row } else { cell.address.column })
+    })
+    .to_array()
   let rich = self.rich_text_sources(
     current,
-    current.cells
-    .values()
-    .filter(cell => {
-      sizes.contains(if rows { cell.address.row } else { cell.address.column }) &&
-      changed
-      .map(cells => cells.contains((cell.address.row, cell.address.column)))
-      .unwrap_or(true)
-    })
-    .map(cell => cell.address)
-    .to_array(),
+    cells.map(cell => cell.address),
     work.formulas,
     parts~,
   )
-  for cell in current.cells.values() {
+  let simple_sizes : Map[(@layout.TextStyle, String, String, Int32), Double] = Map([],
+  )
+  let number_heights : Map[@layout.TextStyle, Double?] = Map([])
+  for cell in cells {
     let axis = if rows { cell.address.row } else { cell.address.column }
-    if !sizes.contains(axis) ||
-      changed
-      .map(cells => !cells.contains((cell.address.row, cell.address.column)))
-      .unwrap_or(false) {
-      continue
-    }
     let range = current.cell_range(cell.address)
     if cell.address.row != range.top ||
       cell.address.column != range.left ||
@@ -240,12 +293,6 @@ fn Session::fit_sizes(
     if !rows && text.is_empty() && !spaced {
       continue
     }
-    work.cells += 1
-    work.units += text.length() +
-      number.map(section => section.spacing_units()).unwrap_or(0)
-    guard work.cells <= 4096 && work.units <= 262144 else {
-      @failure.reject("limit-exceeded", "Automatic fitting text exceeds budget")
-    }
     let horizontal = style.text_alignment(value, current.view.formulas)
     let text_range = if ["centerContinuous", "fill"].contains(horizontal) &&
       rows {
@@ -275,6 +322,50 @@ fn Session::fit_sizes(
         "limit-exceeded", "Aligned cell text exceeds the layout width budget",
       )
     }
+    let key = if number is None &&
+      !text.is_empty() &&
+      !rich.contains(cell.address.name()) &&
+      !style.wrap &&
+      !style.shrink &&
+      style.rotation == 0 &&
+      icon_width == 0 &&
+      ["left", "center", "right"].contains(horizontal) &&
+      text.iter().all(ch => ch >= ' ' && ch <= '~') {
+      let face = style.text_style()
+      if rows &&
+        !current.view.formulas &&
+        cell.formula is None &&
+        value is Number(_) &&
+        style.format == "General" &&
+        face.script == "baseline" &&
+        face.size > 0 &&
+        face.size <= 1024 &&
+        text.iter().all(ch => FitNumberCharacters.contains(ch.to_string())) {
+        let height = match number_heights.get(face) {
+          Some(height) => height
+          None => {
+            let height = fit_number_row_height(probe, profile, face, work)
+            number_heights[face] = height
+            height
+          }
+        }
+        if height is Some(height) {
+          sizes[axis] = sizes[axis].max(height)
+          continue
+        }
+      }
+      Some((face, text, horizontal, style.indent))
+    } else {
+      None
+    }
+    if key is Some(key) && simple_sizes.get(key) is Some(measured) {
+      sizes[axis] = sizes[axis].max(measured)
+      continue
+    }
+    work.charge_text(
+      text.length() +
+      number.map(section => section.spacing_units()).unwrap_or(0),
+    )
     // ONLYOFFICE uses a single line height for a wrapped horizontal merge.
     let content = if text.is_empty() ||
       (
@@ -347,10 +438,18 @@ fn Session::fit_sizes(
         0.0
       })
     }
+    if key is Some(key) {
+      simple_sizes[key] = measured
+    }
     sizes[axis] = sizes[axis].max(measured)
   }
   for axis in axes {
     let measured = sizes[axis]
+    if grow_default &&
+      (measured == 0 || measured + 3.75 <= dimensions.columns.size(axis)) {
+      sizes.remove(axis)
+      continue
+    }
     sizes[axis] = if rows {
       measured.min(409.5)
     } else if measured == 0 {
@@ -359,6 +458,12 @@ fn Session::fit_sizes(
       let pixels = measured /
         (0.75 * (if current.view.formulas { 2 } else { 1 })) +
         5.0
+      if grow_default {
+        // The grid floors source widths to whole pixels. Round this growth up.
+        let width_units = (pixels.ceil() * 256.0 / digit).ceil()
+        sizes[axis] = (width_units / 256.0).min(255)
+        continue
+      }
       let one = digit + 5.0
       let characters : Double = if pixels < one {
         1.0 - (100.0 * (one - pixels) / one + 0.49999).floor() / 100.0
@@ -382,10 +487,11 @@ fn Sheet::fitted_changes(
   self : Sheet,
   sizes : Map[Int32, Double],
   rows~ : Bool,
+  best_fit~ : Bool = true,
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   let tree = Tree::new(self.document)
   if rows {
-    return self.row_height_changes(tree, sizes, best_fit=true)
+    return self.row_height_changes(tree, sizes, best_fit~)
   }
   let axes = sizes.keys().to_array()
   axes.sort()
@@ -403,7 +509,7 @@ fn Sheet::fitted_changes(
     axes[0],
     axes.last().unwrap(),
     spans,
-    best_fit=true,
+    best_fit~,
   )
 }
 
@@ -436,13 +542,7 @@ pub fn Session::auto_fit(
     axes: 0,
     cells: 0,
     units: 0,
-    formulas: {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: { row: 1, column: 1, },
-      names: self.formula_names(),
-    },
+    formulas: self.formula_work(),
   }
   let sizes = self.fit_sizes(
     current,

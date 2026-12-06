@@ -107,11 +107,74 @@ fn image_content_type(
 }
 
 ///|
+priv struct RelationshipSnapshot {
+  main : Tree
+  slides : Array[Tree]
+  parts : Map[String, @xml.Document]
+  media : Map[String, Bytes]
+  removed : Array[String]
+  links : ReadOnlyArray[@opc.Relationship]
+  mut masters : ReadOnlyArray[(Tree, String)]?
+  mut layouts : ReadOnlyArray[LayoutChoice]?
+}
+
+///|
+fn[T] same_part_values(
+  snapshot : Map[String, T],
+  current : Map[String, T],
+) -> Bool {
+  snapshot.length() == current.length() &&
+  snapshot
+  .iter()
+  .all(pair => {
+    current
+    .get(pair.0)
+    .map(value => physical_equal(value, pair.1))
+    .unwrap_or(false)
+  })
+}
+
+///|
 fn Session::relationships(
   self : Session,
+  parts~ : Map[String, @xml.Document] = self.parts,
 ) -> ReadOnlyArray[@opc.Relationship] raise @failure.Failure {
-  self.opc.relationships(
-    replacements=self.replacements(self.main, self.slides, self.parts),
+  self.relationship_source(parts).links
+}
+
+///|
+fn Session::relationship_source(
+  self : Session,
+  parts : Map[String, @xml.Document],
+) -> RelationshipSnapshot raise @failure.Failure {
+  self.check()
+  // Staged copies can change package parts before the committed revision advances.
+  if self.relationship_snapshot is Some(snapshot) &&
+    physical_equal(snapshot.main, self.main) &&
+    snapshot.slides.length() == self.slides.length() &&
+    snapshot.slides
+    .iter2()
+    .iter()
+    .all(pair => physical_equal(pair.1, self.slides[pair.0].tree)) &&
+    same_part_values(snapshot.parts, parts) &&
+    same_part_values(snapshot.media, self.media) &&
+    snapshot.removed == self.removed {
+    return snapshot
+  }
+  let links = self.opc.relationships(
+    replacements=self.replacements(self.main, self.slides, parts),
     removed=self.removed,
   )
+  let snapshot : RelationshipSnapshot = {
+    main: self.main,
+    slides: self.slides.map(slide => slide.tree),
+    parts: parts.copy(),
+    media: self.media.copy(),
+    removed: self.removed.copy(),
+    links,
+    masters: None,
+    layouts: None,
+  }
+  self.relationship_snapshot = Some(snapshot)
+  snapshot
 }

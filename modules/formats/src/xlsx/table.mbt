@@ -400,18 +400,17 @@ fn Session::calculate(
   workbook : @xml.Document,
   parts~ : Map[String, @xml.Document] = self.parts,
   removed~ : Array[String] = self.removed,
-  restored_random~ : Map[(Int32, Address), (Value, String?)] = Map([]),
+  restored_volatile~ : Map[(Int32, Address), (Value, String?)] = Map([]),
   force~ : Bool = false,
 ) -> Calculation raise @failure.Failure {
   Calculation::build(
+    self,
     sheets,
     previous,
     changed,
-    self.date1904,
     workbook,
     tables=self.table_definitions(sheets, workbook, parts, removed~),
-    random=self.random,
-    restored_random~,
+    restored_volatile~,
     force~,
   )
 }

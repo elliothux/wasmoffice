@@ -1,3 +1,4 @@
+import { type PptxImageTileEdit } from "./pptx-image-tile.js";
 import {
   pptxTextFrameParagraphs,
   pptxTextFrameUnits,
@@ -25,6 +26,7 @@ export const pptxInsertKinds = [
   "text",
   "rect",
   "roundRect",
+  "flowChartAlternateProcess",
   "wedgeRoundRectCallout",
   "round1Rect",
   "round2SameRect",
@@ -50,6 +52,8 @@ export const pptxInsertKinds = [
   "decagon",
   "dodecagon",
   "plus",
+  "mathPlus",
+  "mathEqual",
   "star4",
   "star5",
   "star6",
@@ -65,6 +69,7 @@ export const pptxInsertKinds = [
   "line",
   "leftArrow",
   "rightArrow",
+  "curvedRightArrow",
   "notchedRightArrow",
   "upArrow",
   "downArrow",
@@ -75,6 +80,20 @@ export const pptxInsertKinds = [
   "leftUpArrow",
   "bentUpArrow",
 ] as const;
+
+export function validPptxShapeAdjustment(
+  name: unknown,
+  value: unknown,
+): boolean {
+  return (
+    ["adj", "adj1", "adj2", "adj3"].some((guide) => guide === name) &&
+    (value === null ||
+      (typeof value === "number" &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        value <= 21474.83647))
+  );
+}
 
 export function checkPptxShapeEdit(change: Record<string, unknown>): void {
   if (change.action === "shapeType") {
@@ -87,16 +106,21 @@ export function checkPptxShapeEdit(change: Record<string, unknown>): void {
     )
       throw new Error("Invalid PPTX shape type");
   } else if (change.action === "textInsets") {
-    for (const key of ["left", "top", "right", "bottom"]) {
-      const value = change[key];
-      if (
-        typeof value !== "number" ||
-        !Number.isFinite(value) ||
-        value < 0 ||
-        value > 14400
-      )
-        throw new Error("Invalid PPTX text inset");
-    }
+    const keys = Object.keys(change).filter((key) => key !== "action");
+    if (
+      !keys.length ||
+      keys.some((key) => {
+        const value = change[key];
+        return (
+          !["left", "top", "right", "bottom"].includes(key) ||
+          typeof value !== "number" ||
+          !Number.isFinite(value) ||
+          value < 0 ||
+          value > 14400
+        );
+      })
+    )
+      throw new Error("Invalid PPTX text inset");
   } else if (change.action === "textAnchor") {
     if (
       typeof change.anchor !== "string" ||
@@ -113,20 +137,21 @@ export function checkPptxShapeEdit(change: Record<string, unknown>): void {
     )
       throw new Error("Invalid PPTX text fitting");
   } else if (change.action === "textColumns") {
+    const keys = Object.keys(change).filter((key) => key !== "action");
     if (
-      Object.keys(change).length !== 4 ||
-      Object.keys(change).some(
-        (key) => !["action", "columns", "gap", "rtl"].includes(key),
-      ) ||
-      typeof change.columns !== "number" ||
-      !Number.isInteger(change.columns) ||
-      change.columns < 1 ||
-      change.columns > 16 ||
-      typeof change.gap !== "number" ||
-      !Number.isFinite(change.gap) ||
-      change.gap < 0 ||
-      change.gap > 14400 ||
-      typeof change.rtl !== "boolean"
+      !keys.length ||
+      keys.some((key) => !["columns", "gap", "rtl"].includes(key)) ||
+      (keys.includes("columns") &&
+        (typeof change.columns !== "number" ||
+          !Number.isInteger(change.columns) ||
+          change.columns < 1 ||
+          change.columns > 16)) ||
+      (keys.includes("gap") &&
+        (typeof change.gap !== "number" ||
+          !Number.isFinite(change.gap) ||
+          change.gap < 0 ||
+          change.gap > 14400)) ||
+      (keys.includes("rtl") && typeof change.rtl !== "boolean")
     )
       throw new Error("Invalid PPTX text columns");
   } else if (change.action === "textUpright") {
@@ -155,21 +180,16 @@ export function checkPptxShapeEdit(change: Record<string, unknown>): void {
       !["horz", "vert", "vert270"].includes(change.direction)
     )
       throw new Error("Invalid PPTX text direction");
-  } else {
-    if (
-      !["adj", "adj1", "adj2", "adj3"].some((name) => name === change.name) ||
-      (change.value !== null &&
-        (typeof change.value !== "number" ||
-          !Number.isFinite(change.value) ||
-          change.value < 0 ||
-          change.value > 21474.83647))
-    )
-      throw new Error("Invalid PPTX shape adjustment");
+  } else if (!validPptxShapeAdjustment(change.name, change.value)) {
+    throw new Error("Invalid PPTX shape adjustment");
   }
 }
 
+type NonEmptyPatch<T> = Partial<T> & { [K in keyof T]: Pick<T, K> }[keyof T];
+
 export type PptxObjectEdit =
   | PptxMathEdit
+  | { action: "visibility"; slide: string; object: string; hidden: boolean }
   | ({
       action: "insertChart";
       x: number;
@@ -260,6 +280,8 @@ export type PptxObjectEdit =
       bytes: Uint8Array;
       mode: "stretch" | "tile";
     }
+  | { action: "imageRotateWithShape"; value: boolean }
+  | PptxImageTileEdit
   | { action: "imageFillMode"; mode: "stretch" | "tile" }
   | { action: "imageMode"; mode: "stretch" | "tile" }
   | { action: "imageInsets"; insets: [number, number, number, number] }
@@ -283,6 +305,7 @@ export type PptxObjectEdit =
   | { action: "replaceImage"; object: string; bytes: Uint8Array }
   | {
       action: "imageCrop";
+      resizeFrame?: boolean;
       left: number;
       top: number;
       right: number;
@@ -322,17 +345,20 @@ export type PptxObjectEdit =
       action: "radialGradientFill";
       stops: Extract<PptxBackgroundFill, { kind: "radial" }>["stops"];
     }
-  | {
-      action: "textInsets";
+  | ({ action: "textInsets" } & NonEmptyPatch<{
       left: number;
       top: number;
       right: number;
       bottom: number;
-    }
+    }>)
   | { action: "textAnchor"; anchor: "t" | "ctr" | "b" }
   | { action: "textWrap"; wrap: boolean }
   | { action: "textFit"; fit: "none" | "shrink" | "resize" }
-  | { action: "textColumns"; columns: number; gap: number; rtl: boolean }
+  | ({ action: "textColumns" } & NonEmptyPatch<{
+      columns: number;
+      gap: number;
+      rtl: boolean;
+    }>)
   | { action: "textDirection"; direction: "horz" | "vert" | "vert270" }
   | { action: "textRotation"; angle: number }
   | { action: "textUpright"; upright: boolean }
@@ -370,4 +396,21 @@ export function objectText(text: unknown): string {
   )
     throw new Error("Invalid PPTX object text");
   return text;
+}
+
+export function isTableSizeAction(action: string): boolean {
+  return action === "tableRowHeight" || action === "tableColumnWidth";
+}
+
+export function isTextFrameAction(action: string): boolean {
+  return [
+    "textInsets",
+    "textColumns",
+    "textDirection",
+    "textRotation",
+    "textUpright",
+    "textAnchor",
+    "textWrap",
+    "textFit",
+  ].includes(action);
 }

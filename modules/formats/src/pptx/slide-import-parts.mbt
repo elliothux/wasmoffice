@@ -75,14 +75,19 @@ fn Session::slide_import_parts(
       let bytes = self.image_content(part)
       let content_type = self.opc.content_type(part).unwrap_or("")
       if kind == "image" {
-        let (_, _, width, height) = raster_image_info(bytes)
-        pixels += width.to_int64() * height.to_int64() * 4
         guard bytes.length() <= 2097152 else {
           @failure.reject(
             "limit-exceeded",
             "Imported image exceeds 2MiB",
             part~,
           )
+        }
+        if picture_metafile_format(Some(content_type)) is Some(format) {
+          ignore(format.decode(bytes))
+          kinds[part] = "metafile"
+        } else {
+          let (_, _, width, height) = raster_image_info(bytes, embedded=true)
+          pixels += width.to_int64() * height.to_int64() * 4
         }
       } else if kind != "package" {
         let media_kind = if content_type.has_prefix("audio/") {

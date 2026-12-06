@@ -13,11 +13,14 @@ import {
 import type { EditorOptions, MountedEditor } from "./types.js";
 export type * from "./types.js";
 import { DocxRuler } from "./docx-ruler.js";
+import { DocxStatusWordCount } from "./docx-ribbon-quick.js";
+import { docxMessage } from "./docx-message.js";
 function product(
   options: EditorOptions,
 ): Product<DocumentEditor> & { format: "docx" } {
   return {
     format: "docx",
+    localizeError: docxMessage,
     canCreate: true,
     delimited: false,
     accept: ".docx",
@@ -94,6 +97,7 @@ function product(
             editor={props.file.editor}
           />
         );
+      if (slot === "status") return <DocxStatusWordCount {...props} />;
       return null;
     },
   };

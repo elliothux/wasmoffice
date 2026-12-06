@@ -9,6 +9,8 @@ import {
 import type { PanelProps } from "./panels.js";
 import { messages } from "@open-document/ui/messages";
 import { XlsxFormatFields } from "./xlsx-format-fields.js";
+import { tableStyleLabel } from "./xlsx-table-style-label.js";
+import { xlsxMessage } from "./xlsx-message.js";
 import { tableStyleNames } from "./xlsx-table-style.js";
 import { Icon } from "@open-document/ui/icons";
 
@@ -36,12 +38,15 @@ export function XlsxTableStyleDefinitions(props: PanelProps) {
   const editor = props.file.editor,
     t = messages(props.state.locale),
     element = elements.find((element) => element.kind === kind);
+  const protectedSheet = query.sheets.find(
+    (sheet) => sheet.id === query.sheet,
+  )?.protected;
   const reason =
-    selected?.readOnlyReason || query.sheetRenameReason || query.readOnlyReason;
-  const disabled =
-    props.disabled ||
-    !!reason ||
-    query.sheets.find((sheet) => sheet.id === query.sheet)?.protected;
+    selected?.readOnlyReason ||
+    query.sheetRenameReason ||
+    query.readOnlyReason ||
+    (protectedSheet ? "Worksheet is protected" : "");
+  const disabled = props.disabled || !!reason;
   const choose = (name: string) => {
     const choice = query.tableStyles.find((style) => style.name === name);
     setOriginal(choice?.name ?? null);
@@ -54,15 +59,20 @@ export function XlsxTableStyleDefinitions(props: PanelProps) {
       elements.map((element) => (element.kind === kind ? next : element)),
     );
   const styles = [
-    ...tableStyleNames.filter(
-      (name) =>
-        !query.tableStyles.some(
-          (style) => style.name.toUpperCase() === name.toUpperCase(),
-        ),
-    ),
+    ...tableStyleNames
+      .filter(
+        (name) =>
+          !query.tableStyles.some(
+            (style) => style.name.toUpperCase() === name.toUpperCase(),
+          ),
+      )
+      .map((name) => ({
+        name,
+        label: tableStyleLabel(name, props.state.locale),
+      })),
     ...query.tableStyles
       .filter((style) => !style.readOnlyReason && style.name !== original)
-      .map((style) => style.name),
+      .map(({ name }) => ({ name, label: name })),
   ];
   return (
     <fieldset disabled={disabled}>
@@ -70,7 +80,7 @@ export function XlsxTableStyleDefinitions(props: PanelProps) {
         <Icon name="table-cells" />
         {t.tableStyleDefinition}
       </legend>
-      {reason && <p role="status">{reason}</p>}
+      {reason && <p role="status">{xlsxMessage(props.state.locale, reason)}</p>}
       <label>
         {t.tableChoice}
         <select
@@ -86,6 +96,9 @@ export function XlsxTableStyleDefinitions(props: PanelProps) {
               disabled={!!style.readOnlyReason}
             >
               {style.name}
+              {style.readOnlyReason
+                ? ` (${xlsxMessage(props.state.locale, style.readOnlyReason)})`
+                : ""}
             </option>
           ))}
         </select>
@@ -275,9 +288,9 @@ export function XlsxTableStyleDefinitions(props: PanelProps) {
           }
         >
           <option value="">{t.tableStyleNone}</option>
-          {styles.map((name) => (
+          {styles.map(({ name, label }) => (
             <option key={name} value={name}>
-              {name}
+              {label}
             </option>
           ))}
         </select>

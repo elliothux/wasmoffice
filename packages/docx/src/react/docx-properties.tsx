@@ -54,7 +54,12 @@ export function DocxProperties({
   close,
 }: DocxPanelProps & { task: string; close(): void }) {
   const t = messages(state.locale),
-    formatting = editor.getSnapshot().data.formatting;
+    snapshot = editor.getSnapshot(),
+    formatting = snapshot.data.formatting,
+    paragraphSelection = snapshot.data.selection,
+    paragraphScope = paragraphSelection
+      ? `${snapshot.documentId}:${paragraphSelection.anchor.paragraph}:${paragraphSelection.focus.paragraph}`
+      : snapshot.documentId;
   const stylesDisabled = disabled;
   const inputDisabled = disabled || !formatting || !!formatting.inputReason;
   const paragraphDisabled =
@@ -86,6 +91,7 @@ export function DocxProperties({
             state={state}
             editor={editor}
             disabled={paragraphDisabled}
+            selectionKey={paragraphScope}
           />
           <DocxTabs
             controller={controller}
@@ -129,9 +135,20 @@ export function DocxProperties({
                 disabled={paragraphDisabled}
                 apply={t.apply}
                 mixed={t.mixed}
-                onApply={(value) =>
+                selectionKey={paragraphScope}
+                onApply={(value, options) =>
                   controller.run(() =>
-                    editor.formatting.setParagraphFormat({ [key]: value }),
+                    options?.blur
+                      ? editor.formatting.setParagraphFormat((latest) => {
+                          const sel = latest.selection;
+                          const liveScope = sel
+                            ? `${editor.getSnapshot().documentId}:${sel.anchor.paragraph}:${sel.focus.paragraph}`
+                            : editor.getSnapshot().documentId;
+                          if (options.scope && liveScope !== options.scope)
+                            return undefined;
+                          return { [key]: value };
+                        })
+                      : editor.formatting.setParagraphFormat({ [key]: value }),
                   )
                 }
               />
@@ -387,7 +404,8 @@ export function DocxProperties({
             state={state}
             editor={editor}
             disabled={
-              !!state.document?.busy ||
+              !!state.document?.blocking ||
+              !!state.document?.dragging ||
               !!state.document?.composition ||
               !!state.document?.paused ||
               state.loading
@@ -522,7 +540,13 @@ function DocxHyperlink({
   );
 }
 
-function LineSpacing({ controller, state, editor, disabled }: DocxPanelProps) {
+function LineSpacing({
+  controller,
+  state,
+  editor,
+  disabled,
+  selectionKey,
+}: DocxPanelProps & { selectionKey: string }) {
   const t = messages(state.locale),
     line = editor.getSnapshot().data.formatting?.paragraph.line;
   const current = line?.kind === "value" ? line.value : undefined;
@@ -531,7 +555,7 @@ function LineSpacing({ controller, state, editor, disabled }: DocxPanelProps) {
   );
   useEffect(() => {
     setRule(current?.rule ?? "auto");
-  }, [current?.rule]);
+  }, [current?.rule, selectionKey]);
   const value: FormatValue<number> | undefined =
     line?.kind === "value"
       ? {
@@ -571,16 +595,28 @@ function LineSpacing({ controller, state, editor, disabled }: DocxPanelProps) {
         apply={t.apply}
         mixed={t.mixed}
         disabled={disabled}
-        onApply={(amount) =>
+        selectionKey={selectionKey}
+        onApply={(amount, options) => {
+          const patch = {
+            line: {
+              rule,
+              value: Math.round(amount * (rule === "auto" ? 240 : 20)),
+            },
+          };
           controller.run(() =>
-            editor.formatting.setParagraphFormat({
-              line: {
-                rule,
-                value: Math.round(amount * (rule === "auto" ? 240 : 20)),
-              },
-            }),
-          )
-        }
+            options?.blur
+              ? editor.formatting.setParagraphFormat((latest) => {
+                  const sel = latest.selection;
+                  const liveScope = sel
+                    ? `${editor.getSnapshot().documentId}:${sel.anchor.paragraph}:${sel.focus.paragraph}`
+                    : editor.getSnapshot().documentId;
+                  if (options.scope && liveScope !== options.scope)
+                    return undefined;
+                  return patch;
+                })
+              : editor.formatting.setParagraphFormat(patch),
+          );
+        }}
       />
     </fieldset>
   );

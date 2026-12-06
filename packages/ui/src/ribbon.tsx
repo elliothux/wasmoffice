@@ -53,34 +53,87 @@ export function RibbonMenu({
       >
         {children}
       </Menu.Trigger>
-      <Menu.Portal container={portal}>
-        <Menu.Positioner
-          className="od-menu-positioner"
-          sideOffset={4}
-          align="start"
-        >
-          <Menu.Popup className="od-menu">
-            <Menu.Group>
-              {group && (
-                <Menu.GroupLabel className="od-menu-label">
-                  {group}
-                </Menu.GroupLabel>
-              )}
-              {actions.map((action) => (
-                <Menu.Item
-                  key={action.label}
-                  disabled={!!action.disabled}
-                  onClick={action.run}
-                >
-                  <Icon name={action.icon} />
-                  {action.label}
-                </Menu.Item>
-              ))}
-            </Menu.Group>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
+      <RibbonMenuPopup actions={actions} group={group} portal={portal} />
     </Menu.Root>
+  );
+}
+
+export const createRibbonMenuHandle = Menu.createHandle;
+export const RibbonMenuRoot = Menu.Root;
+export const RibbonMenuTrigger = Menu.Trigger;
+export const RibbonContextMenuRoot = ContextMenu.Root;
+export const RibbonContextMenuTrigger = ContextMenu.Trigger;
+
+export function RibbonContextMenuPopup({
+  actions,
+  label,
+  portal,
+  disabled = false,
+}: {
+  actions: readonly RibbonAction[];
+  label: string;
+  portal: HTMLElement;
+  disabled?: boolean;
+}) {
+  return (
+    <ContextMenu.Portal container={portal}>
+      <ContextMenu.Positioner className="od-menu-positioner">
+        <ContextMenu.Popup className="od-menu" aria-label={label}>
+          {actions.map((action) => (
+            <ContextMenu.Item
+              key={action.label}
+              disabled={disabled || !!action.disabled}
+              onClick={action.run}
+            >
+              <Icon name={action.icon} />
+              {action.label}
+            </ContextMenu.Item>
+          ))}
+        </ContextMenu.Popup>
+      </ContextMenu.Positioner>
+    </ContextMenu.Portal>
+  );
+}
+
+export function RibbonMenuPopup({
+  actions,
+  group,
+  portal,
+  disabled = false,
+}: {
+  actions: readonly RibbonAction[];
+  group?: string | undefined;
+  portal: HTMLElement;
+  disabled?: boolean;
+}) {
+  return (
+    <Menu.Portal container={portal}>
+      <Menu.Positioner
+        className="od-menu-positioner"
+        sideOffset={4}
+        align="start"
+      >
+        <Menu.Popup className="od-menu">
+          <Menu.Group>
+            {group && (
+              <Menu.GroupLabel className="od-menu-label">
+                {group}
+              </Menu.GroupLabel>
+            )}
+            {actions.map((action) => (
+              <Menu.Item
+                key={action.label}
+                disabled={disabled || !!action.disabled}
+                onClick={action.run}
+              >
+                <Icon name={action.icon} />
+                {action.label}
+              </Menu.Item>
+            ))}
+          </Menu.Group>
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
   );
 }
 
@@ -161,9 +214,8 @@ export function EditorRibbon<E extends EditorHost>({
   const visible = tabs.filter(
     (entry) => state.mode === "edit" || entry.id === "edit" || entry.readOnly,
   );
-  const active = visible.some((entry) => entry.id === tab)
-    ? tab
-    : (visible[0]?.id ?? "edit");
+  const active =
+    visible.find((entry) => entry.id === tab)?.id ?? visible[0]?.id ?? "edit";
   return (
     <Tabs.Root
       value={active}
@@ -200,69 +252,72 @@ export function EditorRibbon<E extends EditorHost>({
           <Icon name={collapsed ? "chevron-down" : "chevron-up"} />
         </button>
       </div>
-      {!collapsed &&
-        file &&
-        panel &&
-        visible.map(({ id }) => (
-          <Tabs.Panel
-            key={id}
-            value={id}
-            data-format={product.format}
-            className={
-              product.tabs ? "od-ribbon od-ribbon-compact" : "od-ribbon"
-            }
-          >
-            {id === "edit" && (
-              <>
-                <ClipboardGroup
-                  key={snapshot?.documentId}
-                  controller={controller}
-                  state={state}
-                  file={file}
-                  portal={portal}
-                  disabled={panel.disabled || !!snapshot?.stopped}
-                />
-                {state.mode === "edit" && !product.tabs && (
-                  <Group label={t.history}>
-                    <EditorCommandButton id="undo" />
-                    <EditorCommandButton id="redo" />
-                  </Group>
-                )}
-              </>
-            )}
-            {id === "view" && (
-              <>
-                {product.render("navigation", panel) ?? (
-                  <Navigation {...panel} />
-                )}
-                <Group label={t.zoom}>
-                  <Zoom {...panel} />
+      {!collapsed && visible.length > 0 && file && panel && (
+        <Tabs.Panel
+          key={active}
+          value={active}
+          data-format={product.format}
+          className={product.tabs ? "od-ribbon od-ribbon-compact" : "od-ribbon"}
+        >
+          {active === "edit" && (
+            <>
+              <ClipboardGroup
+                key={snapshot?.documentId}
+                controller={controller}
+                state={state}
+                file={file}
+                portal={portal}
+                disabled={panel.disabled || !!snapshot?.stopped}
+              />
+              {state.mode === "edit" && !product.tabs && (
+                <Group label={t.history}>
+                  <EditorCommandButton id="undo" />
+                  <EditorCommandButton id="redo" />
                 </Group>
-              </>
-            )}
-            {(id !== "edit" || state.mode === "edit" || !!product.tabs) &&
-              product.render(id, {
-                ...panel,
-                disabled:
-                  id === "view"
-                    ? panel.disabled
-                    : id === "edit" && !product.editReadOnly
-                      ? panel.disabled || !!snapshot?.stopped
-                      : editDisabled,
-              })}
-            {id === "view" && (
-              <Group label={t.refresh}>
-                <Command
-                  label={snapshot?.stopped ? t.recover : t.refresh}
-                  icon="refresh"
-                  disabled={panel.disabled}
-                  action={() => controller.run(() => file.recover())}
-                />
+              )}
+            </>
+          )}
+          {active === "view" && (
+            <>
+              {product.render("navigation", panel) ?? <Navigation {...panel} />}
+              <Group label={t.zoom}>
+                <Zoom {...panel} />
               </Group>
-            )}
-          </Tabs.Panel>
-        ))}
+            </>
+          )}
+          {(active !== "edit" || state.mode === "edit" || !!product.tabs) &&
+            product.render(active, {
+              ...panel,
+              disabled:
+                active === "view"
+                  ? panel.disabled
+                  : active === "edit" && !product.editReadOnly
+                    ? panel.disabled || !!snapshot?.stopped
+                    : editDisabled,
+            })}
+          {active === "view" && (
+            <Group label={t.refresh}>
+              <Command
+                label={snapshot?.stopped ? t.recover : t.refresh}
+                icon="refresh"
+                disabled={panel.disabled}
+                action={() => controller.run(() => file.recover())}
+              />
+            </Group>
+          )}
+        </Tabs.Panel>
+      )}
     </Tabs.Root>
+  );
+}
+
+function plainPrimaryButton(event: MouseEvent): boolean {
+  return (
+    event.button === 0 &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
   );
 }
 
@@ -276,23 +331,211 @@ export function EditorSurface<E extends EditorHost>({
   portal: HTMLElement;
 }) {
   const target = useRef<CommandTarget | undefined>(undefined);
+  const press =
+    useRef<Pick<PointerEvent, "target" | "pointerId" | "clientX" | "clientY">>(
+      undefined,
+    );
+  const clickTarget = useRef<EventTarget | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const focusPanel = useRef(false);
+  const menuOpen = useRef(false);
+  const [menuObject, setMenuObject] = useState<EventTarget | null>(null);
+  const pendingMenu = useRef<AbortController | undefined>(undefined);
+  useLayoutEffect(() => () => pendingMenu.current?.abort(), []);
   const node = (
     <NativeSlot node={controller.surfaces} className="od-surfaces" />
   );
   if (!controller.product.contextActions) return node;
-  const actions = panel ? controller.product.contextActions(panel) : [];
+  const objectAction =
+    panel && controller.product.objectAction?.(panel, menuObject);
+  const objectExtra =
+    objectAction && panel
+      ? controller.product.objectContextActions?.(panel, menuObject)
+      : undefined;
+  const actions = objectAction
+    ? [objectAction, ...(objectExtra ?? [])]
+    : panel
+      ? controller.product.contextActions(panel)
+      : [];
   const t = messages(panel?.state.locale ?? "en-US");
   const commands = controller.commands;
   const snapshot = panel?.state.document;
+  const checkPointerPosition = (event: PointerEvent) => {
+    const start = press.current;
+    if (
+      start?.pointerId === event.pointerId &&
+      (start.clientX !== event.clientX || start.clientY !== event.clientY)
+    )
+      press.current = undefined;
+  };
+  const { objectAction: doubleClickAction, objectClickAction } =
+    controller.product;
+  const pointerAction = (
+    event: MouseEvent,
+    actionFor: typeof objectClickAction,
+  ) => {
+    const action =
+      panel && actionFor?.call(controller.product, panel, event.target, event);
+    if (!action || action.disabled) return;
+    event.preventDefault();
+    action.run();
+  };
   return (
     <ContextMenu.Root
       onOpenChange={(open) => {
-        if (open) target.current = commands.captureTarget();
+        menuOpen.current = open;
+        if (open) {
+          focusPanel.current = false;
+          target.current = commands.captureTarget();
+        } else setMenuObject(null);
       }}
     >
       <ContextMenu.Trigger
         className="od-context-surface"
+        onPointerDownCapture={
+          objectClickAction &&
+          ((event) => {
+            const { target, pointerId, clientX, clientY } = event.nativeEvent;
+            press.current =
+              event.isPrimary && plainPrimaryButton(event.nativeEvent)
+                ? { target, pointerId, clientX, clientY }
+                : undefined;
+          })
+        }
+        onPointerMoveCapture={
+          objectClickAction &&
+          ((event) => checkPointerPosition(event.nativeEvent))
+        }
+        onPointerUpCapture={
+          objectClickAction &&
+          ((event) => checkPointerPosition(event.nativeEvent))
+        }
+        onPointerCancelCapture={
+          objectClickAction &&
+          (() => {
+            press.current = undefined;
+          })
+        }
+        onClick={(event) => {
+          if (!objectClickAction) return;
+          const start = press.current;
+          press.current = undefined;
+          const native = event.nativeEvent;
+          const valid =
+            start?.target === native.target && plainPrimaryButton(native);
+          if (
+            valid &&
+            event.detail === 2 &&
+            clickTarget.current === native.target
+          )
+            return;
+          clickTarget.current =
+            valid && event.detail === 1 ? native.target : null;
+          if (valid && event.detail > 0)
+            pointerAction(native, objectClickAction);
+        }}
+        onDoubleClick={(event) => {
+          const original = clickTarget.current;
+          clickTarget.current = null;
+          if (
+            !objectClickAction ||
+            (original === event.nativeEvent.target &&
+              plainPrimaryButton(event.nativeEvent))
+          )
+            pointerAction(event.nativeEvent, doubleClickAction);
+        }}
+        onKeyDownCapture={(event) => {
+          if (
+            event.key !== "Escape" ||
+            event.defaultPrevented ||
+            event.nativeEvent.isComposing ||
+            menuOpen.current ||
+            pendingMenu.current ||
+            !panel ||
+            !controller.product.objectEscape
+          )
+            return;
+          const current = controller.getUiSnapshot();
+          if (
+            current.file !== panel.file ||
+            current.document?.composition ||
+            current.document?.draft ||
+            current.document?.dragging
+          )
+            return;
+          // The native worksheet viewport consumes Escape on bubble.
+          if (controller.product.objectEscape(panel, event.target)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+        onContextMenuCapture={(event) => {
+          pendingMenu.current?.abort();
+          const { file, loading } = controller.getUiSnapshot();
+          const native = event.nativeEvent;
+          const trigger = event.currentTarget;
+          if (!file || loading || native.target === trigger) return;
+          if (controller.product.objectAction) setMenuObject(native.target);
+          const pending = new AbortController();
+          const preparation = file.editor.prepareContextMenu?.(
+            native,
+            pending.signal,
+          );
+          if (!preparation) return;
+          event.preventDefault();
+          event.stopPropagation();
+          pendingMenu.current = pending;
+          const options = { capture: true, signal: pending.signal };
+          const document = trigger.ownerDocument;
+          document.addEventListener(
+            "pointerdown",
+            () => pending.abort(),
+            options,
+          );
+          document.addEventListener(
+            "click",
+            (click) => {
+              if (click.button === 0) pending.abort();
+            },
+            options,
+          );
+          document.addEventListener(
+            "keydown",
+            (key) => {
+              if (key.key === "Escape") pending.abort();
+            },
+            options,
+          );
+          const isCurrent = () => {
+            const current = controller.getUiSnapshot();
+            return (
+              trigger.isConnected &&
+              file.surface.isConnected &&
+              current.file === file &&
+              !current.loading &&
+              !current.document?.closed &&
+              !current.document?.paused &&
+              !current.document?.stopped
+            );
+          };
+          const unsubscribe = controller.subscribe(() => {
+            if (!isCurrent()) pending.abort();
+          });
+          pending.signal.addEventListener("abort", unsubscribe, { once: true });
+          controller.run(async () => {
+            try {
+              await preparation;
+              if (pending.signal.aborted || !isCurrent()) return;
+              trigger.dispatchEvent(new MouseEvent("contextmenu", native));
+            } catch (error) {
+              if (!pending.signal.aborted && isCurrent()) throw error;
+            } finally {
+              pending.abort();
+              if (pendingMenu.current === pending)
+                pendingMenu.current = undefined;
+            }
+          });
+        }}
         onContextMenu={(event) => {
           const root = event.currentTarget.getRootNode();
           const active =
@@ -312,13 +555,17 @@ export function EditorSurface<E extends EditorHost>({
           )
             return;
           if (event.nativeEvent.isComposing || snapshot?.composition) return;
+          pendingMenu.current?.abort();
           event.preventDefault();
           const anchor =
             event.target instanceof Element
               ? event.target
               : event.currentTarget;
           const rect = anchor.getBoundingClientRect();
-          event.currentTarget.dispatchEvent(
+          (controller.product.objectAction
+            ? anchor
+            : event.currentTarget
+          ).dispatchEvent(
             new MouseEvent("contextmenu", {
               bubbles: true,
               cancelable: true,
@@ -336,7 +583,20 @@ export function EditorSurface<E extends EditorHost>({
           <ContextMenu.Popup
             className="od-menu"
             aria-label={t.contextActions}
-            finalFocus={() => returnFocus.current ?? true}
+            finalFocus={() => {
+              if (focusPanel.current) {
+                const panel = controller.surfaces
+                  .closest(".od-workbench")
+                  ?.querySelector<HTMLElement>(".od-task-panel");
+                // The user can already be editing a field while the menu closes.
+                if (!panel?.matches(":focus-within"))
+                  panel
+                    ?.querySelector<HTMLElement>(".od-task-header")
+                    ?.focus({ preventScroll: true });
+                return false;
+              }
+              return returnFocus.current ?? true;
+            }}
           >
             {[
               "copy",
@@ -361,7 +621,10 @@ export function EditorSurface<E extends EditorHost>({
               <ContextMenu.Item
                 key={action.label}
                 disabled={!!action.disabled}
-                onClick={action.run}
+                onClick={() => {
+                  focusPanel.current = action === objectAction;
+                  action.run();
+                }}
               >
                 <Icon name={action.icon} />
                 {action.label}
@@ -401,7 +664,7 @@ export function EditorPanel({
     const panel = header.current?.parentElement;
     if (!panel) return;
     for (const heading of panel.querySelectorAll(
-      ":scope > :not(.od-task-header) :is(h2, h3, h4, legend, .od-group-label), :scope > :is(h2, h3, h4)",
+      ".od-task-body :is(h2, h3, h4, legend, .od-group-label)",
     ))
       heading.classList.toggle(
         "od-repeat-heading",
@@ -416,6 +679,12 @@ export function EditorPanel({
         if (
           event.key === "Escape" &&
           !event.defaultPrevented &&
+          !(
+            event.target instanceof Element &&
+            event.target.matches(":is(select:open, input:open)")
+          ) &&
+          !event.nativeEvent.isComposing &&
+          event.nativeEvent.keyCode !== 229 &&
           !closeDisabled
         ) {
           event.stopPropagation();
@@ -439,7 +708,7 @@ export function EditorPanel({
           <Icon name="close" />
         </button>
       </header>
-      {children}
+      <div className="od-task-body">{children}</div>
     </aside>
   );
 }

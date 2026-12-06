@@ -2,6 +2,9 @@
 let creation_uri = "http://schemas.microsoft.com/office/powerpoint/2010/main"
 
 ///|
+let shape_creation_uri = "http://schemas.microsoft.com/office/drawing/2014/main"
+
+///|
 fn document_guid(next : Int64) -> String {
   let digits = next.to_string()
   "{00000000-0000-4000-8000-" + "0".repeat(12 - digits.length()) + digits + "}"
@@ -21,7 +24,116 @@ fn copied_creation_extension(tree : Tree, node : @xml.Node) -> Bool {
 }
 
 ///|
-fn check_slide_copy_markup(tree : Tree) -> Unit raise @failure.Failure {
+fn copied_theme_family(tree : Tree, ext : @xml.Node) -> Bool {
+  guard ext.uri == drawing_uri &&
+    ext.name == "ext" &&
+    ext.attribute("uri") == Some("{05A4C25C-085E-4340-85A3-A5531E510DB2}") &&
+    ext.parent >= 0 &&
+    tree.children.get(ext.id) is Some([family]) else {
+    return false
+  }
+  let list = tree.nodes[ext.parent]
+  let root = tree.document.nodes()[0]
+  root.uri == drawing_uri &&
+  root.name == "theme" &&
+  list.uri == drawing_uri &&
+  list.name == "extLst" &&
+  list.parent == root.id &&
+  family.uri == "http://schemas.microsoft.com/office/thememl/2012/main" &&
+  family.name == "themeFamily" &&
+  family.attributes.length() == 3 &&
+  family.attributes
+  .iter()
+  .all(a => a.uri.is_empty() && ["name", "id", "vid"].contains(a.name)) &&
+  family.text.trim().is_empty() &&
+  tree.children.get(family.id).unwrap_or([]).is_empty()
+}
+
+///|
+fn Tree::copied_shape_site(self : Tree, shape : @xml.Node) -> Bool {
+  let mut owner = shape
+  while owner.uri == presentation_uri &&
+        (owner.id == shape.id || owner.name == "grpSp") &&
+        owner.name != "spTree" {
+    guard self.nodes.get(owner.parent) is Some(parent) else { return false }
+    owner = parent
+  }
+  owner.uri == presentation_uri &&
+  owner.name == "spTree" &&
+  self.nodes.get(owner.parent) is Some(slide) &&
+  slide.uri == presentation_uri &&
+  slide.name == "cSld" &&
+  slide.parent == self.document.nodes()[0].id
+}
+
+///|
+fn copied_shape_extension(tree : Tree, ext : @xml.Node) -> Bool {
+  guard tree.document.nodes()[0].uri == presentation_uri &&
+    tree.document.nodes()[0].name == "sld" &&
+    tree.nodes.get(ext.parent) is Some(list) &&
+    list.uri == drawing_uri &&
+    list.name == "extLst" &&
+    list.attributes.is_empty() &&
+    list.text.trim().is_empty() &&
+    tree.nodes.get(list.parent) is Some(owner) &&
+    owner.uri == presentation_uri &&
+    tree.children
+    .get(owner.id)
+    .unwrap_or([])
+    .filter(child => child.uri == drawing_uri && child.name == "extLst")
+    .length() ==
+    1 &&
+    tree.nodes.get(owner.parent) is Some(parent) &&
+    parent.uri == presentation_uri else {
+    return false
+  }
+  if owner.name == "cNvPr" {
+    guard tree.nodes.get(parent.parent) is Some(shape) &&
+      shape.uri == presentation_uri &&
+      (match parent.name {
+        "nvSpPr" => shape.name == "sp"
+        "nvPicPr" => shape.name == "pic"
+        "nvGrpSpPr" => ["grpSp", "spTree"].contains(shape.name)
+        "nvCxnSpPr" => shape.name == "cxnSp"
+        "nvGraphicFramePr" => shape.name == "graphicFrame"
+        _ => false
+      }) &&
+      tree.copied_shape_site(shape) else {
+      return false
+    }
+    return Ref::{ tree, node: owner, }.group_creation_extension(list)
+  }
+  owner.name == "spPr" &&
+  parent.name == "sp" &&
+  tree.copied_shape_site(parent) &&
+  tree.children.get(list.id) is Some([only]) &&
+  only.id == ext.id &&
+  ext.uri == drawing_uri &&
+  ext.name == "ext" &&
+  ext.attributes
+  is [
+    {
+      uri: "",
+      name: "uri",
+      value: "{C572A759-6A51-4108-AA02-DFA0A04FC94B}",
+      ..
+    },
+  ] &&
+  ext.text.trim().is_empty() &&
+  tree.children.get(ext.id) is Some([flag]) &&
+  flag.uri == "http://schemas.microsoft.com/office/mac/drawingml/2011/main" &&
+  flag.name == "wrappingTextBoxFlag" &&
+  flag.attributes is [{ uri: "", name: "val", value, .. }] &&
+  ["0", "1", "false", "true"].contains(value) &&
+  flag.text.trim().is_empty() &&
+  tree.children.get(flag.id).unwrap_or([]).is_empty()
+}
+
+///|
+fn check_slide_copy_markup(
+  tree : Tree,
+  whole_slide~ : Bool = false,
+) -> Unit raise @failure.Failure {
   let math_nodes = tree.math_copy_nodes(0, tree.document.source().length())
   for node in tree.document.nodes() {
     let creation = node.uri == creation_uri &&
@@ -38,6 +150,16 @@ fn check_slide_copy_markup(tree : Tree) -> Unit raise @failure.Failure {
       modern_comment_extension(tree, tree.nodes[node.parent])
     guard (
         [presentation_uri, drawing_uri].contains(node.uri) ||
+        (
+          node.name == "themeFamily" &&
+          node.parent >= 0 &&
+          copied_theme_family(tree, tree.nodes[node.parent])
+        ) ||
+        (
+          whole_slide &&
+          node.parent >= 0 &&
+          copied_shape_extension(tree, tree.nodes[node.parent])
+        ) ||
         creation ||
         media ||
         comment ||
@@ -63,6 +185,8 @@ fn check_slide_copy_markup(tree : Tree) -> Unit raise @failure.Failure {
         .get(node.id)
         .unwrap_or([])
         .all(child => {
+          (whole_slide && copied_shape_extension(tree, child)) ||
+          copied_theme_family(tree, child) ||
           copied_creation_extension(tree, child) ||
           media_extension(tree, child) ||
           modern_comment_extension(tree, child)
@@ -91,28 +215,34 @@ fn copy_slide_objects(
   reserved : Map[String, Bool],
   first : Int64,
   budget : @archive.Budget,
+  whole_slide~ : Bool = false,
 ) -> (@xml.Document, Int64) raise @failure.Failure {
-  check_slide_copy_markup(tree)
+  check_slide_copy_markup(tree, whole_slide~)
   let identities : Map[String, String] = Map([])
   let changes : Array[@xml.SourceChange] = []
   let mut next = first
   reserve_drawing_identities(tree.document, reserved)
   for node in tree.document.nodes() {
     let creation = node.uri == creation_uri && node.name == "creationId"
-    let field = node.uri == drawing_uri && node.name == "fld"
+    let guid = (node.uri == drawing_uri && node.name == "fld") ||
+      (
+        whole_slide &&
+        node.uri == shape_creation_uri &&
+        node.name == "creationId"
+      )
     if !creation &&
-      !field &&
+      !guid &&
       (node.uri != presentation_uri || node.name != "cNvPr") {
       continue
     }
     let key = if creation { "val" } else { "id" }
     let original = node.attribute(key).unwrap_or("")
-    let original = if creation || field {
+    let original = if creation || guid {
       original
     } else {
       source_identity(original)
     }
-    guard creation || field || !identities.contains(original) else {
+    guard creation || guid || !identities.contains(original) else {
       @failure.reject(
         "malformed-pptx",
         "Duplicate copied object identity",
@@ -120,17 +250,17 @@ fn copy_slide_objects(
       )
     }
     while reserved.contains(next.to_string()) ||
-          (field && reserved.contains(document_guid(next))) {
+          (guid && reserved.contains(document_guid(next))) {
       next += 1L
     }
     guard next <= 4294967295L else {
       @failure.reject("limit-exceeded", "Copied object identities exhausted")
     }
-    if !creation && !field {
+    if !creation && !guid {
       identities[original] = next.to_string()
     }
     reserved[next.to_string()] = true
-    let value = if field { document_guid(next) } else { next.to_string() }
+    let value = if guid { document_guid(next) } else { next.to_string() }
     reserved[value] = true
     changes.push(attribute_change({ tree, node, }, key, value))
     next += 1L
@@ -239,6 +369,35 @@ fn Session::copy_slide_relationships(
 }
 
 ///|
+fn has_copy_package_identities(document : @xml.Document) -> Bool {
+  document
+  .nodes()
+  .iter()
+  .any(node => {
+    (
+      [creation_uri, shape_creation_uri].contains(node.uri) &&
+      node.name == "creationId"
+    ) ||
+    (node.uri == drawing_uri && node.name == "fld")
+  })
+}
+
+///|
+fn reserve_slide_shape_guids(
+  document : @xml.Document,
+  reserved : Map[String, Bool],
+) -> Unit {
+  for node in document.nodes() {
+    if (node.uri == shape_creation_uri && node.name == "creationId") ||
+      (node.uri == drawing_uri && node.name == "fld") {
+      if node.attribute("id") is Some(id) {
+        reserved[id.to_upper()] = true
+      }
+    }
+  }
+}
+
+///|
 fn Session::copy_slide_parts(
   self : Session,
   source : Slide,
@@ -257,10 +416,51 @@ fn Session::copy_slide_parts(
   }
   let reserved = self.reserved_object_identities()
   let links = self.relationships()
+  if source.tree.document
+    .nodes()
+    .iter()
+    .any(node => node.uri == shape_creation_uri && node.name == "creationId") {
+    let seen : Map[String, Bool] = Map([])
+    for tree in self.cache.trees.values() {
+      reserve_slide_shape_guids(tree.document, reserved)
+    }
+    for slide in self.slides {
+      reserve_slide_shape_guids(slide.tree.document, reserved)
+      seen[slide.tree.part] = true
+    }
+    for link in links {
+      if !link.external &&
+        [
+          "slideLayout", "slideMaster", "notesSlide", "notesMaster", "handoutMaster",
+        ].any(kind => link.kind == relationship_uri + "/" + kind) &&
+        !seen.contains(link.target) {
+        reserve_slide_shape_guids(self.part_document(link.target), reserved)
+        seen[link.target] = true
+      }
+    }
+  }
   ignore(self.comment_part(source.tree.part, "comments", links))
-  for link in links {
-    if !link.external && link.kind == relationship_uri + "/notesSlide" {
-      reserve_drawing_identities(self.part_document(link.target), reserved)
+  let notes = links
+    .iter()
+    .filter(link => {
+      !link.external && link.kind == relationship_uri + "/notesSlide"
+    })
+    .collect()
+  let mut reserve_package = has_copy_package_identities(source.tree.document)
+  for link in notes {
+    if link.owner == source.tree.part {
+      let document = self.part_document(link.target)
+      reserve_drawing_identities(document, reserved)
+      reserve_package = reserve_package || has_copy_package_identities(document)
+    }
+  }
+  // Object IDs are drawing-local, but copied creation IDs and field GUIDs
+  // must also avoid identities in uncached notes elsewhere in the package.
+  if reserve_package {
+    for link in notes {
+      if link.owner != source.tree.part {
+        reserve_drawing_identities(self.part_document(link.target), reserved)
+      }
     }
   }
   let (document, next) = copy_slide_objects(
@@ -269,6 +469,7 @@ fn Session::copy_slide_parts(
     reserved,
     self.object_sequence,
     self.budget,
+    whole_slide=true,
   )
   let mut next = next
   let documents : Map[String, @xml.Document] = Map([])

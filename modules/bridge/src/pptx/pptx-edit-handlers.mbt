@@ -5,6 +5,7 @@ priv struct SlideEditRequest {
   slide : String
   change : Json
   profile : @common.RequestProfile
+  deferQuery : Bool?
 }
 
 ///|
@@ -13,6 +14,7 @@ priv struct ObjectEditRequest {
   revision : @common.RequestInt
   change : Json
   profile : @common.RequestProfile
+  deferQuery : Bool?
 }
 
 ///|
@@ -34,6 +36,7 @@ priv struct ReplaceRequest {
   text : String
   profile : @common.RequestProfile
   candidateId : @common.RequestInt?
+  inputGroup : @common.RequestInt?
 }
 
 ///|
@@ -80,6 +83,7 @@ let edit_handlers : Map[
       pptx_slide_edit(command.change),
       probe=context.probe,
       profile=command.profile.value,
+      defer_query=command.deferQuery.unwrap_or(false),
     )
   },
   "editPptxObjects": (context, session, input) => {
@@ -89,6 +93,7 @@ let edit_handlers : Map[
       pptx_object_edit(command.change),
       context.probe,
       command.profile.value,
+      defer_query=command.deferQuery.unwrap_or(false),
     )
   },
   "selectPptx": (_context, session, input) => {
@@ -111,6 +116,7 @@ let edit_handlers : Map[
       context.probe,
       command.profile.value,
       candidate_id=command.candidateId.map(value => value.value),
+      input_group=command.inputGroup.map(value => value.value),
     )
   },
   "deletePptx": (context, session, input) => {

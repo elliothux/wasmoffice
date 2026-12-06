@@ -10,6 +10,7 @@ import type {
 } from "@open-document/wasm/abi/drawing";
 import type { ShapeBatch } from "@open-document/wasm/abi/shape";
 import { drawingLayerCount } from "@open-document/wasm/engine-source";
+import { StrokeMaskCache } from "./stroke-mask.js";
 import { ChartBitmaps, type ChartFrame } from "./drawing-chart.js";
 import {
   clipDeviceRectangle,
@@ -24,11 +25,8 @@ import {
 } from "./drawing-glyphs.js";
 import { drawBitmapPattern, drawTile } from "./drawing-tile.js";
 import { textDamage } from "./drawing-damage.js";
-import {
-  drawImage,
-  drawCroppedImage,
-  imageSmoothing,
-} from "./drawing-image.js";
+import { canvasForLayer, drawImageCommand } from "./drawing-image.js";
+import { ImageSampleAtlas } from "./drawing-image-atlas.js";
 import { pdfHairline } from "./pdf-hairline.js";
 import { pdfPathStroke, pdfStroke } from "./pdf-stroke.js";
 import {
@@ -41,8 +39,10 @@ export type CanvasRasterMode = "integer" | "fractional" | "pdf";
 
 /** One renderer per core session. Platform resources never cross sessions. */
 export class CanvasRenderer {
+  private readonly glyphMasks = new StrokeMaskCache();
   private readonly paths = new Map<string, GlyphPath>();
   private readonly chartBitmaps = new ChartBitmaps();
+  private readonly imageAtlas = new ImageSampleAtlas();
   private closed = false;
   private basePixels = 0;
   private layerPixels = 0;
@@ -54,7 +54,6 @@ export class CanvasRenderer {
     private readonly imagePixels: ReadonlyMap<string, Uint8Array> = new Map(),
     private readonly imageColors: ReadonlyMap<string, ImageBitmap> = new Map(),
   ) {}
-
   setGlyphRasterMode(mode: CanvasRasterMode): boolean {
     if (this.closed) throw new Error("Renderer is disposed");
     if (!["integer", "fractional", "pdf"].includes(mode))
@@ -63,7 +62,6 @@ export class CanvasRenderer {
     this.glyphRasterMode = mode;
     return changed;
   }
-
   private regionGlyphMode(region: DrawingRegion): CanvasRasterMode {
     return (
       this.glyphRasterMode ??
@@ -72,7 +70,6 @@ export class CanvasRenderer {
         : (region.glyphRaster ?? "integer"))
     );
   }
-
   textDamage(
     before: DrawingRegion,
     after: DrawingRegion,
@@ -99,6 +96,9 @@ export class CanvasRenderer {
     images: ReadonlyMap<string, ImageBitmap> = new Map(),
     liveImages: ReadonlyMap<DrawCommand, CanvasImageSource> = new Map(),
     cacheChartTiles = false,
+    cacheImageSamples = false,
+    damage?: DrawRect,
+    cachePathMasks = false,
   ): void {
     if (this.closed) throw new Error("Renderer is disposed");
     const region = batch.regions[index];
@@ -142,6 +142,8 @@ export class CanvasRenderer {
         canvas.height = 0;
       } else this.layerPixels += canvas.width * canvas.height;
     }
+    this.imageAtlas.active = cacheImageSamples && !liveImages.size;
+    this.imageAtlas.fit(16777216 - this.basePixels - this.layerPixels);
     try {
       const charts =
         cacheChartTiles && !liveImages.size
@@ -162,7 +164,13 @@ export class CanvasRenderer {
         false,
         charts,
         backingClip,
+        damage,
+        cachePathMasks && !damage ? this.glyphMasks : undefined,
       );
+      if (this.imageAtlas.active) this.imageAtlas.finish();
+    } catch (error) {
+      if (this.imageAtlas.active) this.releaseImageSamples();
+      throw error;
     } finally {
       for (let i = this.usedLayers; i < this.layers.length; i++) {
         const canvas = this.layers[i]!;
@@ -185,7 +193,11 @@ export class CanvasRenderer {
     nativePatternCell = false,
     charts?: ChartFrame,
     backingClip?: DrawRect,
+    damage?: DrawRect,
+    pathCache?: StrokeMaskCache,
   ): void {
+    const chargeImageWork = (width: number, height: number) =>
+      this.chargeImageWork(width, height);
     const coverageImages = raster.imageSampling === "coverage";
     const coverageStroke = raster.strokeRaster === "coverage";
     const fractionalStroke = raster.strokeRaster === "fractional";
@@ -432,58 +444,32 @@ export class CanvasRenderer {
               context.restore();
             }
             break;
-          case "image": {
-            const { image, crop } = command;
-            const live = liveImages.get(command);
-            const poster = images.get(image.key);
-            const bitmap = live ?? poster;
-            if (!bitmap) throw new Error(`Missing image: ${image.key}`);
-            if (crop) context.save();
-            try {
-              context.globalAlpha = style.fillAlpha;
-              if (crop && live) {
-                const rect = crop.clip;
-                context.beginPath();
-                context.rect(rect.x, rect.y, rect.width, rect.height);
-                context.clip();
-              }
-              imageSmoothing(
+          case "image":
+            index +=
+              drawImageCommand(
                 context,
-                bitmap,
-                image.width,
-                image.height,
-                image.interpolate,
-                command.preservePixels === true,
-              );
-              const target = (width: number, height: number) =>
-                this.imageTarget(context, depth, width, height);
-              const pixels = this.imagePixels.get(image.key);
-              const colors = this.imageColors.get(image.key);
-              if (crop && !live && poster)
-                drawCroppedImage(
-                  context,
-                  poster,
-                  image,
-                  crop.visible,
-                  target,
-                  pixels,
-                  colors,
-                );
-              else
-                drawImage(
-                  context,
-                  bitmap,
-                  image,
-                  nativePatternCell,
-                  target,
-                  pixels,
-                  colors,
-                );
-            } finally {
-              if (crop) context.restore();
-            }
+                command,
+                images,
+                liveImages,
+                this.imagePixels,
+                this.imageColors,
+                style.fillAlpha,
+                nativePatternCell,
+                (width, height, readPixels) =>
+                  this.imageTarget(context, depth, width, height, readPixels),
+                !charts && !clipBounds && commands[index + 1]?.op === "image"
+                  ? {
+                      commands,
+                      index,
+                      charge: chargeImageWork,
+                      atlas:
+                        this.imageAtlas.active && depth === 0
+                          ? this.imageAtlas
+                          : undefined,
+                    }
+                  : undefined,
+              ) - 1;
             break;
-          }
           case "style":
             style = command.style;
             applyDrawingStyle(context, style);
@@ -558,6 +544,8 @@ export class CanvasRenderer {
                       command.strokeBounds,
                       command.strokeDashesAxisAligned,
                       command.strokeNonRectangular,
+                      damage,
+                      pathCache,
                     )
                   )
                 )
@@ -680,19 +668,30 @@ export class CanvasRenderer {
     depth: number,
     width: number,
     height: number,
+    readPixels = false,
   ): CanvasRenderingContext2D {
+    this.chargeImageWork(width, height);
+    return this.layerContext(
+      context,
+      depth,
+      width,
+      height,
+      new DOMMatrix(),
+      readPixels,
+    );
+  }
+  private chargeImageWork(width: number, height: number): void {
     this.imageWork += width * height * 2;
     if (this.imageWork > 67108864)
       throw new Error("Image sampling exceeds pixel work budget");
-    return this.layerContext(context, depth, width, height, new DOMMatrix());
   }
-
   private layerContext(
     context: CanvasRenderingContext2D,
     depth: number,
     width = context.canvas.width,
     height = context.canvas.height,
     matrix = context.getTransform(),
+    readPixels = false,
   ): CanvasRenderingContext2D {
     let pixels = this.basePixels + width * height;
     for (let i = 0; i < depth; i++)
@@ -706,11 +705,12 @@ export class CanvasRenderer {
       pixels > 16777216
     )
       throw new Error("Drawing layers exceed pixel budget");
+    this.imageAtlas.fit(16777216 - pixels);
     for (let i = depth + 1; i < this.layers.length; i++) {
       this.layers[i]!.width = 0;
       this.layers[i]!.height = 0;
     }
-    const canvas = this.layers[depth] ?? document.createElement("canvas");
+    const canvas = canvasForLayer(this.layers[depth], readPixels);
     this.layers[depth] = canvas;
     this.usedLayers = Math.max(this.usedLayers, depth + 1);
     if (canvas.width !== width) canvas.width = width;
@@ -751,7 +751,6 @@ export class CanvasRenderer {
       }),
     );
   }
-
   private prepare(outlines: DrawingBatch["outlines"]): void {
     for (const outline of outlines)
       if (!this.paths.has(outline.key))
@@ -774,10 +773,17 @@ export class CanvasRenderer {
       this.paths,
       16777216 - this.basePixels - this.layerPixels,
       67108864 - this.glyphWork,
+      this.glyphMasks,
     );
   }
 
+  releaseImageSamples(): void {
+    this.imageAtlas.release();
+  }
+
   dispose(): void {
+    this.releaseImageSamples();
+    this.glyphMasks.clear();
     this.chartBitmaps.clear();
     for (const canvas of this.layers) {
       canvas.width = 0;

@@ -24,7 +24,7 @@ fn Session::reserved_object_identities(
   // Original cached trees also reserve identities of deleted imported objects.
   for
     tree in [
-      ..self.cache.values().to_array(),
+      ..self.cache.trees.values().to_array(),
       ..self.slides.map(slide => slide.tree),
     ] {
     reserve_drawing_identities(tree.document, reserved)
@@ -52,6 +52,7 @@ fn Session::object_edit_reason(
   self : Session,
   object : Object,
   action : String,
+  partial_transform~ : Bool = false,
 ) -> String {
   let duplicate = action == "duplicate"
   try {
@@ -71,6 +72,7 @@ fn Session::object_edit_reason(
         "ungroup", "endpoints",
       ].contains(action)
     if !object.read_only.is_empty() &&
+      !(partial_transform && object.has_partial_picture_lock()) &&
       !(grouped && object.read_only == "Group members are read-only") {
       return object.read_only
     }
@@ -135,9 +137,20 @@ fn Session::object_edit_reason(
       }
       ignore(object.connector_properties())
       let (start, end) = object.connector_ends()
-      if ["transform", "rotate", "flip", "arrange"].contains(action) &&
-        (!start.target.is_empty() || !end.target.is_empty()) {
-        return "Edit connected endpoints or disconnect them before transforming this connector"
+      if !start.target.is_empty() || !end.target.is_empty() {
+        if action == "transform" &&
+          (
+            !self.selection.objects.contains(object.id) ||
+            [start, end].any(point => {
+              !point.target.is_empty() &&
+              !self.selection.objects.contains(point.target)
+            })
+          ) {
+          return "Select the connector and all its linked targets together"
+        }
+        if ["rotate", "flip", "arrange"].contains(action) {
+          return "Edit connected endpoints or disconnect them before transforming this connector"
+        }
       }
       if action == "endpoints" &&
         object.source.tree.document
@@ -243,18 +256,13 @@ fn Session::object_edit_reason(
           return "Slide relationship references require object deletion support"
         }
       }
-      for node in tree.document.nodes() {
+      for (node, value) in tree.shape_references() {
         if node.start >= target.start && node.end <= target.end {
           continue
         }
-        for attribute in node.attributes {
-          if ["spid", "spId", "shapeId", "shapeIdRef"].contains(attribute.name) ||
-            (["stCxn", "endCxn"].contains(node.name) && attribute.name == "id") {
-            if identities.contains(source_identity(attribute.value)) &&
-              !media_setting_reference(tree, node) {
-              return "Referenced objects require connector or timing updates before deletion"
-            }
-          }
+        if identities.contains(source_identity(value)) &&
+          !media_setting_reference(tree, node) {
+          return "Referenced objects require connector or timing updates before deletion"
         }
       }
     }
@@ -339,14 +347,37 @@ pub fn Session::edit_objects(
   change : ObjectEdit,
   probe : @layout.TextProbe,
   profile : Map[String, String],
+  defer_query~ : Bool = false,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
+  if change is Visibility(part, id, hidden) {
+    return self.set_object_visibility(part, id, hidden, defer_query)
+  }
+  guard !defer_query else {
+    @failure.reject(
+      "invalid-operation", "Deferred query requires an object visibility edit",
+    )
+  }
   if change is InsertConnector(kind, start, end) {
     return self.edit_connector(kind, start, end, true)
   }
   if change is ConnectorEndpoints(kind, start, end) {
     return self.edit_connector(kind, start, end, false)
+  }
+  if change is ImageTile(field) {
+    return self.set_image_tile(field)
+  }
+  if change is ImageRotateWithShape(value) {
+    return self.edit_local_image_fills((object, fill) => {
+      if object.image_rotates_with_shape() == value {
+        None
+      } else {
+        Some(
+          attribute_change(fill, "rotWithShape", if value { "1" } else { "0" }),
+        )
+      }
+    })
   }
   let original = self.current()
   guard original.read_only.is_empty() else {
@@ -420,6 +451,7 @@ pub fn Session::edit_objects(
       change is StrokeDash(_) ||
       change is StrokeOpacity(_) ||
       change is TextInsets(_, _, _, _) ||
+      change is TextInsetsPatch(_, _, _, _) ||
       change is TextAnchor(_) ||
       change is TextDirection(_)
     ) {
@@ -495,7 +527,7 @@ pub fn Session::edit_objects(
     check_image_fill_mode(mode)
     guard objects == self.selection.objects else {
       @failure.reject(
-        "invalid-operation", "Shape selection changed before setting the image fill",
+        "stale-selection", "Shape selection changed before setting the image fill",
       )
     }
     return self.write_image(bytes, None, fill=true, mode~)
@@ -503,13 +535,16 @@ pub fn Session::edit_objects(
   if change is ReplaceImage(object, bytes) {
     guard self.selection.object == object else {
       @failure.reject(
-        "invalid-operation", "Picture selection changed before replacement",
+        "stale-selection", "Picture selection changed before replacement",
       )
     }
     return self.write_image(bytes, None)
   }
   if change is ImageCrop(left, top, right, bottom) {
     return self.crop_image([left, top, right, bottom])
+  }
+  if change is ImageFrameCrop(crop) {
+    return self.crop_image(crop, resize_frame=true)
   }
   if change is ImageOpacity(value) {
     return self.set_image_opacity(value)
@@ -548,6 +583,7 @@ pub fn Session::edit_objects(
     | DeleteMath(_)
     | InsertWordArt(_, _)
     | InsertDiagram(_)
+    | Visibility(_, _, _)
     | InsertConnector(_, _, _)
     | ConnectorEndpoints(_, _, _)
     | InsertImage(_, _, _, _, _)
@@ -570,8 +606,11 @@ pub fn Session::edit_objects(
     | ImageFill(_, _, _)
     | ImageFillMode(_)
     | ImageMode(_)
+    | ImageTile(_)
+    | ImageRotateWithShape(_)
     | ImageInsets(_)
     | ImageCrop(_, _, _, _)
+    | ImageFrameCrop(_)
     | ImageOpacity(_)
     | Hyperlink(_, _)
     | ShapeAdjustment(_, _)
@@ -582,10 +621,12 @@ pub fn Session::edit_objects(
     | ClearTextFormat
     | ClearParagraphFormat => abort("Text formatting was dispatched")
     TextInsets(_, _, _, _)
+    | TextInsetsPatch(_, _, _, _)
     | TextAnchor(_)
     | TextWrap(_)
     | TextFit(_)
     | TextColumns(_, _, _)
+    | TextColumnsPatch(_, _, _)
     | TextDirection(_)
     | TextRotation(_)
     | TextUpright(_) =>

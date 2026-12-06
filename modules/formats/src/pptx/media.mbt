@@ -201,23 +201,19 @@ pub fn Session::media_bytes(
       "invalid-operation", "Unknown or protected presentation media",
     )
   }
-  self.check_media_budget(self.main, self.slides, self.parts, self.media)
+  self.check_media_budget(self.relationships(), self.media)
   self.image_content(key)
 }
 
 ///|
 fn Session::check_media_budget(
   self : Session,
-  main : Tree,
-  slides : Array[Slide],
-  parts : Map[String, @xml.Document],
+  links : ReadOnlyArray[@opc.Relationship],
   media : Map[String, Bytes],
-  removed~ : Array[String] = self.removed,
 ) -> Unit raise @failure.Failure {
   let keys : Map[String, Bool] = Map([])
-  let replacements = self.replacements(main, slides, parts, media~)
   let mut total = 0L
-  for link in self.opc.relationships(replacements~, removed~) {
+  for link in links {
     if link.external ||
       ![
         relationship_uri + "/audio",

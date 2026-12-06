@@ -23,7 +23,7 @@ import {
   checkPptxShowSettings,
   type PptxShowSettings,
 } from "./pptx-show-settings.js";
-import { imageInsets } from "./pptx-objects.js";
+import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import {
   checkPptxFooterContent,
   type PptxFooterContent,
@@ -367,7 +367,7 @@ export function checkPptxSlideEdit(value: unknown): void {
     return;
   }
   if (change.action === "backgroundImageInsets") {
-    imageInsets(change.insets);
+    checkImageRectangle("insets", change.insets);
     if (
       Object.keys(change).length !== 2 ||
       Object.keys(change).some((key) => !["action", "insets"].includes(key))

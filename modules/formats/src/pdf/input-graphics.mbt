@@ -35,6 +35,7 @@ priv struct MarkedText {
 ///|
 priv struct ContentContext {
   extraction : PdfExtractionData?
+  searchOnly : Bool
   sources : Array[PdfSourceObject]
   mut collectSource : Bool
   session : PdfSession

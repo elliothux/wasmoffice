@@ -171,7 +171,7 @@ export function DocxWatermark({
                       max={14400}
                       step="any"
                       required
-                      value={picture[key]}
+                      value={Number.isFinite(picture[key]) ? picture[key] : ""}
                       onChange={(event) =>
                         setPicture({
                           ...picture,
@@ -189,7 +189,11 @@ export function DocxWatermark({
                     max={100}
                     step="any"
                     required
-                    value={picture.opacity * 100}
+                    value={
+                      Number.isFinite(picture.opacity)
+                        ? picture.opacity * 100
+                        : ""
+                    }
                     onChange={(event) =>
                       setPicture({
                         ...picture,
@@ -234,7 +238,7 @@ export function DocxWatermark({
                     max={1638}
                     step={0.5}
                     required
-                    value={draft.size}
+                    value={Number.isFinite(draft.size) ? draft.size : ""}
                     onChange={(event) =>
                       setDraft({
                         ...draft,
@@ -266,7 +270,9 @@ export function DocxWatermark({
                     max={100}
                     step="any"
                     required
-                    value={draft.opacity * 100}
+                    value={
+                      Number.isFinite(draft.opacity) ? draft.opacity * 100 : ""
+                    }
                     onChange={(event) =>
                       setDraft({
                         ...draft,

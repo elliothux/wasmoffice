@@ -1,3 +1,4 @@
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useState } from "react";
 import { xlsxTextColumnCells } from "@open-document/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
@@ -72,7 +73,9 @@ export function XlsxTextColumns({
   } catch {
     valid = false;
   }
+  const multi = hasMultipleAreas(query.selection);
   const blocked =
+    multi ||
     disabled ||
     snapshot.composition ||
     snapshot.dragging ||
@@ -99,6 +102,7 @@ export function XlsxTextColumns({
         <Icon name="columns-2" />
         {t.textToColumns}
       </legend>
+      {multi && <p>{singleRangeHelp(state.locale)}</p>}
       <p>{query.selection.address}</p>
       <p>{mode === "fixed" ? t.columnFixedNotice : t.columnNotice}</p>
       {!bounded && <p>{t.columnLimit}</p>}

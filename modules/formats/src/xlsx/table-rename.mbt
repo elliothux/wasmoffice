@@ -173,13 +173,7 @@ fn Session::rename_table(
     }
   }
   let parts = self.parts.copy()
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   let edits : Array[(String, @xml.Edit)] = []
   let sheets = self.sheets.copy()
   let workbook_changes = table_formula_changes(

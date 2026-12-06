@@ -51,6 +51,7 @@ fn clear_rules(
   table_parts~ : Bool = false,
   sparklines~ : Bool = false,
   slicer_metadata~ : Bool = false,
+  selected_cells~ : Array[Address]? = None,
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   let tree = Tree::new(document)
   let root = tree.root("worksheet")
@@ -103,7 +104,22 @@ fn clear_rules(
             edits.append(updates)
           }
         } else if name == "hyperlink" {
-          if target.covers(Range::parse(child.attribute("ref").unwrap_or(""))) {
+          let range = Range::parse(child.attribute("ref").unwrap_or(""))
+          if target.covers(range) {
+            removed.push(child)
+          } else if target.intersects(range) && selected_cells is Some(cells) {
+            let count = (range.bottom - range.top + 1).to_int64() *
+              (range.right - range.left + 1).to_int64()
+            guard cells
+              .iter()
+              .filter(address => range.contains(address))
+              .count()
+              .to_int64() ==
+              count else {
+              @failure.reject(
+                "protected-content", "Multi-area clearing cannot split a hyperlink",
+              )
+            }
             removed.push(child)
           }
         } else if clear_rule_selected(child, target, "ref") {

@@ -1,3 +1,5 @@
+import { PptxHyperlinkForm } from "./pptx-hyperlink.js";
+import { pptxReason } from "../web/presentation-messages.js";
 import { PptxConnectors } from "./pptx-connectors.js";
 import {
   pptxTableCellCount,
@@ -11,7 +13,7 @@ import { WordArt } from "@open-document/ui/word-art";
 import { PptxMedia } from "./pptx-media.js";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
-import type { PptxObjectEdit, PptxHyperlink } from "../web/pptx.js";
+import type { PptxObjectEdit } from "../web/pptx.js";
 import { pptxInsertKinds } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -22,7 +24,7 @@ import { PlaceholderType, PptxPlaceholder } from "./pptx-placeholder.js";
 import type { PptxPlaceholderType } from "../web/pptx.js";
 import { PptxShapeAdjustments } from "./pptx-shape-adjustments.js";
 import { PptxTextFrame } from "./pptx-text-frame.js";
-import { PptxPicture, ImageInsetsForm } from "./pptx-picture.js";
+import { PptxPicture, ImageInsetsForm, InsertPicture } from "./pptx-picture.js";
 import { PptxFormat, PptxParagraph } from "./pptx-format.js";
 import {
   PptxCells,
@@ -57,7 +59,10 @@ export function PptxObjects({
     height: 96,
     text: "",
   });
-  const query = editor.query;
+  const validGeometry = [draft.x, draft.y, draft.width, draft.height].every(
+    Number.isFinite,
+  );
+  const query = editor.getSnapshot().data;
   const [placeholderType, setPlaceholderType] =
     useState<PptxPlaceholderType>("body");
   const selectedRows = query.table
@@ -72,9 +77,12 @@ export function PptxObjects({
     (object) => object.id === query.selection.object,
   );
   const objectMode = query.selection.mode === "object";
-  const sameParent = query.objects
-    .filter((object) => query.selection.objects.includes(object.id))
-    .every((object) => object.parent === selected?.parent);
+  const selectedObjects = query.objects.filter((object) =>
+    query.selection.objects.includes(object.id),
+  );
+  const sameParent = selectedObjects.every(
+    (object) => object.parent === selected?.parent,
+  );
   const hyperlink = objectMode ? selected?.hyperlink : query.textHyperlink;
   const duplicationReason = query.objects.find(
     (object) =>
@@ -136,7 +144,7 @@ export function PptxObjects({
                     type="number"
                     step="any"
                     required
-                    value={draft[key]}
+                    value={Number.isFinite(draft[key]) ? draft[key] : ""}
                     min={
                       key === "x" || key === "y"
                         ? -14400
@@ -178,7 +186,7 @@ export function PptxObjects({
                   draft.kind === "text" ||
                   draft.kind === "line"
                 }
-                title={shapeTypeReason}
+                title={pptxReason(state.locale, shapeTypeReason)}
                 onClick={() =>
                   controller.run(() =>
                     draft.kind === "text" || draft.kind === "line"
@@ -202,7 +210,9 @@ export function PptxObjects({
                   />
                   <button
                     type="button"
-                    disabled={!!query.editView.operations.rename}
+                    disabled={
+                      !validGeometry || !!query.editView.operations.rename
+                    }
                     onClick={() =>
                       controller.run(() =>
                         editor.editObjects({
@@ -227,7 +237,7 @@ export function PptxObjects({
           <WordArt
             controller={controller}
             state={state}
-            disabled={disabled || !!editor.query.readOnlyReason}
+            disabled={disabled || !!query.readOnlyReason}
             apply={async (preset, text) => {
               await editor.editObjects({
                 action: "insertWordArt",
@@ -241,7 +251,7 @@ export function PptxObjects({
             controller={controller}
             state={state}
             editor={editor}
-            disabled={disabled}
+            disabled={disabled || !validGeometry}
             box={{
               x: draft.x,
               y: draft.y,
@@ -297,6 +307,7 @@ export function PptxObjects({
               <button
                 type="submit"
                 disabled={
+                  !validGeometry ||
                   !Number.isInteger(Number(rows)) ||
                   !Number.isInteger(Number(columns)) ||
                   Number(rows) * Number(columns) > pptxTableCellCount
@@ -317,7 +328,7 @@ export function PptxObjects({
                       !Number.isInteger(Number(columns)) ||
                       Number(rows) * Number(columns) > pptxTableCellCount
                     }
-                    title={selected.tableFillReason}
+                    title={pptxReason(state.locale, selected.tableFillReason)}
                     onClick={() =>
                       controller.run(() =>
                         editor.editObjects({
@@ -381,7 +392,10 @@ export function PptxObjects({
                   key={operation}
                   type="button"
                   disabled={!!query.table!.operations[operation]}
-                  title={query.table!.operations[operation]}
+                  title={pptxReason(
+                    state.locale,
+                    query.table!.operations[operation],
+                  )}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() =>
                     controller.run(() =>
@@ -395,9 +409,21 @@ export function PptxObjects({
                   {label}
                 </button>
               ))}
-              {query.table.reason && <p>{query.table.reason}</p>}
+              {query.table.reason && (
+                <p>{pptxReason(state.locale, query.table.reason)}</p>
+              )}
               <PptxTableSize
-                key={`${state.document?.documentId}:${JSON.stringify([query.selection, query.table.rowHeight, query.table.columnWidth])}`}
+                key={JSON.stringify([
+                  state.document?.documentId,
+                  query.slide,
+                  query.table.object,
+                  query.table.firstRow,
+                  query.table.lastRow,
+                  query.table.firstColumn,
+                  query.table.lastColumn,
+                ])}
+                table={query.table}
+                revision={query.revision}
                 controller={controller}
                 state={state}
                 editor={editor}
@@ -413,7 +439,14 @@ export function PptxObjects({
           )}
           {query.table && (
             <PptxTableStyle
-              key={`${state.document?.documentId}:${query.table.object}:${JSON.stringify(query.table.style)}`}
+              key={JSON.stringify([
+                state.document?.documentId,
+                query.editView.kind,
+                query.editView.slide,
+                query.slide,
+                query.table.object,
+              ])}
+              query={query.table.style}
               controller={controller}
               state={state}
               editor={editor}
@@ -428,7 +461,7 @@ export function PptxObjects({
                 query.table.lastRow,
                 query.table.firstColumn,
                 query.table.lastColumn,
-                query.table.format,
+                { ...query.table.format, borderDash: undefined },
               ])}
               controller={controller}
               state={state}
@@ -439,39 +472,13 @@ export function PptxObjects({
         </>
       )}
       {task === "insert" && (
-        <>
-          <fieldset disabled={disabled || !!query.readOnlyReason}>
-            <legend>
-              <Icon name="image" />
-              {t.insertImage}
-            </legend>
-            <label>
-              <Icon name="upload" />
-              {t.pictureFile}
-              <input
-                type="file"
-                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (!file) return;
-                  controller.run(async () => {
-                    if (!file.size || file.size > editor.inputLimits.imageBytes)
-                      throw new Error(t.imageInputLimit);
-                    await editor.editObjects({
-                      action: "insertImage",
-                      bytes: new Uint8Array(await file.arrayBuffer()),
-                      x: draft.x,
-                      y: draft.y,
-                      width: draft.width,
-                      height: draft.height,
-                    });
-                  });
-                }}
-              />
-            </label>
-          </fieldset>
-        </>
+        <InsertPicture
+          controller={controller}
+          state={state}
+          editor={editor}
+          disabled={disabled || !!query.readOnlyReason || !validGeometry}
+          box={draft}
+        />
       )}
       {(task === "insert" || selected?.media) && (
         <PptxMedia
@@ -479,6 +486,7 @@ export function PptxObjects({
           state={state}
           editor={editor}
           disabled={disabled}
+          validGeometry={validGeometry}
           box={{
             x: draft.x,
             y: draft.y,
@@ -489,37 +497,34 @@ export function PptxObjects({
       )}
       {task === "object" && selected && (
         <>
-          {(selected.kind === "image" ||
-            !selected.picture.replaceReason ||
-            !!selected.appearance.imageFill) && (
-            <>
-              <PptxPicture
-                key={`${state.document?.documentId}:${JSON.stringify([query.selection, selected?.picture])}`}
-                controller={controller}
-                state={state}
-                editor={editor}
-                disabled={disabled || !!query.readOnlyReason}
-              />
-              <ImageInsetsForm
-                key={`image-insets:${state.document?.documentId}:${query.selection.objects.join(",")}`}
-                controller={controller}
-                state={state}
-                values={selected?.imageInsets ?? [0, 0, 0, 0]}
-                reason={
-                  query.objects.find(
-                    (object) =>
-                      query.selection.objects.includes(object.id) &&
-                      object.imageInsetsReason,
-                  )?.imageInsetsReason ?? ""
-                }
-                disabled={
-                  disabled || !objectMode || !selected || !!query.readOnlyReason
-                }
-                onApply={(insets) =>
-                  editor.editObjects({ action: "imageInsets", insets })
-                }
-              />
-            </>
+          {(selectedObjects.some((object) => object.kind === "image") ||
+            !selected.picture.replaceReason) && (
+            <PptxPicture
+              key={JSON.stringify(query.selection)}
+              controller={controller}
+              state={state}
+              editor={editor}
+              disabled={disabled || !!query.readOnlyReason}
+            />
+          )}
+          {(selected.kind === "image" || !!selected.appearance.imageFill) && (
+            <ImageInsetsForm
+              key={`image-insets:${state.document?.documentId}:${query.selection.objects.join(",")}`}
+              controller={controller}
+              state={state}
+              values={selected.imageInsets}
+              reason={
+                query.objects.find(
+                  (object) =>
+                    query.selection.objects.includes(object.id) &&
+                    object.imageInsetsReason,
+                )?.imageInsetsReason ?? ""
+              }
+              disabled={disabled || !objectMode || !!query.readOnlyReason}
+              onApply={(insets) =>
+                editor.editObjects({ action: "imageInsets", insets })
+              }
+            />
           )}
           <button
             type="button"
@@ -530,7 +535,7 @@ export function PptxObjects({
               !sameParent ||
               !!duplicationReason
             }
-            title={duplicationReason}
+            title={pptxReason(state.locale, duplicationReason)}
             onClick={() =>
               controller.run(() =>
                 editor.editObjects({ action: "duplicate", dx: 18, dy: 18 }),
@@ -549,7 +554,7 @@ export function PptxObjects({
               !sameParent ||
               !!deletionReason
             }
-            title={deletionReason}
+            title={pptxReason(state.locale, deletionReason)}
             onClick={() =>
               controller.run(() => editor.editObjects({ action: "delete" }))
             }
@@ -557,10 +562,12 @@ export function PptxObjects({
             <Icon name="trash" />
             {t.deleteObject}
           </button>
-          {selected?.deleteReason && <p>{selected.deleteReason}</p>}
+          {selected?.deleteReason && (
+            <p>{pptxReason(state.locale, selected.deleteReason)}</p>
+          )}
           {selected?.duplicateReason &&
             selected.duplicateReason !== selected.deleteReason && (
-              <p>{selected.duplicateReason}</p>
+              <p>{pptxReason(state.locale, selected.duplicateReason)}</p>
             )}
           <PptxConnectors
             key={`connector:${selected?.id}:${JSON.stringify(selected?.connector)}`}
@@ -571,13 +578,13 @@ export function PptxObjects({
             insert={false}
           />
           <PptxShapeAdjustments
-            key={`${state.document?.documentId}:${query.revision}:${query.selection.objects.join(",")}`}
+            key={JSON.stringify([state.document?.documentId, query.selection])}
             controller={controller}
             state={state}
             editor={editor}
             disabled={disabled}
           />
-          <PptxHyperlink
+          <PptxHyperlinkForm
             key={`link:${state.document?.documentId}:${query.selection.object}:${JSON.stringify([hyperlink?.value ?? null, !objectMode && query.textHyperlink.mixed])}`}
             controller={controller}
             state={state}
@@ -585,7 +592,22 @@ export function PptxObjects({
             disabled={disabled}
           />
           <PptxPaint
-            key={`${state.document?.documentId}:${query.selection.mode}:${query.selection.objects.map((id) => JSON.stringify(query.objects.find((o) => o.id === id)?.appearance)).join(",")}`}
+            key={JSON.stringify([
+              query.selection,
+              selectedObjects.map(
+                ({
+                  appearance: {
+                    fillOpacity: _fill,
+                    strokeOpacity: _stroke,
+                    imageFillMode: _mode,
+                    dash: _dash,
+                    dashPattern: _dashPattern,
+                    dashReason: _dashReason,
+                    ...paint
+                  },
+                }) => paint,
+              ),
+            ])}
             controller={controller}
             state={state}
             editor={editor}
@@ -637,187 +659,21 @@ export function PptxObjects({
             disabled={disabled}
           />
           <PptxTextFrame
-            key={`${state.document?.documentId}:${JSON.stringify(query.objects.filter((object) => query.selection.objects.includes(object.id)).map((object) => [object.id, object.textFrame]))}`}
+            key={JSON.stringify([
+              state.document?.documentId,
+              query.editView.kind,
+              query.editView.slide,
+              [...query.selection.objects].sort(),
+            ])}
             controller={controller}
             state={state}
             editor={editor}
+            selectedObjects={selectedObjects}
+            revision={query.revision}
             disabled={disabled}
           />
         </>
       )}
-    </section>
-  );
-}
-
-function PptxHyperlink({
-  controller,
-  state,
-  editor,
-  disabled,
-}: {
-  controller: EditorController;
-  state: UiSnapshot;
-  editor: PresentationEditor;
-  disabled: boolean;
-}) {
-  const t = messages(state.locale),
-    query = editor.query;
-  const textMode = query.selection.mode === "text";
-  const current = textMode
-    ? query.textHyperlink
-    : query.objects.find((object) => object.id === query.selection.object)
-        ?.hyperlink;
-  const link = current?.value;
-  const [kind, setKind] = useState<PptxHyperlink["kind"]>(
-    link?.kind ?? "external",
-  );
-  const [address, setAddress] = useState(
-    link?.kind === "external" ? link.target : "",
-  );
-  const [slide, setSlide] = useState(
-    link?.kind === "slide" ? link.target : (query.slides[0]?.id ?? ""),
-  );
-  const actions = [
-    ["firstslide", t.hyperlinkFirstSlide],
-    ["lastslide", t.hyperlinkLastSlide],
-    ["nextslide", t.hyperlinkNextSlide],
-    ["previousslide", t.hyperlinkPreviousSlide],
-    ["lastslideviewed", t.hyperlinkLastViewed],
-    ["endshow", t.hyperlinkEndShow],
-  ] as const;
-  const [action, setAction] = useState<
-    Extract<PptxHyperlink, { kind: "action" }>["target"]
-  >(link?.kind === "action" ? link.target : "nextslide");
-  const blocked =
-    disabled ||
-    query.selection.objects.length !== 1 ||
-    !current ||
-    !!current.reason;
-  return (
-    <section aria-label={textMode ? t.textHyperlink : t.objectHyperlink}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          controller.run(() =>
-            editor.editObjects({
-              action: "hyperlink",
-              link:
-                kind === "action"
-                  ? { kind, target: action }
-                  : { kind, target: kind === "external" ? address : slide },
-            }),
-          );
-        }}
-      >
-        <fieldset disabled={blocked}>
-          <legend>
-            <Icon name="link" />
-            {textMode ? t.textHyperlink : t.objectHyperlink}
-          </legend>
-          <label>
-            {t.hyperlinkKind}
-            <select
-              aria-label={t.hyperlinkKind}
-              value={kind}
-              onChange={(event) => {
-                const kind = event.currentTarget.value;
-                if (
-                  kind === "external" ||
-                  kind === "slide" ||
-                  kind === "action"
-                )
-                  setKind(kind);
-              }}
-            >
-              <option value="external">{t.hyperlinkExternal}</option>
-              <option value="slide">{t.hyperlinkSlide}</option>
-              <option value="action">{t.hyperlinkAction}</option>
-            </select>
-          </label>
-          {kind === "external" ? (
-            <label>
-              {t.hyperlinkAddress}
-              <input
-                type="url"
-                required
-                maxLength={2048}
-                value={address}
-                onChange={(event) => setAddress(event.currentTarget.value)}
-              />
-            </label>
-          ) : kind === "action" ? (
-            <label>
-              {t.hyperlinkNavigation}
-              <select
-                aria-label={t.hyperlinkNavigation}
-                value={action}
-                onChange={(event) => {
-                  const choice = actions.find(
-                    ([value]) => value === event.currentTarget.value,
-                  );
-                  if (choice) setAction(choice[0]);
-                }}
-              >
-                {actions.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <label>
-              {t.hyperlinkTargetSlide}
-              <select
-                aria-label={t.hyperlinkTargetSlide}
-                value={slide}
-                onChange={(event) => setSlide(event.currentTarget.value)}
-              >
-                {query.slides.map((slide, index) => (
-                  <option key={slide.id} value={slide.id}>
-                    {index + 1}. {slide.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button type="submit">
-            <Icon name="check" />
-            {t.hyperlinkApply}
-          </button>
-          <button
-            type="button"
-            disabled={!link && !(textMode && query.textHyperlink.mixed)}
-            onClick={() =>
-              controller.run(() =>
-                editor.editObjects({ action: "hyperlink", link: null }),
-              )
-            }
-          >
-            <Icon name="trash" />
-            {t.hyperlinkRemove}
-          </button>
-        </fieldset>
-      </form>
-      {current?.reason && <p>{current.reason}</p>}
-      {!blocked &&
-        link &&
-        (link.kind === "external" ? (
-          <a href={link.target} target="_blank" rel="noopener noreferrer">
-            {t.hyperlinkOpen}
-          </a>
-        ) : link.kind === "action" &&
-          (link.target === "lastslideviewed" || link.target === "endshow") ? (
-          <p>{t.hyperlinkShowOnly}</p>
-        ) : (
-          <button
-            type="button"
-            onClick={() => controller.run(() => editor.followHyperlink())}
-          >
-            <Icon name="arrow-right" />
-            {t.hyperlinkOpen}
-          </button>
-        ))}
     </section>
   );
 }

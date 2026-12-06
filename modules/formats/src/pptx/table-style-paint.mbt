@@ -70,7 +70,8 @@ fn table_style_line(
 ///|
 fn Ref::table_pen(self : Ref) -> Unit raise @failure.Failure {
   self.table_children([
-    "noFill", "solidFill", "prstDash", "round", "bevel", "miter", "headEnd", "tailEnd",
+    "noFill", "solidFill", "prstDash", "custDash", "round", "bevel", "miter", "headEnd",
+    "tailEnd",
   ])
   table_profile(
     self.node.text.trim().is_empty() &&
@@ -117,9 +118,9 @@ fn Ref::table_pen(self : Ref) -> Unit raise @failure.Failure {
 fn table_style_border(
   theme : Theme,
   container : Ref,
-) -> (String, Double, String, Double) raise @failure.Failure {
+) -> (String, Double, LineDash, Double) raise @failure.Failure {
   guard table_style_line(theme, container) is Some((line, placeholder)) else {
-    return ("", 0, "solid", 1)
+    return ("", 0, Preset("solid"), 1)
   }
   line.table_pen()
   let dash = line_dash([line])
@@ -149,11 +150,11 @@ fn table_style_borders(
   column_span : Int32,
   rtl : Bool,
 ) -> (
-  Array[(String, Double, String, Double)],
+  Array[(String, Double, LineDash, Double)],
   Array[Int32],
   Array[(Ref, Ref?)?],
 ) raise @failure.Failure {
-  let borders : Array[(String, Double, String, Double)] = []
+  let borders : Array[(String, Double, LineDash, Double)] = []
   let priorities : Array[Int32] = []
   let sources : Array[(Ref, Ref?)?] = []
   for
@@ -208,9 +209,9 @@ fn table_style_borders(
     }
     // ONLYOFFICE's absent-style table fallback retains a one-point black grid.
     let fallback = if unstyled {
-      ("000000", 1.0, "solid", 1.0)
+      ("000000", 1.0, Preset("solid"), 1.0)
     } else {
-      ("", 0.0, "solid", 1.0)
+      ("", 0.0, Preset("solid"), 1.0)
     }
     let (value, priority, source) = found.unwrap_or((fallback, 0, None))
     borders.push(value)

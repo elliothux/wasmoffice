@@ -18,7 +18,13 @@ export function preserveGridDraft(event: MouseEvent) {
   if (
     event.button === 0 &&
     event.target instanceof Element &&
-    event.target.closest("button")
+    event.target.closest("button") &&
+    !(
+      event.currentTarget instanceof Element &&
+      event.currentTarget.querySelector(
+        "input:focus, textarea:focus, select:focus",
+      )
+    )
   )
     event.preventDefault();
 }

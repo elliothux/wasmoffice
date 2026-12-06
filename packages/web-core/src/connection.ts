@@ -69,7 +69,7 @@ export class Connection<
   private closed = false;
   private reusable = false;
   private limits: Limits | undefined;
-  private readonly outlines = new OutlineDelta();
+  private readonly outlines = new OutlineDelta("worker");
   private pending:
     | {
         id: number;

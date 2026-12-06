@@ -1,12 +1,8 @@
 ///|
 fn EmfReader::rect(self : EmfReader, rect : @layout.Border) -> @layout.Border {
-  let (x, y) = self.dc.world.point(rect.x, rect.y)
-  {
-    x,
-    y,
-    width: rect.width * self.dc.world.a,
-    height: rect.height * self.dc.world.d,
-  }
+  let device = self.dc.device()
+  let (x, y) = device.point(rect.x, rect.y)
+  { x, y, width: rect.width * device.a, height: rect.height * device.d, }
 }
 
 ///|
@@ -14,8 +10,14 @@ fn EmfReader::vector(
   self : EmfReader,
   path : Array[@layout.PathSegment],
   stroke : Bool,
-) -> Unit {
+) -> Unit raise @failure.Failure {
   let (color, width, style) = self.dc.pen
+  let device = self.dc.device()
+  guard !stroke || color == "" || width == 0 || device.a.abs() == device.d.abs() else {
+    @failure.reject(
+      "unsupported-image", "EMF geometric pen requires uniform mapping",
+    )
+  }
   self.commands.push(
     @layout.Vector(
       path,
@@ -28,12 +30,49 @@ fn EmfReader::vector(
       if width == 0 {
         1
       } else {
-        width * self.dc.world.a
+        width * device.a.abs()
       },
       { ..style, evenOdd: self.dc.odd, },
       self.dc.clip,
     ),
   )
+}
+
+///|
+fn emf_clip_rectangle(path : Array[@layout.PathSegment]) -> @layout.Border? {
+  let points : Array[(Double, Double)] = []
+  for i, segment in path {
+    let point = match segment {
+      @layout.Move(x, y) if i == 0 => (x, y)
+      @layout.Line(x, y) => (x, y)
+      @layout.Close if i == path.length() - 1 => break
+      _ => return None
+    }
+    if points.last() != Some(point) {
+      points.push(point)
+    }
+  }
+  guard points.length() >= 4 else { return None }
+  if points.last() == Some(points[0]) {
+    ignore(points.pop())
+  }
+  guard points.length() == 4 else { return None }
+  let (x0, y0) = points[0]
+  let (x1, y1) = points[2]
+  guard x0 != x1 &&
+    y0 != y1 &&
+    (
+      (points[1] == (x0, y1) && points[3] == (x1, y0)) ||
+      (points[1] == (x1, y0) && points[3] == (x0, y1))
+    ) else {
+    return None
+  }
+  Some({
+    x: x0.min(x1),
+    y: y0.min(y1),
+    width: (x1 - x0).abs(),
+    height: (y1 - y0).abs(),
+  })
 }
 
 ///|
@@ -70,10 +109,12 @@ fn EmfReader::path_record(
         (kind == 27 || !self.path.is_empty()) else {
         @failure.reject("unsupported-image", "EMF line requires an open path")
       }
-      let (x, y) = self.dc.world.point(
-        emf_uint(record, 8, 4).to_double(),
-        emf_uint(record, 12, 4).to_double(),
-      )
+      let (x, y) = self.dc
+        .device()
+        .point(
+          emf_uint(record, 8, 4).to_double(),
+          emf_uint(record, 12, 4).to_double(),
+        )
       self.path.push(
         if kind == 27 {
           @layout.Move(x, y)
@@ -87,6 +128,20 @@ fn EmfReader::path_record(
         @failure.reject("invalid-image", "EMF painted path is incomplete")
       }
       self.vector(self.path, kind == 63)
+      self.path = []
+      self.path_ready = false
+    }
+    67 => {
+      guard size == 12 &&
+        self.path_ready &&
+        !self.path_open &&
+        emf_uint(record, 8, 4) == 5 &&
+        emf_clip_rectangle(self.path) is Some(clip) else {
+        @failure.reject(
+          "unsupported-image", "EMF clip path requires a single copied rectangle",
+        )
+      }
+      self.dc = { ..self.dc, clip: Some(clip), }
       self.path = []
       self.path_ready = false
     }
@@ -106,7 +161,9 @@ fn EmfReader::path_record(
         @failure.reject("invalid-image", "Invalid EMF polygon or curve bounds")
       }
       let points = Array::makei(count, i => {
-        self.dc.world.point(
+        self.dc
+        .device()
+        .point(
           (emf_uint(record, 28 + i * 4, 2) << 16 >> 16).to_double(),
           (emf_uint(record, 30 + i * 4, 2) << 16 >> 16).to_double(),
         )

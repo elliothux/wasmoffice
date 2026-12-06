@@ -184,6 +184,12 @@ fn Expression::evaluate(
         _ => Error("#VALUE!")
       }
     }
+    Function("TODAY", _) => {
+      guard work.calendar_date is Some((year, month, day)) else {
+        @failure.reject("unsupported-formula", today_date_required)
+      }
+      Number(date_serial(year, month, day, work.date1904).to_double())
+    }
     Function("RAND", _) => {
       guard work.random is Some(random) else {
         @failure.reject(

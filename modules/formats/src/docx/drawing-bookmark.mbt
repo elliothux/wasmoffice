@@ -14,7 +14,8 @@ fn Session::edit_drawing_bookmark_links(
   for relation in self.relationships() {
     if relation.external &&
       relation.kind == rel_uri + "/hyperlink" &&
-      relation.target.to_lower() == "#" + name.to_lower() {
+      @layout.bookmark_name_key(relation.target) ==
+      @layout.bookmark_name_key("#" + name) {
       owners.get_or_init(relation.owner, () => Map([]))[relation.id] = relation
     }
   }

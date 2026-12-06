@@ -1,4 +1,13 @@
+import {
+  columnLabel,
+  hasMultipleAreas,
+  singleRangeHelp,
+} from "./xlsx-selection.js";
 import { useState } from "react";
+import type { RibbonAction } from "@open-document/ui/ribbon";
+export { XlsxSheetStrip } from "./xlsx-sheet-strip.js";
+import { xlsxMessage } from "./xlsx-message.js";
+import { xlsxBounds } from "../core/xlsx-geometry.js";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
   preserveGridDraft,
@@ -19,69 +28,6 @@ interface SheetProps {
   disabled: boolean;
 }
 
-export function XlsxSheetStrip({
-  controller,
-  state,
-  editor,
-  disabled,
-  manage,
-}: SheetProps & { manage?: (() => void) | undefined }) {
-  const t = messages(state.locale);
-  const query = editor.currentState;
-  const visible = query.sheets.filter((sheet) => sheet.state === "visible");
-  return (
-    <nav
-      className="od-sheets"
-      aria-label={t.sheet}
-      onMouseDown={preserveGridDraft}
-    >
-      {visible.map((sheet) => (
-        <button
-          type="button"
-          key={sheet.id}
-          aria-current={sheet.id === query.sheet ? "page" : undefined}
-          disabled={disabled}
-          onClick={() =>
-            controller.run(() => editor.objects.select("A1", sheet.id))
-          }
-        >
-          {sheet.name}
-        </button>
-      ))}
-      {manage && (
-        <div className="od-sheets-actions">
-          <button
-            type="button"
-            className="od-icon-command"
-            aria-label={t.addSheet}
-            title={t.addSheet}
-            disabled={
-              disabled ||
-              query.sheets.length >= xlsxWorksheetCount ||
-              !!query.sheetEditReason
-            }
-            onClick={() =>
-              controller.run(() => editor.objects.editSheet({ action: "add" }))
-            }
-          >
-            <Icon name="plus" />
-          </button>
-          <button
-            type="button"
-            className="od-icon-command"
-            aria-label={t.manageSheets}
-            title={t.manageSheets}
-            disabled={disabled}
-            onClick={manage}
-          >
-            <Icon name="more-horizontal" />
-          </button>
-        </div>
-      )}
-    </nav>
-  );
-}
-
 export function XlsxSheets({
   controller,
   state,
@@ -91,6 +37,7 @@ export function XlsxSheets({
 }: SheetProps & { task: "sheets" | "dimensions" }) {
   const t = messages(state.locale),
     query = editor.currentState;
+  const multi = hasMultipleAreas(query.selection);
   const [chosen, setChosen] = useState("");
   const [name, setName] = useState("");
   const [height, setHeight] = useState("");
@@ -175,7 +122,7 @@ export function XlsxSheets({
             </form>
             {query.sheetRenameReason &&
               query.sheetRenameReason !== query.sheetEditReason && (
-                <p>{query.sheetRenameReason}</p>
+                <p>{xlsxMessage(state.locale, query.sheetRenameReason)}</p>
               )}
             <button
               type="button"
@@ -255,7 +202,9 @@ export function XlsxSheets({
               {t.showSheet}
             </button>
           </fieldset>
-          {query.sheetEditReason && <p>{query.sheetEditReason}</p>}
+          {query.sheetEditReason && (
+            <p>{xlsxMessage(state.locale, query.sheetEditReason)}</p>
+          )}
         </>
       ) : (
         <fieldset disabled={disabled || !!query.dimensions.readOnlyReason}>
@@ -263,6 +212,7 @@ export function XlsxSheets({
             <Icon name="ruler" />
             {t.dimensions}
           </legend>
+          {multi && <p>{singleRangeHelp(state.locale)}</p>}
           <label>
             <input
               type="checkbox"
@@ -349,6 +299,7 @@ export function XlsxSheets({
               </label>
               <button
                 type="button"
+                disabled={multi}
                 onClick={() =>
                   setSeed({
                     sheet: query.sheet,
@@ -373,8 +324,10 @@ export function XlsxSheets({
               type="button"
               key={direction}
               disabled={
-                series &&
-                (!source.trim() || (seriesMode === "date" && !dateStep.trim()))
+                multi ||
+                (series &&
+                  (!source.trim() ||
+                    (seriesMode === "date" && !dateStep.trim())))
               }
               onClick={() =>
                 controller.run(() =>
@@ -419,6 +372,7 @@ export function XlsxSheets({
             <button
               key={label}
               type="button"
+              disabled={multi}
               onClick={() =>
                 controller.run(() =>
                   editor.objects.editSheet({
@@ -442,6 +396,7 @@ export function XlsxSheets({
             <button
               type="button"
               key={action}
+              disabled={multi}
               onClick={() =>
                 controller.run(() => {
                   const range = editor.currentState.selection.range,
@@ -461,6 +416,7 @@ export function XlsxSheets({
           ))}
           <button
             type="button"
+            disabled={multi}
             onClick={() => controller.run(() => editor.autoFit("rows"))}
           >
             <Icon name="ruler" />
@@ -468,6 +424,7 @@ export function XlsxSheets({
           </button>
           <button
             type="button"
+            disabled={multi}
             onClick={() => controller.run(() => editor.autoFit("columns"))}
           >
             <Icon name="ruler" />
@@ -476,6 +433,7 @@ export function XlsxSheets({
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              if (hasMultipleAreas(editor.currentState.selection)) return;
               controller.run(async () => {
                 const range = editor.currentState.selection.range;
                 await editor.objects.editSheet({
@@ -505,7 +463,7 @@ export function XlsxSheets({
                 onChange={(event) => setHeight(event.currentTarget.value)}
               />
             </label>
-            <button type="submit" disabled={!height}>
+            <button type="submit" disabled={multi || !height}>
               <Icon name="ruler" />
               {t.setRowHeight}
             </button>
@@ -513,6 +471,7 @@ export function XlsxSheets({
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              if (hasMultipleAreas(editor.currentState.selection)) return;
               controller.run(async () => {
                 const range = editor.currentState.selection.range;
                 await editor.objects.editSheet({
@@ -542,13 +501,13 @@ export function XlsxSheets({
                 onChange={(event) => setWidth(event.currentTarget.value)}
               />
             </label>
-            <button type="submit" disabled={!width}>
+            <button type="submit" disabled={multi || !width}>
               <Icon name="ruler" />
               {t.setColumnWidth}
             </button>
           </form>
           {query.dimensions.readOnlyReason && (
-            <p>{query.dimensions.readOnlyReason}</p>
+            <p>{xlsxMessage(state.locale, query.dimensions.readOnlyReason)}</p>
           )}
         </fieldset>
       )}
@@ -586,78 +545,102 @@ export function XlsxView({ controller, state, editor, disabled }: SheetProps) {
           {t[key]}
         </label>
       ))}
-      {query.view.readOnlyReason && <p>{query.view.readOnlyReason}</p>}
+      {query.view.readOnlyReason && (
+        <p>{xlsxMessage(state.locale, query.view.readOnlyReason)}</p>
+      )}
     </fieldset>
   );
 }
 
-export function XlsxFrozen({
+export function freezeActions({
   controller,
   state,
   editor,
   disabled,
-}: SheetProps) {
-  const t = messages(state.locale),
-    query = editor.currentState;
+}: SheetProps): RibbonAction[] {
+  const t = messages(state.locale);
+  const { selection, sheet, frozen } = editor.currentState;
+  const blocked =
+    disabled ||
+    state.mode !== "edit" ||
+    !!state.document?.stopped ||
+    !!frozen.readOnlyReason;
+  const command = (
+    label: string,
+    rows: number,
+    columns: number,
+    unavailable = false,
+  ): RibbonAction => ({
+    label,
+    icon: "grid",
+    disabled:
+      blocked ||
+      unavailable ||
+      (rows === frozen.rows && columns === frozen.columns),
+    run: () =>
+      controller.run(() =>
+        editor.objects.editSheet({ action: "freeze", rows, columns }, sheet),
+      ),
+  });
+  const { top, left } = xlsxBounds(selection.anchor);
+  const multiple = hasMultipleAreas(selection);
+  const actions = [
+    command(
+      t.freezeSelection,
+      top - 1,
+      left - 1,
+      multiple || (top === 1 && left === 1),
+    ),
+    command(t.freezeTopRow, 1, 0),
+    command(t.freezeFirstColumn, 0, 1),
+  ];
+  if (top > 2)
+    actions.push(
+      command(
+        t.freezeToRow.replace("{row}", String(top - 1)),
+        top - 1,
+        0,
+        multiple,
+      ),
+    );
+  if (left > 2)
+    actions.push(
+      command(
+        t.freezeToColumn.replace("{column}", columnLabel(left - 1)),
+        0,
+        left - 1,
+        multiple,
+      ),
+    );
+  actions.push(command(t.unfreezePanes, 0, 0));
+  return actions;
+}
+
+export function XlsxFrozen(props: SheetProps) {
+  const { state, editor } = props;
+  const t = messages(state.locale);
+  const { selection, frozen } = editor.currentState;
   return (
-    <fieldset disabled={disabled || !!query.frozen.readOnlyReason}>
+    <fieldset disabled={props.disabled || !!frozen.readOnlyReason}>
       <legend>
         <Icon name="grid" />
         {t.freezePanes}
       </legend>
-      <button
-        type="button"
-        disabled={
-          query.selection.range.top === 1 && query.selection.range.left === 1
-        }
-        onClick={() =>
-          controller.run(() =>
-            editor.objects.editSheet({
-              action: "freeze",
-              rows: query.selection.range.top - 1,
-              columns: query.selection.range.left - 1,
-            }),
-          )
-        }
-      >
-        <Icon name="grid" />
-        {t.freezeSelection}
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          controller.run(() =>
-            editor.objects.editSheet({ action: "freeze", rows: 1, columns: 0 }),
-          )
-        }
-      >
-        <Icon name="grid" />
-        {t.freezeTopRow}
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          controller.run(() =>
-            editor.objects.editSheet({ action: "freeze", rows: 0, columns: 1 }),
-          )
-        }
-      >
-        <Icon name="grid" />
-        {t.freezeFirstColumn}
-      </button>
-      <button
-        type="button"
-        disabled={query.frozen.rows === 0 && query.frozen.columns === 0}
-        onClick={() =>
-          controller.run(() =>
-            editor.objects.editSheet({ action: "freeze", rows: 0, columns: 0 }),
-          )
-        }
-      >
-        <Icon name="grid" />
-        {t.unfreezePanes}
-      </button>
-      {query.frozen.readOnlyReason && <p>{query.frozen.readOnlyReason}</p>}
+      {hasMultipleAreas(selection) && <p>{singleRangeHelp(state.locale)}</p>}
+      {freezeActions(props).map((action) => (
+        <button
+          key={action.label}
+          type="button"
+          disabled={action.disabled}
+          onClick={action.run}
+        >
+          <Icon name={action.icon} />
+          {action.label}
+        </button>
+      ))}
+      {frozen.readOnlyReason && (
+        <p>{xlsxMessage(state.locale, frozen.readOnlyReason)}</p>
+      )}
     </fieldset>
   );
 }

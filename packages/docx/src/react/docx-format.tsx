@@ -3,7 +3,7 @@ import {
   EditorCommandButton,
   EditorFontControls,
 } from "@open-document/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import type {
   FormatValue,
@@ -38,6 +38,7 @@ export function NumericFormat({
   step,
   apply,
   mixed,
+  selectionKey,
   onApply,
   disabled,
 }: {
@@ -48,17 +49,49 @@ export function NumericFormat({
   step: number;
   apply: string;
   mixed: string;
+  selectionKey?: string;
   disabled: boolean;
-  onApply: (value: number) => void;
+  onApply: (
+    value: number,
+    options?: { blur?: boolean; scope?: string | undefined },
+  ) => void;
 }) {
   const current = value?.kind === "value" ? String(value.value) : "";
   const [draft, setDraft] = useState(current);
-  useEffect(() => setDraft(current), [current]);
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirtyScope = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    dirtyScope.current = undefined;
+    setDraft(current);
+  }, [current, selectionKey]);
+
+  const commit = (blur: boolean) => {
+    const scope = dirtyScope.current;
+    dirtyScope.current = undefined;
+    if (disabled || draft === "") {
+      setDraft(current);
+      return;
+    }
+    const next = Number(draft);
+    if (!Number.isFinite(next) || next < min || next > max) {
+      setDraft(current);
+      return;
+    }
+    if (blur && (scope === undefined || draft === current)) {
+      setDraft(current);
+      return;
+    }
+    if (!blur && scope === undefined && draft === current) return;
+    onApply(next, { blur, scope: scope ?? selectionKey });
+    if (blur) setDraft(current);
+  };
+
   return (
     <form
+      ref={formRef}
       onSubmit={(event) => {
         event.preventDefault();
-        if (draft !== "") onApply(Number(draft));
+        commit(false);
       }}
     >
       <label>
@@ -71,7 +104,27 @@ export function NumericFormat({
           step={step}
           disabled={disabled}
           placeholder={value?.kind === "mixed" ? mixed : ""}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          onChange={(event) => {
+            if (dirtyScope.current === undefined)
+              dirtyScope.current = selectionKey ?? "";
+            setDraft(event.currentTarget.value);
+          }}
+          onBlur={(event) => {
+            if (
+              event.relatedTarget instanceof Node &&
+              formRef.current?.contains(event.relatedTarget)
+            )
+              return;
+            commit(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            dirtyScope.current = undefined;
+            setDraft(current);
+            event.currentTarget.blur();
+          }}
         />
       </label>
       <button
@@ -97,7 +150,12 @@ export function DocxFormatCommands({
   portal?: HTMLElement;
 }) {
   const t = messages(state.locale),
-    formatting = editor.getSnapshot().data.formatting;
+    snapshot = editor.getSnapshot(),
+    formatting = snapshot.data.formatting,
+    selectionKey = JSON.stringify([
+      snapshot.documentId,
+      snapshot.data.selection,
+    ]);
   const character = formatting?.character;
   const fontDisabled = disabled || !formatting || !!formatting.fontReason;
   const paragraphDisabled =
@@ -196,7 +254,18 @@ export function DocxFormatCommands({
             disabled={disabled}
             apply={t.apply}
             mixed={t.mixed}
-            onApply={(spacing) => set({ spacing })}
+            selectionKey={selectionKey}
+            onApply={(spacing, options) => {
+              if (options?.blur) {
+                const live = editor.getSnapshot();
+                const liveKey = JSON.stringify([
+                  live.documentId,
+                  live.data.selection,
+                ]);
+                if (options.scope && liveKey !== options.scope) return;
+              }
+              set({ spacing });
+            }}
           />
           <label>
             {t.textColor}
@@ -368,6 +437,29 @@ export function DocxFormatCommands({
         {(["bold", "italic", "underline", "strike"] as const).map((id) => (
           <EditorCommandButton key={id} id={id} iconOnly />
         ))}
+        {(["superscript", "subscript"] as const).map((value) => {
+          const active =
+            character?.vertAlign.kind === "value" &&
+            character.vertAlign.value === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              className="od-icon-command"
+              disabled={disabled}
+              aria-pressed={
+                character?.vertAlign.kind === "mixed" ? "mixed" : active
+              }
+              aria-label={t[value]}
+              title={t[value]}
+              onClick={() => set({ vertAlign: active ? "baseline" : value })}
+            >
+              <span className="od-script-symbol" aria-hidden="true">
+                x{value === "superscript" ? <sup>2</sup> : <sub>2</sub>}
+              </span>
+            </button>
+          );
+        })}
         {portal && (
           <EditorColorPalette
             commands={controller.commands}
@@ -386,8 +478,99 @@ export function DocxFormatCommands({
             }
           />
         )}
+        {portal && (
+          <RibbonMenu
+            label={t.highlightColor}
+            portal={portal}
+            className="od-icon-command"
+            disabled={disabled}
+            actions={(
+              ["yellow", "green", "cyan", "magenta", "none"] as const
+            ).map((color) => ({
+              label: t[`highlight_${color}`],
+              icon: color === "none" ? "eraser" : "highlighter",
+              run: () => set({ highlight: color }),
+            }))}
+          >
+            <Icon name="highlighter" />
+          </RibbonMenu>
+        )}
+        <button
+          type="button"
+          className="od-icon-command"
+          disabled={disabled}
+          aria-pressed={!!copied}
+          aria-label={t.formatPainter}
+          title={t.formatPainter}
+          onClick={() =>
+            controller.run(async () => {
+              if (!copied) {
+                setCopied(await editor.formatting.captureFormat());
+              } else {
+                const pending = copied;
+                setCopied(undefined);
+                await editor.formatting.applyFormat(pending);
+              }
+            })
+          }
+        >
+          <Icon name="format-painter" />
+        </button>
+        <button
+          type="button"
+          className="od-icon-command"
+          disabled={disabled}
+          aria-label={t.clearFormats}
+          title={t.clearFormats}
+          onClick={() =>
+            set({
+              family: null,
+              size: null,
+              color: null,
+              bold: null,
+              italic: null,
+              underline: null,
+              strike: null,
+              highlight: null,
+              vertAlign: null,
+              spacing: null,
+            })
+          }
+        >
+          <Icon name="eraser" />
+        </button>
       </Group>
       <Group label={t.paragraph}>
+        {(
+          [
+            ["bullet", "list-nested"],
+            ["decimal", "list-ordered"],
+          ] as const
+        ).map(([format, icon]) => (
+          <button
+            key={format}
+            type="button"
+            className="od-icon-command"
+            disabled={disabled}
+            aria-label={t[`listFormat_${format}`]}
+            title={t[`listFormat_${format}`]}
+            onClick={() =>
+              controller.run(async () => {
+                const currentList = editor.getSnapshot().data.formatting?.list;
+                if (currentList?.kind === "value" && currentList.value) {
+                  await editor.formatting.editList({ action: "remove" });
+                } else {
+                  await editor.formatting.editList({
+                    action: "create",
+                    format,
+                  });
+                }
+              })
+            }
+          >
+            <Icon name={icon} />
+          </button>
+        ))}
         {(["left", "center", "right", "both"] as const).map((value) => (
           <button
             key={value}

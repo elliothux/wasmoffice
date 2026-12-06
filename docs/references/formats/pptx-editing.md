@@ -4,9 +4,23 @@
 
 ## PPTX
 
+查询中的 `revision` 和 `contentRevision` 遵循[共享保存状态合同](shared.md#默认-ui-与编辑宿主)。
+
+从本地文件打开演示文稿后，首次切换到未缓存的母版、跟随内部幻灯片链接或查看下一页备注时，编辑器会按需补读源文件。复制或删除一张幻灯片各生成一条历史记录。删除后读取新活动页的备注可继续补读，撤销一次即可恢复被删页。
+
 `PptxSession.inputLimits()` 与 `PptxClient.inputLimits()` 返回同一核心限额；`PresentationEditor.inputLimits` 提供当前会话的只读值。`PptxInputLimits` 包含单次字体 `fontBytes`、导入文件 `importBytes`、图片与海报 `imageBytes`、媒体 `mediaBytes` 及 RGBA 注册 `rgbaBytes`。它们表示上限，不表示剩余额度。默认 UI 在读取文件前检查，Client 在解码或克隆前检查，Session 在编码前检查；核心继续执行累计、历史与格式保护。`checkPptxInput(command, limits)` 共用命令结构与字节检查；领域 `checkPptxObjectEdit/checkPptxSlideEdit/checkPptxImportInput` 保留结构、类型与属性值检查，字节上限由完整命令检查处理。
 
 DrawingML 对象编号接受无符号 32 位范围，包括 `0`。重复编号、非整数及越界仍拒绝；幻灯片编号继续受其独立下限约束。C0 的 OLE 原件已通过打开与未编辑源保存，未授予 OLE 外观或原生编辑通过。
+
+`query.objects` 保留原生隐藏对象的身份和组关系。`PptxObject.hidden` 包含自身及祖先组的 `p:cNvPr/@hidden` 标记。画布、缩略图、放映、PNG 和 PDF 只绘制可见对象。已有连接线仍按原对象 ID 解析端点。
+
+普通顶层图片分别遵循 `a:picLocks` 的原生位置锁和大小锁。`noMove` 禁用拖动图片、方向键微调和位置输入，仍可拖动缩放柄或修改宽高。`noResize` 隐藏缩放柄并禁用尺寸输入，仍可移动。多选时每个成员都须允许当前操作。保存后保留原生锁定属性。
+
+幻灯片缩略图显示指定修订中已提交的内容。拖动中的位置、属性草稿和选框只在编辑画布上显示。调用低层 `previewPptx` 时，`currentImages: true` 可复用已准备好的图片。若缺少图片，或 TIFF 的采样尺寸与该页独立预览所需的尺寸不同，命令返回带资源键的 `missing-image`。默认编辑器会按该页的预算单独准备图片。缩略图编码期间可继续编辑。
+
+画布点击、Tab 和对象全选使用 `canvasSelectable` 判断目标。隐藏对象和全部成员均不可见的组在此字段返回 `false`。对象面板标明隐藏对象。选中可见组可以展开成员，包括已隐藏的成员。在对象模式下点击名称后，焦点保留在该行；Tab 移到可用的显隐按钮，空格或 Enter 即可切换。直接在名称上按 Enter 可进入画布操作或文字编辑。每次切换立即修改该对象的原生属性。再次显示组时，组内成员各自的隐藏标记保留。
+
+`PresentationEditor.editObjects({ action: "visibility", slide, object, hidden })` 按当前编辑源和对象 ID 操作。查询中的 `visibilityReason` 给出写入限制。继承对象需进入其所属母版或版式编辑。每次实际更改可单独撤销。编辑器在显示对象前准备所需图片，图片解码失败或超过资源限制时保留原显示状态。属性读写对应 [ONLYOFFICE 的 CNvPr 实现](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/CNvPr.cpp#L212)。
 
 文字读取将 `u="heavy"` 与 `sng` 映射为单下划线。纯色 `uFill` 校验后保留原 XML，绘制使用文字色；独立粗细及下划线填色尚未绘制。此行为遵循 [ONLYOFFICE 下划线导入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L9084-L9087)及[未消费填色记录的分支](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L9098-L9195)。未知样式、非纯色填充、扩展描边和非法标记继续保护。实现归 [text-read.mbt](../../../modules/formats/src/pptx/text-read.mbt)。
 
@@ -24,7 +38,7 @@ DrawingML 对象编号接受无符号 32 位范围，包括 `0`。重复编号�
 
 `PresentationEditor.editSlides({ action: "guides", visible, items })` 修改文稿的原生视图辅助线。同步 Wasm/Worker 使用相同的 `editPptxSlides` 命令；核心使用 `SlideEdit::Guides`。`PptxQuery.guides` 返回 `{ visible, items, reason }`。`PptxGuide` 为 `{ orientation: "horz" | "vert", position: number }`，`position` 从页面顶部或左侧起算，单位为磅。`PptxGuide` 和 `PptxGuides` 从 `wasm/pptx` 与 `web/pptx` 导出。
 
-一次命令提交完整列表与显示设置，最多 64 条。核心将有限位置取整到 1/8 磅，原生 `pos` 保持有符号 32 位整数，允许页面外的位置。默认面板可新增水平或垂直线、修改位置、移除单线或清空；新增从页面中点开始，同向后续线向后偏移 12.5 磅并限制在页面边界。面板草稿须显式应用。编辑 Canvas 以虚线显示，隐藏保留列表；放映及静态 PNG/JPEG/PDF 使用内容布局，不包含辅助线。
+一次命令提交完整列表与显示设置，最多 64 条。核心将有限位置取整到 1/8 磅，原生 `pos` 保持有符号 32 位整数，允许页面外的位置。默认面板可新增水平或垂直线、修改位置、移除单线或清空；新增从页面中点开始，同向后续线向后偏移 12.5 磅并限制在页面边界。显示、增删和清空操作立即生效，每次修改可以单独撤销。位置输入在回车或离开输入框时提交，按 Escape 恢复原值。编辑 Canvas 以虚线显示，隐藏保留列表；放映及静态 PNG/JPEG/PDF 使用内容布局，不包含辅助线。
 
 写回只改 `viewProps` 中的 `slideViewPr/cSldViewPr` 显示属性与 `guideLst`。缺少视图部件时创建标准部件、关系和内容类型，合为一项精确历史。其他视图设置、吸附属性、外围注释、页面内容、选择和对象身份保留。页面改尺寸时，水平位置按高度比例、垂直位置按宽度比例一起缩放。相同实际值无操作；旧 revision、活动候选/放映、修改保护、歧义或外部视图关系、未知辅助线结构或范围内注释及资源失败整体拒绝并保留原包。
 
@@ -57,6 +71,12 @@ DrawingML 对象编号接受无符号 32 位范围，包括 `0`。重复编号�
 `PptxGeometry.snapSpacing` 返回零至四项 `PptxSpacing`：`{ axis: "x" | "y", from, to, at }`。横向箭头从 `(from, at)` 到 `(to, at)`，纵向从 `(at, from)` 到 `(at, to)`；坐标为页面磅值，每轴成对显示。返回前用实际候选外框重查相等间距，量化、约束或页面外位置不符合时隐藏箭头。默认 Canvas 只在选择覆盖层绘制双向箭头，源、内容布局、放映和静态输出沿原路径。
 
 等间距沿 `snapToObjects` 开关。角点缩放、零位移轴、Alt/`tolerance: 0` 和明确数值变换不使用该吸附；取消、提交、历史操作和重开清理提示。没有新增命令或保存设置。外框和间隔沿已有分布几何，参考 [ONLYOFFICE distributeHor/distributeVer](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/CommonController.js#L9484-L9585)。交互依据本地 GenOffice 的 `snap.ts` 与 `SlideCanvas.tsx`；核心独立实现有界邻居扫描，不复制其引擎。实现归 [spacing-snap.mbt](../../../modules/formats/src/pptx/spacing-snap.mbt)、[object-snap.mbt](../../../modules/formats/src/pptx/object-snap.mbt)及 [presentation-canvas.ts](../../../packages/pptx/src/web/presentation-canvas.ts)。同尺寸提示归[缩放同尺寸吸附与提示](#缩放同尺寸吸附与提示)，扩展辅助线仍按 P12 实施。
+
+### 对象拖动预览
+
+平移、缩放和旋转对象时，首次调用 `previewTransformPptx` 并传入 `kind: "transform"`。拖动形状调节点时，首次调用 `previewAdjustmentPptx` 并传入 `kind: "adjustment"`。后续预览均使用同一次手势返回的 `candidateId`。每次回复都以手势开始时已提交的对象列表为基准。`changedObjects` 包括选中对象和受变换影响的对象，例如随组合移动的子对象和更新端点的连接线。按 ID 将它们替换到起始列表，保留原顺序，即可得到当前完整对象列表。每次都从同一起始列表重建，拖回原点也遵循这一规则。其余查询字段随本次回复更新。
+
+直接拖动尺寸柄、旋转柄或调节点时，从第一个非零位移开始预览。原地点击不产生修改，图体拖动保留 2 个 CSS 像素的启动距离。拖动调节点期间，源文件和撤销历史保持原值。松手时通过 `finishPptx` 一次提交最终变化，拖回起点再松手不会新增历史。按 Esc 或在拖动期间切换到其他窗口时，编辑器取消预览并恢复原位。返回画布后，即使继续移动再松开鼠标，也不会提交已取消的拖动。取消使用 `cancelPptx`。需要独立完整快照的调用方可直接使用 `queryPptx`。
 
 ### 比例缩放手势
 
@@ -96,7 +116,7 @@ DrawingML 对象编号接受无符号 32 位范围，包括 `0`。重复编号�
 
 ### 网格与吸附设置
 
-`PresentationEditor.editSlides({ action: "snapping", grid, objects, spacing })` 同时修改网格开关、对象间吸附开关和统一间距。同步 Wasm/Worker 使用既有 `editPptxSlides`，核心使用 `SlideEdit::Snapping(SnapSettings)`。`query.snapping` 返回 `{ grid, objects, spacing, reason }`；对象开关同时控制等间距和同尺寸吸附。类型 `PptxSnapSettings` 和含原因的 `PptxSnapping` 从 `wasm/pptx` 与 `web/pptx` 导出。默认面板提供这三项设置和显式应用，普通对象或文字编辑保留未应用草稿。辅助线吸附独立于两个开关。
+`PresentationEditor.editSlides({ action: "snapping", grid, objects, spacing })` 同时修改网格开关、对象间吸附开关和统一间距。同步 Wasm/Worker 使用既有 `editPptxSlides`，核心使用 `SlideEdit::Snapping(SnapSettings)`。`query.snapping` 返回 `{ grid, objects, spacing, reason }`；对象开关同时控制等间距和同尺寸吸附。类型 `PptxSnapSettings` 和含原因的 `PptxSnapping` 从 `wasm/pptx` 与 `web/pptx` 导出。默认面板的开关立即生效。间距在回车或离开输入框时提交，按 Escape 取消输入。辅助线吸附独立于两个开关。
 
 `spacing` 单位为磅，接受 1 EMU（1/12700 磅）至 144 磅，并按整数 EMU 保存。网格缺省关闭，对象间吸附缺省开启，默认间距为 360000 EMU。沿 ONLYOFFICE 使用原生 `gridSpacing.cx` 作为两轴间距；导入超大单位按其 1000 倍修正规则读取。只改开关时保留原 `cx/cy`，明确修改间距才将两者设为同值。写回保留未知属性、辅助线内容、其他视图源和全部页面；缺少视图部件时创建关系及内容类型，设置与必要源变更只提交一次精确历史。旧 revision、活动候选/放映、保护、无效参数及资源失败保留原包。
 
@@ -152,7 +172,7 @@ DrawingML 颜色读取支持原生有符号 `hueOff`，单位为 1/60000 度；�
 
 `PptxQuery.editView` 返回 `kind: "slide" | "master" | "layout"`、返回普通视图的 `slide`、`choices`、`reason` 和 `operations`。`operations` 的 `rename/addLayout/copyLayout/deleteLayout/deleteMaster/addMaster/copyMaster` 分别返回保护原因，空串表示允许。每项源选择包含 `id/name/kind/master`。目录沿文稿声明的母版及版式读取，包含未被页面使用的源；最多 256 个母版和 256 个版式，目录合计最多 1 Mi UTF-16 单元。未知、重复或归属错误的引用保护整个源目录。
 
-`PresentationEditor.showSlide(part)` 和 `selectPptx.slide` 接受目录中的源部件路径。`query.slide` 指向当前源，`query.slides` 始终只列真实幻灯片。默认页栏的“编辑视图”选择器切换母版、版式与普通页面。当前源的本地对象沿既有文字、外观、几何、组合及图片资源事务编辑；普通视图中的继承对象继续只读，版式视图中的母版装饰也只读。
+`PresentationEditor.showSlide(part)` 和 `selectPptx.slide` 接受目录中的源部件路径。`query.slide` 指向当前源，`query.slides` 始终只列真实幻灯片。在“视图 → 幻灯片母版”中进入当前页的母版，再用选择器切换母版或版式。未命名的母版和版式按序号显示。选中继承的图片时，对象面板提供“在母版中编辑”或“在版式中编辑”，跳转后保持该图片选中。点击“返回第 N 页”回到原幻灯片。“视图 → 辅助线与吸附”提供页面辅助线和吸附设置。当前源的本地对象沿既有文字、外观、几何、组合及图片资源事务编辑；普通视图中的继承对象继续只读，版式视图中的母版装饰也只读。
 
 修改写回源部件并重读引用页面，保留页面直接覆盖。需要重新适配的依赖文字框复用字体度量和原有尺寸锁，源、依赖框、资源和前后选择合为一次有界历史。共享框需要不同尺寸、缺字体或预算失败时整项拒绝。未使用的当前源也检查字体、对象、图片和输出预算。当前源最多 4096 个可见对象，并与实际页面共同遵守现有总预算。
 
@@ -186,7 +206,7 @@ DrawingML 颜色读取支持原生有符号 `hueOff`，单位为 1/60000 度；�
 
 `editSlides` 的 `addLayout` 在所选母版下新增空白版式；选择版式时新增到其后。`copyLayout` 在同一母版下复制版式，保留源名称，重映射对象身份并共享图片及链接；图表等尚无复制所有权支持的资源保护复制。`deleteLayout` 仅删除没有页面或其他部件引用的版式，同时移除目录、关系及内容类型，保留共享资源；删除当前版式后选择其母版。`sourceName` 的 `name` 修改母版或版式名称，最多 1024 UTF-16 单元，允许空串，相同名称不产生历史。这些操作复用现有命令、默认源管理面板和部件历史；新增身份在撤销后也不复用，失败保留原状态。实现归 [`source-edit.mbt`](../../../modules/formats/src/pptx/source-edit.mbt)、[`layout-create.mbt`](../../../modules/formats/src/pptx/layout-create.mbt)及 [`layout-delete.mbt`](../../../modules/formats/src/pptx/layout-delete.mbt)。复制与目录操作参考 [ONLYOFFICE Layout.createDuplicate](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Layout.js#L282-L328) 和 [SlideMaster 目录操作](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/SlideMaster.js#L543-L560)，未复制上游源码。
 
-`editSlides({ action: "deleteMaster" }, masterPart?)` 删除母版及其声明的全部版式，至少保留一个母版。引用页面自动转到声明顺序中的第一个剩余母版，包含隐藏页。版式先匹配显式类型，再按 `matchingName` 或源名称匹配，最后选择首个非标题版式或第一项。需要重绑定而目标母版没有版式时整项拒绝。页面本地对象、文字、身份和直接尺寸保留；失去版式及母版匹配的占位符先写入原有几何，自动框沿新继承重新适配。新字体使用现有 probe/profile 预检。页面关系、必要几何、母版、版式、主目录和内容类型合为一次历史，主题、图片及其他资源保留。当前源属于被删母版时返回原来的真实页面，其他选择保持。默认母版面板提供相同操作和保护原因；没有版式的未使用母版也可删除。未知部件入站关系、页面或主目录中的未知关系引用、对象保护和预算失败原子拒绝。实现归 [`master-delete.mbt`](../../../modules/formats/src/pptx/master-delete.mbt)及 [`master-rebind.mbt`](../../../modules/formats/src/pptx/master-rebind.mbt)。重绑定、匹配和孤立框依据 [ONLYOFFICE ChangeSlideSlideMaster](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L9754-L9765)、[getMatchingLayout](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/SlideMaster.js#L324-L400)及 [checkNoTransformPlaceholder](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Slide.js#L2009-L2040)。未复制上游源码。
+`editSlides({ action: "deleteMaster" }, masterPart?)` 删除母版及其声明的全部版式，至少保留一个母版。引用页面自动转到声明顺序中的第一个剩余母版，包含隐藏页。版式先匹配显式类型，再按 `matchingName` 或源名称匹配，最后选择首个非标题版式或第一项。需要重绑定而目标母版没有版式时整项拒绝。页面本地对象、文字、身份和直接尺寸保留；失去对应版式和母版占位符的对象先写入原有几何。仅供显示时借用的其他类型母版框不能接管该对象的位置。仍有对应占位符的自动框沿新继承重新适配。新字体使用现有 probe/profile 预检。页面关系、必要几何、母版、版式、主目录和内容类型合为一次历史，主题、图片及其他资源保留。当前源属于被删母版时返回原来的真实页面，其他选择保持。默认母版面板提供相同操作和保护原因；没有版式的未使用母版也可删除。未知部件入站关系、页面或主目录中的未知关系引用、对象保护和预算失败原子拒绝。实现归 [`master-delete.mbt`](../../../modules/formats/src/pptx/master-delete.mbt)及 [`master-rebind.mbt`](../../../modules/formats/src/pptx/master-rebind.mbt)。重绑定、匹配和孤立框依据 [ONLYOFFICE ChangeSlideSlideMaster](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L9754-L9765)、[getMatchingLayout](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/SlideMaster.js#L324-L400)及 [checkNoTransformPlaceholder](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Slide.js#L2009-L2040)。未复制上游源码。
 
 源视图沿用背景面板。`editSlides` 的 `background/backgroundImage/backgroundImageFormat/backgroundImageInsets` 同样接受母版或版式部件路径，包含未使用的版式。纯色、线性渐变、PNG/JPEG/GIF、裁剪、不透明度、拉伸/平铺和目标内缩复用[既有背景合同](#图片背景)，不新增命令或资源模型。修改只写目标源及必要图片关系/内容类型，重读引用页面；页面和版式的局部覆盖保持。清除版式背景恢复母版，清除母版背景使用白底。格式编辑复用目标源已解析的图片，即使该源不在当前画面中；公开图片读取仍按当前画面及真实页的使用范围保护。背景、资源与选择共同精确撤销，未知源、文稿保护和预算失败原子拒绝。语义依据 [ONLYOFFICE 母版背景事务](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/SlideMaster.js#L530-L534)及[版式背景事务](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Layout.js#L348-L353)，未复制上游源码。
 
@@ -198,7 +218,7 @@ DrawingML 颜色读取支持原生有符号 `hueOff`，单位为 1/60000 度；�
 
 目录沿 presentation 的母版列表及各母版的版式列表读取，保留声明顺序。最多 256 个母版、256 项版式；目录文字与重复身份合计不超过 1,048,576 UTF-16 单元，源名称最多 1024 单元。未知、重复或归属错误的引用保护目录；其他编辑与原始源继续保留。
 
-核心按占位符类型及数值索引匹配，中心标题与标题共用匹配类别，并沿用单个正文占位符的回退规则。匹配对象保留身份、文字、直接格式、链接和选择，清除受支持的本地几何覆盖，由新版式及母版重新派生位置、尺寸和继承样式。普通本地对象保留原源。新版式缺少的普通标题、正文、内容及副标题占位符生成空的本地文字对象，使用新身份并继承版式；模板提示文字不会写入幻灯片内容。
+核心按占位符类型及数值索引匹配，中心标题与标题共用匹配类别，并沿用单个正文占位符的回退规则。顶层形状占位符依次读取本地、版式和母版的几何。母版可以按索引或唯一正文占位符提供继承来源。三者都没有变换时采用左上角 5 × 5 mm 的默认框，打开文稿时保留原 XML，移动该框时写入本地变换。匹配对象保留身份、文字、直接格式、链接和选择，清除受支持的本地几何覆盖，由新版式及母版重新派生位置、尺寸和继承样式。普通本地对象保留原源。新版式缺少的普通标题、正文、内容及副标题占位符生成空的本地文字对象，使用新身份并继承版式；模板提示文字不会写入幻灯片内容。
 
 缺失的 `dt/ftr/hdr/sldNum` 占位符按版式 `hf` 开关插入；缺少版式设置时使用母版设置，两者均无设置时不插入。有效设置中未声明的开关缺省为启用。固定日期和页脚保留已有文字及样式，简单编号域保留源缓存并计算显示值；字段 ID 复用页面复制的分配规则。内容写为本地对象，位置继续继承版式。普通占位符仍清空提示。规则参考 [ONLYOFFICE 占位符复制](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Slide.js#L776-L800)及[版式/母版页边设置](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L9158-L9182)，实现归 [`layout-fields.mbt`](../../../modules/formats/src/pptx/layout-fields.mbt)。
 
@@ -226,7 +246,13 @@ DrawingML 颜色读取支持原生有符号 `hueOff`，单位为 1/60000 度；�
 
 源输入最多 32 MiB，沿用目标输入/输出、256 页和对象/文字预算。历史非音视频资源最多 4 MiB、音视频最多 64 MiB；导入图片单个压缩源最多 2 MiB，累计解码最多 16 MiB。所选批注合计最多 16384 项，并受各格式的作者、文字和身份扫描上限约束。缺字体、损坏或未知所有权、共享批注、缺失作者、未知批注元数据或作者资源、外部媒体和其他未支持关系整次拒绝，保留目标源、选择及重做。默认 UI 沿用“恢复编辑”后继续操作。源全局放映设置和章节不合并，复杂跨文稿兼容仍属 P12。
 
+### 表格样式
+
+在对象面板选择表格样式后，画布立即显示新样式。「标题行」「总计行」「突出首列」「突出末列」「行条纹」和「列条纹」可以分别切换，每次修改均可单独撤销。切换这些区域选项会保留单元格的直接格式，包括单独设置的底色和边距。首次选择样式后即可使用这六个选项。
+
 ### 文稿与对象
+
+在文本框内用输入法编辑时，单击画布会先在原选区结束候选输入，再处理这一次点击。点同一文本框内的文字会移动光标，点另一顶层文本框或图片会选中该对象。候选文字的提交与之后的输入或图片移动可分别撤销。文本框里只有插入光标时，右键另一个对象会选中该对象并显示它的菜单。若已高亮一段文字，菜单保留该文字选区用于复制。
 
 `PptxSession.execute({ operation: "createPptx", budget })` 与 `PptxClient.execute` 创建 960×540 pt 的空白演示文稿，包含一张无对象页面及其空白版式、母版、主题、关系和内容类型。主题使用 Arial 和显式颜色/无效果样式；当前页为该空白页，revision 与历史为 0。创建后可显示、插入基本对象、保存、重开及输出静态 PDF。默认 UI 与 `mountEditor`、实例 `create/open` 使用同一入口及首次保存规则。主题颜色及字体已支持下述编辑，母版编辑继续实施；创建不生成占位文字或不可编辑的背景图片。
 
@@ -237,21 +263,29 @@ DrawingML 颜色读取支持原生有符号 `hueOff`，单位为 1/60000 度；�
 | `openPptx` / `queryPptx` | 显式预算打开 Transitional PPTX / 查询当前状态 |
 | `selectPptx` / `navigatePptx` | 页/有序对象集合/文字选择、对象顺序及字素/行导航；文字使用对象内 UTF-16 offset |
 | `editPptxSlides` | revision、稳定 slide 身份、`PptxSlideEdit` 和字体 `profile`；新增、复制、删除、重排、隐藏/显示、章节、背景、主题颜色/字体、备注或全稿尺寸，返回 `PptxQuery` |
-| `editPptxObjects` | revision、字体 profile 和 `PptxObjectEdit`；插入、删除、复制、旋转、翻转、层次、对齐/分布或组合/取消组合，返回 `PptxQuery` |
+| `editPptxObjects` | revision、字体 profile 和 `PptxObjectEdit`；插入、删除、复制、旋转、翻转、层次、对齐/分布、组合/取消组合及图片模式、平铺参数与旋转开关，返回 `PptxQuery` |
 | `replacePptx` / `deletePptx` | 普通文字范围编辑及方向删除；编辑需要字体 profile |
 | `copyPptx` / `pastePptxFragment` | 读取文字及原生富文本快照，或以字体 profile 粘贴快照；范围归[文字富文本片段](pptx-objects.md#pptx-文字富文本片段) |
 | `pastePptxObjects` / `objectFragmentImagesPptx` | 以字体 profile 粘贴独立对象快照，或只读校验并提取待解码图片；范围归[对象剪贴板](pptx-objects.md#pptx-对象剪贴板) |
 | `beginPptx` / `finishPptx` / `cancelPptx` | 开始、提交、取消 `text` 或 `transform` 候选；匹配 revision 与 candidateId |
 | `transformPptx` / `dragPptx` | 绝对位置/尺寸，或基于手势开始几何的 point 增量与核心手柄编号 |
 | `undoPptx` / `redoPptx` / `savePptx` | 原子历史及绑定 revision 的源保存 |
-| `layoutPptx` / `hitPptx` / `selectionPptx` | 当前页绘制、最上层命中、对象轮廓/手柄及文字光标/选区；几何绑定 layoutId |
+| `layoutPptx` / `hitPptx` / `selectionPptx` | 当前页绘制（字形轮廓按本次画面引用返回）、最上层命中、对象轮廓/手柄及文字光标/选区；几何绑定 layoutId |
 | `imageKeysPptx` / `prepareImagePptx` / `imagePptx` | 列出当前页或导出范围的图片。核心返回已注册的 RGBA，或返回压缩源，由宿主解码后注册 |
 | `mediaBytesPptx` | 读取当前文稿已声明且受支持的内嵌音视频原字节；外部媒体拒绝 |
 | `exportPptxPdf` | 绑定 revision、字体 profile、当前页/整稿、隐藏页选择与输出预算的静态 PDF |
 
 `PptxSelection` 包含 `slide`、有序且唯一的 `objects: string[]`、活动 `object`、`mode`、`anchor` 和 `focus`。空集合要求活动身份为空；非空集合要求活动身份属于集合。集合最多 256 个当前页对象，身份长度最多 1024。文字模式要求唯一对象及有效字素边界。`selectPptx` 必须提供全部字段，失败保留原选择；选择不新增历史。宿主 `selectObjects(objects, active?)` 默认激活最后一项；`select(object, mode?, anchor?, focus?, extend?)` 默认替换选择，`extend=true` 在对象模式中切换成员。
 
-默认 UI 支持 Shift 点击画布/列表切换成员、点击已选成员保留集合以及 Ctrl/Cmd+A 全选。进入文字模式收敛到活动对象。`selectionPptx` 返回成员 `outlines` 和包围盒 `outline`；本地可变换成员使用四角手柄。多选 `dragPptx` 的移动及角点独立宽高缩放沿用开始几何；`transformPptx` 对多选接收整组世界坐标包围盒，宽高倍率分别计算。成员中心按世界轴缩放，旋转和翻转保持；角度规范到 0–360° 后，45–135° 及 225–315° 区间（含起点、不含终点）交换本地宽高倍率，其余角度直接使用两轴倍率。斜角成员采用这一预设规则，不生成剪切变换；结果包围盒由成员几何重新求出。零宽度或零高度的共线集合保留零跨度，不能请求扩展该方向。拖动越过相反角时按各成员的最小尺寸钳制，每个成员继续受原尺寸/位置限制。任一成员受保护时整组拒绝。属性面板使用同一变换路径；候选完成后仅一项历史，取消保持源和选择。 缩放尺寸与中心参考 [ONLYOFFICE ShapeForResizeInGroup](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/ResizeTracks.js#L2392-L2430)，角度区间参考 [checkNormalRotate](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/GraphicObjectBase.js#L185-L188)；未复制上游执行代码。
+「排列对象」面板显示选区的 X、Y、宽和高，单位为磅。拖动期间数值随画布预览更新。输入数值后按 Enter 或移出焦点提交，按 Escape 恢复原值。每次有效修改可单独撤销。
+
+`queryPptx.transformFrame` 的 X、Y 相对幻灯片。单选取对象框，多选取同父成员在父坐标系中的包围盒。两者均将框中心换算到页面，再减去半宽和半高，旋转与翻转保持独立。`transformPptx` 传入 `slidePosition: true` 时接受这组面板数值，缺省使用归一化父组坐标。文字模式、空选区、缺失几何和跨父级选择返回 `null`。单选线型对象的 `line` 为真，宽或高可以为零。
+
+「排列对象 → 按偏移量移动或调整大小」使用磅。水平增量为正时向右移动，垂直增量为正时向下移动。在增量框按 Enter 会移动当前选区；要调整宽高，可激活「调整大小」。同一选区可重复使用增量，换选对象或切页后两个值归零。
+
+「排列对象 → 位置和大小」可为单个宽高均为正的可变换非线型对象锁定纵横比。输入宽或高后，按 Enter 或移出输入框会按当前比例同时修改宽高，保持面板 X、Y，一次撤销恢复两边。联动尺寸超出 0.1–14400 pt 时保留原尺寸。锁定开关只作用于当前选区的数值输入，切换对象后关闭。SDK 可用 `setFrameValue("width", width, true)` 或 `setFrameValue("height", height, true)` 提交同一操作。
+
+默认 UI 支持 Shift 点击画布/列表切换成员、点击已选成员保留集合以及 Ctrl/Cmd+A 全选。进入文字模式收敛到活动对象。`selectionPptx` 返回成员 `outlines` 和包围盒 `outline`；同父、可变换且宽高均非零的多选框有四角和四个边中点手柄。拖边只改变对应的父坐标轴；默认固定对边，居中缩放时固定选区中心。单选可变换的组合、表格和图表也可拖边；允许旋转的组合还可拖动旋转柄。多选 `dragPptx` 的移动及缩放沿用开始几何；`transformPptx` 对多选接收选区在共同父坐标系中的包围盒，宽高倍率分别计算。成员中心沿父坐标轴缩放，旋转和翻转保持；角度规范到 0–360° 后，45–135° 及 225–315° 区间（含起点、不含终点）交换本地宽高倍率，其余角度直接使用两轴倍率。斜角成员采用这一预设规则，不生成剪切变换；结果包围盒由成员几何重新求出。零宽度或零高度的共线集合保留零跨度，不能请求扩展该方向。拖动越过对边时，允许翻转的成员一起翻转；若有成员禁止翻转，选区在最小尺寸处停止。任一成员受保护时整组拒绝。属性面板使用同一变换路径；候选完成后仅一项历史，取消保持源和选择。 缩放尺寸与中心参考 [ONLYOFFICE ShapeForResizeInGroup](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/ResizeTracks.js#L2392-L2430)，角度区间参考 [checkNormalRotate](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/GraphicObjectBase.js#L185-L188)；未复制上游执行代码。
 
 `PptxSlideEdit` 从 `wasm/pptx` 和 `web/pptx` 导出。`{ action: "move", index }` 将目标页移到从 0 开始的索引，索引包括隐藏页；`{ action: "hidden", hidden }` 修改隐藏状态。编辑宿主为 `PresentationEditor.editSlides(change, slide?)`，省略身份时作用于队列执行时的活动页。重排保持页路径、源页 ID、对象身份、关系及活动选择，仅改 `sldIdLst` 顺序；隐藏只改 slide 的 `show`。自定义放映和页间链接仍按原关系指向同一页面。相同位置/状态不新增历史，错误不提交。
 
@@ -285,11 +319,15 @@ DrawingML 颜色读取支持原生有符号 `hueOff`，单位为 1/60000 度；�
 
 图片替换为 `{ action: "replaceImage", object, bytes: Uint8Array }`，使用相同图片预算和浏览器解码检查。替换已有图片时要求对象模式中唯一的本地图片（含组成员），保持对象身份、选择、几何、旋转/翻转、裁剪及其他源属性；为它新建图片和关系，不覆盖共享资源或改变其他副本。空 `pic/obj` 槽位也可通过同一命令填入图片，尺寸适配归[占位框填图](#母版与版式编辑视图)。`object` 必须与提交时唯一选中的对象身份一致；文件读取期间改变选择会拒绝替换，防止改错目标。相同原字节不新增历史。已有图片的几何保留参考 [ONLYOFFICE replacePictureData 的 stretch 路径](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Image.js#L839-L869)，当前接口保留原裁剪，不提供 fit/fill/original 模式。
 
-独立图片使用 `editObjects({ action: "imageMode", mode: "stretch" | "tile" })` 切换模式。`picture.mode` 返回当前有效模式，`modeReason` 返回编辑保护原因；默认图片面板提供选择和应用。命令作用于唯一选中的本地图片（含组成员），只改 `blipFill` 的模式节点，保持身份、外框、旋转/翻转、裁剪、不透明度、图片字节及关系。同值不增加历史。未显式声明模式的已知源按拉伸读取，首次切换插入标准平铺。导入支持已有缩放、偏移、对齐与交替翻转，范围与[形状平铺](pptx-objects.md#形状图片填充)相同。平铺使用整张源图并保留裁剪；切回拉伸时重新应用裁剪，并在提交前验证展开尺寸。
+独立图片使用 `editObjects({ action: "imageMode", mode: "stretch" | "tile" })` 切换模式。`picture.mode` 返回当前有效模式，`modeReason` 返回编辑保护原因；默认图片面板在选择拉伸或平铺时直接提交，保留下拉框的键盘焦点。命令作用于唯一选中的本地图片（含组成员），只改 `blipFill` 的模式节点，保持身份、外框、旋转/翻转、裁剪、不透明度、图片字节及关系。同值不增加历史。未显式声明模式的已知源按拉伸读取，首次切换插入标准平铺。导入支持已有缩放、偏移、对齐与交替翻转，范围与[形状平铺](pptx-objects.md#形状图片填充)相同。平铺使用整张源图并保留裁剪；切回拉伸时重新应用裁剪，并在提交前验证展开尺寸。切换模式时保留显式 `rotWithShape`。
 
-图片在拉伸和平铺时均按已支持的预设图片框裁剪，矩形沿原矩形路径，椭圆等复用已有形状轮廓；变换后的框和图片使用同一矩阵。绘制入口参考 [ONLYOFFICE CImageShape.draw](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Image.js#L592-L659)，平铺语义复用其 ShapeDrawer。背景、形状填充和独立图片共用每页 65536 个重复单元；尺寸和变换候选沿同一数量检查。未知模式/填充标记、外链、固定页面方向及未知效果继续保护；目标内缩归[图片目标内缩](pptx-objects.md#图片目标内缩)；未知几何不放开。失败保留源、资源、选择和历史。保存重开、复制、替换、裁剪、不透明度及 Canvas/PDF 沿原路径。实现归 [`picture-mode.mbt`](../../../modules/formats/src/pptx/picture-mode.mbt)及[共享平铺](../../../modules/formats/src/pptx/shape-tile.mbt)。
+图片在拉伸和平铺时均按已支持的预设图片框裁剪，矩形沿原矩形路径，椭圆等复用已有形状轮廓；默认图片随框旋转和翻转。关闭随形状旋转时，图片以变换后填充框的页面轴对齐包围盒定位，仍由变换后的图片框轮廓剪裁。绘制入口参考 [ONLYOFFICE CImageShape.draw](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Image.js#L592-L659)，平铺语义复用其 ShapeDrawer。背景、形状填充和独立图片共用每页 65536 个重复单元；尺寸和变换候选沿同一数量检查。未知模式或填充标记、外链及未知效果继续受保护；目标内缩归[图片目标内缩](pptx-objects.md#图片目标内缩)；未知几何不放开。失败保留源、资源、选择和历史。保存重开、复制、替换、裁剪、不透明度及 Canvas/PDF 沿原路径。实现归 [`picture-mode.mbt`](../../../modules/formats/src/pptx/picture-mode.mbt)及[共享平铺](../../../modules/formats/src/pptx/shape-tile.mbt)。
 
-四边裁剪为 `{ action: "imageCrop", left, top, right, bottom }`，每边为源图的移除比例，范围 0 至 0.99999。核心按 OOXML 的 1/100000 网格舍入，左右及上下之和必须小于 1，派生绘图坐标继续受预算约束；不改对象外框。四个零恢复整图并移除裁剪覆盖，同值不新增历史。`PptxObject.picture` 返回四边有效比例和 `replaceReason/cropReason`，另返回 `mode` 与 `modeReason`。裁剪锁、继承图片、非唯一选择、未知裁剪标记及预算失败保留源；默认 UI 提供替换文件、四边百分比和重置。替换、裁剪和后续对象编辑沿同一历史精确恢复，保存重开与 Canvas/PDF 共用已有源矩形显示路径。
+独立图片的平铺参数通过 `editObjects({ action: "imageTile", field, value })` 修改，随形状旋转通过 `editObjects({ action: "imageRotateWithShape", value })` 开关。查询读取对象顶层的 `imageTile` 和 `imageRotatesWithShape`，字段、范围和原生写回见[平铺参数与图片绘制方向](pptx-objects.md#平铺参数与图片绘制方向)。这两个命令可同时应用于多个可编辑的本地图片或图片填充形状，每次命令的全部目标共用一次撤销。继承图片在普通页只读，进入实际归属的母版或版式后可编辑本地源。任一目标受保护或超过绘图预算时整项拒绝。
+
+四边裁剪为 `{ action: "imageCrop", left, top, right, bottom }`，每边为源图的移除比例，范围 0 至 0.99999。核心按 OOXML 的 1/100000 网格舍入，左右及上下之和必须小于 1，派生绘图坐标继续受预算约束；不改对象外框。四个零恢复整图并移除裁剪覆盖，同值不新增历史。`PptxObject.picture` 返回四边有效比例和 `replaceReason/cropReason`，另返回 `mode` 与 `modeReason`。裁剪锁、继承图片、非唯一选择、未知裁剪标记及预算失败保留源；默认 UI 提供替换文件、四边百分比和重置。输入有效的四边百分比时，画布实时预览。按 Enter、点击应用或转到同一图片的其他属性，会将四边合为一次可撤销的修改。输入框中的 Esc 放弃本次草稿并保留焦点，再按 Esc 关闭面板。替换、裁剪和后续对象编辑沿同一历史精确恢复，保存重开与 Canvas/PDF 共用已有源矩形显示路径。
+
+在「图片裁剪」中选择「在画布上裁剪」，可以拖动八个手柄调整外框，或拖动框内区域重新取景。拖动途中切换标签页或窗口会取消这一笔拖动，之前调好的裁剪范围会保留。方向键沿画面方向移动 1 磅，按住 Shift 移动 10 磅。Enter 或「完成裁剪」将源裁剪范围和外框合为一次可撤销的修改，Esc 放弃预览。SDK 通过 `imageCrop` 的 `resizeFrame: true` 启用此行为，适用于允许裁剪和变形、随框旋转且目标内缩为零的拉伸图片。
 
 图片不透明度为 `{ action: "imageOpacity", opacity }`，要求对象模式中唯一的本地图片（含组成员）。`opacity` 为 0 至 1，0 完全透明，1 完全不透明；核心按 1/100000 网格写入 `a:alphaModFix amt`，调回 1 时移除覆盖，同值不新增历史。`picture.opacity/opacityReason` 返回当前值及修改保护原因。支持单个常量 alpha 效果，其他效果继续诊断；带未知保留标记的透明度节点保护修改。倍乘关系参考 [ONLYOFFICE CBlipFill 常量 alpha](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L3818-L3840)。操作保持身份、几何、裁剪、图片原字节及共享副本，能与替换/复制混合精确撤销和保存重开。默认 UI 显示不透明度百分比。
 

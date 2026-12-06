@@ -1,90 +1,7 @@
 ///|
-fn shape_tree(tree : Tree) -> @xml.Node raise @failure.Failure {
-  let root = tree.document.nodes()[0]
-  tree.required(
-    tree.required(root.id, "cSld", uri=presentation_uri).id,
-    "spTree",
-    uri=presentation_uri,
-  )
-}
-
-///|
-fn placeholder_node(source : Ref) -> Ref? raise @failure.Failure {
-  let nv = match source.child("nvSpPr", uri=presentation_uri) {
-    Some(value) => Some(value)
-    None =>
-      match source.child("nvPicPr", uri=presentation_uri) {
-        Some(value) => Some(value)
-        None => source.child("nvGraphicFramePr", uri=presentation_uri)
-      }
-  }
-  nv
-  .bind(item => item.child("nvPr", uri=presentation_uri))
-  .bind(item => item.child("ph", uri=presentation_uri))
-}
-
-///|
-fn placeholder(source : Ref) -> (String, String)? raise @failure.Failure {
-  placeholder_node(source).map(item => {
-    let index = item.node.attribute("idx").unwrap_or("0")
-    guard !index.is_empty() && index.iter().all(c => c >= '0' && c <= '9') else {
-      @failure.reject("malformed-pptx", "Invalid placeholder index")
-    }
-    (
-      item.node.attribute("type").unwrap_or("body"),
-      number(index, 0, 4294967295).to_int64().to_string(),
-    )
-  })
-}
-
-///|
-fn matching(
-  tree : Tree,
-  ph : (String, String),
-  master : Bool,
-) -> Ref? raise @failure.Failure {
-  let objects = tree.children.get(shape_tree(tree).id).unwrap_or([])
-  let normalize = fn(kind : String) {
-    if kind == "ctrTitle" {
-      "title"
-    } else {
-      kind
-    }
-  }
-  let candidates : Array[(Ref, (String, String))] = []
-  for node in objects {
-    let source : Ref = { tree, node, }
-    if placeholder(source) is Some(value) {
-      candidates.push((source, value))
-    }
-  }
-  if candidates
-    .iter()
-    .find_first(item => {
-      normalize(item.1.0) == normalize(ph.0) && item.1.1 == ph.1
-    })
-    is Some(item) {
-    return Some(item.0)
-  }
-  if master ||
-    ["title", "ctrTitle", "sldNum", "dt", "ftr", "hdr"].contains(ph.0) {
-    return candidates
-      .iter()
-      .find_first(item => normalize(item.1.0) == normalize(ph.0))
-      .map(item => item.0)
-  }
-  // ONLYOFFICE falls back to the single body placeholder when the index differs.
-  let bodies = candidates.filter(item => item.1.0 == "body")
-  if ph.0 == "body" && bodies is [item] {
-    Some(item.0)
-  } else {
-    None
-  }
-}
-
-///|
 fn read_object(
   opc : @opc.Package,
+  cache : SourceCache,
   theme : Theme,
   chain : Array[Ref],
   master : Tree,
@@ -95,6 +12,8 @@ fn read_object(
   page_number : String,
   date_time : DateTime?,
   media : Map[String, Bytes],
+  metafiles? : Map[String, @layout.Metafile],
+  ancestor_hidden~ : Bool = false,
 ) -> Object raise @failure.Failure {
   let source = chain[0]
   let nv_name = match source.node.name {
@@ -119,6 +38,9 @@ fn read_object(
   } else {
     "unknown-\{source.node.id}"
   }
+  let own_hidden = identity
+    .map(item => flag(item.node, "hidden"))
+    .unwrap_or(false)
   let name = identity
     .bind(item => item.node.attribute("name"))
     .unwrap_or(source.node.qualified)
@@ -127,7 +49,7 @@ fn read_object(
   }
   let properties = children(chain, "spPr", uri=presentation_uri)
   let custom = children(properties, "custGeom").get(0)
-  let geometry = if source.node.name == "graphicFrame" {
+  let native_geometry = if source.node.name == "graphicFrame" {
     let transforms = source.child("xfrm", uri=presentation_uri)
     transforms.map(item => {
       let off = item.child("off")
@@ -171,6 +93,17 @@ fn read_object(
   } else {
     geometry(chain, parent, source.node.name == "grpSp")
   }
+  let default_placeholder_bounds = native_geometry is None &&
+    source.node.name == "sp" &&
+    source.tree.nodes[source.node.parent].name == "spTree" &&
+    placeholder_node(source) is Some(_)
+  let geometry = if default_placeholder_bounds {
+    // Unpositioned top-level placeholders have a native 5 mm display frame.
+    let side : Double = 5 * 72 / 25.4
+    Some(geometry_in_parent(0, 0, side, side, 0, false, false, parent))
+  } else {
+    native_geometry
+  }
   let mut diagnostic = ""
   let mut text_reason = ""
   let mut read_only = reason
@@ -211,30 +144,7 @@ fn read_object(
     }
     error => raise error
   }
-  let polyline = if preset == "bentConnector2" {
-    [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]
-  } else if preset == "bentConnector3" {
-    [(0.0, 0.0), (adjustments.0, 0.0), (adjustments.0, 1.0), (1.0, 1.0)]
-  } else if preset == "bentConnector4" {
-    [
-      (0.0, 0.0),
-      (adjustments.0, 0.0),
-      (adjustments.0, adjustments.1),
-      (1.0, adjustments.1),
-      (1.0, 1.0),
-    ]
-  } else if preset == "bentConnector5" {
-    [
-      (0.0, 0.0),
-      (adjustments.0, 0.0),
-      (adjustments.0, adjustments.1),
-      (adjustments.2, adjustments.1),
-      (adjustments.2, 1.0),
-      (1.0, 1.0),
-    ]
-  } else {
-    []
-  }
+  let polyline = preset_polyline(preset, adjustments)
   let custom_geometry = custom.map(source => {
     let value = read_custom_geometry(source)
     ignore(
@@ -270,39 +180,42 @@ fn read_object(
     error => raise error
   }
   let paint = (fn() raise @failure.Failure {
-    let has_fill = properties.any(item => {
-      item.tree.children
-      .get(item.node.id)
-      .unwrap_or([])
-      .any(node => {
-        ["noFill", "solidFill", "gradFill", "pattFill", "blipFill", "grpFill"].contains(
-          node.name,
-        )
+    let first_fill = properties
+      .iter()
+      .find_first(item => {
+        item.tree.children
+        .get(item.node.id)
+        .unwrap_or([])
+        .any(node => {
+          ["noFill", "solidFill", "gradFill", "pattFill", "blipFill", "grpFill"].contains(
+            node.name,
+          )
+        })
       })
-    })
     let mut gradient = None
     let mut image_fill = None
-    let (shape_fill, fill_source) = if has_fill {
-      let first = properties
-        .iter()
-        .find_first(item => {
-          item.tree.children
-          .get(item.node.id)
-          .unwrap_or([])
-          .any(n => {
-            [
-              "noFill", "solidFill", "gradFill", "pattFill", "blipFill", "grpFill",
-            ].contains(n.name)
-          })
-        })
-        .unwrap()
-      if first.child("gradFill") is Some(fill) {
+    let (shape_fill, fill_source) = if first_fill is Some(first) {
+      if kind == "shape" &&
+        first.tree.part == source.tree.part &&
+        first.node.parent == source.node.id &&
+        first.tree.children
+        .get(first.node.id)
+        .unwrap_or([])
+        .any(node => node.uri == drawing_uri && node.name == "grpFill") {
+        ignore(paint_fill(first))
+        if source.inherited_group_fill() is Some(fill) &&
+          fill.node.name == "solidFill" {
+          (color_rgba(theme, fill), Some((fill, None)))
+        } else {
+          (("", 1.0), None)
+        }
+      } else if first.child("gradFill") is Some(fill) {
         ignore(paint_fill(first))
         gradient = Some(shape_gradient(fill, theme, None))
         (("", 1.0), None)
       } else if first.child("blipFill") is Some(fill) {
         ignore(paint_fill(first))
-        let value = read_shape_image(opc, fill, parts)
+        let value = read_shape_image(opc, cache, fill, parts, media)
         image_fill = Some(value)
         (("", value.2), Some((fill, None)))
       } else {
@@ -324,7 +237,7 @@ fn read_object(
           (("", 1.0), None)
         }
         "blipFill" => {
-          let value = read_shape_image(opc, item, parts)
+          let value = read_shape_image(opc, cache, item, parts, media)
           image_fill = Some(value)
           (("", value.2), Some((item, None)))
         }
@@ -376,7 +289,7 @@ fn read_object(
         "",
         "",
         1.0,
-        "solid",
+        Preset("solid"),
         "flat",
         "round",
         8.0,
@@ -392,7 +305,7 @@ fn read_object(
     error => raise error
   }
   let (plain_paragraphs, body, limitation) = read_text(
-    opc, theme, chain, master, defaults, page_number, date_time, parts, media,
+    opc, cache, theme, chain, master, defaults, page_number, date_time, parts, media,
   ) catch {
     @failure.Failure(code~, message~, ..) if code == "unsupported-text" ||
       code == "unsupported-style" ||
@@ -427,8 +340,8 @@ fn read_object(
   }
   let table = if kind == "table" && geometry is Some(geometry) {
     read_drawing_table(
-      opc, source, theme, master, defaults, geometry, page_number, date_time, parts,
-      media,
+      opc, cache, source, theme, master, defaults, geometry, page_number, date_time,
+      parts, media,
     ) catch {
       @failure.Failure(code~, message~, ..) if [
           "unsupported-table", "unsupported-text", "unsupported-style", "unsupported-math",
@@ -502,11 +415,13 @@ fn read_object(
         relationship_uri + "/image",
         parts,
       )
-      if target is Some(target) &&
-        [Some("image/png"), Some("image/jpeg"), Some("image/gif")].contains(
-          image_content_type(opc, target, parts),
-        ) {
-        image = Some(target)
+      if target is Some(target) {
+        let reason = cache.embedded_raster_reason(opc, target, parts, media)
+        if reason.is_empty() {
+          image = Some(target)
+        } else {
+          diagnostic = reason
+        }
       } else {
         diagnostic = "Unsupported or external image"
       }
@@ -525,7 +440,7 @@ fn read_object(
     if blip_fill.child("tile") is Some(_) {
       try {
         let (key, source_crop, source_opacity, source_tile, source_insets) = read_shape_image(
-          opc, blip_fill, parts,
+          opc, cache, blip_fill, parts, media,
         )
         image = Some(key)
         crop = source_crop
@@ -542,7 +457,12 @@ fn read_object(
   if geometry is None {
     diagnostic = "Object bounds cannot be resolved"
   }
-  if image is Some(_) && tile is None && geometry is Some(g) {
+  if image is Some(_) &&
+    tile is None &&
+    geometry is Some(g) &&
+    ![Some("0"), Some("false")].contains(
+      effective_image_rotation_attribute(source, kind, paint.9),
+    ) {
     check_image_crop_bounds(g.width, g.height, crop, insets~) catch {
       @failure.Failure(message~, ..) => diagnostic = message
     }
@@ -553,14 +473,27 @@ fn read_object(
   if !read_only.is_empty() {
     text_reason = read_only
   }
+  let mut move_locked = false
+  let mut size_locked = false
   for
     item in nv
     .map(item => item.tree.children.get(item.node.id).unwrap_or([]))
     .unwrap_or([]) {
     for lock in source.tree.children.get(item.id).unwrap_or([]) {
       if lock.name.has_suffix("Locks") {
-        if flag(lock, "noMove") || flag(lock, "noResize") {
-          read_only = "Object transform is locked"
+        let position = flag(lock, "noMove")
+        let size = flag(lock, "noResize")
+        if position || size {
+          if item.uri == presentation_uri &&
+            item.name == "cNvPicPr" &&
+            lock.uri == drawing_uri &&
+            lock.name == "picLocks" {
+            move_locked = move_locked || position
+            size_locked = size_locked || size
+          } else {
+            move_locked = true
+            size_locked = true
+          }
         }
         if flag(lock, "noTextEdit") {
           text_reason = "Text is locked"
@@ -568,16 +501,16 @@ fn read_object(
       }
     }
   }
-  if read_only.is_empty() && !source.parent_group().is_empty() {
-    read_only = "Group members are read-only"
-  }
   let object : Object = {
     id: source.tree.part + "#" + id,
     parent: source.parent_group(),
     name,
     kind,
     source,
+    hidden: ancestor_hidden || own_hidden,
+    group_has_visible_member: false,
     geometry,
+    default_placeholder_bounds,
     text_rect: None,
     preset,
     custom: custom_geometry,
@@ -613,7 +546,9 @@ fn read_object(
     text_reason,
     diagnostic,
   }
-  read_picture_metafile(opc, object, theme, parts).with_shadow_image() catch {
+  let resolved = read_picture_metafile(
+    opc, object, theme, parts, media, metafiles,
+  ).with_shadow_image() catch {
     @failure.Failure(code~, message~, ..) if [
         "unsupported-style", "unsupported-image", "invalid-image",
       ].contains(code) =>
@@ -625,12 +560,44 @@ fn read_object(
       }
     error => raise error
   }
+  guard resolved.diagnostic.is_empty() &&
+    (
+      resolved.read_only.is_empty() ||
+      resolved.read_only == "Group members are read-only"
+    ) else {
+    return resolved
+  }
+  let protection = if !reason.is_empty() {
+    reason
+  } else if move_locked || size_locked {
+    if resolved.kind == "image" &&
+      resolved.media is None &&
+      resolved.parent.is_empty() &&
+      move_locked != size_locked {
+      if move_locked {
+        PicturePositionLocked
+      } else {
+        PictureSizeLocked
+      }
+    } else {
+      "Object transform is locked"
+    }
+  } else if !resolved.parent.is_empty() {
+    "Group members are read-only"
+  } else {
+    ""
+  }
+  if protection == resolved.read_only {
+    resolved
+  } else {
+    { ..resolved, read_only: protection, }
+  }
 }
 
 ///|
 fn read_objects(
   opc : @opc.Package,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   tree : Tree,
   parent_node : Int32,
   theme : Theme,
@@ -646,6 +613,8 @@ fn read_objects(
   page_number : String,
   date_time : DateTime?,
   media : Map[String, Bytes],
+  metafiles : Map[String, @layout.Metafile],
+  ancestor_hidden~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   guard depth <= 16 else {
     @failure.reject("limit-exceeded", "Group depth exceeds 16")
@@ -667,13 +636,26 @@ fn read_objects(
       if layout is Some(layout) && matching(layout, ph, false) is Some(item) {
         chain.push(item)
       }
-      if tree.part != master.part && matching(master, ph, true) is Some(item) {
+      if tree.part != master.part &&
+        matching(master, ph, true, allow_cross_type=true) is Some(item) {
         chain.push(item)
       }
     }
     let object = read_object(
-      opc, theme, chain, master, defaults, parent, reason, parts, page_number, date_time,
+      opc,
+      cache,
+      theme,
+      chain,
+      master,
+      defaults,
+      parent,
+      reason,
+      parts,
+      page_number,
+      date_time,
       media,
+      metafiles~,
+      ancestor_hidden~,
     )
     let object = read_ole_preview(opc, object, parts) catch {
       @failure.Failure(code~, message~, ..) if [
@@ -742,6 +724,8 @@ fn read_objects(
         page_number,
         date_time,
         media,
+        metafiles,
+        ancestor_hidden=object.hidden,
       )
       let problem = source.group_problem()
       let text_problem = if !problem.is_empty() {
@@ -763,11 +747,11 @@ fn read_objects(
         output[first:]
         .iter()
         .find_first(child => {
-          !child.diagnostic.is_empty() ||
+          (!child.hidden && !child.diagnostic.is_empty()) ||
           child.read_only == "Object transform is locked"
         })
         .map(child => {
-          if child.diagnostic.is_empty() {
+          if child.hidden || child.diagnostic.is_empty() {
             child.read_only
           } else {
             child.diagnostic

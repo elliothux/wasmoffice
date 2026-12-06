@@ -145,33 +145,27 @@ fn Line::bidi_caret_x(
 }
 
 ///|
+fn bidi_scalar_offsets(paragraph : @bidi.BidiParagraph) -> Array[Int32] {
+  let offsets = [0]
+  let mut offset = 0
+  for ch in paragraph.chars {
+    offset += if ch.to_int() > 0xffff { 2 } else { 1 }
+    offsets.push(offset)
+  }
+  offsets
+}
+
+///|
 fn bidi_slice(
   paragraph : @bidi.BidiParagraph,
   start : Int32,
   end : Int32,
 ) -> @bidi.BidiParagraph {
-  let chars = []
-  let original_classes = []
-  let resolved_classes = []
-  let levels = []
-  let mut offset = 0
-  for i, ch in paragraph.chars {
-    if offset >= end {
-      break
-    }
-    if offset >= start {
-      chars.push(ch)
-      original_classes.push(paragraph.original_classes[i])
-      resolved_classes.push(paragraph.resolved_classes[i])
-      levels.push(paragraph.levels[i])
-    }
-    offset += if ch.to_int() > 0xffff { 2 } else { 1 }
-  }
   {
-    chars,
-    original_classes,
-    resolved_classes,
-    levels,
+    chars: paragraph.chars[start:end].to_owned(),
+    original_classes: paragraph.original_classes[start:end].to_owned(),
+    resolved_classes: paragraph.resolved_classes[start:end].to_owned(),
+    levels: paragraph.levels[start:end].to_owned(),
     base_level: paragraph.base_level,
   }
 }

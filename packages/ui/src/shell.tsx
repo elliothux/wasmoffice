@@ -1,4 +1,10 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import type { EditorController } from "./controller.js";
 import { EditorSettings, LeaveConfirmation } from "./controls.js";
@@ -34,13 +40,42 @@ export function EditorShell<E extends EditorHost>({
     controller.getUiSnapshot,
   );
   const [notice, setNotice] = useState<string>();
+  const [statusErrorOpen, setStatusErrorOpen] = useState(false);
+  const [findFocusToken, setFindFocusToken] = useState(0);
+  const composingField = useRef<HTMLInputElement | HTMLTextAreaElement | null>(
+    null,
+  );
   const [task, setTask] = useState<{
     documentId: string | undefined;
     id: string;
+    selection: Promise<unknown> | undefined;
   }>();
   const t = messages(state.locale),
     file = state.file,
     snapshot = state.document;
+  const currentTask =
+    task?.documentId === snapshot?.documentId ? task : undefined;
+  const outputMessage =
+    state.feedback?.kind === "output" ? state.message : undefined;
+  const error = state.error || snapshot?.error || "";
+  const translatedError = error && controller.errorMessage(error);
+  const statusError = snapshot?.stopped ? "" : translatedError;
+  const findTaskId = controller.product.format === "pdf" ? "search" : "find";
+  useEffect(() => {
+    setStatusErrorOpen(false);
+  }, [statusError]);
+  useEffect(() => {
+    if (!findFocusToken || currentTask?.id !== findTaskId) return;
+    const frame = requestAnimationFrame(() => {
+      const input = controller.host.shadowRoot?.querySelector<HTMLInputElement>(
+        '.od-task-panel input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])',
+      );
+      if (!input) return;
+      input.focus();
+      input.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [controller, currentTask?.id, findFocusToken, findTaskId]);
   const save = useEditorCommand("save", controller.commands);
   const disabled =
     state.loading ||
@@ -61,11 +96,15 @@ export function EditorShell<E extends EditorHost>({
         file,
         disabled,
         workspace: {
-          task:
-            task?.documentId === snapshot?.documentId ? task?.id : undefined,
+          task: currentTask?.id,
+          taskSelection: currentTask?.selection,
           portal,
-          showTask: (id?: string) =>
-            setTask(id ? { id, documentId: snapshot?.documentId } : undefined),
+          showTask: (id?: string, selection?: Promise<unknown>) =>
+            setTask(
+              id
+                ? { id, selection, documentId: snapshot?.documentId }
+                : undefined,
+            ),
         },
       }
     : undefined;
@@ -103,7 +142,28 @@ export function EditorShell<E extends EditorHost>({
         <section
           className="od-root"
           lang={state.locale}
-          aria-label={`${controller.product.format.toUpperCase()} editor`}
+          onCompositionStartCapture={(event) => {
+            const field = event.target;
+            if (
+              field instanceof HTMLInputElement ||
+              field instanceof HTMLTextAreaElement
+            )
+              composingField.current = field;
+          }}
+          onCompositionEndCapture={() => {
+            composingField.current = null;
+          }}
+          onSubmitCapture={(event) => {
+            // An IME Enter can implicitly submit a form before compositionend.
+            if (composingField.current?.form === event.target) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+          aria-label={t.editorRegion.replace(
+            "{format}",
+            controller.product.format.toUpperCase(),
+          )}
           onKeyDown={(event) => {
             if (
               event.defaultPrevented ||
@@ -126,6 +186,24 @@ export function EditorShell<E extends EditorHost>({
               event.preventDefault();
               if (!target.closest('[role="dialog"]'))
                 void controller.commands.execute("save").catch(() => {});
+              return;
+            }
+            if (
+              key === "f" &&
+              !event.shiftKey &&
+              file &&
+              !state.loading &&
+              !snapshot?.closed &&
+              !snapshot?.stopped &&
+              !target.closest('[role="dialog"]')
+            ) {
+              event.preventDefault();
+              setTask({
+                id: findTaskId,
+                selection: undefined,
+                documentId: snapshot?.documentId,
+              });
+              setFindFocusToken((token) => token + 1);
               return;
             }
             const formatCommand =
@@ -208,8 +286,12 @@ export function EditorShell<E extends EditorHost>({
                     role="group"
                     aria-label={t.history}
                   >
-                    <EditorCommandButton id="undo" />
-                    <EditorCommandButton id="redo" />
+                    <EditorCommandButton id="undo">
+                      {snapshot && !snapshot.closed ? undefined : t.undo}
+                    </EditorCommandButton>
+                    <EditorCommandButton id="redo">
+                      {snapshot && !snapshot.closed ? undefined : t.redo}
+                    </EditorCommandButton>
                   </div>
                 )}
               {slot(
@@ -222,11 +304,14 @@ export function EditorShell<E extends EditorHost>({
                 data-emphasis={
                   (snapshot?.modified && save?.enabled) || undefined
                 }
-                disabled={!save?.enabled}
+                disabled={!save?.enabled && !state.saving}
+                aria-disabled={!save?.enabled}
+                data-disabled={!save?.enabled || undefined}
                 aria-description={save?.disabledReason}
-                onClick={() =>
-                  void controller.commands.execute("save").catch(() => {})
-                }
+                onClick={() => {
+                  if (save?.enabled)
+                    void controller.commands.execute("save").catch(() => {});
+                }}
               >
                 <Icon name="save" />
                 {save?.label ?? t.save}
@@ -248,23 +333,21 @@ export function EditorShell<E extends EditorHost>({
               editDisabled={editDisabled}
             />,
           )}
-          {(state.error ||
-            snapshot?.error ||
-            snapshot?.stopped ||
-            state.message) && (
-            <div
-              className="od-message"
-              data-error={
-                !!(state.error || snapshot?.error || snapshot?.stopped)
-              }
-            >
-              <span role={state.error || snapshot?.error ? "alert" : "status"}>
-                {state.error ||
-                  snapshot?.error ||
-                  (snapshot?.stopped ? t.stopped : state.message)}
+          {(snapshot?.stopped || (state.message && !outputMessage)) && (
+            <div className="od-message" data-error={!!snapshot?.stopped}>
+              <span role={snapshot?.stopped ? "alert" : "status"}>
+                {snapshot?.stopped
+                  ? translatedError || t.stopped
+                  : state.message}
               </span>
               {snapshot?.stopped && (
-                <button type="button" disabled={disabled} onClick={recover}>
+                <button
+                  type="button"
+                  disabled={
+                    state.loading || !!snapshot?.closed || !!snapshot?.blocking
+                  }
+                  onClick={recover}
+                >
                   {t.recover}
                 </button>
               )}
@@ -289,7 +372,7 @@ export function EditorShell<E extends EditorHost>({
                 </button>
               </div>
             )}
-          <div className="od-workbench">
+          <div className="od-workbench" data-format={controller.product.format}>
             {slot(
               "navigation",
               panel && controller.product.render("pages-list", panel),
@@ -345,9 +428,30 @@ export function EditorShell<E extends EditorHost>({
                 ? `${t.address} ${snapshot?.selection ?? ""}`
                 : `${(snapshot?.page ?? 0) + 1} / ${snapshot?.pageCount ?? 0}`}
             </span>
-            <span className="od-status-spacer" />
+            <div className="od-status-spacer">
+              <span role="status" title={outputMessage}>
+                {outputMessage}
+              </span>
+              {statusError && (
+                <details
+                  className="od-status-error"
+                  key={statusError}
+                  onToggle={(event) =>
+                    setStatusErrorOpen(event.currentTarget.open)
+                  }
+                >
+                  <summary title={statusError}>
+                    <span role="alert">{statusError}</span>
+                  </summary>
+                  {statusErrorOpen && <p>{statusError}</p>}
+                </details>
+              )}
+            </div>
             {panel && <Zoom {...panel} />}
-            <Details state={state} />
+            <Details
+              state={state}
+              localize={(reason) => controller.errorMessage(reason)}
+            />
           </footer>
           <LeaveConfirmation
             controller={controller}

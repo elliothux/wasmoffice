@@ -51,7 +51,9 @@ fn Session::toc_entries(
     if tree.is_bookmark(id) {
       keys.add(tree.nodes[id].attribute("id", uri=word_uri).unwrap_or(""))
       names.add(
-        tree.nodes[id].attribute("name", uri=word_uri).unwrap_or("").to_lower(),
+        @layout.bookmark_name_key(
+          tree.nodes[id].attribute("name", uri=word_uri).unwrap_or(""),
+        ),
       )
     }
   }
@@ -147,7 +149,7 @@ fn Session::toc_entries(
       let name = "_Toc" + key
       next += 1
       keys.add(key)
-      names.add(name.to_lower())
+      names.add(@layout.bookmark_name_key(name))
       let p = tree.nodes[id]
       let start = tree
         .child(id, "pPr")

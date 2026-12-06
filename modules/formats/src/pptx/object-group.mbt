@@ -28,6 +28,18 @@ fn Session::group_members(
           "protected-content", "Remove group links before ungrouping",
         )
       }
+      if object.source.child("grpSpPr", uri=presentation_uri)
+        is Some(properties) {
+        let xml = source_xml(properties)
+        guard [None, Some("auto")].contains(properties.node.attribute("bwMode")) &&
+          !xml.contains("<!--") &&
+          !xml.contains("<?") &&
+          !xml.contains("<![CDATA[") else {
+          @failure.reject(
+            "protected-content", "Retained group properties prevent ungrouping",
+          )
+        }
+      }
       let children = slide.objects.filter(child => child.parent == object.id)
       expanded += children.length()
       guard expanded <= ObjectSelectionCount else {
@@ -123,6 +135,24 @@ fn Session::group_edit_reason(self : Session, ungroup : Bool) -> String {
 }
 
 ///|
+fn Object::group_fill_reference(self : Object) -> Ref? raise @failure.Failure {
+  guard self.source.child(
+      if self.kind == "group" {
+        "grpSpPr"
+      } else {
+        "spPr"
+      },
+      uri=presentation_uri,
+    )
+    is Some(properties) &&
+    properties.child("grpFill") is Some(reference) else {
+    return None
+  }
+  ignore(paint_fill(properties))
+  Some(reference)
+}
+
+///|
 fn Session::group_changes(
   self : Session,
   id : String,
@@ -131,6 +161,10 @@ fn Session::group_changes(
   let slide = self.current()
   let objects = slide.objects.filter(object => {
     selected.any(item => item.id == object.id)
+  })
+  let inherit_fill = objects.any(object => {
+    object.group_fill_reference() is Some(_) &&
+    object.source.inherited_group_fill() is Some(_)
   })
   let matrix = objects[0].source.parent_matrix()
   let sx = (matrix.a * matrix.a + matrix.b * matrix.b).sqrt()
@@ -159,7 +193,15 @@ fn Session::group_changes(
       slide.tree.standalone_markup(document, object.source.node.id),
     )
   }
-  let markup = group_markup(id, x, y, width, height, content.to_string())
+  let markup = group_markup(
+    id,
+    x,
+    y,
+    width,
+    height,
+    content.to_string(),
+    inherit_fill~,
+  )
   let changes : Array[@xml.SourceChange] = []
   let parent = slide.tree.nodes[objects[0].source.node.parent]
   for object in objects {
@@ -200,18 +242,32 @@ fn Session::ungroup_changes(
   let parent = slide.tree.nodes[groups[0].source.node.parent]
   for group in groups {
     let children = slide.objects.filter(child => child.parent == group.id)
-    let document = transformed_markup(
-      slide,
-      children.map(child => {
-        (
-          child,
-          child.promoted_geometry(
-            group.source.parent_matrix(),
-            child.geometry.unwrap().flip_x != group.geometry.unwrap().flip_x,
-          ),
-        )
-      }),
-    )
+    let parent_matrix = group.source.parent_matrix()
+    let child_changes : Array[@xml.SourceChange] = []
+    for child in children {
+      let target = child.promoted_geometry(
+        parent_matrix,
+        child.geometry.unwrap().flip_x != group.geometry.unwrap().flip_x,
+      )
+      child_changes.append(native_transform_changes(child, target))
+    }
+    let references = children.filter_map(child => child.group_fill_reference())
+    if !references.is_empty() {
+      let replacement = match group.source.group_fill() {
+        // Promotion removes only a forwarding link to the surviving source.
+        Some(fill) if fill.node.name == "grpFill" => None
+        Some(fill) =>
+          Some(fill.tree.standalone_markup(fill.tree.document, fill.node.id))
+        // Removing an unpainted group can expose an ancestor fill.
+        None => group.source.inherited_group_fill().map(_ => paint_markup(None))
+      }
+      if replacement is Some(markup) {
+        for reference in references {
+          child_changes.push(clipboard_source_change(reference, markup))
+        }
+      }
+    }
+    let document = slide.tree.document.edit_source(child_changes).0
     let content = StringBuilder()
     // Keep comments and whitespace between children at the group's former layer.
     let mut cursor = group.source.node.opening_end
@@ -259,9 +315,11 @@ fn group_markup(
   width : Double,
   height : Double,
   content : String,
+  inherit_fill~ : Bool = false,
 ) -> String {
   let cx = (width * 12700).round().to_int64()
   let cy = (height * 12700).round().to_int64()
-  let markup = "<p:grpSp xmlns:p=\"\{presentation_uri}\" xmlns:a=\"\{drawing_uri}\"><p:nvGrpSpPr><p:cNvPr id=\"\{id}\" name=\"Group \{id}\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"\{(x * 12700).round().to_int64()}\" y=\"\{(y * 12700).round().to_int64()}\"/><a:ext cx=\"\{cx}\" cy=\"\{cy}\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"\{cx}\" cy=\"\{cy}\"/></a:xfrm></p:grpSpPr>\{content}</p:grpSp>"
+  let fill = if inherit_fill { "<a:grpFill/>" } else { "" }
+  let markup = "<p:grpSp xmlns:p=\"\{presentation_uri}\" xmlns:a=\"\{drawing_uri}\"><p:nvGrpSpPr><p:cNvPr id=\"\{id}\" name=\"Group \{id}\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"\{(x * 12700).round().to_int64()}\" y=\"\{(y * 12700).round().to_int64()}\"/><a:ext cx=\"\{cx}\" cy=\"\{cy}\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"\{cx}\" cy=\"\{cy}\"/></a:xfrm>\{fill}</p:grpSpPr>\{content}</p:grpSp>"
   markup
 }

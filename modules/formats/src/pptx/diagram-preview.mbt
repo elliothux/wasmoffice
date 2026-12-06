@@ -97,7 +97,7 @@ fn diagram_text_rect(
 ///|
 fn read_diagram_preview(
   opc : @opc.Package,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   frame : Object,
   theme : Theme,
   master : Tree,
@@ -253,6 +253,7 @@ fn read_diagram_preview(
     let text_rect = diagram_text_rect(source)
     let object = read_object(
       opc,
+      cache,
       theme,
       [source],
       master,
@@ -263,6 +264,7 @@ fn read_diagram_preview(
       page_number,
       date_time,
       media,
+      ancestor_hidden=frame.hidden,
     )
     output.push({
       ..object,

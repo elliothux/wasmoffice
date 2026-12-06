@@ -205,6 +205,8 @@ const viewCommands = new Set<XlsxCommand["operation"]>([
   "formulaAssistXlsx",
   "numberFormatSamplesXlsx",
   "selectDrawingXlsx",
+  "captureDrawingXlsx",
+  "chartSeriesAtXlsx",
   "findXlsx",
   "saveXlsx",
   "exportXlsxCsv",
@@ -225,7 +227,11 @@ export class XlsxClient extends XlsxWorkerSession {
   readOnly = false;
 
   protected override checkCommand(command: XlsxCommand): void {
-    checkViewCommand(this.readOnly, viewCommands, command.operation);
+    if (
+      command.operation !== "editXlsxSheet" ||
+      command.change.action !== "scrollSlicer"
+    )
+      checkViewCommand(this.readOnly, viewCommands, command.operation);
     super.checkCommand(command);
   }
 

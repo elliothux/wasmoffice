@@ -59,14 +59,30 @@ export function XlsxFormula({
     selection = editor.currentState.selection,
     calculationReason = editor.currentState.cells[0]?.calculationReason;
   const documentId = state.document?.documentId;
+  const [expanded, setExpanded] = useState(false);
+  const toggleLabel = expanded ? t.collapseFormulaBar : t.expandFormulaBar;
   const [draft, setDraft] = useState<{
     documentId: typeof documentId;
     value: string;
   }>();
+  const surface = state.file?.surface;
+  const sheet = selection.sheet;
+  useLayoutEffect(() => {
+    setDraft(undefined);
+    const pick = (event: MouseEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="grid"]')
+      )
+        setDraft(undefined);
+    };
+    surface?.addEventListener("click", pick);
+    return () => surface?.removeEventListener("click", pick);
+  }, [surface, sheet]);
   const snapshot = editor.getSnapshot();
   useLayoutEffect(() => {
-    editor.formulaBar.lang = state.locale;
-  }, [editor, state.locale]);
+    editor.setFormulaLocale(state.locale, t.formulaInput);
+  }, [editor, state.locale, t.formulaInput]);
   // A protected cell still permits navigation to another cell.
   const navigationDisabled =
     state.loading ||
@@ -74,10 +90,9 @@ export function XlsxFormula({
     snapshot.closed ||
     snapshot.composition ||
     snapshot.dragging ||
-    !!snapshot.busy ||
     snapshot.stopped;
   return (
-    <div className="od-formula">
+    <div className="od-formula" data-expanded={expanded || undefined}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -103,9 +118,13 @@ export function XlsxFormula({
           onChange={(event) =>
             setDraft({ documentId, value: event.currentTarget.value })
           }
-          onFocus={(event) =>
-            setDraft({ documentId, value: event.currentTarget.value })
-          }
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.stopPropagation();
+              setDraft(undefined);
+            }
+          }}
           maxLength={32}
           required
           disabled={navigationDisabled}
@@ -120,6 +139,19 @@ export function XlsxFormula({
         <span className="od-sr-only">{t.formulaInput}</span>
         <NativeSlot node={editor.formulaBar} />
       </label>
+      <button
+        type="button"
+        className="od-icon-command"
+        aria-expanded={expanded}
+        aria-label={toggleLabel}
+        title={toggleLabel}
+        onMouseDown={(event) => {
+          if (event.button === 0) event.preventDefault();
+        }}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <Icon name={expanded ? "chevron-up" : "chevron-down"} />
+      </button>
       {calculationReason && <span role="status">{calculationReason}</span>}
       <button
         type="button"

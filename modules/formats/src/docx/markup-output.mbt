@@ -38,7 +38,10 @@ fn MarkupOutput::link_target(
   if !target.has_prefix("#") {
     return target
   }
-  guard self.bookmark_names.get(target[1:].to_owned().to_lower()) is Some(name) else {
+  guard self.bookmark_names.get(
+      @layout.bookmark_name_key(target[1:].to_owned()),
+    )
+    is Some(name) else {
     @failure.reject("protected-content", "Unresolved markup bookmark target")
   }
   "#" + name
@@ -300,7 +303,9 @@ fn Session::markup_paragraph(
         }
         let run = tree.nodes[id].parent
         let field_link = body_field_link(span.field).filter(target => {
-          output.bookmarks.contains(target[1:].to_owned().to_lower())
+          output.bookmarks.contains(
+            @layout.bookmark_name_key(target[1:].to_owned()),
+          )
         })
         if span.field.has_prefix("NOTE:") {
           let target = "od-" +
@@ -507,10 +512,12 @@ pub fn Session::export_markup(
     drawing_link: None,
     links: self.hyperlink_relationships(),
     bookmarks: Map::from_array(
-      bookmarks.map(bookmark => (bookmark.name.to_lower(), true)),
+      bookmarks.map(bookmark => (@layout.bookmark_name_key(bookmark.name), true)),
     ),
     bookmark_names: Map::from_array(
-      bookmarks.map(bookmark => (bookmark.name.to_lower(), bookmark.name)),
+      bookmarks.map(bookmark => {
+        (@layout.bookmark_name_key(bookmark.name), bookmark.name)
+      }),
     ),
     fields,
     charts,

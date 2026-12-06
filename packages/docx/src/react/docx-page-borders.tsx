@@ -185,7 +185,7 @@ export function DocxPageBordersForm({
                   max={12}
                   step={0.125}
                   required
-                  value={border.width}
+                  value={Number.isFinite(border.width) ? border.width : ""}
                   onChange={(event) =>
                     update({
                       ...border,
@@ -203,7 +203,7 @@ export function DocxPageBordersForm({
                   max={31}
                   step={1}
                   required
-                  value={border.space}
+                  value={Number.isFinite(border.space) ? border.space : ""}
                   onChange={(event) =>
                     update({
                       ...border,

@@ -1,20 +1,31 @@
+import { fitPageZoom } from "@open-document/web-core/viewport-zoom";
 import type {
   PptxGeometry,
   PptxPoint,
   PptxLayout,
+  PptxPrintLayout,
   PptxGuides,
   PptxGuide,
   PptxQuery,
 } from "../core/pptx.js";
 import { DocumentError } from "@open-document/wasm/abi/session";
 import { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import { drawMarqueeRect, type MarqueeRect } from "./presentation-marquee.js";
 import { documentFailure } from "@open-document/web-core/connection";
 import {
   imageColorPlane,
   materializeImage,
 } from "@open-document/web-core/image";
 import type { PptxClient } from "./pptx.js";
-import { isLocalTextEdit } from "./presentation-semantics.js";
+import {
+  adjustmentHandleRadius,
+  presentationRotationHandle,
+} from "./presentation-selection.js";
+import {
+  PresentationInputError,
+  rethrowRejectedEdit,
+} from "./presentation-input-error.js";
+import { isLocalSlideEdit } from "./presentation-semantics.js";
 
 export interface PreviewTarget {
   slide: string;
@@ -23,6 +34,10 @@ export interface PreviewTarget {
 }
 
 export class PresentationCanvas extends CanvasSurface {
+  constructor(editing = false) {
+    super(editing, { cacheImageSamples: editing, cachePathMasks: editing });
+  }
+
   point(event: MouseEvent, scale: number): PptxPoint {
     const rect = this.canvas.getBoundingClientRect();
     return {
@@ -113,6 +128,34 @@ export class PresentationCanvas extends CanvasSurface {
     });
     await this.prepareKeys(client, keys);
   }
+  async prepareReveal(
+    client: PptxClient,
+    { revision }: PptxQuery,
+    target: { slide: string; object: string },
+  ): Promise<void> {
+    if (client.readOnly) return;
+    const keys = await client
+      .execute({
+        operation: "imageKeysPptx",
+        all: false,
+        hidden: false,
+        reveal: { revision, slide: target.slide, object: target.object },
+      })
+      .catch((error: unknown) => rethrowRejectedEdit("visibility", error));
+    try {
+      await this.prepareKeys(client, keys);
+    } catch (error) {
+      // Discard any newly decoded siblings and keep the current slide usable.
+      await this.prepare(client);
+      if (error instanceof DOMException && error.name === "InvalidStateError")
+        throw new PresentationInputError(
+          "The object's image could not be decoded",
+        );
+      throw new PresentationInputError(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
   async prepareLayout(
     client: PptxClient,
     profile: Record<string, string>,
@@ -120,7 +163,7 @@ export class PresentationCanvas extends CanvasSurface {
   ): Promise<PptxLayout> {
     const request = () => client.execute({ operation: "layoutPptx", profile });
     let layout: PptxLayout | undefined;
-    if (isLocalTextEdit(current)) {
+    if (current.candidateId !== null || isLocalSlideEdit(current)) {
       try {
         layout = await request();
       } catch (error) {
@@ -132,7 +175,23 @@ export class PresentationCanvas extends CanvasSurface {
       await this.prepare(client).catch((error: unknown) => {
         throw documentFailure("image", error);
       });
-      layout = await request();
+      try {
+        layout = await request();
+      } catch (error) {
+        if (!(error instanceof DocumentError) || error.code !== "missing-image")
+          throw error;
+        // MoonBit evicted an older LRU entry that JS still kept warm; resync active slide keys.
+        const keys = await client.execute({
+          operation: "imageKeysPptx",
+          all: false,
+          hidden: false,
+        });
+        for (const key of keys) this.imageKeys.delete(key);
+        await this.prepareKeys(client, keys).catch((prepareError: unknown) => {
+          throw documentFailure("image", prepareError);
+        });
+        layout = await request();
+      }
     }
     if (layout.revision !== current.revision || layout.slide !== current.slide)
       throw new Error("Slide changed while preparing layout");
@@ -144,29 +203,97 @@ export class PresentationCanvas extends CanvasSurface {
       await client.execute({ operation: "imageKeysShowPptx" }),
     );
   }
+  private previewTail: Promise<void> = Promise.resolve();
+
+  // Decode one thumbnail at a time, while foreground edits can use the worker
+  // as soon as its drawing and image resources have been collected.
+  preview(
+    client: PptxClient,
+    profile: Record<string, string>,
+    target: PreviewTarget,
+    withSession: <T>(read: () => Promise<T>) => Promise<T>,
+  ): Promise<Blob> {
+    const result = this.previewTail.then(() =>
+      PresentationCanvas.preview(client, profile, target, withSession, this),
+    );
+    this.previewTail = result.then(
+      () => {},
+      () => {},
+    );
+    return result;
+  }
+
   static async preview(
     client: PptxClient,
     profile: Record<string, string>,
     { slide, revision, signal }: PreviewTarget,
+    withSession: <T>(read: () => Promise<T>) => Promise<T> = (read) => read(),
+    displayed?: PresentationCanvas,
   ): Promise<Blob> {
     signal.throwIfAborted();
     const surface = new PresentationCanvas();
     try {
-      const keys = await client.execute({
-        operation: "previewKeysPptx",
-        slide,
-        revision,
-      });
-      await surface.prepareKeys(client, keys, { preview: slide }, signal);
-      const drawing = await client.execute({
+      const limit = Math.min(1_048_576, client.inputLimits().exportBytes);
+      const encode = (drawing: PptxPrintLayout, imageSource = surface) =>
+        surface.previewImage(drawing, 0, limit, {
+          imageSource,
+          imageSmoothingQuality: "medium",
+        });
+      const command = {
         operation: "previewPptx",
         slide,
         revision,
         profile,
+      } as const;
+      const snapshot = await withSession(async () => {
+        signal.throwIfAborted();
+        const layout = displayed?.scene?.layout;
+        if (
+          displayed &&
+          layout?.slide === slide &&
+          layout.revision === revision
+        ) {
+          const drawing = await client
+            .execute({ ...command, currentImages: true })
+            .catch((error: unknown) => {
+              if (
+                !(error instanceof DocumentError) ||
+                error.code !== "missing-image"
+              )
+                throw error;
+              return undefined;
+            });
+          signal.throwIfAborted();
+          if (
+            drawing &&
+            drawing.images.every((key) => displayed.images.has(key))
+          ) {
+            // Snapshot committed content while the foreground bitmaps are live.
+            // Release the document queue before waiting for PNG encoding.
+            return { blob: encode(drawing, displayed) };
+          }
+        }
+        const keys = await client.execute({
+          operation: "previewKeysPptx",
+          slide,
+          revision,
+        });
+        await surface.prepareKeys(client, keys, { preview: slide }, signal);
+        signal.throwIfAborted();
+        return { drawing: await client.execute(command) };
       });
+      let blob: Blob;
+      if (snapshot.blob) blob = await snapshot.blob;
+      else {
+        signal.throwIfAborted();
+        await new Promise<void>((resolve) =>
+          requestIdleCallback(() => resolve(), { timeout: 150 }),
+        );
+        signal.throwIfAborted();
+        blob = await encode(snapshot.drawing);
+      }
       signal.throwIfAborted();
-      const limit = Math.min(1_048_576, client.inputLimits().exportBytes);
-      return await surface.previewImage(drawing, 0, limit);
+      return blob;
     } finally {
       surface.dispose();
     }
@@ -177,49 +304,198 @@ export class PresentationCanvas extends CanvasSurface {
     target: { preview?: string } = {},
     signal?: AbortSignal,
   ): Promise<void> {
-    this.retainImageKeys(new Set(keys));
-    for (const key of keys) {
-      signal?.throwIfAborted();
-      if (this.imageKeys.has(key)) continue;
-      const image = await client.execute({
-        operation: "prepareImagePptx",
-        key,
-        ...target,
+    const active = new Set(keys);
+    if (target.preview) this.retainImageKeys(active);
+    else this.retainImageKeysLru(active, 16_777_216, 256);
+    const pending = new Set<Promise<void>>();
+    const maxConcurrent = 4;
+    let workerTail: Promise<void> = Promise.resolve();
+    const onWorker = <T>(work: () => Promise<T>): Promise<T> => {
+      const run = workerTail.then(() => {
+        signal?.throwIfAborted();
+        return work();
       });
-      const { bitmap, rgba } = await materializeImage(image);
-      let colors: ImageBitmap | undefined;
-      let identity: string;
-      try {
-        identity =
-          image.kind === "rgba"
-            ? image.key
-            : (
-                await client.execute({
+      workerTail = run.then(
+        () => {},
+        () => {},
+      );
+      return run;
+    };
+    let firstError: unknown;
+    let hasError = false;
+    try {
+      for (const key of keys) {
+        if (hasError) break;
+        signal?.throwIfAborted();
+        if (this.imageKeys.has(key)) continue;
+        while (pending.size >= maxConcurrent) {
+          await Promise.race(pending);
+          if (hasError) break;
+        }
+        if (hasError) break;
+        signal?.throwIfAborted();
+        const image = await onWorker(() =>
+          client.execute({
+            operation: "prepareImagePptx",
+            key,
+            ...target,
+          }),
+        );
+        signal?.throwIfAborted();
+        if (image.kind === "rgba" && this.images.has(image.key)) {
+          this.imageKeys.set(key, image.key);
+          continue;
+        }
+        const task = (async () => {
+          const { bitmap, rgba } = await materializeImage(image);
+          let colors: ImageBitmap | undefined;
+          let identity: string;
+          try {
+            signal?.throwIfAborted();
+            if (image.kind === "rgba") {
+              identity = image.key;
+              if (!this.images.has(identity)) {
+                colors = await imageColorPlane(
+                  bitmap.width,
+                  bitmap.height,
+                  rgba,
+                );
+                signal?.throwIfAborted();
+              }
+            } else {
+              const registered = onWorker(() =>
+                client.execute({
                   operation: "imagePptx",
                   key,
                   ...target,
                   width: bitmap.width,
                   height: bitmap.height,
                   bytes: rgba,
-                })
-              ).key;
-        if (!this.images.has(identity)) {
-          colors = await imageColorPlane(bitmap.width, bitmap.height, rgba);
-        }
-      } catch (error) {
-        bitmap.close();
-        colors?.close();
-        throw error;
+                }),
+              );
+              const colorPlane = imageColorPlane(
+                bitmap.width,
+                bitmap.height,
+                rgba,
+              );
+              const [regRes, colorRes] = await Promise.allSettled([
+                registered,
+                colorPlane,
+              ]);
+              if (colorRes.status === "fulfilled") colors = colorRes.value;
+              if (regRes.status === "rejected") throw regRes.reason;
+              if (colorRes.status === "rejected") throw colorRes.reason;
+              identity = regRes.value.key;
+              signal?.throwIfAborted();
+            }
+          } catch (error) {
+            bitmap.close();
+            colors?.close();
+            throw error;
+          }
+          this.cacheImage(identity, bitmap, undefined, colors);
+          this.imageKeys.set(key, identity);
+        })();
+        const tracked = task
+          .catch((error: unknown) => {
+            if (!hasError) {
+              hasError = true;
+              firstError = error;
+            }
+          })
+          .finally(() => {
+            pending.delete(tracked);
+          });
+        pending.add(tracked);
       }
-      this.cacheImage(identity, bitmap, undefined, colors);
-      this.imageKeys.set(key, identity);
+      await Promise.all(pending);
+      pending.clear();
+      if (hasError) throw firstError;
+      if (!target.preview) this.retainImageKeysLru(active, 16_777_216, 256);
+    } catch (error) {
+      await Promise.allSettled(pending);
+      throw error;
     }
+  }
+  private scene:
+    | {
+        layout: PptxLayout;
+        geometry: PptxGeometry;
+        scale: number;
+        guides: PptxGuides;
+        input: HTMLTextAreaElement;
+      }
+    | undefined;
+  private explicitZoom: number | undefined;
+  private marquee: MarqueeRect | undefined;
+  get autoZoom(): boolean {
+    return this.explicitZoom === undefined;
+  }
+
+  setZoom(zoom: number, minimumZoom: number): void {
+    if (!Number.isFinite(zoom) || zoom <= 0 || zoom < minimumZoom || zoom > 4)
+      throw new Error("Invalid zoom");
+    this.explicitZoom = zoom;
+  }
+  fitToView(): void {
+    this.explicitZoom = undefined;
+  }
+  fitZoom(viewport: HTMLElement, state: PptxQuery): number {
+    return fitPageZoom(viewport, state.width, state.height);
+  }
+  get geometry() {
+    return this.scene?.geometry;
+  }
+  get scale() {
+    return this.scene?.scale ?? 96 / 72;
+  }
+  paintAppearancePreview(drawing?: PptxPrintLayout): void {
+    if (!this.scene) return;
+    const { layout, geometry, scale, input, guides } = this.scene;
+    this.draw(drawing ?? layout, 0, scale * 0.75);
+    this.drawSelection(geometry, scale, input, guides, layout.regions[0]!);
+  }
+  setMarquee(rect: MarqueeRect | undefined): void {
+    this.marquee = rect;
+    if (!this.scene) return;
+    const { layout, geometry, scale, input, guides } = this.scene;
+    this.drawSelection(geometry, scale, input, guides, layout.regions[0]!);
+  }
+  override dispose(): void {
+    this.scene = undefined;
+    this.marquee = undefined;
+    super.dispose();
+  }
+  async paintEditor(
+    client: PptxClient,
+    layout: PptxLayout,
+    state: PptxQuery,
+    viewport: HTMLElement,
+    input: HTMLTextAreaElement,
+    grid: boolean,
+    redraw: boolean,
+    currentDrawing: () => PptxPrintLayout | undefined,
+  ) {
+    const zoom = redraw
+      ? (this.explicitZoom ?? this.fitZoom(viewport, state))
+      : this.scale * 0.75;
+    const scale = (zoom * 96) / 72;
+    const geometry = await client.execute({
+      operation: "selectionPptx",
+      layoutId: layout.id,
+      ...(grid ? { gridScale: scale } : {}),
+    });
+    const drawing = currentDrawing();
+    if (drawing) this.draw(drawing, 0, zoom);
+    this.drawSelection(geometry, scale, input, state.guides, state);
+    this.scene = { layout, geometry, scale, guides: state.guides, input };
   }
   drawSelection(
     geometry: PptxGeometry,
     scale: number,
     input: HTMLTextAreaElement,
     guides: PptxGuides,
+    page: Pick<PptxQuery, "width" | "height">,
   ): void {
     const context = this.clearOverlay(scale);
     if (geometry.grid) {
@@ -321,6 +597,17 @@ export class PresentationCanvas extends CanvasSurface {
       context.stroke();
     }
     context.fillStyle = "#ffffff";
+    const rotation = presentationRotationHandle(geometry, scale, page);
+    if (rotation) {
+      context.beginPath();
+      context.moveTo(rotation.anchor.x, rotation.anchor.y);
+      context.lineTo(rotation.x, rotation.y);
+      context.stroke();
+      context.beginPath();
+      context.arc(rotation.x, rotation.y, 4 / scale, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    }
     for (const point of geometry.handles) {
       const size = 6 / scale;
       context.fillRect(point.x - size / 2, point.y - size / 2, size, size);
@@ -328,7 +615,7 @@ export class PresentationCanvas extends CanvasSurface {
     }
     context.fillStyle = "#facc15";
     for (const point of geometry.adjustmentHandles) {
-      const size = 5 / scale;
+      const size = adjustmentHandleRadius / scale;
       context.beginPath();
       context.moveTo(point.x, point.y - size);
       context.lineTo(point.x + size, point.y);
@@ -348,7 +635,12 @@ export class PresentationCanvas extends CanvasSurface {
       context.moveTo(caret.x, caret.y);
       context.lineTo(caret.endX, caret.endY);
       context.stroke();
+    } else {
+      input.style.left = "0";
+      input.style.top = "0";
+      input.style.height = "1px";
     }
+    if (this.marquee) drawMarqueeRect(context, this.marquee, scale);
   }
   async exportPdf(
     client: PptxClient,
@@ -358,18 +650,51 @@ export class PresentationCanvas extends CanvasSurface {
     hidden: boolean,
     outputBytes: number,
   ): Promise<Uint8Array> {
+    const prepared = new Set<string>();
     try {
-      await this.prepare(client, all, hidden);
-      return await client.execute({
-        operation: "exportPptxPdf",
-        revision,
-        all,
-        hidden,
-        outputBytes,
-        profile,
-      });
+      for (;;) {
+        try {
+          return await client.execute({
+            operation: "exportPptxPdf",
+            revision,
+            all,
+            hidden,
+            outputBytes,
+            profile,
+          });
+        } catch (error) {
+          if (
+            !(error instanceof DocumentError) ||
+            error.code !== "missing-image" ||
+            !error.part ||
+            prepared.has(error.part)
+          )
+            throw error;
+          // Decode browser-only image formats (such as GIF or ICC PNG) on demand.
+          const key = error.part;
+          prepared.add(key);
+          const image = await client.execute({
+            operation: "prepareImagePptx",
+            key,
+          });
+          if (image.kind === "encoded") {
+            const { bitmap, rgba } = await materializeImage(image);
+            try {
+              await client.execute({
+                operation: "imagePptx",
+                key,
+                width: bitmap.width,
+                height: bitmap.height,
+                bytes: rgba,
+              });
+            } finally {
+              bitmap.close();
+            }
+          }
+        }
+      }
     } finally {
-      await this.prepare(client);
+      if (prepared.size > 0) await this.prepare(client);
     }
   }
 }

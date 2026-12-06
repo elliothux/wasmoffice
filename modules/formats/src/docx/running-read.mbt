@@ -43,6 +43,7 @@ fn Session::running_story(
   diagnostics : Array[String],
   background : String,
   variant : String,
+  allowParagraphIdentity~ : Bool = false,
 ) -> @layout.RunningStory raise @failure.Failure {
   let tree = WordTree::new(self.part_xml(part))
   guard tree.nodes[0].uri == word_uri &&
@@ -62,7 +63,7 @@ fn Session::running_story(
         paragraph in tree
         .descendants(id)
         .filter(p => tree.nodes[p].uri == word_uri && tree.nodes[p].name == "p") {
-        self.check_running_paragraph(tree, paragraph)
+        self.check_running_paragraph(tree, paragraph, allowParagraphIdentity~)
       }
       tables.push(
         self.table(
@@ -82,7 +83,7 @@ fn Session::running_story(
         "unsupported-layout", "Header or footer objects are unsupported",
       )
     }
-    self.check_running_paragraph(tree, id)
+    self.check_running_paragraph(tree, id, allowParagraphIdentity~)
     direct.push(
       self.paragraph(tree, styles, id, diagnostics, background~, running=true),
     )
@@ -114,8 +115,9 @@ fn Session::check_running_paragraph(
   self : Session,
   tree : WordTree,
   id : Int32,
+  allowParagraphIdentity~ : Bool,
 ) -> Unit raise @failure.Failure {
-  tree.check_structure_paragraph(id, running=true)
+  tree.check_structure_paragraph(id, running=true, allowParagraphIdentity~)
   let drawings : Set[Int32] = Set([])
   for item in tree.descendants(id) {
     let node = tree.nodes[item]
@@ -227,8 +229,15 @@ fn Session::running_content(
       ((variant == "first" && !first) || (variant == "even" && !even)) {
       continue
     }
+    // Layout reads paragraph identities without rewriting the running story.
     let story = self.running_story(
-      part, kind, styles, diagnostics, background, variant,
+      part,
+      kind,
+      styles,
+      diagnostics,
+      background,
+      variant,
+      allowParagraphIdentity=true,
     )
     if allVariants || !story.paragraphs.is_empty() || !story.tables.is_empty() {
       (if kind == "header" { headers } else { footers })[variant] = story

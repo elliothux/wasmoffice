@@ -7,6 +7,11 @@ import type {
   WorkerOperation,
 } from "@open-document/web-core/protocol";
 import type { Budget } from "@open-document/wasm/abi/session";
+import {
+  unpackLayoutRows,
+  type CompactLayoutRequest,
+  type WorkerLayout,
+} from "./core/pptx-layout-rows.js";
 import type { PptxFileCommand } from "./worker/file.js";
 import type { PptxQuery } from "./core/pptx.js";
 import { type PptxCommand, type PptxResult } from "./core/pptx.js";
@@ -17,7 +22,9 @@ import {
 } from "./core/pptx.js";
 export type { PptxCommand, PptxResult } from "./core/pptx.js";
 
-type Operation = WorkerOperation<OfficeCommand<PptxCommand | PptxFileCommand>>;
+type Operation = WorkerOperation<
+  OfficeCommand<PptxCommand | PptxFileCommand | CompactLayoutRequest>
+>;
 
 /** An asynchronous presentation session with bytes and Blob input. */
 export class PptxWorkerSession {
@@ -82,6 +89,13 @@ export class PptxWorkerSession {
 
   async execute<C extends PptxCommand>(command: C): Promise<PptxResult<C>> {
     this.checkCommand(command);
+    if (command.operation === "layoutPptx") {
+      const wire = await this.connection.request({
+        ...command,
+        compactImageRows: true,
+      });
+      return unpackLayoutRows(wire as WorkerLayout) as PptxResult<C>;
+    }
     const request =
       command.operation === "findPptx" ||
       command.operation === "replacePptxMatches"

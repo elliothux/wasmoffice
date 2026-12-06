@@ -15,7 +15,7 @@ fn Session::clipboard_object_resource(
   let id = "odClip" + resources.length().to_string()
   let value = if kind == "image" {
     let bytes = self.image_bytes(target)
-    ignore(raster_image_info(bytes))
+    ignore(raster_image_info(bytes, embedded=true))
     guard bytes.length() <= 2097152 else {
       @failure.reject("limit-exceeded", "Object clipboard image exceeds 2MiB")
     }
@@ -157,16 +157,14 @@ fn Session::copy_object_fragment(
   self.check_idle()
   let selected = self.transform_objects(action="duplicate")
   let original = self.current()
-  guard !selected.is_empty() &&
-    selected.all(o => {
-      o.parent.is_empty() && o.source.tree.part == original.tree.part
-    }) else {
+  guard selected.all(o => o.source.tree.part == original.tree.part) else {
     @failure.reject(
-      "protected-content", "Object clipboard requires local top-level selection",
+      "protected-content", "Object clipboard requires local selection",
     )
   }
   let ranges = selected.map(o => (o.source.node.start, o.source.node.end))
   let objects = original.objects.filter(o => {
+    o.source.tree.part == original.tree.part &&
     ranges.any(range => {
       range.0 <= o.source.node.start && o.source.node.end <= range.1
     })
@@ -175,25 +173,53 @@ fn Session::copy_object_fragment(
     check_clipboard_object(object)
   }
   if objects.any(object => object.media is Some(_)) {
-    self.check_media_budget(self.main, self.slides, self.parts, self.media)
+    self.check_media_budget(self.relationships(), self.media)
   }
-  let positioned = original.tree.document.edit_source(
-      selected.map(o => transform_changes(o, o.geometry.unwrap())).flatten(),
-    ).0
-  let positioned = read_slide(
-    self.opc,
-    self.main,
-    self.cache,
-    Tree::new(original.tree.part, positioned),
-    index=self.source_index(original.tree.part),
-    parts=self.parts,
-    date_time=self.date_time,
-    media=self.media,
-  )
+  let from_group = !selected[0].parent.is_empty()
+  let positioned = if from_group {
+    original
+  } else {
+    let document = original.tree.document.edit_source(
+        selected.map(o => transform_changes(o, o.geometry.unwrap())).flatten(),
+      ).0
+    read_slide(
+      self.opc,
+      self.main,
+      self.cache,
+      Tree::new(original.tree.part, document),
+      index=self.source_index(original.tree.part),
+      parts=self.parts,
+      date_time=self.date_time,
+      media=self.media,
+    )
+  }
   let resources : Map[String, Json] = Map([])
-  let changes = []
+  let theme = if objects.any(object => object.kind == "group") {
+    Some(self.clipboard_theme(positioned.tree))
+  } else {
+    None
+  }
+  let changes : Array[@xml.SourceChange] = []
+  if from_group {
+    // Apply promoted transforms after reading the source in its original parent.
+    for object in selected {
+      let target = object.promoted_geometry(
+        @layout.Matrix::identity(),
+        object.geometry.unwrap().flip_x,
+      )
+      changes.append(native_transform_changes(object, target))
+    }
+  }
   for old in objects {
     let object = positioned.object(old.id)
+    let retain_group_fill = !self.selection.objects.contains(object.id)
+    if object.kind == "group" {
+      if clipboard_group_fill(object, theme.unwrap(), retain_group_fill)
+        is Some(change) {
+        changes.push(change)
+      }
+      continue
+    }
     if object.table is Some(_) {
       changes.append(self.clipboard_table_style(object, resources))
       continue
@@ -205,7 +231,7 @@ fn Session::copy_object_fragment(
     let image = object.image.map(key => {
       self.clipboard_object_resource("image", key, resources)
     })
-    changes.append(clipboard_object_style(object, image))
+    changes.append(clipboard_object_style(object, image, retain_group_fill))
     if object.media is Some(_) {
       changes.append(self.clipboard_media(object, resources))
     }

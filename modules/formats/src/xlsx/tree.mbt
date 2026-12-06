@@ -39,6 +39,26 @@ fn Tree::new(document : @xml.Document) -> Tree {
 }
 
 ///|
+fn Tree::drawing_subtree(self : Tree, root : @xml.Node) -> Array[@xml.Node] {
+  let nodes : Array[@xml.Node] = []
+  fn visit(node : @xml.Node) {
+    nodes.push(node)
+    if self.children.get(node.id) is Some(children) {
+      for child in children {
+        visit(child)
+      }
+    }
+  }
+  visit(root)
+  nodes
+}
+
+///|
+fn Tree::drawing_locks(self : Tree, source : @xml.Node) -> Array[@xml.Node] {
+  self.drawing_subtree(source).filter(node => node.name.has_suffix("Locks"))
+}
+
+///|
 fn Tree::all(self : Tree, parent : Int32, name : String) -> Array[@xml.Node] {
   self.children
   .get(parent)

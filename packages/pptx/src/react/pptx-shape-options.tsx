@@ -6,6 +6,9 @@ export function PptxShapeOptions({ t }: { t: Messages }) {
       <option value="text">{t.textBox}</option>
       <option value="rect">{t.rectangle}</option>
       <option value="roundRect">{t.roundRectangle}</option>
+      <option value="flowChartAlternateProcess">
+        {t.flowChartAlternateProcess}
+      </option>
       <option value="wedgeRoundRectCallout">{t.roundRectCallout}</option>
       <option value="round1Rect">{t.round1Rect}</option>
       <option value="round2SameRect">{t.round2SameRect}</option>
@@ -31,6 +34,8 @@ export function PptxShapeOptions({ t }: { t: Messages }) {
       <option value="decagon">{t.decagon}</option>
       <option value="dodecagon">{t.dodecagon}</option>
       <option value="plus">{t.plusShape}</option>
+      <option value="mathPlus">{t.mathPlusShape}</option>
+      <option value="mathEqual">{t.mathEqualShape}</option>
       <option value="star4">{t.star4}</option>
       <option value="star5">{t.star5}</option>
       <option value="star6">{t.star6}</option>
@@ -46,6 +51,7 @@ export function PptxShapeOptions({ t }: { t: Messages }) {
       <option value="line">{t.lineShape}</option>
       <option value="leftArrow">{t.leftArrow}</option>
       <option value="rightArrow">{t.rightArrow}</option>
+      <option value="curvedRightArrow">{t.curvedRightArrow}</option>
       <option value="notchedRightArrow">{t.notchedRightArrow}</option>
       <option value="upArrow">{t.upArrow}</option>
       <option value="downArrow">{t.downArrow}</option>

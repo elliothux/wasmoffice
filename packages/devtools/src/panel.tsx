@@ -25,7 +25,7 @@ export function DevToolsPanel({ source }: { source: DevToolsSource }) {
     diagnostics,
   } = snapshot;
   return (
-    <details open>
+    <details>
       <summary>Open Document DevTools</summary>
       <pre aria-label="Editor state">
         {JSON.stringify(

@@ -79,8 +79,12 @@ function filePassword(
   signal.throwIfAborted();
   const document = parent.ownerDocument;
   const dialog = document.createElement("dialog");
+  dialog.className = "od-dialog od-password-dialog";
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
   const form = document.createElement("form");
   const title = document.createElement("p");
+  title.className = "od-dialog-title";
   title.textContent = chinese ? `解锁 ${format}` : `Unlock ${format}`;
   dialog.setAttribute("aria-label", title.textContent);
   form.append(title);
@@ -100,27 +104,49 @@ function filePassword(
   input.autocomplete = "off";
   input.maxLength = format === "PDF" ? 127 : 255;
   label.append(input);
-  const submit = document.createElement("button");
-  submit.textContent = chinese ? "解锁" : "Unlock";
+  const actions = document.createElement("div");
+  actions.className = "od-dialog-actions";
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.textContent = chinese ? "取消" : "Cancel";
-  form.append(label, submit, cancel);
+  const submit = document.createElement("button");
+  submit.type = "submit";
+  submit.textContent = chinese ? "解锁" : "Unlock";
+  actions.append(cancel, submit);
+  form.append(label, actions);
   dialog.append(form);
   parent.append(dialog);
   return new Promise((resolve, reject) => {
+    let settled = false;
     const cleanup = () => {
       signal.removeEventListener("abort", abort);
+      dialog.removeEventListener("keydown", onKeyDown, true);
       input.value = "";
-      dialog.close();
+      if (dialog.open) dialog.close();
       dialog.remove();
     };
     const abort = () => {
+      if (settled) return;
+      settled = true;
       cleanup();
       reject(new DOMException("Opening cancelled", "AbortError"));
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      abort();
+    };
     form.onsubmit = (event) => {
       event.preventDefault();
+      if (settled) return;
+      settled = true;
       const password = input.value;
       cleanup();
       resolve(password);
@@ -130,12 +156,17 @@ function filePassword(
       event.preventDefault();
       abort();
     };
+    dialog.addEventListener("keydown", onKeyDown, true);
     signal.addEventListener("abort", abort, { once: true });
     try {
       dialog.showModal();
+      input.focus();
     } catch (error) {
-      cleanup();
-      reject(error);
+      if (!settled) {
+        settled = true;
+        cleanup();
+        reject(error);
+      }
     }
   });
 }

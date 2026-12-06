@@ -26,6 +26,9 @@ export interface XlsxPictureSettings {
 export interface XlsxPicture extends XlsxPictureSettings {
   id: string;
   key: string;
+  selectable?: false;
+  canMove?: false;
+  canResize?: false;
 }
 export interface XlsxPictures {
   revision: number;

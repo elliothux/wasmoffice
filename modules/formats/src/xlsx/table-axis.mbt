@@ -55,13 +55,7 @@ fn Session::axis_tables(
 ) -> Array[AxisTable] raise @failure.Failure {
   let tables = self.table_definitions(self.sheets, self.workbook, self.parts)
   let plans : Array[AxisTable] = []
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   let mut count = 0
   for table in tables {
     let own = table.sheet == sheet.id

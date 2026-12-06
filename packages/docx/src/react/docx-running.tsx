@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   docxRunningContentUnits,
   docxRunningDistancePoints,
@@ -37,28 +37,66 @@ export function DocxRunning({
   state: UiSnapshot;
   editor: DocumentEditor;
   disabled: boolean;
-  section: number;
+  section: number | undefined;
 }) {
   const t = messages(state.locale);
   const [kind, setKind] = useState<DocxRunningKind>("header");
   const [variant, setVariant] = useState<DocxRunningVariant>("default");
   const [first, setFirst] = useState(false);
   const [even, setEven] = useState(false);
-  const [area, setArea] = useState<DocxRunningArea>();
+  const [loaded, setLoaded] = useState<{
+    target: string;
+    area: DocxRunningArea;
+  }>();
   const [content, setContent] = useState<DocxRunningContent[]>([{ text: "" }]);
   const active = useRef<HTMLTextAreaElement | null>(null);
   const [distance, setDistance] = useState(36);
-  const stale =
-    area?.revision !== state.document?.revision || area?.section !== section;
-  const load = async () => {
-    const value = await editor.pages.runningArea(section, kind, variant);
-    setArea(value);
-    setContent(runningDraft(value.content));
-    active.current = null;
-    setDistance(value.distance);
-    setFirst(value.differentFirst);
-    setEven(value.differentEven);
-  };
+  const revision = state.document?.revision;
+  const target = `${section}:${kind}:${variant}`;
+  const area =
+    loaded?.target === target && loaded.area.revision === revision
+      ? loaded.area
+      : undefined;
+  const optionEdit = useRef<{
+    target: string;
+    revision: Promise<number | undefined>;
+    content: DocxRunningContent[];
+    distance: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (section === undefined || revision === undefined) return;
+    let activeRead = true;
+    const options = optionEdit.current;
+    const current = () =>
+      activeRead && editor.getSnapshot().revision === revision;
+    void (async () => {
+      try {
+        const value = await editor.pages.runningArea(section, kind, variant);
+        const preserve =
+          options?.target === target && (await options.revision) === revision;
+        if (
+          !current() ||
+          value.revision !== revision ||
+          value.section !== section
+        )
+          return;
+        if (optionEdit.current === options) optionEdit.current = null;
+        setContent(preserve ? options.content : runningDraft(value.content));
+        setDistance(preserve ? options.distance : value.distance);
+        setFirst(value.differentFirst);
+        setEven(value.differentEven);
+        active.current = null;
+        setLoaded({ target, area: value });
+      } catch (error) {
+        if (current()) controller.report(error);
+      }
+    })();
+    return () => {
+      activeRead = false;
+    };
+  }, [controller, editor, kind, revision, section, target, variant]);
+
   const insertField = (field: "PAGE" | "NUMPAGES") => {
     const input = active.current;
     const index = input ? Number(input.dataset.index) : content.length - 1;
@@ -89,10 +127,12 @@ export function DocxRunning({
           disabled={disabled}
           value={kind}
           onChange={(event) => {
-            setKind(
-              event.currentTarget.value === "footer" ? "footer" : "header",
-            );
-            setArea(undefined);
+            const next =
+              event.currentTarget.value === "footer" ? "footer" : "header";
+            if (next === kind) return;
+            setKind(next);
+            optionEdit.current = null;
+            setLoaded(undefined);
           }}
         >
           <option value="header">{t.header}</option>
@@ -106,10 +146,12 @@ export function DocxRunning({
           value={variant}
           onChange={(event) => {
             const value = event.currentTarget.value;
-            setVariant(
-              value === "first" || value === "even" ? value : "default",
-            );
-            setArea(undefined);
+            const next =
+              value === "first" || value === "even" ? value : "default";
+            if (next === variant) return;
+            setVariant(next);
+            optionEdit.current = null;
+            setLoaded(undefined);
           }}
         >
           <option value="default">{t.runningDefault}</option>
@@ -121,38 +163,28 @@ export function DocxRunning({
           </option>
         </select>
       </label>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => controller.run(load)}
-      >
-        <Icon name="refresh" />
-        {t.loadRunningArea}
-      </button>
       {area && (
         <button
           type="button"
-          disabled={disabled || stale || (!area.shared && !area.linked)}
+          disabled={disabled || (!area.shared && !area.linked)}
           onClick={() =>
-            controller.run(async () => {
-              await editor.pages.setRunningLink(section, kind, variant, false);
-              await load();
-            })
+            controller.run(() =>
+              editor.pages.setRunningLink(area.section, kind, variant, false),
+            )
           }
         >
           <Icon name="link" />
           {t.unlinkRunningArea}
         </button>
       )}
-      {area && section > 0 && (
+      {area && area.section > 0 && (
         <button
           type="button"
-          disabled={disabled || stale || area.linked}
+          disabled={disabled || area.linked}
           onClick={() =>
-            controller.run(async () => {
-              await editor.pages.setRunningLink(section, kind, variant, true);
-              await load();
-            })
+            controller.run(() =>
+              editor.pages.setRunningLink(area.section, kind, variant, true),
+            )
           }
         >
           <Icon name="link" />
@@ -163,23 +195,21 @@ export function DocxRunning({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            controller.run(async () => {
-              await editor.pages.setRunningArea(
-                section,
+            if (disabled || area.reason) return;
+            controller.run(() =>
+              editor.pages.setRunningArea(
+                area.section,
                 kind,
                 variant,
                 content,
                 distance,
-              );
-              await load();
-            });
+              ),
+            );
           }}
         >
           <fieldset
             disabled={
-              disabled ||
-              stale ||
-              (!!area.reason && !area.linked && !area.shared)
+              disabled || (!!area.reason && !area.linked && !area.shared)
             }
           >
             <label>
@@ -201,16 +231,23 @@ export function DocxRunning({
             <button
               type="button"
               onClick={() =>
-                controller.run(async () => {
-                  await editor.pages.setRunningOptions(section, first, even);
-                  const value = await editor.pages.runningArea(
-                    section,
-                    kind,
-                    variant,
+                controller.run(() => {
+                  // The options and running text have separate Apply buttons.
+                  const result = editor.pages.setRunningOptions(
+                    area.section,
+                    first,
+                    even,
                   );
-                  setArea(value);
-                  setFirst(value.differentFirst);
-                  setEven(value.differentEven);
+                  optionEdit.current = {
+                    target,
+                    revision: result.then(
+                      () => editor.getSnapshot().revision,
+                      () => undefined,
+                    ),
+                    content,
+                    distance,
+                  };
+                  return result;
                 })
               }
             >
@@ -218,7 +255,7 @@ export function DocxRunning({
               {t.applyRunningOptions}
             </button>
           </fieldset>
-          <fieldset disabled={disabled || stale || !!area.reason}>
+          <fieldset disabled={disabled || !!area.reason}>
             {content.map((item, index) =>
               "text" in item ? (
                 <div key={index}>
@@ -365,7 +402,6 @@ export function DocxRunning({
             </button>
           </fieldset>
           {area.reason && <p>{area.reason}</p>}
-          {stale && <p>{t.reloadPageSetup}</p>}
         </form>
       )}
     </section>

@@ -28,6 +28,41 @@ export class DocxDrawingGesture {
   private scale = 1;
   private ending = false;
   private pageTime = 0;
+  private locale = "en-US";
+  setLocale(locale: string): void {
+    this.locale = locale;
+    this.updateLabels();
+  }
+  private updateLabels(): void {
+    const zh = this.locale === "zh-CN";
+    const kind =
+      this.image && "preset" in this.image
+        ? zh
+          ? "形状"
+          : "shape"
+        : this.image && "settings" in this.image
+          ? zh
+            ? "图表"
+            : "chart"
+          : zh
+            ? "图片"
+            : "picture";
+    const corners = zh
+      ? ["左上", "右上", "右下", "左下"]
+      : ["top left", "top right", "bottom right", "bottom left"];
+    for (const [i, button] of this.buttons.entries()) {
+      button.setAttribute(
+        "aria-label",
+        i === 4
+          ? zh
+            ? `移动${kind}`
+            : `Move ${kind}`
+          : zh
+            ? `调整${kind}大小：${corners[i]}`
+            : `Resize ${kind} ${corners[i]}`,
+      );
+    }
+  }
   get pictureSelected(): boolean {
     return (
       !!this.image && !("preset" in this.image) && !("settings" in this.image)
@@ -219,8 +254,8 @@ export class DocxDrawingGesture {
   flush() {
     this.pointers.forEach((p) => p.flush());
   }
-  finish() {
-    this.pointers.forEach((p) => p.finish());
+  finish(cancelled = false) {
+    this.pointers.forEach((p) => p.finish(cancelled));
   }
   reset() {
     this.ending = false;
@@ -292,19 +327,8 @@ export class DocxDrawingGesture {
     }
     const rect =
       this.image && geometry?.rects.find((r) => r.page === current.page);
+    this.updateLabels();
     for (const [i, button] of this.buttons.entries()) {
-      const kind =
-        this.image && "preset" in this.image
-          ? "shape"
-          : this.image && "settings" in this.image
-            ? "chart"
-            : "picture";
-      button.setAttribute(
-        "aria-label",
-        i === 4
-          ? `Move ${kind}`
-          : `Resize ${kind} ${["top left", "top right", "bottom right", "bottom left"][i]}`,
-      );
       button.hidden =
         !rect ||
         this.host.ink().options.tool !== "select" ||

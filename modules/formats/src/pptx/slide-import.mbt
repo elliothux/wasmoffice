@@ -89,11 +89,7 @@ pub fn Session::import_slide_info(
   let info : ImportInfo = {
     slides: source.slides.mapi((index, slide) => {
       index,
-      title: slide.objects
-      .iter()
-      .find_first(o => !o.text().is_empty())
-      .map(o => o.text())
-      .unwrap_or(""),
+      title: slide.title(),
       hidden: slide.hidden,
     }),
     fonts: slide_font_keys(

@@ -3,13 +3,15 @@ fn selection_text_changes(
   object : Object,
   selection : Selection,
   text : String,
-) -> (Array[@xml.SourceChange], Selection) raise @failure.Failure {
+) -> (Array[@xml.SourceChange], Selection, Bool) raise @failure.Failure {
   guard object.table is Some(table) else {
-    return text_changes(object, selection, text)
+    let (changes, after) = text_changes(object, selection, text)
+    return (changes, after, true)
   }
   let range = table.range(selection)
   if !range.multiple() {
-    return text_changes(object, selection, text)
+    let (changes, after) = text_changes(object, selection, text)
+    return (changes, after, true)
   }
   let changes : Array[@xml.SourceChange] = []
   let mut after = selection
@@ -40,7 +42,7 @@ fn selection_text_changes(
       }
     }
   }
-  (changes, after)
+  (changes, after, false)
 }
 
 ///|

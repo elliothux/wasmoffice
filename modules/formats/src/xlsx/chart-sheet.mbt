@@ -48,6 +48,7 @@ fn read_chart_sheet(
     state,
     document: tree.document,
     cells: Map([]),
+    cell_columns: Map([]),
     rows: Map([]),
     merges: [],
     locked,
@@ -66,9 +67,10 @@ fn read_chart_sheet(
       rows: 0,
       columns: 0,
       edit_reason: "Chart sheets have no cell panes",
-      layout_reason: "",
+      view: Grid,
     },
     view: { grid_lines: false, headings: false, rtl: false, formulas: false, },
+    zoom_scale: 100,
     sparklines: { items: [], reason: "", },
   }
 }

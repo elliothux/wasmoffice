@@ -33,7 +33,7 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 PDF 渲染在核心缓存最近一份编码主体，保留原有页面状态更新。固定切片在创建缓存时完成，`id/reused` 每次生成；页内容用原 `Json.stringify()` 序列化。缓存按不可变 regions 对象身份复用，最多 4,194,304 个 UTF-16 单元；更大的响应完整输出但不缓存。视图释放、编辑/字体失效和关闭均清理缓存。Bridge 的 `encoded_response` 只包装核心已编码 JSON，错误仍复用原映射；其他 PDF 响应继续标准序列化，ABI 对象形状保持。
 
-包构建用固定工具链的 `moon-wasm-opt -Oz` 优化全格式和四个单格式引擎，并按分发字节生成 SHA-256 构建身份。任一优化产物超过 8 MiB 时，构建在写入包文件前失败。
+包构建用固定工具链的 `moon-wasm-opt -Oz` 优化全格式和四个单格式引擎。全格式引擎先执行 `--gufa` 流分析，再迭代执行体积优化。构建按分发字节生成 SHA-256 构建身份。任一优化产物超过 8 MiB 时，构建在写入包文件前失败。
 
 `@open-document/wasm/engine.wasm` 是全格式入口。普通 JS 示例使用单格式 Wasm。宿主也可以显式提供同一包下的 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 或 `pdf.wasm`。调用 `loadEngine` 时传入该资产的绝对 URL，并从 `@open-document/wasm/engine-source` 读取对应的 `engineBuildIds` 字段。全格式入口使用 `engineBuildId`。核心和 Worker 使用相同的编译模块。
 

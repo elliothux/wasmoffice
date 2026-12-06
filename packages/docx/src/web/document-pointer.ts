@@ -21,6 +21,7 @@ export interface DocxPointerHost {
   assertOpen(): void;
   ink(): { options: DocxInkTool; profile: Record<string, string> };
   available(): boolean;
+  finishComposition(): boolean;
   current(): {
     state: EditState;
     layout: PageLayout;
@@ -60,16 +61,26 @@ export class DocumentPointer {
       signal,
       host,
     );
+    let finishedComposition = false;
     this.text = new PointerSelection(
       canvas,
       viewport,
       signal,
       (point, initial, extend, elapsed) =>
-        this.select(client, point, initial, extend, elapsed),
-      () =>
-        host.available() &&
-        !this.drawing.active &&
-        host.ink().options.tool === "select",
+        this.select(
+          client,
+          point,
+          initial,
+          extend,
+          elapsed,
+          finishedComposition,
+        ),
+      () => {
+        if (this.drawing.active || host.ink().options.tool !== "select")
+          return false;
+        finishedComposition = host.finishComposition();
+        return host.available();
+      },
       (cancelled) => {
         const id = cancelled ? undefined : this.pendingComment;
         this.pendingComment = undefined;
@@ -83,15 +94,18 @@ export class DocumentPointer {
   get pictureSelected(): boolean {
     return this.drawing.pictureSelected;
   }
+  setLocale(locale: string): void {
+    this.drawing.setLocale(locale);
+  }
   flush() {
     this.text.flush();
     this.drawing.flush();
     this.ink.flush();
   }
-  finish() {
-    this.text.finish();
-    this.drawing.finish();
-    this.ink.finish();
+  finish(cancelled = false) {
+    this.text.finish(cancelled);
+    this.drawing.finish(cancelled);
+    this.ink.finish(cancelled);
   }
   finishText() {
     this.text.finish();
@@ -112,6 +126,7 @@ export class DocumentPointer {
     initial: boolean,
     extend: boolean,
     elapsed: number,
+    finishedComposition: boolean,
   ): Promise<void> {
     const start = this.host.current(),
       rect = this.canvas.getBoundingClientRect();
@@ -169,7 +184,9 @@ export class DocumentPointer {
       );
       const hit = await client.execute({
         operation: "hitTest",
-        layoutId: initial ? start.layout.id : current.layout.id,
+        // The native commit is ahead of this press in the queue and replaces the preedit layout.
+        layoutId:
+          initial && !finishedComposition ? start.layout.id : current.layout.id,
         page: initial ? start.page : current.page,
         x: initial ? x : clamped.x,
         y: initial ? y : clamped.y,

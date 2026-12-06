@@ -87,13 +87,10 @@ fn Session::filtered_rows(
   settings : FilterSettings,
 ) -> Array[Int32] raise @failure.Failure {
   let range = filter_settings(settings)
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: range.top, column: range.left, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin={
+    row: range.top,
+    column: range.left,
+  })
   let rules = self.filter_rules(sheet, work)
   let rich = self.rich_text_colors(
     sheet,
@@ -210,11 +207,10 @@ fn Session::filter_query(
     let catalog : Array[QueryFilterColumn] = []
     let mut units = 0
     let work : FormulaWork = work.unwrap_or_else(() => {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: { row: state.bounds.top, column: state.bounds.left, },
-      names: self.formula_names(),
+      self.formula_work(origin={
+        row: state.bounds.top,
+        column: state.bounds.left,
+      })
     })
     let rules = self.filter_rules(index, work)
     for column in state.bounds.left..<=state.bounds.right {

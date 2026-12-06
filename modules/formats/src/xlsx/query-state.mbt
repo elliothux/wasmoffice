@@ -23,15 +23,18 @@ priv struct QueryView {
   headings : Bool
   rtl : Bool
   formulas : Bool
+  zoomScale : Int32
   readOnlyReason : String
 }
 
 ///|
 #derive(ToJson)
 priv struct QuerySelection {
+  anchor : String
   sheet : String
   range : Range
   address : String
+  areas : Array[Range]
 }
 
 ///|
@@ -126,6 +129,7 @@ priv struct QueryHyperlink {
 #derive(ToJson)
 priv struct QueryMerging {
   range : String
+  ranges : Array[String]
   merged : Bool
   discarded : Int32
   discardedNotes : Int32
@@ -276,10 +280,12 @@ priv struct QueryFormatting {
 #derive(ToJson)
 priv struct QueryState {
   revision : Int32
+  contentRevision : Int32
   sheets : Array[QuerySheet]
   mainPart : String
   fontKeys : Array[String]
   sheet : String
+  hasDrawing : Bool
   outline : QueryOutline
   tables : Array[QueryTable]
   tableStyles : Array[QueryTableStyle]

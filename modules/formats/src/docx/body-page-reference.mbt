@@ -8,11 +8,12 @@ fn WordTree::check_body_field_target(
     code.has_prefix("NOTEREF:")) {
     return
   }
-  let name = code.split(":").to_array()[1].to_owned().to_lower()
+  let name = @layout.bookmark_name_key(code.split(":").to_array()[1].to_owned())
   guard self
     .bookmarks()
     .any(bookmark => {
-      bookmark.name.to_lower() == name && bookmark.reason.is_empty()
+      @layout.bookmark_name_key(bookmark.name) == name &&
+      bookmark.reason.is_empty()
     }) else {
     @failure.reject(
       "invalid-operation", "Select an available bookmark for the page reference",
@@ -42,7 +43,8 @@ fn WordTree::page_reference_renames(
     if !(code.has_prefix("PAGEREF:") ||
       code.has_prefix("REF:") ||
       code.has_prefix("NOTEREF:")) ||
-      code.split(":").to_array()[1].to_owned().to_lower() != name.to_lower() {
+      @layout.bookmark_name_key(code.split(":").to_array()[1].to_owned()) !=
+      @layout.bookmark_name_key(name) {
       continue
     }
     self.check_editable_paragraph(

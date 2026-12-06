@@ -1,4 +1,5 @@
 import { CanvasRenderer } from "./drawing.js";
+import { imageSampleAtlasPixelBudget } from "./drawing-image-atlas.js";
 import { documentFailure } from "./connection.js";
 import type {
   DrawingBatch,
@@ -11,6 +12,11 @@ interface PaintedRegion {
   outlines: DrawingBatch["outlines"];
   images: Map<string, ImageBitmap>;
   scale: number;
+}
+
+interface PreviewImageOptions {
+  imageSource?: CanvasSurface;
+  imageSmoothingQuality?: ImageSmoothingQuality;
 }
 
 /** Canvas size, DPR, overlays and renderer resources shared by format hosts. */
@@ -27,7 +33,13 @@ export class CanvasSurface {
   private rasterDpr: number | undefined;
   private closed = false;
 
-  constructor(private readonly patchText = false) {
+  constructor(
+    private readonly patchText = false,
+    private readonly options: {
+      cacheImageSamples?: boolean;
+      cachePathMasks?: boolean;
+    } = {},
+  ) {
     this.renderer = new CanvasRenderer(
       undefined,
       this.imagePixels,
@@ -72,6 +84,41 @@ export class CanvasSurface {
     this.retainImages(new Set(this.imageKeys.values()));
   }
 
+  protected retainImageKeysLru(
+    activeKeys: ReadonlySet<string>,
+    maxPixels: number,
+    maxEntries: number,
+  ): void {
+    for (const key of activeKeys) {
+      const identity = this.imageKeys.get(key);
+      if (identity === undefined) continue;
+      this.imageKeys.delete(key);
+      this.imageKeys.set(key, identity);
+    }
+    const counts = new Map<string, number>();
+    let totalPixels = 0;
+    for (const identity of this.imageKeys.values()) {
+      const count = counts.get(identity) ?? 0;
+      counts.set(identity, count + 1);
+      if (count === 0) {
+        const bitmap = this.images.get(identity);
+        if (bitmap) totalPixels += bitmap.width * bitmap.height;
+      }
+    }
+    for (const [key, identity] of this.imageKeys) {
+      if (this.imageKeys.size <= maxEntries && totalPixels <= maxPixels) break;
+      if (activeKeys.has(key)) continue;
+      this.imageKeys.delete(key);
+      const remaining = (counts.get(identity) ?? 1) - 1;
+      counts.set(identity, remaining);
+      if (remaining <= 0) {
+        const bitmap = this.images.get(identity);
+        if (bitmap) totalPixels -= bitmap.width * bitmap.height;
+      }
+    }
+    this.retainImages(new Set(this.imageKeys.values()));
+  }
+
   get overlay(): HTMLCanvasElement {
     if (this.closed) throw new Error("Canvas surface is disposed");
     if (this.overlayCanvas) return this.overlayCanvas;
@@ -89,15 +136,16 @@ export class CanvasSurface {
   }
 
   draw(
-    layout: DrawingBatch & { id: number },
+    layout: DrawingBatch & { id?: number },
     index: number,
     zoom: number,
     liveImages?: ReadonlyMap<DrawCommand, CanvasImageSource>,
+    rasterPixelLimit = Infinity,
   ): number {
     if (this.closed) throw new Error("Canvas surface is disposed");
     const page = layout.regions[index];
     if (!page) throw new Error("Unknown page");
-    if (!Number.isFinite(zoom) || zoom < 0.25 || zoom > 4)
+    if (!Number.isFinite(zoom) || zoom <= 0 || zoom > 4)
       throw new Error("Invalid zoom");
     const cssScale = (zoom * 96) / 72;
     const dpr = window.devicePixelRatio;
@@ -105,7 +153,10 @@ export class CanvasSurface {
     let scale = cssScale * dpr;
     let width = Math.ceil(page.width * scale);
     let height = Math.ceil(page.height * scale);
-    const pixelLimit = this.overlayCanvas ? 8388608 : 16777216;
+    const pixelLimit = Math.min(
+      this.overlayCanvas ? 8388608 : 16777216,
+      rasterPixelLimit,
+    );
     if (width * height > pixelLimit) {
       // Preserve CSS geometry and lower raster density to fit both canvases.
       const fit = Math.sqrt(pixelLimit / width / height);
@@ -115,8 +166,16 @@ export class CanvasSurface {
     }
     if (!(width * height > 0 && width * height <= pixelLimit))
       throw new Error("Preview canvas exceeds budget");
-    const key = `${layout.id}:${index}:${zoom}:${dpr}:${page.glyphRaster ?? "integer"}`;
-    if (this.key === key && !liveImages?.size) return cssScale;
+    const cacheImageSamples =
+      this.options.cacheImageSamples === true &&
+      width * height * (this.overlayCanvas ? 2 : 1) +
+        imageSampleAtlasPixelBudget <=
+        16777216;
+    if (this.options.cacheImageSamples && !cacheImageSamples)
+      this.renderer.releaseImageSamples();
+    const key = `${layout.id}:${index}:${zoom}:${dpr}:${pixelLimit}:${page.glyphRaster ?? "integer"}`;
+    if (layout.id !== undefined && this.key === key && !liveImages?.size)
+      return cssScale;
     const previous = this.painted;
     this.painted = undefined;
     const sameRaster =
@@ -164,6 +223,9 @@ export class CanvasSurface {
             this.images,
             liveImages,
             true,
+            cacheImageSamples,
+            damage,
+            this.options.cachePathMasks,
           );
         } finally {
           context.restore();
@@ -173,7 +235,7 @@ export class CanvasSurface {
     } catch (error) {
       throw documentFailure("draw", error);
     }
-    this.key = liveImages?.size ? undefined : key;
+    this.key = liveImages?.size || layout.id === undefined ? undefined : key;
     if (this.patchText && !liveImages?.size)
       this.painted = {
         region: page,
@@ -241,11 +303,12 @@ export class CanvasSurface {
     layout: DrawingBatch,
     index: number,
     outputBytes = 1_048_576,
+    options?: PreviewImageOptions,
   ): Promise<Blob> {
     const page = layout.regions[index];
     if (!page) throw new Error("Unknown page");
     const scale = Math.min(1 / 3, 256 / Math.max(page.width, page.height));
-    return this.encodeImage(layout, index, scale, outputBytes, "png");
+    return this.encodeImage(layout, index, scale, outputBytes, "png", options);
   }
 
   private async encodeImage(
@@ -254,6 +317,7 @@ export class CanvasSurface {
     scale: number,
     outputBytes: number,
     format: "png" | "jpeg",
+    options?: PreviewImageOptions,
   ): Promise<Blob> {
     if (this.closed) throw new Error("Canvas surface is disposed");
     const page = layout.regions[index];
@@ -273,6 +337,11 @@ export class CanvasSurface {
       width * height + retainedPixels > 16777216
     )
       throw new Error("Image canvas exceeds pixel budget");
+    if (
+      width * height + retainedPixels + imageSampleAtlasPixelBudget >
+      16777216
+    )
+      this.renderer.releaseImageSamples();
     const canvas = document.createElement("canvas");
     try {
       canvas.width = width;
@@ -284,7 +353,24 @@ export class CanvasSurface {
         context.fillRect(0, 0, width, height);
       }
       context.setTransform(scale, 0, 0, scale, 0, 0);
-      this.renderer.drawRegion(context, layout, index, this.images);
+      if (options?.imageSmoothingQuality)
+        context.imageSmoothingQuality = options.imageSmoothingQuality;
+      const imageSource = options?.imageSource ?? this;
+      // Borrow the bitmaps only for the synchronous draw. Keep the editor's
+      // renderer caches and the PNG encoder's lifetime independent.
+      const renderer =
+        imageSource === this
+          ? this.renderer
+          : new CanvasRenderer(
+              undefined,
+              imageSource.imagePixels,
+              imageSource.imageColors,
+            );
+      try {
+        renderer.drawRegion(context, layout, index, imageSource.images);
+      } finally {
+        if (renderer !== this.renderer) renderer.dispose();
+      }
       const blob = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
           (value) => {

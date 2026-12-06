@@ -3,7 +3,7 @@
 enum ParagraphKeySource {
   Version(Int32)
   Content(String)
-  Block(UInt64, Array[(Int32, String, TextStyle)])
+  Block(UInt64, Array[(Int32, String, TextStyle)], Bool, Bool)
 }
 
 ///|
@@ -41,7 +41,7 @@ fn ParagraphCacheKey::units(self : ParagraphCacheKey) -> Int32 {
   (match self.source {
     Version(_) => 0
     Content(content) => content.length()
-    Block(_, spans) =>
+    Block(_, spans, _, _) =>
       spans
       .fold(init=8L, (units, span) => {
         let (_, text, style) = span
@@ -63,6 +63,7 @@ fn ParagraphCacheKey::units(self : ParagraphCacheKey) -> Int32 {
 struct CachedParagraph {
   lines : Array[MeasuredLine]
   units : Int32
+  block : TextBlock?
 }
 
 ///|
@@ -71,7 +72,6 @@ priv struct ParagraphCache {
   current : Map[ParagraphCacheKey, CachedParagraph]
   profile : String
   versions : ParagraphVersions?
-  text_block : Bool
   mut units : Int32
   mut shaped : Int32
   mut reused : Int32
@@ -82,7 +82,6 @@ fn ParagraphCache::new(
   probe : TextProbe,
   profile : Map[String, String],
   source_versions~ : Bool = false,
-  text_block~ : Bool = false,
 ) -> ParagraphCache {
   let keys = profile.keys().collect()
   keys.sort()
@@ -94,7 +93,6 @@ fn ParagraphCache::new(
     } else {
       None
     },
-    text_block,
     profile: Json::array(
       keys.map(key => Json::array([Json(key), Json(profile[key])])),
     ).stringify(),
@@ -227,8 +225,7 @@ fn ParagraphCache::key(
   cell~ : Bool = false,
   writer_twips~ : Bool = true,
 ) -> ParagraphCacheKey raise @failure.Failure {
-  if !self.text_block &&
-    !version.map(version => version.checked).unwrap_or(false) {
+  if !version.map(version => version.checked).unwrap_or(false) {
     for span in paragraph.spans {
       if span.drawing is Some(frame) && frame.content is (Math(_) | Chart(_)) {
         frame.validate()
@@ -238,11 +235,6 @@ fn ParagraphCache::key(
   let source = if version is Some(version) {
     version.checked = true
     Version(version.number)
-  } else if self.text_block {
-    Block(
-      paragraph.nominalSize.reinterpret_as_uint64(),
-      paragraph.spans.map(span => (span.node, span.text, span.style)),
-    )
   } else {
     Content(paragraph.to_json().stringify())
   }
@@ -344,9 +336,7 @@ fn ParagraphCache::lines(
   }
   if self.previous.get(key) is Some(entry) {
     self.reused += 1
-    if !self.text_block {
-      self.keep(key, entry)
-    }
+    self.keep(key, entry)
     return entry.lines
   }
   let lines = paragraph_lines(
@@ -365,7 +355,7 @@ fn ParagraphCache::lines(
   self.shaped += 1
   if self.current.length() < 1024 {
     let units = paragraph_cache_units(key.units(), lines.map(item => item.line))
-    self.keep(key, { lines, units, })
+    self.keep(key, { lines, units, block: None, })
   }
   lines
 }

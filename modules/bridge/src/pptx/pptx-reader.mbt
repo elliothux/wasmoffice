@@ -10,6 +10,20 @@ priv struct RangeInput {
   mut presentation : @model.PresentationReader?
   mut session : @model.Session?
   mut writer : (@model.PresentationWriter, Int32)?
+  mut pdf_export : PdfExportState?
+}
+
+///|
+priv struct PdfExportState {
+  revision : Int32
+  all : Bool
+  hidden : Bool
+  output_limit : Int32
+  document : @layout.PositionedDocument
+  image_keys : Array[(String, Bool)]
+  encoded : Map[(String, Bool), @pdf.PdfEncodedImage]
+  mut encoded_bytes : Int32
+  mut next_index : Int32
 }
 
 ///|
@@ -29,6 +43,7 @@ fn RangeInput::new(
     presentation: None,
     session: None,
     writer: None,
+    pdf_export: None,
   }
 }
 
@@ -52,7 +67,129 @@ fn RangeInput::close(self : RangeInput) -> Unit {
 ///|
 fn RangeInput::cancel(self : RangeInput) -> Unit {
   self.writer = None
+  self.pdf_export = None
   self.ranges.clear()
+}
+
+///|
+fn encode_pdf_export_images(
+  state : PdfExportState,
+  session : @model.Session,
+  images : @layout.Images,
+  checkpoint : () -> Unit,
+) -> Unit raise @failure.Failure {
+  while state.next_index < state.image_keys.length() {
+    let key = state.image_keys[state.next_index]
+    if !state.encoded.contains(key) {
+      let source = match session.decode_image_for_export(key.0) {
+        Some(image) => image
+        None => images.get(key.0)
+      }
+      let encoded = @pdf.encode_image_for_pdf(
+        source,
+        state.output_limit,
+        white_transparent_rgb=key.1,
+      )
+      guard state.encoded_bytes + encoded.encoded_bytes <= state.output_limit else {
+        @failure.reject("limit-exceeded", "PDF images exceed output budget")
+      }
+      state.encoded[key] = encoded
+      state.encoded_bytes += encoded.encoded_bytes
+    }
+    state.next_index += 1
+    checkpoint()
+  }
+}
+
+///|
+fn Context::export_pptx_pdf(
+  self : Context,
+  session : @model.Session,
+  command : PrintRequest,
+  output_limit : Int32,
+) -> Bytes raise @failure.Failure {
+  let revision = command.revision.value
+  match self.ranged {
+    Some(ranged) => {
+      let state = match ranged.pdf_export {
+        Some(state) if state.revision == revision &&
+          state.all == command.all &&
+          state.hidden == command.hidden &&
+          state.output_limit == output_limit => state
+        _ => {
+          let document = session.print_layout(
+            revision,
+            command.all,
+            command.hidden,
+            self.probe,
+            command.profile.value,
+          )
+          let state : PdfExportState = {
+            revision,
+            all: command.all,
+            hidden: command.hidden,
+            output_limit,
+            document,
+            image_keys: @pdf.collect_document_images(
+              document,
+              white_transparent_rgb=true,
+            ),
+            encoded: Map([]),
+            encoded_bytes: 0,
+            next_index: 0,
+          }
+          ranged.pdf_export = Some(state)
+          ranged.ranges.clear()
+          state
+        }
+      }
+      encode_pdf_export_images(state, session, self.images, () => {
+        ranged.ranges.clear()
+      })
+      let bytes = @pdf.write(
+        state.document,
+        self.probe,
+        self.images,
+        output_limit,
+        white_transparent_rgb=true,
+        encoded_images=state.encoded,
+      )
+      ranged.pdf_export = None
+      bytes
+    }
+    None => {
+      let document = session.print_layout(
+        revision,
+        command.all,
+        command.hidden,
+        self.probe,
+        command.profile.value,
+      )
+      let state : PdfExportState = {
+        revision,
+        all: command.all,
+        hidden: command.hidden,
+        output_limit,
+        document,
+        image_keys: @pdf.collect_document_images(
+          document,
+          white_transparent_rgb=true,
+        ),
+        encoded: Map([]),
+        encoded_bytes: 0,
+        next_index: 0,
+      }
+      encode_pdf_export_images(state, session, self.images, () => ())
+      @pdf.write(
+        state.document,
+        self.probe,
+        self.images,
+        output_limit,
+        white_transparent_rgb=true,
+        encoded_images=state.encoded,
+      )
+    }
+  }
 }
 
 ///|

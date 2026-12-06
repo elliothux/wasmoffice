@@ -5,6 +5,7 @@ pub(all) struct WorksheetChart {
   names : Array[String]
   values : Array[String]
   colors : Array[String]
+  point_colors : Map[(Int32, Int32), String]
   native_line : NativeLine?
   native_radar : NativeRadar?
   native_area : NativeArea?
@@ -15,21 +16,39 @@ pub(all) struct WorksheetChart {
 }
 
 ///|
+pub fn WorksheetChart::has_native_format(self : WorksheetChart) -> Bool {
+  self.native_line is Some(_) ||
+  self.native_radar is Some(_) ||
+  self.native_area is Some(_) ||
+  self.native_bubble is Some(_) ||
+  self.native_circular is Some(_) ||
+  self.native_bar is Some(_) ||
+  self.native_surface is Some(_)
+}
+
+///|
 pub fn WorksheetChart::markup(
   self : WorksheetChart,
 ) -> String raise @failure.Failure {
-  guard self.native_line is None &&
-    self.native_radar is None &&
-    self.native_area is None &&
-    self.native_bubble is None &&
-    self.native_circular is None &&
-    self.native_bar is None &&
-    self.native_surface is None else {
+  guard !self.has_native_format() else {
     @failure.reject(
       "protected-content", "Native chart source rewriting requires support",
     )
   }
   self.data.validate_sources()
+  guard self.point_colors.is_empty() || is_bar_point_chart(self.data.kind) else {
+    @failure.reject(
+      "invalid-chart", "Point colors require a bar or column chart",
+    )
+  }
+  for (series, point), color in self.point_colors {
+    guard self.data.series.get(series) is Some(source) &&
+      point >= 0 &&
+      point < source.values.length() &&
+      worksheet_color_valid(color) else {
+      @failure.reject("invalid-chart", "Invalid chart point color or index")
+    }
+  }
   guard self.names.length() == self.data.series.length() &&
     self.values.length() == self.data.series.length() &&
     self.colors.length() <= 256 &&
@@ -296,6 +315,12 @@ fn read_worksheet_known(
       "unsupported-chart", "Series require a common category source",
     )
   }
+  let bar_points = !native && is_bar_point_chart(data.kind)
+  let point_colors = if bar_points {
+    worksheet_point_colors(root, data)
+  } else {
+    Map([])
+  }
   let result : WorksheetChart = {
     data,
     categories,
@@ -304,8 +329,9 @@ fn read_worksheet_known(
     colors: if native_bar_chart {
       []
     } else {
-      worksheet_palette(document, ["pie", "doughnut"].contains(data.kind))
+      worksheet_palette(document, data.kind, native)
     },
+    point_colors,
     native_line,
     native_radar,
     native_area,
@@ -328,7 +354,7 @@ fn read_worksheet_known(
     1048576,
   )
   let tree = Tree::new(part, expected)
-  guard chart_structure(root, { tree, node: expected.nodes()[0], }) else {
+  guard chart_structure(root, { tree, node: expected.nodes()[0], }, bar_points~) else {
     @failure.reject(
       "unsupported-chart", "Chart styles or source structure require support",
     )

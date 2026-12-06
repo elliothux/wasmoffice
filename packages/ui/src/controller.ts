@@ -1,7 +1,10 @@
 import { downloadBytes } from "@open-document/web-core/download";
 import { documentFailure } from "@open-document/web-core/connection";
 import type { DelimitedOptions, EditorHost, Product } from "./types.js";
-import type { EditorOutput } from "@open-document/web-core/editor-state";
+import {
+  focusedElement,
+  type EditorOutput,
+} from "@open-document/web-core/editor-state";
 import { readFile } from "./file.js";
 import { messages } from "./messages.js";
 import { PdfPrinter } from "./print.js";
@@ -17,12 +20,45 @@ import type {
   Theme,
 } from "./types.js";
 import { EditorCommands } from "./commands.js";
+import { documentErrorMessage } from "@open-document/web-core/document-error-message";
 
 export type LeaveChoice = "save" | "discard" | "cancel";
 export interface LeaveDialog {
   readonly kind: "draft" | "unsaved";
   readonly canSave: boolean;
 }
+interface OutputProgress {
+  readonly done: number;
+  readonly total: number;
+  readonly format: "JPEG" | "PNG";
+}
+type Feedback =
+  | {
+      kind: "output";
+      destination: "host" | "download";
+      pages?: OutputProgress | undefined;
+    }
+  | { kind: "previousCleanup"; detail: string }
+  | { kind: "compositionText" | "modified" | "cancel" };
+
+function feedbackMessage(
+  locale: Locale,
+  feedback: Feedback | undefined,
+): string {
+  if (!feedback) return "";
+  const t = messages(locale);
+  if (feedback.kind === "previousCleanup")
+    return `${t.previousCleanup}: ${feedback.detail}`;
+  if (feedback.kind !== "output") return t[feedback.kind];
+  const { pages, destination } = feedback;
+  const saved = destination === "host";
+  if (!pages) return saved ? t.outputSaved : t.generated;
+  return (saved ? t.imageSavedProgress : t.imageGeneratedProgress)
+    .replace("{done}", String(pages.done))
+    .replace("{total}", String(pages.total))
+    .replace("{format}", pages.format);
+}
+
 export interface UiSnapshot<E extends EditorHost = EditorHost> {
   readonly file: OwnedFile<E> | undefined;
   readonly document: MountedSnapshot | undefined;
@@ -32,6 +68,7 @@ export interface UiSnapshot<E extends EditorHost = EditorHost> {
   readonly theme: Theme;
   readonly locale: Locale;
   readonly mode: EditorMode;
+  readonly feedback: Feedback | undefined;
   readonly message: string;
   readonly error: string;
   readonly dialog: LeaveDialog | undefined;
@@ -74,6 +111,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       theme: config.theme ?? "light",
       locale: config.locale ?? "en-US",
       mode: config.mode ?? "edit",
+      feedback: undefined,
       message: "",
       error: "",
       dialog: undefined,
@@ -112,6 +150,15 @@ export class EditorController<E extends EditorHost = EditorHost> {
   }
 
   readonly getUiSnapshot = (): UiSnapshot<E> => this.value;
+  errorMessage(error: unknown): string {
+    const { locale } = this.value;
+    const message = error instanceof Error ? error.message : String(error);
+    const localize = (detail: string) =>
+      this.product.localizeError?.(locale, detail) ?? detail;
+    return locale === "zh-CN"
+      ? documentErrorMessage(locale, message, localize)
+      : localize(message);
+  }
   readonly getSnapshot = (): MountedSnapshot => {
     if (!this.value.document) throw new Error("Editor is not mounted");
     return this.value.document;
@@ -124,8 +171,13 @@ export class EditorController<E extends EditorHost = EditorHost> {
     };
   };
 
-  private publish(fields: Partial<UiSnapshot<E>> = {}): void {
+  private publish(fields: Partial<Omit<UiSnapshot<E>, "message">> = {}): void {
     const value = { ...this.value, ...fields };
+    if (
+      value.locale !== this.value.locale ||
+      value.feedback !== this.value.feedback
+    )
+      value.message = feedbackMessage(value.locale, value.feedback);
     if (value.file) {
       const snapshot = value.file.editor.getSnapshot();
       const next = {
@@ -245,6 +297,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       : undefined;
     this.prepared = undefined;
     this.unsubscribe?.();
+    file.editor.setLocale?.(this.value.locale);
     file.editor.setReadOnly(this.value.mode === "view");
     Object.assign(file.surface.style, {
       position: "relative",
@@ -252,7 +305,13 @@ export class EditorController<E extends EditorHost = EditorHost> {
       pointerEvents: "auto",
     });
     this.unsubscribe = file.editor.subscribe(() => this.publish());
-    this.publish({ file, name, loading: false, message: "", error: "" });
+    this.publish({
+      file,
+      name,
+      loading: false,
+      feedback: undefined,
+      error: "",
+    });
   }
 
   readonly save = (): Promise<SavedDocument> => this.output("original");
@@ -315,6 +374,8 @@ export class EditorController<E extends EditorHost = EditorHost> {
     if (this.changing && !leaving)
       return Promise.reject(new Error("A file change is in progress"));
     const file = this.current();
+    const options = this.options;
+    const onSave = options.onSave?.bind(options);
     const name =
       kind === "original"
         ? targetName
@@ -343,19 +404,13 @@ export class EditorController<E extends EditorHost = EditorHost> {
             `${prefix}-${String(index + 1).padStart(digits, "0")}.${page.format === "jpeg" ? "jpg" : "png"}`,
             kind,
             file,
+            onSave,
+            {
+              done: index + 1,
+              total: pages.length,
+              format: page.format === "jpeg" ? "JPEG" : "PNG",
+            },
           );
-          this.assertOpen();
-          const text = messages(this.value.locale)[
-            this.options.onSave
-              ? "imageSavedProgress"
-              : "imageGeneratedProgress"
-          ];
-          this.publish({
-            message: text
-              .replace("{done}", String(index + 1))
-              .replace("{total}", String(pages.length))
-              .replace("{format}", page.format === "jpeg" ? "JPEG" : "PNG"),
-          });
         }
         if (!result) throw new Error("The document has no page images");
         return result;
@@ -368,7 +423,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         await this.printer.print(output.bytes, name);
         return Object.freeze({ ...output, name });
       }
-      return this.deliverOutput(output, name, kind, file);
+      return this.deliverOutput(output, name, kind, file, onSave);
     };
     // Start after publishing the in-flight promise so observers cannot start a second callback.
     const promise = Promise.resolve()
@@ -382,7 +437,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         if (!this.disposed) this.publish({ saving: false });
       });
     this.saving = { kind, name: targetName, promise };
-    this.publish({ saving: true, message: "", error: "" });
+    this.publish({ saving: true, feedback: undefined, error: "" });
     return promise;
   }
 
@@ -391,11 +446,13 @@ export class EditorController<E extends EditorHost = EditorHost> {
     name: string,
     kind: string,
     file: OwnedFile<E>,
+    onSave: EditorOptions["onSave"],
+    pages?: OutputProgress,
   ): Promise<SavedDocument> {
     this.assertOpen();
     const result = Object.freeze({ ...output, name });
-    if (this.options.onSave) {
-      await this.options.onSave(result);
+    if (onSave) {
+      await onSave(result);
       if (!this.disposed && this.value.file === file) {
         if (kind === "original") {
           file.editor.markSaved(output);
@@ -403,7 +460,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         }
         this.publish({
           name: kind === "original" ? name : this.value.name,
-          message: messages(this.value.locale).outputSaved,
+          feedback: { kind: "output", destination: "host", pages },
         });
       }
     } else {
@@ -411,7 +468,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       file.editor.markDownloaded(output);
       this.publish({
         name: kind === "original" ? name : this.value.name,
-        message: messages(this.value.locale).generated,
+        feedback: { kind: "output", destination: "download", pages },
       });
     }
     return result;
@@ -434,8 +491,8 @@ export class EditorController<E extends EditorHost = EditorHost> {
   private async canLeave(file: OwnedFile<E>): Promise<boolean> {
     let snapshot = file.editor.getSnapshot();
     if (snapshot.composition || snapshot.dragging) {
-      this.publish({ message: messages(this.value.locale).compositionText });
-      file.editor.focus();
+      this.publish({ feedback: { kind: "compositionText" } });
+      if (!snapshot.composition) file.editor.focus();
       return false;
     }
     await file.editor.setPaused(true);
@@ -474,7 +531,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         after.composition ||
         after.dragging)
     ) {
-      this.publish({ message: messages(this.value.locale).modified });
+      this.publish({ feedback: { kind: "modified" } });
       return false;
     }
     return true;
@@ -512,7 +569,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         new Error("Document input exceeds budget"),
       );
     if (!(await this.canLeave(previous))) return false;
-    this.publish({ loading: true, error: "", message: "" });
+    this.publish({ loading: true, error: "", feedback: undefined });
     const abort = new AbortController();
     this.candidateAbort = abort;
     try {
@@ -537,7 +594,10 @@ export class EditorController<E extends EditorHost = EditorHost> {
         await previous.dispose();
       } catch (error) {
         this.publish({
-          message: `${messages(this.value.locale).previousCleanup}: ${error instanceof Error ? error.message : String(error)}`,
+          feedback: {
+            kind: "previousCleanup",
+            detail: error instanceof Error ? error.message : String(error),
+          },
         });
       }
       return true;
@@ -547,7 +607,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         error instanceof DOMException &&
         error.name === "AbortError"
       ) {
-        this.publish({ message: messages(this.value.locale).cancel });
+        this.publish({ feedback: { kind: "cancel" } });
         return false;
       }
       throw error;
@@ -567,8 +627,13 @@ export class EditorController<E extends EditorHost = EditorHost> {
     } catch (error) {
       return Promise.reject(error);
     }
-    if (this.changing)
-      return Promise.reject(new Error("A file change is already in progress"));
+    if (this.changing) {
+      const error = new Error("A file change is already in progress");
+      this.report(error);
+      return Promise.reject(error);
+    }
+    const previous = this.value.file;
+    const focused = previous && focusedElement(previous.surface);
     const promise = Promise.resolve()
       .then(async () => {
         if (this.saving) await this.saving.promise;
@@ -584,6 +649,14 @@ export class EditorController<E extends EditorHost = EditorHost> {
         if (!this.disposed) {
           await this.value.file?.editor.setPaused(false);
           this.publish({ loading: false });
+          if (
+            previous &&
+            this.value.file === previous &&
+            focused instanceof HTMLElement &&
+            previous.surface.contains(focused) &&
+            !focusedElement(previous.surface)
+          )
+            focused.focus({ preventScroll: true });
         }
       });
     this.changing = promise;
@@ -597,6 +670,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
   }
   setLocale(locale: Locale): void {
     this.assertOpen();
+    this.value.file?.editor.setLocale?.(locale);
     this.publish({ locale });
   }
   setMode(mode: EditorMode): void {

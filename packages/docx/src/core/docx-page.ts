@@ -1,3 +1,4 @@
+import { isDocxBookmarkName } from "./docx-overview.js";
 import { integer, record } from "@open-document/wasm/abi/validation";
 import {
   docxCaptionTextUnits,
@@ -208,8 +209,7 @@ export function checkBodyField(value: unknown): asserts value is DocxBodyField {
   const textReference = item.field === "REF";
   const noteReference = item.field === "NOTEREF";
   if (
-    typeof item.bookmark !== "string" ||
-    !/^[A-Za-z_][A-Za-z0-9_]{0,39}$/u.test(item.bookmark) ||
+    !isDocxBookmarkName(item.bookmark) ||
     Object.keys(item).some(
       (key) =>
         !(

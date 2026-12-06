@@ -10,12 +10,25 @@ fn cell_content(
   text : String,
   literal : Bool,
 ) -> CellContent raise @failure.Failure {
+  parsed_cell_input(text, literal).0
+}
+
+///|
+fn parsed_cell_input(
+  text : String,
+  literal : Bool,
+) -> (CellContent, Expression?) raise @failure.Failure {
   if !literal && text.has_prefix("=") {
     let formula = stored_formula_names(text[1:].to_owned())
-    ignore(parse_formula(formula))
-    { value: Blank, formula: Some(formula), keep_shared: false, }
+    (
+      { value: Blank, formula: Some(formula), keep_shared: false, },
+      Some(parse_formula(formula)),
+    )
   } else {
-    { value: input_value(text, literal~), formula: None, keep_shared: false, }
+    (
+      { value: input_value(text, literal~), formula: None, keep_shared: false, },
+      None,
+    )
   }
 }
 

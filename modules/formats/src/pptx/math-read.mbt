@@ -157,6 +157,7 @@ fn Ref::read_math(
     self.node.id,
     {
       ..base,
+      size: drawingml_display_size(base.size),
       font: "Cambria Math",
       underline: false,
       strike: false,

@@ -1,13 +1,18 @@
+import { shapeProperties, XlsxShapeFrame } from "./xlsx-shape-frame.js";
+import { useXlsxDrawingCatalog } from "./xlsx-drawing-catalog.js";
+import { xlsxMessage } from "./xlsx-message.js";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
   xlsxShapeKinds,
   checkXlsxShapeSettings,
   type XlsxShapeKind,
-  type XlsxShape,
-  type XlsxShapes as Catalog,
 } from "../web/xlsx.js";
-import type { EditorController, UiSnapshot } from "./context.js";
+import {
+  preserveGridDraft,
+  type EditorController,
+  type UiSnapshot,
+} from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import {
   xlsxDrawingDescriptionUnits,
@@ -21,40 +26,41 @@ export function XlsxShapes({
   state,
   editor,
   disabled,
+  targetId,
+  onTargetChange,
 }: {
   controller: EditorController;
   state: UiSnapshot;
   editor: SpreadsheetEditor;
   disabled: boolean;
+  targetId?: string;
+  onTargetChange?(id: string): void;
 }) {
   const t = messages(state.locale);
   const [kind, setKind] = useState<XlsxShapeKind>("rect");
   const [size, setSize] = useState({ width: 120, height: 80 });
   const [text, setText] = useState("");
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [draft, setDraft] = useState<XlsxShape>();
-  const load = async (last = false) => {
-    const value = await editor.objects.shapes();
-    setCatalog(value);
-    setDraft(
-      (last
-        ? value.items.at(-1)
-        : value.items.find((item) => item.id === draft?.id)) ?? value.items[0],
-    );
-  };
+  const { catalog, draft, setDraft, stale, load } = useXlsxDrawingCatalog(
+    controller,
+    state,
+    editor,
+    "shapes",
+    editor.objects.shapes,
+    targetId,
+    onTargetChange,
+  );
   const names = {
     rect: t.rectangle,
     ellipse: t.ellipse,
     line: t.lineShape,
     textBox: t.textBox,
   };
-  const stale =
-    catalog?.revision !== state.document?.revision ||
-    catalog?.sheet !== editor.currentState.sheet;
-  let valid = true;
-  if (draft) {
+  const shape = catalog?.items.find((item) => item.id === draft?.id);
+  const locks = shape?.locks;
+  let valid = !!draft && !!shape;
+  if (draft && shape) {
     try {
-      checkXlsxShapeSettings(draft);
+      checkXlsxShapeSettings(shapeProperties(shape, draft));
     } catch {
       valid = false;
     }
@@ -66,100 +72,112 @@ export function XlsxShapes({
   );
   if (draft) families.add(draft.font);
   return (
-    <section aria-label={t.xlsxShapes}>
-      <h3>
-        <Icon name="shapes" />
-        {t.xlsxShapes}
-      </h3>
-      <p>{t.xlsxShapeHint}</p>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          controller.run(async () => {
-            await editor.objects.insertShape(
-              kind,
-              size.width,
-              size.height,
-              kind === "line" ? "" : text,
-            );
-            await load(true);
-          });
-        }}
-      >
-        <fieldset disabled={disabled}>
-          <legend>
+    <section
+      aria-label={t.xlsxShapes}
+      onMouseDown={targetId ? preserveGridDraft : undefined}
+    >
+      {!targetId && (
+        <>
+          <h3>
             <Icon name="shapes" />
-            {t.xlsxShapeInsert}
-          </legend>
-          <label>
-            {t.objectKind}
-            <select
-              aria-label={t.objectKind}
-              value={kind}
-              onChange={(event) => {
-                const next = xlsxShapeKinds.find(
-                  (kind) => kind === event.currentTarget.value,
+            {t.xlsxShapes}
+          </h3>
+          <p>{t.xlsxShapeHint}</p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              controller.run(async () => {
+                await editor.objects.insertShape(
+                  kind,
+                  size.width,
+                  size.height,
+                  kind === "line" ? "" : text,
                 );
-                if (next) setKind(next);
-              }}
-            >
-              {xlsxShapeKinds.map((kind) => (
-                <option key={kind} value={kind}>
-                  {names[kind]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {(
-            [
-              ["width", t.objectWidth],
-              ["height", t.objectHeight],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key}>
-              {label}
-              <input
-                type="number"
-                min={kind === "line" ? 0 : 0.1}
-                max={14400}
-                step="any"
-                required
-                value={Number.isFinite(size[key]) ? size[key] : ""}
-                onChange={(event) => {
-                  const value = event.currentTarget.valueAsNumber;
-                  setSize((current) => ({ ...current, [key]: value }));
-                }}
-              />
-            </label>
-          ))}
-          <label>
-            {t.objectText}
-            <textarea
-              value={text}
-              disabled={kind === "line"}
-              maxLength={xlsxShapeTextUnits}
-              onChange={(event) => setText(event.currentTarget.value)}
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={kind === "line" && size.width === 0 && size.height === 0}
+                await load(true);
+              });
+            }}
           >
-            <Icon name="plus" />
-            {t.xlsxShapeInsert}
+            <fieldset disabled={disabled}>
+              <legend>
+                <Icon name="shapes" />
+                {t.xlsxShapeInsert}
+              </legend>
+              <label>
+                {t.objectKind}
+                <select
+                  aria-label={t.objectKind}
+                  value={kind}
+                  onChange={(event) => {
+                    const next = xlsxShapeKinds.find(
+                      (kind) => kind === event.currentTarget.value,
+                    );
+                    if (next) setKind(next);
+                  }}
+                >
+                  {xlsxShapeKinds.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {names[kind]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(
+                [
+                  ["width", t.objectWidth],
+                  ["height", t.objectHeight],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    type="number"
+                    min={kind === "line" ? 0 : 0.1}
+                    max={14400}
+                    step="any"
+                    required
+                    value={Number.isFinite(size[key]) ? size[key] : ""}
+                    onChange={(event) => {
+                      const value = event.currentTarget.valueAsNumber;
+                      setSize((current) => ({ ...current, [key]: value }));
+                    }}
+                  />
+                </label>
+              ))}
+              <label>
+                {t.objectText}
+                <textarea
+                  value={text}
+                  disabled={kind === "line"}
+                  maxLength={xlsxShapeTextUnits}
+                  onChange={(event) => setText(event.currentTarget.value)}
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={
+                  kind === "line" && size.width === 0 && size.height === 0
+                }
+              >
+                <Icon name="plus" />
+                {t.xlsxShapeInsert}
+              </button>
+            </fieldset>
+          </form>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => controller.run(() => load())}
+          >
+            <Icon name="refresh" />
+            {t.xlsxShapeLoad}
           </button>
-        </fieldset>
-      </form>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => controller.run(() => load())}
-      >
-        <Icon name="refresh" />
-        {t.xlsxShapeLoad}
-      </button>
-      {catalog?.reason && <p>{catalog.reason}</p>}
-      {!!catalog?.items.length && (
+        </>
+      )}
+      {targetId && catalog && !stale && !draft && !catalog.reason && (
+        <p>{t.worksheetShapeMissing}</p>
+      )}
+      {catalog?.reason && <p>{xlsxMessage(state.locale, catalog.reason)}</p>}
+      {!targetId && !!catalog?.items.length && (
         <label>
           {t.xlsxShapeChoose}
           <select
@@ -181,17 +199,92 @@ export function XlsxShapes({
           </select>
         </label>
       )}
+      {locks?.text && <p>{t.xlsxShapeTextLocked}</p>}
+      {draft && (
+        <fieldset
+          disabled={
+            disabled || !!catalog?.reason || locks?.text || locks?.select
+          }
+        >
+          <legend>{t.xlsxShapeTextAlignment}</legend>
+          <label>
+            {t.xlsxTextAlignment}
+            <select
+              aria-label={t.xlsxTextAlignment}
+              value={draft.align}
+              onChange={(event) => {
+                const align = event.currentTarget.value;
+                if (
+                  align === "left" ||
+                  align === "center" ||
+                  align === "right" ||
+                  align === "justify"
+                )
+                  controller.run(() =>
+                    editor.objects.setShapeAlignment(draft.id, { align }),
+                  );
+              }}
+            >
+              <option value="left">{t.alignLeft}</option>
+              <option value="center">{t.alignCenter}</option>
+              <option value="right">{t.alignRight}</option>
+              <option value="justify">{t.alignJustify}</option>
+            </select>
+          </label>
+          <label>
+            {t.textAnchor}
+            <select
+              aria-label={t.textAnchor}
+              value={draft.vertical}
+              onChange={(event) => {
+                const vertical = event.currentTarget.value;
+                if (
+                  vertical === "top" ||
+                  vertical === "center" ||
+                  vertical === "bottom"
+                )
+                  controller.run(() =>
+                    editor.objects.setShapeAlignment(draft.id, { vertical }),
+                  );
+              }}
+            >
+              <option value="top">{t.alignTop}</option>
+              <option value="center">{t.alignMiddle}</option>
+              <option value="bottom">{t.alignBottom}</option>
+            </select>
+          </label>
+        </fieldset>
+      )}
+      {shape && catalog && (
+        <XlsxShapeFrame
+          shape={shape}
+          sheet={catalog.sheet}
+          state={state}
+          controller={controller}
+          editor={editor}
+          disabled={disabled || !!catalog.reason}
+        />
+      )}
       {draft && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
             controller.run(async () => {
-              await editor.objects.setShape(draft.id, draft);
+              await editor.objects.setShape(draft.id, (current) =>
+                shapeProperties(current, draft),
+              );
               await load();
             });
           }}
         >
-          <fieldset disabled={disabled || stale || !!catalog?.reason}>
+          <fieldset
+            disabled={
+              disabled ||
+              !!state.document?.blocking ||
+              !!catalog?.reason ||
+              locks?.select
+            }
+          >
             <legend>
               <Icon name="shapes" />
               {t.xlsxShapeApply}
@@ -221,6 +314,7 @@ export function XlsxShapes({
               {t.objectKind}
               <select
                 aria-label={t.objectKind}
+                disabled={locks?.preset}
                 value={draft.kind}
                 onChange={(event) => {
                   const kind = xlsxShapeKinds.find(
@@ -231,19 +325,21 @@ export function XlsxShapes({
                       ...draft,
                       kind,
                       text: kind === "line" ? "" : draft.text,
-                      width:
-                        kind === "line"
-                          ? draft.width
-                          : Math.max(0.1, draft.width),
-                      height:
-                        kind === "line"
-                          ? draft.height
-                          : Math.max(0.1, draft.height),
                     });
                 }}
               >
                 {xlsxShapeKinds.map((kind) => (
-                  <option key={kind} value={kind}>
+                  <option
+                    key={kind}
+                    value={kind}
+                    disabled={
+                      (kind === "line" && locks?.text && !!shape?.text) ||
+                      (kind !== "line" &&
+                        shape?.kind === "line" &&
+                        (locks?.resize || locks?.aspect) &&
+                        (shape.width < 0.1 || shape.height < 0.1))
+                    }
+                  >
                     {names[kind]}
                   </option>
                 ))}
@@ -271,10 +367,6 @@ export function XlsxShapes({
             </label>
             {(
               [
-                ["x", t.objectX],
-                ["y", t.objectY],
-                ["width", t.objectWidth],
-                ["height", t.objectHeight],
                 ["lineWidth", t.shapeLineWidth],
                 ["size", t.fontSize],
               ] as const
@@ -284,23 +376,9 @@ export function XlsxShapes({
                 <input
                   type="number"
                   required
-                  min={
-                    key === "size"
-                      ? 1
-                      : (key === "width" || key === "height") &&
-                          draft.kind !== "line"
-                        ? 0.1
-                        : 0
-                  }
-                  max={
-                    key === "size"
-                      ? 400
-                      : key === "lineWidth"
-                        ? 1000
-                        : key === "x" || key === "y"
-                          ? 1e9
-                          : 14400
-                  }
+                  disabled={key === "size" && locks?.text}
+                  min={key === "size" ? 1 : 0}
+                  max={key === "size" ? 400 : 1000}
                   step="any"
                   value={Number.isFinite(draft[key]) ? draft[key] : ""}
                   onChange={(event) =>
@@ -353,7 +431,7 @@ export function XlsxShapes({
               <textarea
                 value={draft.text}
                 maxLength={xlsxShapeTextUnits}
-                disabled={draft.kind === "line"}
+                disabled={draft.kind === "line" || locks?.text}
                 onChange={(event) =>
                   setDraft({ ...draft, text: event.currentTarget.value })
                 }
@@ -363,6 +441,7 @@ export function XlsxShapes({
               {t.fontFamily}
               <select
                 aria-label={t.fontFamily}
+                disabled={locks?.text}
                 value={draft.font}
                 onChange={(event) =>
                   setDraft({ ...draft, font: event.currentTarget.value })
@@ -379,6 +458,7 @@ export function XlsxShapes({
               {t.textColor}
               <input
                 type="color"
+                disabled={locks?.text}
                 value={`#${draft.color}`}
                 onChange={(event) =>
                   setDraft({
@@ -398,6 +478,7 @@ export function XlsxShapes({
               <label key={key}>
                 <input
                   type="checkbox"
+                  disabled={locks?.text}
                   checked={draft[key]}
                   onChange={(event) =>
                     setDraft({ ...draft, [key]: event.currentTarget.checked })
@@ -406,46 +487,6 @@ export function XlsxShapes({
                 {label}
               </label>
             ))}
-            <label>
-              {t.xlsxTextAlignment}
-              <select
-                aria-label={t.xlsxTextAlignment}
-                value={draft.align}
-                onChange={(event) => {
-                  const align = event.currentTarget.value;
-                  if (
-                    align === "left" ||
-                    align === "center" ||
-                    align === "right"
-                  )
-                    setDraft({ ...draft, align });
-                }}
-              >
-                <option value="left">{t.alignLeft}</option>
-                <option value="center">{t.alignCenter}</option>
-                <option value="right">{t.alignRight}</option>
-              </select>
-            </label>
-            <label>
-              {t.textAnchor}
-              <select
-                aria-label={t.textAnchor}
-                value={draft.vertical}
-                onChange={(event) => {
-                  const vertical = event.currentTarget.value;
-                  if (
-                    vertical === "top" ||
-                    vertical === "center" ||
-                    vertical === "bottom"
-                  )
-                    setDraft({ ...draft, vertical });
-                }}
-              >
-                <option value="top">{t.alignTop}</option>
-                <option value="center">{t.alignMiddle}</option>
-                <option value="bottom">{t.alignBottom}</option>
-              </select>
-            </label>
             {(
               [
                 ["left", t.textInsetLeft],
@@ -459,6 +500,7 @@ export function XlsxShapes({
                 <input
                   type="number"
                   required
+                  disabled={locks?.text}
                   min={0}
                   max={14400}
                   step="any"

@@ -4,7 +4,7 @@ fn DrawingTable::edge_paint(
   row : Int32,
   column : Int32,
   vertical : Bool,
-) -> ((String, Double, String, Double), (Ref, Ref?)?) {
+) -> ((String, Double, LineDash, Double), (Ref, Ref?)?) {
   let before = if vertical {
     if column > 0 {
       Some(self.owners[row][column - 1])
@@ -28,9 +28,9 @@ fn DrawingTable::edge_paint(
     None
   }
   if before == after {
-    return (("", 0, "solid", 1), None)
+    return (("", 0, Preset("solid"), 1), None)
   }
-  let mut result = ("", 0.0, "solid", 1.0)
+  let mut result = ("", 0.0, Preset("solid"), 1.0)
   let mut priority = -1
   let mut source : (Ref, Ref?)? = None
   let reverse = vertical && self.rtl
@@ -64,7 +64,7 @@ fn DrawingTable::edge(
   row : Int32,
   column : Int32,
   vertical : Bool,
-) -> (String, Double, String, Double) {
+) -> (String, Double, LineDash, Double) {
   self.edge_paint(row, column, vertical).0
 }
 
@@ -73,9 +73,9 @@ fn DrawingTable::cell_borders(
   self : DrawingTable,
   row : Int32,
   column : Int32,
-) -> Array[(String, Double, String, Double)] {
+) -> Array[(String, Double, LineDash, Double)] {
   let cell = self.rows[row].cells[column]
-  let edges : Array[(String, Double, String, Double)] = []
+  let edges : Array[(String, Double, LineDash, Double)] = []
   for r in row..<(row + cell.row_span) {
     edges.push(self.edge(r, column, true))
     edges.push(self.edge(r, column + cell.column_span, true))
@@ -115,7 +115,7 @@ fn DrawingTable::paint_edges(
             evenOdd: false,
             fillAlpha: 1,
             strokeAlpha: alpha,
-            dash: dash_pattern(dash).map(value => value * width),
+            dash: dash.pattern().map(value => value * width),
             cap: 0,
             join: 0,
             miter: 8,

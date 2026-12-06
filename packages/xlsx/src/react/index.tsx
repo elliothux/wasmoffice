@@ -1,12 +1,16 @@
 import type { SpreadsheetEditor } from "../web/index.js";
 import { mountProduct, ProductEditor } from "@open-document/ui";
 import type { EditorEvents, Product } from "@open-document/ui/types";
+import { xlsxMessage } from "./xlsx-message.js";
 import { prepareFile } from "./file.js";
 import {
   FormatCommands,
   Properties,
   Sheets,
   xlsxContextActions,
+  xlsxDrawingAction,
+  xlsxDrawingContextActions,
+  xlsxDrawingEscape,
   xlsxTabs,
 } from "./panels.js";
 import { messages } from "@open-document/ui/messages";
@@ -19,6 +23,7 @@ function product(
   return {
     format: "xlsx",
     canCreate: true,
+    localizeError: xlsxMessage,
     delimited: true,
     accept: ".xlsx,.csv,.tsv",
     readLabel: false,
@@ -36,13 +41,18 @@ function product(
     selectionKey: (editor) => JSON.stringify(editor.currentState.selection),
     tabs: () => xlsxTabs,
     contextActions: xlsxContextActions,
+    objectAction: xlsxDrawingAction,
+    objectContextActions: xlsxDrawingContextActions,
+    objectClickAction: xlsxDrawingAction,
+    objectEscape: xlsxDrawingEscape,
     commands({ file, state, disabled }) {
       const t = messages(state.locale);
       const current = file.editor.currentState.formatting;
       const reason =
         state.mode === "view"
           ? t.viewOnly
-          : current.readOnlyReason || (disabled ? t.commandUnavailable : "");
+          : xlsxMessage(state.locale, current.readOnlyReason) ||
+            (disabled ? t.commandUnavailable : "");
       return (["bold", "italic", "underline", "strike"] as const).map((id) => ({
         id,
         label: t[id],

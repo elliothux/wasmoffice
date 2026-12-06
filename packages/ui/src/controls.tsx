@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Dialog } from "@base-ui/react/dialog";
 import type { EditorController, UiSnapshot } from "./controller.js";
@@ -7,6 +14,40 @@ import type { OwnedFile } from "./types.js";
 import { EditorCommandButton, useEditorCommand } from "./commands.js";
 import { Icon, type IconName } from "./icons.js";
 import type { RibbonAction } from "./ribbon.js";
+
+function isEscapeCloseKey(event: KeyboardEvent | ReactKeyboardEvent): boolean {
+  if (event.key !== "Escape" || event.defaultPrevented) return false;
+  const nativeEvent = "nativeEvent" in event ? event.nativeEvent : event;
+  if (nativeEvent.isComposing || nativeEvent.keyCode === 229) return false;
+  const target = nativeEvent.composedPath?.()[0] ?? event.target;
+  if (target instanceof Element && target.matches(":is(select, input):open"))
+    return false;
+  return true;
+}
+
+/** Base UI Dialog Escape listeners on document can miss Shadow DOM retargeted events. */
+function useDialogEscape(
+  open: boolean,
+  close: () => void,
+  portal: HTMLElement,
+): void {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const root = portal.getRootNode();
+    const target: EventTarget =
+      root instanceof ShadowRoot || root instanceof Document ? root : document;
+    const onKeyDown = (event: Event) => {
+      if (!(event instanceof KeyboardEvent) || !isEscapeCloseKey(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeRef.current();
+    };
+    target.addEventListener("keydown", onKeyDown, true);
+    return () => target.removeEventListener("keydown", onKeyDown, true);
+  }, [open, portal]);
+}
 export function Command({
   label,
   action,
@@ -103,10 +144,14 @@ export function FileMenu({
       formulas: false,
     });
   const unavailable = state.loading || state.saving || !state.file;
+  useDialogEscape(!!action, () => setAction(undefined), portal);
   return (
     <>
       <Menu.Root modal={false}>
-        <Menu.Trigger className="od-file-trigger">
+        <Menu.Trigger
+          className="od-file-trigger"
+          disabled={state.document?.composition}
+        >
           {t.file}
           <Icon name="chevron-down" />
         </Menu.Trigger>
@@ -264,7 +309,15 @@ export function FileMenu({
       >
         <Dialog.Portal container={portal}>
           <Dialog.Backdrop className="od-backdrop" />
-          <Dialog.Popup className="od-dialog">
+          <Dialog.Popup
+            className="od-dialog"
+            onKeyDown={(event) => {
+              if (!isEscapeCloseKey(event)) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setAction(undefined);
+            }}
+          >
             <Dialog.Title className="od-dialog-title">
               {action === "import"
                 ? t.importDelimited
@@ -460,6 +513,7 @@ export function LeaveConfirmation({
 }) {
   const t = messages(state.locale),
     dialog = state.dialog;
+  useDialogEscape(!!dialog, () => controller.choose("cancel"), portal);
   return (
     <Dialog.Root
       open={!!dialog}
@@ -469,7 +523,15 @@ export function LeaveConfirmation({
     >
       <Dialog.Portal container={portal}>
         <Dialog.Backdrop className="od-backdrop" />
-        <Dialog.Popup className="od-dialog">
+        <Dialog.Popup
+          className="od-dialog"
+          onKeyDown={(event) => {
+            if (!isEscapeCloseKey(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            controller.choose("cancel");
+          }}
+        >
           <Dialog.Title className="od-dialog-title">
             {dialog?.kind === "draft" ? t.draftTitle : t.unsavedTitle}
           </Dialog.Title>
@@ -527,6 +589,7 @@ export function ClipboardGroup({
     [pasteFormat, setPasteFormat] = useState("plain"),
     [pasteMode, setPasteMode] = useState<"source" | "merge" | "text">("source");
   const field = useRef<HTMLTextAreaElement>(null);
+  useDialogEscape(open, () => setOpen(false), portal);
   const paste = async () => {
     await actions.paste?.(text, pasteFormat, pasteMode);
     setOpen(false);
@@ -558,7 +621,16 @@ export function ClipboardGroup({
           </Dialog.Trigger>
           <Dialog.Portal container={portal}>
             <Dialog.Backdrop className="od-backdrop" />
-            <Dialog.Popup className="od-dialog" initialFocus={field}>
+            <Dialog.Popup
+              className="od-dialog"
+              initialFocus={field}
+              onKeyDown={(event) => {
+                if (!isEscapeCloseKey(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setOpen(false);
+              }}
+            >
               <Dialog.Title className="od-dialog-title">
                 {actions.richText && pasteFormat !== "plain"
                   ? pasteFormat === "html"

@@ -8,6 +8,11 @@ priv enum EmfObject {
 ///|
 priv struct EmfDC {
   world : @layout.Matrix
+  anisotropic : Bool
+  window_extent : (Double, Double)
+  viewport_extent : (Double, Double)
+  window_origin : (Double, Double)
+  viewport_origin : (Double, Double)
   clip : @layout.Border?
   font : (String, Double)?
   brush : String
@@ -56,6 +61,11 @@ fn EmfReader::new(handles : Int32) -> EmfReader {
     stack: [],
     dc: {
       world: @layout.Matrix::identity(),
+      anisotropic: false,
+      window_extent: (1, 1),
+      viewport_extent: (1, 1),
+      window_origin: (0, 0),
+      viewport_origin: (0, 0),
       clip: None,
       font: None,
       brush: "ffffff",
@@ -73,6 +83,31 @@ fn EmfReader::new(handles : Int32) -> EmfReader {
     plus_done: false,
     plus_records: 0,
   }
+}
+
+///|
+fn EmfDC::device(self : EmfDC) -> @layout.Matrix {
+  let (wx, wy) = self.window_origin
+  let (vx, vy) = self.viewport_origin
+  let sx = if self.anisotropic {
+    self.viewport_extent.0 / self.window_extent.0
+  } else {
+    1.0
+  }
+  let sy = if self.anisotropic {
+    self.viewport_extent.1 / self.window_extent.1
+  } else {
+    1.0
+  }
+  let page : @layout.Matrix = {
+    a: sx,
+    b: 0,
+    c: 0,
+    d: sy,
+    e: vx - wx * sx,
+    f: vy - wy * sy,
+  }
+  page.then(self.world)
 }
 
 ///|
@@ -203,7 +238,12 @@ fn EmfReader::label(
       "unsupported-image", "EMF text requires disjoint text and advance data without controls",
     )
   }
-  let world = self.dc.world
+  let world = self.dc.device()
+  guard world.a > 0 && world.a == world.d else {
+    @failure.reject(
+      "unsupported-image", "EMF text requires positive uniform mapping",
+    )
+  }
   let (x, y) = world.point(
     emf_uint(record, 36, 4).to_double(),
     emf_uint(record, 40, 4).to_double() -
@@ -247,13 +287,48 @@ fn EmfReader::state_record(
 ) -> Bool raise @failure.Failure {
   let size = record.length()
   match kind {
-    10 | 12 => {
-      guard size == 16 &&
-        emf_uint(record, 8, 4) == 0 &&
-        emf_uint(record, 12, 4) == 0 else {
+    9 | 10 | 11 | 12 | 13 => {
+      guard size == 16 else {
         @failure.reject(
-          "unsupported-image", "EMF mapping origins require support",
+          "invalid-image", "Invalid EMF mapping or brush origin record",
         )
+      }
+      let x = emf_uint(record, 8, 4).to_double()
+      let y = emf_uint(record, 12, 4).to_double()
+      guard (kind != 9 && kind != 11) || (x != 0 && y != 0) else {
+        @failure.reject("invalid-image", "Zero EMF mapping extent")
+      }
+      match kind {
+        9 if self.dc.anisotropic =>
+          self.dc = { ..self.dc, window_extent: (x, y), }
+        10 => self.dc = { ..self.dc, window_origin: (x, y), }
+        11 if self.dc.anisotropic =>
+          self.dc = { ..self.dc, viewport_extent: (x, y), }
+        12 => self.dc = { ..self.dc, viewport_origin: (x, y), }
+        // Solid brushes have no pattern origin.
+        _ => ()
+      }
+    }
+    17 => {
+      let mode = emf_uint(record, 8, 4)
+      guard size == 12 && (mode == 1 || mode == 8) else {
+        @failure.reject("unsupported-image", "Unsupported EMF mapping mode")
+      }
+      if mode == 1 {
+        self.dc = {
+          ..self.dc,
+          anisotropic: false,
+          window_extent: (1, 1),
+          viewport_extent: (1, 1),
+        }
+      } else {
+        self.dc = { ..self.dc, anisotropic: true, }
+      }
+    }
+    21 => {
+      // This affects stretched raster operations, which are unsupported.
+      guard size == 12 && emf_uint(record, 8, 4) == 4 else {
+        @failure.reject("unsupported-image", "Unsupported EMF stretch mode")
       }
     }
     18 => {
@@ -393,6 +468,9 @@ fn EmfReader::state_record(
       self.objects.remove(emf_uint(record, 8, 4))
     }
     70 => self.comment(record)
+    75 if size == 16 &&
+      emf_uint(record, 8, 4) == 0 &&
+      emf_uint(record, 12, 4) == 5 => self.dc = { ..self.dc, clip: None, }
     75 => {
       guard size == 64 &&
         emf_uint(record, 8, 4) == 48 &&

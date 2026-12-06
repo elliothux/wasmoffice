@@ -4,8 +4,8 @@
   flex-direction: column;
   width: 304px;
   flex-shrink: 0;
-  overflow: auto;
-  padding: 0 16px 24px;
+  min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--od-ui-line);
   background: var(--od-ui-surface);
   font-size: var(--od-ui-font-size);
@@ -13,20 +13,22 @@
 .od-task-panel {
   width: min(320px, 100%);
 }
+.od-task-body {
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 16px 24px;
+}
 .od-task-header {
-  position: sticky;
-  z-index: 2;
-  top: 0;
   display: flex;
   align-items: center;
   gap: 10px;
   flex: none;
   min-height: 52px;
-  margin: 0 -16px 4px;
   padding: 0 8px 0 16px;
   border-bottom: 1px solid var(--od-ui-line);
-  background: color-mix(in srgb, var(--od-ui-surface) 92%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--od-ui-surface);
   outline: none;
 }
 .od-task-icon {
@@ -91,15 +93,15 @@
 }
 
 /* Top-level sections are separated by hairlines. */
-.od-properties > :not(.od-task-header),
-.od-properties > :not(.od-task-header) > section {
+.od-task-body > *,
+.od-task-body > * > section {
   padding-block: 14px;
 }
-.od-properties > :not(.od-task-header) + :not(.od-task-header),
+.od-task-body > * + *,
 .od-properties section + section {
   border-top: 1px solid var(--od-ui-line);
 }
-.od-properties > :not(.od-task-header) > section:first-child {
+.od-task-body > * > section:first-child {
   padding-top: 0;
 }
 

@@ -69,24 +69,81 @@ fn clipboard_line_markup(object : Object) -> String {
     },
     opacity=object.stroke_alpha,
   )
-  "<a:ln xmlns:a='\{drawing_uri}' w='\{(object.line_width*12700).round().to_int64()}' cap='\{object.cap}'>\{paint}<a:prstDash val='\{object.dash}'/>\{join}\{ends}</a:ln>"
+  "<a:ln xmlns:a='\{drawing_uri}' w='\{(object.line_width*12700).round().to_int64()}' cap='\{object.cap}'>\{paint}\{object.dash.markup()}\{join}\{ends}</a:ln>"
+}
+
+///|
+fn Session::clipboard_theme(
+  self : Session,
+  tree : Tree,
+) -> Theme raise @failure.Failure {
+  let layers = [tree]
+  let parent = if tree.document.nodes()[0].name == "sld" {
+    let path = slide_layout(self.opc, tree.part, self.parts).unwrap()
+    let layout = load_tree(self.opc, self.cache, path, parts=self.parts)
+    layers.push(layout)
+    layout
+  } else {
+    tree
+  }
+  let master = if parent.document.nodes()[0].name == "sldMaster" {
+    parent
+  } else {
+    let path = relation(self.opc, parent.part, "slideMaster", parts=self.parts).unwrap()
+    load_tree(self.opc, self.cache, path, parts=self.parts)
+  }
+  if master.part != parent.part {
+    layers.push(master)
+  }
+  let path = relation(self.opc, master.part, "theme", parts=self.parts).unwrap()
+  read_theme(load_tree(self.opc, self.cache, path, parts=self.parts), layers)
+}
+
+///|
+fn clipboard_group_fill(
+  object : Object,
+  theme : Theme,
+  retain_group_fill : Bool,
+) -> @xml.SourceChange? raise @failure.Failure {
+  guard object.source.group_fill() is Some(declaration) else { return None }
+  let inherited = declaration.node.name == "grpFill"
+  if (inherited && retain_group_fill) || declaration.node.name == "noFill" {
+    return None
+  }
+  let source = if inherited {
+    object.source.inherited_group_fill()
+  } else {
+    Some(declaration)
+  }
+  let markup = if source is Some(source) && source.node.name == "solidFill" {
+    guard !source_xml(source).contains("<![CDATA[") else {
+      @failure.reject(
+        "protected-content", "Annotated group fills require portable copying support",
+      )
+    }
+    let (color, alpha) = color_rgba(theme, source)
+    paint_markup(Some(color), opacity=alpha)
+  } else {
+    paint_markup(None)
+  }
+  Some(clipboard_source_change(declaration, markup))
 }
 
 ///|
 fn clipboard_object_style(
   object : Object,
   image_link : String?,
+  retain_group_fill : Bool,
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   let changes = []
-  if object.kind == "group" {
-    return changes
-  }
   let source = object.source
   if source.child("style", uri=presentation_uri) is Some(style) {
     changes.push(clipboard_source_change(style, ""))
   }
   let props = source.child("spPr", uri=presentation_uri).unwrap()
-  let fill = if object.kind == "image" {
+  let inherited = object.group_fill_reference()
+  let fill = if object.kind == "image" ||
+    (retain_group_fill && inherited is Some(_)) {
     None
   } else if image_link is Some(id) {
     Some(
@@ -96,6 +153,7 @@ fn clipboard_object_style(
         object.crop,
         object.tile,
         insets=object.insets,
+        rotation_attribute=object.image_rotation_attribute(),
       ),
     )
   } else if object.gradient is Some(gradient) {
@@ -118,6 +176,13 @@ fn clipboard_object_style(
       guard !source_xml({ tree: props.tree, node, }).contains("<!--") else {
         @failure.reject(
           "protected-content", "Annotated object paints require portable copying support",
+        )
+      }
+    }
+    if inherited is Some(_) && object.fill_source is Some((source, _)) {
+      guard !source_xml(source).contains("<![CDATA[") else {
+        @failure.reject(
+          "protected-content", "Annotated group fills require portable copying support",
         )
       }
     }
@@ -186,6 +251,7 @@ fn clipboard_object_style(
         object.crop,
         object.tile,
         insets=object.insets,
+        rotation_attribute=object.image_rotation_attribute(),
       )
       .replace(
         old="<a:blipFill",

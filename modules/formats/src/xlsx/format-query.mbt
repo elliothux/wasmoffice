@@ -110,44 +110,103 @@ fn Session::formatting(
   self : Session,
   sheet : Sheet,
   range : Range,
+  prior~ : Array[Range] = [],
+  addresses~ : Array[Address]? = None,
 ) -> QueryFormatting raise @failure.Failure {
-  let range = sheet.merge_target(range)
-  let reason = self.format_reason(sheet, range)
   let table_styles = self.table_styles(
     sheet,
-    {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: self.focus,
-      names: self.formula_names(),
-    },
+    self.formula_work(origin=self.focus),
     self.parts,
   )
+  let active = sheet.merge_target(range)
+  if prior.is_empty() {
+    return self.area_formatting(sheet, active, table_styles)
+  }
+  let selected = [..prior, range]
+  let areas = selected.map(area => sheet.merge_target(area))
+  let cells = if areas == selected {
+    addresses
+  } else {
+    bounded_area_cells(areas, CellFragmentCells)
+  }
+  guard cells is Some(cells) else {
+    return {
+      format: CellFormat::new(),
+      readOnlyReason: "Formatting exceeds \{CellFragmentCells} cells",
+      fontKeys: [],
+    }
+  }
+  if !sheet.merges.any(merged => areas.contains(merged)) {
+    let reason = self.areas_format_reason(sheet, areas, cells)
+    return self.area_formatting(
+      sheet,
+      active,
+      table_styles,
+      cells~,
+      reason~,
+      areas~,
+    )
+  }
+  let first = self.area_formatting(sheet, active, table_styles)
+  let mut format = first.format
+  let mut reason = first.readOnlyReason
+  let fonts = first.fontKeys
+  for area in areas[:areas.length() - 1] {
+    let other = self.area_formatting(sheet, area, table_styles)
+    format = format.common(other.format)
+    if reason.is_empty() {
+      reason = other.readOnlyReason
+    }
+    for font in other.fontKeys {
+      if !fonts.contains(font) {
+        fonts.push(font)
+      }
+    }
+  }
+  { format, readOnlyReason: reason, fontKeys: fonts, }
+}
+
+///|
+fn Session::area_formatting(
+  self : Session,
+  sheet : Sheet,
+  range : Range,
+  table_styles : TableStyles,
+  cells? : Array[Address],
+  reason? : String,
+  areas~ : Array[Range] = [range],
+) -> QueryFormatting raise @failure.Failure {
+  let reason = reason.unwrap_or_else(() => self.format_reason(sheet, range))
   let mut common : CellFormat? = None
   let fonts : Array[String] = []
-  if (range.bottom - range.top + 1).to_int64() *
+  let visit = (address : Address) => {
+    let style = table_styles.applied(
+      self.styles[sheet.style_at(address)],
+      sheet,
+      address,
+    )
+    let format = style.cell_format()
+    common = Some(
+      if common is Some(previous) {
+        previous.common(format)
+      } else {
+        format
+      },
+    )
+    if !fonts.contains(style.font) {
+      fonts.push(style.font)
+    }
+  }
+  if cells is Some(addresses) {
+    for address in addresses {
+      visit(address)
+    }
+  } else if (range.bottom - range.top + 1).to_int64() *
     (range.right - range.left + 1).to_int64() <=
-    4096L {
+    CellFragmentCells.to_int64() {
     for row in range.top..<=range.bottom {
       for column in range.left..<=range.right {
-        let address = Address::{ row, column, }
-        let style = table_styles.applied(
-          self.styles[sheet.style_at(address)],
-          sheet,
-          address,
-        )
-        let format = style.cell_format()
-        common = Some(
-          if common is Some(previous) {
-            previous.common(format)
-          } else {
-            format
-          },
-        )
-        if !fonts.contains(style.font) {
-          fonts.push(style.font)
-        }
+        visit({ row, column, })
       }
     }
   }
@@ -168,7 +227,9 @@ fn Session::formatting(
     format,
     readOnlyReason: if !reason.is_empty() {
       reason
-    } else if table_styles.tables.any(table => table.range.intersects(range)) {
+    } else if table_styles.tables.any(table => {
+        areas.any(area => table.range.intersects(area))
+      }) {
       table_styles.reason
     } else {
       ""

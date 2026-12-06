@@ -14,6 +14,35 @@ fn Ref::parent_group(self : Ref) -> String raise @failure.Failure {
 }
 
 ///|
+fn Ref::group_fill(self : Ref) -> Ref? raise @failure.Failure {
+  self
+  .child("grpSpPr", uri=presentation_uri)
+  .bind(properties => {
+    paint_fill(properties).map(node => { tree: properties.tree, node, })
+  })
+}
+
+///|
+/// Resolves an explicit grpFill through parent groups, including the shape tree.
+fn Ref::inherited_group_fill(self : Ref) -> Ref? raise @failure.Failure {
+  for parent = self.node.parent
+      parent >= 0
+      parent = self.tree.nodes[parent].parent {
+    let node = self.tree.nodes[parent]
+    guard node.uri == presentation_uri &&
+      (node.name == "grpSp" || node.name == "spTree") else {
+      return None
+    }
+    let group : Ref = { tree: self.tree, node, }
+    match group.group_fill() {
+      Some(fill) if fill.node.name == "grpFill" => continue
+      fill => return fill
+    }
+  }
+  None
+}
+
+///|
 fn Ref::group_creation_extension(self : Ref, list : @xml.Node) -> Bool {
   guard list.uri == drawing_uri &&
     list.name == "extLst" &&
@@ -59,7 +88,7 @@ fn Ref::group_creation_extension(self : Ref, list : @xml.Node) -> Bool {
 }
 
 ///|
-fn Ref::group_problem(self : Ref) -> String raise @failure.Failure {
+fn Ref::group_problem(self : Ref) -> String {
   if !self.node.attributes.is_empty() {
     return "Unsupported group attributes"
   }
@@ -70,12 +99,21 @@ fn Ref::group_problem(self : Ref) -> String raise @failure.Failure {
       ) {
       return "Unsupported group member or metadata"
     }
-    if node.name == "grpSpPr" &&
-      self.tree.children
-      .get(node.id)
-      .unwrap_or([])
-      .any(child => child.uri != drawing_uri || child.name != "xfrm") {
-      return "Group paint and effects require editing support"
+    if node.name == "grpSpPr" {
+      if !node.text.trim().is_empty() ||
+        !node.attributes.all(a => a.uri.is_empty() && a.name == "bwMode") ||
+        self.tree.children
+        .get(node.id)
+        .unwrap_or([])
+        .any(child => {
+          child.uri != drawing_uri ||
+          !["xfrm", "noFill", "solidFill", "grpFill"].contains(child.name)
+        }) {
+        return "Group paint and effects require editing support"
+      }
+      ignore(self.group_fill()) catch {
+        @failure.Failure(message~, ..) => return message
+      }
     }
     if node.name == "nvGrpSpPr" {
       for child in self.tree.children.get(node.id).unwrap_or([]) {
@@ -97,9 +135,6 @@ fn Ref::group_problem(self : Ref) -> String raise @failure.Failure {
           }) {
           return "Group metadata requires editing support"
         }
-        if child.name == "cNvPr" && flag(child, "hidden") {
-          return "Hidden groups require visibility support"
-        }
       }
     }
   }
@@ -107,11 +142,24 @@ fn Ref::group_problem(self : Ref) -> String raise @failure.Failure {
 }
 
 ///|
+fn Ref::group_locks(self : Ref) -> Ref? raise @failure.Failure {
+  self
+  .child("nvGrpSpPr", uri=presentation_uri)
+  .bind(nv => nv.child("cNvGrpSpPr", uri=presentation_uri))
+  .bind(properties => properties.child("grpSpLocks"))
+}
+
+///|
+fn group_member_edit_locked(locks : Ref?) -> Bool raise @failure.Failure {
+  locks is Some(locks) &&
+  ["noDrilldown", "noSelect", "noMove", "noResize"].any(key => {
+    flag(locks.node, key)
+  })
+}
+
+///|
 fn Ref::group_text_reason(self : Ref) -> String raise @failure.Failure {
-  let locks = self
-    .child("nvGrpSpPr", uri=presentation_uri)
-    .bind(nv => nv.child("cNvGrpSpPr", uri=presentation_uri))
-    .bind(properties => properties.child("grpSpLocks"))
+  let locks = self.group_locks()
   if locks is Some(locks) &&
     ["noDrilldown", "noSelect", "noTextEdit"].any(key => flag(locks.node, key)) {
     "Group text editing is locked"
@@ -153,11 +201,7 @@ fn Slide::group_preview(
     }
     let before = group.geometry.unwrap()
     let after = objects[index].geometry.unwrap()
-    if before.x == after.x &&
-      before.y == after.y &&
-      before.width == after.width &&
-      before.height == after.height &&
-      !changed.contains(group.id) {
+    if !member_geometry_changed(before, after) && !changed.contains(group.id) {
       continue
     }
     let old_parent = group_matrix(group.source, before)

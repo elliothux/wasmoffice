@@ -99,22 +99,13 @@ fn clipboard_paragraph_properties(
   paragraph : TextParagraph,
   properties~ : Ref? = None,
 ) -> String raise @failure.Failure {
-  fn gap(value : ParagraphGap) -> TextSpacing {
-    match value {
-      Points(value) => { unit: "point", value, }
-      Percent(value) => { unit: "percent", value: value * 100, }
-    }
-  }
   let format = ParagraphFormat::new(
     left=paragraph.left,
     right=paragraph.right,
     first=paragraph.first,
-    before=gap(paragraph.before),
-    after=gap(paragraph.after),
-    line=match paragraph.spacing {
-      Auto(value) => { unit: "percent", value: value * 100 / 240, }
-      Exact(value) | AtLeast(value) => { unit: "point", value: value / 20, }
-    },
+    before=spacing_value(paragraph.before),
+    after=spacing_value(paragraph.after),
+    line=paragraph_line_spacing(paragraph),
     list=paragraph.list,
     rtl=paragraph.rtl,
     list_font=Some(

@@ -12,6 +12,8 @@ import { PageTools } from "./pdf-pages.js";
 import { PdfProperties, type PdfPropertyTask } from "./pdf-properties.js";
 import { PdfSearch } from "./pdf-search.js";
 import { AnnotationActions, FormActions, ReadingTools } from "./pdf-tools.js";
+import { pdfReason } from "./pdf-messages.js";
+import { PdfViewCommands } from "./pdf-view-controls.js";
 import { RedactionPanel } from "./redaction.js";
 
 export const pdfTabs = [
@@ -102,11 +104,102 @@ export function pdfFileActions(props: PanelProps): readonly RibbonAction[] {
 }
 
 export function pdfContextActions(props: PanelProps): readonly RibbonAction[] {
-  return [taskAction(props, "search")];
+  const { controller, file, state, workspace } = props;
+  const editor = file.editor;
+  const snapshot = editor.getSnapshot();
+  const data = snapshot.data;
+  const zh = state.locale === "zh-CN";
+  const t = messages(state.locale);
+  const busy =
+    state.loading ||
+    snapshot.paused ||
+    snapshot.closed ||
+    snapshot.composition ||
+    !!snapshot.dragging ||
+    !!snapshot.busy ||
+    data.applying ||
+    snapshot.draft;
+  const canEdit =
+    !busy &&
+    state.mode === "edit" &&
+    !data.query.readOnlyReason &&
+    !snapshot.stopped;
+  const actions: RibbonAction[] = [
+    taskAction(props, "search"),
+    {
+      label: t.fitPageWidth,
+      icon: "file-preview",
+      disabled: busy,
+      run: () => controller.run(() => editor.fitToView()),
+    },
+    {
+      label: zh ? "实际大小 (100%)" : "Actual size (100%)",
+      icon: "adjust",
+      disabled: busy,
+      run: () => controller.run(() => editor.setZoom(1)),
+    },
+  ];
+  const modeItems: readonly [
+    "single" | "continuous" | "double",
+    string,
+    IconName,
+  ][] = [
+    ["single", zh ? "单页" : "Single page", "file-preview"],
+    ["continuous", zh ? "连续" : "Continuous", "file-stack"],
+    ["double", zh ? "双页" : "Two pages", "columns-2"],
+  ];
+  for (const [mode, label, icon] of modeItems) {
+    if (data.readingMode === mode) continue;
+    actions.push({
+      label,
+      icon,
+      disabled: busy,
+      run: () => controller.run(() => editor.setReadingMode(mode)),
+    });
+  }
+  if (state.mode === "edit") {
+    actions.push(
+      {
+        label: zh ? "逆时针旋转" : "Rotate counter-clockwise",
+        icon: "undo",
+        disabled: !canEdit,
+        run: () => controller.run(() => editor.operations.rotate(-90)),
+      },
+      {
+        label: zh ? "顺时针旋转" : "Rotate clockwise",
+        icon: "redo",
+        disabled: !canEdit,
+        run: () => controller.run(() => editor.operations.rotate(90)),
+      },
+      {
+        label: zh ? "框选便笺" : "Marquee note",
+        icon: "note",
+        disabled: !canEdit,
+        run: () => {
+          workspace?.showTask("annotations");
+          controller.run(() => editor.beginMarquee("note"));
+        },
+      },
+      {
+        label: zh ? "框选脱敏" : "Marquee redaction",
+        icon: "confidential-document",
+        disabled: !canEdit,
+        run: () => {
+          workspace?.showTask("redaction");
+          controller.run(() => editor.beginMarquee("redaction"));
+        },
+      },
+    );
+  }
+  return actions;
 }
 
 export function FormatCommands(props: PanelProps & { tab: string }) {
-  const t = messages(props.state.locale);
+  const { controller, file, state, disabled, workspace } = props;
+  const editor = file.editor;
+  const data = editor.getSnapshot().data;
+  const zh = state.locale === "zh-CN";
+  const t = messages(state.locale);
   const show = (task: Task) => {
     const action = taskAction(props, task);
     return (
@@ -119,6 +212,8 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
       />
     );
   };
+  const marqueeDisabled =
+    disabled || !!state.document?.draft || !!state.document?.stopped;
 
   switch (props.tab) {
     case "edit":
@@ -138,11 +233,47 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
       );
     case "annotations":
       return (
-        <Group label={t.annotations}>
-          {show("annotations")}
-          {show("redaction")}
-        </Group>
+        <>
+          <Group label={t.annotations}>
+            {show("annotations")}
+            {show("redaction")}
+          </Group>
+          <Group label={zh ? "快捷框选" : "Quick marquee"}>
+            <Command
+              label={zh ? "框选便笺" : "Marquee note"}
+              icon="note"
+              disabled={marqueeDisabled}
+              pressed={data.marqueeMode === "note"}
+              action={() => {
+                workspace?.showTask("annotations");
+                controller.run(() => editor.beginMarquee("note"));
+              }}
+            />
+            <Command
+              label={zh ? "框选矩形" : "Region box"}
+              icon="square"
+              disabled={marqueeDisabled}
+              pressed={data.marqueeMode === "Square"}
+              action={() => {
+                workspace?.showTask("annotations");
+                controller.run(() => editor.beginMarquee("Square"));
+              }}
+            />
+            <Command
+              label={zh ? "框选脱敏" : "Marquee redaction"}
+              icon="confidential-document"
+              disabled={marqueeDisabled}
+              pressed={data.marqueeMode === "redaction"}
+              action={() => {
+                workspace?.showTask("redaction");
+                controller.run(() => editor.beginMarquee("redaction"));
+              }}
+            />
+          </Group>
+        </>
       );
+    case "view":
+      return <PdfViewCommands {...props} />;
     default:
       return null;
   }
@@ -267,9 +398,9 @@ function FileDetails({ file, state }: PanelProps) {
     : ["Title", "Author", "Subject", "Keywords"];
   return (
     <>
-      {error && <p role="status">{error}</p>}
+      {error && <p role="status">{pdfReason(state.locale, error)}</p>}
       {metadata?.readOnlyReason && (
-        <p role="status">{metadata.readOnlyReason}</p>
+        <p role="status">{pdfReason(state.locale, metadata.readOnlyReason)}</p>
       )}
       <dl className="od-pdf-file-details">
         {(["Title", "Author", "Subject", "Keywords"] as const).map(

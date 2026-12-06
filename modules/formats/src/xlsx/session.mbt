@@ -3,8 +3,10 @@ pub const WorksheetCount : Int32 = 256
 
 ///|
 priv struct History {
-  before_random : Map[(Int32, Address), (Value, String?)]
-  after_random : Map[(Int32, Address), (Value, String?)]
+  before_content_revision : Int32
+  after_content_revision : Int32
+  before_volatile : Map[(Int32, Address), (Value, String?)]
+  after_volatile : Map[(Int32, Address), (Value, String?)]
   edits : Array[(String, @xml.Edit)]
   mut created : Sheet?
   created_parts : Map[String, @xml.Document]
@@ -12,8 +14,8 @@ priv struct History {
   removed : Map[String, @xml.Document]
   added_media : Map[String, Bytes]
   bytes : Int32
-  before : (String, Range)
-  after : (String, Range)
+  before : SelectionSnapshot
+  after : SelectionSnapshot
   before_picture : (String, String)?
   after_picture : (String, String)?
 }
@@ -40,6 +42,8 @@ pub struct Session {
   priv mut calendar_date : (Int32, Int32, Int32)?
   priv mut sheets : Array[Sheet]
   priv mut selection : (String, Range)
+  priv mut prior_areas : Array[Range]
+  priv mut prior_endpoints : Array[(Address, Address)]
   priv mut drawing_selection : (String, String)?
   priv slicer_scrolls : Map[(String, String), Int32]
   priv mut anchor : Address
@@ -47,6 +51,7 @@ pub struct Session {
   priv mut grid : Grid?
   priv mut grid_id : Int32
   priv mut revision : Int32
+  priv mut content_revision : Int32
   priv mut read_cache : ReadCache?
   priv history : Array[History]
   priv redo : Array[History]
@@ -361,6 +366,8 @@ fn Session::from_package(
     .unwrap_or(false),
     sheets,
     selection: (active, { top: 1, left: 1, bottom: 1, right: 1, }),
+    prior_areas: [],
+    prior_endpoints: [],
     anchor: { row: 1, column: 1, },
     focus: { row: 1, column: 1, },
     grid: None,
@@ -368,6 +375,7 @@ fn Session::from_package(
     slicer_scrolls: Map([]),
     grid_id: 0,
     revision: 0,
+    content_revision: 0,
     read_cache: None,
     history: [],
     redo: [],
@@ -461,6 +469,12 @@ pub fn Session::query(
   let sheet_index = self.sheet_index(id)
   let current = self.sheets[sheet_index]
   let range = range.map(Range::parse).unwrap_or(self.selection.1)
+  let prior = if (id, range) == self.selection { self.prior_areas } else { [] }
+  let addresses = if prior.is_empty() {
+    None
+  } else {
+    bounded_area_cells([..prior, range], CellFragmentCells)
+  }
   let cells : Array[QueryCell] = []
   let selected : Array[Cell] = []
   let area = (range.bottom - range.top + 1).to_int64() *
@@ -494,13 +508,7 @@ pub fn Session::query(
       }
     })
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   // Formatting diagnostics keep a post-commit query from reporting a failed write.
   let conditional : ConditionalRules = self.read_conditional_rules(
     sheet_index, work,
@@ -605,6 +613,7 @@ pub fn Session::query(
   }
   let result : QueryState = {
     revision: self.revision,
+    contentRevision: self.content_revision,
     sheets: self.sheets.map(sheet => {
       id: sheet.id,
       name: sheet.name,
@@ -619,6 +628,9 @@ pub fn Session::query(
     mainPart: self.main,
     fontKeys: self.font_keys(),
     sheet: current.id,
+    hasDrawing: !current_tree
+    .all(current_tree.sheet_root().id, "drawing")
+    .is_empty(),
     outline: self.outline_query(current, current_tree),
     tables: self.table_query(current, current_tree),
     tableStyles: self
@@ -642,9 +654,16 @@ pub fn Session::query(
       headings: current.view.headings,
       rtl: current.view.rtl,
       formulas: current.view.formulas,
+      zoomScale: current.zoom_scale,
       readOnlyReason: self.freeze_reason(current),
     },
-    statistics: self.selection_statistics(sheet_index, range, selected),
+    statistics: self.selection_statistics(
+      sheet_index,
+      range,
+      selected,
+      prior~,
+      addresses~,
+    ),
     filter: self.filter_query(sheet_index, tree=current_tree),
     sparklines: self.sparkline_query(current),
     names: self.names_query(current_tree),
@@ -655,9 +674,11 @@ pub fn Session::query(
     ),
     cells,
     selection: {
+      anchor: self.anchor.name(),
       sheet: self.selection.0,
       range: self.selection.1,
       address: self.selection.1.name(),
+      areas: self.selected_areas(),
     },
     canUndo: !self.history.is_empty(),
     canRedo: !self.redo.is_empty(),
@@ -697,57 +718,13 @@ pub fn Session::query(
       },
       readOnlyReason: self.dimension_reason(current),
     },
-    formatting: self.formatting(current, range),
+    formatting: self.formatting(current, range, prior~, addresses~),
     normalFont: self.normal_font,
-    merging: self.merging(current, range, selected, current_tree),
+    merging: self.merging(current, range, selected, current_tree, prior),
     diagnostics,
     date1904: self.date1904,
   }
   ToJson::to_json(result)
-}
-
-///|
-pub fn Session::select(
-  self : Session,
-  revision : Int32,
-  sheet : String,
-  range : String,
-) -> Json raise @failure.Failure {
-  self.check_revision(revision)
-  let index = self.sheet_index(sheet)
-  guard self.sheets[index].state == "visible" else {
-    @failure.reject(
-      "invalid-sheet", "Show a hidden worksheet before selecting it",
-    )
-  }
-  let parsed = Range::parse(range)
-  let selected = if parsed.top == parsed.bottom && parsed.left == parsed.right {
-    let merged = self.sheets[index].cell_range({
-      row: parsed.top,
-      column: parsed.left,
-    })
-    {
-      top: merged.top,
-      bottom: merged.top,
-      left: merged.left,
-      right: merged.left,
-    }
-  } else {
-    parsed
-  }
-  let result = self.query(sheet=Some(sheet), range=Some(selected.name()))
-  self.selection = (sheet, selected)
-  self.drawing_selection = None
-  self.anchor = { row: selected.top, column: selected.left, }
-  self.focus = { row: selected.bottom, column: selected.right, }
-  if result is Object(fields) {
-    fields["selection"] = {
-      "sheet": sheet,
-      "range": selected,
-      "address": selected.name(),
-    }
-  }
-  result
 }
 
 ///|

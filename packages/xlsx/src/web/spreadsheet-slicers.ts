@@ -145,6 +145,7 @@ export class SpreadsheetSlicers {
     void this.host
       .run(async () => {
         await this.host.prepare();
+        if (this.client.readOnly) return;
         const now = this.host.current(),
           timeline = now.layout?.objects.find(
             (item) => item.id === object,
@@ -259,6 +260,11 @@ export class SpreadsheetSlicers {
         const layout = now.layout;
         const object = layout?.objects.find((item) => item.id === id);
         if (!layout || (!object?.slicer && !object?.timeline)) return;
+        if (
+          this.client.readOnly &&
+          (object.timeline || intent.kind === "select")
+        )
+          return;
         if (object.timeline && intent.kind !== "scroll") return;
         const view = object.slicer;
         if (intent.kind === "position" && !view) return;
@@ -369,6 +375,18 @@ export class SpreadsheetSlicers {
     if (existing) return existing;
     const group = document.createElement("div");
     group.setAttribute("role", "group");
+    group.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (
+          this.client.readOnly &&
+          event.target instanceof HTMLButtonElement &&
+          event.target.disabled
+        )
+          event.stopPropagation();
+      },
+      { capture: true },
+    );
     group.addEventListener("pointerdown", (event) => event.stopPropagation());
     group.addEventListener("keydown", (event) => {
       event.stopPropagation();
@@ -380,6 +398,7 @@ export class SpreadsheetSlicers {
         this.host.focus();
       } else if (!view || event.target instanceof HTMLInputElement) return;
       else if (
+        !this.client.readOnly &&
         (event.ctrlKey || event.metaKey) &&
         event.key.toLowerCase() === "a" &&
         view.clear.length
@@ -406,6 +425,7 @@ export class SpreadsheetSlicers {
     group.addEventListener(
       "wheel",
       (event) => {
+        if (event.ctrlKey) return;
         const object = this.host
           .current()
           .layout?.objects.find((object) => object.id === id);
@@ -417,7 +437,8 @@ export class SpreadsheetSlicers {
         if (
           !delta ||
           (object?.timeline
-            ? event.ctrlKey || !object.timeline.navigation.scrollRegions.length
+            ? this.client.readOnly ||
+              !object.timeline.navigation.scrollRegions.length
             : !object?.slicer || object.slicer.maximum === 0)
         )
           return;
@@ -445,7 +466,7 @@ export class SpreadsheetSlicers {
       target.type = "button";
       target.addEventListener("click", (event) => {
         event.stopPropagation();
-        click?.(event);
+        if (!target.disabled) click?.(event);
       });
       target.addEventListener("focus", () => {
         target.style.outline = "2px solid #2563eb";
@@ -475,6 +496,7 @@ export class SpreadsheetSlicers {
       return;
     }
     const now = this.host.current(),
+      readOnly = this.client.readOnly,
       seen = new Set<string>(),
       groups = new Set<string>();
     if (now.layout && !this.viewport.hidden && !now.disabled) {
@@ -498,6 +520,8 @@ export class SpreadsheetSlicers {
           pressed?: boolean,
           disabled = false,
         ) => {
+          const unavailable =
+            disabled || (readOnly && key !== "previous" && key !== "next");
           for (const [band, region] of regions.entries()) {
             const full = `${object.id}:${key}:${band}`,
               target = this.target(full, group, !!click, click);
@@ -549,7 +573,11 @@ export class SpreadsheetSlicers {
                       return;
                     event.preventDefault();
                     event.stopPropagation();
-                    if (!this.active && !this.host.current().disabled)
+                    if (
+                      !this.client.readOnly &&
+                      !this.active &&
+                      !this.host.current().disabled
+                    )
                       this.stepEndpoint(object.id, endpoint.handle, event.key);
                   });
                 target.dataset.timelineEndpoint = String(endpoint.handle);
@@ -573,11 +601,13 @@ export class SpreadsheetSlicers {
               width: `${region.clip.width * now.scale}px`,
               height: `${region.clip.height * now.scale}px`,
               zIndex: String(layer + 4),
-              cursor: key.startsWith("endpoint:")
-                ? "ew-resize"
-                : click
-                  ? "pointer"
-                  : "default",
+              cursor: unavailable
+                ? "default"
+                : key.startsWith("endpoint:")
+                  ? "ew-resize"
+                  : click
+                    ? "pointer"
+                    : "default",
             });
             if (target instanceof HTMLButtonElement) {
               target.setAttribute("aria-label", label);
@@ -587,7 +617,7 @@ export class SpreadsheetSlicers {
               target.title = label;
               if (pressed !== undefined)
                 target.setAttribute("aria-pressed", String(pressed));
-              target.disabled = disabled;
+              target.disabled = unavailable;
               target.style.background = key.startsWith("endpoint:")
                 ? "#2563eb"
                 : key === "multi" && pressed
@@ -624,12 +654,15 @@ export class SpreadsheetSlicers {
               });
               target.tabIndex = band === 0 ? 0 : -1;
               target.setAttribute("aria-hidden", String(band > 0));
+              target.disabled =
+                readOnly ||
+                (target instanceof HTMLInputElement &&
+                  navigation.minimum === navigation.maximum);
               if (target instanceof HTMLInputElement) {
                 target.min = String(navigation.minimum);
                 target.max = String(navigation.maximum);
                 target.value = String(navigation.position);
                 target.setAttribute("aria-valuetext", navigation.label);
-                target.disabled = navigation.minimum === navigation.maximum;
               } else target.value = String(navigation.level);
             }
         }

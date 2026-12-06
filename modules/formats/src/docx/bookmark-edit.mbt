@@ -238,8 +238,8 @@ fn Session::bookmark_references(
           fields.write_string(instruction)
         }
       }
-      if node.attribute("anchor", uri=word_uri).map(s => s.to_lower()) ==
-        Some(name.to_lower()) {
+      if node.attribute("anchor", uri=word_uri).map(@layout.bookmark_name_key) ==
+        Some(@layout.bookmark_name_key(name)) {
         guard (path == self.main || running.contains(path.to_lower())) &&
           node.name == "hyperlink" else {
           @failure.reject(
@@ -249,7 +249,9 @@ fn Session::bookmark_references(
         links.get_or_init(path, () => []).push(node.id)
       }
     }
-    guard !fields.to_string().to_lower().contains(name.to_lower()) else {
+    guard !@layout.bookmark_name_key(fields.to_string()).contains(
+      @layout.bookmark_name_key(name),
+    ) else {
       @failure.reject(
         "protected-content", "Bookmark fields require atomic field editing support",
       )
@@ -289,7 +291,9 @@ pub fn Session::edit_bookmark(
     CreateBookmark(name, _) | RemoveBookmark(name) => [name]
     RenameBookmark(name, replacement) => [name, replacement]
   }
-  guard !names.any(name => name.to_lower() == cover_bookmark.to_lower()) else {
+  guard !names.any(name => {
+    @layout.bookmark_name_key(name) == @layout.bookmark_name_key(cover_bookmark)
+  }) else {
     @failure.reject(
       "protected-content", "Use the cover page command to change its bookmark",
     )
@@ -307,11 +311,12 @@ pub fn Session::edit_bookmark(
     GoToBookmark(name) => return self.go_to_bookmark(revision, name)
     CreateBookmark(name, selection) => {
       check_bookmark_name(name)
-      guard catalog.length() < 4096 &&
-        !catalog.any(b => b.name.to_lower() == name.to_lower()) else {
-        @failure.reject(
-          "invalid-operation", "Bookmark name already exists or catalog is full",
-        )
+      let key_name = @layout.bookmark_name_key(name)
+      guard !catalog.any(b => @layout.bookmark_name_key(b.name) == key_name) else {
+        @failure.reject("invalid-operation", "Bookmark name already exists")
+      }
+      guard catalog.length() < 4096 else {
+        @failure.reject("limit-exceeded", "Bookmark catalog is full")
       }
       let range = self.formatting_range(original, selection, notes=true)
       affected.append(range.paragraphs)
@@ -334,7 +339,11 @@ pub fn Session::edit_bookmark(
         RenameBookmark(_, replacement) => Some(replacement)
         _ => None
       }
-      guard catalog.iter().find_first(b => b.name.to_lower() == name.to_lower())
+      guard catalog
+        .iter()
+        .find_first(b => {
+          @layout.bookmark_name_key(b.name) == @layout.bookmark_name_key(name)
+        })
         is Some(b) &&
         b.reason.is_empty() else {
         @failure.reject("protected-content", "Unknown or protected bookmark")
@@ -345,7 +354,9 @@ pub fn Session::edit_bookmark(
           return self.edit_result([])
         }
         guard !catalog.any(other => {
-          other.key != b.key && other.name.to_lower() == value.to_lower()
+          other.key != b.key &&
+          @layout.bookmark_name_key(other.name) ==
+          @layout.bookmark_name_key(value)
         }) else {
           @failure.reject("invalid-operation", "Bookmark name already exists")
         }
@@ -511,7 +522,10 @@ fn Session::go_to_bookmark(
   guard WordTree::new(self.document())
     .bookmarks()
     .iter()
-    .find_first(b => b.name.to_lower() == name.to_lower() && b.reason.is_empty())
+    .find_first(b => {
+      @layout.bookmark_name_key(b.name) == @layout.bookmark_name_key(name) &&
+      b.reason.is_empty()
+    })
     is Some(b) else {
     @failure.reject("invalid-operation", "Unknown or protected bookmark")
   }

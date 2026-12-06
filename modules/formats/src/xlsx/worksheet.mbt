@@ -18,6 +18,7 @@ priv struct Sheet {
   state : String
   document : @xml.Document
   cells : Map[String, Cell]
+  cell_columns : Map[Int32, Array[Int32]]
   rows : Map[Int32, Int32]
   merges : Array[Range]
   locked : Bool
@@ -28,6 +29,7 @@ priv struct Sheet {
   column_styles : Array[(Int32, Int32, Int32)]
   frozen : Frozen
   view : ViewSettings
+  zoom_scale : Int32
   sparklines : Sparklines
 }
 
@@ -99,6 +101,7 @@ fn Sheet::read(
     })
     .unwrap_or(false)
   let cells : Map[String, Cell] = Map([])
+  let cell_columns : Map[Int32, Array[Int32]] = Map([])
   let rows : Map[Int32, Int32] = Map([])
   let row_styles : Map[Int32, Int32] = Map([])
   let column_styles : Array[(Int32, Int32, Int32)] = []
@@ -147,6 +150,7 @@ fn Sheet::read(
       row_styles[row_index] = natural(style, style_count - 1)
     }
     previous_row = row_index
+    let columns : Array[Int32] = []
     let mut previous_column = 0
     for node in tree.all(row.id, "c") {
       let address = match node.attribute("r") {
@@ -162,6 +166,7 @@ fn Sheet::read(
         )
       }
       previous_column = address.column
+      columns.push(address.column)
       let style = node
         .attribute("s")
         .map(value => natural(value, style_count - 1))
@@ -274,6 +279,10 @@ fn Sheet::read(
         )
       }
     }
+    if !columns.is_empty() {
+      columns.sort()
+      cell_columns[row_index] = columns
+    }
   }
   let merges : Array[Range] = []
   if tree.one(root.id, "mergeCells") is Some(parent) {
@@ -290,12 +299,14 @@ fn Sheet::read(
       merges.push(range)
     }
   }
+  let primary = primary_view(tree)
   let sheet : Sheet = {
     id,
     name,
     state,
     document,
     cells,
+    cell_columns,
     rows,
     merges,
     locked,
@@ -305,7 +316,8 @@ fn Sheet::read(
     row_styles,
     column_styles,
     frozen: read_frozen(tree),
-    view: read_view(tree),
+    view: read_view(primary),
+    zoom_scale: view_zoom_scale(primary),
     sparklines: read_sparklines(tree, name, merges),
   }
   sheet.expand_shared(tree)

@@ -80,7 +80,7 @@ fn table_border_changes(
       ignore(paint_fill(edge))
     }
     let dash = cell.borders[side].2
-    let xml = "<a:\{name} xmlns:a=\"\{drawing_uri}\" w=\"\{(width * 12700).round().to_int64()}\">\{paint_markup(color, opacity=cell.borders[side].3)}<a:prstDash val=\"\{dash}\"/></a:\{name}>"
+    let xml = "<a:\{name} xmlns:a=\"\{drawing_uri}\" w=\"\{(width * 12700).round().to_int64()}\">\{paint_markup(color, opacity=cell.borders[side].3)}\{dash.markup()}</a:\{name}>"
     if properties is Some(properties) && !properties.node.empty {
       changes.push(
         paint_child_change(
@@ -119,29 +119,34 @@ fn table_dash_changes(
   let properties = cell.source.child("tcPr")
   let names = ["lnL", "lnR", "lnT", "lnB"]
   let added = StringBuilder()
+  let requested = value.map(preset => LineDash::Preset(preset))
+  let markup = value
+    .map(preset => "<a:prstDash xmlns:a=\"\{drawing_uri}\" val=\"\{preset}\"/>")
+    .unwrap_or("")
   for index, side in [0, 2, 1, 3] {
     if !sides[side] {
       continue
     }
     let name = names[index]
-    let markup = value
-      .map(value => "<a:prstDash xmlns:a=\"\{drawing_uri}\" val=\"\{value}\"/>")
-      .unwrap_or("")
     if properties.bind(p => p.child(name)) is Some(edge) {
-      let preset = dash_override(edge)
-      if value == preset.map(p => p.node.attribute("val").unwrap_or("solid")) {
+      let direct = dash_override(edge)
+      if requested == direct.map(dash => dash.1) {
         continue
       }
-      if preset is Some(preset) {
-        let source = source_xml(preset)
-        guard !source.contains("<!--") && !source.contains("<?") else {
+      if direct is Some((dash, _)) {
+        let source = source_xml(dash)
+        guard !source.contains("<!--") &&
+          !source.contains("<?") &&
+          !source.contains("<![CDATA[") else {
           @failure.reject(
             "protected-content", "Retained table border dash is protected",
           )
         }
       }
       changes.push(
-        paint_child_change(edge, preset.map(p => p.node), markup, []),
+        paint_child_change(edge, direct.map(dash => dash.0.node), markup, [
+          "round", "bevel", "miter", "headEnd", "tailEnd",
+        ]),
       )
     } else if value is Some(_) {
       let xml = "<a:\{name} xmlns:a=\"\{drawing_uri}\">\{markup}</a:\{name}>"

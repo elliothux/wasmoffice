@@ -22,20 +22,25 @@ export function createDocumentFormatting(
     endGroup(): void;
     read<T>(operation: () => Promise<T>): Promise<T>;
     write<T>(operation: () => Promise<T>): Promise<T>;
-    edit(operation: () => Promise<EditState>): Promise<void>;
+    edit(
+      operation: () => Promise<EditState | undefined>,
+      focus?: boolean,
+    ): Promise<void>;
     changed(state: EditState): Promise<void>;
   },
 ) {
-  const apply = (format: () => CopiedFormat) =>
-    host.edit(() =>
-      client.execute({
+  const apply = (resolve: () => CopiedFormat | undefined, focus = true) =>
+    host.edit(async () => {
+      const format = resolve();
+      if (!format) return;
+      return client.execute({
         operation: "applyFormat",
         revision: host.state().revision,
         selection: host.selection(),
-        format: format(),
+        format,
         profile,
-      }),
-    );
+      });
+    }, focus);
   const commands = {
     toggleCharacterFormat(
       key: "bold" | "italic" | "underline" | "strike",
@@ -71,21 +76,31 @@ export function createDocumentFormatting(
       );
     },
     setParagraphFormat(
-      format: ParagraphFormatPatch,
+      format:
+        | ParagraphFormatPatch
+        | ((state: EditState) => ParagraphFormatPatch | undefined),
       verify?: () => void,
     ): Promise<void> {
-      return apply(() => {
-        verify?.();
-        return { character: {}, paragraph: format };
-      });
+      return apply(
+        () => {
+          verify?.();
+          const paragraph =
+            typeof format === "function" ? format(host.state()) : format;
+          if (paragraph) return { character: {}, paragraph };
+        },
+        // Deferred panel edits keep focus on the control receiving the blur click.
+        typeof format !== "function",
+      );
     },
-    setDefaultTabStop(interval: number | null): Promise<void> {
-      return host.edit(() =>
-        client.execute({
-          operation: "setDefaultTabStop",
-          revision: host.state().revision,
-          interval: interval,
-        }),
+    setDefaultTabStop(interval: number | null, focus = true): Promise<void> {
+      return host.edit(
+        () =>
+          client.execute({
+            operation: "setDefaultTabStop",
+            revision: host.state().revision,
+            interval,
+          }),
+        focus,
       );
     },
 

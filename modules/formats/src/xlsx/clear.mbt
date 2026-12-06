@@ -16,8 +16,17 @@ pub fn Session::clear(
   let index = self.sheet_index(id)
   let current = self.sheets[index]
   let target = current.merge_target(selected)
-  let reason = self.format_reason(current, target)
-  guard reason.is_empty() else { @failure.reject("protected-content", reason) }
+  let areas = self.selected_areas().map(area => current.merge_target(area))
+  let multiple = areas.length() > 1
+  let addresses = self.format_edit_addresses(
+    current, areas, "Clear selection exceeds cell budget",
+  )
+  guard !multiple ||
+    !current.merges.any(merge => areas.any(area => area.intersects(merge))) else {
+    @failure.reject(
+      "protected-content", "Multi-area clearing cannot change merged regions",
+    )
+  }
   let reason = sparkline_reason(current, self.sheets)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   let (normal, styles, style_edits) = self.normal_style()
@@ -28,22 +37,27 @@ pub fn Session::clear(
   let updates : Map[String, CellContent] = Map([])
   let indices : Map[String, Int32] = Map([])
   let changed : Array[(Int32, Range)] = []
-  for row in target.top..<=target.bottom {
-    for column in target.left..<=target.right {
-      let address : Address = { row, column, }
-      let key = address.name()
-      let content = current.cells
-        .get(key)
-        .map(cell => cell.value != Blank || cell.formula is Some(_))
-        .unwrap_or(false)
-      if current.style_at(address) != normal || (all && content) {
-        updates[key] = { value: Blank, formula: None, keep_shared: false, }
-        indices[key] = normal
-        if all && content {
-          changed.push(
-            (index, { top: row, bottom: row, left: column, right: column, }),
-          )
-        }
+  for address in addresses {
+    let key = address.name()
+    let content = current.cells
+      .get(key)
+      .map(cell => cell.value != Blank || cell.formula is Some(_))
+      .unwrap_or(false)
+    if current.style_at(address) != normal || (all && content) {
+      updates[key] = { value: Blank, formula: None, keep_shared: false, }
+      indices[key] = normal
+      if all && content {
+        changed.push(
+          (
+            index,
+            {
+              top: address.row,
+              bottom: address.row,
+              left: address.column,
+              right: address.column,
+            },
+          ),
+        )
       }
     }
   }
@@ -61,13 +75,24 @@ pub fn Session::clear(
     document = next
     edits.push((id, edit))
   }
-  let rules = clear_rules(document, target, all, sparklines=true)
-  if !rules.is_empty() {
-    let (next, edit) = document.edit_source(rules)
-    document = next
-    edits.push((id, edit))
+  for area in areas {
+    let rules = clear_rules(
+      document,
+      area,
+      all,
+      sparklines=true,
+      selected_cells=if multiple { Some(addresses) } else { None },
+    )
+    if !rules.is_empty() {
+      let (next, edit) = document.edit_source(rules)
+      document = next
+      edits.push((id, edit))
+    }
   }
-  if all && current.sparklines.items.any(item => target.contains(item.cell)) {
+  let selected_cell = (address : Address) => {
+    areas.any(area => area.contains(address))
+  }
+  if all && current.sparklines.items.any(item => selected_cell(item.cell)) {
     let candidate = Sheet::read(
       id,
       current.name,
@@ -77,7 +102,7 @@ pub fn Session::clear(
       styles.length(),
     )
     let changes = candidate.sparkline_changes(
-      candidate.sparklines.items.filter(item => !target.contains(item.cell)),
+      candidate.sparklines.items.filter(item => !selected_cell(item.cell)),
     )
     let (next, edit) = document.edit_source(changes)
     document = next
@@ -90,7 +115,7 @@ pub fn Session::clear(
     if self.read_sheet_notes(current, allow_threads=true) is Some(notes) {
       let addresses : Map[String, Address?] = Map([])
       for note in notes.entries {
-        if target.contains(note.address) {
+        if selected_cell(note.address) {
           addresses[note.address.name()] = None
         }
       }
@@ -131,6 +156,18 @@ pub fn Session::clear(
       comments.read_sheet_threads(sheets[index]),
     )
   }
-  self.commit(sheets, self.workbook, calculation, edits, (id, target), parts~)
+  self.commit(
+    sheets,
+    self.workbook,
+    calculation,
+    edits,
+    if multiple {
+      self.selection
+    } else {
+      (id, target)
+    },
+    preserve_selection=multiple,
+    parts~,
+  )
   self.query()
 }

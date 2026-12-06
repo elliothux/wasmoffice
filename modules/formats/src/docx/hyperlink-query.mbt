@@ -123,7 +123,7 @@ fn hyperlink_target(
       )
     }
     check_bookmark_name(anchor)
-    guard bookmarks.contains(anchor.to_lower()) else {
+    guard bookmarks.contains(@layout.bookmark_name_key(anchor)) else {
       @failure.reject(
         "protected-content", "Unresolved or protected bookmark hyperlink",
       )

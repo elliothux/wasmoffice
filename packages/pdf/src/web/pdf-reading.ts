@@ -1,7 +1,39 @@
 import { DocumentError } from "@open-document/wasm/abi/session";
 import type { PdfLayout, PdfQuery } from "../core/pdf.js";
 import type { PdfClient } from "./pdf.js";
+import { PdfBitmapCache } from "./pdf-bitmap-cache.js";
 import { PdfCanvas } from "./pdf-canvas.js";
+
+const pageGap = 16;
+const gridPadding = 8;
+// Each page has an RGBA content canvas and an RGBA overlay.
+const readingPixels = (64 * 1024 * 1024) / 8;
+
+function backingPixels(page: ReadingPage): number {
+  return page.surface.canvas.width * page.surface.canvas.height;
+}
+
+function readingSpacing(available: number) {
+  const padding = Math.min(gridPadding, available / 4);
+  const inner = available - 2 * padding;
+  return { padding, gap: Math.min(pageGap, inner / 2), inner };
+}
+
+export function readingWidth(
+  pages: PdfQuery["pages"],
+  mode: "continuous" | "double",
+  available: number,
+): number {
+  let first = 0;
+  let second = 0;
+  for (const [index, page] of pages.entries()) {
+    if (mode === "double" && index % 2) second = Math.max(second, page.width);
+    else first = Math.max(first, page.width);
+  }
+  const width = ((first + second) * 96) / 72;
+  const { inner, gap } = readingSpacing(available);
+  return width ? Math.min(1, (inner - (second ? gap : 0)) / width) : 1;
+}
 
 export interface ReadingPage {
   layout: PdfLayout;
@@ -30,6 +62,10 @@ export function readingPoint(
   };
 }
 
+export function pdfPageLabel(lang: string, page: number): string {
+  return lang === "zh-CN" ? `PDF 第 ${page} 页` : `PDF page ${page}`;
+}
+
 /** Visible page canvases share the existing renderer and bounded core views. */
 export class PdfReading {
   private state: PdfQuery | undefined;
@@ -38,6 +74,7 @@ export class PdfReading {
   private readonly hosts = new Map<string, HTMLElement>();
   private readonly rendered = new Map<string, ReadingPage>();
   private readonly limited = new Set<string>();
+  private readonly bitmapCache = new PdfBitmapCache();
   private pending = false;
   private disposed = false;
   private readonly events = new AbortController();
@@ -47,6 +84,7 @@ export class PdfReading {
     private readonly viewport: HTMLElement,
     private readonly profile: Record<string, string>,
     private readonly mode: "continuous" | "double",
+    private readonly availableWidth: () => number,
     private readonly request: (
       action: (canSwitchPage: boolean) => Promise<ReadingPage | undefined>,
     ) => Promise<void>,
@@ -82,7 +120,25 @@ export class PdfReading {
     });
   }
 
-  private async release(id: string, page: ReadingPage): Promise<void> {
+  private async release(
+    id: string,
+    page: ReadingPage,
+    cacheBitmap = false,
+  ): Promise<void> {
+    if (
+      cacheBitmap &&
+      this.state &&
+      page.layout.images.length > 0 &&
+      page.layout.revision === this.state.revision
+    ) {
+      const key = this.bitmapCache.key(
+        this.state.revision,
+        id,
+        this.zoom,
+        this.dpr,
+      );
+      this.bitmapCache.store(key, page.surface.canvas, page.scale);
+    }
     page.surface.dispose();
     page.host.replaceChildren();
     this.rendered.delete(id);
@@ -93,7 +149,8 @@ export class PdfReading {
   }
 
   private async clear(): Promise<void> {
-    for (const [id, page] of this.rendered) await this.release(id, page);
+    this.bitmapCache.clear();
+    for (const [id, page] of this.rendered) await this.release(id, page, false);
     this.hosts.clear();
     this.limited.clear();
     this.viewport.replaceChildren();
@@ -149,6 +206,8 @@ export class PdfReading {
       this.zoom !== zoom ||
       this.dpr !== dpr
     ) {
+      const { scrollLeft, scrollTop } = this.viewport;
+      const { padding, gap } = readingSpacing(this.availableWidth());
       await this.clear();
       this.state = state;
       this.zoom = zoom;
@@ -158,14 +217,18 @@ export class PdfReading {
         display: "grid",
         gridTemplateColumns:
           this.mode === "double" ? "max-content max-content" : "max-content",
-        gap: "16px",
-        padding: "8px",
+        rowGap: `${pageGap}px`,
+        columnGap: `${gap}px`,
+        padding: `${gridPadding}px ${padding}px`,
         alignItems: "start",
       });
       for (const [index, page] of state.pages.entries()) {
         const host = document.createElement("section");
         host.dataset.pdfPage = page.id;
-        host.setAttribute("aria-label", `PDF page ${index + 1}`);
+        host.setAttribute(
+          "aria-label",
+          pdfPageLabel(this.viewport.lang, index + 1),
+        );
         Object.assign(host.style, {
           position: "relative",
           width: `${(page.width * zoom * 96) / 72}px`,
@@ -177,6 +240,7 @@ export class PdfReading {
         content.append(host);
       }
       this.viewport.append(content);
+      if (!navigate) this.viewport.scrollTo(scrollLeft, scrollTop);
     }
     if (this.state?.page !== active) this.limited.clear();
     this.state = { ...state, page: active };
@@ -187,6 +251,18 @@ export class PdfReading {
     const visible = this.visiblePages(state.pages);
     const visibleIds = new Set(visible.map((index) => state.pages[index]!.id));
     const keep = new Set([active, ...visibleIds]);
+    let partnerId: string | undefined;
+    if (this.mode === "double") {
+      const index = state.pages.findIndex((page) => page.id === active);
+      const partner = state.pages[index % 2 ? index - 1 : index + 1];
+      partnerId = partner?.id;
+      if (partnerId) keep.add(partnerId);
+    }
+    const canPromote =
+      !navigate &&
+      canSwitchPage &&
+      !visibleIds.has(active) &&
+      !(partnerId && visibleIds.has(partnerId));
     const last = visible.at(-1);
     const neighbor = last === undefined ? undefined : state.pages[last + 1];
     if (neighbor && keep.size < 8) keep.add(neighbor.id);
@@ -200,12 +276,44 @@ export class PdfReading {
             .slice(-spare)
         : [],
     );
-    for (const [id, page] of offscreen)
-      if (!cached.has(id)) await this.release(id, page);
+    // Reserve the whole working set before any canvas is resized or drawn.
+    const density = (zoom * 96 * dpr) / 72;
+    const requested = new Map(
+      state.pages
+        .filter((page) => keep.has(page.id))
+        .map((page) => [
+          page.id,
+          Math.ceil(page.width * density) * Math.ceil(page.height * density),
+        ]),
+    );
+    const total = [...requested.values()].reduce(
+      (sum, pixels) => sum + pixels,
+      0,
+    );
+    const limits = new Map(
+      [...requested].map(([id, pixels]) => [
+        id,
+        total > readingPixels
+          ? 1 + Math.floor((pixels / total) * (readingPixels - requested.size))
+          : pixels,
+      ]),
+    );
+    let available = readingPixels;
+    for (const limit of limits.values()) available -= limit;
+    for (const [id, page] of offscreen) {
+      const pixels = backingPixels(page);
+      if (cached.has(id) && pixels <= available) available -= pixels;
+      else await this.release(id, page, true);
+    }
+    for (const [id, limit] of limits) {
+      const page = this.rendered.get(id);
+      if (page && backingPixels(page) > limit)
+        await this.release(id, page, false);
+    }
     for (const id of keep) {
       if (this.rendered.has(id)) continue;
       const promote =
-        canSwitchPage && visibleIds.has(id) && !visibleIds.has(active);
+        canPromote && visibleIds.has(id) && !visibleIds.has(active);
       if (id !== active && this.limited.has(id) && !promote) continue;
       const render = () =>
         this.client.execute({
@@ -235,7 +343,7 @@ export class PdfReading {
         );
         if (!images.length) throw error;
         for (const [previous, page] of images)
-          await this.release(previous, page);
+          await this.release(previous, page, true);
         layout = await render();
         this.limited.clear();
         active = id;
@@ -244,23 +352,19 @@ export class PdfReading {
       const surface = new PdfCanvas();
       const host = this.hosts.get(id)!;
       try {
-        await surface.prepare(this.client, layout);
-        host.append(surface.canvas, surface.overlay);
-        const scale = surface.draw(layout, 0, zoom);
-        let retained = [...this.rendered.values()].reduce(
-          (bytes, item) =>
-            bytes + item.surface.canvas.width * item.surface.canvas.height * 8,
-          surface.canvas.width * surface.canvas.height * 8,
-        );
-        for (const [cachedId, page] of cached) {
-          if (retained <= 67108864) break;
-          retained -=
-            page.surface.canvas.width * page.surface.canvas.height * 8;
-          cached.delete(cachedId);
-          await this.release(cachedId, page);
+        const cacheKey = this.bitmapCache.key(state.revision, id, zoom, dpr);
+        const cachedBitmap =
+          layout.images.length > 0 ? this.bitmapCache.get(cacheKey) : undefined;
+        const limit = limits.get(id) ?? Infinity;
+        let scale: number;
+        if (cachedBitmap && cachedBitmap.width * cachedBitmap.height <= limit) {
+          host.append(surface.canvas, surface.overlay);
+          scale = surface.blitCached(cachedBitmap);
+        } else {
+          await surface.prepare(this.client, layout);
+          host.append(surface.canvas, surface.overlay);
+          scale = surface.draw(layout, 0, zoom, undefined, limit);
         }
-        if (retained > 67108864)
-          throw new Error("PDF page canvases exceed the 64 MiB reading budget");
         this.rendered.set(id, { layout, surface, scale, host });
       } catch (error) {
         surface.dispose();
@@ -270,6 +374,22 @@ export class PdfReading {
           layoutId: layout.id,
         });
         throw error;
+      }
+    }
+    if (canPromote && !visibleIds.has(active)) {
+      const currentIds = this.visiblePages(state.pages).map(
+        (index) => state.pages[index]!.id,
+      );
+      if (
+        !currentIds.includes(active) &&
+        !(partnerId && currentIds.includes(partnerId))
+      ) {
+        const id = currentIds.find((id) => this.rendered.has(id));
+        if (id) {
+          this.limited.clear();
+          this.state = { ...state, page: id };
+          active = id;
+        }
       }
     }
     const page = this.rendered.get(active);

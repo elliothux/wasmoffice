@@ -6,7 +6,9 @@ fn Grid::slicer_regions(
   clip? : @layout.Border,
 ) -> Array[Json] {
   let result : Array[Json] = []
-  for (frame, visible) in self.drawing_boxes(object) {
+  for box in self.drawing_boxes(object) {
+    let frame = box.frame
+    let visible = box.clip
     let rect : @layout.Border = {
       ..relative,
       x: frame.x + relative.x,
@@ -34,6 +36,7 @@ fn SheetObject::grid_object(
   self : SheetObject,
   grid : Grid,
   selected : Bool,
+  drawing_editable : Bool,
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Json raise @failure.Failure {
@@ -43,6 +46,17 @@ fn SheetObject::grid_object(
     "name": Json(self.name),
     "selected": Json(selected),
     "regions": Json(grid.drawing_regions(self)),
+  }
+  if !self.pointer_selectable {
+    fields["selectable"] = Json(false)
+  }
+  if self.media is Some(_) || self.shape is Some(_) {
+    fields["rotation"] = Json(self.rotation)
+    fields["canRotate"] = Json(drawing_editable && self.can_rotate())
+    self.write_motion_capabilities(fields)
+  }
+  if drawing_editable && self.shape_text_editable {
+    fields["canEditText"] = Json(true)
   }
   if self.timeline is Some(timeline) {
     let selectable = try {

@@ -49,7 +49,7 @@ export function PivotFilters({
               min={1}
               max={64}
               step={1}
-              value={filter.field + 1}
+              value={Number.isFinite(filter.field) ? filter.field + 1 : ""}
               onChange={(event) =>
                 update(index, {
                   field: event.currentTarget.valueAsNumber - 1,

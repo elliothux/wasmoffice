@@ -1,6 +1,7 @@
 ///|
 fn read_paragraph_style(
   opc : @opc.Package,
+  cache : SourceCache,
   source : Ref,
   own : Ref?,
   styles : Array[Ref],
@@ -57,6 +58,7 @@ fn read_paragraph_style(
   // Text-following bullets retain source color before hyperlink display formatting.
   let bullet_fallback = {
     ..runs[0].style(),
+    size: runs[0].display_size(),
     color: text_source_color(theme, bullet_sources),
   }
   let paragraph : TextParagraph = {
@@ -66,7 +68,7 @@ fn read_paragraph_style(
     rtl,
     bullet,
     picture: if list is Picture {
-      Some(read_picture_bullet(opc, styles, parts, media))
+      Some(read_picture_bullet(opc, cache, styles, parts, media))
     } else {
       None
     },

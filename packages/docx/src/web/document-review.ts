@@ -6,6 +6,7 @@ import {
 } from "./document-selection.js";
 
 import {
+  checkDocxBookmark,
   checkTrackingAuthor,
   type DocxRevisions,
   type DocxRevisionEdit,
@@ -70,7 +71,7 @@ export function createDocumentReview(
     if (!entry || entry.reason)
       throw new Error("This note requires structured editing");
   }
-  function noteCommand(
+  function reviewCommand(
     check: () => void,
     command: () => Promise<EditState>,
   ): Promise<void> {
@@ -86,7 +87,7 @@ export function createDocumentReview(
           check();
           return await command();
         } catch (error) {
-          // Refresh authoritative state before reporting a rejected note transaction.
+          // Refresh authoritative state before reporting a rejected review transaction.
           failure = { error };
           return client.execute({ operation: "editState" });
         }
@@ -166,7 +167,7 @@ export function createDocumentReview(
       source: DocumentNoteNumbering,
       value: DocxNoteNumberingValue,
     ): Promise<void> {
-      return noteCommand(
+      return reviewCommand(
         () => {
           checkNoteNumbering(value);
           docxNoteNumbering(source);
@@ -197,7 +198,7 @@ export function createDocumentReview(
         checkDocxNoteEdit(note);
         checkNoteSource(source, note);
       };
-      return noteCommand(check, () =>
+      return reviewCommand(check, () =>
         client.execute({
           operation: "editNote",
           revision: source.revision,
@@ -210,7 +211,7 @@ export function createDocumentReview(
       source: DocumentNotes,
       position: DocxEndnotePosition,
     ): Promise<void> {
-      return noteCommand(
+      return reviewCommand(
         () => {
           checkEndnotePosition(position);
           const current = host.snapshot();
@@ -232,7 +233,7 @@ export function createDocumentReview(
       );
     },
     insertNote(note: DocxNoteCreate): Promise<void> {
-      return noteCommand(
+      return reviewCommand(
         () => checkDocxNoteCreate(note),
         () =>
           client.execute({
@@ -244,7 +245,7 @@ export function createDocumentReview(
       );
     },
     removeNote(source: DocumentNotes, note: DocxNoteIdentity): Promise<void> {
-      return noteCommand(
+      return reviewCommand(
         () => {
           checkDocxNoteIdentity(note);
           checkNoteSource(source, note);
@@ -387,12 +388,14 @@ export function createDocumentReview(
       }));
     },
     editBookmark(change: DocxBookmarkEdit): Promise<void> {
-      return host.edit(() =>
-        client.execute({
-          operation: "editBookmark",
-          revision: host.snapshot().revision,
-          change: change,
-        }),
+      return reviewCommand(
+        () => checkDocxBookmark(change),
+        () =>
+          client.execute({
+            operation: "editBookmark",
+            revision: host.snapshot().revision,
+            change,
+          }),
       );
     },
     editComment(change: DocxCommentEdit): Promise<void> {

@@ -1,5 +1,6 @@
 .od-sidebar.od-pdf-sidebar {
   width: clamp(120px, 18%, 168px);
+  max-width: calc(100cqw / 3);
   padding: 12px 10px;
 }
 
@@ -54,14 +55,6 @@
     var(--od-ui-shadow-md);
 }
 
-@container od-editor (min-width: 800px) {
-  .od-task-panel:has(.od-pdf-task-content) {
-    position: static;
-    width: 304px;
-    box-shadow: none;
-  }
-}
-
 .od-pdf-action-row {
   display: flex;
   flex-wrap: wrap;
@@ -102,4 +95,50 @@
 .od-pdf-file-details > div {
   display: grid;
   grid-template-columns: 78px 1fr;
+}
+
+.od-pdf-page-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.od-pdf-page-jump input[type="number"] {
+  width: 52px;
+  min-height: var(--od-ui-control);
+  padding: 0 6px;
+  text-align: center;
+}
+
+.od-pdf-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: var(--od-ui-small);
+  font-weight: 600;
+  color: var(--od-ui-muted);
+}
+
+.od-pdf-sidebar-collapsed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  width: 28px;
+  padding: 8px 2px;
+  border-inline-end: 1px solid var(--od-ui-line);
+  background: var(--od-ui-chrome);
+}
+
+.od-pdf-marquee-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--od-ui-line);
+  background: color-mix(in srgb, var(--od-ui-accent) 8%, var(--od-ui-surface));
+  font-size: var(--od-ui-small);
 }

@@ -12,6 +12,9 @@ priv struct SheetObject {
   part : String
   media : String?
   shape : SheetShape?
+  locks : Array[@xml.Node]
+  pointer_selectable : Bool
+  shape_text_editable : Bool
   chart : (String, @chart.WorksheetChart)?
   chart_visibility : @layout.ChartVisibility?
   chart_pending : Bool
@@ -22,6 +25,8 @@ priv struct SheetObject {
   source : @xml.Node
   rect : @layout.Border
   anchor : String
+  rotation : Int32
+  picture_flip : (Bool, Bool)
   crop : Array[Double]
   printable : Bool
   visible : Bool
@@ -412,8 +417,8 @@ fn Session::parse_sheet_objects(
       "xfrm",
       uri=picture_drawing_uri,
     )
-    guard transform.map(node => node.attributes.is_empty()).unwrap_or(true) &&
-      tree.children
+    let rotation = read_drawing_rotation(transform, picture=true)
+    guard tree.children
       .get(props.id)
       .unwrap_or([])
       .all(node => {
@@ -421,7 +426,7 @@ fn Session::parse_sheet_objects(
         ["xfrm", "prstGeom", "noFill", "ln", "extLst"].contains(node.name)
       }) else {
       @failure.reject(
-        "unsupported-drawing", "Rotated or styled worksheet pictures require drawing support",
+        "unsupported-drawing", "Styled worksheet pictures require drawing support",
       )
     }
     tree.check_hidden_drawing_paint(props)
@@ -509,13 +514,16 @@ fn Session::parse_sheet_objects(
         "limit-exceeded", "Expanded worksheet picture exceeds drawing bounds",
       )
     }
-    result.push({
+    let picture : SheetObject = {
       id,
       name: identity.attribute("name").unwrap_or("Picture"),
       description: identity.attribute("descr").unwrap_or(""),
       part,
       media: Some(link.target),
       shape: None,
+      locks: tree.drawing_locks(source),
+      pointer_selectable: true,
+      shape_text_editable: false,
       chart: None,
       chart_visibility: None,
       chart_pending: false,
@@ -526,12 +534,17 @@ fn Session::parse_sheet_objects(
       frame,
       anchor,
       rect,
+      rotation,
+      picture_flip: transform
+      .map(node => (flag(node, "flipH"), flag(node, "flipV")))
+      .unwrap_or((false, false)),
       crop,
       printable: client
       .map(node => flag(node, "fPrintsWithSheet", fallback=true))
       .unwrap_or(true),
       visible: !flag(identity, "hidden"),
-    })
+    }
+    result.push({ ..picture, pointer_selectable: picture.can_select(), })
   }
   result
 }

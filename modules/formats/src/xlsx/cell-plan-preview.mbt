@@ -13,13 +13,10 @@ fn Session::cell_plan_values(
     parts: edit.parts,
     calculation: Some(edit.calculation),
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: target.top, column: target.left, },
-    names: edit.calculation.names,
-  }
+  let work : FormulaWork = self.formula_work(
+    origin={ row: target.top, column: target.left, },
+    names=edit.calculation.names,
+  )
   let rules = candidate.filter_rules(index, work)
   let result : Array[Array[String]] = []
   for row in target.top..<=target.bottom.min(target.top + 9) {

@@ -23,10 +23,11 @@ pub struct Session {
   priv mut input_group : Int32?
   priv mut vertical_x : Double?
   priv mut navigation_layout : Int32
-  priv history : Array[Edit]
-  priv redo : Array[Edit]
+  priv history : Array[HistoryEdit]
+  priv redo : Array[HistoryEdit]
   priv mut history_bytes : Int32
   priv mut revision : Int32
+  priv mut content_revision : Int32
   priv mut flow_cache : FlowCache?
   priv mut composition : Composition?
   priv mut composition_id : Int32
@@ -142,6 +143,7 @@ fn Session::from_package(opc : @opc.Package) -> Session raise @failure.Failure {
     redo: [],
     history_bytes: 0,
     revision: 0,
+    content_revision: 0,
     flow_cache: None,
     composition: None,
     composition_id: 0,
@@ -326,7 +328,9 @@ pub fn Session::save(self : Session) -> Bytes raise @failure.Failure {
     }
     return bytes
   }
-  self.opc.save(self.replacements(document, self.parts))
+  let bytes = self.opc.save(self.replacements(document, self.parts))
+  self.input_group = None
+  bytes
 }
 
 ///|

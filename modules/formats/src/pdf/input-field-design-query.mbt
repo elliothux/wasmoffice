@@ -17,6 +17,24 @@ pub extend PdfFieldWidgetDesign with Eq::{equal, not_equal}
 pub extend PdfFieldWidgetDesign with ToJson::{to_json}
 
 ///|
+fn field_widget_placement(
+  document : @pdflite.PdfDocument,
+  object : @syntax.PdfObject,
+  page : SourcePage,
+) -> PdfPlacement raise @failure.Failure {
+  let (x, y, r, t) = rectangle(get(document, object, "Rect"))
+  let (a, b) = page.matrix.point(x, y)
+  let (c, d) = page.matrix.point(r, t)
+  {
+    x: a.min(c),
+    y: b.min(d),
+    width: (c - a).abs(),
+    height: (d - b).abs(),
+    rotation: 0,
+  }
+}
+
+///|
 fn field_design_widget(
   session : PdfSession,
   field : FormField,
@@ -26,9 +44,7 @@ fn field_design_widget(
   let document = session.document
   let object = document.lookup_object_or_null(widgetNumber)
   let page = session.page(pageId)
-  let (x, y, r, t) = rectangle(get(document, object, "Rect"))
-  let (a, b) = page.matrix.point(x, y)
-  let (c, d) = page.matrix.point(r, t)
+  let placement = field_widget_placement(document, object, page)
   let mk = get(document, object, "MK")
   if mk is PdfDictionary(properties) {
     guard properties.all(property => {
@@ -77,13 +93,6 @@ fn field_design_widget(
     )
   }
   let color = widget_color(mk, "BC")
-  let placement : PdfPlacement = {
-    x: a.min(c),
-    y: b.min(d),
-    width: (c - a).abs(),
-    height: (d - b).abs(),
-    rotation: 0,
-  }
   check_pdf_placement(placement)
   {
     id: "\{widgetNumber}:\{session.generations.get(widgetNumber).unwrap_or(0)}",
@@ -96,12 +105,10 @@ fn field_design_widget(
       color
     },
     background: widget_color(mk, "BG"),
-    exportValue: if field.kind == "radio" {
-      field.exportStates.get(widgetNumber).unwrap_or("")
-    } else if field.kind == "checkbox" {
+    exportValue: if field.kind == "checkbox" {
       field.onState
     } else {
-      ""
+      field.radio_export_value(widgetNumber)
     },
   }
 }

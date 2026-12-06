@@ -267,6 +267,14 @@ fn Session::edit_sheet_current(
       return self.merge_cells(sheet, Range::parse(range), discard, false)
     Unmerge(range) =>
       return self.merge_cells(sheet, Range::parse(range), false, true)
+    MergeRanges(ranges, discard, unmerge) =>
+      return self.merge_ranges(
+        sheet,
+        ranges.map(Range::parse),
+        discard,
+        unmerge,
+        true,
+      )
     RowHeight(first, last, size) =>
       return self.resize_dimensions(sheet, first, last, size, rows=true)
     ColumnWidth(first, last, size) =>
@@ -347,6 +355,7 @@ fn Session::edit_sheet_current(
     | ColumnWidth(_, _, _)
     | Merge(_, _)
     | Unmerge(_)
+    | MergeRanges(_, _, _)
     | Freeze(_, _)
     | View(_)
     | SetName(_)

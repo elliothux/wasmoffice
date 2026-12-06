@@ -1,3 +1,4 @@
+import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import { record } from "@open-document/wasm/abi/validation";
 import {
   checkGradientStops,
@@ -33,16 +34,10 @@ export function checkBackgroundImageFormat(
     !Number.isFinite(fill.opacity) ||
     fill.opacity < 0 ||
     fill.opacity > 1 ||
-    (fill.mode !== "stretch" && fill.mode !== "tile") ||
-    !Array.isArray(fill.crop) ||
-    fill.crop.length !== 4 ||
-    fill.crop.some(
-      (v) => typeof v !== "number" || !Number.isFinite(v) || v < 0 || v >= 1,
-    ) ||
-    fill.crop[0] + fill.crop[2] >= 1 ||
-    fill.crop[1] + fill.crop[3] >= 1
+    (fill.mode !== "stretch" && fill.mode !== "tile")
   )
     throw new Error("Invalid picture background");
+  checkImageRectangle("crop", fill.crop);
 }
 
 export function checkPptxBackgroundFill(value: unknown): void {

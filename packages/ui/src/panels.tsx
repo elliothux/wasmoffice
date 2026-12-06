@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { UiSnapshot } from "./controller.js";
 import type { PanelProps } from "./types.js";
 export type { PanelProps } from "./types.js";
@@ -36,20 +35,36 @@ export function Navigation({ controller, state, file, disabled }: PanelProps) {
 
 export function Zoom({ controller, state, file, disabled }: PanelProps) {
   const t = messages(state.locale);
+  const current = state.document?.zoom ?? 1;
+  const autoZoom = !!file.editor.fitToView && state.document?.autoZoom;
+  const fitLabel = file.format === "pptx" ? t.fitSlide : t.fitPageWidth;
+  const percent = Math.round(current * 100) + "%";
+  const presets = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4];
   return (
     <label className="od-zoom">
       <span className="od-sr-only">{t.zoom}</span>
       <select
         aria-label={t.zoom}
         disabled={disabled}
-        value={state.document?.zoom ?? 1}
-        onChange={(event) =>
+        value={autoZoom ? "fit" : current}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
           controller.run(() =>
-            file.editor.setZoom(Number(event.currentTarget.value)),
-          )
-        }
+            value === "fit" && file.editor.fitToView
+              ? file.editor.fitToView()
+              : file.editor.setZoom(Number(value)),
+          );
+        }}
       >
-        {[0.5, 0.75, 1, 1.25, 1.5, 2].map((zoom) => (
+        {file.editor.fitToView && (
+          <option value="fit">
+            {autoZoom ? percent + " · " + fitLabel : fitLabel}
+          </option>
+        )}
+        {!autoZoom && !presets.includes(current) && (
+          <option value={current}>{percent}</option>
+        )}
+        {presets.map((zoom) => (
           <option key={zoom} value={zoom}>
             {Math.round(zoom * 100)}%
           </option>
@@ -59,11 +74,17 @@ export function Zoom({ controller, state, file, disabled }: PanelProps) {
   );
 }
 
-export function Details({ state }: { state: UiSnapshot }) {
+export function Details({
+  state,
+  localize,
+}: {
+  state: UiSnapshot;
+  localize?: (reason: string) => string;
+}) {
   const t = messages(state.locale),
     snapshot = state.document;
-  const reasons: ReactNode[] = [
-    snapshot?.readOnlyReason,
+  const reasons = [
+    snapshot?.readOnlyReason ?? "",
     ...(snapshot?.diagnostics ?? []),
   ].filter(Boolean);
   return reasons.length ? (
@@ -73,7 +94,7 @@ export function Details({ state }: { state: UiSnapshot }) {
       </summary>
       <ul>
         {reasons.map((reason, index) => (
-          <li key={index}>{reason}</li>
+          <li key={index}>{localize?.(reason) ?? reason}</li>
         ))}
       </ul>
     </details>

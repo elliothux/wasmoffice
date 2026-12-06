@@ -132,6 +132,43 @@ fn replacement_properties(
 }
 
 ///|
+/// Keep an insertion in the caret's DrawingML run when its source text maps exactly.
+fn insert_in_run(
+  paragraph : TextParagraph,
+  position : Int32,
+  text : String,
+) -> @xml.SourceChange? raise @failure.Failure {
+  guard !text.iter().any(c => ['\n', '\r', '\t', '\u2028'].contains(c)) else {
+    return None
+  }
+  let (index, offset) = caret_run(paragraph, position)
+  let run = paragraph.runs[index]
+  guard run.source is Some(source) &&
+    source.node.name == "r" &&
+    source.child("t") is Some(value) &&
+    !value.node.empty else {
+    return None
+  }
+  let node = value.node
+  let raw = value.tree.document.source()[node.opening_end:node.closing_start]
+  guard raw == @xml.escape_text(run.text) else { return None }
+  let edge_space = (offset == 0 && text.has_prefix(" ")) ||
+    (offset == run.text.length() && text.has_suffix(" "))
+  if edge_space &&
+    node.attribute("space", uri="http://www.w3.org/XML/1998/namespace") !=
+    Some("preserve") {
+    return None
+  }
+  let prefix = @xml.escape_text(run.text[:offset].to_owned())
+  Some({
+    node: node.id,
+    offset: node.opening_end - node.start + prefix.length(),
+    length: 0,
+    xml: @xml.escape_text(text),
+  })
+}
+
+///|
 fn text_changes(
   object : Object,
   selection : Selection,
@@ -160,8 +197,11 @@ fn text_changes(
     return ([], after)
   }
   let (first, start) = paragraph_location(object, a)
-  let (last, end) = paragraph_location(object, b)
   let initial = object.paragraphs[first]
+  if a == b && insert_in_run(initial, start, text) is Some(change) {
+    return ([change], after)
+  }
+  let (last, end) = paragraph_location(object, b)
   let ending_paragraph = object.paragraphs[last]
   guard initial.source.node.parent == ending_paragraph.source.node.parent else {
     @failure.reject("protected-content", "Text replacement crosses table cells")
@@ -226,8 +266,27 @@ pub fn Session::replace(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   candidate_id~ : Int32? = None,
+  input_group~ : Int32? = None,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
+  if input_group is Some(group) {
+    guard group > 0 &&
+      candidate_id is None &&
+      !text.is_empty() &&
+      !text
+      .iter()
+      .any(ch => {
+        let code = ch.to_int()
+        code < 32 ||
+        (code >= 127 && code <= 159) ||
+        code == 0x2028 ||
+        code == 0x2029
+      }) else {
+      @failure.reject(
+        "invalid-operation", "Input group requires ordinary text, a positive id and no candidate",
+      )
+    }
+  }
   let object = self.editable(true)
   let candidate = candidate_id.map(id => self.gesture(revision, id))
   if candidate is Some(candidate) {
@@ -242,8 +301,8 @@ pub fn Session::replace(
       "invalid-operation", "Composition cannot contain line breaks",
     )
   }
-  let (changes, after) = if candidate is Some(_) && text.is_empty() {
-    ([], self.selection)
+  let (changes, after, single_cell) = if candidate is Some(_) && text.is_empty() {
+    ([], self.selection, true)
   } else {
     selection_text_changes(object, self.selection, text)
   }
@@ -262,9 +321,17 @@ pub fn Session::replace(
     })
     self.view = None
   } else if prepared is Some((slide, edit)) {
-    self.commit(slide, edit, after, probe~, profile~)
+    self.commit(
+      slide,
+      edit,
+      after,
+      probe~,
+      profile~,
+      input_group=if single_cell { input_group } else { None },
+    )
   } else {
     self.selection = after
+    self.input_group = None
   }
   self.query()
 }
@@ -287,13 +354,15 @@ pub fn Session::delete(
     let index = boundaries.search(old.focus).unwrap()
     let next = if backward { index - 1 } else { index + 1 }
     if next < 0 || next >= boundaries.length() {
+      self.input_group = None
       return self.query()
     }
     target = { ..old, anchor: boundaries[next], }
   }
   // A collapsed boundary deletion must never turn into a whole-cell clear.
-  let (changes, after) = if old.anchor == old.focus {
-    text_changes(object, target, "")
+  let (changes, after, _) = if old.anchor == old.focus {
+    let (changes, after) = text_changes(object, target, "")
+    (changes, after, true)
   } else {
     selection_text_changes(object, target, "")
   }
@@ -308,6 +377,7 @@ pub fn Session::delete(
     self.commit(slide, edit, after, probe~, profile~)
   } else {
     self.selection = after
+    self.input_group = None
   }
   self.query()
 }

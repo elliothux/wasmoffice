@@ -4,11 +4,29 @@ fn Session::selection_statistics(
   sheet : Int32,
   range : Range,
   cells : Array[Cell],
+  prior~ : Array[Range] = [],
+  addresses~ : Array[Address]? = None,
 ) -> QueryStatistics raise @failure.Failure {
   let current = self.sheets[sheet]
   let mut count = 0
   let numbers : Array[Double] = []
   let mut uncomputed = ""
+  let areas = [..prior, range]
+  let cells = if prior.is_empty() {
+    cells.iter()
+  } else if addresses is Some(addresses) {
+    let stored : Array[Cell] = []
+    for address in addresses {
+      if current.cells.get(address.name()) is Some(cell) {
+        stored.push(cell)
+      }
+    }
+    stored.iter()
+  } else {
+    current.cells
+    .values()
+    .filter(cell => areas.any(area => area.contains(cell.address)))
+  }
   for cell in cells {
     if current.dimensions.rows.size(cell.address.row) == 0 {
       continue
@@ -38,12 +56,13 @@ fn Session::selection_statistics(
     let high = numbers.iter().fold(init=numbers[0], (a, b) => a.max(b))
     minimum = Some(low)
     maximum = Some(high)
-    let scale = low.abs().max(high.abs())
-    // Scaling preserves finite averages even when the unscaled sum overflows.
+    let magnitude = low.abs().max(high.abs())
+    let n = numbers.length().to_double()
+    let scale = if (magnitude * n).is_inf() { magnitude } else { 1.0 }
     let mut total = 0.0
     let mut correction = 0.0
     for number in numbers {
-      let value = if scale == 0 { 0.0 } else { number / scale }
+      let value = number / scale
       let next = total + value
       correction += if total.abs() >= value.abs() {
         total - next + value
@@ -63,16 +82,11 @@ fn Session::selection_statistics(
     } else {
       sum = Some(value)
     }
-    average = Some(
-      ((total / numbers.length().to_double()).clamp(min=-1, max=1) * scale).clamp(
-        min=low,
-        max=high,
-      ),
-    )
+    average = Some((total / n).clamp(min=low / scale, max=high / scale) * scale)
   }
   let computed = uncomputed.is_empty()
   {
-    range: range.name(),
+    range: areas.map(area => area.name()).join(","),
     count,
     countNumbers: numbers.length(),
     sum: { value: if computed { sum } else { None }, },

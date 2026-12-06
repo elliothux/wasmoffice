@@ -1,21 +1,46 @@
 export const xlsxChartsEn = {
   worksheetCharts: "Worksheet charts",
+  editWorksheetChart: "Edit chart",
+  worksheetChartMissing: "This chart is no longer on the sheet.",
   chartCachedSource:
     "The chart shows cached values. Rebind its source references to resume updates.",
+  chartNativeData:
+    "Data editing is unavailable for this imported chart format.",
   chartRangeHint:
     "Use a range with a header row, category column and up to 32 numeric series. The chart follows current worksheet values.",
   chartCategorySource: "Category source range",
   chartNameSources: "Series title references (one per line)",
   chartValueSources: "Series value ranges (one per line)",
   chartAxisLabel: "Category axis title",
+  chartColors: "Chart colors",
+  chartColorSeries: "Series",
+  chartColorPoint: "Data point",
+  chartColorSlice: "Slice",
+  chartColorEntireSeries: "Entire series",
+  chartColorSeriesValue: "Series color",
+  chartColorPointValue: "Data point color",
+  chartColorSliceValue: "Slice color",
+  chartColorDefault: "Restore default color",
 };
 export const xlsxChartsZh = {
   worksheetCharts: "工作表图表",
+  editWorksheetChart: "编辑图表",
+  worksheetChartMissing: "这张图表已从工作表中移除。",
   chartCachedSource: "图表暂时显示缓存值。重新绑定来源引用后继续更新。",
+  chartNativeData: "此图表使用导入的原生格式，暂不支持编辑图表数据。",
   chartRangeHint:
     "选择包含标题行、分类列及最多 32 个数值系列的区域。图表随工作表当前值更新。",
   chartCategorySource: "分类来源区域",
   chartNameSources: "系列标题引用（每行一项）",
   chartValueSources: "系列数值区域（每行一项）",
   chartAxisLabel: "分类轴标题",
+  chartColors: "图表颜色",
+  chartColorSeries: "数据系列",
+  chartColorPoint: "数据点",
+  chartColorSlice: "扇区",
+  chartColorEntireSeries: "整个系列",
+  chartColorSeriesValue: "系列颜色",
+  chartColorPointValue: "数据点颜色",
+  chartColorSliceValue: "扇区颜色",
+  chartColorDefault: "恢复默认颜色",
 };

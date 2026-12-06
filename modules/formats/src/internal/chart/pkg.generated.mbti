@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn is_bar_point_chart(String) -> Bool
+
 pub fn link(@opc.Package, String, String, String, Map[String, @xml.Document]) -> String raise @failure.Failure
 
 pub fn markup(@layout.ChartData, String) -> String raise @failure.Failure
@@ -20,6 +22,8 @@ pub fn read_data(String, @xml.Document) -> (@layout.ChartData, String) raise @fa
 pub fn read_native_pie(@opc.Package, String, Map[String, @xml.Document], (Int32) -> (String, Double) raise @failure.Failure) -> Resource raise @failure.Failure
 
 pub fn read_worksheet(String, @xml.Document) -> WorksheetChart raise @failure.Failure
+
+pub fn worksheet_color_valid(String) -> Bool
 
 // Errors
 
@@ -198,6 +202,7 @@ pub(all) struct WorksheetChart {
   names : Array[String]
   values : Array[String]
   colors : Array[String]
+  point_colors : Map[(Int32, Int32), String]
   native_line : NativeLine?
   native_radar : NativeRadar?
   native_area : NativeArea?
@@ -206,6 +211,8 @@ pub(all) struct WorksheetChart {
   native_bar : NativeBar3d?
   native_surface : NativeSurface?
 }
+pub fn WorksheetChart::color(Self, Int32) -> String
+pub fn WorksheetChart::has_native_format(Self) -> Bool
 pub fn WorksheetChart::markup(Self) -> String raise @failure.Failure
 pub fn WorksheetChart::paint(Self, Double, Double, @layout.TextProbe, Map[String, String], visible? : @layout.ChartVisibility?, after_bar3d? : Bool, print? : Bool) -> Array[@layout.PositionedPrimitive] raise @failure.Failure
 pub fn WorksheetChart::update_caches(Self, String, @xml.Document) -> (@xml.Document, @xml.Edit) raise @failure.Failure

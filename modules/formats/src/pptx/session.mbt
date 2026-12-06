@@ -4,6 +4,7 @@ pub const SlideCountLimit : Int32 = 256
 ///|
 pub struct Session {
   priv opc : @opc.Package
+  priv source_checkpoint : () -> Unit raise @failure.Failure
   priv mut main : Tree
   priv mut parts : Map[String, @xml.Document]
   priv mut media : Map[String, Bytes]
@@ -11,7 +12,7 @@ pub struct Session {
   priv mut slide_sequence : Int64
   priv mut layout_sequence : Int64
   priv mut master_sequence : Int64
-  priv cache : Map[String, Tree]
+  priv cache : SourceCache
   priv budget : @archive.Budget
   priv mut width : Double
   priv mut height : Double
@@ -20,10 +21,14 @@ pub struct Session {
   priv mut source_view : Slide?
   priv mut selection : Selection
   priv mut revision : Int32
+  priv mut content_revision : Int32
   priv history : Array[History]
   priv redo : Array[History]
   priv mut history_bytes : Int32
+  priv mut input_group : Int32?
   priv mut candidate : Candidate?
+  priv mut relationship_snapshot : RelationshipSnapshot?
+  priv mut theme_query : ThemeQuery?
   priv mut view : View?
   priv mut sequence : Int32
   priv mut media_sequence : Int32
@@ -74,11 +79,12 @@ pub struct PresentationReader {
   priv budget : @archive.Budget
   priv date_time : DateTime?
   priv main : Tree
-  priv cache : Map[String, Tree]
+  priv cache : SourceCache
   priv width : Double
   priv height : Double
   priv targets : Array[String]
   priv slides : Array[Slide]
+  priv metafiles : Map[String, @layout.Metafile]
   priv mut object_count : Int32
   priv mut finished : Bool
 }
@@ -113,7 +119,7 @@ pub fn PresentationReader::open(
     ) else {
     @failure.reject("unsupported-pptx", "Only Transitional PPTX is supported")
   }
-  let cache = Map([])
+  let cache = SourceCache::new()
   let main = load_tree(opc, cache, main_part)
   let root = main.root("presentation")
   let (width, height) = presentation_size(main)
@@ -162,6 +168,7 @@ pub fn PresentationReader::open(
     height,
     targets,
     slides: [],
+    metafiles: Map([]),
     object_count: 0,
     finished: false,
   }
@@ -169,7 +176,8 @@ pub fn PresentationReader::open(
 
 ///|
 /// Loads slides from the current cursor. A failed source read leaves earlier
-/// slides intact. The checkpoint runs before each loaded slide is retained.
+/// slides intact. The checkpoint also guards later source views and selections
+/// against publishing partial results from the same reader.
 pub fn PresentationReader::finish(
   self : PresentationReader,
   checkpoint~ : () -> Unit raise @failure.Failure = () => (),
@@ -189,6 +197,10 @@ pub fn PresentationReader::finish(
     slides,
     ..
   } = self
+  // Resume the exact TIFF lookup that suspended this slide before reparsing its XML.
+  if cache.pending_tiff is Some(key) {
+    ignore(cache.embedded_tiff_size(opc, key, Map([])))
+  }
   for index in slides.length()..<targets.length() {
     let target = targets[index]
     let slide = read_slide(
@@ -198,6 +210,7 @@ pub fn PresentationReader::finish(
       load_tree(opc, cache, target),
       index~,
       date_time~,
+      metafiles=self.metafiles,
       media=Map([]),
     ) catch {
       @failure.Failure(code~, part="", offset~, message~) =>
@@ -213,6 +226,7 @@ pub fn PresentationReader::finish(
   }
   let session : Session = {
     opc,
+    source_checkpoint: checkpoint,
     main,
     parts: Map([]),
     media: Map([]),
@@ -236,10 +250,14 @@ pub fn PresentationReader::finish(
       focus: 0,
     },
     revision: 0,
+    content_revision: 0,
     history: [],
     redo: [],
     history_bytes: 0,
+    input_group: None,
     candidate: None,
+    relationship_snapshot: None,
+    theme_query: None,
     view: None,
     sequence: 0,
     media_sequence: 0,
@@ -251,6 +269,7 @@ pub fn PresentationReader::finish(
   }
   session.validate(slides[0])
   checkpoint()
+  self.metafiles.clear()
   self.finished = true
   session
 }
@@ -278,6 +297,21 @@ fn Session::check_candidate_idle(self : Session) -> Unit raise @failure.Failure 
       "active-gesture", "Complete or cancel composition or drag first",
     )
   }
+}
+
+///|
+fn Session::gesture(
+  self : Session,
+  revision : Int32,
+  id : Int32,
+) -> Candidate raise @failure.Failure {
+  self.check_revision(revision)
+  guard self.candidate is Some(candidate) &&
+    candidate.id == id &&
+    candidate.revision == revision else {
+    @failure.reject("stale-gesture", "Gesture identity changed")
+  }
+  candidate
 }
 
 ///|
@@ -348,6 +382,7 @@ priv struct QuerySlide {
 #derive(ToJson)
 priv struct QueryState {
   revision : Int32
+  contentRevision : Int32
   editView : EditViewQuery
   guides : Json
   snapping : SnappingQuery
@@ -370,8 +405,8 @@ priv struct QueryState {
   comments : Json
   textHyperlink : Json
   slideLayout : SlideLayoutQuery
-  themeColors : Json
-  themeFonts : Json
+  themeColors : Array[ThemeColorSlot]
+  themeFonts : Array[ThemeFontSlot]
   background : QueryBackground
   width : Double
   height : Double
@@ -382,6 +417,7 @@ priv struct QueryState {
   fontKeys : Array[String]
   imageKeys : Array[String]
   selection : Selection
+  transformFrame : Json
   canUndo : Bool
   canRedo : Bool
   historyBytes : Int32
@@ -392,9 +428,19 @@ priv struct QueryState {
 
 ///|
 pub fn Session::query(self : Session) -> Json raise @failure.Failure {
+  self.query_state(compact_drag=false)
+}
+
+///|
+fn Session::query_state(
+  self : Session,
+  compact_drag~ : Bool,
+) -> Json raise @failure.Failure {
   let current = self.current()
   let links = self.relationships()
   let deletion_reason = self.deletion_group_reason()
+  let visibility_page_reason = self.object_visibility_page_reason(current)
+  let visibility_groups : Map[Int32, String] = Map([])
   let font_slides = self.slides.map(slide => {
     if slide.tree.part == current.tree.part {
       current
@@ -406,8 +452,28 @@ pub fn Session::query(self : Session) -> Json raise @failure.Failure {
     font_slides.push(current)
   }
   let fonts = slide_font_keys(font_slides)
+  let theme = self.query_theme()
+  let selection = self.candidate
+    .map(item => item.selection)
+    .unwrap_or(self.selection)
+  let objects = if compact_drag {
+    let source = self.source_slide(current.tree.part)
+    let changed : Array[Object] = []
+    for index, object in current.objects {
+      // Include the selection and any objects replaced by the preview.
+      if selection.objects.contains(object.id) ||
+        !(source.objects.get(index) is Some(original) &&
+        physical_equal(original, object)) {
+        changed.push(object)
+      }
+    }
+    changed
+  } else {
+    current.objects
+  }
   let result : QueryState = {
     revision: self.revision,
+    contentRevision: self.content_revision,
     editView: self.edit_view_query(current),
     guides: self.guides_query(),
     snapping: self.snapping_query(),
@@ -430,8 +496,8 @@ pub fn Session::query(self : Session) -> Json raise @failure.Failure {
     comments: self.comments_query(current.tree.part, links),
     textHyperlink: self.text_hyperlink_query(links),
     slideLayout: self.layout_query(current),
-    themeColors: self.theme_colors(),
-    themeFonts: self.theme_fonts(),
+    themeColors: theme.colors,
+    themeFonts: theme.fonts,
     background: {
       value: current.background.to_json(),
       explicit: current.tree.one(
@@ -452,21 +518,18 @@ pub fn Session::query(self : Session) -> Json raise @failure.Failure {
     slides: self.slides.map(slide => {
       id: slide.tree.part,
       hidden: slide.hidden,
-      title: slide.objects
-      .iter()
-      .find_first(object => !object.text().is_empty())
-      .map(object => object.text())
-      .unwrap_or(""),
+      title: slide.title(),
     }),
-    objects: current.objects.map(object => {
-      self.query_object(object, links, deletion_reason)
+    objects: objects.map(object => {
+      self.query_object(
+        object, links, deletion_reason, visibility_page_reason, visibility_groups,
+      )
     }),
     mediaPlayback: self.media_playback_query(),
     fontKeys: fonts,
     imageKeys: self.image_keys(false, false),
-    selection: self.candidate
-    .map(item => item.selection)
-    .unwrap_or(self.selection),
+    selection,
+    transformFrame: current.transform_frame(selection),
     canUndo: !self.history.is_empty(),
     canRedo: !self.redo.is_empty(),
     historyBytes: self.history_bytes +
@@ -479,11 +542,25 @@ pub fn Session::query(self : Session) -> Json raise @failure.Failure {
     readOnlyReason: current.read_only,
     diagnostics: current.diagnostics,
   }
-  ToJson::to_json(result)
+  let json = ToJson::to_json(result)
+  if compact_drag && json is Object(fields) {
+    fields["changedObjects"] = fields["objects"]
+    ignore(fields.remove("objects"))
+  }
+  json
 }
 
 ///|
 pub const ObjectSelectionCount : Int32 = 256
+
+///|
+fn Object::text_selection_reason(self : Object) -> String {
+  if self.text_reason.is_empty() && self.paragraphs.is_empty() {
+    "Object has no text frame"
+  } else {
+    self.text_reason
+  }
+}
 
 ///|
 pub fn Session::select(
@@ -498,6 +575,16 @@ pub fn Session::select(
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
+  let previous_source = self.source_view
+  let previous_slide = self.last_slide
+  let previous_selection = self.selection
+  let previous_view = self.view
+  errdefer {
+    self.source_view = previous_source
+    self.last_slide = previous_slide
+    self.selection = previous_selection
+    self.view = previous_view
+  }
   let current = self.source_slide(slide)
   if slide != self.selection.slide &&
     !self.slides.any(item => item.tree.part == slide) {
@@ -520,7 +607,9 @@ pub fn Session::select(
         "invalid-object", "Selection contains duplicate or empty identities",
       )
     }
-    ignore(current.object(id))
+    guard !current.object(id).hidden else {
+      @failure.reject("hidden-object", "This object is hidden")
+    }
     seen[id] = true
   }
   guard (objects.is_empty() && object.is_empty()) || seen.contains(object) else {
@@ -534,15 +623,9 @@ pub fn Session::select(
   if !object.is_empty() {
     let target = current.object(object)
     if mode == "text" {
-      guard target.text_reason.is_empty() && !target.paragraphs.is_empty() else {
-        @failure.reject(
-          "protected-content",
-          if target.text_reason.is_empty() {
-            "Object has no text frame"
-          } else {
-            target.text_reason
-          },
-        )
+      let reason = target.text_selection_reason()
+      guard reason.is_empty() else {
+        @failure.reject("protected-content", reason)
       }
       let boundaries = @layout.grapheme_boundaries(target.text())
       guard boundaries.contains(anchor) && boundaries.contains(focus) else {
@@ -573,7 +656,10 @@ pub fn Session::select(
   if self.view.map(view => view.slide != slide).unwrap_or(false) {
     self.view = None
   }
-  self.query()
+  let result = self.query()
+  (self.source_checkpoint)()
+  self.input_group = None
+  result
 }
 
 ///|
@@ -607,17 +693,45 @@ pub fn Session::prepare_image(
   key : String,
   images : @layout.Images,
   preview? : String,
+  batch? : Array[String],
 ) -> (Bytes, @layout.ImageResource?) raise @failure.Failure {
+  if preview is None && self.cached_image_matches(key, images, batch?) {
+    return (b"", Some(images.get(key)))
+  }
   let source = self.image_bytes(key, preview?)
-  guard @image.decode_plain_raster(source, exif_orientation=true)
-    is Some((width, height, pixels)) else {
-    return (source, None)
+  let decoded = if @image.decode_plain_raster(source, exif_orientation=true)
+    is Some(raster) {
+    Some(raster)
+  } else if @image.tiff_rgb_dimensions(source) is Some((width, height)) {
+    // Record TIFFs identified from bytes even when the package labels them JPEG.
+    if !self.media.contains(key) && self.opc.names.contains(key.to_lower()) {
+      self.cache.tiff_sizes[key] = Some((width, height))
+    }
+    let max_pixels = self.tiff_image_budget(
+      key,
+      width.to_int64() * height.to_int64(),
+      images,
+      preview?,
+      batch?,
+    )
+    guard @image.decode_tiff_rgb(source, max_pixels~) is Some(raster) else {
+      @failure.reject("invalid-image", "Invalid TIFF pixel data", part=key)
+    }
+    Some(raster)
+  } else {
+    None
   }
-  images.add(key, width, height, pixels)
-  if preview is None {
-    self.invalidate_geometry()
-  }
-  (source, Some(images.get(key)))
+  guard decoded is Some((width, height, pixels)) else { return (source, None) }
+  let image = self.register_image(
+    images,
+    key,
+    width,
+    height,
+    pixels,
+    preview=preview is Some(_),
+    batch?,
+  )
+  (source, Some(image))
 }
 
 ///|
@@ -629,10 +743,14 @@ pub fn Session::invalidate_geometry(self : Session) -> Unit {
 ///|
 pub fn Session::close(self : Session) -> Unit {
   self.closed = true
+  self.relationship_snapshot = None
+  self.theme_query = None
   self.slides.clear()
+  self.input_group = None
   self.history.clear()
   self.redo.clear()
-  self.cache.clear()
+  self.cache.trees.clear()
+  self.cache.tiff_sizes.clear()
   self.parts.clear()
   self.media.clear()
   self.removed.clear()

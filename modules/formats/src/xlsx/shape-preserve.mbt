@@ -10,15 +10,14 @@ fn SheetObject::check_shape_source(
       "protected-content", "Shape source annotations require preservation support",
     )
   }
-  for node in tree.document.nodes() {
-    if node.start < self.frame.start ||
-      node.end > self.frame.end ||
-      (node.start >= nv.start && node.end <= nv.end) ||
+  for node in tree.drawing_subtree(self.frame) {
+    if (node.start >= nv.start && node.end <= nv.end) ||
       node.name == "clientData" {
       continue
     }
     let allowed = match node.name {
       "twoCellAnchor" => ["editAs"]
+      "xfrm" => ["rot"]
       "pos" | "off" => ["x", "y"]
       "ext" => ["cx", "cy"]
       "prstGeom" => ["prst"]
@@ -38,6 +37,12 @@ fn SheetObject::check_shape_source(
       tree.children.get(node.id).unwrap_or([]).is_empty() else {
       @failure.reject(
         "protected-content", "Shape source extensions require preservation support",
+      )
+    }
+    guard !["xfrm", "off", "ext"].contains(node.name) ||
+      node.text.trim().is_empty() else {
+      @failure.reject(
+        "protected-content", "Shape transform text requires preservation support",
       )
     }
     guard node.attributes.all(a => {
@@ -62,10 +67,8 @@ fn SheetObject::check_shape_locks(
   shape : SheetShape,
 ) -> Unit raise @failure.Failure {
   let previous = self.shape.unwrap()
-  for node in self.tree.document.nodes() {
-    if node.start < self.source.start ||
-      node.end > self.source.end ||
-      node.name != "spLocks" {
+  for node in self.locks {
+    if node.name != "spLocks" {
       continue
     }
     guard (

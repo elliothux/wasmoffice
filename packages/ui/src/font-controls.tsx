@@ -1,6 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CommandTarget, EditorCommandApi } from "./commands.js";
-import { Icon } from "./icons.js";
 import { messages } from "./messages.js";
 import type { Locale } from "./types.js";
 
@@ -32,7 +31,7 @@ export function EditorFontControls(props: EditorFontControlsProps) {
   const target = commands.captureTarget();
   const scope = JSON.stringify([target?.documentId, target?.selection]);
   return (
-    <Fragment key={scope}>
+    <>
       <select
         className="od-font-family"
         aria-label={t.fontFamily}
@@ -50,8 +49,8 @@ export function EditorFontControls(props: EditorFontControlsProps) {
           <option key={name}>{name}</option>
         ))}
       </select>
-      <FontSizeField {...props} disabled={disabled || !target} />
-    </Fragment>
+      <FontSizeField {...props} scope={scope} disabled={disabled || !target} />
+    </>
   );
 }
 
@@ -64,57 +63,79 @@ function FontSizeField({
   sizeStep,
   disabled,
   apply,
-}: EditorFontControlsProps) {
+  scope,
+}: EditorFontControlsProps & { readonly scope: string }) {
   const t = messages(locale);
-  const submitLabel = `${t.apply} ${t.fontSize}`;
   const current = size == null ? "" : String(size);
   const [draft, setDraft] = useState(current);
   const target = useRef<CommandTarget | undefined>(undefined);
+  const initialSize = useRef<number | null | undefined>(size);
+  const focused = useRef(false);
   useEffect(() => {
+    if (focused.current && target.current) return;
     target.current = undefined;
+    initialSize.current = size;
     setDraft(current);
-  }, [current]);
+  }, [current, scope, size]);
+
+  const commit = (input: HTMLInputElement) => {
+    const pending = target.current;
+    const previousSize = initialSize.current;
+    target.current = undefined;
+    if (!pending) return;
+    const next = input.valueAsNumber;
+    if (
+      !input.validity.valid ||
+      Number.isNaN(next) ||
+      next < minSize ||
+      next > maxSize ||
+      next === previousSize
+    ) {
+      setDraft(current);
+      return;
+    }
+    apply({ size: next }, pending);
+    setDraft(current);
+  };
 
   return (
-    <form
+    <input
       className="od-font-size"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const pending = target.current ?? commands.captureTarget();
-        if (pending && !disabled && draft !== "")
-          apply({ size: Number(draft) }, pending);
+      aria-label={t.fontSize}
+      title={t.fontSize}
+      type="number"
+      required
+      min={minSize}
+      max={maxSize}
+      step={sizeStep}
+      disabled={disabled}
+      value={draft}
+      placeholder={size === null ? t.mixed : ""}
+      onFocus={() => {
+        focused.current = true;
       }}
-    >
-      <input
-        aria-label={t.fontSize}
-        title={t.fontSize}
-        type="number"
-        required
-        min={minSize}
-        max={maxSize}
-        step={sizeStep}
-        disabled={disabled}
-        value={draft}
-        placeholder={size === null ? t.mixed : ""}
-        onChange={(event) => {
-          target.current ??= commands.captureTarget();
-          setDraft(event.currentTarget.value);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
+      onChange={(event) => {
+        if (!target.current) {
+          target.current = commands.captureTarget();
+          initialSize.current = size;
+        }
+        setDraft(event.currentTarget.value);
+      }}
+      onBlur={(event) => {
+        focused.current = false;
+        commit(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          commit(event.currentTarget);
+        } else {
           target.current = undefined;
           setDraft(current);
-        }}
-      />
-      <button
-        type="submit"
-        className="od-icon-command"
-        aria-label={submitLabel}
-        title={submitLabel}
-        disabled={disabled || draft === ""}
-      >
-        <Icon name="check" />
-      </button>
-    </form>
+        }
+      }}
+    />
   );
 }

@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useEffect, useState } from "react";
 import {
   checkPptxSlideEdit,
@@ -16,9 +17,14 @@ export function PptxComments(props: PanelProps) {
   const [error, setError] = useState("");
   const comments =
     file.format === "pptx" ? file.editor.query.comments : undefined;
+  function changeParent(id: string | null) {
+    setParent(id);
+    setText("");
+    setError("");
+  }
   useEffect(() => {
     if (parent && !comments?.items.some((item) => item.id === parent))
-      setParent(null);
+      changeParent(null);
   }, [comments, parent]);
   if (file.format !== "pptx" || !comments) return null;
   const editor = file.editor,
@@ -32,7 +38,7 @@ export function PptxComments(props: PanelProps) {
         <Icon name="comment-count" />
         {t.slideComments}
       </legend>
-      {comments.reason && <p>{comments.reason}</p>}
+      {comments.reason && <p>{pptxReason(state.locale, comments.reason)}</p>}
       <ul>
         {roots.map((root) => (
           <li key={root.id}>
@@ -60,7 +66,9 @@ export function PptxComments(props: PanelProps) {
             <button
               type="button"
               disabled={!author}
-              onClick={() => setParent(root.id)}
+              onClick={() => {
+                if (root.id !== parent) changeParent(root.id);
+              }}
             >
               <Icon name="check" />
               {t.commentReply}
@@ -101,15 +109,14 @@ export function PptxComments(props: PanelProps) {
           setError("");
           controller.run(async () => {
             await editor.editSlides(change, slide);
-            setText("");
-            setParent(null);
+            changeParent(null);
           });
         }}
       >
         {parent && (
           <p>
             {comments.items.find((item) => item.id === parent)?.text}
-            <button type="button" onClick={() => setParent(null)}>
+            <button type="button" onClick={() => changeParent(null)}>
               <Icon name="close" />
               {t.cancel}
             </button>
@@ -130,7 +137,7 @@ export function PptxComments(props: PanelProps) {
         </button>
       </form>
       {!author && <p>{t.commentAuthorRequired}</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{pptxReason(state.locale, error)}</p>}
     </fieldset>
   );
 }
@@ -206,7 +213,7 @@ function CommentEntry({
           {t.commentRemove}
         </button>
       </form>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{pptxReason(state.locale, error)}</p>}
     </article>
   );
 }

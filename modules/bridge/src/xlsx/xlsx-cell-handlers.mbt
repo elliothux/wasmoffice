@@ -14,7 +14,13 @@ let cell_handlers : Map[
   },
   "selectXlsx": (_context, session, input) => {
     let command : CellRangeRequest = @common.request(input)
-    session.select(command.revision.value, command.sheet, command.range)
+    session.select(
+      command.revision.value,
+      command.sheet,
+      command.range,
+      extend_selection=command.extend_flag.unwrap_or(false),
+      append_selection=command.append_flag.unwrap_or(false),
+    )
   },
   "replaceXlsx": (_context, session, input) => {
     let command : ReplaceCellsRequest = @common.request(input)
@@ -25,11 +31,12 @@ let cell_handlers : Map[
       xlsx_replacement_values(command.values),
       literal=command.literal,
       accept_warnings=command.acceptWarnings,
+      date=command.date,
     )
   },
   "recalculateXlsx": (_context, session, input) => {
-    let revision = @common.request_revision(input)
-    session.recalculate(revision)
+    let command : RecalculationRequest = @common.request(input)
+    session.recalculate(command.revision.value, date=command.date)
   },
   "undoXlsx": (_context, session, input) => {
     let revision = @common.request_revision(input)
@@ -87,6 +94,7 @@ let cell_handlers : Map[
       reveal=command.reveal,
       images=context.images,
       slicer_hover=xlsx_slicer_hover(input),
+      editing_shape_text=command.editingShapeText,
       screen_scale=command.screenScale.map(value => value.value),
       chart_wire=true,
       compact_cells=command.compactCells.unwrap_or(false),

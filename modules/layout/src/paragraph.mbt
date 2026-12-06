@@ -1,4 +1,11 @@
 ///|
+/// Maximum UTF-16 length of a worksheet cell's text.
+pub const CellTextUnits : Int32 = 32767
+
+///|
+const ParagraphTextUnits : Int32 = 4096
+
+///|
 priv struct MeasuredSpan {
   span : Span
   start : Int32
@@ -115,8 +122,9 @@ fn prepare_paragraph(
     length += logical.length()
     size = size.max(span.style.size)
   }
-  guard length <= 4096 else {
-    @failure.reject("limit-exceeded", "Paragraph exceeds 4096 UTF-16 units")
+  let limit = if cell { CellTextUnits } else { ParagraphTextUnits }
+  guard length <= limit else {
+    @failure.reject("limit-exceeded", "Paragraph exceeds \{limit} UTF-16 units")
   }
   let text = text.to_string()
   guard startOffset >= 0 && startOffset <= text.length() else {
@@ -138,6 +146,7 @@ fn prepare_paragraph(
       @bidi.process(text)
     },
   )
+  let scalar_offsets = bidi_scalar_offsets(bidi)
   let native = probe.native_cjk_carets(spans, bidi)
   for item in spans {
     if item.font >= 0 {
@@ -218,6 +227,7 @@ fn prepare_paragraph(
   let graphemes = @linebreak.grapheme_indices_uax29(text)
   let boundaries = [0, ..graphemes.map(range => range.1)]
   let legal : Map[Int32, Bool] = Map([])
+  let legal_offsets : Array[Int32] = []
   let advances = Array::make(text.length() + 1, (0.0, 0.0))
   let mut segment = startOffset
   for (boundary, kind) in breaks {
@@ -237,6 +247,7 @@ fn prepare_paragraph(
       continue
     }
     legal[boundary] = kind is @linebreak.Mandatory
+    legal_offsets.push(boundary)
     if boundary <= startOffset {
       continue
     }
@@ -256,6 +267,7 @@ fn prepare_paragraph(
           probe,
           spans,
           bidi,
+          scalar_offsets,
           segment,
           visible,
           boundaries,
@@ -286,6 +298,7 @@ fn prepare_paragraph(
         probe,
         spans,
         bidi,
+        scalar_offsets,
         segment,
         text.length(),
         boundaries,
@@ -312,17 +325,7 @@ fn prepare_paragraph(
     text,
     line: (start, left, right) => {
       let lines : Array[MeasuredLine] = []
-      let mut first_grapheme = 0
-      while first_grapheme < graphemes.length() &&
-            graphemes[first_grapheme].1 <= start {
-        first_grapheme += 1
-      }
-      guard start == 0 ||
-        start == text.length() ||
-        graphemes
-        .get(first_grapheme)
-        .map(range => range.0 == start)
-        .unwrap_or(false) else {
+      guard boundaries.binary_search(start) is Ok(first_grapheme) else {
         @failure.reject(
           "invalid-operation", "Paragraph continuation splits a grapheme",
         )
@@ -415,6 +418,7 @@ fn prepare_paragraph(
               probe,
               spans,
               bidi,
+              scalar_offsets,
               start,
               visible,
               boundaries,
@@ -436,22 +440,23 @@ fn prepare_paragraph(
           if !wrap || actual <= limit {
             break actual
           }
-          let previous = boundaries
-            .filter(offset => offset > start && offset < end)
-            .last()
-          guard previous is Some(previous) else {
+          let end_index = match boundaries.binary_search(end) {
+            Ok(index) | Err(index) => index
+          }
+          guard end_index > first_grapheme + 1 else {
             @failure.reject(
               "layout-overflow", "A grapheme or inline image exceeds line width",
             )
           }
-          end = previous
-          for (boundary, _) in breaks {
-            if boundary > start &&
-              boundary <= previous &&
-              legal.contains(boundary) {
-              end = boundary
-            }
+          let previous = boundaries[end_index - 1]
+          let latest = match legal_offsets.binary_search(previous) {
+            Ok(index) => index
+            Err(index) => index - 1
           }
+          end = legal_offsets
+            .get(latest)
+            .filter(point => point > start)
+            .unwrap_or(previous)
           forced = legal.get(end) == Some(true)
         }
         let column_break = end > start && text[end - 1] == 11
@@ -467,6 +472,7 @@ fn prepare_paragraph(
           probe,
           spans,
           bidi,
+          scalar_offsets,
           start,
           visible_end,
           boundaries,

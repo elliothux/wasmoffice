@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxSlideEdit } from "../web/pptx.js";
@@ -127,7 +128,7 @@ export function PptxSections({
         <Icon name="chevron-down" />
         {t.sectionLater}
       </button>
-      {sections.reason && <p>{sections.reason}</p>}
+      {sections.reason && <p>{pptxReason(state.locale, sections.reason)}</p>}
     </fieldset>
   );
 }

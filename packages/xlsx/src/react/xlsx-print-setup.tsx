@@ -13,6 +13,7 @@ import {
   xlsxPrintTitleUnits,
 } from "@open-document/wasm/engine-source";
 import { Icon } from "@open-document/ui/icons";
+import { xlsxMessage } from "./xlsx-message.js";
 
 type PrintProps = {
   controller: EditorController;
@@ -191,7 +192,9 @@ export function XlsxPrintSetup({
             {t.apply} {t.sheetPrintSetup}
           </button>
         </form>
-        {current.readOnlyReason && <p>{current.readOnlyReason}</p>}
+        {current.readOnlyReason && (
+          <p>{xlsxMessage(state.locale, current.readOnlyReason)}</p>
+        )}
       </fieldset>
       <fieldset disabled={draftDisabled || !!currentRange.readOnlyReason}>
         <legend>
@@ -236,7 +239,9 @@ export function XlsxPrintSetup({
             {t.apply} {t.sheetPrintRange}
           </button>
         </form>
-        {currentRange.readOnlyReason && <p>{currentRange.readOnlyReason}</p>}
+        {currentRange.readOnlyReason && (
+          <p>{xlsxMessage(state.locale, currentRange.readOnlyReason)}</p>
+        )}
       </fieldset>
       <fieldset disabled={draftDisabled || !!headerReason}>
         <legend>
@@ -326,7 +331,7 @@ export function XlsxPrintSetup({
             {t.apply} {t.sheetHeaderFooter}
           </button>
         </form>
-        {headerReason && <p>{headerReason}</p>}
+        {headerReason && <p>{xlsxMessage(state.locale, headerReason)}</p>}
       </fieldset>
     </>
   );

@@ -18,7 +18,7 @@ fn Object::paragraph_flow(
   let marker_size = if paragraph.bullet_size.unit == "point" {
     paragraph.bullet_size.value
   } else {
-    scaled_size(paragraph.runs[0].style().size) *
+    scaled_size(paragraph.runs[0].display_size()) *
     paragraph.bullet_size.value /
     100
   }
@@ -42,7 +42,10 @@ fn Object::paragraph_flow(
           ),
         }),
         field: "",
-        style: { ..style, size: scaled_size(style.size), },
+        style: {
+          ..style,
+          size: scaled_size(run.display_size(size=style.size)),
+        },
       })
     }
   }

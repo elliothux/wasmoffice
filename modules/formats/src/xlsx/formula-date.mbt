@@ -1,4 +1,7 @@
 ///|
+let today_date_required = "TODAY requires a supplied workbook calendar date"
+
+///|
 fn date_function(
   name : String,
   args : Array[Expression],

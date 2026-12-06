@@ -18,7 +18,7 @@ fn Session::show_links(
   let result : Array[ShowLink] = []
   let mut units = 0
   for object in slide.objects {
-    if object.geometry is None {
+    if object.hidden || object.geometry is None {
       continue
     }
     fn add(
@@ -235,7 +235,7 @@ fn Session::show_link_hit(
   let slide = self.slides[drawing.frame.index]
   let values = drawing.frame.animation_state()
   for object in slide.objects.rev() {
-    if object.kind == "group" || object.geometry is None {
+    if object.hidden || object.kind == "group" || object.geometry is None {
       continue
     }
     let state = values.get(object.id).unwrap_or(ShowObject::initial())

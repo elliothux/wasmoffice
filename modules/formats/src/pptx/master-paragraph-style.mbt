@@ -52,6 +52,7 @@ fn check_master_paragraph(properties : Ref?) -> Unit raise @failure.Failure {
 ///|
 fn master_paragraph(
   opc : @opc.Package,
+  cache : SourceCache,
   tree : Tree,
   main : Tree,
   theme : Theme,
@@ -76,6 +77,7 @@ fn master_paragraph(
   let source = own.unwrap_or({ tree, node: tree.document.nodes()[0], })
   let (resolved, reason) = read_paragraph_style(
     opc,
+    cache,
     source,
     own,
     styles,
@@ -107,6 +109,7 @@ fn Session::master_paragraph_query(
     check_master_paragraph(own)
     let paragraph = master_paragraph(
       self.opc,
+      self.cache,
       tree,
       self.main,
       theme,
@@ -159,6 +162,7 @@ fn Session::set_master_paragraph_style(
   )
   let paragraph = master_paragraph(
     self.opc,
+    self.cache,
     tree,
     self.main,
     theme,

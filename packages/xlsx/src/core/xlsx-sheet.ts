@@ -58,6 +58,9 @@ import {
   type XlsxHeaderFooter,
 } from "./xlsx-print.js";
 
+type XlsxMergeTarget =
+  { range: string; ranges?: never } | { ranges: string[]; range?: never };
+
 export type XlsxSheetEdit =
   | {
       action: "createSubtotals";
@@ -161,8 +164,8 @@ export type XlsxSheetEdit =
       rtl: boolean;
       formulas: boolean;
     }
-  | { action: "merge"; range: string; discard: boolean }
-  | { action: "unmerge"; range: string }
+  | ({ action: "merge"; discard: boolean } & XlsxMergeTarget)
+  | ({ action: "unmerge" } & XlsxMergeTarget)
   | { action: "add" }
   | { action: "copy" }
   | { action: "delete" }
@@ -567,14 +570,21 @@ export function checkXlsxSheetEdit(value: unknown): void {
     integer(change.columns, 0, xlsxWorksheetColumns - 1)
   )
     return;
-  if (
-    (change.action === "merge" || change.action === "unmerge") &&
-    typeof change.range === "string" &&
-    change.range.length > 0 &&
-    change.range.length <= 64 &&
-    (change.action === "unmerge" || typeof change.discard === "boolean")
-  )
-    return;
+  if (change.action === "merge" || change.action === "unmerge") {
+    const validRange = (range: unknown) =>
+      typeof range === "string" && range.length > 0 && range.length <= 64;
+    if (
+      (change.action === "unmerge" || typeof change.discard === "boolean") &&
+      ("ranges" in change
+        ? !("range" in change) &&
+          Array.isArray(change.ranges) &&
+          change.ranges.length > 0 &&
+          change.ranges.length <= 256 &&
+          change.ranges.every(validRange)
+        : validRange(change.range))
+    )
+      return;
+  }
   if (
     change.action === "add" ||
     change.action === "copy" ||

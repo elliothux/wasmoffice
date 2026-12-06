@@ -20,7 +20,7 @@ fn ViewSettings::header_size(self : ViewSettings) -> (Double, Double) {
 }
 
 ///|
-fn read_view(tree : Tree) -> ViewSettings raise @failure.Failure {
+fn read_view(primary : @xml.Node?) -> ViewSettings raise @failure.Failure {
   fn shown(view : @xml.Node, name : String) -> Bool raise @failure.Failure {
     match view.attribute(name) {
       None | Some("1" | "true") => true
@@ -32,7 +32,7 @@ fn read_view(tree : Tree) -> ViewSettings raise @failure.Failure {
         )
     }
   }
-  match primary_view(tree) {
+  match primary {
     None => { grid_lines: true, headings: true, rtl: false, formulas: false, }
     Some(view) =>
       {
@@ -49,6 +49,19 @@ fn read_view(tree : Tree) -> ViewSettings raise @failure.Failure {
           shown(view, "showFormulas")
         },
       }
+  }
+}
+
+///|
+fn view_zoom_scale(primary : @xml.Node?) -> Int32 {
+  guard primary.bind(view => view.attribute("zoomScale")) is Some(raw) else {
+    return 100
+  }
+  let scale = natural(raw, 400) catch { _ => return 100 }
+  if scale < 10 {
+    100
+  } else {
+    scale
   }
 }
 
@@ -91,17 +104,16 @@ fn Session::commit_view(
     self.strings,
     self.styles.length(),
   )
-  let anchor = self.anchor
-  let focus = self.focus
   self.commit(
     sheets,
     self.workbook,
     self.calculation.unwrap(),
     [(current.id, edit)],
     self.selection,
+    // Sheet view, protection and sparkline metadata do not change series sources.
+    chart_inputs_changed=false,
+    preserve_selection=true,
   )
-  self.anchor = anchor
-  self.focus = focus
   self.query()
 }
 

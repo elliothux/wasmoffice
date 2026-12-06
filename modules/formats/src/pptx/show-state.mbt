@@ -123,7 +123,7 @@ fn Session::show_state(
     let slide = self.slides[show.index]
     let hidden = show.hidden_objects()
     let text = slide.objects
-      .filter(object => !hidden.contains(object.id))
+      .filter(object => !object.hidden && !hidden.contains(object.id))
       .map(object => object.text())
       .join("\n")
     guard text.length() <= 1048576 else {

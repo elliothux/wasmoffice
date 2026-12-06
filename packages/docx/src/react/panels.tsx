@@ -8,6 +8,11 @@ import { RibbonActions, type RibbonAction } from "@open-document/ui/ribbon";
 import type { RibbonTab } from "@open-document/ui/types";
 import { DocxFormatCommands } from "./docx-format.js";
 import { DocxProperties } from "./docx-properties.js";
+import {
+  DocxLayoutQuick,
+  DocxPageJump,
+  DocxReviewQuick,
+} from "./docx-ribbon-quick.js";
 
 const tabs: readonly RibbonTab[] = [
   { id: "edit", label: "homeTab" },
@@ -55,17 +60,129 @@ function taskAction(
 }
 
 export function docxContextActions(props: PanelProps): readonly RibbonAction[] {
-  const actions = [taskAction(props, "find", "findReplace", "search")];
-  if (props.state.mode === "view") return actions;
-  if (props.file.editor.pictureSelected)
-    actions.unshift(taskAction(props, "insert-picture", "pictureTab", "image"));
-  else if (props.file.editor.getSnapshot().data.formatting?.table)
-    actions.unshift(taskAction(props, "table", "tableTab", "table-cells"));
-  else
-    actions.unshift(
-      taskAction(props, "paragraph", "paragraphOptions", "paragraph-spacing"),
-    );
-  return actions;
+  const t = messages(props.state.locale);
+  const find = taskAction(props, "find", "findReplace", "search");
+  if (props.state.mode === "view") return [find];
+  const { editor } = props.file;
+  const snapshot = editor.getSnapshot();
+  const formatting = snapshot.data.formatting;
+  const editDisabled = props.disabled || !formatting || !!formatting.reason;
+  const clipboardActions: RibbonAction[] = [
+    {
+      label: t.cut,
+      icon: "cut",
+      disabled: editDisabled,
+      run: () => props.controller.run(() => editor.copy(true)),
+    },
+    {
+      label: t.paste,
+      icon: "paste",
+      disabled: editDisabled,
+      run: () =>
+        props.controller.run(async () => {
+          if (
+            typeof navigator !== "undefined" &&
+            navigator.clipboard?.readText
+          ) {
+            const text = await navigator.clipboard.readText();
+            if (text) await editor.paste(text);
+          }
+        }),
+    },
+  ];
+  if (editor.pictureSelected)
+    return [
+      ...clipboardActions,
+      taskAction(props, "insert-picture", "pictureTab", "image"),
+      find,
+    ];
+  if (formatting?.table) {
+    const selected = formatting.cellSelection.value;
+    const tableActions: RibbonAction[] = [
+      {
+        label: t.rowBefore,
+        icon: "plus",
+        disabled: editDisabled,
+        run: () =>
+          props.controller.run(() =>
+            editor.tables.editTable({ action: "rowBefore" }),
+          ),
+      },
+      {
+        label: t.rowAfter,
+        icon: "plus",
+        disabled: editDisabled,
+        run: () =>
+          props.controller.run(() =>
+            editor.tables.editTable({ action: "rowAfter" }),
+          ),
+      },
+      {
+        label: t.columnBefore,
+        icon: "plus",
+        disabled: editDisabled,
+        run: () =>
+          props.controller.run(() =>
+            editor.tables.editTable({ action: "columnBefore" }),
+          ),
+      },
+      {
+        label: t.columnAfter,
+        icon: "plus",
+        disabled: editDisabled,
+        run: () =>
+          props.controller.run(() =>
+            editor.tables.editTable({ action: "columnAfter" }),
+          ),
+      },
+      {
+        label: t.deleteRow,
+        icon: "trash",
+        disabled: editDisabled,
+        run: () =>
+          props.controller.run(() =>
+            editor.tables.editTable({ action: "deleteRow" }),
+          ),
+      },
+      {
+        label: t.deleteColumn,
+        icon: "trash",
+        disabled: editDisabled,
+        run: () =>
+          props.controller.run(() =>
+            editor.tables.editTable({ action: "deleteColumn" }),
+          ),
+      },
+    ];
+    if (selected) {
+      const rows = selected.bottom - selected.top;
+      const columns = selected.right - selected.left;
+      if (rows * columns > 1)
+        tableActions.push({
+          label: t.mergeCells,
+          icon: "grid",
+          disabled: editDisabled,
+          run: () =>
+            props.controller.run(() =>
+              editor.tables.editTable({ action: "merge", rows, columns }),
+            ),
+        });
+    }
+    return [
+      ...clipboardActions,
+      ...tableActions,
+      taskAction(props, "table", "tableTab", "table-cells"),
+      find,
+    ];
+  }
+  return [
+    ...clipboardActions,
+    taskAction(props, "font", "fontOptions", "font-size"),
+    taskAction(props, "paragraph", "paragraphOptions", "paragraph-spacing"),
+    taskAction(props, "link", "textHyperlink", "link-plus"),
+    taskAction(props, "review", "commentAdd", "comment-count"),
+    find,
+  ];
 }
 
 function TaskCommands({
@@ -196,14 +313,17 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
     }
     case "layout":
       return (
-        <TaskCommands
-          label={t.layoutTab}
-          actions={[
-            action("layout", "pageSetup", "page-margins"),
-            action("running", "headerFooterTab", "layout-header"),
-            action("design", "theme", "palette"),
-          ]}
-        />
+        <>
+          <DocxLayoutQuick {...props} portal={workspace.portal} />
+          <TaskCommands
+            label={t.layoutTab}
+            actions={[
+              action("layout", "pageSetup", "page-margins"),
+              action("running", "headerFooterTab", "layout-header"),
+              action("design", "theme", "palette"),
+            ]}
+          />
+        </>
       );
     case "references":
       return (
@@ -217,10 +337,13 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
       );
     case "review":
       return (
-        <TaskCommands
-          label={t.reviewTab}
-          actions={[action("review", "reviewTab", "comment-count"), find]}
-        />
+        <>
+          <DocxReviewQuick {...props} />
+          <TaskCommands
+            label={t.reviewTab}
+            actions={[action("review", "reviewTab", "comment-count"), find]}
+          />
+        </>
       );
     case "table":
       return (
@@ -244,7 +367,12 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
         />
       );
     case "view":
-      return <TaskCommands label={t.documentTools} actions={[find]} />;
+      return (
+        <>
+          <DocxPageJump {...props} />
+          <TaskCommands label={t.documentTools} actions={[find]} />
+        </>
+      );
     default:
       return null;
   }

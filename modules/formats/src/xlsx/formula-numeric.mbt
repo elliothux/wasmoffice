@@ -21,6 +21,17 @@ fn rounded_decimal(value : Double, places : Double, mode : String) -> Value {
   let digits = mantissa.replace_all(old=".", new="")
   let keep = point + places.to_int()
   if keep >= digits.length() {
+    if mode == "ROUND" && places == 0 {
+      // Native 15-digit normalization can snap an already integral value to a decade.
+      let order = @math.log10(value.abs())
+      if order >= 15 && order == order.floor() {
+        let unit = @math.pow(10, order - 14)
+        if (value.abs() / unit).round() == 1.0e14 {
+          let decade = unit * 1.0e14
+          return Number(if value < 0 { -decade } else { decade })
+        }
+      }
+    }
     return Number(value)
   }
   let mut carry = if mode == "ROUNDUP" {

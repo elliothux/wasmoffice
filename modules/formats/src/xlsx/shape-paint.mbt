@@ -6,6 +6,43 @@ fn SheetShape::font_key(self : SheetShape) -> String {
 }
 
 ///|
+fn SheetObject::rotation_transform(
+  self : SheetObject,
+  rect : @layout.Border,
+) -> @layout.Matrix? {
+  let angle = normalize_drawing_rotation(self.rotation)
+  let (a, b) = match angle {
+    0 => return None
+    5400000 => (0.0, 1.0)
+    10800000 => (-1.0, 0.0)
+    16200000 => (0.0, -1.0)
+    _ => {
+      let radians = angle.to_double() * @math.PI / 10800000
+      (@math.cos(radians), @math.sin(radians))
+    }
+  }
+  let cx = rect.x + rect.width / 2
+  let cy = rect.y + rect.height / 2
+  Some({ a, b, c: -b, d: a, e: cx - a * cx + b * cy, f: cy - b * cx - a * cy, })
+}
+
+///|
+fn SheetObject::rotation_bounds(
+  self : SheetObject,
+  rect : @layout.Border,
+) -> @layout.Border {
+  guard self.rotation_transform(rect) is Some(matrix) else { return rect }
+  let width = matrix.a.abs() * rect.width + matrix.b.abs() * rect.height
+  let height = matrix.b.abs() * rect.width + matrix.a.abs() * rect.height
+  {
+    x: rect.x + (rect.width - width) / 2,
+    y: rect.y + (rect.height - height) / 2,
+    width,
+    height,
+  }
+}
+
+///|
 fn SheetObject::paint_bounds(
   self : SheetObject,
   rect : @layout.Border,
@@ -47,12 +84,12 @@ fn SheetObject::paint_bounds(
       })
       .unwrap_or(0),
     )
-  {
+  self.rotation_bounds({
     x: rect.x - pen,
     y: rect.y - pen,
     width: rect.width + pen * 2,
     height: rect.height + pen * 2,
-  }
+  })
 }
 
 ///|
@@ -62,6 +99,7 @@ fn SheetShape::paint(
   rect : @layout.Border,
   probe : @layout.TextProbe,
   profile : Map[String, String],
+  hide_text~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   if rect.width < 0 || rect.height < 0 {
     return
@@ -106,13 +144,14 @@ fn SheetShape::paint(
   let top = self.top + rect.height * inset
   let width = rect.width * (1 - inset * 2) - self.left - self.right
   let height = rect.height * (1 - inset * 2) - self.top - self.bottom
-  if !self.text.is_empty() && width > 0 && height > 0 {
+  if !hide_text && !self.text.is_empty() && width > 0 && height > 0 {
     let block = probe.text_block(
       self.text,
       @layout.TextStyle::new(self.font_key(), self.size, self.color),
       profile,
       width,
       self.wrap,
+      justify=self.align == "justify",
     )
     let dy = top +
       (if self.vertical == "center" {

@@ -399,6 +399,63 @@ pub fn TextProbe::outline_resources(
 }
 
 ///|
+/// Resource closure of the commands the Canvas client will actually replay.
+pub fn TextProbe::drawing_outlines(
+  self : TextProbe,
+  regions : Array[DrawingRegion],
+) -> Array[Outline] raise @failure.Failure {
+  self.check()
+  if self.outlines.is_empty() {
+    return []
+  }
+  let resources : Map[String, String] = Map([])
+  let mut screen = false
+  fn collect(commands : Array[DrawCommand]) -> Bool {
+    for command in commands {
+      match command {
+        Glyphs(_, _, _, glyphs) =>
+          for glyph in glyphs {
+            if !resources.contains(glyph.outline) &&
+              self.outlines.get(glyph.outline) is Some(path) {
+              resources[glyph.outline] = path
+            }
+            if screen && glyph.strokeWidth == 0 {
+              let size = (glyph.scaleY.abs() *
+                glyph.upem.to_double() *
+                (2540.0 / 72.0))
+                .round()
+                .to_int()
+              let key = "\{glyph.outline}:screen:\{size}"
+              if self.outlines.get(key) is Some(path) {
+                resources[key] = path
+              }
+            }
+          }
+        PixelCenters => screen = true
+        Layer(_, body) | Tile(_, _, _, _, _, _, _, body) =>
+          if !collect(body) {
+            return false
+          }
+        Mask(mask, body, ..) =>
+          if !collect(mask) || !collect(body) {
+            return false
+          }
+        // The body of a cached chart is already encoded and may reference any outline.
+        CachedDrawing(_, _) => return false
+        _ => ()
+      }
+    }
+    true
+  }
+  for region in regions {
+    if !collect(region.commands) {
+      return self.outline_resources()
+    }
+  }
+  resources.iter().map(pair => { key: pair.0, path: pair.1, }).collect()
+}
+
+///|
 pub fn TextProbe::font_info(
   self : TextProbe,
 ) -> Array[FontInfo] raise @failure.Failure {

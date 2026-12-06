@@ -4,11 +4,11 @@
 
 ### 冻结窗格
 
-`editSheet({ action: "freeze", rows, columns })` 冻结起始的指定数量行列，`0, 0` 取消冻结。`rows` 为 0–1048575，`columns` 为 0–16383 的整数。`XlsxQuery.frozen` 返回数量和 `readOnlyReason`。默认属性栏提供首行、首列、所选范围之前及取消冻结；命令沿队列先提交原生草稿。RTL 视图的起始列位于右侧。
+`editSheet({ action: "freeze", rows, columns })` 冻结起始的指定数量行列，`0, 0` 取消冻结。`rows` 为 0–1048575，`columns` 为 0–16383 的整数。`XlsxQuery.frozen` 返回数量和 `readOnlyReason`。在「视图 → 冻结窗格」菜单和工作表视图侧栏可冻结首行、首列、活动单元格之前的行列，或仅冻结到指定行或列。反向拖选时以起拖格为基准。选择单轴会取消另一轴冻结。两处共用可用状态，当前设置对应的命令会禁用。执行前先提交单元格草稿。RTL 视图的起始列位于右侧。
 
-核心修改主窗口 `sheetView` 的 pane 和 selection，保留视图属性、注释及其他窗口的源内容。一次操作进入既有历史，相同数量不增加历史；预算或保护失败保持原状态。操作不改变单元格、样式、公式缓存、calcChain 或打印。工作簿窗口保护和未知视图元数据阻止修改，未知公式继续遵循既有只读边界。
+核心修改主窗口 `sheetView` 的 pane 和 selection，保留视图属性、注释及其他窗口的源内容。冻结首行、首列或取消冻结时保留多个选区及活动单元格。一次操作进入既有历史，相同数量不增加历史；预算或保护失败保持原状态。操作不改变单元格、样式、公式缓存、calcChain 或打印。工作簿窗口保护和未知视图元数据阻止修改，未知公式继续遵循既有只读边界。
 
-网格读取普通 LTR/RTL 的 `frozen` / `frozenSplit` 视图；普通 split 仍拒绝布局。一个 R0 区域内最多绘制四个裁剪窗格，共享 4096 格和 262144 UTF-16 文字预算；核心负责命中、滚动定位及合并格跨边界。`XlsxViewport.cells[].clip` 给出所属窗格，合并格按地址去重。`XlsxSelectionGeometry` 保留锚点矩形并返回最多四个 `rects`；覆盖层绘制这些矩形，原生输入受所属窗格裁剪。
+网格读取普通 LTR/RTL 的 `frozen` / `frozenSplit` 视图；普通拆分窗格（含省略 state 的 pane）以单窗格显示，可编辑单元格，「详情」会解释显示方式。保存保留原生拆分设置。一个 R0 区域内最多绘制四个裁剪窗格，共享 4096 格和 262144 UTF-16 文字预算；核心负责命中、滚动定位及合并格跨边界。`XlsxViewport.cells[].clip` 给出所属窗格，合并格按地址去重。`XlsxSelectionGeometry` 保留锚点矩形并返回最多四个 `rects`；覆盖层绘制这些矩形，原生输入受所属窗格裁剪。
 
 ### 行列分组与折叠
 
@@ -41,7 +41,7 @@ RTL 改变列排列，不镜像字形，也不改变单元格值、格式、计�
 
 自动适配测量当前显示文字，并将物理宽度换回源字符宽度；后续原生输入沿既有自动尺寸事务更新。统计、筛选及 CSV/TSV 值输出继续使用实际计算值。公式显示不写公式结果缓存，也不移除 calcChain。受保护表的隐藏公式在公式视图中不显示，公式栏输入为空，查询 `formula` 为 `null`；隐藏标记读取本地及基础样式，显式保护覆盖沿 `applyProtection` 解释。源包保留，支持正常保存和计算。
 
-操作沿冻结窗格的普通视图和保护边界执行。窗口保护、未知视图元数据及既有未知公式只读边界仍会拒绝修改。普通分割窗格及辅助诊断仍待实现。行为参考 [ONLYOFFICE 显示开关与方向事务](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L8020-L8094)、[公式视图文字](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L9493-L9674)、[编辑文字与保护](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L16152-L16252)和 [WorksheetView.checkRtl](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L27778-L27812)。
+操作沿冻结窗格的普通视图和保护边界执行。窗口保护、未知视图元数据及既有未知公式只读边界仍会拒绝修改。拆分窗格的分隔条及各窗格独立滚动仍待实现。行为参考 [ONLYOFFICE 显示开关与方向事务](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L8020-L8094)、[公式视图文字](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L9493-L9674)、[编辑文字与保护](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L16152-L16252)和 [WorksheetView.checkRtl](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L27778-L27812)。
 
 ### 输入与保存
 
@@ -61,11 +61,11 @@ CSV 采用 CRLF 行尾，含逗号、引号、CR/LF 的字段加引号，内部�
 
 候选源片段、依赖、计算缓存和历史一起提交。新文字使用内联字符串；共享字符串顺序不变，同步计数。保存保留非目标源内容，移除失效 `calcChain`、其关系与 content type，并设置 `calcPr` 重算属性。输出重新检查 OPC 完整性；失败保留会话，不返回部分文件。不承诺整个 ZIP 字节相等。
 
-`SpreadsheetEditor` 持有一个原生 textarea 草稿。双击/F2 编辑，Enter/Tab 提交并移动，Shift+Enter 在草稿内换行，Esc 取消。草稿开始与导航进入同一队列，快速输入绑定确认后的单元格，保留原生文字与选择。离格或切表先提交；错误保留草稿与旧值。组合结束只更新草稿，提交产生一项历史。草稿中使用原生文本撤销，退出后使用核心工作簿历史。保存/打印等待命令队列，组合未结束拒绝输出。外部 revision 冲突需取消草稿并刷新，不覆盖外部修改。
+`SpreadsheetEditor` 持有一个原生 textarea 草稿。双击/F2 编辑，Enter/Tab 提交并移动，在草稿中可用 Alt+Enter（macOS 也支持 Control+Option+Return）或 Shift+Enter 插入换行。Ctrl+Enter 或 Command+Enter 保持草稿，Esc 取消。选中单格且没有草稿时，Shift+Enter 移至上一可见行。草稿开始与导航进入同一队列，快速输入绑定确认后的单元格，保留原生文字与选择。离格或切表时先处理当前草稿。查看原值后直接离开，或把编辑内容改回打开时的文本，保留单元格的源类型、原始换行和工作簿历史。提交失败时保留草稿与旧值。从选中的单元格直接开始组合输入时，取消首个候选会恢复原单元格，随后导航或保存不会清除原值或公式。在已有草稿中取消候选会保留此前输入的文字。候选确认键不会插入额外换行；确认的文本在提交草稿时产生一项历史。草稿中使用原生文本撤销，退出后使用核心工作簿历史。保存/打印等待命令队列，组合未结束拒绝输出。外部 revision 冲突需取消草稿并刷新，不覆盖外部修改。
 
 屏幕使用固定视口 Canvas 与独立覆盖层。滚动/尺寸/缩放请求按动画帧合并，过期结果丢弃；成功几何、文字和轮廓在预算内复用。选区只更新覆盖层。可见单元格提供有界 grid 语义、地址、值和只读原因，保留焦点和键盘入口。调用者拥有 client 生命周期；关闭 editor 后另行关闭 client。
 
-`SpreadsheetEditor.formulaBar` 是可挂载的稳定 DOM 节点。默认 UI 在网格上方展示公式栏和范围框。公式栏显示核心的 `cell.input`；编辑时与网格使用同一个原生 textarea，另一处显示只读镜像。切换保留草稿、目标、光标和原生撤销；组合期间不移动节点。Enter/Tab、Esc、草稿错误、切格和输出继续遵循上述队列和屏障；关闭编辑器时移除公式栏。自定义宿主可挂载该节点，组合期间保持挂载；未挂载时继续使用网格输入。
+`SpreadsheetEditor.formulaBar` 是可挂载的稳定 DOM 节点。默认 UI 在网格上方展示公式栏和范围框。公式栏右侧的箭头可展开多行或收起，保留当前草稿、选区和编辑焦点。公式栏显示核心的 `cell.input`；编辑时与网格使用同一个原生 textarea，另一处显示只读镜像。切换保留草稿、目标、光标和原生撤销；组合期间不移动节点。Enter/Tab、Esc、草稿错误、切格和输出继续遵循上述队列和屏障；关闭编辑器时移除公式栏。自定义宿主可挂载该节点，组合期间保持挂载；未挂载时继续使用网格输入。
 
 `XlsxQuery.selection.address` 返回当前选择的规范 A1 地址或矩形地址。默认范围框将输入交给既有 `select`；选择只改变运行时范围和滚动，不新增文档历史。无效或倒序地址保留原选择，已有草稿先沿队列提交。当前范围框定位当前表的单格或矩形；名称目录提供受支持矩形名称的跨表定位，归[名称引用](xlsx-calculation.md#名称引用)。
 
@@ -165,7 +165,7 @@ Web 插入、替换和粘贴图片时，向 `pictureResourceXlsx` 请求 `prepar
 
 `noCrop` 锁阻止改变裁剪，原有对象选择/尺寸锁继续生效。未知裁剪属性、子内容、注释和处理指令保护源；裁剪展开后的每轴尺寸最多 1e9 pt。无效值、舍入后为空或预算失败整体拒绝；相同裁剪、位置、尺寸及文字不新增历史。实现归 [`picture-crop.mbt`](../../../modules/formats/src/xlsx/picture-crop.mbt)，复用 DOCX 裁剪精度与现有图片事务。比例解释参考 [ONLYOFFICE 图片裁剪系数](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Image.js#L947-L959)，原生顺序沿 [BlipFill 序列化](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Fills/BlipFill.cpp#L159-L173)。
 
-每表图片和基础图形合计最多 256 项，压缩图片源合计最多 16 MiB；新输入最多 2 MiB，尺寸为 0.1–14400 pt。字体、RGBA、历史及包输出继续沿用共享预算。工作表保护、对象锁、未知锚点及复杂图形、旋转/翻转、外链及不支持的绘图样式保持保护并返回原因。`twoCellAnchor editAs="absolute"` 和复杂图形继续实施；其余资源迁移沿现有保护。实现归 [`picture-read.mbt`](../../../modules/formats/src/xlsx/picture-read.mbt)、[`picture-edit.mbt`](../../../modules/formats/src/xlsx/picture-edit.mbt)、[`picture-reflow.mbt`](../../../modules/formats/src/xlsx/picture-reflow.mbt)及 [`spreadsheet-canvas.ts`](../../../packages/xlsx/src/web/spreadsheet-canvas.ts)。
+每表图片和基础图形合计最多 256 项，压缩图片源合计最多 16 MiB；新输入最多 2 MiB，尺寸为 0.1–14400 pt。字体、RGBA、历史及包输出继续沿用共享预算。工作表保护、对象锁、未知锚点、复杂图形、翻转、外链及不支持的绘图样式保持保护并返回原因。`twoCellAnchor editAs="absolute"` 和复杂图形继续实施；其余资源迁移沿现有保护。实现归 [`picture-read.mbt`](../../../modules/formats/src/xlsx/picture-read.mbt)、[`picture-edit.mbt`](../../../modules/formats/src/xlsx/picture-edit.mbt)、[`picture-reflow.mbt`](../../../modules/formats/src/xlsx/picture-reflow.mbt)及 [`spreadsheet-canvas.ts`](../../../packages/xlsx/src/web/spreadsheet-canvas.ts)。
 
 普通图片随整表复制、改名及删除，沿现有 `editSheet` 命令和默认表管理按钮操作。复制创建独立绘图 XML 与关系，保留三种锚点、图层、文字、裁剪及部件内图片身份；不可变 PNG/JPEG 字节共用。副本图片可单独修改，源图片保持；同表便笺和结构化表继续各自建立副本。改名沿原有引用事务保留绘图归属。删除移除该表的绘图 XML、关系及内容类型，保留可能共享的图片字节。源与副本的编辑、删除及输入共用精确历史；保存重开后可继续编辑。
 
@@ -175,15 +175,23 @@ Web 插入、替换和粘贴图片时，向 `pictureResourceXlsx` 请求 `prepar
 
 结构编辑先验证工作簿中的全部支持绘图。原始客户端须先以相同 revision 的 `pictures` 或 `viewport` 提供字体 profile，默认宿主自动准备。未知绘图、共享绘图部件、工作表保护、锚点越界及候选预算失败整体拒绝。局部单元格移位保留三种锚点标记，需要跟随尺寸的对象仍响应自动行高重排。依赖行列变化沿锚点策略调整，直接对象修改仍遵守对象锁。实现归 [`picture-axis.mbt`](../../../modules/formats/src/xlsx/picture-axis.mbt)，移动和缩放策略依据 [ONLYOFFICE 行列绘图更新](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Charts/DrawingObjects.js#L3232-L3511)。
 
-画布图片可以选择、拖动及四角等比缩放。图片覆盖范围和可见手柄由核心按冻结窗格裁剪，重叠图片沿源顺序命中；方向键以 1 pt 操作，Shift 改为 10 pt，Delete 删除对象。核心保留图片选择，普通单元格选择结束图片选择；原生事务及撤销/重做同步恢复它。候选完整网格沿同一 Canvas 绘制，抬笔只提交一项历史。Escape、失焦、捕获丢失、滚动及过期几何取消候选。保存及常规修改入口先取消候选；其他命令改变几何后也会取消过期候选。只读查询保留候选。
+工作表图片可读取 DrawingML `a:xfrm` 的 `flipH` 和 `flipV`。画布和 PDF 先按源图裁剪，再在图片框内水平或垂直翻转，最后绕框中心旋转。修改角度和锚点会保留原生翻转属性。
 
-`XlsxSession/XlsxClient.execute({ operation: "selectDrawingXlsx", revision, layout, objectId })` 绑定当前网格选择图片或基础图形，null 清除选择。`execute({ operation: "drawingGestureXlsx", revision, layout, gesture: { handle, dx, dy, commit }, profile })` 返回 `{ query, drawing, selection }`。handle 为移动 0，或屏幕左上/右上/右下/左下 1–4；增量为屏幕方向的 point，核心处理 RTL。commit=false 返回候选网格及 null query，保留源、revision 和历史；commit=true 沿已有原生位置事务写入，返回 query 及 null drawing。候选只分配新的绘制身份，不能据此确认保存。手势增量每轴限 ±14400 pt，沿用原生尺寸、位置、锁定、资源及历史预算。缩放固定对角；图片保留当前比例，图形自由调整宽高，noChangeAspect 锁要求等比。翻转继续实施。实现归 [`drawing-pointer.mbt`](../../../modules/formats/src/xlsx/drawing-pointer.mbt)及 [`spreadsheet-drawing-pointer.ts`](../../../packages/xlsx/src/web/spreadsheet-drawing-pointer.ts)，参考 [ONLYOFFICE 缩放候选及比例保护](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/ResizeTracks.js#L634-L678)。
+画布图片可以选择、拖动、用四角等比缩放，也可拖动四条边的中点调整尺寸。小图的中心可用于移动。窗格空间充足时，缩放柄排在小图周围；靠近窗格边界时，手柄随图片的显示尺寸缩小。图片贴近行列标题时，旋转柄会向窗格内侧错开，仍可拖动。图片覆盖范围和可见手柄由核心按冻结窗格裁剪，重叠图片沿源顺序命中；方向键以 1 pt 操作，Shift 改为 10 pt，Delete 删除对象。核心保留图片选择，普通单元格选择结束图片选择；原生事务及撤销/重做同步恢复它。候选完整网格沿同一 Canvas 绘制，抬笔只提交一项历史。Escape、失焦、捕获丢失、滚动及过期几何取消候选。保存及常规修改入口先取消候选；其他命令改变几何后也会取消过期候选。只读查询保留候选。
 
-绘图拖动及四角缩放复用现有指针调度器，在视口边缘持续滚动。可选 `gesture.viewport = { originX, originY, scrollX, scrollY }` 使用 point：origin 是开始时相对原网格画布的屏幕坐标，scroll 是当前绝对滚动量，两轴均非负，RTL 水平量也为正。核心从原布局换算冻结/滚动区域及 RTL 位移，候选网格和对象选框使用当前滚动位置。候选保留源、revision 和历史，抬笔只提交一项位置事务；Escape、手动滚动、保存和释放实例沿已有取消屏障恢复原对象。起点必须位于原视口内，滚动量每轴最多 10⁹ pt，换算后的总增量继续受 ±14400 pt 限制。宿主按候选网格更新滚动范围，保留原手势布局身份；外部视口变化仍取消手势。坐标依据参考 [ONLYOFFICE 绘图区域偏移换算](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Charts/DrawingObjects.js#L4172-L4193)。
+原工作簿分别控制图片及基础图形的移动和缩放。锁定位置时，点击对象仍会选中，拖动本体或使用方向键不会移动。可用的尺寸手柄仍按对侧锚点缩放，包括拖动左边或上边时随尺寸自然变化的坐标。直接在属性面板或 `setShape`、`setPicture` 中改位置受原文件保护。锁定尺寸时，选框隐藏八个缩放手柄，移动和旋转分别按各自的锁决定。图片属性和视口对象仅在受限时返回 `canMove: false` 或 `canResize: false`。禁止选择的普通图片和图形仍会绘制，几何保留在 `XlsxViewport.objects` 中。
+
+`XlsxSession/XlsxClient.execute({ operation: "selectDrawingXlsx", revision, layout, objectId })` 绑定当前网格选择图片或基础图形，null 清除选择。`execute({ operation: "drawingGestureXlsx", revision, layout, gesture: { handle, dx, dy, commit }, profile })` 返回 `{ query, drawing, selection }`。handle 为移动 0、屏幕左上/右上/右下/左下角 1–4、上/右/下/左边中点 5–8。增量使用屏幕方向的 point，核心处理 RTL。commit=false 返回候选网格及 null query，保留源、revision 和历史；commit=true 沿已有原生位置事务写入，返回 query 及 null drawing。候选只分配新的绘制身份，不能据此确认保存。手势增量每轴限 ±14400 pt，沿用原生尺寸、位置、锁定、资源及历史预算。拖动角柄时固定对角，图片默认等比缩放。拖动边柄时固定对边，仅使用垂直于所拖边的位移。未锁比例的形状和图片只改变一个尺寸。原生 `noChangeAspect` 锁生效时，另一轴围绕中心等比缩放。SDK 新插入的图片自带此锁。翻转继续实施。实现归 [`drawing-pointer.mbt`](../../../modules/formats/src/xlsx/drawing-pointer.mbt)及 [`spreadsheet-drawing-pointer.ts`](../../../packages/xlsx/src/web/spreadsheet-drawing-pointer.ts)，参考 [ONLYOFFICE 缩放候选及比例保护](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/ResizeTracks.js#L634-L678)。
+
+绘图拖动、角柄和边柄缩放复用现有指针调度器，在视口边缘持续滚动。可选 `gesture.viewport = { originX, originY, scrollX, scrollY }` 使用 point：origin 是开始时相对原网格画布的屏幕坐标，scroll 是当前绝对滚动量，两轴均非负，RTL 水平量也为正。核心从原布局换算冻结/滚动区域及 RTL 位移，候选网格和对象选框使用当前滚动位置。候选保留源、revision 和历史，抬笔只提交一项位置事务；Escape、手动滚动、保存和释放实例沿已有取消屏障恢复原对象。起点必须位于原视口内，滚动量每轴最多 10⁹ pt，换算后的总增量继续受 ±14400 pt 限制。宿主按候选网格更新滚动范围，保留原手势布局身份；外部视口变化仍取消手势。坐标依据参考 [ONLYOFFICE 绘图区域偏移换算](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Charts/DrawingObjects.js#L4172-L4193)。
 
 `editSheet(revision, sheet, { action: "drawingOrder", objectId, direction })` 调整图片与基础图形层次。direction 接受 `front`、`back`、`forward`、`backward`，对应置顶、置底及移动一层。默认图片和图形面板使用四个图层按钮。核心移动原始锚点片段，保留身份、位置、尺寸、文字、裁剪、资源和片段间的注释/空白；网格显示、命中及 PDF 采用同一原生顺序。一次实际调整只记一项历史，并选择目标图片；已经位于边界时保持源、revision、选择和历史。普通单元格输入可以继续，撤销/重做和重开保持原生内容。同步核心或原始客户端先用相同 revision 的 `pictures` 或 `viewport` 提供字体 profile，默认宿主自动准备。锁定、工作表保护、失效身份、未知绘图或预算失败整体拒绝。基础图形共用原生顺序；组内层次继续实施。实现归 [`drawing-order.mbt`](../../../modules/formats/src/xlsx/drawing-order.mbt)，参考 [ONLYOFFICE 图层顺序操作](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/CommonController.js#L9589-L9688)。
 
 ### 工作表基础图形
+
+编辑已有图形时，水平位置、垂直位置、宽度和高度均以磅为单位。按 Enter 或离开字段会单独提交该值，Esc 取消当前输入。每次有效改动可独立撤销，应用名称、文字或外观草稿时沿用最新几何。原工作簿锁定长宽比时，修改一边会等比调整另一边。面板按原生锁分别限制位置、尺寸、形状类型和文字格式。禁止选择的形状仍会绘制，`XlsxViewport.objects` 保留其几何并返回 `selectable: false`，画布跳过该形状的鼠标和键盘控件。宿主可通过 `setShape(id, current => settings)` 在命令执行时读取最新属性。
+
+在“图形与文本框”面板选好图形后，选择水平或垂直对齐方式即会移动框内文字。选择“两端对齐”时，自动换行的文字会扩展到两侧内边距，段落末行保留自然间距。该设置保存为 DrawingML 段落属性 `algn="just"`，画布和 PDF 使用同一排版结果。每次有效改动可单独撤销。名称、文字、字号等草稿在点击“应用图形属性”时提交。宿主可用 `setShapeAlignment(id, { align })` 或 `setShapeAlignment(id, { vertical })` 单独修改一轴。
 
 `SpreadsheetEditor.objects.shapes()` 返回当前表的 `{ revision, sheet, reason, items }`。`insertShape(kind, width, height, text)` 在所选单元格插入矩形、椭圆、直线或文本框，kind 分别为 `rect`、`ellipse`、`line`、`textBox`。`setShape(id, settings)` 修改完整属性，`deleteShape(id)` 删除目标。同步 `XlsxSession` 和 Worker `XlsxClient` 使用对应的显式 revision/sheet/profile 参数。宿主复用现有草稿屏障和串行队列。默认图形面板提供创建、完整属性修改和删除；原生文字输入与属性提交沿用同一文档历史。
 
@@ -193,11 +201,17 @@ Web 插入、替换和粘贴图片时，向 `pictureResourceXlsx` 请求 `prepar
 
 无描边的实心矩形使用现有矩形填充图元。核心保留源几何、颜色、文字和锚点，Canvas 复用共享的像素边界处理。50%、100%、150% 三种缩放下，固定、随格移动和随格缩放三种锚点的独立原生整页 Canvas/PDF 均为 0/0。有描边及其他几何保留原路径；本项不增加宿主采样规则。范围与右到左剩余差异见[测试说明](../testing.md#当前兼容证据入口)。
 
-相同属性不新增历史；修改、层次、行列插入、复制、删除与普通输入共用精确历史，保存后可继续编辑。核心手势区分图形自由缩放与图片等比缩放，候选保留源及历史；默认画布控件支持选择、拖动、四角缩放、方向键、Shift 大步移动及 Delete 删除；图片和图形按各自原生事务处理。选择、移动、尺寸、比例、文字和形状类型锁分别保护对应修改。未知属性、扩展、注释、处理指令、复杂文字、旋转/翻转及复杂几何受保护，候选资源或输出超限整体拒绝。这里只覆盖普通统一文字图形，尚不代表完整 DrawingML 支持。
+在编辑视图中，双击可编辑的矩形、椭圆或文本框，可在画布上的对象内直接输入文字。Enter 换行，单击对象外提交这次编辑，Esc 取消。一次撤销可恢复提交前的文字。原生文字锁和工作表保护继续生效。双击图片或直线打开对象属性；右键、Shift+F10 和「开始」中的编辑按钮也可打开属性。旋转角度以度为单位，按 Enter 或离开输入框后应用。关闭属性面板会将键盘焦点还给目标对象（若仍可见）。
+
+相同属性不新增历史；修改、层次、行列插入、复制、删除与普通输入共用精确历史，保存后可继续编辑。缩放候选保留源及历史。默认画布控件支持选择、拖动、四角与四边缩放、方向键、Shift 大步移动及 Delete 删除。图片和基础图形可拖动旋转柄自由旋转。按住 Shift 会将当前角度对齐到最近的 15°，松开 Shift 即恢复自由角度。聚焦旋转柄后，方向键每次旋转 1°，Shift 加方向键每次旋转 15°。松开鼠标提交一次，Esc 取消预览。图片和图形按各自原生事务处理。选择、移动、尺寸、比例、旋转、文字和形状类型锁分别保护对应修改。未知属性、扩展、注释、处理指令、复杂文字、翻转及复杂几何受保护，候选资源或输出超限整体拒绝。这里只覆盖普通统一文字图形，尚不代表完整 DrawingML 支持。
 
 实现归 [`shape-read.mbt`](../../../modules/formats/src/xlsx/shape-read.mbt)、[`shape-edit.mbt`](../../../modules/formats/src/xlsx/shape-edit.mbt)、[`shape-preserve.mbt`](../../../modules/formats/src/xlsx/shape-preserve.mbt)、[`shape-paint.mbt`](../../../modules/formats/src/xlsx/shape-paint.mbt)及 [`xlsx-shapes.ts`](../../../packages/xlsx/src/core/xlsx-shapes.ts)。椭圆文字矩形参考 [ONLYOFFICE CreateGeometry](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L3100-L3117)，锁定分类参考 [GraphicObjectBase](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/GraphicObjectBase.js#L166-L183)。
 
 ### 工作表图表
+
+双击图表，或右击后选择“编辑图表”，可直接打开这张图表的数据与尺寸面板。选中图表后，Shift+F10 可打开同一菜单。撤销标题修改时，面板和画布同步恢复。保留原生样式的导入图表在面板内提示数据编辑限制；缩放、移动等操作仍按该对象的保护状态处理。窄窗口把面板放在工作表下方。
+
+普通图表支持在编辑面板中更改系列颜色。柱形图和条形图还可按系列和类别指定一个数据点，堆积与百分比堆积沿用同一操作。未单独设色的数据点跟随系列，图例保留系列颜色。饼图和圆环图按扇区设色，多环共用类别配色。选择颜色或恢复默认各占一项撤销记录。原生文件分别以系列样式和数据点索引保存颜色。[ONLYOFFICE 系列与数据点填充](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/ChartSpace.js#L4306-L4391)
 
 工作表绘图锚点和图表关系有效时，视口保留能绘制的对象，并为不支持的图表内容报告部件路径。绘图编辑和该工作表的打印仍要求完整读取绘图目录。原样保存保留全部图表部件。[兼容性验证](../testing.md#当前兼容证据入口)
 

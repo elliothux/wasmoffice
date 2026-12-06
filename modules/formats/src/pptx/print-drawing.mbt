@@ -27,7 +27,18 @@ pub fn Session::preview_keys(
   part : String,
 ) -> Array[String] raise @failure.Failure {
   self.check_revision(revision)
-  self.source_slide(part).image_keys()
+  self.source_slide(part).preview_image_keys()
+}
+
+///|
+fn Slide::preview_image_keys(
+  self : Slide,
+) -> Array[String] raise @failure.Failure {
+  let keys = self.image_keys(visible_only=true)
+  guard keys.length() <= 256 else {
+    @failure.reject("limit-exceeded", "Presentation images exceed 256")
+  }
+  keys
 }
 
 ///|
@@ -39,9 +50,195 @@ pub fn Session::preview_drawing(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images : @layout.Images,
+  current_images~ : Bool = false,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let slide = self.source_slide(part)
+  let keys = slide.preview_image_keys()
+  if current_images {
+    self.check_preview_image_sizes(keys, images)
+  }
+  self.preview_slide_drawing(slide, revision, probe, profile, images, keys~)
+}
+
+///|
+/// Paints a temporary opacity override for the current selection.
+pub fn Session::preview_opacity(
+  self : Session,
+  revision : Int32,
+  part : String,
+  action : String,
+  opacity : Double,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  images : @layout.Images,
+) -> Json raise @failure.Failure {
+  self.check_revision(revision)
+  guard part == self.selection.slide else {
+    @failure.reject(
+      "invalid-slide", "Opacity preview requires the current slide",
+    )
+  }
+  guard self.selection.mode == "object" && !self.selection.objects.is_empty() else {
+    @failure.reject(
+      "invalid-operation", "Opacity preview requires selected objects",
+    )
+  }
+  guard opacity >= 0 && opacity <= 1 else {
+    @failure.reject("invalid-operation", "Opacity must be between zero and one")
+  }
+  guard ["fillOpacity", "strokeOpacity", "imageOpacity"].contains(action) else {
+    @failure.reject("invalid-operation", "Unknown opacity preview action")
+  }
+  let slide = self.current()
+  if action == "imageOpacity" {
+    let reason = self.opacity_reason(self.selected_image(false))
+    guard reason.is_empty() else {
+      @failure.reject("protected-content", reason)
+    }
+  } else {
+    for id in self.selection.objects {
+      let reason = self.paint_opacity_reason(
+        slide.object(id),
+        action == "strokeOpacity",
+      )
+      guard reason.is_empty() else {
+        @failure.reject("protected-content", reason)
+      }
+    }
+  }
+  let objects = slide.objects.map(object => {
+    if !self.selection.objects.contains(object.id) {
+      return object
+    }
+    match action {
+      "strokeOpacity" => { ..object, stroke_alpha: opacity, }
+      "imageOpacity" => { ..object, opacity, }
+      _ =>
+        {
+          ..object,
+          fill_alpha: opacity,
+          opacity: if object.fill_source is Some((source, _)) &&
+            source.node.name == "blipFill" {
+            opacity
+          } else {
+            object.opacity
+          },
+        }
+    }
+  })
+  self.preview_slide_drawing(
+    { ..slide, objects, },
+    revision,
+    probe,
+    profile,
+    images,
+  )
+}
+
+///|
+/// Paints a temporary native adjustment for the selected shapes.
+pub fn Session::preview_shape_adjustment(
+  self : Session,
+  revision : Int32,
+  part : String,
+  name : String,
+  value : Double?,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  images : @layout.Images,
+) -> Json raise @failure.Failure {
+  self.check_revision(revision)
+  self.check_idle()
+  guard part == self.selection.slide else {
+    @failure.reject(
+      "invalid-slide", "Shape adjustment preview requires the current slide",
+    )
+  }
+  let original = self.current()
+  guard original.read_only.is_empty() else {
+    @failure.reject("protected-content", original.read_only)
+  }
+  let changes = self.adjust_shape(name, value)
+  let slide = if changes.is_empty() {
+    original
+  } else {
+    let (fitted, _) = self.prepare_fitted(
+      original,
+      changes,
+      self.selection.objects,
+      probe,
+      profile,
+    )
+    let index = self.source_index(part)
+    let (bounded, _) = self.normalize_groups(
+      fitted,
+      self.main,
+      index,
+      self.parts,
+    )
+    let (connected, _) = self.normalize_connectors(
+      bounded,
+      self.main,
+      index,
+      self.parts,
+    )
+    connected
+  }
+  self.preview_slide_drawing(slide, revision, probe, profile, images)
+}
+
+///|
+/// Paints a temporary crop for the selected picture.
+pub fn Session::preview_crop(
+  self : Session,
+  revision : Int32,
+  part : String,
+  crop : Array[Double],
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  images : @layout.Images,
+  resize_frame~ : Bool = false,
+) -> Json raise @failure.Failure {
+  self.check_revision(revision)
+  guard part == self.selection.slide else {
+    @failure.reject("invalid-slide", "Crop preview requires the current slide")
+  }
+  let crop = normalized_image_crop(crop)
+  let selected = self.selected_image(true)
+  let next = self.cropped_picture(selected, crop, resize_frame~)
+  let slide = self.current()
+  let objects = slide.objects.map(object => {
+    if object.id == selected.id {
+      next
+    } else {
+      object
+    }
+  })
+  let preview = { ..slide, objects, }
+  self.preview_slide_drawing(
+    if resize_frame {
+      preview.group_bounds([selected.id]).connector_bounds(slide)
+    } else {
+      preview
+    },
+    revision,
+    probe,
+    profile,
+    images,
+  )
+}
+
+///|
+fn Session::preview_slide_drawing(
+  self : Session,
+  slide : Slide,
+  revision : Int32,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  images : @layout.Images,
+  keys? : Array[String],
+) -> Json raise @failure.Failure {
   let (page, _, _) = paint_slide(
     slide,
     self.width,
@@ -58,7 +255,13 @@ pub fn Session::preview_drawing(
     fonts: probe.font_info(),
     links: [],
   }
-  drawing_batch(document, revision, slide.image_keys(), probe, images)
+  drawing_batch(
+    document,
+    revision,
+    keys.unwrap_or_else(() => slide.image_keys(visible_only=true)),
+    probe,
+    images,
+  )
 }
 
 ///|
@@ -76,10 +279,11 @@ fn drawing_batch(
       resources.push(identity)
     }
   }
+  let regions = document.drawing(images, glyph_raster=FractionalGlyphs)
   {
     "revision": revision,
-    "regions": document.drawing(images, glyph_raster=FractionalGlyphs),
-    "outlines": probe.outline_resources(),
+    "regions": regions,
+    "outlines": probe.drawing_outlines(regions),
     "images": resources,
   }
 }

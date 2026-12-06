@@ -45,6 +45,16 @@ export interface XlsxTableStyle {
   rowStripes: boolean;
   columnStripes: boolean;
 }
+export function tableStyleSettings(table: XlsxTable): XlsxTableStyle {
+  const {
+    style: name,
+    firstColumn,
+    lastColumn,
+    rowStripes,
+    columnStripes,
+  } = table;
+  return { name, firstColumn, lastColumn, rowStripes, columnStripes };
+}
 export interface XlsxTableStyleChoice {
   name: string;
   readOnlyReason: string;

@@ -27,12 +27,15 @@ export interface XlsxShapeSettings {
   size: number;
   color: string;
   wrap: boolean;
-  align: "left" | "center" | "right";
+  align: "left" | "center" | "right" | "justify";
   vertical: "top" | "center" | "bottom";
   insets: { left: number; top: number; right: number; bottom: number };
 }
 export interface XlsxShape extends XlsxShapeSettings {
   id: string;
+  locks?: Partial<
+    Record<"move" | "resize" | "aspect" | "text" | "preset" | "select", true>
+  >;
 }
 export interface XlsxShapes {
   revision: number;
@@ -116,7 +119,7 @@ function settings(value: unknown, editable: boolean): void {
     !color(p.color) ||
     typeof p.wrap !== "boolean" ||
     typeof p.align !== "string" ||
-    !["left", "center", "right"].includes(p.align) ||
+    !["left", "center", "right", "justify"].includes(p.align) ||
     typeof p.vertical !== "string" ||
     !["top", "center", "bottom"].includes(p.vertical) ||
     !["left", "top", "right", "bottom"].every((key) =>

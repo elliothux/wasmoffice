@@ -149,12 +149,23 @@ pub struct PdfSelection {
 pub extend PdfSelection with ToJson::{to_json}
 
 ///|
-#derive(ToJson)
 pub struct PdfHit {
   page : String
   layoutId : Int32
   revision : Int32
   offset : Int32
+  annotation : String?
+}
+
+///|
+pub impl ToJson for PdfHit with fn to_json(self) {
+  {
+    "page": self.page,
+    "layoutId": self.layoutId,
+    "revision": self.revision,
+    "offset": self.offset,
+    "annotation": self.annotation.map(Json::string).unwrap_or(Json::null()),
+  }
 }
 
 ///|
@@ -227,6 +238,7 @@ struct PageDisplay {
   region : @layout.DrawingRegion
   text : String
   spans : Array[TextSpan]
+  annotationHits : Array[PdfAnnotationHit]
   textComplete : Bool
   displayComplete : Bool
   diagnostics : Array[String]
@@ -235,6 +247,12 @@ struct PageDisplay {
   flateImages : Map[String, FlateImage]
   probe : @layout.TextProbe
   outlines : Array[@layout.Outline]
+}
+
+///|
+priv struct PdfAnnotationHit {
+  id : String
+  bounds : @layout.Border
 }
 
 ///|
@@ -284,6 +302,7 @@ pub struct PdfSession {
   mut layoutId : Int32
   mut display : PageDisplay?
   views : Map[Int32, PageDisplay]
+  priv searchCache : Map[String, PdfText]
   priv mut encodedDisplay : (PdfDisplayContent, String)?
   mut current : String
   mut selection : (Int32, Int32)
@@ -374,6 +393,7 @@ pub fn PdfSession::close(self : PdfSession) -> Unit {
     display.probe.close()
   }
   self.views.clear()
+  self.searchCache.clear()
   self.encodedDisplay = None
   self.display = None
   self.document.sdk_clear()

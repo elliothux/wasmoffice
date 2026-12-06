@@ -156,6 +156,13 @@ fn shape_path(
   height : Double,
   adjustments : (Double, Double, Double),
 ) -> Array[@layout.PathSegment] {
+  if preset == "curvedRightArrow" {
+    let arrow = curved_right_arrow(width, height, adjustments)
+    return arrow.main_path + arrow.shade_path
+  }
+  if math_symbol_shape(preset) {
+    return math_symbol_path(preset, width, height, adjustments)
+  }
   if preset == "heart" {
     return heart_path(width, height)
   }

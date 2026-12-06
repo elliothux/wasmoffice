@@ -1,4 +1,24 @@
 ///|
+pub fn bookmark_name_key(name : String) -> String {
+  @casefold.casefold(name)
+}
+
+///|
+pub fn valid_bookmark_name(name : String) -> Bool {
+  guard !name.is_empty() && name.length() <= 40 else { return false }
+  for index, character in name.iter2() {
+    if character != '_' {
+      match @casing.general_category(character) {
+        Lu | Ll | Lt | Lm | Lo | Nl => ()
+        Nd | Mn | Mc | Me if index != 0 => ()
+        _ => return false
+      }
+    }
+  }
+  true
+}
+
+///|
 pub(all) struct PageReference {
   bookmark : String
   format : String
@@ -14,17 +34,7 @@ pub fn PageReference::parse(
   guard parts.length() >= 2 &&
     parts.length() <= 5 &&
     parts[0] == "PAGEREF" &&
-    !parts[1].is_empty() &&
-    parts[1].length() <= 40 &&
-    parts[1]
-    .iter()
-    .all(c => {
-      c == '_' ||
-      (c >= 'A' && c <= 'Z') ||
-      (c >= 'a' && c <= 'z') ||
-      (c >= '0' && c <= '9')
-    }) &&
-    !(parts[1][0] >= 48 && parts[1][0] <= 57) else {
+    valid_bookmark_name(parts[1].to_owned()) else {
     @failure.reject("unsupported-layout", "Invalid page reference target")
   }
   let mut format = ""

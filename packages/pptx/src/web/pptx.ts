@@ -1,3 +1,7 @@
+import {
+  rethrowImportInspectionError,
+  rethrowRejectedEdit,
+} from "./presentation-input-error.js";
 import type { EngineHandle } from "@open-document/wasm";
 import { verifyEncodedImage } from "@open-document/web-core/image";
 import { verifyPresentationMedia } from "./presentation-media.js";
@@ -95,6 +99,9 @@ const viewCommands = new Set<PptxCommand["operation"]>([
   "printLayoutPptx",
   "previewKeysPptx",
   "previewPptx",
+  "previewOpacityPptx",
+  "previewShapeAdjustmentPptx",
+  "previewCropPptx",
   "imageKeysPptx",
   "imagePptx",
   "prepareImagePptx",
@@ -230,7 +237,19 @@ export class PptxClient extends PptxWorkerSession {
       await this.verifyRaster(bytes);
       command = { ...command, change: { ...command.change, bytes } };
     }
-    return super.execute(command);
+    const result = super.execute(command);
+    if (command.operation === "inspectPptxSlides")
+      return result.catch(rethrowImportInspectionError);
+    if (
+      command.operation === "editPptxObjects" ||
+      command.operation === "editPptxSlides"
+    ) {
+      const { action } = command.change;
+      return result.catch((error: unknown) =>
+        rethrowRejectedEdit(action, error),
+      );
+    }
+    return result;
   }
   private async verifyRaster(bytes: Uint8Array): Promise<void> {
     const header = await this.execute({

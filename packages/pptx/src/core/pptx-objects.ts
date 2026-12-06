@@ -1,3 +1,5 @@
+import { checkImageTileEdit } from "./pptx-image-tile.js";
+import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import { checkPptxConnectorEdit } from "./pptx-connectors.js";
 import { record } from "@open-document/wasm/abi/validation";
 import {
@@ -46,11 +48,13 @@ export interface PptxGeometry {
   outline: PptxPoint[];
   outlines: PptxPoint[][];
   handles: PptxPoint[];
+  rotationHandle: boolean;
   adjustmentHandles: (PptxPoint & { name: "adj" | "adj1" | "adj2" | "adj3" })[];
   rects: PptxPoint[][];
   caret: (PptxPoint & { endX: number; endY: number; height: number }) | null;
 }
 export interface PptxHit {
+  tableDivider?: "row" | "column";
   object: string;
   offset: number;
   readOnlyReason: string;
@@ -78,7 +82,7 @@ export interface PptxTable {
     fill: string | null;
     borderColor: string | null;
     borderWidth: number | null;
-    borderDash: PptxDash | null;
+    borderDash: PptxDash | "custom" | "mixed" | null;
     borderOpacity: number | null;
     fillOpacity: number | null;
     left: number | null;
@@ -101,24 +105,6 @@ const tableOperations = [
   "merge",
   "unmerge",
 ] as const;
-
-export function imageInsets(value: unknown): void {
-  if (
-    !Array.isArray(value) ||
-    value.length !== 4 ||
-    value.some(
-      (v) =>
-        typeof v !== "number" ||
-        !Number.isFinite(v) ||
-        v < -21474.83648 ||
-        v > 21474.83647,
-    )
-  )
-    throw new Error("Invalid image destination insets");
-  const values = value.map((v) => Math.round(v * 100000));
-  if (values[0]! + values[2]! >= 100000 || values[1]! + values[3]! >= 100000)
-    throw new Error("Image destination must retain positive area");
-}
 
 import { checkPptxShapeGradient } from "./pptx-background.js";
 import {
@@ -221,6 +207,25 @@ export function number(value: unknown, low = 0, high = 0x7fffffff): number {
 }
 export function checkPptxObjectEdit(value: unknown): void {
   const change = record(value);
+  if (change.action === "visibility") {
+    if (
+      Object.keys(change).length !== 4 ||
+      Object.keys(change).some(
+        (key) => !["action", "slide", "object", "hidden"].includes(key),
+      ) ||
+      typeof change.slide !== "string" ||
+      !change.slide ||
+      change.slide.length > 1024 ||
+      !change.slide.isWellFormed() ||
+      typeof change.object !== "string" ||
+      !change.object ||
+      change.object.length > 1024 ||
+      !change.object.isWellFormed() ||
+      typeof change.hidden !== "boolean"
+    )
+      throw new Error("Invalid PPTX object visibility");
+    return;
+  }
   if (checkPptxChartEdit(value) || checkPptxMathEdit(value)) return;
   if (change.action === "insertWordArt") {
     const text = objectText(change.text);
@@ -364,8 +369,10 @@ export function checkPptxObjectEdit(value: unknown): void {
       throw new Error("Invalid PPTX table dimensions");
     return;
   }
+  if (change.action === "imageTile" || change.action === "imageRotateWithShape")
+    return checkImageTileEdit(change);
   if (change.action === "imageInsets") {
-    imageInsets(change.insets);
+    checkImageRectangle("insets", change.insets);
     if (
       Object.keys(change).length !== 2 ||
       Object.keys(change).some((key) => !["action", "insets"].includes(key))
@@ -486,15 +493,17 @@ export function checkPptxObjectEdit(value: unknown): void {
     return;
   }
   if (change.action === "imageCrop") {
-    const l = number(change.left, 0, 0.99999),
-      t = number(change.top, 0, 0.99999),
-      r = number(change.right, 0, 0.99999),
-      b = number(change.bottom, 0, 0.99999);
     if (
-      Math.round(l * 100000) + Math.round(r * 100000) >= 100000 ||
-      Math.round(t * 100000) + Math.round(b * 100000) >= 100000
+      change.resizeFrame !== undefined &&
+      typeof change.resizeFrame !== "boolean"
     )
-      throw new Error("Invalid PPTX picture crop area");
+      throw new Error("Invalid PPTX crop preview");
+    checkImageRectangle("crop", [
+      change.left,
+      change.top,
+      change.right,
+      change.bottom,
+    ]);
     return;
   }
   if (

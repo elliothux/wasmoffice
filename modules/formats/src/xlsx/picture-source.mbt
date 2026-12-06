@@ -50,8 +50,12 @@ fn picture_frame_source(
 }
 
 ///|
-fn picture_transform(rect : @layout.Border) -> String {
-  "<odA:xfrm xmlns:odA=\"\{picture_drawing_uri}\"><odA:off x=\"\{picture_emu(rect.x)}\" y=\"\{picture_emu(rect.y)}\"/><odA:ext cx=\"\{picture_emu(rect.width)}\" cy=\"\{picture_emu(rect.height)}\"/></odA:xfrm>"
+fn picture_transform(
+  rect : @layout.Border,
+  rotation~ : String? = None,
+) -> String {
+  let attribute = rotation.map(value => " rot=\"\{value}\"").unwrap_or("")
+  "<odA:xfrm\{attribute} xmlns:odA=\"\{picture_drawing_uri}\"><odA:off x=\"\{picture_emu(rect.x)}\" y=\"\{picture_emu(rect.y)}\"/><odA:ext cx=\"\{picture_emu(rect.width)}\" cy=\"\{picture_emu(rect.height)}\"/></odA:xfrm>"
 }
 
 ///|
@@ -208,6 +212,9 @@ priv struct PictureQuery {
   height : Double
   crop : Array[Double]
   key : String
+  selectable : Bool?
+  canMove : Bool?
+  canResize : Bool?
 }
 
 ///|
@@ -220,14 +227,22 @@ pub fn Session::pictures(
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let sheet = self.sheets[self.sheet_index(sheet)]
-  let dimensions = self.resolved_dimensions(sheet, probe, profile)
   let mut reason = self.dimension_reason(sheet)
-  let entries = self.sheet_pictures(sheet, dimensions) catch {
-    @failure.Failure(code="limit-exceeded", ..) as error => raise error
-    @failure.Failure(message~, ..) => {
-      reason = message
-      []
+  let nodes = sheet.document.nodes()
+  let root = nodes[0]
+  let entries = if nodes.any(node => {
+      node.parent == root.id && node.uri == root.uri && node.name == "drawing"
+    }) {
+    let dimensions = self.resolved_dimensions(sheet, probe, profile)
+    self.sheet_pictures(sheet, dimensions) catch {
+      @failure.Failure(code="limit-exceeded", ..) as error => raise error
+      @failure.Failure(message~, ..) => {
+        reason = message
+        []
+      }
     }
+  } else {
+    []
   }
   self.font_context = Some((probe, profile.copy()))
   let result : DrawingQuery[PictureQuery] = {
@@ -245,6 +260,21 @@ pub fn Session::pictures(
       height: p.rect.height,
       crop: p.crop,
       key: picture_key(p.media.unwrap()),
+      selectable: if p.pointer_selectable {
+        None
+      } else {
+        Some(false)
+      },
+      canMove: if p.can_move() {
+        None
+      } else {
+        Some(false)
+      },
+      canResize: if p.can_resize() {
+        None
+      } else {
+        Some(false)
+      },
     }),
   }
   ToJson::to_json(result)

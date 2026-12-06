@@ -98,7 +98,9 @@ export async function prepareFile(
       ...opened,
       originalName: document.name,
       imported: !fromFile && document.blank === true,
-      draftCanSave: false,
+      get draftCanSave() {
+        return opened.editor.inlineDraftCanSave;
+      },
       cancelDraft: () => opened.editor.cancelDraft(),
       navigate: (index) => {
         const target = opened.editor.snapshot.pages[index];

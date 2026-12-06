@@ -220,13 +220,7 @@ fn Session::maintain_charts(
     link.kind == relationship_uri + "drawing" &&
     sheets.any(sheet => sheet.id == link.owner)
   })
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: calculation.names,
-  }
+  let work : FormulaWork = self.formula_work(names=calculation.names)
   let seen : Set[String] = Set([])
   let relationship_namespace = relationship_uri[:relationship_uri.length() - 1].to_owned()
   let mut original_drawing : (String, @xml.Document)? = None
@@ -292,13 +286,7 @@ fn Session::maintain_charts(
       chart.native_bubble.map(bubble => bubble.sizes) {
       continue
     }
-    if next.native_line is Some(_) ||
-      next.native_radar is Some(_) ||
-      next.native_area is Some(_) ||
-      next.native_bubble is Some(_) ||
-      next.native_circular is Some(_) ||
-      next.native_bar is Some(_) ||
-      next.native_surface is Some(_) {
+    if next.has_native_format() {
       let (document, edit) = next.update_caches(link.target, original)
       parts[link.target] = document
       edits.push((link.target, edit))

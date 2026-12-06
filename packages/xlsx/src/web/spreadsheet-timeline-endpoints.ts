@@ -13,6 +13,7 @@ export function stepTimelineEndpoint(
   const sheet = host.current().query.sheet;
   return host.run(async () => {
     await host.prepare();
+    if (client.readOnly) return;
     const now = host.current(),
       timeline = now.layout?.objects.find(
         (item) => item.id === object,

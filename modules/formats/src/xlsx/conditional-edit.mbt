@@ -47,13 +47,7 @@ fn Session::commit_conditional(
   if self.font_context is Some((probe, profile)) &&
     self.grid is Some(grid) &&
     grid.sheet == sheet.id {
-    let work : FormulaWork = {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: { row: 1, column: 1, },
-      names: self.formula_names(),
-    }
+    let work : FormulaWork = self.formula_work()
     let conditional = self.conditional_rules(
       sheets[index],
       index,
@@ -119,13 +113,7 @@ fn Session::set_conditional(
   let sheet = self.sheets[index]
   let reason = self.dimension_reason(sheet)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   let conditional = self.conditional_rules(sheet, index, self.sheets, work)
   guard conditional.reason.is_empty() else {
     @failure.reject("protected-content", conditional.reason)
@@ -308,13 +296,7 @@ fn Session::move_conditional(
   let sheet = self.sheets[index]
   let reason = self.dimension_reason(sheet)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   let conditional = self.conditional_rules(sheet, index, self.sheets, work)
   guard conditional.reason.is_empty() else {
     @failure.reject("protected-content", conditional.reason)

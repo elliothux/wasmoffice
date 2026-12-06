@@ -19,6 +19,10 @@ fn Object::local_connection_sites(
     return self.elbow_connection_sites()
   }
   match self.preset {
+    "curvedRightArrow" =>
+      curved_right_arrow_guides(w, h, self.adjustments).sites
+    "mathPlus" | "mathEqual" =>
+      math_symbol_sites(self.preset, w, h, self.adjustments)
     "wedgeRoundRectCallout" =>
       [
         ..sides,

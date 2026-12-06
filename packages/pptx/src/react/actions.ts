@@ -22,7 +22,7 @@ export async function output(
   }
 }
 export function clipboard(editor: PresentationEditor): ClipboardActions {
-  const query = editor.query;
+  const query = editor.getSnapshot().data;
   const textMode = query.selection.mode === "text";
   const objects = query.objects.filter((object) =>
     query.selection.objects.includes(object.id),

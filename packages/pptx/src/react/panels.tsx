@@ -1,3 +1,5 @@
+import { objectSelectionReason } from "../web/presentation-semantics.js";
+import { pptxReason } from "../web/presentation-messages.js";
 export type { PanelProps } from "./context.js";
 import type { PanelProps } from "./context.js";
 import {
@@ -14,7 +16,7 @@ import { pptxSlideCountLimit } from "@open-document/wasm/engine-source";
 import { PptxDesign } from "./pptx-design.js";
 import { PptxGuides, PptxSnapping } from "./pptx-guides.js";
 import { PptxObjects } from "./pptx-objects.js";
-import { PptxArrange, PptxTransform } from "./pptx-arrange.js";
+import { PptxArrange, PptxFrame, PptxTransform } from "./pptx-arrange.js";
 import { PptxAlignment } from "./pptx-alignment.js";
 import { PptxSearch } from "./pptx-search.js";
 import { PptxTheme, PptxThemeFonts } from "./pptx-theme.js";
@@ -68,7 +70,8 @@ const labels = {
   transitions: "transitionTab",
   animations: "animationTab",
   show: "presentationSettings",
-  view: "pptxEditView",
+  view: "slideMaster",
+  guides: "pptxGuideSettings",
   review: "reviewTab",
 } as const satisfies Record<string, MessageKey>;
 
@@ -87,6 +90,7 @@ const icons = {
   animations: "sparkles",
   show: "play",
   view: "file-preview",
+  guides: "ruler",
   review: "comment-count",
 } as const satisfies Record<Task, IconName>;
 
@@ -102,11 +106,112 @@ function taskAction(props: PanelProps, task: Task): RibbonAction {
 }
 
 export function pptxContextActions(props: PanelProps): readonly RibbonAction[] {
+  const { controller, state, file, disabled } = props;
+  const t = messages(state.locale);
   const find = taskAction(props, "find");
-  if (props.state.mode === "view") return [find];
-  if (props.file.editor.getSnapshot().data.selection.object)
-    return [taskAction(props, "objects"), taskAction(props, "arrange"), find];
-  return [taskAction(props, "layout"), find];
+  if (state.mode === "view") return [find];
+  const { editor } = file;
+  const query = editor.getSnapshot().data;
+  const normal = query.editView.kind === "slide";
+  if (query.selection.object) {
+    const selectedObjects = query.objects.filter((object) =>
+      query.selection.objects.includes(object.id),
+    );
+    const first = selectedObjects[0];
+    const sameParent = selectedObjects.every(
+      (object) => object.parent === first?.parent,
+    );
+    const duplicateReason = selectedObjects.find(
+      (object) => object.duplicateReason,
+    )?.duplicateReason;
+    const deleteReason = selectedObjects.find(
+      (object) => object.deleteReason,
+    )?.deleteReason;
+    const arrangeReason = selectedObjects.find(
+      (object) => object.arrangeReason || object.transformReason,
+    );
+    const objectMode = query.selection.mode === "object";
+    const actions: RibbonAction[] = [
+      {
+        label: t.duplicateObject,
+        icon: "copy",
+        disabled: disabled || !objectMode || !!duplicateReason,
+        run: () =>
+          controller.run(() =>
+            editor.editObjects({ action: "duplicate", dx: 12, dy: 12 }),
+          ),
+      },
+      {
+        label: t.deleteObject,
+        icon: "trash",
+        disabled: disabled || !objectMode || !!deleteReason,
+        run: () =>
+          controller.run(() => editor.editObjects({ action: "delete" })),
+      },
+      {
+        label: t.bringFront,
+        icon: "bring-to-front",
+        disabled: disabled || !objectMode || !sameParent || !!arrangeReason,
+        run: () =>
+          controller.run(() =>
+            editor.editObjects({ action: "layer", order: "front" }),
+          ),
+      },
+      {
+        label: t.sendBack,
+        icon: "send-to-back",
+        disabled: disabled || !objectMode || !sameParent || !!arrangeReason,
+        run: () =>
+          controller.run(() =>
+            editor.editObjects({ action: "layer", order: "back" }),
+          ),
+      },
+    ];
+    if (query.selection.objects.length > 1) {
+      actions.push({
+        label: t.groupObjects,
+        icon: "group",
+        disabled: disabled || !!query.groupReason,
+        run: () =>
+          controller.run(() => editor.editObjects({ action: "group" })),
+      });
+    }
+    if (!query.ungroupReason) {
+      actions.push({
+        label: t.ungroupObjects,
+        icon: "ungroup",
+        disabled,
+        run: () =>
+          controller.run(() => editor.editObjects({ action: "ungroup" })),
+      });
+    }
+    actions.push(
+      taskAction(props, "objects"),
+      taskAction(props, "arrange"),
+      find,
+    );
+    return actions;
+  }
+  return [
+    ...(normal
+      ? [
+          {
+            label: t.addSlide,
+            icon: "file-plus" as const,
+            disabled:
+              disabled ||
+              query.slides.length >= pptxSlideCountLimit ||
+              !!query.slideOrderReason,
+            run: () =>
+              controller.run(() => editor.editSlides({ action: "add" })),
+          },
+        ]
+      : []),
+    taskAction(props, "insert"),
+    ...(normal ? [taskAction(props, "layout")] : []),
+    taskAction(props, "background"),
+    find,
+  ];
 }
 
 export function FormatCommands(props: PanelProps & { tab: string }) {
@@ -129,6 +234,23 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
     );
   };
   const normal = query.editView.kind === "slide";
+  const master = query.editView.choices.find(
+    (choice) =>
+      choice.id === (normal ? query.slideLayout.current : query.slide),
+  )?.master;
+  const showMaster = (
+    <Command
+      label={t.slideMaster}
+      icon={icons.view}
+      disabled={disabled || !!query.editView.reason}
+      action={() =>
+        controller.run(async () => {
+          if (master && master !== query.slide) await editor.showSlide(master);
+          workspace.showTask("view");
+        })
+      }
+    />
+  );
   switch (tab) {
     case "edit":
       if (state.mode === "view")
@@ -136,7 +258,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
       if (!normal)
         return (
           <Group label={t.documentTools}>
-            {show("view")}
+            {showMaster}
             {show("design")}
             {show("background")}
             {show("objects")}
@@ -175,13 +297,109 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
           />
         </>
       );
-    case "insert":
+    case "insert": {
+      const insertDisabled = disabled || !!query.readOnlyReason;
       return (
-        <Group label={t.insertTabLabel}>
-          {show("insert")}
-          {normal && show("import")}
-        </Group>
+        <>
+          <Group label={t.insertObject}>
+            <Command
+              label={t.textBox}
+              icon="text"
+              disabled={insertDisabled}
+              action={() =>
+                controller.run(() =>
+                  editor.editObjects({
+                    action: "insert",
+                    kind: "text",
+                    x: 96,
+                    y: 96,
+                    width: 240,
+                    height: 96,
+                    text: "",
+                  }),
+                )
+              }
+            />
+            <Command
+              label={t.rectangle}
+              icon="shapes"
+              disabled={insertDisabled}
+              action={() =>
+                controller.run(() =>
+                  editor.editObjects({
+                    action: "insert",
+                    kind: "rect",
+                    x: 96,
+                    y: 96,
+                    width: 180,
+                    height: 110,
+                    text: "",
+                  }),
+                )
+              }
+            />
+            <Command
+              label={t.ellipse}
+              icon="shapes"
+              disabled={insertDisabled}
+              action={() =>
+                controller.run(() =>
+                  editor.editObjects({
+                    action: "insert",
+                    kind: "ellipse",
+                    x: 120,
+                    y: 120,
+                    width: 140,
+                    height: 140,
+                    text: "",
+                  }),
+                )
+              }
+            />
+            <Command
+              label={t.lineShape}
+              icon="shapes"
+              disabled={insertDisabled}
+              action={() =>
+                controller.run(() =>
+                  editor.editObjects({
+                    action: "insert",
+                    kind: "line",
+                    x: 96,
+                    y: 160,
+                    width: 200,
+                    height: 0,
+                    text: "",
+                  }),
+                )
+              }
+            />
+            <Command
+              label={t.insertTable}
+              icon="table-plus"
+              disabled={insertDisabled}
+              action={() =>
+                controller.run(() =>
+                  editor.editObjects({
+                    action: "insertTable",
+                    rows: 2,
+                    columns: 2,
+                    x: 96,
+                    y: 96,
+                    width: 320,
+                    height: 120,
+                  }),
+                )
+              }
+            />
+          </Group>
+          <Group label={t.insertTabLabel}>
+            {show("insert")}
+            {normal && show("import")}
+          </Group>
+        </>
       );
+    }
     case "design":
       return (
         <Group label={t.designTab}>
@@ -209,7 +427,8 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
     case "view":
       return (
         <Group label={t.view}>
-          {show("view")}
+          {showMaster}
+          {state.mode === "edit" && show("guides")}
           {normal && show("show")}
           {show("find")}
         </Group>
@@ -289,22 +508,32 @@ export function Properties(props: PanelProps) {
     return null;
   const t = messages(state.locale);
   const { editor } = file;
-  const query = editor.getSnapshot().data;
   const snapshot = editor.getSnapshot();
-  const readDisabled =
+  const query = snapshot.data;
+  const readUnavailable =
     state.loading ||
     snapshot.paused ||
     snapshot.stopped ||
     snapshot.closed ||
     snapshot.composition ||
-    snapshot.dragging ||
-    !!snapshot.busy;
+    snapshot.dragging;
+  const readDisabled = readUnavailable || editor.pendingDocumentCommands > 0;
   const form = { controller, state, editor, disabled };
   const base = { controller, state, file, disabled };
   const normal = query.editView.kind === "slide";
   const selected = query.objects.find(
     (object) => object.id === query.selection.object,
   );
+  const reason = selected && objectSelectionReason(selected);
+  const textReason = pptxReason(state.locale, selected?.textReadOnlyReason);
+  const owner =
+    selected?.kind === "image" && query.selection.objects.length === 1
+      ? query.editView.choices.find(
+          (choice) =>
+            choice.id !== query.slide &&
+            selected.id.startsWith(choice.id + "#"),
+        )
+      : undefined;
   const views = {
     insert: <PptxObjects {...form} task="insert" />,
     import: <PptxImport {...form} />,
@@ -333,6 +562,8 @@ export function Properties(props: PanelProps) {
               <button
                 type="button"
                 disabled={disabled || !!selected.textReadOnlyReason}
+                title={textReason || undefined}
+                aria-description={textReason || undefined}
                 aria-pressed={query.selection.mode === "text"}
                 onClick={() =>
                   controller.run(() =>
@@ -344,8 +575,30 @@ export function Properties(props: PanelProps) {
                 {t.textMode}
               </button>
             </div>
-            {(selected.readOnlyReason || selected.textReadOnlyReason) && (
-              <p>{selected.readOnlyReason || selected.textReadOnlyReason}</p>
+            {owner ? (
+              <section>
+                <p>
+                  {owner.kind === "master"
+                    ? t.pptxMasterPictureHint
+                    : t.pptxLayoutPictureHint}
+                </p>
+                <button
+                  type="button"
+                  disabled={readDisabled || !!query.editView.reason}
+                  onClick={() =>
+                    controller.run(async () => {
+                      await editor.showSlide(owner.id);
+                      await editor.select(selected.id);
+                    })
+                  }
+                >
+                  {owner.kind === "master"
+                    ? t.pptxEditMasterPicture
+                    : t.pptxEditLayoutPicture}
+                </button>
+              </section>
+            ) : (
+              reason && <p>{pptxReason(state.locale, reason)}</p>
             )}
             <PptxObjects {...form} task="object" />
           </>
@@ -354,21 +607,20 @@ export function Properties(props: PanelProps) {
     ),
     arrange: (
       <>
+        <PptxFrame key={JSON.stringify(query.selection)} {...form} />
         <PptxAlignment {...form} />
         <PptxArrange
-          key={JSON.stringify([query.selection, query.revision])}
+          key={`arrange:${JSON.stringify(query.selection)}`}
           {...form}
         />
-        <PptxTransform {...form} />
+        <PptxTransform
+          key={`offset:${JSON.stringify(query.selection)}`}
+          {...form}
+        />
       </>
     ),
     find: <PptxSearch {...form} disabled={readDisabled} />,
-    layout: normal && (
-      <PptxSlideLayout
-        key={query.slide + ":" + query.slideLayout.current}
-        {...base}
-      />
-    ),
+    layout: normal && <PptxSlideLayout key={query.slide} {...base} />,
     background: (
       <PptxBackground
         key={JSON.stringify([query.slide, query.background])}
@@ -394,20 +646,14 @@ export function Properties(props: PanelProps) {
     transitions: normal && (
       <PptxTransitionForm key={`${query.slide}:${query.revision}`} {...form} />
     ),
-    animations: normal && (
-      <PptxAnimations key={`${query.slide}:${query.revision}`} {...form} />
-    ),
+    animations: normal && <PptxAnimations key={query.slide} {...form} />,
     review: normal && <PptxComments key={query.slide} {...base} />,
     show: normal && <PptxShow {...form} disabled={readDisabled} />,
-    view: (
+    view: <PptxViewSelector {...props} disabled={readUnavailable} />,
+    guides: (
       <>
-        <PptxViewSelector {...props} disabled={readDisabled} />
-        {state.mode === "edit" && (
-          <>
-            <PptxGuides key={JSON.stringify(query.guides)} {...base} />
-            <PptxSnapping key={JSON.stringify(query.snapping)} {...base} />
-          </>
-        )}
+        <PptxGuides key={query.editView.slide} {...base} />
+        <PptxSnapping key={`snapping:${query.slide}`} {...base} />
       </>
     ),
   } satisfies Record<Task, React.ReactNode>;

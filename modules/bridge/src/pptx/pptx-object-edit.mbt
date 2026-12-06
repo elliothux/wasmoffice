@@ -36,6 +36,8 @@ fn pptx_object_edit(change : Json) -> @model.ObjectEdit raise @failure.Failure {
     "imageFill"
     | "imageFillMode"
     | "imageMode"
+    | "imageTile"
+    | "imageRotateWithShape"
     | "imageInsets"
     | "imageOpacity"
     | "replaceImage"
@@ -46,6 +48,20 @@ fn pptx_object_edit(change : Json) -> @model.ObjectEdit raise @failure.Failure {
     "insertChart" | "chartData" | "fillChart" => pptx_chart_edit(action, change)
     "insert" | "insertPlaceholder" => pptx_insert_object(action, change)
     "placeholder" => pptx_placeholder(change)
+    "visibility" => {
+      guard change is Object(fields) &&
+        fields.length() == 4 &&
+        fields.get("slide") is Some(String(slide)) &&
+        !slide.is_empty() &&
+        slide.length() <= 1024 &&
+        fields.get("object") is Some(String(object)) &&
+        !object.is_empty() &&
+        object.length() <= 1024 &&
+        fields.get("hidden") is Some(True | False) else {
+        @failure.reject("invalid-operation", "Invalid PPTX object visibility")
+      }
+      @model.Visibility(slide, object, change is { "hidden": True, .. })
+    }
     "delete" => @model.Remove
     "clearTextFormat" => @model.ClearTextFormat
     "clearParagraphFormat" => @model.ClearParagraphFormat

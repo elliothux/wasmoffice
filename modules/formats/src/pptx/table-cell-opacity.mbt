@@ -104,7 +104,7 @@ fn DrawingTable::table_opacity_changes(
       }
     }
     // A new direct pen must preserve the complete pre-edit shared winner.
-    let xml = "<a:\{name} xmlns:a=\"\{drawing_uri}\" w=\"\{(border.1 * 12700).round().to_int64()}\">\{markup}<a:prstDash val=\"\{border.2}\"/></a:\{name}>"
+    let xml = "<a:\{name} xmlns:a=\"\{drawing_uri}\" w=\"\{(border.1 * 12700).round().to_int64()}\">\{markup}\{border.2.markup()}</a:\{name}>"
     if properties is Some(properties) && !properties.node.empty {
       changes.push(
         paint_child_change(

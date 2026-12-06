@@ -130,11 +130,36 @@ priv struct ShapeQuery {
   align : String
   vertical : String
   insets : ShapeInsetsQuery
+  locks : Map[String, Bool]?
 }
 
 ///|
-fn SheetObject::shape_query(self : SheetObject) -> ShapeQuery {
+fn SheetObject::shape_query(
+  self : SheetObject,
+) -> ShapeQuery raise @failure.Failure {
   let shape = self.shape.unwrap()
+  let locks : Map[String, Bool] = Map([])
+  for node in self.locks {
+    for
+      (attribute, key) in [
+        ("noMove", "move"),
+        ("noResize", "resize"),
+        ("noChangeAspect", "aspect"),
+        ("noSelect", "select"),
+      ] {
+      if flag(node, attribute) {
+        locks[key] = true
+      }
+    }
+    if node.name == "spLocks" {
+      if flag(node, "noTextEdit") {
+        locks["text"] = true
+      }
+      if flag(node, "noChangeShapeType") {
+        locks["preset"] = true
+      }
+    }
+  }
   {
     id: self.id,
     kind: self.kind(),
@@ -175,6 +200,11 @@ fn SheetObject::shape_query(self : SheetObject) -> ShapeQuery {
       insetRight: shape.right,
       insetBottom: shape.bottom,
     },
+    locks: if locks.is_empty() {
+      None
+    } else {
+      Some(locks)
+    },
   }
 }
 
@@ -190,23 +220,21 @@ pub fn Session::shapes(
   self.font_context = Some((probe, profile.copy()))
   let current = self.sheets[self.sheet_index(sheet)]
   let mut reason = self.dimension_reason(current)
-  let objects = self.sheet_objects(
-    current,
-    self.resolved_dimensions(current, probe, profile),
-  ) catch {
-    @failure.Failure(code="limit-exceeded", ..) as error => raise error
-    @failure.Failure(message~, ..) => {
-      reason = message
-      []
+  let items = self
+    .sheet_objects(current, self.resolved_dimensions(current, probe, profile))
+    .filter(object => object.shape is Some(_))
+    .map(SheetObject::shape_query) catch {
+      @failure.Failure(code="limit-exceeded", ..) as error => raise error
+      @failure.Failure(message~, ..) => {
+        reason = message
+        []
+      }
     }
-  }
   let result : DrawingQuery[ShapeQuery] = {
     revision: self.revision,
     sheet,
     reason,
-    items: objects
-    .filter(object => object.shape is Some(_))
-    .map(SheetObject::shape_query),
+    items,
   }
   ToJson::to_json(result)
 }

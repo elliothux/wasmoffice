@@ -40,7 +40,7 @@ pub fn TextProbe::shape(
   guard ["all", "words", "none"].contains(kerning) else {
     @failure.reject("invalid-style", "Unknown kerning mode")
   }
-  guard text.length() <= 4096 else {
+  guard text.length() <= ParagraphTextUnits else {
     @failure.reject("limit-exceeded", "Text probe input exceeds budget")
   }
   guard base >= -1 && base <= 125 else {
@@ -105,7 +105,8 @@ fn TextProbe::shape_paragraph(
   guard primary >= 0 && primary < self.fonts.length() else {
     @failure.reject("missing-font", "Unknown primary font")
   }
-  guard text.length() <= 4096 &&
+  let limit = if cell { CellTextUnits } else { ParagraphTextUnits }
+  guard text.length() <= limit &&
     !tracking.is_nan() &&
     !tracking.is_inf() &&
     tracking.abs() <= 1584 &&
@@ -124,14 +125,14 @@ fn TextProbe::shape_paragraph(
   guard context_start >= 0 &&
     context_start <= context_chars.length() &&
     chars.length() <= context_chars.length() - context_start &&
-    context_chars.length() <= 4096 else {
+    context_chars.length() <= limit else {
     @failure.reject("invalid-operation", "Invalid shaping text context")
   }
   if advances is Some((values, start)) {
     guard start >= 0 &&
       start < values.length() &&
       text.length() < values.length() - start &&
-      values.length() <= 4097 else {
+      values.length() <= limit + 1 else {
       @failure.reject(
         "invalid-operation", "Invalid shaping advance destination",
       )
@@ -264,11 +265,19 @@ fn TextProbe::shape_paragraph(
       measured.buffer
     } else {
       let buffer = @buffer.Buffer::new()
-      guard buffer.set_text_context(
-        context_chars[:],
-        context_start + run.start,
-        context_start + run.end,
-      ) else {
+      let start = context_start + run.start
+      let end = context_start + run.end
+      // The pinned shaper reads only five scalars on either side of the run.
+      // The run itself is supplied separately, with its original UTF-16 clusters.
+      let context_set = if context_chars.length() <= ParagraphTextUnits {
+        buffer.set_text_context(context_chars[:], start, end)
+      } else {
+        let before = context_chars[(start - 5).max(0):start]
+        let after = context_chars[end:(end + 5).min(context_chars.length())]
+        let neighbors = [..before, ..after]
+        buffer.set_text_context(neighbors[:], before.length(), before.length())
+      }
+      guard context_set else {
         @failure.reject("invalid-operation", "Invalid shaping text context")
       }
       for i in run.start..<run.end {

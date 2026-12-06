@@ -1,3 +1,4 @@
+import { isDocxBookmarkName } from "./docx-overview.js";
 import { record } from "@open-document/wasm/abi/validation";
 import {
   docxHyperlinkTargetUnits,
@@ -401,7 +402,7 @@ export function checkDocxHyperlink(target: unknown, text?: unknown): void {
       !target.isWellFormed() ||
       target.length > docxHyperlinkTargetUnits ||
       (!/^(https?:\/\/|mailto:).+/i.test(target) &&
-        !/^#[A-Za-z_][A-Za-z0-9_]{0,39}$/.test(target)) ||
+        !isDocxBookmarkName(target.slice(1))) ||
       /\s/u.test(target) ||
       Array.from(target).some(
         (c) =>
@@ -429,6 +430,7 @@ export function checkDocxHyperlink(target: unknown, text?: unknown): void {
 
 export interface EditState {
   revision: number;
+  contentRevision: number;
   readOnlyReason?: string;
   defaultTabStop: number;
   compositionId: number | null;

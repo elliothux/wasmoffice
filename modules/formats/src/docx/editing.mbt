@@ -65,6 +65,13 @@ priv struct Edit {
 }
 
 ///|
+priv struct HistoryEdit {
+  edit : Edit
+  before_content_revision : Int32
+  after_content_revision : Int32
+}
+
+///|
 priv struct PreparedEdit {
   edit : Edit
   document : @xml.Document
@@ -138,6 +145,7 @@ fn Session::check_revision_value(
 ///|
 pub struct EditState {
   priv revision : Int32
+  priv contentRevision : Int32
   priv readOnlyReason : String
   priv defaultTabStop : Double
   formatting : FormattingQuery?
@@ -158,6 +166,7 @@ pub struct EditState {
 pub impl ToJson for EditState with fn to_json(self) {
   {
     "revision": self.revision,
+    "contentRevision": self.contentRevision,
     "readOnlyReason": self.readOnlyReason,
     "defaultTabStop": self.defaultTabStop,
     "formatting": self.formatting
@@ -193,6 +202,7 @@ fn Session::edit_snapshot(
   }
   {
     revision: self.revision,
+    contentRevision: self.content_revision,
     readOnlyReason: if self.encrypted_source is Some(_) {
       encrypted_docx_reason
     } else {
@@ -523,7 +533,8 @@ fn Session::commit_edit(
     self.redo.is_empty() {
     self.history
     .last()
-    .filter(old => {
+    .filter(entry => {
+      let old = entry.edit
       old.parts.is_empty() &&
       old.created.is_empty() &&
       old.created_media.is_empty() &&
@@ -533,12 +544,16 @@ fn Session::commit_edit(
   } else {
     None
   }
+  let before_content_revision = previous
+    .map(entry => entry.before_content_revision)
+    .unwrap_or(self.content_revision)
   self.accept_document(candidate, edit.after, parts~, media~)
   for old in self.redo {
-    self.history_bytes -= old.bytes
+    self.history_bytes -= old.edit.bytes
   }
   self.redo.clear()
-  let edit = if previous is Some(old) {
+  let edit = if previous is Some(entry) {
+    let old = entry.edit
     ignore(self.history.pop())
     self.history_bytes -= old.bytes
     old.xml.append(edit.xml)
@@ -560,9 +575,13 @@ fn Session::commit_edit(
   }
   while self.history.length() >= history_entry_limit ||
         self.history_bytes > history_byte_limit - edit.bytes {
-    self.history_bytes -= self.history.remove(0).bytes
+    self.history_bytes -= self.history.remove(0).edit.bytes
   }
-  self.history.push(edit)
+  self.history.push({
+    edit,
+    before_content_revision,
+    after_content_revision: self.content_revision,
+  })
   self.history_bytes += edit.bytes
   self.input_group = input_group
 }
@@ -570,9 +589,10 @@ fn Session::commit_edit(
 ///|
 fn Session::apply_edit(
   self : Session,
-  edit : Edit,
+  entry : HistoryEdit,
   forward~ : Bool,
 ) -> Unit raise @failure.Failure {
+  let edit = entry.edit
   let original_parts = self.parts
   let mut candidate = self.document()
   // shortcut: Replay reparses XML per step; compact patches during P4 latency work.
@@ -633,6 +653,11 @@ fn Session::apply_edit(
     },
     parts~,
     media~,
+    content_revision=if forward {
+      entry.after_content_revision
+    } else {
+      entry.before_content_revision
+    },
   )
   if !forward {
     // Retain identity allocation after later edits were undone, for their next redo.
@@ -649,12 +674,16 @@ fn Session::accept_document(
   selection : Selection?,
   parts~ : Map[String, @xml.Document] = self.parts,
   media~ : Map[String, Bytes] = self.media,
+  content_revision~ : Int32 = self.revision + 1,
 ) -> Unit raise @failure.Failure {
   self.check_encrypted_edit()
   guard self.revision < 0x7fffffff else {
     @failure.reject("limit-exceeded", "Revision exhausted")
   }
-  self.opc.validate_changes(self.replacements(candidate, parts, media~))
+  self.opc.validate_changes(
+    self.replacements(candidate, parts, media~),
+    validated_xml=self.validated_xml(candidate, parts),
+  )
   if candidate
     .nodes()
     .any(node => node.uri == word_shape_uri && node.name == "txbx") {
@@ -676,6 +705,7 @@ fn Session::accept_document(
   self.vertical_x = None
   self.navigation_layout = -1
   self.revision += 1
+  self.content_revision = content_revision
 }
 
 ///|
@@ -691,7 +721,7 @@ pub fn Session::undo_edit(
   self.apply_edit(edit, forward=false)
   ignore(self.history.pop())
   self.redo.push(edit)
-  self.edit_result(edit.paragraphs)
+  self.edit_result(edit.edit.paragraphs)
 }
 
 ///|
@@ -707,5 +737,5 @@ pub fn Session::redo_edit(
   self.apply_edit(edit, forward=true)
   ignore(self.redo.pop())
   self.history.push(edit)
-  self.edit_result(edit.paragraphs)
+  self.edit_result(edit.edit.paragraphs)
 }

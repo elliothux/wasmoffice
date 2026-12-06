@@ -1,6 +1,7 @@
 import { indexEn, indexZh } from "./messages-docx-index.js";
 import { sourcesEn, sourcesZh } from "./messages-docx-sources.js";
 export const pageEn = {
+  columnTextWidth: "Columns require at least 12pt of text width",
   footnotesPosition: "Footnote position",
   footnotesPageBottom: "Page bottom",
   footnotesBeneathText: "Beneath text",
@@ -179,6 +180,7 @@ export const pageEn = {
   inheritedPageNumberFormat: "Use section format",
 };
 export const pageZh = {
+  columnTextWidth: "每栏至少需要 12 磅的文字宽度",
   footnotesPosition: "脚注位置",
   footnotesPageBottom: "页底",
   footnotesBeneathText: "紧随正文",

@@ -10,6 +10,8 @@
 
 `XlsxSession.execute({ operation: "createXlsx", budget })` 与 `XlsxClient.execute({ operation: "createXlsx", budget })` 创建一张可见的空白 `Sheet1`，选区为 A1，revision 与历史为 0。基础样式为 11 pt Calibri、General 数字格式、黑字、无填充/边框；工作簿使用自动计算。核心创建 workbook、worksheet、styles、关系与内容类型，之后沿相同读取、计算、编辑、历史及保存路径运行。默认 UI 与 `mountEditor`、实例 `create/open` 接通该入口；首次保存规则见上文。工作表和单元格身份由核心生成，不从文件名推导。
 
+浏览器编辑器按工作表读取主视图的 `zoomScale`，手动选择的比例在当前打开的工作簿中按工作表身份记忆。切表、重命名和重排保留该表的显示比例。手动缩放属于视图状态，保存文件保留原有的缩放设置。可见区域超过引擎的单元格或文本绘制预算时，编辑器会尝试放大视图并在诊断中说明。 [工作表视图属性](https://learn.microsoft.com/zh-cn/dotnet/api/documentformat.openxml.spreadsheet.sheetview)
+
 `XlsxSession.execute(command)` 和 `XlsxClient.execute(command)` 分别提供同步 WASM 与 Worker Promise API。`XlsxCommand` 从命令处理函数推导，`XlsxResult<C>` 按 operation 推导结果；完整字段与可选项归 [`xlsx-command.ts`](../../../packages/xlsx/src/core/xlsx-command.ts)。两者保留 `defaultBudget/addFont` 入口；同步会话用 `close()` 关闭，Client 用 `dispose()` 释放 Worker。核心持有 OPC/XML、稀疏单元格、公式依赖、选区、历史及几何；TS 只处理平台输入与呈现。工作表 `id` 来自包内关系目标。查询包含隐藏表，界面只列出可见表。
 
 `SpreadsheetEditor` 使用函数模块组合领域操作，共享原生草稿、操作队列和编辑屏障。`objects` 提供工作表选择/结构、批注、绘图、图表和透视控件；`clipboard` 提供文字、单元格和绘图剪贴板；`data` 提供重算、汇总、重复项、分列与合并计算；`search` 提供查找替换。下文省略前缀的宿主操作按这些分组调用，例如 `objects.editSheet(...)`、`clipboard.pasteCells(...)` 和 `data.duplicates(...)`。通用宿主仍直接使用 `copy()`；保存、输出、历史、格式和原生草稿入口保持在 Editor 上。
@@ -17,8 +19,8 @@
 | API | 结果与约束 |
 | --- | --- |
 | `execute({ operation: "openXlsx", bytes, budget })` | 打开 Transitional XLSX 或只读 Strict XLSX；签名、加密和其他扩展格式拒绝 |
-| `execute({ operation: "queryXlsx", sheet, range })` | 默认当前选区；返回实际存在的稀疏单元格，单格查询包含空格；A1 地址，查询矩形端点有序 |
-| `execute({ operation: "selectXlsx", revision, sheet, range })` | 更新可见表的核心选区；隐藏表须先显示；单格合并区域定位锚点 |
+| `execute({ operation: "queryXlsx", sheet, range })` | 默认当前选区；返回实际存在的稀疏单元格，单格查询包含空格；A1 地址，查询矩形端点有序；`hasDrawing` 表示所查询工作表含有原生绘图引用 |
+| `execute({ operation: "selectXlsx", revision, sheet, range })` | 普通选择替换原选区。可选 `append: true` 在同表增选，`extend: true` 从活动锚点扩选。隐藏表须先显示。 |
 | `execute({ operation: "editXlsxSheet", revision, sheet, change })` | 工作表新增、复制、删除、重排、改名、可见性、行高/列宽及矩形合并/取消合并事务；返回 `XlsxQuery` |
 | `execute({ operation: "autoFitXlsx", revision, sheet, first, last, axis, profile })` | 按当前显示值和字体测量自动适配行高或列宽；返回 `XlsxQuery` |
 | `execute({ operation: "replaceXlsx", revision, sheet, range, values, literal: false })` | 一项矩形事务；字段为输入字符串，核心识别值与公式；清空保留样式 |
@@ -32,6 +34,10 @@
 | `execute({ operation: "hitXlsx", layoutId, x, y })` / `execute({ operation: "selectionXlsx", layoutId })` | 核心地址命中与选区矩形；旧布局身份或 revision 拒绝 |
 | `execute({ operation: "printXlsx", revision, sheet, options, profile })` | 独立打印区域，返回有身份的页面绘制批次 |
 | `execute({ operation: "exportXlsxPdf", layoutId, outputBytes })` | 使用当前打印布局；编辑、字体变更或新打印布局使旧输出身份失效 |
+
+同表可保留最多 256 个不连续的矩形。`selection.areas` 按选择顺序返回，末项是活动块。名称框和 `selection.address` 显示活动块，公式栏对应其锚点。Ctrl 或 Cmd 点选可调整选区，Shift 只扩展活动块。选择另一张表时，从该表的新选区开始。
+
+状态栏计数和求和按全部选中单元格统计，重叠格只计一次。加粗等格式控件反映整个选区的共同值。清除内容和设置格式作用于各块的并集，成功时只产生一条历史记录。剪贴板复制取活动块，普通键入编辑活动锚点。选区 CSV 导出和格式刷要求选择一个连续区域。
 
 `XlsxQuery` 返回 `sheets`、`sheet`、`selection`、`revision`、历史状态、`date1904`、`fontKeys` 和诊断。每格分别返回 `value`、`formula`、`cached`、`calculated`、`calculation`、`calculationReason`、`display`、`input` 与 `readOnlyReason`。空格、空字符串、零、布尔值与错误独立表示。`input` 是核心生成的可编辑源码，文字带前导单引号，避免重新提交时误作公式或数值。
 
@@ -221,6 +227,8 @@ Strict XLSX 复用基础工作表、共享字符串、普通样式、主题颜�
 
 #### 条件格式与验证
 
+在「开始 → 条件格式」中选择已有规则或新建规则。颜色选择器与十六进制输入同步显示草稿。按 Enter 或点「应用条件规则」后，工作表更新显示并记录一次实际更改。「放弃规则更改」可恢复所选规则的设置。调整优先级后可继续编辑同一条规则。
+
 条件格式和数据验证随源范围按原周期扩展，覆盖目标内旧规则并保留范围外部分。复制、自动、线性、增长、日期及文本序列共用此事务。核心保留原生规则与差异样式引用、优先级相对顺序、验证提示和容器元数据；色阶、数据条的最小/最大值仍按源和新范围共同计算。向上/左填充重新绑定相对公式锚点，绝对引用及全局阈值沿既有规则变换。条件格式裁短最后一块；数据验证仅复制目标能完整容纳的源规则片段，部分尾块不保留旧验证。生成值按最终规则校验，失败保留原包、选区、修订和历史。向内缩减只清内容，保留规则与格式。
 
 规则、值、公式缓存及合并几何合为一次精确历史。相同值仍可转移不同规则，重复同一结果不新增历史。沿已有 4096 格、4096 规则/范围和 1 Mi 单元格源限制；相对规则变换沿既有 100000 格、4 Mi 公式工作及历史/输出预算，超限原子拒绝。未知规则元数据、表/透视资源及未知批注继续保护。普通链接沿下段合同复制，不自动打开外链。实现归 [`fill-rules.mbt`](../../../modules/formats/src/xlsx/fill-rules.mbt)，语义参考 [ONLYOFFICE promote 的验证与条件规则扩展](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L22638-L22755)；未复制上游执行代码。
@@ -302,6 +310,8 @@ Strict XLSX 复用基础工作表、共享字符串、普通样式、主题颜�
 实际发生置换时，核心把范围、键顺序、升降序、行/列方向和大小写选项保存为标准 `sortState`，与内容和筛选共用一次历史。`ref` 排除显式标题；值键写 `sortBy="value"`，颜色键写相应依据与差异样式引用，图标键写相应集合和图案索引，固定字符序写 `sortMethod="none"`。排序范围位于已有筛选内时写入该筛选，否则写入工作表；另一位置的历史排序设置保持。恒等置换不改排序信息或历史。导入可保留合法空状态及最多 64 个不同排序条件及其自定义文字顺序；同轴颜色条件按依据和差异样式引用区分，`none`/`pinYin`/`stroke` 标志在无关修改和筛选重新应用时保留源内容；这不表示执行地区化排序。新命令仍限 16 键。工作表改名、复制与重开保留设置；工作表级排序信息随整行列及完整覆盖排序区域的单元格移位同步范围和键引用，删除键时移除该键，失去全部键时移除状态。只跨过排序区域一部分的移位保留上次排序记录。清除筛选条件保留其排序信息；新筛选范围不能容纳旧排序范围时移除旧信息，移除筛选也移除其排序信息。其他位置和未知源保持。
 
 上述存储和引用维护参考 [ONLYOFFICE SortState](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L9742-L10000)、[OOXML 排序定义](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/Test/Applications/DocxFormatCodeGen/codegen/Resource/sml.xsd#L148-L182)及[写入代码](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/XlsxFormat/Table/Autofilter.cpp#L320-L352)，没有复制上游源码。
+
+在排序面板中，按行排序时选择列，按列排序时选择行。勾选标题后，选项同时显示工作表坐标和标题；原生表使用表列名。字段超过 256 个时可直接输入工作表行号或列号。多个条件从上到下依次比较。拖动条件手柄，或用「上移条件」「下移条件」，会连同该条件的方向、颜色、图标或自定义顺序一起移动。调整优先级只更新草稿，执行排序后可一次撤销。
 
 排序键归一化共享 1048576 次公式工作预算，移动片段累计最多 1 Mi UTF-16，继续使用公式、候选、源和 4 MiB 历史上限。合并区域、未知筛选/排序元数据、绘图、未支持的结构化表操作/透视、未知批注、未知资源或关系、未知单元格/公式标记和工作表保护继续原子拒绝。更广合并/资源支持归 [P14](../roadmap.md#p14-兼容与性能已完成)。实现归 [`sort.mbt`](../../../modules/formats/src/xlsx/sort.mbt)、[`sort-state.mbt`](../../../modules/formats/src/xlsx/sort-state.mbt)、[`sort-source.mbt`](../../../modules/formats/src/xlsx/sort-source.mbt)、[`reorder-cells.mbt`](../../../modules/formats/src/xlsx/reorder-cells.mbt)及 [`xlsx-sort.tsx`](../../../packages/xlsx/src/react/xlsx-sort.tsx)。
 
@@ -391,7 +401,7 @@ Wasm/Web 导出 `XlsxRelativeDateFilter`，条件为 `{ kind: "relativeDate", co
 
 宿主只提供本地公历日期 `YYYY-MM-DD`，核心沿工作簿 1900/1904 系统计算起止序号。周从星期日开始；日、周、月、季度和年使用完整日历边界，年初至今包含今天。起点包含，终点不包含，数值按日期序号匹配，类型规则与[跨年日期](#跨年日期筛选)一致。普通区域与原生表共用多列交集、手动隐藏、SUBTOTAL、重新应用和源历史。
 
-同步 `XlsxSession.execute` 和 Worker `XlsxClient.execute` 的 `createXlsx/openXlsx/editXlsxSheet` 命令可显式传入 `date` 日期文字，默认由 `spreadsheetDate()` 取得本地今天；无时区转换或计时器。Worker 协议随创建、打开和工作表命令发送 `date`。MoonBit 对应方法接受可省略的 `date=Some("2024-02-29")`，相对条件使用 `Relative(period, cache)`；新条件传 `None`，缓存为可选的序号起止二元组。成功的命令日期留在会话中，供后续相对日期条件格式和计算使用；失败恢复原日期，并保留原源和历史。日期变化使网格缓存失效，自身不改变源、revision 或文档历史。核心不自动读取系统日期或启动计时器。范围与原生表的筛选仍按下面的显式重新应用规则更新。实现归 [sheet-date.mbt](../../../modules/formats/src/xlsx/sheet-date.mbt)。
+同步 `XlsxSession.execute` 和 Worker `XlsxClient.execute` 的 `createXlsx/openXlsx/importXlsxDelimited/editXlsxSheet` 命令可显式传入 `date` 日期文字，默认由 `spreadsheetDate()` 取得本地今天；无时区转换或计时器。默认编辑器提交单元格输入和点击“立即计算”时分别读取本地日历日期，因此跨午夜打开的工作簿可以使用新日期。同步和 Worker 的 `replaceXlsx/recalculateXlsx` 命令也可显式传入 `date`，省略时沿用会话日期。MoonBit 对应方法接受可省略的 `date=Some("2024-02-29")`，相对条件使用 `Relative(period, cache)`；新条件传 `None`，缓存为可选的序号起止二元组。成功的命令日期留在会话中，供后续相对日期条件格式和计算使用；失败恢复原日期，并保留原源和历史。日期变化使网格缓存失效，自身不改变源、revision 或文档历史。核心不自动读取系统日期或启动计时器。范围与原生表的筛选仍按下面的显式重新应用规则更新。实现归 [sheet-date.mbt](../../../modules/formats/src/xlsx/sheet-date.mbt)。
 
 保存使用标准 `dynamicFilter type/val/maxVal`。查询和重开保留原窗口、隐藏行和源；跨日、普通输入或撤销重做不自动重新筛选。显式应用或重新应用按当日计算窗口，并与隐藏来源及缓存合为一次精确历史。原生导入按保存的窗口推断未记录的隐藏来源，随后重新应用才采用新日期，避免将昨日筛选隐藏误作手动隐藏。两个缓存都缺省时，计算使用显式会话日期；缺少日期时拒绝需要计算的操作。单边、非有限或倒置缓存及未知期间、属性和子节点继续保护。
 
@@ -475,7 +485,9 @@ Wasm/Web 导出 `XlsxDateFilter`，使用 `{ kind: "dates", column, groups, valu
 
 `editSheet(revision, sheet, { action: "merge", range, discard })` 合并指定矩形；`{ action: "unmerge", range }` 取消相交的合并。`range` 是 A1 矩形，单格地址自动扩展到已有完整合并范围。两种操作一次最多 4096 格，工作表最多保留 1024 个不重叠合并范围；合并须完整包含相交的旧合并。重复合并同一范围和取消未合并范围不增加历史。活动表操作选择目标范围，非活动表操作保留当前选择。
 
-`XlsxQuery.merging` 返回查询范围的 `range`、是否相交合并的 `merged`、非左上角非空格数 `discarded`、会丢弃的额外便笺数 `discardedNotes`，以及 `mergeReason/unmergeReason`。合并只有收到布尔 `discard: true` 才能丢弃非锚点内容或额外便笺；否则以 `merge-data-loss` 拒绝。默认属性栏使用同一复选框确认值/公式或便笺损失，即使单元格值全空也须确认便笺损失；宿主沿现有队列先提交草稿。核心重新检查当前数据和保护状态，失败保留已提交包与历史。
+多区合并和取消合并使用同一动作的 `ranges: string[]` 参数。各矩形必须互不重叠，也不能同时涉及同一个旧合并区域。确认丢弃内容时界面汇总全部目标；一次撤销恢复所有区域的值和原有合并。
+
+`XlsxQuery.merging.ranges` 列出全部目标。`XlsxQuery.merging` 返回查询范围的 `range`、是否相交合并的 `merged`、非左上角非空格数 `discarded`、会丢弃的额外便笺数 `discardedNotes`，以及 `mergeReason/unmergeReason`。合并只有收到布尔 `discard: true` 才能丢弃非锚点内容或额外便笺；否则以 `merge-data-loss` 拒绝。默认属性栏使用同一复选框确认值/公式或便笺损失，即使单元格值全空也须确认便笺损失；宿主沿现有队列先提交草稿。核心重新检查当前数据和保护状态，失败保留已提交包与历史。
 
 合并保留左上角值/公式和各格非边框格式，清除其余值/公式；共享公式存活成员转换为普通公式，依赖缓存和保存计算元数据同步更新。非锚点验证范围从规则中移除，锚点验证和条件格式保留。单元格与合并 XML、验证和缓存一起提交一项有界历史，保留原样式记录和不相关资源，新增边框样式按需派生并复用。取消合并只移除相交合并记录，保留各格内容/格式及计算源；被此前合并丢弃的内容通过撤销恢复。合并后格式查询、编辑及清除可从单格锚点作用于完整范围。
 

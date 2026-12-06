@@ -1,9 +1,16 @@
 ///|
+priv enum PaneView {
+  Grid
+  Split
+  Unsupported
+}
+
+///|
 priv struct Frozen {
   rows : Int32
   columns : Int32
   edit_reason : String
-  layout_reason : String
+  view : PaneView
 }
 
 ///|
@@ -24,12 +31,7 @@ fn primary_view(tree : Tree) -> @xml.Node? raise @failure.Failure {
 
 ///|
 fn read_frozen(tree : Tree) -> Frozen raise @failure.Failure {
-  let empty : Frozen = {
-    rows: 0,
-    columns: 0,
-    edit_reason: "",
-    layout_reason: "",
-  }
+  let empty : Frozen = { rows: 0, columns: 0, edit_reason: "", view: Grid, }
   guard primary_view(tree) is Some(view) else { return empty }
   let mut reason = ""
   if view.attributes.any(attribute => {
@@ -70,14 +72,20 @@ fn read_frozen(tree : Tree) -> Frozen raise @failure.Failure {
   guard tree.one(view.id, "pane") is Some(pane) else {
     return { ..empty, edit_reason: reason, }
   }
-  guard ["frozen", "frozenSplit"].contains(
-    pane.attribute("state").unwrap_or("split"),
-  ) else {
-    return {
-      ..empty,
-      edit_reason: "Split panes require view support",
-      layout_reason: "Split panes require view support",
-    }
+  match pane.attribute("state").unwrap_or("split") {
+    "split" =>
+      return {
+        ..empty,
+        edit_reason: "Split panes are displayed in a single worksheet view",
+        view: Split,
+      }
+    "frozen" | "frozenSplit" => ()
+    _ =>
+      return {
+        ..empty,
+        edit_reason: "Unsupported worksheet pane state",
+        view: Unsupported,
+      }
   }
   let rows = number(pane.attribute("ySplit").unwrap_or("0"))
   let columns = number(pane.attribute("xSplit").unwrap_or("0"))
@@ -93,7 +101,7 @@ fn read_frozen(tree : Tree) -> Frozen raise @failure.Failure {
     rows: rows.to_int(),
     columns: columns.to_int(),
     edit_reason: reason,
-    layout_reason: "",
+    view: Grid,
   }
 }
 
@@ -158,11 +166,25 @@ fn Session::freeze(
       selections.get(0)
     }
   })
-  let range = if self.selection.0 == sheet {
-    self.selection.1.name()
+  let (range, active_id) = if self.selection.0 == sheet {
+    let ranges = self.selected_areas()
+    (
+      ranges.map(Range::name).join(" "),
+      if ranges.length() > 1 {
+        Some((ranges.length() - 1).to_string())
+      } else {
+        None
+      },
+    )
   } else {
-    previous.bind(node => node.attribute("sqref")).unwrap_or("A1")
+    (
+      previous.bind(node => node.attribute("sqref")).unwrap_or("A1"),
+      previous.bind(node => node.attribute("activeCellId")),
+    )
   }
+  let active_attr = active_id
+    .map(id => " activeCellId=\"\{escaped_attribute(id)}\"")
+    .unwrap_or("")
   let focus = if self.selection.0 == sheet {
     self.focus
   } else {
@@ -195,7 +217,7 @@ fn Session::freeze(
     } else {
       ""
     }) +
-    "<od:selection xmlns:od=\"\{spreadsheet_uri}\" pane=\"\{pane}\" activeCell=\"\{focus.name()}\" sqref=\"\{escaped_attribute(range)}\"/>"
+    "<od:selection xmlns:od=\"\{spreadsheet_uri}\" pane=\"\{pane}\" activeCell=\"\{focus.name()}\"\{active_attr} sqref=\"\{escaped_attribute(range)}\"/>"
   let change : @xml.SourceChange = if primary_view(tree) is Some(view) {
     if view.empty {
       insertion(view, markup)

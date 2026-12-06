@@ -85,11 +85,12 @@ fn Session::prepare_table(
   identity : String,
   probe : @layout.TextProbe,
   profile : Map[String, String],
+  unsupported_code~ : String = "protected-content",
 ) -> (Slide, @xml.Edit) raise @failure.Failure {
   let (candidate, edit) = self.prepare(original, changes)
   let object = candidate.object(identity)
   guard object.table is Some(_) else {
-    @failure.reject("protected-content", object.diagnostic)
+    @failure.reject(unsupported_code, object.diagnostic)
   }
   let fit = object.table_fit_changes(probe, profile)
   if fit.is_empty() {

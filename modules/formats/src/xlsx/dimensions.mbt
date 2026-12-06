@@ -155,11 +155,18 @@ fn read_dimensions(
 
 ///|
 fn Axis::size(self : Axis, index : Int32) -> Double {
-  self.spans
-  .iter()
-  .find_first(span => span.first <= index && index <= span.last)
-  .map(span => span.size)
-  .unwrap_or(self.default_size)
+  for low = 0, high = self.spans.length(); low < high; {
+    let mid = low + (high - low) / 2
+    let span = self.spans[mid]
+    if index < span.first {
+      continue low, mid
+    }
+    if index > span.last {
+      continue mid + 1, high
+    }
+    return span.size
+  }
+  self.default_size
 }
 
 ///|

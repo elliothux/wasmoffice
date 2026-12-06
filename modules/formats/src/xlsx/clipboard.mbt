@@ -42,6 +42,53 @@ fn Session::clear_contents(
   revision : Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
+  let areas = self.selected_areas()
+  if areas.length() > 1 {
+    let (id, _) = self.selection
+    let index = self.sheet_index(id)
+    let sheet = self.sheets[index]
+    let targets = areas.map(area => {
+      if area.top == area.bottom && area.left == area.right {
+        let merged = sheet.merge_target(area)
+        return {
+          top: merged.top,
+          bottom: merged.top,
+          left: merged.left,
+          right: merged.left,
+        }
+      }
+      guard !sheet.merges.any(merge => merge.intersects(area)) else {
+        @failure.reject(
+          "protected-content", "Rectangular writes cannot intersect merged cells",
+        )
+      }
+      area
+    })
+    guard bounded_area_cells(targets, RectangularEditCells) is Some(addresses) else {
+      @failure.reject("limit-exceeded", "Clear selection exceeds cell budget")
+    }
+    let blank = cell_content("", false)
+    let updates : Map[String, CellContent] = Map([])
+    for address in addresses {
+      let reason = self.cell_edit_reason(sheet, address)
+      guard reason.is_empty() else {
+        @failure.reject("protected-content", reason)
+      }
+      let key = address.name()
+      if sheet.cells.get(key) is Some(cell) &&
+        (cell.value != Blank || cell.formula is Some(_)) {
+        updates[key] = blank
+      }
+    }
+    if updates.is_empty() {
+      return self.query()
+    }
+    return self.commit_cells(
+      Map([(index, updates)]),
+      self.selection,
+      preserve_selection=true,
+    )
+  }
   let range = self.selection.1
   let height = range.bottom - range.top + 1
   let width = range.right - range.left + 1

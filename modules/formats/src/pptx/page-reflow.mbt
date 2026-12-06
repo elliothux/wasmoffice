@@ -86,11 +86,11 @@ fn Session::reflow_source(
     check_changed_source_fonts(before, slide, probe, profile)
     guard slide.diagnostics.all(message => before.diagnostics.contains(message)) &&
       slide.objects.all(object => {
-        object.geometry is Some(_) ||
+        (object.geometry is Some(_) && !object.default_placeholder_bounds) ||
         before.objects
         .iter()
         .find_first(old => old.id == object.id)
-        .map(old => old.geometry is None)
+        .map(old => old.geometry is None || old.default_placeholder_bounds)
         .unwrap_or(false)
       }) else {
       @failure.reject(
@@ -102,7 +102,9 @@ fn Session::reflow_source(
         object.source.tree.part != slide.tree.part {
         continue
       }
-      if object.body.fit == "none" || object.paragraphs.is_empty() {
+      if object.hidden ||
+        object.body.fit == "none" ||
+        object.paragraphs.is_empty() {
         continue
       }
       let previous = before.objects

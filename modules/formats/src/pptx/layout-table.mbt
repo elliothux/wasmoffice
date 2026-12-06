@@ -4,6 +4,7 @@ fn layout_table_changes(
   slot : Object,
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   guard slot.geometry is Some(geometry) &&
+    !slot.default_placeholder_bounds &&
     geometry.width > 0 &&
     geometry.height > 0 &&
     geometry.rotation == 0 &&

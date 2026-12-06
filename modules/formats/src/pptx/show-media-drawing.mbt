@@ -66,7 +66,9 @@ fn Session::media_drawing(
   for index in [Some(show.index), show.from] {
     if index is Some(index) {
       for object in self.slides[index].objects {
-        if object.media is Some(_) && object.image is Some(poster) {
+        if !object.hidden &&
+          object.media is Some(_) &&
+          object.image is Some(poster) {
           aliases[media_image_key(object.id)] = (
             object.id,
             images.get(poster).identity,

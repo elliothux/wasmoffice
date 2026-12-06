@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { DelimitedOptions } from "@open-document/ui/types";
 import type { EditorOptions, MountedEditor } from "./formats.js";
+import { previewErrorMessage } from "./formats.js";
 import { EditorHost } from "./editor-host.js";
 import { previewResources } from "./resources.js";
 import {
@@ -14,6 +16,8 @@ const formats: readonly (readonly [string, AccentIconName])[] = [
   ["pdf", "file"],
 ];
 
+const previewCommentAuthor = { name: "预览用户", initials: "预" } as const;
+
 export function App() {
   const input = useRef<HTMLInputElement>(null);
   const [options, setOptions] = useState<EditorOptions>();
@@ -21,6 +25,12 @@ export function App() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [pendingDelimited, setPendingDelimited] = useState<File>();
+  const [delimitedOptions, setDelimitedOptions] = useState<DelimitedOptions>({
+    numbers: false,
+    dates: false,
+    formulas: false,
+  });
 
   useEffect(() => {
     if (!editor) return;
@@ -28,9 +38,21 @@ export function App() {
       if (editor.getSnapshot().closed) {
         setOptions(undefined);
         setEditor(undefined);
+        setError("");
       }
     });
   }, [editor]);
+
+  useEffect(() => {
+    if (!pendingDelimited) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      setPendingDelimited(undefined);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [pendingDelimited]);
 
   useEffect(() => {
     if (!editor || !import.meta.env.DEV) return;
@@ -51,14 +73,26 @@ export function App() {
     input.current?.click();
   }
 
-  async function open(file: File) {
+  function requestOpen(file: File) {
+    if (loading) return;
+    const extension = file.name.split(".").at(-1)?.toLowerCase();
+    if (extension === "csv" || extension === "tsv") {
+      setError("");
+      setDelimitedOptions({ numbers: false, dates: false, formulas: false });
+      setPendingDelimited(file);
+      return;
+    }
+    void open(file);
+  }
+
+  async function open(file: File, delimited?: DelimitedOptions) {
     if (loading) return;
     setLoading(true);
     setError("");
+    const extension = file.name.split(".").at(-1)?.toLowerCase();
+    const format =
+      extension === "csv" || extension === "tsv" ? "xlsx" : extension;
     try {
-      const extension = file.name.split(".").at(-1)?.toLowerCase();
-      const format =
-        extension === "csv" || extension === "tsv" ? "xlsx" : extension;
       if (
         format !== "docx" &&
         format !== "xlsx" &&
@@ -66,10 +100,15 @@ export function App() {
         format !== "pdf"
       )
         throw new Error("请选择 DOCX、XLSX、CSV、TSV、PPTX 或 PDF");
-      const inputLimit =
-        extension === "csv" || extension === "tsv" ? 4194304 : 33554432;
-      if (format !== "pptx" && format !== "pdf" && file.size > inputLimit)
-        throw new Error("Document input exceeds budget");
+      const limitMiB = extension === "csv" || extension === "tsv" ? 4 : 32;
+      if (
+        format !== "pptx" &&
+        format !== "pdf" &&
+        file.size > limitMiB * 1024 ** 2
+      )
+        throw new Error(
+          `${extension?.toUpperCase()} 文件大小不能超过 ${limitMiB} MiB。`,
+        );
       const source =
         format === "pptx" || format === "pdf"
           ? ({ format, document: file } as const)
@@ -78,10 +117,11 @@ export function App() {
               document: {
                 name: file.name,
                 bytes: new Uint8Array(await file.arrayBuffer()),
+                ...(delimited ? { delimited } : {}),
               },
             } as const);
       if (editor?.format === format) {
-        await editor.open(source.document);
+        await editor.open(source.document).catch(() => false);
         return;
       }
       const resources = await previewResources(format);
@@ -90,10 +130,11 @@ export function App() {
         ...source,
         resources,
         locale: "zh-CN",
+        commentAuthor: previewCommentAuthor,
         onOpen: chooseFile,
       });
     } catch (error) {
-      setError(String(error));
+      setError(await previewErrorMessage(format, error));
     } finally {
       setLoading(false);
     }
@@ -111,7 +152,7 @@ export function App() {
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
-          if (file) void open(file);
+          if (file) requestOpen(file);
         }}
       />
       {options && (
@@ -130,7 +171,7 @@ export function App() {
             event.preventDefault();
             setDragging(false);
             const file = event.dataTransfer.files[0];
-            if (file) void open(file);
+            if (file) requestOpen(file);
           }}
         >
           <section className="empty-card">
@@ -153,17 +194,104 @@ export function App() {
               {opening ? "正在打开…" : "打开文件"}
             </button>
             <ul aria-label="支持的格式" translate="no" className="notranslate">
-              {["DOCX", "XLSX", "CSV", "PPTX", "PDF"].map((format) => (
+              {["DOCX", "XLSX", "CSV", "TSV", "PPTX", "PDF"].map((format) => (
                 <li key={format}>{format}</li>
               ))}
             </ul>
           </section>
         </div>
       )}
+      {pendingDelimited && (
+        <div
+          className="import-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget)
+              setPendingDelimited(undefined);
+          }}
+        >
+          <form
+            className="import-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="导入分隔文本"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const file = pendingDelimited;
+              const chosen = { ...delimitedOptions };
+              setPendingDelimited(undefined);
+              void open(file, chosen);
+            }}
+          >
+            <h2>导入分隔文本</h2>
+            <p className="import-notice">
+              默认所有单元格按文本导入，避免公式或日期自动转换。
+            </p>
+            <p className="import-name">{pendingDelimited.name}</p>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!delimitedOptions.numbers}
+                onChange={(event) =>
+                  setDelimitedOptions({
+                    ...delimitedOptions,
+                    numbers: event.currentTarget.checked,
+                  })
+                }
+              />
+              识别数字
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!delimitedOptions.dates}
+                onChange={(event) =>
+                  setDelimitedOptions({
+                    ...delimitedOptions,
+                    dates: event.currentTarget.checked,
+                  })
+                }
+              />
+              识别日期
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!delimitedOptions.formulas}
+                onChange={(event) =>
+                  setDelimitedOptions({
+                    ...delimitedOptions,
+                    formulas: event.currentTarget.checked,
+                  })
+                }
+              />
+              识别公式
+            </label>
+            <div className="import-actions">
+              <button
+                type="button"
+                onClick={() => setPendingDelimited(undefined)}
+              >
+                取消
+              </button>
+              <button type="submit" className="primary">
+                导入
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <div className="error">
+          <span role="alert">{error}</span>
+          <button
+            type="button"
+            className="error-dismiss"
+            aria-label="关闭提示"
+            onClick={() => setError("")}
+          >
+            ×
+          </button>
+        </div>
       )}
     </main>
   );

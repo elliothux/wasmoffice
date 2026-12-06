@@ -105,6 +105,25 @@ pub fn Edit::payload_bytes(self : Edit) -> Int64 {
 }
 
 ///|
+/// Combine consecutive insertions in the same XML node without losing node identities.
+pub fn Edit::join_insert(self : Edit, next : Edit) -> Edit? {
+  guard self.patches is [a] &&
+    next.patches is [b] &&
+    a.node == b.node &&
+    a.before.is_empty() &&
+    b.before.is_empty() &&
+    a.after_ids.is_empty() &&
+    b.after_ids.is_empty() &&
+    a.before_ids.is_empty() &&
+    b.before_ids.is_empty() &&
+    b.offset == a.after_offset + a.after.length() &&
+    b.after_offset == b.offset else {
+    return None
+  }
+  Some({ patches: [{ ..a, after: a.after + b.after, }], })
+}
+
+///|
 fn Document::source_patch(
   self : Document,
   id : Int32,
@@ -373,17 +392,16 @@ fn Document::prepare_edit(
       }
     }
   }
-  for index, node in candidate.nodes {
-    candidate.nodes[index] = {
-      ..node,
-      id: ids[index],
-      parent: if node.parent < 0 {
-        -1
-      } else {
-        ids[node.parent]
-      },
-    }
-  }
+  let nodes = candidate.nodes.mapi((index, node) => {
+    ..node,
+    id: ids[index],
+    parent: if node.parent < 0 {
+      -1
+    } else {
+      ids[node.parent]
+    },
+  })
+  let candidate = { ..candidate, nodes, origin: self.origin, next_id, }
   let edit = if record {
     {
       patches: patches.mapi((index, patch) => {
@@ -403,5 +421,5 @@ fn Document::prepare_edit(
   } else {
     { patches, }
   }
-  ({ ..candidate, origin: self.origin, next_id, }, edit)
+  (candidate, edit)
 }

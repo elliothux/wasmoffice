@@ -249,6 +249,7 @@ export class SpreadsheetTimelinePointer {
     void this.host
       .run(async () => {
         await this.host.prepare();
+        if (this.client.readOnly) return;
         const now = this.host.current(),
           layout = now.layout;
         if (!layout || now.query.sheet !== sheet)

@@ -7,6 +7,7 @@ import {
   "open_document/core/failure",
   "moonbitlang/x/unicode" @ucd,
   "moonbit-community/ucd" @casing,
+  "moonbit-community/casefold",
   "moonbit-community/harfbuzz/font",
   "moonbit-community/harfbuzz/face",
   "moonbit-community/harfbuzz/sfnt",

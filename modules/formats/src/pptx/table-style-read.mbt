@@ -42,7 +42,7 @@ let table_style_regions : Array[String] = [
 fn read_table_styles(
   opc : @opc.Package,
   main : Tree,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   parts : Map[String, @xml.Document],
 ) -> TableStyleBook raise @failure.Failure {
   let builtins = builtin_table_styles()

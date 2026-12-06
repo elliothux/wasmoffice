@@ -46,6 +46,7 @@ pub(all) enum SheetEdit {
   ReapplyFilter
   Merge(String, Bool)
   Unmerge(String)
+  MergeRanges(Array[String], Bool, Bool)
   Freeze(Int32, Int32)
   View(ViewSettings)
   SetName(NameSettings)

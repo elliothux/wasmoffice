@@ -188,7 +188,7 @@ JPEG 使用白色底图和固定 `0.92` 编码质量，属于有损输出，不�
 
 导入的简单 `a:fld type="datetime1"` 至 `datetime13` 及 `datetimeFigureOut` 按会话时间生成派生文字，类型比较忽略大小写。支持 `en-US`、`zh-CN` 和 `zh-TW`，语言沿 run/段落/继承格式解析，缺省为 `en-US`。字段结构边界与简单编号域相同。缺少时间、未知语言/格式或扩展结构保留源缓存并诊断；继承及锁定对象也保留诊断。日期域继续拒绝纯文字编辑；专用日期面板/API 可修改简单日期占位符，范围见[日期与页脚编辑](#日期与页脚编辑)。
 
-Wasm/Worker 的 `openPptx`、`createPptx` 接受可选 `dateTime`。平台缺省传入当地时钟的 `YYYY-MM-DDTHH:MM:SS` 日历分量；宿主可显式传入以固定结果。MoonBit 的 `Session::open/create` 接受 `date_time`，不传时保留日期缓存并诊断。核心校验公历日期、1–9999 年、0–23 时及 0–59 分秒；该输入不含时区尾部，也不进行时区换算。格式化由 MoonBit 完成，平台只提供时间分量。
+通过字节、本地文件或新建入口打开文稿时均可指定 `dateTime`。平台缺省传入当地时钟的 `YYYY-MM-DDTHH:MM:SS` 日历分量；宿主可显式传入以固定结果。MoonBit 的 `Session::open/create` 接受 `date_time`，不传时保留日期缓存并诊断。核心校验公历日期、1–9999 年、0–23 时及 0–59 分秒；该输入不含时区尾部，也不进行时区换算。格式化由 MoonBit 完成，平台只提供时间分量。
 
 `PresentationEditor.refreshDateFields(dateTime?)` 或 Wasm/Worker 的 `dateTimePptx` 更新会话时间；底层命令携带 revision、profile 和可选 dateTime。默认面板提供“刷新日期域”。刷新先检查活动候选、旧修订、所有可显示日期域的字体及框内布局，再统一更新派生文字并使旧布局失效。失败保留原时间、源、选择和历史。刷新不改变 revision、modified、撤销栈、字段代码、ID 或缓存。原格式保存保持源；预览、PNG 和 PDF 使用最近一次会话时间，打开和显式刷新之间共用同一快照。
 
@@ -204,7 +204,7 @@ Wasm/Worker 的 `openPptx`、`createPptx` 接受可选 `dateTime`。平台缺省
 
 受影响字段共用已有文字测量和自动适配，框大小或缩小比例与起点合为一项历史。预检包含隐藏页和继承对象。固定框溢出、未知编号域、修改保护、缺字体、旧修订、活动候选及预算失败原子拒绝。共享自动框需要不同源尺寸时继续保护，待本地覆盖支持后扩展。其他源、资源和选择保持；Canvas、PDF 与保存重开使用相同编号。起点语义参考 [ONLYOFFICE changeSlideSize/getFirstSlideNumber](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L844-L863)，实现归 [`slide-numbering.mbt`](../../../modules/formats/src/pptx/slide-numbering.mbt)及 [`autofit.mbt`](../../../modules/formats/src/pptx/autofit.mbt)。
 
-当前支持带非空 `id`、可选 `rPr/t` 及单个空 `pPr` 的形式。`pPr` 须无属性、子元素、注释或处理指令，文字只含空白。该空节点也适用于简单日期域，原源和缓存保持。字段结构依据 [ONLYOFFICE Fld 读取](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Runs/Fld.cpp#L59-L84)及[字段段落属性导入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L10628-L10670)。字号、颜色和字体沿现有文字解析；派生数字进入查询及 Canvas/PDF 共用的定位输出。重排、复制、删除与撤销重做同步更新，读取和保存不刷新源缓存，也不新增修订。字段所在框继续拒绝纯文字编辑，其他字段、非空或重复段落属性及未知扩展保留缓存并诊断。创建和移除见[日期与页脚编辑](#日期与页脚编辑)，版式占位符创建沿[幻灯片版式](pptx-editing.md#幻灯片版式)；母版直接编辑继续实施。实现归 [`text-fields.mbt`](../../../modules/formats/src/pptx/text-fields.mbt)。
+当前支持带非空 `id`、可选 `rPr/t` 及单个 `pPr` 的形式。`pPr` 可以为空或只含一个空的 `a:defRPr`。两者都只允许空白文字，不含属性、注释或处理指令。相同规则也适用于简单日期域，原源和缓存保持。字段结构依据 [ONLYOFFICE Fld 读取](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Runs/Fld.cpp#L59-L84)及[字段段落属性导入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L10628-L10670)。字号、颜色和字体沿现有文字解析；派生数字进入查询及 Canvas/PDF 共用的定位输出。重排、复制、删除与撤销重做同步更新，读取和保存不刷新源缓存，也不新增修订。字段所在框继续拒绝纯文字编辑，其他字段、非空或重复段落属性及未知扩展保留缓存并诊断。创建和移除见[日期与页脚编辑](#日期与页脚编辑)，版式占位符创建沿[幻灯片版式](pptx-editing.md#幻灯片版式)；母版直接编辑继续实施。实现归 [`text-fields.mbt`](../../../modules/formats/src/pptx/text-fields.mbt)。
 
 ### PPTX 普通表格
 
@@ -226,7 +226,11 @@ Wasm/Worker 的 `openPptx`、`createPptx` 接受可选 `dateTime`。平台缺省
 
 `editObjects({ action: "tableStructure", operation })` 修改表格结构。`operation` 接受 `insertRowBefore`、`insertRowAfter`、`deleteRow`、`insertColumnBefore`、`insertColumnAfter`、`deleteColumn`、`merge`、`unmerge`。`PptxQuery.table` 返回 `{ object, rows, columns, row, column, firstRow, lastRow, firstColumn, lastColumn, rowHeight, columnWidth, reason, sizeReason, operations, splitReason, format, style }`，行列下标从零开始，范围两端均包含；没有单选普通表格时返回 `null`。`operations` 为上述八项操作各自的保护原因，空串表示可用。对象模式的结构操作从首格开始；文字模式的选择两端跨格时，核心将两端单元格作为矩形的对角，扩展到包含相交合并格的完整范围。当前光标仍使用既有 UTF-16 位置，反向选择不改变范围。默认面板直接使用核心返回的位置、范围和原因，鼠标点击结构按钮保留原生输入焦点。
 
-`editObjects({ action: "tableRowHeight" | "tableColumnWidth", value })` 修改上述范围覆盖的全部实际行或列。`value` 为 0.1–14400 点的有限数值，四舍五入到整数 EMU；不按合并格总宽平均分配。对象模式只从首格及其跨度开始，整表尺寸仍使用对象缩放。其他列宽保持，所有格的文字、格式、跨度及其他部件保持；总宽高同步外框，左上角不动。行高仍是内容适配前的目标，文字需要时沿既有逐格排版增长相关行及外框，不裁掉完整内容。全表宽高各不超过 14400 点，列宽必须留下主格的正文字区域。
+`editObjects({ action: "tableRowHeight" | "tableColumnWidth", value })` 修改上述范围覆盖的全部实际行或列。`value` 为 0.1–14400 点的有限数值，四舍五入到整数 EMU；不按合并格总宽平均分配。对象模式只从首格及其跨度开始，整表尺寸仍使用对象缩放。其他列宽保持，所有格的文字、格式、跨度及其他部件保持；总宽高同步外框，左上角不动。行高仍是内容适配前的目标，文字需要时沿既有逐格排版增长相关行及外框，不裁掉完整内容。全表宽高各不超过 14400 点，列宽必须留下主格的正文字区域。 默认面板中，Enter、Tab 或移出字段确认当前行高或列宽，Esc 恢复已确认值。混合尺寸按字段显示，修改只作用于提交时选中的行或列。
+
+在编辑画布上，拖动表格内部列线会调整两侧相邻列，保留两列原生宽度之和。拖动内部行线只调整上方一行，表格高度随内容适配结果更新。已旋转或翻转的表格在更新行高时保持表格局部顶边在幻灯片上的位置。合并单元格会遮住其内部的分隔线。从右到左的表格沿屏幕上的拖动方向调整相邻列。按住时显示预览，松手提交一项历史，Esc 取消。
+
+`hitPptx` 命中可编辑分隔线时返回 `tableDivider`，取值为 `row` 或 `column`。`beginTableDividerPptx` 依据当前布局、选中表格和按下位置开始候选。`previewTableDividerPptx` 的 `dx`、`dy` 是相对按下位置的幻灯片坐标差值，`finishPptx` 和 `cancelPptx` 分别提交和取消候选。
 
 组内行列尺寸沿相同命令编辑，输入为缩放后的有效点值。核心按父组横/纵缩放换回本地整数 EMU，保留未选原生尺寸，再按现有内容适配和祖先边界事务提交；非整数组缩放可产生 EMU 舍入差异，查询返回最终有效值。重新应用当前显示值不改源、不新增历史。单元格边距按显示网格验证，放大组的合法小本地列宽不会被误判。`sizeReason` 是尺寸修改的独立保护原因，空串表示可用；`reason/operations/splitReason` 继续描述结构操作，`format/style` 使用各自原因。默认控件分别使用这些核心原因，保留文字/选择锁、动画子目标和尺寸预算。
 
@@ -234,13 +238,13 @@ Wasm/Worker 的 `openPptx`、`createPptx` 接受可选 `dateTime`。平台缺省
 
 插入数量等于选中的行或列数。向前插入使用首行/列，向后插入使用末行/列，复制行高或列宽及各格框属性、首段字符/段落格式，文字置空。旧单元格及其他部件保持原源。网格与外框一起扩展或缩小，提交前按既有排版检查行高；插入后选中新格块，删除后光标定位相邻保留格。删除全部行或列时移除整表，并检查整表删除锁和外部对象引用。每次操作合为一项精确历史。模板中的身份扩展或资源链接、锁定、多对象选择和超限修改受保护；动画引用表格内部范围时，修改需先实现引用重映射，当前受保护。失败保留源和选择。行为依据 [ONLYOFFICE 表格命令](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L6659-L6716)、[行插入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table.js#L9997-L10146)和[列插入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table.js#L10512-L10620)。实现归 [`table-selection.mbt`](../../../modules/formats/src/pptx/table-selection.mbt)和 [`table-structure.mbt`](../../../modules/formats/src/pptx/table-structure.mbt)。
 
-本地普通 DrawingML 表格（含支持的组成员）沿现有对象查询返回 `kind: "table"`，单元格文字使用现有文字选择和编辑接口。核心读取固定列宽和行高、纯色或无填充、普通纯色实线/预设虚线边框及不透明度、四边内边距及上/中/下垂直对齐。每格独立裁剪，文字、光标、命中和 PDF 复用公共文字布局。默认内边距沿 [ONLYOFFICE 表格设置](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/ChartSpacePrototype.js#L640-L665)；网格和图形框对应关系参考 [Create_TableGraphicFrame](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L4122-L4176)。
+本地普通 DrawingML 表格（含支持的组成员）沿现有对象查询返回 `kind: "table"`，单元格文字使用现有文字选择和编辑接口。核心读取固定列宽和行高、纯色或无填充、纯色实线、预设或自定义虚线边框及不透明度、四边内边距及上/中/下垂直对齐。每格独立裁剪，文字、光标、命中和 PDF 复用公共文字布局。默认内边距沿 [ONLYOFFICE 表格设置](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/ChartSpacePrototype.js#L640-L665)；网格和图形框对应关系参考 [Create_TableGraphicFrame](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L4122-L4176)。
 
 单格输入、换段、组合输入及取消共用现有源事务。水平文字需要更多高度时，核心增长对应行及外框，连同文字写入一项历史。撤销、重做及保存保留其他单元格和未改部件。查询按行连接单元格段落，以 LF 分隔。多格范围的复制返回完整格文本，列间使用 Tab、行间使用 LF，格内段落及软换行保留为 LF。范围输入把文字写入原生起始主格并清空其他选中格；删除或剪切仅清空内容，保留网格和格式。范围高亮、空白区域命中和可访问描述均使用核心返回的矩形。组合输入候选使用预览选择，取消恢复完整原选区；提交合为一项历史。折叠光标在单元格边界的删除仍受保护，避免把相邻格段落合并或误清空范围。实现归 [`table-input.mbt`](../../../modules/formats/src/pptx/table-input.mbt)和 [`table-hit.mbt`](../../../modules/formats/src/pptx/table-hit.mbt)。
 
-单选可编辑表格时，既有 `fill`、`stroke`、`strokeDash`、`strokeOpacity`、`textInsets`、`textAnchor` 和 `textDirection` 命令修改单元格属性。对象模式作用于整表的主格，文字模式作用于当前主格或闭合后的矩形范围；延续格保留原属性。填充接受六位 RGB 或 `null` 无填充，保留已有不透明度。边框接受同样的颜色和 0.1–1000 点宽度，设置所选主格的四条边并保留各边不透明度与有效预设线型；`null` 移除。相邻格的对应共享边同步修改，避免另一侧覆盖显示。若共享边只覆盖相邻合并格的一部分，核心原子拒绝，不改到范围外。内边距以点为单位，四边接受 0–14400，左右合计须留下正文字宽度；垂直锚定接受 `t/ctr/b`。字号、段落、非目标属性和部件保持，变化与行高增长合为一项精确历史；重复应用相同直接格式不新增历史。目标填充或边框中的未知注释及处理指令保持受保护。
+单选可编辑表格时，既有 `fill`、`stroke`、`strokeDash`、`strokeOpacity`、`textInsets`、`textAnchor` 和 `textDirection` 命令修改单元格属性。对象模式作用于整表的主格，文字模式作用于当前主格或闭合后的矩形范围；延续格保留原属性。填充接受六位 RGB 或 `null` 无填充，保留已有不透明度。边框接受同样的颜色和 0.1–1000 点宽度，设置所选主格的四条边并保留各边不透明度与有效线型；`null` 移除。相邻格的对应共享边同步修改，避免另一侧覆盖显示。若共享边只覆盖相邻合并格的一部分，核心原子拒绝，不改到范围外。内边距以点为单位，四边接受 0–14400，左右合计须留下正文字宽度；垂直锚定接受 `t/ctr/b`。字号、段落、非目标属性和部件保持，变化与行高增长合为一项精确历史；重复应用相同直接格式不新增历史。目标填充或边框中的未知注释及处理指令保持受保护。
 
-`strokeDash` 复用形状的 11 种 `PptxDash` 预设和 `null` 恢复继承，范围与 `stroke` 相同。只改各目标边的 `prstDash`，保留源颜色和线宽；空的局部边继续继承原生样式和来源优先级。`borderDash` 返回有效共同值，混合时为 `null`。默认表格面板复用形状线型控件；共享边与部分相邻合并格保护不变。实线、虚线及点线共用原区域优先级，选中的整条边携带自己的线型，按有效线宽换算为点值数组。跨文稿复制冻结直接边和原生样式中的线型，重复粘贴后的表格可分别修改。规则沿 [ONLYOFFICE DashPatternPresets](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Metafile.js#L1767-L1820)，实现复用 [`line-dash.mbt`](../../../modules/formats/src/pptx/line-dash.mbt)及原生表格边框事务。自定义虚线和复合线继续保护。
+`strokeDash` 复用形状的 11 种 `PptxDash` 预设和 `null` 恢复继承，范围与 `stroke` 相同。只替换或移除各目标边的局部线型，保留源颜色和线宽；空的局部边继续继承原生样式和来源优先级。`borderDash` 返回有效共同值；相同自定义序列返回 `custom`，不同序列或预设混合时返回 `null`。默认表格面板复用形状线型控件；共享边与部分相邻合并格保护不变。实线、虚线及点线共用原区域优先级，选中的整条边携带自己的线型，按有效线宽换算为点值数组。跨文稿复制冻结直接边和原生样式中的线型，重复粘贴后的表格可分别修改。规则沿 [ONLYOFFICE DashPatternPresets](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Metafile.js#L1767-L1820)，实现复用 [`line-dash.mbt`](../../../modules/formats/src/pptx/line-dash.mbt)及原生表格边框事务。面板选择预设即应用，也可恢复原生继承。复合线继续保护。
 
 `strokeOpacity` 修改同一目标的纯色边框不透明度，接受 0–1，按 1/100000 步长写入原生 `alpha`。零不透明度保留颜色身份，之后仍可恢复；无填充的边保持无填充，整组没有纯色边框时拒绝此操作。覆盖采用修改前的实际胜出边，保留有效颜色、线宽、线型，以及原生主题色和 tint 等颜色变换，颜色/线宽和虚线操作也保留既有不透明度。`borderOpacity` 返回有效共同值或混合值 `null`；无边框时为 1，默认百分比控件禁用。区域与直接边框按原优先级、线宽及右/下侧规则选出完整胜出边，透明度不参与重新排名。单条原生合并边若含不同颜色、线宽或线型的胜出分段，透明度修改保持保护，避免把分段外观压成一条边；每段共享边只绘制一次，避免重复混色。直接格式和样式随跨文稿复制保留透明度。实现归 [table-cell-opacity.mbt](../../../modules/formats/src/pptx/table-cell-opacity.mbt)，复用 [shape-opacity.mbt](../../../modules/formats/src/pptx/shape-opacity.mbt) 的颜色片段；原生描边来源参考 [ONLYOFFICE SetBorder](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TextDrawer.js#L1751-L1758)。
 
@@ -268,15 +272,17 @@ Wasm/Worker 的 `openPptx`、`createPptx` 接受可选 `dateTime`。平台缺省
 
 核心沿 presentation 的 `tableStyles` 关系读取原生 `tblStyleLst`。表格未显式指定 `tableStyleId` 时，样式 ID 保持为空，缺省边使用一磅黑色格线，直接边框格式优先。目录 `def` 原样保留，不为已有表格或导入页补上目录默认样式。此行为由 POI 原件断言和 ONLYOFFICE 10.0.0.170 输出核对。支持全表、两组行/列条纹、首末行列和四个角格；按全表、行条纹、列条纹、末列、首列、末行、首行、右下/左下/右上/左上角顺序叠加。行条纹避开首行，列条纹在首列存在有效样式时避开首列。合并主格按其起始物理行列选择区域，内部共享线不绘制。直接单元格属性、run 和段落默认字符属性逐项优先；表格文字样式在母版及文稿默认字符属性之前生效。
 
-读取纯色/无填充、主题填充引用、不透明实线/预设虚线及主题线引用、字体引用/普通字体、粗斜体和文字颜色。表格背景在单元格下方只绘制一次，透明格可透出背景，背景不透明度不重复叠加。全表的内部横竖边映射到实际网格；相邻边先取可见线，再取较高来源优先级，同层取较宽线，最后取右/下格。共享边按物理网格只画一次，跳过同一合并主格内部。`table.format` 使用绘制后的有效边，合并格一侧存在分段差异时返回混合值。文字、填充及边线进入同一 Canvas/PDF 路径。
+读取纯色/无填充、主题填充引用、不透明实线、预设或自定义虚线及主题线引用、字体引用/普通字体、粗斜体和文字颜色。表格背景在单元格下方只绘制一次，透明格可透出背景，背景不透明度不重复叠加。全表的内部横竖边映射到实际网格；相邻边先取可见线，再取较高来源优先级，同层取较宽线，最后取右/下格。共享边按物理网格只画一次，跳过同一合并主格内部。`table.format` 使用绘制后的有效边，合并格一侧存在分段差异时返回混合值。文字、填充及边线进入同一 Canvas/PDF 路径。
 
 内置 `No Style, No Grid`、`No Style, Table Grid`，以及 `Themed Style 1` 和 `Medium Style 2` 各六种强调色，共 14 项。使用原生 GUID、主题色及 tint；源目录中的同 ID 定义优先。`table.style` 返回 `{ settings, choices, reason }`；choices 为 `{ id, name }[]`。`settings: PptxTableStyle` 包含 `id` 和六个必需布尔项 `firstRow/lastRow/firstColumn/lastColumn/bandRows/bandColumns`。ID 使用目录身份并规范为大写，最多 80 个 UTF-16 单元；没有样式时查询 ID 为空。类型从 `wasm/pptx`、`web/pptx` 导出。
 
 `editObjects({ action: "tableStyle", style })` 为单选表格应用完整设置；对象模式、单格光标和跨格选择均作用于整表。默认表单提供目录、六个选项和显式应用按钮。应用清除全部物理格的直接填充、边框和 `tcPr` 边距，保留垂直锚定、文字/段落格式、内容、跨度、网格及选择；同样式可重新应用以清除覆盖。缺少的内置定义写入原生目录；目录、关系和内容类型缺失时一起创建，并用中性默认定义保持其他无样式表格的外观。未知源内嵌标记保护被清除的格式。资源和必要行高适配共用一次精确历史，无源变化不增加历史，字体、锁定、候选及输出失败不提交。
 
-目录最多 256 个源定义，名称最多 1024 个 UTF-16 单元，当前查询连同内置项最多 270 项。未知样式、渐变/效果、条件区域的内部横竖边、自定义虚线及未解析字体配置继续诊断并保护原源。未使用的未知定义保留，不影响已支持表格。预设和优先级参考 [ONLYOFFICE 原生预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L18011-L18200)、[区域合成](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table/TableCell.js#L300-L443)及[应用后清除直接格式](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table.js#L8673-L8743)。实现归 [`table-style-read.mbt`](../../../modules/formats/src/pptx/table-style-read.mbt)、[`table-style-edit.mbt`](../../../modules/formats/src/pptx/table-style-edit.mbt)和 [`table-edges.mbt`](../../../modules/formats/src/pptx/table-edges.mbt)；更多预设、边线类型及样式定义编辑继续实施。
+目录最多 256 个源定义，名称最多 1024 个 UTF-16 单元，当前查询连同内置项最多 270 项。未知样式、渐变/效果、条件区域的内部横竖边、无效线型及未解析字体配置继续诊断并保护原源。未使用的未知定义保留，不影响已支持表格。预设和优先级参考 [ONLYOFFICE 原生预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L18011-L18200)、[区域合成](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table/TableCell.js#L300-L443)及[应用后清除直接格式](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table.js#L8673-L8743)。实现归 [`table-style-read.mbt`](../../../modules/formats/src/pptx/table-style-read.mbt)、[`table-style-edit.mbt`](../../../modules/formats/src/pptx/table-style-edit.mbt)和 [`table-edges.mbt`](../../../modules/formats/src/pptx/table-edges.mbt)；更多预设、边线类型及样式定义编辑继续实施。
 
 ### 演讲备注
+
+在画布下方的演讲备注中使用输入法时，候选文字保留在当前文本框。确认候选后，保存或离开文本框会提交当前页的备注。取消候选会恢复组合输入前的草稿。宿主可通过 `getSnapshot().composition` 判断此时能否保存、切页或关闭文稿。
 
 `PresentationEditor.editSlides({ action: "notes", text }, slide?)` 和同步 Wasm/Worker 的 `editPptxSlides` 修改指定页的普通演讲备注。`PptxQuery.notes` 返回当前页的 `{ text, reason }`。`text` 是完整备注正文；空串清空，CRLF/CR 归一为 LF，段落用 LF、软换行用 U+2028。每页最多 32767 UTF-16 单元，每段最多 4096，最多 256 段；生成 XML 另限 2 Mi 单元，并继续受包、输出和 4 MiB 历史预算约束。
 

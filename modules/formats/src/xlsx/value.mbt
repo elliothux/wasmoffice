@@ -1,5 +1,5 @@
 ///|
-pub const CellTextUnits : Int32 = 32767
+pub const CellTextUnits : Int32 = @layout.CellTextUnits
 
 ///|
 #derive(Eq)
@@ -65,19 +65,21 @@ fn Value::display(self : Value) -> String {
 
 ///|
 fn input_value(text : String, literal~ : Bool) -> Value raise @failure.Failure {
+  let forced_text = !literal && text.has_prefix("'")
+  let text = if forced_text { text[1:].to_owned() } else { text }
   guard text.length() <= CellTextUnits && @xml.valid_text(text) else {
     @failure.reject(
       "limit-exceeded", "Cell text is invalid or exceeds 32767 UTF-16 units",
     )
+  }
+  if forced_text {
+    return Text(text)
   }
   if text.is_empty() {
     return Blank
   }
   if literal {
     return Text(text)
-  }
-  if text.has_prefix("'") {
-    return Text(text[1:].to_owned())
   }
   match text.to_upper() {
     "TRUE" => return Boolean(true)

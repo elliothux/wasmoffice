@@ -1,7 +1,7 @@
 import type { DocumentHost } from "./document-host.js";
 import type { FoundationClient } from "./foundation.js";
 import { verifyEncodedImage } from "@open-document/web-core/image";
-import { DocumentError } from "../core/foundation.js";
+import { checkRunningArea, DocumentError } from "../core/foundation.js";
 import type {
   DocxTocEdit,
   DocxTableOfContents,
@@ -12,6 +12,7 @@ import type {
   DocxRuler,
   DocxRulerEdit,
   DocxPageSetup,
+  DocxPageSettings,
   DocxPageBorders,
   DocxPageNumbering,
   DocxColumns,
@@ -24,6 +25,7 @@ import type {
   DocxBodyPageField,
   DocxProtection,
 } from "../core/foundation.js";
+export type DocumentPageSettings = DocxPageSettings & { documentId: string };
 export type DocumentTableOfContents = DocxTableOfContents & {
   documentId: string;
 };
@@ -36,6 +38,52 @@ export function createDocumentPages(
   profile: Record<string, string>,
   host: DocumentHost,
 ) {
+  let lastRotation:
+    { source: DocumentPageSettings; revision: number } | undefined;
+  const writePage = (revision: number, page: DocxPageSetup) =>
+    client
+      .execute({ operation: "setPageSetup", revision, page })
+      .catch((error: unknown) => {
+        // The engine checks column fit against the candidate page before committing the edit.
+        if (
+          error instanceof DocumentError &&
+          error.code === "layout-overflow" &&
+          error.message === "Columns require at least 12pt of text width"
+        )
+          throw new DocumentError(
+            "invalid-page-setup",
+            error.message,
+            error.part,
+            error.offset,
+            error.stage,
+            { cause: error },
+          );
+        throw error;
+      });
+  const checkPageTarget = (
+    source: DocumentPageSettings,
+    section: number,
+    chained: boolean,
+  ) => {
+    const current = host.snapshot();
+    if (
+      current.documentId !== source.documentId ||
+      source.page?.section !== section ||
+      (current.revision !== source.revision &&
+        !(
+          chained &&
+          lastRotation?.source === source &&
+          lastRotation.revision === current.revision
+        ))
+    )
+      throw new DocumentError(
+        "target-changed",
+        "The document or selection has changed",
+        "",
+        -1,
+      );
+    return current.revision;
+  };
   return {
     indexes(): Promise<DocumentIndexes> {
       return host.read(async () => ({
@@ -339,13 +387,15 @@ export function createDocumentPages(
         }),
       );
     },
-    setRunningArea(
+    async setRunningArea(
       section: number,
       kind: DocxRunningKind,
       variant: DocxRunningVariant,
       content: DocxRunningContent[],
       distance: number,
     ): Promise<void> {
+      // Reject correctable form input before entering the editor's edit queue.
+      checkRunningArea(kind, variant, content, distance);
       return host.edit(() =>
         client.execute({
           operation: "setRunningArea",
@@ -388,22 +438,49 @@ export function createDocumentPages(
         }),
       );
     },
-    pageSetup(section = 0) {
-      return host.read(() =>
-        client.execute({
+    pageSetup(section = 0): Promise<DocumentPageSettings> {
+      return host.read(async () => ({
+        ...(await client.execute({
           operation: "pageSetup",
           revision: host.snapshot().revision,
-          section: section,
-        }),
-      );
+          section,
+        })),
+        documentId: host.snapshot().documentId,
+      }));
     },
-    setPageSetup(page: DocxPageSetup): Promise<void> {
-      return host.edit(() =>
-        client.execute({
-          operation: "setPageSetup",
-          revision: host.snapshot().revision,
-          page: page,
-        }),
+    setPageOrientation(
+      source: DocumentPageSettings,
+      orientation: NonNullable<DocxPageSetup["orientation"]>,
+    ): Promise<void> {
+      return host.edit(async () => {
+        const page = source.page;
+        if (!page)
+          throw new DocumentError(
+            "target-changed",
+            "The document or selection has changed",
+            "",
+            -1,
+          );
+        const revision = checkPageTarget(source, page.section, true);
+        // Several keystrokes may refer to the same displayed dimensions and margins.
+        const next = await writePage(revision, { ...page, orientation });
+        lastRotation = { source, revision: next.revision };
+        return next;
+      }, false);
+    },
+    setPageSetup(
+      page: DocxPageSetup,
+      source?: DocumentPageSettings,
+    ): Promise<void> {
+      return host.edit(
+        () =>
+          writePage(
+            source
+              ? checkPageTarget(source, page.section, false)
+              : host.snapshot().revision,
+            page,
+          ),
+        !source,
       );
     },
     setPageBackground(color: string | null): Promise<void> {

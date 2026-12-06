@@ -36,6 +36,12 @@ export interface XlsxViewport extends DrawingBatch {
     name: string;
     selected: boolean;
     regions: XlsxDrawingRegion[];
+    rotation?: number;
+    canRotate?: boolean;
+    canMove?: false;
+    canResize?: false;
+    canEditText?: true;
+    selectable?: false;
     slicer?: XlsxSlicerView;
     timeline?: XlsxTimelineView;
   }[];

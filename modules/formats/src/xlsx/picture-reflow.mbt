@@ -3,6 +3,7 @@ fn SheetObject::transform_change(
   self : SheetObject,
   rect : @layout.Border,
   analysis_frame~ : Bool = false,
+  rotation~ : String? = None,
 ) -> @xml.SourceChange raise @failure.Failure {
   guard self.timeline is None || analysis_frame else {
     @failure.reject(
@@ -29,9 +30,14 @@ fn SheetObject::transform_change(
   let xml = if graphic {
     chart_transform(rect)
   } else {
-    picture_transform(rect)
+    picture_transform(rect, rotation~)
   }
   if self.tree.picture_child(props.id, "xfrm", uri~) is Some(node) {
+    let xml = if !graphic {
+      self.tree.picture_transform_markup(node, rect)
+    } else {
+      xml
+    }
     if graphic {
       let source = self.tree.picture_markup(node.id)
       guard !source.contains("<!--") && !source.contains("<?") else {
@@ -169,4 +175,56 @@ fn Session::reflow_pictures(
       edits.push((part, edit))
     }
   }
+}
+
+///|
+fn Tree::picture_transform_markup(
+  self : Tree,
+  transform : @xml.Node,
+  rect : @layout.Border,
+) -> String raise @failure.Failure {
+  let source = self.document.source()
+  let changes : Array[(Int32, Int32, String)] = []
+  let mut missing_off = ""
+  let mut missing_ext = ""
+  for
+    (name, fields) in [
+      ("off", [("x", picture_emu(rect.x)), ("y", picture_emu(rect.y))]),
+      (
+        "ext",
+        [("cx", picture_emu(rect.width)), ("cy", picture_emu(rect.height))],
+      ),
+    ] {
+    if self.picture_child(transform.id, name, uri=picture_drawing_uri)
+      is Some(node) {
+      for change in metadata_changes(node, fields) {
+        let start = node.start + change.offset
+        changes.push((start, start + change.length, change.xml))
+      }
+    } else {
+      let markup = "<odA:\{name} xmlns:odA=\"\{picture_drawing_uri}\" \{fields[0].0}=\"\{fields[0].1}\" \{fields[1].0}=\"\{fields[1].1}\"/>"
+      if name == "off" {
+        missing_off = markup
+      } else {
+        missing_ext = markup
+      }
+    }
+  }
+  if !missing_off.is_empty() && missing_ext.is_empty() {
+    changes.push((transform.opening_end, transform.opening_end, missing_off))
+  } else if !missing_ext.is_empty() {
+    let change = insertion(transform, missing_off + missing_ext)
+    let start = transform.start + change.offset
+    changes.push((start, start + change.length, change.xml))
+  }
+  changes.sort_by((a, b) => a.0.compare(b.0))
+  let output = StringBuilder()
+  let mut cursor = transform.start
+  for (start, end, xml) in changes {
+    output.write_view(source[cursor:start])
+    output.write_string(xml)
+    cursor = end
+  }
+  output.write_view(source[cursor:transform.end])
+  output.to_string()
 }

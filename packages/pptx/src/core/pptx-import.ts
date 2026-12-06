@@ -5,7 +5,7 @@ import type { PptxFragmentMedia } from "./pptx-media.js";
 export interface PptxImportInfo<Image = string, MediaBytes = string> {
   slides: { index: number; title: string; hidden: boolean }[];
   fonts: string[];
-  /** Image sources for verification before committing. */
+  /** Raster image sources for verification before committing. */
   images: Image[];
   media: PptxFragmentMedia<MediaBytes>[];
 }

@@ -1,6 +1,7 @@
 ///|
 fn size_snap_frame(object : Object) -> Geometry? {
-  guard object.parent.is_empty() &&
+  guard !object.hidden &&
+    object.parent.is_empty() &&
     object.kind != "image" &&
     object.source.node.name != "cxnSp" &&
     !line_shape(object.preset) &&
@@ -21,6 +22,7 @@ fn size_snap_targets(slide : Slide, active : String) -> Array[Object] {
     object.id != active &&
     object.parent.is_empty() &&
     object.source.tree.part == slide.tree.part &&
+    object.is_canvas_target() &&
     object.geometry.map(g => g.width >= 0.1 && g.height >= 0.1).unwrap_or(false)
   })
 }

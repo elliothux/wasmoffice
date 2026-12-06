@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import { preparePresentationMedia } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -14,12 +15,14 @@ export function PptxMedia({
   state,
   editor,
   disabled,
+  validGeometry,
   box,
 }: {
   controller: EditorController;
   state: UiSnapshot;
   editor: PresentationEditor;
   disabled: boolean;
+  validGeometry: boolean;
   box: { x: number; y: number; width: number; height: number };
 }) {
   const t = messages(state.locale),
@@ -56,13 +59,13 @@ export function PptxMedia({
         />
         {t.fillMediaPlaceholder}
       </label>
-      {fill && fillReason && <p>{fillReason}</p>}
+      {fill && fillReason && <p>{pptxReason(state.locale, fillReason)}</p>}
       <label>
         <Icon name="upload" />
         {t.mediaFile}
         <input
           type="file"
-          disabled={fill && !!fillReason}
+          disabled={fill ? !!fillReason : !validGeometry}
           accept=".mp3,.wav,.mp4,.m4a,.webm,audio/mpeg,audio/wav,audio/mp4,audio/webm,video/mp4,video/webm"
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
@@ -110,12 +113,16 @@ export function PptxMedia({
       )}
       {query.objects.find((object) => object.id === query.selection.object)
         ?.media &&
-        query.mediaPlayback.reason && <p>{query.mediaPlayback.reason}</p>}
+        query.mediaPlayback.reason && (
+          <p>{pptxReason(state.locale, query.mediaPlayback.reason)}</p>
+        )}
       {query.objects
         .filter((object) => object.media)
         .map((object) => (
           <p key={object.id}>
-            {object.name}: {object.media!.reason || object.media!.contentType}
+            {object.name}:{" "}
+            {pptxReason(state.locale, object.media!.reason) ||
+              object.media!.contentType}
           </p>
         ))}
     </fieldset>
@@ -162,7 +169,11 @@ function MediaPlayback({
           min={0}
           max={100}
           step={1 / volumeUnitsPerPercent}
-          value={draft.volume / volumeUnitsPerPercent}
+          value={
+            Number.isFinite(draft.volume)
+              ? draft.volume / volumeUnitsPerPercent
+              : ""
+          }
           onChange={(event) =>
             setDraft({
               ...draft,

@@ -1,8 +1,28 @@
 import type { NavigationDirection } from "@open-document/wasm/abi/shape";
+
+/** Chrome can request a separate line break while Enter still belongs to the IME. */
+export function preventImeLineBreak(
+  event: InputEvent,
+  composing: boolean,
+): boolean {
+  if (
+    !composing ||
+    (event.inputType !== "insertLineBreak" &&
+      event.inputType !== "insertParagraph")
+  )
+    return false;
+  event.preventDefault();
+  return true;
+}
+
 export interface NativeInputHost<State extends { revision: number }> {
   state(): State;
   limit(): number;
   available(): boolean;
+  /** A pending selection change may enable text input before this command runs. */
+  mayQueueText?(): boolean;
+  /** Coalesce consecutive ordinary insertText events waiting in the queue. */
+  coalesceText?: boolean;
   enqueue(
     operation: () => Promise<void>,
     kind: "input" | "composition",
@@ -28,6 +48,7 @@ export interface NativeInputCommands<State> {
   pageBreak?: string;
   columnBreak?: string;
   nativeEnter: boolean;
+  keepTypingGroupOnNavigation?: boolean;
   tab?(revision: number, backward: boolean): Promise<State>;
   enter?(revision: number): Promise<State>;
   selectAll?(revision: number): Promise<State>;
@@ -40,12 +61,20 @@ interface Composition {
 }
 
 /** Translates native text events into the editor's existing ordered core commands. */
+interface PendingTextBatch {
+  text: string;
+  group: number;
+}
+
 export class NativeTextInput<State extends { revision: number }> {
   private group: number | undefined;
   private groups = 0;
   private gesture: Composition | undefined;
+  private finishing: Composition | undefined;
   private owned: Composition["token"];
   private completed: string | undefined;
+  private pendingText: PendingTextBatch | undefined;
+  private textInFlight = 0;
 
   constructor(
     private readonly input: HTMLTextAreaElement,
@@ -66,9 +95,24 @@ export class NativeTextInput<State extends { revision: number }> {
     return this.gesture !== undefined;
   }
 
+  get hasPendingText(): boolean {
+    return this.pendingText !== undefined;
+  }
+
+  clearPendingText(): void {
+    this.pendingText = undefined;
+  }
+
+  /** End native preedit and report whether its queued update still owns the displayed layout. */
+  finishForPointer(): boolean {
+    if (this.active) this.input.blur();
+    return this.finishing !== undefined;
+  }
+
   endGroup(): void {
     this.group = undefined;
     this.completed = undefined;
+    this.pendingText = undefined;
   }
 
   /** Called only after the editor queue drains, including late begin/update replies. */
@@ -86,8 +130,9 @@ export class NativeTextInput<State extends { revision: number }> {
     return this.host.state();
   }
 
-  private send(operation: () => Promise<void>, ordinaryInput = false): void {
-    if (!ordinaryInput) this.endGroup();
+  private send(operation: () => Promise<void>, keepGroup = false): void {
+    if (!keepGroup) this.endGroup();
+    else this.pendingText = undefined;
     void this.host.enqueue(operation, "input").catch(() => {});
   }
 
@@ -146,6 +191,7 @@ export class NativeTextInput<State extends { revision: number }> {
     this.input.value = "";
     if (!this.host.available()) return;
     const text = event.data;
+    this.finishing = gesture;
     if (text.length <= this.host.limit()) this.completed = text;
     void this.host
       .enqueue(async () => {
@@ -159,6 +205,9 @@ export class NativeTextInput<State extends { revision: number }> {
         this.owned = undefined;
         await this.host.changed(state, true);
       }, "composition")
+      .finally(() => {
+        if (this.finishing === gesture) this.finishing = undefined;
+      })
       .catch(() => {});
   };
 
@@ -196,7 +245,11 @@ export class NativeTextInput<State extends { revision: number }> {
     )
       return;
     if (event.cancelable) event.preventDefault();
-    if (!this.host.available()) return;
+    if (
+      !this.host.available() &&
+      !(event.inputType === "insertText" && this.host.mayQueueText?.())
+    )
+      return;
     if (this.active) {
       this.send(async () => {});
       return;
@@ -223,11 +276,7 @@ export class NativeTextInput<State extends { revision: number }> {
       if (
         event.inputType === "insertText" &&
         text.length > 0 &&
-        !text.includes("\n") &&
-        !text.includes("\u2028") &&
-        !text.includes("\u000c") &&
-        !text.includes("\u000b") &&
-        !text.includes("\t")
+        !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(text)
       ) {
         if (this.group === undefined) {
           if (this.groups === 2147483647) {
@@ -238,19 +287,55 @@ export class NativeTextInput<State extends { revision: number }> {
         }
         inputGroup = this.group;
       }
-      this.send(
-        async () =>
-          this.host.changed(
-            await (text === "\n" &&
-            this.commands.nativeEnter &&
-            (event.inputType === "insertParagraph" ||
-              event.inputType === "insertLineBreak") &&
-            this.commands.enter
-              ? this.commands.enter(this.state.revision)
-              : this.commands.replace(this.state.revision, text, inputGroup)),
-          ),
-        inputGroup !== undefined,
-      );
+      if (
+        this.host.coalesceText &&
+        inputGroup !== undefined &&
+        event.inputType === "insertText"
+      ) {
+        const limit = this.host.limit();
+        if (
+          this.pendingText &&
+          this.pendingText.group === inputGroup &&
+          this.pendingText.text.length + text.length <= limit
+        ) {
+          this.pendingText.text += text;
+          return;
+        }
+        const batch: PendingTextBatch = { text, group: inputGroup };
+        if (this.textInFlight > 0) this.pendingText = batch;
+        this.textInFlight += 1;
+        void this.host
+          .enqueue(async () => {
+            if (this.pendingText === batch) this.pendingText = undefined;
+            await this.host.changed(
+              await this.commands.replace(
+                this.state.revision,
+                batch.text,
+                batch.group,
+              ),
+            );
+          }, "input")
+          .finally(() => {
+            this.textInFlight = Math.max(0, this.textInFlight - 1);
+          })
+          .catch(() => {
+            if (this.pendingText === batch) this.pendingText = undefined;
+          });
+      } else {
+        this.send(
+          async () =>
+            this.host.changed(
+              await (text === "\n" &&
+              this.commands.nativeEnter &&
+              (event.inputType === "insertParagraph" ||
+                event.inputType === "insertLineBreak") &&
+              this.commands.enter
+                ? this.commands.enter(this.state.revision)
+                : this.commands.replace(this.state.revision, text, inputGroup)),
+            ),
+          inputGroup !== undefined,
+        );
+      }
     } else if (
       event.inputType === "deleteContentBackward" ||
       event.inputType === "deleteContentForward"
@@ -372,7 +457,7 @@ export class NativeTextInput<State extends { revision: number }> {
           extend,
         );
         await this.host.changed(result);
-      });
+      }, !extend && this.commands.keepTypingGroupOnNavigation);
     } else if (event.key === "Backspace" || event.key === "Delete") {
       event.preventDefault();
       const direction = event.key === "Backspace" ? "backward" : "forward";

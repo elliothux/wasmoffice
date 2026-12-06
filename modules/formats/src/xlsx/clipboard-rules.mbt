@@ -148,13 +148,7 @@ fn Session::capture_cell_rules(
   index : Int32,
   selected : Range,
 ) -> (Array[CopiedConditional], Array[CopiedValidation]) raise @failure.Failure {
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   let rules = self.conditional_rules(sheet, index, self.sheets, work)
   guard rules.reason.is_empty() else {
     @failure.reject("protected-content", rules.reason)

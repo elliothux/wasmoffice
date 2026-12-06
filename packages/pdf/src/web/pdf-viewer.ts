@@ -18,6 +18,7 @@ export type PdfViewer = Pick<
   | "goToPage"
   | "navigatePage"
   | "setZoom"
+  | "fitToView"
   | "selectText"
   | "selectedText"
   | "extractText"

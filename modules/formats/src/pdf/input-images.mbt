@@ -299,6 +299,9 @@ fn add_image(
   key : String,
   resources : @syntax.PdfObject,
 ) -> Unit raise {
+  if context.searchOnly {
+    return
+  }
   if context.imageKeys.contains(key) {
     return
   }

@@ -39,7 +39,7 @@ priv struct TableFormatQuery {
   bottom : Double?
   anchor : String?
   direction : String?
-  borderDash : String?
+  borderDash : LineDash?
   borderOpacity : Double?
   fillOpacity : Double?
 }
@@ -58,7 +58,7 @@ impl ToJson for TableFormatQuery with fn to_json(self) {
     "bottom": nullable_json(self.bottom),
     "anchor": nullable_json(self.anchor),
     "direction": nullable_json(self.direction),
-    "borderDash": nullable_json(self.borderDash),
+    "borderDash": nullable_json(self.borderDash.map(dash => dash.label())),
     "borderOpacity": nullable_json(self.borderOpacity),
     "fillOpacity": nullable_json(self.fillOpacity),
   }
@@ -67,7 +67,7 @@ impl ToJson for TableFormatQuery with fn to_json(self) {
 ///|
 fn table_cell_values(
   cell : DrawingCell,
-  borders : Array[(String, Double, String, Double)],
+  borders : Array[(String, Double, LineDash, Double)],
 ) -> TableFormatQuery {
   let (color, width, dash, _) = borders[0]
   let visible = borders.filter(edge => !edge.0.is_empty())
@@ -188,6 +188,11 @@ fn Session::format_table_cells(
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   let table = object.table.unwrap()
   let range = table.format_range(self.selection)
+  let change = match change {
+    TextInsets(left, top, right, bottom) =>
+      TextInsetsPatch(Some(left), Some(top), Some(right), Some(bottom))
+    _ => change
+  }
   let attributes : Map[String, String] = Map([])
   let (color, width) = match change {
     Fill(color) => (color, None)
@@ -216,7 +221,7 @@ fn Session::format_table_cells(
       }
       (None, None)
     }
-    TextInsets(left, top, right, bottom) => {
+    TextInsetsPatch(left, top, right, bottom) => {
       for
         (key, value) in [
           ("marL", left),
@@ -224,12 +229,16 @@ fn Session::format_table_cells(
           ("marR", right),
           ("marB", bottom),
         ] {
+        guard value is Some(value) else { continue }
         guard !value.is_nan() && !value.is_inf() && value >= 0 && value <= 14400 else {
           @failure.reject(
             "invalid-operation", "Cell margins must be within 0 and 14400 points",
           )
         }
         attributes[key] = (value * 12700).round().to_int64().to_string()
+      }
+      guard !attributes.is_empty() else {
+        @failure.reject("invalid-operation", "Specify at least one cell margin")
       }
       (None, None)
     }
@@ -350,10 +359,16 @@ fn Session::format_table_cells(
         }
         continue
       }
-      if change is TextInsets(_, _, _, _) {
-        guard number(attributes["marL"], 0, 182880000) / 12700 +
-          number(attributes["marR"], 0, 182880000) / 12700 <
-          table.width(c, cell) else {
+      if change is TextInsetsPatch(_, _, _, _) {
+        let left = attributes
+          .get("marL")
+          .map(value => number(value, 0, 182880000) / 12700)
+          .unwrap_or(cell.body.left)
+        let right = attributes
+          .get("marR")
+          .map(value => number(value, 0, 182880000) / 12700)
+          .unwrap_or(cell.body.right)
+        guard left + right < table.width(c, cell) else {
           @failure.reject(
             "invalid-transform", "Cell margins leave no text width",
           )

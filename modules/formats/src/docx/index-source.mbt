@@ -15,7 +15,9 @@ fn Session::index_rows(
     if tree.is_bookmark(id) {
       keys.add(tree.nodes[id].attribute("id", uri=word_uri).unwrap_or(""))
       names.add(
-        tree.nodes[id].attribute("name", uri=word_uri).unwrap_or("").to_lower(),
+        @layout.bookmark_name_key(
+          tree.nodes[id].attribute("name", uri=word_uri).unwrap_or(""),
+        ),
       )
     }
   }
@@ -101,7 +103,7 @@ fn Session::index_rows(
         let name = "_Idx" + key
         next += 1
         keys.add(key)
-        names.add(name.to_lower())
+        names.add(@layout.bookmark_name_key(name))
         changes.push({
           node: entry.paragraph,
           offset: start - tree.nodes[entry.paragraph].start,

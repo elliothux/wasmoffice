@@ -1,6 +1,8 @@
 import { downloadBytes } from "@open-document/web-core/download";
 import type { FoundationClient } from "./foundation.js";
 import type { PageLayout } from "../core/preview.js";
+import { observeViewportSize } from "@open-document/web-core/viewport-zoom";
+import { fitDocumentWidth } from "./document-elements.js";
 import { PageCanvas } from "./page-canvas.js";
 
 /** Read-only page host. Font loading and the DOCX session stay with the caller. */
@@ -10,9 +12,12 @@ export class DocumentPreview {
   private readonly previous = document.createElement("button");
   private readonly next = document.createElement("button");
   private readonly container = document.createElement("div");
+  private readonly viewport = document.createElement("div");
+  private readonly events = new AbortController();
   private readonly attributes: (readonly [string, string | null])[];
   private page = 0;
   private zoom = 1;
+  private manualZoom: number | undefined;
   private closed = false;
 
   private constructor(
@@ -28,8 +33,9 @@ export class DocumentPreview {
     this.previous.textContent = "Previous page";
     this.next.textContent = "Next page";
     this.status.setAttribute("role", "status");
-    const viewport = document.createElement("div");
+    const { viewport } = this;
     viewport.style.overflow = "auto";
+    viewport.style.scrollbarGutter = "stable";
     viewport.style.maxHeight = "80vh";
     viewport.append(surface.canvas);
     const semantic = document.createElement("details");
@@ -51,15 +57,20 @@ export class DocumentPreview {
       semantic,
       diagnostics,
     );
-    this.paint();
     root.append(this.container);
+    try {
+      this.paint();
+    } catch (error) {
+      this.container.remove();
+      throw error;
+    }
     root.tabIndex = 0;
     root.setAttribute("role", "region");
     root.setAttribute("aria-label", "Document preview");
     this.previous.addEventListener("click", this.back);
     this.next.addEventListener("click", this.forward);
     root.addEventListener("keydown", this.key);
-    window.addEventListener("resize", this.resize);
+    observeViewportSize(viewport, this.events.signal, this.resize);
   }
 
   static async create(
@@ -87,18 +98,16 @@ export class DocumentPreview {
     if (event.key === "PageDown" || event.key === "ArrowRight") this.forward();
     else if (event.key === "PageUp" || event.key === "ArrowLeft") this.back();
     else if (event.key === "+") this.setZoom(Math.min(4, this.zoom + 0.25));
-    else if (event.key === "-") this.setZoom(Math.max(0.25, this.zoom - 0.25));
-    else return;
+    else if (event.key === "-") {
+      if (this.zoom > 0.25) this.setZoom(Math.max(0.25, this.zoom - 0.25));
+    } else return;
     event.preventDefault();
   };
 
   goTo(index: number): void {
     if (this.closed) throw new Error("Preview is disposed");
     if (!Number.isInteger(index)) throw new Error("Invalid page index");
-    this.paint(
-      Math.max(0, Math.min(this.layout.regions.length - 1, index)),
-      this.zoom,
-    );
+    this.paint(Math.max(0, Math.min(this.layout.regions.length - 1, index)));
   }
 
   setZoom(zoom: number): void {
@@ -106,11 +115,14 @@ export class DocumentPreview {
     if (!Number.isFinite(zoom) || zoom < 0.25 || zoom > 4)
       throw new Error("Invalid zoom");
     this.paint(this.page, zoom);
+    this.manualZoom = zoom;
   }
 
-  private paint(index = this.page, zoom = this.zoom): void {
+  private paint(index = this.page, manualZoom = this.manualZoom): void {
     const page = this.layout.regions[index];
     if (!page) throw new Error("Unknown page");
+    const zoom =
+      manualZoom ?? fitDocumentWidth(this.container, this.viewport, page.width);
     this.surface.draw(this.layout, index, zoom);
     this.page = index;
     this.zoom = zoom;
@@ -142,7 +154,7 @@ export class DocumentPreview {
     if (this.closed) return;
     this.closed = true;
     this.root.removeEventListener("keydown", this.key);
-    window.removeEventListener("resize", this.resize);
+    this.events.abort();
     this.previous.removeEventListener("click", this.back);
     this.next.removeEventListener("click", this.forward);
     this.surface.dispose();

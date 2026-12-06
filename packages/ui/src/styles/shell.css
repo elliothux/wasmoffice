@@ -324,6 +324,10 @@
   padding: 0 calc(8 * var(--od-ui-space));
   white-space: nowrap;
 }
+.od-custom-toolbar .od-command:not(.od-command-icon) {
+  font-size: var(--od-ui-small);
+  padding-block: calc(5 * var(--od-ui-space));
+}
 .od-command svg,
 .od-icon-command svg {
   width: 16px;
@@ -377,45 +381,12 @@
 .od-font-family {
   width: min(156px, 40cqw);
 }
-.od-font-size {
-  display: inline-flex;
-  align-items: center;
-  height: var(--od-ui-control);
-  border: 1px solid var(--od-ui-line-strong);
-  border-radius: var(--od-ui-radius);
-  background: var(--od-ui-surface);
-  transition:
-    border-color 120ms var(--od-ui-ease),
-    box-shadow 120ms var(--od-ui-ease);
+.od-ribbon input.od-font-size,
+input.od-font-size {
+  width: 52px;
 }
-.od-font-size:focus-within {
-  border-color: var(--od-ui-accent);
-  box-shadow: var(--od-ui-ring);
-}
-.od-ribbon .od-font-size input,
-.od-font-size input {
-  width: 44px;
-  min-height: 0;
-  height: 100%;
-  padding: 0 0 0 8px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.od-font-size input::-webkit-inner-spin-button {
+input.od-font-size::-webkit-inner-spin-button {
   appearance: none;
-}
-.od-font-size .od-icon-command {
-  width: 22px;
-  min-width: 22px;
-  height: 22px;
-  min-height: 0;
-  margin-right: 2px;
-  border-radius: 4px;
-}
-.od-font-size .od-icon-command svg {
-  width: 13px;
-  height: 13px;
 }
 .od-color-chip {
   display: block;
@@ -426,6 +397,23 @@
     inset 0 0 0 1px rgb(0 0 0 / 14%),
     0 0 0 2px var(--od-ui-surface),
     0 0 0 3px var(--od-ui-line-strong);
+}
+[data-color-tool] {
+  flex-direction: column;
+  gap: 1px;
+}
+[data-color-tool] .od-color-chip {
+  width: 16px;
+  height: 3px;
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px var(--od-ui-line);
+}
+.od-color-chip[data-empty] {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 3px,
+    var(--od-ui-muted) 3px 4px
+  );
 }
 .od-color-chip[data-mixed] {
   background: conic-gradient(
@@ -543,6 +531,7 @@
 
 /* Status bar: document facts on the left, view controls on the right. */
 .od-status {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -556,7 +545,18 @@
   font-variant-numeric: tabular-nums;
 }
 .od-status-spacer {
-  flex: 1;
+  display: flex;
+  align-items: center;
+  column-gap: 8px;
+  flex: 1 0 min(34ch, 100%);
+  min-width: 0;
+  min-height: 1lh;
+}
+.od-status-spacer > [role="status"],
+.od-status-error summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .od-zoom {
   display: inline-flex;
@@ -602,6 +602,31 @@
   border-radius: 8px;
   background: var(--od-ui-surface);
   color: var(--od-ui-ink);
+  box-shadow: var(--od-ui-shadow-lg);
+}
+.od-status .od-status-error {
+  position: static;
+  min-width: 0;
+  color: var(--od-ui-danger);
+}
+.od-status-error summary {
+  padding: 0;
+  cursor: pointer;
+}
+.od-status-error p {
+  position: absolute;
+  z-index: 20;
+  inset-inline-end: 8px;
+  bottom: 100%;
+  width: max-content;
+  max-width: min(420px, 90cqw);
+  max-height: 30vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--od-ui-surface);
   box-shadow: var(--od-ui-shadow-lg);
 }
 /* Selection tabs carry the accent so new tools are easy to find. */

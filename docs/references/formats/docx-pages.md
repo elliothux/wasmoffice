@@ -268,7 +268,7 @@
 
 ### 书签页码引用
 
-`DocxBodyField` 增加 `{ field: "PAGEREF", bookmark: string, format?, hyperlink?: boolean, relative?: boolean }`，从 Wasm/Web foundation 导出，沿现有 `insertBodyPageField`、`bodyPageField` 和 `editBodyPageField` 使用。默认正文域面板提供目标书签输入、插入、读取及修改。名称沿当前书签创建规则，最多 40 个 ASCII 字母、数字或下划线，首字符不是数字；创建和修改目标时必须存在可用书签。
+`DocxBodyField` 增加 `{ field: "PAGEREF", bookmark: string, format?, hyperlink?: boolean, relative?: boolean }`，从 Wasm/Web foundation 导出，沿现有 `insertBodyPageField`、`bodyPageField` 和 `editBodyPageField` 使用。默认正文域面板提供目标书签输入、插入、读取及修改。名称沿用[书签命名规则](docx-content.md)，可引用中文书签；创建和修改目标时必须存在可用书签。
 
 正文及普通单元格中，核心按书签起点所在的实际纸张计算页号，采用当前单节编号或显式格式。简单域可插入、查询、修改、原生输入及整域替换；已知同段复杂域可显示和刷新，范围编辑保持保护。书签改名只修改已知简单域的目标 token，保留空白、格式开关及 `MERGEFORMAT`。删除或缺少目标时，显示 `Error! Bookmark not defined.`；原缓存仍由 `updateBodyPageFields` 显式刷新。源、选择和缓存共用既有精确历史，计算、保存和输出不隐式改写原缓存。原生格式依据 [ONLYOFFICE PAGEREF](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph/ComplexField.js#L1259-L1312)。
 

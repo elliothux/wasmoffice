@@ -48,8 +48,37 @@ fn SheetObject::freeze_chart_cache(
       break
     }
   }
-  let next = { ..stored, data: { ..old.data, categories, series, }, colors, }
-  if next.data == stored.data && next.colors == stored.colors {
+  let points : Map[(Int32, Int32), String] = Map([])
+  for (s, p), color in old.point_colors {
+    if newly_broken_chart_reference(old.values[s], stored.values[s]) {
+      if visible.values[s].binary_search(p) is Ok(offset) {
+        points[(s, offset)] = color
+      }
+    } else {
+      points[(s, p)] = color
+    }
+  }
+  let next = {
+    ..stored,
+    data: { ..old.data, categories, series, },
+    colors,
+    point_colors: points,
+  }
+  write_chart_cache(part, document, stored, next, parts, edits)
+}
+
+///|
+fn write_chart_cache(
+  part : String,
+  document : @xml.Document,
+  stored : @chart.WorksheetChart,
+  next : @chart.WorksheetChart,
+  parts : Map[String, @xml.Document],
+  edits : Array[(String, @xml.Edit)],
+) -> Unit raise @failure.Failure {
+  if next.data == stored.data &&
+    next.colors == stored.colors &&
+    next.point_colors == stored.point_colors {
     return
   }
   let root = document.nodes()[0]

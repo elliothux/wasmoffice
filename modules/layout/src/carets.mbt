@@ -130,9 +130,13 @@ fn TextProbe::shape_carets(
     after[caret.offset] = caret.after
   }
   for run in runs {
-    let clusters = offsets.filter(offset => {
-      offset >= run.start && offset < run.end
-    })
+    let first = match offsets.binary_search(run.start) {
+      Ok(index) | Err(index) => index
+    }
+    let last = match offsets.binary_search(run.end) {
+      Ok(index) | Err(index) => index
+    }
+    let clusters = offsets[first:last]
     let mut correction = 0.0
     for index, start in clusters {
       let end = clusters.get(index + 1).unwrap_or(run.end)
@@ -152,11 +156,14 @@ fn TextProbe::shape_carets(
           base = glyph
         }
       }
-      let edges = [
-        start,
-        ..boundaries.filter(offset => offset > start && offset < end),
-        end,
-      ]
+      let first_edge = match boundaries.binary_search(start) {
+        Ok(index) => index + 1
+        Err(index) => index
+      }
+      let last_edge = match boundaries.binary_search(end) {
+        Ok(index) | Err(index) => index
+      }
+      let edges = [start, ..boundaries[first_edge:last_edge], end]
       let count = edges.length() - 1
       right += tracking.get(start).unwrap_or(0)
       let carets = if count > 1 { self.ligature_carets(base) } else { [] }
@@ -212,7 +219,7 @@ fn TextProbe::shape_carets(
         } else {
           right - distance
         }
-        if boundaries.contains(offset) {
+        if boundaries.binary_search(offset) is Ok(_) {
           if i < count {
             after[offset] = x
           }

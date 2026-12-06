@@ -9,11 +9,15 @@ export interface EditorOutput {
 
 export interface EditorFields<T> {
   revision: number;
+  /** Identity of the committed content when the core tracks it across undo and redo. */
+  contentRevision?: number;
   canUndo: boolean;
   canRedo: boolean;
   page: number;
   pageCount: number;
   zoom: number;
+  /** True while the editor tracks the available viewport size. */
+  autoZoom?: boolean;
   selection: string;
   composition: boolean;
   dragging: boolean;
@@ -47,7 +51,8 @@ export class EditorState<T> {
   private readonly documentId = crypto.randomUUID();
   private readonly listeners = new Set<() => void>();
   private readonly outputs = new WeakSet<EditorOutput>();
-  private readonly saveOutputs = new WeakSet<EditorOutput>();
+  private readonly saveOutputs = new WeakMap<EditorOutput, number>();
+  private savedContentRevision = 0;
   private value: EditorSnapshot<T>;
 
   constructor(
@@ -76,7 +81,7 @@ export class EditorState<T> {
       ...fields,
       documentId: this.documentId,
       format,
-      modified: fields.revision !== 0,
+      modified: (fields.contentRevision ?? fields.revision) !== 0,
       savedRevision: 0,
       lastOutput: null,
     });
@@ -95,7 +100,8 @@ export class EditorState<T> {
     const next = { ...this.value, ...fields };
     if (fields.busy !== undefined && fields.blocking === undefined)
       next.blocking = fields.busy;
-    next.modified = next.revision !== next.savedRevision;
+    next.modified =
+      (next.contentRevision ?? next.revision) !== this.savedContentRevision;
     if (
       Object.keys(next).every((key) =>
         Object.is(Reflect.get(next, key), Reflect.get(this.value, key)),
@@ -110,6 +116,7 @@ export class EditorState<T> {
     format: EditorOutput["format"],
     bytes: Uint8Array,
     canConfirmSave = true,
+    contentRevision = revision,
   ): EditorOutput {
     const output = Object.freeze({
       documentId: this.documentId,
@@ -118,7 +125,7 @@ export class EditorState<T> {
       bytes,
     });
     this.outputs.add(output);
-    if (canConfirmSave) this.saveOutputs.add(output);
+    if (canConfirmSave) this.saveOutputs.set(output, contentRevision);
     this.publish({
       ...this.value,
       lastOutput: { revision, format, downloaded: false },
@@ -128,13 +135,16 @@ export class EditorState<T> {
 
   markSaved(output: EditorOutput): void {
     this.validateOutput(output);
-    if (output.format !== this.format || !this.saveOutputs.has(output))
+    const contentRevision = this.saveOutputs.get(output);
+    if (output.format !== this.format || contentRevision === undefined)
       throw new Error("Only original-format output can confirm a save");
-    const savedRevision = Math.max(this.value.savedRevision, output.revision);
+    if (output.revision < this.value.savedRevision) return;
+    this.savedContentRevision = contentRevision;
     this.publish({
       ...this.value,
-      savedRevision,
-      modified: this.value.revision !== savedRevision,
+      savedRevision: output.revision,
+      modified:
+        (this.value.contentRevision ?? this.value.revision) !== contentRevision,
     });
   }
 

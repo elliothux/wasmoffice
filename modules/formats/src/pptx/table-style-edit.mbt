@@ -127,11 +127,13 @@ fn Session::set_table_style(
       ),
     )
   }
-  for row in table.rows {
-    for cell in row.cells {
-      if cell.source.child("tcPr") is Some(properties) &&
-        cleared_table_cell(properties) is Some(markup) {
-        changes.push(table_source_change(properties, markup))
+  if settings.id != table.style.id {
+    for row in table.rows {
+      for cell in row.cells {
+        if cell.source.child("tcPr") is Some(properties) &&
+          cleared_table_cell(properties) is Some(markup) {
+          changes.push(table_source_change(properties, markup))
+        }
       }
     }
   }
@@ -149,6 +151,7 @@ fn Session::set_table_style(
     object.id,
     probe,
     profile,
+    unsupported_code="unsupported-table",
   )
   edits.push((original.tree.part, edit))
   self.commit_page(

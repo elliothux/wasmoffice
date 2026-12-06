@@ -64,7 +64,8 @@ fn Session::find_text(
       continue
     }
     for object in current.objects {
-      if object.source.tree.part != current.tree.part ||
+      if object.hidden ||
+        object.source.tree.part != current.tree.part ||
         object.paragraphs.is_empty() {
         continue
       }

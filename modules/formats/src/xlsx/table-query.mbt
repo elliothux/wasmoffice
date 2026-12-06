@@ -33,13 +33,7 @@ fn Session::table_query(
     charts=true,
     current_tree~,
   )
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   let (filters, filter_reason) = (
     self.sheet_filters(sheet, self.parts, tree=current_tree),
     "",

@@ -1,4 +1,5 @@
 import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import type { XlsxQuery, XlsxViewport } from "../core/xlsx.js";
 import type {
   XlsxClient,
   XlsxDrawingGesture,
@@ -16,8 +17,25 @@ import {
   cutSpreadsheetDrawing,
 } from "./spreadsheet-clipboard.js";
 
+import {
+  allowsDrawingGesture,
+  angleUnit,
+  drawingDragDelta,
+  paintDrawingSelection,
+  normalizeDrawingRotation,
+  type PointerRotation,
+  rotationHandle,
+  resizeHandles,
+  visibleHandles,
+  syncMoveButton,
+  syncHandleButton,
+  deleteDrawingObject,
+  type DrawingTargetCache,
+} from "./spreadsheet-drawing-geometry.js";
+
 interface Gesture {
   object: string;
+  sheet: string;
   handle: number;
   origin: PointerPoint;
   point: PointerPoint;
@@ -25,17 +43,61 @@ interface Gesture {
   layout: number;
   scale: number;
   cancelled: boolean;
+  selectOnly: boolean;
   ready: boolean;
+  showingCandidate: boolean;
   viewport: NonNullable<XlsxDrawingGesture["viewport"]>;
+  rotation?: PointerRotation;
 }
 
-/** Core selection and candidate drawing; only pointer samples live in this host. */
+export type ShapeTextSelection = {
+  sheet: string;
+  id: string;
+  revision: number;
+  text: string;
+};
+
+/** Core selection and candidate drawing; pointer input is handled here. */
 export class SpreadsheetDrawingPointer {
   private readonly controls = document.createElement("div");
   private readonly targets = new Map<
     string,
-    { button: HTMLButtonElement; pointer: PointerSelection; abort(): void }
+    {
+      button: HTMLButtonElement;
+      pointer: PointerSelection;
+      cache: DrawingTargetCache;
+      abort(): void;
+    }
   >();
+  private textSelection: ShapeTextSelection | undefined;
+
+  shapeText(id: string): string | undefined {
+    const { query } = this.host.current();
+    const text = this.textSelection;
+    if (
+      text?.id === id &&
+      text.sheet === query.sheet &&
+      text.revision === query.revision
+    )
+      return text.text;
+  }
+
+  async select(revision: number, layout: number, objectId: string | null) {
+    const result = await this.client.execute({
+      operation: "selectDrawingXlsx",
+      revision,
+      layout,
+      objectId,
+    });
+    const { id, sheet, shapeText } = result;
+    this.textSelection =
+      id !== null && shapeText !== undefined
+        ? { id, sheet, revision: result.revision, text: shapeText }
+        : undefined;
+    if (this.textSelection) this.host.shapeTextSelected(this.textSelection);
+    return result;
+  }
+
   private gesture: Gesture | undefined;
   private ending = false;
   constructor(
@@ -51,7 +113,7 @@ export class SpreadsheetDrawingPointer {
     window.addEventListener(
       "keydown",
       (event) => {
-        if (event.key === "Escape" && this.active) {
+        if (event.key === "Escape" && this.holdingPointer) {
           event.preventDefault();
           event.stopPropagation();
           this.cancel();
@@ -79,8 +141,16 @@ export class SpreadsheetDrawingPointer {
       { once: true },
     );
   }
+  setLocale(locale: string): void {
+    if (this.controls.lang === locale) return;
+    this.controls.lang = locale;
+    if (!this.controls.hidden) this.update();
+  }
   get active(): boolean {
     return this.ending || this.gesture !== undefined;
+  }
+  private get holdingPointer(): boolean {
+    return this.gesture !== undefined && !this.ending;
   }
   ownsScroll(): boolean {
     const gesture = this.gesture;
@@ -98,30 +168,29 @@ export class SpreadsheetDrawingPointer {
   private report(error: unknown): void {
     if (!this.signal.aborted) this.host.report(error);
   }
-  private delta(gesture: Gesture) {
-    return {
-      viewport: { ...gesture.viewport },
-      dx: Math.max(
-        -14400,
-        Math.min(14400, (gesture.point.x - gesture.origin.x) / gesture.scale),
-      ),
-      dy: Math.max(
-        -14400,
-        Math.min(14400, (gesture.point.y - gesture.origin.y) / gesture.scale),
-      ),
-    };
+  private applyLocalSelection(selectedId: string | null): boolean {
+    const { query, layout, scale } = this.host.current();
+    if (
+      !layout ||
+      layout.revision !== query.revision ||
+      layout.sheet !== query.sheet
+    )
+      return false;
+    for (const item of layout.objects) item.selected = item.id === selectedId;
+    this.surface.clearOverlay(scale);
+    this.update();
+    this.host.changed();
+    return true;
   }
   private target(
     key: string,
     object: string,
     handle: number,
+    regionIndex: number,
     label: string,
-  ): HTMLButtonElement {
+  ) {
     const known = this.targets.get(key);
-    if (known) {
-      known.button.setAttribute("aria-label", label);
-      return known.button;
-    }
+    if (known) return known;
     const button = document.createElement("button");
     const scope = new AbortController();
     const abort = () => {
@@ -131,23 +200,13 @@ export class SpreadsheetDrawingPointer {
     this.signal.addEventListener("abort", abort, { once: true });
     button.type = "button";
     button.setAttribute("aria-label", label);
-    button.setAttribute(
-      "aria-keyshortcuts",
-      this.host
-        .current()
-        .layout?.objects.some(
-          (item) => item.id === object && (item.slicer || item.timeline),
-        )
-        ? "ArrowLeft ArrowRight ArrowUp ArrowDown Delete Escape"
-        : "ArrowLeft ArrowRight ArrowUp ArrowDown Delete Escape Control+X Meta+X Control+C Meta+C",
-    );
     Object.assign(button.style, {
       position: "absolute",
       padding: "0",
       margin: "0",
       border: "0",
       background: handle ? "#2563eb" : "transparent",
-      cursor: handle ? (handle % 2 ? "nwse-resize" : "nesw-resize") : "move",
+      cursor: resizeHandles[handle - 1]?.cursor ?? "move",
       zIndex: handle ? "5" : "4",
       touchAction: "none",
     });
@@ -156,14 +215,21 @@ export class SpreadsheetDrawingPointer {
       button,
       this.viewport,
       scope.signal,
-      async (point, initial, _extend, elapsed) => {
+      async (point, initial, _extend, elapsed, shiftKey) => {
         if (initial) {
           const now = this.host.current();
-          if (!now.layout) return;
+          const target = now.layout?.objects.find((item) => item.id === object);
+          if (
+            !now.layout ||
+            !target ||
+            (handle && handle !== rotationHandle && target.canResize === false)
+          )
+            return;
           const sheet = now.query.sheet;
           const rect = this.surface.canvas.getBoundingClientRect();
           const gesture: Gesture = {
             object,
+            sheet,
             handle,
             origin: point,
             point,
@@ -171,7 +237,9 @@ export class SpreadsheetDrawingPointer {
             layout: now.layout.id,
             scale: now.scale,
             cancelled: false,
+            selectOnly: handle === 0 && target.canMove === false,
             ready: false,
+            showingCandidate: false,
             viewport: {
               originX: (point.x - rect.left) / now.scale,
               originY: (point.y - rect.top) / now.scale,
@@ -179,8 +247,26 @@ export class SpreadsheetDrawingPointer {
               scrollY: this.viewport.scrollTop / now.scale,
             },
           };
+          if (handle === rotationHandle) {
+            const region = target.regions[regionIndex];
+            if (!target.canRotate || !region) return;
+            const frame = region.frame ?? region.rect;
+            const initial = target.rotation ?? 0;
+            gesture.rotation = {
+              center: {
+                x: rect.left + (frame.x + frame.width / 2) * now.scale,
+                y: rect.top + (frame.y + frame.height / 2) * now.scale,
+              },
+              initial,
+              current: initial,
+              snap: shiftKey,
+            };
+          }
+          // Blurring a property field may commit it and cancel the previous gesture.
+          button.focus({ preventScroll: true });
           this.gesture = gesture;
           this.host.changed();
+          if (gesture.selectOnly) return;
           return this.host
             .run(async () => {
               await this.host.prepare();
@@ -191,13 +277,28 @@ export class SpreadsheetDrawingPointer {
               gesture.revision = current.query.revision;
               gesture.layout = current.layout.id;
               gesture.ready = true;
-              const selection = await this.client.execute({
-                operation: "selectDrawingXlsx",
-                revision: gesture.revision,
-                layout: gesture.layout,
-                objectId: object,
-              });
-              this.paint(selection);
+              const selection = await this.select(
+                gesture.revision,
+                gesture.layout,
+                object,
+              );
+              if (handle !== 0 && !allowsDrawingGesture(selection, handle)) {
+                this.cancel();
+                return;
+              }
+              if (gesture.rotation) {
+                const rotation = selection.rotation ?? 0;
+                gesture.rotation.initial = rotation;
+                gesture.rotation.current = rotation;
+              }
+              if (handle === 0 && selection.canMove === false)
+                gesture.selectOnly = true;
+              if (
+                !gesture.selectOnly &&
+                !gesture.cancelled &&
+                !this.signal.aborted
+              )
+                this.paint(selection, true);
             })
             .catch((error) => {
               this.cancel();
@@ -205,12 +306,18 @@ export class SpreadsheetDrawingPointer {
             });
         }
         const gesture = this.gesture;
-        if (!gesture) return;
+        if (!gesture || gesture.selectOnly) return;
         gesture.point = point;
+        if (gesture.rotation) gesture.rotation.snap = shiftKey;
         return this.host
           .run(async () => {
-            if (gesture.cancelled || this.gesture !== gesture) return;
-            if (!this.ending)
+            if (
+              gesture.cancelled ||
+              gesture.selectOnly ||
+              this.gesture !== gesture
+            )
+              return;
+            if (!this.ending && !gesture.rotation)
               scrollPointerViewport(
                 this.viewport,
                 point,
@@ -224,64 +331,129 @@ export class SpreadsheetDrawingPointer {
               operation: "drawingGestureXlsx",
               revision: gesture.revision,
               layout: gesture.layout,
-              gesture: { handle, ...this.delta(gesture), commit: false },
+              gesture: { handle, ...drawingDragDelta(gesture), commit: false },
               profile: this.host.current().profile,
             });
             if (gesture.cancelled || this.signal.aborted) return;
-            if (preview.drawing) {
-              this.surface.draw(preview.drawing, 0, (gesture.scale * 72) / 96);
+            const drawing =
+              preview.drawing ??
+              (gesture.showingCandidate
+                ? this.host.current().layout
+                : undefined);
+            if (drawing) {
+              this.surface.draw(drawing, 0, (gesture.scale * 72) / 96);
               updateGridScroll(
                 this.viewport,
                 this.spacer,
-                preview.drawing,
+                drawing,
                 gesture.scale,
               );
+              gesture.showingCandidate = preview.drawing !== null;
               gesture.viewport.scrollX =
                 Math.abs(this.viewport.scrollLeft) / gesture.scale;
               gesture.viewport.scrollY =
                 this.viewport.scrollTop / gesture.scale;
             }
-            this.paint(preview.selection);
+            this.paint(preview.selection, true);
           })
           .catch((error) => {
             this.cancel();
             this.report(error);
           });
       },
-      () => !this.host.current().disabled && !this.active,
-      async (cancelled) => {
+      () =>
+        !this.client.readOnly && !this.host.current().disabled && !this.active,
+      async (cancelled, moved) => {
         const gesture = this.gesture;
         if (!gesture) return;
         if (cancelled) gesture.cancelled = true;
         this.ending = true;
         try {
           await this.host.run(async () => {
-            if (!gesture.cancelled) {
+            let selectedOnly = false;
+            let committed:
+              { query: XlsxQuery; drawing: XlsxViewport } | undefined;
+            if (!gesture.cancelled && gesture.selectOnly && !gesture.ready) {
+              await this.host.prepare();
+              const { query, layout } = this.host.current();
+              if (
+                !gesture.cancelled &&
+                layout &&
+                query.sheet === gesture.sheet
+              ) {
+                await this.select(query.revision, layout.id, object);
+                selectedOnly = true;
+              }
+            } else if (!gesture.cancelled && !gesture.selectOnly && moved) {
               const result = await this.client.execute({
                 operation: "drawingGestureXlsx",
                 revision: gesture.revision,
                 layout: gesture.layout,
-                gesture: { handle, ...this.delta(gesture), commit: true },
+                gesture: { handle, ...drawingDragDelta(gesture), commit: true },
                 profile: this.host.current().profile,
               });
-              if (result.query) this.host.assign(result.query);
+              if (result.query) {
+                this.host.carryPictures?.(
+                  gesture.revision,
+                  result.query.revision,
+                );
+                if (result.drawing)
+                  committed = { query: result.query, drawing: result.drawing };
+                else this.host.assign(result.query);
+              }
+            } else if (
+              !gesture.cancelled &&
+              !moved &&
+              !gesture.showingCandidate
+            ) {
+              selectedOnly = true;
             }
             this.gesture = undefined;
             this.ending = false;
-            await this.host.render();
+            this.controls.style.opacity = "";
+            if (
+              committed &&
+              this.host.applyDrawingCommit?.(committed.query, committed.drawing)
+            )
+              return;
+            if (committed) this.host.assign(committed.query);
+            if (!selectedOnly || !this.applyLocalSelection(object))
+              await this.host.render();
           });
         } catch (error) {
           this.report(error);
         } finally {
           this.gesture = undefined;
           this.ending = false;
+          this.controls.style.opacity = "";
           this.host.changed();
         }
       },
+      handle !== rotationHandle,
+      handle === rotationHandle,
     );
     button.addEventListener(
       "keydown",
       (event) => {
+        if (event.isComposing) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          const current = this.host.current();
+          if (current.disabled) return;
+          const sheet = current.query.sheet;
+          void this.host
+            .run(async () => {
+              await this.host.prepare();
+              const { disabled, query, layout } = this.host.current();
+              if (disabled || query.sheet !== sheet || !layout) return;
+              await this.select(query.revision, layout.id, null);
+              if (!this.applyLocalSelection(null)) await this.host.render();
+            }, true)
+            .catch((error) => this.report(error));
+          this.host.focus();
+          return;
+        }
         if (
           (event.ctrlKey || event.metaKey) &&
           !event.altKey &&
@@ -290,7 +462,13 @@ export class SpreadsheetDrawingPointer {
         ) {
           event.preventDefault();
           event.stopPropagation();
-          if (this.active || this.host.current().disabled) return;
+          const cut = event.key.toLowerCase() === "x";
+          if (
+            this.holdingPointer ||
+            this.host.current().disabled ||
+            (cut && this.client.readOnly)
+          )
+            return;
           if (
             this.host
               .current()
@@ -303,9 +481,15 @@ export class SpreadsheetDrawingPointer {
           void this.host
             .run(async () => {
               await this.host.prepare();
-              if (this.host.current().query.sheet !== sheet)
-                throw new Error("Worksheet object target changed");
-              if (event.key.toLowerCase() === "x")
+              const now = this.host.current();
+              if (
+                now.disabled ||
+                now.query.sheet !== sheet ||
+                !now.layout?.objects.some((item) => item.id === object) ||
+                (cut && this.client.readOnly)
+              )
+                return;
+              if (cut)
                 await cutSpreadsheetDrawing(
                   this.client,
                   this.host.current().query,
@@ -322,97 +506,82 @@ export class SpreadsheetDrawingPointer {
             .catch((error) => this.report(error));
           return;
         }
-        const step = event.shiftKey ? 10 : 1;
+        const { key, shiftKey } = event;
+        const step = shiftKey ? 10 : 1;
         const dx =
-          event.key === "ArrowLeft"
-            ? -step
-            : event.key === "ArrowRight"
-              ? step
-              : 0;
-        const dy =
-          event.key === "ArrowUp"
-            ? -step
-            : event.key === "ArrowDown"
-              ? step
-              : 0;
-        if (
-          (!dx && !dy && event.key !== "Delete") ||
-          this.active ||
-          this.host.current().disabled
-        )
-          return;
+          key === "ArrowLeft" ? -step : key === "ArrowRight" ? step : 0;
+        const dy = key === "ArrowUp" ? -step : key === "ArrowDown" ? step : 0;
+        const backspace =
+          key === "Backspace" &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !shiftKey;
+        const remove = key === "Delete" || backspace;
+        if (!dx && !dy && !remove) return;
         event.preventDefault();
         event.stopPropagation();
-        const sheet = this.host.current().query.sheet;
+        const { query, layout, disabled } = this.host.current();
+        const target = layout?.objects.find((item) => item.id === object);
+        if (
+          this.holdingPointer ||
+          disabled ||
+          this.client.readOnly ||
+          !target ||
+          (remove ? event.repeat : !allowsDrawingGesture(target, handle))
+        )
+          return;
+        const sheet = query.sheet;
         void this.host
           .run(async () => {
             await this.host.prepare();
             const now = this.host.current();
-            if (now.query.sheet !== sheet)
-              throw new Error("Worksheet object target changed");
-            if (!now.layout) return;
-            await this.client.execute({
-              operation: "selectDrawingXlsx",
-              revision: now.query.revision,
-              layout: now.layout.id,
-              objectId: object,
-            });
-            if (event.key === "Delete") {
-              const target = now.layout.objects.find(
-                (item) => item.id === object,
-              );
-              if (!target) throw new Error("Worksheet object no longer exists");
+            if (
+              now.disabled ||
+              this.client.readOnly ||
+              now.query.sheet !== sheet
+            )
+              return;
+            const target = now.layout?.objects.find(
+              (item) => item.id === object,
+            );
+            const rotate = handle === rotationHandle;
+            if (
+              !now.layout ||
+              !target ||
+              ((handle || backspace) && !target.selected) ||
+              (!remove && !allowsDrawingGesture(target, handle))
+            )
+              return;
+            const selection = await this.select(
+              now.query.revision,
+              now.layout.id,
+              object,
+            );
+            if (remove) {
               this.host.assign(
-                await (target.timeline
-                  ? this.client.execute({
-                      operation: "editXlsxSheet",
-                      revision: now.query.revision,
-                      sheet: now.query.sheet,
-                      change: {
-                        action: "deleteTimeline",
-                        name: target.timeline.name,
-                      },
-                    })
-                  : target.slicer
-                    ? this.client.execute({
-                        operation: "editXlsxSheet",
-                        revision: now.query.revision,
-                        sheet: now.query.sheet,
-                        change: {
-                          action: "deleteSlicer",
-                          name: target.slicer.name,
-                        },
-                      })
-                    : target.kind === "picture"
-                      ? this.client.execute({
-                          operation: "deletePictureXlsx",
-                          revision: now.query.revision,
-                          sheet: now.query.sheet,
-                          id: object,
-                          profile: now.profile,
-                        })
-                      : target.kind === "chart"
-                        ? this.client.execute({
-                            operation: "deleteXlsxChart",
-                            revision: now.query.revision,
-                            sheet: now.query.sheet,
-                            id: object,
-                            profile: now.profile,
-                          })
-                        : this.client.execute({
-                            operation: "deleteShapeXlsx",
-                            revision: now.query.revision,
-                            sheet: now.query.sheet,
-                            id: object,
-                            profile: now.profile,
-                          })),
+                await deleteDrawingObject(
+                  this.client,
+                  now.query.revision,
+                  now.query.sheet,
+                  target,
+                  now.profile,
+                ),
               );
+              if (button.matches(":focus")) this.host.focus();
             } else {
+              if (!allowsDrawingGesture(selection, handle)) return;
+              const rotation = normalizeDrawingRotation(
+                (selection.rotation ?? 0) +
+                  Math.sign(dx || dy) * (shiftKey ? 15 : 1) * angleUnit,
+              );
               const result = await this.client.execute({
                 operation: "drawingGestureXlsx",
                 revision: now.query.revision,
                 layout: now.layout.id,
-                gesture: { handle, dx, dy, commit: true },
+                gesture: rotate
+                  ? { handle, dx: 0, dy: 0, rotation, commit: true }
+                  : { handle, dx, dy, commit: true },
                 profile: now.profile,
               });
               if (result.query) this.host.assign(result.query);
@@ -426,7 +595,11 @@ export class SpreadsheetDrawingPointer {
     button.addEventListener(
       "click",
       (event) => {
-        if (event.detail !== 0 || this.active || this.host.current().disabled)
+        if (
+          (event.detail !== 0 && !this.client.readOnly) ||
+          this.holdingPointer ||
+          this.host.current().disabled
+        )
           return;
         const sheet = this.host.current().query.sheet;
         void this.host
@@ -435,46 +608,42 @@ export class SpreadsheetDrawingPointer {
             const now = this.host.current();
             if (now.query.sheet !== sheet)
               throw new Error("Worksheet object target changed");
-            if (now.layout)
-              await this.client.execute({
-                operation: "selectDrawingXlsx",
-                revision: now.query.revision,
-                layout: now.layout.id,
-                objectId: object,
-              });
+            if (now.layout) {
+              await this.select(now.query.revision, now.layout.id, object);
+              if (this.applyLocalSelection(object)) return;
+            }
             await this.host.render();
           })
           .catch((error) => this.report(error));
       },
       { signal: scope.signal },
     );
-    this.targets.set(key, { button, pointer, abort });
-    return button;
+    const entry = {
+      button,
+      pointer,
+      cache: { label, shortcuts: "", styleKey: "" },
+      abort,
+    };
+    this.targets.set(key, entry);
+    return entry;
   }
-  private paint(selection: XlsxDrawingSelection): void {
-    const context = this.surface.clearOverlay(this.host.current().scale);
-    context.strokeStyle = "#2563eb";
-    context.lineWidth = 1;
-    for (const region of selection.regions) {
-      context.save();
-      context.beginPath();
-      context.rect(
-        region.clip.x,
-        region.clip.y,
-        region.clip.width,
-        region.clip.height,
-      );
-      context.clip();
-      context.strokeRect(
-        region.rect.x,
-        region.rect.y,
-        region.rect.width,
-        region.rect.height,
-      );
-      context.restore();
-    }
+  private paint(
+    selection: XlsxDrawingSelection,
+    preview = false,
+    outline = true,
+  ) {
+    const { scale } = this.host.current();
+    if (preview) this.controls.style.opacity = "0";
+    paintDrawingSelection(
+      this.surface.clearOverlay(scale),
+      selection,
+      scale,
+      this.client.readOnly,
+      preview,
+      outline,
+    );
   }
-  update(blocked = false): boolean {
+  update(blocked = false, displayed?: XlsxViewport): boolean {
     this.controls.hidden = blocked;
     if (blocked) return true;
     if (this.active) {
@@ -485,77 +654,120 @@ export class SpreadsheetDrawingPointer {
         this.cancel();
       return true;
     }
+    const zh = this.controls.lang === "zh-CN";
+    const readOnly = this.client.readOnly;
     const now = this.host.current(),
+      layout = displayed ?? now.layout,
       seen = new Set<string>();
     let selected = false;
-    if (now.layout && !this.viewport.hidden && !now.disabled)
-      for (const [layer, object] of now.layout.objects.entries()) {
+    if (layout && !this.viewport.hidden && !now.disabled)
+      for (const [layer, object] of layout.objects.entries()) {
+        if (object.selectable === false) continue;
+        const ordinary =
+          object.kind !== "chart" &&
+          object.kind !== "slicer" &&
+          object.kind !== "timeline";
+        const canMove = !readOnly && object.canMove !== false;
+        const action = canMove
+          ? zh
+            ? "移动对象"
+            : "Move object"
+          : zh
+            ? "选择对象"
+            : "Select object";
+        const arrows = " ArrowLeft ArrowRight ArrowUp ArrowDown";
+        let shortcuts = readOnly ? "Escape" : "Delete Backspace Escape";
+        if (!object.slicer && !object.timeline) {
+          if (!readOnly) shortcuts += " Control+X Meta+X";
+          shortcuts += " Control+C Meta+C";
+        }
+        const rotation = ordinary ? (object.rotation ?? 0) : 0;
+        const canRotate = ordinary && object.canRotate === true;
         for (const [index, region] of (
           object.timeline?.move ??
           object.slicer?.move ??
           object.regions
         ).entries()) {
-          const key = `${object.id}:${index}:move`,
-            button = this.target(
-              key,
-              object.id,
-              0,
-              `Move object ${object.name}`,
-            );
+          const key = `${object.id}:${index}:move`;
+          const label = `${action} ${object.name}`;
+          const entry = this.target(key, object.id, 0, index, label);
+          const editablePanel =
+            object.kind !== "slicer" && object.kind !== "timeline";
           seen.add(key);
-          Object.assign(button.style, {
-            left: `${region.clip.x * now.scale}px`,
-            top: `${region.clip.y * now.scale}px`,
-            width: `${region.clip.width * now.scale}px`,
-            height: `${region.clip.height * now.scale}px`,
-            zIndex: String(layer + 4),
-            outline: object.selected ? "1px solid #2563eb" : "none",
+          syncMoveButton(entry.button, entry.cache, {
+            label,
+            shortcuts:
+              shortcuts +
+              (canMove ? arrows : "") +
+              (editablePanel && !readOnly ? " Shift+F10" : ""),
+            drawingKind: editablePanel
+              ? ordinary && object.kind !== "picture"
+                ? "shape"
+                : object.kind
+              : undefined,
+            drawingId: editablePanel ? object.id : undefined,
+            canMove,
+            selected: !!object.selected,
+            rotation,
+            layer,
+            scale: now.scale,
+            region,
           });
         }
         if (!object.selected) continue;
         selected = true;
-        if (object.slicer || object.timeline)
-          this.paint({
-            revision: now.query.revision,
-            sheet: now.query.sheet,
-            id: object.id,
-            regions: object.regions,
+        if (object.slicer || object.timeline || rotation || canRotate)
+          this.paint(
+            {
+              revision: now.query.revision,
+              sheet: now.query.sheet,
+              id: object.id,
+              regions: object.regions,
+              rotation,
+              canRotate,
+              ...(object.canResize === false && { canResize: false }),
+            },
+            false,
+            !!(object.slicer || object.timeline || rotation),
+          );
+        if (readOnly) continue;
+        for (const {
+          index,
+          offset,
+          handle,
+          rotate,
+          size,
+          x,
+          y,
+        } of visibleHandles(
+          object.regions,
+          rotation,
+          canRotate,
+          now.scale,
+          object.canResize !== false,
+        )) {
+          const key = `${object.id}:${index}:${offset}`;
+          const label = rotate
+            ? zh
+              ? "旋转工作表对象"
+              : "Rotate worksheet object"
+            : zh
+              ? `调整工作表对象大小（${handle.zh}）`
+              : `Resize worksheet object ${handle.en}`;
+          const entry = this.target(key, object.id, offset + 1, index, label);
+          seen.add(key);
+          syncHandleButton(entry.button, entry.cache, {
+            label,
+            shortcuts: shortcuts + arrows,
+            x,
+            y,
+            size,
+            scale: now.scale,
+            zIndex: layout.objects.length + (offset < 4 || rotate ? 5 : 4),
+            rotate,
+            rotation,
+            handle,
           });
-        for (const [index, region] of object.regions.entries()) {
-          for (const [corner, name] of [
-            "top left",
-            "top right",
-            "bottom right",
-            "bottom left",
-          ].entries()) {
-            const x =
-                region.rect.x +
-                (corner === 1 || corner === 2 ? region.rect.width : 0),
-              y = region.rect.y + (corner >= 2 ? region.rect.height : 0);
-            if (
-              x < region.clip.x - 0.001 ||
-              x > region.clip.x + region.clip.width + 0.001 ||
-              y < region.clip.y - 0.001 ||
-              y > region.clip.y + region.clip.height + 0.001
-            )
-              continue;
-            const key = `${object.id}:${index}:${corner}`,
-              button = this.target(
-                key,
-                object.id,
-                corner + 1,
-                `Resize worksheet object ${name}`,
-              );
-            seen.add(key);
-            Object.assign(button.style, {
-              left: `${x * now.scale - 5}px`,
-              top: `${y * now.scale - 5}px`,
-              width: "10px",
-              height: "10px",
-              zIndex: String(now.layout.objects.length + 4),
-              border: "1px solid white",
-            });
-          }
         }
       }
     for (const [key, target] of this.targets)

@@ -8,6 +8,8 @@ main,
   margin: 0;
 }
 body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
   color: #1c1d21;
   background: #f0f0f2;
@@ -19,6 +21,17 @@ body {
     "PingFang SC",
     sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+body > aside[data-open-document-devtools] {
+  position: static;
+  z-index: auto;
+  box-sizing: border-box;
+  width: auto;
+  max-width: none;
+  max-height: 40vh;
+  overflow: auto;
+  border-width: 1px 0 0;
+  border-radius: 0;
 }
 .empty {
   position: fixed;
@@ -174,6 +187,9 @@ body {
   top: 16px;
   left: 50%;
   z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   max-width: min(560px, calc(100vw - 32px));
   margin: 0;
   padding: 10px 14px;
@@ -184,4 +200,88 @@ body {
   box-shadow:
     0 0 0 1px rgb(180 35 24 / 20%),
     0 12px 32px -12px rgb(16 17 22 / 25%);
+}
+.error-dismiss {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.error-dismiss:hover {
+  background: rgb(180 35 24 / 10%);
+}
+.import-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(12 13 16 / 36%);
+  backdrop-filter: blur(2px);
+}
+.import-dialog {
+  display: grid;
+  gap: 10px;
+  width: min(400px, 100%);
+  padding: 20px;
+  border-radius: 12px;
+  background: #fff;
+  color: #1c1d21;
+  box-shadow:
+    0 0 0 1px rgb(16 17 22 / 8%),
+    0 24px 60px -24px rgb(16 17 22 / 30%);
+}
+.import-dialog h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.import-notice,
+.import-name {
+  margin: 0;
+  color: #686a72;
+  font-size: 13px;
+}
+.import-name {
+  color: #1c1d21;
+  font-weight: 500;
+  word-break: break-all;
+}
+.import-dialog label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.import-actions button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid #d4d6dc;
+  border-radius: 7px;
+  background: #fff;
+  color: #1c1d21;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.import-actions button.primary {
+  border-color: transparent;
+  background: #5e6ad2;
+  color: #fff;
 }

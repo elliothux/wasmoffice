@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
+import { xlsxMessage } from "./xlsx-message.js";
+import { useEffect, useId, useLayoutEffect, useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
   checkXlsxHyperlinkTarget,
@@ -15,7 +17,6 @@ import { xlsxNoteTextUnits } from "@open-document/wasm/engine-source";
 import { XlsxFormatPainter } from "./xlsx-format-painter.js";
 import { XlsxValidation } from "./xlsx-validation.js";
 import { XlsxFormatFields } from "./xlsx-format-fields.js";
-import { XlsxConditional } from "./xlsx-conditional.js";
 import { XlsxClipboard } from "./xlsx-clipboard.js";
 import { XlsxProtection } from "./xlsx-protection.js";
 import { XlsxSparkline } from "./xlsx-sparkline.js";
@@ -24,12 +25,14 @@ import { XlsxShapes } from "./xlsx-shapes.js";
 import { XlsxCharts } from "./xlsx-charts.js";
 import { XlsxComments } from "./xlsx-comments.js";
 import { Icon } from "@open-document/ui/icons";
+import { XlsxDrawingAngle } from "./xlsx-drawing-angle.js";
 
 type Props = {
   controller: EditorController;
   state: UiSnapshot;
   editor: SpreadsheetEditor;
   disabled: boolean;
+  portal?: HTMLElement | undefined;
 };
 
 export function XlsxFormat({
@@ -38,23 +41,39 @@ export function XlsxFormat({
   editor,
   disabled,
   section = "format",
+  portal,
 }: Props & { section?: "format" | "objects" | "review" | "validation" }) {
   const t = messages(state.locale),
     current = editor.currentState.formatting;
   const [patch, setPatch] = useState<XlsxCellFormat>({});
   const [discard, setDiscard] = useState(false);
   const merging = editor.currentState.merging;
+  const mergeArea = merging.ranges.join(", ");
+  const discardCount = merging.discarded + merging.discardedNotes;
+  const discardCountId = useId();
+  const discardLabel =
+    merging.discardedNotes > 0 ? t.discardMergedNotes : t.discardMergedValues;
+  const mergeTarget =
+    merging.ranges.length > 1
+      ? { ranges: merging.ranges }
+      : { range: merging.range };
   useEffect(
     () => setDiscard(false),
-    [editor, merging.range, state.document?.revision],
+    [editor, mergeArea, state.document?.revision],
   );
   useEffect(() => setPatch({}), [editor]);
   const families = Object.keys(controller.options.resources.profile).filter(
     (key) => !key.includes("|"),
   );
-  if (section === "objects")
+  if (section === "objects") {
     return (
       <section aria-label={t.objects} onMouseDown={preserveGridDraft}>
+        <XlsxDrawingAngle
+          controller={controller}
+          state={state}
+          editor={editor}
+          disabled={disabled}
+        />
         <XlsxPictures
           key={`pictures:${state.document?.documentId}`}
           controller={controller}
@@ -70,6 +89,7 @@ export function XlsxFormat({
           disabled={disabled}
         />
         <XlsxCharts
+          portal={portal}
           key={`charts:${state.document?.documentId}`}
           controller={controller}
           state={state}
@@ -97,6 +117,7 @@ export function XlsxFormat({
         />
       </section>
     );
+  }
   if (section === "review")
     return (
       <section aria-label={t.reviewTab} onMouseDown={preserveGridDraft}>
@@ -150,18 +171,6 @@ export function XlsxFormat({
         editor={editor}
         disabled={disabled}
       />
-      <XlsxConditional
-        key={JSON.stringify([
-          state.document?.documentId,
-          editor.currentState.sheet,
-          editor.currentState.selection.address,
-          editor.currentState.conditionalFormats,
-        ])}
-        controller={controller}
-        state={state}
-        editor={editor}
-        disabled={disabled}
-      />
       <XlsxFormatPainter
         controller={controller}
         state={state}
@@ -173,30 +182,29 @@ export function XlsxFormat({
           <Icon name="grid" />
           {t.mergeCells}
         </legend>
-        <p>{merging.range}</p>
-        {(merging.discarded > 0 || merging.discardedNotes > 0) && (
+        <p>{mergeArea}</p>
+        {discardCount > 0 && (
           <label>
             <input
               type="checkbox"
+              aria-label={discardLabel}
+              aria-describedby={discardCountId}
               checked={discard}
               onChange={(event) => setDiscard(event.currentTarget.checked)}
             />
-            {merging.discardedNotes > 0
-              ? t.discardMergedNotes
-              : t.discardMergedValues}
+            <span id={discardCountId}>{discardCount}</span>
+            {" · "}
+            {discardLabel}
           </label>
         )}
         <button
           type="button"
-          disabled={
-            !!merging.mergeReason ||
-            ((merging.discarded > 0 || merging.discardedNotes > 0) && !discard)
-          }
+          disabled={!!merging.mergeReason || (discardCount > 0 && !discard)}
           onClick={() =>
             controller.run(() =>
               editor.objects.editSheet({
                 action: "merge",
-                range: merging.range,
+                ...mergeTarget,
                 discard,
               }),
             )
@@ -212,7 +220,7 @@ export function XlsxFormat({
             controller.run(() =>
               editor.objects.editSheet({
                 action: "unmerge",
-                range: merging.range,
+                ...mergeTarget,
               }),
             )
           }
@@ -221,7 +229,12 @@ export function XlsxFormat({
           {t.unmerge}
         </button>
         {(merging.mergeReason || merging.unmergeReason) && (
-          <p>{merging.mergeReason || merging.unmergeReason}</p>
+          <p>
+            {xlsxMessage(
+              state.locale,
+              merging.mergeReason || merging.unmergeReason,
+            )}
+          </p>
         )}
       </fieldset>
       <form
@@ -247,7 +260,9 @@ export function XlsxFormat({
           </button>
         </fieldset>
       </form>
-      {current.readOnlyReason && <p>{current.readOnlyReason}</p>}
+      {current.readOnlyReason && (
+        <p>{xlsxMessage(state.locale, current.readOnlyReason)}</p>
+      )}
     </section>
   );
 }
@@ -320,7 +335,7 @@ function XlsxNote({ controller, state, editor, disabled }: Props) {
           {t.noteRemove}
         </button>
       </fieldset>
-      {note.reason && <p>{note.reason}</p>}
+      {note.reason && <p>{xlsxMessage(state.locale, note.reason)}</p>}
       {!note.exists && !author && <p>{t.noteAuthorRequired}</p>}
     </form>
   );
@@ -335,6 +350,7 @@ function XlsxHyperlink({ controller, state, editor, disabled }: Props) {
     () => setAddress(link.target ?? ""),
     [editor, link.target, link.mixed],
   );
+  const multiple = hasMultipleAreas(query.selection);
   return (
     <section aria-label={t.cellHyperlink}>
       <form
@@ -350,7 +366,7 @@ function XlsxHyperlink({ controller, state, editor, disabled }: Props) {
           });
         }}
       >
-        <fieldset disabled={disabled || !!link.readOnlyReason}>
+        <fieldset disabled={disabled || multiple || !!link.readOnlyReason}>
           <legend>
             <Icon name="link" />
             {t.cellHyperlink}
@@ -390,8 +406,13 @@ function XlsxHyperlink({ controller, state, editor, disabled }: Props) {
           </button>
         </fieldset>
       </form>
-      {link.readOnlyReason && <p>{link.readOnlyReason}</p>}
-      {link.navigationReason && <p>{link.navigationReason}</p>}
+      {multiple && <p>{singleRangeHelp(state.locale)}</p>}
+      {link.readOnlyReason && (
+        <p>{xlsxMessage(state.locale, link.readOnlyReason)}</p>
+      )}
+      {link.navigationReason && (
+        <p>{xlsxMessage(state.locale, link.navigationReason)}</p>
+      )}
       {link.target &&
         !link.mixed &&
         (link.target.startsWith("#") ? (

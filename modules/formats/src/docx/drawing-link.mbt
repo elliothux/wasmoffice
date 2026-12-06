@@ -87,7 +87,9 @@ fn Session::drawing_link_target(
   check_hyperlink_target(relation.target)
   if relation.target.has_prefix("#") {
     let bookmarks = bookmarks.unwrap_or_else(() => tree.bookmark_targets())
-    guard bookmarks.contains(relation.target[1:].to_owned().to_lower()) else {
+    guard bookmarks.contains(
+      @layout.bookmark_name_key(relation.target[1:].to_owned()),
+    ) else {
       @failure.reject(
         "protected-content", "Unresolved or protected drawing bookmark hyperlink",
       )
@@ -158,7 +160,9 @@ pub fn Session::set_drawing_hyperlink(
   let document = self.document()
   let tree = WordTree::new(document)
   if target is Some(target) && target.has_prefix("#") {
-    guard tree.bookmark_targets().contains(target[1:].to_owned().to_lower()) else {
+    guard tree
+      .bookmark_targets()
+      .contains(@layout.bookmark_name_key(target[1:].to_owned())) else {
       @failure.reject(
         "invalid-operation", "Internal hyperlink requires an existing editable bookmark",
       )

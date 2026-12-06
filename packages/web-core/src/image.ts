@@ -17,7 +17,7 @@ export async function decodeImage(
     signal?.throwIfAborted();
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("Canvas is unavailable");
     context.drawImage(bitmap, 0, 0);
     return {

@@ -4,13 +4,7 @@ fn Session::copied_table_references(
   source : @xml.Document,
   names : Array[(StructuredTable, String)],
 ) -> @xml.Document raise @failure.Failure {
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   let mut document = source
   for (table, name) in names {
     let changes = table_formula_changes(
@@ -123,13 +117,7 @@ fn Session::copy_sheet_tables(
     mappings.push((table, name))
     remapped[table.part] = part
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   for (part, source) in drafts {
     let mut source = source
     for (table, name) in mappings {

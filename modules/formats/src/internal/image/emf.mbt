@@ -65,6 +65,16 @@ fn emf_string(
 }
 
 ///|
+fn emf_bitmap_prefix(bytes : Bytes) -> String {
+  let hash = StringBuilder()
+  for byte in @crypto.sha256(bytes) {
+    hash.write_char("0123456789abcdef"[byte.to_int() >> 4].to_char().unwrap())
+    hash.write_char("0123456789abcdef"[byte.to_int() & 15].to_char().unwrap())
+  }
+  "emf:" + hash.to_string()
+}
+
+///|
 fn emf_bitmap(
   record : Bytes,
   key : String,
@@ -200,12 +210,7 @@ pub fn read_emf(bytes : Bytes) -> @layout.Metafile raise @failure.Failure {
     width: (frame.width / 100 / millimeters_x * device_x + 0.5).floor(),
     height: (frame.height / 100 / millimeters_y * device_y + 0.5).floor(),
   }
-  let hash = StringBuilder()
-  for byte in @crypto.sha256(bytes) {
-    hash.write_char("0123456789abcdef"[byte.to_int() >> 4].to_char().unwrap())
-    hash.write_char("0123456789abcdef"[byte.to_int() & 15].to_char().unwrap())
-  }
-  let identity = "emf:" + hash.to_string()
+  let mut bitmap_prefix = ""
   let reader = EmfReader::new(handles)
   let mut at = 0
   let mut count = 0
@@ -242,7 +247,7 @@ pub fn read_emf(bytes : Bytes) -> @layout.Metafile raise @failure.Failure {
         done = true
       }
       114 => {
-        let world = reader.dc.world
+        let world = reader.dc.device()
         guard world.a == 1 &&
           world.b == 0 &&
           world.c == 0 &&
@@ -254,7 +259,10 @@ pub fn read_emf(bytes : Bytes) -> @layout.Metafile raise @failure.Failure {
             "unsupported-image", "Transformed EMF bitmap requires support",
           )
         }
-        reader.commands.push(emf_bitmap(record, identity + ":\{count}"))
+        if bitmap_prefix.is_empty() {
+          bitmap_prefix = emf_bitmap_prefix(bytes)
+        }
+        reader.commands.push(emf_bitmap(record, bitmap_prefix + ":\{count}"))
       }
       _ => {
         guard reader.state_record(kind, record) ||

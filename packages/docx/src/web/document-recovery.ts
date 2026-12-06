@@ -1,3 +1,4 @@
+import { DocumentError } from "../core/foundation.js";
 import type { FoundationClient } from "./foundation.js";
 
 export async function cancelDocxDrawingGesture(client: FoundationClient) {
@@ -30,4 +31,23 @@ export async function recoverDocxState(
     : state;
   assertOpen();
   return result;
+}
+
+export function isRecoverableDocxCommandError(
+  error: unknown,
+): error is DocumentError {
+  return (
+    error instanceof DocumentError &&
+    [
+      "busy",
+      "read-only-view",
+      "target-changed",
+      "invalid-page-setup",
+      "stale-search",
+      "stale-overview",
+      "stale-toc",
+      "stale-index",
+      "stale-sources",
+    ].includes(error.code)
+  );
 }

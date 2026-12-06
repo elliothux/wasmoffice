@@ -13,7 +13,10 @@ export function PdfSearch({ controller, state, file, disabled }: PanelProps) {
   const input = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState(data.searchQuery);
   const [offset, setOffset] = useState(0);
-  const length = data.matches.length;
+  const current = search === data.searchQuery;
+  const matches = current ? data.matches : [];
+  const searching = current && data.searching;
+  const length = matches.length;
   const start = Math.min(
     offset,
     Math.max(0, Math.floor((length - 1) / pageSize)) * pageSize,
@@ -44,14 +47,18 @@ export function PdfSearch({ controller, state, file, disabled }: PanelProps) {
             value={search}
             ref={input}
             disabled={disabled}
-            onChange={(event) => setSearch(event.currentTarget.value)}
+            onChange={(event) => {
+              editor.cancelSearch();
+              setSearch(event.currentTarget.value);
+              setOffset(0);
+            }}
           />
         </label>
         <button type="submit" disabled={disabled || !search}>
           <Icon name="search" />
           {t.find}
         </button>
-        {data.searching && (
+        {searching && (
           <button type="button" onClick={() => editor.cancelSearch()}>
             <Icon name="close" />
             {t.cancelSearch}
@@ -60,7 +67,7 @@ export function PdfSearch({ controller, state, file, disabled }: PanelProps) {
       </form>
       <p role="status">
         {t.matches}: {length}
-        {data.searching ? ` (${t.pages} ${data.searchPage})` : ""}
+        {searching ? ` (${t.pages} ${data.searchPage})` : ""}
       </p>
       <div className="od-pdf-action-row">
         <button
@@ -81,7 +88,7 @@ export function PdfSearch({ controller, state, file, disabled }: PanelProps) {
         </button>
       </div>
       <ol start={start + 1} aria-label={t.matches}>
-        {data.matches.slice(start, start + pageSize).map((match, index) => {
+        {matches.slice(start, start + pageSize).map((match, index) => {
           const position = start + index;
           return (
             <li key={`${match.page}:${match.start}:${match.end}`}>

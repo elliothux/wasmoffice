@@ -141,20 +141,66 @@ pub fn Session::set_shape(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Json raise @failure.Failure {
+  self.update_shape(revision, sheet, id, settings, probe, profile)
+}
+
+///|
+fn Session::update_shape(
+  self : Session,
+  revision : Int32,
+  sheet : String,
+  id : String,
+  settings : ShapeSettings,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  measured~ : Dimensions? = None,
+  from_resize_handle~ : Bool = false,
+) -> Json raise @failure.Failure {
+  self.update_shape_with_objects(
+    revision,
+    sheet,
+    id,
+    settings,
+    probe,
+    profile,
+    measured~,
+    from_resize_handle~,
+  ).0
+}
+
+///|
+fn Session::update_shape_with_objects(
+  self : Session,
+  revision : Int32,
+  sheet : String,
+  id : String,
+  settings : ShapeSettings,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  measured~ : Dimensions? = None,
+  existing~ : SheetObject? = None,
+  from_resize_handle~ : Bool = false,
+) -> (Json, Array[SheetObject]?) raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = measured.unwrap_or_else(() => {
+    self.resolved_dimensions(current, probe, profile)
+  })
   let shape = settings.checked(dimensions)
-  let object = self
-    .sheet_objects(current, dimensions)
-    .iter()
-    .find_first(object => object.id == id && object.shape is Some(_))
-    .unwrap_or_else(() => {
-      @failure.reject("invalid-operation", "Worksheet shape no longer exists")
-    })
-  object.check_change(false, rect=settings.rect)
+  let object = match existing {
+    Some(found) if found.id == id && found.shape is Some(_) => found
+    _ =>
+      self
+      .sheet_objects(current, dimensions)
+      .iter()
+      .find_first(object => object.id == id && object.shape is Some(_))
+      .unwrap_or_else(() => {
+        @failure.reject("invalid-operation", "Worksheet shape no longer exists")
+      })
+  }
+  object.check_change(false, rect=settings.rect, from_resize_handle~)
   object.check_shape_locks(shape)
   if object.shape == Some(shape) &&
     object.anchor == settings.anchor &&
@@ -167,7 +213,7 @@ pub fn Session::set_shape(
     ) &&
     object.name == settings.name &&
     object.description == settings.description {
-    return self.query()
+    return (self.query(), None)
   }
   object.check_shape_source()
   let preview : Array[@layout.PositionedPrimitive] = []
@@ -184,15 +230,19 @@ pub fn Session::set_shape(
       ("txBox", if shape.text_box { "1" } else { "0" }),
     ]),
   )
-  let (document, metadata) = object.tree.document.edit_source(changes)
-  let next = Tree::new(document)
+  let (base_doc, next, edits) = if changes.is_empty() {
+    (object.tree.document, object.tree, [])
+  } else {
+    let (doc, metadata) = object.tree.document.edit_source(changes)
+    (doc, Tree::new(doc), [(object.part, metadata)])
+  }
   let nv_markup = next.picture_markup(nv.id)
   let frame = next.nodes[object.frame.id]
   let client_data = next
     .picture_child(frame.id, "clientData")
     .map(node => next.picture_markup(node.id))
     .unwrap_or("<odXdr:clientData/>")
-  let (document, edit) = document.edit_source([
+  let (document, edit) = base_doc.edit_source([
     {
       node: frame.parent,
       offset: frame.start - next.nodes[frame.parent].start,
@@ -200,25 +250,31 @@ pub fn Session::set_shape(
       xml: picture_frame_source(
         settings.anchor,
         settings.rect,
-        shape.source(settings.rect, nv_markup),
+        shape.source(
+          settings.rect,
+          nv_markup,
+          rotation=object.drawing_rotation_source(),
+        ),
         dimensions,
         client_data~,
       ),
     },
   ])
+  edits.push((object.part, edit))
   let parts = self.parts.copy()
   parts[object.part] = document
   let candidate = { ..self, parts, }
-  ignore(candidate.sheet_objects(current, dimensions))
+  let validated = candidate.sheet_objects(current, dimensions)
   self.commit(
     self.sheets,
     self.workbook,
     self.calculation.unwrap(),
-    [(object.part, metadata), (object.part, edit)],
+    edits,
     self.selection,
     parts~,
     drawing_selection=self.drawing_selection,
+    chart_inputs_changed=false,
     font_context=Some((probe, profile.copy())),
   )
-  self.query()
+  (self.query(), Some(validated))
 }

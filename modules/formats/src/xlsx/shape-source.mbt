@@ -45,7 +45,7 @@ fn ShapeSettings::checked(
     self.line_width >= 0 &&
     self.line_width <= 1000 &&
     self.insets.all(v => !v.is_nan() && !v.is_inf() && v >= 0 && v <= 14400) &&
-    ["left", "center", "right"].contains(self.align) &&
+    ["left", "center", "right", "justify"].contains(self.align) &&
     ["top", "center", "bottom"].contains(self.vertical) &&
     (self.kind != "line" || self.text.is_empty()) else {
     @failure.reject(
@@ -107,11 +107,17 @@ fn SheetShape::text_source(self : SheetShape) -> String raise @failure.Failure {
   let style = "sz=\"\{(self.size * 100).round().to_int()}\" b=\"\{if self.bold { 1 } else { 0 }}\" i=\"\{if self.italic { 1 } else { 0 }}\""
   let font = "<odA:latin typeface=\"\{escaped_attribute(self.font)}\"/>"
   let character = shape_fill_source(self.color) + font
+  let alignment = match self.align {
+    "center" => "ctr"
+    "right" => "r"
+    "justify" => "just"
+    _ => "l"
+  }
   let paragraphs = self.text
     .split("\n")
     .to_array()
     .map(fn(text) raise @failure.Failure {
-      "<odA:p><odA:pPr algn=\"\{if self.align == "center" { "ctr" } else if self.align == "right" { "r" } else { "l" }}\"><odA:defRPr \{style}>\{character}</odA:defRPr></odA:pPr><odA:r><odA:rPr \{style}>\{character}</odA:rPr><odA:t xml:space=\"preserve\">\{@xml.escape_text(text.to_owned())}</odA:t></odA:r><odA:endParaRPr \{style}>\{character}</odA:endParaRPr></odA:p>"
+      "<odA:p><odA:pPr algn=\"\{alignment}\"><odA:defRPr \{style}>\{character}</odA:defRPr></odA:pPr><odA:r><odA:rPr \{style}>\{character}</odA:rPr><odA:t xml:space=\"preserve\">\{@xml.escape_text(text.to_owned())}</odA:t></odA:r><odA:endParaRPr \{style}>\{character}</odA:endParaRPr></odA:p>"
     })
     .join("")
   "<odXdr:txBody><odA:bodyPr lIns=\"\{picture_emu(self.left)}\" tIns=\"\{picture_emu(self.top)}\" rIns=\"\{picture_emu(self.right)}\" bIns=\"\{picture_emu(self.bottom)}\" wrap=\"\{if self.wrap { "square" } else { "none" }}\" anchor=\"\{if self.vertical == "center" { "ctr" } else if self.vertical == "bottom" { "b" } else { "t" }}\"><odA:noAutofit/></odA:bodyPr><odA:lstStyle/>\{paragraphs}</odXdr:txBody>"
@@ -121,8 +127,9 @@ fn SheetShape::text_source(self : SheetShape) -> String raise @failure.Failure {
 fn SheetShape::properties_source(
   self : SheetShape,
   rect : @layout.Border,
+  rotation : String?,
 ) -> String {
-  "<odXdr:spPr>\{picture_transform(rect)}<odA:prstGeom prst=\"\{self.preset}\"><odA:avLst/></odA:prstGeom>\{shape_fill_source(self.fill)}<odA:ln w=\"\{picture_emu(self.line_width)}\">\{shape_fill_source(self.stroke)}</odA:ln></odXdr:spPr>"
+  "<odXdr:spPr>\{picture_transform(rect, rotation~)}<odA:prstGeom prst=\"\{self.preset}\"><odA:avLst/></odA:prstGeom>\{shape_fill_source(self.fill)}<odA:ln w=\"\{picture_emu(self.line_width)}\">\{shape_fill_source(self.stroke)}</odA:ln></odXdr:spPr>"
 }
 
 ///|
@@ -130,6 +137,7 @@ fn SheetShape::source(
   self : SheetShape,
   rect : @layout.Border,
   nv : String,
+  rotation~ : String? = None,
 ) -> String raise @failure.Failure {
-  "<odXdr:sp xmlns:odXdr=\"\{picture_uri}\" xmlns:odA=\"\{picture_drawing_uri}\">\{nv}\{self.properties_source(rect)}\{self.text_source()}</odXdr:sp>"
+  "<odXdr:sp xmlns:odXdr=\"\{picture_uri}\" xmlns:odA=\"\{picture_drawing_uri}\">\{nv}\{self.properties_source(rect, rotation)}\{self.text_source()}</odXdr:sp>"
 }

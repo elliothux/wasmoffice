@@ -1,3 +1,6 @@
+import { scrollGridEdge } from "./spreadsheet-elements.js";
+import { bindCellSelection } from "./spreadsheet-cell-pointer.js";
+import { bindViewportPinch } from "@open-document/web-core/viewport-zoom";
 import type { XlsxClient, XlsxFillPreview, XlsxFillTarget } from "./xlsx.js";
 import type {
   XlsxQuery,
@@ -7,11 +10,15 @@ import type {
 import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
 import { paintGridSelection } from "./spreadsheet-input.js";
 import { SpreadsheetNotes } from "./spreadsheet-notes.js";
-import { SpreadsheetDrawingPointer } from "./spreadsheet-drawing-pointer.js";
+import {
+  SpreadsheetDrawingPointer,
+  type ShapeTextSelection,
+} from "./spreadsheet-drawing-pointer.js";
 import { SpreadsheetSlicers } from "./spreadsheet-slicers.js";
 import { SpreadsheetHeaders } from "./spreadsheet-headers.js";
 
 export interface PointerHost {
+  zoom: Parameters<typeof bindViewportPinch>[1];
   current(): {
     query: XlsxQuery;
     layout: XlsxViewport | undefined;
@@ -22,10 +29,14 @@ export interface PointerHost {
   run<T>(action: () => Promise<T>, quiet?: boolean): Promise<T>;
   prepare(): Promise<void>;
   assign(query: XlsxQuery): void;
+  carryPictures?(fromRevision: number, toRevision: number): void;
+  applyDrawingCommit?(query: XlsxQuery, layout: XlsxViewport): boolean;
   render(paintOnly?: boolean): Promise<void>;
+  renderSelection(): Promise<void>;
   focus(): void;
   edit(): void;
   changed(): void;
+  shapeTextSelected(selection: ShapeTextSelection): void;
   report(error: unknown): void;
 }
 interface Source {
@@ -52,12 +63,73 @@ export class SpreadsheetPointer {
   }
   get dragging(): boolean {
     return (
-      this.drag !== undefined || this.drawings.active || this.slicers.active
+      this.cells.active ||
+      this.drag !== undefined ||
+      this.drawings.active ||
+      this.slicers.active
     );
+  }
+  setLocale(locale: string): void {
+    this.notes.setLocale(locale);
+    this.drawings.setLocale(locale);
+    const zh = locale === "zh-CN";
+    this.handle.setAttribute("aria-label", zh ? "填充柄" : "Fill handle");
+    this.handle.title = zh
+      ? "向外拖动可填充，向内拖动可清除内容；双击或按 Enter／空格键可沿相邻数据填充；Ctrl 切换复制与序列填充；方向键可扩展一行或一列"
+      : "Drag outward to fill or inward to clear contents; double-click or press Enter/Space to fill along adjacent data; Ctrl toggles copy/series; arrow keys extend one row or column";
+  }
+  prepareContextMenu(
+    event: MouseEvent,
+    signal: AbortSignal,
+    snapshot: { busy: number; draft: boolean },
+  ): Promise<void> | undefined {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement) || !target.dataset.drawingId)
+      return this.cells.prepareContextMenu(event, signal);
+    const id = target.dataset.drawingId;
+    const displayed = this.host.current();
+    const sheet = displayed.query.sheet;
+    if (
+      !snapshot.busy &&
+      !snapshot.draft &&
+      !this.dragging &&
+      !displayed.disabled &&
+      displayed.layout?.sheet === sheet &&
+      displayed.layout.revision === displayed.query.revision &&
+      displayed.layout.objects.some(
+        (object) => object.id === id && object.selected,
+      )
+    ) {
+      target.focus({ preventScroll: true });
+      return;
+    }
+    return this.host.run(async () => {
+      if (signal.aborted || this.host.current().disabled) return;
+      await this.host.prepare();
+      const { query, layout } = this.host.current();
+      if (
+        signal.aborted ||
+        query.sheet !== sheet ||
+        !layout ||
+        !target.isConnected
+      )
+        return;
+      if (
+        !layout.objects.some((object) => object.id === id && object.selected)
+      ) {
+        await this.drawings.select(query.revision, layout.id, id);
+        await this.host.render();
+      }
+      if (!signal.aborted) target.focus({ preventScroll: true });
+    });
+  }
+  shapeText(id: string): string | undefined {
+    return this.drawings.shapeText(id);
   }
   ownsDrawingScroll(): boolean {
     return this.drawings.ownsScroll();
   }
+  private readonly cells: ReturnType<typeof bindCellSelection>;
   private readonly handle = document.createElement("button");
   private geometry: XlsxSelectionGeometry | undefined;
   private drag: Drag | undefined;
@@ -77,6 +149,9 @@ export class SpreadsheetPointer {
     private readonly signal: AbortSignal,
     private readonly host: PointerHost,
   ) {
+    bindViewportPinch(viewport, host.zoom, signal, host.report, () =>
+      this.cancel(),
+    );
     this.headers = new SpreadsheetHeaders(holder, client, host, signal);
     this.slicers = new SpreadsheetSlicers(
       surface,
@@ -105,17 +180,14 @@ export class SpreadsheetPointer {
     );
     this.handle.type = "button";
     this.handle.hidden = true;
-    this.handle.setAttribute("aria-label", "Fill handle");
+    this.setLocale("en-US");
     this.handle.setAttribute(
       "aria-keyshortcuts",
       "ArrowUp ArrowDown ArrowLeft ArrowRight Enter Space",
     );
-    this.handle.title =
-      "Drag outward to fill or inward to clear contents; double-click or press Enter/Space to fill along adjacent data; Ctrl toggles copy/series; arrow keys extend one row or column";
     Object.assign(this.handle.style, {
       position: "absolute",
-      width: "10px",
-      height: "10px",
+      boxSizing: "border-box",
       padding: "0",
       border: "1px solid white",
       borderRadius: "0",
@@ -126,44 +198,22 @@ export class SpreadsheetPointer {
     });
     holder.append(this.handle);
     const options = { signal };
-    surface.canvas.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (event.button !== 0 || this.host.current().disabled) return;
-        event.preventDefault();
-        this.cancel();
-        this.accept(
-          this.host.run(async () => {
-            await host.prepare();
-            const now = host.current();
-            if (!now.layout) return;
-            if (!now.layout.cells.length) return;
-            const rect = surface.canvas.getBoundingClientRect();
-            const address = await client.execute({
-              operation: "hitXlsx",
-              layoutId: now.layout.id,
-              x: (event.clientX - rect.left) / now.scale,
-              y: (event.clientY - rect.top) / now.scale,
-            });
-            host.assign(
-              await client.execute({
-                operation: "selectXlsx",
-                revision: now.query.revision,
-                sheet: now.query.sheet,
-                range: address,
-              }),
-            );
-            await host.render();
-            host.focus();
-          }),
-        );
-      },
-      options,
+    this.cells = bindCellSelection(
+      surface.canvas,
+      viewport,
+      signal,
+      client,
+      host,
     );
     surface.canvas.addEventListener(
       "dblclick",
-      () => {
-        if (host.current().layout?.cells.length) host.edit();
+      (event) => {
+        if (
+          !event.ctrlKey &&
+          !event.metaKey &&
+          host.current().layout?.cells.length
+        )
+          host.edit();
       },
       options,
     );
@@ -354,16 +404,36 @@ export class SpreadsheetPointer {
       now.query.selection.address === source.source
     );
   }
-  private paint(geometry: XlsxSelectionGeometry): void {
+  private paint(
+    geometry: XlsxSelectionGeometry,
+    displayed?: XlsxViewport,
+  ): void {
     const now = this.host.current();
-    if (now.layout && !this.signal.aborted)
+    const layout = displayed ?? now.layout;
+    if (layout && !this.signal.aborted)
       paintGridSelection(
         this.surface.clearOverlay(now.scale),
         geometry,
-        now.layout,
+        layout,
       );
   }
+  drawAngleSelection(layout: XlsxViewport): void {
+    if (this.drawings.update(this.slicers.active, layout)) {
+      this.handle.hidden = true;
+    } else if (this.geometry) {
+      this.paint(this.geometry, layout);
+    }
+  }
+  syncDrawingLayout(): void {
+    this.cells.viewChanged();
+    this.headers.update();
+    this.slicers.update(this.drawings.active);
+    this.notes.update();
+    if (this.drawings.update(this.slicers.active)) this.handle.hidden = true;
+    else if (this.geometry) this.update(this.geometry);
+  }
   update(geometry: XlsxSelectionGeometry): void {
+    this.cells.viewChanged();
     this.headers.update();
     this.slicers.update(this.drawings.active);
     this.notes.update();
@@ -406,14 +476,18 @@ export class SpreadsheetPointer {
       y >= cell.clip.y &&
       y <= cell.clip.y + cell.clip.height + 0.01;
     this.handle.hidden =
+      this.client.readOnly ||
       now.disabled ||
       this.viewport.hidden ||
       !visible ||
       !!now.query.readOnlyReason;
     this.handle.style.opacity = "1";
     if (visible) {
-      this.handle.style.left = `${x * now.scale - 5}px`;
-      this.handle.style.top = `${y * now.scale - 5}px`;
+      const shortSide = Math.min(cell.rect.width, cell.rect.height) * now.scale;
+      const size = Math.min(10, Math.max(2, shortSide / 2));
+      this.handle.style.width = this.handle.style.height = `${size}px`;
+      this.handle.style.left = `${x * now.scale - size / 2}px`;
+      this.handle.style.top = `${y * now.scale - size / 2}px`;
     }
   }
   private start(event: PointerEvent): void {
@@ -483,26 +557,7 @@ export class SpreadsheetPointer {
   private scroll(drag: Drag): void {
     this.frame = 0;
     if (this.drag !== drag || drag.released || !drag.point) return;
-    const rect = this.viewport.getBoundingClientRect();
-    const dx =
-      drag.point.x < rect.left + 24
-        ? -16
-        : drag.point.x > rect.right - 24
-          ? 16
-          : 0;
-    const dy =
-      drag.point.y < rect.top + 24
-        ? -16
-        : drag.point.y > rect.bottom - 24
-          ? 16
-          : 0;
-    const x = this.viewport.scrollLeft,
-      y = this.viewport.scrollTop;
-    this.viewport.scrollBy(dx, dy);
-    if (
-      (dx || dy) &&
-      (x !== this.viewport.scrollLeft || y !== this.viewport.scrollTop)
-    )
+    if (scrollGridEdge(this.viewport, drag.point.x, drag.point.y))
       this.frame = requestAnimationFrame(() => this.scroll(drag));
   }
   private async preview(
@@ -634,6 +689,7 @@ export class SpreadsheetPointer {
     else this.host.focus();
   }
   cancel(paint = true): void {
+    this.cells.cancel();
     this.drawings.cancel();
     this.slicers.cancel();
     const drag = this.drag;

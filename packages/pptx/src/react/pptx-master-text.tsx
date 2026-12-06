@@ -1,9 +1,18 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
-import type { PptxMasterTextStyle, PptxTextFormat } from "../web/pptx.js";
-import type { EditorController, UiSnapshot } from "./context.js";
+import type {
+  PptxMasterTextStyle,
+  PptxSlideEdit,
+  PptxTextFormat,
+} from "../web/pptx.js";
+import {
+  panelEditingUnavailable,
+  type EditorController,
+  type UiSnapshot,
+} from "./context.js";
 import { messages } from "@open-document/ui/messages";
-import { TextField } from "./pptx-format.js";
+import { TextField } from "./pptx-text-field.js";
 import { PptxMasterParagraph } from "./pptx-master-paragraph.js";
 import { Icon } from "@open-document/ui/icons";
 
@@ -19,19 +28,24 @@ export function PptxMasterText({
   disabled: boolean;
 }) {
   const t = messages(state.locale),
-    styles = editor.query.editView.textStyles;
+    { slide, editView } = editor.getSnapshot().data,
+    styles = editView.textStyles;
   const [kind, setKind] = useState<PptxMasterTextStyle["kind"]>("title"),
     [level, setLevel] = useState(0);
-  if (editor.query.editView.kind !== "master") return null;
+  if (editView.kind !== "master") return null;
   const selected = styles.items.find(
     (item) => item.kind === kind && item.level === level,
   );
+  const edit = (change: PptxSlideEdit) => {
+    if (editor.getSnapshot().data.slide !== slide) return;
+    const write = editor.editSlides(change, slide);
+    controller.run(() => write);
+    return write;
+  };
   const apply = (format: PptxTextFormat | null) =>
-    controller.run(() =>
-      editor.editSlides({ action: "masterTextStyle", kind, level, format }),
-    );
+    edit({ action: "masterTextStyle", kind, level, format });
   return (
-    <fieldset disabled={disabled || !!styles.reason}>
+    <fieldset disabled={panelEditingUnavailable(state) || !!styles.reason}>
       <legend>
         <Icon name="presentation" />
         {t.pptxMasterText}
@@ -39,6 +53,7 @@ export function PptxMasterText({
       <label>
         {t.pptxMasterTextKind}
         <select
+          disabled={disabled}
           aria-label={t.pptxMasterTextKind}
           value={kind}
           onChange={(event) => {
@@ -55,6 +70,7 @@ export function PptxMasterText({
       <label>
         {t.pptxMasterTextLevel}
         <select
+          disabled={disabled}
           aria-label={t.pptxMasterTextLevel}
           value={level}
           onChange={(event) => setLevel(Number(event.currentTarget.value))}
@@ -78,13 +94,23 @@ export function PptxMasterText({
             ] as const
           ).map(([property, label]) => (
             <TextField
-              key={`${kind}:${level}:${property}:${selected.format?.[property]}`}
+              key={JSON.stringify([
+                kind,
+                level,
+                property,
+                property === "size" || property === "spacing"
+                  ? null
+                  : selected.format?.[property],
+              ])}
               property={property}
               label={label}
               value={selected.format?.[property] ?? null}
               mixed={t.mixed}
               apply={t.apply}
-              disabled={disabled || !!selected.reason || !!styles.reason}
+              disabled={!!selected.reason}
+              busy={!!state.document?.blocking}
+              pendingCommands={editor.pendingDocumentCommands}
+              revision={state.document?.revision}
               onApply={apply}
             />
           ))}
@@ -100,7 +126,7 @@ export function PptxMasterText({
               key={property}
               type="button"
               aria-pressed={!!selected.format?.[property]}
-              disabled={!!selected.reason}
+              disabled={disabled || !!selected.reason}
               onClick={() =>
                 apply({ [property]: !selected.format?.[property] })
               }
@@ -113,7 +139,7 @@ export function PptxMasterText({
               key={script}
               type="button"
               aria-pressed={selected.format?.script === script}
-              disabled={!!selected.reason}
+              disabled={disabled || !!selected.reason}
               onClick={() =>
                 apply({
                   script:
@@ -126,7 +152,9 @@ export function PptxMasterText({
           ))}
           <button
             type="button"
-            disabled={!!selected.reason || !selected.format.highlight}
+            disabled={
+              disabled || !!selected.reason || !selected.format.highlight
+            }
             onClick={() => apply({ highlight: "" })}
           >
             <Icon name="eraser" />
@@ -136,14 +164,14 @@ export function PptxMasterText({
       )}
       <button
         type="button"
-        disabled={!selected || !!selected.reason}
+        disabled={disabled || !selected || !!selected.reason}
         onClick={() => apply(null)}
       >
         <Icon name="undo" />
         {t.pptxResetMasterText}
       </button>
       {(styles.reason || selected?.reason) && (
-        <p>{styles.reason || selected?.reason}</p>
+        <p>{pptxReason(state.locale, styles.reason || selected?.reason)}</p>
       )}
       {selected && (
         <PptxMasterParagraph
@@ -152,14 +180,7 @@ export function PptxMasterText({
           paragraph={selected.paragraph}
           disabled={disabled || !!styles.reason}
           apply={(format) =>
-            controller.run(() =>
-              editor.editSlides({
-                action: "masterParagraphStyle",
-                kind,
-                level,
-                format,
-              }),
-            )
+            edit({ action: "masterParagraphStyle", kind, level, format })
           }
         />
       )}

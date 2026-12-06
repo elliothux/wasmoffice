@@ -131,9 +131,17 @@ fn Session::frame_objects(
   guard !self.selection.objects.is_empty() else {
     @failure.reject("invalid-operation", "Select a text frame first")
   }
+  let full_columns = change is TextColumns(_, _, _)
+  let change = match change {
+    TextInsets(left, top, right, bottom) =>
+      TextInsetsPatch(Some(left), Some(top), Some(right), Some(bottom))
+    TextColumns(count, gap, rtl) =>
+      TextColumnsPatch(Some(count), Some(gap), Some(rtl))
+    _ => change
+  }
   let values : Map[String, String] = Map([])
   match change {
-    TextInsets(left, top, right, bottom) =>
+    TextInsetsPatch(left, top, right, bottom) => {
       for
         (key, value) in [
           ("lIns", left),
@@ -141,6 +149,7 @@ fn Session::frame_objects(
           ("rIns", right),
           ("bIns", bottom),
         ] {
+        guard value is Some(value) else { continue }
         guard !value.is_nan() && !value.is_inf() && value >= 0 && value <= 14400 else {
           @failure.reject(
             "invalid-operation", "Text margins must be within 0 and 14400 points",
@@ -148,6 +157,10 @@ fn Session::frame_objects(
         }
         values[key] = (value * 12700).round().to_int64().to_string()
       }
+      guard !values.is_empty() else {
+        @failure.reject("invalid-operation", "Specify at least one text margin")
+      }
+    }
     TextAnchor(anchor) => {
       guard ["t", "ctr", "b"].contains(anchor) else {
         @failure.reject("invalid-operation", "Unknown text anchor")
@@ -170,22 +183,33 @@ fn Session::frame_objects(
       }
       values["rot"] = (angle * 60000).round().to_int64().to_string()
     }
-    TextColumns(count, gap, rtl) => {
-      guard count >= 1 &&
-        count <= 16 &&
-        !gap.is_nan() &&
-        !gap.is_inf() &&
-        gap >= 0 &&
-        gap <= 14400 else {
+    TextColumnsPatch(count, gap, rtl) => {
+      guard count.map(value => value >= 1 && value <= 16).unwrap_or(true) &&
+        gap
+        .map(value => {
+          !value.is_nan() && !value.is_inf() && value >= 0 && value <= 14400
+        })
+        .unwrap_or(true) else {
         @failure.reject(
           "invalid-operation", "Text columns require 1 to 16 columns and a finite gap within 0 and 14400 points",
         )
       }
-      values["numCol"] = count.to_string()
-      values["spcCol"] = (gap * 12700).round().to_int64().to_string()
-      values["rtlCol"] = if rtl { "1" } else { "0" }
-      if count > 1 {
-        values["wrap"] = "square"
+      if count is Some(count) {
+        values["numCol"] = count.to_string()
+        if full_columns && count > 1 {
+          values["wrap"] = "square"
+        }
+      }
+      if gap is Some(gap) {
+        values["spcCol"] = (gap * 12700).round().to_int64().to_string()
+      }
+      if rtl is Some(rtl) {
+        values["rtlCol"] = if rtl { "1" } else { "0" }
+      }
+      guard !values.is_empty() else {
+        @failure.reject(
+          "invalid-operation", "Specify at least one text column property",
+        )
       }
     }
     TextFit(fit) => {
@@ -201,6 +225,15 @@ fn Session::frame_objects(
     let reason = self.text_frame_reason(object)
     guard reason.is_empty() else {
       @failure.reject("protected-content", reason)
+    }
+    let values = if change is TextColumnsPatch(Some(count), _, _) &&
+      count > 1 &&
+      !object.body.wrap {
+      let wrapped = values.copy()
+      wrapped["wrap"] = "square"
+      wrapped
+    } else {
+      values
     }
     let body : Body = {
       left: values
@@ -220,13 +253,10 @@ fn Session::frame_objects(
       .map(v => number(v, 0, 182880000) / 12700)
       .unwrap_or(object.body.bottom),
       anchor: values.get("anchor").unwrap_or(object.body.anchor),
-      wrap: if change is TextWrap(wrap) {
-        wrap
-      } else if change is TextColumns(count, _, _) && count > 1 {
-        true
-      } else {
-        object.body.wrap
-      },
+      wrap: values
+      .get("wrap")
+      .map(value => value == "square")
+      .unwrap_or(object.body.wrap),
       fit: if change is TextFit(fit) {
         fit
       } else {
@@ -245,11 +275,10 @@ fn Session::frame_objects(
       firstLastSpacing: object.body.firstLastSpacing,
       clipHorizontal: object.body.clipHorizontal,
       clipVertical: object.body.clipVertical,
-      columns: if change is TextColumns(count, _, _) {
-        count
-      } else {
-        object.body.columns
-      },
+      columns: values
+      .get("numCol")
+      .map(value => number(value, 1, 16).to_int())
+      .unwrap_or(object.body.columns),
       direction: values.get("vert").unwrap_or(object.body.direction),
       upright: values
       .get("upright")
@@ -263,11 +292,10 @@ fn Session::frame_objects(
       .get("spcCol")
       .map(v => number(v, 0, 182880000) / 12700)
       .unwrap_or(object.body.columnGap),
-      rtlColumns: if change is TextColumns(_, _, rtl) {
-        rtl
-      } else {
-        object.body.rtlColumns
-      },
+      rtlColumns: values
+      .get("rtlCol")
+      .map(value => value == "1")
+      .unwrap_or(object.body.rtlColumns),
     }
     let target = { ..object, body, }
     let geometry = if body.fit == "resize" {

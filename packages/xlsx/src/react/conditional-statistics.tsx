@@ -25,6 +25,7 @@ export function ConditionalStatisticsFields({
           {t.conditionalRankCount}
           <input
             type="number"
+            required
             min={1}
             max={rank.percent ? 100 : 1000}
             step={1}

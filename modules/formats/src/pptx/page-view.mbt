@@ -13,8 +13,19 @@ const SourceCatalogUnits : Int32 = 1048576
 ///|
 fn Session::master_choices(
   self : Session,
-) -> Array[(Tree, String)] raise @failure.Failure {
-  let links = self.relationships()
+) -> ReadOnlyArray[(Tree, String)] raise @failure.Failure {
+  self.master_choices_for(self.relationship_source(self.parts))
+}
+
+///|
+fn Session::master_choices_for(
+  self : Session,
+  snapshot : RelationshipSnapshot,
+) -> ReadOnlyArray[(Tree, String)] raise @failure.Failure {
+  if snapshot.masters is Some(choices) {
+    return choices
+  }
+  let links = snapshot.links
   let list = self.main.required(
     self.main.root("presentation").id,
     "sldMasterIdLst",
@@ -25,30 +36,34 @@ fn Session::master_choices(
     @failure.reject("limit-exceeded", "Slide master catalog exceeds budget")
   }
   let seen : Map[String, Bool] = Map([])
-  items.map(item => {
-    let id = item.attribute("id", uri=relationship_uri).unwrap_or("")
-    let link = links
-      .iter()
-      .find_first(link => link.owner == self.main.part && link.id == id)
-    guard link is Some(link) &&
-      !link.external &&
-      link.kind == relationship_uri + "/slideMaster" &&
-      !seen.contains(link.target) else {
-      @failure.reject(
-        "malformed-pptx", "Invalid or repeated listed slide master",
-      )
-    }
-    seen[link.target] = true
-    let tree = load_tree(self.opc, self.cache, link.target, parts=self.parts)
-    let name = tree
-      .required(tree.root("sldMaster").id, "cSld", uri=presentation_uri)
-      .attribute("name")
-      .unwrap_or("")
-    guard name.length() <= SourceNameUnits else {
-      @failure.reject("limit-exceeded", "Slide master name exceeds budget")
-    }
-    (tree, name)
-  })
+  let choices = ReadOnlyArray::from_array(
+    items.map(item => {
+      let id = item.attribute("id", uri=relationship_uri).unwrap_or("")
+      let link = links
+        .iter()
+        .find_first(link => link.owner == self.main.part && link.id == id)
+      guard link is Some(link) &&
+        !link.external &&
+        link.kind == relationship_uri + "/slideMaster" &&
+        !seen.contains(link.target) else {
+        @failure.reject(
+          "malformed-pptx", "Invalid or repeated listed slide master",
+        )
+      }
+      seen[link.target] = true
+      let tree = load_tree(self.opc, self.cache, link.target, parts=self.parts)
+      let name = tree
+        .required(tree.root("sldMaster").id, "cSld", uri=presentation_uri)
+        .attribute("name")
+        .unwrap_or("")
+      guard name.length() <= SourceNameUnits else {
+        @failure.reject("limit-exceeded", "Slide master name exceeds budget")
+      }
+      (tree, name)
+    }),
+  )
+  snapshot.masters = Some(choices)
+  choices
 }
 
 ///|
@@ -134,6 +149,7 @@ fn Session::source_slide(
     date_time=self.date_time,
     media=self.media,
   )
+  (self.source_checkpoint)()
   self.source_view = Some(slide)
   slide
 }
@@ -241,6 +257,7 @@ fn Session::commit_page(
   created_media~ : Map[String, Bytes] = Map([]),
   probe? : @layout.TextProbe,
   profile~ : Map[String, String] = Map([]),
+  input_group~ : Int32? = None,
 ) -> Unit raise @failure.Failure {
   let mut slides = self.slides.copy()
   let parts = parts.copy()
@@ -305,5 +322,6 @@ fn Session::commit_page(
     media~,
     created_parts~,
     created_media~,
+    input_group~,
   )
 }

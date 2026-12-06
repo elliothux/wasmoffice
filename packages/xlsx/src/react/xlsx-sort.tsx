@@ -1,4 +1,12 @@
-import { useState } from "react";
+import {
+  columnLabel,
+  hasMultipleAreas,
+  singleRangeHelp,
+} from "./xlsx-selection.js";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { focusedElement } from "@open-document/web-core/editor-state";
+import { checkXlsxSort } from "../core/xlsx-sort.js";
+import { xlsxMessage } from "./xlsx-message.js";
 import {
   xlsxSortKeys,
   xlsxSortListUnits,
@@ -24,6 +32,7 @@ export function XlsxSort({
 }) {
   const t = messages(state.locale),
     query = editor.currentState;
+  const multi = hasMultipleAreas(query.selection);
   const native = selectedXlsxTable(query);
   const range = native?.range ?? query.selection.range;
   const [rows, setRows] = useState(true),
@@ -35,28 +44,131 @@ export function XlsxSort({
   const rowAxis = !!native || rows,
     low = rowAxis ? range.left : range.top,
     high = rowAxis ? range.right : range.bottom;
+  const table = native?.table;
+  const sortHeader = !native && header;
+  const axisLabel = rowAxis ? t.sortColumn : t.sortRow;
+  const fields = useMemo(() => {
+    // Full-row and full-column selections can span the entire worksheet.
+    if (high - low >= 256) return undefined;
+    const headers = new Map<number, string>();
+    if (table) {
+      table.columns.forEach((column, i) => headers.set(low + i, column.name));
+    } else if (sortHeader) {
+      for (const cell of query.cells) {
+        if (rowAxis ? cell.row === range.top : cell.column === range.left)
+          headers.set(rowAxis ? cell.column : cell.row, cell.display);
+      }
+    }
+    return Array.from({ length: high - low + 1 }, (_, i) => {
+      const index = low + i,
+        coordinate = rowAxis ? columnLabel(index) : String(index),
+        header = headers.get(index);
+      return (
+        <option key={index} value={index}>
+          {header ? `${coordinate} · ${header}` : coordinate}
+        </option>
+      );
+    });
+  }, [
+    low,
+    high,
+    table,
+    sortHeader,
+    query.cells,
+    rowAxis,
+    range.top,
+    range.left,
+  ]);
+  const address = query.selection.address;
+  const sort = useMemo(() => {
+    const change = {
+      action: "sort" as const,
+      range: address,
+      rows: rowAxis,
+      header: sortHeader,
+      caseSensitive,
+      keys,
+    };
+    try {
+      checkXlsxSort(change);
+      return { change };
+    } catch (error) {
+      return { reason: error instanceof Error ? error.message : String(error) };
+    }
+  }, [address, rowAxis, sortHeader, caseSensitive, keys]);
+  const [failure, setFailure] = useState<{
+    draft: typeof sort;
+    reason: string;
+    origin: Element | null;
+  }>();
+  const explanation = useRef<HTMLParagraphElement>(null);
+  const dragging = useRef<number | null>(null);
+  const [dropAt, setDropAt] = useState<number | null>(null);
+  const addedLevel = useRef<number | undefined>(undefined);
+  const showFailure =
+    failure?.draft === sort &&
+    failure.reason === (state.error || state.document?.error);
+  useLayoutEffect(() => {
+    const note = explanation.current;
+    if (!note || !showFailure) return;
+    const doc = note.ownerDocument;
+    if (
+      doc.activeElement === doc.body ||
+      (failure.origin && focusedElement(note) === failure.origin)
+    )
+      note.focus();
+  }, [failure, showFailure]);
   const update = (position: number, patch: Partial<XlsxSortKey>) =>
     setKeys((keys) =>
       keys.map((key, i) => (i === position ? { ...key, ...patch } : key)),
     );
+  function moveLevel(from: number, to: number, form: HTMLFormElement | null) {
+    if (
+      from === to ||
+      from < 0 ||
+      to < 0 ||
+      to >= keys.length ||
+      from >= keys.length
+    )
+      return;
+    const field = form?.elements.namedItem(`sortBy${to}`);
+    if (field instanceof HTMLSelectElement) field.focus();
+    setKeys((current) => {
+      const ordered = current.slice();
+      const [moved] = ordered.splice(from, 1);
+      ordered.splice(to, 0, moved!);
+      return ordered;
+    });
+  }
+  function endDrag() {
+    dragging.current = null;
+    setDropAt(null);
+  }
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        controller.run(() =>
-          editor.objects.editSheet({
-            action: "sort",
-            range: query.selection.address,
-            rows: rowAxis,
-            header: native ? false : header,
-            caseSensitive,
-            keys,
-          }),
-        );
+        const { change } = sort;
+        if (!change || hasMultipleAreas(editor.currentState.selection)) return;
+        const origin = focusedElement(event.currentTarget);
+        setFailure(undefined);
+        controller.run(async () => {
+          try {
+            await editor.objects.editSheet(change, query.sheet);
+          } catch (error) {
+            setFailure({
+              draft: sort,
+              reason: error instanceof Error ? error.message : String(error),
+              origin,
+            });
+            throw error;
+          }
+        });
       }}
     >
       <fieldset
         disabled={
+          multi ||
           disabled ||
           !!query.readOnlyReason ||
           !!query.sheets.find((s) => s.id === query.sheet)?.protected
@@ -66,6 +178,7 @@ export function XlsxSort({
           <Icon name="list-sort" />
           {native ? t.tableSort : t.sortCells}
         </legend>
+        {multi && <p>{singleRangeHelp(state.locale)}</p>}
         <p>{native ? native.table.range : query.selection.address}</p>
         {native && (
           <p>
@@ -108,10 +221,76 @@ export function XlsxSort({
           {t.matchCase}
         </label>
         {keys.map((key, i) => (
-          <div key={i}>
+          <div
+            key={i}
+            className="od-sort-condition"
+            data-drop-edge={
+              dropAt === i && dragging.current !== null
+                ? dragging.current < i
+                  ? "bottom"
+                  : "top"
+                : undefined
+            }
+            onDragOver={(event) => {
+              if (
+                dragging.current === null ||
+                event.currentTarget.closest("fieldset")?.disabled
+              )
+                return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              setDropAt(dragging.current === i ? null : i);
+            }}
+            onDragLeave={(event) => {
+              if (!(
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              ))
+                setDropAt((current) => (current === i ? null : current));
+            }}
+            onDrop={(event) => {
+              const from = dragging.current;
+              if (from === null) return;
+              event.preventDefault();
+              endDrag();
+              if (!event.currentTarget.closest("fieldset")?.disabled)
+                moveLevel(from, i, event.currentTarget.closest("form"));
+            }}
+          >
+            {keys.length > 1 && (
+              <span
+                draggable
+                aria-hidden="true"
+                className="od-sort-grip"
+                title={`${t.dragSortKey} ${i + 1}`}
+                onDragStart={(event) => {
+                  if (event.currentTarget.closest("fieldset")?.disabled) {
+                    event.preventDefault();
+                    return;
+                  }
+                  dragging.current = i;
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData(
+                    "application/x-opendocument-sort-level",
+                    String(i),
+                  );
+                }}
+                onDragEnd={endDrag}
+              >
+                <Icon name="move" />
+              </span>
+            )}
+
             <label>
               {`${t.sortBy} ${i + 1}`}
               <select
+                name={`sortBy${i}`}
+                ref={(field) => {
+                  if (field && addedLevel.current === i) {
+                    addedLevel.current = undefined;
+                    field.focus();
+                  }
+                }}
                 aria-label={`${t.sortBy} ${i + 1}`}
                 value={key.sortBy ?? "value"}
                 onChange={(event) => {
@@ -158,18 +337,31 @@ export function XlsxSort({
               </select>
             </label>
             <label>
-              {`${t.sortKey} ${i + 1}`}
-              <input
-                aria-label={`${t.sortKey} ${i + 1}`}
-                type="number"
-                min={low}
-                max={high}
-                required
-                value={key.index}
-                onChange={(e) =>
-                  update(i, { index: Number(e.currentTarget.value) })
-                }
-              />
+              {`${axisLabel} ${i + 1}`}
+              {fields ? (
+                <select
+                  aria-label={`${axisLabel} ${i + 1}`}
+                  value={key.index}
+                  onChange={(event) =>
+                    update(i, { index: Number(event.currentTarget.value) })
+                  }
+                >
+                  {fields}
+                </select>
+              ) : (
+                <input
+                  aria-label={`${axisLabel} ${i + 1}`}
+                  title={t.sortKey}
+                  type="number"
+                  min={low}
+                  max={high}
+                  required
+                  value={key.index || ""}
+                  onChange={(e) =>
+                    update(i, { index: Number(e.currentTarget.value) })
+                  }
+                />
+              )}
             </label>
             <label>
               {`${t.sortDirection} ${i + 1}`}
@@ -314,13 +506,37 @@ export function XlsxSort({
                 )}
               </>
             )}
+            {keys.length > 1 &&
+              [-1, 1].map((step) => {
+                const next = i + step,
+                  label = step < 0 ? t.raiseSortKey : t.lowerSortKey;
+                return (
+                  <button
+                    type="button"
+                    key={step}
+                    aria-label={`${label} ${i + 1}`}
+                    disabled={next < 0 || next >= keys.length}
+                    onClick={(event) =>
+                      moveLevel(i, next, event.currentTarget.form)
+                    }
+                  >
+                    <Icon name={step < 0 ? "chevron-up" : "chevron-down"} />
+                    {label}
+                  </button>
+                );
+              })}
             <button
               type="button"
               aria-label={`${t.removeSortKey} ${i + 1}`}
               disabled={keys.length === 1}
-              onClick={() =>
-                setKeys((keys) => keys.filter((_, position) => position !== i))
-              }
+              onClick={(event) => {
+                const next = Math.min(i, keys.length - 2);
+                const field = event.currentTarget.form?.elements.namedItem(
+                  `sortBy${next}`,
+                );
+                if (field instanceof HTMLSelectElement) field.focus();
+                setKeys((keys) => keys.filter((_, position) => position !== i));
+              }}
             >
               <Icon name="trash" />
               {t.removeSortKey}
@@ -331,18 +547,30 @@ export function XlsxSort({
           type="button"
           disabled={keys.length >= xlsxSortKeys}
           onClick={() => {
-            const index =
-              Array.from({ length: high - low + 1 }, (_, i) => low + i).find(
-                (index) => !keys.some((key) => key.index === index),
-              ) ?? low;
-            if (index !== undefined)
-              setKeys((keys) => [...keys, { index, descending: false }]);
+            let index = low;
+            while (index <= high && keys.some((key) => key.index === index))
+              index++;
+            addedLevel.current = keys.length;
+            setKeys([
+              ...keys,
+              { index: index <= high ? index : low, descending: false },
+            ]);
           }}
         >
           <Icon name="plus" />
           {t.addSortKey}
         </button>
-        <button type="submit">{native ? t.tableSort : t.sortCells}</button>
+        {sort.reason && (
+          <p role="status">{xlsxMessage(state.locale, sort.reason)}</p>
+        )}
+        {showFailure && (
+          <p ref={explanation} tabIndex={-1}>
+            {controller.errorMessage(failure.reason)}
+          </p>
+        )}
+        <button type="submit" disabled={!sort.change}>
+          {native ? t.tableSort : t.sortCells}
+        </button>
       </fieldset>
     </form>
   );

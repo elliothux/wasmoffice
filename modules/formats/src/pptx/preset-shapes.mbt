@@ -86,12 +86,13 @@ fn line_shape(preset : String) -> Bool {
 
 ///|
 fn supported_shape(preset : String) -> Bool {
-  ["rect", "ellipse", "donut", "heart", "pie", "wedgeRoundRectCallout"].contains(
-    preset,
-  ) ||
+  [
+    "rect", "ellipse", "donut", "heart", "pie", "wedgeRoundRectCallout", "curvedRightArrow",
+  ].contains(preset) ||
   rounded_shape(preset) ||
   line_shape(preset) ||
   arrow_shape(preset) ||
+  math_symbol_shape(preset) ||
   polygon_shape(preset)
 }
 
@@ -107,6 +108,10 @@ fn read_shape_adjustments(
   geometry : Ref?,
   preset : String,
 ) -> (Double, Double, Double) raise @failure.Failure {
+  if preset == "flowChartAlternateProcess" {
+    ignore(read_preset_guides(geometry, []))
+    return (1.0 / 6.0, 0, 0)
+  }
   if preset == "pie" {
     let values = read_preset_guides(geometry, [
       ("adj1", 0.0),
@@ -124,6 +129,30 @@ fn read_shape_adjustments(
       values["adj1"] / 100000,
       values["adj2"] / 100000,
       values["adj3"] / 100000,
+    )
+  }
+  if preset == "curvedRightArrow" {
+    let values = read_preset_guides(geometry, [
+      ("adj1", 25000.0),
+      ("adj2", 50000.0),
+      ("adj3", 25000.0),
+    ])
+    return (
+      values["adj1"] / 100000,
+      values["adj2"] / 100000,
+      values["adj3"] / 100000,
+    )
+  }
+  if math_symbol_shape(preset) {
+    let defaults = [("adj1", 23520.0)]
+    if preset == "mathEqual" {
+      defaults.push(("adj2", 11760.0))
+    }
+    let values = read_preset_guides(geometry, defaults)
+    return (
+      values["adj1"] / 100000,
+      values.get("adj2").unwrap_or(0) / 100000,
+      0,
     )
   }
   let single = [
@@ -439,6 +468,14 @@ fn Object::shape_body(
   } else if self.preset == "wedgeRoundRectCallout" {
     let inset = w.min(h) * self.adjustments.2 * 0.29289
     (inset, inset, inset, inset)
+  } else if math_symbol_shape(self.preset) {
+    let guides = math_symbol_guides(self.preset, w, h, self.adjustments)
+    let (top, bottom) = if self.preset == "mathPlus" {
+      (guides.y2, guides.y3)
+    } else {
+      (guides.y1, guides.y4)
+    }
+    (guides.left, top, w - guides.right, h - bottom)
   } else if rounded_shape(self.preset) {
     rounded_insets(self.preset, w, h, self.adjustments)
   } else if self.preset == "heart" {

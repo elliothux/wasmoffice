@@ -5,6 +5,7 @@ import { pdfRedactionRegionCount } from "@open-document/wasm/engine-source";
 import { downloadBytes } from "@open-document/web-core/download";
 import type { PdfRedactionPreview, PdfRedactionRegion } from "../core/pdf.js";
 import type { PanelProps } from "./context.js";
+import { pdfReason } from "./pdf-messages.js";
 
 /** Redaction candidates are revision-bound and never mark the source as saved. */
 export function RedactionPanel({
@@ -17,6 +18,7 @@ export function RedactionPanel({
   const chinese = state.locale === "zh-CN";
   const revision = state.document?.revision ?? 0;
   const page = editor.snapshot.page;
+  const marqueeMode = editor.getSnapshot().data.marqueeMode;
   const [coordinates, setCoordinates] = useState({
     x: "20",
     y: "20",
@@ -39,6 +41,27 @@ export function RedactionPanel({
     setPreview(undefined);
     setAccepted(false);
   }, [state.document?.documentId]);
+  useLayoutEffect(() => {
+    const ingest = () => {
+      const incoming = editor.consumeRedactionRegions();
+      if (!incoming.length) return;
+      const latest = incoming.at(-1)!;
+      setCoordinates({
+        x: String(latest.x),
+        y: String(latest.y),
+        width: String(latest.width),
+        height: String(latest.height),
+      });
+      setPreview(undefined);
+      setAccepted(false);
+      editor.operations.clearRedactionPreview();
+      setRegions((before) =>
+        [...before, ...incoming].slice(0, pdfRedactionRegionCount),
+      );
+    };
+    ingest();
+    return editor.onRedactionRegion(() => ingest());
+  }, [editor]);
   const invalidate = () => {
     setPreview(undefined);
     setAccepted(false);
@@ -79,6 +102,13 @@ export function RedactionPanel({
           </label>
         ))}
       </div>
+      <Command
+        label={chinese ? "在页面上框选区域" : "Drag region on page"}
+        icon="selection"
+        pressed={marqueeMode === "redaction"}
+        disabled={disabled || regions.length >= pdfRedactionRegionCount}
+        action={() => controller.run(() => editor.beginMarquee("redaction"))}
+      />
       <Command
         label={chinese ? "标记当前页区域" : "Mark current page region"}
         disabled={disabled || regions.length >= pdfRedactionRegionCount}
@@ -130,7 +160,9 @@ export function RedactionPanel({
       {preview && (
         <div aria-live="polite">
           {preview.readOnlyReason && (
-            <p role="alert">{preview.readOnlyReason}</p>
+            <p role="alert">
+              {pdfReason(state.locale, preview.readOnlyReason)}
+            </p>
           )}
           {!preview.readOnlyReason && (
             <>

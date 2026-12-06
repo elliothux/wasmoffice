@@ -1,6 +1,12 @@
+import {
+  buildStrokeMask,
+  type PathMaskSource,
+  type StrokeMaskCache,
+} from "./stroke-mask.js";
 import type {
   ClipBounds,
   DrawCommand,
+  DrawRect,
   PathSegment,
   StrokeGeometry,
 } from "@open-document/wasm/abi/drawing";
@@ -223,6 +229,8 @@ function pathStrokeOutline(
   fallbackToFill: boolean,
   outline: PathSegment[] | Path2D | undefined,
   bounds?: ClipBounds,
+  damage?: DrawRect,
+  pathMask?: PathMaskSource,
 ): boolean {
   if (
     context.lineCap !== "butt" ||
@@ -250,7 +258,13 @@ function pathStrokeOutline(
           : contours.map((c) => c.points),
         radius * context.miterLimit,
         matrix,
-        { samples: 4194304, pixels: coveragePixels, inclusive: true },
+        {
+          samples: 4194304,
+          pixels: coveragePixels,
+          inclusive: true,
+          damage,
+          pathMask,
+        },
       )
     )
       return true;
@@ -280,6 +294,8 @@ export function pdfPathStroke(
   strokeBounds?: ClipBounds,
   dashesAxisAligned?: boolean,
   nonRectangular = false,
+  damage?: DrawRect,
+  pathCache?: StrokeMaskCache,
 ): boolean {
   if (segments.length > 8192 || segments[0]?.op !== "move") return false;
   const roundDashes =
@@ -297,6 +313,15 @@ export function pdfPathStroke(
     context.lineJoin === "miter" &&
     !context.getLineDash().length;
   const filledLinear = filledCoverage && !curves;
+  const pathMask =
+    pathCache &&
+    !damage &&
+    !hairline &&
+    filledCoverage &&
+    (curves || outline || geometry === "closed") &&
+    segments.length + (outline?.length ?? 0) <= 512
+      ? { cache: pathCache, path: segments, outline, geometry }
+      : undefined;
   if (filled && !curves && !filledLinear) return false;
   const coreRectangle =
     geometry === "rectangles" || geometry === "openRectangle";
@@ -342,6 +367,8 @@ export function pdfPathStroke(
         false,
         preparedOutline,
         strokeBounds,
+        damage,
+        pathMask && { ...pathMask, bounded: true },
       )
     )
       return true;
@@ -454,6 +481,9 @@ export function pdfPathStroke(
       filledCoverage ? availablePixels : null,
       curves,
       preparedOutline ?? outline,
+      undefined,
+      damage,
+      pathMask,
     )
   )
     context.stroke(path ?? drawingPath(segments));
@@ -656,8 +686,15 @@ export function strokeCoverage(
   pieces: StrokePoint[][] | DashPoint[][],
   radius: number,
   matrix: DOMMatrix,
-  budget: { samples: number; pixels: number; inclusive: boolean },
+  budget: {
+    samples: number;
+    pixels: number;
+    inclusive: boolean;
+    damage?: DrawRect | undefined;
+    pathMask?: PathMaskSource | undefined;
+  },
   strokePath?: (samples: number) => Path2D,
+  glyphMasks?: StrokeMaskCache,
 ): boolean {
   if (typeof context.strokeStyle !== "string") return false;
   let minX = Infinity,
@@ -698,84 +735,43 @@ export function strokeCoverage(
     !fits(4)
   )
     return false;
+  // The surface already clipped this pass in device coordinates. A mask whose
+  // destination bitmap misses the clip cannot contribute any pixels.
+  const damage = budget.damage;
+  if (
+    damage &&
+    (left + width <= damage.x ||
+      top + height <= damage.y ||
+      left >= damage.x + damage.width ||
+      top >= damage.y + damage.height)
+  )
+    return true;
   const scale = strokePath && fits(8) ? 8 : 4;
-  const sampleWidth = width * 4,
-    sampleHeight = height * 4;
-  const mask = document.createElement("canvas"),
-    raster = document.createElement("canvas");
-  mask.width = width * scale;
-  mask.height = height * scale;
+  const box = { left, top, width, height, scale };
+  const pathMask = budget.pathMask;
+  const cache = pathMask?.cache ?? glyphMasks;
+  const key = pathMask
+    ? pathMask.cache.pathKey(pathMask, context, matrix, box)
+    : glyphMasks?.key(outline, context, matrix, box);
+  let data = key === undefined ? undefined : cache?.get(key);
+  if (!data) {
+    data = buildStrokeMask(
+      context,
+      outline,
+      matrix,
+      box,
+      budget.inclusive,
+      strokePath,
+    );
+    if (!data) return false;
+    if (key !== undefined) cache?.store(key, data, pathMask !== undefined);
+  }
+  const raster = document.createElement("canvas");
   raster.width = width;
   raster.height = height;
   try {
-    const sample = mask.getContext("2d", { willReadFrequently: true }),
-      output = raster.getContext("2d");
-    if (!sample || !output) return false;
-    const device = new Path2D();
-    device.addPath(outline, matrix);
-    sample.setTransform(4, 0, 0, 4, -left * 4, -top * 4);
-    if (strokePath) {
-      sample.setTransform(
-        matrix.a * scale,
-        matrix.b * scale,
-        matrix.c * scale,
-        matrix.d * scale,
-        (matrix.e - left) * scale,
-        (matrix.f - top) * scale,
-      );
-      sample.lineWidth = context.lineWidth;
-      sample.lineJoin = context.lineJoin;
-      sample.lineCap = context.lineCap;
-      sample.miterLimit = context.miterLimit;
-      sample.stroke(strokePath(width * height * 16));
-    } else sample.fill(device);
-    const pixels = sample.getImageData(0, 0, mask.width, mask.height).data;
-    if (scale === 8) {
-      // Skia can drop narrow corner coverage at 4x. Collapse the finer mask into the same cells.
-      const stride = mask.width * 4;
-      for (let y = 0; y < sampleHeight; y++)
-        for (let x = 0; x < sampleWidth; x++) {
-          const at = 2 * y * stride + x * 8 + 3;
-          pixels[(y * sampleWidth + x) * 4 + 3] =
-            pixels[at]! |
-            pixels[at + 4]! |
-            pixels[at + stride]! |
-            pixels[at + stride + 4]!;
-        }
-    }
-    const data = output.createImageData(width, height);
-    const counts = new Uint8Array(area);
-    for (let p = 0; p < area * 16; p++) {
-      const offset = p * 4 + 3;
-      if (!pixels[offset]) continue;
-      const sx = p % sampleWidth,
-        sy = Math.floor(p / sampleWidth);
-      // Splash's inclusive upper bounds retain cells touched only at an edge.
-      if (budget.inclusive)
-        for (const [dx, dy] of [
-          [1, 0],
-          [0, 1],
-          [1, 1],
-        ] as const) {
-          const x = sx + dx,
-            y = sy + dy,
-            at = (y * sampleWidth + x) * 4 + 3;
-          if (
-            x < sampleWidth &&
-            y < sampleHeight &&
-            !pixels[at] &&
-            sample.isPointInPath(device, x, y)
-          )
-            pixels[at] = 1;
-        }
-      const at = (sy >>> 2) * width + (sx >>> 2);
-      counts[at] = counts[at]! + 1;
-    }
-    const gamma = Uint8Array.from({ length: 17 }, (_, n) =>
-      Math.round(255 * (n / 16) ** 1.5),
-    );
-    for (let p = 0; p < counts.length; p++)
-      if (counts[p]) data.data[p * 4 + 3] = gamma[counts[p]!]!;
+    const output = raster.getContext("2d");
+    if (!output) return false;
     output.putImageData(data, 0, 0);
     output.globalCompositeOperation = "source-in";
     output.fillStyle = context.strokeStyle;
@@ -789,7 +785,7 @@ export function strokeCoverage(
       context.restore();
     }
   } finally {
-    mask.width = mask.height = raster.width = raster.height = 0;
+    raster.width = raster.height = 0;
   }
   budget.samples -= area * scale ** 2;
   return true;

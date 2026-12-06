@@ -113,13 +113,7 @@ fn Session::validate_inputs(
   targets : Map[Int32, Array[String]],
   accept_warnings : Bool,
 ) -> Unit raise @failure.Failure {
-  let work = FormulaWork::{
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: calculation.names,
-  }
+  let work = self.formula_work(names=calculation.names)
   let mut warning : (String, String)? = None
   let indices = targets.keys().to_array()
   indices.sort()

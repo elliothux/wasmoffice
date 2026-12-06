@@ -39,6 +39,7 @@ pub struct Context {
   mut closed : Bool
   images : @layout.Images
   preview_images : @layout.Images
+  priv mut image_batch : Array[String]?
 }
 
 ///|
@@ -50,8 +51,9 @@ pub fn new_context() -> Context {
     pptx: None,
     ranged: None,
     closed: false,
-    images: @layout.Images::new(),
+    images: @layout.Images::new(cache_bytes=67_108_864),
     preview_images: @layout.Images::new(),
+    image_batch: None,
   }
 }
 
@@ -89,6 +91,17 @@ pub fn call(
       }
       if context.ranged is Some(ranged) {
         ranged.ranges.clear()
+      }
+      match operation {
+        "imageKeysPptx"
+        | "imageKeysShowPptx"
+        | "prepareImagePptx"
+        | "imagePptx"
+        | "previewKeysPptx"
+        | "previewPptx"
+        | "previewShapeAdjustmentPptx"
+        | "queryPptx" => ()
+        _ => context.image_batch = None
       }
       return context.outlines.drawing(value)
     }
@@ -129,6 +142,7 @@ pub fn close(context : Context) -> Unit {
   context.ranged = None
   context.images.clear()
   context.preview_images.clear()
+  context.image_batch = None
 }
 
 ///|

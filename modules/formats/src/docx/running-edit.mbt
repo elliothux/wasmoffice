@@ -243,7 +243,7 @@ pub fn Session::set_running_area(
   for item in content {
     if item is Link(_, target) &&
       target.has_prefix("#") &&
-      !bookmarks.contains(target[1:].to_owned().to_lower()) {
+      !bookmarks.contains(@layout.bookmark_name_key(target[1:].to_owned())) {
       @failure.reject(
         "invalid-operation", "Running link requires an available bookmark",
       )

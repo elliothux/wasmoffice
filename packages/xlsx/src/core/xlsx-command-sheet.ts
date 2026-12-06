@@ -540,13 +540,23 @@ export const xlsxSheetCommands = {
       revision,
       sheet,
       range,
-    }: { revision: number; sheet: string; range: string },
+      extend,
+      append,
+    }: {
+      revision: number;
+      sheet: string;
+      range: string;
+      extend?: boolean;
+      append?: boolean;
+    },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
       operation: "selectXlsx",
       revision,
       sheet,
       range,
+      extend,
+      append,
     });
   },
   replaceXlsx(
@@ -558,11 +568,13 @@ export const xlsxSheetCommands = {
       values,
       literal = false,
       acceptWarnings = false,
+      date,
     }: {
       revision: number;
       sheet: string;
       range: string;
       values: string[][];
+      date?: string | undefined;
       literal?: boolean | undefined;
       acceptWarnings?: boolean | undefined;
     },
@@ -577,13 +589,18 @@ export const xlsxSheetCommands = {
       values,
       literal,
       acceptWarnings,
+      date: date === undefined ? undefined : spreadsheetDate(date),
     });
   },
   recalculateXlsx(
     session: XlsxRuntime,
-    { revision }: { revision: number },
+    { revision, date }: { revision: number; date?: string | undefined },
   ): XlsxQuery {
-    return session.call<XlsxQuery>({ operation: "recalculateXlsx", revision });
+    return session.call<XlsxQuery>({
+      operation: "recalculateXlsx",
+      revision,
+      date: date === undefined ? undefined : spreadsheetDate(date),
+    });
   },
   undoXlsx(
     session: XlsxRuntime,

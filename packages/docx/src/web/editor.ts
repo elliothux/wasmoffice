@@ -1,32 +1,37 @@
-import { createDocumentReview } from "./document-review.js";
-import { createDocumentSources } from "./document-sources.js";
-import { createDocumentPages } from "./document-page.js";
-import { createDocumentObjects } from "./document-objects.js";
-import { createDocumentClipboard } from "./document-clipboard.js";
-import { createDocumentTables } from "./document-tables.js";
-import { createDocumentSearch } from "./document-search.js";
-import { createDocumentFormatting } from "./document-formatting.js";
-import { bindClipboard } from "@open-document/web-core/clipboard";
+import {
+  assertDocumentEnqueueable,
+  createDocumentState,
+  createDocumentSubsystems,
+  loadDocxSelectionView,
+  openDocumentSurface,
+  publishDocumentState,
+} from "./document-host.js";
+import { bindDocumentViewport } from "./document-wheel.js";
 import { viewOnlyError } from "@open-document/web-core/view-mode";
 import { docxOutputs, downloadDocxOutput } from "./document-output.js";
-
 export type * from "./document-types.js";
-import { createDocumentElements, docxPageText } from "./document-elements.js";
+import {
+  createDocumentElements,
+  fitDocumentWidth,
+  positionDocumentInput,
+  docxPageText,
+} from "./document-elements.js";
 import type { FoundationClient } from "./foundation.js";
-import { PageCanvas } from "./page-canvas.js";
+import type { PageCanvas } from "./page-canvas.js";
 import {
   recoverDocxState,
+  isRecoverableDocxCommandError,
   cancelDocxDrawingGesture,
 } from "./document-recovery.js";
 import { revealInput } from "@open-document/web-core/pointer-selection";
 import { DocumentPointer } from "./document-pointer.js";
 import { TextInput } from "./text-input.js";
-import { DocumentError } from "../core/foundation.js";
+
 import { copyDocxSelection, pasteDocxSelection } from "./clipboard-input.js";
-import {
+import type {
   EditorState,
-  type EditorOutput,
-  type EditorSnapshot,
+  EditorOutput,
+  EditorSnapshot,
 } from "@open-document/web-core/editor-state";
 import type { PageLayout } from "../core/preview.js";
 import type { DocxSelectionView } from "../core/docx-hit.js";
@@ -42,20 +47,22 @@ import type {
   DocxSelectionGeometry,
 } from "../core/foundation.js";
 import { CommandQueue } from "@open-document/web-core/command-queue";
-
+const fitZoom = Symbol("fit zoom");
+type Subsystems = ReturnType<typeof createDocumentSubsystems>;
 export class DocumentEditor {
-  readonly review: ReturnType<typeof createDocumentReview>;
-  readonly sources: ReturnType<typeof createDocumentSources>;
-  readonly pages: ReturnType<typeof createDocumentPages>;
-  readonly objects: ReturnType<typeof createDocumentObjects>;
-  readonly clipboard: ReturnType<typeof createDocumentClipboard>;
-  readonly tables: ReturnType<typeof createDocumentTables>;
-  readonly search: ReturnType<typeof createDocumentSearch>;
-  readonly formatting: ReturnType<typeof createDocumentFormatting>;
+  readonly review: Subsystems["review"];
+  readonly sources: Subsystems["sources"];
+  readonly pages: Subsystems["pages"];
+  readonly objects: Subsystems["objects"];
+  readonly clipboard: Subsystems["clipboard"];
+  readonly tables: Subsystems["tables"];
+  readonly search: Subsystems["search"];
+  readonly formatting: Subsystems["formatting"];
   private readonly container: HTMLDivElement;
   private readonly viewport: HTMLDivElement;
   private readonly input: HTMLTextAreaElement;
   private readonly text: HTMLPreElement;
+  readonly setLocale: ReturnType<typeof createDocumentElements>["setLocale"];
   private readonly observable: EditorState<EditState>;
   private paused = false;
   private readonly listeners = new AbortController();
@@ -68,8 +75,9 @@ export class DocumentEditor {
   private outputError = "";
   private closed = false;
   private resuming = false;
+  private layoutDirty = false;
   private page = 0;
-  private zoom = 1;
+  private manualZoom: number | undefined;
   private shownRevision: string | undefined;
   private cssScale = 96 / 72;
   private readonly inputEvents: TextInput;
@@ -93,7 +101,10 @@ export class DocumentEditor {
       read: <T>(operation: () => Promise<T>) =>
         this.enqueue(operation, false, "non-blocking"),
       write: <T>(operation: () => Promise<T>) => this.enqueue(operation),
-      edit: (operation: () => Promise<EditState>) => this.format(operation),
+      edit: (
+        operation: () => Promise<EditState | undefined>,
+        focus?: boolean,
+      ) => this.format(operation, focus),
       changed: (state: EditState) => this.changed(state),
       snapshot: () => this.getSnapshot(),
       layout: () => this.currentLayout,
@@ -102,41 +113,97 @@ export class DocumentEditor {
         this.showRevisionGeometry(id, geometry),
       paste: (text: string) => this.paste(text),
     };
-    this.formatting = createDocumentFormatting(client, profile, host);
-    this.review = createDocumentReview(client, host);
-    this.sources = createDocumentSources(client, profile, host);
-    this.pages = createDocumentPages(client, profile, host);
-    this.objects = createDocumentObjects(client, profile, host);
-    this.clipboard = createDocumentClipboard(client, profile, host);
-    this.tables = createDocumentTables(client, profile, host);
-    this.search = createDocumentSearch(client, host);
+    ({
+      formatting: this.formatting,
+      review: this.review,
+      sources: this.sources,
+      pages: this.pages,
+      objects: this.objects,
+      clipboard: this.clipboard,
+      tables: this.tables,
+      search: this.search,
+    } = createDocumentSubsystems(client, profile, host));
     const elements = createDocumentElements(
       surface.canvas,
       surface.overlay,
       this.selectionDescription,
     );
-    this.container = elements.container;
-    this.viewport = elements.viewport;
-    this.input = elements.input;
-    this.text = elements.text;
-    this.observable = new EditorState("docx", {
-      revision: state.revision,
-      canUndo: state.canUndo,
-      canRedo: state.canRedo,
-      readOnlyReason: state.readOnlyReason ?? "",
-      pageCount: currentLayout.regions.length,
-      selection: this.selectionDescription,
-      diagnostics: currentLayout.diagnostics,
-      data: state,
-    });
-    const options = { signal: this.listeners.signal };
-    window.addEventListener(
-      "resize",
-      () => {
-        if (!this.closed && !this.paused && !this.blocked && !this.resuming)
-          this.handle(() => this.presentSelection());
+    ({
+      container: this.container,
+      viewport: this.viewport,
+      input: this.input,
+      text: this.text,
+    } = elements);
+    this.setLocale = (locale) => {
+      elements.setLocale(locale);
+      this.pointerSelection.setLocale(locale);
+    };
+    this.observable = createDocumentState(
+      state,
+      currentLayout,
+      this.selectionDescription,
+    );
+    bindDocumentViewport(
+      root,
+      this.viewport,
+      this.input,
+      this.listeners.signal,
+      {
+        getSnapshot: this.getSnapshot,
+        getMinimumZoom: () => this.fittedZoom(),
+        setZoom: (zoom) => this.changeZoom(zoom, Number.MIN_VALUE),
+        stop: (error) => this.stop(error),
+        finishPointer: (cancelled) => this.pointerSelection.finish(cancelled),
+        onResize: () => {
+          if (this.available && !this.pointerSelection.active)
+            void this.enqueue(
+              () => this.presentSelection(false),
+              true,
+              "resize",
+            ).catch(() => {});
+        },
+        available: () =>
+          this.available &&
+          !this.pointerSelection.active &&
+          !this.inputEvents.active,
+        busy: () => this.queue.pending > 0,
+        page: () => this.page,
+        pageCount: () => this.currentLayout.regions.length,
+        goToPage: (index, edge) => this.goToPage(index, edge),
+        readOnly: () => client.readOnly,
+        copy: (cut) => this.copy(cut),
+        paste: (text) => this.paste(text),
+        pasteRich: () =>
+          void pasteDocxSelection(this).catch((error: unknown) => {
+            this.observable.update({
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }),
+        composing: () => this.inputEvents.active,
+        onBlur: () => {
+          this.inputEvents.endGroup();
+          this.pointerSelection.finishText();
+        },
+        onFocus: () => {
+          if (
+            this.state.selection ||
+            this.blocked ||
+            this.resuming ||
+            this.pointerSelection.active
+          )
+            return;
+          this.handle(async () => {
+            if (this.state.selection) return;
+            this.state = await selectFirstDocxPosition(
+              this.client,
+              this.state,
+              this.currentLayout,
+              this.page,
+            );
+            await this.presentSelection();
+          });
+        },
       },
-      options,
     );
     this.pointerSelection = new DocumentPointer(
       this.surface,
@@ -149,12 +216,9 @@ export class DocumentEditor {
           options: this.objects.inkOptions,
           profile: this.profile,
         }),
-        available: () =>
-          !this.closed &&
-          !this.paused &&
-          !this.blocked &&
-          !this.resuming &&
-          !this.inputEvents.active,
+        available: () => this.available && !this.inputEvents.active,
+        finishComposition: () =>
+          this.available && this.inputEvents.finishForPointer(),
         current: () => ({
           state: this.state,
           layout: this.currentLayout,
@@ -187,56 +251,7 @@ export class DocumentEditor {
         },
       },
     );
-    bindClipboard(
-      this.input,
-      this.listeners.signal,
-      (cut) => {
-        if (!cut || !client.readOnly) void this.copy(cut).catch(() => {});
-      },
-      (text) => {
-        if (!client.readOnly) void this.paste(text).catch(() => {});
-      },
-      (error) => this.stop(error),
-      () => this.inputEvents.active,
-      () => false,
-      () =>
-        void pasteDocxSelection(this).catch((error: unknown) => {
-          this.observable.update({
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }),
-    );
-    this.input.addEventListener(
-      "blur",
-      () => {
-        this.inputEvents.endGroup();
-        this.pointerSelection.finishText();
-      },
-      options,
-    );
-    this.input.addEventListener(
-      "focus",
-      () => {
-        if (
-          this.state.selection ||
-          this.blocked ||
-          this.resuming ||
-          this.pointerSelection.active
-        )
-          return;
-        this.handle(async () => {
-          if (this.state.selection) return;
-          this.state = await selectFirstDocxPosition(
-            this.client,
-            this.state,
-            this.currentLayout,
-            this.page,
-          );
-          await this.presentSelection();
-        });
-      },
-      options,
-    );
+
     this.inputEvents = new TextInput(
       this.input,
       this.listeners.signal,
@@ -244,8 +259,7 @@ export class DocumentEditor {
       {
         state: () => this.state,
         layoutId: () => this.currentLayout.id,
-        available: () =>
-          !this.closed && !this.paused && !this.blocked && !this.resuming,
+        available: () => this.available,
         enqueue: (operation, kind) =>
           this.enqueue(
             operation,
@@ -257,8 +271,8 @@ export class DocumentEditor {
         stop: (error) => this.stop(error),
       },
     );
-    this.paint();
     root.append(this.container);
+    this.paint();
   }
   static async create(
     root: HTMLElement,
@@ -266,32 +280,25 @@ export class DocumentEditor {
     profile: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<DocumentEditor> {
-    const surface = await PageCanvas.create(client, signal);
-    let editor: DocumentEditor | undefined;
+    const { surface, layout, state } = await openDocumentSurface(
+      client,
+      profile,
+      signal,
+    );
+    const editor = new DocumentEditor(
+      root,
+      client,
+      { ...profile },
+      surface,
+      layout,
+      state,
+    );
     try {
-      const layout = await surface.layout(profile);
-      const state = await client.execute({ operation: "editState" });
-      if (state.selection)
-        await client.execute({
-          operation: "selectDocx",
-          revision: state.revision,
-          selection: state.selection,
-        });
-      signal?.throwIfAborted();
-      editor = new DocumentEditor(
-        root,
-        client,
-        { ...profile },
-        surface,
-        layout,
-        state,
-      );
       if (state.selection) await editor.presentSelection();
       signal?.throwIfAborted();
       return editor;
     } catch (error) {
-      if (editor) await editor.dispose();
-      else surface.dispose();
+      await editor.dispose();
       throw error;
     }
   }
@@ -325,12 +332,7 @@ export class DocumentEditor {
     if (paused) this.pointerSelection.finish();
     this.paused = paused;
     this.container.inert = paused;
-    this.input.readOnly =
-      this.client.readOnly ||
-      paused ||
-      !!this.blocked ||
-      this.resuming ||
-      docxInputReadOnly(this.state, this.currentLayout);
+    this.input.readOnly = this.inputReadOnly;
     this.publish();
     if (paused) await this.queue.whenIdle();
     else await this.enqueue(() => this.presentSelection(false), true);
@@ -341,8 +343,12 @@ export class DocumentEditor {
   redo(): Promise<void> {
     return this.history(true);
   }
-  goToPage(index: number): Promise<void> {
-    return this.enqueue(() => this.showPage(index));
+  goToPage(index: number, edge?: "top" | "bottom"): Promise<void> {
+    return this.enqueue(
+      () => this.showPage(index, edge),
+      false,
+      "non-blocking",
+    );
   }
   copy(cut = false, mode?: "cells"): Promise<void> {
     if (cut && this.client.readOnly) return Promise.reject(viewOnlyError());
@@ -357,6 +363,16 @@ export class DocumentEditor {
       if (state) await this.changed(state);
     });
   }
+  private get available(): boolean {
+    return !this.closed && !this.paused && !this.blocked && !this.resuming;
+  }
+  private get inputReadOnly(): boolean {
+    return (
+      this.client.readOnly ||
+      !this.available ||
+      docxInputReadOnly(this.state, this.currentLayout)
+    );
+  }
   private assertOpen(): void {
     if (this.closed) throw new Error("Editor is disposed");
   }
@@ -364,6 +380,7 @@ export class DocumentEditor {
     if (this.closed) return;
     this.pointerSelection.cancel();
     this.blocked = error;
+    this.layoutDirty = false;
     this.inputEvents.endGroup();
     if (cancelQueued) this.queue.invalidate();
     this.input.value = "";
@@ -376,23 +393,20 @@ export class DocumentEditor {
   private enqueue<T>(
     operation: () => Promise<T>,
     pointer = false,
-    composition: boolean | "non-blocking" = false,
+    composition: boolean | "non-blocking" | "resize" = false,
     output: false | EditorOutput["format"] | "images" = false,
   ): Promise<T> {
     if (!pointer) this.pointerSelection.finish();
     try {
-      this.assertOpen();
-      if (this.paused && !output) throw new Error("Editor input is paused");
-      if (this.blocked && !output) throw this.blocked;
-      if (this.resuming) throw new Error("Wait for editing to resume");
-      if (composition !== true && this.inputEvents.active) {
-        throw new DocumentError(
-          "busy",
-          "Complete or cancel composition before this operation",
-          "",
-          -1,
-        );
-      }
+      assertDocumentEnqueueable({
+        closed: this.closed,
+        paused: this.paused,
+        blocked: this.blocked,
+        resuming: this.resuming,
+        composing: this.inputEvents.active,
+        composition,
+        output: !!output,
+      });
     } catch (error) {
       return Promise.reject(error);
     }
@@ -422,20 +436,9 @@ export class DocumentEditor {
               error instanceof Error ? error.message : String(error);
             throw error;
           }
-          if (
-            error instanceof DocumentError &&
-            [
-              "busy",
-              "read-only-view",
-              "target-changed",
-              "stale-search",
-              "stale-overview",
-              "stale-toc",
-              "stale-index",
-              "stale-sources",
-            ].includes(error.code)
-          ) {
+          if (isRecoverableDocxCommandError(error)) {
             this.observable.update({ error: error.message });
+            await this.flushDeferredLayout();
           } else if (generation === this.queue.generation)
             this.stop(
               error instanceof Error ? error : new Error(String(error)),
@@ -446,7 +449,7 @@ export class DocumentEditor {
       },
       () => this.publish(),
       () => this.publish(),
-      composition === "non-blocking",
+      composition === "non-blocking" || composition === "resize",
     );
   }
   private handle(operation: () => Promise<void>): void {
@@ -459,26 +462,19 @@ export class DocumentEditor {
     if (this.blocked && !redo) return this.recover(true);
     return this.enqueue(async () =>
       this.changed(
-        await (redo
-          ? this.client.execute({
-              operation: "redoDocx",
-              revision: this.state.revision,
-            })
-          : this.client.execute({
-              operation: "undoDocx",
-              revision: this.state.revision,
-            })),
+        await this.client.execute({
+          operation: redo ? "redoDocx" : "undoDocx",
+          revision: this.state.revision,
+        }),
       ),
     );
   }
-
   async whenIdle(): Promise<void> {
     this.pointerSelection.flush();
     await this.queue.whenIdle();
     this.assertOpen();
     if (this.blocked) throw this.blocked;
   }
-
   /** Cancels old intents and reloads core state after an input error or external conflict. */
   async resume(): Promise<void> {
     return this.recover(false);
@@ -500,6 +496,7 @@ export class DocumentEditor {
           undo,
           () => this.assertOpen(),
         );
+        this.layoutDirty = false;
         this.currentLayout = await this.surface.layout(this.profile);
         this.assertOpen();
         this.blocked = undefined;
@@ -512,11 +509,7 @@ export class DocumentEditor {
         throw error;
       } finally {
         this.resuming = false;
-        this.input.readOnly =
-          this.client.readOnly ||
-          this.closed ||
-          !!this.blocked ||
-          docxInputReadOnly(this.state, this.currentLayout);
+        this.input.readOnly = this.inputReadOnly;
         this.publish();
       }
     });
@@ -526,13 +519,42 @@ export class DocumentEditor {
     if (!selection) throw new Error("Click a document position first");
     return selection;
   }
-  private format(operation: () => Promise<EditState>): Promise<void> {
+  private format(
+    operation: () => Promise<EditState | undefined>,
+    focus = true,
+  ): Promise<void> {
     if (this.client.readOnly) return Promise.reject(viewOnlyError());
     this.inputEvents.endGroup();
-    return this.enqueue(async () => {
-      await this.changed(await operation());
-      if (this.state.selection) this.focus();
-    });
+    return this.enqueue(
+      async () => {
+        const state = await operation();
+        if (!state) return;
+        await this.changed(state);
+        if (focus && this.state.selection) this.focus();
+      },
+      false,
+      // A blur commit must leave the control receiving the click enabled.
+      focus ? false : "non-blocking",
+    );
+  }
+  private async relayoutSelection(next: EditState) {
+    this.layoutDirty = false;
+    const { selectionView, ...layout } = await this.surface.layout(
+      this.profile,
+      docxSelectionRequest(next),
+    );
+    this.currentLayout = layout;
+    return selectionView;
+  }
+  private async flushDeferredLayout(): Promise<void> {
+    if (
+      !this.layoutDirty ||
+      this.blocked ||
+      this.closed ||
+      this.inputEvents.hasPendingText
+    )
+      return;
+    await this.presentSelection(true, await this.relayoutSelection(this.state));
   }
   private async changed(
     state: EditState & { selectionView?: DocxSelectionView },
@@ -543,15 +565,16 @@ export class DocumentEditor {
     const revision = this.state.revision;
     const { selectionView, ...next } = state;
     this.state = next;
-    let view = selectionView;
-    if (relayout || state.revision !== revision) {
-      const { selectionView, ...layout } = await this.surface.layout(
-        this.profile,
-        docxSelectionRequest(next),
-      );
-      this.currentLayout = layout;
-      view = selectionView;
+    const needsLayout =
+      relayout || this.layoutDirty || state.revision !== revision;
+    if (needsLayout && !relayout && this.inputEvents.hasPendingText) {
+      this.layoutDirty = true;
+      this.publish();
+      return;
     }
+    const view = needsLayout
+      ? await this.relayoutSelection(next)
+      : selectionView;
     this.assertOpen();
     await this.presentSelection(reveal, view);
   }
@@ -578,25 +601,17 @@ export class DocumentEditor {
   }
   private async presentSelection(
     reveal = true,
-    view?: DocxSelectionView,
+    existing?: DocxSelectionView,
   ): Promise<void> {
     this.assertOpen();
-    const layoutId = this.currentLayout.id;
-    const request = docxSelectionRequest(this.state);
-    if (!view && request)
-      view = await this.client.execute({
-        operation: "docxSelectionView",
-        layoutId,
-        ...request,
-      });
-    this.assertOpen();
-    if (
-      this.currentLayout.id !== layoutId ||
-      (view &&
-        (view.layoutId !== layoutId ||
-          view.revision !== this.currentLayout.revision))
-    )
-      throw new Error("Selection geometry belongs to a stale layout");
+    const view = await loadDocxSelectionView(
+      this.client,
+      this.state,
+      this.currentLayout,
+      existing,
+      () => this.assertOpen(),
+      () => this.currentLayout,
+    );
     if (view?.formatting)
       this.state = { ...this.state, formatting: view.formatting };
     const caret = view?.caret,
@@ -614,40 +629,33 @@ export class DocumentEditor {
     this.paint();
     this.surface.drawSelection(this.page, this.cssScale, geometry, caret);
     await this.pointerSelection.refresh(geometry);
-    if (caret) {
-      this.input.style.left = `${caret.x * this.cssScale}px`;
-      this.input.style.top = `${caret.y * this.cssScale}px`;
-      this.input.style.height = `${caret.height * this.cssScale}px`;
-      if (reveal) revealInput(this.input, this.viewport);
-    }
+    const visibleCaret = caret?.page === this.page ? caret : undefined;
+    positionDocumentInput(this.input, this.cssScale, visibleCaret);
+    if (visibleCaret && reveal) revealInput(this.input, this.viewport);
+  }
+  private fittedZoom(): number {
+    const { regions } = this.currentLayout;
+    const page = regions[Math.min(this.page, regions.length - 1)]!;
+    return fitDocumentWidth(this.root, this.viewport, page.width);
   }
   private paint(): void {
     this.shownRevision = undefined;
-    this.page = Math.min(this.page, this.currentLayout.regions.length - 1);
-    this.cssScale = this.surface.draw(this.currentLayout, this.page, this.zoom);
-    this.surface.setComments(
-      this.currentLayout.comments,
-      this.page,
-      this.cssScale,
-    );
-    // Focus and pointer selection run before text intents in the same queue.
-    this.input.readOnly =
-      this.client.readOnly ||
-      this.paused ||
-      !!this.blocked ||
-      this.resuming ||
-      docxInputReadOnly(this.state, this.currentLayout);
+    const layout = this.currentLayout;
+    this.page = Math.min(this.page, layout.regions.length - 1);
+    const zoom = this.manualZoom ?? this.fittedZoom();
+    this.cssScale = this.surface.draw(layout, this.page, zoom);
+    this.surface.setComments(layout.comments, this.page, this.cssScale);
+    this.input.readOnly = this.inputReadOnly;
     this.text.textContent = docxPageText(this.currentLayout, this.page);
     this.publish();
   }
   private publish(): void {
-    this.observable.update({
-      revision: this.state.revision,
-      canUndo: this.state.canUndo,
-      canRedo: this.state.canRedo,
+    publishDocumentState(this.observable, {
+      state: this.state,
+      layout: this.currentLayout,
       page: this.page,
-      pageCount: this.currentLayout.regions.length,
-      zoom: this.zoom,
+      cssScale: this.cssScale,
+      autoZoom: this.manualZoom === undefined,
       selection: this.selectionDescription,
       composition: this.inputEvents?.active ?? false,
       dragging: this.pointerSelection?.active ?? false,
@@ -657,42 +665,49 @@ export class DocumentEditor {
       stopped: !!this.blocked || this.resuming,
       closed: this.closed,
       error: this.blocked?.message ?? this.outputError,
-      diagnostics: this.currentLayout.diagnostics,
-      data: this.state,
     });
   }
-  private async showPage(index: number): Promise<void> {
-    this.page = Math.max(
-      0,
-      Math.min(this.currentLayout.regions.length - 1, index),
-    );
+  private async showPage(
+    index: number,
+    edge?: "top" | "bottom",
+  ): Promise<void> {
+    const lastPage = this.currentLayout.regions.length - 1;
+    this.page = Math.max(0, Math.min(lastPage, index));
     this.paint();
+    if (edge === "top") this.viewport.scrollTop = 0;
+    else if (edge === "bottom")
+      this.viewport.scrollTop = Math.max(
+        0,
+        this.viewport.scrollHeight - this.viewport.clientHeight,
+      );
     this.surface.clearOverlay(this.cssScale);
+    positionDocumentInput(this.input, this.cssScale);
     await this.pointerSelection.refresh(undefined);
   }
-  setZoom(zoom: number): Promise<void> {
-    return this.enqueue(async () => {
-      if (!Number.isFinite(zoom) || zoom < 0.25 || zoom > 4)
-        throw new Error("Invalid zoom");
-      const previousZoom = this.zoom;
-      const previousPage = this.page;
-      this.zoom = zoom;
-      try {
-        await this.presentSelection();
-      } catch (error) {
-        this.zoom = previousZoom;
-        this.page = previousPage;
-        throw error;
-      }
-    });
+  readonly setZoom = (zoom: number) => this.changeZoom(zoom);
+  readonly fitToView = () => this.changeZoom(fitZoom);
+  private changeZoom(zoom: number | typeof fitZoom, minimum = 0.25) {
+    return this.enqueue(
+      async () => {
+        const valid = typeof zoom === "number" && zoom >= minimum && zoom <= 4;
+        if (zoom !== fitZoom && !valid) throw new Error("Invalid zoom");
+        const previousZoom = this.manualZoom;
+        this.manualZoom = zoom === fitZoom ? undefined : zoom;
+        try {
+          await this.presentSelection(false);
+        } catch (error) {
+          this.manualZoom = previousZoom;
+          throw error;
+        }
+      },
+      false,
+      "non-blocking",
+    );
   }
-  async downloadPdf(
-    filename = "document.pdf",
-    outputBytes?: number,
-  ): Promise<void> {
+  async downloadPdf(filename = "document.pdf", outputBytes?: number) {
     this.downloadOutput(await this.exportPdf(outputBytes), filename);
   }
-  async downloadDocx(filename = "document.docx"): Promise<void> {
+  async downloadDocx(filename = "document.docx") {
     this.downloadOutput(await this.saveDocx(), filename);
   }
   /** A barrier: later input cannot change the returned revision or bytes. */
@@ -713,10 +728,7 @@ export class DocumentEditor {
     return (await this.outputs("png", outputBytes, scale))[0]!;
   }
   /** Exports all pages in order at one revision, with a shared byte budget. */
-  exportPageImages(
-    scale = 1,
-    outputBytes?: number,
-  ): Promise<readonly EditorOutput[]> {
+  exportPageImages(scale = 1, outputBytes?: number) {
     return this.outputs("images", outputBytes, scale);
   }
   private outputs(
@@ -750,7 +762,7 @@ export class DocumentEditor {
   private async showRevisionGeometry(
     id: string,
     geometry: DocxSelectionGeometry,
-  ): Promise<void> {
+  ) {
     await this.showPage(geometry.rects[0]!.page);
     this.surface.drawRevision(
       geometry,
@@ -768,6 +780,8 @@ export class DocumentEditor {
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;
     this.closed = true;
+    this.layoutDirty = false;
+    this.inputEvents.clearPendingText();
     this.queue.invalidate();
     this.listeners.abort();
     this.selectionDescription = "";
@@ -780,9 +794,7 @@ export class DocumentEditor {
         await this.inputEvents.cancel();
         await cancelDocxDrawingGesture(this.client);
       })
-      .finally(() => {
-        this.surface.dispose();
-      });
+      .finally(() => this.surface.dispose());
     return this.cleanup;
   }
 }

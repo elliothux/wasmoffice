@@ -24,9 +24,14 @@ fn Slide::snap_connector(
   tolerance : Double,
   owner~ : String = "",
 ) -> ConnectorEnd raise @failure.Failure {
+  if tolerance == 0 {
+    return { x, y, target: "", site: 0, }
+  }
   // ONLYOFFICE ResizeTrackShapeImage searches topmost drawings, then native site order.
   for target in self.objects.rev() {
-    if target.source.tree.part != self.tree.part || target.parent != owner {
+    if target.hidden ||
+      target.source.tree.part != self.tree.part ||
+      target.parent != owner {
       continue
     }
     for site in 0..<target.connection_site_count() {
@@ -49,7 +54,7 @@ fn Session::drag_connector(
   dy : Double,
   handle : Int32,
   tolerance : Double,
-) -> Json raise @failure.Failure {
+) -> Unit raise @failure.Failure {
   guard [1, 2].contains(handle) else {
     @failure.reject("invalid-transform", "Select a connector endpoint handle")
   }
@@ -83,5 +88,4 @@ fn Session::drag_connector(
   }
   self.candidate = Some({ ..candidate, slide, edit, })
   self.view = None
-  self.query()
 }

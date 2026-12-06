@@ -8,6 +8,8 @@ import {
 }
 
 // Values
+pub const CellTextUnits : Int32 = 32767
+
 pub const DrawingLayerCount : Int32 = 8
 
 pub const ExportBytes : Int32 = 67108864
@@ -42,6 +44,8 @@ pub fn area_chart(String) -> Bool
 
 pub fn basic_shape_path(String, Double, Double) -> Array[PathSegment]
 
+pub fn bookmark_name_key(String) -> String
+
 pub fn chart_color(Int32) -> String
 
 pub fn check_raster_size(Int64, Int64) -> Unit raise @failure.Failure
@@ -69,6 +73,8 @@ pub fn raster_header_window(Bytes, Int64, Int64) -> RasterHeaderScan
 pub fn stacked_chart(String) -> Bool
 
 pub fn stroke_contour(Array[PathSegment], Double, String, String, Double) -> Array[PathSegment] raise @failure.Failure
+
+pub fn valid_bookmark_name(String) -> Bool
 
 pub fn validate_gradient(Border, Array[GradientStop]) -> Unit raise @failure.Failure
 
@@ -178,10 +184,11 @@ pub(all) struct ChartData {
   series : Array[ChartSeries]
 }
 pub fn ChartData::axis(Self) -> (Double, Double, Double) raise @failure.Failure
+pub fn ChartData::bar_series_at(Self, Double, Double, TextProbe, Map[String, String], Double, Double, visible? : ChartVisibility?) -> Int32? raise @failure.Failure
 pub fn ChartData::bar_values(Self, Int32) -> Array[Double?]
 pub fn ChartData::equal(Self, Self) -> Bool
 pub fn ChartData::not_equal(Self, Self) -> Bool
-pub fn ChartData::paint(Self, Double, Double, TextProbe, Map[String, String], visible? : ChartVisibility?) -> Array[PositionedPrimitive] raise @failure.Failure
+pub fn ChartData::paint(Self, Double, Double, TextProbe, Map[String, String], visible? : ChartVisibility?, point_colors? : Map[(Int32, Int32), String]?) -> Array[PositionedPrimitive] raise @failure.Failure
 pub fn ChartData::paint_native_pie(Self, Double, Double, Array[Array[(String, Double)]], Array[(Double, Array[Double])], Double) -> Array[PositionedPrimitive] raise @failure.Failure
 pub fn ChartData::paint_radar(Self, Double, Double, TextProbe, Map[String, String]) -> Array[PositionedPrimitive] raise @failure.Failure
 pub fn ChartData::pie_slices(Self, series? : Int32) -> Array[(Double, Double)]
@@ -531,14 +538,21 @@ pub(all) struct ImageResource {
 
 pub struct Images {
   entries : Map[String, ImageResource]
+  order : Array[String]
+  cache_bytes : Int32
   mut retained : Int32
 }
 pub fn Images::add(Self, String, Int32, Int32, Bytes) -> Unit raise @failure.Failure
+pub fn Images::available_bytes(Self, String) -> Int32
+pub fn Images::available_bytes_excluding_unused(Self, String, Array[String]) -> Int32
 pub fn Images::clear(Self) -> Unit
+pub fn Images::contains(Self, String) -> Bool
+pub fn Images::evict_unused(Self, Array[String], Int32, replace_key? : String) -> Unit
 pub fn Images::get(Self, String) -> ImageResource raise @failure.Failure
 pub fn Images::get_by_identity(Self, String) -> ImageResource?
-pub fn Images::new() -> Self
+pub fn Images::new(cache_bytes? : Int32) -> Self
 pub fn Images::retain(Self, Array[String]) -> Unit
+pub fn Images::touch(Self, Array[String]) -> Unit
 
 #derive(@json.ToJson)
 pub(all) struct Layout {
@@ -1232,6 +1246,7 @@ pub fn TextProbe::add_font_wire(Self, String, String, (String) -> Bytes raise @f
 pub fn TextProbe::add_source_font(Self, Bytes, String) -> Int32 raise @failure.Failure
 pub fn TextProbe::cell_metrics(Self, Int32, Double) -> (Double, Double) raise @failure.Failure
 pub fn TextProbe::close(Self) -> Unit
+pub fn TextProbe::drawing_outlines(Self, Array[DrawingRegion]) -> Array[Outline] raise @failure.Failure
 pub fn TextProbe::fit_screen_text(Self, Array[PositionedPrimitive], Double) -> Unit
 pub fn TextProbe::font_bytes(Self, Int32) -> Bytes raise @failure.Failure
 pub fn TextProbe::font_family(Self, Int32) -> String raise @failure.Failure
@@ -1250,7 +1265,7 @@ pub fn TextProbe::source_glyph_bounds(Self, Int32, UInt32) -> Array[Double] rais
 pub fn TextProbe::source_glyph_contours(Self, Int32, UInt32) -> Array[Array[(Double, Double, Bool)]] raise @failure.Failure
 pub fn TextProbe::source_glyph_path(Self, Int32, UInt32) -> Array[PathSegment] raise @failure.Failure
 pub fn TextProbe::span_block(Self, Array[Span], Double, Map[String, String], Double, Bool, justify? : Bool, distributed? : Bool, cell? : Bool) -> TextBlock raise @failure.Failure
-pub fn TextProbe::text_block(Self, String, TextStyle, Map[String, String], Double, Bool, cell? : Bool) -> TextBlock raise @failure.Failure
+pub fn TextProbe::text_block(Self, String, TextStyle, Map[String, String], Double, Bool, justify? : Bool, cell? : Bool) -> TextBlock raise @failure.Failure
 
 pub(all) struct TextReference {
   bookmark : String

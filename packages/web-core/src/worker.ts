@@ -122,7 +122,7 @@ export function serveWorker<Operation extends { operation: string }>(
   release?: () => void,
 ): void {
   let busy = false;
-  const outlines = new OutlineDelta();
+  const outlines = new OutlineDelta("worker");
   globalThis.onmessage = async (event: MessageEvent<Request<Operation>>) => {
     const request = event.data;
     if (busy) {
@@ -134,17 +134,8 @@ export function serveWorker<Operation extends { operation: string }>(
       return;
     }
     busy = true;
-    let response: Response;
-    try {
-      let value: unknown;
-      if (release && request.command.operation === "release") {
-        release();
-        outlines.clear();
-        value = null;
-      } else {
-        value = outlines.update(await dispatch(request.command), true);
-      }
-      response = {
+    const send = (value: unknown) => {
+      const response: Response = {
         id: request.id,
         ok: true,
         value,
@@ -152,19 +143,28 @@ export function serveWorker<Operation extends { operation: string }>(
           ? { reusable: true as const }
           : {}),
       };
+      if (transferableOutput(request.command.operation)) {
+        // These buffers are newly allocated for the response.
+        const transfer = fileBuffers(value);
+        if (transfer.length > 0) {
+          globalThis.postMessage(response, { transfer });
+          return;
+        }
+      }
+      globalThis.postMessage(response);
+    };
+    try {
+      if (release && request.command.operation === "release") {
+        release();
+        outlines.clear();
+        send(null);
+      } else {
+        outlines.update(await dispatch(request.command), true, send);
+      }
     } catch (error) {
-      response = errorResponse(request.id, error);
+      globalThis.postMessage(errorResponse(request.id, error));
     } finally {
       busy = false;
     }
-    if (response.ok && transferableOutput(request.command.operation)) {
-      // These buffers are newly allocated for the response.
-      const transfer = fileBuffers(response.value);
-      if (transfer.length > 0) {
-        globalThis.postMessage(response, { transfer });
-        return;
-      }
-    }
-    globalThis.postMessage(response);
   };
 }

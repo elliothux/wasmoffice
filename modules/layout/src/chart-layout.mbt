@@ -59,6 +59,7 @@ fn ChartData::paint_plot(
   probe : TextProbe,
   profile : Map[String, String],
   colors : Array[String],
+  bar_color : (Int32, Int32) -> String,
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
   let data = self
   let out : Array[PositionedPrimitive] = []
@@ -73,10 +74,8 @@ fn ChartData::paint_plot(
   let horizontal = horizontal_bar_chart(data.kind)
   let stacked = stacked_chart(data.kind)
   let percent = percent_stacked_chart(data.kind)
-  let left = if horizontal { 70.0 } else { 44.0 }
-  let top = 30.0
-  let w = width - left - 12
-  let h = height - top - 48
+  let bounds = chart_plot_bounds(width, height, horizontal)
+  let { x: left, y: top, width: w, height: h, } = bounds
   let ticks = ((high - low) / step).round().to_int()
   guard ticks >= 1 && ticks <= 20 else {
     @failure.reject("limit-exceeded", "Chart tick count exceeds limits")
@@ -147,11 +146,7 @@ fn ChartData::paint_plot(
   if scatter {
     out.append(data.paint_scatter(left, top, w, h, probe, profile, colors))
   }
-  let slot = if area && slots > 1 {
-    w / (slots - 1).to_double()
-  } else {
-    (if horizontal { h } else { w }) / slots.to_double()
-  }
+  let slot = chart_category_slot(bounds, slots, horizontal, area)
   if area {
     let baseline = top + h * (1 - (0 - low) / (high - low))
     let cumulative = Array::make(slots, 0.0)
@@ -270,9 +265,6 @@ fn ChartData::paint_plot(
       out.append(markers)
     }
   }
-  let bar = slot /
-    ((if stacked { 1 } else { data.series.length() }).to_double() + 1.5)
-  let zero = (0.0 - low) / (high - low)
   let stride = ((if horizontal { 14.0 } else { 48.0 }) / slot)
     .ceil()
     .to_int()
@@ -318,60 +310,17 @@ fn ChartData::paint_plot(
       if line || area {
         continue
       }
-      let mut positive = 0.0
-      let mut negative = 0.0
-      for series_index, value in data.bar_values(index) {
-        if value is Some(value) {
-          let start = if !stacked {
-            0.0
-          } else if value >= 0 {
-            positive
-          } else {
-            negative
-          }
-          let end = if percent {
-            (start + value).clamp(min=-1, max=1)
-          } else {
-            start + value
-          }
-          if stacked {
-            if value >= 0 {
-              positive = end
-            } else {
-              negative = end
-            }
-          }
-          let baseline = if stacked {
-            (start - low) / (high - low)
-          } else {
-            zero
-          }
-          let ratio = (end - low) / (high - low)
-          let offset = at +
-            bar *
-            (0.75 + (if stacked { 0.0 } else { series_index.to_double() }))
-          let rect : Fill = if horizontal {
-            {
-              x: left + w * baseline.min(ratio),
-              y: top + offset,
-              width: w * (ratio - baseline).abs(),
-              height: bar,
-              color: chart_paint_color(colors, series_index),
-            }
-          } else {
-            {
-              x: left + offset,
-              y: top + h * (1 - baseline.max(ratio)),
-              width: bar,
-              height: h * (ratio - baseline).abs(),
-              color: chart_paint_color(colors, series_index),
-            }
-          }
-          if rect.width > 0 && rect.height > 0 {
-            out.push(Rectangle(rect))
-          }
-        }
-      }
+      data.each_bar_in_category(bounds, low, high, slot, index, (series, rect) => {
+        out.push(
+          Rectangle({
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+            color: bar_color(series, index),
+          }),
+        )
+      })
     }
   }
   out.append(

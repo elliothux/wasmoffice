@@ -102,6 +102,7 @@ export class TextInput extends NativeTextInput<EditState> {
       },
       {
         ...host,
+        coalesceText: true,
         available: () =>
           host.available() && (!input.readOnly || !!host.state().selection),
         limit: () => host.state().commandLimit,

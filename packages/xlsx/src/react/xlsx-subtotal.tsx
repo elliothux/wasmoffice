@@ -1,3 +1,4 @@
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useState } from "react";
 import { xlsxSubtotalCells } from "@open-document/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
@@ -31,8 +32,10 @@ export function XlsxSubtotal({
     operation: "sum",
   });
   const [preview, setPreview] = useState<XlsxSubtotals>();
+  const multi = hasMultipleAreas(query.selection);
   const snapshot = editor.getSnapshot(),
     blocked =
+      multi ||
       disabled ||
       snapshot.composition ||
       snapshot.dragging ||
@@ -71,6 +74,7 @@ export function XlsxSubtotal({
         <Icon name="calculator" />
         {t.subtotal}
       </legend>
+      {multi && <p>{singleRangeHelp(state.locale)}</p>}
       <p>{settings.range}</p>
       <p>{t.subtotalNotice}</p>
       {!bounded && <p>{t.subtotalRangeNotice}</p>}
@@ -81,7 +85,9 @@ export function XlsxSubtotal({
           min={range.left}
           max={range.right}
           step={1}
-          value={settings.groupColumn}
+          value={
+            Number.isFinite(settings.groupColumn) ? settings.groupColumn : ""
+          }
           onChange={(event) =>
             update({
               ...settings,
@@ -97,7 +103,9 @@ export function XlsxSubtotal({
           min={range.left}
           max={range.right}
           step={1}
-          value={settings.valueColumn}
+          value={
+            Number.isFinite(settings.valueColumn) ? settings.valueColumn : ""
+          }
           onChange={(event) =>
             update({
               ...settings,

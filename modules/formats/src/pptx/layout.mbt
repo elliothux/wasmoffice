@@ -308,7 +308,8 @@ fn paint_slide(
   let fonts = probe.font_info()
   let diagnostics = slide.diagnostics.copy()
   let mut units = 0
-  for object in fit_diagram_text(slide.objects, probe, profile) {
+  let visible = slide.objects.filter(object => !object.hidden)
+  for object in fit_diagram_text(visible, probe, profile) {
     if object.kind == "group" {
       continue
     }
@@ -380,21 +381,7 @@ fn paint_slide(
             "",
             object.stroke,
             object.line_width,
-            {
-              evenOdd: false,
-              fillAlpha: 1,
-              strokeAlpha: object.stroke_alpha,
-              dash: dash_pattern(object.dash).map(v => v * object.line_width),
-              cap: line_cap_code(object.cap),
-              join: if object.join == "round" {
-                1
-              } else if object.join == "bevel" {
-                2
-              } else {
-                0
-              },
-              miter: object.miter,
-            },
+            { ..object.path_style(), fillAlpha: 1, },
           ),
         )
         primitives.append(object.draw_line_ends(geometry))
@@ -432,68 +419,73 @@ fn paint_slide(
         primitives.append(object.image_primitives(geometry, tile_sizes))
         primitives.push(Restore)
       } else if object.has_fill() || !object.stroke.is_empty() {
-        let path = object.shape_path(geometry)
-        units += path.length() * 3
-        guard units <= 262144 else {
-          @failure.reject(
-            "limit-exceeded", "Slide geometry exceeds drawing budget",
+        let style = object.path_style()
+        if object.preset == "curvedRightArrow" {
+          let arrow = curved_right_arrow(
+            geometry.width,
+            geometry.height,
+            object.adjustments,
           )
-        }
-        let fill = if object.custom is Some({ fill: false, .. }) {
-          ""
-        } else {
-          object.fill
-        }
-        let stroke = if object.custom is Some({ stroke: false, .. }) {
-          ""
-        } else {
-          object.stroke
-        }
-        if object.has_fill() &&
-          object.image is Some(_) &&
-          geometry.width > 0 &&
-          geometry.height > 0 {
-          primitives.push(ClipPath(path, false))
-          primitives.append(object.image_primitives(geometry, tile_sizes))
-          primitives.push(Restore)
-        } else if object.has_fill() &&
-          object.gradient is Some(gradient) &&
-          geometry.width > 0 &&
-          geometry.height > 0 {
-          primitives.push(ClipPath(path, false))
-          let bounds = object.fill_bounds(geometry)
-          if bounds.x != 0 || bounds.y != 0 {
-            primitives.push(
-              Transform({
-                ..@layout.Matrix::identity(),
-                e: bounds.x,
-                f: bounds.y,
-              }),
+          units += (
+              arrow.main_path.length() +
+              arrow.shade_path.length() +
+              arrow.outline.length()
+            ) *
+            3
+          guard units <= 262144 else {
+            @failure.reject(
+              "limit-exceeded", "Slide geometry exceeds drawing budget",
             )
           }
-          primitives.append(gradient.paint(bounds.width, bounds.height))
-          if bounds.x != 0 || bounds.y != 0 {
-            primitives.push(Restore)
+          if object.has_fill() {
+            object.paint_shape_path(
+              geometry,
+              arrow.main_path,
+              tile_sizes,
+              primitives,
+              style,
+              fill=true,
+              stroke="",
+            )
+            object.paint_shape_path(
+              geometry,
+              arrow.shade_path,
+              tile_sizes,
+              primitives,
+              style,
+              fill=true,
+              stroke="",
+              darken_less=true,
+            )
           }
-          primitives.push(Restore)
+          if !object.stroke.is_empty() {
+            primitives.push(
+              Path(arrow.outline, "", object.stroke, object.line_width, style),
+            )
+          }
+        } else {
+          let path = object.shape_path(geometry)
+          units += path.length() * 3
+          guard units <= 262144 else {
+            @failure.reject(
+              "limit-exceeded", "Slide geometry exceeds drawing budget",
+            )
+          }
+          let stroke = if object.custom is Some({ stroke: false, .. }) {
+            ""
+          } else {
+            object.stroke
+          }
+          object.paint_shape_path(
+            geometry,
+            path,
+            tile_sizes,
+            primitives,
+            style,
+            fill=object.has_fill(),
+            stroke~,
+          )
         }
-        primitives.push(
-          Path(path, fill, stroke, object.line_width, {
-            evenOdd: false,
-            fillAlpha: object.fill_alpha,
-            strokeAlpha: object.stroke_alpha,
-            dash: dash_pattern(object.dash).map(v => v * object.line_width),
-            cap: line_cap_code(object.cap),
-            join: if object.join == "round" {
-              1
-            } else if object.join == "bevel" {
-              2
-            } else {
-              0
-            },
-            miter: object.miter,
-          }),
-        )
         primitives.append(object.draw_line_ends(geometry))
       }
       let (lines, _, diagnostic, rotation) = fit_text(
@@ -657,7 +649,7 @@ pub fn Session::layout(
     fonts: probe.font_info(),
   }
   let resources : Array[String] = []
-  for key in slide.image_keys() {
+  for key in slide.image_keys(visible_only=true) {
     if !resources.contains(images.get(key).identity) {
       resources.push(images.get(key).identity)
     }
@@ -665,13 +657,14 @@ pub fn Session::layout(
   guard self.sequence < 2147483647 else {
     @failure.reject("limit-exceeded", "Layout identity exhausted")
   }
+  let regions = document.drawing(images, glyph_raster=FractionalGlyphs)
   self.sequence += 1
   let result : Json = {
     "id": self.sequence,
     "revision": self.revision,
     "slide": slide.tree.part,
-    "regions": document.drawing(images, glyph_raster=FractionalGlyphs),
-    "outlines": probe.outline_resources(),
+    "regions": regions,
+    "outlines": probe.drawing_outlines(regions),
     "images": resources,
     "diagnostics": diagnostics,
   }

@@ -1,4 +1,5 @@
 import type { PdfInputLimits } from "../core/pdf.js";
+import { preventImeLineBreak } from "@open-document/web-core/text-input";
 import { PdfObjectInputs } from "./pdf-object-input.js";
 import { PdfFieldInputs } from "./pdf-field-input.js";
 import { PdfInkInputs } from "./pdf-annotation-input.js";
@@ -13,6 +14,7 @@ export class PdfPropertyInputs {
   readonly fieldChoice = document.createElement("select");
   readonly x = document.createElement("input");
   readonly y = document.createElement("input");
+  readonly labels = new Map<string, HTMLLabelElement>();
   readonly objectInputs: PdfObjectInputs;
   readonly fieldInputs: PdfFieldInputs;
   readonly inkInputs: PdfInkInputs;
@@ -20,6 +22,10 @@ export class PdfPropertyInputs {
   readonly cropInputs: PdfImageCropInputs;
   readonly textUnits: number;
   private readonly events = new AbortController();
+  private composingField: EventTarget | null = null;
+  get composing(): boolean {
+    return this.composingField !== null;
+  }
   private readonly emit: () => void;
 
   constructor(
@@ -55,12 +61,29 @@ export class PdfPropertyInputs {
       input.min = "0";
       input.setAttribute("aria-label", label);
     }
-    this.element.addEventListener("compositionstart", () => composition(true), {
-      signal,
-    });
-    this.element.addEventListener("compositionend", () => composition(false), {
-      signal,
-    });
+    this.element.addEventListener(
+      "compositionstart",
+      (event) => {
+        this.composingField = event.target;
+        composition(true);
+      },
+      { signal },
+    );
+    this.element.addEventListener(
+      "compositionend",
+      () => {
+        this.composingField = null;
+        composition(false);
+      },
+      { signal },
+    );
+    this.element.addEventListener(
+      "beforeinput",
+      (event) => {
+        preventImeLineBreak(event, event.target === this.composingField);
+      },
+      { signal },
+    );
     for (const [key, input] of [
       ["text", this.text],
       ["checked", this.checked],
@@ -73,17 +96,10 @@ export class PdfPropertyInputs {
       label.dataset.pdfControl = key;
       caption.textContent = input.getAttribute("aria-label");
       label.append(caption, input);
-      this.element.append(label);
+      this.labels.set(key, label);
       input.addEventListener("input", this.emit, { signal });
       input.addEventListener("change", this.emit, { signal });
     }
-    this.element.append(
-      this.objectInputs.element,
-      this.fieldInputs.element,
-      this.inkInputs.element,
-      this.widgetInputs.element,
-      this.cropInputs.element,
-    );
     this.inkInputs.show(false, false);
     this.widgetInputs.show(false, false);
   }

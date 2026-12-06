@@ -11,11 +11,19 @@ pub const InputBytes : Int32 = 4194304
 
 pub fn decode_plain_raster(Bytes, exif_orientation? : Bool) -> (Int32, Int32, Bytes)?
 
+pub fn decode_tiff_rgb(Bytes, max_pixels? : Int32) -> (Int32, Int32, Bytes)?
+
 pub fn encode_png(Int32, Int32, Bytes) -> Bytes raise @failure.Failure
 
 pub fn read_emf(Bytes) -> @layout.Metafile raise @failure.Failure
 
 pub fn read_wmf(Bytes) -> @layout.Metafile raise @failure.Failure
+
+pub fn tiff_rgb_dimensions(Bytes) -> (Int32, Int32)?
+
+pub fn tiff_rgb_dimensions_at(Int32, (Int32, Int32) -> BytesView raise @failure.Failure) -> (Int32, Int32)? raise @failure.Failure
+
+pub fn tiff_rgb_output_size(Int32, Int32, Int32) -> (Int32, Int32)
 
 pub fn type_info(Bytes) -> (String, String, Int32, Int32) raise @failure.Failure
 

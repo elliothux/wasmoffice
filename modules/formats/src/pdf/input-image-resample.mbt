@@ -78,7 +78,10 @@ fn fitted_image_size(
 }
 
 ///|
-fn ContentContext::fit_image_budget(self : ContentContext) -> Int32 raise {
+fn ContentContext::fit_image_budget(
+  self : ContentContext,
+  failed : Set[String],
+) -> Int32 raise {
   let mut fixed = 0L
   let mut resizable = 0L
   let mut oversized = false
@@ -154,6 +157,7 @@ fn ContentContext::fit_image_budget(self : ContentContext) -> Int32 raise {
       self.flateImages.remove(key)
       try image.raster(width, height) catch {
         @failure.Failure(code="invalid-pdf", message~, ..) => {
+          failed.add(key)
           self.displayComplete = false
           self.diagnostics.push(message)
           self.images.add(key, 1, 1, b"\x00\x00\x00\x00")

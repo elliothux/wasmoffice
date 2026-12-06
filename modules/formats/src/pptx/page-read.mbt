@@ -2,9 +2,10 @@
 fn read_slide(
   opc : @opc.Package,
   main : Tree,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   tree : Tree,
   media~ : Map[String, Bytes],
+  metafiles~ : Map[String, @layout.Metafile] = Map([]),
   index~ : Int32,
   parts~ : Map[String, @xml.Document] = Map([]),
   date_time~ : DateTime? = None,
@@ -113,6 +114,7 @@ fn read_slide(
       page_number,
       date_time,
       media,
+      metafiles,
     )
   }
   if layout is Some(layout) && flag(root, "showMasterSp", default=true) {
@@ -134,6 +136,7 @@ fn read_slide(
       page_number,
       date_time,
       media,
+      metafiles,
     )
   }
   read_objects(
@@ -154,6 +157,7 @@ fn read_slide(
     page_number,
     date_time,
     media,
+    metafiles,
   )
   let mut background = Solid("ffffff")
   for layer in layers {
@@ -168,7 +172,9 @@ fn read_slide(
           theme,
           { tree: layer, node: properties, },
           opc~,
+          cache~,
           parts~,
+          media~,
         ) catch {
           @failure.Failure(code="unsupported-style", message~, ..) => {
             diagnostics.push(layer.part + ":" + message)
@@ -187,7 +193,15 @@ fn read_slide(
           guard resolved is Some((item, ph)) else {
             @failure.reject("unsupported-style", "Unsupported theme background")
           }
-          read_background_fill(theme, item, opc~, parts~, placeholder=Some(ph))
+          read_background_fill(
+            theme,
+            item,
+            opc~,
+            cache~,
+            parts~,
+            media~,
+            placeholder=Some(ph),
+          )
         })() catch {
           @failure.Failure(code="unsupported-style", message~, ..) => {
             diagnostics.push(layer.part + ":" + message)
@@ -205,12 +219,16 @@ fn read_slide(
   for index, object in objects {
     if object.source.node.name == "cxnSp" &&
       ["", "Group members are read-only"].contains(object.read_only) {
-      let problem = connector_problem(object, objects)
+      let (problem, paint_source) = connector_problem(object, objects)
       if !problem.is_empty() {
         objects[index] = {
           ..object,
           read_only: problem,
-          diagnostic: problem,
+          diagnostic: if paint_source {
+            object.diagnostic
+          } else {
+            problem
+          },
           text_reason: problem,
         }
       }
@@ -224,14 +242,27 @@ fn read_slide(
           child.source.tree.part == object.source.tree.part &&
           child.source.node.start > object.source.node.start &&
           child.source.node.end < object.source.node.end &&
-          !child.diagnostic.is_empty()
+          (
+            (!child.hidden && !child.diagnostic.is_empty()) ||
+            child.read_only == ConnectorOwnerReason
+          )
         })
       if issue is Some(issue) {
-        objects[index] = { ..object, read_only: issue.diagnostic, }
+        objects[index] = {
+          ..object,
+          read_only: if issue.hidden || issue.diagnostic.is_empty() {
+            issue.read_only
+          } else {
+            issue.diagnostic
+          },
+        }
       }
     }
   }
   for object in objects {
+    if object.hidden {
+      continue
+    }
     if !object.diagnostic.is_empty() {
       diagnostics.push(object.id + ":" + object.diagnostic)
     }
@@ -255,6 +286,7 @@ fn read_slide(
       read_only = "Unresolved object bounds prevent direct canvas editing"
     }
   }
+  mark_visible_group_members(objects)
   {
     tree,
     date_time: date_time.map(time => time.value),
@@ -263,5 +295,32 @@ fn read_slide(
     background,
     diagnostics,
     read_only,
+  }
+}
+
+///|
+fn mark_visible_group_members(objects : Array[Object]) -> Unit {
+  if !objects.any(object => object.kind == "group" && !object.hidden) {
+    return
+  }
+  let by_id : Map[String, Int32] = Map([])
+  for index, object in objects {
+    by_id[object.id] = index
+  }
+  for object in objects {
+    if object.hidden || object.kind == "group" {
+      continue
+    }
+    let mut parent = object.parent
+    while by_id.get(parent) is Some(index) {
+      let ancestor = objects[index]
+      if ancestor.hidden || ancestor.group_has_visible_member {
+        break
+      }
+      if ancestor.kind == "group" {
+        objects[index] = { ..ancestor, group_has_visible_member: true, }
+      }
+      parent = ancestor.parent
+    }
   }
 }

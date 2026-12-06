@@ -129,15 +129,10 @@ fn check_image_crop_bounds(
 }
 
 ///|
-fn Session::crop_image(
-  self : Session,
+fn Object::check_crop_bounds(
+  object : Object,
   crop : Array[Double],
-) -> Json raise @failure.Failure {
-  let crop = normalized_image_crop(crop)
-  let object = self.selected_image(true)
-  if object.crop == crop {
-    return self.query()
-  }
+) -> Unit raise @failure.Failure {
   let geometry = object.geometry.unwrap()
   if object.tile is None {
     check_image_crop_bounds(
@@ -147,9 +142,82 @@ fn Session::crop_image(
       insets=object.insets,
     )
   }
+}
+
+///|
+fn Session::cropped_picture(
+  self : Session,
+  object : Object,
+  crop : Array[Double],
+  resize_frame~ : Bool,
+) -> Object raise @failure.Failure {
+  let geometry = if resize_frame {
+    let reason = self.object_edit_reason(object, "transform")
+    guard reason.is_empty() else {
+      @failure.reject("protected-content", reason)
+    }
+    guard object.tile is None &&
+      object.insets.all(v => v == 0) &&
+      object.image_rotates_with_shape() else {
+      @failure.reject(
+        "protected-content", "Canvas crop requires a stretched picture that rotates with its frame and has no destination insets",
+      )
+    }
+    let g = object.geometry.unwrap()
+    let src = object.crop
+    let source_w = g.width / (1 - src[0] - src[2])
+    let source_h = g.height / (1 - src[1] - src[3])
+    let width = source_w * (1 - crop[0] - crop[2])
+    let height = source_h * (1 - crop[1] - crop[3])
+    let frame = object_matrix(
+      g.x,
+      g.y,
+      g.width,
+      g.height,
+      g.rotation,
+      g.flip_x,
+      g.flip_y,
+    )
+    let (cx, cy) = frame.point(
+      (crop[0] - src[0]) * source_w + width / 2,
+      (crop[1] - src[1]) * source_h + height / 2,
+    )
+    let (x, y) = (cx - width / 2, cy - height / 2)
+    guard width >= 0.1 &&
+      height >= 0.1 &&
+      width <= 14400 &&
+      height <= 14400 &&
+      x.abs() <= 14400 &&
+      y.abs() <= 14400 else {
+      @failure.reject("invalid-transform", "Invalid PPTX object size")
+    }
+    Some(object.placed_geometry({ ..g, x, y, width, height, }))
+  } else {
+    object.geometry
+  }
+  let next = { ..object, crop, geometry, }
+  next.check_crop_bounds(crop)
+  next
+}
+
+///|
+fn Session::crop_image(
+  self : Session,
+  crop : Array[Double],
+  resize_frame~ : Bool = false,
+) -> Json raise @failure.Failure {
+  let crop = normalized_image_crop(crop)
+  let object = self.selected_image(true)
+  if object.crop == crop {
+    return self.query()
+  }
+  let next = self.cropped_picture(object, crop, resize_frame~)
   let fill = object.source.child("blipFill", uri=presentation_uri).unwrap()
-  let change = image_crop_change(fill, crop)
-  let (slide, edit) = self.prepare(self.current(), [change])
+  let changes = [image_crop_change(fill, crop)]
+  if resize_frame {
+    changes.append(transform_changes(object, next.geometry.unwrap()))
+  }
+  let (slide, edit) = self.prepare(self.current(), changes)
   self.commit(slide, edit, self.selection)
   self.query()
 }

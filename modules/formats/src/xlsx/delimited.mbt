@@ -218,6 +218,7 @@ pub fn Session::export_csv(
   let sheet = self.sheets[index]
   let used = sheet.used()
   let range = if selection {
+    self.require_single_area()
     self.selection.1
   } else {
     { ..used, top: 1, left: 1, }

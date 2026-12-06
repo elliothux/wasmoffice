@@ -132,9 +132,13 @@ fn PdfSession::fields(
         reason = "Widget is not attached to a supported page"
       }
       let source = resolve(document, widget)
-      let flags = get(document, source, "F")
-      if flags != @syntax.PdfNull && (integer(flags) & (64 | 128 | 512)) != 0 {
-        reason = "Locked PDF widget"
+      try {
+        let flags = get(document, source, "F")
+        if flags != @syntax.PdfNull && (integer(flags) & (64 | 128 | 512)) != 0 {
+          reason = "Locked PDF widget"
+        }
+      } catch {
+        _ => reason = "Malformed PDF widget flags"
       }
       for key in ["A", "AA", "StructParent"] {
         if raw(source, key) != @syntax.PdfNull {
@@ -328,10 +332,24 @@ priv struct PdfQueryFieldOption {
 }
 
 ///|
-#derive(ToJson)
 priv struct PdfQueryFieldWidget {
   id : String
   page : String
+  placement : PdfPlacement?
+  exportValue : String
+}
+
+///|
+impl ToJson for PdfQueryFieldWidget with fn to_json(widget) {
+  {
+    "id": widget.id,
+    "page": widget.page,
+    "placement": match widget.placement {
+      Some(placement) => Json(placement)
+      None => Json::null()
+    },
+    "exportValue": widget.exportValue,
+  }
 }
 
 ///|
@@ -350,7 +368,45 @@ priv struct PdfQueryField {
 }
 
 ///|
-fn field_query(field : FormField) -> PdfQueryField raise @failure.Failure {
+fn FormField::radio_export_value(self : FormField, widget : Int32) -> String {
+  if self.kind == "radio" {
+    self.exportStates.get(widget).unwrap_or("")
+  } else {
+    ""
+  }
+}
+
+///|
+fn query_widget_placement(
+  document : @pdflite.PdfDocument,
+  widget : Int32,
+  page : SourcePage?,
+) -> PdfPlacement? {
+  guard page is Some(page) else { return None }
+  try {
+    let object = document.lookup_object_or_null(widget)
+    let flags = get(document, object, "F")
+    if flags != @syntax.PdfNull && (integer(flags) & (1 | 2 | 32)) != 0 {
+      None
+    } else {
+      let placement = field_widget_placement(document, object, page)
+      if placement.width > 0 && placement.height > 0 {
+        Some(placement)
+      } else {
+        None
+      }
+    }
+  } catch {
+    _ => None
+  }
+}
+
+///|
+fn field_query(
+  field : FormField,
+  document : @pdflite.PdfDocument,
+  pages : Map[String, SourcePage],
+) -> PdfQueryField raise @failure.Failure {
   {
     id: field.id,
     name: field.name,
@@ -365,6 +421,8 @@ fn field_query(field : FormField) -> PdfQueryField raise @failure.Failure {
     widgets: field.widgets.map(widget => {
       id: widget.0.to_string(),
       page: widget.1,
+      placement: query_widget_placement(document, widget.0, pages.get(widget.1)),
+      exportValue: field.radio_export_value(widget.0),
     }),
   }
 }

@@ -145,13 +145,7 @@ fn Session::sort_cells(
   } else {
     self.sheet_filters(current, self.parts).get(sheet)
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   let positions : Array[Int32] = []
   let rules = if settings.keys.any(key => key.sort_by != "value") {
     Some(self.filter_rules(index, work))

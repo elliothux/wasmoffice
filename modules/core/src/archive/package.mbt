@@ -439,6 +439,47 @@ pub fn Package::read(
 }
 
 ///|
+/// Returns the decoded length and a reader valid until this package closes.
+/// Uncached stored ranges bypass decoding and CRC checks. Deflated ranges use `read`.
+pub fn Package::part_probe(
+  self : Package,
+  name : String,
+) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure {
+  self.check()
+  guard self.index.get(name) is Some(entry) else {
+    @failure.reject("missing-part", "Entry does not exist", part=name)
+  }
+  let size = entry.decoded
+  guard size <= self.budget.entry_bytes else {
+    @failure.reject("limit-exceeded", "Entry decode budget exceeded", part=name)
+  }
+  let read_at = (offset, length) => {
+    self.check()
+    guard offset >= 0 &&
+      length >= 0 &&
+      offset <= size &&
+      length <= size - offset else {
+      @failure.reject(
+        "malformed-package",
+        "Truncated byte range",
+        part=name,
+        offset~,
+      )
+    }
+    if self.cache.get(name) is Some(bytes) {
+      return bytes[offset:offset + length]
+    }
+    if entry.compression == 0 {
+      // The index has bounded the entire stored payload within the source.
+      return self.source.read(entry.payload + offset, length)
+    }
+    let bytes = self.read(name)
+    bytes[offset:offset + length]
+  }
+  (size, read_at)
+}
+
+///|
 fn Source::read_checked(
   self : Source,
   entry : Entry,

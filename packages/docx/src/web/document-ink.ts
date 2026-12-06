@@ -59,8 +59,18 @@ export class DocumentInkGesture {
   flush(): void {
     this.pointer.flush();
   }
-  finish(): void {
-    this.pointer.finish();
+  finish(cancelled = false): void {
+    if (
+      cancelled &&
+      this.pointer.active &&
+      this.host.ink().options.tool === "eraser"
+    ) {
+      // Dropping a pending eraser sample avoids accepting an edit during takeover.
+      this.pointer.cancel();
+      void this.end(true).catch(() => {});
+      return;
+    }
+    this.pointer.finish(cancelled);
   }
   cancel(): void {
     this.pointer.cancel();

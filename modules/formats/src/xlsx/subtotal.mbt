@@ -89,13 +89,10 @@ fn Session::subtotal_plan(
     @failure.reject("invalid-operation", "Subtotal source has no data rows")
   }
   let source = { ..requested, bottom, }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: source.top, column: source.left, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin={
+    row: source.top,
+    column: source.left,
+  })
   let rules = self.filter_rules(index, work)
   let groups : Array[SubtotalGroup] = []
   let mut first = source.top + 1

@@ -319,6 +319,7 @@ fn Session::write_image(
               None
             },
             insets=object.insets,
+            rotation_attribute=object.image_rotation_attribute(),
           ),
           ["ln", "effectLst", "effectDag", "scene3d", "sp3d", "extLst"],
         ),

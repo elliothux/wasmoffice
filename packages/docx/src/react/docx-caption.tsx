@@ -104,7 +104,7 @@ export function DocxCaption({
                 )
                 .map((value) => (
                   <option key={value} value={value}>
-                    {value}
+                    {t[`listFormat_${value}`]}
                   </option>
                 ))}
             </select>

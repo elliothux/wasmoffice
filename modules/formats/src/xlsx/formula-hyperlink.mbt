@@ -51,13 +51,7 @@ fn Session::with_formula_hyperlinks(
     !calculation.hyperlinks.is_empty() else {
     return links
   }
-  let work = work.unwrap_or_else(() => {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  })
+  let work = work.unwrap_or_else(() => self.formula_work())
   let index = self.sheet_index(sheet.id)
   let derived : Array[(Range, String)] = []
   for (owner_sheet, owner), address in calculation.hyperlinks {

@@ -1,3 +1,4 @@
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
@@ -5,7 +6,11 @@ import {
   validationOperators,
   type XlsxDataValidation,
 } from "../web/xlsx.js";
-import type { EditorController, UiSnapshot } from "./context.js";
+import {
+  preserveGridDraft,
+  type EditorController,
+  type UiSnapshot,
+} from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import {
   xlsxValidationFormulaUnits,
@@ -13,6 +18,7 @@ import {
   xlsxValidationTitleUnits,
 } from "@open-document/wasm/engine-source";
 import { Icon } from "@open-document/ui/icons";
+import { xlsxMessage } from "./xlsx-message.js";
 
 export function XlsxValidation({
   controller,
@@ -28,6 +34,7 @@ export function XlsxValidation({
   const t = messages(state.locale),
     query = editor.currentState,
     current = query.dataValidation;
+  const multi = hasMultipleAreas(query.selection);
   const [rule, setRule] = useState<XlsxDataValidation>(
     current.rule ?? {
       kind: "whole",
@@ -66,7 +73,7 @@ export function XlsxValidation({
     t.validationGreaterEqual,
   ];
   return (
-    <section aria-label={t.dataValidation}>
+    <section aria-label={t.dataValidation} onMouseDown={preserveGridDraft}>
       {current.promptVisible && current.rule && (
         <p role="status">
           {current.rule.promptTitle} {current.rule.prompt}
@@ -79,7 +86,10 @@ export function XlsxValidation({
             aria-label={t.validationChoices}
             value=""
             disabled={
-              disabled || !!current.optionsReason || !current.options.length
+              multi ||
+              disabled ||
+              !!current.optionsReason ||
+              !current.options.length
             }
             onChange={(event) => {
               const index = Number(event.currentTarget.value);
@@ -103,11 +113,12 @@ export function XlsxValidation({
         </label>
       )}
       {current.optionsReason && current.rule?.kind === "list" && (
-        <p>{current.optionsReason}</p>
+        <p>{xlsxMessage(state.locale, current.optionsReason)}</p>
       )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          if (hasMultipleAreas(editor.currentState.selection)) return;
           controller.run(() =>
             editor.objects.editSheet({
               action: "validation",
@@ -117,11 +128,12 @@ export function XlsxValidation({
           );
         }}
       >
-        <fieldset disabled={disabled || !!current.readOnlyReason}>
+        <fieldset disabled={multi || disabled || !!current.readOnlyReason}>
           <legend>
             <Icon name="list-checks" />
             {t.dataValidation}
           </legend>
+          {multi && <p>{singleRangeHelp(state.locale)}</p>}
           {current.mixed && <p>{t.mixed}</p>}
           <label>
             {t.validationKind}
@@ -262,7 +274,9 @@ export function XlsxValidation({
           </button>
         </fieldset>
       </form>
-      {current.readOnlyReason && <p>{current.readOnlyReason}</p>}
+      {current.readOnlyReason && (
+        <p>{xlsxMessage(state.locale, current.readOnlyReason)}</p>
+      )}
     </section>
   );
 }

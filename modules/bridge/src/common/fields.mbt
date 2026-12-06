@@ -53,13 +53,20 @@ pub fn byte_input(
   guard input.length() <= ceiling else {
     @failure.reject("limit-exceeded", "Byte input exceeds budget")
   }
-  Bytes::makei(input.length(), i => {
+  let length = input.length()
+  guard length > 0 else { return b"" }
+  guard input[0].to_int() <= 255 else {
+    @failure.reject("invalid-operation", "Invalid byte input")
+  }
+  let bytes = FixedArray::make(length, input[0].to_byte())
+  for i in 1..<length {
     let value = input[i].to_int()
     guard value <= 255 else {
       @failure.reject("invalid-operation", "Invalid byte input")
     }
-    value.to_byte()
-  })
+    bytes[i] = value.to_byte()
+  }
+  bytes.unsafe_reinterpret_as_bytes()
 }
 
 ///|

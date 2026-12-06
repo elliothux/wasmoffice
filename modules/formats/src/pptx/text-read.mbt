@@ -28,10 +28,8 @@ fn text_style(
   text : String,
   default_font : String,
 ) -> @layout.TextStyle raise @failure.Failure {
-  // ONLYOFFICE imports DrawingML font sizes at half-point precision.
-  let size = (number(attribute(sources, "sz").unwrap_or("1800"), 100, 102400) /
-    50).round() /
-    2
+  let size = number(attribute(sources, "sz").unwrap_or("1800"), 100, 102400) /
+    100
   let spacing = number(
     attribute(sources, "spc").unwrap_or("0"),
     -158400,
@@ -225,6 +223,7 @@ fn no_text_warp(properties : Array[Ref]) -> Bool raise @failure.Failure {
 ///|
 fn read_text(
   opc : @opc.Package,
+  cache : SourceCache,
   theme : Theme,
   chain : Array[Ref],
   master : Tree,
@@ -511,8 +510,8 @@ fn read_text(
       @failure.reject("limit-exceeded", "Text frame exceeds budget")
     }
     let (resolved, diagnostic) = read_paragraph_style(
-      opc, source, own, styles, level, runs, run_defaults, theme, paragraphs, parts,
-      media,
+      opc, cache, source, own, styles, level, runs, run_defaults, theme, paragraphs,
+      parts, media,
     )
     if !diagnostic.is_empty() {
       reason = diagnostic
@@ -538,6 +537,9 @@ fn slide_font_keys(
   let fonts : Array[String] = []
   for slide in slides {
     for object in slide.objects {
+      if object.hidden {
+        continue
+      }
       if object.metafile is Some(file) {
         for command in file.commands {
           if command is @layout.Label(text) && !fonts.contains(text.font) {

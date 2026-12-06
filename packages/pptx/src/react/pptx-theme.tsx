@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useEffect, useId, useState } from "react";
 import type { PptxThemeSlot } from "../web/pptx.js";
 import type { PanelProps } from "./panels.js";
@@ -71,7 +72,9 @@ export function PptxTheme({ controller, state, file, disabled }: PanelProps) {
           />
         </label>
         {selected.color === null && !selected.reason && <p>{t.mixed}</p>}
-        {selected.reason && <p role="status">{selected.reason}</p>}
+        {selected.reason && (
+          <p role="status">{pptxReason(state.locale, selected.reason)}</p>
+        )}
         <button type="submit" disabled={!!selected.reason}>
           <Icon name="check" />
           {t.applyThemeColor}
@@ -165,7 +168,9 @@ export function PptxThemeFonts({
         </label>
         {script !== "latin" && <p>{t.themeFontFallback}</p>}
         {selected?.font === null && !selected.reason && <p>{t.mixed}</p>}
-        {selected?.reason && <p role="status">{selected.reason}</p>}
+        {selected?.reason && (
+          <p role="status">{pptxReason(state.locale, selected.reason)}</p>
+        )}
         <button type="submit" disabled={!!selected?.reason}>
           <Icon name="check" />
           {t.applyThemeFont}

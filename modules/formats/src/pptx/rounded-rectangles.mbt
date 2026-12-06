@@ -1,7 +1,8 @@
 ///|
 fn rounded_shape(preset : String) -> Bool {
   [
-    "roundRect", "round1Rect", "round2SameRect", "round2DiagRect", "snipRoundRect",
+    "roundRect", "flowChartAlternateProcess", "round1Rect", "round2SameRect", "round2DiagRect",
+    "snipRoundRect",
   ].contains(preset)
 }
 
@@ -38,15 +39,31 @@ fn rounded_path(
     tr
   }
   let k = 0.5522847498307936
-  [
-    Move(tl, 0),
-    Line(width - tr, 0),
-    if preset == "snipRoundRect" {
-      Line(width, tr)
-    } else {
-      Cubic(width - tr + k * tr, 0, width, tr - k * tr, width, tr)
-    },
-    Line(width, height - br),
+  let upper_left : @layout.PathSegment = Cubic(
+    0,
+    tl - k * tl,
+    tl - k * tl,
+    0,
+    tl,
+    0,
+  )
+  // The flowchart preset starts on the left edge, which sets the native dash phase.
+  let alternate = preset == "flowChartAlternateProcess"
+  let path : Array[@layout.PathSegment] = Array(capacity=10)
+  if alternate {
+    path.push(Move(0, tl))
+    path.push(upper_left)
+  } else {
+    path.push(Move(tl, 0))
+  }
+  path.push(Line(width - tr, 0))
+  if preset == "snipRoundRect" {
+    path.push(Line(width, tr))
+  } else {
+    path.push(Cubic(width - tr + k * tr, 0, width, tr - k * tr, width, tr))
+  }
+  path.push(Line(width, height - br))
+  path.push(
     Cubic(
       width,
       height - br + k * br,
@@ -55,12 +72,15 @@ fn rounded_path(
       width - br,
       height,
     ),
-    Line(bl, height),
-    Cubic(bl - k * bl, height, 0, height - bl + k * bl, 0, height - bl),
-    Line(0, tl),
-    Cubic(0, tl - k * tl, tl - k * tl, 0, tl, 0),
-    Close,
-  ]
+  )
+  path.push(Line(bl, height))
+  path.push(Cubic(bl - k * bl, height, 0, height - bl + k * bl, 0, height - bl))
+  path.push(Line(0, tl))
+  if !alternate {
+    path.push(upper_left)
+  }
+  path.push(Close)
+  path
 }
 
 ///|

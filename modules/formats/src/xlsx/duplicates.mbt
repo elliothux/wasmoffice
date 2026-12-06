@@ -68,13 +68,10 @@ fn Session::duplicate_plan(
   if table is Some(table) {
     ignore(table_edit_tree(table, self.part_xml(table.part)))
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: target.top, column: target.left, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin={
+    row: target.top,
+    column: target.left,
+  })
   let rules = self.filter_rules(index, work)
   let seen : Map[String, Bool] = Map([])
   let kept : Array[Int32] = []

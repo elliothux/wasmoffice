@@ -9,8 +9,26 @@ priv struct FormulaWork {
   random : @random.Rand?
   mut remaining : Int32
   date1904 : Bool
+  calendar_date : (Int32, Int32, Int32)?
   mut origin : Address
   names : NamedDefinitions
+}
+
+///|
+fn Session::formula_work(
+  self : Session,
+  origin~ : Address = { row: 1, column: 1, },
+  names~ : NamedDefinitions = self.formula_names(),
+  random~ : @random.Rand? = None,
+) -> FormulaWork {
+  {
+    random,
+    remaining: 1048576,
+    date1904: self.date1904,
+    calendar_date: self.calendar_date,
+    origin,
+    names,
+  }
 }
 
 ///|
@@ -128,6 +146,12 @@ fn Expression::dependencies(
       if name == "HYPERLINK" && hyperlink is Some(hyperlink) {
         hyperlink.val = true
       }
+      if name == "TODAY" && work.calendar_date is None {
+        guard uncomputed is Some(reason) else {
+          @failure.reject("unsupported-formula", today_date_required)
+        }
+        reason.val = Some(today_date_required)
+      }
       if ![
           "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "IF", "AND", "OR", "XOR", "NOT",
           "IFERROR", "IFNA", "ISBLANK", "ISNUMBER", "ISTEXT", "ABS", "INT", "MOD",
@@ -146,7 +170,7 @@ fn Expression::dependencies(
           "CEILING.PRECISE", "FLOOR.PRECISE", "CEILING", "FLOOR", "TRUNC", "GCD",
           "LCM", "FACT", "FACTDOUBLE", "COMBIN", "COMBINA", "MROUND", "QUOTIENT",
           "MULTINOMIAL", "SERIESSUM", "SUMX2MY2", "SUMX2PY2", "SUMXMY2", "MDETERM",
-          "RAND",
+          "RAND", "TODAY",
         ].contains(name) {
         guard uncomputed is Some(reason) && isolated_math_function(name) else {
           @failure.reject(
@@ -227,14 +251,13 @@ fn Calculation::visit(
 
 ///|
 fn Calculation::build(
+  session : Session,
   sheets : Array[Sheet],
   previous : Calculation?,
   changed : Array[(Int32, Range)],
-  date1904 : Bool,
   workbook : @xml.Document,
   tables~ : Array[StructuredTable],
-  random~ : @random.Rand?,
-  restored_random~ : Map[(Int32, Address), (Value, String?)] = Map([]),
+  restored_volatile~ : Map[(Int32, Address), (Value, String?)] = Map([]),
   force~ : Bool = false,
 ) -> Calculation raise @failure.Failure {
   let tree = Tree::new(workbook)
@@ -274,13 +297,7 @@ fn Calculation::build(
     guarded_ranges: Map([]),
     protected_visibility: false,
   }
-  let work = FormulaWork::{
-    random,
-    remaining: 1048576,
-    date1904,
-    names,
-    origin: { row: 1, column: 1, },
-  }
+  let work = session.formula_work(names~, random=session.random)
   let formulas : Map[Int32, Array[(Address, Int32)]] = Map([])
   let mut references = 0
   let mut tokens = 0
@@ -347,14 +364,19 @@ fn Calculation::build(
     calculation.visit(key, formulas, marks, work, 0)
   }
   calculation.protect_dependencies(formulas, work)
+  let missing_calendar = work.calendar_date is None &&
+    calculation.uncomputed.values().any(reason => reason == today_date_required)
   let invalid = FormulaChanges::new(changed)
   let mut link_units = 0
   for key in calculation.order {
     let (sheet, address) = key
     work.origin = address
-    let affected = (
-        (!manual || force) && calculation.expressions[key].contains_rand()
-      ) ||
+    let is_volatile = calculation.expressions[key].contains_volatile()
+    // Keep volatile inputs of a cached TODAY formula consistent with its saved result.
+    let frozen = missing_calendar &&
+      is_volatile &&
+      calculation.protects(sheet, address)
+    let affected = ((!manual || force) && is_volatile && !frozen) ||
       calculation.dependencies[key].any(dependency => {
         invalid.intersects(dependency.sheet, dependency.range, work)
       }) ||
@@ -380,18 +402,19 @@ fn Calculation::build(
       }
       continue
     }
-    let value = if restored_random.get(key) is Some((value, target)) &&
-      (manual || calculation.expressions[key].contains_rand()) {
+    let value = if restored_volatile.get(key) is Some((value, target)) &&
+      (manual || is_volatile) {
       hyperlink.val = target
       value
+    } else if frozen {
+      sheets[sheet].cells[address.name()].value
     } else if manual &&
       !force &&
       !previous
       .map(p => p.sources.get(key) != calculation.sources.get(key))
       .unwrap_or(false) {
       // Manual workbooks retain cached results until calculation or formula entry.
-      if calculation.hyperlinks.contains(key) &&
-        !calculation.expressions[key].contains_rand() {
+      if calculation.hyperlinks.contains(key) && !is_volatile {
         ignore(
           calculation.expressions[key].evaluate(
             sheets,

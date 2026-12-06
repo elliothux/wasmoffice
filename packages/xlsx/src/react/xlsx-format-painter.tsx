@@ -1,3 +1,4 @@
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useEffect, useRef, useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { CopiedCellFormat } from "../web/xlsx.js";
@@ -25,6 +26,7 @@ export function XlsxFormatPainter({
   disabled: boolean;
 }) {
   const t = messages(state.locale);
+  const multi = hasMultipleAreas(editor.currentState.selection);
   const active = useRef<
     { format: CopiedCellFormat; selection: string; locked: boolean } | undefined
   >(undefined);
@@ -74,6 +76,10 @@ export function XlsxFormatPainter({
       snapshot.closed
     )
       return;
+    if (multi) {
+      cancel();
+      return;
+    }
     const target = selection(editor);
     if (target === paint.selection) return;
     paint.selection = target;
@@ -87,9 +93,10 @@ export function XlsxFormatPainter({
         applying.current = false;
       }
     });
-  }, [controller, editor, state]);
+  }, [controller, editor, multi, state]);
   return (
     <div>
+      {multi && <p>{singleRangeHelp(state.locale)}</p>}
       <button
         type="button"
         aria-keyshortcuts="Shift+Enter"
@@ -107,7 +114,7 @@ export function XlsxFormatPainter({
         disabled={
           !active.current &&
           !pending.current &&
-          (disabled || !!editor.currentState.formatting.readOnlyReason)
+          (multi || disabled || !!editor.currentState.formatting.readOnlyReason)
         }
         onClick={(event) => {
           if (event.detail >= 2) {

@@ -20,17 +20,7 @@ fn Session::chart_from_settings(
   settings : SheetChartSettings,
   cached? : @chart.WorksheetChart,
 ) -> @chart.WorksheetChart raise @failure.Failure {
-  guard cached
-    .map(chart => {
-      chart.native_line is None &&
-      chart.native_radar is None &&
-      chart.native_area is None &&
-      chart.native_bubble is None &&
-      chart.native_circular is None &&
-      chart.native_bar is None &&
-      chart.native_surface is None
-    })
-    .unwrap_or(true) else {
+  guard !cached.map(chart => chart.has_native_format()).unwrap_or(false) else {
     @failure.reject(
       "protected-content", "Native chart source rewriting requires support",
     )
@@ -79,6 +69,7 @@ fn Session::chart_from_settings(
     })
     .map(chart => chart.colors)
     .unwrap_or([]),
+    point_colors: Map([]),
     data: {
       kind: settings.kind,
       title: settings.title,
@@ -96,13 +87,21 @@ fn Session::chart_from_settings(
       }),
     },
   }
-  self.resolved_chart(owner, chart, {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  })
+  let chart = self.resolved_chart(owner, chart, self.formula_work())
+  if cached is Some(previous) &&
+    @chart.is_bar_point_chart(previous.data.kind) &&
+    @chart.is_bar_point_chart(chart.data.kind) &&
+    previous.categories == chart.categories {
+    for (series, point), color in previous.point_colors {
+      if chart.values.get(series) == previous.values.get(series) &&
+        chart.data.series.get(series) is Some(source) &&
+        point >= 0 &&
+        point < source.values.length() {
+        chart.point_colors[(series, point)] = color
+      }
+    }
+  }
+  chart
 }
 
 ///|
@@ -250,6 +249,25 @@ pub fn Session::set_chart(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Json raise @failure.Failure {
+  let object = self.editable_chart(revision, sheet, id, probe, profile)
+  let old = object.chart.unwrap().1
+  let next = self.chart_from_settings(sheet, settings, cached=old)
+  let source = next.markup()
+  if old.markup() == source {
+    return self.query()
+  }
+  self.commit_chart(sheet, object, next, source, probe, profile)
+}
+
+///|
+fn Session::editable_chart(
+  self : Session,
+  revision : Int32,
+  sheet : String,
+  id : String,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+) -> SheetObject raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
@@ -265,11 +283,20 @@ pub fn Session::set_chart(
       @failure.reject("invalid-operation", "Worksheet chart no longer exists")
     })
   object.check_change(false)
-  let (part, old) = object.chart.unwrap()
-  let next = self.chart_from_settings(sheet, settings, cached=old)
-  if old.markup() == next.markup() {
-    return self.query()
-  }
+  object
+}
+
+///|
+fn Session::commit_chart(
+  self : Session,
+  sheet : String,
+  object : SheetObject,
+  next : @chart.WorksheetChart,
+  source : String,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+) -> Json raise @failure.Failure {
+  let part = object.chart.unwrap().0
   ignore(
     next.paint(
       object.rect.width,
@@ -289,7 +316,7 @@ pub fn Session::set_chart(
   }
   let (document, edit) = pivot_root_edit(
     original,
-    next.markup().split("?>").last().unwrap().to_owned(),
+    source.split("?>").last().unwrap().to_owned(),
   )
   let parts = self.parts.copy()
   parts[part] = document

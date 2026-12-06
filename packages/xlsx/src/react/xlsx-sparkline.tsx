@@ -5,6 +5,7 @@ import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import { xlsxSparklineSourceUnits } from "@open-document/wasm/engine-source";
 import { Icon } from "@open-document/ui/icons";
+import { xlsxMessage } from "./xlsx-message.js";
 
 export function XlsxSparkline({
   controller,
@@ -77,7 +78,7 @@ export function XlsxSparkline({
         </button>
       </fieldset>
       {query.sparklines.readOnlyReason && (
-        <p>{query.sparklines.readOnlyReason}</p>
+        <p>{xlsxMessage(state.locale, query.sparklines.readOnlyReason)}</p>
       )}
     </form>
   );

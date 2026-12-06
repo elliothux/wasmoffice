@@ -1,6 +1,7 @@
 ///|
 fn Session::snap_drag(
   self : Session,
+  frame : Geometry,
   dx : Double,
   dy : Double,
   handle : Int32,
@@ -23,7 +24,11 @@ fn Session::snap_drag(
       _ => false
     }
   let slide = self.source_slide(self.selection.slide)
-  let (dx, dy, size) = if handle > 0 && snap_objects {
+  let active = slide.object(self.selection.object)
+  if !active.is_canvas_target() {
+    return (dx, dy, [], (false, false), (false, false))
+  }
+  let (dx, dy, size) = if handle > 0 && handle <= 4 && snap_objects {
     self.snap_resize_size(slide, dx, dy, handle, tolerance, center)
   } else {
     (dx, dy, (false, false))
@@ -68,42 +73,16 @@ fn Session::snap_drag(
   }
   let points : Array[(Double, Double)] = []
   if handle > 0 {
-    let left = handle == 1 || handle == 4
-    let top = handle == 1 || handle == 2
-    let object = slide.object(self.selection.object)
-    if self.selection.objects.length() == 1 {
-      let g = object.geometry.unwrap()
-      points.push(
-        g.matrix.point(
-          if left {
-            0
-          } else {
-            g.width
-          },
-          if top {
-            0
-          } else {
-            g.height
-          },
-        ),
-      )
-    } else {
-      let box = slide.selection_box(self.selection.objects, in_parent=true)
-      points.push(
-        object.source
-        .parent_frame()
-        .point(
-          box.x + (if left { 0 } else { box.width }),
-          box.y + (if top { 0 } else { box.height }),
-        ),
-      )
-    }
+    points.push(resize_handle_point(frame, handle))
   } else {
     for object in slide.objects {
       if object.kind != "group" && moving.contains(object.id) {
         points.append(object.snap_points())
       }
     }
+  }
+  if points.is_empty() {
+    return (dx, dy, [], (false, false), size)
   }
   let mut snap_x : Double? = None
   let mut snap_y : Double? = None
@@ -230,7 +209,7 @@ fn Session::snap_drag(
 
 ///|
 fn Object::snap_points(self : Object) -> Array[(Double, Double)] {
-  guard self.geometry is Some(g) else { return [] }
+  guard !self.hidden && self.geometry is Some(g) else { return [] }
   // ONLYOFFICE uses transformed corners and centre, including each group leaf.
   [
     (0.0, 0.0),
@@ -307,20 +286,18 @@ fn Slide::snap_members(self : Slide, ids : Array[String]) -> Map[String, Bool] {
 }
 
 ///|
-fn Session::drag_aligned(
+fn Session::record_drag_snap(
   self : Session,
-  query : Json,
   lines : Array[Guide],
   spacing : (Bool, Bool),
   size : (Bool, Bool),
-) -> Json {
+) -> Unit {
   self.candidate = Some({
     ..self.candidate.unwrap(),
     snap_lines: lines,
     snap_spacing: spacing,
     snap_size: size,
   })
-  query
 }
 
 ///|
@@ -355,6 +332,77 @@ fn Session::snap_lines(self : Session) -> Array[Json] raise @failure.Failure {
 }
 
 ///|
+/// Starts an object gesture and returns its first preview in the same call.
+pub fn Session::begin_drag(
+  self : Session,
+  revision : Int32,
+  kind : String,
+  dx : Double,
+  dy : Double,
+  handle : Int32,
+  tolerance~ : Double = 0,
+  shift~ : Bool = false,
+  center~ : Bool = false,
+  start~ : (Double, Double)? = None,
+  candidate_only~ : Bool = false,
+) -> Json raise @failure.Failure {
+  self.begin_drag_reply(
+    revision,
+    kind,
+    dx,
+    dy,
+    handle,
+    tolerance,
+    shift,
+    center,
+    start,
+    if candidate_only {
+      CandidateId
+    } else {
+      FullQuery
+    },
+  )
+}
+
+///|
+priv enum DragReply {
+  FullQuery
+  CandidateId
+  CompactPreview
+}
+
+///|
+fn Session::begin_drag_reply(
+  self : Session,
+  revision : Int32,
+  kind : String,
+  dx : Double,
+  dy : Double,
+  handle : Int32,
+  tolerance : Double,
+  shift : Bool,
+  center : Bool,
+  start : (Double, Double)?,
+  reply : DragReply,
+) -> Json raise @failure.Failure {
+  guard kind is ("transform" | "connector" | "adjustment") else {
+    @failure.reject("invalid-operation", "Unknown drag gesture kind")
+  }
+  let previous_view = self.view
+  let previous_input_group = self.input_group
+  let id = self.begin_gesture(revision, kind)
+  // Once begin succeeds, this call owns the candidate even if the preview fails.
+  errdefer {
+    self.candidate = None
+    self.view = previous_view
+    self.input_group = previous_input_group
+  }
+  self.drag_reply(
+    revision, id, dx, dy, handle, tolerance, shift, center, start, reply,
+  )
+}
+
+///|
 pub fn Session::drag(
   self : Session,
   revision : Int32,
@@ -365,7 +413,158 @@ pub fn Session::drag(
   tolerance~ : Double = 0,
   shift~ : Bool = false,
   center~ : Bool = false,
+  start~ : (Double, Double)? = None,
+  candidate_only~ : Bool = false,
 ) -> Json raise @failure.Failure {
+  self.drag_reply(
+    revision,
+    id,
+    dx,
+    dy,
+    handle,
+    tolerance,
+    shift,
+    center,
+    start,
+    if candidate_only {
+      CandidateId
+    } else {
+      FullQuery
+    },
+  )
+}
+
+///|
+/// Return a transform preview relative to the committed source slide.
+pub fn Session::preview_transform_drag(
+  self : Session,
+  revision : Int32,
+  dx : Double,
+  dy : Double,
+  handle : Int32,
+  candidate_id~ : Int32? = None,
+  tolerance~ : Double = 0,
+  shift~ : Bool = false,
+  center~ : Bool = false,
+  start~ : (Double, Double)? = None,
+) -> Json raise @failure.Failure {
+  self.preview_object_drag(
+    revision,
+    "transform",
+    dx,
+    dy,
+    handle,
+    candidate_id~,
+    tolerance~,
+    shift~,
+    center~,
+    start~,
+  )
+}
+
+///|
+/// Return an object drag preview relative to the committed source slide.
+pub fn Session::preview_object_drag(
+  self : Session,
+  revision : Int32,
+  kind : String,
+  dx : Double,
+  dy : Double,
+  handle : Int32,
+  candidate_id~ : Int32? = None,
+  tolerance~ : Double = 0,
+  shift~ : Bool = false,
+  center~ : Bool = false,
+  start~ : (Double, Double)? = None,
+) -> Json raise @failure.Failure {
+  guard kind is ("transform" | "adjustment") else {
+    @failure.reject("invalid-operation", "Unknown drag gesture kind")
+  }
+  if candidate_id is Some(id) {
+    let candidate = self.gesture(revision, id)
+    guard candidate.kind == kind && candidate.guide is None else {
+      let message = if kind == "transform" {
+        "Expected a transform gesture"
+      } else {
+        "Expected an adjustment gesture"
+      }
+      @failure.reject("invalid-operation", message)
+    }
+    let previous_view = self.view
+    errdefer {
+      self.candidate = Some(candidate)
+      self.view = previous_view
+    }
+    self.drag_reply(
+      revision,
+      id,
+      dx,
+      dy,
+      handle,
+      tolerance,
+      shift,
+      center,
+      start,
+      CompactPreview,
+    )
+  } else {
+    self.begin_drag_reply(
+      revision,
+      kind,
+      dx,
+      dy,
+      handle,
+      tolerance,
+      shift,
+      center,
+      start,
+      CompactPreview,
+    )
+  }
+}
+
+///|
+fn Session::drag_reply(
+  self : Session,
+  revision : Int32,
+  id : Int32,
+  dx : Double,
+  dy : Double,
+  handle : Int32,
+  tolerance : Double,
+  shift : Bool,
+  center : Bool,
+  start : (Double, Double)?,
+  reply : DragReply,
+) -> Json raise @failure.Failure {
+  let snap = self.apply_drag(
+    revision, id, dx, dy, handle, tolerance, shift, center, start,
+  )
+  let result = match reply {
+    FullQuery => self.query()
+    CandidateId => Json(id)
+    CompactPreview => self.query_state(compact_drag=true)
+  }
+  // Keep snap recording after query validation on the full reply path.
+  if snap is Some((lines, spacing, size)) {
+    self.record_drag_snap(lines, spacing, size)
+  }
+  result
+}
+
+///|
+fn Session::apply_drag(
+  self : Session,
+  revision : Int32,
+  id : Int32,
+  dx : Double,
+  dy : Double,
+  handle : Int32,
+  tolerance : Double,
+  shift : Bool,
+  center : Bool,
+  start : (Double, Double)?,
+) -> (Array[Guide], (Bool, Bool), (Bool, Bool))? raise @failure.Failure {
   let candidate = self.gesture(revision, id)
   guard !dx.is_nan() &&
     !dx.is_inf() &&
@@ -374,7 +573,7 @@ pub fn Session::drag(
     dx.abs() <= 14400 &&
     dy.abs() <= 14400 &&
     handle >= 0 &&
-    handle <= 4 &&
+    handle <= 9 &&
     !tolerance.is_nan() &&
     !tolerance.is_inf() &&
     tolerance >= 0 &&
@@ -382,28 +581,87 @@ pub fn Session::drag(
     @failure.reject("invalid-transform", "Invalid drag delta or handle")
   }
   if candidate.kind == "connector" {
-    return self.drag_connector(candidate, dx, dy, handle, tolerance)
+    self.drag_connector(candidate, dx, dy, handle, tolerance)
+    return None
   }
   if candidate.kind == "adjustment" {
-    return self.drag_adjustment(candidate, dx, dy, handle)
+    self.drag_adjustment(candidate, dx, dy, handle)
+    return None
   }
   if candidate.guide is Some(guide) {
-    return self.drag_guide(candidate, guide, dx, dy, handle)
+    self.drag_guide(candidate, guide, dx, dy, handle)
+    return None
   }
   guard candidate.kind == "transform" else {
     @failure.reject("invalid-operation", "Not an object drag gesture")
   }
   let slide = self.source_slide(self.selection.slide)
   let object = slide.object(self.selection.object)
+  let multiple = self.selection.objects.length() > 1
+  let initial = if multiple {
+    slide.collection_geometry(self.selection, in_parent=true)
+  } else {
+    object.geometry.unwrap()
+  }
+  if handle == 9 {
+    guard !multiple else {
+      @failure.reject(
+        "invalid-transform", "This operation requires one selected object",
+      )
+    }
+    guard object.has_edge_handles() else {
+      @failure.reject("invalid-transform", "Invalid drag delta or handle")
+    }
+    self.drag_rotation(candidate, object, initial, dx, dy, start, shift)
+    return None
+  }
+  guard handle <= 4 ||
+    (if multiple {
+      initial.width > 0 && initial.height > 0
+    } else {
+      object.has_edge_handles()
+    }) else {
+    @failure.reject("invalid-transform", "Invalid drag delta or handle")
+  }
+  if multiple {
+    for id in self.selection.objects {
+      slide
+      .object(id)
+      .check_picture_frame_locks(moving=handle == 0, resizing=handle != 0)
+    }
+  } else {
+    object.check_picture_frame_locks(moving=handle == 0, resizing=handle != 0)
+  }
+  let resize_x = handle != 5 && handle != 7
+  let resize_y = handle != 6 && handle != 8
+  // Only snap a midpoint when its local axis aligns with a slide axis.
+  let (dx, dy, tolerance) = if handle >= 5 {
+    let axis = if resize_x {
+      (initial.matrix.a, initial.matrix.b)
+    } else {
+      (initial.matrix.c, initial.matrix.d)
+    }
+    if axis.0.abs() < 1.0e-9 {
+      (0.0, dy, tolerance)
+    } else if axis.1.abs() < 1.0e-9 {
+      (dx, 0.0, tolerance)
+    } else {
+      (dx, dy, 0.0)
+    }
+  } else {
+    (dx, dy, tolerance)
+  }
   let center = center &&
     handle > 0 &&
     !(self.selection.objects.length() == 1 && line_shape(object.preset))
   let aspect = handle > 0 &&
+    handle <= 4 &&
     (
       shift ||
       self.selection.objects.all(id => slide.object(id).kind == "image")
     )
   let (dx, dy, lines, spacing, size) = self.snap_drag(
+    initial,
     dx,
     dy,
     handle,
@@ -414,41 +672,33 @@ pub fn Session::drag(
     },
     center,
   )
-  if self.selection.objects.length() > 1 {
-    return self.drag_aligned(
-      self.drag_collection(revision, id, dx, dy, handle, aspect, center),
-      lines,
-      spacing,
-      size,
-    )
+  if multiple {
+    self.drag_collection(revision, id, initial, dx, dy, handle, aspect, center)
+    return Some((lines, spacing, size))
   }
-  let initial = object.geometry.unwrap()
   if handle == 0 {
     let inverse = object.source.parent_frame().inverse()
-    return self.drag_aligned(
-      self.transform(
-        revision,
-        id,
-        initial.x + inverse.a * dx + inverse.c * dy,
-        initial.y + inverse.b * dx + inverse.d * dy,
-        initial.width,
-        initial.height,
-      ),
-      lines,
-      spacing,
-      size,
+    self.apply_transform(
+      revision,
+      id,
+      initial.x + inverse.a * dx + inverse.c * dy,
+      initial.y + inverse.b * dx + inverse.d * dy,
+      initial.width,
+      initial.height,
+      false,
     )
+    return Some((lines, spacing, size))
   }
   let inverse = initial.matrix.inverse()
   let local_x = inverse.a * dx + inverse.c * dy
   let local_y = inverse.b * dx + inverse.d * dy
-  let left = handle == 1 || handle == 4
-  let top = handle == 1 || handle == 2
+  let left = handle == 1 || handle == 4 || handle == 8
+  let top = handle == 1 || handle == 2 || handle == 5
   let factor = if center { 2.0 } else { 1.0 }
   let raw_width = initial.width +
-    (if left { -local_x } else { local_x }) * factor
+    (if !resize_x { 0.0 } else if left { -local_x } else { local_x }) * factor
   let raw_height = initial.height +
-    (if top { -local_y } else { local_y }) * factor
+    (if !resize_y { 0.0 } else if top { -local_y } else { local_y }) * factor
   let can_flip = (raw_width < 0 || raw_height < 0) &&
     self.object_edit_reason(object, "flip").is_empty()
   let flip_x = initial.flip_x != (can_flip && raw_width < 0)
@@ -474,8 +724,14 @@ pub fn Session::drag(
     initial.height,
     aspect,
   )
-  let anchor_x = if center { 0.5 } else if left { 1.0 } else { 0.0 }
-  let anchor_y = if center { 0.5 } else if top { 1.0 } else { 0.0 }
+  let anchor_x = if center || !resize_x {
+    0.5
+  } else if left {
+    1.0
+  } else {
+    0.0
+  }
+  let anchor_y = if center || !resize_y { 0.5 } else if top { 1.0 } else { 0.0 }
   let (fixed_x, fixed_y) = initial.matrix.point(
     initial.width * anchor_x,
     initial.height * anchor_y,
@@ -494,20 +750,16 @@ pub fn Session::drag(
     flip_y,
   )
   let (offset_x, offset_y) = matrix.point(width * anchor_x, height * anchor_y)
-  self.drag_aligned(
-    self.preview_transform(candidate, {
-      ..initial,
-      x: fixed_x - offset_x,
-      y: fixed_y - offset_y,
-      width,
-      height,
-      flip_x,
-      flip_y,
-    }),
-    lines,
-    spacing,
-    size,
-  )
+  self.preview_transform(candidate, {
+    ..initial,
+    x: fixed_x - offset_x,
+    y: fixed_y - offset_y,
+    width,
+    height,
+    flip_x,
+    flip_y,
+  })
+  Some((lines, spacing, size))
 }
 
 ///|

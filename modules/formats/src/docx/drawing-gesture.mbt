@@ -339,7 +339,10 @@ pub fn Session::update_drawing_gesture(
   let gesture = self.require_drawing_gesture(revision, id)
   let prepared = self.prepare_drawing_gesture(gesture, dx, dy, page)
   if prepared is Some(prepared) {
-    self.opc.validate_changes(self.replacements(prepared.document, self.parts))
+    self.opc.validate_changes(
+      self.replacements(prepared.document, self.parts),
+      validated_xml=self.validated_xml(prepared.document, self.parts),
+    )
   }
   self.drawing_gesture = Some({ ..gesture, prepared, })
   self.edit_result(prepared.map(p => p.edit.paragraphs).unwrap_or([]))

@@ -12,6 +12,8 @@ fn Session::reflow_master_layouts(
     .layout_choices()
     .filter(choice => choice.master.part == master)
     .map(choice => self.source_slide(choice.tree.part))
+    .iter()
+    .to_array()
   for owner in original {
     guard owner.objects.length() <= 4096 else {
       @failure.reject("limit-exceeded", "Source view objects exceed 4096")

@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import {
   pptxCustomShowCount,
@@ -14,8 +15,12 @@ import { Icon } from "@open-document/ui/icons";
 import type { PanelProps } from "./context.js";
 import { PptxShowSettings } from "./pptx-show-settings.js";
 
-function showLabels(t: ReturnType<typeof messages>): PresentationShowLabels {
+function showLabels(
+  t: ReturnType<typeof messages>,
+  locale: string,
+): PresentationShowLabels {
   return {
+    locale,
     title: t.showTitle,
     current: t.showCurrent,
     next: t.showNext,
@@ -44,13 +49,32 @@ function showLabels(t: ReturnType<typeof messages>): PresentationShowLabels {
 export function PptxPresent({ controller, file, state, disabled }: PanelProps) {
   const t = messages(state.locale);
   const { editor } = file;
+  const {
+    data: { editView },
+    page,
+  } = editor.getSnapshot();
+  if (editView.kind !== "slide") {
+    return (
+      <button
+        type="button"
+        className="od-slide-present"
+        disabled={disabled}
+        onClick={() => controller.run(() => editor.showSlide(editView.slide))}
+      >
+        <Icon name="undo" />
+        <span>{t.pptxReturnToSlide.replace("{page}", String(page + 1))}</span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"
       className="od-slide-present"
-      disabled={disabled || editor.query.editView.kind !== "slide"}
+      disabled={disabled}
       onClick={() =>
-        controller.run(() => editor.slideshow.start("current", showLabels(t)))
+        controller.run(() =>
+          editor.slideshow.start("current", showLabels(t, state.locale)),
+        )
       }
     >
       <Icon name="play" />
@@ -71,11 +95,12 @@ export function PptxShow({
   disabled: boolean;
 }) {
   const t = messages(state.locale);
-  const labels = showLabels(t);
+  const labels = showLabels(t, state.locale);
+  const { revision, slide } = editor.getSnapshot().data;
   return (
     <div>
       <PptxShowSettings
-        key={editor.query.revision}
+        key={revision}
         editor={editor}
         controller={controller}
         state={state}
@@ -103,7 +128,7 @@ export function PptxShow({
         {t.showFromCurrent}
       </button>
       <CustomShows
-        key={`${editor.query.revision}:${editor.query.slide}`}
+        key={`${revision}:${slide}`}
         editor={editor}
         controller={controller}
         state={state}
@@ -128,12 +153,14 @@ function CustomShows({
   labels: PresentationShowLabels;
 }) {
   const t = messages(state.locale),
-    query = editor.query,
+    query = editor.getSnapshot().data,
     current = query.customShows;
   const [id, setId] = useState(current.items[0]?.id ?? "");
   const item = current.items.find((item) => item.id === id);
   const [name, setName] = useState(item?.name ?? "");
-  const [slides, setSlides] = useState<string[]>(item?.slides ?? [query.slide]);
+  const [slides, setSlides] = useState<string[]>(() => [
+    ...(item?.slides ?? [query.slide]),
+  ]);
   const [target, setTarget] = useState(query.slide);
   const apply = (items: typeof current.items) =>
     controller.run(() =>
@@ -162,7 +189,7 @@ function CustomShows({
             );
             setId(selected?.id ?? "");
             setName(selected?.name ?? "");
-            setSlides(selected?.slides ?? [query.slide]);
+            setSlides([...(selected?.slides ?? [query.slide])]);
           }}
         >
           <option value="">{t.customShowNew}</option>
@@ -297,7 +324,7 @@ function CustomShows({
         <Icon name="play" />
         {t.customShowStart}
       </button>
-      {current.reason && <p>{current.reason}</p>}
+      {current.reason && <p>{pptxReason(state.locale, current.reason)}</p>}
     </fieldset>
   );
 }

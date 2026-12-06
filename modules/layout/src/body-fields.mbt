@@ -72,7 +72,7 @@ fn Flow::resolve_body_fields(
           .unwrap_or_else(() => {
             if span.field.has_prefix("PAGEREF:") {
               let reference = PageReference::parse(span.field)
-              if !self.bookmarks.contains(reference.bookmark.to_lower()) {
+              if !self.bookmarks.contains(bookmark_name_key(reference.bookmark)) {
                 "Error! Bookmark not defined."
               } else if reference.relative {
                 "below"

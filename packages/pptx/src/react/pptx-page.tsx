@@ -1,4 +1,7 @@
-import { useId, useState } from "react";
+import { preventImeLineBreak } from "@open-document/web-core/text-input";
+import { imageRectangleReason } from "../core/pptx-image-rectangle.js";
+import { pptxReason } from "../web/presentation-messages.js";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { pptxNotesTextUnits } from "@open-document/wasm/engine-source";
 import type { PanelProps } from "./panels.js";
 import { messages } from "@open-document/ui/messages";
@@ -14,23 +17,33 @@ export function PptxSlideLayout({
   file,
   disabled,
 }: PanelProps) {
-  const layout =
-    file.format === "pptx" ? file.editor.query.slideLayout : undefined;
-  const [chosen, setChosen] = useState(layout?.current ?? "");
   const group = useId();
-  if (file.format !== "pptx" || !layout) return null;
-  const editor = file.editor,
-    t = messages(state.locale);
+  if (file.format !== "pptx") return null;
+  const editor = file.editor;
+  const {
+    slide,
+    slideLayout: layout,
+    revision,
+    width,
+    height,
+  } = editor.getSnapshot().data;
+  const t = messages(state.locale);
   const masters = [...new Set(layout.choices.map((choice) => choice.master))];
+  const choose = (id: string) => {
+    const { data, blocking } = editor.getSnapshot();
+    if (
+      disabled ||
+      blocking ||
+      data.slide !== slide ||
+      data.editView.kind !== "slide" ||
+      data.slideLayout.reason ||
+      id === data.slideLayout.current
+    )
+      return;
+    controller.run(() => editor.editSlides({ action: "layout", id }, slide));
+  };
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        controller.run(() =>
-          editor.editSlides({ action: "layout", id: chosen }),
-        );
-      }}
-    >
+    <>
       <fieldset disabled={disabled || !!layout.reason}>
         <legend>
           <Icon name="presentation" />
@@ -47,15 +60,15 @@ export function PptxSlideLayout({
                 type="radio"
                 name={group}
                 value={choice.id}
-                checked={chosen === choice.id}
-                onChange={() => setChosen(choice.id)}
+                checked={layout.current === choice.id}
+                onChange={() => choose(choice.id)}
               />
               <PptxPreview
                 editor={editor}
                 slide={choice.id}
-                revision={editor.query.revision}
-                width={editor.query.width}
-                height={editor.query.height}
+                revision={revision}
+                width={width}
+                height={height}
               />
               <span>
                 {choice.name || `${t.slideLayout} ${index + 1}`} /{" "}
@@ -65,10 +78,6 @@ export function PptxSlideLayout({
             </label>
           ))}
         </div>
-        <button type="submit" disabled={!chosen || chosen === layout.current}>
-          <Icon name="check" />
-          {t.applySlideLayout}
-        </button>
         <button
           type="button"
           onClick={() =>
@@ -79,61 +88,81 @@ export function PptxSlideLayout({
           {t.resetSlideLayout}
         </button>
       </fieldset>
-      {layout.reason && <p>{layout.reason}</p>}
-    </form>
+      {layout.reason && <p>{pptxReason(state.locale, layout.reason)}</p>}
+    </>
   );
 }
 
 export function PptxNotes({ controller, state, file, disabled }: PanelProps) {
-  const notes = file.format === "pptx" ? file.editor.query.notes : undefined;
-  const [text, setText] = useState(notes?.text ?? "");
-  if (file.format !== "pptx" || !notes) return null;
-  const editor = file.editor,
-    t = messages(state.locale);
+  const editor = file.editor;
+  const snapshot = editor.getSnapshot();
+  const { slide, notes } = snapshot.data;
+  const text = editor.notes.text;
+  const input = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (field && !editor.notes.composing && field.value !== text)
+      field.value = text;
+  }, [editor, slide, text, snapshot.draft, snapshot.composition]);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    const beforeInput = (event: InputEvent) =>
+      preventImeLineBreak(event, editor.notes.composing);
+    field.addEventListener("beforeinput", beforeInput);
+    return () => {
+      field.removeEventListener("beforeinput", beforeInput);
+      editor.notes.endComposition(slide);
+    };
+  }, [editor, slide]);
+  const t = messages(state.locale);
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        controller.run(() => editor.editSlides({ action: "notes", text }));
-      }}
-    >
-      <fieldset disabled={disabled || !!notes.reason}>
+    <>
+      <fieldset
+        disabled={(disabled && !editor.notes.composing) || !!notes.reason}
+      >
         <textarea
+          ref={input}
           aria-label={t.speakerNotes}
           maxLength={pptxNotesTextUnits}
-          value={text}
-          onChange={(e) => setText(e.currentTarget.value)}
+          readOnly={editor.pendingDocumentCommands > 0}
+          onCompositionStart={() => editor.notes.beginComposition(slide)}
+          onCompositionEnd={(event) => {
+            const field = event.currentTarget;
+            editor.notes.endComposition(slide, field.value);
+            if (!field.matches(":focus"))
+              controller.run(() => editor.notes.commit(slide));
+          }}
+          onChange={(event) =>
+            editor.notes.update(slide, event.currentTarget.value)
+          }
+          onBlur={() => {
+            if (!editor.notes.composing && !editor.pendingDocumentCommands)
+              controller.run(() => editor.notes.commit(slide));
+          }}
         />
-        <button type="submit" disabled={text === notes.text}>
-          <Icon name="check" />
-          {t.applyNotes}
-        </button>
         <button
           type="button"
-          disabled={!notes.text}
-          onClick={() =>
-            controller.run(() =>
-              editor.editSlides({ action: "notes", text: "" }),
-            )
-          }
+          disabled={disabled || (!notes.text && !snapshot.draft)}
+          onClick={() => controller.run(() => editor.notes.clear(slide))}
         >
           <Icon name="eraser" />
           {t.clearNotes}
         </button>
       </fieldset>
-      {notes.reason && <p>{notes.reason}</p>}
-    </form>
+      {notes.reason && <p>{pptxReason(state.locale, notes.reason)}</p>}
+    </>
   );
 }
 
 export function PptxNotesBar(props: PanelProps) {
   const { file, state } = props;
-  const query = file.editor.query;
+  const query = file.editor.getSnapshot().data;
   if (query.editView.kind !== "slide") return null;
   return (
     <details className="od-slide-notes" key={state.document?.documentId}>
       <summary>{messages(state.locale).speakerNotes}</summary>
-      <PptxNotes key={query.slide + ":" + query.notes.text} {...props} />
+      <PptxNotes {...props} />
     </details>
   );
 }
@@ -157,12 +186,28 @@ export function PptxBackground({
   const [opacity, setOpacity] = useState(
     (fill?.kind === "image" ? fill.opacity : 1) * 100,
   );
+  const cropErrorId = useId();
   const [crop, setCrop] = useState({
-    left: (fill?.kind === "image" ? fill.crop[0] : 0) * 100,
-    top: (fill?.kind === "image" ? fill.crop[1] : 0) * 100,
-    right: (fill?.kind === "image" ? fill.crop[2] : 0) * 100,
-    bottom: (fill?.kind === "image" ? fill.crop[3] : 0) * 100,
+    left: fill?.kind === "image" ? Math.round(fill.crop[0] * 100000) / 1000 : 0,
+    top: fill?.kind === "image" ? Math.round(fill.crop[1] * 100000) / 1000 : 0,
+    right:
+      fill?.kind === "image" ? Math.round(fill.crop[2] * 100000) / 1000 : 0,
+    bottom:
+      fill?.kind === "image" ? Math.round(fill.crop[3] * 100000) / 1000 : 0,
   });
+  const cropEdges: [number, number, number, number] = [
+    crop.left / 100,
+    crop.top / 100,
+    crop.right / 100,
+    crop.bottom / 100,
+  ];
+  const cropError = imageRectangleReason("crop", cropEdges);
+  const invalidImage =
+    fill?.kind !== "image" ||
+    !!cropError ||
+    !Number.isFinite(opacity) ||
+    opacity < 0 ||
+    opacity > 100;
   const [color, setColor] = useState(
     `#${fill?.kind === "solid" ? fill.color : fill?.kind === "linear" || fill?.kind === "radial" ? fill.stops[0]?.color : "ffffff"}`,
   );
@@ -190,16 +235,12 @@ export function PptxBackground({
         onSubmit={(event) => {
           event.preventDefault();
           if (kind === "image") {
+            if (invalidImage) return;
             controller.run(() =>
               editor.editSlides({
                 action: "backgroundImageFormat",
                 mode,
-                crop: [
-                  crop.left / 100,
-                  crop.top / 100,
-                  crop.right / 100,
-                  crop.bottom / 100,
-                ],
+                crop: cropEdges,
                 opacity: opacity / 100,
               }),
             );
@@ -292,7 +333,8 @@ export function PptxBackground({
                       min={0}
                       max={99.999}
                       step={0.001}
-                      value={crop[key]}
+                      aria-describedby={cropError ? cropErrorId : undefined}
+                      value={Number.isFinite(crop[key]) ? crop[key] : ""}
                       onChange={(event) =>
                         setCrop({
                           ...crop,
@@ -311,6 +353,9 @@ export function PptxBackground({
                   <Icon name="undo" />
                   {t.resetCrop}
                 </button>
+                {cropError && (
+                  <p id={cropErrorId}>{pptxReason(state.locale, cropError)}</p>
+                )}
               </fieldset>
               {mode === "tile" && <p>{t.tileCropHint}</p>}
               <label>
@@ -321,7 +366,7 @@ export function PptxBackground({
                   min={0}
                   max={100}
                   step={0.001}
-                  value={opacity}
+                  value={Number.isFinite(opacity) ? opacity : ""}
                   onChange={(event) =>
                     setOpacity(event.currentTarget.valueAsNumber)
                   }
@@ -402,7 +447,7 @@ export function PptxBackground({
           )}
           <button
             type="submit"
-            disabled={kind === "image" && fill?.kind !== "image"}
+            disabled={kind === "image" && invalidImage}
             onMouseDown={(event) => event.preventDefault()}
             aria-label={`${t.apply} ${t.slideBackground}`}
           >
@@ -423,7 +468,9 @@ export function PptxBackground({
             {t.inheritStyleProperty}
           </button>
         </fieldset>
-        {background.reason && <p>{background.reason}</p>}
+        {background.reason && (
+          <p>{pptxReason(state.locale, background.reason)}</p>
+        )}
       </form>
       {fill?.kind === "image" && (
         <ImageInsetsForm
@@ -451,18 +498,23 @@ export function PptxSize({ controller, state, file, disabled }: PanelProps) {
   );
   if (file.format !== "pptx") return null;
   const editor = file.editor,
-    t = messages(state.locale);
+    t = messages(state.locale),
+    current = editor.getSnapshot().data;
+  function applySize(width: number, height: number) {
+    if (current.width === width && current.height === height) return;
+    controller.run(() =>
+      editor.editSlides(
+        { action: "size", width, height },
+        current.slide,
+        current.revision,
+      ),
+    );
+  }
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        controller.run(() =>
-          editor.editSlides({
-            action: "size",
-            width: Number(width),
-            height: Number(height),
-          }),
-        );
+        applySize(Number(width), Number(height));
       }}
     >
       <fieldset disabled={disabled || !!editor.query.slideSizeReason}>
@@ -495,30 +547,41 @@ export function PptxSize({ controller, state, file, disabled }: PanelProps) {
             onChange={(event) => setHeight(event.currentTarget.value)}
           />
         </label>
+        {(
+          [
+            ["16:9", 960],
+            ["4:3", 720],
+          ] as const
+        ).map(([label, presetWidth]) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={
+              current.width === presetWidth && current.height === 540
+            }
+            onClick={() => {
+              setWidth(String(presetWidth));
+              setHeight("540");
+              applySize(presetWidth, 540);
+            }}
+          >
+            {label}
+          </button>
+        ))}
         <button
-          type="button"
-          onClick={() => {
-            setWidth("960");
-            setHeight("540");
-          }}
+          type="submit"
+          aria-label={`${t.apply} ${t.slideSize}`}
+          disabled={
+            Number(width) === current.width && Number(height) === current.height
+          }
         >
-          16:9
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setWidth("720");
-            setHeight("540");
-          }}
-        >
-          4:3
-        </button>
-        <button type="submit" aria-label={`${t.apply} ${t.slideSize}`}>
           <Icon name="check" />
           {t.apply}
         </button>
       </fieldset>
-      {editor.query.slideSizeReason && <p>{editor.query.slideSizeReason}</p>}
+      {editor.query.slideSizeReason && (
+        <p>{pptxReason(state.locale, editor.query.slideSizeReason)}</p>
+      )}
     </form>
   );
 }

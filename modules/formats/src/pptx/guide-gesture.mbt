@@ -48,6 +48,7 @@ pub fn Session::begin_guide(
         edit: None,
         kind: "guide",
         guide: Some({ index, start, position: guide.position, }),
+        table_divider: None,
         snap_lines: [],
         snap_spacing: (false, false),
         snap_size: (false, false),
@@ -66,7 +67,7 @@ fn Session::drag_guide(
   dx : Double,
   dy : Double,
   handle : Int32,
-) -> Json raise @failure.Failure {
+) -> Unit raise @failure.Failure {
   guard handle == 0 else {
     @failure.reject(
       "invalid-transform", "Guide dragging does not use object handles",
@@ -88,7 +89,6 @@ fn Session::drag_guide(
     8
   }
   self.candidate = Some({ ..candidate, guide: Some({ ..drag, position, }), })
-  self.query()
 }
 
 ///|

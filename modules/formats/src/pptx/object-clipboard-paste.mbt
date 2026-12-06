@@ -99,7 +99,10 @@ pub fn Session::paste_object_fragment(
       continue
     }
     let bytes = resource.image.unwrap()
-    let (extension, content_type, _, _) = raster_image_info(bytes)
+    let (extension, content_type, _, _) = raster_image_info(
+      bytes,
+      embedded=true,
+    )
     let mut sequence = 1
     let mut path = ""
     let mut link = ""
@@ -251,7 +254,7 @@ pub fn Session::paste_object_fragment(
       ((bounds.width * 2).to_int(), (bounds.height * 2).to_int())
     } else {
       let bytes = media.get(key).unwrap_or_else(() => self.image_content(key))
-      let (_, _, width, height) = raster_image_info(bytes)
+      let (_, _, width, height) = raster_image_info(bytes, embedded=true)
       (width, height)
     }
     decoded += width.to_int64() * height.to_int64() * 4

@@ -3,6 +3,7 @@ package "open_document/core/opc"
 
 import {
   "moonbitlang/core/json",
+  "moonbitlang/core/set",
   "open_document/core/archive",
   "open_document/core/failure",
   "open_document/core/xml",
@@ -20,10 +21,11 @@ pub struct Package {
   archive : @archive.Package
   names : Map[String, String]
   types : Map[String, String]
-  relationships : Array[Relationship]
+  mut relationships : ReadOnlyArray[Relationship]
   budget : @archive.Budget
   signed : Bool
   mut closed : Bool
+  // private fields
 }
 pub fn Package::changes_metadata(Self, String) -> Bool
 pub fn Package::close(Self) -> Unit
@@ -33,11 +35,12 @@ pub fn Package::decoded_bytes(Self) -> Int32 raise @failure.Failure
 pub fn Package::open(Bytes, @archive.Budget) -> Self raise @failure.Failure
 pub fn Package::open_archive(@archive.Package, @archive.Budget) -> Self raise @failure.Failure
 pub fn Package::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, @archive.Budget) -> Self raise @failure.Failure
+pub fn Package::part_probe(Self, String) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
 pub fn Package::relationships(Self, replacements? : Map[String, Bytes], removed? : Array[String]) -> ReadOnlyArray[Relationship] raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> @archive.Writer raise @failure.Failure
-pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String]) -> Unit raise @failure.Failure
+pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String], validated_xml? : @set.Set[String]) -> Unit raise @failure.Failure
 pub fn Package::verify_output(Self, Bytes, Map[String, Bytes]) -> Unit raise @failure.Failure
 pub fn Package::xml(Self, String) -> @xml.Document raise @failure.Failure
 

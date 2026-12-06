@@ -193,7 +193,7 @@ fn Session::flow_from(
       .map(b => {
         let selection = b.selection.unwrap()
         (
-          b.name.to_lower(),
+          @layout.bookmark_name_key(b.name),
           (
             selection.anchor.paragraph,
             selection.anchor.offset,

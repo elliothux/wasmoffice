@@ -121,13 +121,7 @@ fn Session::select_name(
   guard names.sources.contains((context, name.to_upper())) else {
     @failure.reject("invalid-name", "Unknown defined name in this scope")
   }
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names,
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus, names~)
   let target = scope.map(id => self.sheets[self.sheet_index(id)].name)
   let expression = Named(target, name).resolve_names(
     self.sheets,
@@ -283,13 +277,7 @@ fn Session::edit_name(
     return self.query()
   }
   let changes : Array[@xml.SourceChange] = []
-  let rename_work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names,
-  }
+  let rename_work : FormulaWork = self.formula_work(origin=self.focus, names~)
   let rename = settings.original.bind(old => {
     if old != settings.name && !delete {
       Some(old)
@@ -369,13 +357,7 @@ fn Session::edit_name(
   }
   ignore(self.name_entries(workbook))
   if !delete {
-    let work : FormulaWork = {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: { row: 1, column: 1, },
-      names: candidate_names,
-    }
+    let work : FormulaWork = self.formula_work(names=candidate_names)
     let target = settings.scope.map(id => self.sheets[self.sheet_index(id)].name)
     let expression = Named(target, settings.name).resolve_names(
       self.sheets,
@@ -388,13 +370,10 @@ fn Session::edit_name(
   let sheets = self.sheets.copy()
   let edits : Array[(String, @xml.Edit)] = [(self.main, edit)]
   if delete {
-    let after : FormulaWork = {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: self.focus,
-      names: candidate_names,
-    }
+    let after : FormulaWork = self.formula_work(
+      origin=self.focus,
+      names=candidate_names,
+    )
     for index, sheet in sheets {
       let changes = deleted_name_hyperlinks(
         Tree::new(sheet.document),

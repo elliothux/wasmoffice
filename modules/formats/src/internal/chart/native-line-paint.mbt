@@ -523,6 +523,13 @@ pub fn WorksheetChart::paint(
       implicit=self.categories.is_empty(),
     )
   } else {
-    self.data.paint(width, height, probe, profile, visible~)
+    self.data.paint(
+      width,
+      height,
+      probe,
+      profile,
+      visible~,
+      point_colors=Some(self.point_colors),
+    )
   }
 }

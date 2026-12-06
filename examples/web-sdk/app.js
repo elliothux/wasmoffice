@@ -63,10 +63,13 @@ form.addEventListener("submit", async (event) => {
     mounted = undefined;
     mounted = await mountEditor(document.querySelector("#editor"), {
       format,
-      document: {
-        name: file.name,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      },
+      document:
+        format === "pptx" || format === "pdf"
+          ? file
+          : {
+              name: file.name,
+              bytes: new Uint8Array(await file.arrayBuffer()),
+            },
       resources: { ...assets, fonts, profile },
       ...(styleNonce ? { styleNonce } : {}),
       locale: "en-US",

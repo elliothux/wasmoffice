@@ -76,6 +76,8 @@ pub fn write(
   clean_fonts~ : Bool = false,
   text_groups~ : Array[PdfTextGroup] = [],
   image_smoothing~ : Bool = true,
+  white_transparent_rgb~ : Bool = false,
+  encoded_images? : Map[(String, Bool), PdfEncodedImage],
 ) -> Bytes raise @failure.Failure {
   guard !layout.pages.is_empty() &&
     output_limit > 0 &&
@@ -115,7 +117,8 @@ pub fn write(
       )
     }
     let pages : Array[@page.PdfPage] = []
-    let installed_images : Map[String, (String, @syntax.PdfObject)] = Map([])
+    let installed_images : Map[(String, Bool), (String, @syntax.PdfObject)] = Map([],
+    )
     let gradients : Map[String, (String, @syntax.PdfObject)] = Map([])
     let gradient_masks : Map[String, @syntax.PdfObject] = Map([])
     let patterns : Map[String, (String, @syntax.PdfObject)] = Map([])
@@ -461,51 +464,46 @@ pub fn write(
                 "invalid-drawing", "Invalid positioned image opacity",
               )
             }
-            let entry = if installed_images.get(image.key) is Some(entry) {
+            let white = white_transparent_rgb && image.interpolate is None
+            let key = (image.key, white)
+            let entry = if installed_images.get(key) is Some(entry) {
               entry
             } else {
-              let source = images.get(image.key)
-              guard source.rgba.length() <= output_limit else {
-                @failure.reject(
-                  "limit-exceeded", "PDF image exceeds output budget",
-                )
+              let encoded = match encoded_images {
+                Some(preencoded) if preencoded.get(key) is Some(item) => item
+                _ =>
+                  encode_image_for_pdf(
+                    images.get(image.key),
+                    output_limit,
+                    white_transparent_rgb=white,
+                  )
               }
               let id = "I\{installed_images.length()}"
-              let rgb : Array[Byte] = []
-              let alpha : Array[Byte] = []
-              for pixel in 0..<(source.width * source.height) {
-                rgb.push(source.rgba[pixel * 4])
-                rgb.push(source.rgba[pixel * 4 + 1])
-                rgb.push(source.rgba[pixel * 4 + 2])
-                alpha.push(source.rgba[pixel * 4 + 3])
-              }
               let common : Array[(String, @syntax.PdfObject)] = [
                 ("Type", tag("XObject")),
                 ("Subtype", tag("Image")),
-                ("Width", @syntax.PdfInteger(source.width)),
-                ("Height", @syntax.PdfInteger(source.height)),
+                ("Width", @syntax.PdfInteger(encoded.width)),
+                ("Height", @syntax.PdfInteger(encoded.height)),
                 ("BitsPerComponent", @syntax.PdfInteger(8)),
                 ("Interpolate", @syntax.PdfBoolean(image_smoothing)),
                 ("Filter", tag("FlateDecode")),
               ]
-              let mask = document.add_object(
-                stream(
-                  @flate.pdf_flate_encode(Bytes::from_array(alpha)),
-                  common + [("ColorSpace", tag("DeviceGray"))],
-                ),
-              )
+              let rgb_fields : Array[(String, @syntax.PdfObject)] = common +
+                [("ColorSpace", tag("DeviceRGB"))]
+              if encoded.alpha_flate is Some(alpha_bytes) {
+                let mask = document.add_object(
+                  stream(
+                    alpha_bytes,
+                    common + [("ColorSpace", tag("DeviceGray"))],
+                  ),
+                )
+                rgb_fields.push(("SMask", @syntax.PdfIndirect(mask)))
+              }
               let object = document.add_object(
-                stream(
-                  @flate.pdf_flate_encode(Bytes::from_array(rgb)),
-                  common +
-                  [
-                    ("ColorSpace", tag("DeviceRGB")),
-                    ("SMask", @syntax.PdfIndirect(mask)),
-                  ],
-                ),
+                stream(encoded.rgb_flate, rgb_fields),
               )
               let entry = (id, @syntax.PdfIndirect(object))
-              installed_images[image.key] = entry
+              installed_images[key] = entry
               entry
             }
             if !image_objects.iter().any(item => item.0 == entry.0) {

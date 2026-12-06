@@ -2,21 +2,28 @@ import {
   NativeTextInput,
   type NativeInputHost,
 } from "@open-document/web-core/text-input";
+import { pptxTextFrameUnits } from "@open-document/wasm/engine-source";
 import type { PptxQuery } from "../core/pptx.js";
 import type { PptxClient } from "./pptx.js";
 
 /** Presentation positions and composition candidates stay in the format core. */
 export class PresentationInput extends NativeTextInput<PptxQuery> {
+  private pendingSelection: Promise<void> | undefined;
+
   constructor(
-    input: HTMLTextAreaElement,
+    private readonly target: HTMLTextAreaElement,
     signal: AbortSignal,
     client: PptxClient,
-    host: NativeInputHost<PptxQuery>,
+    host: Omit<NativeInputHost<PptxQuery>, "limit">,
     layoutId: () => number,
     profile: Record<string, string>,
   ) {
+    const textSelected = () => {
+      const state = host.state();
+      return state.selection.mode === "text" && !state.readOnlyReason;
+    };
     super(
-      input,
+      target,
       signal,
       {
         async begin(revision) {
@@ -60,8 +67,14 @@ export class PresentationInput extends NativeTextInput<PptxQuery> {
         },
         cancel: (revision, candidateId) =>
           client.execute({ operation: "cancelPptx", revision, candidateId }),
-        replace: (revision, text) =>
-          client.execute({ operation: "replacePptx", revision, text, profile }),
+        replace: (revision, text, inputGroup) =>
+          client.execute({
+            operation: "replacePptx",
+            revision,
+            text,
+            profile,
+            inputGroup,
+          }),
         delete: (revision, direction) =>
           client.execute({
             operation: "deletePptx",
@@ -79,8 +92,40 @@ export class PresentationInput extends NativeTextInput<PptxQuery> {
           }),
         softBreak: "\u2028",
         nativeEnter: false,
+        keepTypingGroupOnNavigation: true,
       },
-      host,
+      {
+        ...host,
+        limit: () => pptxTextFrameUnits,
+        available: () =>
+          host.available() && (textSelected() || !!this.pendingSelection),
+        enqueue: (operation, kind) => {
+          const selection = this.pendingSelection;
+          return host.enqueue(async () => {
+            if (selection) {
+              // The selection precedes this input in the same command queue.
+              try {
+                await selection;
+                if (!textSelected()) return;
+              } catch {
+                return;
+              }
+            }
+            if (kind === "composition" || textSelected()) await operation();
+          }, kind);
+        },
+      },
     );
+    target.addEventListener("blur", () => this.endGroup(), { signal });
+  }
+
+  /** Admit native keystrokes while the requested text selection reaches the core. */
+  focusForSelection(selection: Promise<void>): Promise<void> {
+    this.pendingSelection = selection;
+    this.target.focus({ preventScroll: true });
+    return selection.finally(() => {
+      if (this.pendingSelection === selection)
+        this.pendingSelection = undefined;
+    });
   }
 }

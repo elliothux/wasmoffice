@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DocumentEditor, DocumentSearchResult } from "../web/editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -28,10 +28,16 @@ export function DocxSearch({
     !!result &&
     (result.documentId !== snapshot.documentId ||
       result.revision !== snapshot.revision);
-  const changeQuery = () => setResult(undefined);
+  const request = useRef(0);
+  const changeQuery = () => {
+    request.current++;
+    setResult(undefined);
+  };
   const find = () =>
     controller.run(async () => {
+      const id = ++request.current;
       const found = await editor.search.find(text, { matchCase, wholeWord });
+      if (id !== request.current) return;
       setResult(found);
       setSelected(0);
     });

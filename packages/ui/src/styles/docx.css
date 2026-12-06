@@ -161,3 +161,43 @@
   border-left: 1px dashed var(--od-ui-accent);
   pointer-events: none;
 }
+
+.od-status-wordcount {
+  min-height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--od-ui-muted);
+  font-size: var(--od-ui-small);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.od-status-wordcount:hover:enabled {
+  background: var(--od-ui-hover);
+  color: var(--od-ui-ink);
+}
+.od-script-symbol {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.od-script-symbol sup,
+.od-script-symbol sub {
+  font-size: 8px;
+}
+.od-page-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--od-ui-small);
+  color: var(--od-ui-muted);
+}
+.od-page-jump input {
+  width: 56px;
+  min-height: 26px;
+  padding: 0 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

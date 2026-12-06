@@ -3,6 +3,7 @@ export class CommandQueue {
   private tail: Promise<void> = Promise.resolve();
   private count = 0;
   private nonBlockingCount = 0;
+  private viewportCount = 0;
   private epoch = 0;
 
   constructor(
@@ -12,6 +13,10 @@ export class CommandQueue {
 
   get pending(): number {
     return this.count;
+  }
+
+  get pendingDocumentCommands(): number {
+    return this.count - this.viewportCount;
   }
 
   get blocking(): number {
@@ -34,23 +39,22 @@ export class CommandQueue {
     operation: () => Promise<T>,
     started: () => void,
     settled: (result: PromiseSettledResult<void>) => void,
-    nonBlocking = false,
+    nonBlocking: boolean | "viewport" = false,
   ): Promise<T> {
     if (this.count >= this.limit) return Promise.reject(this.overflow());
     this.count++;
     if (nonBlocking) this.nonBlockingCount++;
+    if (nonBlocking === "viewport") this.viewportCount++;
     const result = this.tail.then(operation);
+    const finish = (outcome: PromiseSettledResult<void>) => {
+      this.count--;
+      if (nonBlocking) this.nonBlockingCount--;
+      if (nonBlocking === "viewport") this.viewportCount--;
+      settled(outcome);
+    };
     this.tail = result.then(
-      () => {
-        this.count--;
-        if (nonBlocking) this.nonBlockingCount--;
-        settled({ status: "fulfilled", value: undefined });
-      },
-      (reason: unknown) => {
-        this.count--;
-        if (nonBlocking) this.nonBlockingCount--;
-        settled({ status: "rejected", reason });
-      },
+      () => finish({ status: "fulfilled", value: undefined }),
+      (reason: unknown) => finish({ status: "rejected", reason }),
     );
     started();
     return result;

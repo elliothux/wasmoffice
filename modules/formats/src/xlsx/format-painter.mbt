@@ -76,6 +76,7 @@ pub fn Session::capture_format(
   revision : Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
+  self.require_single_area()
   let (id, selected) = self.selection
   let sheet = self.sheets[self.sheet_index(id)]
   let range = sheet.merge_target(selected)
@@ -118,6 +119,7 @@ pub fn Session::apply_format(
   merges : Array[Range],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
+  self.require_single_area()
   guard pattern.length() > 0 &&
     pattern[0].length() > 0 &&
     pattern.length().to_int64() * pattern[0].length().to_int64() <=

@@ -1,3 +1,4 @@
+import { pptxReason } from "./presentation-messages.js";
 import {
   mediaImageCommand,
   type PptxShowLayout,
@@ -10,6 +11,7 @@ import { pptxMediaVolumeMax } from "@open-document/wasm/engine-source";
 import type { PptxClient } from "./pptx.js";
 
 export interface PresentationMediaLabels {
+  locale?: string;
   mediaTitle: string;
   mediaPlay: string;
   mediaPause: string;
@@ -51,6 +53,7 @@ export class PresentationShowMedia {
     controls: HTMLElement,
     signal: AbortSignal,
     private readonly labels: PresentationMediaLabels,
+    private readonly locale: () => string | undefined,
     private readonly send: (change: PptxShowMediaChange) => Promise<void>,
     private readonly redraw: () => void,
   ) {
@@ -100,8 +103,11 @@ export class PresentationShowMedia {
           stop = document.createElement("button"),
           reason = document.createElement("p");
         element.setAttribute("role", "group");
-        element.setAttribute("aria-label", media.label || media.kind);
-        name.textContent = media.label || media.kind;
+        element.setAttribute(
+          "aria-label",
+          media.label || pptxReason(this.locale(), media.kind),
+        );
+        name.textContent = media.label || pptxReason(this.locale(), media.kind);
         play.type = stop.type = "button";
         stop.textContent = this.labels.mediaStop;
         play.addEventListener("click", () => this.action(media.object));
@@ -132,24 +138,32 @@ export class PresentationShowMedia {
         (media.state !== "playing" && !media.visible) ||
         (media.token === 0 && !!media.reason);
       row.stop.disabled = media.state === "stopped" || media.token === 0;
-      row.reason.textContent =
-        media.reason ||
-        this.players.get(media.object)?.feedbackError ||
-        row.error;
-      row.reason.setAttribute(
-        "role",
-        ["error", "blocked"].includes(media.state) ||
-          !!row.error ||
-          !!this.players.get(media.object)?.feedbackError
-          ? "alert"
-          : "status",
-      );
+      this.renderReason(media, row);
       if (media.state === "playing" && !this.players.has(media.object))
         await this.create(media);
       const player = this.players.get(media.object);
       if (player) this.apply(media, player);
     }
     this.panel.hidden = !state.media.length;
+  }
+  refreshReasons(): void {
+    for (const media of this.state?.media ?? []) {
+      const row = this.rows.get(media.object);
+      if (row) this.renderReason(media, row);
+    }
+  }
+  private renderReason(media: PptxShowMediaState, row: Row): void {
+    const feedback = this.players.get(media.object)?.feedbackError || row.error;
+    row.reason.textContent = pptxReason(
+      this.locale(),
+      media.reason || feedback,
+    );
+    row.reason.setAttribute(
+      "role",
+      ["error", "blocked"].includes(media.state) || feedback
+        ? "alert"
+        : "status",
+    );
   }
   private action(object: string, action?: "stop"): void {
     const media = this.state?.media.find((item) => item.object === object);
@@ -164,7 +178,7 @@ export class PresentationShowMedia {
       const row = this.rows.get(object);
       if (row && !this.closed) {
         row.error = error instanceof Error ? error.message : String(error);
-        row.reason.textContent = row.error;
+        row.reason.textContent = pptxReason(this.locale(), row.error);
         row.reason.setAttribute("role", "alert");
       }
     });
@@ -364,7 +378,7 @@ export class PresentationShowMedia {
     this.unload(player);
     const row = this.rows.get(id);
     if (row) {
-      row.reason.textContent = player.feedbackError;
+      row.reason.textContent = pptxReason(this.locale(), player.feedbackError);
       row.reason.setAttribute("role", "alert");
     }
   }

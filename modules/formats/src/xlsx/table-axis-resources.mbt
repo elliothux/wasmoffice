@@ -113,13 +113,7 @@ fn Session::table_reference_removals(
   parts : Map[String, @xml.Document],
   edits : Array[(String, @xml.Edit)],
 ) -> @xml.Document raise @failure.Failure {
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   let mut workbook = workbook
   for (table, removed, deleted) in changes {
     let changes = resized_table_references(
@@ -191,13 +185,7 @@ fn Session::axis_table_cells(
   edits : Array[(String, @xml.Edit)],
 ) -> (Sheet, Array[String]) raise @failure.Failure {
   let updates : Map[String, CellContent] = Map([])
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: self.focus,
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work(origin=self.focus)
   for plan in plans {
     guard plan.after is Some(table) && table.sheet == sheet.id else { continue }
     if change.band is None &&

@@ -1,3 +1,4 @@
+import type { DocxHit } from "../core/docx-hit.js";
 import type { PageLayout } from "../core/preview.js";
 
 export function docxPageText(layout: PageLayout, page: number): string {
@@ -22,14 +23,22 @@ export function createDocumentElements(
     text = document.createElement("pre");
   container.setAttribute("role", "region");
   container.tabIndex = -1;
-  container.setAttribute("aria-label", "Document editor");
-  text.setAttribute("aria-label", "Current page text");
-  input.setAttribute("aria-label", "Document text input");
+  const setLocale = (locale: string) => {
+    const zh = locale === "zh-CN";
+    container.setAttribute("aria-label", zh ? "文档编辑器" : "Document editor");
+    text.setAttribute("aria-label", zh ? "当前页文本" : "Current page text");
+    input.setAttribute(
+      "aria-label",
+      zh ? "文档文本输入" : "Document text input",
+    );
+  };
+  setLocale("en-US");
   input.setAttribute(
     "aria-keyshortcuts",
     "Shift+Enter Control+Enter Meta+Enter Tab Escape",
   );
   input.setAttribute("aria-description", description);
+  input.setAttribute("data-od-canvas-input", "");
   input.autocomplete = "off";
   input.spellcheck = false;
   input.setAttribute("autocapitalize", "off");
@@ -45,6 +54,7 @@ export function createDocumentElements(
   Object.assign(viewport.style, {
     position: "relative",
     overflow: "auto",
+    scrollbarGutter: "stable",
     flex: "1",
     minHeight: "0",
   });
@@ -63,5 +73,30 @@ export function createDocumentElements(
     clipPath: "inset(50%)",
   });
   container.append(viewport, text);
-  return { container, viewport, input, text };
+  return { container, viewport, input, text, setLocale };
+}
+
+/** Anchor native text input only to a caret on the displayed page. */
+export function positionDocumentInput(
+  input: HTMLTextAreaElement,
+  scale: number,
+  caret?: DocxHit,
+): void {
+  input.style.left = caret ? `${caret.x * scale}px` : "0px";
+  input.style.top = caret ? `${caret.y * scale}px` : "0px";
+  input.style.height = caret ? `${caret.height * scale}px` : "1px";
+}
+
+export function fitDocumentWidth(
+  surface: HTMLElement,
+  viewport: HTMLElement,
+  widthPt: number,
+): number {
+  const { paddingLeft, paddingRight } = getComputedStyle(surface);
+  const width =
+    surface.clientWidth -
+    parseFloat(paddingLeft) -
+    parseFloat(paddingRight) -
+    (viewport.offsetWidth - viewport.clientWidth);
+  return width > 0 ? Math.min(1, width / ((widthPt * 96) / 72)) : 1;
 }

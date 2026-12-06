@@ -18,6 +18,12 @@ priv struct ChartQuery {
   names : Array[String]
   values : Array[String]
   data : String
+  seriesLabels : Array[String]
+  pointLabels : Array[String]
+  pointCounts : Array[Int32]
+  seriesColors : Array[String]
+  pointColors : Array[ChartPointColor]
+  nativeFormat : Bool
   bindingReason : String
 }
 
@@ -74,6 +80,16 @@ pub fn Session::charts(
         names: settings.names,
         values: settings.values,
         data: chart.data.tsv(),
+        seriesLabels: chart.data.series.map(series => series.name),
+        pointLabels: chart.data.categories,
+        pointCounts: chart.data.series.map(series => series.values.length()),
+        seriesColors: if chart.has_native_format() || circular_palette(chart) {
+          []
+        } else {
+          Array::makei(chart.data.series.length(), index => chart.color(index))
+        },
+        pointColors: chart_point_colors(chart),
+        nativeFormat: chart.has_native_format(),
         bindingReason: if object.chart_pending {
           uncalculated_chart_reason
         } else {

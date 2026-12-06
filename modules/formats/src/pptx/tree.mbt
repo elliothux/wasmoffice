@@ -8,11 +8,26 @@ let drawing_uri = "http://schemas.openxmlformats.org/drawingml/2006/main"
 let relationship_uri = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 ///|
+/// Metadata from immutable original parts. Edited XML and media take precedence.
+priv struct SourceCache {
+  trees : Map[String, Tree]
+  tiff_sizes : Map[String, (Int32, Int32)?]
+  mut pending_tiff : String?
+}
+
+///|
+fn SourceCache::new() -> SourceCache {
+  { trees: Map([]), tiff_sizes: Map([]), pending_tiff: None, }
+}
+
+///|
 priv struct Tree {
   part : String
   document : @xml.Document
   nodes : Map[Int32, @xml.Node]
   children : Map[Int32, Array[@xml.Node]]
+  mut size_checked : Bool
+  mut shape_references : Array[(@xml.Node, String)]?
 }
 
 ///|
@@ -27,7 +42,32 @@ fn Tree::new(part : String, document : @xml.Document) -> Tree {
       children[node.parent] = [node]
     }
   }
-  { part, document, nodes, children, }
+  {
+    part,
+    document,
+    nodes,
+    children,
+    size_checked: false,
+    shape_references: None,
+  }
+}
+
+///|
+fn Tree::shape_references(self : Tree) -> Array[(@xml.Node, String)] {
+  if self.shape_references is Some(references) {
+    return references
+  }
+  let references = []
+  for node in self.document.nodes() {
+    for attribute in node.attributes {
+      if attribute.name is ("spid" | "spId" | "shapeId" | "shapeIdRef") ||
+        (node.name is ("stCxn" | "endCxn") && attribute.name == "id") {
+        references.push((node, attribute.value))
+      }
+    }
+  }
+  self.shape_references = Some(references)
+  references
 }
 
 ///|
@@ -186,17 +226,17 @@ fn relation(
 ///|
 fn load_tree(
   opc : @opc.Package,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   part : String,
   parts~ : Map[String, @xml.Document] = Map([]),
 ) -> Tree raise @failure.Failure {
   if parts.get(part) is Some(document) {
     return Tree::new(part, document)
   }
-  if cache.get(part) is Some(tree) {
+  if cache.trees.get(part) is Some(tree) {
     return tree
   }
-  guard cache.length() < 2048 else {
+  guard cache.trees.length() < 2048 else {
     @failure.reject("limit-exceeded", "PPTX dependency count exceeds budget")
   }
   let tree = Tree::new(part, opc.xml(part))
@@ -210,7 +250,7 @@ fn load_tree(
       ids[id] = true
     }
   }
-  cache[part] = tree
+  cache.trees[part] = tree
   tree
 }
 
@@ -271,4 +311,14 @@ fn insertion(node : @xml.Node, xml : String) -> @xml.SourceChange {
   } else {
     { node: node.id, offset: node.closing_start - node.start, length: 0, xml, }
   }
+}
+
+///|
+fn shape_tree(tree : Tree) -> @xml.Node raise @failure.Failure {
+  let root = tree.document.nodes()[0]
+  tree.required(
+    tree.required(root.id, "cSld", uri=presentation_uri).id,
+    "spTree",
+    uri=presentation_uri,
+  )
 }

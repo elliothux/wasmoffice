@@ -1,3 +1,4 @@
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import {
   xlsxWorksheetColumns,
   xlsxWorksheetRows,
@@ -15,7 +16,8 @@ export function XlsxOutlinePanel({
   if (file.format !== "xlsx") return null;
   const t = messages(state.locale),
     editor = file.editor,
-    query = editor.currentState;
+    query = editor.currentState,
+    multi = hasMultipleAreas(query.selection);
   return (
     <fieldset disabled={disabled || !!query.outline.reason}>
       <legend>
@@ -23,6 +25,7 @@ export function XlsxOutlinePanel({
         {t.outline}
       </legend>
       <p>{t.outlineHelp}</p>
+      {multi && <p>{singleRangeHelp(state.locale)}</p>}
       {(["rows", "columns"] as const).map((axis) => {
         const outline = query.outline[axis],
           range = query.selection.range;
@@ -41,7 +44,7 @@ export function XlsxOutlinePanel({
             </legend>
             <button
               type="button"
-              disabled={last - first >= 4095}
+              disabled={multi || last - first >= 4095}
               onClick={() =>
                 controller.run(() =>
                   editor.objects.editSheet({
@@ -58,7 +61,7 @@ export function XlsxOutlinePanel({
             </button>
             <button
               type="button"
-              disabled={last - first >= 4095}
+              disabled={multi || last - first >= 4095}
               onClick={() =>
                 controller.run(() =>
                   editor.objects.editSheet({

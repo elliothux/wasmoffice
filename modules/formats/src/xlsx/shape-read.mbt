@@ -167,7 +167,7 @@ fn Session::read_sheet_shape(
   guard nonvisual.attributes.all(a => a.uri.is_empty() && a.name == "txBox") else {
     @failure.reject("unsupported-drawing", "Unknown shape nonvisual settings")
   }
-  ignore(tree.shape_children(nonvisual, ["spLocks"]))
+  let locks = tree.shape_children(nonvisual, ["spLocks"])
   let properties = tree.picture_node(source.id, "spPr")
   ignore(
     tree.shape_children(properties, [
@@ -180,12 +180,8 @@ fn Session::read_sheet_shape(
     "xfrm",
     uri=picture_drawing_uri,
   )
+  let rotation = read_drawing_rotation(transform)
   if transform is Some(transform) {
-    guard transform.attributes.is_empty() else {
-      @failure.reject(
-        "unsupported-drawing", "Shape rotation and flips require support",
-      )
-    }
     ignore(tree.shape_children(transform, ["off", "ext"]))
   }
   let geometry = tree.picture_node(
@@ -228,11 +224,9 @@ fn Session::read_sheet_shape(
   let mut shared_style = None
   let mut shared_align = None
   if tree.picture_child(source.id, "txBody") is Some(body) {
-    let blank = tree.document
-      .nodes()
+    let blank = tree
+      .drawing_subtree(body)
       .all(node => {
-        node.start < body.start ||
-        node.end > body.end ||
         node.uri != picture_drawing_uri ||
         node.name != "t" ||
         node.text.iter().all(c => [' ', '\t', '\r', '\n'].contains(c))
@@ -332,6 +326,7 @@ fn Session::read_sheet_shape(
           "l" => "left"
           "ctr" => "center"
           "r" => "right"
+          "just" => "justify"
           _ =>
             @failure.reject(
               "unsupported-drawing", "Unsupported shape paragraph alignment",
@@ -406,7 +401,7 @@ fn Session::read_sheet_shape(
       @failure.reject("unsupported-drawing", "Unknown shape client data")
     }
   }
-  {
+  let object : SheetObject = {
     id,
     part,
     tree,
@@ -414,6 +409,8 @@ fn Session::read_sheet_shape(
     frame,
     anchor,
     rect,
+    rotation,
+    picture_flip: (false, false),
     name: identity.attribute("name").unwrap_or("Shape"),
     description: identity.attribute("descr").unwrap_or(""),
     media: None,
@@ -423,6 +420,9 @@ fn Session::read_sheet_shape(
     slicer: None,
     timeline: None,
     crop: [0, 0, 0, 0],
+    locks: tree.drawing_locks(source),
+    pointer_selectable: false,
+    shape_text_editable: false,
     shape: Some({
       preset,
       text_box: flag(nonvisual, "txBox"),
@@ -448,4 +448,20 @@ fn Session::read_sheet_shape(
     .unwrap_or(true),
     visible: !flag(identity, "hidden"),
   }
+  let pointer_selectable = object.can_select()
+  let shape_text_editable = object.visible &&
+    pointer_selectable &&
+    preset != "line" &&
+    (try {
+      if locks.any(lock => flag(lock, "noTextEdit")) {
+        false
+      } else {
+        object.check_shape_source()
+        ignore(object.shape_settings(rect).checked(dimensions))
+        true
+      }
+    } catch {
+      @failure.Failure(..) => false
+    })
+  { ..object, pointer_selectable, shape_text_editable, }
 }

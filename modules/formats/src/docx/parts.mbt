@@ -33,6 +33,24 @@ fn Session::replacements(
 }
 
 ///|
+fn Session::validated_xml(
+  self : Session,
+  document : @xml.Document,
+  parts : Map[String, @xml.Document],
+) -> Set[String] {
+  let validated : Set[String] = Set([])
+  for name, part in parts {
+    if !part.is_original() || !self.opc.names.contains(name.to_lower()) {
+      validated.add(name)
+    }
+  }
+  if !document.is_original() {
+    validated.add(self.main)
+  }
+  validated
+}
+
+///|
 fn Session::relationships(
   self : Session,
 ) -> ReadOnlyArray[@opc.Relationship] raise @failure.Failure {

@@ -470,7 +470,7 @@ fn FormulaParser::atom(
           | "LOG10"
           | "RADIANS"
           | "DEGREES" => args.length() == 1
-          "PI" | "RAND" => args.is_empty()
+          "PI" | "RAND" | "TODAY" => args.is_empty()
           "LEN" | "LOWER" | "UPPER" | "TRIM" => args.length() == 1
           "YEAR"
           | "MONTH"

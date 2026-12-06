@@ -205,13 +205,7 @@ fn Session::hyperlink_destination(
       "invalid-operation", "External hyperlinks require an explicit platform open",
     )
   }
-  let work = work.unwrap_or_else(() => {
-    random: None,
-    remaining: 1048576,
-    date1904: self.date1904,
-    origin,
-    names: self.formula_names(),
-  })
+  let work = work.unwrap_or_else(() => self.formula_work(origin~))
   work.spend(amount=target.length())
   work.origin = origin
   let expression = parse_formula(target[1:].to_owned()).resolve_names(

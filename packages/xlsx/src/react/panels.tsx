@@ -2,6 +2,7 @@ export type { PanelProps } from "./context.js";
 import type { PanelProps } from "./context.js";
 import { Command, Group } from "@open-document/ui/controls";
 import {
+  EditorColorPalette,
   EditorCommandButton,
   EditorFontControls,
   EditorPanel,
@@ -16,18 +17,38 @@ import {
   XlsxSheetStrip,
   XlsxSheets,
   XlsxFrozen,
+  freezeActions,
   XlsxView,
 } from "./xlsx-sheets.js";
 import { XlsxOutlinePanel } from "./xlsx-outline.js";
 import { XlsxTablesPanel } from "./xlsx-tables.js";
 import { XlsxPivotsPanel } from "./xlsx-pivot.js";
 import { XlsxNames } from "./xlsx-names.js";
+import { XlsxShapes } from "./xlsx-shapes.js";
+import { XlsxDrawingAngle } from "./xlsx-drawing-angle.js";
+import { XlsxPictures } from "./xlsx-pictures.js";
+import { XlsxCharts } from "./xlsx-charts.js";
+import { XlsxConditional } from "./xlsx-conditional.js";
 import { XlsxFormat } from "./xlsx-format.js";
 import { XlsxSearch } from "./xlsx-search.js";
 import { XlsxSort } from "./xlsx-sort.js";
 import { XlsxDataTools } from "./xlsx-data-tools.js";
 import { XlsxFilter } from "./xlsx-filter.js";
 import { XlsxPrintSetup, XlsxPrintCommands } from "./xlsx-print-setup.js";
+import {
+  drawingPanels,
+  drawingTaskPrefix,
+  xlsxContextActions as buildXlsxContextActions,
+  xlsxDrawingAction,
+  xlsxDrawingContextActions,
+  xlsxDrawingEscape,
+} from "./xlsx-context-menu.js";
+import {
+  XlsxDataQuickCommands,
+  XlsxHomeQuickControls,
+  XlsxInsertQuickCommands,
+} from "./xlsx-ribbon-quick.js";
+export { xlsxDrawingAction, xlsxDrawingContextActions, xlsxDrawingEscape };
 
 export const xlsxTabs = [
   { id: "edit", label: "homeTab" },
@@ -39,6 +60,7 @@ export const xlsxTabs = [
 
 const labels = {
   format: "cellFormat",
+  conditional: "conditionalFormatting",
   find: "findReplace",
   sheets: "manageSheets",
   dimensions: "dimensions",
@@ -57,6 +79,7 @@ const labels = {
 type Task = keyof typeof labels;
 const icons = {
   format: "format-painter",
+  conditional: "magic-wand",
   find: "search",
   sheets: "file-spreadsheet",
   dimensions: "ruler",
@@ -85,13 +108,7 @@ function action(props: PanelProps, task: Task) {
 }
 
 export function xlsxContextActions(props: PanelProps) {
-  return props.state.mode === "view"
-    ? [action(props, "find")]
-    : [
-        action(props, "format"),
-        action(props, "dimensions"),
-        action(props, "find"),
-      ];
+  return buildXlsxContextActions(props, (task) => action(props, task));
 }
 
 export function FormatCommands(props: PanelProps & { tab: string }) {
@@ -115,8 +132,44 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
   if (tab === "edit" && state.mode === "edit") {
     const format = editor.currentState.formatting;
     const unavailable = disabled || !!format.readOnlyReason;
+    const layout = editor.currentLayout;
+    const drawing =
+      layout?.sheet === editor.currentState.sheet
+        ? layout.objects.find(
+            (object) =>
+              object.selected &&
+              object.kind !== "chart" &&
+              object.kind !== "slicer" &&
+              object.kind !== "timeline",
+          )
+        : undefined;
     return (
       <>
+        {drawing && layout && (
+          <Group
+            label={
+              drawing.kind === "picture" ? t.pictureProperties : t.xlsxShapes
+            }
+          >
+            <Command
+              label={
+                drawing.kind === "picture"
+                  ? t.editWorksheetPicture
+                  : t.editWorksheetShape
+              }
+              icon={drawing.kind === "picture" ? "image" : "shapes"}
+              disabled={disabled}
+              action={() =>
+                workspace.showTask(
+                  drawingTaskPrefix(
+                    drawing.kind === "picture" ? "picture" : "shape",
+                    layout.sheet,
+                  ) + drawing.id,
+                )
+              }
+            />
+          </Group>
+        )}
         <Group label={t.font}>
           <EditorFontControls
             commands={controller.commands}
@@ -140,41 +193,65 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
             {(["bold", "italic", "underline", "strike"] as const).map((id) => (
               <EditorCommandButton key={id} id={id} iconOnly />
             ))}
+            {(["color", "fill"] as const).map((field) => (
+              <EditorColorPalette
+                key={field}
+                commands={controller.commands}
+                label={field === "fill" ? t.cellFill : t.textColor}
+                icon={field === "fill" ? "paint-bucket" : "text"}
+                {...(field === "fill" && { noFillLabel: t.noCellFill })}
+                custom={t.customColor}
+                mixed={t.mixed}
+                value={format[field]}
+                disabled={unavailable}
+                portal={workspace.portal}
+                apply={(value, target) =>
+                  controller.run(() =>
+                    editor.formatCells({ [field]: value }, () =>
+                      controller.commands.assertTarget(target),
+                    ),
+                  )
+                }
+              />
+            ))}
           </div>
         </Group>
         <Group label={t.cellFormat}>
           <XlsxNumberFormat {...props} />
           <XlsxBorders {...props} />
-          {(["left", "center", "right", "justify"] as const).map(
-            (horizontal, index) => {
-              const label = [
-                t.alignLeft,
-                t.alignCenter,
-                t.alignRight,
-                t.alignJustify,
-              ][index]!;
-              return (
-                <button
-                  key={horizontal}
-                  type="button"
-                  className="od-icon-command"
-                  aria-label={label}
-                  title={label}
-                  aria-pressed={
-                    format.horizontal === null
-                      ? "mixed"
-                      : format.horizontal === horizontal
-                  }
-                  disabled={unavailable}
-                  onClick={() =>
-                    controller.run(() => editor.formatCells({ horizontal }))
-                  }
-                >
-                  <Icon name={`align-${horizontal}`} />
-                </button>
-              );
-            },
-          )}
+          <div className="od-xlsx-align-toggles">
+            {(["left", "center", "right", "justify"] as const).map(
+              (horizontal, index) => {
+                const label = [
+                  t.alignLeft,
+                  t.alignCenter,
+                  t.alignRight,
+                  t.alignJustify,
+                ][index]!;
+                return (
+                  <button
+                    key={horizontal}
+                    type="button"
+                    className="od-icon-command"
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={
+                      format.horizontal === null
+                        ? "mixed"
+                        : format.horizontal === horizontal
+                    }
+                    disabled={unavailable}
+                    onClick={() =>
+                      controller.run(() => editor.formatCells({ horizontal }))
+                    }
+                  >
+                    <Icon name={`align-${horizontal}`} />
+                  </button>
+                );
+              },
+            )}
+          </div>
+          <XlsxHomeQuickControls {...props} />
         </Group>
         <Group label={t.clearMenu}>
           <RibbonMenu
@@ -208,6 +285,15 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
             <Icon name="chevron-down" />
           </RibbonMenu>
         </Group>
+        <Group label={t.conditionalFormatting}>
+          <Command
+            label={t.conditionalFormatting}
+            icon={icons.conditional}
+            action={() => workspace.showTask("conditional")}
+            pressed={workspace.task === "conditional"}
+            disabled={disabled}
+          />
+        </Group>
         <RibbonActions
           portal={workspace.portal}
           label={t.documentTools}
@@ -231,46 +317,143 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
           disabled={disabled}
         />
         <Group label={t.documentTools}>
+          {state.mode === "edit" && (
+            <RibbonMenu
+              actions={freezeActions({ controller, state, editor, disabled })}
+              label={t.freezePanes}
+              portal={workspace.portal}
+              className="od-command"
+              disabled={
+                disabled ||
+                !!state.document?.stopped ||
+                !!editor.currentState.frozen.readOnlyReason
+              }
+            >
+              <Icon name="grid" />
+              <span>{t.freezePanes}</span>
+              <Icon name="chevron-down" />
+            </RibbonMenu>
+          )}
           {show("view")}
           {show("print")}
           {show("find")}
         </Group>
       </>
     );
+  if (tab === "insert")
+    return (
+      <XlsxInsertQuickCommands {...props}>
+        {(["objects", "tables"] as const).map(show)}
+      </XlsxInsertQuickCommands>
+    );
+  if (tab === "data")
+    return (
+      <XlsxDataQuickCommands {...props}>
+        {(
+          [
+            "sort",
+            "filter",
+            "validation",
+            "pivots",
+            "names",
+            "outline",
+          ] as const
+        ).map(show)}
+      </XlsxDataQuickCommands>
+    );
   const group: { label: string; tasks: readonly Task[] } =
-    tab === "insert"
-      ? { label: t.insertTabLabel, tasks: ["objects", "tables"] }
-      : tab === "data"
-        ? {
-            label: t.dataTab,
-            tasks: [
-              "sort",
-              "filter",
-              "validation",
-              "pivots",
-              "names",
-              "outline",
-            ],
-          }
-        : tab === "review"
-          ? { label: t.reviewTab, tasks: ["review", "find"] }
-          : { label: t.documentTools, tasks: ["find"] };
+    tab === "review"
+      ? { label: t.reviewTab, tasks: ["review", "find"] }
+      : { label: t.documentTools, tasks: ["find"] };
   return <Group label={group.label}>{group.tasks.map(show)}</Group>;
 }
 
 export function Properties(props: PanelProps) {
   const { controller, state, file, workspace } = props;
   const task = workspace?.task;
-  if (!task || !Object.hasOwn(labels, task)) return null;
-  const selected = task as Task;
+  if (!task) return null;
   const t = messages(state.locale);
   const { editor } = file;
   const { sheet, selection, printSetup, printRange, headerFooter, names } =
     editor.currentState;
   const disabled = props.disabled || !!state.document?.stopped;
-  const panel = { controller, state, editor, disabled };
+  const panel = {
+    controller,
+    state,
+    editor,
+    disabled,
+    portal: workspace?.portal,
+  };
+  const kind = (["chart", "picture", "shape"] as const).find((kind) =>
+    task.startsWith(drawingTaskPrefix(kind, sheet)),
+  );
+  if (kind && state.mode === "edit") {
+    const prefix = drawingTaskPrefix(kind, sheet);
+    const targetId = task.slice(prefix.length);
+    return (
+      <EditorPanel
+        key={task}
+        label={t[drawingPanels[kind].label]}
+        icon={drawingPanels[kind].icon}
+        closeLabel={t.closePanel}
+        close={() => {
+          workspace?.showTask(undefined);
+          const button = file.surface.querySelector<HTMLButtonElement>(
+            `button[data-drawing-kind="${kind}"][data-drawing-id="${CSS.escape(targetId)}"]`,
+          );
+          if (button) button.focus({ preventScroll: true });
+          else editor.focus();
+        }}
+      >
+        {kind !== "chart" && (
+          <XlsxDrawingAngle {...panel} targetId={targetId} />
+        )}
+        {kind === "shape" ? (
+          <XlsxShapes
+            {...panel}
+            targetId={targetId}
+            onTargetChange={(id) => workspace?.showTask(prefix + id)}
+          />
+        ) : kind === "picture" ? (
+          <XlsxPictures
+            {...panel}
+            targetId={targetId}
+            onTargetChange={(id) => workspace?.showTask(prefix + id)}
+          />
+        ) : (
+          <XlsxCharts
+            {...panel}
+            targetId={targetId}
+            seriesSelection={workspace?.taskSelection}
+          />
+        )}
+      </EditorPanel>
+    );
+  }
+  if (!Object.hasOwn(labels, task)) return null;
+  const selected = task as Task;
   const views = {
-    format: <XlsxFormat {...panel} />,
+    format: (
+      <>
+        <Command
+          label={t.conditionalFormatting}
+          icon={icons.conditional}
+          action={() => workspace?.showTask("conditional")}
+          disabled={disabled}
+        />
+        <XlsxFormat {...panel} />
+      </>
+    ),
+    conditional: (
+      <XlsxConditional
+        key={JSON.stringify([
+          state.document?.documentId,
+          sheet,
+          selection.areas,
+        ])}
+        {...panel}
+      />
+    ),
     objects: <XlsxFormat {...panel} section="objects" />,
     review: <XlsxFormat {...panel} section="review" />,
     find: <XlsxSearch {...panel} />,
@@ -336,6 +519,8 @@ export function Sheets({
       manage={
         state.mode === "edit" ? () => workspace?.showTask("sheets") : undefined
       }
+      portal={workspace?.portal}
+      onOpenPanel={workspace ? (task) => workspace.showTask(task) : undefined}
     />
   );
 }

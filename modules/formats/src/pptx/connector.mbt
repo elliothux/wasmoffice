@@ -196,24 +196,41 @@ fn connector_geometry(
 }
 
 ///|
-fn connector_problem(object : Object, objects : Array[Object]) -> String {
+const ConnectorOwnerReason = "Connections must share their coordinate owner"
+
+///|
+fn connector_problem(
+  object : Object,
+  objects : Array[Object],
+) -> (String, Bool) {
   try {
     let (start, end) = object.connector_ends()
+    let mut different_owner = false
     for point in [start, end] {
       if !point.target.is_empty() &&
         !point.target.has_prefix(object.source.tree.part + "#") {
-        return "Connections must stay in the same source part"
-      }
-      if !point.target.is_empty() &&
-        objects.iter().find_first(o => o.id == point.target).map(o => o.parent) !=
-        Some(object.parent) {
-        return "Connections must share their coordinate owner"
+        return ("Connections must stay in the same source part", false)
       }
       ignore(point.resolved(objects))
+      if !point.target.is_empty() {
+        let target = objects
+          .iter()
+          .find_first(o => o.id == point.target)
+          .unwrap()
+        if target.source.tree.part != object.source.tree.part {
+          return ("Connections must stay in the same source part", false)
+        }
+        different_owner = different_owner || target.parent != object.parent
+      }
     }
-    ""
+    if different_owner {
+      // Existing, fully resolved links can paint their native pose without reconnecting.
+      (ConnectorOwnerReason, true)
+    } else {
+      ("", false)
+    }
   } catch {
-    @failure.Failure(message~, ..) => message
+    @failure.Failure(message~, ..) => (message, false)
   }
 }
 

@@ -1,4 +1,5 @@
 import { bindClipboard } from "@open-document/web-core/clipboard";
+import type { PdfView } from "./pdf-view.js";
 import type { PdfViewer } from "./pdf-viewer.js";
 
 /** Keyboard and clipboard events retain the viewer's serialized input queue. */
@@ -48,4 +49,25 @@ export function bindPdfKeyboard(
     },
     { signal },
   );
+}
+
+export async function copyPdfSelection(
+  view: PdfView,
+  range: boolean,
+): Promise<void> {
+  if (range) {
+    const selection = await view.client.execute({
+      operation: "selectedPdfRange",
+      revision: view.state.revision,
+      profile: view.profile,
+    });
+    await navigator.clipboard.writeText(selection.text);
+    return;
+  }
+  if (!view.layout) throw new Error("PDF page is not displayed");
+  const { text } = await view.client.execute({
+    operation: "selectedPdfText",
+    layoutId: view.layout.id,
+  });
+  await navigator.clipboard.writeText(text);
 }

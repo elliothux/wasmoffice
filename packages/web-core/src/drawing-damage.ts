@@ -9,10 +9,29 @@ import { compileGlyphPath, type GlyphPath } from "./drawing-glyphs.js";
 type Glyphs = Extract<DrawCommand, { op: "glyphs" }>;
 
 function equal(before: DrawCommand, after: DrawCommand): boolean {
-  return before === after || JSON.stringify(before) === JSON.stringify(after);
+  if (before === after) return true;
+  if (
+    before.op === "image" &&
+    after.op === "image" &&
+    !before.crop &&
+    !after.crop
+  ) {
+    const a = before.image,
+      b = after.image;
+    return (
+      before.preservePixels === after.preservePixels &&
+      a.key === b.key &&
+      a.interpolate === b.interpolate &&
+      a.x === b.x &&
+      a.y === b.y &&
+      a.width === b.width &&
+      a.height === b.height
+    );
+  }
+  return JSON.stringify(before) === JSON.stringify(after);
 }
 
-/** Finds device pixels affected by edits that only change unstroked Office text. */
+/** Bounds edits to glyphs and filled vector contours in device pixels. */
 export function textDamage(
   before: DrawingRegion,
   after: DrawingRegion,
@@ -33,10 +52,23 @@ export function textDamage(
     after.imageSampling ||
     before.strokeRaster !== after.strokeRaster ||
     after.strokeRaster === "coverage" ||
-    before.glyphRaster === "coverage" ||
-    before.commands.length + after.commands.length > 4096
+    before.glyphRaster === "coverage"
   )
     return undefined;
+
+  // Uncropped image placements compare in constant space, including dense tile fills.
+  // Keep the structural comparison budget for paths, glyphs and nested commands.
+  const comparisonLimit = 4096;
+  if (before.commands.length + after.commands.length > comparisonLimit) {
+    let structural = 0;
+    for (const region of [before, after])
+      for (const command of region.commands)
+        if (
+          (command.op !== "image" || command.crop) &&
+          ++structural > comparisonLimit
+        )
+          return undefined;
+  }
 
   const sources = new Map(previousOutlines.map(({ key, path }) => [key, path]));
   for (const { key, path } of outlines) {
@@ -61,6 +93,16 @@ export function textDamage(
   let matrix = new DOMMatrix([scale, 0, 0, scale, 0, 0]);
   const stack: DOMMatrix[] = [];
   let glyphWork = 0;
+  const includePoint = (x: number, y: number) => {
+    const dx = matrix.a * x + matrix.c * y + matrix.e;
+    const dy = matrix.b * x + matrix.d * y + matrix.f;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+    left = Math.min(left, dx);
+    top = Math.min(top, dy);
+    right = Math.max(right, dx);
+    bottom = Math.max(bottom, dy);
+    return true;
+  };
   const include = (command: Glyphs) => {
     for (const [, , stroke, sx, sy, glyphs] of command.runs) {
       if (stroke !== 0 || (glyphWork += glyphs.length) > 8192) return false;
@@ -71,19 +113,34 @@ export function textDamage(
         if (!bounds) return false;
         for (const { x: dx } of bounds) {
           for (const other of bounds) {
-            const point = matrix.transformPoint({
-              x: command.x + x + dx * sx,
-              y: command.y + y + other.y * sy,
-            });
-            if (!Number.isFinite(point.x) || !Number.isFinite(point.y))
+            if (
+              !includePoint(
+                command.x + x + dx * sx,
+                command.y + y + other.y * sy,
+              )
+            )
               return false;
-            left = Math.min(left, point.x);
-            top = Math.min(top, point.y);
-            right = Math.max(right, point.x);
-            bottom = Math.max(bottom, point.y);
           }
         }
       }
+    }
+    return true;
+  };
+
+  let segments = 0;
+  const includeFill = (path: Extract<DrawCommand, { op: "path" }>) => {
+    if (path.stroke || !path.fill || (segments += path.path.length) > 8192)
+      return false;
+    // A cubic and its affine image stay within the hull of their control points.
+    for (const segment of path.path) {
+      if (segment.op === "close") continue;
+      if (!includePoint(segment.x, segment.y)) return false;
+      if (
+        segment.op === "cubic" &&
+        (!includePoint(segment.x1, segment.y1) ||
+          !includePoint(segment.x2, segment.y2))
+      )
+        return false;
     }
     return true;
   };
@@ -111,7 +168,16 @@ export function textDamage(
       }
       continue;
     }
-    if (!old || !next || !equal(old, next)) return undefined;
+    if (!old || !next) return undefined;
+    if (!equal(old, next)) {
+      if (
+        old.op !== "path" ||
+        next.op !== "path" ||
+        !includeFill(old) ||
+        !includeFill(next)
+      )
+        return undefined;
+    }
     switch (next.op) {
       case "transform": {
         const { a, b, c, d, e, f } = next.matrix;

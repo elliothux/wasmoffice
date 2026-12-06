@@ -82,7 +82,8 @@ export async function prepareFile(
       ...opened,
       originalName: document.name,
       imported: false,
-      draftCanSave: false,
+      draftCanSave: true,
+      cancelDraft: () => opened.editor.notes.cancel(),
       navigate: (index) => {
         const target = opened.editor.query.slides[index];
         if (target) return opened.editor.showSlide(target.id);

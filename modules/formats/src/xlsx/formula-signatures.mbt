@@ -98,6 +98,7 @@ let formula_signatures : Array[FormulaSignature] = [
   ("QUOTIENT", "numerator;denominator"),
   ("RADIANS", "angle"),
   ("RAND", ""),
+  ("TODAY", ""),
   ("REPT", "text;number_times"),
   ("RIGHT", "text;[num_chars]"),
   ("ROUND", "number;num_digits"),

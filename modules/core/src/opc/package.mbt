@@ -12,11 +12,20 @@ pub(all) struct Relationship {
 pub extend Relationship with ToJson::{to_json}
 
 ///|
+priv struct ReplacementMetadata {
+  names : Array[String]
+  sources : Map[String, Bytes]
+  types : Map[String, String]
+  links : ReadOnlyArray[Relationship]
+}
+
+///|
 pub struct Package {
   archive : @archive.Package
   names : Map[String, String]
   types : Map[String, String]
-  relationships : Array[Relationship]
+  mut relationships : ReadOnlyArray[Relationship]
+  priv mut updated_metadata : ReplacementMetadata?
   budget : @archive.Budget
   signed : Bool
   mut closed : Bool
@@ -71,7 +80,16 @@ pub fn Package::open_archive(
   let (types, relationships, signed) = read_metadata(names, budget, name => {
     archive.read(name)
   })
-  { archive, names, types, relationships, budget, signed, closed: false, }
+  {
+    archive,
+    names,
+    types,
+    relationships: ReadOnlyArray::from_array(relationships),
+    updated_metadata: None,
+    budget,
+    signed,
+    closed: false,
+  }
 }
 
 ///|
@@ -90,20 +108,21 @@ pub fn Package::relationships(
   self.check()
   if !removed.is_empty() ||
     replacements.keys().any(name => self.changes_metadata(name)) {
-    return ReadOnlyArray::from_array(
-      self.checked_metadata(replacements, removed).1,
-    )
+    return self.checked_metadata(replacements, removed).1
   }
-  ReadOnlyArray::from_array(self.relationships)
+  self.relationships
 }
 
 ///|
 /// Relationship metadata only needs reloading for metadata parts and new entries.
 pub fn Package::changes_metadata(self : Package, name : String) -> Bool {
   let key = name.to_lower()
-  key.has_suffix(".rels") ||
-  name == "[Content_Types].xml" ||
-  !self.names.contains(key)
+  metadata_part(key) || !self.names.contains(key)
+}
+
+///|
+fn metadata_part(key : String) -> Bool {
+  key == "[content_types].xml" || key.has_suffix(".rels")
 }
 
 ///|
@@ -125,6 +144,23 @@ pub fn Package::read(
     @failure.reject("missing-part", "Part does not exist", part=name)
   }
   self.archive.read(actual)
+}
+
+///|
+/// Resolves a part name and returns its decoded length and bounded reader.
+pub fn Package::part_probe(
+  self : Package,
+  name : String,
+) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure {
+  self.check()
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  let (size, read_at) = self.archive.part_probe(actual)
+  guard size <= self.budget.entry_bytes else {
+    @failure.reject("limit-exceeded", "Entry decode budget exceeded", part=name)
+  }
+  (size, read_at)
 }
 
 ///|
@@ -181,9 +217,13 @@ pub fn Package::validate_changes(
   self : Package,
   replacements : Map[String, Bytes],
   removed~ : Array[String] = [],
+  validated_xml~ : Set[String] = Set([]),
 ) -> Unit raise @failure.Failure {
   let (types, _) = self.checked_metadata(replacements, removed)
   for name, bytes in replacements {
+    if validated_xml.contains(name) {
+      continue
+    }
     if types.get(name.to_lower()) is Some(kind) &&
       (kind.has_suffix("+xml") || kind.has_suffix("/xml")) {
       ignore(
@@ -203,17 +243,17 @@ fn Package::checked_metadata(
   self : Package,
   replacements : Map[String, Bytes],
   removed : Array[String],
-) -> (Map[String, String], Array[Relationship]) raise @failure.Failure {
+) -> (Map[String, String], ReadOnlyArray[Relationship]) raise @failure.Failure {
   self.check()
   guard !self.signed else {
     @failure.reject(
       "unsupported-package", "Signed packages cannot be safely rewritten",
     )
   }
-  let names : Map[String, Bool] = Map([])
+  let names : Map[String, String] = Map([])
   for key, name in self.names {
     if !removed.contains(name) {
-      names[key] = true
+      names[key] = name
     }
   }
   for name, _ in replacements {
@@ -228,18 +268,12 @@ fn Package::checked_metadata(
         part=name,
       )
     }
-    names[key] = true
+    names[key] = name
   }
   ignore(self.archive.validate_changes(replacements, removed~))
   if !removed.is_empty() ||
     replacements.keys().any(name => self.changes_metadata(name)) {
-    let (types, relationships, signed) = self.replacement_metadata(
-      replacements, removed,
-    )
-    guard !signed else {
-      @failure.reject("unsupported-package", "Cannot introduce signature parts")
-    }
-    (types, relationships)
+    self.replacement_metadata(names, replacements)
   } else {
     (self.types, self.relationships)
   }
@@ -248,22 +282,35 @@ fn Package::checked_metadata(
 ///|
 fn Package::replacement_metadata(
   self : Package,
+  names : Map[String, String],
   replacements : Map[String, Bytes],
-  removed : Array[String],
-) -> (Map[String, String], Array[Relationship], Bool) raise @failure.Failure {
-  let names = self.names.copy()
-  for name in removed {
-    names.remove(name.to_lower())
+) -> (Map[String, String], ReadOnlyArray[Relationship]) raise @failure.Failure {
+  // Relationship order follows part order. Payload changes only affect the
+  // graph when they change a part name, a relationship part or the type table.
+  let ordered_names = names.values().to_array()
+  let sources : Map[String, Bytes] = Map([])
+  for name, bytes in replacements {
+    if metadata_part(name.to_lower()) {
+      sources[name] = bytes
+    }
   }
-  for name, _ in replacements {
-    names[name.to_lower()] = name
+  if self.updated_metadata is Some(previous) &&
+    previous.names == ordered_names &&
+    previous.sources == sources {
+    return (previous.types, previous.links)
   }
-  read_metadata(names, self.budget, name => {
+  let (types, relationships, signed) = read_metadata(names, self.budget, name => {
     match replacements.get(name) {
       Some(bytes) => bytes
       None => self.read(name)
     }
   })
+  guard !signed else {
+    @failure.reject("unsupported-package", "Cannot introduce signature parts")
+  }
+  let links = ReadOnlyArray::from_array(relationships)
+  self.updated_metadata = Some({ names: ordered_names, sources, types, links, })
+  (types, links)
 }
 
 ///|
@@ -304,8 +351,9 @@ pub fn Package::decoded_bytes(self : Package) -> Int32 raise @failure.Failure {
 ///|
 pub fn Package::close(self : Package) -> Unit {
   self.closed = true
+  self.updated_metadata = None
   self.archive.close()
   self.names.clear()
   self.types.clear()
-  self.relationships.clear()
+  self.relationships = ReadOnlyArray::from_array([])
 }

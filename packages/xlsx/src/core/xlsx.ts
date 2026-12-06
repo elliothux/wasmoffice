@@ -133,6 +133,8 @@ export interface GridViewport {
   screenScale?: number;
   /** Ephemeral native member hover; does not edit the workbook or print output. */
   slicerHover?: { object: string; index: number };
+  /** Hide the source text of this shape in the current viewport while editing. */
+  editingShapeText?: string;
 }
 
 export type CellValue =

@@ -141,33 +141,47 @@ export function renderPdfPropertyDraft(
     const caption = input.parentElement?.querySelector("span");
     if (caption) caption.textContent = label;
   }
-  for (const input of [
-    controls.text,
-    controls.checked,
-    controls.fieldChoice,
-    controls.x,
-    controls.y,
-  ])
-    if (input.parentElement) input.parentElement.hidden = input.hidden;
+  const syncNode = (node: HTMLElement | undefined, attached: boolean) => {
+    if (!node) return;
+    node.hidden = !attached;
+    if (attached) {
+      if (node.parentElement !== controls.element)
+        controls.element.append(node);
+    } else if (node.parentElement === controls.element) {
+      node.remove();
+    }
+  };
+  for (const [key, input] of [
+    ["text", controls.text],
+    ["checked", controls.checked],
+    ["choice", controls.fieldChoice],
+    ["x", controls.x],
+    ["y", controls.y],
+  ] as const) {
+    syncNode(controls.labels.get(key), !input.hidden);
+  }
   controls.text.rows = field?.multiline ? 4 : 2;
   controls.text.maxLength = field?.maxLength ?? controls.textUnits;
   controls.text.disabled = controls.checked.disabled =
     paused || applying || !!propertyReason;
   controls.x.disabled = controls.y.disabled = controls.text.disabled;
   controls.fieldChoice.disabled = controls.text.disabled;
+  const showField = draft?.kind === "newField" || draft?.kind === "fieldDesign";
+  const showWidget = draft?.kind === "fieldDesign";
+  const showInk = draft?.kind === "newInk";
+  const showCrop = draft?.kind === "imageCrop";
+  const showObject =
+    draft?.originalSpec !== undefined && draft.kind !== "imageCrop";
   controls.fieldInputs.show(
-    draft?.kind === "newField" || draft?.kind === "fieldDesign",
+    showField,
     controls.text.disabled,
     draft?.kind === "fieldDesign",
   );
-  controls.widgetInputs.show(
-    draft?.kind === "fieldDesign",
-    controls.text.disabled,
-  );
-  controls.inkInputs.show(draft?.kind === "newInk", controls.text.disabled);
-  controls.cropInputs.show(draft?.kind === "imageCrop", controls.text.disabled);
+  controls.widgetInputs.show(showWidget, controls.text.disabled);
+  controls.inkInputs.show(showInk, controls.text.disabled);
+  controls.cropInputs.show(showCrop, controls.text.disabled);
   controls.objectInputs.show(
-    draft?.originalSpec !== undefined && draft.kind !== "imageCrop",
+    showObject,
     draft?.kind !== "objectGeometry",
     controls.text.disabled,
     !draft?.id.includes("/source/"),
@@ -177,6 +191,11 @@ export function renderPdfPropertyDraft(
       draft?.kind === "annotationReply",
     draft?.kind === "pageGeometry" ? draft.pageAction : undefined,
   );
+  syncNode(controls.objectInputs.element, showObject);
+  syncNode(controls.fieldInputs.element, showField);
+  syncNode(controls.inkInputs.element, showInk);
+  syncNode(controls.widgetInputs.element, showWidget);
+  syncNode(controls.cropInputs.element, showCrop);
   if (draft?.kind === "newField")
     for (const key of ["rotation", "foreground"] as const) {
       const label = controls.objectInputs.inputs[key].parentElement;
@@ -218,4 +237,83 @@ export function renderPdfPropertyDraft(
     movable ? draft.page : undefined,
     movable ? draft.id : undefined,
   );
+}
+
+function pdfDraftSignature(
+  controls: PdfPropertyInputs,
+  draft: Draft | undefined,
+): string {
+  if (draft?.kind === "imageCrop") return controls.cropInputs.signature;
+  return (
+    controls.objectInputs.signature +
+    (draft?.kind === "newField" || draft?.kind === "fieldDesign"
+      ? controls.fieldInputs.signature
+      : "") +
+    (draft?.kind === "fieldDesign" ? controls.widgetInputs.signature : "") +
+    (draft?.kind === "newInk" ? controls.inkInputs.signatureKey : "")
+  );
+}
+export function pdfDraftValue(
+  controls: PdfPropertyInputs,
+  draft: Draft | undefined,
+  state: PdfQuery,
+): string | boolean | string[] {
+  if (!controls.fieldChoice.hidden)
+    return draft?.kind === "field" &&
+      state.fields.find((field) => field.id === draft?.id)?.kind === "list"
+      ? Array.from(
+          controls.fieldChoice.selectedOptions,
+          (option) => option.value,
+        )
+      : controls.fieldChoice.value;
+  return typeof draft?.original === "boolean"
+    ? controls.checked.checked
+    : controls.text.value;
+}
+export function pdfDraftDirty(
+  controls: PdfPropertyInputs,
+  draft: Draft | undefined,
+  state: PdfQuery,
+): boolean {
+  if (!draft) return false;
+  const value = pdfDraftValue(controls, draft, state);
+  return (
+    JSON.stringify(value) !== JSON.stringify(draft.original) ||
+    (draft.originalSpec !== undefined &&
+      pdfDraftSignature(controls, draft) !== draft.originalSpec) ||
+    ((draft.kind === "note" || draft.kind === "fieldCopy") &&
+      (controls.x.value !== "20" || controls.y.value !== "20"))
+  );
+}
+
+export function pdfDraftExtras(
+  controls: PdfPropertyInputs,
+  draft: Draft,
+  value: string | boolean | string[],
+  spec: ReturnType<PdfPropertyInputs["objectInputs"]["read"]>,
+) {
+  return {
+    crop: draft.kind === "imageCrop" ? controls.cropInputs.read() : undefined,
+    drawing:
+      draft.kind === "newDrawing" && draft.drawingKind
+        ? controls.objectInputs.drawing(
+            draft.drawingKind,
+            String(value),
+            draft.arrow,
+          )
+        : undefined,
+    field:
+      draft.kind === "newField" || draft.kind === "fieldDesign"
+        ? controls.fieldInputs.read(spec, value)
+        : undefined,
+    widgets:
+      draft.kind === "fieldDesign" ? controls.widgetInputs.read() : undefined,
+    style:
+      draft.kind === "newInk" ||
+      draft.kind === "annotationStyle" ||
+      draft.kind === "annotationReply"
+        ? controls.objectInputs.annotation(String(value))
+        : undefined,
+    ink: draft.kind === "newInk" ? controls.inkInputs.read() : undefined,
+  };
 }

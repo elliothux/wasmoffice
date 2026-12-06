@@ -140,7 +140,14 @@ fn SheetObject::transfer_changes(
       },
     )
     is Some(transform) {
-    let off = tree.picture_node(transform.id, "off", uri=picture_drawing_uri)
+    let off = tree.picture_child(transform.id, "off", uri=picture_drawing_uri)
+    guard off is Some(off) else {
+      guard object.shape is Some(_) || object.media is Some(_) else {
+        @failure.reject("unsupported-drawing", "Missing picture off")
+      }
+      changes.push(object.transform_change(rect))
+      return changes
+    }
     changes.append(
       metadata_changes(off, [
         ("x", picture_emu(rect.x)),

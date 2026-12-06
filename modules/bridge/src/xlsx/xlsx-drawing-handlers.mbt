@@ -44,7 +44,36 @@ let drawing_handlers : Map[
       command.objectId.value,
     )
   },
+  "chartSeriesAtXlsx": (_context, session, input) => {
+    let command : ChartSeriesAtRequest = @common.request(input)
+    session
+    .chart_series_at(
+      command.revision.value,
+      command.layout.value,
+      command.objectId,
+      command.x.value,
+      command.y.value,
+    )
+    .map(series => Json(series))
+    .unwrap_or(Json::null())
+  },
+  "rotateDrawingXlsx": (context, session, input) => {
+    let command : RotateDrawingRequest = @common.request(input)
+    session.set_drawing_rotation(
+      command.revision.value,
+      command.sheet,
+      command.id,
+      command.rotation.value,
+      context.probe,
+      command.profile.value,
+    )
+  },
   "drawingGestureXlsx": (context, session, input) => {
+    if input is { "previewObjectId": Null, .. } {
+      @failure.reject(
+        "invalid-operation", "Invalid worksheet preview object ID",
+      )
+    }
     let command : DrawingGestureRequest = @common.request(input)
     session.drawing_gesture(
       command.revision.value,
@@ -57,6 +86,8 @@ let drawing_handlers : Map[
       command.profile.value,
       images=context.images,
       viewport=xlsx_drawing_viewport(input),
+      rotation=command.rotation.map(angle => angle.value),
+      preview_object_id=command.previewObjectId,
     )
   },
   "slicerGestureXlsx": (context, session, input) => {

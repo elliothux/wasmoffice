@@ -1,5 +1,20 @@
 ///|
 fn check_collapsed_group(group : Object) -> Unit raise @failure.Failure {
+  let problem = group.source.group_problem()
+  guard problem.is_empty() else {
+    @failure.reject("protected-content", problem)
+  }
+  if group.source.child("grpSpPr", uri=presentation_uri) is Some(properties) {
+    let xml = source_xml(properties)
+    guard [None, Some("auto")].contains(properties.node.attribute("bwMode")) &&
+      !xml.contains("<!--") &&
+      !xml.contains("<?") &&
+      !xml.contains("<![CDATA[") else {
+      @failure.reject(
+        "protected-content", "Retained group properties prevent collapse during deletion",
+      )
+    }
+  }
   let properties = hyperlink_properties(group)
   guard properties.child("hlinkClick") is None &&
     properties.child("hlinkMouseOver") is None else {
@@ -16,17 +31,11 @@ fn check_collapsed_group(group : Object) -> Unit raise @failure.Failure {
     @failure.reject("protected-content", "Group removal is locked")
   }
   let identity = group.id.split("#").last().unwrap().to_owned()
-  for node in group.source.tree.document.nodes() {
-    for attribute in node.attributes {
-      if (
-          ["spid", "spId", "shapeId", "shapeIdRef"].contains(attribute.name) ||
-          (["stCxn", "endCxn"].contains(node.name) && attribute.name == "id")
-        ) &&
-        source_identity(attribute.value) == identity {
-        @failure.reject(
-          "protected-content", "Referenced groups cannot collapse during deletion",
-        )
-      }
+  for (_, value) in group.source.tree.shape_references() {
+    if source_identity(value) == identity {
+      @failure.reject(
+        "protected-content", "Referenced groups cannot collapse during deletion",
+      )
     }
   }
 }
@@ -161,20 +170,32 @@ fn Session::remove_objects(
   for object in slide.objects {
     by_id[object.id] = object
   }
-  let promoted : Array[(Object, Geometry)] = []
+  let promoted : Array[@xml.SourceChange] = []
   for object in slide.objects {
-    if removed.contains(object.id) || collapsed.contains(object.id) {
+    if removed.contains(object.id) ||
+      collapsed.contains(object.id) ||
+      !collapsed.contains(object.parent) {
       continue
     }
+    let reference = object.group_fill_reference()
+    let mut replacement = None
     let mut parent = object.parent
     let mut flip_x = object.geometry.map(g => g.flip_x).unwrap_or(false)
     while collapsed.contains(parent) {
       let group = by_id[parent]
+      if reference is Some(_) && replacement is None {
+        // A forwarding declaration leaves the original inheritance chain intact.
+        match group.source.group_fill() {
+          Some(fill) if fill.node.name == "grpFill" => ()
+          Some(fill) =>
+            replacement = Some(
+              fill.tree.standalone_markup(fill.tree.document, fill.node.id),
+            )
+          None => replacement = Some(paint_markup(None))
+        }
+      }
       flip_x = flip_x != group.geometry.unwrap().flip_x
       parent = group.parent
-    }
-    if parent == object.parent {
-      continue
     }
     let matrix = if parent.is_empty() {
       @layout.Matrix::identity()
@@ -182,9 +203,13 @@ fn Session::remove_objects(
       let group = by_id[parent]
       group_matrix(group.source, group.geometry.unwrap())
     }
-    promoted.push((object, object.promoted_geometry(matrix, flip_x)))
+    let geometry = object.promoted_geometry(matrix, flip_x)
+    promoted.append(native_transform_changes(object, geometry))
+    if reference is Some(reference) && replacement is Some(markup) {
+      promoted.push(clipboard_source_change(reference, markup))
+    }
   }
-  let document = transformed_markup(slide, promoted)
+  let document = slide.tree.document.edit_source(promoted).0
   let root = shape_tree(slide.tree)
   let changes : Array[@xml.SourceChange] = children
     .get("")

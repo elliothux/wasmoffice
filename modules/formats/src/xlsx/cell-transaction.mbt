@@ -109,6 +109,9 @@ fn Session::commit_cells(
   styles~ : Map[Int32, Map[String, Int32]] = Map([]),
   merges~ : Map[Int32, Array[Range]] = Map([]),
   accept_warnings~ : Bool = false,
+  formatting~ : StyleEdit? = None,
+  fit_default_columns~ : (Int32, Array[String])? = None,
+  preserve_selection~ : Bool = false,
 ) -> Json raise @failure.Failure {
   guard self.read_only.is_empty() else {
     @failure.reject("protected-content", self.read_only)
@@ -116,7 +119,13 @@ fn Session::commit_cells(
   if updates.is_empty() {
     return self.query()
   }
-  let plan = self.prepare_cells(updates, styles~, merges~, accept_warnings~)
+  let plan = self.prepare_cells(
+    updates,
+    styles~,
+    merges~,
+    accept_warnings~,
+    formatting~,
+  )
   self.commit(
     plan.sheets,
     self.workbook,
@@ -125,6 +134,8 @@ fn Session::commit_cells(
     selection,
     parts=plan.parts,
     created_parts=plan.created_parts,
+    fit_default_columns~,
+    preserve_selection~,
   )
   self.query()
 }

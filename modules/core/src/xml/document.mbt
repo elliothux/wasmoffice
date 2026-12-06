@@ -27,7 +27,7 @@ pub(all) struct Node {
 ///|
 pub struct Document {
   priv source : String
-  priv nodes : Array[Node]
+  priv nodes : ReadOnlyArray[Node]
   priv text_spans : Array[Array[(Int32, Int32)]]
   priv declaration_end : Int32
   priv declaration : String
@@ -191,7 +191,7 @@ pub fn Document::parse(
   }
   {
     source,
-    nodes,
+    nodes: ReadOnlyArray::from_array(nodes),
     text_spans,
     declaration_end,
     declaration,
@@ -225,7 +225,7 @@ pub fn Document::part(self : Document) -> String {
 
 ///|
 pub fn Document::nodes(self : Document) -> ReadOnlyArray[Node] {
-  ReadOnlyArray::from_array(self.nodes)
+  self.nodes
 }
 
 ///|

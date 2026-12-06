@@ -187,7 +187,11 @@ fn chart_rich_title(
 }
 
 ///|
-fn chart_structure(actual : Ref, expected : Ref) -> Bool {
+fn chart_structure(
+  actual : Ref,
+  expected : Ref,
+  bar_points~ : Bool = false,
+) -> Bool {
   let a = actual.node
   let b = expected.node
   if a.name != b.name ||
@@ -207,15 +211,20 @@ fn chart_structure(actual : Ref, expected : Ref) -> Bool {
     }) {
     return false
   }
-  let left = actual.tree.children.get(a.id).unwrap_or([])
-  let right = expected.tree.children.get(b.id).unwrap_or([])
+  let mut left = actual.tree.children.get(a.id).unwrap_or([])
+  let mut right = expected.tree.children.get(b.id).unwrap_or([])
+  if bar_points && a.uri == chart_uri && a.name == "ser" {
+    left = left.filter(node => node.uri != chart_uri || node.name != "dPt")
+    right = right.filter(node => node.uri != chart_uri || node.name != "dPt")
+  }
   left.length() == right.length() &&
   left
   .mapi((i, node) => {
-    chart_structure({ tree: actual.tree, node, }, {
-      tree: expected.tree,
-      node: right[i],
-    })
+    chart_structure(
+      { tree: actual.tree, node, },
+      { tree: expected.tree, node: right[i], },
+      bar_points~,
+    )
   })
   .all(value => value)
 }

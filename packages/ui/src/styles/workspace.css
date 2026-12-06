@@ -47,6 +47,9 @@
   max-width: 100%;
   align-self: center;
 }
+.od-surface[data-format="pptx"] > [role="region"] {
+  width: 100%;
+}
 .od-surface:not([data-format="xlsx"]) canvas:first-child {
   border-radius: 2px;
   box-shadow: var(--od-ui-page-shadow);
@@ -91,20 +94,42 @@
   padding-left: 8px;
 }
 
-@container od-editor (max-width: 1080px) {
-  .od-task-panel {
-    position: absolute;
-    z-index: 4;
-    inset: 0 0 0 auto;
-    box-shadow: var(--od-ui-shadow-lg);
-  }
-}
 @media (max-width: 700px) {
   .od-sidebar {
     width: 136px;
   }
   .od-properties {
     width: 232px;
+  }
+}
+
+@container od-editor (min-width: 800px) {
+  .od-workbench > .od-task-panel {
+    position: static;
+    width: 304px;
+    box-shadow: none;
+  }
+}
+
+@container od-editor (width < 800px) {
+  .od-workbench:has(> .od-task-panel) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .od-workbench:has(> .od-task-panel) > .od-workspace {
+    grid-area: 1 / 2;
+  }
+
+  .od-workbench > .od-task-panel {
+    position: static;
+    grid-area: 2 / 1 / 3 / -1;
+    width: 100%;
+    min-height: 0;
+    border-left: 0;
+    border-top: 1px solid var(--od-ui-line);
+    box-shadow: none;
   }
 }
 
@@ -123,6 +148,9 @@
   display: flex;
   align-items: center;
   min-width: 0;
+}
+.od-formula[data-expanded] {
+  --od-xlsx-formula-height: min(84px, 20vh);
 }
 .od-formula form input {
   width: 96px;
@@ -245,6 +273,21 @@
   color: var(--od-ui-ink);
   box-shadow: var(--od-ui-shadow-lg);
 }
+dialog.od-password-dialog {
+  margin: 0;
+  border: 0;
+  visibility: visible;
+  pointer-events: auto;
+}
+dialog.od-password-dialog::backdrop {
+  background: rgb(12 13 16 / 36%);
+  backdrop-filter: blur(2px);
+}
+dialog.od-password-dialog [role="alert"] {
+  margin-top: 8px;
+  color: var(--od-ui-danger);
+  font-size: var(--od-ui-small);
+}
 .od-dialog-title {
   margin-bottom: 6px;
   font-size: calc(var(--od-ui-font-size) + 2px);
@@ -342,10 +385,6 @@
 /* Small shared pickers. */
 .od-filter-values {
   max-height: 12rem;
-  overflow: auto;
-}
-.od-guide-list {
-  max-height: 8rem;
   overflow: auto;
 }
 .od-table-picker {

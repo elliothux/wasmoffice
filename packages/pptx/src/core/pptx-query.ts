@@ -1,3 +1,4 @@
+import { type PptxImageTile } from "./pptx-image-tile.js";
 import type { DrawRect, DrawMatrix } from "@open-document/wasm/abi/drawing";
 import type {
   PptxHyperlink,
@@ -20,12 +21,17 @@ export interface PptxObject {
   connectionSiteCount: number;
   id: string;
   parent: string;
+  /** Includes visibility inherited from a containing group. */
+  hidden: boolean;
+  /** False for hidden drawings and groups with no visible members. */
+  canvasSelectable: boolean;
   name: string;
   kind: string;
   chart: PptxChart | null;
   text: string;
   readOnlyReason: string;
   textReadOnlyReason: string;
+  visibilityReason: string;
   deleteReason: string;
   duplicateReason: string;
   rotateReason: string;
@@ -49,6 +55,8 @@ export interface PptxObject {
   };
   imageInsets: [number, number, number, number];
   imageInsetsReason: string;
+  imageTile: PptxImageTile | null;
+  imageRotatesWithShape: boolean | null;
   picture: {
     mode: "stretch" | "tile";
     modeReason: string;
@@ -65,6 +73,7 @@ export interface PptxObject {
     imageFill: string | null;
     imageFillMode: "stretch" | "tile" | null;
     imageFillReason: string;
+    imageFillModeReason: string;
     gradient: Extract<PptxBackgroundFill, { kind: "linear" | "radial" }> | null;
     fillOpacity: number;
     strokeOpacity: number;
@@ -77,7 +86,9 @@ export interface PptxObject {
     headEnd: PptxLineEnd;
     tailEnd: PptxLineEnd;
     lineEndReason: string;
-    dash: PptxDash;
+    dash: PptxDash | "custom";
+    /** Imported custom dash segments and gaps, in stroke-width multiples. */
+    dashPattern?: number[];
     dashReason: string;
     fill: string | null;
     stroke: string | null;

@@ -434,7 +434,9 @@ pub fn Session::follow_hyperlink(
     )
   }
   if destination == index {
-    self.query()
+    let result = self.query()
+    (self.source_checkpoint)()
+    result
   } else {
     self.select(
       revision,

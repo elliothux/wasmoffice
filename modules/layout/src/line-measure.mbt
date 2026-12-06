@@ -48,6 +48,7 @@ fn measure_line(
   probe : TextProbe,
   spans : Array[MeasuredSpan],
   paragraph : @bidi.BidiParagraph,
+  scalar_offsets : Array[Int32],
   start : Int32,
   end : Int32,
   boundaries : Array[Int32],
@@ -78,16 +79,13 @@ fn measure_line(
   }
   let text = text.to_string()
   let decoration_end = start + line_content_end(text)
-  let bidi = bidi_line(paragraph, start, end)
-  let mut context_start = 0
-  let mut source_offset = 0
-  for ch in paragraph.chars {
-    if source_offset >= start {
-      break
-    }
-    source_offset += if ch.to_int() > 0xffff { 2 } else { 1 }
-    context_start += 1
+  let context_start = match scalar_offsets.binary_search(start) {
+    Ok(index) | Err(index) => index
   }
+  let context_end = match scalar_offsets.binary_search(end) {
+    Ok(index) | Err(index) => index
+  }
+  let bidi = bidi_line(paragraph, context_start, context_end)
   let groups : Array[LineGroup] = []
   let group_chars : Array[Int32] = []
   let char_groups : Array[Int32] = []
@@ -175,6 +173,7 @@ fn measure_line(
             probe,
             spans,
             paragraph,
+            scalar_offsets,
             start + group.end,
             start + segment_end,
             boundaries,
@@ -201,6 +200,7 @@ fn measure_line(
             probe,
             spans,
             paragraph,
+            scalar_offsets,
             start + group.end,
             start + point,
             boundaries,
@@ -297,11 +297,19 @@ fn measure_line(
     }
     let fragment = text[group.start:group.end].to_owned()
     let spacing : Map[Int32, Double] = Map([])
-    for offset, gap in spaces {
-      if offset > start + group.start &&
-        offset <= start + group.end &&
-        (offset < end || (offset == end && trailing > 0)) {
-        spacing[offset - start - group.start] = gap
+    if !spaces.is_empty() {
+      let first = start + group.start
+      let last = (start + group.end).min(
+        if trailing > 0 {
+          end
+        } else {
+          end - 1
+        },
+      )
+      for offset in (first + 1)..<=last {
+        if spaces.get(offset) is Some(gap) {
+          spacing[offset - first] = gap
+        }
       }
     }
     let advances = advances.map(values => (values, start + group.start))
@@ -310,7 +318,11 @@ fn measure_line(
       group.style.render_size(),
       "und",
       group.font,
-      bidi_slice(bidi, group.start, group.end),
+      bidi_slice(
+        bidi,
+        group_chars[index],
+        group_chars.get(index + 1).unwrap_or(bidi.chars.length()),
+      ),
       geometry~,
       caret_units=120,
       spacing~,
@@ -388,9 +400,14 @@ fn measure_line(
     width += portion_width
   }
   let carets = if geometry {
-    boundaries
-    .filter(offset => offset >= start && offset <= end)
-    .map(offset => {
+    let first = match boundaries.binary_search(start) {
+      Ok(index) | Err(index) => index
+    }
+    let last = match boundaries.binary_search(end) {
+      Ok(index) => index + 1
+      Err(index) => index
+    }
+    boundaries[first:last].map(offset => {
       let a = after.get(offset).unwrap_or(before.get(offset).unwrap_or(0))
       let b = before.get(offset).unwrap_or(a)
       let a = if rtl { width - a } else { a }

@@ -99,13 +99,19 @@ fn Session::set_background_image_insets(
 }
 
 ///|
-fn Slide::image_keys(self : Slide) -> Array[String] {
+fn Slide::image_keys(
+  self : Slide,
+  visible_only~ : Bool = false,
+) -> Array[String] {
   let keys = if self.background is Picture(key, _, _, _, _) {
     [key]
   } else {
     []
   }
   for object in self.objects {
+    if visible_only && object.hidden {
+      continue
+    }
     let paragraphs = object.paragraphs +
       object.table
       .map(table => {
@@ -176,7 +182,7 @@ pub fn Session::image_keys(
   let keys : Array[String] = []
   for slide in (if all { self.slides } else { [self.current()] }) {
     if !all || hidden || !slide.hidden {
-      for key in slide.image_keys() {
+      for key in slide.image_keys(visible_only=true) {
         if !keys.contains(key) {
           keys.push(key)
         }

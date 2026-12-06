@@ -12,7 +12,7 @@ fn shape_image_source(
           a.name == "dpi" ||
           (
             a.name == "rotWithShape" &&
-            (if background {
+            (if background || !duotone {
               ["0", "1", "false", "true"]
             } else {
               ["1", "true"]
@@ -88,8 +88,10 @@ fn shape_image_source(
 ///|
 fn read_shape_image(
   opc : @opc.Package,
+  cache : SourceCache,
   fill : Ref,
   parts : Map[String, @xml.Document],
+  media : Map[String, Bytes],
   background~ : Bool = false,
 ) -> (String, Array[Double], Double, ImageTile?, Array[Double]) raise @failure.Failure {
   let (embed, crop, opacity, tile, insets) = shape_image_source(
@@ -103,14 +105,19 @@ fn read_shape_image(
     relationship_uri + "/image",
     parts,
   )
-  guard target is Some(key) &&
-    [Some("image/png"), Some("image/jpeg"), Some("image/gif")].contains(
-      image_content_type(opc, key, parts),
-    ) else {
+  guard target is Some(key) else {
     @failure.reject(
       "unsupported-style", "Unsupported or external shape image fill",
     )
   }
+  let reason = cache.embedded_raster_reason(
+    opc,
+    key,
+    parts,
+    media,
+    unsupported="Unsupported or external shape image fill",
+  )
+  guard reason.is_empty() else { @failure.reject("unsupported-style", reason) }
   (key, crop, opacity, tile, insets)
 }
 
@@ -153,6 +160,7 @@ fn image_fill_markup(
   crop : Array[Double],
   tile : ImageTile?,
   insets~ : Array[Double] = [0, 0, 0, 0],
+  rotation_attribute~ : String? = None,
 ) -> String raise @failure.Failure {
   let alpha = if opacity == 1 {
     ""
@@ -173,7 +181,10 @@ fn image_fill_markup(
         "<a:stretch>\{image_insets_markup(insets)}</a:stretch>"
       },
     )
-  "<a:blipFill xmlns:a=\"\{drawing_uri}\" xmlns:r=\"\{relationship_uri}\"><a:blip r:embed=\"\{xml_attribute(link)}\">\{alpha}</a:blip>\{rect}\{mode}</a:blipFill>"
+  let rotation = rotation_attribute
+    .map(value => " rotWithShape=\"\{xml_attribute(value)}\"")
+    .unwrap_or("")
+  "<a:blipFill xmlns:a=\"\{drawing_uri}\" xmlns:r=\"\{relationship_uri}\"\{rotation}><a:blip r:embed=\"\{xml_attribute(link)}\">\{alpha}</a:blip>\{rect}\{mode}</a:blipFill>"
 }
 
 ///|
@@ -197,15 +208,119 @@ fn Object::has_fill(self : Object) -> Bool {
 }
 
 ///|
+fn effective_image_rotation_attribute(
+  source : Ref,
+  kind : String,
+  fill_source : (Ref, Ref?)?,
+) -> String? {
+  if kind == "image" {
+    source.tree
+    .all(source.node.id, "blipFill", uri=presentation_uri)
+    .get(0)
+    .bind(node => node.attribute("rotWithShape"))
+  } else {
+    fill_source.bind(pair => {
+      let node = pair.0.node
+      if node.name == "blipFill" {
+        node.attribute("rotWithShape")
+      } else {
+        None
+      }
+    })
+  }
+}
+
+///|
+fn Object::image_rotation_attribute(self : Object) -> String? {
+  effective_image_rotation_attribute(self.source, self.kind, self.fill_source)
+}
+
+///|
+fn Object::image_rotates_with_shape(self : Object) -> Bool {
+  ![Some("0"), Some("false")].contains(self.image_rotation_attribute())
+}
+
+///|
+fn Object::image_paint_frame(
+  self : Object,
+  geometry : Geometry,
+) -> (@layout.Border, @layout.Matrix?) raise @failure.Failure {
+  let bounds = self.fill_bounds(geometry)
+  if self.image_rotates_with_shape() {
+    return (bounds, None)
+  }
+  let matrix = geometry.matrix
+  let inverse = matrix.inverse()
+  let x1 = bounds.x + bounds.width
+  let y1 = bounds.y + bounds.height
+  let corners = [
+    matrix.point(bounds.x, bounds.y),
+    matrix.point(x1, bounds.y),
+    matrix.point(bounds.x, y1),
+    matrix.point(x1, y1),
+  ]
+  let (left, top, right, bottom) = corners.fold(
+    init=(corners[0].0, corners[0].1, corners[0].0, corners[0].1),
+    (box, point) => {
+      (
+        box.0.min(point.0),
+        box.1.min(point.1),
+        box.2.max(point.0),
+        box.3.max(point.1),
+      )
+    },
+  )
+  let width = right - left
+  let height = bottom - top
+  guard bounds.width > 0 &&
+    bounds.height > 0 &&
+    corners.all(point => point.0.abs() <= 1.0e9 && point.1.abs() <= 1.0e9) &&
+    width > 0 &&
+    width <= 1.0e9 &&
+    height > 0 &&
+    height <= 1.0e9 else {
+    @failure.reject(
+      "invalid-transform", "Image fill exceeds the page coordinate budget",
+    )
+  }
+  if self.tile is None {
+    check_image_crop_bounds(width, height, self.crop, insets=self.insets)
+    let w = width *
+      (1 - self.insets[0] - self.insets[2]) /
+      (1 - self.crop[0] - self.crop[2])
+    let h = height *
+      (1 - self.insets[1] - self.insets[3]) /
+      (1 - self.crop[1] - self.crop[3])
+    let x = left + width * self.insets[0] - self.crop[0] * w
+    let y = top + height * self.insets[1] - self.crop[1] * h
+    guard [x, y, x + w, y + h].all(value => value.abs() <= 1.0e9) else {
+      @failure.reject(
+        "limit-exceeded", "Cropped picture exceeds drawing bounds",
+      )
+    }
+  }
+  ({ x: left, y: top, width, height, }, Some(inverse))
+}
+
+///|
 fn Object::image_primitives(
   self : Object,
   geometry : Geometry,
   tile_sizes : Map[String, (Int32, Int32)],
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
-  let bounds = self.fill_bounds(geometry)
+  let (bounds, inverse) = self.image_paint_frame(geometry)
   let key = self.image.unwrap()
   let result = if self.tile is Some(tile) {
-    tile.paint(key, self.opacity, bounds.width, bounds.height, tile_sizes[key])
+    // Transformed cells keep their local origin for consistent edge sampling.
+    let m = geometry.matrix
+    tile.paint(
+      key,
+      self.opacity,
+      bounds.width,
+      bounds.height,
+      tile_sizes[key],
+      direct_placement=m.a == 1 && m.b == 0 && m.c == 0 && m.d == 1,
+    )
   } else {
     stretched_image(
       key,
@@ -216,7 +331,8 @@ fn Object::image_primitives(
       self.opacity,
     )
   }
-  if bounds.x != 0 || bounds.y != 0 {
+  let positioned : Array[@layout.PositionedPrimitive] = if bounds.x != 0 ||
+    bounds.y != 0 {
     [
       Transform({ ..@layout.Matrix::identity(), e: bounds.x, f: bounds.y, }),
       ..result,
@@ -224,5 +340,11 @@ fn Object::image_primitives(
     ]
   } else {
     result
+  }
+  if inverse is Some(matrix) {
+    // The caller has already clipped under the shape transform.
+    [Transform(matrix), ..positioned, Restore]
+  } else {
+    positioned
   }
 }

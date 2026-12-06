@@ -115,7 +115,9 @@ fn Session::import_fragment_bookmarks(
       used[number.to_string()] = true
     }
     if node.name == "bookmarkStart" {
-      names[node.attribute("name", uri=word_uri).unwrap_or("").to_lower()] = true
+      names[@layout.bookmark_name_key(
+        node.attribute("name", uri=word_uri).unwrap_or(""),
+      )] = true
       count += 1
     }
   }
@@ -123,7 +125,7 @@ fn Session::import_fragment_bookmarks(
   let mut sequence = 0
   for bookmark in catalog {
     check_bookmark_name(bookmark.name)
-    let duplicate = names.contains(bookmark.name.to_lower())
+    let duplicate = names.contains(@layout.bookmark_name_key(bookmark.name))
     let key = if duplicate {
       ""
     } else {
@@ -139,8 +141,8 @@ fn Session::import_fragment_bookmarks(
       count += 1
       let key = sequence.to_string()
       used[key] = true
-      names[bookmark.name.to_lower()] = true
-      targets[bookmark.name.to_lower()] = true
+      names[@layout.bookmark_name_key(bookmark.name)] = true
+      targets[@layout.bookmark_name_key(bookmark.name)] = true
       sequence += 1
       key
     }
@@ -176,7 +178,7 @@ fn Session::import_fragment_bookmarks(
       None
     }
     if name is Some(name) {
-      guard targets.contains(name.to_lower()) else {
+      guard targets.contains(@layout.bookmark_name_key(name)) else {
         @failure.reject(
           "protected-content", "Copied hyperlink bookmark is missing in the receiving document",
         )

@@ -1,3 +1,4 @@
+import { hasMultipleAreas } from "./xlsx-selection.js";
 import { useState } from "react";
 import { xlsxConsolidationSources } from "@open-document/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
@@ -24,7 +25,11 @@ export function XlsxConsolidate({
   const t = messages(state.locale),
     query = editor.currentState;
   const [sourceSheet, setSourceSheet] = useState(query.sheet);
-  const [sourceRange, setSourceRange] = useState(query.selection.address);
+  const multi = hasMultipleAreas(query.selection);
+  const [initialSource] = useState(query.selection.address);
+  const [sourceInput, setSourceInput] = useState<string>();
+  const sourceRange = sourceInput ?? (multi ? "" : initialSource);
+  const [targetEntered, setTargetEntered] = useState(false);
   const [settings, setSettings] = useState<XlsxConsolidateSettings>({
     sources: [],
     target: query.selection.address.split(":")[0]!,
@@ -41,7 +46,9 @@ export function XlsxConsolidate({
       snapshot.paused ||
       snapshot.stopped ||
       !!query.readOnlyReason;
+  const target = multi && !targetEntered ? "" : settings.target;
   const ready =
+    target.trim() &&
     preview &&
     preview.revision === query.revision &&
     preview.sheet === query.sheet &&
@@ -61,6 +68,13 @@ export function XlsxConsolidate({
         {t.consolidate}
       </legend>
       <p>{t.consolidateNotice}</p>
+      {multi && (sourceInput === undefined || !targetEntered) && (
+        <p>
+          {state.locale === "zh-CN"
+            ? "多选时，请手动输入源范围和目标单元格。"
+            : "With multiple selections, enter the source range and target cell explicitly."}
+        </p>
+      )}
       <label>
         {t.consolidateSourceSheet}
         <select
@@ -80,7 +94,7 @@ export function XlsxConsolidate({
         <input
           value={sourceRange}
           maxLength={64}
-          onChange={(event) => setSourceRange(event.currentTarget.value)}
+          onChange={(event) => setSourceInput(event.currentTarget.value)}
         />
       </label>
       <button
@@ -125,11 +139,12 @@ export function XlsxConsolidate({
       <label>
         {t.consolidateTarget}
         <input
-          value={settings.target}
+          value={target}
           maxLength={64}
-          onChange={(event) =>
-            update({ ...settings, target: event.currentTarget.value })
-          }
+          onChange={(event) => {
+            setTargetEntered(true);
+            update({ ...settings, target: event.currentTarget.value });
+          }}
         />
       </label>
       <label>
@@ -163,7 +178,7 @@ export function XlsxConsolidate({
       </label>
       <button
         type="button"
-        disabled={!settings.sources.length}
+        disabled={!settings.sources.length || !target.trim()}
         onClick={() =>
           controller.run(async () => {
             setPreview(await editor.data.consolidation(settings));

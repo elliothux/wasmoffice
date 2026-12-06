@@ -1,7 +1,7 @@
 ///|
 fn cached_diagram_fonts(
   opc : @opc.Package,
-  cache : Map[String, Tree],
+  cache : SourceCache,
   data : Ref,
   root : Ref,
   parts : Map[String, @xml.Document],
@@ -109,7 +109,7 @@ fn cached_font_body(
   size : Double,
   insets : (Bool, Bool, Bool, Bool),
 ) -> Body {
-  let scale = size / object.paragraphs[0].runs[0].style().size
+  let scale = size / object.paragraphs[0].runs[0].display_size()
   let body = object.body
   {
     ..body,

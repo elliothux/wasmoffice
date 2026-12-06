@@ -36,6 +36,10 @@ export function DocxNoteNumbering({
     setSource(value);
     if (value.value) setDraft(value.value);
   };
+  const validStart =
+    Number.isSafeInteger(draft.start) &&
+    draft.start >= 0 &&
+    draft.start <= docxNumberingStartMax;
   const current = editor.getSnapshot();
   const stale =
     source?.documentId !== current.documentId ||
@@ -81,6 +85,7 @@ export function DocxNoteNumbering({
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            if (!validStart) return;
             controller.run(async () => {
               await editor.review.setNoteNumbering(source, draft);
               await load();
@@ -140,7 +145,8 @@ export function DocxNoteNumbering({
                 min={0}
                 max={docxNumberingStartMax}
                 step={1}
-                value={draft.start}
+                required
+                value={Number.isFinite(draft.start) ? draft.start : ""}
                 disabled={draft.restart !== "continuous"}
                 onChange={(event) =>
                   setDraft({
@@ -151,14 +157,7 @@ export function DocxNoteNumbering({
               />
             </label>
             <p>{t.noteNumberStartHint}</p>
-            <button
-              type="submit"
-              disabled={
-                !Number.isSafeInteger(draft.start) ||
-                draft.start < 0 ||
-                draft.start > docxNumberingStartMax
-              }
-            >
+            <button type="submit" disabled={!validStart}>
               <Icon name="check" />
               {t.applyNoteNumbering}
             </button>

@@ -337,7 +337,9 @@ export function DocxStyleEdit({
                 prefix={`${label}: `}
                 locale={state.locale}
                 draft={paragraph.tabs}
-                setDraft={(tabs) => changeParagraph("tabs", tabs)}
+                editStops={(edit) =>
+                  changeParagraph("tabs", edit(paragraph.tabs ?? []))
+                }
               />
             )}
           </>

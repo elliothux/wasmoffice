@@ -45,7 +45,15 @@ export interface XlsxChart
   kind: XlsxChartSettings["kind"] | "bubble" | "surface";
   id: string;
   data: string;
+  nativeFormat: boolean;
   bindingReason: string;
+  seriesLabels: string[];
+  pointLabels: string[];
+  /** Original value counts by series, independent of category label count. */
+  pointCounts: number[];
+  seriesColors: string[];
+  /** Effective slice colors for pie and doughnut charts. */
+  pointColors: { series: number; point: number; color: string }[];
 }
 export interface XlsxCharts {
   revision: number;

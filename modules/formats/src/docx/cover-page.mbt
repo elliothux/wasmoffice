@@ -13,7 +13,10 @@ fn WordTree::cover_page(
 ) -> (Array[Int32], String)? raise @failure.Failure {
   let covers = self
     .bookmarks()
-    .filter(b => b.name.to_lower() == cover_bookmark.to_lower())
+    .filter(b => {
+      @layout.bookmark_name_key(b.name) ==
+      @layout.bookmark_name_key(cover_bookmark)
+    })
   guard !covers.is_empty() else { return None }
   guard covers.length() == 1 &&
     covers[0].reason.is_empty() &&

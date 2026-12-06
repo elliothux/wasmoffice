@@ -11,11 +11,11 @@ import {
 import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
 import type { PageLayout } from "../core/preview.js";
 
-export async function checkDocxRevision(
+async function checkedDocxOutputState(
   client: FoundationClient,
   revision: number,
   assertOpen: () => void,
-): Promise<number> {
+): Promise<EditState> {
   const current = await client.execute({ operation: "editState" });
   assertOpen();
   if (current.revision !== revision)
@@ -27,7 +27,7 @@ export async function checkDocxRevision(
       "",
       -1,
     );
-  return current.revision;
+  return current;
 }
 
 export async function docxOutputs(
@@ -42,7 +42,7 @@ export async function docxOutputs(
   observable: EditorState<EditState>,
   assertOpen: () => void,
 ): Promise<readonly EditorOutput[]> {
-  const revision = await checkDocxRevision(
+  const { revision, contentRevision } = await checkedDocxOutputState(
     client,
     expectedRevision,
     assertOpen,
@@ -93,7 +93,13 @@ export async function docxOutputs(
   assertOpen();
   return Object.freeze(
     buffers.map((bytes) =>
-      observable.output(revision, format === "images" ? "png" : format, bytes),
+      observable.output(
+        revision,
+        format === "images" ? "png" : format,
+        bytes,
+        format === "docx",
+        contentRevision,
+      ),
     ),
   );
 }

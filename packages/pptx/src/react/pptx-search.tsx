@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import { pptxTextFrameUnits } from "@open-document/wasm/engine-source";
 import type {
@@ -174,7 +175,9 @@ export function PptxSearch({
               >
                 {index + 1}. {item.snippet} {item.hidden && t.hiddenSlide}
               </button>
-              {item.reason && <span>{item.reason}</span>}
+              {item.reason && (
+                <span>{pptxReason(state.locale, item.reason)}</span>
+              )}
             </li>
           ))}
         </ol>

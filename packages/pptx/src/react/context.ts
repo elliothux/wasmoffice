@@ -11,3 +11,22 @@ export type EditorController = Controller<PresentationEditor>;
 export type UiSnapshot = Snapshot<PresentationEditor>;
 export type OwnedFile = File<PresentationEditor>;
 export type PanelProps = Props<PresentationEditor>;
+
+export function panelEditingUnavailable(
+  state: UiSnapshot,
+  { keepFocusDuringSave = false } = {},
+): boolean {
+  const doc = state.document;
+  return (
+    !doc ||
+    state.mode === "view" ||
+    state.loading ||
+    (state.saving && !keepFocusDuringSave) ||
+    doc.paused ||
+    doc.stopped ||
+    doc.composition ||
+    doc.dragging ||
+    doc.closed ||
+    !!doc.readOnlyReason
+  );
+}

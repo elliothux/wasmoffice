@@ -5,30 +5,7 @@ fn Session::clipboard_table_style(
   resources : Map[String, Json],
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   let table = object.table.unwrap()
-  let tree = object.source.tree
-  let layers = [tree]
-  let parent = if tree.document.nodes()[0].name == "sld" {
-    let path = slide_layout(self.opc, tree.part, self.parts).unwrap()
-    let layout = load_tree(self.opc, self.cache, path, parts=self.parts)
-    layers.push(layout)
-    layout
-  } else {
-    tree
-  }
-  let master = if parent.document.nodes()[0].name == "sldMaster" {
-    parent
-  } else {
-    let path = relation(self.opc, parent.part, "slideMaster", parts=self.parts).unwrap()
-    load_tree(self.opc, self.cache, path, parts=self.parts)
-  }
-  if master.part != parent.part {
-    layers.push(master)
-  }
-  let path = relation(self.opc, master.part, "theme", parts=self.parts).unwrap()
-  let theme = read_theme(
-    load_tree(self.opc, self.cache, path, parts=self.parts),
-    layers,
-  )
+  let theme = self.clipboard_theme(object.source.tree)
   let regions = table_style_parts(table.styles, table.style.id)
   let content = StringBuilder()
   for name in table_style_regions {
@@ -82,7 +59,7 @@ fn Session::clipboard_table_style(
             node: edge,
           })
           content <+
-            "<a:\{edge.name}><a:ln w='\{((width*12700).round().to_int64()).max(1L)}'>\{paint_markup(if color.is_empty() {None} else {Some(color)}, opacity=alpha)}<a:prstDash val='\{dash}'/></a:ln></a:\{edge.name}>"
+            "<a:\{edge.name}><a:ln w='\{((width*12700).round().to_int64()).max(1L)}'>\{paint_markup(if color.is_empty() {None} else {Some(color)}, opacity=alpha)}\{dash.markup()}</a:ln></a:\{edge.name}>"
         }
         content <+ "</a:tcBdr>"
       }
@@ -164,7 +141,7 @@ fn Session::clipboard_table_style(
           if props.child(name) is Some(_) {
             let (color, width, dash, alpha) = cell.borders[side]
             borders <+
-              "<a:\{name} w='\{((width*12700).round().to_int64()).max(1L)}'>\{paint_markup(if color.is_empty(){None}else{Some(color)}, opacity=alpha)}<a:prstDash val='\{dash}'/></a:\{name}>"
+              "<a:\{name} w='\{((width*12700).round().to_int64()).max(1L)}'>\{paint_markup(if color.is_empty(){None}else{Some(color)}, opacity=alpha)}\{dash.markup()}</a:\{name}>"
           }
         }
       }

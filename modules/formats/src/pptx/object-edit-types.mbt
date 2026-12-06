@@ -25,7 +25,7 @@ pub(all) enum ObjectEdit {
     Double,
     Double,
     Int32?,
-    String?,
+    String?
   )
   ChartData(String, String, String, Int32?, String?)
   FillChart(String, String, String, Int32?, String?)
@@ -40,10 +40,14 @@ pub(all) enum ObjectEdit {
   ImageFill(Array[String], Bytes, String)
   ImageFillMode(String)
   ImageMode(String)
+  ImageTile(ImageTileField)
+  ImageRotateWithShape(Bool)
   ImageInsets(Array[Double])
   ImageCrop(Double, Double, Double, Double)
+  ImageFrameCrop(Array[Double])
   ImageOpacity(Double)
   Hyperlink(String, String)
+  Visibility(String, String, Bool)
   Remove
   Duplicate(Double, Double)
   Rotate(Double)
@@ -66,10 +70,12 @@ pub(all) enum ObjectEdit {
   ShapeAdjustment(String, Double?)
   ShapeType(String)
   TextInsets(Double, Double, Double, Double)
+  TextInsetsPatch(Double?, Double?, Double?, Double?)
   TextAnchor(String)
   TextWrap(Bool)
   TextFit(String)
   TextColumns(Int32, Double, Bool)
+  TextColumnsPatch(Int32?, Double?, Bool?)
   TextDirection(String)
   TextRotation(Double)
   TextUpright(Bool)

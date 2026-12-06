@@ -1,0 +1,31 @@
+export const xlsxRibbonEn = {
+  sheetActions: "Worksheet actions",
+  quickFormatPainter: "Quick format painter",
+  toggleMergeCells: "Merge or unmerge cells",
+  sortAZ: "Sort A to Z",
+  sortZA: "Sort Z to A",
+  toggleAutoFilter: "Toggle AutoFilter",
+  quickInsertPicture: "Insert picture",
+  quickInsertShape: "Quick insert shape",
+  quickInsertChart: "Quick insert chart",
+  quickInsertLink: "Insert hyperlink",
+  quickInsertComment: "Insert comment",
+  percentFormat: "Percent format",
+  currencyFormat: "Currency format",
+};
+
+export const xlsxRibbonZh = {
+  sheetActions: "工作表操作",
+  quickFormatPainter: "快捷格式刷",
+  toggleMergeCells: "合并/取消合并",
+  sortAZ: "升序排序 (A→Z)",
+  sortZA: "降序排序 (Z→A)",
+  toggleAutoFilter: "自动筛选",
+  quickInsertPicture: "插入图片",
+  quickInsertShape: "快速插入形状",
+  quickInsertChart: "快速插入图表",
+  quickInsertLink: "插入超链接",
+  quickInsertComment: "插入批注",
+  percentFormat: "百分比格式",
+  currencyFormat: "货币格式",
+};

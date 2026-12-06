@@ -41,7 +41,16 @@ fn Session::background_reason(self : Session, slide : Slide) -> String {
       let properties : Ref = { tree, node: properties, }
       let image : Ref = { tree, node: image, }
       background_image_properties(properties, image)
-      ignore(read_shape_image(self.opc, image, self.parts, background=true))
+      ignore(
+        read_shape_image(
+          self.opc,
+          self.cache,
+          image,
+          self.parts,
+          self.media,
+          background=true,
+        ),
+      )
       return ""
     }
     if properties.name == "bgPr" &&

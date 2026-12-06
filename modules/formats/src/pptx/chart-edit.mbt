@@ -194,7 +194,11 @@ fn Session::write_chart(
     self.budget,
     hole_size~,
     legend~,
-  )
+  ) catch {
+    @failure.Failure(code="invalid-chart", message~, ..) =>
+      @failure.reject("invalid-chart-input", message)
+    error => raise error
+  }
   if !["pie", "doughnut"].contains(data.kind) {
     ignore(data.axis())
   }

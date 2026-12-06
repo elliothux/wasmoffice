@@ -314,13 +314,43 @@ fn xlsx_sheet_edit(
       let request : ValidationValueRequest = @common.request(change)
       @model.ValidationValue(request.index.value, request.sourceRevision.value)
     }
-    "merge" => {
-      let request : MergeCellsRequest = @common.request(change)
-      @model.Merge(request.range, request.discard)
-    }
-    "unmerge" => {
-      let request : SheetRangeRequest = @common.request(change)
-      @model.Unmerge(request.range)
+    "merge" | "unmerge" => {
+      let unmerge = action == "unmerge"
+      if change is { "ranges": input, .. } {
+        guard input is Array(items) &&
+          !(change is { "range": _, .. }) &&
+          !items.is_empty() &&
+          items.length() <= 256 else {
+          @failure.reject("invalid-operation", "Invalid merge ranges")
+        }
+        let ranges = items.map(item => {
+          guard item is String(range) &&
+            !range.is_empty() &&
+            range.length() <= 64 else {
+            @failure.reject("invalid-operation", "Invalid merge range")
+          }
+          range
+        })
+        let discard = if unmerge {
+          false
+        } else {
+          match change {
+            { "discard": True, .. } => true
+            { "discard": False, .. } => false
+            _ =>
+              @failure.reject(
+                "invalid-operation", "Expected merge discard flag",
+              )
+          }
+        }
+        @model.MergeRanges(ranges, discard, unmerge)
+      } else if unmerge {
+        let request : SheetRangeRequest = @common.request(change)
+        @model.Unmerge(request.range)
+      } else {
+        let request : MergeCellsRequest = @common.request(change)
+        @model.Merge(request.range, request.discard)
+      }
     }
     "sort" => xlsx_sort(change)
     "filter" => xlsx_filter(change)

@@ -1,7 +1,8 @@
 import type { PdfEditor as PdfHost } from "../web/index.js";
 import { mountProduct, ProductEditor } from "@open-document/ui";
-import { Navigation } from "@open-document/ui/panels";
+import { PdfMarqueeBanner, PdfNavigationBar } from "./pdf-view-controls.js";
 import type { EditorEvents, Product } from "@open-document/ui/types";
+import { pdfReason } from "./pdf-messages.js";
 import { prepareFile } from "./file.js";
 import {
   FormatCommands,
@@ -17,6 +18,7 @@ function product(options: EditorOptions): Product<PdfHost> & { format: "pdf" } {
   return {
     format: "pdf",
     canCreate: true,
+    localizeError: pdfReason,
     delimited: false,
     accept: ".pdf",
     readLabel: true,
@@ -41,7 +43,8 @@ function product(options: EditorOptions): Product<PdfHost> & { format: "pdf" } {
         return <FormatCommands {...props} tab={slot} />;
       if (slot === "properties")
         return <Properties key={props.state.document?.documentId} {...props} />;
-      if (slot === "navigation") return <Navigation {...props} />;
+      if (slot === "navigation") return <PdfNavigationBar {...props} />;
+      if (slot === "before-surface") return <PdfMarqueeBanner {...props} />;
       if (slot === "pages-list") return <PageList {...props} />;
       return null;
     },

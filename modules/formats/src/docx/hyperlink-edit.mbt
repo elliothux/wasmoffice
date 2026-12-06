@@ -289,7 +289,8 @@ pub fn Session::set_hyperlink(
       guard WordTree::new(self.document())
         .bookmarks()
         .any(b => {
-          b.name.to_lower() == target[1:].to_owned().to_lower() &&
+          @layout.bookmark_name_key(b.name) ==
+          @layout.bookmark_name_key(target[1:].to_owned()) &&
           b.reason.is_empty()
         }) else {
         @failure.reject(
@@ -383,7 +384,15 @@ pub fn Session::set_hyperlink(
   let tree = WordTree::new(document)
   let changed = self
     .hyperlink_runs(tree, range)
-    .filter(run => hyperlink_target(tree, run, links, bookmarks) != target)
+    .filter(run => {
+      let current = hyperlink_target(tree, run, links, bookmarks)
+      match (current, target) {
+        (Some(left), Some(right)) if left.has_prefix("#") &&
+          right.has_prefix("#") =>
+          @layout.bookmark_name_key(left) != @layout.bookmark_name_key(right)
+        _ => current != target
+      }
+    })
   let parts = self.parts.copy()
   let edits : Map[String, Array[@xml.Edit]] = Map([])
   let created : Map[String, @xml.Document] = Map([])

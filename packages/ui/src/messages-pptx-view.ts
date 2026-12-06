@@ -1,10 +1,20 @@
 export const viewEn = {
+  pptxResizeSlideThumbnails: "Slide thumbnail width",
+  pptxEditMasterPicture: "Edit in slide master",
+  pptxEditLayoutPicture: "Edit in slide layout",
+  pptxMasterPictureHint:
+    "This picture comes from the slide master. Changes affect slides that use this master.",
+  pptxLayoutPictureHint:
+    "This picture comes from the slide layout. Changes affect slides that use this layout.",
+  pptxReturnToSlide: "Return to slide {page}",
+  pptxGuideSettings: "Guides and snapping",
+  pptxReturnToEditGuides: "Return to slide {page} to edit guides",
+
   pptxShowGrid: "Show editing grid",
   pptxSnapping: "Object snapping",
   pptxSnapToGrid: "Snap to grid",
   pptxSnapToObjects: "Snap to other objects",
   pptxGridSpacing: "Grid spacing (pt)",
-  pptxApplySnapping: "Apply snapping",
   pptxSnappingHint:
     "Drag objects to align edges or equal gaps; resize to match other objects. Hold Shift to keep proportions; pictures keep proportions by default. Hold Alt/Option while resizing to keep the centre fixed. The grid is centred on the slide. Hold Alt while moving to position freely. Guides remain independent of these switches.",
   pptxGuides: "Slide guides",
@@ -18,7 +28,6 @@ export const viewEn = {
   pptxGuidePosition: "Guide position",
   pptxRemoveGuide: "Remove guide",
   pptxClearGuides: "Clear guides",
-  pptxApplyGuides: "Apply guides",
   pptxMasterParagraph: "Default paragraph and list",
   pptxResetMasterParagraph: "Restore default paragraph inheritance",
   pptxMasterText: "Master default text",
@@ -61,12 +70,22 @@ export const viewEn = {
   pptxCopyMaster: "Copy master",
 };
 export const viewZh = {
+  pptxResizeSlideThumbnails: "幻灯片缩略图栏宽度",
+  pptxEditMasterPicture: "在母版中编辑",
+  pptxEditLayoutPicture: "在版式中编辑",
+  pptxMasterPictureHint:
+    "这张图片来自幻灯片母版。修改后会影响使用该母版的幻灯片。",
+  pptxLayoutPictureHint:
+    "这张图片来自幻灯片版式。修改后会影响使用该版式的幻灯片。",
+  pptxReturnToSlide: "返回第 {page} 页",
+  pptxGuideSettings: "辅助线与吸附",
+  pptxReturnToEditGuides: "返回第 {page} 页编辑辅助线",
+
   pptxShowGrid: "显示编辑网格",
   pptxSnapping: "对象吸附",
   pptxSnapToGrid: "吸附网格",
   pptxSnapToObjects: "吸附其他对象",
   pptxGridSpacing: "网格间距（磅）",
-  pptxApplySnapping: "应用吸附设置",
   pptxSnappingHint:
     "移动对象可对齐边缘与间距，缩放可匹配其他对象尺寸。按住 Shift 保持比例，图片默认保持比例。缩放时按住 Alt/Option 固定中心。网格以页面中心为基准。移动时按住 Alt 可自由定位。辅助线吸附独立于这两个开关。",
   pptxGuides: "幻灯片辅助线",
@@ -80,7 +99,6 @@ export const viewZh = {
   pptxGuidePosition: "辅助线位置",
   pptxRemoveGuide: "移除辅助线",
   pptxClearGuides: "清空辅助线",
-  pptxApplyGuides: "应用辅助线",
   pptxMasterParagraph: "默认段落和列表",
   pptxResetMasterParagraph: "恢复默认段落继承",
   pptxMasterText: "母版默认文字",

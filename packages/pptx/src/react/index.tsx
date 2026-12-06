@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import type { PresentationEditor } from "../web/index.js";
 import { mountProduct, ProductEditor } from "@open-document/ui";
 import { Navigation } from "@open-document/ui/panels";
@@ -21,6 +22,7 @@ function product(
 ): Product<PresentationEditor> & { format: "pptx" } {
   return {
     format: "pptx",
+    localizeError: pptxReason,
     canCreate: true,
     delimited: false,
     accept: ".pptx",
@@ -47,7 +49,7 @@ function product(
       const reason =
         state.mode === "view"
           ? t.viewOnly
-          : format.reason ||
+          : pptxReason(state.locale, format.reason) ||
             (disabled || state.saving || state.document?.blocking
               ? t.commandUnavailable
               : "");

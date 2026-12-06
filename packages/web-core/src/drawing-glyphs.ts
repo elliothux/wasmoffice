@@ -4,6 +4,7 @@ import type {
   PdfGlyphCommand,
 } from "@open-document/wasm/abi/drawing";
 import type { CanvasRasterMode } from "./drawing.js";
+import type { StrokeMaskCache } from "./stroke-mask.js";
 import { strokeCoverage } from "./pdf-stroke.js";
 
 type Point = { x: number; y: number };
@@ -186,6 +187,7 @@ export function drawGlyphs(
   paths: ReadonlyMap<string, GlyphPath>,
   availablePixels: number,
   remainingWork: number,
+  glyphMasks?: StrokeMaskCache,
 ): number {
   let work = 0;
   const matrix = pixelSize ? context.getTransform() : undefined;
@@ -334,6 +336,7 @@ export function drawGlyphs(
               context.getTransform(),
               budget,
               (samples) => flattenGlyphStroke(outline, Math.abs(m.a), samples),
+              glyphMasks,
             )
           )
             context.stroke(path);

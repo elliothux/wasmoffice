@@ -48,6 +48,7 @@ export class PointerSelection {
   private point: PointerPoint | undefined;
   private dirty = false;
   private moved = false;
+  private shiftKey = false;
   private inFlight = 0;
   private frame: number | undefined;
   private time = 0;
@@ -61,16 +62,28 @@ export class PointerSelection {
       initial: boolean,
       extend: boolean,
       elapsed: number,
+      shiftKey: boolean,
     ) => Promise<void>,
     private readonly enabled: () => boolean,
-    private readonly settle: (cancelled: boolean) => Promise<void>,
+    private readonly settle: (
+      cancelled: boolean,
+      moved: boolean,
+    ) => Promise<void>,
     private readonly scrollAtEdge = true,
+    private readonly trackShift = false,
   ) {
     const options = { signal };
     canvas.style.touchAction = "none";
     canvas.addEventListener("pointerdown", this.down, options);
     canvas.addEventListener("pointermove", this.move, options);
     canvas.addEventListener("pointerup", this.up, options);
+    if (trackShift) {
+      const modifier = (event: KeyboardEvent) => {
+        if (this.active && event.key === "Shift") this.setShift(event.shiftKey);
+      };
+      canvas.addEventListener("keydown", modifier, options);
+      canvas.addEventListener("keyup", modifier, options);
+    }
     const end = (event: PointerEvent) => {
       if (event.pointerId === this.pointerId) this.finish(true);
     };
@@ -85,10 +98,18 @@ export class PointerSelection {
   }
 
   private sample(event: PointerEvent): void {
+    if (this.trackShift) this.setShift(event.shiftKey);
     if (event.clientX === this.point?.x && event.clientY === this.point.y)
       return;
+    if (this.point) this.moved = true;
     this.point = { x: event.clientX, y: event.clientY };
     this.dirty = true;
+  }
+
+  private setShift(value: boolean): void {
+    if (this.shiftKey === value) return;
+    this.shiftKey = value;
+    if (this.moved) this.dirty = true;
   }
 
   private readonly down = (event: PointerEvent): void => {
@@ -111,7 +132,6 @@ export class PointerSelection {
       return;
     }
     this.sample(event);
-    if (this.dirty) this.moved = true;
   };
 
   private readonly up = (event: PointerEvent): void => {
@@ -125,7 +145,7 @@ export class PointerSelection {
     if (!this.point) return;
     this.dirty = false;
     this.inFlight++;
-    void this.apply(this.point, initial, extend, elapsed)
+    void this.apply(this.point, initial, extend, elapsed, this.shiftKey)
       .catch(() => {})
       .finally(() => {
         this.inFlight--;
@@ -163,9 +183,10 @@ export class PointerSelection {
 
   finish(cancelled = false): void {
     const active = this.active;
+    const moved = this.moved || this.dirty;
     this.flush();
     this.cancel();
-    if (active) void this.settle(cancelled).catch(() => {});
+    if (active) void this.settle(cancelled, moved).catch(() => {});
   }
 
   cancel(): void {

@@ -17,4 +17,5 @@ import {
   "Milky2018/moon_zeno@0.1.4",
   "moonbitlang/x@0.5.5",
   "moonbit-community/ucd@0.5.2",
+  "moonbit-community/casefold@0.1.7",
 }

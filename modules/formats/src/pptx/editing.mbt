@@ -3,6 +3,25 @@ fn Session::prepare(
   self : Session,
   slide : Slide,
   changes : Array[@xml.SourceChange],
+  for_commit~ : Bool = false,
+) -> (Slide, @xml.Edit) raise @failure.Failure {
+  let (candidate, edit) = self.read_edited_page(slide, changes)
+  if !for_commit {
+    self.validate(candidate)
+  }
+  (
+    candidate
+    .group_bounds(candidate.changed_group_members(slide))
+    .connector_bounds(slide),
+    edit,
+  )
+}
+
+///|
+fn Session::read_edited_page(
+  self : Session,
+  slide : Slide,
+  changes : Array[@xml.SourceChange],
 ) -> (Slide, @xml.Edit) raise @failure.Failure {
   let (document, edit) = slide.tree.document.edit_source(changes)
   let candidate = read_slide(
@@ -15,13 +34,7 @@ fn Session::prepare(
     parts=self.parts,
     media=self.media,
   )
-  self.validate(candidate)
-  (
-    candidate
-    .group_bounds(candidate.changed_group_members(slide))
-    .connector_bounds(slide),
-    edit,
-  )
+  (candidate, edit)
 }
 
 ///|
@@ -95,11 +108,12 @@ fn Session::validate_slides(
     )
   }
   if check_package {
-    self.check_media_budget(main, slides, parts, media, removed~)
-    self.opc.validate_changes(
-      self.replacements(main, slides, parts, media~),
-      removed~,
+    let replacements = self.replacements(main, slides, parts, media~)
+    self.check_media_budget(
+      self.opc.relationships(replacements~, removed~),
+      media,
     )
+    self.opc.validate_changes(replacements, removed~)
   }
 }
 
@@ -111,8 +125,16 @@ fn Session::commit(
   after : Selection,
   probe? : @layout.TextProbe,
   profile~ : Map[String, String] = Map([]),
+  input_group~ : Int32? = None,
 ) -> Unit raise @failure.Failure {
-  self.commit_page(slide, [(slide.tree.part, edit)], after, probe?, profile~)
+  self.commit_page(
+    slide,
+    [(slide.tree.part, edit)],
+    after,
+    probe?,
+    profile~,
+    input_group~,
+  )
 }
 
 ///|
@@ -129,6 +151,9 @@ fn Session::commit_slides(
   created_media~ : Map[String, Bytes] = Map([]),
   deleted~ : Array[Slide] = [],
   removed~ : Map[String, @xml.Document] = Map([]),
+  checkpoint~ : () -> Unit raise @failure.Failure = () => (),
+  normalize_geometry~ : Bool = true,
+  input_group~ : Int32? = None,
 ) -> Unit raise @failure.Failure {
   let parts = parts.copy()
   let edits = edits.copy()
@@ -151,6 +176,9 @@ fn Session::commit_slides(
   }
   let slides = slides.mapi((index, slide) => {
     let numbered = numbered_slide(slide, presentation_number(main, index))
+    if !normalize_geometry {
+      return numbered
+    }
     let (bounded, edit) = self.normalize_groups(numbered, main, index, parts)
     if edit is Some(edit) {
       edits.push((slide.tree.part, edit))
@@ -205,7 +233,8 @@ fn Session::commit_slides(
     .values()
     .fold(init=0L, (sum, bytes) => sum + bytes.length().to_int64()) -
     media_payload
-  guard payload <= 4194304 && media_payload <= 67108864 else {
+  guard payload <= HistoryByteLimit.to_int64() &&
+    media_payload <= HistoryMediaByteLimit.to_int64() else {
     @failure.reject("limit-exceeded", "Edit exceeds history budget")
   }
   let removed_parts = self.removed.copy()
@@ -215,33 +244,24 @@ fn Session::commit_slides(
     }
   }
   self.validate_slides(main, slides, parts~, media~, removed=removed_parts)
-  for entry in self.redo {
-    self.history_bytes -= entry.bytes
-  }
-  self.redo.clear()
-  let mut retained_media = self.history.fold(init=0, (sum, entry) => {
-    sum + entry.media_bytes
-  })
-  while self.history.length() >= 100 ||
-        payload.to_int() > 4194304 - self.history_bytes ||
-        media_payload.to_int() > 67108864 - retained_media {
-    let removed = self.history.remove(0)
-    self.history_bytes -= removed.bytes
-    retained_media -= removed.media_bytes
-  }
-  self.history.push({
-    edits,
-    created,
-    created_parts,
-    created_media,
-    deleted,
-    removed,
-    before: self.selection,
-    after,
-    bytes: payload.to_int(),
-    media_bytes: media_payload.to_int(),
-  })
-  self.history_bytes += payload.to_int()
+  checkpoint()
+  self.record_history(
+    {
+      before_content_revision: self.content_revision,
+      after_content_revision: self.revision + 1,
+      edits,
+      created,
+      created_parts,
+      created_media,
+      deleted,
+      removed,
+      before: self.selection,
+      after,
+      bytes: payload.to_int(),
+      media_bytes: media_payload.to_int(),
+    },
+    input_group,
+  )
   self.main = main
   self.width = width
   self.height = height
@@ -255,6 +275,7 @@ fn Session::commit_slides(
     self.last_slide = after.slide
   }
   self.revision += 1
+  self.content_revision = self.revision
   self.view = None
 }
 
@@ -454,9 +475,15 @@ pub fn Session::undo(
     }
     ignore(source.pop())
     target.push(entry)
+    self.content_revision = if redo {
+      entry.after_content_revision
+    } else {
+      entry.before_content_revision
+    }
     self.revision += 1
     self.view = None
   }
+  self.input_group = None
   self.query()
 }
 
@@ -486,11 +513,9 @@ pub fn Session::start_save(
   self.check_revision(revision)
   self.check_candidate_idle()
   let replacements = self.replacements(self.main, self.slides, self.parts)
-  {
-    session: self,
-    revision,
-    archive: self.opc.start_save(replacements, removed=self.removed),
-  }
+  let archive = self.opc.start_save(replacements, removed=self.removed)
+  self.input_group = None
+  { session: self, revision, archive, }
 }
 
 ///|
@@ -547,20 +572,32 @@ pub fn Session::begin(
   self : Session,
   revision : Int32,
   kind : String,
+  candidate_only~ : Bool = false,
 ) -> Json raise @failure.Failure {
+  let id = self.begin_gesture(revision, kind)
+  if candidate_only {
+    Json(id)
+  } else {
+    self.query()
+  }
+}
+
+///|
+fn Session::begin_gesture(
+  self : Session,
+  revision : Int32,
+  kind : String,
+  table_divider~ : TableDivider? = None,
+) -> Int32 raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
-  guard ["text", "transform", "connector", "adjustment"].contains(kind) else {
-    @failure.reject("invalid-operation", "Unknown gesture kind")
-  }
-  if kind == "adjustment" {
-    ignore(self.adjustment_object())
-  } else if kind == "connector" {
-    ignore(self.connector_for_gesture())
-  } else if kind == "transform" {
-    ignore(self.transform_objects(action="transform"))
-  } else {
-    ignore(self.editable(true))
+  match kind {
+    "adjustment" => ignore(self.adjustment_object())
+    "connector" => ignore(self.connector_for_gesture())
+    "transform" => ignore(self.transform_objects(action="transform"))
+    "text" => ignore(self.editable(true))
+    "table-divider" if table_divider is Some(_) => ()
+    _ => @failure.reject("invalid-operation", "Unknown gesture kind")
   }
   guard self.sequence < 2147483647 else {
     @failure.reject("limit-exceeded", "Gesture identity exhausted")
@@ -574,26 +611,13 @@ pub fn Session::begin(
     edit: None,
     kind,
     guide: None,
+    table_divider,
     snap_lines: [],
     snap_spacing: (false, false),
     snap_size: (false, false),
   })
-  self.query()
-}
-
-///|
-fn Session::gesture(
-  self : Session,
-  revision : Int32,
-  id : Int32,
-) -> Candidate raise @failure.Failure {
-  self.check_revision(revision)
-  guard self.candidate is Some(candidate) &&
-    candidate.id == id &&
-    candidate.revision == revision else {
-    @failure.reject("stale-gesture", "Gesture identity changed")
-  }
-  candidate
+  self.input_group = None
+  self.sequence
 }
 
 ///|
@@ -626,26 +650,31 @@ pub fn Session::finish(
   let original = self.source_slide(self.selection.slide)
   let prepared = if candidate.kind == "transform" {
     let changes : Array[@xml.SourceChange] = []
+    let refit : Array[String] = []
     for id in self.selection.objects {
       let object = original.object(id)
       let target = candidate.slide.object(id).geometry.unwrap()
       let initial = object.geometry.unwrap()
       if member_geometry_changed(initial, target) {
         changes.append(transform_changes(object, target))
+        // Moving text preserves its imported fit. Tables still apply native row minimums.
+        if object.table is Some(_) ||
+          initial.width != target.width ||
+          initial.height != target.height ||
+          initial.rotation != target.rotation ||
+          initial.flip_x != target.flip_x ||
+          initial.flip_y != target.flip_y {
+          refit.push(id)
+        }
       }
     }
     if changes.is_empty() {
       None
+    } else if refit.is_empty() {
+      // commit_page validates the final geometry before recording history.
+      Some(self.prepare(original, changes, for_commit=true))
     } else {
-      Some(
-        self.prepare_fitted(
-          original,
-          changes,
-          self.selection.objects,
-          probe,
-          profile,
-        ),
-      )
+      Some(self.prepare_fitted(original, changes, refit, probe, profile))
     }
   } else if candidate.kind == "adjustment" {
     self.finish_adjustment(candidate, probe, profile)
@@ -661,32 +690,47 @@ pub fn Session::finish(
 }
 
 ///|
-pub fn Session::transform(
+fn Session::drag_rotation(
   self : Session,
-  revision : Int32,
-  id : Int32,
-  x : Double,
-  y : Double,
-  width : Double,
-  height : Double,
-) -> Json raise @failure.Failure {
-  let candidate = self.gesture(revision, id)
-  guard candidate.kind == "transform" else {
-    @failure.reject("invalid-operation", "Not a transform gesture")
+  candidate : Candidate,
+  object : Object,
+  initial : Geometry,
+  dx : Double,
+  dy : Double,
+  start : (Double, Double)?,
+  shift : Bool,
+) -> Unit raise @failure.Failure {
+  let reason = self.object_edit_reason(object, "rotate")
+  guard reason.is_empty() else { @failure.reject("protected-content", reason) }
+  guard start is Some((x, y)) &&
+    !x.is_nan() &&
+    !x.is_inf() &&
+    !y.is_nan() &&
+    !y.is_inf() else {
+    @failure.reject(
+      "invalid-transform", "Rotation requires a valid start point",
+    )
   }
-  if self.selection.objects.length() > 1 {
-    return self.transform_collection(candidate, x, y, width, height)
+  let inverse = object.source.parent_frame().inverse()
+  let (from_x, from_y) = inverse.point(x, y)
+  let (to_x, to_y) = inverse.point(x + dx, y + dy)
+  let cx = initial.x + initial.width / 2
+  let cy = initial.y + initial.height / 2
+  let (ax, ay) = (from_x - cx, from_y - cy)
+  let (bx, by) = (to_x - cx, to_y - cy)
+  if ax.abs() + ay.abs() < 1.0e-9 || bx.abs() + by.abs() < 1.0e-9 {
+    return
   }
-  let object = self
-    .source_slide(self.selection.slide)
-    .object(self.selection.object)
-  self.preview_transform(candidate, {
-    ..object.geometry.unwrap(),
-    x,
-    y,
-    width,
-    height,
-  })
+  let delta = @math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180 / @math.PI
+  let angle = initial.rotation + delta
+  let rotation = if dx == 0 && dy == 0 {
+    initial.rotation
+  } else if shift {
+    (angle / 15).round() * 15 % 360
+  } else {
+    (angle % 360 * 60000).round() / 60000
+  }
+  self.preview_transform(candidate, { ..initial, rotation, })
 }
 
 ///|
@@ -694,7 +738,7 @@ fn Session::preview_transform(
   self : Session,
   candidate : Candidate,
   target : Geometry,
-) -> Json raise @failure.Failure {
+) -> Unit raise @failure.Failure {
   let (x, y, width, height) = (target.x, target.y, target.width, target.height)
   for value in [x, y, width, height] {
     guard !value.is_nan() && !value.is_inf() && value.abs() <= 14400 else {
@@ -708,6 +752,7 @@ fn Session::preview_transform(
     @failure.reject("invalid-transform", "Object size must be positive")
   }
   let objects = original.objects.copy()
+  let changed : Array[String] = []
   for index, object in objects {
     if object.id == self.selection.object && object.geometry is Some(geometry) {
       if geometry.flip_x != target.flip_x || geometry.flip_y != target.flip_y {
@@ -716,24 +761,20 @@ fn Session::preview_transform(
           @failure.reject("protected-content", reason)
         }
       }
-      let geometry = object.placed_geometry(target)
+      let placed = object.placed_geometry(target)
+      if member_geometry_changed(geometry, placed) {
+        changed.push(object.id)
+      }
       objects[index] = {
         ..object,
-        geometry: Some(geometry),
+        geometry: Some(placed),
         table: object.table.map(table => table.resized(width, height)),
       }
     }
   }
   let preview = original
     .group_preview(objects)
-    .group_bounds(
-      self.selection.objects.filter(id => {
-        member_geometry_changed(
-          original.object(id).geometry.unwrap(),
-          objects.iter().find_first(o => o.id == id).unwrap().geometry.unwrap(),
-        )
-      }),
-    )
+    .group_bounds(changed)
     .connector_bounds(original)
   ignore(self.tile_sizes(preview))
   self.candidate = Some({
@@ -744,5 +785,4 @@ fn Session::preview_transform(
     snap_size: (false, false),
   })
   self.view = None
-  self.query()
 }

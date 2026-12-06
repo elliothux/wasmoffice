@@ -11,18 +11,36 @@ export function slideActions(
     file,
     disabled,
   }: Pick<PanelProps, "controller" | "state" | "file" | "disabled">,
-  index: number,
+  slide: number | string,
 ): readonly RibbonAction[] {
   const t = messages(state.locale);
   const { editor } = file;
   const { slides, slideOrderReason, slideVisibilityReason, revision } =
     editor.getSnapshot().data;
+  const rail = typeof slide === "string";
+  const index = rail ? slides.findIndex(({ id }) => id === slide) : slide;
   const target = slides[index];
   if (!target) return [];
   const orderBlocked = disabled || !!slideOrderReason;
   const edit = (change: PptxSlideEdit) => () => {
-    const { busy, blocking } = editor.getSnapshot();
+    const { busy, blocking, data } = editor.getSnapshot();
     if (blocking) return;
+    if (rail) {
+      const live = controller.getUiSnapshot();
+      if (
+        busy ||
+        data.revision !== revision ||
+        live.file !== file ||
+        live.mode !== "edit" ||
+        live.loading ||
+        live.document?.stopped ||
+        live.document?.paused ||
+        live.document?.closed ||
+        live.document?.composition ||
+        live.document?.dragging
+      )
+        return;
+    }
     controller.run(() =>
       editor.editSlides(change, target.id, busy ? undefined : revision),
     );

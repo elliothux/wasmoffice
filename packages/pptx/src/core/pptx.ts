@@ -1,4 +1,7 @@
+import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import type { PptxCommand } from "./pptx-command.js";
+import { validPptxShapeAdjustment } from "./pptx-object-edit.js";
+import { integer, record } from "@open-document/wasm/abi/validation";
 import { checkPptxImportInput, type PptxImportInfo } from "./pptx-import.js";
 export { checkPptxImportInput } from "./pptx-import.js";
 export type { PptxImportInfo } from "./pptx-import.js";
@@ -121,6 +124,7 @@ export type {
   PptxParagraphTab,
   PptxParagraphFormatting,
 } from "./pptx-format.js";
+import type { CompactLayoutRequest, WorkerLayout } from "./pptx-layout-rows.js";
 import type { PptxPrintLayout, PptxLayout } from "./pptx-output.js";
 import type {
   EncodedImage,
@@ -157,6 +161,7 @@ export interface PptxQuery extends PptxPlaybackState {
   themeColors: PptxThemeColor[];
   themeFonts: PptxThemeFont[];
   revision: number;
+  contentRevision: number;
   formatting: PptxFormatting;
   paragraph: PptxParagraphFormatting;
   textHyperlink: {
@@ -174,6 +179,13 @@ export interface PptxQuery extends PptxPlaybackState {
   fontKeys: string[];
   imageKeys: string[];
   selection: PptxSelection;
+  transformFrame: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    line: boolean;
+  } | null;
   canUndo: boolean;
   canRedo: boolean;
   historyBytes: number;
@@ -221,7 +233,12 @@ type Result<C extends PptxCommand> = C["operation"] extends "inspectPptxSlides"
       ? PptxShowLayout
       : C["operation"] extends "findPptx"
         ? PptxSearchResult
-        : C["operation"] extends "printLayoutPptx" | "previewPptx"
+        : C["operation"] extends
+              | "printLayoutPptx"
+              | "previewPptx"
+              | "previewOpacityPptx"
+              | "previewShapeAdjustmentPptx"
+              | "previewCropPptx"
           ? PptxPrintLayout
           : C["operation"] extends "layoutPptx"
             ? PptxLayout
@@ -254,8 +271,21 @@ type Result<C extends PptxCommand> = C["operation"] extends "inspectPptxSlides"
                               : C["operation"] extends "objectFragmentResourcesPptx"
                                 ? FragmentResources
                                 : PptxQuery;
-export type PptxResult<C extends PptxCommand> =
-  C["operation"] extends "rasterHeaderPptx" ? RasterHeader : Result<C>;
+export type PptxResult<C extends PptxCommand> = C extends {
+  operation: "beginPptx" | "dragPptx";
+  candidateOnly: true;
+}
+  ? number
+  : C extends { operation: "previewTransformPptx" | "previewAdjustmentPptx" }
+    ? Omit<PptxQuery, "objects" | "candidateId"> & {
+        changedObjects: PptxQuery["objects"];
+        candidateId: number;
+      }
+    : C extends { operation: "dragPptx" }
+      ? PptxQuery & { candidateId: number }
+      : C["operation"] extends "rasterHeaderPptx"
+        ? RasterHeader
+        : Result<C>;
 
 export { isPptxCommand } from "./pptx-command.js";
 
@@ -276,6 +306,25 @@ export function checkPptxInput(
   limits: PptxInputLimits,
 ): void {
   if (
+    command.operation === "beginTableDividerPptx" &&
+    (!integer(command.revision, 0, 0x7fffffff) ||
+      !integer(command.layoutId, 0, 0x7fffffff) ||
+      !Number.isFinite(command.x) ||
+      !Number.isFinite(command.y) ||
+      !Number.isFinite(command.tolerance) ||
+      command.tolerance < 0 ||
+      command.tolerance > 72)
+  )
+    throw new Error("Invalid PPTX table divider hit request");
+  if (
+    command.operation === "previewTableDividerPptx" &&
+    (!integer(command.revision, 0, 0x7fffffff) ||
+      !integer(command.candidateId, 0, 0x7fffffff) ||
+      !Number.isFinite(command.dx) ||
+      !Number.isFinite(command.dy))
+  )
+    throw new Error("Invalid PPTX table divider preview request");
+  if (
     command.operation === "inspectPptxSlides" ||
     command.operation === "importPptxSlides"
   )
@@ -291,10 +340,93 @@ export function checkPptxInput(
     command.operation === "layoutShowPptx"
   )
     checkPptxShow(command, limits.showInkBatchPoints);
+  if (command.operation === "imageKeysPptx" && "reveal" in command) {
+    const reveal = record(command.reveal);
+    if (
+      command.all !== false ||
+      command.hidden !== false ||
+      Object.keys(command).length !== 4 ||
+      Object.keys(command).some(
+        (key) => !["operation", "all", "hidden", "reveal"].includes(key),
+      ) ||
+      Object.keys(reveal).length !== 3 ||
+      Object.keys(reveal).some(
+        (key) => !["revision", "slide", "object"].includes(key),
+      ) ||
+      !integer(reveal.revision, 0, 0x7fffffff) ||
+      typeof reveal.slide !== "string" ||
+      !reveal.slide ||
+      reveal.slide.length > 1024 ||
+      !reveal.slide.isWellFormed() ||
+      typeof reveal.object !== "string" ||
+      !reveal.object ||
+      reveal.object.length > 1024 ||
+      !reveal.object.isWellFormed()
+    )
+      throw new Error("Invalid PPTX object reveal image request");
+  }
   if (command.operation === "editPptxObjects")
     checkPptxObjectEdit(command.change);
   if (command.operation === "editPptxSlides")
     checkPptxSlideEdit(command.change);
+  if (
+    command.operation === "previewPptx" &&
+    command.currentImages !== undefined &&
+    typeof command.currentImages !== "boolean"
+  )
+    throw new DocumentError(
+      "invalid-operation",
+      "Invalid PPTX preview image registry option",
+      "",
+      -1,
+    );
+  if (
+    command.operation === "previewOpacityPptx" &&
+    (!integer(command.revision, 0, 0x7fffffff) ||
+      typeof command.slide !== "string" ||
+      command.slide.length === 0 ||
+      (command.action !== "fillOpacity" &&
+        command.action !== "strokeOpacity" &&
+        command.action !== "imageOpacity") ||
+      !Number.isFinite(command.opacity) ||
+      command.opacity < 0 ||
+      command.opacity > 1)
+  )
+    throw new DocumentError(
+      "invalid-operation",
+      "Invalid PPTX opacity preview",
+      "",
+      -1,
+    );
+  if (
+    command.operation === "previewShapeAdjustmentPptx" &&
+    (!integer(command.revision, 0, 0x7fffffff) ||
+      typeof command.slide !== "string" ||
+      command.slide.length === 0 ||
+      !validPptxShapeAdjustment(command.name, command.value))
+  )
+    throw new DocumentError(
+      "invalid-operation",
+      "Invalid PPTX shape adjustment preview",
+      "",
+      -1,
+    );
+  if (command.operation === "previewCropPptx") {
+    if (
+      (command.resizeFrame !== undefined &&
+        typeof command.resizeFrame !== "boolean") ||
+      !integer(command.revision, 0, 0x7fffffff) ||
+      typeof command.slide !== "string" ||
+      command.slide.length === 0
+    )
+      throw new DocumentError(
+        "invalid-operation",
+        "Invalid PPTX crop preview",
+        "",
+        -1,
+      );
+    checkImageRectangle("crop", command.crop);
+  }
   if (command.operation === "pastePptxFragment")
     checkPptxTextFragment(command.fragment, limits.textFragmentUnits);
   if (
@@ -362,7 +494,12 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
     budget: ReturnType<OfficeSession["defaultBudget"]>,
     dateTime?: string,
   ): void {
-    this.call({ operation: "startPptxReader", size, budget, dateTime });
+    this.call({
+      operation: "startPptxReader",
+      size,
+      budget,
+      dateTime: presentationDateTime(dateTime),
+    });
   }
 
   /** @internal Used by the file-owning Worker. */
@@ -378,6 +515,16 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
   /** @internal Used by the file-owning Worker. */
   supplyRange(bytes: Uint8Array): void {
     this.call({ operation: "supplyPptxRange", bytes });
+  }
+
+  /** @internal Read a wire layout for the Worker. */
+  layoutForWorker(profile: CompactLayoutRequest["profile"]): WorkerLayout {
+    const request: CompactLayoutRequest = {
+      operation: "layoutPptx",
+      profile,
+      compactImageRows: true,
+    };
+    return this.call<WorkerLayout>(request);
   }
 
   execute<C extends PptxCommand>(command: C): PptxResult<C> {
@@ -448,6 +595,11 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
       value = this.call({
         ...command,
         dateTime: presentationDateTime(command.dateTime),
+      });
+    else if (command.operation === "layoutPptx")
+      value = this.call({
+        operation: command.operation,
+        profile: command.profile,
       });
     else value = this.call(command);
     return value as PptxResult<C>;

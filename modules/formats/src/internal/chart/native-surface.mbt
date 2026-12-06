@@ -405,6 +405,7 @@ fn read_surface_worksheet(
     names: Array::make(series.length(), ""),
     values,
     colors: [],
+    point_colors: Map([]),
     native_line: None,
     native_radar: None,
     native_area: None,

@@ -1,6 +1,8 @@
 import type {
+  PdfAnnotationStyle,
   PdfDrawingAnnotation,
   PdfFieldDesign,
+  PdfFieldWidgetDesign,
   PdfQuery,
   PdfTextSpec,
 } from "../core/pdf.js";
@@ -74,12 +76,13 @@ export function drawingDraft(
   state: PdfQuery,
   kind: PdfDrawingAnnotation["kind"],
   arrow: boolean,
+  rect?: { x: number; y: number; width: number; height: number },
 ): Draft {
   const page = currentPage(state),
-    x = Math.min(20, page.width / 10),
-    y = Math.min(20, page.height / 10);
-  const width = Math.min(120, page.width - x * 2),
-    height = Math.min(60, page.height - y * 2);
+    x = rect ? rect.x : Math.min(20, page.width / 10),
+    y = rect ? rect.y : Math.min(20, page.height / 10);
+  const width = rect ? rect.width : Math.min(120, page.width - x * 2),
+    height = rect ? rect.height : Math.min(60, page.height - y * 2);
   controls.objectInputs.set({
     placement: { x, y, width, height, rotation: 0 },
     text: "",
@@ -193,4 +196,102 @@ export function pageGeometryDraft(
     original: "",
     originalSpec: controls.objectInputs.signature,
   };
+}
+
+export function fieldDesignDraft(
+  controls: PdfPropertyInputs,
+  state: PdfQuery,
+  details: {
+    field: string;
+    spec: PdfFieldDesign;
+    widgets: PdfFieldWidgetDesign[];
+    readOnlyReason: string;
+  },
+): Draft {
+  const spec = details.spec;
+  controls.fieldInputs.set(spec);
+  controls.objectInputs.set({
+    ...spec,
+    text: String(spec.value),
+    role: "text",
+    foreground: true,
+  });
+  controls.widgetInputs.setPages(state.pages);
+  controls.widgetInputs.set(details.widgets, spec.kind);
+  const value = Array.isArray(spec.value) ? spec.value.join("\n") : spec.value;
+  controls.text.value = typeof value === "boolean" ? "" : value;
+  controls.checked.checked = value === true;
+  return {
+    kind: "fieldDesign",
+    id: details.field,
+    page: state.page,
+    original: value,
+    reason: details.readOnlyReason,
+    originalSpec:
+      controls.objectInputs.signature +
+      controls.fieldInputs.signature +
+      controls.widgetInputs.signature,
+  };
+}
+
+export function annotationStyleDraft(
+  controls: PdfPropertyInputs,
+  kind: "annotationStyle" | "annotationReply",
+  details: { annotation: string; page: string; style: PdfAnnotationStyle },
+): Draft {
+  controls.objectInputs.setAnnotation({
+    ...details.style,
+    ...(kind === "annotationReply" ? { author: "", text: "" } : {}),
+  });
+  controls.text.value = kind === "annotationReply" ? "" : details.style.text;
+  return {
+    kind,
+    id: details.annotation,
+    page: details.page,
+    original: controls.text.value,
+    originalSpec: controls.objectInputs.signature,
+  };
+}
+
+export function noteDraft(
+  controls: PdfPropertyInputs,
+  state: PdfQuery,
+  x: number,
+  y: number,
+): Draft {
+  controls.text.value = "";
+  controls.x.value = String(x);
+  controls.y.value = String(y);
+  return { kind: "note", id: "", page: state.page, original: "" };
+}
+
+export function fieldNameDraft(
+  controls: PdfPropertyInputs,
+  state: PdfQuery,
+  draft: Draft | undefined,
+  kind: "fieldName" | "fieldCopy",
+): Draft {
+  if (draft?.kind !== "field") throw new Error("Choose a field to rename");
+  const field = state.fields.find((item) => item.id === draft.id)!;
+  const original = field.name + (kind === "fieldCopy" ? "_copy" : "");
+  controls.text.value = original;
+  controls.x.value = controls.y.value = "20";
+  return { kind, id: field.id, page: state.page, original };
+}
+
+export function imagePlacement(
+  replace: boolean,
+  placement: PdfTextSpec["placement"],
+  width: number,
+  height: number,
+): PdfTextSpec["placement"] {
+  return replace
+    ? placement
+    : {
+        x: 20,
+        y: 20,
+        width: Math.min(200, width),
+        height: (Math.min(200, width) * height) / width,
+        rotation: 0,
+      };
 }

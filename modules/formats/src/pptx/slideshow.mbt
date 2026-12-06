@@ -256,7 +256,9 @@ pub fn Session::show_layout(
               role == 0 &&
               (
                 !show.animations.is_empty() ||
-                slide.objects.any(object => object.media is Some(_))
+                slide.objects.any(object => {
+                  !object.hidden && object.media is Some(_)
+                })
               )
             ) {
             Some(fragments)
@@ -286,7 +288,7 @@ pub fn Session::show_layout(
             )
           }),
         )
-        for key in slide.image_keys() {
+        for key in slide.image_keys(visible_only=true) {
           if !keys.contains(key) {
             keys.push(key)
           }
@@ -372,7 +374,7 @@ pub fn Session::show_layout(
     "id": self.sequence,
     "revision": revision,
     "regions": regions,
-    "outlines": probe.outline_resources(),
+    "outlines": probe.drawing_outlines(regions),
     "images": drawing.images,
     "links": show_link_query(drawing, show),
     "diagnostics": drawing.diagnostics,
@@ -401,7 +403,7 @@ pub fn Session::show_image_keys(
         show.from,
       ] {
       if i is Some(i) {
-        for key in self.slides[i].image_keys() {
+        for key in self.slides[i].image_keys(visible_only=true) {
           if !keys.contains(key) {
             keys.push(key)
           }

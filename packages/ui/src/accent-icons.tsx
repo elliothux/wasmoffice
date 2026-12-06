@@ -51,6 +51,8 @@ function render(node: ArtNode, key: number): ReactNode {
   return createElement(tag, props, ...children.map(render));
 }
 
+const renderedChildren: Partial<Record<AccentIconName, ReactNode[]>> = {};
+
 /** A decorative, multi-shade icon tinted by the CSS `color` of its container. */
 export function AccentIcon({ name }: { name: AccentIconName }) {
   const icon: Art = art[name];
@@ -63,7 +65,7 @@ export function AccentIcon({ name }: { name: AccentIconName }) {
       aria-hidden="true"
       focusable="false"
     >
-      {icon.children.map(render)}
+      {(renderedChildren[name] ??= icon.children.map(render))}
     </svg>
   );
 }

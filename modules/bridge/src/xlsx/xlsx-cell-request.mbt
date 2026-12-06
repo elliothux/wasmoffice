@@ -6,11 +6,20 @@ priv struct QueryRequest {
 }
 
 ///|
-#derive(@json.FromJson)
+#derive(@json.FromJson(fields(extend_flag(rename="extend"), append_flag(rename="append"))))
 priv struct CellRangeRequest {
+  extend_flag : Bool?
+  append_flag : Bool?
   revision : @common.RequestInt
   sheet : String
   range : String
+}
+
+///|
+#derive(@json.FromJson)
+priv struct RecalculationRequest {
+  revision : @common.RequestInt
+  date : String?
 }
 
 ///|
@@ -22,6 +31,7 @@ priv struct ReplaceCellsRequest {
   values : Json
   literal : Bool
   acceptWarnings : Bool
+  date : String?
 }
 
 ///|
@@ -80,6 +90,7 @@ priv struct ViewportRequest {
   reveal : Bool
   screenScale : @common.RequestNumber?
   compactCells : Bool?
+  editingShapeText : String?
 }
 
 ///|

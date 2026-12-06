@@ -27,7 +27,6 @@ export class SpreadsheetNotes {
     this.tip.id = `od-note-${crypto.randomUUID()}`;
     this.tip.hidden = true;
     this.tip.setAttribute("role", "tooltip");
-    this.tip.setAttribute("aria-label", "Cell note");
     Object.assign(this.tip.style, {
       position: "absolute",
       zIndex: "4",
@@ -99,6 +98,12 @@ export class SpreadsheetNotes {
       { signal, capture: true },
     );
     signal.addEventListener("abort", () => this.hide(), { once: true });
+  }
+  setLocale(locale: string): void {
+    this.tip.setAttribute(
+      "aria-label",
+      locale === "zh-CN" ? "单元格便笺" : "Cell note",
+    );
   }
   private hide(): void {
     this.tip.hidden = true;

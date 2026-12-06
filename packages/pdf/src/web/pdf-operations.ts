@@ -11,8 +11,11 @@ import type {
   PdfRedactionPreview,
   PdfAnnotationStyle,
 } from "../core/pdf.js";
-import type { EditorOutput } from "@open-document/web-core/editor-state";
-import type { EditCommand } from "./pdf-draft.js";
+import type {
+  EditorOutput,
+  EditorState,
+} from "@open-document/web-core/editor-state";
+import { pdfFieldValueCommand, type EditCommand } from "./pdf-draft.js";
 import { pdfPageImages } from "./pdf-output.js";
 import { preparePdfOutputImages } from "./pdf-output-images.js";
 import { drawRedactionPreview } from "./pdf-redaction.js";
@@ -40,6 +43,21 @@ interface PdfOperationHost {
     canConfirmSave?: boolean,
   ): EditorOutput;
   warnings(warnings: readonly string[]): void;
+}
+
+export async function savePdfOutput(
+  client: PdfClient,
+  { revision, contentRevision }: PdfQuery,
+  observable: Pick<EditorState<unknown>, "output">,
+): Promise<EditorOutput> {
+  const output = await client.execute({ operation: "savePdf", revision });
+  return observable.output(
+    output.revision,
+    "pdf",
+    output.bytes,
+    true,
+    contentRevision,
+  );
 }
 
 export function createPdfOperations(
@@ -524,13 +542,9 @@ export function createPdfOperations(
       value: string | boolean | string[],
     ): Promise<PdfQuery> {
       host.checkDraft();
-      return host.commit((revision) => ({
-        operation: "setPdfFieldValue",
-        revision,
-        field,
-        value,
-        profile: profile,
-      }));
+      return host.commit((revision) =>
+        pdfFieldValueCommand(revision, field, value, profile),
+      );
     },
 
     updateAnnotation(

@@ -1,5 +1,6 @@
 import type { XlsxCell } from "../core/xlsx.js";
 import { prepareGridInput } from "./spreadsheet-input.js";
+import { worksheetMessage } from "./spreadsheet-messages.js";
 import { SpreadsheetFormulaHints } from "./spreadsheet-formula-hints.js";
 import type { CommandQueue } from "@open-document/web-core/command-queue";
 
@@ -10,6 +11,8 @@ export class SpreadsheetFormula {
   private readonly hints: SpreadsheetFormulaHints;
   private active = false;
   switching = false;
+  private label = "Formula input";
+  private cell: XlsxCell | undefined;
 
   constructor(
     private readonly input: HTMLTextAreaElement,
@@ -48,6 +51,38 @@ export class SpreadsheetFormula {
     this.mirror.addEventListener("focus", edit, { signal });
   }
 
+  setLocale(locale: string, label?: string): void {
+    if (label !== undefined || locale !== this.element.lang)
+      this.label = label ?? (locale === "zh-CN" ? "公式输入" : "Formula input");
+    this.element.lang = locale;
+    this.updateLabels();
+  }
+
+  private updateLabels(): void {
+    const reason = worksheetMessage(
+      this.element.lang,
+      this.cell?.readOnlyReason ?? "",
+    );
+    if (this.active) {
+      this.input.setAttribute("aria-label", this.label);
+      this.input.setAttribute("aria-description", reason);
+      this.mirror.removeAttribute("aria-label");
+    } else {
+      const zh = this.element.lang === "zh-CN";
+      const address = this.cell ? ` ${this.cell.address}` : "";
+      this.input.setAttribute(
+        "aria-description",
+        [this.cell?.display, reason].filter(Boolean).join(zh ? "；" : "; "),
+      );
+      this.input.setAttribute(
+        "aria-label",
+        zh ? `单元格${address} 输入` : `Cell${address} input`,
+      );
+      this.mirror.setAttribute("aria-label", this.label);
+      this.mirror.setAttribute("aria-description", reason);
+    }
+  }
+
   show(active: boolean): void {
     if (active === this.active) return;
     this.switching = true;
@@ -80,33 +115,28 @@ export class SpreadsheetFormula {
   update(
     draft: boolean,
     cell: XlsxCell | undefined,
-    unavailable: boolean,
+    unavailableEditor: boolean,
   ): void {
     const bar = this.active ? this.input : this.mirror;
-    this.input.setAttribute("aria-label", `Cell ${cell?.address ?? ""} input`);
-    this.input.setAttribute(
-      "aria-description",
-      `${cell?.display ?? ""}${cell?.readOnlyReason ? "; " + cell.readOnlyReason : ""}`,
-    );
+    const unavailable = unavailableEditor || !cell || !!cell.readOnlyReason;
+    this.cell = cell;
+    this.updateLabels();
     this.mirror.hidden = this.active && !draft;
     this.mirror.value = draft ? this.input.value : (cell?.input ?? "");
     this.mirror.disabled = !this.active && unavailable;
     this.mirror.tabIndex = this.active ? -1 : 0;
     this.mirror.setAttribute("aria-hidden", String(this.active));
-    this.mirror.removeAttribute("aria-label");
     if (this.active) {
       this.mirror.style.cssText = this.input.style.cssText;
       this.mirror.style.pointerEvents = "none";
       if (!draft) this.input.value = cell?.input ?? "";
     }
-    bar.setAttribute("aria-label", "Formula input");
-    bar.setAttribute("aria-description", cell?.readOnlyReason ?? "");
     Object.assign(bar.style, {
       position: "static",
       left: "auto",
       top: "auto",
       width: "100%",
-      height: "28px",
+      height: "var(--od-xlsx-formula-height, 28px)",
       minHeight: "28px",
       maxHeight: "160px",
       boxSizing: "border-box",

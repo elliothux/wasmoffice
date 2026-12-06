@@ -218,10 +218,16 @@ export interface PdfField {
   multiline: boolean;
   maxLength: number;
   options: { value: string; label: string }[];
-  widgets: { id: string; page: string }[];
+  widgets: {
+    id: string;
+    page: string;
+    placement: PdfPlacement | null;
+    exportValue: string;
+  }[];
 }
 export interface PdfQuery {
   revision: number;
+  contentRevision: number;
   page: string;
   pages: PdfPage[];
   annotations: PdfAnnotation[];
@@ -282,6 +288,7 @@ export interface PdfHit {
   layoutId: number;
   revision: number;
   offset: number;
+  annotation: string | null;
 }
 export type PdfImage = {
   bytes: Uint8Array;

@@ -62,11 +62,8 @@ fn Session::show_properties(
   self : Session,
   parts~ : Map[String, @xml.Document] = self.parts,
 ) -> Tree? raise @failure.Failure {
-  let links = self.opc
-    .relationships(
-      replacements=self.replacements(self.main, self.slides, parts),
-      removed=self.removed,
-    )
+  let links = self
+    .relationships(parts~)
     .filter(link => {
       link.owner == self.main.part &&
       link.kind == relationship_uri + "/presProps"

@@ -1,3 +1,4 @@
+import { bookmarkNamePattern } from "../core/docx-overview.js";
 import { useState } from "react";
 import type { DocumentEditor, DocumentBodyPageField } from "../web/editor.js";
 import {
@@ -21,6 +22,7 @@ export function DocxBodyField({
   disabled: boolean;
 }) {
   const t = messages(state.locale);
+  const [reading, setReading] = useState(false);
   const [source, setSource] = useState<DocumentBodyPageField>();
   const [draft, setDraft] = useState<DocxBodyField>();
   const [bookmark, setBookmark] = useState("");
@@ -49,10 +51,16 @@ export function DocxBodyField({
     source.revision !== snapshot.revision ||
     JSON.stringify(source.selection) !==
       JSON.stringify(snapshot.data.selection);
-  const load = async () => {
-    const value = await editor.pages.bodyPageField();
-    setSource(value);
-    setDraft(value.field ?? undefined);
+  const load = async (apply?: () => Promise<void>) => {
+    setReading(true);
+    try {
+      if (apply) await apply();
+      const value = await editor.pages.bodyPageField();
+      setSource(value);
+      setDraft(value.field ?? undefined);
+    } finally {
+      setReading(false);
+    }
   };
   return (
     <section aria-label={t.bodyPageField}>
@@ -136,7 +144,7 @@ export function DocxBodyField({
             <input
               aria-label={labels.target}
               required
-              pattern="[A-Za-z_][A-Za-z0-9_]{0,39}"
+              pattern={bookmarkNamePattern}
               maxLength={40}
               value={bookmark}
               onChange={(event) => setBookmark(event.currentTarget.value)}
@@ -187,23 +195,26 @@ export function DocxBodyField({
       <button
         type="button"
         disabled={disabled || !snapshot.data.selection}
-        onClick={() => controller.run(load)}
+        aria-disabled={reading || undefined}
+        onClick={() => {
+          if (!reading) controller.run(load);
+        }}
       >
         <Icon name="refresh" />
         {t.loadBodyPageField}
       </button>
-      {source?.reason && <p>{source.reason}</p>}
+      {source?.reason && <p>{controller.errorMessage(source.reason)}</p>}
       {draft && source && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            controller.run(async () => {
-              await editor.pages.editBodyPageField(source, draft);
-              await load();
-            });
+            if (!reading)
+              controller.run(() =>
+                load(() => editor.pages.editBodyPageField(source, draft)),
+              );
           }}
         >
-          <fieldset disabled={disabled || stale || !!source.reason}>
+          <fieldset disabled={reading || disabled || stale || !!source.reason}>
             <label>
               {t.runningField}
               <select
@@ -294,7 +305,7 @@ export function DocxBodyField({
                   <input
                     aria-label={selectedLabels.target}
                     required
-                    pattern="[A-Za-z_][A-Za-z0-9_]{0,39}"
+                    pattern={bookmarkNamePattern}
                     maxLength={40}
                     value={draft.bookmark}
                     onChange={(event) =>

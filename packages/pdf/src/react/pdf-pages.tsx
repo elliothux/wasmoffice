@@ -4,9 +4,11 @@ import { messages } from "@open-document/ui/messages";
 import { downloadBytes } from "@open-document/web-core/download";
 import type { PdfNavigation, PdfDestination } from "../core/pdf.js";
 import { CachedThumbnail, useThumbnails } from "@open-document/ui/thumbnails";
+import { pdfReason } from "./pdf-messages.js";
 import { PageArrangeControls } from "./page-arrange.js";
 import type { PanelProps } from "./context.js";
 import { Icon } from "@open-document/ui/icons";
+import { toggleSidebar, useSidebarCollapsed } from "./pdf-view-controls.js";
 
 export function PageTools(props: PanelProps) {
   const { controller, state, file, disabled } = props;
@@ -31,7 +33,9 @@ export function PageTools(props: PanelProps) {
   const orderBlocked = blocked || !!query.pageOrderReason;
   return (
     <>
-      {query.pageOrderReason && <p role="status">{query.pageOrderReason}</p>}
+      {query.pageOrderReason && (
+        <p role="status">{pdfReason(state.locale, query.pageOrderReason)}</p>
+      )}
       <fieldset className="od-pdf-pages">
         <legend>
           <Icon name="file-stack" />
@@ -71,7 +75,13 @@ export function PageTools(props: PanelProps) {
           <button
             type="button"
             disabled={blocked}
-            onClick={() => setSelected(new Set())}
+            onClick={(event) => {
+              const firstSelected = event.currentTarget
+                .closest("fieldset")
+                ?.querySelector<HTMLInputElement>("input:checked");
+              firstSelected?.focus();
+              setSelected(new Set());
+            }}
           >
             {zh ? "清除页选区" : "Clear page selection"}
           </button>
@@ -220,7 +230,9 @@ export function PageTools(props: PanelProps) {
 
 export function PageList({ controller, state, file, disabled }: PanelProps) {
   const t = messages(state.locale);
+  const zh = state.locale === "zh-CN";
   const { editor } = file;
+  const collapsed = useSidebarCollapsed(editor);
   const { pages, page: activePage, revision } = editor.snapshot;
   const loadThumbnail = useCallback(
     (page: string, revision: number, signal: AbortSignal) =>
@@ -265,9 +277,40 @@ export function PageList({ controller, state, file, disabled }: PanelProps) {
     };
   }, [file, state.document?.revision, state.document?.page]);
   if (file.format !== "pdf") return null;
+  if (collapsed) {
+    return (
+      <div className="od-pdf-sidebar-collapsed">
+        <button
+          type="button"
+          className="od-icon-command"
+          aria-label={zh ? "展开页面栏" : "Expand pages sidebar"}
+          title={zh ? "展开页面栏" : "Expand pages sidebar"}
+          aria-expanded={false}
+          onClick={() => toggleSidebar(editor)}
+        >
+          <Icon name="chevron-right" />
+        </button>
+      </div>
+    );
+  }
   return (
     <nav className="od-sidebar od-pdf-sidebar" aria-label={t.pages}>
-      {navigationError && <p role="status">{navigationError}</p>}
+      <div className="od-pdf-sidebar-header">
+        <span>{t.pages}</span>
+        <button
+          type="button"
+          className="od-icon-command"
+          aria-label={zh ? "收起页面栏" : "Collapse pages sidebar"}
+          title={zh ? "收起页面栏" : "Collapse pages sidebar"}
+          aria-expanded={true}
+          onClick={() => toggleSidebar(editor)}
+        >
+          <Icon name="chevron-left" />
+        </button>
+      </div>
+      {navigationError && (
+        <p role="status">{pdfReason(state.locale, navigationError)}</p>
+      )}
       {navigation?.outlines.map((outline) => (
         <div
           key={outline.id}

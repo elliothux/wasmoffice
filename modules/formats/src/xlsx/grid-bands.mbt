@@ -198,7 +198,7 @@ fn grid_commands_json(
       let bands = [(rect.y, rect.height, [(rect.x, rect.width)])]
       while commands.get(index)
             is Some(
-              StrokeRect(next, next_color, next_width, screen_fractional=false),
+              StrokeRect(next, next_color, next_width, screen_fractional=false)
             ) &&
             color == next_color &&
             width == next_width {
@@ -290,6 +290,7 @@ fn Session::paint_grid(
   notes : Map[String, CellNote],
   objects : Array[SheetObject],
   slicer_hover : (String, Int32)?,
+  editing_shape_text : String?,
   screen_scale : Double?,
   chart_wire : Bool,
   compact_cells : Bool,
@@ -319,13 +320,7 @@ fn Session::paint_grid(
     @failure.reject("limit-exceeded", "Visible cells exceed 4096 cells")
   }
   let mut units = 0
-  let work : FormulaWork = {
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: { row: 1, column: 1, },
-    names: self.formula_names(),
-  }
+  let work : FormulaWork = self.formula_work()
   let conditional = self.read_conditional_rules(index, work)
   let chart_tiles = if objects.any(object => object.chart is Some(_)) {
     Some(
@@ -410,6 +405,9 @@ fn Session::paint_grid(
           }
         }
       }
+      if screen_scale is Some(scale) {
+        page.clip_screen_text(probe, clip, scale)
+      }
       append_grid_paint(primitives, page, clip)
       if !markers.is_empty() {
         primitives.push(Clip(clip))
@@ -435,6 +433,7 @@ fn Session::paint_grid(
             probe,
             profile,
             view=true,
+            hide_shape_text=editing_shape_text == Some(picture.id),
             screen_scale~,
             chart_tiles~,
             slicer_hover=slicer_hover

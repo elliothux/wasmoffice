@@ -35,7 +35,7 @@ fn PrintWork::add_graphics(
         mask,
         zero,
         one,
-        screen_device=true,
+        screen_device=true
       ) {
       primitives[i] = @layout.PatternRectangle(
         rect,
@@ -126,13 +126,7 @@ pub fn Session::print_layout(
     graphics: 0L,
     pages: 0,
     destinations: Map([]),
-    formulas: {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: { row: 1, column: 1, },
-      names: self.formula_names(),
-    },
+    formulas: self.formula_work(),
   }
   let planned = indices.map(index => {
     self.print_sheet(index, range, probe, profile, setup, work)

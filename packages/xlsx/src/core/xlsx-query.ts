@@ -34,11 +34,13 @@ export interface XlsxQuery {
   printRange: XlsxPrintRange & { readOnlyReason: string };
   headerFooter: XlsxHeaderFooter & { readOnlyReason: string };
   revision: number;
+  contentRevision: number;
   mainPart: string;
   fontKeys: string[];
   normalFont: string;
   merging: {
     range: string;
+    ranges: string[];
     merged: boolean;
     discarded: number;
     discardedNotes: number;
@@ -53,8 +55,17 @@ export interface XlsxQuery {
     protected: boolean;
   }[];
   sheet: string;
+  /** The queried sheet contains a SpreadsheetML drawing reference. */
+  hasDrawing: boolean;
   cells: XlsxCell[];
-  selection: { sheet: string; range: CellRange; address: string };
+  selection: {
+    sheet: string;
+    range: CellRange;
+    address: string;
+    anchor: string;
+    /** Selected rectangles in order, with the active rectangle last. */
+    areas: CellRange[];
+  };
   canUndo: boolean;
   canRedo: boolean;
   historyBytes: number;
@@ -74,6 +85,7 @@ export interface XlsxQuery {
     headings: boolean;
     rtl: boolean;
     formulas: boolean;
+    zoomScale: number;
     readOnlyReason: string;
   };
   formatting: XlsxFormatting;

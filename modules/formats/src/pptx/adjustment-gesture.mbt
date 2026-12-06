@@ -17,6 +17,31 @@ fn Object::adjustment_handles(self : Object) -> Array[AdjustmentHandle] {
   let w = g.width
   let h = g.height
   let side = w.min(h)
+  if self.preset == "curvedRightArrow" {
+    let guides = curved_right_arrow_guides(w, h, self.adjustments)
+    return self
+      .adjustment_values()
+      .mapi((i, item) => {
+        let (name, value, maximum) = item
+        let (x, y) = guides.handles[i]
+        let (dx, dy) = if i == 2 { (-side, 0.0) } else { (0.0, 1.0) }
+        { name, value, maximum, x, y, dx, dy, }
+      })
+  }
+  if math_symbol_shape(self.preset) {
+    let guides = math_symbol_guides(self.preset, w, h, self.adjustments)
+    return self
+      .adjustment_values()
+      .map(item => {
+        let (name, value, maximum) = item
+        let (x, y, dy) = match (self.preset, name) {
+          ("mathPlus", _) => (0.0, guides.y2, -side / 2)
+          (_, "adj1") => (0.0, guides.y1, -h)
+          _ => (w, guides.y2, -h / 2)
+        }
+        { name, value, maximum, x, y, dx: 0, dy, }
+      })
+  }
   let (_, _, branch_head) = branched_arrow_adjustments(self.adjustments)
   let (elbow_shaft, elbow_head, _) = elbow_arrow_adjustments(
     self.preset,
@@ -132,39 +157,72 @@ fn Session::drag_adjustment(
   dx : Double,
   dy : Double,
   handle : Int32,
-) -> Json raise @failure.Failure {
+) -> Unit raise @failure.Failure {
   let object = self.adjustment_object()
   let handles = object.adjustment_handles()
   guard handle >= 1 && handle <= handles.length() else {
     @failure.reject("invalid-transform", "Select a shape adjustment handle")
   }
   let knob = handles[handle - 1]
-  let inverse = object.geometry.unwrap().matrix.inverse()
+  let geometry = object.geometry.unwrap()
+  let inverse = geometry.matrix.inverse()
   let (x, y) = (
     inverse.a * dx + inverse.c * dy,
     inverse.b * dx + inverse.d * dy,
   )
-  let delta = (knob.dx * x + knob.dy * y) /
-    (knob.dx * knob.dx + knob.dy * knob.dy)
+  let axis = knob.dx * knob.dx + knob.dy * knob.dy
+  let delta = if object.preset == "curvedRightArrow" && handle < 3 {
+    object.curved_arrow_guide_delta(handle - 1, knob, y)
+  } else if object.preset == "mathEqual" && handle == 1 && y != 0 {
+    math_equal_thickness_at(
+      geometry.height,
+      object.adjustments.1,
+      knob.value,
+      knob.y + y,
+    ) -
+    knob.value
+  } else {
+    (knob.dx * x + knob.dy * y) / axis
+  }
   let original = self.source_slide(self.selection.slide)
-  let base = { ..self, candidate: None, }
-  let changes = if delta == 0 {
-    []
+  let slide = if delta == 0 {
+    original
   } else {
-    base.adjust_shape(
-      knob.name,
-      Some((knob.value + delta).max(0).min(knob.maximum)),
-    )
+    let value = (knob.value + delta).max(0).min(knob.maximum)
+    check_adjustment_value(value)
+    let units = adjustment_units(value)
+    let rounded = units.to_double() / 100000
+    let (first, second, third) = object.adjustments
+    let adjustments = match knob.name {
+      "adj2" => (first, rounded, third)
+      "adj3" => (first, second, rounded)
+      _ => (rounded, second, third)
+    }
+    // An implicit guide can have a different effective value after coupling.
+    if adjustments == object.adjustments ||
+      (
+        units == adjustment_units(knob.value) &&
+        (
+          math_symbol_shape(object.preset) ||
+          object.adjustment_source(knob.name).2 is None
+        )
+      ) {
+      original
+    } else {
+      let objects = original.objects.copy()
+      let index = objects.search_by(item => item.id == object.id).unwrap()
+      objects[index] = {
+        ..object,
+        adjustments,
+        polyline: preset_polyline(object.preset, adjustments),
+      }
+      // Preset guides leave native transforms and group frames unchanged.
+      let preview = { ..original, objects, }
+      preview.connector_bounds(original)
+    }
   }
-  let (slide, edit) = if changes.is_empty() {
-    (original, None)
-  } else {
-    let (slide, edit) = self.prepare(original, changes)
-    (slide, Some(edit))
-  }
-  self.candidate = Some({ ..candidate, slide, edit, })
+  self.candidate = Some({ ..candidate, slide, })
   self.view = None
-  self.query()
 }
 
 ///|
@@ -174,12 +232,12 @@ fn Session::finish_adjustment(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> (Slide, @xml.Edit)? raise @failure.Failure {
-  guard candidate.edit is Some(_) else { return None }
   let original = self.source_slide(self.selection.slide)
-  let base = { ..self, candidate: None, }
-  let changes : Array[@xml.SourceChange] = []
   let initial = original.object(self.selection.object)
   let changed = candidate.slide.object(self.selection.object)
+  guard initial.adjustments != changed.adjustments else { return None }
+  let base = { ..self, candidate: None, }
+  let changes : Array[@xml.SourceChange] = []
   let raw = fn(object : Object, name : String) {
     match name {
       "adj2" => object.adjustments.1
@@ -187,10 +245,13 @@ fn Session::finish_adjustment(
       _ => object.adjustments.0
     }
   }
-  for (name, _, _) in changed.adjustment_values() {
+  for (name, _, maximum) in initial.adjustment_values() {
     // Coupled guide limits change effective values without changing their source guides.
     if raw(initial, name) != raw(changed, name) {
-      changes.append(base.adjust_shape(name, Some(raw(changed, name))))
+      // Validate against the original limit before the source rounds to guide units.
+      changes.append(
+        base.adjust_shape(name, Some(raw(changed, name).min(maximum))),
+      )
     }
   }
   if changes.is_empty() {
@@ -224,4 +285,64 @@ fn Session::adjustment_geometry(
     let (x, y) = matrix.point(handle.x, handle.y)
     { "name": handle.name, "x": x, "y": y }
   })
+}
+
+///|
+fn Object::curved_arrow_guide_delta(
+  self : Object,
+  index : Int32,
+  knob : AdjustmentHandle,
+  dy : Double,
+) -> Double {
+  guard dy != 0 && knob.maximum > 0 else { return 0 }
+  let g = self.geometry.unwrap()
+  let (shaft, width, head) = self.adjustments
+  let ordinate = fn(value : Double) {
+    let guides = if index == 0 {
+      (value, width, head)
+    } else {
+      (shaft, value, head)
+    }
+    curved_right_arrow_guides(g.width, g.height, guides).handles[index].1
+  }
+  let mut low = 0.0
+  let mut high = knob.maximum
+  if index == 0 {
+    // The shaft knob reverses direction when the head length reaches its native limit.
+    // Stay on its original branch to keep the guide continuous under the pointer.
+    let side = g.width.min(g.height)
+    let cos = (head * side / g.width).clamp(min=0, max=1)
+    let sin = ((1.0 - cos) * (1.0 + cos)).sqrt()
+    let turn = ((2.0 * g.height / side - knob.maximum) * sin / (2.0 + sin)).clamp(
+      min=0,
+      max=knob.maximum,
+    )
+    if knob.value < turn || turn == knob.maximum {
+      high = turn
+    } else {
+      low = turn
+    }
+  }
+  let from = ordinate(low)
+  let to = ordinate(high)
+  guard from != to else { return 0 }
+  let target = knob.y + dy
+  let fraction = ((target - from) / (to - from)).clamp(min=0, max=1)
+  let estimate = low + fraction * (high - low)
+  // Each unclamped segment is affine. A width drag can cross a coupled guide limit.
+  if index == 0 ||
+    fraction == 0 ||
+    fraction == 1 ||
+    (ordinate(estimate) - target).abs() < 0.000001 {
+    return estimate - knob.value
+  }
+  while high - low > 0.000005 {
+    let mid = (low + high) / 2
+    if (ordinate(mid) < target) == (from < to) {
+      low = mid
+    } else {
+      high = mid
+    }
+  }
+  (low + high) / 2 - knob.value
 }

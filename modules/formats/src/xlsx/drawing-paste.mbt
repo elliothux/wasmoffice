@@ -21,7 +21,11 @@ fn Session::drawing_fragment_shape(
       node: object.frame.id,
       offset: object.source.start - object.frame.start,
       length: object.source.end - object.source.start,
-      xml: shape.source(object.rect, object.tree.picture_markup(nv.id)),
+      xml: shape.source(
+        object.rect,
+        object.tree.picture_markup(nv.id),
+        rotation=object.drawing_rotation_source(),
+      ),
     },
   ])
   let tree = Tree::new(document)

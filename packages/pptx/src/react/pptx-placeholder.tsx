@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import { pptxPlaceholderTypes, type PptxPlaceholderType } from "../web/pptx.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
@@ -112,7 +113,7 @@ export function PptxPlaceholder({
           {t.pptxRemovePlaceholder}
         </button>
       </fieldset>
-      {metadata.reason && <p>{metadata.reason}</p>}
+      {metadata.reason && <p>{pptxReason(state.locale, metadata.reason)}</p>}
     </form>
   );
 }

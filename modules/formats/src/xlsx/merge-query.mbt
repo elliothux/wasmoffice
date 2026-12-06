@@ -108,23 +108,60 @@ fn Session::merge_reason(
 }
 
 ///|
-fn Sheet::merge_discarded(
+fn Sheet::merge_discarded_cells(
   self : Sheet,
   target : Range,
   selected? : Array[Cell],
-) -> Int32 {
-  let cells = selected
-    .map(items => items.iter())
-    .unwrap_or_else(() => self.cells.values())
-  cells.fold(init=0, (count, cell) => {
-    if target.contains(cell.address) &&
-      !(cell.address.row == target.top && cell.address.column == target.left) &&
-      (cell.value != Blank || cell.formula is Some(_)) {
-      count + 1
-    } else {
-      count
+) -> Array[Cell] raise @failure.Failure {
+  let occupied = (cell : Cell) => cell.value != Blank || cell.formula is Some(_)
+  let anchor = Address::{ row: target.top, column: target.left, }
+  if selected is Some(cells) {
+    return cells.filter(cell => cell.address != anchor && occupied(cell))
+  }
+  let discarded : Array[Cell] = []
+  for row in target.top..<=target.bottom {
+    for column in target.left..<=target.right {
+      let address = Address::{ row, column, }
+      if address != anchor &&
+        self.cells.get(address.name()) is Some(cell) &&
+        occupied(cell) {
+        discarded.push(cell)
+      }
     }
-  })
+  }
+  discarded
+}
+
+///|
+fn merge_overlap_reason(sheet : Sheet, targets : Array[Range]) -> String {
+  if targets.is_empty() || targets.length() > 256 {
+    return "Select 1 to 256 merge ranges"
+  }
+  let mut cells = 0L
+  for index, target in targets {
+    cells += (target.bottom - target.top + 1).to_int64() *
+      (target.right - target.left + 1).to_int64()
+    for previous in 0..<index {
+      if targets[previous].intersects(target) {
+        return "Merge ranges must not overlap"
+      }
+    }
+  }
+  if targets.length() > 1 && cells > 4096L {
+    return "Merge editing exceeds 4096 cells"
+  }
+  for merge in sheet.merges {
+    let mut found = false
+    for target in targets {
+      if merge.intersects(target) {
+        if found {
+          return "Merge ranges intersect the same merged cell"
+        }
+        found = true
+      }
+    }
+  }
+  ""
 }
 
 ///|
@@ -134,18 +171,55 @@ fn Session::merging(
   range : Range,
   selected : Array[Cell],
   tree : Tree,
+  prior : Array[Range],
 ) -> QueryMerging raise @failure.Failure {
-  let target = sheet.merge_target(range)
-  let selected = if target == range { Some(selected) } else { None }
-  let notes = self.read_sheet_notes(sheet, allow_threads=true) catch {
-    @failure.Failure(..) => None
+  let targets = (prior + [range]).map(range => sheet.merge_target(range))
+  let target = targets[targets.length() - 1]
+  let overlap = merge_overlap_reason(sheet, targets)
+  let mut merge_reason = overlap
+  let mut unmerge_reason = overlap
+  let mut merged = false
+  let mut discarded = 0
+  let mut discarded_notes = 0
+  if overlap.is_empty() {
+    let notes = self.read_sheet_notes(sheet, allow_threads=true) catch {
+      @failure.Failure(..) => None
+    }
+    let mut count = sheet.merges.length()
+    for area in targets {
+      if merge_reason.is_empty() {
+        merge_reason = self.merge_reason(sheet, area, tree~)
+      }
+      if unmerge_reason.is_empty() {
+        unmerge_reason = self.unmerge_reason(sheet, area, tree~)
+      }
+      let affected = sheet.merges.filter(merge => merge.intersects(area))
+      merged = merged || !affected.is_empty()
+      if affected.length() == 1 && affected[0] == area {
+        continue
+      }
+      count += 1 - affected.length()
+      if merge_reason.is_empty() {
+        let selected = if targets.length() == 1 && area == range {
+          Some(selected)
+        } else {
+          None
+        }
+        discarded += sheet.merge_discarded_cells(area, selected?).length()
+        discarded_notes += notes.map(n => n.merge_discarded(area)).unwrap_or(0)
+      }
+    }
+    if merge_reason.is_empty() && count > 1024 {
+      merge_reason = "Merged range count exceeds budget"
+    }
   }
   {
     range: target.name(),
-    merged: sheet.merges.any(merge => merge.intersects(target)),
-    discarded: sheet.merge_discarded(target, selected?),
-    discardedNotes: notes.map(n => n.merge_discarded(target)).unwrap_or(0),
-    mergeReason: self.merge_reason(sheet, target, tree~),
-    unmergeReason: self.unmerge_reason(sheet, target, tree~),
+    ranges: targets.map(area => area.name()),
+    merged,
+    discarded,
+    discardedNotes: discarded_notes,
+    mergeReason: merge_reason,
+    unmergeReason: unmerge_reason,
   }
 }

@@ -2,9 +2,11 @@ import {
   createContext,
   memo,
   useContext,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { focusedElement } from "@open-document/web-core/editor-state";
 import type { EditorController, UiSnapshot } from "./controller.js";
 import type { EditorHost } from "./types.js";
 import { Icon, type IconName } from "./icons.js";
@@ -258,6 +260,10 @@ export const EditorCommandButton = memo(function EditorCommandButton({
   const provided = useContext(CommandContext);
   const api = commands ?? provided;
   const state = useEditorCommand(id, api);
+  const history = id === "undo" || id === "redo";
+  const [focused, setFocused] = useState(false);
+  // Native disabling discards focus when the last history entry is consumed.
+  const keepDisabledFocus = history && focused && !state?.enabled;
   return (
     <button
       type="button"
@@ -267,8 +273,27 @@ export const EditorCommandButton = memo(function EditorCommandButton({
       title={state?.disabledReason ?? state?.label}
       aria-description={state?.disabledReason}
       aria-pressed={state?.pressed}
-      disabled={!state?.enabled}
-      onClick={() => void api?.execute(id).catch(() => {})}
+      disabled={!state?.enabled && !keepDisabledFocus}
+      aria-disabled={keepDisabledFocus || undefined}
+      data-disabled={keepDisabledFocus || undefined}
+      tabIndex={keepDisabledFocus ? -1 : undefined}
+      onFocus={history ? () => setFocused(true) : undefined}
+      onBlur={history ? () => setFocused(false) : undefined}
+      onMouseDown={(event) => {
+        if (event.button !== 0 || api !== provided || !history) return;
+        const button = event.currentTarget;
+        const root = button.closest(".od-root");
+        const focused = focusedElement(button);
+        if (
+          root &&
+          focused?.hasAttribute("data-od-canvas-input") &&
+          focused.closest(".od-root") === root
+        )
+          event.preventDefault();
+      }}
+      onClick={() => {
+        if (state?.enabled) void api?.execute(id).catch(() => {});
+      }}
     >
       {state?.icon && <Icon name={state.icon} />}
       <span>{children ?? state?.label ?? id}</span>

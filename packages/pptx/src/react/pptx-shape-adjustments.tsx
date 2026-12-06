@@ -1,8 +1,83 @@
-import { useState } from "react";
+import { pptxReason } from "../web/presentation-messages.js";
+import { useLayoutEffect, useRef } from "react";
+import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import type { PptxObjectEdit } from "../core/pptx-object-edit.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
-import type { EditorController, UiSnapshot } from "./context.js";
+import { PresentationInputError } from "../web/presentation-input-error.js";
+import { assertPresentationSelection } from "../web/presentation-selection.js";
+import {
+  panelEditingUnavailable,
+  type EditorController,
+  type UiSnapshot,
+} from "./context.js";
+import type { Messages } from "@open-document/ui/messages-en";
 import { messages } from "@open-document/ui/messages";
 import { Icon } from "@open-document/ui/icons";
+
+function adjustmentLabel(preset: string, name: string): keyof Messages {
+  switch (preset) {
+    case "mathPlus":
+      return "mathSymbolThickness";
+    case "mathEqual":
+      return name === "adj1" ? "mathSymbolThickness" : "mathEqualGap";
+    case "round2SameRect":
+    case "round2DiagRect":
+      return name === "adj1"
+        ? "shapeFirstCornerRadius"
+        : "shapeSecondCornerRadius";
+    case "snipRoundRect":
+      return name === "adj1" ? "cornerRadius" : "shapeCornerCut";
+    case "snip2SameRect":
+    case "snip2DiagRect":
+      return name === "adj1" ? "shapeFirstCornerCut" : "shapeSecondCornerCut";
+    case "bentConnector5":
+    case "curvedConnector5":
+      if (name === "adj1") return "connectorFirstHorizontalBend";
+      return name === "adj2"
+        ? "connectorVerticalBend"
+        : "connectorSecondHorizontalBend";
+    case "bentConnector4":
+    case "curvedConnector4":
+      return name === "adj1"
+        ? "connectorHorizontalBend"
+        : "connectorVerticalBend";
+    case "bentConnector3":
+    case "curvedConnector3":
+      return "connectorBend";
+    case "roundRect":
+    case "round1Rect":
+      return "cornerRadius";
+    case "donut":
+      return "shapeRingThickness";
+    case "triangle":
+      return "triangleApex";
+    case "chevron":
+    case "homePlate":
+      return "arrowHead";
+    case "hexagon":
+      return "shapeSideInset";
+    case "octagon":
+    case "snip1Rect":
+      return "shapeCornerCut";
+    case "plus":
+      return "shapeArmInset";
+  }
+  if (name === "adj")
+    return preset.startsWith("star") ? "shapeInnerRadius" : "shapeSlant";
+  if (name === "adj1") return "arrowShaft";
+  if (
+    name === "adj2" &&
+    [
+      "quadArrow",
+      "leftRightUpArrow",
+      "leftUpArrow",
+      "bentUpArrow",
+      "curvedRightArrow",
+    ].includes(preset)
+  )
+    return "arrowHeadWidth";
+  return "arrowHead";
+}
 
 export function PptxShapeAdjustments({
   controller,
@@ -15,105 +90,90 @@ export function PptxShapeAdjustments({
   editor: PresentationEditor;
   disabled: boolean;
 }) {
-  const t = messages(state.locale),
-    query = editor.query;
-  const objects = query.objects.filter((o) =>
-    query.selection.objects.includes(o.id),
+  const t = messages(state.locale);
+  const { data: query, revision } = editor.getSnapshot();
+  const { selection } = query;
+  const objects = query.objects.filter((object) =>
+    selection.objects.includes(object.id),
   );
   const first = objects[0]?.shapeAdjustments;
-  const [draft, setDraft] = useState<Record<string, string>>(
-    Object.fromEntries(
-      first?.values.map((v) => [v.name, String(v.value * 100)]) ?? [],
-    ),
-  );
-  if (!first?.values.length) return null;
-  const reason = objects.find((o) => o.shapeAdjustments.reason)
+  const reason = objects.find((object) => object.shapeAdjustments.reason)
     ?.shapeAdjustments.reason;
-  const compatible = objects.every(
-    (o) =>
-      (o.shapeAdjustments.preset === first.preset ||
-        !first.values.some((v) => v.name === "adj")) &&
-      o.shapeAdjustments.values.map((v) => v.name).join() ===
-        first.values.map((v) => v.name).join(),
+  const compatible =
+    first &&
+    objects.every(
+      ({ shapeAdjustments }) =>
+        (shapeAdjustments.preset === first.preset ||
+          first.values.every(
+            (guide) =>
+              guide.name !== "adj" &&
+              adjustmentLabel(first.preset, guide.name) ===
+                adjustmentLabel(shapeAdjustments.preset, guide.name),
+          )) &&
+        shapeAdjustments.values.map((guide) => guide.name).join() ===
+          first.values.map((guide) => guide.name).join(),
+    );
+  const unavailable =
+    panelEditingUnavailable(state, { keepFocusDuringSave: true }) ||
+    selection.mode !== "object" ||
+    !!reason ||
+    !compatible;
+  const pending = editor.pendingDocumentCommands;
+  const readOnly = disabled || state.saving || pending > 0;
+  const owner = useRef(Symbol()).current;
+  const resetting = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(
+    () => () => editor.appearancePreview.finish(owner),
+    [editor, owner, revision, unavailable],
   );
+  function apply(
+    name: Extract<PptxObjectEdit, { action: "shapeAdjustment" }>["name"],
+    value: number | null,
+  ) {
+    const write = editor.editObjects(
+      { action: "shapeAdjustment", name, value },
+      () => {
+        const current = editor.getSnapshot().data;
+        assertPresentationSelection(selection, current.selection);
+        if (current === query) return;
+        if (current.readOnlyReason)
+          throw new PresentationInputError(current.readOnlyReason);
+        for (const original of objects) {
+          const adjustments = current.objects.find(
+            (object) => object.id === original.id,
+          )?.shapeAdjustments;
+          const guide = adjustments?.values.find(
+            (guide) => guide.name === name,
+          );
+          if (
+            !guide ||
+            adjustments?.preset !== original.shapeAdjustments.preset
+          )
+            throw new PresentationInputError(
+              "The selected objects have changed",
+            );
+          if (adjustments.reason)
+            throw new PresentationInputError(adjustments.reason);
+          if (value !== null && value > guide.maximum)
+            throw new PresentationInputError(
+              "Shape adjustment exceeds its geometric limit",
+            );
+        }
+      },
+    );
+    editor.appearancePreview.finish(owner, write);
+    controller.run(() => write);
+    return write;
+  }
+  if (!first?.values.length) return null;
   return (
-    <fieldset
-      disabled={
-        disabled || query.selection.mode !== "object" || !!reason || !compatible
-      }
-    >
+    <fieldset disabled={unavailable}>
       <legend>
         <Icon name="adjust" />
         {t.shapeAdjustments}
       </legend>
       {first.values.map((guide) => {
-        const label = ["round2SameRect", "round2DiagRect"].includes(
-          first.preset,
-        )
-          ? guide.name === "adj1"
-            ? t.shapeFirstCornerRadius
-            : t.shapeSecondCornerRadius
-          : first.preset === "snipRoundRect"
-            ? guide.name === "adj1"
-              ? t.cornerRadius
-              : t.shapeCornerCut
-            : ["snip2SameRect", "snip2DiagRect"].includes(first.preset)
-              ? guide.name === "adj1"
-                ? t.shapeFirstCornerCut
-                : t.shapeSecondCornerCut
-              : ["bentConnector5", "curvedConnector5"].includes(first.preset)
-                ? guide.name === "adj1"
-                  ? t.connectorFirstHorizontalBend
-                  : guide.name === "adj2"
-                    ? t.connectorVerticalBend
-                    : t.connectorSecondHorizontalBend
-                : ["bentConnector4", "curvedConnector4"].includes(first.preset)
-                  ? guide.name === "adj1"
-                    ? t.connectorHorizontalBend
-                    : t.connectorVerticalBend
-                  : guide.name === "adj"
-                    ? ["roundRect", "round1Rect"].includes(first.preset)
-                      ? t.cornerRadius
-                      : first.preset === "donut"
-                        ? t.shapeRingThickness
-                        : first.preset === "triangle"
-                          ? t.triangleApex
-                          : ["chevron", "homePlate"].includes(first.preset)
-                            ? t.arrowHead
-                            : first.preset === "hexagon"
-                              ? t.shapeSideInset
-                              : ["octagon", "snip1Rect"].includes(first.preset)
-                                ? t.shapeCornerCut
-                                : first.preset === "plus"
-                                  ? t.shapeArmInset
-                                  : [
-                                        "star4",
-                                        "star5",
-                                        "star6",
-                                        "star8",
-                                        "star10",
-                                        "star12",
-                                        "star7",
-                                        "star16",
-                                        "star24",
-                                        "star32",
-                                      ].includes(first.preset)
-                                    ? t.shapeInnerRadius
-                                    : t.shapeSlant
-                    : guide.name === "adj1"
-                      ? ["bentConnector3", "curvedConnector3"].includes(
-                          first.preset,
-                        )
-                        ? t.connectorBend
-                        : t.arrowShaft
-                      : [
-                            "quadArrow",
-                            "leftRightUpArrow",
-                            "leftUpArrow",
-                            "bentUpArrow",
-                          ].includes(first.preset) && guide.name === "adj2"
-                        ? t.arrowHeadWidth
-                        : t.arrowHead;
+        const label = t[adjustmentLabel(first.preset, guide.name)];
         const mixed = objects.some(
           (o) =>
             o.shapeAdjustments.values.find((v) => v.name === guide.name)
@@ -126,61 +186,72 @@ export function PptxShapeAdjustments({
                 ?.maximum ?? 0,
           ),
         );
+        const adjustment = (percent: number) =>
+          Math.min(percent / 100, maximum);
         return (
-          <form
+          <div
             key={guide.name}
-            onSubmit={(event) => {
-              event.preventDefault();
-              controller.run(() =>
-                editor.editObjects({
-                  action: "shapeAdjustment",
-                  name: guide.name,
-                  value: Number(draft[guide.name]) / 100,
-                }),
-              );
+            onBlurCapture={({ currentTarget, relatedTarget, target }) => {
+              if (
+                resetting.current &&
+                relatedTarget === resetting.current &&
+                currentTarget.contains(relatedTarget) &&
+                target instanceof HTMLInputElement
+              )
+                target.value = "";
             }}
           >
             <label>
               {label}
-              <input
-                type="number"
-                required
+              <CommitNumberInput
+                label={label}
+                value={mixed ? null : guide.value * 100}
+                placeholder={t.mixed}
                 min={0}
                 max={maximum * 100}
                 step="any"
-                value={draft[guide.name] ?? ""}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    [guide.name]: event.currentTarget.value,
-                  })
-                }
+                revision={revision}
+                commitUnchanged
+                readOnly={readOnly}
+                pendingCommands={state.saving ? undefined : pending}
+                onDraftChange={(percent) => {
+                  if (percent === null) editor.appearancePreview.finish(owner);
+                  else
+                    editor.appearancePreview.update(
+                      owner,
+                      selection,
+                      {
+                        operation: "previewShapeAdjustmentPptx",
+                        name: guide.name,
+                        value: adjustment(percent),
+                      },
+                      (error) => controller.report(error),
+                    );
+                }}
+                apply={(percent) => apply(guide.name, adjustment(percent))}
               />
             </label>
-            {mixed && <p>{t.mixed}</p>}
-            <button type="submit">
-              {t.apply} {label}
-            </button>
             <button
               type="button"
               aria-label={`${t.resetShapeAdjustment}: ${label}`}
-              onClick={() =>
-                controller.run(() =>
-                  editor.editObjects({
-                    action: "shapeAdjustment",
-                    name: guide.name,
-                    value: null,
-                  }),
-                )
-              }
+              aria-disabled={readOnly || undefined}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={(event) => {
+                if (readOnly) return;
+                // Move focus only once the click can discard the pending input.
+                resetting.current = event.currentTarget;
+                event.currentTarget.focus();
+                resetting.current = null;
+                void apply(guide.name, null);
+              }}
             >
               <Icon name="undo" />
               {t.resetShapeAdjustment}
             </button>
-          </form>
+          </div>
         );
       })}
-      {reason && <p>{reason}</p>}
+      {reason && <p>{pptxReason(state.locale, reason)}</p>}
     </fieldset>
   );
 }

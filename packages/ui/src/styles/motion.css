@@ -26,7 +26,7 @@
 .od-task-panel {
   animation: od-slide-in 220ms var(--od-ui-ease) both;
 }
-.od-properties > :not(.od-task-header) {
+.od-task-body > * {
   animation: od-fade-in 240ms 40ms var(--od-ui-ease) both;
 }
 

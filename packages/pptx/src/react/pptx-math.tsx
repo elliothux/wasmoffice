@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxMathValue } from "../web/pptx.js";
@@ -213,7 +214,7 @@ export function PptxMath({
           <Icon name="trash" />
           {t.deleteExpression}
         </button>
-        {current?.reason && <p>{current.reason}</p>}
+        {current?.reason && <p>{pptxReason(state.locale, current.reason)}</p>}
       </fieldset>
     </section>
   );

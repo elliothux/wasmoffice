@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DocxPosition, DocxSelection } from "../core/docx-hit.js";
 import type { DocumentEditor, DocumentOverview } from "../web/editor.js";
-import { checkDocxBookmark, type DocxBookmarkEdit } from "../web/foundation.js";
+import type { DocxBookmarkEdit } from "../web/foundation.js";
 import type { EditorController } from "./context.js";
 import type { Messages } from "@open-document/ui/messages-en";
 import { Icon } from "@open-document/ui/icons";
@@ -63,25 +63,7 @@ export function DocxBookmarks({
 }) {
   const [name, setName] = useState("");
   const apply = (change: DocxBookmarkEdit) =>
-    controller.run(() => {
-      checkDocxBookmark(change);
-      const next =
-        change.action === "create"
-          ? change.name
-          : change.action === "rename"
-            ? change.replacement
-            : undefined;
-      if (
-        next &&
-        result.bookmarks.some(
-          (b) =>
-            b.name.toLowerCase() === next.toLowerCase() &&
-            (change.action !== "rename" || b.name !== change.name),
-        )
-      )
-        throw new Error("Bookmark name already exists");
-      return editor.review.editBookmark(change);
-    });
+    controller.run(() => editor.review.editBookmark(change));
   return (
     <section aria-label={t.bookmarks}>
       <h3>
@@ -129,6 +111,7 @@ export function DocxBookmarks({
             current={current === b.name && !b.reason}
             t={t}
             disabled={disabled}
+            reason={b.reason && controller.errorMessage(b.reason)}
             apply={apply}
           />
         ))}
@@ -139,12 +122,14 @@ export function DocxBookmarks({
 
 function Bookmark({
   bookmark: b,
+  reason,
   current,
   disabled,
   t,
   apply,
 }: {
   bookmark: DocumentOverview["bookmarks"][number];
+  reason: string;
   current: boolean;
   disabled: boolean;
   t: Messages;
@@ -190,7 +175,7 @@ function Bookmark({
             {t.bookmarkRemove}
           </button>
         </fieldset>
-        {b.reason && <p>{b.reason}</p>}
+        {reason && <p>{reason}</p>}
       </form>
     </li>
   );

@@ -1,22 +1,40 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { RibbonMenu } from "@open-document/ui/ribbon";
+import { pptxReason } from "../web/presentation-messages.js";
+import type { PptxQuery } from "../core/pptx.js";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  createRibbonMenuHandle,
+  RibbonContextMenuPopup,
+  RibbonContextMenuRoot,
+  RibbonContextMenuTrigger,
+  RibbonMenuPopup,
+  RibbonMenuRoot,
+  RibbonMenuTrigger,
+  type RibbonAction,
+} from "@open-document/ui/ribbon";
+import { pptxSlideCountLimit } from "@open-document/wasm/engine-source";
 import type { PanelProps } from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import { Icon } from "@open-document/ui/icons";
 import { CachedThumbnail, useThumbnails } from "@open-document/ui/thumbnails";
 import { slideActions } from "./pptx-slide-actions.js";
+import { PptxSlideRail } from "./pptx-slide-rail.js";
 import { presentationThumbnailVersion } from "../web/presentation-semantics.js";
 
 export function PptxSlideList(props: PanelProps) {
-  const { file, controller, state, disabled, workspace } = props;
-  const { editor } = file;
-  const t = messages(state.locale),
-    query = editor.getSnapshot().data,
-    sections = query.sections.items,
-    prefix = useId();
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const drag = useRef<{ slide: string; revision: number } | null>(null);
-  const [drop, setDrop] = useState<string>();
+  const {
+    file: { editor },
+    disabled,
+    state,
+  } = props;
+  const query = editor.getSnapshot().data;
   const loadThumbnail = useCallback(
     (slide: string, revision: number, signal: AbortSignal) =>
       editor.preview({ slide, revision, signal }),
@@ -33,11 +51,59 @@ export function PptxSlideList(props: PanelProps) {
     query.slide,
     query.revision,
     {
-      paused: disabled || !!state.document?.busy || !!state.document?.stopped,
+      paused:
+        disabled ||
+        !!state.document?.busy ||
+        !!state.document?.dragging ||
+        !!state.document?.stopped,
       version,
     },
   );
+  return (
+    <PptxSlideRail locale={state.locale}>
+      <SlideNavigation props={props} query={query} thumbnails={thumbnails} />
+    </PptxSlideRail>
+  );
+}
+
+interface NavigationProps {
+  props: PanelProps;
+  query: PptxQuery;
+  thumbnails: ReturnType<typeof useThumbnails>;
+}
+
+const SlideNavigation = memo(SlideNavigationView, sameNavigation);
+
+function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
+  const { file, controller, state, disabled, workspace } = props;
+  const { editor } = file;
+  const t = messages(state.locale),
+    sections = query.sections.items,
+    prefix = useId();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const drag = useRef<{ slide: string; revision: number } | null>(null);
+  const [drop, setDrop] = useState<string>();
   const canEdit = state.mode === "edit" && !state.document?.stopped;
+  const [menuHandle] = useState(() => createRibbonMenuHandle());
+  const [menu, setMenu] = useState<{
+    file: PanelProps["file"];
+    trigger: Element;
+    actions: ReturnType<typeof slideActions>;
+  }>();
+  const [contextSlide, setContextSlide] = useState<string>();
+  const contextSlideRef = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const stale =
+      !canEdit ||
+      !workspace ||
+      menu.file !== file ||
+      !menu.trigger.isConnected ||
+      Boolean(menu.trigger.closest("[hidden]"));
+    if (!stale) return;
+    if (canEdit && workspace) menuHandle.close();
+    setMenu(undefined);
+  });
   const canMove = canEdit && !disabled && !query.slideOrderReason;
   const active = sections.find((s) => s.slides.includes(query.slide))?.id;
   useEffect(() => {
@@ -68,11 +134,11 @@ export function PptxSlideList(props: PanelProps) {
     const index = indices.get(id)!,
       slide = query.slides[index]!;
     const label = `${index + 1}. ${slide.title || t.slide}${slide.hidden ? ` (${t.hiddenSlide})` : ""}`;
-    const actions = slideActions(props, index);
     return (
       <div
         className="od-slide-entry"
         key={id}
+        data-slide-id={id}
         data-drop={drop === id || undefined}
         onDragOver={(event) => {
           if (!canMove || !drag.current || drag.current.slide === id) return;
@@ -156,21 +222,66 @@ export function PptxSlideList(props: PanelProps) {
           <span>{label}</span>
         </button>
         {canEdit && workspace && (
-          <RibbonMenu
-            actions={actions}
-            label={t.slideActions + " · " + label}
+          <RibbonMenuTrigger
+            handle={menuHandle}
+            data-slide-id={id}
+            aria-label={t.slideActions + " · " + label}
             className="od-slide-menu"
             disabled={disabled}
-            portal={workspace.portal}
           >
             <Icon name="more-horizontal" />
-          </RibbonMenu>
+          </RibbonMenuTrigger>
         )}
       </div>
     );
   };
-  return (
+  const contextActions: readonly RibbonAction[] =
+    canEdit && workspace && contextSlide && !disabled
+      ? [
+          {
+            label: t.addSlide,
+            icon: "file-plus",
+            disabled:
+              query.slides.length >= pptxSlideCountLimit ||
+              !!query.slideOrderReason,
+            run: () =>
+              controller.run(() =>
+                editor.editSlides({ action: "add" }, contextSlide),
+              ),
+          },
+          ...slideActions(props, contextSlide),
+        ]
+      : [];
+  const nav = (
     <nav className="od-sidebar od-slide-list" aria-label={t.slide}>
+      {canEdit && workspace && (
+        <RibbonMenuRoot
+          handle={menuHandle}
+          modal={false}
+          onOpenChange={(open, details) => {
+            if (!open) {
+              setMenu(undefined);
+              return;
+            }
+            const trigger = details.trigger;
+            const id = trigger?.getAttribute("data-slide-id");
+            const actions = id && !disabled ? slideActions(props, id) : [];
+            if (!trigger || !actions.length) {
+              details.cancel();
+              return;
+            }
+            setMenu({ file, trigger, actions });
+          }}
+        >
+          {menu?.file === file && (
+            <RibbonMenuPopup
+              actions={menu.actions}
+              portal={workspace.portal}
+              disabled={disabled}
+            />
+          )}
+        </RibbonMenuRoot>
+      )}
       {sections.length > 0 && (
         <div className="od-section-actions">
           <button
@@ -227,6 +338,88 @@ export function PptxSlideList(props: PanelProps) {
       })}
     </nav>
   );
+  if (!canEdit || !workspace) return nav;
+  return (
+    <RibbonContextMenuRoot
+      onOpenChange={(open, details) => {
+        if (open) {
+          if (!contextSlideRef.current || disabled) details.cancel();
+          return;
+        }
+        contextSlideRef.current = undefined;
+      }}
+    >
+      <RibbonContextMenuTrigger
+        render={nav}
+        onContextMenuCapture={(event) => {
+          const entry =
+            event.target instanceof Element
+              ? event.target.closest<HTMLElement>("[data-slide-id]")
+              : null;
+          const id = entry?.getAttribute("data-slide-id") ?? undefined;
+          if (!id || disabled) {
+            contextSlideRef.current = undefined;
+            return;
+          }
+          contextSlideRef.current = id;
+          setContextSlide(id);
+        }}
+      />
+      <RibbonContextMenuPopup
+        actions={contextActions}
+        label={t.slideActions}
+        portal={workspace.portal}
+        disabled={disabled}
+      />
+    </RibbonContextMenuRoot>
+  );
+}
+
+function sameNavigation(before: NavigationProps, after: NavigationProps) {
+  const a = before.query,
+    b = after.query;
+  const p = before.props,
+    q = after.props;
+  if (
+    before.thumbnails !== after.thumbnails ||
+    p.controller !== q.controller ||
+    p.file !== q.file ||
+    p.disabled !== q.disabled ||
+    p.workspace?.portal !== q.workspace?.portal ||
+    p.state.locale !== q.state.locale ||
+    p.state.mode !== q.state.mode ||
+    p.state.document?.stopped !== q.state.document?.stopped
+  )
+    return false;
+  if (a === b) return true;
+  // Pointer previews replace the core query while the slide rail usually stays identical.
+  return (
+    a.revision === b.revision &&
+    a.slide === b.slide &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.slideOrderReason === b.slideOrderReason &&
+    a.slideVisibilityReason === b.slideVisibilityReason &&
+    a.slides.length === b.slides.length &&
+    a.slides.every((slide, i) => {
+      const next = b.slides[i]!;
+      return (
+        slide.id === next.id &&
+        slide.hidden === next.hidden &&
+        slide.title === next.title
+      );
+    }) &&
+    a.sections.items.length === b.sections.items.length &&
+    a.sections.items.every((section, i) => {
+      const next = b.sections.items[i]!;
+      return (
+        section.id === next.id &&
+        section.name === next.name &&
+        section.slides.length === next.slides.length &&
+        section.slides.every((id, j) => id === next.slides[j])
+      );
+    })
+  );
 }
 
 export function PptxViewSelector({
@@ -240,15 +433,17 @@ export function PptxViewSelector({
   const { editor } = file;
   const { editView, slide } = editor.getSnapshot().data;
   return (
-    <>
+    <section className="od-pptx-source-picker">
       <label htmlFor={id}>{t.pptxEditView}</label>
       <select
         id={id}
         value={editView.kind === "slide" ? "" : slide}
         disabled={disabled || !!editView.reason}
+        aria-disabled={editor.pendingDocumentCommands > 0 || undefined}
         onChange={(event) => {
+          if (editor.pendingDocumentCommands > 0) return;
           const part = event.currentTarget.value || editView.slide;
-          controller.run(() => editor.showSlide(part));
+          controller.run(() => editor.showSlide(part, { focusCanvas: false }));
         }}
       >
         <option value="">{t.pptxSlideView}</option>
@@ -259,15 +454,16 @@ export function PptxViewSelector({
           >
             {editView.choices
               .filter((choice) => choice.kind === kind)
-              .map((choice) => (
+              .map((choice, index) => (
                 <option key={choice.id} value={choice.id}>
-                  {choice.name || choice.id}
+                  {choice.name ||
+                    `${kind === "master" ? t.slideMaster : t.slideLayout} ${index + 1}`}
                 </option>
               ))}
           </optgroup>
         ))}
       </select>
-      {editView.reason && <p>{editView.reason}</p>}
-    </>
+      {editView.reason && <p>{pptxReason(state.locale, editView.reason)}</p>}
+    </section>
   );
 }

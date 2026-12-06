@@ -1,3 +1,4 @@
+import { spreadsheetDate } from "../core/xlsx-filter.js";
 import type { SpreadsheetHost } from "./spreadsheet-host.js";
 import type { XlsxClient } from "./xlsx.js";
 import type {
@@ -22,6 +23,7 @@ export function createSpreadsheetData(
       return host.change(() =>
         client.execute({
           operation: "recalculateXlsx",
+          date: spreadsheetDate(),
           revision: host.state().revision,
         }),
       );

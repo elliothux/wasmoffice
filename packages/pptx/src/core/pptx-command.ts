@@ -11,6 +11,17 @@ import type {
 import type { DrawRect } from "@open-document/wasm/abi/drawing";
 import type { PptxImportCommand } from "./pptx-import.js";
 
+type DragCoordinates = {
+  revision: number;
+  dx: number;
+  dy: number;
+  handle: number;
+  start?: PptxPoint;
+  tolerance?: number;
+  shift?: boolean;
+  center?: boolean;
+};
+
 export type PptxCommand =
   | PptxImportCommand
   | PptxShowCommand
@@ -75,6 +86,7 @@ export type PptxCommand =
       text: string;
       profile: Record<string, string>;
       candidateId?: number;
+      inputGroup?: number | undefined;
     }
   | {
       operation: "deletePptx";
@@ -105,32 +117,52 @@ export type PptxCommand =
         "next" | "previous" | "left" | "right" | "up" | "down" | "home" | "end";
       extend: boolean;
     }
-  | {
+  | ({
       operation: "beginPptx";
       revision: number;
       kind: "text" | "transform" | "connector" | "adjustment";
-    }
+    } & ({ candidateOnly: true } | { candidateOnly?: false }))
   | ({
       operation: "beginGuidePptx";
       revision: number;
       tolerance: number;
     } & PptxPoint)
   | ({
-      operation: "transformPptx";
+      operation: "beginTableDividerPptx";
       revision: number;
-      candidateId: number;
-    } & DrawRect)
+      layoutId: number;
+      tolerance: number;
+    } & PptxPoint)
   | {
-      operation: "dragPptx";
+      operation: "previewTableDividerPptx";
       revision: number;
       candidateId: number;
       dx: number;
       dy: number;
-      handle: number;
-      tolerance?: number;
-      shift?: boolean;
-      center?: boolean;
+      profile: Record<string, string>;
     }
+  | ({
+      operation: "transformPptx";
+      revision: number;
+      candidateId: number;
+      slidePosition?: boolean;
+    } & DrawRect)
+  | (DragCoordinates & { operation: "dragPptx" } & (
+        | { candidateId: number; kind?: never }
+        | {
+            kind: "transform" | "connector" | "adjustment";
+            candidateId?: never;
+          }
+      ) &
+      ({ candidateOnly: true } | { candidateOnly?: false }))
+  | (DragCoordinates & { operation: "previewTransformPptx" } & (
+        | { candidateId: number; kind?: never }
+        | { kind: "transform"; candidateId?: never }
+      ))
+  | (DragCoordinates & { operation: "previewAdjustmentPptx" } & (
+        | { candidateId: number; kind?: never }
+        | { kind: "adjustment"; candidateId?: never }
+      ))
   | {
       operation: "finishPptx";
       revision: number;
@@ -176,13 +208,20 @@ const names: ReadonlySet<string> = new Set([
   "printLayoutPptx",
   "previewKeysPptx",
   "previewPptx",
+  "previewOpacityPptx",
+  "previewShapeAdjustmentPptx",
+  "previewCropPptx",
   "hitPptx",
   "selectionPptx",
   "navigatePptx",
   "beginPptx",
   "beginGuidePptx",
+  "beginTableDividerPptx",
+  "previewTableDividerPptx",
   "transformPptx",
   "dragPptx",
+  "previewTransformPptx",
+  "previewAdjustmentPptx",
   "finishPptx",
   "cancelPptx",
   "prepareImagePptx",

@@ -450,6 +450,7 @@ fn read_circular_worksheet(
     names,
     values,
     colors: [],
+    point_colors: Map([]),
     native_line: None,
     native_bar: None,
     native_surface: None,

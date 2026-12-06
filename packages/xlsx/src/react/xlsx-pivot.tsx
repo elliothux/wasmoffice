@@ -254,7 +254,7 @@ export function XlsxPivotsPanel({
               min={1}
               max={64}
               step={1}
-              value={value.field + 1}
+              value={Number.isFinite(value.field) ? value.field + 1 : ""}
               onChange={(event) =>
                 updateValue(index, {
                   field: event.currentTarget.valueAsNumber - 1,
@@ -319,7 +319,11 @@ export function XlsxPivotsPanel({
                 max={64}
                 step={1}
                 required
-                value={(value.baseField ?? 0) + 1}
+                value={
+                  Number.isFinite(value.baseField ?? 0)
+                    ? (value.baseField ?? 0) + 1
+                    : ""
+                }
                 onChange={(event) =>
                   updateValue(index, {
                     baseField: event.currentTarget.valueAsNumber - 1,

@@ -38,6 +38,7 @@ pub fn Package::decoded_bytes(Self) -> Int32 raise @failure.Failure
 pub fn Package::names(Self) -> Array[String] raise @failure.Failure
 pub fn Package::open(Bytes, Budget) -> Self raise @failure.Failure
 pub fn Package::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
+pub fn Package::part_probe(Self, String) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> Writer raise @failure.Failure

@@ -29,7 +29,7 @@ priv struct DrawingCell {
   fill : String
   alpha : Double
   fill_source : (Ref, Ref?)?
-  borders : Array[(String, Double, String, Double)]
+  borders : Array[(String, Double, LineDash, Double)]
   border_priorities : Array[Int32]
   border_sources : Array[(Ref, Ref?)?]
 }
@@ -92,6 +92,7 @@ fn Ref::table_children(
 ///|
 fn read_drawing_table(
   opc : @opc.Package,
+  cache : SourceCache,
   source : Ref,
   theme : Theme,
   master : Tree,
@@ -237,6 +238,7 @@ fn read_drawing_table(
       )
       let (paragraphs, body, reason) = read_text(
         opc,
+        cache,
         theme,
         [cell],
         master,
@@ -372,8 +374,8 @@ fn read_drawing_table(
           .attribute("w")
           .map(value => number(value, 1, 12700000) / 12700)
           .unwrap_or(if inherited.1 > 0 { inherited.1 } else { 1.0 }),
-          if dash is Some(dash) {
-            dash.node.attribute("val").unwrap_or("solid")
+          if dash is Some((_, dash)) {
+            dash
           } else {
             inherited.2
           },

@@ -15,7 +15,13 @@ async fn main {
   }
   @shell.Cmd("bun", [
     "build", "examples/web-sdk/app.js", "examples/web-sdk/headless.js", "examples/web-sdk/react.tsx",
-    "--target", "browser", "--splitting", "--format", "esm", "--outdir", "examples/web-sdk/dist",
+    "--target", "browser", "--splitting", "--format", "esm", "--production", "--outdir",
+    "examples/web-sdk/dist",
+  ])
+  .output()
+  .check()
+  @shell.Cmd("cp", [
+    "examples/dev/public/favicon.ico", "examples/web-sdk/dist/favicon.ico",
   ])
   .output()
   .check()

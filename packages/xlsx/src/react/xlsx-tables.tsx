@@ -1,3 +1,5 @@
+import { worksheetMessage } from "../web/spreadsheet-messages.js";
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useEffect, useState } from "react";
 import type {
   XlsxTable,
@@ -66,6 +68,7 @@ export function XlsxTablesPanel(props: PanelProps) {
   const t = messages(props.state.locale),
     table = tables.find((table) => table.id === choice) ?? tables[0];
   const editor = props.file.editor;
+  const multi = hasMultipleAreas(editor.currentState.selection);
   return (
     <fieldset disabled={props.disabled}>
       <legend>
@@ -79,6 +82,7 @@ export function XlsxTablesPanel(props: PanelProps) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          if (hasMultipleAreas(editor.currentState.selection)) return;
           props.controller.run(() =>
             editor.objects.editSheet({
               action: "createTable",
@@ -99,7 +103,8 @@ export function XlsxTablesPanel(props: PanelProps) {
             onChange={(event) => setNewName(event.currentTarget.value)}
           />
         </label>
-        <button type="submit" disabled={!newName}>
+        {multi && <p>{singleRangeHelp(props.state.locale)}</p>}
+        <button type="submit" disabled={multi || !newName}>
           <Icon name="plus" />
           {t.createStructuredTable}
         </button>
@@ -414,7 +419,9 @@ function TableNames({ table, ...props }: PanelProps & { table: XlsxTable }) {
           </button>
         </fieldset>
       </form>
-      {table.readOnlyReason && <p>{table.readOnlyReason}</p>}
+      {table.readOnlyReason && (
+        <p>{worksheetMessage(props.state.locale, table.readOnlyReason)}</p>
+      )}
     </fieldset>
   );
 }

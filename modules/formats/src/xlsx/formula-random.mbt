@@ -14,33 +14,37 @@ fn formula_random(seed : Bytes?) -> @random.Rand? raise @failure.Failure {
 }
 
 ///|
-fn Expression::contains_rand(self : Expression) -> Bool {
+fn Expression::contains_volatile(self : Expression) -> Bool {
   match self {
-    Function("RAND", _) => true
-    Function(_, args) => args.any(arg => arg.contains_rand())
-    Unary(_, value) => value.contains_rand()
-    Binary(_, left, right) => left.contains_rand() || right.contains_rand()
+    Function("RAND" | "TODAY", _) => true
+    Function(_, args) => args.any(arg => arg.contains_volatile())
+    Unary(_, value) => value.contains_volatile()
+    Binary(_, left, right) =>
+      left.contains_volatile() || right.contains_volatile()
     _ => false
   }
 }
 
 ///|
-fn Calculation::random_values(
+fn Calculation::volatile_values(
   self : Calculation,
-) -> Map[(Int32, Address), (Value, String?)] {
+  sheets : Array[Sheet],
+) -> Map[(Int32, Address), (Value, String?)] raise @failure.Failure {
   let result = Map([])
   for (sheet, address), expression in self.expressions {
-    guard expression.contains_rand() else { continue }
+    guard expression.contains_volatile() else { continue }
     let key = (sheet, address)
-    if self.values.get(key) is Some(value) {
-      result[key] = (value, self.hyperlinks.get(key).bind(target => target))
+    let value = match self.values.get(key) {
+      Some(value) => value
+      None => sheets[sheet].cells[address.name()].value
     }
+    result[key] = (value, self.hyperlinks.get(key).bind(target => target))
   }
   result
 }
 
 ///|
-fn random_history_bytes(
+fn volatile_history_bytes(
   values : Map[(Int32, Address), (Value, String?)],
 ) -> Int64 raise @failure.Failure {
   values

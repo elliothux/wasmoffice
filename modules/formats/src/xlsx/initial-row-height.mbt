@@ -13,18 +13,12 @@ fn Session::initial_row_dimensions(
       default_size: self.default_row_height(sheet, probe, profile),
     },
   }
-  let rows : Map[Int32, Bool] = Map([])
+  let rows : Array[Int32] = []
   // Non-custom heights are caches; measure them with the current font profile.
   for row, cached in sheet.dimensions.automatic_rows {
-    if cached && dimensions.rows.size(row) > 0 {
-      rows[row] = true
-    }
-  }
-  for cell in sheet.cells.values() {
-    let row = cell.address.row
-    if sheet.dimensions.automatic_rows.get(row) == Some(false) &&
+    if (cached || sheet.cell_columns.contains(row)) &&
       dimensions.rows.size(row) > 0 {
-      rows[row] = true
+      rows.push(row)
     }
   }
   if rows.is_empty() {
@@ -35,13 +29,7 @@ fn Session::initial_row_dimensions(
     axes: 0,
     cells: 0,
     units: 0,
-    formulas: {
-      remaining: 1048576,
-      date1904: self.date1904,
-      random: None,
-      origin: { row: 1, column: 1, },
-      names: self.formula_names(),
-    },
+    formulas: self.formula_work(),
   }
   let sizes = self.fit_sizes(
     sheet,
@@ -49,7 +37,7 @@ fn Session::initial_row_dimensions(
     self.sheet_index(sheet.id),
     calculation,
     self.styles,
-    rows.keys().to_array(),
+    rows,
     probe,
     profile,
     work,
@@ -61,11 +49,28 @@ fn Session::initial_row_dimensions(
     error => raise error
   }
   let spans = dimensions.rows.spans.filter(span => !sizes.contains(span.first))
-  for row, size in sizes {
-    if size != dimensions.rows.default_size {
-      spans.push({ first: row, last: row, size, })
+  // Initial layout only retains runs whose height differs from the sheet default.
+  rows.sort()
+  let fitted : Array[AxisSpan] = []
+  for row in rows {
+    let size = sizes[row]
+    if size == dimensions.rows.default_size {
+      continue
+    }
+    if fitted.last() is Some(previous) &&
+      previous.last + 1 == row &&
+      previous.size == size {
+      fitted[fitted.length() - 1] = { ..previous, last: row, }
+    } else {
+      guard fitted.length() < FitAxisLimit else {
+        @failure.reject(
+          "limit-exceeded", "Automatic row heights exceed 4096 ranges",
+        )
+      }
+      fitted.push({ first: row, last: row, size, })
     }
   }
+  spans.append(fitted)
   spans.sort_by((a, b) => a.first.compare(b.first))
   { ..dimensions, rows: { ..dimensions.rows, spans, }, }
 }

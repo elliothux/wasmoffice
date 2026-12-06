@@ -1,4 +1,34 @@
 ///|
+fn preset_polyline(
+  preset : String,
+  adjustments : (Double, Double, Double),
+) -> Array[(Double, Double)] {
+  match preset {
+    "bentConnector2" => [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]
+    "bentConnector3" =>
+      [(0.0, 0.0), (adjustments.0, 0.0), (adjustments.0, 1.0), (1.0, 1.0)]
+    "bentConnector4" =>
+      [
+        (0.0, 0.0),
+        (adjustments.0, 0.0),
+        (adjustments.0, adjustments.1),
+        (1.0, adjustments.1),
+        (1.0, 1.0),
+      ]
+    "bentConnector5" =>
+      [
+        (0.0, 0.0),
+        (adjustments.0, 0.0),
+        (adjustments.0, adjustments.1),
+        (adjustments.2, adjustments.1),
+        (adjustments.2, 1.0),
+        (1.0, 1.0),
+      ]
+    _ => []
+  }
+}
+
+///|
 fn curved_connector(preset : String) -> Bool {
   [
     "curvedConnector2", "curvedConnector3", "curvedConnector4", "curvedConnector5",

@@ -132,7 +132,10 @@ pub fn Session::update_composition(
         "limit-exceeded", "Note composition exceeds history budget",
       )
     }
-    self.opc.validate_changes(self.replacements(candidate.document, parts))
+    self.opc.validate_changes(
+      self.replacements(candidate.document, parts),
+      validated_xml=self.validated_xml(candidate.document, parts),
+    )
     if candidate.document
       .nodes()
       .any(node => node.uri == word_shape_uri && node.name == "txbx") {

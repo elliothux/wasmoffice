@@ -77,7 +77,7 @@ export function DocxToc({
                 required
                 min={1}
                 max={9}
-                value={levels}
+                value={Number.isFinite(levels) ? levels : ""}
                 onChange={(event) =>
                   setLevels(event.currentTarget.valueAsNumber)
                 }

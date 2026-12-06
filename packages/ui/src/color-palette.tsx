@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import type { CommandTarget, EditorCommandApi } from "./commands.js";
+import { Icon, type IconName } from "./icons.js";
 
 const colors = [
   "000000",
@@ -28,7 +29,9 @@ export interface EditorColorPaletteProps {
   label: string;
   custom: string;
   mixed: string;
-  /** Six RGB hex digits, or null when the selection has mixed colors. */
+  icon?: IconName;
+  noFillLabel?: string;
+  /** Six RGB hex digits, empty for no fill, or null for mixed colors. */
   value: string | null;
   disabled: boolean;
   portal: HTMLElement;
@@ -41,37 +44,58 @@ export function EditorColorPalette({
   custom,
   mixed,
   value,
+  icon,
+  noFillLabel,
   disabled,
   portal,
   apply,
 }: EditorColorPaletteProps) {
   const [open, setOpen] = useState(false);
   const target = useRef<CommandTarget | undefined>(undefined);
-  const choose = (color: string) => {
-    const captured = target.current;
-    target.current = undefined;
-    setOpen(false);
-    if (captured && !disabled) apply(color, captured);
-  };
+  const customValue = "#" + (value || "000000");
+  const choose = useCallback(
+    (color: string) => {
+      const captured = target.current;
+      target.current = undefined;
+      setOpen(false);
+      if (captured && !disabled) apply(color, captured);
+    },
+    [apply, disabled],
+  );
+  const bindCustomInput = useCallback(
+    (input: HTMLInputElement | null) => {
+      if (!input) return;
+      // Native input events are previews. Only a confirmed change edits the document.
+      const commit = () => choose(input.value.slice(1));
+      input.addEventListener("change", commit);
+      return () => input.removeEventListener("change", commit);
+    },
+    [choose],
+  );
   return (
     <Popover.Root
       open={open}
       onOpenChange={(next) => {
         target.current = next ? commands.captureTarget() : undefined;
-        setOpen(next);
+        setOpen(next && target.current !== undefined);
       }}
     >
       <Popover.Trigger
         className="od-icon-command"
+        data-color-tool={icon}
         disabled={disabled}
         aria-label={label}
-        aria-description={value === null ? mixed : "#" + value}
+        aria-description={
+          value === null ? mixed : value ? "#" + value : noFillLabel
+        }
         title={label}
       >
+        {icon && <Icon name={icon} />}
         <span
           className="od-color-chip"
+          data-empty={value === "" || undefined}
           data-mixed={value === null || undefined}
-          style={value === null ? undefined : { backgroundColor: "#" + value }}
+          style={value ? { backgroundColor: "#" + value } : undefined}
         />
       </Popover.Trigger>
       <Popover.Portal container={portal}>
@@ -95,12 +119,23 @@ export function EditorColorPalette({
                 />
               ))}
             </div>
+            {noFillLabel && (
+              <button
+                type="button"
+                className="od-command"
+                aria-pressed={value === ""}
+                onClick={() => choose("")}
+              >
+                <Icon name="eraser" />
+                {noFillLabel}
+              </button>
+            )}
             <label className="od-color-custom">
               {custom}
               <input
+                ref={bindCustomInput}
                 type="color"
-                value={"#" + (value ?? "000000")}
-                onChange={(event) => choose(event.currentTarget.value.slice(1))}
+                defaultValue={customValue}
               />
             </label>
           </Popover.Popup>

@@ -19,7 +19,7 @@ fn chart_visible_indices(indices : Array[Int32], count : Int32) -> Bool {
 fn ChartData::visible_data(
   self : ChartData,
   visible : ChartVisibility?,
-) -> (ChartData, Array[String]) raise @failure.Failure {
+) -> (ChartData, Array[String], Array[(Int32, Array[Int32])]?) raise @failure.Failure {
   let pie = ["pie", "doughnut"].contains(self.kind)
   guard visible is Some(visible) else {
     return (
@@ -32,6 +32,7 @@ fn ChartData::visible_data(
         },
         chart_color,
       ),
+      None,
     )
   }
   guard visible.values.length() == self.series.length() &&
@@ -94,7 +95,7 @@ fn ChartData::visible_data(
   } else {
     series.map(entry => chart_paint_color(visible.colors, entry.0))
   }
-  (data, colors)
+  (data, colors, Some(series))
 }
 
 ///|

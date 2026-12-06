@@ -60,7 +60,7 @@ PDF 使用最终对象框及原有 `URI`/`GoTo` 注释，按纸张和行内父�
 
 存在跨段书签时，`bookmarkParagraphs` 按源顺序返回 `[paragraph, textBox]`。正文和单元格的 `textBox` 为 null，文本框段落使用所属绘图 ID。默认面板按选区活动端标记当前书签。重叠书签优先显示起点靠后的一项，起点相同时取终点靠前的一项。
 
-`editBookmark(revision, change)` 与宿主 `DocumentEditor.review.editBookmark(change)` 接受四种命令：`{ action: "create", name, selection }`、`{ action: "rename", name, replacement }`、`{ action: "remove", name }`、`{ action: "goTo", name }`。创建/改名使用 1–40 个 ASCII 字母、数字或下划线，首字符不能为数字。名称查找及去重忽略大小写；重复创建拒绝。goTo 将光标移到当前书签起点，不改 revision 或历史。默认概览面板提供创建、改名、删除及跳转，复用原生输入和编辑队列。
+`editBookmark(revision, change)` 与宿主 `DocumentEditor.review.editBookmark(change)` 接受四种命令：`{ action: "create", name, selection }`、`{ action: "rename", name, replacement }`、`{ action: "remove", name }`、`{ action: "goTo", name }`。创建和改名的名称最多占 40 个 UTF-16 单元，首字符可用 Unicode 字母（包括汉字）、字母数字类别 Nl 或下划线，后续还可用十进制数字和组合标记。名称查找及去重忽略大小写；重复创建拒绝。goTo 将光标移到当前书签起点，不改 revision 或历史。默认概览面板提供创建、改名、删除及跳转，复用原生输入和编辑队列。
 
 `setHyperlink` 的 target 另接受 `#书签名`，必须对应当前可用书签。内部链接写入 `w:anchor`，不新增 OPC 关系；外部与内部目标可相互修改，保留原提示和直接格式。默认面板的“打开链接”执行核心定位。改名同时更新主文档及已知页眉页脚部件的 anchor 引用，包含共享和未启用变体；删除书签同时移除这些链接容器，保留文字、格式及命名空间。主文档已知简单 `PAGEREF` 随书签改名同步目标，删除目标后显示明确的缺失引用结果，缓存由显式字段刷新更新。其他 XML 部件、未关联页眉页脚中的 anchor，以及复杂或未知引用字段继续保护改名/删除；范围归[书签页码引用](docx-pages.md#书签页码引用)。
 

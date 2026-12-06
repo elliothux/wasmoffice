@@ -1,4 +1,9 @@
 export const xlsxPicturesEn = {
+  editWorksheetPicture: "Edit picture",
+  worksheetPictureMissing: "This picture is no longer on this worksheet.",
+  xlsxPictureFrame: "Position and size",
+  xlsxDrawingPositionLocked: "The workbook locks this object’s position.",
+  xlsxDrawingSizeLocked: "The workbook locks this object’s size.",
   xlsxPictureAnchor: "Picture anchoring",
   xlsxPictureFixed: "Fixed on sheet",
   xlsxPictureMove: "Move with cells",
@@ -10,9 +15,14 @@ export const xlsxPicturesEn = {
   xlsxPictureReload: "Workbook changed; load pictures again.",
   xlsxPictureLimit: "Choose a nonempty PNG or JPEG up to 2 MiB.",
   xlsxPictureHint:
-    "Insert at the selected cell. Positions are measured from the sheet origin in points. Resizing here keeps the current proportions.",
+    "Insert at the selected cell. Positions are measured from the sheet origin in points. Press Enter or leave a position or size field to apply it. Resizing keeps the picture’s proportions.",
 };
 export const xlsxPicturesZh = {
+  editWorksheetPicture: "编辑图片",
+  worksheetPictureMissing: "此图片已从工作表中移除。",
+  xlsxPictureFrame: "位置与大小",
+  xlsxDrawingPositionLocked: "原工作簿已锁定此对象的位置。",
+  xlsxDrawingSizeLocked: "原工作簿已锁定此对象的大小。",
   xlsxPictureAnchor: "图片锚定",
   xlsxPictureFixed: "工作表固定位置",
   xlsxPictureMove: "随单元格移动",
@@ -24,5 +34,5 @@ export const xlsxPicturesZh = {
   xlsxPictureReload: "工作簿已变化，请重新加载图片。",
   xlsxPictureLimit: "选择不超过 2 MiB 的非空 PNG 或 JPEG。",
   xlsxPictureHint:
-    "在所选单元格插入。位置以工作表原点为起点，单位为磅；此面板调整尺寸时保留当前比例。",
+    "在所选单元格插入。位置从工作表原点算起，单位为磅。修改位置或大小后，按 Enter 或离开输入框即可应用。调整大小时保留宽高比。",
 };

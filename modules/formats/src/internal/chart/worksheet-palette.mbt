@@ -1,5 +1,5 @@
 ///|
-fn worksheet_color_valid(color : String) -> Bool {
+pub fn worksheet_color_valid(color : String) -> Bool {
   color.length() == 6 &&
   color
   .iter()
@@ -9,8 +9,70 @@ fn worksheet_color_valid(color : String) -> Bool {
 }
 
 ///|
-fn WorksheetChart::color(self : WorksheetChart, index : Int32) -> String {
+pub fn WorksheetChart::color(self : WorksheetChart, index : Int32) -> String {
   self.colors.get(index).unwrap_or_else(() => @layout.chart_color(index))
+}
+
+///|
+pub fn is_bar_point_chart(kind : String) -> Bool {
+  [
+    "column", "bar", "stackedColumn", "stackedBar", "percentStackedColumn", "percentStackedBar",
+  ].contains(kind)
+}
+
+///|
+fn worksheet_point_colors(
+  root : Ref,
+  data : @layout.ChartData,
+) -> Map[(Int32, Int32), String] raise @failure.Failure {
+  let plot = chart_child(chart_child(root, "chart"), "plotArea")
+  let bars = chart_child(plot, "barChart")
+  let colors : Map[(Int32, Int32), String] = Map([])
+  for series, source in bars.tree.all(bars.node.id, "ser", uri=chart_uri) {
+    for node in bars.tree.all(source.id, "dPt", uri=chart_uri) {
+      let point : Ref = { tree: bars.tree, node, }
+      line_fields(point, ["idx", "spPr"])
+      let identity = chart_child(point, "idx")
+      line_fields(identity, [], attributes=["val"])
+      let raw = identity.node.attribute("val").unwrap_or("")
+      let index = @string.parse_int(raw) catch {
+        _ => @failure.reject("unsupported-chart", "Invalid chart point index")
+      }
+      let key = (series, index)
+      let properties = chart_child(point, "spPr")
+      line_fields(properties, ["solidFill", "ln"], uri=drawing_uri)
+      let fill = properties.child("solidFill", uri=drawing_uri)
+      let outline = properties.child("ln", uri=drawing_uri)
+      guard index >= 0 &&
+        index < data.series[series].values.length() &&
+        !colors.contains(key) &&
+        point.tree.children.get(point.node.id).unwrap_or([]).length() == 2 &&
+        properties.tree.children.get(properties.node.id).unwrap_or([]).length() ==
+        (if outline is Some(_) { 2 } else { 1 }) &&
+        fill is Some(fill) &&
+        fill.child("srgbClr", uri=drawing_uri) is Some(rgb) &&
+        [point, identity, properties, fill, rgb].all(element => {
+          element.node.text.trim().is_empty()
+        }) else {
+        @failure.reject(
+          "unsupported-chart", "Invalid or duplicate chart point style",
+        )
+      }
+      if outline is Some(outline) {
+        line_fields(outline, ["noFill"], uri=drawing_uri)
+        guard outline.tree.children.get(outline.node.id).unwrap_or([]) is [node] &&
+          outline.node.text.trim().is_empty() &&
+          node.text.trim().is_empty() else {
+          @failure.reject(
+            "unsupported-chart", "Unsupported chart point outline",
+          )
+        }
+        line_fields({ tree: outline.tree, node, }, [])
+      }
+      colors[key] = line_color(fill)
+    }
+  }
+  colors
 }
 
 ///|
@@ -38,14 +100,15 @@ fn worksheet_color(
 ///|
 fn worksheet_palette(
   document : @xml.Document,
-  pie : Bool,
+  kind : String,
+  native : Bool,
 ) -> Array[String] raise @failure.Failure {
   let series = document
     .nodes()
     .iter()
     .filter(node => node.uri == chart_uri && node.name == "ser")
     .to_array()
-  if pie {
+  if ["pie", "doughnut"].contains(kind) {
     guard series.get(0) is Some(first) else {
       @failure.reject("unsupported-chart", "Missing chart series")
     }
@@ -55,8 +118,19 @@ fn worksheet_palette(
       @failure.reject("limit-exceeded", "Chart palette exceeds point limit")
     }
     points.map(point => worksheet_color(document, point))
-  } else {
+  } else if native {
     series.map(series => worksheet_color(document, series))
+  } else {
+    let tree = Tree::new("chart.xml", document)
+    series.map(node => {
+      let source : Ref = { tree, node, }
+      let style = if kind == "scatter" {
+        chart_child(chart_child(source, "marker"), "spPr")
+      } else {
+        chart_child(source, "spPr")
+      }
+      worksheet_color(document, style.node)
+    })
   }
 }
 
@@ -70,6 +144,26 @@ fn WorksheetChart::palette_changes(
   let tree = Tree::new("chart.xml", document)
   let changes : Array[@xml.SourceChange] = []
   for index, series in series {
+    if !self.point_colors.is_empty() {
+      let xml = StringBuilder()
+      for point in 0..<self.data.series[index].values.length() {
+        if self.point_colors.get((index, point)) is Some(color) {
+          // Editable bar series have no outline, whether the point inherits or overrides it.
+          xml <+
+            "<c:dPt><c:idx val=\"\{point}\"/><c:spPr><a:solidFill><a:srgbClr val=\"\{color}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:dPt>"
+        }
+      }
+      let xml = xml.to_string()
+      if !xml.is_empty() {
+        let anchor = tree.one(series.id, "cat", uri=chart_uri).unwrap()
+        changes.push({
+          node: series.id,
+          offset: anchor.start - series.start,
+          length: 0,
+          xml,
+        })
+      }
+    }
     if self.data.kind == "pie" &&
       index > 0 &&
       tree.all(series.id, "dPt", uri=chart_uri).is_empty() &&

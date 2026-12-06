@@ -29,7 +29,16 @@ fn simple_text_field(source : Ref) -> Bool {
     let xml = source_xml({ tree: source.tree, node: child, })
     child.attributes.is_empty() &&
     child.text.trim().is_empty() &&
-    source.tree.children.get(child.id).unwrap_or([]).is_empty() &&
+    (match source.tree.children.get(child.id).unwrap_or([]) {
+      [] => true
+      [defaults] =>
+        defaults.uri == drawing_uri &&
+        defaults.name == "defRPr" &&
+        defaults.attributes.is_empty() &&
+        defaults.text.trim().is_empty() &&
+        source.tree.children.get(defaults.id).unwrap_or([]).is_empty()
+      _ => false
+    }) &&
     !xml.contains("<!--") &&
     !xml.contains("<?")
   }) &&

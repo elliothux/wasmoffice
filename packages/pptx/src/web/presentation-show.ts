@@ -1,3 +1,4 @@
+import { pptxReason } from "./presentation-messages.js";
 import type { PptxQuery } from "../core/pptx.js";
 import type {
   PptxShowAction,
@@ -64,7 +65,7 @@ const english: PresentationShowLabels = {
 export class PresentationShow {
   private current: PptxShowState | undefined;
   private starting = false;
-  private busy = false;
+  private navigation: Promise<void> | undefined;
   private dialog: HTMLDialogElement | undefined;
   private stage: HTMLDivElement | undefined;
   private surfaces: PresentationCanvas[] = [];
@@ -75,6 +76,7 @@ export class PresentationShow {
   private notes: HTMLElement | undefined;
   private text: HTMLElement | undefined;
   private error: HTMLElement | undefined;
+  private errorReason = "";
   private jump: HTMLSelectElement | undefined;
   private presenter = false;
   private revision = 0;
@@ -84,6 +86,7 @@ export class PresentationShow {
   private started = 0;
   private pause: HTMLButtonElement | undefined;
   private labels: PresentationShowLabels = english;
+  private hostLocale: string | undefined;
   private links: HTMLDivElement | undefined;
   private linksKey = "";
   private routeKey = "";
@@ -103,6 +106,15 @@ export class PresentationShow {
   }
   get state(): PptxShowState | undefined {
     return structuredClone(this.current);
+  }
+  private get locale(): string | undefined {
+    return this.hostLocale ?? this.labels.locale;
+  }
+  setLocale(locale: string): void {
+    this.hostLocale = locale;
+    this.renderFeedback();
+    this.mediaInput?.refreshReasons();
+    if (this.drawing && this.links) this.updateLinks();
   }
   start(
     from: "settings" | "first" | "current" | { show: string } = "settings",
@@ -212,12 +224,11 @@ export class PresentationShow {
     slide: string,
     point?: { x: number; y: number },
   ): Promise<void> {
-    if (this.closed || !this.current?.active || this.busy)
+    if (this.closed || !this.current?.active || this.navigation)
       return Promise.reject(new Error("Slideshow is inactive or busy"));
-    this.busy = true;
     this.inkInput?.reset();
     const frame = this.drawing;
-    return this.run(async () => {
+    this.navigation = this.run(async () => {
       if (this.current?.ink.drawing && this.drawing)
         this.current = await this.client.execute({
           operation: "inkShowPptx",
@@ -248,23 +259,41 @@ export class PresentationShow {
         await this.restore();
       }
     }).finally(() => {
-      this.busy = false;
+      this.navigation = undefined;
     });
+    return this.navigation;
   }
-  end(): Promise<void> {
+  async end(): Promise<void> {
+    while (this.navigation) await this.navigation.catch(() => {});
     return this.active ? this.navigate("end") : Promise.resolve();
   }
   async saveInk(): Promise<void> {
     await this.inkInput?.settle();
     return this.navigate("saveInk");
   }
-  private handle(action: () => Promise<void>): void {
-    if (this.busy) return;
-    void action().catch((error) => {
-      if (this.error)
-        this.error.textContent =
-          error instanceof Error ? error.message : String(error);
-    });
+  private handle(
+    action: () => Promise<void>,
+    allowDuringNavigation = false,
+  ): void {
+    if (this.navigation && !allowDuringNavigation) return;
+    void action().catch(this.report);
+  }
+  private readonly report = (error: unknown): void => {
+    this.errorReason = error instanceof Error ? error.message : String(error);
+    this.renderFeedback();
+  };
+  private renderFeedback(): void {
+    if (this.notes && this.current)
+      this.notes.textContent =
+        pptxReason(this.locale, this.current.notes.reason) ||
+        this.current.notes.text;
+    if (!this.error) return;
+    const message = this.errorReason
+      ? pptxReason(this.locale, this.errorReason)
+      : (this.drawing?.diagnostics ?? [])
+          .map((reason) => pptxReason(this.locale, reason))
+          .join("; ");
+    if (this.error.textContent !== message) this.error.textContent = message;
   }
   private createDialog(labels: PresentationShowLabels, query: PptxQuery): void {
     this.labels = labels;
@@ -293,13 +322,21 @@ export class PresentationShow {
     this.error = error;
     dialog.append(heading, count, error);
     const controls = document.createElement("div");
-    const button = (label: string, action: () => Promise<void>) => {
+    const button = (
+      label: string,
+      action: () => Promise<void>,
+      allowDuringNavigation = false,
+    ) => {
       const element = document.createElement("button");
       element.type = "button";
       element.textContent = label;
-      element.addEventListener("click", () => this.handle(action), {
-        signal: events.signal,
-      });
+      element.addEventListener(
+        "click",
+        () => this.handle(action, allowDuringNavigation),
+        {
+          signal: events.signal,
+        },
+      );
       controls.append(element);
       return element;
     };
@@ -321,8 +358,14 @@ export class PresentationShow {
     );
     controls.append(jump);
     button(labels.fullscreen, async () => {
-      if (stage.matches(":fullscreen")) await document.exitFullscreen();
-      else await stage.requestFullscreen();
+      try {
+        if (stage.matches(":fullscreen")) await document.exitFullscreen();
+        else await stage.requestFullscreen();
+      } catch (error) {
+        throw new Error(`Fullscreen change failed: ${String(error)}`, {
+          cause: error,
+        });
+      }
     });
     const presenter = button(labels.presenter, async () => {
       this.presenter = !this.presenter;
@@ -333,7 +376,7 @@ export class PresentationShow {
     this.pause = button(labels.pause, () =>
       this.navigate(this.current?.paused ? "resume" : "pause"),
     );
-    button(labels.end, () => this.end());
+    button(labels.end, () => this.end(), true);
     button(labels.saveInk, () => this.saveInk());
     const elapsed = document.createElement("p"),
       started = performance.now();
@@ -383,7 +426,7 @@ export class PresentationShow {
       "cancel",
       (event) => {
         event.preventDefault();
-        this.handle(() => this.end());
+        this.handle(() => this.end(), true);
       },
       { signal: events.signal },
     );
@@ -464,17 +507,14 @@ export class PresentationShow {
           : undefined;
       },
       (change, layoutId) => this.ink(change, layoutId),
-      (error) => {
-        if (this.error)
-          this.error.textContent =
-            error instanceof Error ? error.message : String(error);
-      },
+      this.report,
     );
     this.mediaInput = new PresentationShowMedia(
       this.client,
       controls,
       events.signal,
       labels,
+      () => this.locale,
       (change) => this.media(change),
       () => {
         this.resize();
@@ -531,8 +571,6 @@ export class PresentationShow {
       throw new Error("Slideshow changed before drawing");
     await this.mediaInput?.update(this.current);
     this.count!.textContent = `${this.current.position + 1} / ${this.current.order.length}`;
-    this.notes!.textContent =
-      this.current.notes.reason || this.current.notes.text;
     this.text!.textContent = this.current.text;
     this.updateJump(this.query());
     this.updateLinks();
@@ -540,9 +578,8 @@ export class PresentationShow {
     this.pause!.textContent = this.current.paused
       ? this.labels.resume
       : this.labels.pause;
-    const diagnostics = this.drawing.diagnostics.join("; ");
-    if (this.error!.textContent !== diagnostics)
-      this.error!.textContent = diagnostics;
+    this.errorReason = "";
+    this.renderFeedback();
     this.resize();
     if (!this.drawing.animating)
       for (const surface of this.surfaces)
@@ -563,7 +600,7 @@ export class PresentationShow {
   }
   private updateLinks(): void {
     const links = this.drawing!.links,
-      key = JSON.stringify(links);
+      key = JSON.stringify([this.locale, links]);
     if (this.linksKey === key) return;
     this.linksKey = key;
     const focused = document.activeElement;
@@ -586,7 +623,7 @@ export class PresentationShow {
         button.type = "button";
         button.textContent = link.label;
         button.disabled = !!link.reason;
-        button.title = link.reason;
+        button.title = pptxReason(this.locale, link.reason);
         button.dataset.linkId = link.id;
         button.addEventListener("click", () =>
           this.handle(() => this.followLink(link.id)),
@@ -612,21 +649,19 @@ export class PresentationShow {
       return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      if (this.busy || this.framePending) {
+      if (this.navigation || this.framePending) {
         this.scheduleFrame();
         return;
       }
       this.framePending = true;
       void this.run(async () => {
-        if (!this.busy && this.current?.active) {
+        if (!this.navigation && this.current?.active) {
           if (this.drawing?.animating) await this.paintFrame();
           else this.resize();
         }
       })
         .catch((error) => {
-          if (this.error)
-            this.error.textContent =
-              error instanceof Error ? error.message : String(error);
+          this.report(error);
           this.drawing = undefined;
         })
         .finally(() => {
@@ -673,6 +708,8 @@ export class PresentationShow {
     this.dialog?.close();
     this.dialog?.remove();
     this.dialog = undefined;
+    this.error = undefined;
+    this.errorReason = "";
     this.stage?.remove();
     this.stage = undefined;
     for (const surface of this.surfaces) surface.dispose();

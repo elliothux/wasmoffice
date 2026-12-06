@@ -42,19 +42,9 @@ fn WordTree::next_bookmark_key(
 
 ///|
 fn check_bookmark_name(name : String) -> Unit raise @failure.Failure {
-  guard !name.is_empty() &&
-    name.length() <= 40 &&
-    name
-    .iter()
-    .all(c => {
-      c == '_' ||
-      (c >= 'A' && c <= 'Z') ||
-      (c >= 'a' && c <= 'z') ||
-      (c >= '0' && c <= '9')
-    }) &&
-    !(name[0] >= 48 && name[0] <= 57) else {
+  guard @layout.valid_bookmark_name(name) else {
     @failure.reject(
-      "invalid-operation", "Bookmark names require 1–40 letters, digits or underscores and cannot start with a digit",
+      "invalid-operation", "Bookmark names require 1–40 UTF-16 units, start with a letter or underscore, and may also contain decimal digits and combining marks",
     )
   }
 }
@@ -142,7 +132,9 @@ fn WordTree::bookmarks(self : WordTree) -> Array[Bookmark] {
     }
     map[key].push(id)
     if node.name == "bookmarkStart" {
-      let name = node.attribute("name", uri=word_uri).unwrap_or("").to_lower()
+      let name = @layout.bookmark_name_key(
+        node.attribute("name", uri=word_uri).unwrap_or(""),
+      )
       names[name] = names.get(name).unwrap_or(0) + 1
     }
   }
@@ -160,7 +152,7 @@ fn WordTree::bookmarks(self : WordTree) -> Array[Bookmark] {
       self.check_bookmark_marker(id)
       guard starts[key].length() == 1 &&
         ends.get(key).map(v => v.length()) == Some(1) &&
-        names[name.to_lower()] == 1 &&
+        names[@layout.bookmark_name_key(name)] == 1 &&
         end >= 0 &&
         self.nodes[end].start >= node.end else {
         @failure.reject(
@@ -234,7 +226,7 @@ fn WordTree::bookmark_targets(self : WordTree) -> Map[String, Bool] {
     self
     .bookmarks()
     .filter(b => b.reason.is_empty())
-    .map(b => (b.name.to_lower(), true)),
+    .map(b => (@layout.bookmark_name_key(b.name), true)),
   )
 }
 

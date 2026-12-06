@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { xlsxMessage } from "./xlsx-message.js";
+import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
+import { useMemo, useState } from "react";
 import { xlsxFilterLabelUnits } from "@open-document/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type {
@@ -28,16 +30,45 @@ function FilterColumn({
   state: UiSnapshot;
 }) {
   const t = messages(state.locale);
+  // The parent keys this draft by the complete native column catalog.
+  const [choices] = useState(column.values);
   const [values, setValues] = useState(
-    column.values.filter((v) => v.selected).map((v) => v.value),
+    () =>
+      new Set(
+        choices
+          .filter((choice) => choice.selected)
+          .map((choice) => choice.value),
+      ),
+  );
+  const inputs = useMemo(
+    () =>
+      choices.map((choice) => (
+        <label key={choice.value}>
+          <input
+            type="checkbox"
+            checked={values.has(choice.value)}
+            onChange={(event) => {
+              const checked = event.currentTarget.checked;
+              setValues((current) => {
+                const next = new Set(current);
+                if (checked) next.add(choice.value);
+                else next.delete(choice.value);
+                return next;
+              });
+            }}
+          />
+          {`${choice.value} (${choice.count})`}
+        </label>
+      )),
+    [choices, values],
   );
   const [blank, setBlank] = useState(column.blankSelected);
-  const all = values.length === column.values.length && blank;
+  const all = values.size === choices.length && blank;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        apply(values, blank, all);
+        apply([...values], blank, all);
       }}
     >
       <fieldset disabled={disabled}>
@@ -51,30 +82,16 @@ function FilterColumn({
             checked={all}
             onChange={(event) => {
               const checked = event.currentTarget.checked;
-              setValues(checked ? column.values.map((v) => v.value) : []);
+              setValues(
+                new Set(checked ? choices.map((choice) => choice.value) : []),
+              );
               setBlank(checked);
             }}
           />
           {t.filterAll}
         </label>
         <div className="od-filter-values">
-          {column.values.map((choice) => (
-            <label key={choice.value}>
-              <input
-                type="checkbox"
-                checked={values.includes(choice.value)}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setValues((values) =>
-                    checked
-                      ? [...values, choice.value]
-                      : values.filter((v) => v !== choice.value),
-                  );
-                }}
-              />
-              {`${choice.value} (${choice.count})`}
-            </label>
-          ))}
+          {inputs}
           <label>
             <input
               type="checkbox"
@@ -222,6 +239,7 @@ export function XlsxFilter({
   const t = messages(state.locale),
     query = editor.currentState,
     filter = table?.filter ?? query.filter;
+  const multi = !table && hasMultipleAreas(query.selection);
   const edit = (
     change:
       | { action: "filter"; range: string; columns: XlsxFilterColumn[] }
@@ -252,17 +270,19 @@ export function XlsxFilter({
         <Icon name="filter" />
         {t.filterCells}
       </legend>
-      {filter.reason && <p>{filter.reason}</p>}
+      {filter.reason && <p>{xlsxMessage(state.locale, filter.reason)}</p>}
+      {multi && <p>{singleRangeHelp(state.locale)}</p>}
       <button
         type="button"
         disabled={
-          !table && query.selection.range.top === query.selection.range.bottom
+          multi ||
+          (!table && query.selection.range.top === query.selection.range.bottom)
         }
         onClick={() =>
           controller.run(() =>
             edit({
               action: "filter",
-              range: query.selection.address,
+              range: table?.range ?? query.selection.address,
               columns: [],
             }),
           )

@@ -134,7 +134,7 @@ pub fn Session::page_links(
       }
       guard destination is Some(destination) else { continue }
       let target = if destination.has_prefix("#") {
-        let name = destination[1:].to_owned().to_lower()
+        let name = @layout.bookmark_name_key(destination[1:].to_owned())
         if !positions.contains(name) {
           positions[name] = if flow.bookmarks.get(name)
             is Some((paragraph, offset, _, _)) {

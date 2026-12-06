@@ -18,7 +18,7 @@ async fn optimized_engine(format : String) -> Bytes {
   // preserves the synchronous core's Chromium instantiation size budget.
   // Restrict optimization to Chromium-supported features used by MoonBit.
   // Enabling every proposal can introduce unsupported exact heap types.
-  @shell.Cmd("moon-wasm-opt", [
+  let options = [
     artifact + ".wasm",
     "--enable-gc",
     "--enable-reference-types",
@@ -26,12 +26,16 @@ async fn optimized_engine(format : String) -> Bytes {
     "--enable-bulk-memory",
     "--enable-simd",
     "--enable-nontrapping-float-to-int",
-    "-Oz",
-    "-o",
-    artifact + ".optimized.wasm",
-  ])
-  .output()
-  .check()
+  ]
+  // Run flow analysis before the size passes on the combined engine.
+  if format == "all" {
+    options.push("--gufa")
+    options.push("--converge")
+  }
+  options.push("-Oz")
+  options.push("-o")
+  options.push(artifact + ".optimized.wasm")
+  @shell.Cmd("moon-wasm-opt", options).output().check()
   let wasm = @fs.read_file(artifact + ".optimized.wasm").binary()
   guard wasm.length() <= 8 * 1024 * 1024 else {
     fail(

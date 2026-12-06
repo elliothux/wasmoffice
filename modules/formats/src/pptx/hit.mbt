@@ -55,6 +55,8 @@ fn object_hit(
   }
   if !object.diagnostic.is_empty() ||
     object.kind == "image" ||
+    object.kind == "chart" ||
+    object.kind == "ole" ||
     object.kind == "group" ||
     (
       !object.paragraphs.is_empty() &&
@@ -101,6 +103,27 @@ fn object_hit(
       (y - t * height) * (y - t * height) <=
       margin * margin
   }
+  if object.preset == "curvedRightArrow" {
+    if !object.paragraphs.is_empty() && !object.text().is_empty() {
+      let body = object.shape_body(geometry)
+      if x >= body.left &&
+        x <= width - body.right &&
+        y >= body.top &&
+        y <= height - body.bottom {
+        return true
+      }
+    }
+    let arrow = curved_right_arrow(width, height, object.adjustments)
+    if object.has_fill() &&
+      (
+        path_hit(arrow.main_path, true, false, x, y, margin) ||
+        path_hit(arrow.shade_path, true, false, x, y, margin)
+      ) {
+      return true
+    }
+    return !object.stroke.is_empty() &&
+      path_hit(arrow.outline, false, true, x, y, margin)
+  }
   if object.preset == "heart" {
     return object.heart_hit(width, height, x, y, margin)
   }
@@ -112,6 +135,25 @@ fn object_hit(
   }
   if object.preset == "wedgeRoundRectCallout" {
     return object.callout_hit(geometry, x, y, margin)
+  }
+  if math_symbol_shape(object.preset) {
+    if !object.paragraphs.is_empty() && !object.text().is_empty() {
+      let body = object.shape_body(geometry)
+      if x >= body.left &&
+        x <= width - body.right &&
+        y >= body.top &&
+        y <= height - body.bottom {
+        return true
+      }
+    }
+    return path_hit(
+      object.shape_path(geometry),
+      object.has_fill(),
+      !object.stroke.is_empty(),
+      x,
+      y,
+      margin,
+    )
   }
   if object.preset == "ellipse" {
     if width <= 0 || height <= 0 {
@@ -199,7 +241,12 @@ pub fn Session::hit(
   let slide = self.current()
   let context = if self.selection.mode == "object" &&
     !self.selection.object.is_empty() {
-    slide.object(self.selection.object).parent
+    let active = slide.object(self.selection.object)
+    if active.is_canvas_target() {
+      active.parent
+    } else {
+      ""
+    }
   } else {
     ""
   }
@@ -208,20 +255,26 @@ pub fn Session::hit(
   }
   for top in slide.objects.rev() {
     let mut object = top
-    if !object.parent.is_empty() {
+    if !object.parent.is_empty() || !object.is_canvas_target() {
       continue
     }
-    let hit = if object.kind == "group" && object.diagnostic.is_empty() {
+    let hit = if object.kind == "diagram" {
+      object_hit(object, x, y, tolerance) ||
+      slide.objects.any(child => {
+        child.parent == object.id &&
+        child.is_canvas_target() &&
+        object_hit(child, x, y, tolerance)
+      })
+    } else if object.kind == "group" && object.diagnostic.is_empty() {
       let mut found = false
       for child in slide.objects.rev() {
-        if child.kind != "group" &&
+        if !child.hidden &&
+          child.kind != "group" &&
           child.source.tree.part == object.source.tree.part &&
           child.source.node.start > object.source.node.start &&
           child.source.node.end < object.source.node.end &&
           object_hit(child, x, y, tolerance) {
-          if text &&
-            child.text_reason.is_empty() &&
-            !child.paragraphs.is_empty() {
+          if text && child.text_selection_reason().is_empty() {
             object = child
           } else if !context.is_empty() {
             let mut target = child
@@ -241,10 +294,12 @@ pub fn Session::hit(
       object_hit(object, x, y, tolerance)
     }
     if hit {
-      let text = view.texts.iter().find_first(text => text.object == object.id)
-      return {
+      let text_geometry = view.texts
+        .iter()
+        .find_first(text => text.object == object.id)
+      let fields : Map[String, Json] = {
         "object": object.id,
-        "offset": text
+        "offset": text_geometry
         .map(text => {
           if object.table is Some(_) {
             object.table_hit_offset(text, x, y)
@@ -254,8 +309,13 @@ pub fn Session::hit(
         })
         .unwrap_or(0),
         "readOnlyReason": object.read_only,
-        "textReadOnlyReason": object.text_reason,
+        "textReadOnlyReason": object.text_selection_reason(),
       }
+      if object.source.tree.part == slide.tree.part &&
+        self.table_divider_at(object, x, y, tolerance) is Some(divider) {
+        fields["tableDivider"] = Json(divider.axis())
+      }
+      return Json::object(fields)
     }
   }
   { "object": "", "offset": 0, "readOnlyReason": "", "textReadOnlyReason": "" }
@@ -277,6 +337,30 @@ fn polygon(
 }
 
 ///|
+fn Object::has_edge_handles(self : Object) -> Bool {
+  match self.kind {
+    "shape" => self.source.node.name == "sp" && !line_shape(self.preset)
+    "image" | "group" | "table" | "chart" => true
+    _ => false
+  }
+}
+
+///|
+fn resize_handle_point(geometry : Geometry, handle : Int32) -> (Double, Double) {
+  let x = match handle {
+    1 | 4 | 8 => 0.0
+    5 | 7 => geometry.width / 2
+    _ => geometry.width
+  }
+  let y = match handle {
+    1 | 2 | 5 => 0.0
+    6 | 8 => geometry.height / 2
+    _ => geometry.height
+  }
+  geometry.matrix.point(x, y)
+}
+
+///|
 pub fn Session::selection_geometry(
   self : Session,
   id : Int32,
@@ -287,20 +371,36 @@ pub fn Session::selection_geometry(
     .map(item => item.selection)
     .unwrap_or(self.selection)
   let slide = self.current()
-  let same_parent = selection.objects.all(id => {
-    slide.object(id).parent == slide.object(selection.object).parent
-  })
+  let active = if selection.object.is_empty() {
+    None
+  } else {
+    let object = slide.object(selection.object)
+    if object.is_canvas_target() {
+      Some(object)
+    } else {
+      None
+    }
+  }
+  let mut can_show_handles = active is Some(_)
+  let mut same_parent = true
   let mut outline : Array[Json] = []
   let outlines : Array[Array[Json]] = []
   let rects : Array[Array[Json]] = []
   let mut caret : Json = Json::null()
   for id in selection.objects {
-    if slide.object(id).geometry is Some(g) {
+    let object = slide.object(id)
+    if !object.is_canvas_target() {
+      can_show_handles = false
+      continue
+    }
+    if active is Some(active) && object.parent != active.parent {
+      same_parent = false
+    }
+    if object.geometry is Some(g) {
       outlines.push(polygon(g.matrix, 0, 0, g.width, g.height))
     }
   }
-  if !selection.object.is_empty() {
-    let object = slide.object(selection.object)
+  if active is Some(object) {
     if object.geometry is Some(geometry) {
       outline = polygon(geometry.matrix, 0, 0, geometry.width, geometry.height)
     }
@@ -354,19 +454,60 @@ pub fn Session::selection_geometry(
       }
     }
   }
-  if selection.objects.length() > 1 {
-    let box = slide.selection_box(selection.objects, in_parent=same_parent)
-    outline = polygon(
-      if same_parent {
-        slide.object(selection.object).source.parent_frame()
+  let collection = if can_show_handles && selection.objects.length() > 1 {
+    let g = slide.collection_geometry(selection, in_parent=same_parent)
+    outline = polygon(g.matrix, 0, 0, g.width, g.height)
+    Some(g)
+  } else {
+    None
+  }
+  let handles : Array[Json] = if !can_show_handles {
+    []
+  } else if selection.mode == "object" &&
+    selection.objects.length() == 1 &&
+    slide.object(selection.object).source.node.name == "cxnSp" {
+    let object = slide.object(selection.object)
+    if self.object_edit_reason(object, "endpoints").is_empty() {
+      let (start, end) = object.connector_ends()
+      [{ "x": start.x, "y": start.y }, { "x": end.x, "y": end.y }]
+    } else {
+      []
+    }
+  } else if selection.mode == "object" &&
+    same_parent &&
+    selection.objects.all(id => {
+      let object = slide.object(id)
+      object.geometry is Some(_) &&
+      object.read_only != PictureSizeLocked &&
+      self
+      .object_edit_reason(object, "transform", partial_transform=true)
+      .is_empty()
+    }) {
+    outline.copy()
+  } else {
+    []
+  }
+  let mut rotation_handle = false
+  if handles.length() == 4 {
+    let object = slide.object(selection.object)
+    let frame = if collection is Some(g) {
+      if g.width > 0 && g.height > 0 {
+        Some(g)
       } else {
-        @layout.Matrix::identity()
-      },
-      box.x,
-      box.y,
-      box.width,
-      box.height,
-    )
+        None
+      }
+    } else if object.has_edge_handles() {
+      rotation_handle = self.object_edit_reason(object, "rotate").is_empty()
+      object.geometry
+    } else {
+      None
+    }
+    if frame is Some(g) {
+      for handle in 5..<=8 {
+        let (x, y) = resize_handle_point(g, handle)
+        handles.push({ "x": x, "y": y })
+      }
+    }
   }
   {
     "layoutId": id,
@@ -377,26 +518,13 @@ pub fn Session::selection_geometry(
     "revision": self.revision,
     "outline": outline,
     "outlines": outlines,
-    "adjustmentHandles": self.adjustment_geometry(),
-    "handles": if selection.mode == "object" &&
-      selection.objects.length() == 1 &&
-      slide.object(selection.object).source.node.name == "cxnSp" &&
-      self
-      .object_edit_reason(slide.object(selection.object), "endpoints")
-      .is_empty() {
-      let (start, end) = slide.object(selection.object).connector_ends()
-      [{ "x": start.x, "y": start.y }, { "x": end.x, "y": end.y }]
-    } else if selection.mode == "object" &&
-      same_parent &&
-      selection.objects.all(id => {
-        let object = slide.object(id)
-        object.geometry is Some(_) &&
-        self.object_edit_reason(object, "transform").is_empty()
-      }) {
-      outline
+    "adjustmentHandles": if can_show_handles {
+      self.adjustment_geometry()
     } else {
       []
     },
+    "handles": handles,
+    "rotationHandle": rotation_handle,
     "rects": rects,
     "caret": caret,
   }
@@ -420,7 +548,9 @@ pub fn Session::navigate(
         "invalid-operation", "Object navigation requires next or previous",
       )
     }
-    let objects = current.objects.filter(object => object.parent.is_empty())
+    let objects = current.objects.filter(object => {
+      object.parent.is_empty() && object.is_canvas_target()
+    })
     if objects.is_empty() {
       return self.query()
     }
@@ -445,8 +575,9 @@ pub fn Session::navigate(
     )
   }
   let object = current.object(self.selection.object)
-  let orientation = if object.table is Some(table) {
-    let (r, c) = table.cell_at(self.selection.focus)
+  guard !object.hidden else { return self.query() }
+  let cell = object.table.map(table => table.cell_at(self.selection.focus))
+  let orientation = if object.table is Some(table) && cell is Some((r, c)) {
     table.rows[r].cells[c].body.direction
   } else {
     object.body.direction
@@ -534,7 +665,19 @@ pub fn Session::navigate(
         )
     }
   }
-  self.select(
+  // Keyboard movement can return to the last committed caret. Explicit
+  // selection still ends the group, including at a different cell owner.
+  let input_group = if extend_selection ||
+    (
+      self.input_group is Some(_) &&
+      object.table is Some(table) &&
+      cell != Some(table.cell_at(focus))
+    ) {
+    None
+  } else {
+    self.input_group
+  }
+  let result = self.select(
     revision,
     self.selection.slide,
     object.id,
@@ -546,4 +689,6 @@ pub fn Session::navigate(
     },
     focus,
   )
+  self.input_group = input_group
+  result
 }

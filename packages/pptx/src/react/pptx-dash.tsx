@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { pptxReason } from "../web/presentation-messages.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxDash } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -15,11 +15,18 @@ export function PptxDashFields({
   controller: EditorController;
   state: UiSnapshot;
   editor: PresentationEditor;
-  value: PptxDash | null;
+  value: PptxDash | "custom" | "mixed" | null;
   reason?: string;
 }) {
   const t = messages(state.locale);
-  const [dash, setDash] = useState<PptxDash>(value ?? "solid");
+  const dash = value ?? "mixed";
+  const busy = state.saving || editor.pendingDocumentCommands > 0;
+  const commit = (next: PptxDash | null) => {
+    if (reason || state.saving || editor.pendingDocumentCommands > 0) return;
+    controller.run(() =>
+      editor.editObjects({ action: "strokeDash", dash: next }),
+    );
+  };
   const dashes = [
     ["solid", t.dashSolid],
     ["dash", t.dashRegular],
@@ -39,26 +46,30 @@ export function PptxDashFields({
         <Icon name="pen" />
         {t.shapeLineDash}
       </legend>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          controller.run(() =>
-            editor.editObjects({ action: "strokeDash", dash }),
-          );
-        }}
-      >
+      <div>
         <label>
           {t.shapeLineDash}
           <select
             aria-label={t.shapeLineDash}
+            aria-disabled={busy || undefined}
             value={dash}
             onChange={(event) => {
               const option = dashes.find(
                 ([value]) => value === event.currentTarget.value,
               );
-              if (option) setDash(option[0]);
+              if (option) commit(option[0]);
             }}
           >
+            {dash === "custom" && (
+              <option value="custom" disabled>
+                {t.dashCustom}
+              </option>
+            )}
+            {dash === "mixed" && (
+              <option value="mixed" disabled>
+                {t.mixed}
+              </option>
+            )}
             {dashes.map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -66,22 +77,16 @@ export function PptxDashFields({
             ))}
           </select>
         </label>
-        <button type="submit">
-          {t.apply} {t.shapeLineDash}
-        </button>
         <button
           type="button"
-          onClick={() =>
-            controller.run(() =>
-              editor.editObjects({ action: "strokeDash", dash: null }),
-            )
-          }
+          aria-disabled={busy || undefined}
+          onClick={() => commit(null)}
         >
           <Icon name="undo" />
           {t.resetLineDash}
         </button>
-      </form>
-      {reason && <p>{reason}</p>}
+      </div>
+      {reason && <p>{pptxReason(state.locale, reason)}</p>}
     </fieldset>
   );
 }

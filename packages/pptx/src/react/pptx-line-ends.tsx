@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PptxLineEnd } from "../web/pptx.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
@@ -17,8 +18,9 @@ export function PptxLineEnds({
   disabled: boolean;
 }) {
   const t = messages(state.locale);
-  const objects = editor.query.objects.filter((o) =>
-    editor.query.selection.objects.includes(o.id),
+  const query = editor.getSnapshot().data;
+  const objects = query.objects.filter((o) =>
+    query.selection.objects.includes(o.id),
   );
   const reason = objects.find((o) => o.appearance.lineEndReason)?.appearance
     .lineEndReason;
@@ -52,7 +54,7 @@ export function PptxLineEnds({
           }
         />
       ))}
-      {reason && <p>{reason}</p>}
+      {reason && <p>{pptxReason(state.locale, reason)}</p>}
     </fieldset>
   );
 }

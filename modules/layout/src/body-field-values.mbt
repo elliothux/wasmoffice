@@ -91,7 +91,7 @@ fn Pagination::body_field_values(
   }
   let targets : Map[String, Hit?] = Map([])
   for key, reference in references {
-    let name = reference.bookmark.to_lower()
+    let name = bookmark_name_key(reference.bookmark)
     if flow.bookmarks.get(name) is Some((paragraph, offset, _, _)) &&
       !targets.contains(name) {
       let mut found : Hit? = None

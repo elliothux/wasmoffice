@@ -176,7 +176,7 @@ function CreateSlicer({
           type="number"
           min={1}
           max={64}
-          value={field}
+          value={Number.isFinite(field) ? field : ""}
           onChange={(event) => setField(event.currentTarget.valueAsNumber)}
         />
       </label>
@@ -205,7 +205,7 @@ function CreateSlicer({
           type="number"
           min={0.1}
           max={14400}
-          value={width}
+          value={Number.isFinite(width) ? width : ""}
           onChange={(event) => setWidth(event.currentTarget.valueAsNumber)}
         />
       </label>
@@ -216,7 +216,7 @@ function CreateSlicer({
           type="number"
           min={0.1}
           max={14400}
-          value={height}
+          value={Number.isFinite(height) ? height : ""}
           onChange={(event) => setHeight(event.currentTarget.valueAsNumber)}
         />
       </label>

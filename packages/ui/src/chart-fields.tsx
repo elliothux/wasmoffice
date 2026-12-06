@@ -17,6 +17,7 @@ export function ChartFields({
   t: ReturnType<typeof messages>;
   children?: ReactNode;
 }) {
+  const holeSize = draft.holeSize ?? 75;
   return (
     <>
       <label>
@@ -114,7 +115,7 @@ export function ChartFields({
             max={90}
             step={1}
             required
-            value={draft.holeSize ?? 75}
+            value={Number.isFinite(holeSize) ? holeSize : ""}
             onChange={(event) =>
               setDraft({
                 ...draft,

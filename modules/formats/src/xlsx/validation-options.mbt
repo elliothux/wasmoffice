@@ -68,13 +68,7 @@ fn Session::validation_options(
   guard rule.kind == "list" && !rule.showDropDown else {
     @failure.reject("invalid-operation", "Validation list dropdown is disabled")
   }
-  let work = FormulaWork::{
-    remaining: 1048576,
-    date1904: self.date1904,
-    random: None,
-    origin: address,
-    names: self.formula_names(),
-  }
+  let work = self.formula_work(origin=address)
   let expression = rule_expression(
     rule.formula1,
     address,

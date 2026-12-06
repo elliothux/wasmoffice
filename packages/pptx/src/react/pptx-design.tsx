@@ -1,3 +1,4 @@
+import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PanelProps } from "./panels.js";
 import { messages } from "@open-document/ui/messages";
@@ -43,7 +44,7 @@ export function PptxDesign({ controller, state, file, disabled }: PanelProps) {
           <button
             type="submit"
             disabled={!!operations.rename}
-            title={operations.rename}
+            title={pptxReason(state.locale, operations.rename)}
           >
             <Icon name="pen" />
             {t.pptxRenameSource}
@@ -61,7 +62,7 @@ export function PptxDesign({ controller, state, file, disabled }: PanelProps) {
               key={action}
               type="button"
               disabled={!!operations[action]}
-              title={operations[action]}
+              title={pptxReason(state.locale, operations[action])}
               onClick={() =>
                 controller.run(() => editor.editSlides({ action }))
               }
@@ -70,20 +71,20 @@ export function PptxDesign({ controller, state, file, disabled }: PanelProps) {
             </button>
           ))}
           {operations.deleteLayout && choice.kind === "layout" && (
-            <p>{operations.deleteLayout}</p>
+            <p>{pptxReason(state.locale, operations.deleteLayout)}</p>
           )}
           {operations.copyLayout && choice.kind === "layout" && (
-            <p>{operations.copyLayout}</p>
+            <p>{pptxReason(state.locale, operations.copyLayout)}</p>
           )}
           {operations.copyMaster && choice.kind === "master" && (
-            <p>{operations.copyMaster}</p>
+            <p>{pptxReason(state.locale, operations.copyMaster)}</p>
           )}
           {choice.kind === "master" && (
             <>
               <button
                 type="button"
                 disabled={!!operations.deleteMaster}
-                title={operations.deleteMaster}
+                title={pptxReason(state.locale, operations.deleteMaster)}
                 onClick={() =>
                   controller.run(() =>
                     editor.editSlides({ action: "deleteMaster" }),
@@ -93,7 +94,9 @@ export function PptxDesign({ controller, state, file, disabled }: PanelProps) {
                 <Icon name="trash" />
                 {t.pptxDeleteMaster}
               </button>
-              {operations.deleteMaster && <p>{operations.deleteMaster}</p>}
+              {operations.deleteMaster && (
+                <p>{pptxReason(state.locale, operations.deleteMaster)}</p>
+              )}
             </>
           )}
         </fieldset>
