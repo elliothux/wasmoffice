@@ -8,26 +8,13 @@ import {
   "open_document/formats/pdf",
 }
 
+pkgtype(kind: "foreign_library")
+
 options(
   link: {
     "wasm-gc": {
       "export-memory-name": "abi_memory",
-      "memory-limits-min": 1,
-      "memory-limits-max": 1,
-      "exports": [
-        "abi_new_bytes",
-        "abi_write_bytes",
-        "abi_read_bytes",
-        "abi_byte_length",
-        "abi_new_inputs",
-        "abi_push_bytes",
-        "abi_version",
-        "new_context:docx_new",
-        "call_wire:docx_call",
-        "take_output:docx_output",
-        "add_font:docx_add_font",
-        "close:docx_close",
-      ],
+      "memory-limits": { "min": 1, "max": 1 },
       "use-js-builtin-string": true,
       "imported-string-constants": "",
     },

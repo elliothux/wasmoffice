@@ -6,6 +6,7 @@ import {
   type MountedEditor,
 } from "./formats.js";
 import "../../packages/ui/src/styles/ui.css?inline";
+import { refreshEditorStyles } from "../../packages/ui/src/editor-style.js";
 
 // Keep the mounted session while React refreshes the SDK's UI components.
 if (import.meta.hot) {
@@ -15,10 +16,7 @@ if (import.meta.hot) {
     (module) => {
       const css: unknown = module?.default;
       if (typeof css !== "string") return;
-      for (const host of document.querySelectorAll(".open-document-editor")) {
-        const style = host.shadowRoot?.querySelector("style");
-        if (style) style.textContent = css;
-      }
+      refreshEditorStyles(document, css);
     },
   );
 }

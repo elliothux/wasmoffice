@@ -12,7 +12,7 @@ fn Session::next_note_key(
   let used : Set[String] = Set([])
   if self.note_source(kind) is Some(source) {
     for id in source.tree.children[0] {
-      used.add(
+      used.insert(
         @string.parse_int(
           source.tree.nodes[id]
           .attribute("id", uri=word_uri)
@@ -27,7 +27,7 @@ fn Session::next_note_key(
   for part in self.style_part_names() {
     for node in self.part_xml(part).nodes() {
       if node.uri == word_uri && node.name == kind + "Reference" {
-        used.add(note_key(node.attribute("id", uri=word_uri).unwrap_or("")))
+        used.insert(note_key(node.attribute("id", uri=word_uri).unwrap_or("")))
       }
     }
   }

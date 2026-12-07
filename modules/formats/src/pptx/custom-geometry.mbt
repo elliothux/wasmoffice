@@ -193,7 +193,7 @@ fn read_custom_geometry(source : Ref) -> CustomGeometry raise @failure.Failure {
             seen.contains(n.name) {
             false
           } else {
-            seen.add(n.name)
+            seen.insert(n.name)
             true
           }
         })

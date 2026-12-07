@@ -56,13 +56,13 @@ pub fn response(() -> @json.Json raise @failure.Failure) -> String
 pub struct ActionRequest {
   action : String
 }
-pub fn ActionRequest::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ActionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub struct BytesRequest {
   bytes : RequestInt
 }
-pub fn BytesRequest::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn BytesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub struct DomainDelta {
   entries : Map[String, (Int32, @json.Json)]
@@ -92,7 +92,7 @@ pub fn InputBytes::read(Self, RequestInt, Int32) -> Bytes raise @failure.Failure
 pub struct OperationRequest {
   operation : String
 }
-pub fn OperationRequest::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn OperationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub struct OutlineDelta {
   mut previous : Map[String, String]
@@ -124,31 +124,31 @@ pub fn RangeInput::supply(Self, InputBytes, RequestInt) -> Unit raise @failure.F
 pub struct RequestArchiveBudget {
   value : @archive.Budget
 }
-pub fn RequestArchiveBudget::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn RequestArchiveBudget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub impl @json.FromJson for RequestArchiveBudget
 
 pub struct RequestInt {
   value : Int32
 }
-pub fn RequestInt::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn RequestInt::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub impl @json.FromJson for RequestInt
 
 pub struct RequestNumber {
   value : Double
 }
-pub fn RequestNumber::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn RequestNumber::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub impl @json.FromJson for RequestNumber
 
 pub struct RequestProfile {
   value : Map[String, String]
 }
-pub fn RequestProfile::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn RequestProfile::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub impl @json.FromJson for RequestProfile
 
 pub struct RequiredNullable[T] {
   value : T?
 }
-pub fn[T : @json.FromJson] RequiredNullable::from_json(@json.Json, @json.JsonPath) -> Self[T] raise @json.JsonDecodeError
+pub fn[T : @json.FromJson] RequiredNullable::from_json(@json.Json, @json.DecodeContext) -> Self[T] raise @json.JsonDecodeError
 pub impl[T : @json.FromJson] @json.FromJson for RequiredNullable[T]
 
 // Type aliases

@@ -67,8 +67,8 @@ fn office_sha1_password_hash(
   spin : Int32,
 ) -> FixedArray[Byte] {
   let initial = Buffer()
-  initial.write_bytes(salt)
-  initial.write_bytes(
+  initial.write_bytesview(salt)
+  initial.write_bytesview(
     @utf16.encode(password[:], bom=false, endianness=@utf16.Little)[:],
   )
   let mut digest = @crypto.sha1(initial.to_bytes())

@@ -178,7 +178,7 @@ pub(all) struct CustomShow {
   slides : Array[String]
 }
 pub fn CustomShow::equal(Self, Self) -> Bool
-pub fn CustomShow::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn CustomShow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CustomShow::not_equal(Self, Self) -> Bool
 pub fn CustomShow::to_json(Self) -> @json.Json
 
@@ -594,7 +594,7 @@ pub(all) struct TableStyleSettings {
   band_columns : Bool
 }
 pub fn TableStyleSettings::equal(Self, Self) -> Bool
-pub fn TableStyleSettings::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn TableStyleSettings::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn TableStyleSettings::not_equal(Self, Self) -> Bool
 pub fn TableStyleSettings::to_json(Self) -> @json.Json
 

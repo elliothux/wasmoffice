@@ -51,7 +51,7 @@ fn shading_color_points(
     }
     append(point.0, point.1)
   }
-  let colors = samples.map(p => @string.parse_int(p.1, base=16))
+  let colors = samples.map(p => @string.parse_int(p.1, radix=16))
   let result : Array[(Double, String)] = []
   fn reduce(first : Int32, last : Int32, depth : Int32) -> Unit raise {
     guard depth < 32 else {

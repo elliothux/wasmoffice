@@ -37,7 +37,7 @@ fn Session::clipboard_text_links(
       )
     }
     check_clipboard_link_metadata(node)
-    destinations.add(kind + "\n" + target)
+    destinations.insert(kind + "\n" + target)
     guard destinations.length() <= 256 else {
       @failure.reject(
         "limit-exceeded", "Text clipboard exceeds 256 link destinations",

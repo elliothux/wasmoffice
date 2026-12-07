@@ -235,7 +235,7 @@ fn read_native_bubble(root : Ref) -> NativeBubble raise @failure.Failure {
           "unsupported-chart", "Duplicate native bubble point identity",
         )
       }
-      point_indices.add(value.to_int())
+      point_indices.insert(value.to_int())
       ignore(circular_bool(point.child("bubble3D", uri=chart_uri)))
       if point.child("invertIfNegative", uri=chart_uri) is Some(invert) {
         guard !line_boolean(invert) else {
@@ -250,7 +250,7 @@ fn read_native_bubble(root : Ref) -> NativeBubble raise @failure.Failure {
             "unsupported-chart", "Bubble point paint differs from its series",
           )
         }
-        styled_points.add(value.to_int())
+        styled_points.insert(value.to_int())
       }
     }
     for (name, seen) in [("idx", indices), ("order", orders)] {

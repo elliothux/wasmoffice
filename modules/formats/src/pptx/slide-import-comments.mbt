@@ -178,7 +178,7 @@ fn Session::import_comments(
             @failure.reject("limit-exceeded", "Comment indices exhausted")
           }
           indices[author] += 1L
-          changed.add(author)
+          changed.insert(author)
           indices[author].to_string()
         }
         copied[entry.id] = (author, id)

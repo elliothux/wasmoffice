@@ -242,7 +242,7 @@ fn Slide::connector_bounds(
         connector_frame_changed(a, b)
       ) {
       for index in connectors {
-        affected.add(index)
+        affected.insert(index)
       }
     }
   }

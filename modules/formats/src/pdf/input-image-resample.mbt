@@ -196,7 +196,7 @@ fn ContentContext::fit_image_budget(
       self.flateImages.remove(key)
       try image.raster(width, height) catch {
         @failure.Failure(code="invalid-pdf", message~, ..) => {
-          failed.add(key)
+          failed.insert(key)
           self.displayComplete = false
           self.diagnostics.push(message)
         }

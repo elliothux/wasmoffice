@@ -64,11 +64,11 @@ fn Flow::section_body(
   }
   let ids : Set[Int32] = Set([])
   for p in part.paragraphs {
-    ids.add(p.id)
+    ids.insert(p.id)
   }
   for table in part.tables {
     for p in table.paragraphs() {
-      ids.add(p.id)
+      ids.insert(p.id)
     }
   }
   { ..part, notes: self.notes.filter(n => ids.contains(n.paragraph)), }

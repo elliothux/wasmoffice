@@ -1,7 +1,7 @@
 {
   "file": "sdk-type1.mbt",
   "originalSha256": null,
-  "patchedSha256": "aaf5481d1ed38888eefe307a1d879428a1fbc13f5209d4d634dbb1af76e20561",
+  "patchedSha256": "14894f141dcabf6e55ff1f3c1109c5c35adab0357f9e2e9bdee6e1c5c0af9ad1",
   "lineEdits": [
     [
       0,
@@ -98,7 +98,7 @@
         "    error => {",
         "      @core.sdk_check(0)",
         "      raise @core.PdfError::HardError(",
-        "        \"Invalid Type 1 glyph: \" + error.to_string(),",
+        "        \"Invalid Type 1 glyph: \" + Show::to_string(error),",
         "      )",
         "    }",
         "  }",

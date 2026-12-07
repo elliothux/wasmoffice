@@ -54,7 +54,7 @@ fn check_native_pivot_extensions(
       }) else {
       @failure.reject("protected-content", "Unknown native pivot extension")
     }
-    seen.add(id)
+    seen.insert(id)
   }
 }
 

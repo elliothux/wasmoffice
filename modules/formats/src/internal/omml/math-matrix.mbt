@@ -130,7 +130,7 @@ fn MathRead::matrix(
       guard !seen.contains(name) else {
         @failure.reject("unsupported-math", "Repeated matrix property")
       }
-      seen.add(name)
+      seen.insert(name)
       if name == "mcs" {
         columns = tree.matrix_columns(item)
         continue

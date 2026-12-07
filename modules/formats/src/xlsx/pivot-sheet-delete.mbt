@@ -32,7 +32,7 @@ fn Session::prepare_pivot_sheet_delete(
       !link.external &&
       !paths.contains(link.target) &&
       !seen.contains(link.target) {
-      seen.add(link.target)
+      seen.insert(link.target)
       let original = parts
         .get(link.target)
         .unwrap_or_else(() => self.part_xml(link.target))

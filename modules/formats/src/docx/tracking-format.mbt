@@ -59,7 +59,7 @@ fn WordTree::review_format_ids(self : WordTree) -> Set[String] {
   for node in self.nodes.values() {
     if node.uri == word_uri && revision_element(node.name) {
       if node.attribute("id", uri=word_uri) is Some(id) {
-        ids.add(id)
+        ids.insert(id)
       }
     }
   }
@@ -119,7 +119,7 @@ fn Session::review_format_properties(
     } nobreak {
       @failure.reject("limit-exceeded", "Revision identities exhausted")
     }
-    ids.add(id)
+    ids.insert(id)
     id
   }
   let previous = if existing is Some(id) {

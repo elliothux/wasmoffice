@@ -140,14 +140,14 @@ fn Session::pivot_headers_match(
   let fields : Set[Int32] = Set([])
   for item in settings {
     for field in item.used_source_fields() {
-      fields.add(field)
+      fields.insert(field)
     }
   }
   for cache in self.affected_slicer_caches(pivots) {
-    fields.add(pivot_source_field(previous, cache.source))
+    fields.insert(pivot_source_field(previous, cache.source))
   }
   for cache in self.affected_timeline_caches(pivots) {
-    fields.add(pivot_source_field(previous, cache.source))
+    fields.insert(pivot_source_field(previous, cache.source))
   }
   fields.iter().all(field => field < width && previous[field] == headers[field])
 }

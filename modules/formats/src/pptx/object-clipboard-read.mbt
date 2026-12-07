@@ -128,7 +128,7 @@ fn read_object_fragment(
       ) else {
       @failure.reject("invalid-operation", "Invalid portable object resource")
     }
-    ids.add(id)
+    ids.insert(id)
     let clip = if ["audio", "video"].contains(kind) {
       let clip = read_clipboard_media(kind, value)
       media_bytes += clip.bytes.length().to_int64()
@@ -261,7 +261,7 @@ fn read_object_fragment(
       }) else {
         @failure.reject("protected-content", "Unresolved portable table style")
       }
-      used.add(id)
+      used.insert(id)
     }
     guard node.uri != presentation_uri || !["ph", "style"].contains(node.name) else {
       @failure.reject(
@@ -335,7 +335,7 @@ fn read_object_fragment(
           "protected-content", "Unresolved portable object resource",
         )
       }
-      used.add(attr.value)
+      used.insert(attr.value)
     }
   }
   guard used.length() == resources.length() else {

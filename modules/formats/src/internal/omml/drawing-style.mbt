@@ -50,7 +50,7 @@ fn Tree::drawing_style(
       node.text.trim().is_empty() else {
       @failure.reject("unsupported-math", "Extended DrawingML math appearance")
     }
-    seen.add(node.name)
+    seen.insert(node.name)
     if node.name == "solidFill" {
       guard node.attributes.is_empty() && self.children[child] is [value] else {
         @failure.reject("unsupported-math", "Math requires a single RGB fill")

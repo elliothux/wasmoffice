@@ -25,7 +25,7 @@ fn circular_split_inactive_labels(
         "unsupported-chart", "Invalid inactive split-pie label index",
       )
     }
-    seen.add(value.to_int())
+    seen.insert(value.to_int())
   }
   for
     label in [
@@ -125,7 +125,7 @@ fn validate_circular_split(
               "unsupported-chart", "Duplicate secondary pie point",
             )
           }
-          seen.add(index)
+          seen.insert(index)
           index
         })
       guard !members.is_empty() && members.length() < count else {

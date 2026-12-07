@@ -77,8 +77,8 @@ fn Session::analysis_parts(
   let pivots = self.pivot_locations()
   for pivot in pivots {
     ignore(self.cached_pivot_settings(pivot))
-    parts.add(pivot.part)
-    parts.add(pivot.cache)
+    parts.insert(pivot.part)
+    parts.insert(pivot.cache)
   }
   let caches = self.slicer_parts(
     self.main,
@@ -94,7 +94,7 @@ fn Session::analysis_parts(
     ),
   )
   for part in caches {
-    parts.add(part)
+    parts.insert(part)
   }
   for
     part in self.timeline_parts(
@@ -106,8 +106,8 @@ fn Session::analysis_parts(
       "TimelineCache",
     ) {
     let cache = self.read_timeline_cache(part, pivots)
-    parts.add(part)
-    parts.add(cache.pivot_cache)
+    parts.insert(part)
+    parts.insert(cache.pivot_cache)
   }
   let workbook = Tree::new(self.workbook)
   for
@@ -125,7 +125,7 @@ fn Session::analysis_parts(
         )
       }
       pivot_cache_profile(self.part_xml(path), records.id)
-      parts.add(path)
+      parts.insert(path)
     }
   }
   for sheet in self.sheets {
@@ -140,7 +140,7 @@ fn Session::analysis_parts(
         "slicer",
         "slicer",
       ) {
-      parts.add(path)
+      parts.insert(path)
     }
     for
       path in self.timeline_parts(
@@ -151,7 +151,7 @@ fn Session::analysis_parts(
         "timelineRef",
         "Timeline",
       ) {
-      parts.add(path)
+      parts.insert(path)
     }
   }
   parts.to_array()

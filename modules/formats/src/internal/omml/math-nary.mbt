@@ -32,7 +32,7 @@ fn MathRead::nary(
         ) else {
         @failure.reject("unsupported-math", "Invalid n-ary property")
       }
-      seen.add(node.name)
+      seen.insert(node.name)
       if ["grow", "subHide", "supHide"].contains(node.name) {
         let flag = match value {
           None | Some("1" | "true" | "on") => "1"

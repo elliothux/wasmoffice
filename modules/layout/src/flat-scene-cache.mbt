@@ -33,7 +33,7 @@ priv struct SceneStringSlots {
 /// as the identity of each retained node. Callers keep the region geometry,
 /// raster settings and font resources stable while sharing a cache.
 /// ```mbt check
-/// test {
+/// test "FlatScene encodes empty regions consistently with retained blocks" {
 ///   let (encoded, cache) = @layout.flat_scene_blocks([], Map([]))
 ///   let (repeated, _) = @layout.flat_scene_blocks([], Map([]), previous=cache)
 ///   assert_eq(encoded, @layout.flat_scene([]))
@@ -81,12 +81,12 @@ fn SceneWriter::write_scene_block(
   for (offset, value, original) in block.strings {
     let index = self.string_id(value)
     if index != original {
-      self.words.write_bytes(block.bytes[cursor:offset])
+      self.words.write_bytesview(block.bytes[cursor:offset])
       self.words.write_int_le(index)
       cursor = offset + 4
     }
   }
-  self.words.write_bytes(block.bytes[cursor:])
+  self.words.write_bytesview(block.bytes[cursor:])
   self.hash = block.hash
 }
 
@@ -106,7 +106,7 @@ fn SceneWriter::encode_scene_block(
   self.words = parent
   self.slots = None
   let bytes = words.to_bytes()
-  parent.write_bytes(bytes[:])
+  parent.write_bytesview(bytes[:])
   let bounds = scene_paint_bounds(region, node.start, node.end)
   let entry = if slots.reusable {
     Some({

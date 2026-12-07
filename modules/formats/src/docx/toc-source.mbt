@@ -29,7 +29,7 @@ fn Session::toc_entries(
   for p in paragraphs.values() {
     for span in p.spans {
       if !span.field.is_empty() {
-        fields.add(span.node)
+        fields.insert(span.node)
       }
     }
   }
@@ -49,8 +49,8 @@ fn Session::toc_entries(
   let names : Set[String] = Set([])
   for id in tree.order {
     if tree.is_bookmark(id) {
-      keys.add(tree.nodes[id].attribute("id", uri=word_uri).unwrap_or(""))
-      names.add(
+      keys.insert(tree.nodes[id].attribute("id", uri=word_uri).unwrap_or(""))
+      names.insert(
         @layout.bookmark_name_key(
           tree.nodes[id].attribute("name", uri=word_uri).unwrap_or(""),
         ),
@@ -148,8 +148,8 @@ fn Session::toc_entries(
       let key = next.to_string()
       let name = "_Toc" + key
       next += 1
-      keys.add(key)
-      names.add(@layout.bookmark_name_key(name))
+      keys.insert(key)
+      names.insert(@layout.bookmark_name_key(name))
       let p = tree.nodes[id]
       let start = tree
         .child(id, "pPr")

@@ -54,7 +54,7 @@ fn Session::copy_sheet_pivots(
       @failure.reject("limit-exceeded", "Copied pivot names exhausted")
     }
     validate_defined_name(name)
-    names.add(name.to_lower())
+    names.insert(name.to_lower())
     let part = for i in 0..<=self.budget.entries {
       let part = prefix + "pivotTables/odSheet\{number}-\{i}.xml"
       if !self.opc.names.contains(part.to_lower()) &&

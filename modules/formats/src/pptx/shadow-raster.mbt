@@ -280,7 +280,7 @@ fn shadow_pixels(
     )
   }
   let rgb = [0, 2, 4].map(i => {
-    (@string.parse_int(shadow.color[i:i + 2], base=16) catch {
+    (@string.parse_int(shadow.color[i:i + 2], radix=16) catch {
       _ => @failure.reject("unsupported-style", "Invalid outer shadow color")
     }).to_byte()
   })

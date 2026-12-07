@@ -41,7 +41,7 @@ fn SceneWriter::string_id(self : SceneWriter, value : String) -> Int32 {
   self.strings.get_or_init(value, () => {
     let bytes = @utf8.encode(value)
     self.pool.write_int_le(bytes.length())
-    self.pool.write_bytes(bytes[:])
+    self.pool.write_bytesview(bytes[:])
     self.strings.length()
   })
 }
@@ -307,7 +307,7 @@ fn SceneWriter::command_span(
         self.rect(rect)
         self.number(period)
         self.int(mask.length())
-        self.words.write_bytes(mask[:])
+        self.words.write_bytesview(mask[:])
         for byte in mask {
           self.mix(byte.to_int().to_uint64())
         }
@@ -588,7 +588,7 @@ fn encode_scene(
     }
   }
   let buffer = @scene_buffer.Buffer(
-    size_hint=header_bytes + writer.words.length() + writer.pool.length(),
+    capacity=header_bytes + writer.words.length() + writer.pool.length(),
   )
   buffer.write_int_le(0x3243444f)
   buffer.write_int_le(regions.length())

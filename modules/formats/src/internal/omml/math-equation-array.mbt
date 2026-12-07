@@ -25,7 +25,7 @@ fn MathRead::equation_array(
       guard !seen.contains(name) else {
         @failure.reject("unsupported-math", "Repeated equation array property")
       }
-      seen.add(name)
+      seen.insert(name)
       if name == "ctrlPr" {
         let node = tree.nodes[item]
         guard node.attributes.is_empty() &&

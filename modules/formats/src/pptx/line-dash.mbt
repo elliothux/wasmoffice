@@ -101,7 +101,7 @@ fn custom_dash_value(value : String?) -> Int32 raise @failure.Failure {
     }
     // Normalize exactly to thousandths of one percent before integer parsing.
     let padded = significant.to_owned() + "000"
-    return @string.parse_int("\{whole}\{padded[:3]}", base=10) catch {
+    return @string.parse_int("\{whole}\{padded[:3]}", radix=10) catch {
       _ => @failure.reject("unsupported-style", message)
     }
   }
@@ -112,7 +112,7 @@ fn custom_dash_value(value : String?) -> Int32 raise @failure.Failure {
   guard !digits.is_empty() && digits.iter().all(c => c.is_ascii_digit()) else {
     @failure.reject("unsupported-style", message)
   }
-  let units = @string.parse_int(value, base=10) catch {
+  let units = @string.parse_int(value, radix=10) catch {
     _ => @failure.reject("unsupported-style", message)
   }
   guard units >= 0 else { @failure.reject("unsupported-style", message) }

@@ -47,7 +47,7 @@ fn line_color_effect(
   }
   [0, 2, 4]
   .map(offset => {
-    let value = (@string.parse_int(text[offset:offset + 2], base=16) catch {
+    let value = (@string.parse_int(text[offset:offset + 2], radix=16) catch {
         _ =>
           @failure.reject("invalid-chart", "Invalid native chart theme color")
       }).to_double() /

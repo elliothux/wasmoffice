@@ -147,7 +147,7 @@ fn Session::grow_default_columns(
       sheet.merges.any(range => range.contains(address)) {
       continue
     }
-    columns.add(address.column)
+    columns.insert(address.column)
     changed[(address.row, address.column)] = true
   }
   if columns.is_empty() {

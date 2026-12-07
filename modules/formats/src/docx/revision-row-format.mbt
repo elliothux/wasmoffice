@@ -25,7 +25,7 @@ fn WordTree::check_row_format_properties(
         "protected-content", "Foreign or duplicate row properties",
       )
     }
-    names.add(child.name)
+    names.insert(child.name)
     if change == Some(id) {
       continue
     }

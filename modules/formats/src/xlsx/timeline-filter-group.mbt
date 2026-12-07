@@ -11,7 +11,7 @@ fn Session::timeline_filter_group(
     for cache in result {
       for pair in cache.connections {
         connections.push(pair)
-        pivots.add(pair.0.part)
+        pivots.insert(pair.0.part)
       }
     }
     guard pivots.length() <= 16 else {
@@ -30,7 +30,7 @@ fn Session::timeline_filter_group(
             target.0.part == pair.0.part && target.1 == pair.1
           })
         }) {
-        seen.add(cache.part)
+        seen.insert(cache.part)
         result.push(cache)
       }
     }

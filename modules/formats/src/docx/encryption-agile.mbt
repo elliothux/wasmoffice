@@ -239,7 +239,7 @@ fn decrypt_agile_office(
       "malformed-package", "Agile encrypted Office package integrity check failed",
     )
   }
-  let plain = Buffer(size_hint=size)
+  let plain = Buffer(capacity=size)
   let mut offset = 0
   while offset < size {
     let index = offset / 4096
@@ -250,7 +250,7 @@ fn decrypt_agile_office(
     let count = (size - offset).min(4096)
     let end = offset + (count + 15) / 16 * 16
     let segment = agile_cbc(secret[:], iv[:], payload[8 + offset:8 + end])
-    plain.write_bytes(segment[:count])
+    plain.write_bytesview(segment[:count])
     offset += count
   }
   plain.to_bytes()

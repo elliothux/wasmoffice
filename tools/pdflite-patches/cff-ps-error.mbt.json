@@ -1,0 +1,6 @@
+{
+  "file": "internal/read_fonts/ps/error.mbt",
+  "originalSha256": "3706bd0960468625b30efe2cff8d9aa1766577b5be54643e7c26e8fc70fa4b47",
+  "patchedSha256": "78e66f46f7d712cc6bead3a717b8b35cf012c80f9e7251183fbb2e5e5f948aaf",
+  "lineEdits": [[77, 1, ["    Read(err) => f.write_string(Show::to_string(err))"]]]
+}

@@ -19,7 +19,7 @@
 | 私有 `bun run test:browser` | Playwright Chromium；按受影响用例选择，需可用的目标产物 |
 | 私有 `bun run browsers` | 仅安装锁定 Chromium；已有可用环境不重复安装 |
 
-测试还需 `unzip`、`xmllint`、Poppler 工具、HarfBuzz 14.4.0 和 qpdf 12.4.1。字体与 PDF 诊断基线依赖这两个固定版本。`unzip -l` 支持月日年与 ISO 日期输出。ZIP 全语料检查使用 30 秒预算，保留逐成员和 CRC 校验。
+测试还需 `unzip`、`xmllint`、Poppler 26.12.0、HarfBuzz 14.4.0 和 qpdf 12.4.1。运行完整测试前，将这些版本加入 `PATH`。`unzip -l` 支持月日年与 ISO 日期输出。ZIP 全语料检查使用 30 秒预算，保留逐成员和 CRC 校验。
 
 完整 loop 冻结源码、输入与预期，构建一次；MoonBit、安装后的 Node 包和生产 Worker 消费同次产物。`cases/suites.json` 管理必选用例与包内容。局部运行是对应范围的证据，不冒充完整运行。
 
@@ -65,7 +65,7 @@ P7/P8 的五条 PDF 功能链与固定输入归私有 `cases/p7-p8-pdf.json`。�
 
 ## 独立执行档
 
-先在根目录按固定工具链执行 `bun run build`，然后在 `test-lab/` 执行质量命令。浏览器使用已安装的 Chrome。Office 参考固定为 ONLYOFFICE x2t 10.0.0.170 和 LibreOffice 26.8.1.1。Poppler 26.11.0 渲染 PDF，qpdf 12.4.1 独立验证 PDF 结构。报告记录检测到的版本和引擎摘要。用 `OD_QA_POPPLER` 指定 Poppler 的 bin 目录，用 `OD_QA_SOFFICE` 指定 LibreOffice 程序。当前参考进程离线模式使用 macOS 沙箱。
+先在根目录按固定工具链执行 `bun run build`，然后在 `test-lab/` 执行质量命令。浏览器使用已安装的 Chrome。Office 参考固定为 ONLYOFFICE x2t 10.0.0.170 和 LibreOffice 26.8.1.1。Poppler 26.12.0 渲染 PDF，qpdf 12.4.1 独立验证 PDF 结构。报告记录检测到的版本和引擎摘要。用 `OD_QA_POPPLER` 指定 Poppler 的 bin 目录，用 `OD_QA_SOFFICE` 指定 LibreOffice 程序。当前参考进程离线模式使用 macOS 沙箱。
 
 | 命令 | 检查与报告 |
 | --- | --- |

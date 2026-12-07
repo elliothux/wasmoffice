@@ -317,7 +317,7 @@ fn read_surface_worksheet(
       order.node.attribute("val") == Some(index.to_string()) else {
       @failure.reject("unsupported-chart", "Invalid surface series order")
     }
-    seen.add(number)
+    seen.insert(number)
     let (_, _, dash) = line_paint_box(chart_child(item, "spPr"))
     guard dash.is_empty() else {
       @failure.reject(

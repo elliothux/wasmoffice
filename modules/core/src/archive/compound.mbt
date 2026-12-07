@@ -18,7 +18,7 @@ fn CompoundStorage::read(
   start : Int32,
   size? : Int32,
 ) -> Bytes raise @failure.Failure {
-  let out = Buffer(size_hint=size.unwrap_or(0))
+  let out = Buffer(capacity=size.unwrap_or(0))
   let capacity = (self.data.length() - self.base) / self.block
   for sector = start; sector != -2; {
     guard sector >= 0 &&
@@ -27,12 +27,12 @@ fn CompoundStorage::read(
       size.unwrap_or(self.data.length()) > out.length() else {
       @failure.reject("malformed-package", "Invalid compound sector chain")
     }
-    self.used.add(sector)
+    self.used.insert(sector)
     let offset = self.base + sector * self.block
     let length = size
       .map(n => (n - out.length()).min(self.block))
       .unwrap_or(self.block)
-    out.write_bytes(self.data[offset:offset + length])
+    out.write_bytesview(self.data[offset:offset + length])
     continue compound_id(self.fat, sector * 4)
   }
   guard size is None || size == Some(out.length()) else {
@@ -66,7 +66,7 @@ fn compound_storage(data : Bytes) -> CompoundStorage raise @failure.Failure {
     fat_count >= (sectors - 1) / (block / 4) + 1 else {
     @failure.reject("malformed-package", "Invalid compound allocation tables")
   }
-  let fat = Buffer(size_hint=fat_count * block)
+  let fat = Buffer(capacity=fat_count * block)
   let used : Set[Int32] = Set([])
   let allocation : Array[(Int32, Int32)] = []
   let add_fat = fn(sector : Int32) raise @failure.Failure {
@@ -79,10 +79,10 @@ fn compound_storage(data : Bytes) -> CompoundStorage raise @failure.Failure {
       fat.length() / block < fat_count else {
       @failure.reject("malformed-package", "Invalid compound FAT sector")
     }
-    used.add(sector)
+    used.insert(sector)
     allocation.push((sector, -3))
     let offset = (sector + 1) * block
-    fat.write_bytes(data[offset:offset + block])
+    fat.write_bytesview(data[offset:offset + block])
   }
   for slot in 0..<109 {
     add_fat(compound_id(data, 76 + slot * 4))
@@ -92,7 +92,7 @@ fn compound_storage(data : Bytes) -> CompoundStorage raise @failure.Failure {
     guard difat >= 0 && difat < sectors && !used.contains(difat) else {
       @failure.reject("malformed-package", "Invalid compound DIFAT sector")
     }
-    used.add(difat)
+    used.insert(difat)
     allocation.push((difat, -4))
     let offset = (difat + 1) * block
     for slot in 0..<(block / 4 - 1) {
@@ -182,7 +182,7 @@ pub fn encrypted_office_streams(
         "limit-exceeded", "Compound directory entry budget exceeded",
       )
     }
-    seen.add(id)
+    seen.insert(id)
     let offset = id * 128
     pending.push(compound_id(directory, offset + 68))
     pending.push(compound_id(directory, offset + 72))

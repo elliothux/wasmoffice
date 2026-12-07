@@ -49,7 +49,7 @@ fn Calculation::protect_dependencies(
     for dependency in self.dependencies[key] {
       add_range(dependency.sheet, dependency.range)
       for address in dependency.formulas(formulas, work) {
-        guarded.add((dependency.sheet, address))
+        guarded.insert((dependency.sheet, address))
       }
     }
   }

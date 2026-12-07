@@ -127,13 +127,11 @@ fn Session::set_table_style(
       ),
     )
   }
-  if settings.id != table.style.id {
-    for row in table.rows {
-      for cell in row.cells {
-        if cell.source.child("tcPr") is Some(properties) &&
-          cleared_table_cell(properties) is Some(markup) {
-          changes.push(table_source_change(properties, markup))
-        }
+  for row in table.rows {
+    for cell in row.cells {
+      if cell.source.child("tcPr") is Some(properties) &&
+        cleared_table_cell(properties) is Some(markup) {
+        changes.push(table_source_change(properties, markup))
       }
     }
   }

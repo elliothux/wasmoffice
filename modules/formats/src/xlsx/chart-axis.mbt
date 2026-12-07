@@ -29,7 +29,7 @@ fn Session::axis_chart_references(
           "limit-exceeded", "Structural chart references exceed budget",
         )
       }
-      seen.add(part)
+      seen.insert(part)
       let original = parts.get(part).unwrap_or_else(() => self.part_xml(part))
       let tree = Tree::new(original)
       let changes : Array[@xml.SourceChange] = []

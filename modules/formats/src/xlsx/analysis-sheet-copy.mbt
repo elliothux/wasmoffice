@@ -18,7 +18,7 @@ fn copied_analysis_identity(
   } nobreak {
     @failure.reject("limit-exceeded", "Copied analysis names exhausted")
   }
-  names.add(name.to_upper())
+  names.insert(name.to_upper())
   let changes = metadata_changes(node, [("name", encoded_text(name))])
   for attribute in node.attributes {
     if attribute.name == "uid" &&
@@ -94,7 +94,7 @@ fn Session::copy_sheet_analysis(
           node.uri == timeline_uri &&
           ["timeline", "timelineCacheDefinition"].contains(node.name)
         ) {
-        names.add(slicer_text(node, "name").to_upper())
+        names.insert(slicer_text(node, "name").to_upper())
         if node.attribute(
             "uid",
             uri="http://schemas.microsoft.com/office/spreadsheetml/2016/revision10",

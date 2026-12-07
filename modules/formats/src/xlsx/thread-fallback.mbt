@@ -44,7 +44,7 @@ fn check_thread_notes(
           "protected-content", "Thread placeholder and native root do not match",
         )
       }
-      found.add(note.address.name())
+      found.insert(note.address.name())
     }
   }
   guard found.length() == roots.length() else {

@@ -80,7 +80,7 @@ fn Session::edit_drawing_bookmark_links(
           "protected-content", "Unknown drawing bookmark link owner",
         )
       }
-      used.add(node.attribute("id", uri=rel_uri).unwrap())
+      used.insert(node.attribute("id", uri=rel_uri).unwrap())
       affected.push(paragraph)
       if replacement is None {
         changes.push({

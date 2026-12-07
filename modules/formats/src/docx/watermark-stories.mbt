@@ -20,7 +20,7 @@ fn Session::watermark_headers(
           "protected-content", "Invalid or duplicate watermark header variant",
         )
       }
-      seen.add(variant)
+      seen.insert(variant)
       effective[variant] = self.running_part(tree, id, "header")
     }
     effective.copy()

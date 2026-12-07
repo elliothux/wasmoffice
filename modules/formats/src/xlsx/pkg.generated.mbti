@@ -179,7 +179,7 @@ pub(all) struct CellBorder {
   color : String
 }
 pub fn CellBorder::equal(Self, Self) -> Bool
-pub fn CellBorder::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn CellBorder::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CellBorder::hash(Self) -> Int32
 pub fn CellBorder::hash_combine(Self, Hasher) -> Unit
 pub fn CellBorder::not_equal(Self, Self) -> Bool
@@ -211,7 +211,7 @@ pub struct CellFormat {
   bottom : CellBorder?
 }
 pub fn CellFormat::equal(Self, Self) -> Bool
-pub fn CellFormat::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn CellFormat::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn CellFormat::hash(Self) -> Int32
 pub fn CellFormat::hash_combine(Self, Hasher) -> Unit
 pub fn CellFormat::new(family? : String?, size? : Double?, bold? : Bool?, italic? : Bool?, underline? : Bool?, strike? : Bool?, script? : String?, color? : String?, fill? : String?, horizontal? : String?, vertical? : String?, wrap? : Bool?, shrinkToFit? : Bool?, indent? : Int32?, textRotation? : Int32?, locked? : Bool?, formulaHidden? : Bool?, numberFormat? : String?, left? : CellBorder?, right? : CellBorder?, top? : CellBorder?, bottom? : CellBorder?) -> Self
@@ -254,7 +254,7 @@ pub(all) struct ConditionalIconThreshold {
   greaterOrEqual : Bool
 }
 pub fn ConditionalIconThreshold::equal(Self, Self) -> Bool
-pub fn ConditionalIconThreshold::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ConditionalIconThreshold::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ConditionalIconThreshold::not_equal(Self, Self) -> Bool
 pub fn ConditionalIconThreshold::to_json(Self) -> @json.Json
 
@@ -275,7 +275,7 @@ pub(all) struct ConditionalStop {
   color : String
 }
 pub fn ConditionalStop::equal(Self, Self) -> Bool
-pub fn ConditionalStop::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ConditionalStop::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ConditionalStop::not_equal(Self, Self) -> Bool
 pub fn ConditionalStop::to_json(Self) -> @json.Json
 
@@ -285,7 +285,7 @@ pub(all) struct ConditionalThreshold {
   value : String
 }
 pub fn ConditionalThreshold::equal(Self, Self) -> Bool
-pub fn ConditionalThreshold::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ConditionalThreshold::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ConditionalThreshold::not_equal(Self, Self) -> Bool
 pub fn ConditionalThreshold::to_json(Self) -> @json.Json
 
@@ -296,14 +296,14 @@ pub(all) struct ConsolidateSettings {
   operation : String
   leftLabels : Bool
 }
-pub fn ConsolidateSettings::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ConsolidateSettings::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct ConsolidateSource {
   sheet : String
   range : String
 }
-pub fn ConsolidateSource::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn ConsolidateSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn ConsolidateSource::to_json(Self) -> @json.Json
 
 pub(all) struct ContentCell {
@@ -412,7 +412,7 @@ pub(all) struct DataValidation {
 }
 pub fn DataValidation::default() -> Self
 pub fn DataValidation::equal(Self, Self) -> Bool
-pub fn DataValidation::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn DataValidation::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn DataValidation::not_equal(Self, Self) -> Bool
 pub fn DataValidation::to_json(Self) -> @json.Json
 
@@ -460,7 +460,7 @@ pub(all) struct FilterCondition {
   value : String
 }
 pub fn FilterCondition::equal(Self, Self) -> Bool
-pub fn FilterCondition::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn FilterCondition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn FilterCondition::not_equal(Self, Self) -> Bool
 pub fn FilterCondition::to_json(Self) -> @json.Json
 
@@ -525,7 +525,7 @@ pub(all) struct IconSet {
   thresholds : Array[ConditionalIconThreshold]
 }
 pub fn IconSet::equal(Self, Self) -> Bool
-pub fn IconSet::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn IconSet::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn IconSet::not_equal(Self, Self) -> Bool
 pub fn IconSet::to_json(Self) -> @json.Json
 

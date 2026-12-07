@@ -167,7 +167,7 @@ fn Session::import_fragment_citations(
   if existing is Some((_, source)) {
     let source_tree = WordTree::new(source)
     for record in read_bibliography_sources(source_tree) {
-      tags.add(record.value.tag)
+      tags.insert(record.value.tag)
       let payload = @xml.Document::parse(
         @utf8.encode(citation_source_payload(source_tree, source, record)),
         "existing-citation-source",
@@ -286,7 +286,7 @@ fn Session::import_fragment_citations(
           next += 1
           candidate
         }
-        tags.add(tag)
+        tags.insert(tag)
         signatures[signature] = tag
         if !guid.is_empty() {
           guids[guid] = signature

@@ -55,7 +55,7 @@ fn Pagination::page_note_values(
         origins.get(key) is Some(page) else {
         continue
       }
-      seen.add(key)
+      seen.insert(key)
       let value = if note.numbering.restart == "eachPage" {
         counters.get(page).unwrap_or(0L) + 1L
       } else {

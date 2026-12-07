@@ -27,7 +27,7 @@ fn Tree::math_copy_nodes(
       )
       let stack = [node]
       while stack.pop() is Some(node) {
-        result.add(node.id)
+        result.insert(node.id)
         stack.append(self.children.get(node.id).unwrap_or([]))
       }
     }

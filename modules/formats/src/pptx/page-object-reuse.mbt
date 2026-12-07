@@ -60,7 +60,7 @@ fn Session::reusable_page_objects(
       is Some(child) else {
       return result
     }
-    edited.add(child.id)
+    edited.insert(child.id)
   }
   for object in slide.objects {
     let node = object.source.node

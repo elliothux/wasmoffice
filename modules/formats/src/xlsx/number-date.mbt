@@ -80,7 +80,7 @@ fn date_format(format : String) -> Array[DateFormatToken]? {
     guard code.iter().all(c => "0123456789abcdefABCDEF".contains(c.to_string())) else {
       return None
     }
-    let locale = @string.parse_int(code[:], base=16) catch { _ => return None }
+    let locale = @string.parse_int(code[:], radix=16) catch { _ => return None }
     localized = [
       0x404, 0x804, 0xc04, 0x1004, 0x1404, 0x7804, 0x7c04, 0x11, 0x411, 0x12, 0x412,
     ].contains(locale)

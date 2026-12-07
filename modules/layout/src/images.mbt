@@ -110,6 +110,9 @@ pub fn Images::add(
       "invalid-image", "Invalid image dimensions or RGBA byte length",
     )
   }
+  guard rgba.length().to_int64() <= self.available_bytes(key) else {
+    @failure.reject("limit-exceeded", "Decoded image budget exceeded")
+  }
   let previous = self.entries
     .get(key)
     .map(image => image.rgba.length())

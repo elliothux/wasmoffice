@@ -173,7 +173,7 @@ fn read_slide(
       let report = message => {
         let warning = layer.part + ":" + message
         diagnostics.push(warning)
-        approximations.add(warning)
+        approximations.insert(warning)
       }
       if layer.one(bg.id, "bgPr", uri=presentation_uri) is Some(properties) {
         background = read_background_fill(
@@ -278,7 +278,7 @@ fn read_slide(
       let warning = object.id + ":" + object.diagnostic
       diagnostics.push(warning)
       if object.approximate && !object.missing_drawable() {
-        approximations.add(warning)
+        approximations.insert(warning)
       }
     }
     if object.paragraphs.any(p => {
@@ -298,7 +298,7 @@ fn read_slide(
       let warning = object.id + ":" + object.text_reason
       diagnostics.push(warning)
       if object.text_reason == TransparentTextWarning {
-        approximations.add(warning)
+        approximations.insert(warning)
       }
     }
     if object.geometry is None {

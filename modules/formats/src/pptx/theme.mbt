@@ -67,7 +67,7 @@ fn hex_color(value : String) -> Array[Double] raise @failure.Failure {
     @failure.reject("unsupported-style", "Invalid sRGB color")
   }
   [0, 2, 4].map(index => {
-    let byte = @string.parse_int(value[index:index + 2], base=16) catch {
+    let byte = @string.parse_int(value[index:index + 2], radix=16) catch {
       _ => -1
     }
     guard byte >= 0 else {

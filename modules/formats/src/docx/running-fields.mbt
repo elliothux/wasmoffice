@@ -239,7 +239,7 @@ fn WordTree::running_fields(
     if self.nodes[id].uri == word_uri &&
       ["drawing", "pict"].contains(self.nodes[id].name) {
       for nested in self.descendants(id) {
-        ignored.add(nested)
+        ignored.insert(nested)
       }
     }
   }
@@ -264,9 +264,9 @@ fn WordTree::running_fields(
       fields[id] = code
     }
     for id in self.descendants(child) {
-      ignored.add(id)
+      ignored.insert(id)
     }
-    citations.add(child)
+    citations.insert(child)
   }
   for id in self.descendants(paragraph) {
     if ignored.contains(id) || self.index_markers.contains(id) {

@@ -268,7 +268,7 @@ fn read_bibliography_sources(
     guard !tags.contains(tag) else {
       @failure.reject("protected-content", "Duplicate bibliography source tags")
     }
-    tags.add(tag)
+    tags.insert(tag)
     let (author, author_reason) = source_author(tree, id)
     guard source_text(author, SourceAuthorUnits) else {
       @failure.reject("limit-exceeded", "Source author display exceeds budget")

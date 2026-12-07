@@ -92,7 +92,7 @@ pub fn Session::page_links(
         paragraph.id >= 0 &&
         tree.nodes[span.node].name == "drawing" {
         drawing_nodes[(paragraph.id, offset)] = span.node
-        drawing_sources.add((paragraph.id, span.node))
+        drawing_sources.insert((paragraph.id, span.node))
       }
       continue offset + span.text.length()
     }

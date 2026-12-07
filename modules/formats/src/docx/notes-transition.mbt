@@ -46,7 +46,7 @@ fn Session::note_transition(
           "protected-content", "Repeated note references require reference-specific deletion",
         )
       }
-      removed.add(key)
+      removed.insert(key)
     }
   }
   if removed.is_empty() {

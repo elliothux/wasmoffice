@@ -45,6 +45,7 @@ pub struct Context {
 }
 
 ///|
+#export_name("pptx_new")
 pub fn new_context() -> Context {
   {
     probe: @layout.TextProbe::new(),
@@ -123,6 +124,7 @@ pub fn call(
 }
 
 ///|
+#export_name("pptx_add_font")
 pub fn add_font(
   context : Context,
   input : FixedArray[Byte],
@@ -144,6 +146,7 @@ pub fn add_font(
 }
 
 ///|
+#export_name("pptx_close")
 pub fn close(context : Context) -> Unit {
   if context.closed {
     return
@@ -167,6 +170,7 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
+#export_name("pptx_output")
 pub fn take_output(context : Context, slot : Int32) -> Bytes? {
   context.output.take(slot)
 }

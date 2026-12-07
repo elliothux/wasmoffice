@@ -21,7 +21,7 @@ fn Session::pivot_cache_removals(
     if seen.contains(pivot.cache) {
       continue
     }
-    seen.add(pivot.cache)
+    seen.insert(pivot.cache)
     let part = pivot.part
     let root = self.part_xml(part).nodes()[0]
     let cache_id = natural(root.attribute("cacheId").unwrap_or(""), 2147483647)

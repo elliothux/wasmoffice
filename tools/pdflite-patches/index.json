@@ -39,6 +39,8 @@
     "pdf_writer_real.mbt.json",
     "pdf_content_parse_entry.mbt.json",
     "pdf_document_objects.mbt.json",
-    "sdk-range.mbt.json"
+    "sdk-range.mbt.json",
+    "cff-ps-error.mbt.json",
+    "skrifa-instance.mbt.json"
   ]
 }

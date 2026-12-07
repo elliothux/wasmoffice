@@ -34,7 +34,7 @@ fn resolve(
     }
     seen[number] = true
     if dependencies is Some(dependencies) {
-      dependencies.add(number)
+      dependencies.insert(number)
     }
     // All source and candidate references are checked before interpretation.
     value = document.lookup_object_or_null(number)

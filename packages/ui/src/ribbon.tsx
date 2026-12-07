@@ -12,7 +12,7 @@ import {
 import { EditorCommandButton, type CommandTarget } from "./commands.js";
 import { Icon, type IconName } from "./icons.js";
 import { Navigation, Zoom } from "./panels.js";
-import type { EditorController, UiSnapshot } from "./controller.js";
+import type { EditorController } from "./controller.js";
 import { messages } from "./messages.js";
 import type { EditorHost, PanelProps, RibbonTab } from "./types.js";
 import { getPanel } from "./panel-state.js";
@@ -188,19 +188,17 @@ export function RibbonActions({
 
 export function EditorRibbon<E extends EditorHost>({
   controller,
-  state,
-  panel,
   portal,
   editDisabled,
 }: {
   controller: EditorController<E>;
-  state: UiSnapshot<E>;
-  panel?: PanelProps<E> | undefined;
   portal: HTMLElement;
   editDisabled: boolean;
 }) {
   const [tab, setTab] = useState("edit");
   const [collapsed, setCollapsed] = useState(false);
+  const state = controller.getUiSnapshot();
+  const panel = getPanel(controller, portal);
   const t = messages(state.locale);
   const { file, document: snapshot } = state;
   const product = controller.product;

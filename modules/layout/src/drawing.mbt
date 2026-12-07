@@ -166,14 +166,14 @@ pub(all) enum DrawCommand {
     String,
     String,
     Double,
-    Array[Array[(Double, Double)]]
+    Array[Array[(Double, Double)]],
   )
   RectangleDashedPath(
     Array[PathSegment],
     String,
     String,
     Double,
-    Array[(Int32, Double, Double, Double, Bool)]
+    Array[(Int32, Double, Double, Double, Bool)],
   )
   TextRule(Array[PathSegment], String, Double)
   Transform(Matrix)

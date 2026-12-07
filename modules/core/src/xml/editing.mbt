@@ -82,7 +82,7 @@ pub fn Document::bytes(self : Document) -> Bytes {
 ///|
 /// Counts canonical serialized UTF-8 bytes without encoding the XML part.
 /// ```mbt check
-/// test {
+/// test "XML serialized size counts UTF-8 bytes" {
 ///   let document = @xml.Document::parse(b"<r>\xe5\xad\x97</r>", "part.xml", 8, 32)
 ///   assert_eq(document.serialized_size(), 10L)
 /// }
@@ -100,7 +100,7 @@ pub fn Document::serialized_size(self : Document) -> Int64 {
 ///|
 /// Return an element and its descendants in XML source order.
 /// ```mbt check
-/// test {
+/// test "XML subtree returns descendants in source order" {
 ///   let document = @xml.Document::parse(
 ///     b"<r><x><y/></x><z/></r>", "part.xml", 8, 128,
 ///   )
@@ -127,7 +127,7 @@ pub fn Document::subtree(
 ///|
 /// Returns immediate child elements in source order, skipping their descendants.
 /// ```mbt check
-/// test {
+/// test "XML children skip deeper descendants" {
 ///   let document = @xml.Document::parse(
 ///     b"<r><x><y/></x><z/></r>", "part.xml", 8, 128,
 ///   )

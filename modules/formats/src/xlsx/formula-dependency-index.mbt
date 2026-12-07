@@ -48,7 +48,7 @@ fn FormulaChanges::add_cell(
   column : Int32,
 ) -> Unit {
   match self.cells.get(sheet) {
-    Some(cells) => cells.add((row, column))
+    Some(cells) => cells.insert((row, column))
     None => self.cells[sheet] = @sorted_set.from_array([(row, column)])
   }
 }
@@ -79,8 +79,8 @@ fn FormulaChanges::intersects(
   if self.cells.get(sheet) is Some(cells) {
     for
       (_, column) in cells.range(
-        (range.top, range.left),
-        (range.bottom, range.right),
+        low=(range.top, range.left),
+        high=(range.bottom, range.right),
       ) {
       work.spend()
       if column >= range.left && column <= range.right {

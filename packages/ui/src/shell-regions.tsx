@@ -194,17 +194,14 @@ export function SurfaceRegion<E extends EditorHost>(props: ShellProps<E>) {
 }
 
 export function RibbonRegion<E extends EditorHost>(props: ShellProps<E>) {
-  const { controller, portal } = props;
+  const { controller } = props;
   useEditorSlice(controller.store, "shell", identity);
   useEditorSlice(controller.store, "interactionLock", identity);
   useEditorSlice(controller.store, "inspector", (task) => task?.id);
   useEditorSlice(controller.store, "selectionToolbar", identity);
-  const state = controller.getUiSnapshot();
   return (
     <EditorRibbon
       {...props}
-      state={state}
-      panel={getPanel(controller, portal)}
       editDisabled={controller.store.get("interactionLock").editDisabled}
     />
   );

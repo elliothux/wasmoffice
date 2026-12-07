@@ -119,7 +119,7 @@ fn Flow::validate_notes(self : Flow) -> Unit raise @failure.Failure {
       }) else {
       @failure.reject("invalid-style", "Invalid note story")
     }
-    identities.add(identity)
+    identities.insert(identity)
     for p in note.content {
       guard !content_ids.contains(p.id) else {
         @failure.reject("invalid-style", "Repeated note paragraph identity")
@@ -127,7 +127,7 @@ fn Flow::validate_notes(self : Flow) -> Unit raise @failure.Failure {
       guard content_ids.length() < 32768 else {
         @failure.reject("limit-exceeded", "Note paragraphs exceed line budget")
       }
-      content_ids.add(p.id)
+      content_ids.insert(p.id)
     }
   }
   guard anchors.length() == identities.length() else {
@@ -149,7 +149,7 @@ fn Pagination::fresh_notes(
       for source in run.sources {
         let key = (line.paragraph, source.node)
         if self.noteReferences.contains(key) && !self.noteUsed.contains(key) {
-          found.add(key)
+          found.insert(key)
         }
       }
     }
@@ -197,7 +197,7 @@ fn Pagination::fit_note_references(
         32768 else {
         @failure.reject("limit-exceeded", "Note line budget exceeded")
       }
-      self.noteUsed.add(key)
+      self.noteUsed.insert(key)
       self.notePending.append(prepared[index])
     }
     self.reserve_pending_notes(height)

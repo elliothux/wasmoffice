@@ -10,7 +10,7 @@ fn Session::copied_thread_ids(
   for id in new_people {
     if !seen.contains(id) {
       originals.push(id)
-      seen.add(id)
+      seen.insert(id)
     }
   }
   let uids : Set[String] = Set([])
@@ -26,19 +26,19 @@ fn Session::copied_thread_ids(
           "protected-content", "Duplicate comment revision identity",
         )
       }
-      uids.add(id)
+      uids.insert(id)
       if !seen.contains(id) {
         originals.push(id)
-        seen.add(id)
+        seen.insert(id)
       }
     }
   }
   let used = self.thread_ids()
   for id in originals {
-    used.add(id)
+    used.insert(id)
   }
   for person in threads.people {
-    used.add(person.id)
+    used.insert(person.id)
   }
   for link in self.relationships() {
     if !link.external && link.kind == relationship_uri + "comments" {
@@ -52,7 +52,7 @@ fn Session::copied_thread_ids(
             ),
           ] {
           if value is Some(value) {
-            used.add(thread_guid(value)) catch {
+            used.insert(thread_guid(value)) catch {
               @failure.Failure(..) => ()
             }
           }

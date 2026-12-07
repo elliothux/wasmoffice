@@ -196,7 +196,7 @@ fn decode_text(text : String) -> String raise @failure.Failure {
     if index + 7 <= text.length() &&
       text[index:index + 2] == "_x" &&
       text[index + 6] == 95 {
-      let unit = @string.parse_int(text[index + 2:index + 6], base=16) catch {
+      let unit = @string.parse_int(text[index + 2:index + 6], radix=16) catch {
         _ => -1
       }
       if unit >= 0 {
@@ -206,7 +206,7 @@ fn decode_text(text : String) -> String raise @failure.Failure {
             text[index + 13] == 95 else {
             @failure.reject("malformed-xlsx", "Unpaired escaped surrogate")
           }
-          let low = @string.parse_int(text[index + 9:index + 13], base=16) catch {
+          let low = @string.parse_int(text[index + 9:index + 13], radix=16) catch {
             _ => -1
           }
           guard low >= 0xdc00 && low <= 0xdfff else {
@@ -247,7 +247,7 @@ fn encoded_text(text : String) -> String {
     if index + 7 <= text.length() &&
       text[index:index + 2] == "_x" &&
       text[index + 6] == 95 &&
-      (@string.parse_int(text[index + 2:index + 6], base=16) catch { _ => -1 }) >=
+      (@string.parse_int(text[index + 2:index + 6], radix=16) catch { _ => -1 }) >=
       0 {
       output.write_string("_x005F_")
       index += 1

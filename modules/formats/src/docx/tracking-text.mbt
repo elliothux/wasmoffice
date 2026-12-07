@@ -287,7 +287,7 @@ fn WordTree::unused_revision_ids(
   for node in self.nodes.values() {
     if node.uri == word_uri && revision_element(node.name) {
       if node.attribute("id", uri=word_uri) is Some(id) {
-        used.add(id)
+        used.insert(id)
       }
     }
   }

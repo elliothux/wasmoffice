@@ -229,6 +229,7 @@ fn read_diagram_preview(
     {
       ..frame,
       kind: "diagram",
+      geometry_missing: false,
       diagnostic: "",
       approximate: false,
       read_only: reason,

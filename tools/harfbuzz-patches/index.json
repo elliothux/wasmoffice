@@ -22,6 +22,7 @@
     "ot--tables--layout_work.mbt.json",
     "ot--tables--lookup_filter.mbt.json",
     "paint--types.mbt.json",
-    "ot--color--colr_paint_parse.mbt.json"
+    "ot--color--colr_paint_parse.mbt.json",
+    "common--tag.mbt.json"
   ]
 }

@@ -7,8 +7,8 @@ fn watermark_color(
   let digits = "0123456789abcdef"
   let result = StringBuilder()
   for i in 0..<3 {
-    let first = try! @string.parse_int(color[i * 2:i * 2 + 2], base=16)
-    let second = try! @string.parse_int(background[i * 2:i * 2 + 2], base=16)
+    let first = try! @string.parse_int(color[i * 2:i * 2 + 2], radix=16)
+    let second = try! @string.parse_int(background[i * 2:i * 2 + 2], radix=16)
     let value = (first.to_double() * opacity +
       second.to_double() * (1 - opacity))
       .round()

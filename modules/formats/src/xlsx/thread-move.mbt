@@ -35,7 +35,7 @@ fn Session::insert_thread_fragments(
         "protected-content", "Transferred thread identities collide",
       )
     }
-    ids.add(message.id)
+    ids.insert(message.id)
     let address = destinations[message.address.name()]
     // A reply without ref continues to inherit its root's destination.
     let changes = if message.node.attribute("ref") is Some(_) {

@@ -29,7 +29,7 @@ fn read_drawing_rotation(
   guard !raw.contains("_") else {
     @failure.reject("unsupported-drawing", "Invalid worksheet drawing rotation")
   }
-  let angle = @string.parse_int(raw.trim(), base=10) catch {
+  let angle = @string.parse_int(raw.trim(), radix=10) catch {
     _ =>
       @failure.reject(
         "unsupported-drawing", "Invalid worksheet drawing rotation",

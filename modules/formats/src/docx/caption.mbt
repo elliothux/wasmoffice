@@ -33,7 +33,7 @@ fn Session::builtin_paragraph_style(
       if node.uri == word_uri &&
         style_reference_names.contains(node.name) &&
         node.attribute("val", uri=word_uri) is Some(key) {
-        reserved.add(key)
+        reserved.insert(key)
       }
     }
   }

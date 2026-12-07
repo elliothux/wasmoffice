@@ -130,7 +130,7 @@ fn color_tint(
   let result = StringBuilder()
   let digits = "0123456789abcdef"
   for offset in [0, 2, 4] {
-    let channel = @string.parse_int(color[offset:offset + 2], base=16) catch {
+    let channel = @string.parse_int(color[offset:offset + 2], radix=16) catch {
       _ => 0
     }
     let adjusted = if tint < 0 {

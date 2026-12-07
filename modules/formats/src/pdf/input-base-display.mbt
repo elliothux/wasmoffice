@@ -71,7 +71,7 @@ fn page_display_dependencies(
     if dependencies.contains(id) || dependencies.length() >= 64 {
       return None
     }
-    dependencies.add(id)
+    dependencies.insert(id)
     let ancestor = document.lookup_object_or_null(id)
     pending.push(raw(ancestor, "Resources"))
     continue raw(ancestor, "Parent")
@@ -83,7 +83,7 @@ fn page_display_dependencies(
     match value {
       PdfIndirect(number) =>
         if !dependencies.contains(number) {
-          dependencies.add(number)
+          dependencies.insert(number)
           pending.push(document.lookup_object_or_null(number))
         }
       PdfArray(items) => pending.append(items)

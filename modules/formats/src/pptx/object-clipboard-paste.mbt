@@ -128,7 +128,7 @@ pub fn Session::paste_object_fragment(
         )
       }
     }
-    reserved.add(link)
+    reserved.insert(link)
     media[path] = bytes
     created_media[path] = bytes
     remap[resource.id] = link

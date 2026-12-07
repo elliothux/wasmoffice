@@ -26,7 +26,7 @@ fn worksheet_cache_points(
       @failure.reject("unsupported-chart", "Invalid chart cache point identity")
     }
     let index = index.to_int()
-    seen.add(index)
+    seen.insert(index)
     let point : Ref = { tree: cache.tree, node, }
     let value = chart_child(point, "v").node
     let next = values.get(index)

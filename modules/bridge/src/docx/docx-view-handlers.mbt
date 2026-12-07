@@ -173,7 +173,7 @@ fn Context::layout_document(
         bidi_level?=focus.bidiLevel,
         frame_start?=focus.frameStart,
       )
-      window.add(caret.page)
+      window.insert(caret.page)
     }
     window
   })

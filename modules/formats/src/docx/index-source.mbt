@@ -13,8 +13,8 @@ fn Session::index_rows(
   let keys : Set[String] = Set([])
   for id in tree.order {
     if tree.is_bookmark(id) {
-      keys.add(tree.nodes[id].attribute("id", uri=word_uri).unwrap_or(""))
-      names.add(
+      keys.insert(tree.nodes[id].attribute("id", uri=word_uri).unwrap_or(""))
+      names.insert(
         @layout.bookmark_name_key(
           tree.nodes[id].attribute("name", uri=word_uri).unwrap_or(""),
         ),
@@ -102,8 +102,8 @@ fn Session::index_rows(
         let key = next.to_string()
         let name = "_Idx" + key
         next += 1
-        keys.add(key)
-        names.add(@layout.bookmark_name_key(name))
+        keys.insert(key)
+        names.insert(@layout.bookmark_name_key(name))
         changes.push({
           node: entry.paragraph,
           offset: start - tree.nodes[entry.paragraph].start,

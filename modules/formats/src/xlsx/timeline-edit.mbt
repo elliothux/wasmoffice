@@ -174,7 +174,7 @@ fn Session::apply_timeline_filter(
     for pair in other.connections {
       let key = (pair.0.part, pair.1)
       if !seen.contains(key) {
-        seen.add(key)
+        seen.insert(key)
         connections.push(pair)
       }
     }

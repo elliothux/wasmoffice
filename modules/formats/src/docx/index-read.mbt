@@ -30,7 +30,7 @@ fn index_separator(instruction : String) -> String raise @failure.Failure {
     guard !tokens[i].1 && !seen.contains(switch) else {
       @failure.reject("protected-content", "Repeated or quoted index switch")
     }
-    seen.add(switch)
+    seen.insert(switch)
     match switch {
       "\\c" if value == "1" => ()
       "\\e" if tokens[i + 1].1 &&
@@ -243,7 +243,7 @@ fn WordTree::read_index_entries(
           entries[child] = value
           if value.reason.is_empty() {
             for id in descendants {
-              ignored.add(id)
+              ignored.insert(id)
             }
           }
         }
@@ -294,9 +294,9 @@ fn WordTree::read_index_entries(
                 entries[first] = value
                 if value.reason.is_empty() {
                   for run in runs {
-                    ignored.add(run)
+                    ignored.insert(run)
                     for id in self.descendants(run) {
-                      ignored.add(id)
+                      ignored.insert(id)
                     }
                   }
                 }

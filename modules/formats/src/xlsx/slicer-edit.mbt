@@ -98,7 +98,7 @@ pub fn Session::filter_slicer(
       }
       for pivot in linked.pivots {
         if !seen.contains(pivot.part) {
-          seen.add(pivot.part)
+          seen.insert(pivot.part)
           pivots.push(pivot)
         }
       }

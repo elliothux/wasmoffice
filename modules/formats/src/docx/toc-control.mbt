@@ -46,7 +46,7 @@ fn WordTree::toc_control(
         "protected-content", "Duplicate or extended table of contents control property",
       )
     }
-    seen.add(item.name)
+    seen.insert(item.name)
     match item.name {
       "id" | "tag" | "alias" => {
         guard self.children[id].is_empty() &&
@@ -85,7 +85,7 @@ fn WordTree::toc_control(
               "protected-content", "Extended table of contents gallery",
             )
           }
-          names.add(value.name)
+          names.insert(value.name)
         }
       }
       "lock" => {

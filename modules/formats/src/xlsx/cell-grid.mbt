@@ -90,9 +90,11 @@ fn CellGrid::values(self : CellGrid) -> Iter[Cell] {
 ///|
 fn CellGrid::iter2(self : CellGrid) -> Iter2[String, Cell] {
   let entries = self.addresses.iter()
-  Iter2::new(
-    () => entries.next().map(entry => (entry.0, self.at_address(entry.1))),
-    size_hint=self.length(),
+  Iter2(
+    Iter(
+      () => entries.next().map(entry => (entry.0, self.at_address(entry.1))),
+      size_hint=self.length(),
+    ),
   )
 }
 
@@ -140,7 +142,7 @@ fn CellGrid::replace_existing(
   }
   let mut root = self.tiles
   for key, tile in tiles {
-    root = root.add(key, tile)
+    root = root.insert(key, tile)
   }
   let result = { ..self, tiles: root, used, }
   if remeasure {

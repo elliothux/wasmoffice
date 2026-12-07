@@ -240,10 +240,10 @@ fn scale_color(
   let output = StringBuilder()
   let digits = "0123456789abcdef"
   for offset in [0, 2, 4] {
-    let a = @string.parse_int(first[offset:offset + 2], base=16) catch {
+    let a = @string.parse_int(first[offset:offset + 2], radix=16) catch {
       _ => @failure.reject("malformed-xlsx", "Invalid color scale color")
     }
-    let b = @string.parse_int(last[offset:offset + 2], base=16) catch {
+    let b = @string.parse_int(last[offset:offset + 2], radix=16) catch {
       _ => @failure.reject("malformed-xlsx", "Invalid color scale color")
     }
     let color = a + ((b - a).to_double() * step / 256).floor().to_int()

@@ -197,7 +197,7 @@ fn read_thread_parts(
           "protected-content", "Invalid or duplicate thread author",
         )
       }
-      seen.add(id)
+      seen.insert(id)
       people.push({ id, name, })
     }
   }
@@ -224,13 +224,13 @@ fn read_thread_parts(
           "protected-content", "Duplicate thread comment identity",
         )
       }
-      ids.add(id)
+      ids.insert(id)
       if node.attribute("parentId") is None {
         let address = Address::parse(node.attribute("ref").unwrap_or(""))
         guard !addresses.contains(address.name()) else {
           @failure.reject("protected-content", "Duplicate cell comment thread")
         }
-        addresses.add(address.name())
+        addresses.insert(address.name())
         roots[id] = address
       }
     }

@@ -167,7 +167,7 @@ fn ConditionalBar::paint(
   let end = StringBuilder()
   let digits = "0123456789abcdef"
   for offset in [0, 2, 4] {
-    let channel = @string.parse_int(self.color[offset:offset + 2], base=16) catch {
+    let channel = @string.parse_int(self.color[offset:offset + 2], radix=16) catch {
       _ => @failure.reject("invalid-drawing", "Invalid data bar color")
     }
     let light = (channel.to_double() + 0.828 * (255 - channel).to_double() + 0.5)

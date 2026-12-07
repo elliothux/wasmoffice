@@ -92,7 +92,7 @@ fn WordTree::hidden_shape_paint(
       self.nodes[paint].name == (if fill { "hiddenFill" } else { "hiddenLine" }) else {
       @failure.reject("unsupported-layout", "Unknown shape paint extension")
     }
-    seen.add(uri)
+    seen.insert(uri)
     guard self.nodes[paint].attributes.all(a => {
       !fill && a.uri.is_empty() && a.name == "w"
     }) else {

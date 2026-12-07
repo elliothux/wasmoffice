@@ -33,7 +33,7 @@ fn Session::sheet_chart_references(
           "limit-exceeded", "Worksheet chart references exceed budget",
         )
       }
-      seen.add(part)
+      seen.insert(part)
       let original = parts.get(part).unwrap_or_else(() => self.part_xml(part))
       let changes = sheet_reference_changes(original, old, name, charts=true)
       if !changes.is_empty() {

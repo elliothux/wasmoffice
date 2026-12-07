@@ -263,7 +263,7 @@ fn read_native_bar3d(root : Ref) -> NativeBar3d raise @failure.Failure {
         "unsupported-chart", "Invalid three-dimensional series order",
       )
     }
-    seen.add(idx)
+    seen.insert(idx)
     if source.child("tx", uri=chart_uri) is Some(title) {
       line_cache(title, false)
     }

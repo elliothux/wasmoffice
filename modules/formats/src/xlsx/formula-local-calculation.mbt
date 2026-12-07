@@ -64,7 +64,7 @@ fn Calculation::calculate_points(
   let seen : Set[Int32] = Set([])
   fn mark(index : Int32) -> Unit {
     if !seen.contains(index) {
-      seen.add(index)
+      seen.insert(index)
       affected.push(index)
     }
   }

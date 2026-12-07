@@ -73,7 +73,9 @@ fn raster_image_info(
   guard bytes.length() <= ImageInputBytes else {
     @failure.reject("limit-exceeded", "Image input exceeds budget")
   }
-  guard bytes.length() >= 14 && bytes[bytes.length() - 1] == b'\x3b' else {
+  // The screen descriptor, one image descriptor, one data byte and the
+  // required block markers need at least 28 bytes even without a palette.
+  guard bytes.length() >= 28 && bytes[bytes.length() - 1] == b'\x3b' else {
     @failure.reject("invalid-image", "Invalid GIF image header or trailer")
   }
   guard @layout.raster_header(bytes) is Some((_, width, height)) &&

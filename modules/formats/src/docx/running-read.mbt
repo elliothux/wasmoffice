@@ -134,9 +134,9 @@ fn Session::check_running_paragraph(
           "unsupported-layout", "Running chart drawings require support",
         )
       }
-      drawings.add(item)
+      drawings.insert(item)
       for child in tree.descendants(item) {
-        drawings.add(child)
+        drawings.insert(child)
       }
     }
   }

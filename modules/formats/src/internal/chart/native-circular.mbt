@@ -164,7 +164,7 @@ fn circular_labels(
         "unsupported-chart", "Native circular label override requires support",
       )
     }
-    indices.add(i)
+    indices.insert(i)
   }
   { ..style, leader: if leaders { Some(pen) } else { None }, }
 }

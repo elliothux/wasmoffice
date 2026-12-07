@@ -1,6 +1,14 @@
 const sheets = new WeakMap<Document, CSSStyleSheet>();
 const adopters = new WeakMap<ShadowRoot, number>();
 
+export function refreshEditorStyles(document: Document, css: string): void {
+  sheets.get(document)?.replaceSync(css);
+  for (const host of document.querySelectorAll(".open-document-editor")) {
+    const style = host.shadowRoot?.querySelector("style");
+    if (style) style.textContent = css;
+  }
+}
+
 export function mountEditorStyle(
   shadow: ShadowRoot,
   css: string,

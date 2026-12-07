@@ -56,10 +56,10 @@ fn WordTree::table_shading(
     let background = if color == "auto" { "ffffff" } else { color }
     let output = StringBuilder()
     for offset in [0, 2, 4] {
-      let a = @string.parse_int(foreground[offset:offset + 2], base=16) catch {
+      let a = @string.parse_int(foreground[offset:offset + 2], radix=16) catch {
         _ => @failure.reject("invalid-table", "Invalid shading foreground")
       }
-      let b = @string.parse_int(background[offset:offset + 2], base=16) catch {
+      let b = @string.parse_int(background[offset:offset + 2], radix=16) catch {
         _ => @failure.reject("invalid-table", "Invalid shading background")
       }
       output.write_string(

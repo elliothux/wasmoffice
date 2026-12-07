@@ -46,7 +46,7 @@ fn NoteSettings::read(
       node.attributes.all(a => a.uri == word_uri && a.name == "val") else {
       @failure.reject("unsupported-layout", "Invalid note numbering property")
     }
-    seen.add(node.name)
+    seen.insert(node.name)
     let value = node.attribute("val", uri=word_uri).unwrap_or("")
     match node.name {
       "numFmt" => format = value

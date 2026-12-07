@@ -6,7 +6,7 @@ fn crop_visible_span_ranges(spans : Array[TextSpan]) -> Set[(Int32, Int32)] {
   let visible = Set([])
   for span in spans {
     if span.cropVisible {
-      visible.add((span.start, span.end))
+      visible.insert((span.start, span.end))
     }
   }
   visible

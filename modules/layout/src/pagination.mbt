@@ -107,7 +107,7 @@ fn Pagination::new(
     }
   }
   if !pendingNotes.is_empty() {
-    result.noteContinuations.add(0)
+    result.noteContinuations.insert(0)
   }
   result
 }
@@ -133,7 +133,7 @@ fn Pagination::next_page(self : Pagination) -> Unit raise @failure.Failure {
   self.after = 0
   self.gap = 0
   if self.noteCursor < self.notePending.length() {
-    self.noteContinuations.add(self.pages.length() - 1)
+    self.noteContinuations.insert(self.pages.length() - 1)
     if (self.page.left != previous.left || self.page.right != previous.right) &&
       self.noteReflow is Some(reflow) {
       let pending = reflow(

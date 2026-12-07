@@ -297,6 +297,7 @@ fn read_diagram_native(
     {
       ..frame,
       kind: "diagram",
+      geometry_missing: false,
       diagnostic: "",
       approximate: false,
       read_only: reason,

@@ -4,10 +4,12 @@ fn image_opacity(
   duotone~ : Bool = false,
   report? : (String) -> Unit,
 ) -> Double raise @failure.Failure {
-  if blip.child("extLst") is Some(list) {
-    if !image_fallback_extensions(list) {
-      picture_effect_limitation(report, "Unsupported picture extension")
-    }
+  let extensions = blip.tree.all(blip.node.id, "extLst")
+  if extensions.length() > 1 ||
+    extensions.any(node => {
+      !image_fallback_extensions({ tree: blip.tree, node, })
+    }) {
+    picture_effect_limitation(report, "Unsupported picture extension")
   }
   let effects = blip.tree.children
     .get(blip.node.id)
@@ -74,15 +76,21 @@ fn image_fallback_extensions(list : Ref) -> Bool {
     }
     // a:blip is the compatible raster. The extension can refer to SVG or
     // JPEG XR variants we do not need to load for this drawing.
-    (
-      candidate.uri ==
-      "http://schemas.microsoft.com/office/drawing/2016/SVG/main" &&
-      candidate.name == "svgBlip"
-    ) ||
-    (
-      candidate.uri == "http://schemas.microsoft.com/office/drawing/2010/main" &&
-      (candidate.name == "useLocalDpi" || candidate.name == "imgProps")
-    )
+    match (candidate.uri, candidate.name) {
+      ("http://schemas.microsoft.com/office/drawing/2016/SVG/main", "svgBlip")
+      | ("http://schemas.microsoft.com/office/drawing/2010/main", "imgProps") =>
+        true
+      ("http://schemas.microsoft.com/office/drawing/2010/main", "useLocalDpi") =>
+        extension.attributes.length() == 1 &&
+        extension.attribute("uri").map(value => value.to_upper()) ==
+        Some("{28A0092B-C50C-407E-A947-70E740481C1C}") &&
+        extension.text.trim().is_empty() &&
+        candidate.attributes.length() == 1 &&
+        candidate.attribute("val") is Some("0" | "false") &&
+        candidate.text.trim().is_empty() &&
+        tree.children.get(candidate.id).unwrap_or([]).is_empty()
+      _ => false
+    }
   })
 }
 

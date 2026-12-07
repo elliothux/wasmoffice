@@ -186,7 +186,7 @@ pub fn Session::image_keys(
     if !all || hidden || !slide.hidden {
       for key in slide.image_keys(visible_only=true) {
         if !seen.contains(key) {
-          seen.add(key)
+          seen.insert(key)
           keys.push(key)
         }
       }

@@ -27,7 +27,7 @@ fn MathRead::delimited(
         node.text.is_empty() else {
         @failure.reject("unsupported-math", "Invalid delimiter properties")
       }
-      seen.add(node.name)
+      seen.insert(node.name)
       let value = node.attribute("val", uri=math_uri)
       if node.name == "grow" {
         guard (

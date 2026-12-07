@@ -152,7 +152,7 @@ pub fn Session::import_slides(
     for node in tree.document.nodes() {
       if node.uri == presentation_uri &&
         ["sldMasterId", "sldLayoutId"].contains(node.name) {
-        reserved_ids.add(
+        reserved_ids.insert(
           number(node.attribute("id").unwrap_or("0"), 2147483648, 4294967295).to_int64(),
         )
       }
@@ -172,7 +172,7 @@ pub fn Session::import_slides(
         )
       }
       design_ids[name] = design_sequence
-      reserved_ids.add(design_sequence)
+      reserved_ids.insert(design_sequence)
       design_sequence += 1L
     }
   }
@@ -304,7 +304,7 @@ pub fn Session::import_slides(
     let link = for sequence in 0..<=self.budget.entries {
       let id = "odImportDesign\{sequence}"
       if !reserved_links.contains(id) {
-        reserved_links.add(id)
+        reserved_links.insert(id)
         break id
       }
     } nobreak {
@@ -375,7 +375,7 @@ pub fn Session::import_slides(
     presentation_links.write_string(
       "<Relationship xmlns='http://schemas.openxmlformats.org/package/2006/relationships' Id='odSlide\{slide_sequence}' Type='\{relationship_uri}/slide' Target='/\{xml_attribute(remap[name])}'/>",
     )
-    used.add(slide_sequence.to_string())
+    used.insert(slide_sequence.to_string())
     slide_ids[name] = slide_sequence.to_string()
     slide_sequence += 1L
   }

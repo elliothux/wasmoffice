@@ -138,7 +138,7 @@ fn WordTree::revision_table_paragraphs(
   for cell in cells {
     let (r, c) = grid.owners[cell]
     for paragraph in model.rows[r][c] {
-      paragraphs.add(paragraph.id)
+      paragraphs.insert(paragraph.id)
     }
   }
   paragraphs

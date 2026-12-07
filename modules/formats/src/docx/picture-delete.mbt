@@ -1,6 +1,6 @@
 ///|
 fn picture_identity(value : String) -> String {
-  @string.parse_int64(value.trim()[:], base=10).to_string() catch {
+  @string.parse_int64(value.trim()[:], radix=10).to_string() catch {
     _ => value
   }
 }

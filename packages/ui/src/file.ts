@@ -63,13 +63,15 @@ function nativeBlob(bytes: Uint8Array): Blob {
 
 export function exportedFileName(name: string, kind: string): string {
   const extension =
-    kind === "html" || kind === "markdown" || kind === "png"
+    kind === "html" || kind === "png"
       ? kind
-      : kind === "jpeg"
-        ? "jpg"
-        : kind.startsWith("csv")
-          ? "csv"
-          : "pdf";
+      : kind === "markdown"
+        ? "md"
+        : kind === "jpeg"
+          ? "jpg"
+          : kind.startsWith("csv")
+            ? "csv"
+            : "pdf";
   return name.replace(/\.[^.]*$/, "") + "." + extension;
 }
 

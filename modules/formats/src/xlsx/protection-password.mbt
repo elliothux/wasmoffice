@@ -74,7 +74,7 @@ fn check_protection_password(
       @failure.reject("protected-content", subject + " password is incorrect")
     }
   } else if node.attribute(legacy) is Some(value) {
-    let expected = @string.parse_int(value, base=16) catch {
+    let expected = @string.parse_int(value, radix=16) catch {
       _ =>
         @failure.reject(
           "protected-content", "Invalid legacy protection password",

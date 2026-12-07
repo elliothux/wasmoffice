@@ -38,7 +38,7 @@ fn read_preset_guides(
             "unsupported-geometry", "Unsupported preset adjustment",
           )
         }
-        seen.add(name)
+        seen.insert(name)
         let value = number(
           formula[4:].trim().to_owned(),
           -2147483648,

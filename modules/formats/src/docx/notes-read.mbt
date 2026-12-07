@@ -166,7 +166,7 @@ fn Session::note_source(
     guard !keys.contains(native_id.to_string()) else {
       @failure.reject("protected-content", "Duplicate note identity")
     }
-    keys.add(native_id.to_string())
+    keys.insert(native_id.to_string())
     if ["separator", "continuationSeparator", "continuationNotice"].contains(
         role,
       ) {
@@ -207,7 +207,7 @@ pub fn Session::notes(
     let source = self.note_source(kind)
     if source is Some(source) {
       for note in source.entries {
-        known.add(note.key)
+        known.insert(note.key)
         entries.push({
           "kind": kind,
           "id": note.key,

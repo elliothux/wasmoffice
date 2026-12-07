@@ -63,7 +63,7 @@ fn crop_visible_ranges(display : PageDisplay) -> Set[(Int32, Int32)] {
   let visible = Set([])
   for span in display.spans {
     if span.cropVisible {
-      visible.add((span.start, span.end))
+      visible.insert((span.start, span.end))
     }
   }
   visible

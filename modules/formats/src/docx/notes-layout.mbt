@@ -103,7 +103,7 @@ fn Session::layout_notes(
         is Some(entry) else {
         @failure.reject("unsupported-layout", "Missing or repeated note body")
       }
-      used.add(key)
+      used.insert(key)
       let ordinal = if setting.restart == "eachPage" {
         1L
       } else if setting.restart == "eachSect" {

@@ -260,7 +260,7 @@ fn Session::maintain_charts(
         "unsupported-chart", "Shared or excessive worksheet chart parts require independent ownership",
       )
     }
-    seen.add(link.target)
+    seen.insert(link.target)
     let original = view.part_xml(link.target)
     let chart = @chart.read_worksheet(link.target, original)
     let inputs = view.chart_input_state(drawing.owner, chart, work)

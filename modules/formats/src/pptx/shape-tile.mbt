@@ -143,6 +143,7 @@ fn Session::tile_sizes(
       }
     }
   }
+  let mut cells = 0L
   for (key, tile, bounds, fixed) in entries {
     let pixels = sizes
       .get(key)
@@ -162,6 +163,10 @@ fn Session::tile_sizes(
         (width, height)
       })
     let grid = tile.grid(bounds.width, bounds.height, pixels)
+    cells += grid.columns.to_int64() * grid.rows.to_int64()
+    guard cells <= 65536L else {
+      @failure.reject("limit-exceeded", image_tile_limit_message)
+    }
     if fixed {
       let x = bounds.x + grid.x
       let y = bounds.y + grid.y

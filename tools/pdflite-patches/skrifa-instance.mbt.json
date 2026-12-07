@@ -1,0 +1,16 @@
+{
+  "file": "internal/skrifa/instance.mbt",
+  "originalSha256": "15a027e84ba66ea59e70100aa7eaca8a8257ed9353bf8a6b7f55191514a26650",
+  "patchedSha256": "9aa72866453de1b6befc77465ca6a027cc225e3e809bc7aaa31a993838d2f287",
+  "lineEdits": [
+    [
+      123,
+      3,
+      [
+        "    PostScript(e) => f.write_string(Show::to_string(e))",
+        "    ToPath(e) => f.write_string(Show::to_string(e))",
+        "    Read(e) => f.write_string(Show::to_string(e))"
+      ]
+    ]
+  ]
+}

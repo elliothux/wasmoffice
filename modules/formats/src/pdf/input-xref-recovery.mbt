@@ -56,8 +56,8 @@ fn recover_classic_xref(
     }
   }
   // Keep the validated table and all object offsets. Only the read view gets a new pointer.
-  let repaired = Buffer(size_hint=bytes.length())
-  repaired.write_bytes(bytes[:marker])
-  repaired.write_bytes(@utf8.encode("startxref\n\{xref}\n%%EOF")[:])
+  let repaired = Buffer(capacity=bytes.length())
+  repaired.write_bytesview(bytes[:marker])
+  repaired.write_bytesview(@utf8.encode("startxref\n\{xref}\n%%EOF")[:])
   Some(@pdflite.pdf_read_classic_document_from_view(repaired.to_bytes()[:]))
 }

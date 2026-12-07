@@ -97,7 +97,7 @@ fn Session::maintain_pivots(
     }
     let mut changed = false
     if pivot.sourceTable is Some(name) && !maintained.contains(name.to_upper()) {
-      maintained.add(name.to_upper())
+      maintained.insert(name.to_upper())
       changed = self.maintain_pivot_table_source(
         pivot, sheets, tables, parts, edits,
       )

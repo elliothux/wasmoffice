@@ -203,7 +203,7 @@ fn Session::subtotal_plan(
         }
       }
       for name in plan.table_edits {
-        table_edits.add(name)
+        table_edits.insert(name)
       }
       for name, range in plan.pivot_moves {
         pivot_moves[name] = range

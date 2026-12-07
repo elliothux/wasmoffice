@@ -70,7 +70,7 @@ fn toc_instruction(
         "protected-content", "Unsupported table of contents switch",
       )
     }
-    seen.add(switch)
+    seen.insert(switch)
     if switch == "\\c" {
       guard tokens.get(index + 1) is Some((label, _)) else {
         @failure.reject(
@@ -327,7 +327,7 @@ fn WordTree::read_contents(
             markers.push(id)
             if paragraphs.length() > 1 {
               for paragraph in paragraphs {
-                protected_paragraphs.add(paragraph)
+                protected_paragraphs.insert(paragraph)
               }
             }
             let code = instruction
@@ -373,7 +373,7 @@ fn WordTree::read_contents(
   }
   if depth > 0 && paragraphs.length() > 1 {
     for paragraph in paragraphs {
-      protected_paragraphs.add(paragraph)
+      protected_paragraphs.insert(paragraph)
     }
   }
   let code = instruction.replace_all(old="\t", new=" ").trim().to_upper()

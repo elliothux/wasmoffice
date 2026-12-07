@@ -108,7 +108,7 @@ pub(all) struct BibliographySource {
   url : String
 }
 pub fn BibliographySource::equal(Self, Self) -> Bool
-pub fn BibliographySource::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn BibliographySource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn BibliographySource::not_equal(Self, Self) -> Bool
 pub fn BibliographySource::to_json(Self) -> @json.Json
 

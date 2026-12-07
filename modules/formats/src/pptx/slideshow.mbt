@@ -406,7 +406,7 @@ pub fn Session::show_image_keys(
       if i is Some(i) {
         for key in self.slides[i].image_keys(visible_only=true) {
           if !seen.contains(key) {
-            seen.add(key)
+            seen.insert(key)
             keys.push(key)
           }
         }

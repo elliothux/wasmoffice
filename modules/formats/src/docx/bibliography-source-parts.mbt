@@ -19,7 +19,7 @@ fn Session::create_source_part(
   for link in props {
     for node in self.part_xml(link.target).nodes() {
       if node.attribute("itemID", uri=properties_uri) is Some(id) {
-        reserved.add(id.to_upper())
+        reserved.insert(id.to_upper())
       }
     }
   }
@@ -143,12 +143,12 @@ fn Session::source_references(
       return
     }
     if code.length() > 1024 {
-      result.add("")
+      result.insert("")
       return
     }
     let tokens = text_reference_tokens(code) catch {
       _ => {
-        result.add("")
+        result.insert("")
         return
       }
     }
@@ -156,16 +156,16 @@ fn Session::source_references(
       return
     }
     guard tokens.get(1) is Some(tag) else {
-      result.add("")
+      result.insert("")
       return
     }
-    result.add(tag.0)
+    result.insert(tag.0)
     for i in 2..<tokens.length() {
       if !tokens[i].1 && tokens[i].0.to_lower() == "\\m" {
         if tokens.get(i + 1) is Some(tag) {
-          result.add(tag.0)
+          result.insert(tag.0)
         } else {
-          result.add("")
+          result.insert("")
         }
       }
     }
@@ -214,7 +214,7 @@ fn Session::source_references(
       if node.name == "instrText" {
         if stack.get(stack.length() - 1) is Some((code, true)) {
           guard code.length() + node.text.length() <= 1024 else {
-            result.add("")
+            result.insert("")
             continue
           }
           stack[stack.length() - 1] = (code + node.text, true)
@@ -225,7 +225,7 @@ fn Session::source_references(
     }
     for (code, _) in stack {
       if code.to_upper().contains("CITATION") {
-        result.add("")
+        result.insert("")
       }
     }
   }

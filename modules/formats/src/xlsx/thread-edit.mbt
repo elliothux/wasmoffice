@@ -32,7 +32,7 @@ fn Session::thread_ids(self : Session) -> Set[String] raise @failure.Failure {
       ].contains(link.kind) {
       for node in self.part_xml(link.target).nodes() {
         if node.attribute("id") is Some(id) {
-          used.add(thread_guid(id)) catch {
+          used.insert(thread_guid(id)) catch {
             @failure.Failure(..) => ()
           }
         }
@@ -55,7 +55,7 @@ fn Session::thread_id(
 ) -> String raise @failure.Failure {
   let used = self.thread_ids()
   for id in reserved {
-    used.add(id)
+    used.insert(id)
   }
   for i in 1..<=16384 {
     let id = numbered_thread_id(i)
@@ -219,7 +219,7 @@ pub fn Session::edit_thread(
           @failure.reject("limit-exceeded", "Thread authors exceed budget")
         }
         let id = self.thread_id(reserved)
-        reserved.add(id)
+        reserved.insert(id)
         let markup = "<od:person xmlns:od=\"\{thread_uri}\" id=\"\{id}\" displayName=\"\{escaped_attribute(author)}\"/>"
         if threads.people_tree is Some(tree) {
           let (document, edit) = tree.document.edit_source([

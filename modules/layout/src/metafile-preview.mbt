@@ -156,7 +156,7 @@ fn MetafileRaster::mask(
     .offset(@zeno.Vector(-left.to_double(), -top.to_double()))
     .size(width.reinterpret_as_uint(), height.reinterpret_as_uint())
     .render()
-  let value = @string.parse_int(color, base=16) catch {
+  let value = @string.parse_int(color, radix=16) catch {
     _ => @failure.reject("invalid-image", "Invalid metafile preview color")
   }
   let red = ((value >> 16) & 255).to_double()

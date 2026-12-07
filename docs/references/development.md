@@ -191,7 +191,7 @@ Tailwind 在构建时扫描共用控件及领域面板，省略 Preflight。生�
 
 ## 命令与开发预览
 
-使用 `moon-toolchain` 固定的 Moon CLI 0.1.20261104 和 `.bun-version` 固定的 Bun 1.4.2。对应的官方稳定归档版本为 `0.10.20+65efd5b93`。运行 `moon version --all` 核对 CLI 和编译器。升级后使用 `bun run format` 和 `bun run api` 更新源文件格式和生成接口。
+使用 `moon-toolchain` 固定的 Moon CLI 0.1.20261126 和 `.bun-version` 固定的 Bun 1.4.2。安装 MoonBit 官方归档 `1.0.0-rc1+3c0520448`，运行 `moon version --all` 核对 CLI 和编译器。升级后使用 `bun run format` 和 `bun run api` 更新源文件格式和生成接口。
 
 ```sh
 bun install --frozen-lockfile

@@ -226,7 +226,7 @@ fn Session::vml_frame(
     guard !seen.contains(item.name) else {
       @failure.reject("unsupported-layout", "Duplicate VML shape content")
     }
-    seen.add(item.name)
+    seen.insert(item.name)
     if item.uri == vml_uri && item.name == "textbox" {
       text = Some(self.vml_text(tree, id, child))
     } else if item.uri == vml_word_uri && item.name == "wrap" {

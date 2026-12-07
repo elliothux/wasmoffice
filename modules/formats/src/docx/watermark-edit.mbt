@@ -223,7 +223,7 @@ pub fn Session::set_watermark(
         view.new_word_part("header", parts, part_edits, created)
       })
     if !changed.contains(part) {
-      changed.add(part)
+      changed.insert(part)
       if value is Some(Picture(Data(bytes), width, height, opacity)) {
         let kind = @image.type_info(bytes)
         let resource = view.prepare_picture_resource(

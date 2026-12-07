@@ -56,39 +56,8 @@ fn apply_edits(source : String, edits : Array[Json]) -> String raise {
 ///|
 // shortcut: remove these patches when a pinned upstream release covers the documented gaps.
 async fn main {
-  for _ in 0..<2 {
-    let resolution = @shell.Cmd("moon", [
-      "check", "--target", "wasm-gc", "--dry-run",
-    ]).output()
-    // Pinned third-party releases still ship JSON manifests. Migrate metadata only.
-    for
-      dependency in [
-        ".mooncakes/moonbit-community/harfbuzz", ".mooncakes/moonbitlang/quickcheck",
-      ] {
-      if !@fs.exists(dependency) {
-        continue
-      }
-      @fs.walk(dependency, (directory, files) => {
-        for filename in files {
-          if filename == "moon.mod.json" || filename == "moon.pkg.json" {
-            let source = directory + "/" + filename
-            let target = source[:source.length() - 5].to_owned()
-            let formatted = @shell.Cmd("moonfmt", [source]).output()
-            formatted.check()
-            @fs.write_file(target, formatted.stdout() + "\n")
-            @fs.remove(source)
-          }
-        }
-      })
-    }
-    // Dependency resolution can stop at an old manifest before downloading later entries.
-    if resolution.exit_code() == 0 {
-      break
-    }
-  }
-  // Each legacy manifest can stop dependency resolution before later packages
-  // are downloaded. Resolve the graph after both metadata migrations, before
-  // checking patch inputs.
+  prepare_legacy_dependency("moonbit-community", "harfbuzz", "0.1.0")
+  prepare_legacy_dependency("moonbitlang", "quickcheck", "0.14.0")
   @shell.Cmd("moon", ["check", "--target", "wasm-gc", "--dry-run"])
   .output()
   .check()
@@ -107,6 +76,51 @@ async fn main {
   @shell.Cmd("moon", ["check", "--target", "wasm-gc", "--dry-run"])
   .output()
   .check()
+}
+
+///|
+async fn prepare_legacy_dependency(
+  owner : String,
+  name : String,
+  version : String,
+) -> Unit {
+  let module_id = "\{owner}/\{name}@\{version}"
+  let cache_owner = ".mooncakes/" + owner
+  let installed = cache_owner + "/" + name
+  if @fs.exists(installed + "/moon.mod") &&
+    !@fs.exists(installed + "/moon.mod.json") {
+    return
+  }
+  let source = if @fs.exists(installed + "/moon.mod.json") {
+    installed
+  } else {
+    let staged = ".repos/\{owner}/\{name}/\{version}"
+    if !@fs.exists(staged + "/moon.mod") &&
+      !@fs.exists(staged + "/moon.mod.json") {
+      // RC1 rejects JSON manifests after fetch has already unpacked the archive.
+      let fetch = @shell.Cmd("moon", ["fetch", "--no-update", module_id]).output()
+      if !@fs.exists(staged + "/moon.mod.json") {
+        fetch.check()
+      }
+    }
+    staged
+  }
+  @fs.walk(source, (directory, files) => {
+    for filename in files {
+      if filename == "moon.mod.json" || filename == "moon.pkg.json" {
+        let legacy = directory + "/" + filename
+        let target = legacy[:legacy.length() - 5].to_owned()
+        let formatted = @shell.Cmd("moonfmt", [legacy]).output()
+        formatted.check()
+        @fs.write_file(target, formatted.stdout() + "\n")
+        @fs.remove(legacy)
+      }
+    }
+  })
+  if source != installed {
+    @fs.mkdir(cache_owner, recursive=true, allow_exist=true)
+    @fs.rename(source, installed)
+  }
 }
 
 ///|

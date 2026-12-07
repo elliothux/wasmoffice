@@ -213,7 +213,7 @@ fn read_native_line(
     guard !ids.contains(id) else {
       @failure.reject("unsupported-chart", "Duplicate native axis id")
     }
-    ids.add(id)
+    ids.insert(id)
   }
   let series : Array[NativeLineCurve] = []
   let sources : Array[Ref] = []
@@ -348,7 +348,7 @@ fn read_native_line(
             "unsupported-chart", "Duplicate or invalid native series index",
           )
         }
-        seen.add(value)
+        seen.insert(value)
         if name == "idx" {
           idx = value.to_int64()
         }
@@ -609,7 +609,7 @@ fn native_inactive_labels(
         "unsupported-chart", "Invalid inactive native point label identity",
       )
     }
-    seen.add(index.to_int())
+    seen.insert(index.to_int())
     for flag in flags {
       guard !point.child(flag, uri=chart_uri).map(line_boolean).unwrap_or(false) else {
         @failure.reject(

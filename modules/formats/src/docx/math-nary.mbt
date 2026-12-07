@@ -24,7 +24,7 @@ fn Session::math_nary_limit(
           "unsupported-math", "Invalid or repeated n-ary limit setting",
         )
       }
-      seen.add(node.name)
+      seen.insert(node.name)
       result = value
     }
   }

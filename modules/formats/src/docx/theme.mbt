@@ -200,7 +200,7 @@ fn Session::theme_values(
 
 ///|
 fn theme_hex(value : StringView) -> Double raise @failure.Failure {
-  let byte = @string.parse_int(value, base=16) catch {
+  let byte = @string.parse_int(value, radix=16) catch {
     _ => @failure.reject("invalid-style", "Invalid theme color transform")
   }
   byte.to_double() / 255

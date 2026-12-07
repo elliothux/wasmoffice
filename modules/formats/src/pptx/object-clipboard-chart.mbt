@@ -116,6 +116,6 @@ fn Session::attach_clipboard_chart(
     created,
     edits,
   )
-  reserved.add(link)
+  reserved.insert(link)
   link
 }

@@ -252,8 +252,8 @@ fn Session::attach_clipboard_media(
   }
   media[path] = value.bytes
   created_media[path] = value.bytes
-  reserved.add(link)
-  reserved.add(link + "File")
+  reserved.insert(link)
+  reserved.insert(link + "File")
   self.append_chart_xml(
     relationship_part(self.current().tree.part),
     "<Relationship xmlns='http://schemas.openxmlformats.org/package/2006/relationships' Id='\{link}' Type='\{media_relationship_uri}' Target='/\{xml_attribute(path)}'/><Relationship xmlns='http://schemas.openxmlformats.org/package/2006/relationships' Id='\{link}File' Type='\{relationship_uri}/\{value.kind}' Target='/\{xml_attribute(path)}'/>",

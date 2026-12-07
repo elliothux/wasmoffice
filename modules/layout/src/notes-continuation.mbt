@@ -64,7 +64,7 @@ fn reflow_notes(
     if seen.contains(line.paragraph) {
       continue
     }
-    seen.add(line.paragraph)
+    seen.insert(line.paragraph)
     let p = item.paragraph
     paragraphs.push(p)
     area.paragraph(

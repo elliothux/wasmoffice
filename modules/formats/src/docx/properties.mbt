@@ -151,7 +151,7 @@ fn RunStyle::text_color(
     background : String,
     offset : Int32,
   ) -> Double raise @failure.Failure {
-    let value = (@string.parse_int(background[offset:offset + 2], base=16).to_double() /
+    let value = (@string.parse_int(background[offset:offset + 2], radix=16).to_double() /
     255) catch {
       _ =>
         @failure.reject("invalid-style", "Invalid automatic color background")

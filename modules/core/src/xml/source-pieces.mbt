@@ -67,7 +67,7 @@ fn SourcePieces::source(self : SourcePieces) -> String {
 ///|
 /// Read a source range without serializing the rest of the part.
 /// ```mbt check
-/// test {
+/// test "XML source views read a range without serializing the part" {
 ///   let xml = @xml.Document::parse(b"<r>ABC</r>", "part.xml", 8, 32)
 ///   assert_eq(xml.source_view(3, 6), "ABC")
 /// }

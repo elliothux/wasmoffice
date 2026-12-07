@@ -180,7 +180,7 @@ fn Session::edit_local_image_fills(
       code="invalid-transform",
       part~,
       offset~,
-      message="Image fill exceeds the page coordinate budget"
+      message="Image fill exceeds the page coordinate budget",
     ) =>
       @failure.reject(
         "invalid-image-tile",
