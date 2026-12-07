@@ -1,4 +1,4 @@
-import { sceneRasterRegion } from "@open-document/wasm/abi/flat-scene";
+import { sceneRasterRegion } from "@wasmoffice/wasm/abi/flat-scene";
 import { CanvasRenderer } from "./drawing.js";
 import { intersectsDamage } from "./drawing-damage.js";
 import type { RasterCommand, RasterFrame } from "./raster-frame.js";

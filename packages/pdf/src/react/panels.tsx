@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Command, Group } from "@open-document/ui/controls";
-import type { IconName } from "@open-document/ui/icons";
-import { messages, type MessageKey } from "@open-document/ui/messages";
-import { EditorPanel } from "@open-document/ui";
-import type { RibbonAction } from "@open-document/ui/ribbon";
-import type { RibbonTab } from "@open-document/ui/types";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import type { IconName } from "@wasmoffice/ui/icons";
+import { messages, type MessageKey } from "@wasmoffice/ui/messages";
+import { EditorPanel } from "@wasmoffice/ui";
+import type { RibbonAction } from "@wasmoffice/ui/ribbon";
+import type { RibbonTab } from "@wasmoffice/ui/types";
 import type { PdfMetadata } from "../core/pdf.js";
 import type { PanelProps } from "./context.js";
 import { ObjectCommands } from "./objects.js";
@@ -328,7 +328,7 @@ export function Properties(props: PanelProps) {
       close={close}
       closeDisabled={closeDisabled}
     >
-      <div className="od-pdf-task-content">
+      <div className="wasmoffice-pdf-task-content">
         {id === "search" && <PdfSearch {...props} />}
         {id === "reading" && <ReadingTools {...props} />}
         {id === "redaction" && <RedactionPanel {...editable} />}
@@ -402,7 +402,7 @@ function FileDetails({ file, state }: PanelProps) {
       {metadata?.readOnlyReason && (
         <p role="status">{pdfReason(state.locale, metadata.readOnlyReason)}</p>
       )}
-      <dl className="od-pdf-file-details">
+      <dl className="wasmoffice-pdf-file-details">
         {(["Title", "Author", "Subject", "Keywords"] as const).map(
           (key, index) => (
             <div key={key}>

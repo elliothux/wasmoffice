@@ -1,6 +1,6 @@
 import type { SpreadsheetEditor } from "../web/index.js";
-import type { EditorOutput } from "@open-document/web-core/editor-state";
-import type { ClipboardActions } from "@open-document/ui/types";
+import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
+import type { ClipboardActions } from "@wasmoffice/ui/types";
 export async function output(
   editor: SpreadsheetEditor,
   kind: string,

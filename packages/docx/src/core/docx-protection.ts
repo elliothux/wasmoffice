@@ -1,4 +1,4 @@
-import { officePasswordUnits } from "@open-document/wasm/engine-source";
+import { officePasswordUnits } from "@wasmoffice/wasm/engine-source";
 
 export interface DocxProtection {
   revision: number;

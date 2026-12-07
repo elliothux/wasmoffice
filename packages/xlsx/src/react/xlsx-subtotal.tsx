@@ -1,6 +1,6 @@
 import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useState } from "react";
-import { xlsxSubtotalCells } from "@open-document/wasm/engine-source";
+import { xlsxSubtotalCells } from "@wasmoffice/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
   subtotalFunctions,
@@ -8,8 +8,8 @@ import {
   type XlsxSubtotals,
 } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxSubtotal({
   editor,

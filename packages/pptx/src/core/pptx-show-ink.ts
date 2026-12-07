@@ -1,5 +1,5 @@
-import { record } from "@open-document/wasm/abi/validation";
-import { pptxShowInkStrokePoints } from "@open-document/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
+import { pptxShowInkStrokePoints } from "@wasmoffice/wasm/engine-source";
 
 export type PptxShowInkChange =
   | {

@@ -1,17 +1,20 @@
-.od-pptx-slide-rail {
-  --od-pptx-rail-default: 184px;
-  --od-pptx-rail-min: 96px;
-  --od-pptx-rail-max: 360px;
-  --od-pptx-rail-share: 40cqw;
+.wasmoffice-pptx-slide-rail {
+  --wasmoffice-pptx-rail-default: 184px;
+  --wasmoffice-pptx-rail-min: 96px;
+  --wasmoffice-pptx-rail-max: 360px;
+  --wasmoffice-pptx-rail-share: 40cqw;
   position: relative;
   display: flex;
   flex: none;
   min-height: 0;
-  width: var(--od-pptx-rail-default);
-  max-width: min(var(--od-pptx-rail-max), var(--od-pptx-rail-share));
+  width: var(--wasmoffice-pptx-rail-default);
+  max-width: min(
+    var(--wasmoffice-pptx-rail-max),
+    var(--wasmoffice-pptx-rail-share)
+  );
 }
 
-.od-pptx-slide-divider {
+.wasmoffice-pptx-slide-divider {
   position: absolute;
   z-index: 2;
   inset-block: 0;
@@ -25,31 +28,31 @@
   touch-action: none;
 }
 
-.od-pptx-slide-divider::after {
+.wasmoffice-pptx-slide-divider::after {
   content: "";
   width: 3px;
   height: 28px;
-  border-radius: var(--od-ui-radius);
-  background: var(--od-ui-line-strong);
+  border-radius: var(--wasmoffice-ui-radius);
+  background: var(--wasmoffice-ui-line-strong);
 }
 
-.od-pptx-slide-divider:is(:hover, :focus-visible)::after {
-  background: var(--od-ui-accent);
+.wasmoffice-pptx-slide-divider:is(:hover, :focus-visible)::after {
+  background: var(--wasmoffice-ui-accent);
 }
 
-.od-pptx-slide-divider:focus-visible {
-  outline: 2px solid var(--od-ui-accent);
+.wasmoffice-pptx-slide-divider:focus-visible {
+  outline: 2px solid var(--wasmoffice-ui-accent);
   outline-offset: -2px;
 }
 
-.od-pptx-arrange-actions {
+.wasmoffice-pptx-arrange-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   margin-block: 4px;
 }
 
-.od-pptx-arrange-actions button {
+.wasmoffice-pptx-arrange-actions button {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -57,68 +60,69 @@
   text-align: start;
 }
 
-.od-pptx-arrange-actions svg {
+.wasmoffice-pptx-arrange-actions svg {
   flex-shrink: 0;
 }
 
-.od-pptx-arrange-actions span {
+.wasmoffice-pptx-arrange-actions span {
   overflow-wrap: anywhere;
 }
 
-.od-surface[data-format="pptx"] > [role="region"] > ol {
+.wasmoffice-surface[data-format="pptx"] > [role="region"] > ol {
   display: none;
 }
 
-.od-pptx-object-row {
+.wasmoffice-pptx-object-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   column-gap: 4px;
 }
 
-.od-pptx-object-row > [data-object] {
+.wasmoffice-pptx-object-row > [data-object] {
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-.od-pptx-object-row > ol {
+.wasmoffice-pptx-object-row > ol {
   grid-column: 1 / -1;
   padding-inline-start: 8px;
 }
 
-.od-slide-entry {
+.wasmoffice-slide-entry {
   position: relative;
   margin: 0 0 6px;
   border-radius: 8px;
 }
 
-.od-slide-entry[data-drop] {
-  box-shadow: 0 -2px 0 var(--od-ui-accent);
+.wasmoffice-slide-entry[data-drop] {
+  box-shadow: 0 -2px 0 var(--wasmoffice-ui-accent);
 }
 
-.od-sidebar.od-slide-list {
+.wasmoffice-sidebar.wasmoffice-slide-list {
   width: 100%;
   min-width: 0;
   padding: 12px 10px;
 }
 
-.od-slide-list .od-slide-select {
+.wasmoffice-slide-list .wasmoffice-slide-select {
   padding: 4px;
   border-radius: 8px;
-  color: var(--od-ui-muted);
-  font-size: var(--od-ui-tiny);
+  color: var(--wasmoffice-ui-muted);
+  font-size: var(--wasmoffice-ui-tiny);
   font-weight: 400;
 }
 
-.od-sidebar.od-slide-list .od-slide-select:is([aria-current], :enabled:hover) {
+.wasmoffice-sidebar.wasmoffice-slide-list
+  .wasmoffice-slide-select:is([aria-current], :enabled:hover) {
   background: transparent;
 }
 
-.od-slide-select[draggable="true"] {
+.wasmoffice-slide-select[draggable="true"] {
   cursor: grab;
 }
 
-.od-slide-select > span:last-child {
+.wasmoffice-slide-select > span:last-child {
   display: block;
   padding: 6px 24px 0 2px;
   overflow: hidden;
@@ -126,44 +130,46 @@
   white-space: nowrap;
 }
 
-.od-slide-preview {
+.wasmoffice-slide-preview {
   display: block;
   overflow: hidden;
   border-radius: 4px;
-  background: var(--od-ui-surface);
+  background: var(--wasmoffice-ui-surface);
   box-shadow:
-    0 0 0 1px var(--od-ui-line),
-    var(--od-ui-shadow-sm);
-  transition: box-shadow 120ms var(--od-ui-ease);
+    0 0 0 1px var(--wasmoffice-ui-line),
+    var(--wasmoffice-ui-shadow-sm);
+  transition: box-shadow 120ms var(--wasmoffice-ui-ease);
 }
 
-.od-slide-select:enabled:hover .od-slide-preview {
+.wasmoffice-slide-select:enabled:hover .wasmoffice-slide-preview {
   box-shadow:
-    0 0 0 1px var(--od-ui-line-strong),
-    var(--od-ui-shadow-md);
+    0 0 0 1px var(--wasmoffice-ui-line-strong),
+    var(--wasmoffice-ui-shadow-md);
 }
 
-.od-slide-select[aria-current] .od-slide-preview {
+.wasmoffice-slide-select[aria-current] .wasmoffice-slide-preview {
   box-shadow:
-    0 0 0 2px var(--od-ui-accent),
-    var(--od-ui-shadow-md);
+    0 0 0 2px var(--wasmoffice-ui-accent),
+    var(--wasmoffice-ui-shadow-md);
 }
 
-.od-slide-list .od-slide-select[aria-current] > span:last-child {
-  color: var(--od-ui-ink);
+.wasmoffice-slide-list
+  .wasmoffice-slide-select[aria-current]
+  > span:last-child {
+  color: var(--wasmoffice-ui-ink);
   font-weight: 500;
 }
 
-.od-thumbnail-bitmap {
+.wasmoffice-thumbnail-bitmap {
   display: block;
   width: 100%;
 }
 
-.od-slide-preview .od-thumbnail-bitmap {
+.wasmoffice-slide-preview .wasmoffice-thumbnail-bitmap {
   height: 100%;
 }
 
-.od-slide-list .od-slide-menu {
+.wasmoffice-slide-list .wasmoffice-slide-menu {
   position: absolute;
   right: 2px;
   bottom: 0;
@@ -172,85 +178,85 @@
   width: 22px;
   height: 22px;
   padding: 0;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
   opacity: 0;
 }
 
-.od-slide-entry:is(:hover, :focus-within) .od-slide-menu,
-.od-slide-menu[data-popup-open] {
+.wasmoffice-slide-entry:is(:hover, :focus-within) .wasmoffice-slide-menu,
+.wasmoffice-slide-menu[data-popup-open] {
   opacity: 1;
 }
 
-.od-slide-menu svg {
+.wasmoffice-slide-menu svg {
   width: 14px;
   height: 14px;
 }
 
-.od-slide-gallery {
+.wasmoffice-slide-gallery {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
-.od-slide-gallery label {
+.wasmoffice-slide-gallery label {
   display: grid;
   gap: 3px;
   padding: 5px;
-  border: 1px solid var(--od-ui-line);
+  border: 1px solid var(--wasmoffice-ui-line);
   border-radius: 4px;
   cursor: pointer;
 }
 
-.od-slide-gallery label:has(input:checked) {
-  border-color: var(--od-ui-accent);
-  background: var(--od-ui-hover);
+.wasmoffice-slide-gallery label:has(input:checked) {
+  border-color: var(--wasmoffice-ui-accent);
+  background: var(--wasmoffice-ui-hover);
 }
 
-.od-slide-gallery label > span:last-child {
+.wasmoffice-slide-gallery label > span:last-child {
   overflow-wrap: anywhere;
 }
 
-.od-slide-notes {
+.wasmoffice-slide-notes {
   flex: 0 0 auto;
-  border-top: 1px solid var(--od-ui-line);
-  background: var(--od-ui-surface);
+  border-top: 1px solid var(--wasmoffice-ui-line);
+  background: var(--wasmoffice-ui-surface);
 }
 
-.od-slide-notes summary {
+.wasmoffice-slide-notes summary {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 32px;
   padding: 0 14px;
-  color: var(--od-ui-muted);
-  font-size: var(--od-ui-small);
+  color: var(--wasmoffice-ui-muted);
+  font-size: var(--wasmoffice-ui-small);
   font-weight: 500;
   list-style: none;
 }
 
-.od-slide-notes summary::-webkit-details-marker {
+.wasmoffice-slide-notes summary::-webkit-details-marker {
   display: none;
 }
 
-.od-slide-notes summary::before {
+.wasmoffice-slide-notes summary::before {
   content: "";
   width: 5px;
   height: 5px;
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform 120ms var(--od-ui-ease);
+  transition: transform 120ms var(--wasmoffice-ui-ease);
 }
 
-.od-slide-notes[open] summary::before {
+.wasmoffice-slide-notes[open] summary::before {
   transform: rotate(45deg);
 }
 
-.od-slide-notes summary:hover {
-  color: var(--od-ui-ink);
+.wasmoffice-slide-notes summary:hover {
+  color: var(--wasmoffice-ui-ink);
 }
 
-.od-slide-notes fieldset {
+.wasmoffice-slide-notes fieldset {
   display: flex;
   gap: 8px;
   align-items: start;
@@ -259,7 +265,7 @@
   padding: 0 14px 12px;
 }
 
-.od-slide-notes textarea {
+.wasmoffice-slide-notes textarea {
   flex: 1;
   min-width: 0;
   min-height: 64px;
@@ -267,13 +273,13 @@
   resize: vertical;
 }
 
-.od-pptx-source-picker select:focus-visible {
-  outline: 2px solid var(--od-ui-accent);
+.wasmoffice-pptx-source-picker select:focus-visible {
+  outline: 2px solid var(--wasmoffice-ui-accent);
   outline-offset: -1px;
   box-shadow: none;
 }
 
-.od-pptx-crop-overlay {
+.wasmoffice-pptx-crop-overlay {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -281,9 +287,9 @@
   touch-action: none;
   user-select: none;
 }
-.od-pptx-crop-overlay [data-grip]:focus-visible {
-  outline: 2px solid var(--od-ui-accent);
+.wasmoffice-pptx-crop-overlay [data-grip]:focus-visible {
+  outline: 2px solid var(--wasmoffice-ui-accent);
 }
-:has(> .od-pptx-crop-overlay) > canvas:nth-of-type(2) {
+:has(> .wasmoffice-pptx-crop-overlay) > canvas:nth-of-type(2) {
   visibility: hidden;
 }

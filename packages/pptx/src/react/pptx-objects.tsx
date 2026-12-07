@@ -1,4 +1,4 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import { PptxHyperlinkForm } from "./pptx-hyperlink.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { PptxConnectors } from "./pptx-connectors.js";
@@ -7,17 +7,17 @@ import {
   pptxTableColumnCount,
   pptxTableRowCount,
   pptxTextFrameUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { PptxShapeOptions } from "./pptx-shape-options.js";
 import { PptxDiagram } from "./pptx-diagram.js";
-import { WordArt } from "@open-document/ui/word-art";
+import { WordArt } from "@wasmoffice/ui/word-art";
 import { PptxMedia } from "./pptx-media.js";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxObjectEdit } from "../web/pptx.js";
 import { pptxInsertKinds } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { PptxPaint } from "./pptx-paint.js";
 import { PptxCharts } from "./pptx-chart.js";
 import { PptxMath } from "./pptx-math.js";
@@ -33,7 +33,7 @@ import {
   PptxTableSize,
   PptxTableStyle,
 } from "./pptx-cells.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 type Insert = Extract<PptxObjectEdit, { action: "insert" }>;
 

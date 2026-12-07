@@ -8,7 +8,7 @@ import type {
   DocxHit,
   DocxOverview,
 } from "../core/foundation.js";
-import type { EditorSnapshot } from "@open-document/web-core/editor-state";
+import type { EditorSnapshot } from "@wasmoffice/web-core/editor-state";
 import type { PageLayout } from "../core/preview.js";
 import type { DocxSelectionView } from "../core/docx-hit.js";
 

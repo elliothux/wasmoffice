@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
-import { messages } from "@open-document/ui/messages";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
+import { messages } from "@wasmoffice/ui/messages";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 

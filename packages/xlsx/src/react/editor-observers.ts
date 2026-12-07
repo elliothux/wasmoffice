@@ -1,5 +1,5 @@
 import type { SpreadsheetEditor } from "../web/index.js";
-import type { Product } from "@open-document/ui/types";
+import type { Product } from "@wasmoffice/ui/types";
 
 export function xlsxCatalog(editor: SpreadsheetEditor): readonly unknown[] {
   const q = editor.currentState;

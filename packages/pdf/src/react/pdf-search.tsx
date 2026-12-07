@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import type { PanelProps } from "./context.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 const pageSize = 24;
 
@@ -32,7 +32,7 @@ export function PdfSearch({ controller, state, file, disabled }: PanelProps) {
   }, [data.matchIndex]);
 
   return (
-    <div className="od-pdf-search">
+    <div className="wasmoffice-pdf-search">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -69,7 +69,7 @@ export function PdfSearch({ controller, state, file, disabled }: PanelProps) {
         {t.matches}: {length}
         {searching ? ` (${t.pages} ${data.searchPage})` : ""}
       </p>
-      <div className="od-pdf-action-row">
+      <div className="wasmoffice-pdf-action-row">
         <button
           type="button"
           disabled={disabled || !length}
@@ -107,7 +107,7 @@ export function PdfSearch({ controller, state, file, disabled }: PanelProps) {
         })}
       </ol>
       {length > pageSize && (
-        <div className="od-pdf-action-row">
+        <div className="wasmoffice-pdf-action-row">
           <button
             type="button"
             disabled={start === 0}

@@ -1,5 +1,5 @@
 import type { PdfEditor } from "../web/index.js";
-import type { Product } from "@open-document/ui/types";
+import type { Product } from "@wasmoffice/ui/types";
 
 export function pdfCatalog(editor: PdfEditor): readonly unknown[] {
   const q = editor.snapshot;

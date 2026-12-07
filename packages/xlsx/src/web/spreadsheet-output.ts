@@ -1,7 +1,7 @@
 import type {
   EditorOutput,
   EditorState,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import type { PrintOptions, XlsxQuery } from "../core/xlsx.js";
 import type { SpreadsheetEditorQueue } from "./spreadsheet-editor-queue.js";
 import type { SpreadsheetEditorData } from "./spreadsheet-semantics.js";

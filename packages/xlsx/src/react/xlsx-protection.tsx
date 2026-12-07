@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { officePasswordUnits } from "@open-document/wasm/engine-source";
+import { officePasswordUnits } from "@wasmoffice/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 
 export function XlsxProtection({
   controller,

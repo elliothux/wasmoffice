@@ -3,7 +3,7 @@ import type { EditState } from "../core/foundation.js";
 import { assertDocxSelection } from "./document-selection.js";
 import type { DocumentEditor } from "./editor.js";
 import type { DocxTableEdit } from "../core/foundation.js";
-import { viewOnlyError } from "@open-document/web-core/view-mode";
+import { viewOnlyError } from "@wasmoffice/web-core/view-mode";
 
 export function createDocxClipboardInput(
   client: () => FoundationClient,
@@ -56,8 +56,8 @@ export function createDocxClipboardInput(
   };
 }
 
-const docxCellsMime = "web application/x-open-document-docx-cells";
-const docxBodyMime = "web application/x-open-document-docx-body";
+const docxCellsMime = "web application/x-wasmoffice-docx-cells";
+const docxBodyMime = "web application/x-wasmoffice-docx-body";
 export async function copyDocxSelection(
   client: FoundationClient,
   state: EditState,

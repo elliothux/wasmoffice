@@ -1,10 +1,10 @@
 import type { XlsxClient } from "./xlsx.js";
 import type { PointerHost } from "./spreadsheet-pointer.js";
-import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import type { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
 import {
   PointerSelection,
   type PointerPoint,
-} from "@open-document/web-core/pointer-selection";
+} from "@wasmoffice/web-core/pointer-selection";
 import { paintTimelineEndpoints } from "./spreadsheet-timeline-endpoints.js";
 import type { XlsxViewport } from "../core/xlsx.js";
 

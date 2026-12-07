@@ -1,4 +1,4 @@
-# AGENTS — Open Document
+# AGENTS — wasmoffice
 
 ## Goal
 

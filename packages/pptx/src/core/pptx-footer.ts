@@ -1,8 +1,8 @@
 import {
   pptxFooterParagraphCount,
   pptxFooterTextUnits,
-} from "@open-document/wasm/engine-source";
-import { record } from "@open-document/wasm/abi/validation";
+} from "@wasmoffice/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
 
 export interface PptxFooterContent {
   date:

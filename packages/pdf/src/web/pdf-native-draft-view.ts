@@ -1,5 +1,5 @@
-import { orderSemanticChildren } from "@open-document/web-core/a11y-projector";
-import { preventImeLineBreak } from "@open-document/web-core/text-input";
+import { orderSemanticChildren } from "@wasmoffice/web-core/a11y-projector";
+import { preventImeLineBreak } from "@wasmoffice/web-core/text-input";
 import {
   pdfDraftControls,
   pdfInkPadLabel,

@@ -1,16 +1,16 @@
 export type { PanelProps } from "./context.js";
 import type { PanelProps } from "./context.js";
-import { Command, Group } from "@open-document/ui/controls";
+import { Command, Group } from "@wasmoffice/ui/controls";
 import {
   EditorColorPalette,
   EditorCommandButton,
   EditorFontControls,
   EditorPanel,
-} from "@open-document/ui";
-import { Icon, type IconName } from "@open-document/ui/icons";
-import { RibbonActions, RibbonMenu } from "@open-document/ui/ribbon";
-import { messages, type MessageKey } from "@open-document/ui/messages";
-import type { RibbonTab } from "@open-document/ui/types";
+} from "@wasmoffice/ui";
+import { Icon, type IconName } from "@wasmoffice/ui/icons";
+import { RibbonActions, RibbonMenu } from "@wasmoffice/ui/ribbon";
+import { messages, type MessageKey } from "@wasmoffice/ui/messages";
+import type { RibbonTab } from "@wasmoffice/ui/types";
 import { XlsxNumberFormat } from "./xlsx-number-format.js";
 import { XlsxBorders } from "./xlsx-borders.js";
 import {
@@ -189,7 +189,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
               )
             }
           />
-          <div className="od-xlsx-font-toggles">
+          <div className="wasmoffice-xlsx-font-toggles">
             {(["bold", "italic", "underline", "strike"] as const).map((id) => (
               <EditorCommandButton key={id} id={id} iconOnly />
             ))}
@@ -219,7 +219,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
         <Group label={t.cellFormat}>
           <XlsxNumberFormat {...props} />
           <XlsxBorders {...props} />
-          <div className="od-xlsx-align-toggles">
+          <div className="wasmoffice-xlsx-align-toggles">
             {(["left", "center", "right", "justify"] as const).map(
               (horizontal, index) => {
                 const label = [
@@ -232,7 +232,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
                   <button
                     key={horizontal}
                     type="button"
-                    className="od-icon-command"
+                    className="wasmoffice-icon-command"
                     aria-label={label}
                     title={label}
                     aria-pressed={
@@ -257,7 +257,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
           <RibbonMenu
             label={t.clearMenu}
             portal={workspace.portal}
-            className="od-command"
+            className="wasmoffice-command"
             disabled={disabled}
             actions={[
               {
@@ -322,7 +322,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
               actions={freezeActions({ controller, state, editor, disabled })}
               label={t.freezePanes}
               portal={workspace.portal}
-              className="od-command"
+              className="wasmoffice-command"
               disabled={
                 disabled ||
                 !!state.document?.recoveryNeeded ||

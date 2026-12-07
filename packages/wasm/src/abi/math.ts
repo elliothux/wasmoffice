@@ -1,6 +1,6 @@
 import type { TextStyle } from "./shape.js";
 import { record } from "./validation.js";
-import { mathTextUnits } from "@open-document/wasm/engine-source";
+import { mathTextUnits } from "@wasmoffice/wasm/engine-source";
 
 export interface MathFormat {
   family: string;

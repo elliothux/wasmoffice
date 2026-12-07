@@ -1,5 +1,5 @@
-import type { FrameRequest } from "@open-document/web-core/frame";
-import type { SurfaceBitmap } from "@open-document/web-core/image";
+import type { FrameRequest } from "@wasmoffice/web-core/frame";
+import type { SurfaceBitmap } from "@wasmoffice/web-core/image";
 import type { PptxCommand } from "./pptx-command.js";
 import type { PptxGeometry } from "./pptx-objects.js";
 import type { PptxLayout } from "./pptx-output.js";

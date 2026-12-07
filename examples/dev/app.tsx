@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { DelimitedOptions } from "@open-document/ui/types";
+import type { DelimitedOptions } from "@wasmoffice/ui/types";
 import type { EditorOptions, MountedEditor } from "./formats.js";
 import { previewErrorMessage } from "./formats.js";
 import { EditorHost } from "./editor-host.js";
 import { previewResources } from "./resources.js";
-import {
-  AccentIcon,
-  type AccentIconName,
-} from "@open-document/ui/accent-icons";
+import { AccentIcon, type AccentIconName } from "@wasmoffice/ui/accent-icons";
 
 const formats: readonly (readonly [string, AccentIconName])[] = [
   ["docx", "file-text"],
@@ -57,7 +54,7 @@ export function App() {
   useEffect(() => {
     if (!editor || !import.meta.env.DEV) return;
     const abort = new AbortController();
-    void import("@open-document/devtools")
+    void import("@wasmoffice/devtools")
       .then(({ setupDevTools }) => {
         if (abort.signal.aborted) return;
         const dispose = setupDevTools(editor);
@@ -188,7 +185,7 @@ export function App() {
                 ))
               )}
             </div>
-            <h1>Open Document</h1>
+            <h1>wasmoffice</h1>
             <p>拖入文件，或从本地选择一个文档开始编辑。</p>
             <button type="button" disabled={opening} onClick={chooseFile}>
               {opening ? "正在打开…" : "打开文件"}

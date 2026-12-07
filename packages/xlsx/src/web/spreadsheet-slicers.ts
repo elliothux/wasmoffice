@@ -1,7 +1,7 @@
 import type { XlsxClient } from "./xlsx.js";
 import type { XlsxSlicerView } from "../core/xlsx.js";
 import type { PointerHost } from "./spreadsheet-pointer.js";
-import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import type { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
 import { SpreadsheetTimelinePointer } from "./spreadsheet-timeline-pointer.js";
 import { SpreadsheetSlicerPointer } from "./spreadsheet-slicer-pointer.js";
 import { stepTimelineEndpoint } from "./spreadsheet-timeline-endpoints.js";

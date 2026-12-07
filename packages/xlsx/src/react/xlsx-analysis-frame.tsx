@@ -1,8 +1,8 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { checkXlsxDrawingFrame, type XlsxDrawingFrame } from "../web/xlsx.js";
 import type { UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function AnalysisFrameEditor({
   frame,

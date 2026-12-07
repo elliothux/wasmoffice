@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
-import { messages } from "@open-document/ui/messages";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
+import { messages } from "@wasmoffice/ui/messages";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { PresentationInputError } from "../web/presentation-input-error.js";

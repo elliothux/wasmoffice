@@ -1,9 +1,9 @@
 import {
   bindViewportPinch,
   observeViewportSize,
-} from "@open-document/web-core/viewport-zoom";
-import { bindClipboard } from "@open-document/web-core/clipboard";
-import type { EditorSnapshot } from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/viewport-zoom";
+import { bindClipboard } from "@wasmoffice/web-core/clipboard";
+import type { EditorSnapshot } from "@wasmoffice/web-core/editor-state";
 import type { EditState } from "../core/foundation.js";
 
 export interface DocumentWheelHost {

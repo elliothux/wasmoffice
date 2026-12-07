@@ -61,12 +61,12 @@ export class SpreadsheetHeaders {
     private readonly host: PointerHost,
     private readonly signal: AbortSignal,
   ) {
-    this.layer.className = "od-xlsx-axis-layer";
-    this.menu.className = "od-menu od-xlsx-axis-menu";
+    this.layer.className = "wasmoffice-xlsx-axis-layer";
+    this.menu.className = "wasmoffice-menu wasmoffice-xlsx-axis-menu";
     this.menu.popover = "auto";
     this.menu.tabIndex = -1;
     this.menu.setAttribute("role", "menu");
-    this.dialog.className = "od-xlsx-axis-dialog";
+    this.dialog.className = "wasmoffice-xlsx-axis-dialog";
     this.value.type = "number";
     this.value.required = true;
     this.value.min = "0";
@@ -222,7 +222,7 @@ export class SpreadsheetHeaders {
   private makeHeader(key: string, axis: Axis, index: number): Header {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "od-xlsx-axis-button";
+    button.className = "wasmoffice-xlsx-axis-button";
     button.dataset.axisHeader = key;
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
@@ -330,7 +330,7 @@ export class SpreadsheetHeaders {
       },
     );
     const caption = document.createElement("span");
-    caption.className = "od-xlsx-axis-caption";
+    caption.className = "wasmoffice-xlsx-axis-caption";
     caption.textContent = labels.name;
     this.menu.replaceChildren(caption, ...items);
     if (protectedReason) {

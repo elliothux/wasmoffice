@@ -1,8 +1,8 @@
 import {
   TextEditSession,
   type NativeInputHost,
-} from "@open-document/web-core/text-input";
-import { pptxTextFrameUnits } from "@open-document/wasm/engine-source";
+} from "@wasmoffice/web-core/text-input";
+import { pptxTextFrameUnits } from "@wasmoffice/wasm/engine-source";
 import type { PptxQuery } from "../core/pptx.js";
 import type { PptxClient } from "./pptx.js";
 

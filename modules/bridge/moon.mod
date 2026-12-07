@@ -1,4 +1,4 @@
-name = "open_document/bridge"
+name = "wasmoffice/bridge"
 
 version = "0.0.1"
 
@@ -9,7 +9,7 @@ source = "src"
 preferred_target = "wasm-gc"
 
 import {
-  "open_document/core@0.0.1",
-  "open_document/formats@0.0.1",
-  "open_document/layout@0.0.1",
+  "wasmoffice/core@0.0.1",
+  "wasmoffice/formats@0.0.1",
+  "wasmoffice/layout@0.0.1",
 }

@@ -1,5 +1,5 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
-import { xlsxSubtotalCells } from "@open-document/wasm/engine-source";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
+import { xlsxSubtotalCells } from "@wasmoffice/wasm/engine-source";
 import { xlsxBounds } from "./xlsx-geometry.js";
 
 export const subtotalFunctions = ["sum", "count", "average"] as const;

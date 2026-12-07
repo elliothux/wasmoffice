@@ -3,7 +3,7 @@ import type {
   DrawGlyphRun,
   DrawMatrix,
   PdfGlyphCommand,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 import type { CanvasRasterMode } from "./drawing.js";
 import type { StrokeMaskCache } from "./stroke-mask.js";
 import { strokeCoverage } from "./pdf-stroke.js";

@@ -5,20 +5,17 @@ import type {
   WorkerInitialization,
 } from "./protocol.js";
 export type { WorkerInitialization } from "./protocol.js";
-import { DocumentError, checkFontInput } from "@open-document/wasm/abi/session";
-import { OutlineDelta } from "@open-document/wasm/abi/outline-delta";
+import { DocumentError, checkFontInput } from "@wasmoffice/wasm/abi/session";
+import { OutlineDelta } from "@wasmoffice/wasm/abi/outline-delta";
 import {
   SceneStrings,
   sceneRegions,
   visitScenes,
-} from "@open-document/wasm/abi/flat-scene";
-import { DomainDelta } from "@open-document/wasm/abi/domain-delta";
+} from "@wasmoffice/wasm/abi/flat-scene";
+import { DomainDelta } from "@wasmoffice/wasm/abi/domain-delta";
 import { visitBitmaps } from "./image.js";
 import type { RasterCommand, SceneRasterClient } from "./raster-frame.js";
-import type {
-  DocumentStage,
-  InputLimits,
-} from "@open-document/wasm/abi/session";
+import type { DocumentStage, InputLimits } from "@wasmoffice/wasm/abi/session";
 
 export function documentFailure(
   stage: DocumentStage,

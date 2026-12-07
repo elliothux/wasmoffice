@@ -1,8 +1,8 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
-import { docxHyperlinkTargetUnits } from "@open-document/wasm/engine-source";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
+import { docxHyperlinkTargetUnits } from "@wasmoffice/wasm/engine-source";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxDrawingLink({
   controller,

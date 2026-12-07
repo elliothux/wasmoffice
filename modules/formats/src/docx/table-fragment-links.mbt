@@ -1,5 +1,5 @@
 ///|
-let table_fragment_uri = "urn:open-document:table-fragment"
+let table_fragment_uri = "urn:wasmoffice:table-fragment"
 
 ///|
 fn fragment_link_opening(

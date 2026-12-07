@@ -3,7 +3,7 @@ import type { SemanticPage } from "../core/preview.js";
 import {
   setSemanticText,
   VirtualizedA11yProjector,
-} from "@open-document/web-core/a11y-projector";
+} from "@wasmoffice/web-core/a11y-projector";
 
 function projectDocumentText(text: HTMLPreElement) {
   const pages = new WeakMap<SemanticPage, string>();
@@ -52,7 +52,7 @@ export function createDocumentElements(
     "Shift+Enter Control+Enter Meta+Enter Tab Escape",
   );
   input.setAttribute("aria-description", description);
-  input.setAttribute("data-od-canvas-input", "");
+  input.setAttribute("data-wasmoffice-canvas-input", "");
   input.autocomplete = "off";
   input.spellcheck = false;
   input.setAttribute("autocapitalize", "off");

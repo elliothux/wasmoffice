@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxImportInfo } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { readFile } from "@open-document/ui/file";
-import { messages } from "@open-document/ui/messages";
-import { pptxSlideCountLimit } from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+import { readFile } from "@wasmoffice/ui/file";
+import { messages } from "@wasmoffice/ui/messages";
+import { pptxSlideCountLimit } from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxImport({
   editor,

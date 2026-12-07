@@ -1,17 +1,17 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
-import { useTargetDraftState } from "@open-document/ui/target-draft";
-import { preventImeLineBreak } from "@open-document/web-core/text-input";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
+import { preventImeLineBreak } from "@wasmoffice/web-core/text-input";
 import { imageRectangleReason } from "../core/pptx-image-rectangle.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { useId, useLayoutEffect, useRef } from "react";
-import { pptxNotesTextUnits } from "@open-document/wasm/engine-source";
+import { pptxNotesTextUnits } from "@wasmoffice/wasm/engine-source";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { ImageInsetsForm } from "./pptx-picture.js";
 import { GradientStops } from "./pptx-paint.js";
 import type { PptxBackgroundFill } from "../web/pptx.js";
 import { PptxPreview } from "./pptx-preview.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxSlideLayout({
   controller,
@@ -52,7 +52,7 @@ export function PptxSlideLayout({
           {t.slideLayout}
         </EditorPanelHeading>
         <div
-          className="od-slide-gallery"
+          className="wasmoffice-slide-gallery"
           role="radiogroup"
           aria-label={t.chooseSlideLayout}
         >
@@ -162,7 +162,10 @@ export function PptxNotesBar(props: PanelProps) {
   const query = file.editor.getSnapshot().data;
   if (query.editView.kind !== "slide") return null;
   return (
-    <details className="od-slide-notes" key={state.document?.documentId}>
+    <details
+      className="wasmoffice-slide-notes"
+      key={state.document?.documentId}
+    >
       <summary>{messages(state.locale).speakerNotes}</summary>
       <PptxNotes {...props} />
     </details>

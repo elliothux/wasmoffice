@@ -1,5 +1,5 @@
 import { record } from "./validation.js";
-import { gradientStopCount } from "@open-document/wasm/engine-source";
+import { gradientStopCount } from "@wasmoffice/wasm/engine-source";
 
 export type RasterHeader =
   | {

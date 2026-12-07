@@ -1,5 +1,5 @@
 export * from "./docx-chart.js";
-export { type ChartSettings } from "@open-document/wasm/abi/chart";
+export { type ChartSettings } from "@wasmoffice/wasm/abi/chart";
 
 export * from "./docx-ink.js";
 export * from "./docx-tracking.js";
@@ -53,7 +53,7 @@ export {
 export * from "./docx-list.js";
 export * from "./docx-list-level.js";
 
-export { DocumentError } from "@open-document/wasm/abi/session";
+export { DocumentError } from "@wasmoffice/wasm/abi/session";
 
 export * from "./docx-table.js";
 
@@ -71,7 +71,7 @@ export {
   type DocxSearchResult,
 } from "./docx-search.js";
 
-export type { Budget } from "@open-document/wasm/abi/validation";
+export type { Budget } from "@wasmoffice/wasm/abi/validation";
 
 export type { DocxPosition, DocxSelection } from "./docx-hit.js";
 
@@ -104,7 +104,7 @@ export interface DocxQuery {
   decodedBytes: number;
 }
 
-export type { ShapeBatch } from "@open-document/wasm/abi/shape";
+export type { ShapeBatch } from "@wasmoffice/wasm/abi/shape";
 
 export {
   noteNumberFormats,

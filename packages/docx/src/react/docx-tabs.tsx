@@ -1,11 +1,11 @@
 import type { DocumentEditor } from "../web/editor.js";
 import type { TabStop } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 
 import { DocxTabFields } from "./docx-tab-fields.js";
-import { Icon } from "@open-document/ui/icons";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { Icon } from "@wasmoffice/ui/icons";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
 
 interface Props {
   controller: EditorController;

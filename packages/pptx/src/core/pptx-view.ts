@@ -2,8 +2,8 @@ import {
   pptxGridSpacingMaxPoints,
   pptxGridUnitsPerPoint,
   pptxGuideCount,
-} from "@open-document/wasm/engine-source";
-import { record } from "@open-document/wasm/abi/validation";
+} from "@wasmoffice/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
 
 export interface PptxSizeMatch {
   object: string;

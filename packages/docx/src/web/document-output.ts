@@ -3,11 +3,8 @@ import { DocumentError, type EditState } from "../core/foundation.js";
 import type {
   EditorOutput,
   EditorState,
-} from "@open-document/web-core/editor-state";
-import {
-  downloadBytes,
-  docxContentType,
-} from "@open-document/web-core/download";
+} from "@wasmoffice/web-core/editor-state";
+import { downloadBytes, docxContentType } from "@wasmoffice/web-core/download";
 import type { PageCanvas } from "./page-canvas.js";
 import type { PageLayout } from "../core/preview.js";
 

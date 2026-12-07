@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { NativeSlot } from "@open-document/ui/controls";
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
+import { NativeSlot } from "@wasmoffice/ui/controls";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
 
 export function XlsxStatistics({
   state,
@@ -25,7 +25,7 @@ export function XlsxStatistics({
   return (
     <span
       role="group"
-      className="od-xlsx-statistics"
+      className="wasmoffice-xlsx-statistics"
       aria-label={t.selectionStatistics}
       title={statistics.reason || undefined}
     >
@@ -92,7 +92,7 @@ export function XlsxFormula({
     snapshot.dragging ||
     snapshot.recoveryNeeded;
   return (
-    <div className="od-formula" data-expanded={expanded || undefined}>
+    <div className="wasmoffice-formula" data-expanded={expanded || undefined}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -131,17 +131,17 @@ export function XlsxFormula({
         />
         <button type="submit" title={t.goToRange} disabled={navigationDisabled}>
           <Icon name="arrow-right" />
-          <span className="od-sr-only">{t.goToRange}</span>
+          <span className="wasmoffice-sr-only">{t.goToRange}</span>
         </button>
       </form>
-      <label className="od-formula-entry">
+      <label className="wasmoffice-formula-entry">
         <Icon name="function-fx" />
-        <span className="od-sr-only">{t.formulaInput}</span>
+        <span className="wasmoffice-sr-only">{t.formulaInput}</span>
         <NativeSlot node={editor.formulaBar} />
       </label>
       <button
         type="button"
-        className="od-icon-command"
+        className="wasmoffice-icon-command"
         aria-expanded={expanded}
         aria-label={toggleLabel}
         title={toggleLabel}
@@ -155,16 +155,16 @@ export function XlsxFormula({
       {calculationReason && <span role="status">{calculationReason}</span>}
       <button
         type="button"
-        className="od-icon-command"
+        className="wasmoffice-icon-command"
         title={t.calculateNow}
         disabled={disabled}
         onClick={() => controller.run(() => editor.data.recalculate())}
       >
         <Icon name="calculator" />
-        <span className="od-sr-only">{t.calculateNow}</span>
+        <span className="wasmoffice-sr-only">{t.calculateNow}</span>
       </button>
       <label
-        className="od-formula-option"
+        className="wasmoffice-formula-option"
         onMouseDown={(event) => {
           if (event.button === 0) event.preventDefault();
         }}

@@ -1,4 +1,4 @@
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 
 export interface PptxTableStyle {
   id: string;

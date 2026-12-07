@@ -1,5 +1,5 @@
 import type { PdfPlacement } from "../core/pdf.js";
-import { PointerTransformSession } from "@open-document/web-core/interaction-session";
+import { PointerTransformSession } from "@wasmoffice/web-core/interaction-session";
 
 export interface PdfObjectDragView {
   canvas: HTMLCanvasElement;

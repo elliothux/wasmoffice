@@ -1,5 +1,5 @@
 import type { PdfField, PdfQuery } from "../core/pdf.js";
-import { preventImeLineBreak } from "@open-document/web-core/text-input";
+import { preventImeLineBreak } from "@wasmoffice/web-core/text-input";
 import type {
   PdfDraftSession,
   PdfFieldValueDraft,
@@ -454,11 +454,11 @@ export class PdfInlineFields {
       position: "absolute",
       pointerEvents: "none",
       boxSizing: "border-box",
-      boxShadow: "inset 0 0 0 1px var(--od-ui-accent, #5e6ad2)",
+      boxShadow: "inset 0 0 0 1px var(--wasmoffice-ui-accent, #5e6ad2)",
       background:
         kind === "checkbox" || kind === "radio"
           ? "transparent"
-          : "color-mix(in srgb, var(--od-ui-accent, #5e6ad2) 11%, transparent)",
+          : "color-mix(in srgb, var(--wasmoffice-ui-accent, #5e6ad2) 11%, transparent)",
     });
     this.markers.append(marker);
     const entry: Entry = {

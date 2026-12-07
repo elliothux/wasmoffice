@@ -1,5 +1,5 @@
 import type { Canvas2D } from "./canvas-context.js";
-import type { DrawingRegion } from "@open-document/wasm/abi/drawing";
+import type { DrawingRegion } from "@wasmoffice/wasm/abi/drawing";
 
 export function drawingBackingClip(
   canvas: Canvas2D["canvas"],

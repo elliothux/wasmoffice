@@ -1,7 +1,7 @@
 import {
-  "open_document/core/archive",
-  "open_document/core/xml",
-  "open_document/core/failure",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/xml",
+  "wasmoffice/core/failure",
   "moonbitlang/core/encoding/utf8",
 }
 

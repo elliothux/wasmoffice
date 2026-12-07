@@ -1,13 +1,13 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/pptx"
+package "wasmoffice/formats/pptx"
 
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
-  "open_document/core/archive",
-  "open_document/core/failure",
-  "open_document/core/opc",
-  "open_document/layout",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/opc",
+  "wasmoffice/layout",
 }
 
 // Values

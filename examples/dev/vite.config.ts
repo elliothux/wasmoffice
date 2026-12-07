@@ -10,56 +10,56 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: {
     include: [
-      "@open-document/ui > @base-ui/react/context-menu",
-      "@open-document/ui > @base-ui/react/popover",
+      "@wasmoffice/ui > @base-ui/react/context-menu",
+      "@wasmoffice/ui > @base-ui/react/popover",
     ],
   },
   resolve: {
     dedupe: [
       "react",
       "react-dom",
-      "@open-document/wasm",
-      "@open-document/web-core",
-      "@open-document/ui",
+      "@wasmoffice/wasm",
+      "@wasmoffice/web-core",
+      "@wasmoffice/ui",
     ],
     alias: [
       {
-        find: /^@open-document\/wasm\/engine\.wasm(\?.*)?$/,
+        find: /^@wasmoffice\/wasm\/engine\.wasm(\?.*)?$/,
         replacement: `${path("../../packages/wasm/dist/engine.wasm")}$1`,
       },
       {
-        find: "@open-document/wasm/engine-source",
+        find: "@wasmoffice/wasm/engine-source",
         replacement: path("../../packages/wasm/dist/engine-source.js"),
       },
       ...domains.flatMap((domain) => [
         {
-          find: new RegExp(`^@open-document/${domain}/worker(\\?.*)?$`),
+          find: new RegExp(`^@wasmoffice/${domain}/worker(\\?.*)?$`),
           replacement: `${path(`../../packages/${domain}/src/worker/index.ts`)}$1`,
         },
         {
-          find: new RegExp(`^@open-document/${domain}/react$`),
+          find: new RegExp(`^@wasmoffice/${domain}/react$`),
           replacement: path(`../../packages/${domain}/src/react/index.tsx`),
         },
         {
-          find: new RegExp(`^@open-document/${domain}/core$`),
+          find: new RegExp(`^@wasmoffice/${domain}/core$`),
           replacement: path(`../../packages/${domain}/src/core/index.ts`),
         },
         {
-          find: new RegExp(`^@open-document/${domain}/web$`),
+          find: new RegExp(`^@wasmoffice/${domain}/web$`),
           replacement: path(`../../packages/${domain}/src/web/index.ts`),
         },
         {
-          find: `@open-document/${domain}/`,
+          find: `@wasmoffice/${domain}/`,
           replacement: `${path(`../../packages/${domain}/src/`)}`,
         },
       ]),
       ...["ui", "wasm", "web-core", "devtools"].flatMap((name) => [
         {
-          find: new RegExp(`^@open-document/${name}$`),
+          find: new RegExp(`^@wasmoffice/${name}$`),
           replacement: path(`../../packages/${name}/src/index.ts`),
         },
         {
-          find: `@open-document/${name}/`,
+          find: `@wasmoffice/${name}/`,
           replacement: `${path(`../../packages/${name}/src/`)}`,
         },
       ]),

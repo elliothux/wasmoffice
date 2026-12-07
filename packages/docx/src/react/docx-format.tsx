@@ -2,7 +2,7 @@ import {
   EditorColorPalette,
   EditorCommandButton,
   EditorFontControls,
-} from "@open-document/ui";
+} from "@wasmoffice/ui";
 import { useEffect, useRef, useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import type {
@@ -17,11 +17,11 @@ import {
   DOCX_COLUMN_BREAK,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { Icon } from "@open-document/ui/icons";
-import { Command, Group } from "@open-document/ui/controls";
-import { messages } from "@open-document/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxSymbols } from "./docx-symbols.js";
-import { RibbonMenu } from "@open-document/ui/ribbon";
+import { RibbonMenu } from "@wasmoffice/ui/ribbon";
 
 export interface DocxPanelProps {
   controller: EditorController;
@@ -95,7 +95,7 @@ export function NumericFormat({
       }}
     >
       <label>
-        <span className="od-field-caption">{label}</span>
+        <span className="wasmoffice-field-caption">{label}</span>
         <input
           type="number"
           value={draft}
@@ -180,7 +180,7 @@ export function DocxFormatCommands({
         <RibbonMenu
           label={t.breaks}
           portal={portal}
-          className="od-command"
+          className="wasmoffice-command"
           disabled={disabled}
           actions={[
             {
@@ -221,7 +221,7 @@ export function DocxFormatCommands({
     );
   if (section === "advanced")
     return (
-      <div className="od-format-options">
+      <div className="wasmoffice-format-options">
         <Group label={t.font}>
           <Command
             label={t.copyFormat}
@@ -445,7 +445,7 @@ export function DocxFormatCommands({
             <button
               key={value}
               type="button"
-              className="od-icon-command"
+              className="wasmoffice-icon-command"
               disabled={disabled}
               aria-pressed={
                 character?.vertAlign.kind === "mixed" ? "mixed" : active
@@ -454,7 +454,7 @@ export function DocxFormatCommands({
               title={t[value]}
               onClick={() => set({ vertAlign: active ? "baseline" : value })}
             >
-              <span className="od-script-symbol" aria-hidden="true">
+              <span className="wasmoffice-script-symbol" aria-hidden="true">
                 x{value === "superscript" ? <sup>2</sup> : <sub>2</sub>}
               </span>
             </button>
@@ -482,7 +482,7 @@ export function DocxFormatCommands({
           <RibbonMenu
             label={t.highlightColor}
             portal={portal}
-            className="od-icon-command"
+            className="wasmoffice-icon-command"
             disabled={disabled}
             actions={(
               ["yellow", "green", "cyan", "magenta", "none"] as const
@@ -497,7 +497,7 @@ export function DocxFormatCommands({
         )}
         <button
           type="button"
-          className="od-icon-command"
+          className="wasmoffice-icon-command"
           disabled={disabled}
           aria-pressed={!!copied}
           aria-label={t.formatPainter}
@@ -518,7 +518,7 @@ export function DocxFormatCommands({
         </button>
         <button
           type="button"
-          className="od-icon-command"
+          className="wasmoffice-icon-command"
           disabled={disabled}
           aria-label={t.clearFormats}
           title={t.clearFormats}
@@ -550,7 +550,7 @@ export function DocxFormatCommands({
           <button
             key={format}
             type="button"
-            className="od-icon-command"
+            className="wasmoffice-icon-command"
             disabled={disabled}
             aria-label={t[`listFormat_${format}`]}
             title={t[`listFormat_${format}`]}
@@ -575,7 +575,7 @@ export function DocxFormatCommands({
           <button
             key={value}
             type="button"
-            className="od-icon-command"
+            className="wasmoffice-icon-command"
             disabled={paragraphDisabled}
             aria-pressed={
               align?.kind === "mixed"

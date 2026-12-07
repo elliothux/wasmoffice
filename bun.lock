@@ -3,22 +3,22 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "open-document",
+      "name": "wasmoffice",
       "devDependencies": {
-        "@open-document/devtools": "workspace:*",
-        "@open-document/docx": "workspace:*",
-        "@open-document/pdf": "workspace:*",
-        "@open-document/pptx": "workspace:*",
-        "@open-document/ui": "workspace:*",
-        "@open-document/wasm": "workspace:*",
-        "@open-document/web-core": "workspace:*",
-        "@open-document/xlsx": "workspace:*",
         "@tailwindcss/cli": "4.3.3",
         "@tailwindcss/vite": "4.3.3",
         "@types/node": "24.19.2",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react-swc": "4.3.3",
+        "@wasmoffice/devtools": "workspace:*",
+        "@wasmoffice/docx": "workspace:*",
+        "@wasmoffice/pdf": "workspace:*",
+        "@wasmoffice/pptx": "workspace:*",
+        "@wasmoffice/ui": "workspace:*",
+        "@wasmoffice/wasm": "workspace:*",
+        "@wasmoffice/web-core": "workspace:*",
+        "@wasmoffice/xlsx": "workspace:*",
         "oxlint": "1.81.0",
         "prettier": "3.9.6",
         "react": "19.3.1",
@@ -30,10 +30,10 @@
       },
     },
     "packages/devtools": {
-      "name": "@open-document/devtools",
+      "name": "@wasmoffice/devtools",
       "version": "0.0.1",
       "devDependencies": {
-        "@open-document/web-core": "0.0.1",
+        "@wasmoffice/web-core": "0.0.1",
       },
       "peerDependencies": {
         "react": "19.3.1",
@@ -41,66 +41,66 @@
       },
     },
     "packages/docx": {
-      "name": "@open-document/docx",
+      "name": "@wasmoffice/docx",
       "version": "0.0.1",
       "dependencies": {
-        "@open-document/wasm": "0.0.1",
-        "@open-document/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.1",
+        "@wasmoffice/web-core": "0.0.1",
       },
       "peerDependencies": {
-        "@open-document/ui": "0.0.1",
+        "@wasmoffice/ui": "0.0.1",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
       "optionalPeers": [
-        "@open-document/ui",
+        "@wasmoffice/ui",
         "react",
         "react-dom",
       ],
     },
     "packages/pdf": {
-      "name": "@open-document/pdf",
+      "name": "@wasmoffice/pdf",
       "version": "0.0.1",
       "dependencies": {
-        "@open-document/wasm": "0.0.1",
-        "@open-document/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.1",
+        "@wasmoffice/web-core": "0.0.1",
       },
       "peerDependencies": {
-        "@open-document/ui": "0.0.1",
+        "@wasmoffice/ui": "0.0.1",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
       "optionalPeers": [
-        "@open-document/ui",
+        "@wasmoffice/ui",
         "react",
         "react-dom",
       ],
     },
     "packages/pptx": {
-      "name": "@open-document/pptx",
+      "name": "@wasmoffice/pptx",
       "version": "0.0.1",
       "dependencies": {
-        "@open-document/wasm": "0.0.1",
-        "@open-document/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.1",
+        "@wasmoffice/web-core": "0.0.1",
       },
       "peerDependencies": {
-        "@open-document/ui": "0.0.1",
+        "@wasmoffice/ui": "0.0.1",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
       "optionalPeers": [
-        "@open-document/ui",
+        "@wasmoffice/ui",
         "react",
         "react-dom",
       ],
     },
     "packages/ui": {
-      "name": "@open-document/ui",
+      "name": "@wasmoffice/ui",
       "version": "0.0.1",
       "dependencies": {
         "@base-ui/react": "1.9.0",
-        "@open-document/wasm": "0.0.1",
-        "@open-document/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.1",
+        "@wasmoffice/web-core": "0.0.1",
       },
       "peerDependencies": {
         "react": "19.3.1",
@@ -108,30 +108,30 @@
       },
     },
     "packages/wasm": {
-      "name": "@open-document/wasm",
+      "name": "@wasmoffice/wasm",
       "version": "0.0.1",
     },
     "packages/web-core": {
-      "name": "@open-document/web-core",
+      "name": "@wasmoffice/web-core",
       "version": "0.0.1",
       "dependencies": {
-        "@open-document/wasm": "0.0.1",
+        "@wasmoffice/wasm": "0.0.1",
       },
     },
     "packages/xlsx": {
-      "name": "@open-document/xlsx",
+      "name": "@wasmoffice/xlsx",
       "version": "0.0.1",
       "dependencies": {
-        "@open-document/wasm": "0.0.1",
-        "@open-document/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.1",
+        "@wasmoffice/web-core": "0.0.1",
       },
       "peerDependencies": {
-        "@open-document/ui": "0.0.1",
+        "@wasmoffice/ui": "0.0.1",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
       "optionalPeers": [
-        "@open-document/ui",
+        "@wasmoffice/ui",
         "react",
         "react-dom",
       ],
@@ -161,22 +161,6 @@
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.6.0", "", {}, "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=="],
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
-
-    "@open-document/devtools": ["@open-document/devtools@workspace:packages/devtools"],
-
-    "@open-document/docx": ["@open-document/docx@workspace:packages/docx"],
-
-    "@open-document/pdf": ["@open-document/pdf@workspace:packages/pdf"],
-
-    "@open-document/pptx": ["@open-document/pptx@workspace:packages/pptx"],
-
-    "@open-document/ui": ["@open-document/ui@workspace:packages/ui"],
-
-    "@open-document/wasm": ["@open-document/wasm@workspace:packages/wasm"],
-
-    "@open-document/web-core": ["@open-document/web-core@workspace:packages/web-core"],
-
-    "@open-document/xlsx": ["@open-document/xlsx@workspace:packages/xlsx"],
 
     "@oxc-project/types": ["@oxc-project/types@0.155.0", "", {}, "sha512-SeE8JPwW1xs1tHeNycjUtUBdhorRa8o4jlvjwk49R7/Z291i+4DQa7JJIgOm/TaYQZx+QrPQbVJ/9c8dMIZN8Q=="],
 
@@ -387,6 +371,22 @@
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
     "@vitejs/plugin-react-swc": ["@vitejs/plugin-react-swc@4.3.3", "", { "dependencies": { "@rolldown/pluginutils": "^1.0.1", "@swc/core": "^1.15.46" }, "peerDependencies": { "vite": "^4 || ^5 || ^6 || ^7 || ^8" } }, "sha512-bti8ZAcvz4Lh6/e4Uk2k3aa1TiUXbbMsahuqOHvd3MveFTkKDZOA6wQVkpj7J/+tepX/wGfe+lsGh/t24HTXMQ=="],
+
+    "@wasmoffice/devtools": ["@wasmoffice/devtools@workspace:packages/devtools"],
+
+    "@wasmoffice/docx": ["@wasmoffice/docx@workspace:packages/docx"],
+
+    "@wasmoffice/pdf": ["@wasmoffice/pdf@workspace:packages/pdf"],
+
+    "@wasmoffice/pptx": ["@wasmoffice/pptx@workspace:packages/pptx"],
+
+    "@wasmoffice/ui": ["@wasmoffice/ui@workspace:packages/ui"],
+
+    "@wasmoffice/wasm": ["@wasmoffice/wasm@workspace:packages/wasm"],
+
+    "@wasmoffice/web-core": ["@wasmoffice/web-core@workspace:packages/web-core"],
+
+    "@wasmoffice/xlsx": ["@wasmoffice/xlsx@workspace:packages/xlsx"],
 
     "braces": ["braces@3.0.3", "", { "dependencies": { "fill-range": "^7.1.1" } }, "sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA=="],
 

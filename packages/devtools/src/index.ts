@@ -7,7 +7,7 @@ export type { DevToolsSource } from "./panel.js";
 /** Inject a separate inspector; the caller owns its development-only setup and disposal. */
 export function setupDevTools(source: DevToolsSource): () => void {
   const host = document.createElement("aside");
-  host.dataset.openDocumentDevtools = "";
+  host.dataset.wasmofficeDevtools = "";
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent =

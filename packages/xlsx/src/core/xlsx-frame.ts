@@ -1,4 +1,4 @@
-import type { FrameRequest } from "@open-document/web-core/frame";
+import type { FrameRequest } from "@wasmoffice/web-core/frame";
 import type { XlsxCommand } from "./xlsx-command.js";
 import type { XlsxSelectionGeometry, XlsxViewport } from "./xlsx.js";
 import type { XlsxBitmaps } from "./xlsx-media.js";

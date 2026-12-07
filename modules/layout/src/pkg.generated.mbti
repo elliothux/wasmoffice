@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/layout"
+package "wasmoffice/layout"
 
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/set",
-  "open_document/core/failure",
+  "wasmoffice/core/failure",
 }
 
 // Values

@@ -1,5 +1,5 @@
 import { prepareGridInput } from "./spreadsheet-input.js";
-import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import type { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
 import type { XlsxViewport } from "../core/xlsx.js";
 
 export function observeGridViewport(
@@ -137,7 +137,7 @@ export function createGridElements(
   viewport.setAttribute("aria-multiselectable", "true");
   setGridLocale(container, viewport, "en-US");
   viewport.tabIndex = 0;
-  viewport.setAttribute("data-od-canvas-input", "");
+  viewport.setAttribute("data-wasmoffice-canvas-input", "");
   Object.assign(viewport.style, {
     position: "relative",
     overflow: "auto",

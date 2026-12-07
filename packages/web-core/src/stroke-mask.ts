@@ -1,8 +1,5 @@
 import type { Canvas2D } from "./canvas-context.js";
-import type {
-  PathSegment,
-  StrokeGeometry,
-} from "@open-document/wasm/abi/drawing";
+import type { PathSegment, StrokeGeometry } from "@wasmoffice/wasm/abi/drawing";
 
 interface MaskBox {
   left: number;

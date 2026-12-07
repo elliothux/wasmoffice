@@ -1,7 +1,7 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import type { XlsxViewport } from "./xlsx-grid.js";
 import type { XlsxQuery } from "./xlsx-query.js";
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 
 export interface XlsxDrawingRegion {
   rect: DrawRect;

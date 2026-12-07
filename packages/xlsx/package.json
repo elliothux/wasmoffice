@@ -1,5 +1,5 @@
 {
-  "name": "@open-document/xlsx",
+  "name": "@wasmoffice/xlsx",
   "version": "0.0.1",
   "private": true,
   "license": "Apache-2.0",
@@ -42,8 +42,8 @@
     "./worker": "./dist/worker/index.js"
   },
   "dependencies": {
-    "@open-document/wasm": "0.0.1",
-    "@open-document/web-core": "0.0.1"
+    "@wasmoffice/wasm": "0.0.1",
+    "@wasmoffice/web-core": "0.0.1"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"
@@ -51,7 +51,7 @@
   "peerDependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@open-document/ui": "0.0.1"
+    "@wasmoffice/ui": "0.0.1"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -60,7 +60,7 @@
     "react-dom": {
       "optional": true
     },
-    "@open-document/ui": {
+    "@wasmoffice/ui": {
       "optional": true
     }
   }

@@ -1,4 +1,4 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 
 export interface DocxInkStroke {
   points: [number, number][];

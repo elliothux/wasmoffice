@@ -1,7 +1,7 @@
 import type { PdfLayout, PdfQuery, PdfRedactionRegion } from "../core/pdf.js";
 import type { PdfCanvas } from "./pdf-canvas.js";
 import type { PdfReading } from "./pdf-reading.js";
-import { PointerTransformSession } from "@open-document/web-core/interaction-session";
+import { PointerTransformSession } from "@wasmoffice/web-core/interaction-session";
 
 export type PdfMarqueeMode = "note" | "Square" | "Circle" | "redaction";
 
@@ -68,7 +68,7 @@ export class PdfMarquee {
   private readonly pendingRedactions: PdfRedactionRegion[] = [];
 
   constructor(private readonly options: PdfMarqueeOptions) {
-    this.box.className = "od-pdf-marquee-box";
+    this.box.className = "wasmoffice-pdf-marquee-box";
     this.box.setAttribute("aria-hidden", "true");
     Object.assign(this.box.style, {
       position: "absolute",

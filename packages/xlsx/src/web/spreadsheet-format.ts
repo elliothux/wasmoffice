@@ -7,7 +7,7 @@ import {
   type XlsxQuery,
 } from "../core/xlsx.js";
 import type { XlsxClient } from "./xlsx.js";
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 
 export function captureGridFormat(
   client: XlsxClient,

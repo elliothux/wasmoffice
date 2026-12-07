@@ -291,9 +291,7 @@ pub fn Session::edit_bookmark(
     CreateBookmark(name, _) | RemoveBookmark(name) => [name]
     RenameBookmark(name, replacement) => [name, replacement]
   }
-  guard !names.any(name => {
-    @layout.bookmark_name_key(name) == @layout.bookmark_name_key(cover_bookmark)
-  }) else {
+  guard !names.any(is_cover_bookmark) else {
     @failure.reject(
       "protected-content", "Use the cover page command to change its bookmark",
     )

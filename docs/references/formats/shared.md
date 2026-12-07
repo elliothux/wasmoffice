@@ -106,7 +106,7 @@ JPEG、PNG 和 WebP 的浏览器路径按 EXIF 方向计算输出轴，再校验
 
 ## 默认 UI 与编辑宿主
 
-各领域的 `@open-document/<format>/react` 提供 `mountEditor(container, options)`，分别挂载 DOCX、XLSX、PPTX 或 PDF 默认 UI。`container` 由宿主提供可测量的高度。格式由入口确定；`document` 为 `{ name, bytes }`，`resources` 明确提供 `{ engine, workerUrl, fonts, profile }`，可传对应 `budget`、`theme: "light" | "dark"`、`locale: "zh-CN" | "en-US"`、异步 `onSave`、初始 `signal` 和 `styleNonce`。接入代码与普通 JS 示例归[开发说明](../development.md#默认-web-ui)。
+各领域的 `@wasmoffice/<format>/react` 提供 `mountEditor(container, options)`，分别挂载 DOCX、XLSX、PPTX 或 PDF 默认 UI。`container` 由宿主提供可测量的高度。格式由入口确定；`document` 为 `{ name, bytes }`，`resources` 明确提供 `{ engine, workerUrl, fonts, profile }`，可传对应 `budget`、`theme: "light" | "dark"`、`locale: "zh-CN" | "en-US"`、异步 `onSave`、初始 `signal` 和 `styleNonce`。接入代码与普通 JS 示例归[开发说明](../development.md#默认-web-ui)。
 
 DOCX、XLSX、PPTX 也接受 `document: { name, blank: true }`，`OfficeDocument` 类型排除同时传入 `bytes`。包与模板由各自 MoonBit 格式模块生成，继续使用现有输入、包与输出预算；字体仍由宿主显式提供。DOCX 的 `FoundationSession/Client.execute({ operation: "createDocx", budget })` 使用 Letter 页面、一英寸边距、11 pt Times New Roman 和一个空段落。XLSX/PPTX 的具体入口和默认值归下文各格式合同。PDF 同样接受空白创建，默认生成一页 595 × 842 point 的 PDF。
 
@@ -152,7 +152,7 @@ DOCX/PPTX 的组合或拖动需要结束/取消。XLSX 保存先提交已支持�
 
 ## 通用绘制输出
 
-`@open-document/wasm/abi/drawing` 定义 `DrawingBatch`、`DrawingRegion` 和 `DrawCommand`。`DrawingBatch.regions` 是绘制区域数组。DOCX 每区对应一页，XLSX 屏幕结果对应一个视口，PPTX 对应当前幻灯片。区域包含 `width`、`height` 和有序 `commands`。区域原点在左上，坐标为 point，x 向右、y 向下。Renderer 使用 `drawRegion`。
+`@wasmoffice/wasm/abi/drawing` 定义 `DrawingBatch`、`DrawingRegion` 和 `DrawCommand`。`DrawingBatch.regions` 是绘制区域数组。DOCX 每区对应一页，XLSX 屏幕结果对应一个视口，PPTX 对应当前幻灯片。区域包含 `width`、`height` 和有序 `commands`。区域原点在左上，坐标为 point，x 向右、y 向下。Renderer 使用 `drawRegion`。
 
 ABI 7 在区域首条矩形裁剪覆盖整个区域时标记 `backingClip: true`。设备矩阵为原点处正向缩放、且画布尺寸等于区域缩放后向上取整的像素数时，Canvas 将该裁剪对齐至画布边界。其余裁剪使用源坐标。SDK Loader 要求 Wasm 与渲染器使用同一 ABI。
 
@@ -213,7 +213,7 @@ PDF 中声明插值的图片使用平台 `medium` 插值滤波。轴向字形保
 
 `layout(profile)` 返回 `PageLayout`：绘制批次、会话内 `id`、`revision`、复用计数、字体信息、profile、诊断，以及独立的 `semantics`。语义页按阅读顺序保留行文字、源位置、方向、只读原因与文字边界。宿主用它展示文本并初始化焦点；命中、光标和选区仍查询核心。完整 run、carets、图片布局和表格模型留在内部 `Layout`，供编辑几何及 PDF 使用。
 
-宿主校验有限数值、尺寸、颜色、路径、矩阵、嵌套栈和全部资源引用。每批指令/路径段/glyph 累计最多 1048576 项，栈深度最多 32，数值绝对值最多 1e9；轮廓仍最多 8 MiB。矩阵的行列式按线性分量最大值的平方检查条件，允许尺度很小但条件良好的变换；正向与逆向的六个分量均须有限且不超过 1e9。未知指令、无效输出及缺资源明确失败。`@open-document/web-core/drawing` 的 `CanvasRenderer` 只执行这些指令，并保留独立 `shape()` 探针的绘制入口。
+宿主校验有限数值、尺寸、颜色、路径、矩阵、嵌套栈和全部资源引用。每批指令/路径段/glyph 累计最多 1048576 项，栈深度最多 32，数值绝对值最多 1e9；轮廓仍最多 8 MiB。矩阵的行列式按线性分量最大值的平方检查条件，允许尺度很小但条件良好的变换；正向与逆向的六个分量均须有限且不超过 1e9。未知指令、无效输出及缺资源明确失败。`@wasmoffice/web-core/drawing` 的 `CanvasRenderer` 只执行这些指令，并保留独立 `shape()` 探针的绘制入口。
 
 `CanvasSurface` 共用尺寸、DPR、透明覆盖层、绘制身份与资源释放。DOCX 的 `PageCanvas` 继续准备文档图片。相同 `id`、区域、zoom、DPR 和字形规则下，只清除并重画覆盖层；仅像素尺寸变化时重设画布尺寸。缩放、窗口 DPR 或字形规则变化重新呈现，覆盖层几何须匹配当前布局身份与 revision。
 

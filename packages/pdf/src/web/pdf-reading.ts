@@ -1,5 +1,5 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
-import { closeSurfaceBitmaps } from "@open-document/web-core/image";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
 import type {
   PdfFramePresentation,
   PdfPresentation,

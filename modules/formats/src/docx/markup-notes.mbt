@@ -79,7 +79,7 @@ fn Session::markup_notes(
         )
       }
       let label = output.fields[note.node]
-      let target = "od-\{kind}-\{note.key}"
+      let target = "wasmoffice-\{kind}-\{note.key}"
       output.add("<li id=\"\{target}\">\n")
       let inner = {
         ..output,

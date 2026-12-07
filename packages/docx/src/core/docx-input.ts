@@ -65,10 +65,7 @@ import {
   checkDocxNoteIdentity,
 } from "./foundation.js";
 import type { DocxCommand } from "./docx-command.js";
-import {
-  checkByteInput,
-  type InputLimits,
-} from "@open-document/wasm/abi/session";
+import { checkByteInput, type InputLimits } from "@wasmoffice/wasm/abi/session";
 
 export interface DocxInputLimits extends InputLimits {
   readonly exportBytes: number;

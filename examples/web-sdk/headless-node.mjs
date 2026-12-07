@@ -1,13 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { loadEngine } from "@open-document/wasm";
-import { openDocx } from "@open-document/docx/core";
+import { loadEngine } from "@wasmoffice/wasm";
+import { openDocx } from "@wasmoffice/docx/core";
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output)
   throw new Error("Usage: node headless-node.mjs input.docx output.docx");
 
 const wasm = await readFile(
-  new URL(import.meta.resolve("@open-document/wasm/docx.wasm")),
+  new URL(import.meta.resolve("@wasmoffice/wasm/docx.wasm")),
 );
 const session = openDocx(await loadEngine(wasm));
 try {

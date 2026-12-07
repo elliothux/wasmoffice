@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxObjectEdit } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
 
 export function PptxAlignment({
   controller,
@@ -62,7 +62,7 @@ export function PptxAlignment({
           <option value="active">{t.alignToActive}</option>
         </select>
       </label>
-      <div className="od-pptx-arrange-actions">
+      <div className="wasmoffice-pptx-arrange-actions">
         {(
           [
             ["left", t.alignLeft, "align-objects-left"],

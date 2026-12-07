@@ -1,4 +1,4 @@
-import { needsEditorRecovery } from "@open-document/web-core/frame";
+import { needsEditorRecovery } from "@wasmoffice/web-core/frame";
 import {
   createGridElements,
   observeGridViewport,
@@ -38,7 +38,7 @@ import { SpreadsheetCanvas } from "./spreadsheet-canvas.js";
 import { createSpreadsheetData } from "./spreadsheet-data.js";
 import { createSpreadsheetObjects } from "./spreadsheet-objects.js";
 import { createSpreadsheetClipboard } from "./spreadsheet-clipboard-host.js";
-import { CellFormulaSession } from "@open-document/web-core/cell-formula-session";
+import { CellFormulaSession } from "@wasmoffice/web-core/cell-formula-session";
 import { SpreadsheetFormula } from "./spreadsheet-formula.js";
 import { SpreadsheetPointer } from "./spreadsheet-pointer.js";
 import {
@@ -63,7 +63,7 @@ import { bindSpreadsheetClipboard } from "./spreadsheet-clipboard.js";
 import {
   type EditorState,
   type EditorOutput,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import type { SheetEdit } from "./spreadsheet-host.js";
 import type { XlsxClient } from "./xlsx.js";
 import type {

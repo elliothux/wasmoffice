@@ -1,5 +1,5 @@
-import type { FrameRequest } from "@open-document/web-core/frame";
-import type { ImageTarget, SurfaceBitmap } from "@open-document/web-core/image";
+import type { FrameRequest } from "@wasmoffice/web-core/frame";
+import type { ImageTarget, SurfaceBitmap } from "@wasmoffice/web-core/image";
 import type { PdfCommand, PdfLayout } from "./pdf-types.js";
 
 export interface PdfViewRequest {

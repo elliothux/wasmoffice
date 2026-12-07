@@ -1,6 +1,6 @@
 import type { DocxCommand } from "../core/docx-command.js";
 import type { FoundationSession } from "../core/foundation.js";
-import { materializeImage } from "@open-document/web-core/image";
+import { materializeImage } from "@wasmoffice/web-core/image";
 import type { DocxFragmentImages } from "../core/foundation.js";
 
 /** Decode incoming resources before the core commits the table and media transaction. */

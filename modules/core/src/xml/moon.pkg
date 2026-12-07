@@ -1,6 +1,6 @@
 import {
   "Milky2018/xml" @parser,
-  "open_document/core/failure",
+  "wasmoffice/core/failure",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/utf16",
 }

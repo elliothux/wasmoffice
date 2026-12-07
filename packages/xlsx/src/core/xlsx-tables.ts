@@ -1,9 +1,9 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxFormulaSourceUnits,
   xlsxTableStyleRegionCount,
   xlsxTableStyleStripeSize,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import {
   checkXlsxCellFormat,
   type XlsxCellFormat,

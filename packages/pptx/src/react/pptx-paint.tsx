@@ -1,10 +1,10 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { PptxTileSettings } from "./pptx-tile-settings.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { PresentationInputError } from "../web/presentation-input-error.js";
 import { assertPresentationSelection } from "../web/presentation-selection.js";
 import { useId, useState } from "react";
-import { gradientStopCount } from "@open-document/wasm/engine-source";
+import { gradientStopCount } from "@wasmoffice/wasm/engine-source";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxCap, PptxJoin, PptxBackgroundFill } from "../web/pptx.js";
 import {
@@ -13,10 +13,10 @@ import {
   type UiSnapshot,
 } from "./context.js";
 import { PptxOpacityInput } from "./pptx-opacity-input.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { PptxLineEnds } from "./pptx-line-ends.js";
 import { PptxDashFields } from "./pptx-dash.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 type Stops = Extract<PptxBackgroundFill, { kind: "linear" }>["stops"];
 

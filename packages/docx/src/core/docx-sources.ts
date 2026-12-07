@@ -1,4 +1,4 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   docxBibliographyHeadingUnits,
   docxSourceAuthorUnits,
@@ -7,7 +7,7 @@ import {
   docxSourceTitleUnits,
   docxSourceUrlUnits,
   docxSourceYearUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
 export const sourceKinds = [
   "Book",

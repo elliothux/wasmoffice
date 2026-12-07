@@ -1,7 +1,7 @@
 import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import type { PptxCommand } from "./pptx-command.js";
 import { validPptxShapeAdjustment } from "./pptx-object-edit.js";
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import { checkPptxImportInput, type PptxImportInfo } from "./pptx-import.js";
 export { checkPptxImportInput } from "./pptx-import.js";
 export type { PptxImportInfo } from "./pptx-import.js";
@@ -101,7 +101,7 @@ import {
   OfficeSession,
   DocumentError,
   type InputLimits,
-} from "@open-document/wasm/abi/session";
+} from "@wasmoffice/wasm/abi/session";
 import { preparePptxSearch, type PptxSearchResult } from "./pptx-search.js";
 export type { PptxFindOptions, PptxSearchResult } from "./pptx-search.js";
 export { preparePptxSearch, pptxFindOptions } from "./pptx-search.js";
@@ -133,7 +133,7 @@ import type {
   EncodedImage,
   ImagePreparation,
   RasterHeader,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 export type {
   PptxPrintLayout,
   PptxLayout,

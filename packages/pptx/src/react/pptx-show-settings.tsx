@@ -1,12 +1,12 @@
 import { pptxReason } from "../web/presentation-messages.js";
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import type {
   PresentationEditor,
   PresentationShowLabels,
 } from "../web/presentation-editor.js";
 import type { PptxQuery } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 const en = {
   title: "Slideshow settings",

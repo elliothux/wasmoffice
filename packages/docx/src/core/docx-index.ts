@@ -1,5 +1,5 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
-import { docxIndexLabelUnits } from "@open-document/wasm/engine-source";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
+import { docxIndexLabelUnits } from "@wasmoffice/wasm/engine-source";
 
 export type DocxIndexEdit =
   | { action: "mark"; label: string }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ThumbnailBitmap } from "@open-document/ui/thumbnails";
+import { ThumbnailBitmap } from "@wasmoffice/ui/thumbnails";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 
 export function PptxPreview({
@@ -58,7 +58,7 @@ export function PptxPreview({
   return (
     <span
       ref={box}
-      className="od-slide-preview"
+      className="wasmoffice-slide-preview"
       style={{ aspectRatio: width / height }}
       aria-hidden="true"
     >

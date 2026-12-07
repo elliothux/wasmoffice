@@ -6,18 +6,18 @@ import type {
   DocxShapes as Shapes,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   docxShapeDimensionPoints,
   docxShapeStrokePoints,
   docxTextBoxTextUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { DocxDrawingPosition } from "./docx-drawing-position.js";
 import { DocxDrawingLink } from "./docx-drawing-link.js";
 import { DocxTextBoxProperties } from "./docx-text-box-properties.js";
-import { WordArt } from "@open-document/ui/word-art";
+import { WordArt } from "@wasmoffice/ui/word-art";
 import { DocxInk } from "./docx-ink.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxShapes({
   controller,

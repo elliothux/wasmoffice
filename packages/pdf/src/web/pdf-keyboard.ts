@@ -1,4 +1,4 @@
-import { bindClipboard } from "@open-document/web-core/clipboard";
+import { bindClipboard } from "@wasmoffice/web-core/clipboard";
 import type { PdfView } from "./pdf-view.js";
 import type { PdfViewer } from "./pdf-viewer.js";
 

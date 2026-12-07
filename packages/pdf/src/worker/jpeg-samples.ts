@@ -1,6 +1,6 @@
-import type { RasterHeader } from "@open-document/wasm/abi/drawing";
-import { imageBytes } from "@open-document/wasm/engine-source";
-import { decodeSourceBitmap } from "@open-document/web-core/image";
+import type { RasterHeader } from "@wasmoffice/wasm/abi/drawing";
+import { imageBytes } from "@wasmoffice/wasm/engine-source";
+import { decodeSourceBitmap } from "@wasmoffice/web-core/image";
 
 // Keep the sampling grid aligned with the PDF core's Flate mask decoder.
 function sample(position: number, sourceSize: number, size: number) {

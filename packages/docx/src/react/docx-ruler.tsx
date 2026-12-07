@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PointerTransformSession } from "@open-document/web-core/interaction-session";
+import { PointerTransformSession } from "@wasmoffice/web-core/interaction-session";
 import type { DocumentEditor, DocumentRuler } from "../web/editor.js";
 import type { DocxRulerEdit, DocxRulerTabAlign } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -213,9 +213,14 @@ export function DocxRuler({
     setDrag(undefined);
   };
   return (
-    <div className="od-ruler" ref={root} role="group" aria-label={t.ruler}>
-      <label className="od-ruler-type" title={t.type}>
-        <span className="od-sr-only">{t.type}</span>
+    <div
+      className="wasmoffice-ruler"
+      ref={root}
+      role="group"
+      aria-label={t.ruler}
+    >
+      <label className="wasmoffice-ruler-type" title={t.type}>
+        <span className="wasmoffice-sr-only">{t.type}</span>
         <select
           aria-label={t.type}
           value={align}
@@ -234,11 +239,11 @@ export function DocxRuler({
           ))}
         </select>
       </label>
-      {!source && <span className="od-ruler-empty">{t.select}</span>}
+      {!source && <span className="wasmoffice-ruler-empty">{t.select}</span>}
       {source && (
         <div
           ref={track}
-          className="od-ruler-track"
+          className="wasmoffice-ruler-track"
           style={{ width: source.width * frame.scale, left: frame.left }}
           title={source.reason}
           onClick={(event) => {
@@ -271,7 +276,9 @@ export function DocxRuler({
                   key={index}
                   aria-hidden="true"
                   className={
-                    tick % 4 === 0 ? "od-ruler-tick major" : "od-ruler-tick"
+                    tick % 4 === 0
+                      ? "wasmoffice-ruler-tick major"
+                      : "wasmoffice-ruler-tick"
                   }
                   style={{ left: position * frame.scale }}
                 >
@@ -302,7 +309,7 @@ export function DocxRuler({
                 data-ruler-kind={marker.kind}
                 data-ruler-position={marker.position}
                 disabled={unavailable}
-                className={`od-ruler-marker ${marker.kind}`}
+                className={`wasmoffice-ruler-marker ${marker.kind}`}
                 style={{
                   left: position * frame.scale,
                   opacity: drag?.marker === marker && drag.remove ? 0.35 : 1,
@@ -445,7 +452,7 @@ export function DocxRuler({
           {drag && (
             <span
               aria-hidden="true"
-              className="od-ruler-guide"
+              className="wasmoffice-ruler-guide"
               style={{ left: drag.position * frame.scale }}
             />
           )}

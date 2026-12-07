@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   docxRunningContentUnits,
   docxRunningDistancePoints,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { DocumentEditor } from "../web/editor.js";
 import type {
   DocxRunningArea,
@@ -11,9 +11,9 @@ import type {
   DocxRunningContent,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { listFormats } from "../web/foundation.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 function runningDraft(content: DocxRunningContent[]): DocxRunningContent[] {
   const result: DocxRunningContent[] = [{ text: "" }];

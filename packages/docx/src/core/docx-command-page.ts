@@ -37,7 +37,7 @@ import {
   checkRunningArea,
 } from "./docx-page.js";
 import type { DocxRuntime } from "./docx-session.js";
-import type { RasterHeader } from "@open-document/wasm/abi/drawing";
+import type { RasterHeader } from "@wasmoffice/wasm/abi/drawing";
 export const docxPageCommands = {
   ruler(session: DocxRuntime, { revision }: { revision: number }): DocxRuler {
     return session.call<DocxRuler>({ operation: "docxRuler", revision });

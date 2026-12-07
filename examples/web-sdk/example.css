@@ -60,15 +60,13 @@ textarea {
 }
 
 .react-example .editor[data-spacious-ui] {
-  --od-editor-accent: #0f766e;
-  --od-editor-font-size: 15px;
-  --od-editor-density: 1.2;
+  --wasmoffice-editor-accent: #0f766e;
+  --wasmoffice-editor-font-size: 15px;
+  --wasmoffice-editor-density: 1.2;
 }
 
-.react-example
-  .editor[data-spacious-ui]
-  .open-document-editor[data-theme="dark"] {
-  --od-editor-accent: #5eead4;
+.react-example .editor[data-spacious-ui] .wasmoffice-editor[data-theme="dark"] {
+  --wasmoffice-editor-accent: #5eead4;
 }
 
 .react-example [role="alert"] {

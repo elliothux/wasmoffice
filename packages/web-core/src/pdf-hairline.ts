@@ -1,5 +1,5 @@
 import type { Canvas2D } from "./canvas-context.js";
-import type { PathSegment } from "@open-document/wasm/abi/drawing";
+import type { PathSegment } from "@wasmoffice/wasm/abi/drawing";
 
 /** Rasterize a solid zero-width stroke as device-pixel spans. */
 export function pdfHairline(

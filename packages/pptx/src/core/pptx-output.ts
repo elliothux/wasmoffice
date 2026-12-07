@@ -1,4 +1,4 @@
-import type { DrawingBatch } from "@open-document/wasm/abi/drawing";
+import type { DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
 import type { PptxObjectEdit } from "./pptx-object-edit.js";
 import type { PptxGeometry } from "./pptx-objects.js";
 

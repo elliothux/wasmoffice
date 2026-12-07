@@ -1,4 +1,4 @@
-import type { FramePresentation } from "@open-document/web-core/frame";
+import type { FramePresentation } from "@wasmoffice/web-core/frame";
 import type {
   DocxEditCommand,
   DocxPresentation,
@@ -22,13 +22,13 @@ export {
   sourceKinds,
 } from "../core/foundation.js";
 
-import type { EngineHandle } from "@open-document/wasm";
+import type { EngineHandle } from "@wasmoffice/wasm";
 import type { DocxCommand, DocxResult } from "../core/docx-command.js";
 export type { DocxCommand, DocxResult } from "../core/docx-command.js";
 export type { DocxInputLimits } from "../core/docx-input.js";
 import { DocxWorkerSession } from "../headless.js";
 
-import { checkViewCommand } from "@open-document/web-core/view-mode";
+import { checkViewCommand } from "@wasmoffice/web-core/view-mode";
 
 const viewCommands = new Set<DocxCommand["operation"]>([
   "layout",

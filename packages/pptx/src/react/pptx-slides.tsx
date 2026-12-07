@@ -1,8 +1,5 @@
-import {
-  CatalogButton,
-  useCatalogLocked,
-} from "@open-document/ui/catalog-button";
-import { useEditorSlice } from "@open-document/ui/use-editor-slice";
+import { CatalogButton, useCatalogLocked } from "@wasmoffice/ui/catalog-button";
+import { useEditorSlice } from "@wasmoffice/ui/use-editor-slice";
 import { pptxReason } from "../web/presentation-messages.js";
 import type { PptxQuery } from "../core/pptx.js";
 import {
@@ -23,12 +20,12 @@ import {
   RibbonMenuRoot,
   RibbonMenuTrigger,
   type RibbonAction,
-} from "@open-document/ui/ribbon";
-import { pptxSlideCountLimit } from "@open-document/wasm/engine-source";
+} from "@wasmoffice/ui/ribbon";
+import { pptxSlideCountLimit } from "@wasmoffice/wasm/engine-source";
 import type { PanelProps } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
-import { CachedThumbnail, useThumbnails } from "@open-document/ui/thumbnails";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
+import { CachedThumbnail, useThumbnails } from "@wasmoffice/ui/thumbnails";
 import { slideActions } from "./pptx-slide-actions.js";
 import { PptxSlideRail } from "./pptx-slide-rail.js";
 import { presentationThumbnailVersion } from "../web/presentation-semantics.js";
@@ -144,7 +141,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
     const caption = { props, id, index, hidden: slide.hidden };
     return (
       <div
-        className="od-slide-entry"
+        className="wasmoffice-slide-entry"
         key={id}
         data-slide-id={id}
         data-drop={drop === id || undefined}
@@ -185,7 +182,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
         <CatalogButton
           controller={controller}
           type="button"
-          className="od-slide-select"
+          className="wasmoffice-slide-select"
           navigation
           disabled={disabled}
           draggable={canMove && query.slides.length > 1}
@@ -203,7 +200,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
             };
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData(
-              "application/x-open-document-slide",
+              "application/x-wasmoffice-slide",
               "move",
             );
           }}
@@ -236,7 +233,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
           <CachedThumbnail
             cache={thumbnails}
             id={id}
-            className="od-slide-preview"
+            className="wasmoffice-slide-preview"
             aspectRatio={query.width / query.height}
           />
           <SlideCaption {...caption} />
@@ -265,7 +262,10 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
         ]
       : [];
   const nav = (
-    <nav className="od-sidebar od-slide-list" aria-label={t.slide}>
+    <nav
+      className="wasmoffice-sidebar wasmoffice-slide-list"
+      aria-label={t.slide}
+    >
       {canEdit && workspace && (
         <RibbonMenuRoot
           handle={menuHandle}
@@ -296,7 +296,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
         </RibbonMenuRoot>
       )}
       {sections.length > 0 && (
-        <div className="od-section-actions">
+        <div className="wasmoffice-section-actions">
           <CatalogButton
             controller={controller}
             type="button"
@@ -327,7 +327,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
             <CatalogButton
               controller={controller}
               type="button"
-              className="od-section-heading"
+              className="wasmoffice-section-heading"
               disabled={disabled}
               aria-expanded={!folded}
               aria-controls={id}
@@ -346,7 +346,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
               <Icon name={folded ? "chevron-right" : "chevron-down"} />
               {name} ({section.slides.length})
             </CatalogButton>
-            <div id={id} className="od-section-pages" hidden={folded}>
+            <div id={id} className="wasmoffice-section-pages" hidden={folded}>
               {section.slides.map(page)}
             </div>
           </div>
@@ -426,7 +426,7 @@ function SlideMenuTrigger(
       handle={props.handle}
       data-slide-id={props.id}
       aria-label={t.slideActions + " · " + label}
-      className="od-slide-menu"
+      className="wasmoffice-slide-menu"
       disabled={locked || props.props.disabled}
     >
       <Icon name="more-horizontal" />
@@ -506,7 +506,7 @@ export function PptxViewSelector({
   const { editor } = file;
   const { editView, slide } = editor.getSnapshot().data;
   return (
-    <section className="od-pptx-source-picker">
+    <section className="wasmoffice-pptx-source-picker">
       <label htmlFor={id}>{t.pptxEditView}</label>
       <select
         id={id}

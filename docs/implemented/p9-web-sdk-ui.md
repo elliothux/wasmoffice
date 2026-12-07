@@ -4,7 +4,7 @@
 
 ## 已交付结果
 
-宿主使用普通 JavaScript 调用 `@open-document/ui` 的 `mountEditor`，显式供应文件、Wasm、Worker、授权字体与 profile。默认 UI 提供文件菜单、分组功能区、格式面板、状态、诊断及恢复入口，支持 light/dark 与 zh-CN/en-US。
+宿主使用普通 JavaScript 调用 `@wasmoffice/ui` 的 `mountEditor`，显式供应文件、Wasm、Worker、授权字体与 profile。默认 UI 提供文件菜单、分组功能区、格式面板、状态、诊断及恢复入口，支持 light/dark 与 zh-CN/en-US。
 
 | 格式 | 已接通的操作 |
 | --- | --- |

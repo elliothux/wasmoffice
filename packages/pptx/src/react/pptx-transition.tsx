@@ -1,11 +1,11 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
 import { pptxReason } from "../web/presentation-messages.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxSlideEdit } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxTransitionForm({
   editor,

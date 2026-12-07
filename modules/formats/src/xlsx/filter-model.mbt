@@ -77,7 +77,10 @@ priv struct AutoFilterState {
 }
 
 ///|
-let filter_state_uri = "urn:open-document:xlsx:filter-state"
+let filter_state_uri = "urn:wasmoffice:xlsx:filter-state"
+
+///|
+let previous_filter_state_uri = "urn:open-document:xlsx:filter-state"
 
 ///|
 fn filter_rows(
@@ -527,7 +530,8 @@ fn read_filter_node(
       guard extensions is [extension] &&
         extension.uri == spreadsheet_uri &&
         extension.name == "ext" &&
-        extension.attribute("uri") == Some(filter_state_uri) else {
+        extension.attribute("uri") is Some(uri) &&
+        (uri == filter_state_uri || uri == previous_filter_state_uri) else {
         @failure.reject(
           "protected-content", "Unknown filter extensions are protected",
         )
@@ -535,7 +539,7 @@ fn read_filter_node(
       filter_attributes(extension, ["uri"])
       let children = tree.children.get(extension.id).unwrap_or([])
       guard children is [state] &&
-        state.uri == filter_state_uri &&
+        state.uri == uri &&
         state.name == "visibility" &&
         tree.children.get(state.id).unwrap_or([]).is_empty() &&
         !tracked else {

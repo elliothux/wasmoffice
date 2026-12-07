@@ -1,11 +1,11 @@
-import { usePendingFields } from "@open-document/ui/use-pending-fields";
+import { usePendingFields } from "@wasmoffice/ui/use-pending-fields";
 import { tableStyleSettings } from "../core/xlsx-tables.js";
 import { worksheetMessage } from "../web/spreadsheet-messages.js";
 import { tableStyleLabel } from "./xlsx-table-style-label.js";
 import type { XlsxTable, XlsxTableStyle } from "../web/xlsx.js";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 export const tableStyleNames = ["Medium", "Light", "Dark"].flatMap((family) =>
   Array.from(
     { length: family === "Medium" ? 28 : family === "Light" ? 21 : 11 },

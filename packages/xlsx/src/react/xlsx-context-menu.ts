@@ -1,6 +1,6 @@
-import type { RibbonAction } from "@open-document/ui/ribbon";
-import type { IconName } from "@open-document/ui/icons";
-import { messages, type MessageKey } from "@open-document/ui/messages";
+import type { RibbonAction } from "@wasmoffice/ui/ribbon";
+import type { IconName } from "@wasmoffice/ui/icons";
+import { messages, type MessageKey } from "@wasmoffice/ui/messages";
 import type { PanelProps } from "./context.js";
 import { hasMultipleAreas } from "./xlsx-selection.js";
 

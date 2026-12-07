@@ -1,7 +1,7 @@
 interface:
   display_name: "Simplify"
-  short_description: "Simplify Open Document implementation code"
-  default_prompt: "Use $simplify to simplify the affected Open Document implementation while preserving behavior and core/host ownership."
+  short_description: "Simplify wasmoffice implementation code"
+  default_prompt: "Use $simplify to simplify the affected wasmoffice implementation while preserving behavior and core/host ownership."
 
 policy:
   allow_implicit_invocation: false

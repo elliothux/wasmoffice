@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Command, Group } from "@open-document/ui/controls";
+import { Command, Group } from "@wasmoffice/ui/controls";
 import type { PanelProps } from "./context.js";
 
 function chosenPages(text: string, ids: readonly string[]): string[] {

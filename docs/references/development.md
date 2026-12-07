@@ -37,7 +37,7 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 包构建用固定工具链的 `moon-wasm-opt -Oz` 优化全格式和四个单格式引擎。全格式引擎先执行 `--gufa` 流分析，再迭代执行体积优化。构建按分发字节生成 SHA-256 构建身份。任一优化产物超过 8 MiB 时，构建在写入包文件前失败。
 
-`@open-document/wasm/engine.wasm` 是全格式入口。普通 JS 示例使用单格式 Wasm。宿主也可以显式提供同一包下的 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 或 `pdf.wasm`。调用 `loadEngine` 时传入该资产的绝对 URL，并从 `@open-document/wasm/engine-source` 读取对应的 `engineBuildIds` 字段。全格式入口使用 `engineBuildId`。核心和 Worker 使用相同的编译模块。
+`@wasmoffice/wasm/engine.wasm` 是全格式入口。普通 JS 示例使用单格式 Wasm。宿主也可以显式提供同一包下的 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 或 `pdf.wasm`。调用 `loadEngine` 时传入该资产的绝对 URL，并从 `@wasmoffice/wasm/engine-source` 读取对应的 `engineBuildIds` 字段。全格式入口使用 `engineBuildId`。核心和 Worker 使用相同的编译模块。
 
 一个 Bun workspace 管理 `packages/*`，公开依赖由根 `bun.lock` 固定。领域包对 wasm/web-core 使用精确版本；React、React DOM 和公共 UI 是领域 React 入口的可选 peer。消费 React 入口时显式安装这些固定版本。`core`、`web` 不需要 React。
 
@@ -47,16 +47,16 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 | 入口 | 内容 |
 | --- | --- |
-| `@open-document/<format>/core` | 格式类型、校验和同步会话；`openDocx`、`openXlsx`、`openPptx` 或 `openPdf` |
-| `@open-document/<format>/headless` | 异步 Worker 会话；`DocxWorkerSession`、`XlsxWorkerSession`、`PptxWorkerSession` 或 `PdfWorkerSession` |
-| `@open-document/<format>/web` | Client 与框架无关的编辑宿主 |
-| `@open-document/<format>/react` | `DocxEditor`、`XlsxEditor`、`PptxEditor` 或 `PdfEditor`，以及命令式 `mountEditor` |
-| `@open-document/<format>/worker` | 本格式的独立 Worker 资源 |
-| `@open-document/wasm` | `loadEngine`、不透明 `EngineHandle` 与公共错误 |
-| `@open-document/wasm/engine.wasm` | 全格式引擎 |
-| `@open-document/wasm/<format>.wasm` | 单格式引擎 |
-| `@open-document/wasm/engine-source` | 按产物生成的 `engineBuildId` 和 `engineBuildIds` |
-| `@open-document/wasm/assets` | `documentAssets` 解析静态资源位置，`loadDocumentAssets` 加载对应格式引擎 |
+| `@wasmoffice/<format>/core` | 格式类型、校验和同步会话；`openDocx`、`openXlsx`、`openPptx` 或 `openPdf` |
+| `@wasmoffice/<format>/headless` | 异步 Worker 会话；`DocxWorkerSession`、`XlsxWorkerSession`、`PptxWorkerSession` 或 `PdfWorkerSession` |
+| `@wasmoffice/<format>/web` | Client 与框架无关的编辑宿主 |
+| `@wasmoffice/<format>/react` | `DocxEditor`、`XlsxEditor`、`PptxEditor` 或 `PdfEditor`，以及命令式 `mountEditor` |
+| `@wasmoffice/<format>/worker` | 本格式的独立 Worker 资源 |
+| `@wasmoffice/wasm` | `loadEngine`、不透明 `EngineHandle` 与公共错误 |
+| `@wasmoffice/wasm/engine.wasm` | 全格式引擎 |
+| `@wasmoffice/wasm/<format>.wasm` | 单格式引擎 |
+| `@wasmoffice/wasm/engine-source` | 按产物生成的 `engineBuildId` 和 `engineBuildIds` |
+| `@wasmoffice/wasm/assets` | `documentAssets` 解析静态资源位置，`loadDocumentAssets` 加载对应格式引擎 |
 
 `loadEngine(source, signal?)` 接受 `{ url, build }`、`Uint8Array` 或已编译的 `WebAssembly.Module`。相同 URL 和构建身份复用获取和编译结果，缓存最多五个来源。加载失败后可重试。取消只结束当前等待者，其他调用方继续等待。Node 从文件读取 Wasm 字节后调用 Loader。
 
@@ -104,17 +104,17 @@ The default UI publishes `shell`, `status`, `history`, `interactionLock`, `selec
 
 Key property controls by document targets, such as a sheet and drawing ID. Use `useTargetDraft` for controlled edits and return the queued write promise to keep optimistic values visible while a command runs. The committed worker result supplies the value after success, failure, undo, and redo.
 
-Import `EditorFontControls` from `@open-document/ui` to reuse the font family selector and point-size field. Pass the current selection's family and size, the font profile, and the format's size limits. Use `null` for mixed values. The family selector includes the current family and the named base entries in the profile. The `apply(change, target)` callback receives a family or size change and the captured target. Use `commands.assertTarget(target)` inside the format method's queued verification callback before applying the change.
+Import `EditorFontControls` from `@wasmoffice/ui` to reuse the font family selector and point-size field. Pass the current selection's family and size, the font profile, and the format's size limits. Use `null` for mixed values. The family selector includes the current family and the named base entries in the profile. The `apply(change, target)` callback receives a family or size change and the captured target. Use `commands.assertTarget(target)` inside the format method's queued verification callback before applying the change.
 
 Use `EditorPanel` in a properties slot for the same panel frame, initial focus and Escape behavior as the default editor. Its `close` callback owns visibility and can call the slot's `focus()` to return to the document. `EditorColorPalette` and `EditorTablePicker` use the slot's `portal` for instance-local popups. Both capture a command target when the popup opens. Use `commands.assertTarget(target)` inside the queued format or insert callback. The palette accepts six RGB hex digits and uses `null` for mixed colors. The table picker uses an 8×8 grid with pointer and keyboard input. `EditorSymbolPicker` opens a symbol grid from a ribbon trigger, closes on choice and calls `insert(symbol)`; return focus to the document inside that callback. Pass `iconOnly` to `EditorCommandButton` for frequent toggles; the label stays the accessible name and tooltip. `AccentIcon` renders the decorative multi-shade icons used for format badges and notices, tinted by the CSS `color` of its container. Pass `icon` to `EditorPanel` and `EditorToolbarGroup` to title a panel or panel section. Inside a panel, unclassed sections, fieldsets and forms lay fields out on full rows and wrap actions inline; use `EditorPanelHeading` for a heading or legend that repeats the panel title. The repeated text stays available to assistive technology.
 
-Set the `--od-editor-*` CSS properties on the editor host or an ancestor. The supported color suffixes are `surface`, `subtle`, `workspace`, `ink`, `muted`, `line`, `hover`, `accent`, and `danger`. Use `radius` for button corners, `font-size` for UI text size, and `density` for control spacing. The defaults are `13px` for text and `1` for density. Density is limited to `0.8`–`1.25`. The active light or dark theme supplies values for properties the host leaves unset. These settings apply to the shell and its popups, with document zoom controlled independently. Shell motion stays under 250 ms and collapses to instant changes when the user enables reduced motion.
+Set the `--wasmoffice-editor-*` CSS properties on the editor host or an ancestor. The supported color suffixes are `surface`, `subtle`, `workspace`, `ink`, `muted`, `line`, `hover`, `accent`, and `danger`. Use `radius` for button corners, `font-size` for UI text size, and `density` for control spacing. The defaults are `13px` for text and `1` for density. Density is limited to `0.8`–`1.25`. The active light or dark theme supplies values for properties the host leaves unset. These settings apply to the shell and its popups, with document zoom controlled independently. Shell motion stays under 250 ms and collapses to instant changes when the user enables reduced motion.
 
 ```css
 .editor {
-  --od-editor-accent: #0f766e;
-  --od-editor-font-size: 15px;
-  --od-editor-density: 1.2;
+  --wasmoffice-editor-accent: #0f766e;
+  --wasmoffice-editor-font-size: 15px;
+  --wasmoffice-editor-density: 1.2;
 }
 ```
 
@@ -134,7 +134,7 @@ DOCX 的 `FoundationSession` 与 `FoundationClient` 使用同一模式。Session
 
 字体由宿主显式提供。单次输入上限由核心 `inputLimits` 提供，Session 缓存结果，Worker 初始化时带回连接。发送前共用 `checkFontInput`。累计字体预算见[共享格式合同](formats/shared.md)。
 
-ABI 19 用 `js-string` 传递请求 JSON 和文本，用线性内存中的 64 KiB 暂存区分块传递 `Uint8Array`。请求可带多个按索引读取的附件。响应中的输出槽位只读取一次。加载器启用 `js-string` 和空模块名的导入字符串常量，无需宿主函数。空模块名减少每条字符串导入的二进制开销。Worker 将独占的场景 `ArrayBuffer` 和位图作为 transferable 发送。场景内含区域偏移、绘制指令和 UTF-8 字符串表。Renderer 位于 `@open-document/web-core/drawing`，绘制合同位于 `@open-document/wasm/abi/drawing`。
+ABI 19 用 `js-string` 传递请求 JSON 和文本，用线性内存中的 64 KiB 暂存区分块传递 `Uint8Array`。请求可带多个按索引读取的附件。响应中的输出槽位只读取一次。加载器启用 `js-string` 和空模块名的导入字符串常量，无需宿主函数。空模块名减少每条字符串导入的二进制开销。Worker 将独占的场景 `ArrayBuffer` 和位图作为 transferable 发送。场景内含区域偏移、绘制指令和 UTF-8 字符串表。Renderer 位于 `@wasmoffice/web-core/drawing`，绘制合同位于 `@wasmoffice/wasm/abi/drawing`。
 
 编辑帧把命令、提交状态和绘制结果放在一次 Worker 往返中。若提交成功后绘制失败，响应仍携带已提交修订。PPTX 母版与布局、XLSX 工作表与表格样式、PDF 页面与表单选项的目录版本按会话保留。新版本携带完整值，同版本可只携带索引和版本。释放会话时清除保留数据。
 
@@ -165,14 +165,14 @@ DOCX 的 125 个顶层入口已迁移到查表分发。位置、选区、输入�
 容器需要可测量的高度。格式由 React 入口确定，options 不再传 `format`：
 
 ```js
-import { loadEngine } from "@open-document/wasm";
-import { engineBuildId } from "@open-document/wasm/engine-source";
+import { loadEngine } from "@wasmoffice/wasm";
+import { engineBuildId } from "@wasmoffice/wasm/engine-source";
 
 const engine = await loadEngine({
   url: new URL("/assets/engine.wasm", location.href),
   build: engineBuildId,
 });
-const { mountEditor } = await import("@open-document/docx/react");
+const { mountEditor } = await import("@wasmoffice/docx/react");
 const mounted = await mountEditor(container, {
   document: { name: "example.docx", bytes: docxBytes },
   resources: { engine, workerUrl, fonts, profile },
@@ -209,7 +209,7 @@ Chrome 打开 `http://127.0.0.1:4173/`。中央按钮选择文件后全屏打开
 
 Vite 直接加载领域及公共 TS 源码，dedupe 共享包与 React。构建身份随 Wasm 更新；修改 MoonBit 后先运行 `bun run build`，再重新打开文档。UI Fast Refresh 和样式更新保留已挂载会话。修改挂载适配器或 Worker 后重新打开文件。
 
-DEV 宿主动态导入 `@open-document/devtools` 并调用 `setupDevTools(editor)`，替换或关闭时清理。面板只依赖 `getSnapshot`/`subscribe` 合同。产品包不引用它，生产 Vite 构建排除 DEV 分支。生产预览命令为 `bun node_modules/vite/bin/vite.js build --config examples/dev/vite.config.ts`。
+DEV 宿主动态导入 `@wasmoffice/devtools` 并调用 `setupDevTools(editor)`，替换或关闭时清理。面板只依赖 `getSnapshot`/`subscribe` 合同。产品包不引用它，生产 Vite 构建排除 DEV 分支。生产预览命令为 `bun node_modules/vite/bin/vite.js build --config examples/dev/vite.config.ts`。
 
 本地消费可分别执行七个包的 `bun pm pack`。消费项目将共享包的 dependencies/overrides 指向同一份本地产物，领域包不再内嵌 Loader。直接加载原生浏览器 ESM 时，import map 的公开子路径和相对 `.js` 导入应指向相同的规范 URL；Worker 已独立 bundle。
 

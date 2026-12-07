@@ -1,11 +1,11 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { ChartFields, initialChart } from "@open-document/ui/chart-fields";
+import { ChartFields, initialChart } from "@wasmoffice/ui/chart-fields";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxChart } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxCharts({
   controller,

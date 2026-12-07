@@ -1,5 +1,5 @@
 import type { DocxPageBorder } from "../web/foundation.js";
-import type { Messages } from "@open-document/ui/messages-en";
+import type { Messages } from "@wasmoffice/ui/messages-en";
 
 export function borderThemeOptions(
   t: Messages,

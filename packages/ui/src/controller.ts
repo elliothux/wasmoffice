@@ -1,10 +1,10 @@
-import { downloadBytes } from "@open-document/web-core/download";
-import { documentFailure } from "@open-document/web-core/connection";
+import { downloadBytes } from "@wasmoffice/web-core/download";
+import { documentFailure } from "@wasmoffice/web-core/connection";
 import type { DelimitedOptions, EditorHost, Product } from "./types.js";
 import {
   focusedElement,
   type EditorOutput,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import { ConfirmedFile, exportedFileName, readFile } from "./file.js";
 import { messages } from "./messages.js";
 import { PdfPrinter } from "./print.js";
@@ -20,11 +20,8 @@ import type {
   Theme,
 } from "./types.js";
 import { EditorCommands } from "./commands.js";
-import { documentErrorMessage } from "@open-document/web-core/document-error-message";
-import {
-  EditorStore,
-  shallowEqual,
-} from "@open-document/web-core/editor-store";
+import { documentErrorMessage } from "@wasmoffice/web-core/document-error-message";
+import { EditorStore, shallowEqual } from "@wasmoffice/web-core/editor-store";
 import {
   editorSlices,
   equalProjection,

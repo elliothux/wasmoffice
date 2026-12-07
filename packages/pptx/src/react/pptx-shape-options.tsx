@@ -1,4 +1,4 @@
-import type { Messages } from "@open-document/ui/messages-en";
+import type { Messages } from "@wasmoffice/ui/messages-en";
 
 export function PptxShapeOptions({ t }: { t: Messages }) {
   return (

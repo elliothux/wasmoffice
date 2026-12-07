@@ -4,9 +4,9 @@ import {
   docxTableGridColumns,
   docxTableGridRows,
   docxTextCommandUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { DocxInputLimits } from "./docx-input.js";
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import type { DocxSelection } from "./docx-hit.js";
 import {
   wordBorderThemeSlots,

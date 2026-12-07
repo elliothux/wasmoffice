@@ -1,10 +1,10 @@
 import type { XlsxCell, XlsxQuery } from "../core/xlsx.js";
-import type { CellFormulaSession } from "@open-document/web-core/cell-formula-session";
+import type { CellFormulaSession } from "@wasmoffice/web-core/cell-formula-session";
 import type { CellDraft } from "./spreadsheet-input.js";
 import { prepareGridInput } from "./spreadsheet-input.js";
 import { worksheetMessage } from "./spreadsheet-messages.js";
 import { SpreadsheetFormulaHints } from "./spreadsheet-formula-hints.js";
-import type { CommandQueue } from "@open-document/web-core/command-queue";
+import type { CommandQueue } from "@wasmoffice/web-core/command-queue";
 
 /** Both views use one native input, so switching keeps its draft and native undo. */
 export class SpreadsheetFormula {
@@ -30,7 +30,7 @@ export class SpreadsheetFormula {
       queue: CommandQueue;
     },
   ) {
-    this.element.className = "od-xlsx-formula-entry";
+    this.element.className = "wasmoffice-xlsx-formula-entry";
     this.element.append(this.mirror);
     this.hints = new SpreadsheetFormulaHints(
       input,
@@ -177,7 +177,7 @@ export class SpreadsheetFormula {
       left: "auto",
       top: "auto",
       width: "100%",
-      height: "var(--od-xlsx-formula-height, 28px)",
+      height: "var(--wasmoffice-xlsx-formula-height, 28px)",
       minHeight: "28px",
       maxHeight: "160px",
       boxSizing: "border-box",

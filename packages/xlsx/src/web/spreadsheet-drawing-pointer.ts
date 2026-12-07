@@ -1,6 +1,6 @@
-import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
-import { GestureOverlay } from "@open-document/web-core/gesture-overlay";
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
+import type { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
+import { GestureOverlay } from "@wasmoffice/web-core/gesture-overlay";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 import type { XlsxQuery, XlsxViewport } from "../core/xlsx.js";
 import type {
   XlsxClient,
@@ -12,7 +12,7 @@ import {
   PointerSelection,
   scrollPointerViewport,
   type PointerPoint,
-} from "@open-document/web-core/pointer-selection";
+} from "@wasmoffice/web-core/pointer-selection";
 import {
   copySpreadsheetDrawing,
   cutSpreadsheetDrawing,

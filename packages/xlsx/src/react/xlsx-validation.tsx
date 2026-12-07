@@ -1,5 +1,5 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
@@ -12,13 +12,13 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   xlsxValidationFormulaUnits,
   xlsxValidationMessageUnits,
   xlsxValidationTitleUnits,
-} from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+} from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 import { xlsxMessage } from "./xlsx-message.js";
 
 export function XlsxValidation({

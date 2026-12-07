@@ -1,5 +1,5 @@
 ///|
-let text_fragment_uri = "urn:open-document:pptx:text:1"
+let text_fragment_uri = "urn:wasmoffice:pptx:text:1"
 
 ///|
 fn clipboard_run_style(style : @layout.TextStyle) -> TextFormat {

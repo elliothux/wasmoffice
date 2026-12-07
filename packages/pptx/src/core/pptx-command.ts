@@ -1,14 +1,14 @@
 import type { PptxShowCommand } from "./pptx-show.js";
 import type { PptxSearchCommand } from "./pptx-search.js";
 import type { PptxOutputCommand } from "./pptx-output.js";
-import type { Budget } from "@open-document/wasm/abi/session";
+import type { Budget } from "@wasmoffice/wasm/abi/session";
 import type { PptxSlideEdit } from "./pptx-slides.js";
 import type {
   PptxObjectEdit,
   PptxSelection,
   PptxPoint,
 } from "./pptx-objects.js";
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 import type { PptxImportCommand } from "./pptx-import.js";
 
 type DragCoordinates = {

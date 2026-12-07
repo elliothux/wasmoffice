@@ -1,10 +1,10 @@
-import { EditorState } from "@open-document/web-core/editor-state";
+import { EditorState } from "@wasmoffice/web-core/editor-state";
 import {
   orderSemanticChildren,
   setSemanticAttribute,
   setSemanticText,
   VirtualizedA11yProjector,
-} from "@open-document/web-core/a11y-projector";
+} from "@wasmoffice/web-core/a11y-projector";
 import type { XlsxViewport, XlsxQuery } from "../core/xlsx.js";
 import type { SpreadsheetPrint } from "./spreadsheet-print.js";
 

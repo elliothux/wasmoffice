@@ -2,10 +2,10 @@ import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import {
   xlsxWorksheetColumns,
   xlsxWorksheetRows,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxOutlinePanel({
   controller,

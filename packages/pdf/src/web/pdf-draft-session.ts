@@ -1,5 +1,5 @@
-import { InteractionSession } from "@open-document/web-core/interaction-session";
-import { DeclarativeDraftSession } from "@open-document/web-core/declarative-draft-session";
+import { InteractionSession } from "@wasmoffice/web-core/interaction-session";
+import { DeclarativeDraftSession } from "@wasmoffice/web-core/declarative-draft-session";
 import type {
   PdfFieldDesign,
   PdfFieldWidgetDesign,

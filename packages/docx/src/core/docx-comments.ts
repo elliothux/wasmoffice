@@ -1,7 +1,7 @@
 import type { DocxSelection } from "./docx-hit.js";
 import { isDocxSelection } from "./docx-search.js";
-import { integer, record } from "@open-document/wasm/abi/validation";
-import { docxCommentTextUnits } from "@open-document/wasm/engine-source";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
+import { docxCommentTextUnits } from "@wasmoffice/wasm/engine-source";
 import { type EditState } from "./docx-format.js";
 
 export type DocxCommentEdit =

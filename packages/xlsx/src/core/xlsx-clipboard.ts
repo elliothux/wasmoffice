@@ -1,4 +1,4 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxCellFragmentCells,
   xlsxCellFragmentTextUnits,
@@ -14,7 +14,7 @@ import {
   xlsxSparklineSourceCells,
   xlsxWorksheetColumns,
   xlsxWorksheetRows,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import {
   checkXlsxConditionalFormat,
   type XlsxConditionalFormat,

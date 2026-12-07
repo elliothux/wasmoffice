@@ -1,5 +1,5 @@
 import { type EditState } from "./docx-format.js";
-import { type DrawingBatch } from "@open-document/wasm/abi/drawing";
+import { type DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
 import {
   type DocxInkStroke,
   checkInkTarget,

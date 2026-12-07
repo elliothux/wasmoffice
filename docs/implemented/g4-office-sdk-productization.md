@@ -28,14 +28,14 @@
 
 | 对象 | 固定依据 | 本轮实际运行 |
 | --- | --- | --- |
-| Open Document | `0046bca30df9b4a29a876c995b712b1d60775c85`；本轮开始时工作树干净 | Chrome 157.0.8103.40，macOS；本地开发预览加载当前 TS 与已有 Wasm 构建；打开四格式 |
+| wasmoffice | `0046bca30df9b4a29a876c995b712b1d60775c85`；本轮开始时工作树干净 | Chrome 157.0.8103.40，macOS；本地开发预览加载当前 TS 与已有 Wasm 构建；打开四格式 |
 | Univer | 本地源码 `d61608dace76b0db299c552eb3d1dccf0f8986dc`；在线官方文档 v1.4.0 | 官方 Sheets playground；在线部署 commit 未公开核实 |
 | GenOffice | 本地源码 `5eab98adc8d0ebf6ecea687e42400a791ef58d64` | 本机 App 0.12.852 的 DOCX；仅作视觉和交互参考，未在 Chrome 运行它 |
 | BetterOffice | 本地源码 `62605af397a309cb81c86aed8b8453a54a4edf22`；当日官方文档 | 官方 DOCX、PPTX demo；在线部署 commit 未公开核实 |
 
 “实测”表示本轮操作并观察到的结果。“源码”表示已阅读实现或测试。“历史证据”表示已有报告，本轮没有重跑。“建议”表示待实施的设计。
 
-在线 demo 只使用其自带内容。Open Document 使用本地空白 DOCX、XLSX/PPTX 参考样本和简单 PDF。没有把本地文档上传到外部 demo。不同产品的截图输入不同，只比较界面与操作，不比较排版保真或性能。
+在线 demo 只使用其自带内容。wasmoffice 使用本地空白 DOCX、XLSX/PPTX 参考样本和简单 PDF。没有把本地文档上传到外部 demo。不同产品的截图输入不同，只比较界面与操作，不比较排版保真或性能。
 
 调研阶段使用已有 Wasm 构建。实施阶段重新构建并执行定向检查。源码、在线文档、部署 demo 和本机 App 的版本分别记录，不能相互替代。
 
@@ -43,9 +43,9 @@
 
 | 产品 | 操作 | 观察结果与范围 |
 | --- | --- | --- |
-| Open Document DOCX | 输入文字；新建文档；处理未保存提示；选中文字、加粗、撤销 | 输入可见；新建前有保留修改提示；格式状态变化，撤销后文字保留。没有执行保存下载或重开 |
-| Open Document XLSX/PPTX/PDF | 打开样本，检查编辑区、导航、属性入口 | 四类界面均出现文档内容。只证明本轮输入可显示，不代表所有菜单已验收 |
-| Open Document DOCX/XLSX | 在 960×720 视口查看界面 | DOCX 工具栏横向滚动；XLSX 底部管理表单明显压缩网格高度 |
+| wasmoffice DOCX | 输入文字；新建文档；处理未保存提示；选中文字、加粗、撤销 | 输入可见；新建前有保留修改提示；格式状态变化，撤销后文字保留。没有执行保存下载或重开 |
+| wasmoffice XLSX/PPTX/PDF | 打开样本，检查编辑区、导航、属性入口 | 四类界面均出现文档内容。只证明本轮输入可显示，不代表所有菜单已验收 |
+| wasmoffice DOCX/XLSX | 在 960×720 视口查看界面 | DOCX 工具栏横向滚动；XLSX 底部管理表单明显压缩网格高度 |
 | Univer Sheets | 选中 B5:D8，打开边框菜单；切换加粗后撤销 | 出现图形化边框选项；撤销恢复原加粗状态 |
 | BetterOffice DOCX | 插入菜单选择 2×2 表格，再撤销 | 表格插入后撤销可用；撤销移除新表格，重做可用 |
 | BetterOffice DOCX | 960×720，打开 More actions | 工具组移入菜单，仍可访问对齐、列表等操作 |
@@ -66,7 +66,7 @@
 
 ### 3.2 各产品的边界
 
-| 维度 | Univer | GenOffice | BetterOffice | Open Document 当前 |
+| 维度 | Univer | GenOffice | BetterOffice | wasmoffice 当前 |
 | --- | --- | --- | --- | --- |
 | 主要交付 | Web SDK、Facade、预设和插件 | 桌面 Office 应用及其引擎代码 | 分格式无框架核心、React 编辑器、其他语言入口 | 四格式 `core/web/react/worker`、默认 UI、普通 JS 示例 |
 | 无 UI | JS/TS 内容模型和已注册能力；可在 Node 或浏览器运行 | DOCX headless 导出使用隐藏 Electron renderer | Rust 核心、Wasm 与原生绑定；具体入口各有边界 | 纯核心会话和 Worker 客户端；P16.1 已有无 DOM 证据 |
@@ -128,7 +128,7 @@ BetterOffice 的源码测试还覆盖：队列前序输入完成后再执行命�
 
 当前 DOCX 窄窗口：
 
-![Open Document DOCX，960×720，横向工具栏和常驻属性栏](../assets/g4-office-sdk/open-document-docx-960.jpg)
+![wasmoffice DOCX，960×720，横向工具栏和常驻属性栏](../assets/g4-office-sdk/open-document-docx-960.jpg)
 
 BetterOffice 同宽窗口，More actions 已展开：
 
@@ -172,7 +172,7 @@ Univer 的可借鉴点是表格任务的空间分配：工具栏、地址/公式
 
 ![Univer Sheets 工具栏与网格](../assets/g4-office-sdk/univer-sheets.jpg)
 
-![Open Document XLSX，960×720，底部管理表单压缩网格](../assets/g4-office-sdk/open-document-xlsx-960.jpg)
+![wasmoffice XLSX，960×720，底部管理表单压缩网格](../assets/g4-office-sdk/open-document-xlsx-960.jpg)
 
 ### 5.4 PPTX
 
@@ -321,7 +321,7 @@ PDF 默认界面将阅读、内容、批注、页面和表单分开。搜索结�
 
 `EditorPanel`、`EditorColorPalette` 和 `EditorTablePicker` 可从 UI 包根入口导入。弹层使用插槽提供的实例容器，选择色块和确认插表时把打开弹层时的目标交给原有编辑队列。真实 Chrome 在 960×720 下核对了自定义属性面板、调色板和关闭后回到正文。两条定向用例覆盖 CSP 下宿主调色、混合颜色、保存重开、键盘插表和焦点回归。[React integration](../references/development.md#react-integration)
 
-宿主可通过 `--od-editor-*` 设置界面颜色、圆角、字号和控件密度。真实 Chrome 在 960×720 下核对了明暗主题的宿主强调色、字号和调色板。定向用例验证切换样式时保留原生输入节点、Canvas 尺寸和文档缩放。[React integration](../references/development.md#react-integration)
+宿主可通过 `--wasmoffice-editor-*` 设置界面颜色、圆角、字号和控件密度。真实 Chrome 在 960×720 下核对了明暗主题的宿主强调色、字号和调色板。定向用例验证切换样式时保留原生输入节点、Canvas 尺寸和文档缩放。[React integration](../references/development.md#react-integration)
 
 DOCX 样式选择器显示 MoonBit 解析的继承字形和主题色。表格边框菜单显示外边与内部横竖边的图示。真实 Chrome 在 960×720 下人工查看了标题预览和边框菜单，并应用标题样式、插入 2×2 表格、修改内部横边和撤销。两条定向 Chromium 用例核对继承与主题色、内部横边、原生文字编辑、字节级撤销与 PDF 输出。[样式目录](../references/formats/docx-editing.md) · [表格边框](../references/formats/docx-tables.md#表格边框)
 
@@ -346,16 +346,16 @@ PPTX 排列面板用带标签的图标展示六种对齐、两种分布和四种
 
 ## 8. 截图索引与复查路径
 
-研究截图保存于 `docs/assets/g4-office-sdk/`，用于交互和视觉参考。上游产品的设计与标识归原项目。实施后的截图单独列出。
+研究截图索引保留采集时的文件名。截图目录 `docs/assets/g4-office-sdk/` 未纳入仓库。上游产品的设计与标识归原项目。实施后的截图单独列出。
 
 | 截图 | 入口/状态 |
 | --- | --- |
-| [Open Document DOCX](../assets/g4-office-sdk/open-document-docx.jpg) | 本地新建 `sdk-review.docx`，文字选中并加粗；DevTools 收起 |
-| [Open Document DOCX 960](../assets/g4-office-sdk/open-document-docx-960.jpg) | 同一文档撤销加粗后，960×720 |
-| [Open Document XLSX](../assets/g4-office-sdk/open-document-xlsx.jpg) | 本地 `sample.xlsx`，默认界面 |
-| [Open Document XLSX 960](../assets/g4-office-sdk/open-document-xlsx-960.jpg) | 同一工作簿，960×720 |
-| [Open Document PPTX](../assets/g4-office-sdk/open-document-pptx.jpg) | 本地 `testShapeAutofit.pptx`，默认界面 |
-| [Open Document PDF](../assets/g4-office-sdk/open-document-pdf.jpg) | 本地 `basic.pdf`，阅读标签 |
+| [wasmoffice DOCX](../assets/g4-office-sdk/open-document-docx.jpg) | 本地新建 `sdk-review.docx`，文字选中并加粗；DevTools 收起 |
+| [wasmoffice DOCX 960](../assets/g4-office-sdk/open-document-docx-960.jpg) | 同一文档撤销加粗后，960×720 |
+| [wasmoffice XLSX](../assets/g4-office-sdk/open-document-xlsx.jpg) | 本地 `sample.xlsx`，默认界面 |
+| [wasmoffice XLSX 960](../assets/g4-office-sdk/open-document-xlsx-960.jpg) | 同一工作簿，960×720 |
+| [wasmoffice PPTX](../assets/g4-office-sdk/open-document-pptx.jpg) | 本地 `testShapeAutofit.pptx`，默认界面 |
+| [wasmoffice PDF](../assets/g4-office-sdk/open-document-pdf.jpg) | 本地 `basic.pdf`，阅读标签 |
 | [Univer Sheets](../assets/g4-office-sdk/univer-sheets.jpg) | [边框与网格线 demo](https://office.univer.ai/playground/sheets/cell-borders-and-gridlines) |
 | [Univer 边框菜单](../assets/g4-office-sdk/univer-border-menu.jpg) | 同一 demo，选择 B5:D8 后打开边框菜单 |
 | [BetterOffice DOCX](../assets/g4-office-sdk/betteroffice-docx.jpg) | [DOCX demo](https://demo.betteroffice.dev/docx)，默认工具栏 |

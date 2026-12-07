@@ -1,6 +1,6 @@
 ---
 name: simplify
-description: Simplify recently changed Open Document implementation code while preserving requested behavior. Use to remove duplicate ownership, redundant conversions, forwarding layers, and superseded implementations in MoonBit and TypeScript.
+description: Simplify recently changed wasmoffice implementation code while preserving requested behavior. Use to remove duplicate ownership, redundant conversions, forwarding layers, and superseded implementations in MoonBit and TypeScript.
 ---
 
 # Simplify

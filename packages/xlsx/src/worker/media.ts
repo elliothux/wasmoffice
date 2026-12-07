@@ -1,4 +1,4 @@
-import type { ImagePreparation } from "@open-document/wasm/abi/drawing";
+import type { ImagePreparation } from "@wasmoffice/wasm/abi/drawing";
 import {
   closeSurfaceBitmaps,
   decodeBitmap,
@@ -6,7 +6,7 @@ import {
   imageDiagnostic,
   materializeImage,
   type ImageTarget,
-} from "@open-document/web-core/image";
+} from "@wasmoffice/web-core/image";
 import type { XlsxSession } from "../core/xlsx-session.js";
 import type { XlsxBitmaps, XlsxMediaRequest } from "../core/xlsx-media.js";
 

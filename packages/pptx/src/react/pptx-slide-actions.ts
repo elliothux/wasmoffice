@@ -1,6 +1,6 @@
-import { pptxSlideCountLimit } from "@open-document/wasm/engine-source";
-import { messages } from "@open-document/ui/messages";
-import type { RibbonAction } from "@open-document/ui/ribbon";
+import { pptxSlideCountLimit } from "@wasmoffice/wasm/engine-source";
+import { messages } from "@wasmoffice/ui/messages";
+import type { RibbonAction } from "@wasmoffice/ui/ribbon";
 import type { PptxSlideEdit } from "../web/pptx.js";
 import type { PanelProps } from "./context.js";
 

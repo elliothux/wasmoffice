@@ -1,4 +1,4 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { PptxQuery, PptxSlideEdit } from "../core/pptx.js";
 import { PresentationInputError } from "./presentation-input-error.js";
 import type { PptxClient } from "./pptx.js";

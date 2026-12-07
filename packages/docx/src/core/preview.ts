@@ -1,24 +1,24 @@
-import type { ChartSettings } from "@open-document/wasm/abi/chart";
-import type { MathFormula } from "@open-document/wasm/abi/math";
-export type { MathExpression, MathFormula } from "@open-document/wasm/abi/math";
+import type { ChartSettings } from "@wasmoffice/wasm/abi/chart";
+import type { MathFormula } from "@wasmoffice/wasm/abi/math";
+export type { MathExpression, MathFormula } from "@wasmoffice/wasm/abi/math";
 import type { ShapeBatch } from "./foundation.js";
 import type { TabStop, DocxPageBorders } from "./docx-format.js";
 import type { ParagraphFrame } from "./preview-frame.js";
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import type { DocxFlowNote } from "./preview-notes.js";
 import type { BasicDrawingShape } from "./preview-shape.js";
 import type { DocxFlowTable } from "./preview-table.js";
 import type { DocxSectionBreak } from "./docx-sections.js";
 export type { DocxSectionBreak } from "./docx-sections.js";
 import type { ParagraphNumbering } from "./preview-numbering.js";
-import type { DrawingBatch } from "@open-document/wasm/abi/drawing";
+import type { DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
 import type { DocxCommentLayout } from "./docx-comments.js";
 import type { DocxCellMargins } from "./docx-table.js";
 import type { DocxColumns } from "./docx-columns.js";
 import type { DocxSelectionView } from "./docx-hit.js";
 
-export type { TextStyle } from "@open-document/wasm/abi/shape";
-import type { TextStyle } from "@open-document/wasm/abi/shape";
+export type { TextStyle } from "@wasmoffice/wasm/abi/shape";
+import type { TextStyle } from "@wasmoffice/wasm/abi/shape";
 
 export interface DocxFlow {
   sectionBreaks: DocxSectionBreak[];

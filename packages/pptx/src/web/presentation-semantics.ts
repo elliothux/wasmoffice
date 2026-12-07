@@ -1,15 +1,15 @@
 import type { PresentationEditor } from "./presentation-editor.js";
 import { pptxReason } from "./presentation-messages.js";
 import type { PptxObject, PptxQuery } from "../core/pptx.js";
-import { viewOnlyReason } from "@open-document/web-core/view-mode";
-import { focusedElement } from "@open-document/web-core/editor-state";
-import { ThumbnailRevisions } from "@open-document/web-core/thumbnail-revisions";
+import { viewOnlyReason } from "@wasmoffice/web-core/view-mode";
+import { focusedElement } from "@wasmoffice/web-core/editor-state";
+import { ThumbnailRevisions } from "@wasmoffice/web-core/thumbnail-revisions";
 import {
   orderSemanticChildren,
   setSemanticAttribute,
   setSemanticText,
   VirtualizedA11yProjector,
-} from "@open-document/web-core/a11y-projector";
+} from "@wasmoffice/web-core/a11y-projector";
 
 const thumbnailVersions = new WeakMap<object, ThumbnailRevisions>();
 
@@ -296,7 +296,7 @@ export class PresentationSemantics {
     const item = document.createElement("li");
     const button = document.createElement("button");
     const visibility = document.createElement("button");
-    item.className = "od-pptx-object-row";
+    item.className = "wasmoffice-pptx-object-row";
     button.type = visibility.type = "button";
     button.dataset.object = id;
     visibility.dataset.visibility = id;

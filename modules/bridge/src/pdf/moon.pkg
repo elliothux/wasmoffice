@@ -1,9 +1,9 @@
 import {
-  "open_document/core/failure",
-  "open_document/formats/pdf" @model,
-  "open_document/formats/pdf-convert" @convert,
-  "open_document/layout",
-  "open_document/bridge/common",
+  "wasmoffice/core/failure",
+  "wasmoffice/formats/pdf" @model,
+  "wasmoffice/formats/pdf-convert" @convert,
+  "wasmoffice/layout",
+  "wasmoffice/bridge/common",
   "moonbitlang/core/json",
 }
 

@@ -1,5 +1,5 @@
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
 import { useLayoutEffect, useRef } from "react";
 import type { UiSnapshot } from "./context.js";
 import {
@@ -29,7 +29,7 @@ function ColorFields({
   }, [value]);
 
   return (
-    <div className="od-conditional-color">
+    <div className="wasmoffice-conditional-color">
       <label>
         {label}
         <input

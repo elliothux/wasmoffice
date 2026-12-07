@@ -40,7 +40,7 @@ export function EditorPanelHeading({
       {...props}
       className={
         repeated
-          ? [className, "od-repeat-heading"].filter(Boolean).join(" ")
+          ? [className, "wasmoffice-repeat-heading"].filter(Boolean).join(" ")
           : className
       }
     >

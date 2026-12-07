@@ -4,15 +4,15 @@ import {
   DocxEditor,
   type EditorOptions,
   type MountedEditor,
-} from "@open-document/docx/react";
+} from "@wasmoffice/docx/react";
 import {
   EditorColorPalette,
   EditorCommandButton,
   EditorPanel,
   EditorToolbarGroup,
-} from "@open-document/ui";
-import { Icon } from "@open-document/ui/icons";
-import { loadDocumentAssets } from "@open-document/wasm/assets";
+} from "@wasmoffice/ui";
+import { Icon } from "@wasmoffice/ui/icons";
+import { loadDocumentAssets } from "@wasmoffice/wasm/assets";
 import { previewFonts } from "./fonts.js";
 import { loadSampleDocument } from "./sample.js";
 
@@ -156,7 +156,7 @@ function Example() {
                         <EditorCommandButton id="undo" />
                         <button
                           type="button"
-                          className="od-command"
+                          className="wasmoffice-command"
                           aria-expanded={formattingPanel && mode === "edit"}
                           disabled={mode !== "edit"}
                           onClick={() => setFormattingPanel((open) => !open)}

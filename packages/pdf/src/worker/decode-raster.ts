@@ -1,4 +1,4 @@
-import { decodeImage } from "@open-document/web-core/image";
+import { decodeImage } from "@wasmoffice/web-core/image";
 import type { PdfSession } from "../core/pdf.js";
 import type { PdfRasterPixels } from "../core/pdf-types.js";
 

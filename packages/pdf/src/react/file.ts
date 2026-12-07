@@ -2,13 +2,13 @@ import { output, clipboard } from "./actions.js";
 import { PdfClient, PdfEditor } from "../web/index.js";
 import type { EditorOptions } from "./types.js";
 import type { OwnedFile } from "./context.js";
-import type { OfficeDocument } from "@open-document/ui/types";
-import { openWithPassword, readFile } from "@open-document/ui/file";
+import type { OfficeDocument } from "@wasmoffice/ui/types";
+import { openWithPassword, readFile } from "@wasmoffice/ui/file";
 import {
   documentFailure,
   registerFonts,
-} from "@open-document/web-core/connection";
-import type { DocumentStage } from "@open-document/wasm/abi/session";
+} from "@wasmoffice/web-core/connection";
+import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
 export async function prepareFile(
   options: EditorOptions,
   document: OfficeDocument | File,
@@ -20,7 +20,7 @@ export async function prepareFile(
   if (!fromFile && document.delimited !== undefined)
     throw new Error("Import options require CSV/TSV input in an XLSX editor");
   const surface = parent.ownerDocument.createElement("div");
-  surface.className = "od-surface";
+  surface.className = "wasmoffice-surface";
   surface.dataset.format = "pdf";
   Object.assign(surface.style, {
     position: "absolute",

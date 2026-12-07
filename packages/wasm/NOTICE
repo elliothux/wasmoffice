@@ -8,7 +8,7 @@ port. The port retains its source attribution and Apache-2.0 license.
 C0 uses Milky2018/moon_skrifa 0.1.11 for light hinting of screen glyphs.
 It is a MoonBit port of Fontations skrifa. The MoonBit code is Copyright 2025
 International Digital Economy Academy and is distributed under Apache License 2.0.
-Open Document removes a debug print from the TrueType hint interpreter.
+wasmoffice removes a debug print from the TrueType hint interpreter.
 P11 also uses moonbit-community/ucd 0.5.2 for Unicode 16.0.0 case mapping
 and categories (Apache-2.0 and Unicode data terms). Unicode context property
 entries derive from Unicode 16.0.0 DerivedCoreProperties.txt, Unicode, Inc.
@@ -235,7 +235,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 
-Open Document uses PNG and JPEG decoding from shunge/image 0.2.1.
+wasmoffice uses PNG and JPEG decoding from shunge/image 0.2.1.
 Its JPEG reconstruction software is based in part on the work of
 the Independent JPEG Group.
 MIT License

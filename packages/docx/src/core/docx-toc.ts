@@ -1,4 +1,4 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 
 export type DocxTocEdit =
   | { action: "insert"; levels: number }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Command, Group } from "@open-document/ui/controls";
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { CopiedCellFormat } from "../web/xlsx.js";
 import type { PanelProps } from "./context.js";
@@ -103,7 +103,7 @@ export function XlsxQuickFormatPainter({
   return (
     <button
       type="button"
-      className="od-icon-command"
+      className="wasmoffice-icon-command"
       aria-label={label}
       title={label}
       aria-keyshortcuts="Shift+Enter"
@@ -181,7 +181,7 @@ export function XlsxHomeQuickControls(props: PanelProps) {
     (merging.merged ? !!merging.unmergeReason : !!merging.mergeReason);
 
   return (
-    <div className="od-xlsx-quick-controls">
+    <div className="wasmoffice-xlsx-quick-controls">
       <XlsxQuickFormatPainter {...props} />
       {(
         [
@@ -193,7 +193,7 @@ export function XlsxHomeQuickControls(props: PanelProps) {
         <button
           key={vertical}
           type="button"
-          className="od-icon-command"
+          className="wasmoffice-icon-command"
           aria-label={label}
           title={label}
           aria-pressed={
@@ -207,7 +207,7 @@ export function XlsxHomeQuickControls(props: PanelProps) {
       ))}
       <button
         type="button"
-        className="od-icon-command"
+        className="wasmoffice-icon-command"
         aria-label={t.wrap}
         title={t.wrap}
         aria-pressed={format.wrap === null ? "mixed" : format.wrap === true}
@@ -222,7 +222,7 @@ export function XlsxHomeQuickControls(props: PanelProps) {
       </button>
       <button
         type="button"
-        className="od-icon-command"
+        className="wasmoffice-icon-command"
         aria-label={t.toggleMergeCells}
         title={t.toggleMergeCells}
         aria-pressed={merging.merged}
@@ -251,7 +251,7 @@ export function XlsxHomeQuickControls(props: PanelProps) {
       </button>
       <button
         type="button"
-        className="od-icon-command od-xlsx-format-badge"
+        className="wasmoffice-icon-command wasmoffice-xlsx-format-badge"
         aria-label={t.percentFormat}
         title={t.percentFormat}
         aria-pressed={format.numberFormat === "0%"}
@@ -268,7 +268,7 @@ export function XlsxHomeQuickControls(props: PanelProps) {
       </button>
       <button
         type="button"
-        className="od-icon-command od-xlsx-format-badge"
+        className="wasmoffice-icon-command wasmoffice-xlsx-format-badge"
         aria-label={t.currencyFormat}
         title={t.currencyFormat}
         aria-pressed={format.numberFormat === "$#,##0.00"}

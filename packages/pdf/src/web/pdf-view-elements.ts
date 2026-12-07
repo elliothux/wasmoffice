@@ -1,7 +1,7 @@
 import type { PdfHit } from "../core/pdf.js";
 import type { PdfCanvas } from "./pdf-canvas.js";
 import { pdfPageLabel, readingWidth } from "./pdf-reading.js";
-import { bindViewportPinch } from "@open-document/web-core/viewport-zoom";
+import { bindViewportPinch } from "@wasmoffice/web-core/viewport-zoom";
 import { bindPdfKeyboard } from "./pdf-keyboard.js";
 import type { PdfView } from "./pdf-view.js";
 import type { PdfViewHooks } from "./pdf-viewer-state.js";
@@ -41,7 +41,7 @@ export function createPdfViewElements(surface: PdfCanvas) {
     minHeight: "0",
   });
   viewport.tabIndex = 0;
-  viewport.setAttribute("data-od-canvas-input", "");
+  viewport.setAttribute("data-wasmoffice-canvas-input", "");
   viewport.setAttribute("role", "group");
   Object.assign(viewport.style, {
     position: "relative",

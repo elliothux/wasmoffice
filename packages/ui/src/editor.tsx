@@ -65,9 +65,9 @@ export function ProductEditor<
     const target = dom.createElement("div");
     target.style.height = "100%";
     const portal = dom.createElement("div");
-    portal.dataset.odPortal = "";
+    portal.dataset.wasmofficePortal = "";
     const surfaces = dom.createElement("div");
-    surfaces.className = "od-surfaces";
+    surfaces.className = "wasmoffice-surfaces";
     shadow.append(target, portal);
     const definition = product(options);
     const controller = new EditorController(
@@ -173,7 +173,7 @@ export function ProductEditor<
   const shadow = host.current?.shadowRoot;
   return (
     <div
-      className="open-document-editor"
+      className="wasmoffice-editor"
       ref={hostRef}
       style={{ height: "100%", minHeight: 0 }}
     >

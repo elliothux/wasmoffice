@@ -7,13 +7,13 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   xlsxDrawingDescriptionUnits,
   xlsxDrawingNameUnits,
-} from "@open-document/wasm/engine-source";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
-import { Icon } from "@open-document/ui/icons";
+} from "@wasmoffice/wasm/engine-source";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxPictures({
   controller,

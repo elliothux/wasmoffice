@@ -1,5 +1,5 @@
 {
-  "name": "@open-document/ui",
+  "name": "@wasmoffice/ui",
   "version": "0.0.1",
   "private": true,
   "license": "Apache-2.0",
@@ -45,8 +45,8 @@
     }
   },
   "dependencies": {
-    "@open-document/wasm": "0.0.1",
-    "@open-document/web-core": "0.0.1",
+    "@wasmoffice/wasm": "0.0.1",
+    "@wasmoffice/web-core": "0.0.1",
     "@base-ui/react": "1.9.0"
   },
   "scripts": {

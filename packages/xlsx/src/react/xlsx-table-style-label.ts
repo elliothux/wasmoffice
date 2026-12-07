@@ -1,4 +1,4 @@
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 
 const families = [
   ["TableStyleLight", 21, "tableStyleLight"],

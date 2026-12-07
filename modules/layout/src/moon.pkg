@@ -1,11 +1,11 @@
 import {
-  "open_document/core/xml",
+  "wasmoffice/core/xml",
   "moonbitlang/core/string",
   "moonbitlang/core/buffer" @scene_buffer,
   "moonbitlang/core/math",
   "moonbitlang/core/encoding/utf16",
   "moonbitlang/core/encoding/utf8",
-  "open_document/core/failure",
+  "wasmoffice/core/failure",
   "moonbitlang/x/unicode" @ucd,
   "moonbit-community/ucd" @casing,
   "moonbit-community/casefold",

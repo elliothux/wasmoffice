@@ -1,9 +1,9 @@
-Open Document UI
+wasmoffice UI
 
 GenOffice UI design tokens and ribbon behavior inform this implementation.
 Source: genspark-ai/genoffice, revision 5eab98adc8d0ebf6ecea687e42400a791ef58d64.
 Copyright 2026 Mainfunc, Inc. Licensed under Apache-2.0.
-The selected tokens are adapted to an instance-local ShadowRoot and --od-ui-* names.
+The selected tokens are adapted to an instance-local ShadowRoot and --wasmoffice-ui-* names.
 Inline interface icons are sourced from Icon MCP.
 Decorative format and notice icons are Kubai Icons 0.5.1 rest poses
 (https://icons.kubai.design), embedded as element data in accent-icons.tsx.

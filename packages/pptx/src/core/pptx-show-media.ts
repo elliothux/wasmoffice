@@ -1,8 +1,5 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
-import type {
-  DrawingBatch,
-  DrawCommand,
-} from "@open-document/wasm/abi/drawing";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
+import type { DrawingBatch, DrawCommand } from "@wasmoffice/wasm/abi/drawing";
 import type { PptxMediaPlayback } from "./pptx-media.js";
 
 export interface PptxShowMediaState {

@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { XlsxThreads, XlsxThreadEdit } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { xlsxThreadTextUnits } from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { xlsxThreadTextUnits } from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxComments({
   controller,

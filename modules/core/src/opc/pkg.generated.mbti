@@ -1,12 +1,12 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/core/opc"
+package "wasmoffice/core/opc"
 
 import {
   "moonbitlang/core/json",
   "moonbitlang/core/set",
-  "open_document/core/archive",
-  "open_document/core/failure",
-  "open_document/core/xml",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/xml",
 }
 
 // Values

@@ -50,25 +50,31 @@ export function EditorTablePicker({
         setOpen(next);
       }}
     >
-      <Popover.Trigger className="od-command" disabled={disabled}>
+      <Popover.Trigger className="wasmoffice-command" disabled={disabled}>
         <Icon name="table-plus" />
         <span>{label}</span>
       </Popover.Trigger>
       <Popover.Portal container={portal}>
         <Popover.Positioner
-          className="od-menu-positioner"
+          className="wasmoffice-menu-positioner"
           align="start"
           sideOffset={4}
         >
           <Popover.Popup
-            className="od-menu od-table-picker"
+            className="wasmoffice-menu wasmoffice-table-picker"
             initialFocus={first}
           >
-            <Popover.Title className="od-dialog-title">{label}</Popover.Title>
+            <Popover.Title className="wasmoffice-dialog-title">
+              {label}
+            </Popover.Title>
             <Popover.Description>
               {describe(active[0] ?? 1, active[1] ?? 1)}
             </Popover.Description>
-            <div role="grid" aria-label={gridLabel} className="od-table-grid">
+            <div
+              role="grid"
+              aria-label={gridLabel}
+              className="wasmoffice-table-grid"
+            >
               {Array.from({ length: rows }, (_, y) => (
                 <div key={y} role="row">
                   {Array.from({ length: columns }, (_, x) => {

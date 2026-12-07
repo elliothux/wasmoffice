@@ -1,5 +1,5 @@
 import { isDocxBookmarkName } from "./docx-overview.js";
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   docxCaptionTextUnits,
   docxCoverSubtitleUnits,
@@ -7,7 +7,7 @@ import {
   docxRunningContentItems,
   docxRunningContentUnits,
   docxRunningDistancePoints,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
 export interface DocxCoverPage {
   title: string;

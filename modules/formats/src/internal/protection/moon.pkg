@@ -1,6 +1,6 @@
 import {
-  "open_document/core/failure",
-  "open_document/core/xml",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/xml",
   "moonbitlang/core/encoding/utf16",
   "moonbitlang/x/crypto",
 }

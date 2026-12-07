@@ -1,7 +1,7 @@
 import type { DocumentEditor } from "../web/editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { EditorSymbolPicker } from "@open-document/ui";
-import { messages } from "@open-document/ui/messages";
+import { EditorSymbolPicker } from "@wasmoffice/ui";
+import { messages } from "@wasmoffice/ui/messages";
 const symbols = Array.from(
   "—…·§¶†©®™°±×÷≤≥≠≈∞√µ€£¥¢←→↑↓⇐⇒★☆✓✗●○■□◆◇①②③④⑤⑥⑦⑧⑨⑩",
 );

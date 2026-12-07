@@ -1,14 +1,14 @@
-import type { EngineHandle } from "@open-document/wasm";
-import { engineModule } from "@open-document/wasm/loader";
-import type { Connection } from "@open-document/web-core/connection";
-import { openWorkerConnection } from "@open-document/web-core/worker-connection";
+import type { EngineHandle } from "@wasmoffice/wasm";
+import { engineModule } from "@wasmoffice/wasm/loader";
+import type { Connection } from "@wasmoffice/web-core/connection";
+import { openWorkerConnection } from "@wasmoffice/web-core/worker-connection";
 import type {
   OfficeCommand,
   WorkerOperation,
-} from "@open-document/web-core/protocol";
-import type { Budget } from "@open-document/wasm/abi/session";
-import type { FrameCommit } from "@open-document/web-core/frame";
-import type { RequestOptions } from "@open-document/web-core/protocol";
+} from "@wasmoffice/web-core/protocol";
+import type { Budget } from "@wasmoffice/wasm/abi/session";
+import type { FrameCommit } from "@wasmoffice/web-core/frame";
+import type { RequestOptions } from "@wasmoffice/web-core/protocol";
 import type {
   DocxEditCommand,
   DocxFrameRequest,

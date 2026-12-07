@@ -1,8 +1,8 @@
 import {
   xlsxWorksheetColumns,
   xlsxWorksheetRows,
-} from "@open-document/wasm/engine-source";
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/engine-source";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 
 export function xlsxBounds(
   value: unknown,

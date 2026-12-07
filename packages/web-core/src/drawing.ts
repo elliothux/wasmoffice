@@ -8,15 +8,15 @@ import type {
   DrawMatrix,
   DrawRect,
   PdfGlyphCommand,
-} from "@open-document/wasm/abi/drawing";
-import type { ShapeBatch } from "@open-document/wasm/abi/shape";
-import { drawingLayerCount } from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/abi/drawing";
+import type { ShapeBatch } from "@wasmoffice/wasm/abi/shape";
+import { drawingLayerCount } from "@wasmoffice/wasm/engine-source";
 import {
   replayDrawing,
   SceneReplay,
   type SceneCommandSource,
   type SceneNodeFilter,
-} from "@open-document/wasm/abi/flat-scene";
+} from "@wasmoffice/wasm/abi/flat-scene";
 import { StrokeMaskCache } from "./stroke-mask.js";
 import { ChartBitmaps } from "./drawing-chart.js";
 import {

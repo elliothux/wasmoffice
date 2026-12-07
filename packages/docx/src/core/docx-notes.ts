@@ -1,8 +1,8 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   docxNoteTextUnits,
   docxNumberingStartMax,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
 export type DocxNoteKind = "footnote" | "endnote";
 export type DocxEndnotePosition = "docEnd" | "sectEnd";

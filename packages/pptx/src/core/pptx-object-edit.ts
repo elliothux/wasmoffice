@@ -3,7 +3,7 @@ import {
   pptxTextFrameParagraphs,
   pptxTextFrameUnits,
   pptxTextParagraphUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type {
   PptxPlaceholder,
   PptxPlaceholderType,

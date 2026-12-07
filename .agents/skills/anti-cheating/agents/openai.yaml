@@ -1,7 +1,7 @@
 interface:
   display_name: "Anti-Cheating Audit"
   short_description: "Audit fixture coupling and test verdicts"
-  default_prompt: "Use $anti-cheating to audit Open Document changes for fixture-specific product behavior, circular expectations, and hidden test failures."
+  default_prompt: "Use $anti-cheating to audit wasmoffice changes for fixture-specific product behavior, circular expectations, and hidden test failures."
 
 policy:
   allow_implicit_invocation: false

@@ -1,5 +1,5 @@
-import { xlsxFormulaSourceUnits } from "@open-document/wasm/engine-source";
-import type { CommandQueue } from "@open-document/web-core/command-queue";
+import { xlsxFormulaSourceUnits } from "@wasmoffice/wasm/engine-source";
+import type { CommandQueue } from "@wasmoffice/web-core/command-queue";
 import type {
   XlsxFormulaAssistance,
   XlsxFormulaDraft,
@@ -47,13 +47,13 @@ export class SpreadsheetFormulaHints {
     private readonly signal: AbortSignal,
     private readonly queue: CommandQueue,
   ) {
-    this.panel.className = "od-xlsx-formula-hints";
-    this.outlines.className = "od-xlsx-reference-outlines";
+    this.panel.className = "wasmoffice-xlsx-formula-hints";
+    this.outlines.className = "wasmoffice-xlsx-reference-outlines";
     this.outlines.setAttribute("aria-hidden", "true");
-    this.list.id = `od-formula-functions-${crypto.randomUUID()}`;
+    this.list.id = `wasmoffice-formula-functions-${crypto.randomUUID()}`;
     this.list.setAttribute("role", "listbox");
     this.signature.setAttribute("role", "status");
-    this.references.className = "od-xlsx-reference-labels";
+    this.references.className = "wasmoffice-xlsx-reference-labels";
     this.panel.append(this.list, this.signature, this.references);
     this.panel.hidden = true;
     holder.append(this.outlines, this.panel);
@@ -348,7 +348,7 @@ export class SpreadsheetFormulaHints {
       for (const [index, reference] of references.entries()) {
         const color = colors[index % colors.length]!;
         const label = document.createElement("span");
-        label.style.setProperty("--od-xlsx-reference-color", color);
+        label.style.setProperty("--wasmoffice-xlsx-reference-color", color);
         label.textContent = reference.label;
         this.references.append(label);
         for (const rect of reference.rects) {

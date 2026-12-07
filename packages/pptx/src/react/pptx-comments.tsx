@@ -6,10 +6,10 @@ import {
   type PptxSlideEdit,
 } from "../web/pptx.js";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
-import { pptxCommentTextUnits } from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
-import { useTargetDraft } from "@open-document/ui/target-draft";
+import { messages } from "@wasmoffice/ui/messages";
+import { pptxCommentTextUnits } from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
+import { useTargetDraft } from "@wasmoffice/ui/target-draft";
 
 export function PptxComments(props: PanelProps) {
   const { controller, state, file, disabled } = props;

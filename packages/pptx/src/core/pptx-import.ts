@@ -1,5 +1,5 @@
-import { integer } from "@open-document/wasm/abi/validation";
-import { pptxSlideCountLimit } from "@open-document/wasm/engine-source";
+import { integer } from "@wasmoffice/wasm/abi/validation";
+import { pptxSlideCountLimit } from "@wasmoffice/wasm/engine-source";
 import type { PptxFragmentMedia } from "./pptx-media.js";
 
 export interface PptxImportInfo<Image = string, MediaBytes = string> {

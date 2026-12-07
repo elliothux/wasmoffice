@@ -1,5 +1,5 @@
 import { type DocxFlow, type LayoutPreparation } from "./preview.js";
-import type { ImagePreparation } from "@open-document/wasm/abi/drawing";
+import type { ImagePreparation } from "@wasmoffice/wasm/abi/drawing";
 
 import type {
   DocxHit,

@@ -1,9 +1,9 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { ParagraphField } from "./pptx-paragraph-field.js";
 import { TextField } from "./pptx-text-field.js";
 import { pptxReason } from "../web/presentation-messages.js";
-import { EditorCommandButton } from "@open-document/ui";
-import { pptxParagraphTabCount } from "@open-document/wasm/engine-source";
+import { EditorCommandButton } from "@wasmoffice/ui";
+import { pptxParagraphTabCount } from "@wasmoffice/wasm/engine-source";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type {
   PptxTextFormat,
@@ -16,8 +16,8 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export const pptxTextToggles = [
   "bold",

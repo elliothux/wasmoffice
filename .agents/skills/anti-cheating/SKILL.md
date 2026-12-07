@@ -1,6 +1,6 @@
 ---
 name: anti-cheating
-description: Audit Open Document changes for fixture-specific production branches, circular expectations, and hidden test failures. Use for a requested anti-cheating review of implementation code, test oracles, runners, or guidance; ordinary code review does not require this audit.
+description: Audit wasmoffice changes for fixture-specific production branches, circular expectations, and hidden test failures. Use for a requested anti-cheating review of implementation code, test oracles, runners, or guidance; ordinary code review does not require this audit.
 ---
 
 # Anti-Cheating Audit

@@ -33,7 +33,7 @@ import {
   checkXlsxTimelineSettings,
   type XlsxTimelineSettings,
 } from "./xlsx-timeline.js";
-import { protectionSalt } from "@open-document/wasm/abi/protection-password";
+import { protectionSalt } from "@wasmoffice/wasm/abi/protection-password";
 import {
   copiedCells,
   checkXlsxPasteMode,
@@ -60,7 +60,7 @@ import {
   type XlsxTextColumns,
 } from "./xlsx-delimited.js";
 import { spreadsheetDate } from "./xlsx-filter.js";
-import { DocumentError, type Budget } from "@open-document/wasm/abi/session";
+import { DocumentError, type Budget } from "@wasmoffice/wasm/abi/session";
 import {
   xlsxFindOptions,
   type XlsxFindOptions,

@@ -1,4 +1,4 @@
-import type { CommandQueue } from "@open-document/web-core/command-queue";
+import type { CommandQueue } from "@wasmoffice/web-core/command-queue";
 import type {
   PptxPrintLayout,
   PptxQuery,

@@ -1,8 +1,8 @@
-import type { Budget } from "@open-document/wasm/abi/session";
+import type { Budget } from "@wasmoffice/wasm/abi/session";
 import {
   blobRangeSource,
   readSourceRanges,
-} from "@open-document/wasm/range-source";
+} from "@wasmoffice/wasm/range-source";
 import type { PptxSession } from "../core/pptx.js";
 
 export type PptxFileCommand =

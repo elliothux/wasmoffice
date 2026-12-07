@@ -5,10 +5,10 @@ import type {
   DocxPictures as Pictures,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxDrawingPosition } from "./docx-drawing-position.js";
 import { DocxDrawingLink } from "./docx-drawing-link.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxPictures({
   controller,

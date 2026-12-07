@@ -1,7 +1,7 @@
 import type { SpreadsheetEditor } from "../web/index.js";
 import { observeXlsx, xlsxCatalog } from "./editor-observers.js";
-import { mountProduct, ProductEditor } from "@open-document/ui";
-import type { EditorEvents, Product } from "@open-document/ui/types";
+import { mountProduct, ProductEditor } from "@wasmoffice/ui";
+import type { EditorEvents, Product } from "@wasmoffice/ui/types";
 import { xlsxMessage } from "./xlsx-message.js";
 import { prepareFile } from "./file.js";
 import {
@@ -14,7 +14,7 @@ import {
   xlsxDrawingEscape,
   xlsxTabs,
 } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import type { EditorOptions, MountedEditor } from "./types.js";
 export type * from "./types.js";
 import { XlsxFormula, XlsxStatistics } from "./xlsx-formula.js";

@@ -1,5 +1,5 @@
 import {
-  "open_document/core/failure",
+  "wasmoffice/core/failure",
   "moonbit-community/flate",
   "moonbit-community/flate/checksum",
   "moonbitlang/core/encoding/utf8",

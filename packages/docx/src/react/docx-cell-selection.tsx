@@ -1,13 +1,13 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxFormatting } from "../web/foundation.js";
 import type { DocxCellMargins, DocxCellBorders } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxMargins } from "./docx-margins.js";
 import { DocxBorders } from "./docx-borders.js";
 import { DocxCellFill } from "./docx-cell-fill.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxCellSelection({
   controller,

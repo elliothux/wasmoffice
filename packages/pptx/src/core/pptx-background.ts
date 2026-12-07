@@ -1,9 +1,9 @@
 import { checkImageRectangle } from "./pptx-image-rectangle.js";
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   checkGradientStops,
   type GradientStop,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 
 export type PptxBackgroundFill =
   | { kind: "solid"; color: string }

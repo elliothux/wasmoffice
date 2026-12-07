@@ -12,7 +12,7 @@ export class PdfPrinter {
         new Blob([new Uint8Array(bytes).buffer], { type: "application/pdf" }),
       );
       frame.title = name;
-      frame.dataset.odPrint = "";
+      frame.dataset.wasmofficePrint = "";
       frame.tabIndex = -1;
       frame.setAttribute("aria-hidden", "true");
       Object.assign(frame.style, {

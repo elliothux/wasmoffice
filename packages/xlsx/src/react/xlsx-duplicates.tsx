@@ -1,12 +1,12 @@
 import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useState } from "react";
-import { xlsxDuplicateCells } from "@open-document/wasm/engine-source";
+import { xlsxDuplicateCells } from "@wasmoffice/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { XlsxDuplicates } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { selectedXlsxTable } from "./xlsx-tables.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxDuplicates({
   editor,

@@ -11,11 +11,11 @@ import {
   clampPointerPoint,
   scrollPointerViewport,
   type PointerPoint,
-} from "@open-document/web-core/pointer-selection";
+} from "@wasmoffice/web-core/pointer-selection";
 import {
   GestureOverlay,
   rectangleOutline,
-} from "@open-document/web-core/gesture-overlay";
+} from "@wasmoffice/web-core/gesture-overlay";
 
 const handles = [
   { id: 1, x: 0, y: 0, labels: ["top left", "左上"], cursor: "nwse-resize" },

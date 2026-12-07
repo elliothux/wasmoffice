@@ -4,7 +4,7 @@ import type {
   DrawRect,
   DrawStyle,
   PathSegment,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 import {
   pixelClipRectangle,
   pixelRectangleStroke,

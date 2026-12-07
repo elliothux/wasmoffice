@@ -1,6 +1,6 @@
 import type { Canvas2D } from "./canvas-context.js";
-import type { DrawCommand } from "@open-document/wasm/abi/drawing";
-import { tileReplayWork } from "@open-document/wasm/engine-source";
+import type { DrawCommand } from "@wasmoffice/wasm/abi/drawing";
+import { tileReplayWork } from "@wasmoffice/wasm/engine-source";
 
 function resampleBitmapCell(
   source: Uint8ClampedArray,

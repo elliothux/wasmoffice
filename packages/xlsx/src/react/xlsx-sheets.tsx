@@ -1,11 +1,11 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import {
   columnLabel,
   hasMultipleAreas,
   singleRangeHelp,
 } from "./xlsx-selection.js";
 import { useState } from "react";
-import type { RibbonAction } from "@open-document/ui/ribbon";
+import type { RibbonAction } from "@wasmoffice/ui/ribbon";
 export { XlsxSheetStrip } from "./xlsx-sheet-strip.js";
 import { xlsxMessage } from "./xlsx-message.js";
 import { xlsxBounds } from "../core/xlsx-geometry.js";
@@ -15,12 +15,12 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 import {
   xlsxDateSeriesStepMax,
   xlsxWorksheetCount,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
 interface SheetProps {
   controller: EditorController;

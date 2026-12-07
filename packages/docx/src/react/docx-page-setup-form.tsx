@@ -4,8 +4,8 @@ import { useState } from "react";
 import type { DocxPageSetup } from "../web/foundation.js";
 import type { DocumentEditor } from "../web/editor.js";
 import type { EditorController } from "./context.js";
-import type { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import type { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 type Direction = NonNullable<DocxPageSetup["orientation"]>;
 const direction = (page: DocxPageSetup): Direction =>

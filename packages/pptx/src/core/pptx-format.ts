@@ -1,5 +1,5 @@
-import { record } from "@open-document/wasm/abi/validation";
-import { pptxParagraphTabCount } from "@open-document/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
+import { pptxParagraphTabCount } from "@wasmoffice/wasm/engine-source";
 
 export interface PptxTextFormat {
   font?: string;

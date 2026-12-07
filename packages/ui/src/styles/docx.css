@@ -1,63 +1,63 @@
-.od-docx-reference-list {
+.wasmoffice-docx-reference-list {
   padding-inline-start: 0;
   list-style: none;
 }
 
-.od-docx-revisions > li,
-.od-docx-reference-list > li {
+.wasmoffice-docx-revisions > li,
+.wasmoffice-docx-reference-list > li {
   border-inline-start: 2px solid transparent;
   padding-inline-start: 6px;
 }
 
-.od-docx-revisions > li[aria-current="true"],
-.od-docx-reference-list > li[aria-current="location"] {
-  border-color: var(--od-ui-accent);
-  background: var(--od-ui-hover);
+.wasmoffice-docx-revisions > li[aria-current="true"],
+.wasmoffice-docx-reference-list > li[aria-current="location"] {
+  border-color: var(--wasmoffice-ui-accent);
+  background: var(--wasmoffice-ui-hover);
 }
 
-.od-docx-style-preview {
+.wasmoffice-docx-style-preview {
   display: grid;
   gap: 4px;
   margin-block: 8px;
   padding: 10px;
-  border: 1px solid var(--od-ui-line);
+  border: 1px solid var(--wasmoffice-ui-line);
   border-radius: 5px;
   background: #fff;
   color: #202124;
   overflow-wrap: anywhere;
 }
 
-.od-docx-style-preview small {
+.wasmoffice-docx-style-preview small {
   color: #555;
 }
 
-.od-docx-border-sides,
-.od-docx-border-sides::picker(select) {
+.wasmoffice-docx-border-sides,
+.wasmoffice-docx-border-sides::picker(select) {
   appearance: base-select;
 }
 
-.od-docx-border-sides::picker(select) {
+.wasmoffice-docx-border-sides::picker(select) {
   padding: 4px;
-  border: 1px solid var(--od-ui-line);
+  border: 1px solid var(--wasmoffice-ui-line);
   border-radius: 6px;
-  background: var(--od-ui-surface);
-  color: var(--od-ui-ink);
+  background: var(--wasmoffice-ui-surface);
+  color: var(--wasmoffice-ui-ink);
 }
 
-.od-docx-border-sides option {
+.wasmoffice-docx-border-sides option {
   align-items: center;
   gap: 7px;
   padding: 5px 7px;
   border-radius: 3px;
 }
 
-.od-docx-border-sides option:is(:hover, :focus-visible) {
-  background: var(--od-ui-hover);
-  color: var(--od-ui-accent);
+.wasmoffice-docx-border-sides option:is(:hover, :focus-visible) {
+  background: var(--wasmoffice-ui-hover);
+  color: var(--wasmoffice-ui-accent);
 }
 
 /* Ruler: one compact band; indent rows stack above the tab row. */
-.od-ruler {
+.wasmoffice-ruler {
   position: relative;
   display: flex;
   align-items: center;
@@ -65,49 +65,49 @@
   height: 44px;
   padding: 0 8px;
   overflow: hidden;
-  border-bottom: 1px solid var(--od-ui-line);
-  background: var(--od-ui-subtle);
+  border-bottom: 1px solid var(--wasmoffice-ui-line);
+  background: var(--wasmoffice-ui-subtle);
 }
-.od-ruler-type {
+.wasmoffice-ruler-type {
   position: relative;
   z-index: 5;
 }
-.od-ruler-type select {
+.wasmoffice-ruler-type select {
   min-height: 24px;
   padding: 0 4px;
-  font-size: var(--od-ui-tiny);
-  background: var(--od-ui-surface);
+  font-size: var(--wasmoffice-ui-tiny);
+  background: var(--wasmoffice-ui-surface);
 }
-.od-ruler-empty {
+.wasmoffice-ruler-empty {
   padding-left: 10px;
-  color: var(--od-ui-faint);
-  font-size: var(--od-ui-small);
+  color: var(--wasmoffice-ui-faint);
+  font-size: var(--wasmoffice-ui-small);
 }
-.od-ruler-track {
+.wasmoffice-ruler-track {
   position: absolute;
   top: 3px;
   height: 38px;
   border-radius: 3px;
-  background: var(--od-ui-surface);
-  box-shadow: inset 0 0 0 1px var(--od-ui-line);
+  background: var(--wasmoffice-ui-surface);
+  box-shadow: inset 0 0 0 1px var(--wasmoffice-ui-line);
 }
-.od-ruler-tick {
+.wasmoffice-ruler-tick {
   position: absolute;
   top: 17px;
   height: 4px;
-  border-left: 1px solid var(--od-ui-faint);
+  border-left: 1px solid var(--wasmoffice-ui-faint);
   pointer-events: none;
-  color: var(--od-ui-faint);
+  color: var(--wasmoffice-ui-faint);
   font-size: 9px;
   line-height: 1;
 }
-.od-ruler-tick.major {
+.wasmoffice-ruler-tick.major {
   top: 14px;
   height: 10px;
   padding: 1px 0 0 3px;
-  border-left-color: var(--od-ui-muted);
+  border-left-color: var(--wasmoffice-ui-muted);
 }
-.od-ruler-marker {
+.wasmoffice-ruler-marker {
   position: absolute;
   top: 27px;
   z-index: 2;
@@ -118,83 +118,83 @@
   transform: translateX(-50%);
   border: 0;
   border-radius: 2px;
-  color: var(--od-ui-accent);
+  color: var(--wasmoffice-ui-accent);
   background: transparent;
   font-size: 10px;
   line-height: 10px;
   touch-action: none;
   cursor: ew-resize;
 }
-.od-ruler-marker:enabled:hover {
-  background: var(--od-ui-accent-soft);
+.wasmoffice-ruler-marker:enabled:hover {
+  background: var(--wasmoffice-ui-accent-soft);
 }
-.od-ruler-marker.first {
+.wasmoffice-ruler-marker.first {
   top: 1px;
 }
-.od-ruler-marker.hanging,
-.od-ruler-marker.right {
+.wasmoffice-ruler-marker.hanging,
+.wasmoffice-ruler-marker.right {
   top: 9px;
 }
-.od-ruler-marker.left {
+.wasmoffice-ruler-marker.left {
   top: 19px;
 }
-.od-ruler-marker.marginLeft,
-.od-ruler-marker.marginRight {
+.wasmoffice-ruler-marker.marginLeft,
+.wasmoffice-ruler-marker.marginRight {
   top: 27px;
   z-index: 1;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
 }
-.od-ruler-marker.tab {
+.wasmoffice-ruler-marker.tab {
   top: 27px;
-  color: var(--od-ui-ink);
+  color: var(--wasmoffice-ui-ink);
 }
-.od-ruler-marker:focus-visible {
+.wasmoffice-ruler-marker:focus-visible {
   z-index: 3;
-  outline: 2px solid var(--od-ui-accent);
+  outline: 2px solid var(--wasmoffice-ui-accent);
   outline-offset: 1px;
 }
-.od-ruler-guide {
+.wasmoffice-ruler-guide {
   position: absolute;
   top: 0;
   bottom: 0;
   z-index: 4;
-  border-left: 1px dashed var(--od-ui-accent);
+  border-left: 1px dashed var(--wasmoffice-ui-accent);
   pointer-events: none;
 }
 
-.od-status-wordcount {
+.wasmoffice-status-wordcount {
   min-height: 22px;
   padding: 0 6px;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--od-ui-muted);
-  font-size: var(--od-ui-small);
+  color: var(--wasmoffice-ui-muted);
+  font-size: var(--wasmoffice-ui-small);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.od-status-wordcount:hover:enabled {
-  background: var(--od-ui-hover);
-  color: var(--od-ui-ink);
+.wasmoffice-status-wordcount:hover:enabled {
+  background: var(--wasmoffice-ui-hover);
+  color: var(--wasmoffice-ui-ink);
 }
-.od-script-symbol {
+.wasmoffice-script-symbol {
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.02em;
 }
-.od-script-symbol sup,
-.od-script-symbol sub {
+.wasmoffice-script-symbol sup,
+.wasmoffice-script-symbol sub {
   font-size: 8px;
 }
-.od-page-jump {
+.wasmoffice-page-jump {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--od-ui-small);
-  color: var(--od-ui-muted);
+  font-size: var(--wasmoffice-ui-small);
+  color: var(--wasmoffice-ui-muted);
 }
-.od-page-jump input {
+.wasmoffice-page-jump input {
   width: 56px;
   min-height: 26px;
   padding: 0 6px;

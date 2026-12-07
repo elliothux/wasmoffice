@@ -20,7 +20,7 @@ import {
 import { checkSectionBreak } from "./docx-sections.js";
 
 import { checkDocxProtection, type DocxProtection } from "./docx-protection.js";
-import { protectionSalt } from "@open-document/wasm/abi/protection-password";
+import { protectionSalt } from "@wasmoffice/wasm/abi/protection-password";
 
 import type { DocxSelection } from "./docx-hit.js";
 import { type EditState } from "./docx-format.js";

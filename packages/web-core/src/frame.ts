@@ -1,4 +1,4 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import { errorResponse } from "./protocol.js";
 
 export type FrameRequest<Command, View> = {

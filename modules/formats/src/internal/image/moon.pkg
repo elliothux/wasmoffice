@@ -1,6 +1,6 @@
 import {
-  "open_document/core/failure",
-  "open_document/layout",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
   "moonbitlang/core/encoding/utf16",
   "moonbitlang/x/crypto",
   "moonbit-community/flate",

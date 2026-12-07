@@ -1,5 +1,5 @@
 import type { Canvas2D } from "./canvas-context.js";
-import type { DrawCommand } from "@open-document/wasm/abi/drawing";
+import type { DrawCommand } from "@wasmoffice/wasm/abi/drawing";
 import {
   nearIntegerPitch,
   type ImageSampleAtlas,

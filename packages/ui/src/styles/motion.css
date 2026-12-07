@@ -1,16 +1,16 @@
 /* Motion: short, physical transitions that confirm where content came from. */
-@keyframes od-fade-in {
+@keyframes wasmoffice-fade-in {
   from {
     opacity: 0;
   }
 }
-@keyframes od-slide-in {
+@keyframes wasmoffice-slide-in {
   from {
     opacity: 0;
     transform: translateX(16px);
   }
 }
-@keyframes od-drop-in {
+@keyframes wasmoffice-drop-in {
   from {
     opacity: 0;
     transform: translateY(-4px);
@@ -18,73 +18,73 @@
 }
 
 /* A new tab's tools fade in; no transform, so row geometry stays exact. */
-.od-ribbon > * {
-  animation: od-fade-in 160ms var(--od-ui-ease) both;
+.wasmoffice-ribbon > * {
+  animation: wasmoffice-fade-in 160ms var(--wasmoffice-ui-ease) both;
 }
 
 /* Task panels slide in from the edge they attach to. */
-.od-task-panel {
-  animation: od-slide-in 220ms var(--od-ui-ease) both;
+.wasmoffice-task-panel {
+  animation: wasmoffice-slide-in 220ms var(--wasmoffice-ui-ease) both;
 }
-.od-task-body > * {
-  animation: od-fade-in 240ms 40ms var(--od-ui-ease) both;
+.wasmoffice-task-body > * {
+  animation: wasmoffice-fade-in 240ms 40ms var(--wasmoffice-ui-ease) both;
 }
 
 /* Notices and messages drop in from the chrome above them. */
-.od-notice,
-.od-message {
-  animation: od-drop-in 200ms var(--od-ui-ease) both;
+.wasmoffice-notice,
+.wasmoffice-message {
+  animation: wasmoffice-drop-in 200ms var(--wasmoffice-ui-ease) both;
 }
 
 /* Dialogs scale up from their center; the backdrop fades. */
-.od-backdrop {
-  transition: opacity 180ms var(--od-ui-ease);
+.wasmoffice-backdrop {
+  transition: opacity 180ms var(--wasmoffice-ui-ease);
 }
-.od-backdrop:is([data-starting-style], [data-ending-style]) {
+.wasmoffice-backdrop:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
 }
-.od-dialog {
+.wasmoffice-dialog {
   transition:
-    opacity 180ms var(--od-ui-ease),
-    transform 220ms var(--od-ui-ease);
+    opacity 180ms var(--wasmoffice-ui-ease),
+    transform 220ms var(--wasmoffice-ui-ease);
 }
-.od-dialog:is([data-starting-style], [data-ending-style]) {
+.wasmoffice-dialog:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
   transform: translate(-50%, -48%) scale(0.97);
 }
 
 /* Loading covers fade so short opens do not flash. */
-.od-loading {
-  animation: od-fade-in 200ms 120ms var(--od-ui-ease) both;
+.wasmoffice-loading {
+  animation: wasmoffice-fade-in 200ms 120ms var(--wasmoffice-ui-ease) both;
 }
 
 /* Pressing a control gives brief tactile feedback. */
 :is(
-    .od-caption-command,
-    .od-slide-present,
-    .od-button,
-    .od-primary,
-    .od-dialog-actions button
+    .wasmoffice-caption-command,
+    .wasmoffice-slide-present,
+    .wasmoffice-button,
+    .wasmoffice-primary,
+    .wasmoffice-dialog-actions button
   ):enabled:active {
   transform: translateY(0.5px);
   box-shadow: none;
 }
 :is(
-    .od-command,
-    .od-icon-command,
-    .od-tabs button,
-    .od-sheets button
+    .wasmoffice-command,
+    .wasmoffice-icon-command,
+    .wasmoffice-tabs button,
+    .wasmoffice-sheets button
   ):enabled:active {
-  background-color: var(--od-ui-active);
+  background-color: var(--wasmoffice-ui-active);
 }
-.od-save-state::before {
-  transition: background-color 240ms var(--od-ui-ease);
+.wasmoffice-save-state::before {
+  transition: background-color 240ms var(--wasmoffice-ui-ease);
 }
-.od-sheets button {
+.wasmoffice-sheets button {
   transition:
-    background-color 140ms var(--od-ui-ease),
-    box-shadow 140ms var(--od-ui-ease),
-    color 140ms var(--od-ui-ease);
+    background-color 140ms var(--wasmoffice-ui-ease),
+    box-shadow 140ms var(--wasmoffice-ui-ease),
+    color 140ms var(--wasmoffice-ui-ease);
 }
 
 @media (prefers-reduced-motion: reduce) {

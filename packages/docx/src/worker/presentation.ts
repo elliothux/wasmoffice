@@ -6,8 +6,8 @@ import {
   imageTargets,
   materializeImage,
   type SurfaceBitmap,
-} from "@open-document/web-core/image";
-import { DocumentError } from "@open-document/wasm/abi/session";
+} from "@wasmoffice/web-core/image";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { DocxCommand } from "../core/docx-command.js";
 import type {
   DocxPresentationRequest,

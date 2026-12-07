@@ -1,11 +1,11 @@
 import { isDocxBookmarkName } from "./docx-overview.js";
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   docxHyperlinkTargetUnits,
   docxNumberingStartMax,
   docxTextCommandUnits,
   tabStopCount,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { DocxColumns } from "./docx-columns.js";
 import { type DocxCellSelection } from "./docx-cell-selection.js";
 export { checkDocxColumns, type DocxColumns } from "./docx-columns.js";

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { PanelProps } from "./context.js";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxTracking } from "../web/foundation.js";
-import { Command, Group } from "@open-document/ui/controls";
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
-import { RibbonMenu } from "@open-document/ui/ribbon";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { RibbonMenu } from "@wasmoffice/ui/ribbon";
 
 const marginPresets = [
   { key: "normalMargins", top: 72, bottom: 72, left: 72, right: 72 },
@@ -56,7 +56,7 @@ export function DocxLayoutQuick({
       <RibbonMenu
         label={t.pageOrientation}
         portal={portal}
-        className="od-command"
+        className="wasmoffice-command"
         disabled={disabled}
         actions={[
           {
@@ -78,7 +78,7 @@ export function DocxLayoutQuick({
       <RibbonMenu
         label={t.marginPresets}
         portal={portal}
-        className="od-command"
+        className="wasmoffice-command"
         disabled={disabled}
         actions={marginPresets.map((preset) => ({
           label: t[preset.key],
@@ -93,7 +93,7 @@ export function DocxLayoutQuick({
       <RibbonMenu
         label={t.pageColumns}
         portal={portal}
-        className="od-command"
+        className="wasmoffice-command"
         disabled={disabled}
         actions={[
           {
@@ -191,13 +191,13 @@ export function DocxPageJump({ state, file }: PanelProps) {
   return (
     <Group label={t.goToPage}>
       <form
-        className="od-page-jump"
+        className="wasmoffice-page-jump"
         onSubmit={(event) => {
           event.preventDefault();
           jump();
         }}
       >
-        <label className="od-page-jump">
+        <label className="wasmoffice-page-jump">
           <span>{t.goToPage}</span>
           <input
             type="number"
@@ -257,7 +257,7 @@ export function DocxStatusWordCount({ state, file, workspace }: PanelProps) {
   return (
     <button
       type="button"
-      className="od-status-wordcount"
+      className="wasmoffice-status-wordcount"
       title={t.documentOverview}
       aria-label={label}
       disabled={state.loading || state.mode === "view"}

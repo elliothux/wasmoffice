@@ -1,5 +1,5 @@
-import { pptxMediaVolumeMax } from "@open-document/wasm/engine-source";
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { pptxMediaVolumeMax } from "@wasmoffice/wasm/engine-source";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 
 export interface PptxFragmentMedia<Bytes = string> {
   kind: "audio" | "video";

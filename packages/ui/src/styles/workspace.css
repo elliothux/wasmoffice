@@ -1,264 +1,265 @@
 /* Workspace: canvas, navigation rail, task panels, and modal surfaces. */
-.od-workbench {
+.wasmoffice-workbench {
   display: flex;
   position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
 }
-.od-workspace {
+.wasmoffice-workspace {
   display: flex;
   flex-direction: column;
   position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
-  background: var(--od-ui-workspace);
+  background: var(--wasmoffice-ui-workspace);
   overflow: hidden;
 }
-.od-surfaces,
-.od-context-surface {
+.wasmoffice-surfaces,
+.wasmoffice-context-surface {
   display: flex;
   position: relative;
   flex: 1;
   min-height: 0;
   min-width: 0;
 }
-.od-surface {
+.wasmoffice-surface {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
 }
-.od-surface canvas {
+.wasmoffice-surface canvas {
   color-scheme: light;
 }
-.od-surface:is(
+.wasmoffice-surface:is(
   [data-format="docx"],
   [data-format="pptx"],
   [data-format="pdf"]
 ) {
   padding: 24px;
 }
-.od-surface:is([data-format="docx"], [data-format="pptx"]) > [role="region"],
-.od-surface[data-format="pdf"] > section {
+.wasmoffice-surface:is([data-format="docx"], [data-format="pptx"])
+  > [role="region"],
+.wasmoffice-surface[data-format="pdf"] > section {
   width: max-content;
   max-width: 100%;
   align-self: center;
 }
-.od-surface[data-format="pptx"] > [role="region"] {
+.wasmoffice-surface[data-format="pptx"] > [role="region"] {
   width: 100%;
 }
-.od-surface:not([data-format="xlsx"]) canvas:first-child {
+.wasmoffice-surface:not([data-format="xlsx"]) canvas:first-child {
   border-radius: 2px;
-  box-shadow: var(--od-ui-page-shadow);
+  box-shadow: var(--wasmoffice-ui-page-shadow);
 }
 
 /* Navigation rail for pages, slides, and outline entries. */
-.od-sidebar {
+.wasmoffice-sidebar {
   width: 208px;
   flex-shrink: 0;
   overflow: auto;
   padding: 10px 8px;
-  border-right: 1px solid var(--od-ui-line);
-  background: var(--od-ui-subtle);
+  border-right: 1px solid var(--wasmoffice-ui-line);
+  background: var(--wasmoffice-ui-subtle);
 }
-.od-sidebar button {
+.wasmoffice-sidebar button {
   display: block;
   width: 100%;
-  min-height: var(--od-ui-control);
+  min-height: var(--wasmoffice-ui-control);
   padding: 5px 8px;
   text-align: left;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
 }
-.od-sidebar button:enabled:hover {
-  color: var(--od-ui-ink);
+.wasmoffice-sidebar button:enabled:hover {
+  color: var(--wasmoffice-ui-ink);
 }
-.od-sidebar button[aria-current]:not([aria-current="false"]) {
-  color: var(--od-ui-ink);
-  background: var(--od-ui-active);
+.wasmoffice-sidebar button[aria-current]:not([aria-current="false"]) {
+  color: var(--wasmoffice-ui-ink);
+  background: var(--wasmoffice-ui-active);
   font-weight: 500;
 }
-.od-section-heading {
+.wasmoffice-section-heading {
   font-weight: 600;
 }
-.od-section-heading svg {
+.wasmoffice-section-heading svg {
   display: inline-block;
   vertical-align: middle;
   width: 14px;
   height: 14px;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
 }
-.od-section-pages {
+.wasmoffice-section-pages {
   padding-left: 8px;
 }
 
 @media (max-width: 700px) {
-  .od-sidebar {
+  .wasmoffice-sidebar {
     width: 136px;
   }
-  .od-properties {
+  .wasmoffice-properties {
     width: 232px;
   }
 }
 
-@container od-editor (min-width: 800px) {
-  .od-workbench > .od-task-panel {
+@container wasmoffice-editor (min-width: 800px) {
+  .wasmoffice-workbench > .wasmoffice-task-panel {
     position: static;
     width: 304px;
     box-shadow: none;
   }
 }
 
-@container od-editor (width < 800px) {
-  .od-workbench:has(> .od-task-panel) {
+@container wasmoffice-editor (width < 800px) {
+  .wasmoffice-workbench:has(> .wasmoffice-task-panel) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
   }
 
-  .od-workbench:has(> .od-task-panel) > .od-workspace {
+  .wasmoffice-workbench:has(> .wasmoffice-task-panel) > .wasmoffice-workspace {
     grid-area: 1 / 2;
   }
 
-  .od-workbench > .od-task-panel {
+  .wasmoffice-workbench > .wasmoffice-task-panel {
     position: static;
     grid-area: 2 / 1 / 3 / -1;
     width: 100%;
     min-height: 0;
     border-left: 0;
-    border-top: 1px solid var(--od-ui-line);
+    border-top: 1px solid var(--wasmoffice-ui-line);
     box-shadow: none;
   }
 }
 
 /* Spreadsheet chrome above and below the grid. */
-.od-formula {
+.wasmoffice-formula {
   display: flex;
   gap: 6px;
   align-items: center;
   flex-shrink: 0;
-  min-height: calc(40 * var(--od-ui-space));
+  min-height: calc(40 * var(--wasmoffice-ui-space));
   padding: 0 10px;
-  border-bottom: 1px solid var(--od-ui-line);
-  background: var(--od-ui-surface);
+  border-bottom: 1px solid var(--wasmoffice-ui-line);
+  background: var(--wasmoffice-ui-surface);
 }
-.od-formula form {
+.wasmoffice-formula form {
   display: flex;
   align-items: center;
   min-width: 0;
 }
-.od-formula[data-expanded] {
-  --od-xlsx-formula-height: min(84px, 20vh);
+.wasmoffice-formula[data-expanded] {
+  --wasmoffice-xlsx-formula-height: min(84px, 20vh);
 }
-.od-formula form input {
+.wasmoffice-formula form input {
   width: 96px;
-  border-radius: var(--od-ui-radius) 0 0 var(--od-ui-radius);
+  border-radius: var(--wasmoffice-ui-radius) 0 0 var(--wasmoffice-ui-radius);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
-.od-formula form > button {
+.wasmoffice-formula form > button {
   display: inline-grid;
   place-items: center;
-  width: var(--od-ui-control);
-  min-height: var(--od-ui-control);
+  width: var(--wasmoffice-ui-control);
+  min-height: var(--wasmoffice-ui-control);
   padding: 0;
   margin-left: -1px;
-  border: 1px solid var(--od-ui-line-strong);
-  border-radius: 0 var(--od-ui-radius) var(--od-ui-radius) 0;
-  background: var(--od-ui-surface);
+  border: 1px solid var(--wasmoffice-ui-line-strong);
+  border-radius: 0 var(--wasmoffice-ui-radius) var(--wasmoffice-ui-radius) 0;
+  background: var(--wasmoffice-ui-surface);
 }
-.od-formula svg {
+.wasmoffice-formula svg {
   width: 15px;
   height: 15px;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
 }
-.od-formula-entry {
+.wasmoffice-formula-entry {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 1;
   min-width: 0;
   padding-left: 8px;
-  border-left: 1px solid var(--od-ui-line);
+  border-left: 1px solid var(--wasmoffice-ui-line);
 }
-.od-formula-entry > svg {
-  color: var(--od-ui-faint);
+.wasmoffice-formula-entry > svg {
+  color: var(--wasmoffice-ui-faint);
 }
-.od-formula-entry > div {
+.wasmoffice-formula-entry > div {
   flex: 1;
   min-width: 0;
 }
-.od-formula > [role="status"] {
-  color: var(--od-ui-muted);
-  font-size: var(--od-ui-small);
+.wasmoffice-formula > [role="status"] {
+  color: var(--wasmoffice-ui-muted);
+  font-size: var(--wasmoffice-ui-small);
   white-space: nowrap;
 }
-.od-formula > .od-icon-command {
+.wasmoffice-formula > .wasmoffice-icon-command {
   flex: none;
 }
-.od-formula-option {
+.wasmoffice-formula-option {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex: none;
-  color: var(--od-ui-muted);
-  font-size: var(--od-ui-small);
+  color: var(--wasmoffice-ui-muted);
+  font-size: var(--wasmoffice-ui-small);
   white-space: nowrap;
 }
-.od-sheets {
+.wasmoffice-sheets {
   display: flex;
   align-items: center;
   gap: 2px;
   flex: 0 0 auto;
-  min-height: calc(36 * var(--od-ui-space));
+  min-height: calc(36 * var(--wasmoffice-ui-space));
   padding: 0 8px;
   overflow-x: auto;
-  border-top: 1px solid var(--od-ui-line);
-  background: var(--od-ui-subtle);
+  border-top: 1px solid var(--wasmoffice-ui-line);
+  background: var(--wasmoffice-ui-subtle);
 }
-.od-sheets button {
+.wasmoffice-sheets button {
   flex-shrink: 0;
   min-height: 26px;
   padding: 0 12px;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
 }
-.od-sheets button:enabled:hover {
-  color: var(--od-ui-ink);
+.wasmoffice-sheets button:enabled:hover {
+  color: var(--wasmoffice-ui-ink);
 }
-.od-sheets [aria-current="page"] {
-  color: var(--od-ui-ink);
-  background: var(--od-ui-surface);
+.wasmoffice-sheets [aria-current="page"] {
+  color: var(--wasmoffice-ui-ink);
+  background: var(--wasmoffice-ui-surface);
   box-shadow:
-    var(--od-ui-shadow-sm),
-    0 0 0 1px var(--od-ui-line);
+    var(--wasmoffice-ui-shadow-sm),
+    0 0 0 1px var(--wasmoffice-ui-line);
   font-weight: 500;
 }
-.od-sheets .od-icon-command {
+.wasmoffice-sheets .wasmoffice-icon-command {
   width: 26px;
   min-width: 26px;
   min-height: 26px;
   padding: 0;
 }
-.od-sheets-actions {
+.wasmoffice-sheets-actions {
   display: flex;
   align-items: center;
   gap: 2px;
   margin-left: 6px;
   padding-left: 6px;
-  border-left: 1px solid var(--od-ui-line);
+  border-left: 1px solid var(--wasmoffice-ui-line);
 }
 
 /* Modal surfaces. */
-.od-backdrop {
+.wasmoffice-backdrop {
   position: fixed;
   inset: 0;
   z-index: 40;
   background: rgb(12 13 16 / 36%);
   backdrop-filter: blur(2px);
 }
-.od-dialog {
+.wasmoffice-dialog {
   position: fixed;
   left: 50%;
   top: 50%;
@@ -269,146 +270,150 @@
   padding: 20px 20px 16px;
   transform: translate(-50%, -50%);
   border-radius: 12px;
-  background: var(--od-ui-surface);
-  color: var(--od-ui-ink);
-  box-shadow: var(--od-ui-shadow-lg);
+  background: var(--wasmoffice-ui-surface);
+  color: var(--wasmoffice-ui-ink);
+  box-shadow: var(--wasmoffice-ui-shadow-lg);
 }
-dialog.od-password-dialog {
+dialog.wasmoffice-password-dialog {
   margin: 0;
   border: 0;
   visibility: visible;
   pointer-events: auto;
 }
-dialog.od-password-dialog::backdrop {
+dialog.wasmoffice-password-dialog::backdrop {
   background: rgb(12 13 16 / 36%);
   backdrop-filter: blur(2px);
 }
-dialog.od-password-dialog [role="alert"] {
+dialog.wasmoffice-password-dialog [role="alert"] {
   margin-top: 8px;
-  color: var(--od-ui-danger);
-  font-size: var(--od-ui-small);
+  color: var(--wasmoffice-ui-danger);
+  font-size: var(--wasmoffice-ui-small);
 }
-.od-dialog-title {
+.wasmoffice-dialog-title {
   margin-bottom: 6px;
-  font-size: calc(var(--od-ui-font-size) + 2px);
+  font-size: calc(var(--wasmoffice-ui-font-size) + 2px);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.od-dialog-title + p,
-.od-dialog > p {
-  color: var(--od-ui-muted);
+.wasmoffice-dialog-title + p,
+.wasmoffice-dialog > p {
+  color: var(--wasmoffice-ui-muted);
 }
-.od-dialog label {
+.wasmoffice-dialog label {
   display: grid;
   gap: 6px;
   margin-top: 14px;
-  color: var(--od-ui-muted);
-  font-size: var(--od-ui-small);
+  color: var(--wasmoffice-ui-muted);
+  font-size: var(--wasmoffice-ui-small);
   font-weight: 500;
 }
-.od-dialog label:has(> input:is([type="checkbox"], [type="radio"])) {
+.wasmoffice-dialog label:has(> input:is([type="checkbox"], [type="radio"])) {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 10px;
-  color: var(--od-ui-ink);
+  color: var(--wasmoffice-ui-ink);
   font-weight: 400;
 }
-.od-dialog
+.wasmoffice-dialog
   label
   > :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
-  color: var(--od-ui-ink);
-  font-size: var(--od-ui-font-size);
+  color: var(--wasmoffice-ui-ink);
+  font-size: var(--wasmoffice-ui-font-size);
   font-weight: 400;
 }
-.od-dialog-actions {
+.wasmoffice-dialog-actions {
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
   margin: 20px -20px -16px;
   padding: 12px 20px;
-  border-top: 1px solid var(--od-ui-line);
-  background: var(--od-ui-subtle);
+  border-top: 1px solid var(--wasmoffice-ui-line);
+  background: var(--wasmoffice-ui-subtle);
   border-radius: 0 0 12px 12px;
 }
-:where(.od-dialog-actions) button {
-  min-height: var(--od-ui-control);
+:where(.wasmoffice-dialog-actions) button {
+  min-height: var(--wasmoffice-ui-control);
   padding: 0 14px;
-  border: 1px solid var(--od-ui-line-strong);
-  background: var(--od-ui-surface);
-  box-shadow: var(--od-ui-shadow-sm);
+  border: 1px solid var(--wasmoffice-ui-line-strong);
+  background: var(--wasmoffice-ui-surface);
+  box-shadow: var(--wasmoffice-ui-shadow-sm);
   font-weight: 500;
 }
-.od-paste-label {
+.wasmoffice-paste-label {
   display: block;
   margin-top: 12px;
 }
-.od-paste-label textarea {
+.wasmoffice-paste-label textarea {
   display: block;
   width: 100%;
   min-height: 112px;
 }
-.od-loading {
+.wasmoffice-loading {
   position: absolute;
   inset: 0;
   z-index: 10;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--od-ui-workspace) 92%, transparent);
-  color: var(--od-ui-muted);
+  background: color-mix(
+    in srgb,
+    var(--wasmoffice-ui-workspace) 92%,
+    transparent
+  );
+  color: var(--wasmoffice-ui-muted);
 }
-.od-loading > div {
+.wasmoffice-loading > div {
   display: grid;
   justify-items: center;
   gap: 12px;
 }
-.od-loading > div::before {
+.wasmoffice-loading > div::before {
   content: "";
   width: 22px;
   height: 22px;
-  border: 2px solid var(--od-ui-line-strong);
-  border-top-color: var(--od-ui-accent);
+  border: 2px solid var(--wasmoffice-ui-line-strong);
+  border-top-color: var(--wasmoffice-ui-accent);
   border-radius: 50%;
-  animation: od-spin 0.8s linear infinite;
+  animation: wasmoffice-spin 0.8s linear infinite;
 }
-@keyframes od-spin {
+@keyframes wasmoffice-spin {
   to {
     transform: rotate(360deg);
   }
 }
-.od-loading button {
-  border: 1px solid var(--od-ui-line-strong);
-  background: var(--od-ui-surface);
+.wasmoffice-loading button {
+  border: 1px solid var(--wasmoffice-ui-line-strong);
+  background: var(--wasmoffice-ui-surface);
 }
 
 /* Small shared pickers. */
-.od-filter-values {
+.wasmoffice-filter-values {
   max-height: 12rem;
   overflow: auto;
 }
-.od-table-picker {
+.wasmoffice-table-picker {
   width: max-content;
   max-width: calc(100vw - 24px);
 }
-.od-table-grid {
+.wasmoffice-table-grid {
   display: grid;
   gap: 3px;
   margin-top: 8px;
 }
-.od-table-grid [role="row"] {
+.wasmoffice-table-grid [role="row"] {
   display: flex;
   gap: 3px;
 }
-.od-table-grid button {
+.wasmoffice-table-grid button {
   display: block;
   width: 20px;
   height: 20px;
   padding: 0;
-  border: 1px solid var(--od-ui-line-strong);
+  border: 1px solid var(--wasmoffice-ui-line-strong);
   border-radius: 4px;
 }
-.od-table-grid [aria-selected="true"] button {
-  border-color: var(--od-ui-accent);
-  background: var(--od-ui-accent-soft);
+.wasmoffice-table-grid [aria-selected="true"] button {
+  border-color: var(--wasmoffice-ui-accent);
+  background: var(--wasmoffice-ui-accent-soft);
 }

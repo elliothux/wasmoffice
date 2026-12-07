@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/internal/chart"
+package "wasmoffice/formats/internal/chart"
 
 import {
-  "open_document/core/failure",
-  "open_document/core/opc",
-  "open_document/core/xml",
-  "open_document/layout",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/opc",
+  "wasmoffice/core/xml",
+  "wasmoffice/layout",
 }
 
 // Values

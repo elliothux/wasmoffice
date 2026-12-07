@@ -1,5 +1,5 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
-import { frameScene } from "@open-document/web-core/frame";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import { frameScene } from "@wasmoffice/web-core/frame";
 import type {
   XlsxQuery,
   XlsxSelectionGeometry,

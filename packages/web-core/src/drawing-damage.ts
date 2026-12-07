@@ -2,7 +2,7 @@ import type {
   DrawRect,
   DrawingRegion,
   SceneNode,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 
 export function sameNode(before: SceneNode, after: SceneNode): boolean {
   const a = before.bounds;

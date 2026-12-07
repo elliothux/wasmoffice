@@ -1,4 +1,4 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
@@ -16,18 +16,18 @@ import {
   type XlsxPivotDateGroup,
 } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   xlsxDefinedNameUnits,
   xlsxPivotValueNameUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { PivotFilters } from "./xlsx-pivot-filters.js";
 import { PivotNumberGroups } from "./xlsx-pivot-number-groups.js";
 import { PivotDateGroups } from "./xlsx-pivot-date-groups.js";
 import { PivotBaseItemSelect } from "./xlsx-pivot-base-item.js";
 import { XlsxSlicersPanel } from "./xlsx-slicers.js";
 import { XlsxTimelinesPanel } from "./xlsx-timelines.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxPivotsPanel({
   editor,

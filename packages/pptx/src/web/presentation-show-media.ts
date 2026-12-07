@@ -6,8 +6,8 @@ import {
   type PptxShowMediaState,
   type PptxShowMediaChange,
 } from "../core/pptx.js";
-import type { DrawCommand } from "@open-document/wasm/abi/drawing";
-import { pptxMediaVolumeMax } from "@open-document/wasm/engine-source";
+import type { DrawCommand } from "@wasmoffice/wasm/abi/drawing";
+import { pptxMediaVolumeMax } from "@wasmoffice/wasm/engine-source";
 import type { PptxClient } from "./pptx.js";
 
 export interface PresentationMediaLabels {

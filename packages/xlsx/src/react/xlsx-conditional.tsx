@@ -1,4 +1,4 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import { xlsxMessage } from "./xlsx-message.js";
 import { VisualRuleFields, scaleStops } from "./conditional-visual.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16,13 +16,13 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { ConditionalStatisticsFields } from "./conditional-statistics.js";
 import {
   ConditionalIconFields,
   initialConditionalIcons,
 } from "./conditional-icons.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxConditional({
   controller,

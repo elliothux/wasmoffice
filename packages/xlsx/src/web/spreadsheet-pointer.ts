@@ -1,13 +1,13 @@
 import { scrollGridEdge } from "./spreadsheet-elements.js";
 import { bindCellSelection } from "./spreadsheet-cell-pointer.js";
-import { bindViewportPinch } from "@open-document/web-core/viewport-zoom";
+import { bindViewportPinch } from "@wasmoffice/web-core/viewport-zoom";
 import type { XlsxClient, XlsxFillPreview, XlsxFillTarget } from "./xlsx.js";
 import type {
   XlsxQuery,
   XlsxViewport,
   XlsxSelectionGeometry,
 } from "../core/xlsx.js";
-import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import type { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
 import { paintGridSelection } from "./spreadsheet-input.js";
 import { SpreadsheetNotes } from "./spreadsheet-notes.js";
 import {

@@ -1,20 +1,20 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { useState } from "react";
 import { pasteDocxCells } from "../web/foundation.js";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxTableEdit, DocxCellMargins } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   docxTableGridCells,
   docxTableGridColumns,
   docxTableGridRows,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { DocxMargins } from "./docx-margins.js";
 import { DocxBorders } from "./docx-borders.js";
 import { DocxCellFill } from "./docx-cell-fill.js";
 import { DocxCellSelection, DocxRowHeight } from "./docx-cell-selection.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxTables({
   controller,

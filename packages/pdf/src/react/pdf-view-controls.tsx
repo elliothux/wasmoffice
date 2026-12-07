@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Command, Group } from "@open-document/ui/controls";
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
 import type { PdfEditor } from "../web/index.js";
 import type { PanelProps } from "./context.js";
 
@@ -80,8 +80,10 @@ export function PdfNavigationBar({
         disabled={disabled || page <= 0}
         action={() => navigate(page - 1)}
       />
-      <label className="od-pdf-page-jump">
-        <span className="od-sr-only">{zh ? "跳转到页码" : "Jump to page"}</span>
+      <label className="wasmoffice-pdf-page-jump">
+        <span className="wasmoffice-sr-only">
+          {zh ? "跳转到页码" : "Jump to page"}
+        </span>
         <input
           type="number"
           min={1}
@@ -104,7 +106,7 @@ export function PdfNavigationBar({
             }
           }}
         />
-        <span className="od-page-count">/ {count}</span>
+        <span className="wasmoffice-page-count">/ {count}</span>
       </label>
       <Command
         label={t.next}
@@ -197,11 +199,11 @@ export function PdfMarqueeBanner({ state, file }: PanelProps) {
           ? "框选矩形批注模式：在页面上拖拽绘制批注区域，按 Esc 取消。"
           : "Region box: drag on a page to draw an annotation box, or press Escape to cancel.";
   return (
-    <div className="od-pdf-marquee-banner" role="status">
+    <div className="wasmoffice-pdf-marquee-banner" role="status">
       <span>{hint}</span>
       <button
         type="button"
-        className="od-command"
+        className="wasmoffice-command"
         onClick={() => file.editor.cancelMarquee()}
       >
         <Icon name="close" />

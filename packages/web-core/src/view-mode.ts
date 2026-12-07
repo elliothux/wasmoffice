@@ -1,4 +1,4 @@
-import { DocumentError } from "@open-document/wasm";
+import { DocumentError } from "@wasmoffice/wasm";
 
 export const viewOnlyReason = "This editor is in view mode";
 export function viewOnlyError(): DocumentError {

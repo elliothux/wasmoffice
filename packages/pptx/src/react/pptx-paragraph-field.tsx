@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
-import { messages } from "@open-document/ui/messages";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
+import { messages } from "@wasmoffice/ui/messages";
 import type { UiSnapshot } from "./context.js";
 import type { PptxParagraphFormat, PptxTextSpacing } from "../web/pptx.js";
 

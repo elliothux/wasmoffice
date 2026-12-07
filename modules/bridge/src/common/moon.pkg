@@ -1,6 +1,6 @@
 import {
-  "open_document/core/failure",
-  "open_document/core/archive",
-  "open_document/layout",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/archive",
+  "wasmoffice/layout",
   "moonbitlang/core/json",
 }

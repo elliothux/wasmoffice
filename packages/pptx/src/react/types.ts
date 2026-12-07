@@ -3,8 +3,8 @@ import type {
   CommonOptions,
   MountedProduct,
   OfficeDocument,
-} from "@open-document/ui/types";
-import type { Budget } from "@open-document/wasm/abi/validation";
+} from "@wasmoffice/ui/types";
+import type { Budget } from "@wasmoffice/wasm/abi/validation";
 export type {
   CommonOptions,
   EditorResources,
@@ -16,7 +16,7 @@ export type {
   Theme,
   EditorMode,
   EditorSlots,
-} from "@open-document/ui/types";
+} from "@wasmoffice/ui/types";
 export interface EditorOptions extends CommonOptions {
   readonly document: OfficeDocument | File;
   readonly budget?: Budget;

@@ -1,12 +1,12 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import {
   latexSourceUnits,
   mathFontUnits,
   mathTextUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
-import type { MathFormat } from "@open-document/wasm/abi/math";
-export type { MathFormat } from "@open-document/wasm/abi/math";
+import type { MathFormat } from "@wasmoffice/wasm/abi/math";
+export type { MathFormat } from "@wasmoffice/wasm/abi/math";
 export interface DocxMathValue {
   latex: string;
   format?: MathFormat;

@@ -1,5 +1,5 @@
-import { record } from "@open-document/wasm/abi/validation";
-import { xlsxThreadTextUnits } from "@open-document/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
+import { xlsxThreadTextUnits } from "@wasmoffice/wasm/engine-source";
 
 export type XlsxThreadEdit =
   | {

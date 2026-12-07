@@ -176,10 +176,7 @@ export type {
   XlsxFormulaDraft,
   XlsxFormulaSignature,
 } from "./xlsx-formula.js";
-import {
-  checkByteInput,
-  type InputLimits,
-} from "@open-document/wasm/abi/session";
+import { checkByteInput, type InputLimits } from "@wasmoffice/wasm/abi/session";
 import type { XlsxCommand } from "./xlsx-command.js";
 
 export interface XlsxInputLimits extends InputLimits {

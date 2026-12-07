@@ -1,9 +1,9 @@
-import type { ChartSettings } from "@open-document/wasm/abi/chart";
-import { integer, record } from "@open-document/wasm/abi/validation";
+import type { ChartSettings } from "@wasmoffice/wasm/abi/chart";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxChartReferenceUnits,
   xlsxChartSeriesCount,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { noteText } from "./xlsx-sheet.js";
 import {
   checkXlsxPictureSettings,

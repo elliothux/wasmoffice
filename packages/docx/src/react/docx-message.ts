@@ -1,5 +1,5 @@
-import { messages } from "@open-document/ui/messages";
-import type { Locale } from "@open-document/ui/types";
+import { messages } from "@wasmoffice/ui/messages";
+import type { Locale } from "@wasmoffice/ui/types";
 
 const bookmarkNameHelp =
   "书签名称须以字母、汉字或下划线开头，后面可加数字，不能有空格。最多 40 位，部分生僻字占两位。";

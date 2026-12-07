@@ -1,4 +1,4 @@
-import type { SurfaceBitmap } from "@open-document/web-core/image";
+import type { SurfaceBitmap } from "@wasmoffice/web-core/image";
 
 export type XlsxMediaRequest =
   | {

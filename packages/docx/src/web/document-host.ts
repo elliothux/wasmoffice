@@ -8,7 +8,7 @@ import type { PageLayout } from "../core/preview.js";
 import {
   EditorState,
   type EditorSnapshot,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import type { FoundationClient } from "./foundation.js";
 import { PageCanvas } from "./page-canvas.js";
 import type { DocxSelectionView } from "../core/docx-hit.js";

@@ -72,7 +72,7 @@ function CustomSlot<E extends EditorHost>({
   });
   return name === "toolbar" ? (
     <div
-      className="od-custom-toolbar"
+      className="wasmoffice-custom-toolbar"
       role="group"
       aria-label={messages(locale).edit}
     >
@@ -146,7 +146,7 @@ export function InspectorRegion<E extends EditorHost>(props: ShellProps<E>) {
     if (!visible?.findFocus || task !== visible) return;
     const frame = requestAnimationFrame(() => {
       const input = controller.host.shadowRoot?.querySelector<HTMLInputElement>(
-        '.od-task-panel input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])',
+        '.wasmoffice-task-panel input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])',
       );
       input?.focus();
       input?.select();
@@ -213,22 +213,26 @@ export function Caption<E extends EditorHost>(props: ShellProps<E>) {
   const t = messages(state.locale);
   const { format, tabs } = controller.product;
   return (
-    <header className="od-caption">
-      <div className="od-caption-main">
-        <span className="od-doc-badge" data-format={format} aria-hidden="true">
+    <header className="wasmoffice-caption">
+      <div className="wasmoffice-caption-main">
+        <span
+          className="wasmoffice-doc-badge"
+          data-format={format}
+          aria-hidden="true"
+        >
           <AccentIcon name={badges[format] ?? "file"} />
         </span>
-        <span className="od-title" title={state.name}>
+        <span className="wasmoffice-title" title={state.name}>
           {state.name}
         </span>
         <SaveState controller={controller} />
       </div>
-      <div className="od-caption-actions">
+      <div className="wasmoffice-caption-actions">
         {tabs &&
           state.mode === "edit" &&
           state.slots?.toolbar === undefined && (
             <div
-              className="od-quick-history"
+              className="wasmoffice-quick-history"
               role="group"
               aria-label={t.history}
             >
@@ -267,7 +271,11 @@ function SaveState<E extends EditorHost>({
     loading || saving ? "busy" : modified ? "modified" : "saved";
   const t = messages(locale);
   return (
-    <span className="od-save-state" data-state={saveState} role="status">
+    <span
+      className="wasmoffice-save-state"
+      data-state={saveState}
+      role="status"
+    >
       {loading
         ? t.loading
         : saving
@@ -296,7 +304,7 @@ function SaveButton<E extends EditorHost>({
   return (
     <button
       type="button"
-      className="od-caption-command"
+      className="wasmoffice-caption-command"
       data-emphasis={(modified && save?.enabled) || undefined}
       disabled={!save?.enabled && !saving}
       aria-disabled={!save?.enabled}
@@ -375,7 +383,7 @@ export function Notices<E extends EditorHost>({
   return (
     <>
       {(damaged || message || recoveryText) && (
-        <div className="od-message" data-error={!!recoveryNeeded}>
+        <div className="wasmoffice-message" data-error={!!recoveryNeeded}>
           <span
             role={recoveryNeeded ? "alert" : "status"}
             data-recovery-attempt={attempt}
@@ -413,12 +421,12 @@ export function Notices<E extends EditorHost>({
         </div>
       )}
       {warning && (
-        <div className="od-notice">
+        <div className="wasmoffice-notice">
           <AccentIcon name="triangle-alert" />
           <span role="status">{t.fontFallbackWarning}</span>
           <button
             type="button"
-            className="od-icon-command"
+            className="wasmoffice-icon-command"
             aria-label={t.dismiss}
             title={t.dismiss}
             onClick={() => setDismissed(documentId)}
@@ -443,7 +451,7 @@ export function Loading<E extends EditorHost>({
   const t = messages(locale);
   return (
     loading && (
-      <div className="od-loading" role="status">
+      <div className="wasmoffice-loading" role="status">
         <div>
           <p>{t.loading}</p>
           <button type="button" onClick={() => controller.cancelOpening()}>
@@ -463,7 +471,7 @@ export function StatusBar<E extends EditorHost>(props: ShellProps<E>) {
     (shell) => shell.locale,
   );
   return (
-    <footer className="od-status" aria-label={messages(locale).ready}>
+    <footer className="wasmoffice-status" aria-label={messages(locale).ready}>
       <ShellSlot {...props} name="status">
         <ProductRegion {...props} slot="status" />
       </ShellSlot>
@@ -568,13 +576,13 @@ function StatusText<E extends EditorHost>({
           ? `${t.address} ${selection ?? ""}`
           : `${(page ?? 0) + 1} / ${pageCount ?? 0}`}
       </span>
-      <div className="od-status-spacer">
+      <div className="wasmoffice-status-spacer">
         <span role="status" title={outputMessage}>
           {outputMessage}
         </span>
         {statusError && (
           <details
-            className="od-status-error"
+            className="wasmoffice-status-error"
             key={statusError}
             onToggle={(event) =>
               setOpenError(event.currentTarget.open ? statusError : undefined)

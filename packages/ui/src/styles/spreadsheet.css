@@ -1,127 +1,128 @@
-.od-xlsx-formula-entry {
+.wasmoffice-xlsx-formula-entry {
   position: relative;
 }
 
-.od-xlsx-formula-hints {
+.wasmoffice-xlsx-formula-hints {
   position: absolute;
   z-index: 6;
   width: max-content;
   min-width: 150px;
   max-width: min(360px, 92cqw);
   padding: 4px;
-  color: var(--od-ui-ink);
-  background: var(--od-ui-surface);
-  border: 1px solid var(--od-ui-line);
+  color: var(--wasmoffice-ui-ink);
+  background: var(--wasmoffice-ui-surface);
+  border: 1px solid var(--wasmoffice-ui-line);
   border-radius: 5px;
   box-shadow: 0 4px 12px #0002;
   font-size: 12px;
   text-align: left;
 }
 
-.od-formula:has(.od-xlsx-formula-hints:not([hidden])) {
+.wasmoffice-formula:has(.wasmoffice-xlsx-formula-hints:not([hidden])) {
   z-index: 6;
 }
 
-.od-xlsx-formula-hints [role="option"] {
+.wasmoffice-xlsx-formula-hints [role="option"] {
   padding: 3px 8px;
   border-radius: 3px;
   cursor: pointer;
 }
 
-.od-xlsx-formula-hints [role="option"][aria-selected="true"],
-.od-xlsx-formula-hints [role="option"]:hover {
-  background: var(--od-ui-hover);
-  color: var(--od-ui-accent);
+.wasmoffice-xlsx-formula-hints [role="option"][aria-selected="true"],
+.wasmoffice-xlsx-formula-hints [role="option"]:hover {
+  background: var(--wasmoffice-ui-hover);
+  color: var(--wasmoffice-ui-accent);
 }
 
-.od-xlsx-formula-hints [role="status"]:not(:empty),
-.od-xlsx-reference-labels:not(:empty) {
+.wasmoffice-xlsx-formula-hints [role="status"]:not(:empty),
+.wasmoffice-xlsx-reference-labels:not(:empty) {
   padding: 3px 7px;
 }
 
-.od-xlsx-reference-labels:not(:empty) {
+.wasmoffice-xlsx-reference-labels:not(:empty) {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.od-xlsx-reference-labels span {
+.wasmoffice-xlsx-reference-labels span {
   padding: 0 4px;
-  border-bottom: 2px solid var(--od-xlsx-reference-color);
+  border-bottom: 2px solid var(--wasmoffice-xlsx-reference-color);
   overflow-wrap: anywhere;
 }
 
-.od-xlsx-reference-outlines {
+.wasmoffice-xlsx-reference-outlines {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
 }
 
-.od-xlsx-reference-outlines span {
+.wasmoffice-xlsx-reference-outlines span {
   position: absolute;
   box-sizing: border-box;
   border: 2px dashed;
 }
 
-.od-ribbon select.od-xlsx-number-format {
+.wasmoffice-ribbon select.wasmoffice-xlsx-number-format {
   width: min(200px, 44cqw);
   max-width: none;
 }
 
-.od-xlsx-font-toggles,
-.od-xlsx-align-toggles,
-.od-xlsx-quick-controls {
+.wasmoffice-xlsx-font-toggles,
+.wasmoffice-xlsx-align-toggles,
+.wasmoffice-xlsx-quick-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
 
-.od-xlsx-format-badge {
+.wasmoffice-xlsx-format-badge {
   min-width: 26px;
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
 }
 
-@container od-editor (max-width: 720px) {
-  .od-ribbon[data-format="xlsx"] .od-group {
+@container wasmoffice-editor (max-width: 720px) {
+  .wasmoffice-ribbon[data-format="xlsx"] .wasmoffice-group {
     flex-wrap: wrap;
     max-width: 100%;
   }
-  .od-ribbon[data-format="xlsx"] select.od-xlsx-number-format {
+  .wasmoffice-ribbon[data-format="xlsx"] select.wasmoffice-xlsx-number-format {
     width: min(124px, 38cqw);
   }
 }
 
 /* The cell-format group is wider, so XLSX folds its tools earlier. */
-@container od-editor (max-width: 1320px) {
-  .od-ribbon[data-format="xlsx"] .od-ribbon-secondary {
+@container wasmoffice-editor (max-width: 1320px) {
+  .wasmoffice-ribbon[data-format="xlsx"] .wasmoffice-ribbon-secondary {
     display: none;
   }
-  .od-ribbon[data-format="xlsx"] .od-ribbon-more {
+  .wasmoffice-ribbon[data-format="xlsx"] .wasmoffice-ribbon-more {
     display: flex;
   }
 }
 
-@container od-editor (max-width: 1080px) {
-  [data-format="xlsx"] .od-font-family {
+@container wasmoffice-editor (max-width: 1080px) {
+  [data-format="xlsx"] .wasmoffice-font-family {
     width: min(112px, 42cqw);
   }
-  .od-ribbon-compact[data-format="xlsx"] select.od-xlsx-number-format {
+  .wasmoffice-ribbon-compact[data-format="xlsx"]
+    select.wasmoffice-xlsx-number-format {
     width: min(138px, 44cqw);
   }
 }
 
-.od-xlsx-axis-layer {
+.wasmoffice-xlsx-axis-layer {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
 }
 
-.od-xlsx-axis-layer .od-xlsx-axis-button {
+.wasmoffice-xlsx-axis-layer .wasmoffice-xlsx-axis-button {
   position: absolute;
   border: 0;
   padding: 0;
@@ -130,108 +131,109 @@
   cursor: context-menu;
 }
 
-.od-xlsx-axis-layer .od-xlsx-axis-button:is(:hover, [aria-expanded="true"]) {
-  background: color-mix(in srgb, var(--od-ui-accent) 12%, transparent);
+.wasmoffice-xlsx-axis-layer
+  .wasmoffice-xlsx-axis-button:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--wasmoffice-ui-accent) 12%, transparent);
 }
 
-.od-xlsx-axis-layer .od-xlsx-axis-button:focus-visible {
-  outline: 2px solid var(--od-ui-accent);
+.wasmoffice-xlsx-axis-layer .wasmoffice-xlsx-axis-button:focus-visible {
+  outline: 2px solid var(--wasmoffice-ui-accent);
   outline-offset: -2px;
 }
 
-.od-menu.od-xlsx-axis-menu {
+.wasmoffice-menu.wasmoffice-xlsx-axis-menu {
   position: fixed;
   inset: auto;
   margin: 0;
 }
 
-.od-xlsx-axis-menu > button {
+.wasmoffice-xlsx-axis-menu > button {
   display: block;
   width: 100%;
   text-align: start;
 }
 
-.od-xlsx-axis-menu > button:enabled:is(:focus-visible, :hover) {
-  background: var(--od-ui-hover);
-  color: var(--od-ui-accent);
+.wasmoffice-xlsx-axis-menu > button:enabled:is(:focus-visible, :hover) {
+  background: var(--wasmoffice-ui-hover);
+  color: var(--wasmoffice-ui-accent);
   outline: none;
 }
 
-.od-xlsx-axis-menu > p {
+.wasmoffice-xlsx-axis-menu > p {
   padding: 4px 8px;
 }
 
-.od-xlsx-axis-caption {
+.wasmoffice-xlsx-axis-caption {
   display: block;
   padding: 4px 8px;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
   font-weight: 600;
 }
 
-.od-xlsx-axis-dialog {
+.wasmoffice-xlsx-axis-dialog {
   width: min(310px, calc(100vw - 32px));
   padding: 16px;
-  border: 1px solid var(--od-ui-line);
+  border: 1px solid var(--wasmoffice-ui-line);
   border-radius: 8px;
-  background: var(--od-ui-surface);
-  color: var(--od-ui-ink);
+  background: var(--wasmoffice-ui-surface);
+  color: var(--wasmoffice-ui-ink);
 }
 
-.od-xlsx-axis-dialog::backdrop {
+.wasmoffice-xlsx-axis-dialog::backdrop {
   background: rgb(0 0 0 / 28%);
 }
 
-.od-xlsx-axis-dialog h2 {
+.wasmoffice-xlsx-axis-dialog h2 {
   margin: 0 0 8px;
   font-size: 15px;
 }
 
-.od-xlsx-axis-dialog label {
+.wasmoffice-xlsx-axis-dialog label {
   display: grid;
   gap: 4px;
   margin-bottom: 8px;
 }
 
-.od-xlsx-axis-dialog button + button {
+.wasmoffice-xlsx-axis-dialog button + button {
   margin-inline-start: 4px;
 }
 
-.od-xlsx-statistics {
+.wasmoffice-xlsx-statistics {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px 12px;
 }
 
-.od-xlsx-statistics [data-empty] {
-  color: var(--od-ui-faint);
+.wasmoffice-xlsx-statistics [data-empty] {
+  color: var(--wasmoffice-ui-faint);
 }
 
 /* The cell editor's draft border is its focus indicator. */
-.od-surface[data-format="xlsx"] textarea:focus {
+.wasmoffice-surface[data-format="xlsx"] textarea:focus {
   outline: none;
 }
 
-.od-sort-grip {
+.wasmoffice-sort-grip {
   display: inline-flex;
   padding: 3px;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
   cursor: grab;
   user-select: none;
 }
-.od-sort-condition[data-drop-edge="top"] {
-  box-shadow: inset 0 2px var(--od-ui-accent);
+.wasmoffice-sort-condition[data-drop-edge="top"] {
+  box-shadow: inset 0 2px var(--wasmoffice-ui-accent);
 }
-.od-sort-condition[data-drop-edge="bottom"] {
-  box-shadow: inset 0 -2px var(--od-ui-accent);
+.wasmoffice-sort-condition[data-drop-edge="bottom"] {
+  box-shadow: inset 0 -2px var(--wasmoffice-ui-accent);
 }
 
-.od-conditional-color {
+.wasmoffice-conditional-color {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 32px;
   align-items: end;
   gap: 8px;
 }
-.od-conditional-color input[type="color"] {
+.wasmoffice-conditional-color input[type="color"] {
   width: 32px;
   height: 32px;
 }

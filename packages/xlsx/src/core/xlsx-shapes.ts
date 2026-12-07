@@ -1,10 +1,10 @@
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxDrawingDescriptionUnits,
   xlsxDrawingNameUnits,
   xlsxShapeFontUnits,
   xlsxShapeTextUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
 export const xlsxShapeKinds = ["rect", "ellipse", "line", "textBox"] as const;
 export type XlsxShapeKind = (typeof xlsxShapeKinds)[number];

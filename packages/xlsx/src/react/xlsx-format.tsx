@@ -12,8 +12,8 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { xlsxNoteTextUnits } from "@open-document/wasm/engine-source";
+import { messages } from "@wasmoffice/ui/messages";
+import { xlsxNoteTextUnits } from "@wasmoffice/wasm/engine-source";
 import { XlsxFormatPainter } from "./xlsx-format-painter.js";
 import { XlsxValidation } from "./xlsx-validation.js";
 import { XlsxFormatFields } from "./xlsx-format-fields.js";
@@ -24,7 +24,7 @@ import { XlsxPictures } from "./xlsx-pictures.js";
 import { XlsxShapes } from "./xlsx-shapes.js";
 import { XlsxCharts } from "./xlsx-charts.js";
 import { XlsxComments } from "./xlsx-comments.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 import { XlsxDrawingAngle } from "./xlsx-drawing-angle.js";
 
 type Props = {

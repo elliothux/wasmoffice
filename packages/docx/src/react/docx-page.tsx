@@ -15,14 +15,14 @@ import type {
   DocxSectionBreak,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   docxNumberingStartMax,
   docxPageColumnCount,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { DocxPageBordersForm } from "./docx-page-borders.js";
 import { listFormats } from "../web/foundation.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 function sameSettings(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);

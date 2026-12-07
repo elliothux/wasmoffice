@@ -1,8 +1,8 @@
 import {
-  "open_document/core/failure",
-  "open_document/core/xml",
-  "open_document/layout",
-  "open_document/formats/internal/image",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/xml",
+  "wasmoffice/layout",
+  "wasmoffice/formats/internal/image",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/pdflite",
   "moonbitlang/pdflite/core" @pdfcore,

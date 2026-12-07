@@ -1,9 +1,9 @@
 import {
-  "open_document/bridge/common",
-  "open_document/bridge/docx",
-  "open_document/bridge/xlsx",
-  "open_document/bridge/pptx",
-  "open_document/bridge/pdf",
+  "wasmoffice/bridge/common",
+  "wasmoffice/bridge/docx",
+  "wasmoffice/bridge/xlsx",
+  "wasmoffice/bridge/pptx",
+  "wasmoffice/bridge/pdf",
 }
 
 pkgtype(kind: "foreign_library")

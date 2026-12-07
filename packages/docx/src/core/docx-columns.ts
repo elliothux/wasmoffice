@@ -1,5 +1,5 @@
-import { record } from "@open-document/wasm/abi/validation";
-import { docxPageColumnCount } from "@open-document/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
+import { docxPageColumnCount } from "@wasmoffice/wasm/engine-source";
 
 export interface DocxColumns {
   count: number;

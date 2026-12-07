@@ -1,4 +1,4 @@
-import type { Locale } from "@open-document/ui/types";
+import type { Locale } from "@wasmoffice/ui/types";
 
 const reasons: Readonly<Record<string, string>> = {
   "Page order is protected by StructTreeRoot":

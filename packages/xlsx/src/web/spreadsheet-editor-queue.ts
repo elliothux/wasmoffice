@@ -1,4 +1,4 @@
-import { CommandQueue } from "@open-document/web-core/command-queue";
+import { CommandQueue } from "@wasmoffice/web-core/command-queue";
 import type { XlsxQuery } from "../core/xlsx.js";
 import type { XlsxClient } from "./xlsx.js";
 import { requireCellCompositionEnd } from "./spreadsheet-input.js";

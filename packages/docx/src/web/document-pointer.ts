@@ -12,7 +12,7 @@ import {
   revealInput,
   scrollPointerViewport,
   type PointerPoint,
-} from "@open-document/web-core/pointer-selection";
+} from "@wasmoffice/web-core/pointer-selection";
 import { pointerDocxSelection } from "./document-selection.js";
 import { positionDocumentInput } from "./document-elements.js";
 import { DocxDrawingGesture } from "./document-drawing-gesture.js";

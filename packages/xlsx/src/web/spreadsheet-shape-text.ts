@@ -1,6 +1,6 @@
-import { xlsxShapeTextUnits } from "@open-document/wasm/engine-source";
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
-import { preventImeLineBreak } from "@open-document/web-core/text-input";
+import { xlsxShapeTextUnits } from "@wasmoffice/wasm/engine-source";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
+import { preventImeLineBreak } from "@wasmoffice/web-core/text-input";
 import type { XlsxShapeSettings } from "../core/xlsx-shapes.js";
 
 export interface SpreadsheetShapeTextGeometry extends DrawRect {

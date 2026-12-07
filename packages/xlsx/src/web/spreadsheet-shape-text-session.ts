@@ -1,4 +1,4 @@
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 import type { XlsxQuery, XlsxViewport } from "../core/xlsx.js";
 import type { XlsxDrawingRegion } from "../core/xlsx-drawing-pointer.js";
 import type { XlsxShape } from "../core/xlsx-shapes.js";

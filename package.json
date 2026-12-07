@@ -1,5 +1,5 @@
 {
-  "name": "open-document",
+  "name": "wasmoffice",
   "private": true,
   "type": "module",
   "packageManager": "bun@1.4.2",
@@ -11,7 +11,7 @@
     "build:moon": "moon run tools/prepare-dependencies.mbtx && moon build --target wasm-gc --release --deny-warn",
     "build": "bun run build:moon && moon run tools/build-packages.mbtx && bun run build:example",
     "build:example": "moon run tools/build-example.mbtx",
-    "typecheck": "bun run --filter '@open-document/*' typecheck && tsc --project examples/dev/tsconfig.json",
+    "typecheck": "bun run --filter '@wasmoffice/*' typecheck && tsc --project examples/dev/tsconfig.json",
     "lint": "oxlint --deny-warnings packages examples",
     "format": "moon fmt && moon fmt tools/prepare-dependencies.mbtx && moon fmt tools/build-packages.mbtx && moon fmt tools/build-example.mbtx && prettier --write package.json tsconfig.json .oxlintrc.json .vscode packages examples",
     "format:check": "moon fmt --check && moon fmt --check tools/prepare-dependencies.mbtx && moon fmt --check tools/build-packages.mbtx && moon fmt --check tools/build-example.mbtx && prettier --check package.json tsconfig.json .oxlintrc.json .vscode packages examples",
@@ -22,8 +22,8 @@
     "preview": "bun --bun vite --config examples/dev/vite.config.ts"
   },
   "devDependencies": {
-    "@open-document/devtools": "workspace:*",
-    "@open-document/ui": "workspace:*",
+    "@wasmoffice/devtools": "workspace:*",
+    "@wasmoffice/ui": "workspace:*",
     "@tailwindcss/cli": "4.3.3",
     "@tailwindcss/vite": "4.3.3",
     "@types/node": "24.19.2",
@@ -38,12 +38,12 @@
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
     "vite": "8.3.5",
-    "@open-document/docx": "workspace:*",
-    "@open-document/xlsx": "workspace:*",
-    "@open-document/pptx": "workspace:*",
-    "@open-document/pdf": "workspace:*",
-    "@open-document/wasm": "workspace:*",
-    "@open-document/web-core": "workspace:*"
+    "@wasmoffice/docx": "workspace:*",
+    "@wasmoffice/xlsx": "workspace:*",
+    "@wasmoffice/pptx": "workspace:*",
+    "@wasmoffice/pdf": "workspace:*",
+    "@wasmoffice/wasm": "workspace:*",
+    "@wasmoffice/web-core": "workspace:*"
   },
   "simple-git-hooks": {
     "pre-commit": "bun run check"

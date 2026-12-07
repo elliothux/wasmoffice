@@ -1,78 +1,78 @@
-.od-sidebar.od-pdf-sidebar {
+.wasmoffice-sidebar.wasmoffice-pdf-sidebar {
   width: clamp(120px, 18%, 168px);
   max-width: calc(100cqw / 3);
   padding: 12px 10px;
 }
 
-.od-sidebar .od-page-thumb {
+.wasmoffice-sidebar .wasmoffice-page-thumb {
   display: grid;
   justify-items: center;
   gap: 6px;
   margin-bottom: 8px;
   padding: 4px;
   border-radius: 8px;
-  font-size: var(--od-ui-tiny);
+  font-size: var(--wasmoffice-ui-tiny);
   text-align: center;
 }
 
-.od-sidebar .od-page-thumb:is(:enabled:hover, [aria-current]) {
+.wasmoffice-sidebar .wasmoffice-page-thumb:is(:enabled:hover, [aria-current]) {
   background: transparent;
 }
 
-.od-page-thumb-image {
+.wasmoffice-page-thumb-image {
   display: block;
   width: 100%;
   min-height: 40px;
   aspect-ratio: 0.77;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--od-ui-surface);
+  background: var(--wasmoffice-ui-surface);
   box-shadow:
-    0 0 0 1px var(--od-ui-line),
-    var(--od-ui-shadow-sm);
-  transition: box-shadow 120ms var(--od-ui-ease);
+    0 0 0 1px var(--wasmoffice-ui-line),
+    var(--wasmoffice-ui-shadow-sm);
+  transition: box-shadow 120ms var(--wasmoffice-ui-ease);
 }
 
-.od-page-thumb-image:has(.od-thumbnail-bitmap) {
+.wasmoffice-page-thumb-image:has(.wasmoffice-thumbnail-bitmap) {
   aspect-ratio: auto;
 }
 
-.od-page-thumb:enabled:hover .od-page-thumb-image {
+.wasmoffice-page-thumb:enabled:hover .wasmoffice-page-thumb-image {
   box-shadow:
-    0 0 0 1px var(--od-ui-line-strong),
-    var(--od-ui-shadow-md);
+    0 0 0 1px var(--wasmoffice-ui-line-strong),
+    var(--wasmoffice-ui-shadow-md);
 }
 
-.od-page-thumb[aria-current] .od-page-thumb-image {
+.wasmoffice-page-thumb[aria-current] .wasmoffice-page-thumb-image {
   box-shadow:
-    0 0 0 2px var(--od-ui-accent),
-    var(--od-ui-shadow-md);
+    0 0 0 2px var(--wasmoffice-ui-accent),
+    var(--wasmoffice-ui-shadow-md);
 }
 
-.od-pdf-action-row {
+.wasmoffice-pdf-action-row {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.od-pdf-search [aria-current="true"] {
-  background: var(--od-ui-hover);
-  color: var(--od-ui-accent);
+.wasmoffice-pdf-search [aria-current="true"] {
+  background: var(--wasmoffice-ui-hover);
+  color: var(--wasmoffice-ui-accent);
 }
 
-.od-pdf-pages {
+.wasmoffice-pdf-pages {
   min-width: 0;
   padding: 6px;
 }
 
-.od-pdf-page-options {
+.wasmoffice-pdf-page-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   max-height: 132px;
   overflow: auto;
 }
 
-.od-pdf-task-content .od-pdf-page-options label {
+.wasmoffice-pdf-task-content .wasmoffice-pdf-page-options label {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -80,59 +80,63 @@
   color: inherit;
 }
 
-.od-pdf-file-details {
+.wasmoffice-pdf-file-details {
   display: grid;
   gap: 4px;
   overflow-wrap: anywhere;
 }
 
-.od-pdf-file-details > div {
+.wasmoffice-pdf-file-details > div {
   display: grid;
   grid-template-columns: 78px 1fr;
 }
 
-.od-pdf-page-jump {
+.wasmoffice-pdf-page-jump {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.od-pdf-page-jump input[type="number"] {
+.wasmoffice-pdf-page-jump input[type="number"] {
   width: 52px;
-  min-height: var(--od-ui-control);
+  min-height: var(--wasmoffice-ui-control);
   padding: 0 6px;
   text-align: center;
 }
 
-.od-pdf-sidebar-header {
+.wasmoffice-pdf-sidebar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   margin-bottom: 8px;
-  font-size: var(--od-ui-small);
+  font-size: var(--wasmoffice-ui-small);
   font-weight: 600;
-  color: var(--od-ui-muted);
+  color: var(--wasmoffice-ui-muted);
 }
 
-.od-pdf-sidebar-collapsed {
+.wasmoffice-pdf-sidebar-collapsed {
   display: flex;
   flex-direction: column;
   align-items: center;
   flex: none;
   width: 28px;
   padding: 8px 2px;
-  border-inline-end: 1px solid var(--od-ui-line);
-  background: var(--od-ui-chrome);
+  border-inline-end: 1px solid var(--wasmoffice-ui-line);
+  background: var(--wasmoffice-ui-chrome);
 }
 
-.od-pdf-marquee-banner {
+.wasmoffice-pdf-marquee-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--od-ui-line);
-  background: color-mix(in srgb, var(--od-ui-accent) 8%, var(--od-ui-surface));
-  font-size: var(--od-ui-small);
+  border-bottom: 1px solid var(--wasmoffice-ui-line);
+  background: color-mix(
+    in srgb,
+    var(--wasmoffice-ui-accent) 8%,
+    var(--wasmoffice-ui-surface)
+  );
+  font-size: var(--wasmoffice-ui-small);
 }

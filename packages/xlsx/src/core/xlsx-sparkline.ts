@@ -1,5 +1,5 @@
-import { record } from "@open-document/wasm/abi/validation";
-import { xlsxSparklineSourceUnits } from "@open-document/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
+import { xlsxSparklineSourceUnits } from "@wasmoffice/wasm/engine-source";
 
 export type XlsxSparklineKind = "line" | "column" | "winLoss";
 export interface XlsxSparkline {

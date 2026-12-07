@@ -1,6 +1,6 @@
 import { pptxReason } from "../web/presentation-messages.js";
 import { useLayoutEffect, useRef } from "react";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
 import type { PptxObjectEdit } from "../core/pptx-object-edit.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import { PresentationInputError } from "../web/presentation-input-error.js";
@@ -10,9 +10,9 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import type { Messages } from "@open-document/ui/messages-en";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import type { Messages } from "@wasmoffice/ui/messages-en";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 function adjustmentLabel(preset: string, name: string): keyof Messages {
   switch (preset) {

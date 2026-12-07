@@ -1,9 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/bridge/pptx"
+package "wasmoffice/bridge/pptx"
 
 import {
-  "open_document/bridge/common",
-  "open_document/layout",
+  "wasmoffice/bridge/common",
+  "wasmoffice/layout",
 }
 
 // Values
@@ -42,7 +42,7 @@ pub struct Context {
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
-  mut pptx : @open_document/formats/pptx.Session?
+  mut pptx : @wasmoffice/formats/pptx.Session?
   mut closed : Bool
   images : @layout.Images
   preview_images : @layout.Images

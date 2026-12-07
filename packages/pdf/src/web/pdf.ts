@@ -1,10 +1,10 @@
-import type { EngineHandle } from "@open-document/wasm";
+import type { EngineHandle } from "@wasmoffice/wasm";
 import type { PdfCommand } from "../core/pdf.js";
 import type { PdfRasterEdit } from "../core/pdf-media.js";
 export type { PdfInputLimits } from "../core/pdf.js";
 import { PdfWorkerSession } from "../headless.js";
 
-import { checkViewCommand } from "@open-document/web-core/view-mode";
+import { checkViewCommand } from "@wasmoffice/web-core/view-mode";
 
 const viewCommands = new Set<PdfCommand["operation"]>([
   "queryPdf",

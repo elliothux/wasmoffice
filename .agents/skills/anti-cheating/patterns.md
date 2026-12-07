@@ -1,4 +1,4 @@
-# Open Document audit patterns
+# wasmoffice audit patterns
 
 Use these patterns to evaluate candidates from [SKILL.md](SKILL.md). Establish the controlling data flow before reporting a finding.
 

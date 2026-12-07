@@ -10,14 +10,14 @@ import {
 } from "./drawing-damage.js";
 import { documentFailure } from "./connection.js";
 import { closeSurfaceBitmaps, type SurfaceBitmap } from "./image.js";
-import { sceneRasterSource } from "@open-document/wasm/abi/flat-scene";
+import { sceneRasterSource } from "@wasmoffice/wasm/abi/flat-scene";
 import type { SceneRasterClient } from "./raster-frame.js";
 import type {
   DrawingBatch,
   DrawingRegion,
   DrawCommand,
   SceneNode,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 
 interface PaintedRegion {
   region: DrawingRegion;

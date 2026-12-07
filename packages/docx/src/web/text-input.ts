@@ -9,7 +9,7 @@ import type { EditState, DocxSelection } from "../core/foundation.js";
 import {
   TextEditSession,
   type NativeInputHost,
-} from "@open-document/web-core/text-input";
+} from "@wasmoffice/web-core/text-input";
 
 interface InputHost extends Omit<NativeInputHost<EditState>, "limit"> {
   layoutId(): number;

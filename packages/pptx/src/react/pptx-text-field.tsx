@@ -1,6 +1,6 @@
-import { useTargetDraft } from "@open-document/ui/target-draft";
+import { useTargetDraft } from "@wasmoffice/ui/target-draft";
 import type { PptxTextFormat } from "../web/pptx.js";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
 
 export function TextField({
   property,

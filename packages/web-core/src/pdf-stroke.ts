@@ -10,7 +10,7 @@ import type {
   DrawRect,
   PathSegment,
   StrokeGeometry,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 import { aligned, pixelEdges, pixelRectangleStroke } from "./pdf-pixels.js";
 import { drawingPath } from "./drawing-path.js";
 import { pdfHairline } from "./pdf-hairline.js";

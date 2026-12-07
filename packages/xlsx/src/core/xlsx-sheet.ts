@@ -8,8 +8,8 @@ import {
   xlsxWorksheetColumns,
   xlsxWorksheetCount,
   xlsxWorksheetRows,
-} from "@open-document/wasm/engine-source";
-import { record, integer } from "@open-document/wasm/abi/validation";
+} from "@wasmoffice/wasm/engine-source";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import {
   checkXlsxSubtotalSettings,
   type XlsxSubtotalSettings,

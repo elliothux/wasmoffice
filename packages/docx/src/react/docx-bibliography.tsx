@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { docxBibliographyHeadingUnits } from "@open-document/wasm/engine-source";
+import { docxBibliographyHeadingUnits } from "@wasmoffice/wasm/engine-source";
 import type { DocumentEditor, DocumentSources } from "../web/editor.js";
 import type { EditorController } from "./context.js";
-import type { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import type { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxBibliography({
   controller,

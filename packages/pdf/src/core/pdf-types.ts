@@ -1,9 +1,6 @@
-import type {
-  DrawingBatch,
-  RasterHeader,
-} from "@open-document/wasm/abi/drawing";
-import type { Budget } from "@open-document/wasm/abi/validation";
-export type { Budget as PdfOfficeBudget } from "@open-document/wasm/abi/validation";
+import type { DrawingBatch, RasterHeader } from "@wasmoffice/wasm/abi/drawing";
+import type { Budget } from "@wasmoffice/wasm/abi/validation";
+export type { Budget as PdfOfficeBudget } from "@wasmoffice/wasm/abi/validation";
 
 export interface PdfBudget {
   fileBytes: number;

@@ -9,13 +9,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { focusedElement } from "@open-document/web-core/editor-state";
+import { focusedElement } from "@wasmoffice/web-core/editor-state";
 import type { EditorController, UiSnapshot } from "./controller.js";
 import type { EditorHost } from "./types.js";
 import { Icon, type IconName } from "./icons.js";
 import { messages } from "./messages.js";
-import { DocumentError } from "@open-document/wasm";
-import { shallowEqual } from "@open-document/web-core/editor-store";
+import { DocumentError } from "@wasmoffice/wasm";
+import { shallowEqual } from "@wasmoffice/web-core/editor-store";
 
 export interface CommandState {
   readonly id: string;
@@ -307,7 +307,9 @@ export const EditorCommandButton = memo(function EditorCommandButton({
     <button
       type="button"
       className={
-        iconOnly && state?.icon ? "od-command od-command-icon" : "od-command"
+        iconOnly && state?.icon
+          ? "wasmoffice-command wasmoffice-command-icon"
+          : "wasmoffice-command"
       }
       title={state?.disabledReason ?? state?.label}
       aria-description={state?.disabledReason}
@@ -321,12 +323,12 @@ export const EditorCommandButton = memo(function EditorCommandButton({
       onMouseDown={(event) => {
         if (event.button !== 0 || api !== provided || !history) return;
         const button = event.currentTarget;
-        const root = button.closest(".od-root");
+        const root = button.closest(".wasmoffice-root");
         const focused = focusedElement(button);
         if (
           root &&
-          focused?.hasAttribute("data-od-canvas-input") &&
-          focused.closest(".od-root") === root
+          focused?.hasAttribute("data-wasmoffice-canvas-input") &&
+          focused.closest(".wasmoffice-root") === root
         )
           event.preventDefault();
       }}

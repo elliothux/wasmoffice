@@ -1,7 +1,7 @@
 import { xlsxMessage } from "./xlsx-message.js";
 import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
 import { useMemo, useState } from "react";
-import { xlsxFilterLabelUnits } from "@open-document/wasm/engine-source";
+import { xlsxFilterLabelUnits } from "@wasmoffice/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type {
   XlsxFilterState,
@@ -11,16 +11,16 @@ import type {
   XlsxTable,
 } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { XlsxRankFilterForm } from "./xlsx-rank-filter.js";
 import { XlsxDateFilterForm } from "./xlsx-date-filter.js";
 import { XlsxColorFilterForm } from "./xlsx-color-filter.js";
 import { XlsxIconFilterForm } from "./xlsx-icon-filter.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 import {
   useTargetDraft,
   useTargetDraftState,
-} from "@open-document/ui/target-draft";
+} from "@wasmoffice/ui/target-draft";
 
 function FilterColumn({
   column,
@@ -98,7 +98,7 @@ function FilterColumn({
           />
           {t.filterAll}
         </label>
-        <div className="od-filter-values">
+        <div className="wasmoffice-filter-values">
           {inputs}
           <label>
             <input

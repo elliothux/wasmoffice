@@ -1,13 +1,13 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   xlsxDefinedNameUnits,
   xlsxFormulaSourceUnits,
-} from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+} from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 
 interface NameProps {
   controller: EditorController;

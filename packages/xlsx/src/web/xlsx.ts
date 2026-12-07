@@ -1,5 +1,5 @@
-import type { EngineHandle } from "@open-document/wasm";
-import type { RequestOptions } from "@open-document/web-core/protocol";
+import type { EngineHandle } from "@wasmoffice/wasm";
+import type { RequestOptions } from "@wasmoffice/web-core/protocol";
 import { type XlsxCommand, type XlsxResult } from "../core/xlsx-command.js";
 import { resetCellClipboard } from "./spreadsheet-clipboard.js";
 
@@ -193,7 +193,7 @@ export type {
 export type { XlsxInputLimits } from "../core/xlsx.js";
 import { XlsxWorkerSession } from "../headless.js";
 
-import { checkViewCommand } from "@open-document/web-core/view-mode";
+import { checkViewCommand } from "@wasmoffice/web-core/view-mode";
 
 const viewCommands = new Set<XlsxCommand["operation"]>([
   "queryXlsx",

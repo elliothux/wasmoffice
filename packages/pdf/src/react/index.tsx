@@ -1,9 +1,9 @@
 import type { PdfEditor as PdfHost } from "../web/index.js";
 import { observePdf, pdfCatalog } from "./editor-observers.js";
 import { propertyTask } from "./panels.js";
-import { mountProduct, ProductEditor } from "@open-document/ui";
+import { mountProduct, ProductEditor } from "@wasmoffice/ui";
 import { PdfMarqueeBanner, PdfNavigationBar } from "./pdf-view-controls.js";
-import type { EditorEvents, Product } from "@open-document/ui/types";
+import type { EditorEvents, Product } from "@wasmoffice/ui/types";
 import { pdfReason } from "./pdf-messages.js";
 import { prepareFile } from "./file.js";
 import {

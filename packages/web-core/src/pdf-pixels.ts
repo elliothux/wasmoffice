@@ -5,8 +5,8 @@ import type {
   GradientClip,
   PathSegment,
   RectangleDashSpan,
-} from "@open-document/wasm/abi/drawing";
-export type { ClipBounds } from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
+export type { ClipBounds } from "@wasmoffice/wasm/abi/drawing";
 
 export function aligned(matrix: DOMMatrix): boolean {
   return (

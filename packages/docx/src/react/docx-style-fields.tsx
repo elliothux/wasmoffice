@@ -1,5 +1,5 @@
-import type { Locale } from "@open-document/ui/types";
-import { messages } from "@open-document/ui/messages";
+import type { Locale } from "@wasmoffice/ui/types";
+import { messages } from "@wasmoffice/ui/messages";
 
 export function StyleChoice<T extends string | boolean>({
   label,

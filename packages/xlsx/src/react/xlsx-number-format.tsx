@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { xlsxNumberFormats } from "../web/xlsx.js";
 import type { PanelProps } from "./context.js";
 
@@ -31,7 +31,7 @@ export function XlsxNumberFormat({
 
   return (
     <select
-      className="od-xlsx-number-format"
+      className="wasmoffice-xlsx-number-format"
       aria-label={t.cellNumberFormat}
       disabled={disabled || !!formatting.readOnlyReason}
       value={numberFormat}

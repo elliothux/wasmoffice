@@ -2,10 +2,10 @@ import { useEffect, useId, useState } from "react";
 import type { DocumentEditor, DocumentCharts } from "../web/editor.js";
 import type { ChartSettings } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { ChartFields, initialChart } from "@open-document/ui/chart-fields";
-import { messages } from "@open-document/ui/messages";
+import { ChartFields, initialChart } from "@wasmoffice/ui/chart-fields";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxDrawingPosition } from "./docx-drawing-position.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxCharts({
   controller,

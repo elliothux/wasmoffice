@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import type { EngineHandle } from "@open-document/wasm";
+import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
   EditorOutput,
   EditorSnapshot,
   EditorFormat,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import type { EditorController, UiSnapshot } from "./controller.js";
 import type { MessageKey } from "./messages.js";
 import type { RibbonAction } from "./ribbon.js";

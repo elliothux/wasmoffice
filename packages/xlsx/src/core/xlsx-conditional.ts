@@ -1,8 +1,8 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxConditionalTextUnits,
   xlsxFormulaSourceUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { checkXlsxCellFormat, type XlsxCellFormat } from "./xlsx-format.js";
 import { validationOperators } from "./xlsx-validation.js";
 

@@ -1,7 +1,7 @@
 import type { CellValue } from "./xlsx.js";
 import { cellValue } from "./xlsx-grid.js";
 import { xlsxBounds } from "./xlsx-geometry.js";
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxDefinedNameUnits,
   xlsxPivotDateUnitCount,
@@ -13,7 +13,7 @@ import {
   xlsxPivotSourceColumns,
   xlsxPivotSubtotalFields,
   xlsxPivotValueNameUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
 export const xlsxPivotAggregates = [
   "sum",

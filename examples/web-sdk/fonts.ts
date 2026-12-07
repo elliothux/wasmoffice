@@ -1,5 +1,5 @@
-import type { EditorResources } from "@open-document/ui";
-import { DocumentError } from "@open-document/wasm";
+import type { EditorResources } from "@wasmoffice/ui";
+import { DocumentError } from "@wasmoffice/wasm";
 
 const defaults = [
   ["LiberationSans-Regular.ttf", "preview-sans"],

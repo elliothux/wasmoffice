@@ -6,13 +6,13 @@ import {
   EditorCommandButton,
   EditorFontControls,
   EditorPanel,
-} from "@open-document/ui";
-import { Command, Group, NativeSlot } from "@open-document/ui/controls";
-import { Icon, type IconName } from "@open-document/ui/icons";
-import { RibbonActions, type RibbonAction } from "@open-document/ui/ribbon";
-import { messages, type MessageKey } from "@open-document/ui/messages";
-import type { RibbonTab } from "@open-document/ui/types";
-import { pptxSlideCountLimit } from "@open-document/wasm/engine-source";
+} from "@wasmoffice/ui";
+import { Command, Group, NativeSlot } from "@wasmoffice/ui/controls";
+import { Icon, type IconName } from "@wasmoffice/ui/icons";
+import { RibbonActions, type RibbonAction } from "@wasmoffice/ui/ribbon";
+import { messages, type MessageKey } from "@wasmoffice/ui/messages";
+import type { RibbonTab } from "@wasmoffice/ui/types";
+import { pptxSlideCountLimit } from "@wasmoffice/wasm/engine-source";
 import { PptxDesign } from "./pptx-design.js";
 import { PptxGuides, PptxSnapping } from "./pptx-guides.js";
 import { PptxObjects } from "./pptx-objects.js";

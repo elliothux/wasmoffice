@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import type { EditorSnapshot } from "@open-document/web-core/editor-state";
+import type { EditorSnapshot } from "@wasmoffice/web-core/editor-state";
 
 export interface DevToolsSource {
   getSnapshot(): EditorSnapshot & { readonly name?: string };
@@ -26,7 +26,7 @@ export function DevToolsPanel({ source }: { source: DevToolsSource }) {
   } = snapshot;
   return (
     <details>
-      <summary>Open Document DevTools</summary>
+      <summary>wasmoffice DevTools</summary>
       <pre aria-label="Editor state">
         {JSON.stringify(
           {

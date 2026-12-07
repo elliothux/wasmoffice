@@ -1,8 +1,8 @@
 import {
   xlsxDuplicateCells,
   xlsxWorksheetColumns,
-} from "@open-document/wasm/engine-source";
-import { integer, record } from "@open-document/wasm/abi/validation";
+} from "@wasmoffice/wasm/engine-source";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 
 export interface XlsxDuplicateSettings {
   range: string;

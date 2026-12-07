@@ -5,18 +5,23 @@ pub const CoverTitleUnits : Int32 = 256
 pub const CoverSubtitleUnits : Int32 = 512
 
 ///|
-let cover_bookmark = "_OpenDocumentCoverPage"
+let cover_bookmark = "_WasmOfficeCoverPage"
+
+///|
+let previous_cover_bookmark = "_OpenDocumentCoverPage"
+
+///|
+fn is_cover_bookmark(name : String) -> Bool {
+  let key = @layout.bookmark_name_key(name)
+  key == @layout.bookmark_name_key(cover_bookmark) ||
+  key == @layout.bookmark_name_key(previous_cover_bookmark)
+}
 
 ///|
 fn WordTree::cover_page(
   self : WordTree,
-) -> (Array[Int32], String)? raise @failure.Failure {
-  let covers = self
-    .bookmarks()
-    .filter(b => {
-      @layout.bookmark_name_key(b.name) ==
-      @layout.bookmark_name_key(cover_bookmark)
-    })
+) -> (Array[Int32], String, String)? raise @failure.Failure {
+  let covers = self.bookmarks().filter(b => is_cover_bookmark(b.name))
   guard !covers.is_empty() else { return None }
   guard covers.length() == 1 &&
     covers[0].reason.is_empty() &&
@@ -67,7 +72,7 @@ fn WordTree::cover_page(
       "protected-content", "Retained cover content requires editing support",
     )
   }
-  Some((paragraphs, covers[0].key))
+  Some((paragraphs, covers[0].key, covers[0].name))
 }
 
 ///|
@@ -75,8 +80,9 @@ fn cover_markup(
   title : String,
   subtitle : String,
   key : String,
+  name : String,
 ) -> String raise @failure.Failure {
-  let start = "<od:bookmarkStart od:id=\"\{key}\" od:name=\"\{cover_bookmark}\"/>"
+  let start = "<od:bookmarkStart od:id=\"\{key}\" od:name=\"\{property_attribute(name)}\"/>"
   let end = "<od:bookmarkEnd od:id=\"\{key}\"/>"
   let paragraph = fn(
     text : String,
@@ -136,12 +142,10 @@ pub fn Session::set_cover_page(
       "protected-content", "Cover pages require a single-column document",
     )
   }
+  let name = cover.map(c => c.2).unwrap_or(cover_bookmark)
   if title is None {
-    guard self
-      .bookmark_references(cover_bookmark)
-      .values()
-      .all(ids => ids.is_empty()) &&
-      tree.page_reference_renames(cover_bookmark, cover_bookmark).is_empty() else {
+    guard self.bookmark_references(name).values().all(ids => ids.is_empty()) &&
+      tree.page_reference_renames(name, name).is_empty() else {
       @failure.reject(
         "protected-content", "Remove references to the cover bookmark first",
       )
@@ -155,7 +159,9 @@ pub fn Session::set_cover_page(
     .map(id => tree.nodes[id].start)
     .unwrap_or(tree.nodes[body].opening_end)
   let finish = old.last().map(id => tree.nodes[id].end).unwrap_or(start)
-  let markup = title.map(t => cover_markup(t, subtitle, key)).unwrap_or("")
+  let markup = title
+    .map(t => cover_markup(t, subtitle, key, name))
+    .unwrap_or("")
   let (candidate, edit) = original.edit_source([
     {
       node: body,

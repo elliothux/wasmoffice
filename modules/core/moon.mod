@@ -1,4 +1,4 @@
-name = "open_document/core"
+name = "wasmoffice/core"
 
 version = "0.0.1"
 

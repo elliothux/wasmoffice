@@ -1,9 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/bridge/xlsx"
+package "wasmoffice/bridge/xlsx"
 
 import {
-  "open_document/bridge/common",
-  "open_document/layout",
+  "wasmoffice/bridge/common",
+  "wasmoffice/layout",
 }
 
 // Values
@@ -42,7 +42,7 @@ pub struct Context {
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
-  mut xlsx : @open_document/formats/xlsx.Session?
+  mut xlsx : @wasmoffice/formats/xlsx.Session?
   mut closed : Bool
   images : @layout.Images
   mut layout_id : Int32

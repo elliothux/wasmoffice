@@ -24,7 +24,7 @@ export class SpreadsheetNotes {
     signal: AbortSignal,
     private readonly current: () => NoteView,
   ) {
-    this.tip.id = `od-note-${crypto.randomUUID()}`;
+    this.tip.id = `wasmoffice-note-${crypto.randomUUID()}`;
     this.tip.hidden = true;
     this.tip.setAttribute("role", "tooltip");
     Object.assign(this.tip.style, {

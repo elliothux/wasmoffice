@@ -7,10 +7,10 @@ import type {
 } from "../web/foundation.js";
 import { highlightColors } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { StyleChoice, StyleInput } from "./docx-style-fields.js";
 import { DocxTabFields } from "./docx-tab-fields.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 const emptyNumbers = {
   size: "",

@@ -1,6 +1,6 @@
 {
   "package": "moonbit-community/harfbuzz@0.1.0",
-  "license": "Apache-2.0; original notices retained; Open Document additions use the repository license",
+  "license": "Apache-2.0; original notices retained; wasmoffice additions use the repository license",
   "patches": [
     "buffer--use.mbt.json",
     "buffer--indic.mbt.json",

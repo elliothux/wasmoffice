@@ -1,6 +1,6 @@
-import { documentFailure } from "@open-document/web-core/connection";
-import { DocumentError } from "@open-document/wasm/abi/session";
-import type { EditorOutput } from "@open-document/web-core/editor-state";
+import { documentFailure } from "@wasmoffice/web-core/connection";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
 import type { OfficeDocument, OwnedFile, SavedDocument } from "./types.js";
 
 export class ConfirmedFile {
@@ -153,12 +153,12 @@ function filePassword(
   signal.throwIfAborted();
   const document = parent.ownerDocument;
   const dialog = document.createElement("dialog");
-  dialog.className = "od-dialog od-password-dialog";
+  dialog.className = "wasmoffice-dialog wasmoffice-password-dialog";
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
   const form = document.createElement("form");
   const title = document.createElement("p");
-  title.className = "od-dialog-title";
+  title.className = "wasmoffice-dialog-title";
   title.textContent = chinese ? `解锁 ${format}` : `Unlock ${format}`;
   dialog.setAttribute("aria-label", title.textContent);
   form.append(title);
@@ -179,7 +179,7 @@ function filePassword(
   input.maxLength = format === "PDF" ? 127 : 255;
   label.append(input);
   const actions = document.createElement("div");
-  actions.className = "od-dialog-actions";
+  actions.className = "wasmoffice-dialog-actions";
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.textContent = chinese ? "取消" : "Cancel";

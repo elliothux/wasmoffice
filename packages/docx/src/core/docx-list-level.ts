@@ -1,6 +1,6 @@
 import { checkFormatPatch, type CharacterFormatPatch } from "./docx-format.js";
 import { validListLevelSettings, type ListLevelSettings } from "./docx-list.js";
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 
 export interface DocxListLevelUpdate extends ListLevelSettings {
   left?: number | null;

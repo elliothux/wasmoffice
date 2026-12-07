@@ -2,14 +2,14 @@ import type {
   DrawingBatch,
   ImagePreparation,
   RasterHeader,
-} from "@open-document/wasm/abi/drawing";
+} from "@wasmoffice/wasm/abi/drawing";
 import {
   replayDrawing,
   SceneReplay,
   type SceneCommandSource,
-} from "@open-document/wasm/abi/flat-scene";
-import { imageBytes, imageDimension } from "@open-document/wasm/engine-source";
-import { DocumentError } from "@open-document/wasm/abi/session";
+} from "@wasmoffice/wasm/abi/flat-scene";
+import { imageBytes, imageDimension } from "@wasmoffice/wasm/engine-source";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 
 /** Report a display failure at the resource boundary. */
 export function imageDiagnostic(

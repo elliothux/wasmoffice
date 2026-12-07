@@ -6,8 +6,8 @@ import {
   type PointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { messages } from "@open-document/ui/messages";
-import { PointerTransformSession } from "@open-document/web-core/interaction-session";
+import { messages } from "@wasmoffice/ui/messages";
+import { PointerTransformSession } from "@wasmoffice/web-core/interaction-session";
 import type { PptxObject } from "../core/pptx-query.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import { assertPresentationSelection } from "../web/presentation-selection.js";
@@ -267,7 +267,7 @@ export function PptxCanvasCrop({
       </button>
       {createPortal(
         <svg
-          className="od-pptx-crop-overlay"
+          className="wasmoffice-pptx-crop-overlay"
           viewBox={`0 0 ${query.width} ${query.height}`}
           role="group"
           aria-label={t.canvasCrop}

@@ -1,11 +1,11 @@
 export type { PanelProps } from "./context.js";
 import type { PanelProps } from "./context.js";
-import { Command, Group } from "@open-document/ui/controls";
-import type { IconName } from "@open-document/ui/icons";
-import { messages, type MessageKey } from "@open-document/ui/messages";
-import { EditorTablePicker } from "@open-document/ui";
-import { RibbonActions, type RibbonAction } from "@open-document/ui/ribbon";
-import type { RibbonTab } from "@open-document/ui/types";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import type { IconName } from "@wasmoffice/ui/icons";
+import { messages, type MessageKey } from "@wasmoffice/ui/messages";
+import { EditorTablePicker } from "@wasmoffice/ui";
+import { RibbonActions, type RibbonAction } from "@wasmoffice/ui/ribbon";
+import type { RibbonTab } from "@wasmoffice/ui/types";
 import { DocxFormatCommands } from "./docx-format.js";
 import { DocxProperties } from "./docx-properties.js";
 import {

@@ -1,8 +1,8 @@
-# Open Document
+# wasmoffice
 
 > **WIP — Work in progress.** No SDK has been released. The local implementation provides limited DOCX, XLSX, PPTX, and PDF capabilities in Chrome/Chromium. See the [format contract](docs/references/formats.md) for current support and verification limits.
 
-Open Document is a cross-platform Office SDK project for developers who want to embed document preview, editing, reading, writing, and format conversion into their applications.
+wasmoffice is a cross-platform Office SDK project for developers who want to embed document preview, editing, reading, writing, and format conversion into their applications.
 
 The goal is an embeddable SDK covering GenOffice's document, spreadsheet, presentation, and PDF features. Chromium browser support comes first; other hosts and command-line use follow the [roadmap](docs/references/roadmap.md).
 

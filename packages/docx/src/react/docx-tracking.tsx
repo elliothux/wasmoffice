@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { docxRevisionAuthorUnits } from "@open-document/wasm/engine-source";
+import { docxRevisionAuthorUnits } from "@wasmoffice/wasm/engine-source";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxTracking as Tracking } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxTracking({
   controller,

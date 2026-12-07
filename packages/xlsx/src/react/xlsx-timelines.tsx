@@ -1,4 +1,4 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type {
@@ -7,10 +7,10 @@ import type {
   XlsxTimelineRange,
 } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { CreateTimeline } from "./xlsx-timeline-create.js";
 import { AnalysisFrameEditor } from "./xlsx-analysis-frame.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxTimelinesPanel({
   editor,

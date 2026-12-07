@@ -1,11 +1,11 @@
 import {
-  "open_document/core/failure",
-  "open_document/core/archive",
-  "open_document/formats/xlsx" @model,
-  "open_document/layout",
-  "open_document/bridge/common",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/archive",
+  "wasmoffice/formats/xlsx" @model,
+  "wasmoffice/layout",
+  "wasmoffice/bridge/common",
   "moonbitlang/core/json",
-  "open_document/formats/pdf",
+  "wasmoffice/formats/pdf",
 }
 
 pkgtype(kind: "foreign_library")

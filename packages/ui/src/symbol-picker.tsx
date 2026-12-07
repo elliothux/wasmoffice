@@ -37,7 +37,7 @@ export function EditorSymbolPicker({
       }}
     >
       <Popover.Trigger
-        className="od-command"
+        className="wasmoffice-command"
         disabled={disabled}
         aria-label={label}
       >
@@ -47,16 +47,22 @@ export function EditorSymbolPicker({
       </Popover.Trigger>
       <Popover.Portal container={portal}>
         <Popover.Positioner
-          className="od-menu-positioner"
+          className="wasmoffice-menu-positioner"
           align="start"
           sideOffset={4}
         >
           <Popover.Popup
-            className="od-menu"
+            className="wasmoffice-menu"
             finalFocus={() => !inserted.current}
           >
-            <Popover.Title className="od-menu-label">{title}</Popover.Title>
-            <div className="od-symbol-grid" role="group" aria-label={gridLabel}>
+            <Popover.Title className="wasmoffice-menu-label">
+              {title}
+            </Popover.Title>
+            <div
+              className="wasmoffice-symbol-grid"
+              role="group"
+              aria-label={gridLabel}
+            >
               {symbols.map((symbol) => (
                 <button
                   type="button"

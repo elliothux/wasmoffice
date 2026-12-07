@@ -1,20 +1,20 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
-import { usePendingFields } from "@open-document/ui/use-pending-fields";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
+import { usePendingFields } from "@wasmoffice/ui/use-pending-fields";
 import type { TableStyleField } from "../web/presentation-object-edit.js";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
 import type { PptxTable } from "../core/pptx-objects.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   pptxTableCellCount,
   pptxTableColumnCount,
   pptxTableRowCount,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { PptxDashFields } from "./pptx-dash.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 // Match the catalog GUID and canonical name so a document's rename wins.
 const tableStyleNames = new Map<string, readonly [string, string]>([

@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/pdf-convert"
+package "wasmoffice/formats/pdf-convert"
 
 import {
-  "open_document/core/archive",
-  "open_document/core/failure",
-  "open_document/formats/pdf",
-  "open_document/layout",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/formats/pdf",
+  "wasmoffice/layout",
 }
 
 // Values

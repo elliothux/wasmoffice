@@ -1,8 +1,8 @@
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxDrawingDescriptionUnits,
   xlsxDrawingNameUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
 function finite(value: unknown, min: number, max: number): boolean {
   return (

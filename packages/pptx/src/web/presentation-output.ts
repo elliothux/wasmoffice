@@ -2,7 +2,7 @@ import type { PptxQuery, PptxLayout } from "../core/pptx.js";
 import type {
   EditorOutput,
   EditorState,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import type { PptxClient } from "./pptx.js";
 import type { PresentationCanvas } from "./presentation-canvas.js";
 

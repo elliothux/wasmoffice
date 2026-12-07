@@ -1,7 +1,7 @@
-import { downloadBytes } from "@open-document/web-core/download";
+import { downloadBytes } from "@wasmoffice/web-core/download";
 import type { FoundationClient } from "./foundation.js";
 import type { PageLayout } from "../core/preview.js";
-import { observeViewportSize } from "@open-document/web-core/viewport-zoom";
+import { observeViewportSize } from "@wasmoffice/web-core/viewport-zoom";
 import { fitDocumentWidth } from "./document-elements.js";
 import { PageCanvas } from "./page-canvas.js";
 

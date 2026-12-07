@@ -1,5 +1,5 @@
-import { Command, Group } from "@open-document/ui/controls";
-import { messages } from "@open-document/ui/messages";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { messages } from "@wasmoffice/ui/messages";
 import type { PanelProps } from "./context.js";
 import { AnnotationCommands } from "./annotation-commands.js";
 import { ConversionCommands } from "./conversion.js";

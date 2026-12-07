@@ -3,8 +3,8 @@ import type { DocxPosition, DocxSelection } from "../core/docx-hit.js";
 import type { DocumentEditor, DocumentOverview } from "../web/editor.js";
 import type { DocxBookmarkEdit } from "../web/foundation.js";
 import type { EditorController } from "./context.js";
-import type { Messages } from "@open-document/ui/messages-en";
-import { Icon } from "@open-document/ui/icons";
+import type { Messages } from "@wasmoffice/ui/messages-en";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function bookmarkAtPosition(
   bookmarks: DocumentOverview["bookmarks"],
@@ -103,7 +103,7 @@ export function DocxBookmarks({
           </button>
         </fieldset>
       </form>
-      <ul className="od-docx-reference-list od-docx-bookmarks">
+      <ul className="wasmoffice-docx-reference-list wasmoffice-docx-bookmarks">
         {result.bookmarks.map((b, i) => (
           <Bookmark
             key={`${i}:${b.name}`}

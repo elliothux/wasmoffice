@@ -4,14 +4,14 @@ import type {
   XlsxViewport,
   XlsxSelectionGeometry,
 } from "../core/xlsx.js";
-import { preventImeLineBreak } from "@open-document/web-core/text-input";
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { preventImeLineBreak } from "@wasmoffice/web-core/text-input";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import { spreadsheetDate } from "../core/xlsx-filter.js";
 import type { XlsxClient } from "./xlsx.js";
 import type { CellReplace } from "../core/xlsx-frame.js";
-import type { CellFormulaSession } from "@open-document/web-core/cell-formula-session";
+import type { CellFormulaSession } from "@wasmoffice/web-core/cell-formula-session";
 import type { SpreadsheetEditorQueue } from "./spreadsheet-editor-queue.js";
-import { focusedElement } from "@open-document/web-core/editor-state";
+import { focusedElement } from "@wasmoffice/web-core/editor-state";
 
 export function queueCellDraft(
   queue: SpreadsheetEditorQueue,
@@ -307,7 +307,7 @@ export function styleCellDraft(
     input.style.left = `${Math.max(cell?.clip.x ?? (layout?.rtl ? 0 : layout?.headerWidth) ?? 0, rect?.x ?? selection.x) * scale}px`;
     input.style.top = `${Math.max(cell?.clip.y ?? layout?.headerHeight ?? 0, rect?.y ?? selection.y) * scale}px`;
   }
-  input.toggleAttribute("data-od-canvas-input", !draft);
+  input.toggleAttribute("data-wasmoffice-canvas-input", !draft);
   input.style.opacity = draft ? "1" : "0";
   input.style.pointerEvents = draft ? "auto" : "none";
   input.style.border = draft ? "2px solid #2563eb" : "0";

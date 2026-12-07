@@ -1,5 +1,5 @@
-import type { CommandQueue } from "@open-document/web-core/command-queue";
-import { DocumentError } from "@open-document/wasm/abi/session";
+import type { CommandQueue } from "@wasmoffice/web-core/command-queue";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { PptxObject, PptxPoint, PptxQuery } from "../core/pptx.js";
 import type { PptxClient } from "./pptx.js";
 

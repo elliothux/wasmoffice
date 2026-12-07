@@ -2,8 +2,8 @@ import { pptxReason } from "../web/presentation-messages.js";
 import { useEffect, useId, useState } from "react";
 import type { PptxThemeSlot } from "../web/pptx.js";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxTheme({ controller, state, file, disabled }: PanelProps) {
   const colors = file.format === "pptx" ? file.editor.query.themeColors : [];

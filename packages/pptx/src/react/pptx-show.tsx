@@ -1,18 +1,18 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import {
   pptxCustomShowCount,
   pptxCustomShowNameUnits,
   pptxCustomShowSlides,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type {
   PresentationEditor,
   PresentationShowLabels,
 } from "../web/presentation-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 import type { PanelProps } from "./context.js";
 import { PptxShowSettings } from "./pptx-show-settings.js";
 
@@ -58,7 +58,7 @@ export function PptxPresent({ controller, file, state, disabled }: PanelProps) {
     return (
       <button
         type="button"
-        className="od-slide-present"
+        className="wasmoffice-slide-present"
         disabled={disabled}
         onClick={() => controller.run(() => editor.showSlide(editView.slide))}
       >
@@ -70,7 +70,7 @@ export function PptxPresent({ controller, file, state, disabled }: PanelProps) {
   return (
     <button
       type="button"
-      className="od-slide-present"
+      className="wasmoffice-slide-present"
       disabled={disabled}
       onClick={() =>
         controller.run(() =>

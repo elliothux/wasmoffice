@@ -1,15 +1,15 @@
 import { pptxReason } from "../web/presentation-messages.js";
 import { useLayoutEffect, useRef, useState } from "react";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
 import type { PptxGuide, PptxSnapSettings } from "../web/pptx.js";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   pptxGridSpacingMaxPoints,
   pptxGridUnitsPerPoint,
   pptxGuideCount,
-} from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+} from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxGuides({ controller, state, file, disabled }: PanelProps) {
   const group = useRef<HTMLFieldSetElement>(null);

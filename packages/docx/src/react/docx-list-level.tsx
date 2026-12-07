@@ -1,4 +1,4 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import {
@@ -8,10 +8,10 @@ import {
   type DocxListLevelUpdate,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { docxListLevelPatternUnits } from "@open-document/wasm/engine-source";
+import { messages } from "@wasmoffice/ui/messages";
+import { docxListLevelPatternUnits } from "@wasmoffice/wasm/engine-source";
 import { StyleChoice, StyleInput } from "./docx-style-fields.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 type MarkerFormat = NonNullable<DocxListLevelUpdate["character"]>;
 

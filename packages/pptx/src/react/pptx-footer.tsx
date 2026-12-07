@@ -1,9 +1,9 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { pptxFooterTextUnits } from "@open-document/wasm/engine-source";
+import { pptxFooterTextUnits } from "@wasmoffice/wasm/engine-source";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxFooter({ controller, state, file, disabled }: PanelProps) {
   const current = file.format === "pptx" ? file.editor.query.footer : undefined;

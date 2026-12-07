@@ -1,7 +1,7 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import { frameSizeBounds } from "../web/presentation-transform.js";
 import { pptxReason } from "../web/presentation-messages.js";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
 import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import {
@@ -9,8 +9,8 @@ import {
   type EditorController,
   type UiSnapshot,
 } from "./context.js";
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   canTransformSelection,
   assertPresentationSelection,
@@ -223,7 +223,7 @@ export function PptxArrange({ controller, state, editor, disabled }: Props) {
         <Icon name="layers" />
         {t.arrangeObjects}
       </EditorPanelHeading>
-      <div className="od-pptx-arrange-actions">
+      <div className="wasmoffice-pptx-arrange-actions">
         {(
           [
             ["front", t.bringFront, "bring-to-front"],

@@ -1,4 +1,4 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   docxShapeDimensionPoints,
   docxShapeStrokePoints,
@@ -6,7 +6,7 @@ import {
   docxTextBoxParagraphCount,
   docxTextBoxParagraphUnits,
   docxTextBoxTextUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { DrawingAnchor } from "./preview.js";
 import {
   checkDocxDrawingPosition,

@@ -1,4 +1,4 @@
-import { viewOnlyReason } from "@open-document/web-core/view-mode";
+import { viewOnlyReason } from "@wasmoffice/web-core/view-mode";
 import { PdfInlineFields } from "./pdf-inline-fields.js";
 import {
   pdfDraftExtras,
@@ -35,8 +35,8 @@ import { PdfView } from "./pdf-view.js";
 import { dispatchPdfEdit } from "./pdf-edit-frame.js";
 import type { PdfViewer } from "./pdf-viewer.js";
 import type { PdfClient } from "./pdf.js";
-import type { EditorOutput } from "@open-document/web-core/editor-state";
-import { ThumbnailRevisions } from "@open-document/web-core/thumbnail-revisions";
+import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
+import { ThumbnailRevisions } from "@wasmoffice/web-core/thumbnail-revisions";
 import { pdfThumbnail } from "./pdf-thumbnail.js";
 import {
   objectDraft,

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState } from "react";
-import { Command, Group } from "@open-document/ui/controls";
-import { Icon } from "@open-document/ui/icons";
-import { pdfRedactionRegionCount } from "@open-document/wasm/engine-source";
-import { downloadBytes } from "@open-document/web-core/download";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { Icon } from "@wasmoffice/ui/icons";
+import { pdfRedactionRegionCount } from "@wasmoffice/wasm/engine-source";
+import { downloadBytes } from "@wasmoffice/web-core/download";
 import type { PdfRedactionPreview, PdfRedactionRegion } from "../core/pdf.js";
 import type { PanelProps } from "./context.js";
 import { pdfReason } from "./pdf-messages.js";

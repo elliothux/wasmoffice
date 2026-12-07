@@ -42,7 +42,7 @@ export function createPresentationElements({
     pointerEvents: "none",
   });
   input.setAttribute("aria-label", "Slide input");
-  input.setAttribute("data-od-canvas-input", "");
+  input.setAttribute("data-wasmoffice-canvas-input", "");
   input.autocomplete = "off";
   input.spellcheck = false;
   input.setAttribute("autocapitalize", "off");

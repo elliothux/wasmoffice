@@ -1,5 +1,5 @@
-import { Group, Command } from "@open-document/ui/controls";
-import { Icon } from "@open-document/ui/icons";
+import { Group, Command } from "@wasmoffice/ui/controls";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function AnnotationTools(props: {
   locale: "zh-CN" | "en-US";
@@ -29,7 +29,7 @@ export function AnnotationTools(props: {
         action={() => props.onInk(true)}
       />
       {[false, true].map((signature) => (
-        <label className="od-command" key={String(signature)}>
+        <label className="wasmoffice-command" key={String(signature)}>
           <Icon name="upload" />
           {zh
             ? signature

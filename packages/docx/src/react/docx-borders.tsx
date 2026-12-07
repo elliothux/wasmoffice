@@ -9,8 +9,8 @@ import type {
   DocxTableBorders,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon, type IconName } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon, type IconName } from "@wasmoffice/ui/icons";
 import { borderThemeOptions } from "./docx-border-themes.js";
 
 const borderIcons = {
@@ -126,7 +126,7 @@ export function DocxBorders({
       <label>
         {t.borderSide}
         <select
-          className="od-docx-border-sides"
+          className="wasmoffice-docx-border-sides"
           aria-label={t.borderSide}
           value={side}
           onChange={(event) => {

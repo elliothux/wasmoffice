@@ -1,4 +1,4 @@
-import type { DrawingBatch } from "@open-document/wasm/abi/drawing";
+import type { DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
 import { CanvasRenderer } from "./drawing.js";
 import { closeSurfaceBitmaps, type SurfaceBitmap } from "./image.js";
 

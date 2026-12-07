@@ -1,7 +1,7 @@
 import type { XlsxConditionalFormat } from "../web/xlsx.js";
 import type { UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function ConditionalStatisticsFields({
   rule,

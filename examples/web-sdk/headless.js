@@ -1,5 +1,5 @@
-import { DocxWorkerSession } from "@open-document/docx/headless";
-import { loadDocumentAssets } from "@open-document/wasm/assets";
+import { DocxWorkerSession } from "@wasmoffice/docx/headless";
+import { loadDocumentAssets } from "@wasmoffice/wasm/assets";
 import { loadSampleDocument } from "./sample.js";
 
 const form = document.querySelector("form");

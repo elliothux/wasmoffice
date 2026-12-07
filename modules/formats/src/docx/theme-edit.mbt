@@ -2,7 +2,7 @@
 fn blank_word_theme() -> String {
   let out = StringBuilder()
   out.write_string(
-    "<a:theme xmlns:a=\"\{theme_uri}\" name=\"Open Document\"><a:themeElements><a:clrScheme name=\"Default\">",
+    "<a:theme xmlns:a=\"\{theme_uri}\" name=\"wasmoffice\"><a:themeElements><a:clrScheme name=\"Default\">",
   )
   for
     (slot, color) in [

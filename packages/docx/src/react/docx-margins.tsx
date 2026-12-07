@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxCellMargins } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxMargins({
   controller,

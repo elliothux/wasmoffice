@@ -1,12 +1,12 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/pdf"
+package "wasmoffice/formats/pdf"
 
 import {
   "moonbitlang/core/json",
   "moonbitlang/pdflite",
   "moonbitlang/pdflite/syntax",
-  "open_document/core/failure",
-  "open_document/layout",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
 }
 
 // Values

@@ -47,7 +47,7 @@ export function EditorFontControls(props: EditorFontControlsProps) {
   return (
     <>
       <select
-        className="od-font-family"
+        className="wasmoffice-font-family"
         aria-label={t.fontFamily}
         title={family ?? t.mixed}
         value={family ?? ""}
@@ -106,7 +106,7 @@ function FontSizeField({
 
   return (
     <input
-      className="od-font-size"
+      className="wasmoffice-font-size"
       aria-label={t.fontSize}
       title={t.fontSize}
       type="number"

@@ -13,22 +13,22 @@ import {
   type XlsxCharts as Catalog,
   type XlsxChartSettings,
 } from "../web/xlsx.js";
-import type { ChartSettings } from "@open-document/wasm/abi/chart";
+import type { ChartSettings } from "@wasmoffice/wasm/abi/chart";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { ChartFields } from "@open-document/ui/chart-fields";
-import { EditorColorPalette } from "@open-document/ui/color-palette";
+import { ChartFields } from "@wasmoffice/ui/chart-fields";
+import { EditorColorPalette } from "@wasmoffice/ui/color-palette";
 import {
   CommandUnavailable,
   type CommandTarget,
-} from "@open-document/ui/commands";
+} from "@wasmoffice/ui/commands";
 import { xlsxMessage } from "./xlsx-message.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   xlsxChartReferenceUnits,
   xlsxDrawingDescriptionUnits,
   xlsxDrawingNameUnits,
-} from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+} from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 
 const pointColorKinds: readonly XlsxChart["kind"][] = [
   "column",

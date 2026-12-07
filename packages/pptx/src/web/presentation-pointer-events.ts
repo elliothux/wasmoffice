@@ -1,9 +1,9 @@
-import type { CommandQueue } from "@open-document/web-core/command-queue";
-import { PointerTransformSession } from "@open-document/web-core/interaction-session";
+import type { CommandQueue } from "@wasmoffice/web-core/command-queue";
+import { PointerTransformSession } from "@wasmoffice/web-core/interaction-session";
 import {
   bindViewportPinch,
   observeViewportSize,
-} from "@open-document/web-core/viewport-zoom";
+} from "@wasmoffice/web-core/viewport-zoom";
 import type { PptxPoint } from "../core/pptx.js";
 import type { PptxClient } from "./pptx.js";
 import { PresentationTableHover } from "./presentation-table-hover.js";

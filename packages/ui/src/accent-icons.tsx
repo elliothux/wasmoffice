@@ -58,7 +58,7 @@ export function AccentIcon({ name }: { name: AccentIconName }) {
   const icon: Art = art[name];
   return (
     <svg
-      className="od-accent-icon"
+      className="wasmoffice-accent-icon"
       viewBox={icon.viewBox}
       fill="none"
       overflow="visible"

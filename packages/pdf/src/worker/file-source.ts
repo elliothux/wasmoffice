@@ -1,8 +1,8 @@
 import {
   blobRangeSource,
   type RangeSource,
-} from "@open-document/wasm/range-source";
-import { DocumentError } from "@open-document/wasm/abi/session";
+} from "@wasmoffice/wasm/range-source";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 
 const blockBytes = 64 * 1024;
 const cacheBlocks = 64;

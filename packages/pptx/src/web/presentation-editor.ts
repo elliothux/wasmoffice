@@ -1,6 +1,6 @@
 import { PresentationAppearancePreview } from "./presentation-appearance-preview.js";
-import { CommandQueue } from "@open-document/web-core/command-queue";
-import { frameScene, needsEditorRecovery } from "@open-document/web-core/frame";
+import { CommandQueue } from "@wasmoffice/web-core/command-queue";
+import { frameScene, needsEditorRecovery } from "@wasmoffice/web-core/frame";
 import type { PptxGeometry } from "../core/pptx-objects.js";
 import { createPresentationElements } from "./presentation-elements.js";
 import { bindPresentationKeys } from "./presentation-keyboard.js";
@@ -41,7 +41,7 @@ import {
 import {
   EditorState,
   type EditorOutput,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import type { PptxClient } from "./pptx.js";
 import type { PptxQuery, PptxLayout, PptxSelection } from "../core/pptx.js";
 type SlideEdits = ReturnType<typeof createPresentationSlideEdits>;

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { preventImeLineBreak } from "@open-document/web-core/text-input";
+import { preventImeLineBreak } from "@wasmoffice/web-core/text-input";
 import type { PdfDraftPatch, PdfEditor } from "../web/index.js";
 import {
   pdfDraftControls,

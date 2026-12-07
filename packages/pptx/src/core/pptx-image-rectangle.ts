@@ -1,4 +1,4 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 
 type Region = "crop" | "insets";
 

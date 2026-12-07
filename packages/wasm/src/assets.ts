@@ -1,4 +1,4 @@
-import { engineBuildIds } from "@open-document/wasm/engine-source";
+import { engineBuildIds } from "@wasmoffice/wasm/engine-source";
 import { loadEngine, type EngineSource } from "./loader.js";
 
 export type OfficeFormat = Exclude<keyof typeof engineBuildIds, "all">;

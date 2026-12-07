@@ -1,4 +1,4 @@
-import { docxRevisionAuthorUnits } from "@open-document/wasm/engine-source";
+import { docxRevisionAuthorUnits } from "@wasmoffice/wasm/engine-source";
 
 export interface DocxTracking {
   revision: number;

@@ -1,8 +1,8 @@
 import { useRef } from "react";
-import type { CommandTarget } from "@open-document/ui/commands";
-import { Icon } from "@open-document/ui/icons";
-import { messages } from "@open-document/ui/messages";
-import { RibbonMenu } from "@open-document/ui/ribbon";
+import type { CommandTarget } from "@wasmoffice/ui/commands";
+import { Icon } from "@wasmoffice/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { RibbonMenu } from "@wasmoffice/ui/ribbon";
 import type { XlsxCellBorder, XlsxCellFormat } from "../core/xlsx.js";
 import type { PanelProps } from "./context.js";
 
@@ -35,7 +35,7 @@ export function XlsxBorders({
     <RibbonMenu
       label={zh ? "边框" : "Borders"}
       portal={workspace.portal}
-      className="od-icon-command"
+      className="wasmoffice-icon-command"
       disabled={unavailable}
       onOpenChange={(open) => {
         if (open) target.current = controller.commands.captureTarget();

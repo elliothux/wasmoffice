@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxPageBorder } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { borderThemeOptions } from "./docx-border-themes.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxCellFill({
   controller,

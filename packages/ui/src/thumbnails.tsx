@@ -352,7 +352,7 @@ export function ThumbnailBitmap({ bitmap }: { bitmap: ImageBitmap }) {
   return (
     <span
       ref={host}
-      className="od-thumbnail-bitmap"
+      className="wasmoffice-thumbnail-bitmap"
       style={{ aspectRatio: bitmap.width / bitmap.height }}
     />
   );

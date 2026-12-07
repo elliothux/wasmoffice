@@ -3,7 +3,7 @@ const adopters = new WeakMap<ShadowRoot, number>();
 
 export function refreshEditorStyles(document: Document, css: string): void {
   sheets.get(document)?.replaceSync(css);
-  for (const host of document.querySelectorAll(".open-document-editor")) {
+  for (const host of document.querySelectorAll(".wasmoffice-editor")) {
     const style = host.shadowRoot?.querySelector("style");
     if (style) style.textContent = css;
   }

@@ -1,4 +1,4 @@
-import type { NavigationDirection } from "@open-document/wasm/abi/shape";
+import type { NavigationDirection } from "@wasmoffice/wasm/abi/shape";
 
 /** Chrome can request a separate line break while Enter still belongs to the IME. */
 export function preventImeLineBreak(

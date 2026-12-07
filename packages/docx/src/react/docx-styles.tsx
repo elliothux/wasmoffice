@@ -2,9 +2,9 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxStyleCatalog } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxStyleEdit } from "./docx-style-edit.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxStyles({
   controller,
@@ -96,7 +96,7 @@ export function DocxStyles({
       {choice?.preview &&
         (fresh ? (
           <div
-            className="od-docx-style-preview"
+            className="wasmoffice-docx-style-preview"
             role="group"
             aria-label={t.stylePreview}
           >

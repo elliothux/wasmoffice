@@ -78,7 +78,7 @@ TilingType 1/3 在 BBox 等于步长且内外样式均为 alpha=1 的 Normal 时
 
 多个源字体映射到同一个显式替代字体时，页面只装载一份替代字体；各源字体的 Unicode 和字形映射仍分别保留。默认 ExtGState 的 `BG2/UCR2/TR2/HT /Default`、`SA false`、`OPM 0/1` 及合法 `SM` 平滑度提示不再中断内容解释。非默认转换、半色调、实际调整描边和真实叠印仍受保护。解析错误保留底层原因，资源超限仍返回原预算错误。C0 的 ArabicCIDTrueType 原件通过核心完整性及 Chromium/Poppler 定向笔画覆盖对照；环境和范围见[测试说明](../testing.md#当前兼容证据入口)。
 
-`@open-document/pdf/core/pdf` 的 `PdfSession` 与 `@open-document/pdf/web/pdf` 的 `PdfClient` 共用类型化 `execute(command)`。同步入口由 `openPdf(engine)` 创建，Worker 入口为 `PdfClient.open(engine, workerUrl)`。字体使用 `addFont(bytes, identity)`。一个 UI 独占一个 client；低层调用方逐条 await 请求。公开请求和结果类型归 [`pdf-types.ts`](../../../packages/pdf/src/core/pdf-types.ts)。以下是当前实现合同，不表示所有输入组合均已验收。
+`@wasmoffice/pdf/core/pdf` 的 `PdfSession` 与 `@wasmoffice/pdf/web/pdf` 的 `PdfClient` 共用类型化 `execute(command)`。同步入口由 `openPdf(engine)` 创建，Worker 入口为 `PdfClient.open(engine, workerUrl)`。字体使用 `addFont(bytes, identity)`。一个 UI 独占一个 client；低层调用方逐条 await 请求。公开请求和结果类型归 [`pdf-types.ts`](../../../packages/pdf/src/core/pdf-types.ts)。以下是当前实现合同，不表示所有输入组合均已验收。
 
 ### 会话、阅读与源保存
 
@@ -196,11 +196,11 @@ Office 转换、文字输出、图片输出、选页、分文件及清理输出�
 
 ### Web 嵌入与生命周期
 
-`@open-document/pdf/web/pdf-viewer` 提供 `PdfViewer.create(root, client, profile?, signal?)`；返回值使用 `PdfViewer` 类型。`@open-document/pdf/web/pdf-editor` 提供相同所有权规则的 `PdfEditor.create`。两者共用阅读视图，Editor 以组合方式加入编辑能力。先由调用者打开 client、供应文件和字体：
+`@wasmoffice/pdf/web/pdf-viewer` 提供 `PdfViewer.create(root, client, profile?, signal?)`；返回值使用 `PdfViewer` 类型。`@wasmoffice/pdf/web/pdf-editor` 提供相同所有权规则的 `PdfEditor.create`。两者共用阅读视图，Editor 以组合方式加入编辑能力。先由调用者打开 client、供应文件和字体：
 
 ```ts
-import { PdfEditor } from "@open-document/pdf/web/pdf-editor";
-import { PdfClient } from "@open-document/pdf/web/pdf";
+import { PdfEditor } from "@wasmoffice/pdf/web/pdf-editor";
+import { PdfClient } from "@wasmoffice/pdf/web/pdf";
 
 const client = await PdfClient.open(engine, workerUrl);
 await client.execute({ operation: "openPdf", bytes, budget: await client.defaultBudget() });

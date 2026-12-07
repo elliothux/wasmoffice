@@ -6,14 +6,14 @@ import {
   docxSourceTitleUnits,
   docxSourceUrlUnits,
   docxSourceYearUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { DocumentEditor, DocumentSources } from "../web/editor.js";
 import { sourceKinds, type DocxSource } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxBibliography } from "./docx-bibliography.js";
-import { Icon } from "@open-document/ui/icons";
-import { useTargetDraft } from "@open-document/ui/target-draft";
+import { Icon } from "@wasmoffice/ui/icons";
+import { useTargetDraft } from "@wasmoffice/ui/target-draft";
 
 function sourceValue(
   form: HTMLFormElement,

@@ -1,10 +1,10 @@
 import { pptxReason } from "../web/presentation-messages.js";
 import { observePptx, pptxCatalog } from "./editor-observers.js";
 import type { PresentationEditor } from "../web/index.js";
-import { mountProduct, ProductEditor } from "@open-document/ui";
-import { Navigation } from "@open-document/ui/panels";
-import { messages } from "@open-document/ui/messages";
-import type { EditorEvents, Product } from "@open-document/ui/types";
+import { mountProduct, ProductEditor } from "@wasmoffice/ui";
+import { Navigation } from "@wasmoffice/ui/panels";
+import { messages } from "@wasmoffice/ui/messages";
+import type { EditorEvents, Product } from "@wasmoffice/ui/types";
 import { prepareFile } from "./file.js";
 import {
   FormatCommands,

@@ -1,8 +1,8 @@
 import {
   InkStrokeOverlay,
   MarqueeAndInkSession,
-} from "@open-document/web-core/marquee-ink-session";
-import type { PointerPoint } from "@open-document/web-core/pointer-selection";
+} from "@wasmoffice/web-core/marquee-ink-session";
+import type { PointerPoint } from "@wasmoffice/web-core/pointer-selection";
 import type { PdfInputLimits, PdfPlacement } from "../core/pdf.js";
 import { parsePdfInk } from "./pdf-property-draft.js";
 

@@ -1,5 +1,5 @@
-import type { DrawRect, DrawingBatch } from "@open-document/wasm/abi/drawing";
-import type { SceneRasterSource } from "@open-document/wasm/abi/flat-scene";
+import type { DrawRect, DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
+import type { SceneRasterSource } from "@wasmoffice/wasm/abi/flat-scene";
 import type { SurfaceBitmap } from "./image.js";
 
 export interface RasterFrame {

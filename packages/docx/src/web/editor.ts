@@ -8,7 +8,7 @@ import {
   type DocumentSubsystemHost,
 } from "./document-host.js";
 import { bindDocumentViewport, scrollDocxPageEdge } from "./document-wheel.js";
-import { viewOnlyError } from "@open-document/web-core/view-mode";
+import { viewOnlyError } from "@wasmoffice/web-core/view-mode";
 import { createDocxOutputs } from "./document-output.js";
 export type * from "./document-types.js";
 import {
@@ -32,13 +32,13 @@ import type {
   EditorState,
   EditorOutput,
   EditorSnapshot,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import type { PageLayout } from "../core/preview.js";
 import {
   frameScene,
   needsEditorRecovery,
   ViewFailure,
-} from "@open-document/web-core/frame";
+} from "@wasmoffice/web-core/frame";
 import { docxSelectionRequest } from "../core/docx-frame.js";
 import type { DocxSelectionView } from "../core/docx-hit.js";
 import {
@@ -48,7 +48,7 @@ import {
   requireDocxSelection,
 } from "./document-selection.js";
 import type { EditState } from "../core/foundation.js";
-import { CommandQueue } from "@open-document/web-core/command-queue";
+import { CommandQueue } from "@wasmoffice/web-core/command-queue";
 const fitZoom = Symbol("fit zoom");
 type Subsystems = ReturnType<typeof createDocumentSubsystems>;
 export class DocumentEditor {

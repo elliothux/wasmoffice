@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
-import { Command, Group } from "@open-document/ui/controls";
-import { downloadBytes } from "@open-document/web-core/download";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { downloadBytes } from "@wasmoffice/web-core/download";
 import type { PdfOfficeConversion } from "../core/pdf.js";
 import type { PanelProps } from "./context.js";
 

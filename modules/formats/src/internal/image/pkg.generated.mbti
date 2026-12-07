@@ -1,9 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/internal/image"
+package "wasmoffice/formats/internal/image"
 
 import {
-  "open_document/core/failure",
-  "open_document/layout",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
 }
 
 // Values

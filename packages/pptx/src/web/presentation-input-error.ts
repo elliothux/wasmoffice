@@ -3,7 +3,7 @@ import {
   isTableSizeAction,
   isTextFrameAction,
 } from "../core/pptx-object-edit.js";
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 
 /** Input rejected before a document change, so editing can continue. */
 export class PresentationInputError extends Error {}

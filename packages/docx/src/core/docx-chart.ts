@@ -1,8 +1,8 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import {
   checkChartSettings,
   type ChartSettings,
-} from "@open-document/wasm/abi/chart";
+} from "@wasmoffice/wasm/abi/chart";
 import {
   checkDocxDrawingPosition,
   type DocxDrawingPositionEdit,

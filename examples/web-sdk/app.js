@@ -1,19 +1,19 @@
-import { loadEngine } from "@open-document/wasm";
-import { engineBuildId } from "@open-document/wasm/engine-source";
-import { loadDocumentAssets } from "@open-document/wasm/assets";
+import { loadEngine } from "@wasmoffice/wasm";
+import { engineBuildId } from "@wasmoffice/wasm/engine-source";
+import { loadDocumentAssets } from "@wasmoffice/wasm/assets";
 import { loadSampleDocument } from "./sample.js";
 
 export async function mountEditor(container, options) {
   const { format } = options;
   const module =
     format === "docx"
-      ? await import("@open-document/docx/react")
+      ? await import("@wasmoffice/docx/react")
       : format === "xlsx"
-        ? await import("@open-document/xlsx/react")
+        ? await import("@wasmoffice/xlsx/react")
         : format === "pptx"
-          ? await import("@open-document/pptx/react")
+          ? await import("@wasmoffice/pptx/react")
           : format === "pdf"
-            ? await import("@open-document/pdf/react")
+            ? await import("@wasmoffice/pdf/react")
             : undefined;
   if (!module) throw new Error("Unknown document format");
   return module.mountEditor(container, options);

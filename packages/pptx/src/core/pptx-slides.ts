@@ -1,4 +1,4 @@
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   pptxCommentTextUnits,
   pptxCustomShowCount,
@@ -9,7 +9,7 @@ import {
   pptxSlideAnimationCount,
   pptxSlideCountLimit,
   pptxSourceNameUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { PptxTextFormat } from "./pptx-format.js";
 import {
   checkPptxMasterStyleEdit,

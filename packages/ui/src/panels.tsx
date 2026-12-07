@@ -25,7 +25,7 @@ export function Navigation<E extends EditorHost>({
         disabled={disabled || page <= 0}
         action={() => navigate(page - 1)}
       />
-      <span className="od-page-count">
+      <span className="wasmoffice-page-count">
         {page + 1} / {count}
       </span>
       <Command
@@ -51,8 +51,8 @@ export function Zoom<E extends EditorHost>({
   const percent = Math.round(current * 100) + "%";
   const presets = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4];
   return (
-    <label className="od-zoom">
-      <span className="od-sr-only">{t.zoom}</span>
+    <label className="wasmoffice-zoom">
+      <span className="wasmoffice-sr-only">{t.zoom}</span>
       <select
         aria-label={t.zoom}
         disabled={disabled}

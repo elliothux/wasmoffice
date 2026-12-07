@@ -16,7 +16,7 @@ export class GestureOverlay {
     predicted = false,
   ) {
     this.canvas = source.ownerDocument.createElement("canvas");
-    if (!predicted) this.canvas.dataset.odGestureOverlay = "";
+    if (!predicted) this.canvas.dataset.wasmofficeGestureOverlay = "";
     this.canvas.setAttribute("aria-hidden", "true");
     Object.assign(this.canvas.style, {
       position: "absolute",

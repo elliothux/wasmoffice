@@ -1,4 +1,4 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import {
   pptxFindOptions,
   type PptxFindOptions,
@@ -6,7 +6,7 @@ import {
   type PptxQuery,
   type PptxSelection,
 } from "../core/pptx.js";
-import type { EditorSnapshot } from "@open-document/web-core/editor-state";
+import type { EditorSnapshot } from "@wasmoffice/web-core/editor-state";
 import type { PptxClient } from "./pptx.js";
 
 export interface PresentationSearchResult extends PptxSearchResult {

@@ -1,6 +1,6 @@
 import { useId } from "react";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
-import { messages } from "@open-document/ui/messages";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
+import { messages } from "@wasmoffice/ui/messages";
 import {
   isTileAlignment,
   tileAlignments,

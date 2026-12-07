@@ -109,7 +109,7 @@ pub fn Session::create(
 fn blank_theme() -> String {
   let out = StringBuilder()
   out.write_string(
-    "<a:theme xmlns:a=\"\{drawing_uri}\" name=\"Open Document\"><a:themeElements><a:clrScheme name=\"Default\">",
+    "<a:theme xmlns:a=\"\{drawing_uri}\" name=\"wasmoffice\"><a:themeElements><a:clrScheme name=\"Default\">",
   )
   for
     (name, color) in [

@@ -1,10 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/bridge/docx"
+package "wasmoffice/bridge/docx"
 
 import {
   "moonbitlang/core/json",
-  "open_document/bridge/common",
-  "open_document/layout",
+  "wasmoffice/bridge/common",
+  "wasmoffice/layout",
 }
 
 // Values
@@ -43,7 +43,7 @@ pub struct Context {
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
-  mut docx : @open_document/formats/docx.Session?
+  mut docx : @wasmoffice/formats/docx.Session?
   mut closed : Bool
   images : @layout.Images
   mut layout_id : Int32

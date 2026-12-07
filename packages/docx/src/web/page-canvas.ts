@@ -1,7 +1,7 @@
 import type { FoundationClient } from "./foundation.js";
 import type { PageLayout } from "../core/preview.js";
 import type { DocxSelectionViewRequest } from "../core/docx-hit.js";
-import { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
 import type { DocxPresentation } from "../core/docx-frame.js";
 import type { DocxSelectionGeometry, DocxHit } from "../core/foundation.js";
 

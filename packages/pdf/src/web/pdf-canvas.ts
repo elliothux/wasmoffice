@@ -1,7 +1,7 @@
 import type { PdfLayout } from "../core/pdf.js";
-import { CanvasSurface } from "@open-document/web-core/canvas-surface";
-import { documentFailure } from "@open-document/web-core/connection";
-import { imageTargets } from "@open-document/web-core/image";
+import { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
+import { documentFailure } from "@wasmoffice/web-core/connection";
+import { imageTargets } from "@wasmoffice/web-core/image";
 import type { PdfSurfaceBitmap } from "../core/pdf-frame.js";
 import type { PdfClient } from "./pdf.js";
 import type {

@@ -1,4 +1,4 @@
-import { OfficeSession, DocumentError } from "@open-document/wasm/abi/session";
+import { OfficeSession, DocumentError } from "@wasmoffice/wasm/abi/session";
 import { checkDocxByteInput, type DocxInputLimits } from "./docx-input.js";
 import {
   docxCommands,

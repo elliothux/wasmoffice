@@ -7,9 +7,9 @@ import {
   type WorkerOperation,
 } from "./protocol.js";
 import { WorkerQueue, workerYield } from "./worker-queue.js";
-import { OutlineDelta } from "@open-document/wasm/abi/outline-delta";
-import { SceneStrings, visitScenes } from "@open-document/wasm/abi/flat-scene";
-import { DomainDelta } from "@open-document/wasm/abi/domain-delta";
+import { OutlineDelta } from "@wasmoffice/wasm/abi/outline-delta";
+import { SceneStrings, visitScenes } from "@wasmoffice/wasm/abi/flat-scene";
+import { DomainDelta } from "@wasmoffice/wasm/abi/domain-delta";
 import { visitBitmaps } from "./image.js";
 import type { RasterCommand } from "./raster-frame.js";
 import { isRasterCommand, WorkerRasters } from "./worker-raster.js";

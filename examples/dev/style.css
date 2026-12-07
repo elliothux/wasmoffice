@@ -22,7 +22,7 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-body > aside[data-open-document-devtools] {
+body > aside[data-wasmoffice-devtools] {
   position: static;
   z-index: auto;
   box-sizing: border-box;

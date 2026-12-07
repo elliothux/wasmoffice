@@ -1,8 +1,8 @@
 import {
-  "open_document/core/opc",
-  "open_document/core/xml",
-  "open_document/core/failure",
-  "open_document/layout",
+  "wasmoffice/core/opc",
+  "wasmoffice/core/xml",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
   "moonbitlang/core/string",
   "moonbitlang/core/math",
   "moonbitlang/core/encoding/utf8",

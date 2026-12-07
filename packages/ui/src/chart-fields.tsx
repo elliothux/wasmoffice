@@ -1,4 +1,4 @@
-import type { ChartSettings } from "@open-document/wasm/abi/chart";
+import type { ChartSettings } from "@wasmoffice/wasm/abi/chart";
 import { useId, type ReactNode } from "react";
 import type { messages } from "./messages.js";
 export const initialChart: ChartSettings = {

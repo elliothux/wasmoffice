@@ -4,20 +4,20 @@ import {
   singleRangeHelp,
 } from "./xlsx-selection.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { focusedElement } from "@open-document/web-core/editor-state";
+import { focusedElement } from "@wasmoffice/web-core/editor-state";
 import { checkXlsxSort } from "../core/xlsx-sort.js";
 import { xlsxMessage } from "./xlsx-message.js";
 import {
   xlsxSortKeys,
   xlsxSortListUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import { conditionalIconSets, type XlsxSortKey } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { selectedXlsxTable } from "./xlsx-tables.js";
 import { conditionalIconLabels } from "./conditional-icons.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxSort({
   editor,
@@ -223,7 +223,7 @@ export function XlsxSort({
         {keys.map((key, i) => (
           <div
             key={i}
-            className="od-sort-condition"
+            className="wasmoffice-sort-condition"
             data-drop-edge={
               dropAt === i && dragging.current !== null
                 ? dragging.current < i
@@ -261,7 +261,7 @@ export function XlsxSort({
               <span
                 draggable
                 aria-hidden="true"
-                className="od-sort-grip"
+                className="wasmoffice-sort-grip"
                 title={`${t.dragSortKey} ${i + 1}`}
                 onDragStart={(event) => {
                   if (event.currentTarget.closest("fieldset")?.disabled) {
@@ -271,7 +271,7 @@ export function XlsxSort({
                   dragging.current = i;
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData(
-                    "application/x-opendocument-sort-level",
+                    "application/x-wasmoffice-sort-level",
                     String(i),
                   );
                 }}

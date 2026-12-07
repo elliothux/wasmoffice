@@ -1,4 +1,4 @@
-import { integer } from "@open-document/wasm/abi/validation";
+import { integer } from "@wasmoffice/wasm/abi/validation";
 import type { XlsxDrawingClipboard } from "./xlsx-drawing-clipboard.js";
 import {
   type XlsxCharts,
@@ -34,7 +34,7 @@ import {
   type XlsxPictureSettings,
 } from "./xlsx-pictures.js";
 import type { XlsxRuntime } from "./xlsx-session.js";
-import type { ImagePreparation } from "@open-document/wasm/abi/drawing";
+import type { ImagePreparation } from "@wasmoffice/wasm/abi/drawing";
 export const xlsxDrawingCommands = {
   rotateDrawingXlsx(
     session: XlsxRuntime,

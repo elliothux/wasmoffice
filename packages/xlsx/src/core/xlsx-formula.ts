@@ -1,4 +1,4 @@
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 import type { CellRange } from "./xlsx.js";
 
 export interface XlsxFormulaDraft {

@@ -19,67 +19,79 @@
 @source "../../../pdf/src/react/*.tsx";
 @theme inline {
   --spacing: 4px;
-  --color-surface: var(--od-ui-surface);
-  --color-workspace: var(--od-ui-workspace);
-  --color-ink: var(--od-ui-ink);
-  --color-muted: var(--od-ui-muted);
-  --color-line: var(--od-ui-line);
-  --color-accent: var(--od-ui-accent);
+  --color-surface: var(--wasmoffice-ui-surface);
+  --color-workspace: var(--wasmoffice-ui-workspace);
+  --color-ink: var(--wasmoffice-ui-ink);
+  --color-muted: var(--wasmoffice-ui-muted);
+  --color-line: var(--wasmoffice-ui-line);
+  --color-accent: var(--wasmoffice-ui-accent);
 }
 :host {
-  --od-ui-surface: var(--od-editor-surface, #fff);
-  --od-ui-subtle: var(--od-editor-subtle, #f8f8f9);
-  --od-ui-workspace: var(--od-editor-workspace, #f0f0f2);
-  --od-ui-ink: var(--od-editor-ink, #1c1d21);
-  --od-ui-muted: var(--od-editor-muted, #686a72);
-  --od-ui-line: var(--od-editor-line, #e6e6ea);
-  --od-ui-hover: var(--od-editor-hover, rgb(24 25 31 / 5%));
-  --od-ui-accent: var(--od-editor-accent, #5e6ad2);
-  --od-ui-danger: var(--od-editor-danger, #cf3f35);
-  --od-ui-radius: var(--od-editor-radius, 6px);
-  --od-ui-font-size: var(--od-editor-font-size, 13px);
-  --od-ui-density: clamp(0.8, var(--od-editor-density, 1), 1.25);
-  --od-ui-space: calc(1px * var(--od-ui-density));
+  --wasmoffice-ui-surface: var(--wasmoffice-editor-surface, #fff);
+  --wasmoffice-ui-subtle: var(--wasmoffice-editor-subtle, #f8f8f9);
+  --wasmoffice-ui-workspace: var(--wasmoffice-editor-workspace, #f0f0f2);
+  --wasmoffice-ui-ink: var(--wasmoffice-editor-ink, #1c1d21);
+  --wasmoffice-ui-muted: var(--wasmoffice-editor-muted, #686a72);
+  --wasmoffice-ui-line: var(--wasmoffice-editor-line, #e6e6ea);
+  --wasmoffice-ui-hover: var(--wasmoffice-editor-hover, rgb(24 25 31 / 5%));
+  --wasmoffice-ui-accent: var(--wasmoffice-editor-accent, #5e6ad2);
+  --wasmoffice-ui-danger: var(--wasmoffice-editor-danger, #cf3f35);
+  --wasmoffice-ui-radius: var(--wasmoffice-editor-radius, 6px);
+  --wasmoffice-ui-font-size: var(--wasmoffice-editor-font-size, 13px);
+  --wasmoffice-ui-density: clamp(
+    0.8,
+    var(--wasmoffice-editor-density, 1),
+    1.25
+  );
+  --wasmoffice-ui-space: calc(1px * var(--wasmoffice-ui-density));
   /* Derived tokens follow the public color properties. */
-  --od-ui-line-strong: color-mix(
+  --wasmoffice-ui-line-strong: color-mix(
     in srgb,
-    var(--od-ui-ink) 9%,
-    var(--od-ui-line)
+    var(--wasmoffice-ui-ink) 9%,
+    var(--wasmoffice-ui-line)
   );
-  --od-ui-active: color-mix(in srgb, var(--od-ui-ink) 7%, var(--od-ui-surface));
-  --od-ui-faint: color-mix(
+  --wasmoffice-ui-active: color-mix(
     in srgb,
-    var(--od-ui-muted) 72%,
-    var(--od-ui-surface)
+    var(--wasmoffice-ui-ink) 7%,
+    var(--wasmoffice-ui-surface)
   );
-  --od-ui-accent-soft: color-mix(
+  --wasmoffice-ui-faint: color-mix(
     in srgb,
-    var(--od-ui-accent) 11%,
-    var(--od-ui-surface)
+    var(--wasmoffice-ui-muted) 72%,
+    var(--wasmoffice-ui-surface)
   );
-  --od-ui-accent-line: color-mix(in srgb, var(--od-ui-accent) 32%, transparent);
-  --od-ui-ring: 0 0 0 3px
-    color-mix(in srgb, var(--od-ui-accent) 22%, transparent);
-  --od-ui-on-accent: #fff;
-  --od-ui-control: calc(28 * var(--od-ui-space));
-  --od-ui-small: calc(var(--od-ui-font-size) - 1px);
-  --od-ui-tiny: calc(var(--od-ui-font-size) - 2px);
-  --od-ui-shadow-sm: 0 1px 2px rgb(16 17 22 / 6%);
-  --od-ui-shadow-md:
+  --wasmoffice-ui-accent-soft: color-mix(
+    in srgb,
+    var(--wasmoffice-ui-accent) 11%,
+    var(--wasmoffice-ui-surface)
+  );
+  --wasmoffice-ui-accent-line: color-mix(
+    in srgb,
+    var(--wasmoffice-ui-accent) 32%,
+    transparent
+  );
+  --wasmoffice-ui-ring: 0 0 0 3px
+    color-mix(in srgb, var(--wasmoffice-ui-accent) 22%, transparent);
+  --wasmoffice-ui-on-accent: #fff;
+  --wasmoffice-ui-control: calc(28 * var(--wasmoffice-ui-space));
+  --wasmoffice-ui-small: calc(var(--wasmoffice-ui-font-size) - 1px);
+  --wasmoffice-ui-tiny: calc(var(--wasmoffice-ui-font-size) - 2px);
+  --wasmoffice-ui-shadow-sm: 0 1px 2px rgb(16 17 22 / 6%);
+  --wasmoffice-ui-shadow-md:
     0 0 0 1px rgb(16 17 22 / 4%), 0 4px 12px -2px rgb(16 17 22 / 10%);
-  --od-ui-shadow-lg:
+  --wasmoffice-ui-shadow-lg:
     0 0 0 1px rgb(16 17 22 / 6%), 0 18px 44px -10px rgb(16 17 22 / 24%),
     0 4px 12px -4px rgb(16 17 22 / 10%);
-  --od-ui-page-shadow:
+  --wasmoffice-ui-page-shadow:
     0 0 0 1px rgb(16 17 22 / 6%), 0 1px 3px rgb(16 17 22 / 6%),
     0 10px 30px -12px rgb(16 17 22 / 16%);
-  --od-ui-ease: cubic-bezier(0.2, 0, 0, 1);
+  --wasmoffice-ui-ease: cubic-bezier(0.2, 0, 0, 1);
   display: block;
   height: 100%;
   min-height: 0;
   isolation: isolate;
   font:
-    var(--od-ui-font-size) / 1.45 Inter,
+    var(--wasmoffice-ui-font-size) / 1.45 Inter,
     "SF Pro Text",
     -apple-system,
     BlinkMacSystemFont,
@@ -92,28 +104,28 @@
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: var(--od-ui-ink);
+  color: var(--wasmoffice-ui-ink);
   color-scheme: light;
   direction: ltr;
 }
 :host([data-theme="dark"]) {
-  --od-ui-surface: var(--od-editor-surface, #17181b);
-  --od-ui-subtle: var(--od-editor-subtle, #1c1d21);
-  --od-ui-workspace: var(--od-editor-workspace, #0f1012);
-  --od-ui-ink: var(--od-editor-ink, #e7e7ea);
-  --od-ui-muted: var(--od-editor-muted, #9a9ba3);
-  --od-ui-line: var(--od-editor-line, #2a2b31);
-  --od-ui-hover: var(--od-editor-hover, rgb(255 255 255 / 6%));
-  --od-ui-accent: var(--od-editor-accent, #8a92f0);
-  --od-ui-danger: var(--od-editor-danger, #f28b82);
-  --od-ui-on-accent: #0f1012;
-  --od-ui-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
-  --od-ui-shadow-md:
+  --wasmoffice-ui-surface: var(--wasmoffice-editor-surface, #17181b);
+  --wasmoffice-ui-subtle: var(--wasmoffice-editor-subtle, #1c1d21);
+  --wasmoffice-ui-workspace: var(--wasmoffice-editor-workspace, #0f1012);
+  --wasmoffice-ui-ink: var(--wasmoffice-editor-ink, #e7e7ea);
+  --wasmoffice-ui-muted: var(--wasmoffice-editor-muted, #9a9ba3);
+  --wasmoffice-ui-line: var(--wasmoffice-editor-line, #2a2b31);
+  --wasmoffice-ui-hover: var(--wasmoffice-editor-hover, rgb(255 255 255 / 6%));
+  --wasmoffice-ui-accent: var(--wasmoffice-editor-accent, #8a92f0);
+  --wasmoffice-ui-danger: var(--wasmoffice-editor-danger, #f28b82);
+  --wasmoffice-ui-on-accent: #0f1012;
+  --wasmoffice-ui-shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --wasmoffice-ui-shadow-md:
     0 0 0 1px rgb(255 255 255 / 6%), 0 4px 12px -2px rgb(0 0 0 / 45%);
-  --od-ui-shadow-lg:
+  --wasmoffice-ui-shadow-lg:
     0 0 0 1px rgb(255 255 255 / 7%), 0 18px 44px -10px rgb(0 0 0 / 60%),
     0 4px 12px -4px rgb(0 0 0 / 40%);
-  --od-ui-page-shadow:
+  --wasmoffice-ui-page-shadow:
     0 0 0 1px rgb(255 255 255 / 6%), 0 10px 30px -12px rgb(0 0 0 / 70%);
   color-scheme: dark;
 }
@@ -132,50 +144,52 @@
     appearance: none;
     border: 0;
     margin: 0;
-    padding: calc(5 * var(--od-ui-space)) calc(10 * var(--od-ui-space));
+    padding: calc(5 * var(--wasmoffice-ui-space))
+      calc(10 * var(--wasmoffice-ui-space));
     background: transparent;
     cursor: pointer;
-    border-radius: var(--od-ui-radius);
+    border-radius: var(--wasmoffice-ui-radius);
     transition:
-      background-color 120ms var(--od-ui-ease),
-      color 120ms var(--od-ui-ease),
-      box-shadow 120ms var(--od-ui-ease);
+      background-color 120ms var(--wasmoffice-ui-ease),
+      color 120ms var(--wasmoffice-ui-ease),
+      box-shadow 120ms var(--wasmoffice-ui-ease);
   }
   :where(
     button:enabled:hover,
     [role="menuitem"][data-highlighted],
     [role="menuitemradio"][data-highlighted]
   ) {
-    background: var(--od-ui-hover);
+    background: var(--wasmoffice-ui-hover);
   }
   :where(button:disabled, [data-disabled]) {
     opacity: 0.4;
     cursor: default;
   }
   :where(button:focus-visible, [role="menuitem"]:focus-visible) {
-    outline: 2px solid var(--od-ui-accent);
+    outline: 2px solid var(--wasmoffice-ui-accent);
     outline-offset: 1px;
   }
   :where(input, textarea, select) {
-    background: var(--od-ui-surface);
-    border: 1px solid var(--od-ui-line-strong);
-    border-radius: var(--od-ui-radius);
-    padding: calc(4 * var(--od-ui-space)) calc(8 * var(--od-ui-space));
+    background: var(--wasmoffice-ui-surface);
+    border: 1px solid var(--wasmoffice-ui-line-strong);
+    border-radius: var(--wasmoffice-ui-radius);
+    padding: calc(4 * var(--wasmoffice-ui-space))
+      calc(8 * var(--wasmoffice-ui-space));
     min-width: 0;
     transition:
-      border-color 120ms var(--od-ui-ease),
-      box-shadow 120ms var(--od-ui-ease);
+      border-color 120ms var(--wasmoffice-ui-ease),
+      box-shadow 120ms var(--wasmoffice-ui-ease);
   }
   :where(input:not([type="checkbox"], [type="radio"], [type="color"]), select) {
-    min-height: var(--od-ui-control);
+    min-height: var(--wasmoffice-ui-control);
   }
   /* A drawn chevron keeps selects consistent without image URLs under CSP. */
   :where(select:not([multiple], [size])) {
     appearance: none;
     padding-right: 26px;
     background-image:
-      linear-gradient(45deg, transparent 50%, var(--od-ui-muted) 50%),
-      linear-gradient(135deg, var(--od-ui-muted) 50%, transparent 50%);
+      linear-gradient(45deg, transparent 50%, var(--wasmoffice-ui-muted) 50%),
+      linear-gradient(135deg, var(--wasmoffice-ui-muted) 50%, transparent 50%);
     background-position:
       calc(100% - 13px) 50%,
       calc(100% - 9px) 50%;
@@ -184,12 +198,16 @@
     text-overflow: ellipsis;
   }
   :where(input, textarea, select):where(:hover:enabled) {
-    border-color: color-mix(in srgb, var(--od-ui-ink) 20%, var(--od-ui-line));
+    border-color: color-mix(
+      in srgb,
+      var(--wasmoffice-ui-ink) 20%,
+      var(--wasmoffice-ui-line)
+    );
   }
   :where(input, textarea, select):focus-visible {
     outline: none;
-    border-color: var(--od-ui-accent);
-    box-shadow: var(--od-ui-ring);
+    border-color: var(--wasmoffice-ui-accent);
+    box-shadow: var(--wasmoffice-ui-ring);
   }
   :where(input, textarea, select):disabled {
     opacity: 0.55;
@@ -199,11 +217,11 @@
     height: 14px;
     margin: 0;
     padding: 0;
-    accent-color: var(--od-ui-accent);
+    accent-color: var(--wasmoffice-ui-accent);
     vertical-align: -2px;
   }
   :where(input[type="checkbox"], input[type="radio"]):focus-visible {
-    outline: 2px solid var(--od-ui-accent);
+    outline: 2px solid var(--wasmoffice-ui-accent);
     outline-offset: 2px;
     box-shadow: none;
   }
@@ -220,7 +238,7 @@
     line-height: 1.5;
   }
   :where(::placeholder) {
-    color: var(--od-ui-faint);
+    color: var(--wasmoffice-ui-faint);
   }
   :where([hidden]) {
     display: none !important;
@@ -236,19 +254,23 @@
     flex-shrink: 0;
   }
   /* Editing surfaces style their own native inputs, such as the cell editor. */
-  .od-surfaces :is(input, textarea, select) {
+  .wasmoffice-surfaces :is(input, textarea, select) {
     all: revert-layer;
   }
   :where(*) {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--od-ui-ink) 22%, transparent)
+    scrollbar-color: color-mix(
+        in srgb,
+        var(--wasmoffice-ui-ink) 22%,
+        transparent
+      )
       transparent;
   }
 }
-.od-sr-only,
-.od-ribbon .od-group-label,
-.od-custom-toolbar .od-group-label,
-.od-quick-history .od-command span {
+.wasmoffice-sr-only,
+.wasmoffice-ribbon .wasmoffice-group-label,
+.wasmoffice-custom-toolbar .wasmoffice-group-label,
+.wasmoffice-quick-history .wasmoffice-command span {
   position: absolute;
   width: 1px;
   height: 1px;

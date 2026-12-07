@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/xlsx"
+package "wasmoffice/formats/xlsx"
 
 import {
   "moonbitlang/core/json",
-  "open_document/core/archive",
-  "open_document/core/failure",
-  "open_document/layout",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
 }
 
 // Values

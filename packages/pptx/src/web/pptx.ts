@@ -3,15 +3,15 @@ import {
   type PptxPresentation,
   type PptxViewRequest,
 } from "../core/pptx-frame.js";
-import type { FramePresentation } from "@open-document/web-core/frame";
-import type { RequestOptions } from "@open-document/web-core/protocol";
+import type { FramePresentation } from "@wasmoffice/web-core/frame";
+import type { RequestOptions } from "@wasmoffice/web-core/protocol";
 
 import {
   rethrowImportInspectionError,
   rethrowRejectedEdit,
 } from "./presentation-input-error.js";
-import type { EngineHandle } from "@open-document/wasm";
-import { verifyEncodedImage } from "@open-document/web-core/image";
+import type { EngineHandle } from "@wasmoffice/wasm";
+import { verifyEncodedImage } from "@wasmoffice/web-core/image";
 import { verifyPresentationMedia } from "./presentation-media.js";
 export { preparePresentationMedia } from "./presentation-media.js";
 import type { PptxCommand, PptxQuery, PptxResult } from "../core/pptx.js";
@@ -91,7 +91,7 @@ export {
 } from "../core/pptx.js";
 import { PptxWorkerSession } from "../headless.js";
 
-import { checkViewCommand } from "@open-document/web-core/view-mode";
+import { checkViewCommand } from "@wasmoffice/web-core/view-mode";
 
 const viewCommands = new Set<PptxCommand["operation"]>([
   "queryPptx",

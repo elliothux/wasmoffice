@@ -1,8 +1,8 @@
 import type { SpreadsheetHost } from "./spreadsheet-host.js";
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { XlsxFindOptions, XlsxSearchResult } from "../core/xlsx.js";
 import { xlsxFindOptions } from "../core/xlsx.js";
-import type { EditorSnapshot } from "@open-document/web-core/editor-state";
+import type { EditorSnapshot } from "@wasmoffice/web-core/editor-state";
 import type { XlsxClient } from "./xlsx.js";
 
 export interface SpreadsheetSearchResult extends XlsxSearchResult {

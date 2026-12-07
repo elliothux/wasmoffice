@@ -1,8 +1,8 @@
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxConsolidationSourceCells,
   xlsxConsolidationSources,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { xlsxBounds } from "./xlsx-geometry.js";
 
 export const consolidateFunctions = [

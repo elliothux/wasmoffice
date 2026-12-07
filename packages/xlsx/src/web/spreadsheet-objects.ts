@@ -6,7 +6,7 @@ import {
   createAnglePreview,
   type DrawingPreviewHost,
 } from "./spreadsheet-angle-preview.js";
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { XlsxPivotSettings, XlsxViewport } from "../core/xlsx.js";
 import type {
   XlsxClient,

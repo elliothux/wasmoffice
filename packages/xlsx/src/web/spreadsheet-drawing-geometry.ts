@@ -4,8 +4,8 @@ import type {
   XlsxDrawingSelection,
 } from "./xlsx.js";
 import type { XlsxViewport } from "../core/xlsx.js";
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
-import type { PointerPoint } from "@open-document/web-core/pointer-selection";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
+import type { PointerPoint } from "@wasmoffice/web-core/pointer-selection";
 
 export const rotationHandle = 9;
 export const rotationOffset = 20;

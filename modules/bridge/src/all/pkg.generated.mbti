@@ -1,12 +1,12 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/bridge/all"
+package "wasmoffice/bridge/all"
 
 import {
-  "open_document/bridge/common",
-  "open_document/bridge/docx",
-  "open_document/bridge/pdf",
-  "open_document/bridge/pptx",
-  "open_document/bridge/xlsx",
+  "wasmoffice/bridge/common",
+  "wasmoffice/bridge/docx",
+  "wasmoffice/bridge/pdf",
+  "wasmoffice/bridge/pptx",
+  "wasmoffice/bridge/xlsx",
 }
 
 // Values

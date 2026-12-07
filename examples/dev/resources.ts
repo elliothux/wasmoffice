@@ -1,8 +1,8 @@
-import type { EditorResources } from "@open-document/ui/types";
-import type { EditorFormat } from "@open-document/web-core/editor-state";
-import { loadEngine } from "@open-document/wasm";
-import { engineBuildId } from "@open-document/wasm/engine-source";
-import wasmUrl from "@open-document/wasm/engine.wasm?url";
+import type { EditorResources } from "@wasmoffice/ui/types";
+import type { EditorFormat } from "@wasmoffice/web-core/editor-state";
+import { loadEngine } from "@wasmoffice/wasm";
+import { engineBuildId } from "@wasmoffice/wasm/engine-source";
+import wasmUrl from "@wasmoffice/wasm/engine.wasm?url";
 import { previewFonts } from "../web-sdk/fonts.js";
 
 export async function previewResources(
@@ -14,12 +14,12 @@ export async function previewResources(
   });
   const worker =
     format === "docx"
-      ? await import("@open-document/docx/worker?worker&url")
+      ? await import("@wasmoffice/docx/worker?worker&url")
       : format === "xlsx"
-        ? await import("@open-document/xlsx/worker?worker&url")
+        ? await import("@wasmoffice/xlsx/worker?worker&url")
         : format === "pptx"
-          ? await import("@open-document/pptx/worker?worker&url")
-          : await import("@open-document/pdf/worker?worker&url");
+          ? await import("@wasmoffice/pptx/worker?worker&url")
+          : await import("@wasmoffice/pdf/worker?worker&url");
   return {
     engine,
     workerUrl: new URL(worker.default, location.href),

@@ -1,10 +1,10 @@
-import type { CommonOptions, EditorDocument } from "@open-document/ui/types";
-import type { EditorFormat } from "@open-document/web-core/editor-state";
-import { documentErrorMessage } from "@open-document/web-core/document-error-message";
-import type { MountedEditor as DocxEditor } from "@open-document/docx/react";
-import type { MountedEditor as XlsxEditor } from "@open-document/xlsx/react";
-import type { MountedEditor as PptxEditor } from "@open-document/pptx/react";
-import type { MountedEditor as PdfEditor } from "@open-document/pdf/react";
+import type { CommonOptions, EditorDocument } from "@wasmoffice/ui/types";
+import type { EditorFormat } from "@wasmoffice/web-core/editor-state";
+import { documentErrorMessage } from "@wasmoffice/web-core/document-error-message";
+import type { MountedEditor as DocxEditor } from "@wasmoffice/docx/react";
+import type { MountedEditor as XlsxEditor } from "@wasmoffice/xlsx/react";
+import type { MountedEditor as PptxEditor } from "@wasmoffice/pptx/react";
+import type { MountedEditor as PdfEditor } from "@wasmoffice/pdf/react";
 export type MountedEditor = DocxEditor | XlsxEditor | PptxEditor | PdfEditor;
 
 export async function previewErrorMessage(
@@ -17,17 +17,16 @@ export async function previewErrorMessage(
   let localize: ((locale: "zh-CN", detail: string) => string) | undefined;
   try {
     if (format === "docx")
-      localize = (await import("@open-document/docx/react/docx-message"))
+      localize = (await import("@wasmoffice/docx/react/docx-message"))
         .docxMessage;
     if (format === "pptx")
-      localize = (await import("@open-document/pptx/web/presentation-messages"))
+      localize = (await import("@wasmoffice/pptx/web/presentation-messages"))
         .pptxReason;
     if (format === "xlsx")
-      localize = (await import("@open-document/xlsx/react/xlsx-message"))
+      localize = (await import("@wasmoffice/xlsx/react/xlsx-message"))
         .xlsxMessage;
     if (format === "pdf")
-      localize = (await import("@open-document/pdf/react/pdf-messages"))
-        .pdfReason;
+      localize = (await import("@wasmoffice/pdf/react/pdf-messages")).pdfReason;
   } catch {
     return documentErrorMessage(locale, message);
   }
@@ -51,22 +50,22 @@ export async function mountEditor(
 ): Promise<MountedEditor> {
   switch (options.format) {
     case "docx":
-      return (await import("@open-document/docx/react")).mountEditor(
+      return (await import("@wasmoffice/docx/react")).mountEditor(
         container,
         options,
       );
     case "xlsx":
-      return (await import("@open-document/xlsx/react")).mountEditor(
+      return (await import("@wasmoffice/xlsx/react")).mountEditor(
         container,
         options,
       );
     case "pptx":
-      return (await import("@open-document/pptx/react")).mountEditor(
+      return (await import("@wasmoffice/pptx/react")).mountEditor(
         container,
         options,
       );
     case "pdf":
-      return (await import("@open-document/pdf/react")).mountEditor(
+      return (await import("@wasmoffice/pdf/react")).mountEditor(
         container,
         options,
       );

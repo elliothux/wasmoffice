@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import type { EditorStore } from "@open-document/web-core/editor-store";
+import type { EditorStore } from "@wasmoffice/web-core/editor-store";
 
 export function useEditorSlice<S extends object, K extends keyof S, T>(
   store: EditorStore<S>,

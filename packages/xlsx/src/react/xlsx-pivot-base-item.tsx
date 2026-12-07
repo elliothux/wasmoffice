@@ -1,6 +1,6 @@
 import type { XlsxPivotBaseItem, XlsxPivotPreview } from "../web/xlsx.js";
 import type { UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 
 export function PivotBaseItemSelect({
   value,

@@ -1,10 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/internal/omml"
+package "wasmoffice/formats/internal/omml"
 
 import {
-  "open_document/core/failure",
-  "open_document/core/xml",
-  "open_document/layout",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/xml",
+  "wasmoffice/layout",
 }
 
 // Values

@@ -1,5 +1,5 @@
 {
-  "name": "@open-document/devtools",
+  "name": "@wasmoffice/devtools",
   "version": "0.0.1",
   "private": true,
   "license": "Apache-2.0",
@@ -12,7 +12,7 @@
     }
   },
   "devDependencies": {
-    "@open-document/web-core": "0.0.1"
+    "@wasmoffice/web-core": "0.0.1"
   },
   "peerDependencies": {
     "react": "19.3.1",

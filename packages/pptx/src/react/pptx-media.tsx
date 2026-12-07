@@ -2,11 +2,11 @@ import { pptxReason } from "../web/presentation-messages.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import { preparePresentationMedia } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { pptxMediaVolumeMax } from "@open-document/wasm/engine-source";
+import { messages } from "@wasmoffice/ui/messages";
+import { pptxMediaVolumeMax } from "@wasmoffice/wasm/engine-source";
 import { useEffect, useRef, useState } from "react";
 import type { PptxMediaPlayback } from "../web/pptx.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 const volumeUnitsPerPercent = pptxMediaVolumeMax / 100;
 

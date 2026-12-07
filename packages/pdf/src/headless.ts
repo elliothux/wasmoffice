@@ -1,12 +1,12 @@
-import type { EngineHandle } from "@open-document/wasm";
-import { engineModule } from "@open-document/wasm/loader";
-import type { Connection } from "@open-document/web-core/connection";
-import { openWorkerConnection } from "@open-document/web-core/worker-connection";
+import type { EngineHandle } from "@wasmoffice/wasm";
+import { engineModule } from "@wasmoffice/wasm/loader";
+import type { Connection } from "@wasmoffice/web-core/connection";
+import { openWorkerConnection } from "@wasmoffice/web-core/worker-connection";
 import type {
   RequestOptions,
   WorkerOperation,
-} from "@open-document/web-core/protocol";
-import type { FrameCommit } from "@open-document/web-core/frame";
+} from "@wasmoffice/web-core/protocol";
+import type { FrameCommit } from "@wasmoffice/web-core/frame";
 import type { PdfRasterEdit } from "./core/pdf-media.js";
 import type { PdfRasterPixels } from "./core/pdf-types.js";
 import type {

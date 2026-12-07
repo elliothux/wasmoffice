@@ -1,11 +1,8 @@
-import { sceneGridRects } from "@open-document/wasm/abi/flat-scene";
+import { sceneGridRects } from "@wasmoffice/wasm/abi/flat-scene";
 import type { CellRange, XlsxCell } from "./xlsx.js";
 import type { XlsxShapeKind } from "./xlsx-shapes.js";
-import {
-  type DrawingBatch,
-  type DrawRect,
-} from "@open-document/wasm/abi/drawing";
-import { record } from "@open-document/wasm/abi/validation";
+import { type DrawingBatch, type DrawRect } from "@wasmoffice/wasm/abi/drawing";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import type { XlsxSlicerView } from "./xlsx-slicer-view.js";
 import type { XlsxTimelineView } from "./xlsx-timeline.js";
 import type { XlsxDrawingRegion } from "./xlsx-drawing-pointer.js";

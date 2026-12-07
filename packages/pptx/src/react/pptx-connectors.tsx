@@ -1,12 +1,12 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxConnectorEnd } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import type { Messages } from "@open-document/ui/messages-en";
+import type { Messages } from "@wasmoffice/ui/messages-en";
 import type { PptxObject } from "../core/pptx-query.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 function connectionLabels(t: Messages, target?: PptxObject): string[] {
   if (!target?.connectionSiteCount) return [];

@@ -308,7 +308,7 @@ fn Session::markup_paragraph(
           )
         })
         if span.field.has_prefix("NOTE:") {
-          let target = "od-" +
+          let target = "wasmoffice-" +
             span.field[5:].to_owned().replace_all(old=":", new="-")
           let name = if span.field.has_prefix("NOTE:footnote:") {
             "Footnote"

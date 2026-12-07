@@ -71,7 +71,11 @@ export function Command({
   return (
     <button
       type="button"
-      className={iconOnly ? "od-command od-command-icon" : "od-command"}
+      className={
+        iconOnly
+          ? "wasmoffice-command wasmoffice-command-icon"
+          : "wasmoffice-command"
+      }
       title={iconOnly ? label : undefined}
       aria-pressed={pressed}
       onClick={action}
@@ -95,11 +99,13 @@ export function Group({
 }) {
   const repeated = useRepeatedPanelHeading(label);
   return (
-    <div className="od-group" role="group" aria-label={label}>
-      <div className="od-group-items">{children}</div>
+    <div className="wasmoffice-group" role="group" aria-label={label}>
+      <div className="wasmoffice-group-items">{children}</div>
       <span
         className={
-          repeated ? "od-group-label od-repeat-heading" : "od-group-label"
+          repeated
+            ? "wasmoffice-group-label wasmoffice-repeat-heading"
+            : "wasmoffice-group-label"
         }
       >
         {icon && <Icon name={icon} />}
@@ -158,7 +164,7 @@ export function FileMenu<E extends EditorHost>({
     <>
       <Menu.Root modal={false}>
         <Menu.Trigger
-          className="od-file-trigger"
+          className="wasmoffice-file-trigger"
           disabled={state.document?.composition}
         >
           {t.file}
@@ -166,14 +172,14 @@ export function FileMenu<E extends EditorHost>({
         </Menu.Trigger>
         <Menu.Portal container={portal}>
           <Menu.Positioner
-            className="od-menu-positioner"
+            className="wasmoffice-menu-positioner"
             sideOffset={4}
             align="start"
           >
-            <Menu.Popup className="od-menu">
+            <Menu.Popup className="wasmoffice-menu">
               {controller.product.canCreate && state.mode === "edit" && (
                 <Menu.Item
-                  className="od-menu-item"
+                  className="wasmoffice-menu-item"
                   disabled={unavailable}
                   onClick={() => {
                     setName(`Untitled.${controller.product.format}`);
@@ -185,7 +191,7 @@ export function FileMenu<E extends EditorHost>({
                 </Menu.Item>
               )}
               <Menu.Item
-                className="od-menu-item"
+                className="wasmoffice-menu-item"
                 disabled={unavailable}
                 onClick={() => {
                   if (controller.options.onOpen)
@@ -196,9 +202,9 @@ export function FileMenu<E extends EditorHost>({
                 <Icon name="folder-open" />
                 {t.open}
               </Menu.Item>
-              <Menu.Separator className="od-menu-separator" />
+              <Menu.Separator className="wasmoffice-menu-separator" />
               <Menu.Item
-                className="od-menu-item"
+                className="wasmoffice-menu-item"
                 disabled={!save?.enabled}
                 onClick={() =>
                   void controller.commands.execute("save").catch(() => {})
@@ -209,7 +215,7 @@ export function FileMenu<E extends EditorHost>({
                 <Shortcut keys="S" />
               </Menu.Item>
               <Menu.Item
-                className="od-menu-item"
+                className="wasmoffice-menu-item"
                 disabled={unavailable}
                 onClick={() => {
                   setName(state.name);
@@ -220,7 +226,7 @@ export function FileMenu<E extends EditorHost>({
                 {t.saveAs}
               </Menu.Item>
               <Menu.Item
-                className="od-menu-item"
+                className="wasmoffice-menu-item"
                 disabled={unavailable}
                 onClick={() => controller.run(controller.print)}
               >
@@ -230,7 +236,7 @@ export function FileMenu<E extends EditorHost>({
               {controller.product.outputs.length > 0 && (
                 <Menu.SubmenuRoot>
                   <Menu.SubmenuTrigger
-                    className="od-menu-item od-submenu-trigger"
+                    className="wasmoffice-menu-item wasmoffice-submenu-trigger"
                     disabled={unavailable}
                   >
                     <Icon name="download" />
@@ -239,15 +245,15 @@ export function FileMenu<E extends EditorHost>({
                   </Menu.SubmenuTrigger>
                   <Menu.Portal container={portal}>
                     <Menu.Positioner
-                      className="od-menu-positioner"
+                      className="wasmoffice-menu-positioner"
                       sideOffset={6}
                       alignOffset={-4}
                     >
-                      <Menu.Popup className="od-menu">
+                      <Menu.Popup className="wasmoffice-menu">
                         {controller.product.outputs.map((output) => (
                           <Menu.Item
                             key={output.kind}
-                            className="od-menu-item"
+                            className="wasmoffice-menu-item"
                             disabled={unavailable}
                             title={output.title ? t[output.title] : undefined}
                             onClick={() =>
@@ -266,11 +272,11 @@ export function FileMenu<E extends EditorHost>({
                 </Menu.SubmenuRoot>
               )}
               {!!actions?.length && (
-                <Menu.Separator className="od-menu-separator" />
+                <Menu.Separator className="wasmoffice-menu-separator" />
               )}
               {actions?.map((action) => (
                 <Menu.Item
-                  className="od-menu-item"
+                  className="wasmoffice-menu-item"
                   key={action.label}
                   disabled={!!action.disabled}
                   onClick={action.run}
@@ -279,9 +285,9 @@ export function FileMenu<E extends EditorHost>({
                   {action.label}
                 </Menu.Item>
               ))}
-              <Menu.Separator className="od-menu-separator" />
+              <Menu.Separator className="wasmoffice-menu-separator" />
               <Menu.Item
-                className="od-menu-item"
+                className="wasmoffice-menu-item"
                 disabled={unavailable}
                 onClick={() => controller.run(controller.close)}
               >
@@ -317,9 +323,9 @@ export function FileMenu<E extends EditorHost>({
         }}
       >
         <Dialog.Portal container={portal}>
-          <Dialog.Backdrop className="od-backdrop" />
+          <Dialog.Backdrop className="wasmoffice-backdrop" />
           <Dialog.Popup
-            className="od-dialog"
+            className="wasmoffice-dialog"
             onKeyDown={(event) => {
               if (!isEscapeCloseKey(event)) return;
               event.preventDefault();
@@ -327,7 +333,7 @@ export function FileMenu<E extends EditorHost>({
               setAction(undefined);
             }}
           >
-            <Dialog.Title className="od-dialog-title">
+            <Dialog.Title className="wasmoffice-dialog-title">
               {action === "import"
                 ? t.importDelimited
                 : action === "new"
@@ -389,7 +395,7 @@ export function FileMenu<E extends EditorHost>({
                   />
                 </label>
               )}
-              <div className="od-dialog-actions">
+              <div className="wasmoffice-dialog-actions">
                 <Dialog.Close>{t.cancel}</Dialog.Close>
                 <button type="submit" disabled={unavailable}>
                   {action === "import"
@@ -422,7 +428,7 @@ const mac =
 /** Visual shortcut hint; excluded from the accessible name. */
 function Shortcut({ keys }: { keys: string }) {
   return (
-    <kbd className="od-menu-shortcut" aria-hidden="true">
+    <kbd className="wasmoffice-menu-shortcut" aria-hidden="true">
       {mac ? `⌘${keys}` : `Ctrl+${keys}`}
     </kbd>
   );
@@ -441,7 +447,7 @@ export function EditorSettings<E extends EditorHost>({
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger
-        className="od-caption-icon"
+        className="wasmoffice-caption-icon"
         aria-label={t.settings}
         title={t.settings}
       >
@@ -449,11 +455,11 @@ export function EditorSettings<E extends EditorHost>({
       </Menu.Trigger>
       <Menu.Portal container={portal}>
         <Menu.Positioner
-          className="od-menu-positioner"
+          className="wasmoffice-menu-positioner"
           sideOffset={4}
           align="end"
         >
-          <Menu.Popup className="od-menu" aria-label={t.settings}>
+          <Menu.Popup className="wasmoffice-menu" aria-label={t.settings}>
             <Menu.RadioGroup
               aria-label={t.theme}
               value={state.theme}
@@ -462,13 +468,13 @@ export function EditorSettings<E extends EditorHost>({
                   controller.setTheme(value);
               }}
             >
-              <span className="od-menu-label" aria-hidden="true">
+              <span className="wasmoffice-menu-label" aria-hidden="true">
                 {t.theme}
               </span>
               <SettingChoice value="light">{t.light}</SettingChoice>
               <SettingChoice value="dark">{t.dark}</SettingChoice>
             </Menu.RadioGroup>
-            <Menu.Separator className="od-menu-separator" />
+            <Menu.Separator className="wasmoffice-menu-separator" />
             <Menu.RadioGroup
               aria-label={t.language}
               value={state.locale}
@@ -477,7 +483,7 @@ export function EditorSettings<E extends EditorHost>({
                   controller.setLocale(value);
               }}
             >
-              <span className="od-menu-label" aria-hidden="true">
+              <span className="wasmoffice-menu-label" aria-hidden="true">
                 {t.language}
               </span>
               <SettingChoice value="en-US">English</SettingChoice>
@@ -500,7 +506,7 @@ function SettingChoice({
   return (
     <Menu.RadioItem
       value={value}
-      className="od-menu-item od-menu-choice"
+      className="wasmoffice-menu-item wasmoffice-menu-choice"
       closeOnClick
     >
       <span>{children}</span>
@@ -531,9 +537,9 @@ export function LeaveConfirmation<E extends EditorHost>({
       }}
     >
       <Dialog.Portal container={portal}>
-        <Dialog.Backdrop className="od-backdrop" />
+        <Dialog.Backdrop className="wasmoffice-backdrop" />
         <Dialog.Popup
-          className="od-dialog"
+          className="wasmoffice-dialog"
           onKeyDown={(event) => {
             if (!isEscapeCloseKey(event)) return;
             event.preventDefault();
@@ -541,13 +547,13 @@ export function LeaveConfirmation<E extends EditorHost>({
             controller.choose("cancel");
           }}
         >
-          <Dialog.Title className="od-dialog-title">
+          <Dialog.Title className="wasmoffice-dialog-title">
             {dialog?.kind === "draft" ? t.draftTitle : t.unsavedTitle}
           </Dialog.Title>
           <Dialog.Description>
             {dialog?.kind === "draft" ? t.draftText : t.unsavedText}
           </Dialog.Description>
-          <div className="od-dialog-actions">
+          <div className="wasmoffice-dialog-actions">
             <Dialog.Close onClick={() => controller.choose("cancel")}>
               {t.keepEditing}
             </Dialog.Close>
@@ -557,7 +563,7 @@ export function LeaveConfirmation<E extends EditorHost>({
             {dialog?.canSave && (
               <button
                 type="button"
-                className="od-primary"
+                className="wasmoffice-primary"
                 onClick={() => controller.choose("save")}
               >
                 {controller.options.onSave ? t.saveClose : t.downloadClose}
@@ -621,7 +627,7 @@ export function ClipboardGroup<E extends EditorHost>({
       {!!actions.paste && (
         <Dialog.Root open={open} onOpenChange={setOpen}>
           <Dialog.Trigger
-            className="od-command od-command-icon"
+            className="wasmoffice-command wasmoffice-command-icon"
             title={t.paste}
             disabled={pasteDisabled}
           >
@@ -629,9 +635,9 @@ export function ClipboardGroup<E extends EditorHost>({
             <span>{t.paste}</span>
           </Dialog.Trigger>
           <Dialog.Portal container={portal}>
-            <Dialog.Backdrop className="od-backdrop" />
+            <Dialog.Backdrop className="wasmoffice-backdrop" />
             <Dialog.Popup
-              className="od-dialog"
+              className="wasmoffice-dialog"
               initialFocus={field}
               onKeyDown={(event) => {
                 if (!isEscapeCloseKey(event)) return;
@@ -640,7 +646,7 @@ export function ClipboardGroup<E extends EditorHost>({
                 setOpen(false);
               }}
             >
-              <Dialog.Title className="od-dialog-title">
+              <Dialog.Title className="wasmoffice-dialog-title">
                 {actions.richText && pasteFormat !== "plain"
                   ? pasteFormat === "html"
                     ? t.pasteHtml
@@ -663,7 +669,7 @@ export function ClipboardGroup<E extends EditorHost>({
                   {t.pasteFormatting}
                 </button>
               )}
-              <label className="od-paste-label">
+              <label className="wasmoffice-paste-label">
                 {actions.richText && pasteFormat !== "plain"
                   ? pasteFormat === "html"
                     ? "HTML"
@@ -712,11 +718,11 @@ export function ClipboardGroup<E extends EditorHost>({
                   </select>
                 </label>
               )}
-              <div className="od-dialog-actions">
+              <div className="wasmoffice-dialog-actions">
                 <Dialog.Close>{t.cancel}</Dialog.Close>
                 <button
                   type="button"
-                  className="od-primary"
+                  className="wasmoffice-primary"
                   disabled={!textMode}
                   onClick={() => controller.run(paste)}
                 >

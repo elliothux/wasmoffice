@@ -1,5 +1,5 @@
-import { record } from "@open-document/wasm/abi/validation";
-import { tabStopCount } from "@open-document/wasm/engine-source";
+import { record } from "@wasmoffice/wasm/abi/validation";
+import { tabStopCount } from "@wasmoffice/wasm/engine-source";
 import { isDocxSelection } from "./docx-search.js";
 import type { DocxSelection } from "./docx-hit.js";
 

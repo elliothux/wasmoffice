@@ -1,5 +1,5 @@
 import type { DocumentEditor } from "../web/index.js";
-import type { Product } from "@open-document/ui/types";
+import type { Product } from "@wasmoffice/ui/types";
 
 export const observeDocx: NonNullable<Product<DocumentEditor>["observe"]> = (
   region,

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import type { UiSnapshot } from "./context.js";
 
 export function PptxSlideRail({
@@ -24,7 +24,9 @@ export function PptxSlideRail({
     if (!element || !workbench) return;
     const style = getComputedStyle(element);
     const token = (name: string) =>
-      Number.parseFloat(style.getPropertyValue("--od-pptx-rail-" + name));
+      Number.parseFloat(
+        style.getPropertyValue("--wasmoffice-pptx-rail-" + name),
+      );
     const initial = token("default");
     const minimum = token("min");
     const maximum = token("max");
@@ -49,10 +51,10 @@ export function PptxSlideRail({
   const width = bounds ? clamp(preferred ?? bounds.initial) : undefined;
 
   return (
-    <div className="od-pptx-slide-rail" ref={rail} style={{ width }}>
+    <div className="wasmoffice-pptx-slide-rail" ref={rail} style={{ width }}>
       {children}
       <div
-        className="od-pptx-slide-divider"
+        className="wasmoffice-pptx-slide-divider"
         role="separator"
         tabIndex={0}
         aria-label={messages(locale).pptxResizeSlideThumbnails}

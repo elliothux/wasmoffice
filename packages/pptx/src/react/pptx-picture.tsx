@@ -20,8 +20,8 @@ import {
   type UiSnapshot,
 } from "./context.js";
 import { PptxOpacityInput } from "./pptx-opacity-input.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function ImageInsetsForm({
   controller,

@@ -107,7 +107,7 @@ fn chart_markup_svg(
               "unsupported-layout", "Chart glyph outline is unavailable",
             )
           }
-          let key = "od-chart-\{id}-g\{glyphs.length()}"
+          let key = "wasmoffice-chart-\{id}-g\{glyphs.length()}"
           inner.add("<path id=\"\{key}\" d=\"\{property_attribute(path)}\" />")
           glyphs[glyph.outline] = key
         }
@@ -158,7 +158,7 @@ fn chart_markup_svg(
         depth += 1
       }
       Clip(rect) => {
-        let key = "od-chart-\{id}-c\{index}"
+        let key = "wasmoffice-chart-\{id}-c\{index}"
         inner.add(
           "<defs><clipPath id=\"\{key}\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"\{rect.x}\" y=\"\{rect.y}\" width=\"\{rect.width}\" height=\"\{rect.height}\" /></clipPath></defs><g clip-path=\"url(#\{key})\">",
         )

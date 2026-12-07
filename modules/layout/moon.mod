@@ -1,4 +1,4 @@
-name = "open_document/layout"
+name = "wasmoffice/layout"
 
 version = "0.0.1"
 
@@ -9,7 +9,7 @@ source = "src"
 preferred_target = "wasm-gc"
 
 import {
-  "open_document/core@0.0.1",
+  "wasmoffice/core@0.0.1",
   "moonbit-community/harfbuzz@0.1.0",
   "moonbit-community/bidi@0.5.2",
   "Milky2018/moon_cosmic@0.3.7",

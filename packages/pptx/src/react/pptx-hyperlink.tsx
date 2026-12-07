@@ -1,6 +1,6 @@
-import { useTargetDraftState } from "@open-document/ui/target-draft";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
 import type { PptxHyperlink } from "../web/pptx.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import { pptxReason } from "../web/presentation-messages.js";

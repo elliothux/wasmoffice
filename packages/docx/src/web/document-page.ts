@@ -1,6 +1,6 @@
 import type { DocumentHost } from "./document-host.js";
 import type { FoundationClient } from "./foundation.js";
-import { verifyEncodedImage } from "@open-document/web-core/image";
+import { verifyEncodedImage } from "@wasmoffice/web-core/image";
 import { checkRunningArea, DocumentError } from "../core/foundation.js";
 import type {
   DocxTocEdit,

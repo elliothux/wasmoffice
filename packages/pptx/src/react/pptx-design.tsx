@@ -1,10 +1,10 @@
 import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
-import { pptxSourceNameUnits } from "@open-document/wasm/engine-source";
+import { messages } from "@wasmoffice/ui/messages";
+import { pptxSourceNameUnits } from "@wasmoffice/wasm/engine-source";
 import { PptxMasterText } from "./pptx-master-text.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxDesign({ controller, state, file, disabled }: PanelProps) {
   const query = file.format === "pptx" ? file.editor.query : undefined,

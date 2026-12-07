@@ -1,8 +1,8 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxTextColumnBreakPosition,
   xlsxTextColumnCells,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import { xlsxBounds } from "./xlsx-geometry.js";
 
 export interface XlsxDelimitedOptions {

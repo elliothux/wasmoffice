@@ -7,16 +7,16 @@ import {
 import type { XlsxClient } from "./xlsx.js";
 import type { SpreadsheetEditor } from "./spreadsheet-editor.js";
 import { checkCopiedFormatFonts } from "./spreadsheet-format.js";
-import { bindClipboard } from "@open-document/web-core/clipboard";
+import { bindClipboard } from "@wasmoffice/web-core/clipboard";
 import {
   xlsxCellClipboardJsonUnits,
   xlsxDrawingFragmentUnits,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 
-const cellMime = "web application/x-open-document-cells";
-const cutMime = "web application/x-open-document-cut";
-const drawingCutMime = "web application/x-open-document-drawing-cut";
-const drawingMime = "web application/x-open-document-drawing";
+const cellMime = "web application/x-wasmoffice-cells";
+const cutMime = "web application/x-wasmoffice-cut";
+const drawingCutMime = "web application/x-wasmoffice-drawing-cut";
+const drawingMime = "web application/x-wasmoffice-drawing";
 const books = new WeakMap<XlsxClient, string>();
 let pendingCut = false;
 let pendingDrawing = false;
@@ -100,7 +100,7 @@ export async function copyCellData(
           range: state.selection.address,
         }),
       ],
-      { type: "application/x-open-document-cut" },
+      { type: "application/x-wasmoffice-cut" },
     );
   } else {
     const json = JSON.stringify(
@@ -112,7 +112,7 @@ export async function copyCellData(
     if (json.length > xlsxCellClipboardJsonUnits)
       throw new Error("Cell clipboard exceeds byte budget");
     data[cellMime] = new Blob([json], {
-      type: "application/x-open-document-cells",
+      type: "application/x-wasmoffice-cells",
     });
   }
   await navigator.clipboard.write([new ClipboardItem(data)]);

@@ -1,13 +1,13 @@
-import { serveDocument } from "@open-document/web-core/worker";
-import type { OfficeCommand } from "@open-document/web-core/protocol";
+import { serveDocument } from "@wasmoffice/web-core/worker";
+import type { OfficeCommand } from "@wasmoffice/web-core/protocol";
 import type { XlsxCommand } from "../core/xlsx-command.js";
 import { instantiateXlsx } from "../core/engine.js";
-import { completeFrame } from "@open-document/web-core/frame";
+import { completeFrame } from "@wasmoffice/web-core/frame";
 import type { XlsxFrameRequest } from "../core/xlsx-frame.js";
 import type { CompactXlsxViewport } from "../core/xlsx-grid.js";
 import type { XlsxMediaRequest } from "../core/xlsx-media.js";
 import { prepareXlsxMedia } from "./media.js";
-import { closeSurfaceBitmaps } from "@open-document/web-core/image";
+import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
 
 serveDocument(
   instantiateXlsx,

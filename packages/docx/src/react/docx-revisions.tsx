@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { DocxPosition } from "../core/docx-hit.js";
 import type { DocumentEditor, DocumentRevisions } from "../web/editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxTracking } from "./docx-tracking.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 function revisionAtPosition(
   items: DocumentRevisions["items"],
@@ -210,7 +210,7 @@ export function DocxRevisions({
           {action === "accept" ? t.revisionAcceptShown : t.revisionRejectShown}
         </button>
       ))}
-      <ol className="od-docx-revisions">
+      <ol className="wasmoffice-docx-revisions">
         {result &&
           shown.map((item) => (
             <li

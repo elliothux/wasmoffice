@@ -1,10 +1,10 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type { PptxClient } from "./pptx.js";
 import type { PptxQuery } from "../core/pptx.js";
 import { PresentationInputError } from "./presentation-input-error.js";
 
-const pptxTextMime = "web application/x-open-document-pptx-text";
-const pptxObjectsMime = "web application/x-open-document-pptx-objects";
+const pptxTextMime = "web application/x-wasmoffice-pptx-text";
+const pptxObjectsMime = "web application/x-wasmoffice-pptx-objects";
 
 export async function copyPptxSelection(
   client: PptxClient,
@@ -142,4 +142,4 @@ async function clipboardAccess<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
-export { bindClipboard } from "@open-document/web-core/clipboard";
+export { bindClipboard } from "@wasmoffice/web-core/clipboard";

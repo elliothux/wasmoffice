@@ -1,4 +1,4 @@
-import { pdfPageOperationCount } from "@open-document/wasm/engine-source";
+import { pdfPageOperationCount } from "@wasmoffice/wasm/engine-source";
 import { PdfCanvas } from "./pdf-canvas.js";
 import type { PdfClient } from "./pdf.js";
 

@@ -1,8 +1,8 @@
-import { pptxShowInkStrokePoints } from "@open-document/wasm/engine-source";
+import { pptxShowInkStrokePoints } from "@wasmoffice/wasm/engine-source";
 import {
   MarqueeAndInkSession,
   InkStrokeOverlay,
-} from "@open-document/web-core/marquee-ink-session";
+} from "@wasmoffice/web-core/marquee-ink-session";
 import type { PptxShowInkChange, PptxShowState } from "../core/pptx.js";
 
 export interface PresentationInkLabels {

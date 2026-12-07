@@ -1,9 +1,9 @@
 import type { TabStop } from "../web/foundation.js";
 import type { UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
-import { CommitNumberInput } from "@open-document/ui/commit-number-input";
-import { tabStopCount } from "@open-document/wasm/engine-source";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
+import { CommitNumberInput } from "@wasmoffice/ui/commit-number-input";
+import { tabStopCount } from "@wasmoffice/wasm/engine-source";
 
 export function DocxTabFields({
   draft,

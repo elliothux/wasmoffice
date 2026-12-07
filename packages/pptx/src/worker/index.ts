@@ -1,8 +1,8 @@
 import {
   backgroundCheckpoint,
   serveDocument,
-} from "@open-document/web-core/worker";
-import type { OfficeCommand } from "@open-document/web-core/protocol";
+} from "@wasmoffice/web-core/worker";
+import type { OfficeCommand } from "@wasmoffice/web-core/protocol";
 import type { PptxCommand } from "../core/pptx-command.js";
 import { instantiatePptx } from "../core/engine.js";
 import type { PptxSession } from "../core/pptx.js";
@@ -14,7 +14,7 @@ import type {
   PptxPresentationRequest,
   PptxPreviewRequest,
 } from "../core/pptx-frame.js";
-import { completeFrame } from "@open-document/web-core/frame";
+import { completeFrame } from "@wasmoffice/web-core/frame";
 import {
   exportPptxPdf,
   preparePptxBitmaps,

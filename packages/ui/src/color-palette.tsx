@@ -81,7 +81,7 @@ export function EditorColorPalette({
       }}
     >
       <Popover.Trigger
-        className="od-icon-command"
+        className="wasmoffice-icon-command"
         data-color-tool={icon}
         disabled={disabled}
         aria-label={label}
@@ -92,7 +92,7 @@ export function EditorColorPalette({
       >
         {icon && <Icon name={icon} />}
         <span
-          className="od-color-chip"
+          className="wasmoffice-color-chip"
           data-empty={value === "" || undefined}
           data-mixed={value === null || undefined}
           style={value ? { backgroundColor: "#" + value } : undefined}
@@ -100,13 +100,15 @@ export function EditorColorPalette({
       </Popover.Trigger>
       <Popover.Portal container={portal}>
         <Popover.Positioner
-          className="od-menu-positioner"
+          className="wasmoffice-menu-positioner"
           align="start"
           sideOffset={4}
         >
-          <Popover.Popup className="od-menu">
-            <Popover.Title className="od-menu-label">{label}</Popover.Title>
-            <div className="od-color-palette">
+          <Popover.Popup className="wasmoffice-menu">
+            <Popover.Title className="wasmoffice-menu-label">
+              {label}
+            </Popover.Title>
+            <div className="wasmoffice-color-palette">
               {colors.map((color) => (
                 <button
                   type="button"
@@ -122,7 +124,7 @@ export function EditorColorPalette({
             {noFillLabel && (
               <button
                 type="button"
-                className="od-command"
+                className="wasmoffice-command"
                 aria-pressed={value === ""}
                 onClick={() => choose("")}
               >
@@ -130,7 +132,7 @@ export function EditorColorPalette({
                 {noFillLabel}
               </button>
             )}
-            <label className="od-color-custom">
+            <label className="wasmoffice-color-custom">
               {custom}
               <input
                 ref={bindCustomInput}

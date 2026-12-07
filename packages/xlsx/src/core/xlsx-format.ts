@@ -1,8 +1,8 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxCellFragmentCells,
   xlsxCellFragmentMerges,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import type { CellRange } from "./xlsx.js";
 
 export const xlsxBorderStyles = [

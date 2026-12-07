@@ -1,8 +1,8 @@
 import {
   xlsxWorksheetColumns,
   xlsxWorksheetRows,
-} from "@open-document/wasm/engine-source";
-import { record, integer } from "@open-document/wasm/abi/validation";
+} from "@wasmoffice/wasm/engine-source";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 
 export interface XlsxOutlineGroup {
   first: number;

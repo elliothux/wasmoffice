@@ -1,4 +1,4 @@
-name = "open_document/formats"
+name = "wasmoffice/formats"
 
 version = "0.0.1"
 
@@ -9,10 +9,10 @@ source = "src"
 preferred_target = "wasm-gc"
 
 import {
-  "open_document/core@0.0.1",
+  "wasmoffice/core@0.0.1",
   "moonbitlang/pdflite@0.3.8",
   "shunge/image@0.2.1",
-  "open_document/layout@0.0.1",
+  "wasmoffice/layout@0.0.1",
   "moonbit-community/flate@0.8.5",
   "moonbitlang/x@0.5.5",
   "moonbit-community/ucd@0.5.2",

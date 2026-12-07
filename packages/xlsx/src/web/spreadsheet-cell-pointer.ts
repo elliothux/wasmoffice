@@ -6,7 +6,7 @@ import type { XlsxClient } from "./xlsx.js";
 import {
   GestureOverlay,
   rectangleOutline,
-} from "@open-document/web-core/gesture-overlay";
+} from "@wasmoffice/web-core/gesture-overlay";
 
 interface CellGesture {
   id: number;

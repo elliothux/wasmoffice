@@ -1,11 +1,11 @@
-import { observeViewportSize } from "@open-document/web-core/viewport-zoom";
-import { CommandQueue } from "@open-document/web-core/command-queue";
+import { observeViewportSize } from "@wasmoffice/web-core/viewport-zoom";
+import { CommandQueue } from "@wasmoffice/web-core/command-queue";
 import {
   frameScene,
   needsEditorRecovery,
   type FramePresentation,
-} from "@open-document/web-core/frame";
-import { closeSurfaceBitmaps } from "@open-document/web-core/image";
+} from "@wasmoffice/web-core/frame";
+import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
 import type { PdfFramePresentation } from "../core/pdf-frame.js";
 import { PdfBitmapCache } from "./pdf-bitmap-cache.js";
 import { PdfSearchRunner } from "./pdf-search-runner.js";
@@ -30,7 +30,7 @@ import { readPdfNavigation, readPdfSelection } from "./pdf-keyboard.js";
 import {
   type EditorOutput,
   type EditorSnapshot,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import {
   createPdfEditorState,
   idlePdfInput,

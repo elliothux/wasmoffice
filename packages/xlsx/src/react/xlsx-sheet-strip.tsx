@@ -1,17 +1,14 @@
-import {
-  CatalogButton,
-  useCatalogLocked,
-} from "@open-document/ui/catalog-button";
+import { CatalogButton, useCatalogLocked } from "@wasmoffice/ui/catalog-button";
 import { useRef, useState } from "react";
 import {
   RibbonContextMenuPopup,
   RibbonContextMenuRoot,
   RibbonContextMenuTrigger,
   type RibbonAction,
-} from "@open-document/ui/ribbon";
-import { messages } from "@open-document/ui/messages";
-import { Icon } from "@open-document/ui/icons";
-import { xlsxWorksheetCount } from "@open-document/wasm/engine-source";
+} from "@wasmoffice/ui/ribbon";
+import { messages } from "@wasmoffice/ui/messages";
+import { Icon } from "@wasmoffice/ui/icons";
+import { xlsxWorksheetCount } from "@wasmoffice/wasm/engine-source";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
   preserveGridDraft,
@@ -149,7 +146,7 @@ export function XlsxSheetStrip({
   ];
   const nav = (
     <nav
-      className="od-sheets"
+      className="wasmoffice-sheets"
       aria-label={t.sheet}
       onMouseDown={preserveGridDraft}
     >
@@ -168,11 +165,11 @@ export function XlsxSheetStrip({
         </CatalogButton>
       ))}
       {manage && (
-        <div className="od-sheets-actions">
+        <div className="wasmoffice-sheets-actions">
           <CatalogButton
             controller={controller}
             type="button"
-            className="od-icon-command"
+            className="wasmoffice-icon-command"
             aria-label={t.addSheet}
             title={t.addSheet}
             disabled={
@@ -189,7 +186,7 @@ export function XlsxSheetStrip({
           <CatalogButton
             controller={controller}
             type="button"
-            className="od-icon-command"
+            className="wasmoffice-icon-command"
             aria-label={t.manageSheets}
             title={t.manageSheets}
             disabled={disabled}

@@ -38,7 +38,7 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
     <EditorCommandProvider commands={controller.commands}>
       <CSPProvider nonce={controller.options.styleNonce}>
         <section
-          className="od-root"
+          className="wasmoffice-root"
           lang={locale}
           onCompositionStartCapture={(event) => {
             const field = event.target;
@@ -112,7 +112,8 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
               controller.commands.getSnapshot(formatCommand) &&
               !target.closest('[role="dialog"]') &&
               !target.matches("input,select,[contenteditable=true]") &&
-              (!target.matches("textarea") || !!target.closest(".od-surface"))
+              (!target.matches("textarea") ||
+                !!target.closest(".wasmoffice-surface"))
             ) {
               event.preventDefault();
               if (controller.commands.getSnapshot(formatCommand)?.enabled)
@@ -147,11 +148,11 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
             <RibbonRegion {...props} />
           </ShellSlot>
           <Notices controller={controller} />
-          <div className="od-workbench" data-format={format}>
+          <div className="wasmoffice-workbench" data-format={format}>
             <ShellSlot {...props} name="navigation">
               <CatalogRegion {...props} slot="pages-list" />
             </ShellSlot>
-            <div className="od-workspace">
+            <div className="wasmoffice-workspace">
               <ProductRegion {...props} slot="before-surface" />
               <SurfaceRegion {...props} />
               <ProductRegion {...props} slot="below-surface" />

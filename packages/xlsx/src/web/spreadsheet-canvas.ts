@@ -1,5 +1,5 @@
-import { CanvasSurface } from "@open-document/web-core/canvas-surface";
-import { closeSurfaceBitmaps } from "@open-document/web-core/image";
+import { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
+import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
 import type { XlsxBitmaps } from "../core/xlsx-media.js";
 import type { XlsxViewport } from "../core/xlsx-grid.js";
 import type { XlsxQuery } from "../core/xlsx-query.js";

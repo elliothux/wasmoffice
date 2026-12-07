@@ -1,5 +1,5 @@
 import { Connection, documentFailure } from "./connection.js";
-import type { InputLimits } from "@open-document/wasm/abi/session";
+import type { InputLimits } from "@wasmoffice/wasm/abi/session";
 import type { Response } from "./protocol.js";
 
 type IdleWorker = {

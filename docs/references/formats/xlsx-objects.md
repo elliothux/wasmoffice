@@ -99,7 +99,7 @@ CSV 采用 CRLF 行尾，含逗号、引号、CR/LF 的字段加引号，内部�
 
 目标缺少 comments/VML 时沿既有资源事务创建；只有文字的导入便笺补齐默认框。源、作者、资源、关系、内容类型与值/公式共用一次精确历史及预算检查，失败保留文档。`comments/vml/threads/people` 四个字符串合计最多 2 Mi UTF-16 单元，捕获时逐条检查实际展开长度，包含命名空间、作者和框类型；沿原有 4096 项及 1048576 单元便笺文字限制。未知/共享/外链 VML、未知线程结构、源身份注入、范围外地址和异常 XML 继续保护。默认便笺面板、角标和可访问描述读取同一结果，静态 PDF 继续排除便笺。实现归 [`clipboard-notes.mbt`](../../../modules/formats/src/xlsx/clipboard-notes.mbt)与 [`notes-import.mbt`](../../../modules/formats/src/xlsx/notes-import.mbt)，复制范围、目标覆盖与独立身份依据 [ONLYOFFICE moveRangeComments](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/CellComment.js#L550-L586)；未复制上游源码。
 
-`SpreadsheetEditor.clipboard.copyCells()` 先提交原生草稿，再将片段及普通 TSV 写入系统剪贴板。`pasteCells(mode = "all", transpose = false)` 读取相同载荷，沿队列检查字体、revision 和生命周期后提交；默认面板提供四种模式和转置开关。载荷类型为 Chromium 的 `web application/x-open-document-cells`。普通原生粘贴及 `paste(text)` 保持上述 TSV 语义；普通 `copy()` 也先提交已接受草稿。读取/写入权限失败保留源，晚到读取不能修改已关闭的编辑器。
+`SpreadsheetEditor.clipboard.copyCells()` 先提交原生草稿，再将片段及普通 TSV 写入系统剪贴板。`pasteCells(mode = "all", transpose = false)` 读取相同载荷，沿队列检查字体、revision 和生命周期后提交；默认面板提供四种模式和转置开关。载荷类型为 Chromium 的 `web application/x-wasmoffice-cells`。普通原生粘贴及 `paste(text)` 保持上述 TSV 语义；普通 `copy()` 也先提交已接受草稿。读取/写入权限失败保留源，晚到读取不能修改已关闭的编辑器。
 
 片段最多 4096 格、1024 个合并范围、1048576 UTF-16 单元的值/公式文字；每格文字最多 32767 单元，公式最多 8192 单元。Web 写入的 JSON 最多 4194304 UTF-16 单元，读取最多 8 MiB。Wasm、Worker 和核心分别校验载荷，现有样式、历史、源、字体及输出预算继续生效。实现归 [`cell-fragment.mbt`](../../../modules/formats/src/xlsx/cell-fragment.mbt)、[`clipboard-transpose.mbt`](../../../modules/formats/src/xlsx/clipboard-transpose.mbt)及 [`spreadsheet-clipboard.ts`](../../../packages/xlsx/src/web/spreadsheet-clipboard.ts)。
 
@@ -113,7 +113,7 @@ CSV 采用 CRLF 行尾，含逗号、引号、CR/LF 的字段加引号，内部�
 
 普通条件格式和数据验证按实际交集随格移动，目标规则只裁掉覆盖区。重叠移动按原始归属计算，跨表复制原生规则片段并补齐命名空间；范围外规则、容器显示设置和提示保持。逐格公式保留原位置的引用语义，完整落在源区的引用随格移动；跨表未移动的本地引用保留原表。其他表内的依赖规则同步更新，公式型色阶/数据条阈值按整条规则处理。不同公式分组、优先级和验证 `count` 复用上述规则变换；同表保留的色阶/数据条覆盖区共用统计样本。规则归属沿 [ONLYOFFICE 条件格式迁移](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L13432-L13507)和[数据验证迁移](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L13233-L13257)，引用处理复用本节的移动合同。
 
-`SpreadsheetEditor.clipboard.copyCells(true)` 和默认“剪切单元格”按钮先写系统剪贴板，源格在粘贴成功前保留。剪切只携带显示值 TSV 和 `web application/x-open-document-cut` 的工作簿身份、源范围与 revision；核心在 `pasteCells("all", false)` 时校验并移动实际源内容，不要求先生成复制片段。网格原生剪切/粘贴复用该入口，草稿文字仍沿原生文字输入。消费后、源文档编辑后或重开工作簿后的旧载荷拒绝；跨工作簿、选择性粘贴及转置剪切也拒绝。普通 TSV 和复制片段沿原合同。
+`SpreadsheetEditor.clipboard.copyCells(true)` 和默认“剪切单元格”按钮先写系统剪贴板，源格在粘贴成功前保留。剪切只携带显示值 TSV 和 `web application/x-wasmoffice-cut` 的工作簿身份、源范围与 revision；核心在 `pasteCells("all", false)` 时校验并移动实际源内容，不要求先生成复制片段。网格原生剪切/粘贴复用该入口，草稿文字仍沿原生文字输入。消费后、源文档编辑后或重开工作簿后的旧载荷拒绝；跨工作簿、选择性粘贴及转置剪切也拒绝。普通 TSV 和复制片段沿原合同。
 
 移动最多 4096 格和 1024 个合并范围；工作簿源、公式、链接及迷你图组节点源合计最多 1 Mi UTF-16 单元，搬移与改写的单元格源合计最多 1 Mi 单元。每表最多 4096 个链接，单表生成的链接源最多 2 Mi 单元。规则沿既有 100000 格、4 Mi 字符和 4096 片段工作上限；每表至多 4096 条条件规则和 4096 条验证。全部变动仍受 4 MiB 历史及包输出预算约束。被保护的源、目标或受影响公式/链接/规则/迷你图拒绝。未知资源、原生表、透视及带筛选/排序的工作簿保持保护，未限定工作表的名称引用及需改写的不透明名称源继续保护；跨表打印范围的归属转移继续实施。实现归 [`move-cells.mbt`](../../../modules/formats/src/xlsx/move-cells.mbt)、[`move-reference.mbt`](../../../modules/formats/src/xlsx/move-reference.mbt)、[`move-hyperlinks.mbt`](../../../modules/formats/src/xlsx/move-hyperlinks.mbt)、[`move-rules.mbt`](../../../modules/formats/src/xlsx/move-rules.mbt)、[`rule-fragments.mbt`](../../../modules/formats/src/xlsx/rule-fragments.mbt)和 [`move-resources.mbt`](../../../modules/formats/src/xlsx/move-resources.mbt)。
 
@@ -129,7 +129,7 @@ CSV 采用 CRLF 行尾，含逗号、引号、CR/LF 的字段加引号，内部�
 
 `SpreadsheetEditor.clipboard.copyDrawing(id)` 复制一个普通 PNG/JPEG 图片、矩形、椭圆、直线、文本框或工作表图表。默认图片、图形和图表面板提供“复制绘图”，对象和已选择绘图的网格支持 Ctrl/Meta+C。`pasteDrawing()` 与“粘贴绘图”支持同表、跨表和跨工作簿；本页面的网格原生粘贴也识别复制片段。新对象放在选区左上格和最上层，分配独立本地身份。保留三种锚点、尺寸、零轴直线、裁剪、名称、替代文字、可见和打印策略。
 
-剪贴板格式为 `web application/x-open-document-drawing`。核心快照携带选中对象的原生片段、所需图片或图表数据及字体名/主题色。图表只携带当前标签、系列值和独立可见性，不复制来源公式或无关单元格。源文稿后续修改、关闭或替换不改变快照，允许重复粘贴。图片使用快照内的压缩字节；每次粘贴创建目标媒体、关系及内容类型。字体和主题会改变图形解释时，核心在目标对象中写明源字体与 RGB，保留原外观；宿主仍须提供该字体。未改源、命名空间和图片注释保留，需要重建的样式源若带注释则保护，避免丢失内容。
+剪贴板格式为 `web application/x-wasmoffice-drawing`。核心快照携带选中对象的原生片段、所需图片或图表数据及字体名/主题色。图表只携带当前标签、系列值和独立可见性，不复制来源公式或无关单元格。源文稿后续修改、关闭或替换不改变快照，允许重复粘贴。图片使用快照内的压缩字节；每次粘贴创建目标媒体、关系及内容类型。字体和主题会改变图形解释时，核心在目标对象中写明源字体与 RGB，保留原外观；宿主仍须提供该字体。未改源、命名空间和图片注释保留，需要重建的样式源若带注释则保护，避免丢失内容。
 
 普通图表的快照保留完整系列长度、空值、散点数值轴、原配色及各来源的可见性。每次粘贴创建独立隐藏数据表和原生图表，绑定新表中的普通值，目标格不被覆盖。数据表可沿既有表管理显示并编辑；副本之间独立，后续输入自动更新所属图表。来源公式保存为当前计算值。图表和数据表、关系及内容类型共用一项精确历史；工作簿结构保护会拒绝该粘贴。删除图表保留数据表，避免删除后续输入；用户可显式删除数据表。实现归 [`chart-fragment.mbt`](../../../modules/formats/src/xlsx/chart-fragment.mbt)，从缓存重建数据表参考 [ONLYOFFICE getWorksheetsFromCache](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/ChartSpace.js#L2169-L2264)。
 
@@ -139,7 +139,7 @@ CSV 采用 CRLF 行尾，含逗号、引号、CR/LF 的字段加引号，内部�
 
 ### 工作表绘图剪切
 
-`SpreadsheetEditor.clipboard.cutDrawing(id)` 先写系统剪贴板，保留源对象和文稿历史。默认图片、图形和图表属性面板提供“剪切绘图”，对象键盘支持 Ctrl/Meta+X；网格已选择的绘图也沿同一入口。`pasteDrawing()` 和默认“粘贴绘图”把对象搬到当前选区左上格，网格原生粘贴识别同一标记。剪切载荷 `web application/x-open-document-drawing-cut` 只包含工作簿身份、源表、对象 ID 和 revision，最多 4096 字节。写剪贴板失败不删源；编辑、重开或已经成功搬移后的旧标记拒绝。跨工作簿剪切仍拒绝。
+`SpreadsheetEditor.clipboard.cutDrawing(id)` 先写系统剪贴板，保留源对象和文稿历史。默认图片、图形和图表属性面板提供“剪切绘图”，对象键盘支持 Ctrl/Meta+X；网格已选择的绘图也沿同一入口。`pasteDrawing()` 和默认“粘贴绘图”把对象搬到当前选区左上格，网格原生粘贴识别同一标记。剪切载荷 `web application/x-wasmoffice-drawing-cut` 只包含工作簿身份、源表、对象 ID 和 revision，最多 4096 字节。写剪贴板失败不删源；编辑、重开或已经成功搬移后的旧标记拒绝。跨工作簿剪切仍拒绝。
 
 核心命令为 `editSheet(revision, targetSheet, { action: "moveDrawing", sourceSheet, objectId })`。普通图片、图形、文本框和图表可在同表或同一工作簿的不同表之间搬移。保留三种锚点、尺寸、零轴直线、裁剪、文字、可见及打印策略；对象放在目标绘图最上层。同表保留 ID，跨表只在本地 ID 冲突时重映射。坐标与身份沿源补丁修改，保留未改注释和命名空间。相同位置的同表搬移不新增历史。
 

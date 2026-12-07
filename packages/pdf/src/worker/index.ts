@@ -1,11 +1,11 @@
 import {
   backgroundCheckpoint,
   serveDocument,
-} from "@open-document/web-core/worker";
+} from "@wasmoffice/web-core/worker";
 import {
   readSourceRanges,
   type RangeSource,
-} from "@open-document/wasm/range-source";
+} from "@wasmoffice/wasm/range-source";
 import type { PdfCommand, PdfResult } from "../core/pdf-types.js";
 import type { PdfSession } from "../core/pdf.js";
 import { instantiatePdf } from "../core/engine.js";
@@ -13,8 +13,8 @@ import type { PdfDecodeRequest, PdfFileCommand } from "../headless.js";
 import { pdfRasterEdit, type PdfRasterEdit } from "../core/pdf-media.js";
 import { decodeRaster } from "./decode-raster.js";
 import { pdfFileSource } from "./file-source.js";
-import { completeFrame } from "@open-document/web-core/frame";
-import { rasterThumbnail } from "@open-document/web-core/thumbnail";
+import { completeFrame } from "@wasmoffice/web-core/frame";
+import { rasterThumbnail } from "@wasmoffice/web-core/thumbnail";
 import type {
   PdfBitmapRequest,
   PdfFrameRequest,

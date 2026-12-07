@@ -1,8 +1,8 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "open_document/formats/internal/protection"
+package "wasmoffice/formats/internal/protection"
 
 import {
-  "open_document/core/failure",
+  "wasmoffice/core/failure",
 }
 
 // Values

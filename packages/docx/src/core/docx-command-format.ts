@@ -29,7 +29,7 @@ import {
   type DocxListEdit,
   type DocxListCatalog,
 } from "./docx-list.js";
-import { DocumentError } from "@open-document/wasm/abi/session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 
 import {
   type DocxThemeColors,
@@ -40,10 +40,10 @@ import {
   type DocxThemeFontEdit,
 } from "./docx-theme.js";
 
-import type { Budget } from "@open-document/wasm/abi/validation";
+import type { Budget } from "@wasmoffice/wasm/abi/validation";
 import type { DocxSelection } from "./docx-hit.js";
 
-import { type ShapeBatch } from "@open-document/wasm/abi/shape";
+import { type ShapeBatch } from "@wasmoffice/wasm/abi/shape";
 import type { DocxQuery } from "./foundation.js";
 import type { DocxRuntime } from "./docx-session.js";
 export const docxFormatCommands = {

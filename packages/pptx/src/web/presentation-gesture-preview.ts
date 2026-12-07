@@ -1,4 +1,4 @@
-import type { GestureOutline } from "@open-document/web-core/gesture-overlay";
+import type { GestureOutline } from "@wasmoffice/web-core/gesture-overlay";
 import type {
   PptxCommand,
   PptxGeometry,

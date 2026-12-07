@@ -1,4 +1,4 @@
-import { record, integer } from "@open-document/wasm/abi/validation";
+import { record, integer } from "@wasmoffice/wasm/abi/validation";
 import { checkDrawingAnchor, type DrawingAnchor } from "./preview.js";
 import type { DocxPosition } from "./docx-hit.js";
 import { isDocxSelection } from "./docx-search.js";

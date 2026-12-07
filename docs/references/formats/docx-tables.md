@@ -116,7 +116,7 @@ DOCX Flow 保留内外表层级。`Table.rows` 只含单元格的直属段落；
 
 简单 `PAGE`、`NUMPAGES` 域可随整格、跨格矩形及完整合并格转移。TSV 使用当前布局的实际值，富文本保留原生指令、显式编号格式和解析后的字符格式。布局要求及缓存规则复用[正文域片段](#正文富文本片段)；MoonBit `table_clipboard` 也接受可选 `layout`，同步及 Worker 桥传入当前布局。粘贴可覆盖目标简单域并扩展网格，只更新新域缓存；已有域缓存保持。域、图片、文字及扩表共用一项精确历史。原生输入、Enter 和组合输入沿所选主格处理，整格删除清空域并保留网格。含简单域段落的普通文字可查找替换；图片和域均占一个逻辑位置。
 
-默认复制及显式“剪切单元格”同时写 `text/plain` 和 Chromium 自定义类型 `web application/x-open-document-docx-cells`。`tableClipboard(revision, selection, cut = false)` 在 `cut=true` 时检查图片和域的完整富文本及原生删除权限，查询保持只读。剪贴板写入成功后，Web 再核对文档、revision、选择和生命周期，沿既有范围删除事务清空所选完整单元格。写入失败不修改源；切出的图片资源仍留在源包，支持精确撤销。底层纯文本 selectedText(cut=true) 继续保护图片和域；默认正文富文本剪切归下节。
+默认复制及显式“剪切单元格”同时写 `text/plain` 和 Chromium 自定义类型 `web application/x-wasmoffice-docx-cells`。`tableClipboard(revision, selection, cut = false)` 在 `cut=true` 时检查图片和域的完整富文本及原生删除权限，查询保持只读。剪贴板写入成功后，Web 再核对文档、revision、选择和生命周期，沿既有范围删除事务清空所选完整单元格。写入失败不修改源；切出的图片资源仍留在源包，支持精确撤销。底层纯文本 selectedText(cut=true) 继续保护图片和域；默认正文富文本剪切归下节。
 
 默认“粘贴单元格”及 Web foundation 导出的 `pasteDocxCells(editor)` 优先读取片段；只有缺少此类型时读取 TSV。无效片段不回退成文字。读取后核对文档、revision、选择和生命周期，再沿既有编辑队列提交。
 
@@ -222,7 +222,7 @@ HTML 输入支持 `table`、`caption`、`thead/tbody/tfoot` 行组、`tr`、`td/
 
 单段粘贴保留目标段落属性，源字符格式随文字插入。多段粘贴使用源段落属性，保留目标前后文字的字符格式；最后一个部分段落当前也使用源段落属性。光标停在插入末尾，继续输入继承源字符格式。文字、资源、选择和所有段落合为一项精确历史。
 
-默认 Copy/Cut 与原生快捷键携带 `text/plain` 及 Chromium 自定义类型 `web application/x-open-document-docx-body`。写入成功且文档、revision、选择仍一致时才剪切。默认粘贴面板的“保留源格式粘贴”、Ctrl/Cmd+V 和导出的 `pasteDocxSelection(editor)` 优先读取正文片段，其次读取单元格片段，缺少原生类型时粘贴纯文本。无效原生片段拒绝，读取期间目标变化保留文档。`paste(text)` 及原生普通 paste 事件继续采用纯文本路径。
+默认 Copy/Cut 与原生快捷键携带 `text/plain` 及 Chromium 自定义类型 `web application/x-wasmoffice-docx-body`。写入成功且文档、revision、选择仍一致时才剪切。默认粘贴面板的“保留源格式粘贴”、Ctrl/Cmd+V 和导出的 `pasteDocxSelection(editor)` 优先读取正文片段，其次读取单元格片段，缺少原生类型时粘贴纯文本。无效原生片段拒绝，读取期间目标变化保留文档。`paste(text)` 及原生普通 paste 事件继续采用纯文本路径。
 
 最多 1024 个正文块、65536 文字单元；表格读取和粘贴另沿用[HTML 表格](#html-表格)的数量与网格预算。片段、图片、链接、书签及编号采用上述共享预算，Web 读取 Blob 前限 4 MiB。域另沿用每段 64 个及正文布局 4096 个位置的上限。跨不同表格端点、部分跨入格内、批注/修订/复杂域及部分书签转移继续实施；HTML/Markdown 输入范围归各自章节。实现归 [`fragment-copy.mbt`](../../../modules/formats/src/docx/fragment-copy.mbt)、[`fragment-import.mbt`](../../../modules/formats/src/docx/fragment-import.mbt) 和 [`fragment-paste.mbt`](../../../modules/formats/src/docx/fragment-paste.mbt)。段落拆分和首尾合并参考 [ONLYOFFICE SelectedContent](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/SelectedContent.js#L1021-L1198)，未复制上游执行代码。
 

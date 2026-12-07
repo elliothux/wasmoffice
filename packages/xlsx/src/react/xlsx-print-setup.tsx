@@ -1,9 +1,9 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
-import { useTargetDraftState } from "@open-document/ui/target-draft";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
+import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { Command, Group } from "@open-document/ui/controls";
+import { messages } from "@wasmoffice/ui/messages";
+import { Command, Group } from "@wasmoffice/ui/controls";
 import {
   xlsxHeaderFooterTextUnits,
   xlsxPrintAreaUnits,
@@ -12,8 +12,8 @@ import {
   xlsxPrintScaleMax,
   xlsxPrintScaleMin,
   xlsxPrintTitleUnits,
-} from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+} from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 import { xlsxMessage } from "./xlsx-message.js";
 
 type PrintProps = {

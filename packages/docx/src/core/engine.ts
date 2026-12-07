@@ -1,5 +1,5 @@
-import { engineModule, instantiateEngine } from "@open-document/wasm/loader";
-import type { EngineHandle } from "@open-document/wasm";
+import { engineModule, instantiateEngine } from "@wasmoffice/wasm/loader";
+import type { EngineHandle } from "@wasmoffice/wasm";
 import { FoundationSession } from "./foundation.js";
 
 export function instantiateDocx(module: WebAssembly.Module): FoundationSession {

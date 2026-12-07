@@ -1,4 +1,4 @@
-import { EditorState } from "@open-document/web-core/editor-state";
+import { EditorState } from "@wasmoffice/web-core/editor-state";
 import type { PdfQuery } from "../core/pdf.js";
 import type { PdfMarqueeMode } from "./pdf-marquee.js";
 import type { PdfDraftState } from "./pdf-draft-session.js";

@@ -1,7 +1,7 @@
 import { checkImageTileEdit } from "./pptx-image-tile.js";
 import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import { checkPptxConnectorEdit } from "./pptx-connectors.js";
-import { record } from "@open-document/wasm/abi/validation";
+import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   pptxDiagramItemCount,
   pptxDiagramLabelUnits,
@@ -10,7 +10,7 @@ import {
   pptxTableCellCount,
   pptxTableColumnCount,
   pptxTableRowCount,
-} from "@open-document/wasm/engine-source";
+} from "@wasmoffice/wasm/engine-source";
 import {
   pptxInsertKinds,
   checkPptxShapeEdit,

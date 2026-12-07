@@ -1,5 +1,5 @@
-import { engineModule, instantiateEngine } from "@open-document/wasm/loader";
-import type { EngineHandle } from "@open-document/wasm";
+import { engineModule, instantiateEngine } from "@wasmoffice/wasm/loader";
+import type { EngineHandle } from "@wasmoffice/wasm";
 import { XlsxSession } from "./xlsx.js";
 
 export function instantiateXlsx(module: WebAssembly.Module): XlsxSession {

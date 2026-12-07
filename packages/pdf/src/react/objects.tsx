@@ -1,9 +1,9 @@
 import { useLayoutEffect, useState } from "react";
-import { Command, Group } from "@open-document/ui/controls";
+import { Command, Group } from "@wasmoffice/ui/controls";
 import type { PdfObject, PdfTextSpec } from "../core/pdf.js";
 import type { PdfEditor } from "../web/index.js";
 import type { PanelProps } from "./context.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 const contentIcons = [
   "text-box",
@@ -57,7 +57,7 @@ export function ImageInput({
   replace = false,
 }: PanelProps & { replace?: boolean }) {
   return (
-    <label className="od-command">
+    <label className="wasmoffice-command">
       <Icon name="upload" />
       {state.locale === "zh-CN"
         ? replace

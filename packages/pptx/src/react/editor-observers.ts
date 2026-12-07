@@ -1,5 +1,5 @@
 import type { PresentationEditor } from "../web/index.js";
-import type { PanelSlot } from "@open-document/ui/types";
+import type { PanelSlot } from "@wasmoffice/ui/types";
 
 export function pptxCatalog(editor: PresentationEditor): readonly unknown[] {
   const q = editor.getSnapshot().data;

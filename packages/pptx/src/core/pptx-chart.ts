@@ -1,9 +1,9 @@
-import { record } from "@open-document/wasm/abi/validation";
-import { checkChartSettings as checkPptxChart } from "@open-document/wasm/abi/chart";
+import { record } from "@wasmoffice/wasm/abi/validation";
+import { checkChartSettings as checkPptxChart } from "@wasmoffice/wasm/abi/chart";
 export {
   checkChartSettings as checkPptxChart,
   type ChartSettings as PptxChart,
-} from "@open-document/wasm/abi/chart";
+} from "@wasmoffice/wasm/abi/chart";
 
 export function checkPptxChartEdit(value: unknown): boolean {
   const change = record(value);

@@ -1,6 +1,6 @@
 import type { CellValue } from "./xlsx.js";
-import { integer, record } from "@open-document/wasm/abi/validation";
-import { xlsxSlicerMembers } from "@open-document/wasm/engine-source";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
+import { xlsxSlicerMembers } from "@wasmoffice/wasm/engine-source";
 
 const lastSlicerMember = xlsxSlicerMembers - 1;
 

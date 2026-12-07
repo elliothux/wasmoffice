@@ -1,4 +1,4 @@
-import { documentErrorMessage } from "@open-document/web-core/document-error-message";
+import { documentErrorMessage } from "@wasmoffice/web-core/document-error-message";
 import { validationReasons } from "./presentation-validation-messages.js";
 import { reviewReasons } from "./presentation-review-messages.js";
 import { contentReasons } from "./presentation-content-messages.js";

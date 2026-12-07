@@ -336,7 +336,7 @@ fn revision_retained_text(
   }
   let fragment = @xml.Document::parse(
     @utf8.encode(
-      "<od:revision xmlns:od=\"urn:open-document:revision\">" +
+      "<od:revision xmlns:od=\"urn:wasmoffice:revision\">" +
       content +
       "</od:revision>",
     ),

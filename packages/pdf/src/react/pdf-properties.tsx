@@ -1,10 +1,10 @@
-import { Command } from "@open-document/ui/controls";
+import { Command } from "@wasmoffice/ui/controls";
 import { PdfDraftForm } from "./pdf-draft-form.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import type { PanelProps } from "./context.js";
 import { pdfReason } from "./pdf-messages.js";
 import { ImageInput, usePdfObjects } from "./objects.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export type PdfPropertyTask =
   "content" | "annotations" | "forms" | "metadata" | "pages";

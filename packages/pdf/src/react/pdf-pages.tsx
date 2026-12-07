@@ -1,20 +1,17 @@
-import {
-  CatalogButton,
-  useCatalogLocked,
-} from "@open-document/ui/catalog-button";
+import { CatalogButton, useCatalogLocked } from "@wasmoffice/ui/catalog-button";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
-import { EditorStore } from "@open-document/web-core/editor-store";
-import { equalProjection } from "@open-document/ui/editor-slices";
-import { identity, useEditorSlice } from "@open-document/ui/use-editor-slice";
-import { Command, Group } from "@open-document/ui/controls";
-import { messages } from "@open-document/ui/messages";
-import { downloadBytes } from "@open-document/web-core/download";
+import { EditorStore } from "@wasmoffice/web-core/editor-store";
+import { equalProjection } from "@wasmoffice/ui/editor-slices";
+import { identity, useEditorSlice } from "@wasmoffice/ui/use-editor-slice";
+import { Command, Group } from "@wasmoffice/ui/controls";
+import { messages } from "@wasmoffice/ui/messages";
+import { downloadBytes } from "@wasmoffice/web-core/download";
 import type { PdfNavigation, PdfDestination } from "../core/pdf.js";
-import { CachedThumbnail, useThumbnails } from "@open-document/ui/thumbnails";
+import { CachedThumbnail, useThumbnails } from "@wasmoffice/ui/thumbnails";
 import { pdfReason } from "./pdf-messages.js";
 import { PageArrangeControls } from "./page-arrange.js";
 import type { PanelProps } from "./context.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 import { toggleSidebar, useSidebarCollapsed } from "./pdf-view-controls.js";
 
 export function PageTools(props: PanelProps) {
@@ -43,12 +40,12 @@ export function PageTools(props: PanelProps) {
       {query.pageOrderReason && (
         <p role="status">{pdfReason(state.locale, query.pageOrderReason)}</p>
       )}
-      <fieldset className="od-pdf-pages">
+      <fieldset className="wasmoffice-pdf-pages">
         <legend>
           <Icon name="file-stack" />
           {zh ? "选择页面" : "Select pages"}
         </legend>
-        <div className="od-pdf-page-options">
+        <div className="wasmoffice-pdf-page-options">
           {query.pages.map((page, index) => (
             <label key={page.id}>
               <input
@@ -129,7 +126,7 @@ export function PageTools(props: PanelProps) {
         />
         <button
           type="button"
-          className="od-command"
+          className="wasmoffice-command"
           title={t.deleteHint}
           disabled={orderBlocked || targets.length >= query.pages.length}
           onClick={() =>
@@ -155,7 +152,7 @@ export function PageTools(props: PanelProps) {
             }
           />
           {[false, true].map((replace) => (
-            <label key={String(replace)} className="od-command">
+            <label key={String(replace)} className="wasmoffice-command">
               <Icon name="upload" />
               {state.locale === "zh-CN"
                 ? replace
@@ -269,10 +266,10 @@ export function PageList({ controller, state, file, disabled }: PanelProps) {
   if (file.format !== "pdf") return null;
   if (collapsed) {
     return (
-      <div className="od-pdf-sidebar-collapsed">
+      <div className="wasmoffice-pdf-sidebar-collapsed">
         <button
           type="button"
-          className="od-icon-command"
+          className="wasmoffice-icon-command"
           aria-label={zh ? "展开页面栏" : "Expand pages sidebar"}
           title={zh ? "展开页面栏" : "Expand pages sidebar"}
           aria-expanded={false}
@@ -284,12 +281,15 @@ export function PageList({ controller, state, file, disabled }: PanelProps) {
     );
   }
   return (
-    <nav className="od-sidebar od-pdf-sidebar" aria-label={t.pages}>
-      <div className="od-pdf-sidebar-header">
+    <nav
+      className="wasmoffice-sidebar wasmoffice-pdf-sidebar"
+      aria-label={t.pages}
+    >
+      <div className="wasmoffice-pdf-sidebar-header">
         <span>{t.pages}</span>
         <button
           type="button"
-          className="od-icon-command"
+          className="wasmoffice-icon-command"
           aria-label={zh ? "收起页面栏" : "Collapse pages sidebar"}
           title={zh ? "收起页面栏" : "Collapse pages sidebar"}
           aria-expanded={true}
@@ -314,15 +314,15 @@ export function PageList({ controller, state, file, disabled }: PanelProps) {
           navigation
           disabled={disabled}
           aria-current={state.document?.page === index ? "page" : undefined}
-          className="od-page-thumb"
+          className="wasmoffice-page-thumb"
           onClick={() => controller.run(() => file.editor.goToPage(page.id))}
         >
           <CachedThumbnail
             cache={thumbnails}
             id={page.id}
-            className="od-page-thumb-image"
+            className="wasmoffice-page-thumb-image"
           />
-          <span className="od-page-thumb-label">
+          <span className="wasmoffice-page-thumb-label">
             {t.pages} {index + 1}
           </span>
         </CatalogButton>

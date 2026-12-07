@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { xlsxTableStyleStripeSize } from "@open-document/wasm/engine-source";
+import { xlsxTableStyleStripeSize } from "@wasmoffice/wasm/engine-source";
 import {
   xlsxTableStyleRegions,
   xlsxBorderStyles,
@@ -7,12 +7,12 @@ import {
   type XlsxCellBorder,
 } from "../web/xlsx.js";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { XlsxFormatFields } from "./xlsx-format-fields.js";
 import { tableStyleLabel } from "./xlsx-table-style-label.js";
 import { xlsxMessage } from "./xlsx-message.js";
 import { tableStyleNames } from "./xlsx-table-style.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function XlsxTableStyleDefinitions(props: PanelProps) {
   const [original, setOriginal] = useState<string | null>(null),

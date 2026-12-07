@@ -1,4 +1,4 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import type { XlsxDrawingFrame } from "./xlsx-drawing-frame.js";
 import type { XlsxDrawingRegion } from "./xlsx-drawing-pointer.js";
 

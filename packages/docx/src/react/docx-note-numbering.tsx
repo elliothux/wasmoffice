@@ -6,9 +6,9 @@ import {
   type DocxNoteNumberingValue,
 } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { docxNumberingStartMax } from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
+import { messages } from "@wasmoffice/ui/messages";
+import { docxNumberingStartMax } from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxNoteNumbering({
   controller,

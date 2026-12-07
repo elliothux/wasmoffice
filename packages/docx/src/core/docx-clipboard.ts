@@ -1,4 +1,4 @@
-import { docxMarkupSourceUnits } from "@open-document/wasm/engine-source";
+import { docxMarkupSourceUnits } from "@wasmoffice/wasm/engine-source";
 import { type DocxTableClipboard } from "./docx-table.js";
 export type DocxClipboard = DocxTableClipboard & { kind: "body" | "cells" };
 export type DocxPasteMode = "source" | "merge" | "text";

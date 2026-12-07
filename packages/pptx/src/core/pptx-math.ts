@@ -1,10 +1,10 @@
-import { integer, record } from "@open-document/wasm/abi/validation";
+import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   latexSourceUnits,
   mathFontUnits,
-} from "@open-document/wasm/engine-source";
-import type { MathFormat } from "@open-document/wasm/abi/math";
-export type { MathFormat } from "@open-document/wasm/abi/math";
+} from "@wasmoffice/wasm/engine-source";
+import type { MathFormat } from "@wasmoffice/wasm/abi/math";
+export type { MathFormat } from "@wasmoffice/wasm/abi/math";
 
 export interface PptxMathTarget {
   object: string;

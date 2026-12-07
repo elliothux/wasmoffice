@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import type { DocumentEditor, DocumentIndexes } from "../web/editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
-import { docxIndexLabelUnits } from "@open-document/wasm/engine-source";
-import { Icon } from "@open-document/ui/icons";
-import { useTargetDraft } from "@open-document/ui/target-draft";
+import { messages } from "@wasmoffice/ui/messages";
+import { docxIndexLabelUnits } from "@wasmoffice/wasm/engine-source";
+import { Icon } from "@wasmoffice/ui/icons";
+import { useTargetDraft } from "@wasmoffice/ui/target-draft";
 
 export function DocxIndex({
   controller,

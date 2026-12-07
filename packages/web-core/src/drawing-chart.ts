@@ -1,6 +1,6 @@
 import type { Canvas2D } from "./canvas-context.js";
-import type { DrawRect } from "@open-document/wasm/abi/drawing";
-import type { SceneReplay } from "@open-document/wasm/abi/flat-scene";
+import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
+import type { SceneReplay } from "@wasmoffice/wasm/abi/flat-scene";
 
 const pixelLimit = 2_097_152;
 const keyLimit = 1_048_576;

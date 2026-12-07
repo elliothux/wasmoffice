@@ -5,12 +5,12 @@ import type { DocxPointerHost } from "./document-pointer.js";
 import {
   MarqueeAndInkSession,
   InkStrokeOverlay,
-} from "@open-document/web-core/marquee-ink-session";
+} from "@wasmoffice/web-core/marquee-ink-session";
 import {
   PointerSelection,
   clampPointerPoint,
   type PointerPoint,
-} from "@open-document/web-core/pointer-selection";
+} from "@wasmoffice/web-core/pointer-selection";
 
 interface Draft {
   revision: number;

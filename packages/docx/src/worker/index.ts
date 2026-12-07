@@ -1,8 +1,8 @@
-import { serveDocument } from "@open-document/web-core/worker";
-import type { OfficeCommand } from "@open-document/web-core/protocol";
+import { serveDocument } from "@wasmoffice/web-core/worker";
+import type { OfficeCommand } from "@wasmoffice/web-core/protocol";
 import type { DocxCommand } from "../core/docx-command.js";
 import { instantiateDocx } from "../core/engine.js";
-import { completeFrame } from "@open-document/web-core/frame";
+import { completeFrame } from "@wasmoffice/web-core/frame";
 import {
   docxSelectionRequest,
   type DocxFrameRequest,

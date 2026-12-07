@@ -1,4 +1,4 @@
-import { fitPageZoom } from "@open-document/web-core/viewport-zoom";
+import { fitPageZoom } from "@wasmoffice/web-core/viewport-zoom";
 import type {
   PptxGeometry,
   PptxPoint,
@@ -9,12 +9,12 @@ import type {
   PptxGuide,
   PptxQuery,
 } from "../core/pptx.js";
-import { CanvasSurface } from "@open-document/web-core/canvas-surface";
-import { needsEditorRecovery } from "@open-document/web-core/frame";
+import { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
+import { needsEditorRecovery } from "@wasmoffice/web-core/frame";
 import {
   GestureOverlay,
   type GestureOutline,
-} from "@open-document/web-core/gesture-overlay";
+} from "@wasmoffice/web-core/gesture-overlay";
 import { drawMarqueeRect, type MarqueeRect } from "./presentation-marquee.js";
 import type { PptxPresentation } from "../core/pptx-frame.js";
 import type { PptxClient } from "./pptx.js";

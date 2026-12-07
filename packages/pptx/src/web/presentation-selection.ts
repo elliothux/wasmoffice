@@ -1,5 +1,5 @@
 import type { PptxGeometry, PptxPoint } from "../core/pptx.js";
-import { pptxObjectSelectionCount } from "@open-document/wasm/engine-source";
+import { pptxObjectSelectionCount } from "@wasmoffice/wasm/engine-source";
 import { PresentationInputError } from "./presentation-input-error.js";
 import type {
   PptxHit,

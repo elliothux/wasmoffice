@@ -1,5 +1,5 @@
 import { type PptxImageTile } from "./pptx-image-tile.js";
-import type { DrawRect, DrawMatrix } from "@open-document/wasm/abi/drawing";
+import type { DrawRect, DrawMatrix } from "@wasmoffice/wasm/abi/drawing";
 import type {
   PptxHyperlink,
   PptxCap,

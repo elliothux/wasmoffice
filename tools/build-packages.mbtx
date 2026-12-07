@@ -10,7 +10,7 @@ import {
 
 ///|
 async fn optimized_engine(format : String) -> Bytes {
-  let artifact = "_build/wasm-gc/release/build/open_document/bridge/" +
+  let artifact = "_build/wasm-gc/release/build/wasmoffice/bridge/" +
     format +
     "/" +
     format
@@ -254,7 +254,10 @@ async fn main {
     artifacts[name] = wasm
     identities[format] = engine_identity(wasm)
   }
-  for name in ["wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf"] {
+  for
+    name in [
+      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "devtools",
+    ] {
     if @fs.exists("packages/" + name + "/dist") {
       @shell.Cmd("find", ["packages/" + name + "/dist", "-depth", "-delete"])
       .output()

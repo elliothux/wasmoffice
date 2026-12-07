@@ -1,10 +1,10 @@
-import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import type { FormatValue } from "../web/foundation.js";
 import { DocxProtection } from "./docx-protection.js";
 import { useEffect, useRef, useState } from "react";
-import { docxHyperlinkTargetUnits } from "@open-document/wasm/engine-source";
-import { EditorPanel } from "@open-document/ui";
-import { messages } from "@open-document/ui/messages";
+import { docxHyperlinkTargetUnits } from "@wasmoffice/wasm/engine-source";
+import { EditorPanel } from "@wasmoffice/ui";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxSearch } from "./docx-search.js";
 import { DocxOverview } from "./docx-overview.js";
 import { DocxComments } from "./docx-comments.js";
@@ -25,8 +25,8 @@ import {
   NumericFormat,
   type DocxPanelProps,
 } from "./docx-format.js";
-import { Icon } from "@open-document/ui/icons";
-import type { IconName } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
+import type { IconName } from "@wasmoffice/ui/icons";
 
 const taskIcons: Partial<Record<string, IconName>> = {
   find: "search",

@@ -5,10 +5,10 @@ import type {
   PptxMasterParagraphStyle,
 } from "../web/pptx.js";
 import type { UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { PptxTabs, PptxListFields } from "./pptx-format.js";
 import { TextField } from "./pptx-text-field.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function PptxMasterParagraph({
   state,

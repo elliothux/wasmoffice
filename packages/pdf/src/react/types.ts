@@ -3,7 +3,7 @@ import type {
   CommonOptions,
   MountedProduct,
   OfficeDocument,
-} from "@open-document/ui/types";
+} from "@wasmoffice/ui/types";
 import type { PdfBudget } from "../core/index.js";
 export type {
   CommonOptions,
@@ -16,7 +16,7 @@ export type {
   Theme,
   EditorMode,
   EditorSlots,
-} from "@open-document/ui/types";
+} from "@wasmoffice/ui/types";
 export interface EditorOptions extends CommonOptions {
   readonly document: OfficeDocument | File;
   readonly budget?: PdfBudget;

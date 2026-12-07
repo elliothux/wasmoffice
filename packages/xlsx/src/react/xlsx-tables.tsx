@@ -8,12 +8,12 @@ import type {
 } from "../web/xlsx.js";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { PanelProps } from "./panels.js";
-import { messages } from "@open-document/ui/messages";
-import { xlsxFormulaSourceUnits } from "@open-document/wasm/engine-source";
+import { messages } from "@wasmoffice/ui/messages";
+import { xlsxFormulaSourceUnits } from "@wasmoffice/wasm/engine-source";
 import { XlsxFilter } from "./xlsx-filter.js";
 import { XlsxTableStyleForm } from "./xlsx-table-style.js";
 import { XlsxTableStyleDefinitions } from "./xlsx-table-style-definition.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function selectedXlsxTable(query: SpreadsheetEditor["currentState"]) {
   return query.tables

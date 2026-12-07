@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DocumentEditor, DocumentOverview } from "../web/editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
-import { messages } from "@open-document/ui/messages";
+import { messages } from "@wasmoffice/ui/messages";
 import { DocxBookmarks, bookmarkAtPosition } from "./docx-bookmarks.js";
 import { DocxToc } from "./docx-toc.js";
 import { DocxIndex } from "./docx-index.js";
 import { DocxSources } from "./docx-sources.js";
-import { Icon } from "@open-document/ui/icons";
+import { Icon } from "@wasmoffice/ui/icons";
 
 export function DocxOverview({
   controller,
@@ -72,7 +72,7 @@ export function DocxOverview({
   useEffect(() => {
     const item = section.current?.querySelector(
       currentBookmark
-        ? '.od-docx-bookmarks > [aria-current="location"]'
+        ? '.wasmoffice-docx-bookmarks > [aria-current="location"]'
         : 'nav [aria-current="location"]',
     );
     const options: ScrollIntoViewOptions & { container: "nearest" } = {
@@ -94,7 +94,7 @@ export function DocxOverview({
               <Icon name="list-nested" />
               {t.documentHeadings}
             </h3>
-            <ol className="od-docx-reference-list">
+            <ol className="wasmoffice-docx-reference-list">
               {result.headings.map((heading, index) => (
                 <li
                   key={heading.paragraph}

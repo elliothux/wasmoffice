@@ -1,4 +1,4 @@
-import { shallowEqual } from "@open-document/web-core/editor-store";
+import { shallowEqual } from "@wasmoffice/web-core/editor-store";
 import { messages } from "./messages.js";
 import type {
   EditorHost,

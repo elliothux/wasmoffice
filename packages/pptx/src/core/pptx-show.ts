@@ -1,6 +1,6 @@
-import { pptxShowInkBatchPoints } from "@open-document/wasm/engine-source";
-import type { DrawingBatch } from "@open-document/wasm/abi/drawing";
-import { integer } from "@open-document/wasm/abi/validation";
+import { pptxShowInkBatchPoints } from "@wasmoffice/wasm/engine-source";
+import type { DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
+import { integer } from "@wasmoffice/wasm/abi/validation";
 import { checkPptxShowInk, type PptxShowInkChange } from "./pptx-show-ink.js";
 export type { PptxShowInkChange } from "./pptx-show-ink.js";
 import {

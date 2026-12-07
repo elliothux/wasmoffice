@@ -14,7 +14,7 @@ import type {
 import type {
   EditorOutput,
   EditorState,
-} from "@open-document/web-core/editor-state";
+} from "@wasmoffice/web-core/editor-state";
 import { pdfFieldValueCommand, type EditCommand } from "./pdf-draft.js";
 import { pdfPageImages } from "./pdf-output.js";
 import { preparePdfOutputImages } from "./pdf-output-images.js";

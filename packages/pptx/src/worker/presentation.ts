@@ -1,5 +1,5 @@
-import { DocumentError } from "@open-document/wasm/abi/session";
-import { rasterThumbnail } from "@open-document/web-core/thumbnail";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import { rasterThumbnail } from "@wasmoffice/web-core/thumbnail";
 import {
   closeSurfaceBitmaps,
   imageColorPlane,
@@ -8,7 +8,7 @@ import {
   imageTargets,
   materializeImage,
   type ImageTarget,
-} from "@open-document/web-core/image";
+} from "@wasmoffice/web-core/image";
 import type { PptxCommand } from "../core/pptx-command.js";
 import type {
   PptxBitmaps,

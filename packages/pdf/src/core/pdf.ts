@@ -2,7 +2,7 @@ import {
   WasmSession,
   checkByteInput,
   type InputLimits,
-} from "@open-document/wasm/abi/session";
+} from "@wasmoffice/wasm/abi/session";
 
 import type {
   PdfBudget,

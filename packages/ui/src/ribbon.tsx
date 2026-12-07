@@ -80,8 +80,8 @@ export function RibbonContextMenuPopup({
 }) {
   return (
     <ContextMenu.Portal container={portal}>
-      <ContextMenu.Positioner className="od-menu-positioner">
-        <ContextMenu.Popup className="od-menu" aria-label={label}>
+      <ContextMenu.Positioner className="wasmoffice-menu-positioner">
+        <ContextMenu.Popup className="wasmoffice-menu" aria-label={label}>
           {actions.map((action) => (
             <ContextMenu.Item
               key={action.label}
@@ -112,14 +112,14 @@ export function RibbonMenuPopup({
   return (
     <Menu.Portal container={portal}>
       <Menu.Positioner
-        className="od-menu-positioner"
+        className="wasmoffice-menu-positioner"
         sideOffset={4}
         align="start"
       >
-        <Menu.Popup className="od-menu">
+        <Menu.Popup className="wasmoffice-menu">
           <Menu.Group>
             {group && (
-              <Menu.GroupLabel className="od-menu-label">
+              <Menu.GroupLabel className="wasmoffice-menu-label">
                 {group}
               </Menu.GroupLabel>
             )}
@@ -155,7 +155,7 @@ export function RibbonActions({
   if (!actions.length) return null;
   return (
     <>
-      <div className="od-ribbon-secondary">
+      <div className="wasmoffice-ribbon-secondary">
         <Group label={label}>
           {actions.map((action) => (
             <Command
@@ -169,13 +169,13 @@ export function RibbonActions({
           ))}
         </Group>
       </div>
-      <div className="od-ribbon-more">
+      <div className="wasmoffice-ribbon-more">
         <RibbonMenu
           actions={actions}
           label={more}
           group={label}
           portal={portal}
-          className="od-command"
+          className="wasmoffice-command"
         >
           <Icon name="more-horizontal" />
           <span>{more}</span>
@@ -233,7 +233,7 @@ export function EditorRibbon<E extends EditorHost>({
         if (typeof value === "string") setTab(value);
       }}
     >
-      <div className="od-tabs">
+      <div className="wasmoffice-tabs">
         <FileMenu
           key={snapshot?.documentId}
           controller={controller}
@@ -241,12 +241,12 @@ export function EditorRibbon<E extends EditorHost>({
           portal={portal}
           actions={panel && product.fileActions?.(panel)}
         />
-        <Tabs.List className="od-tab-list" aria-label={t.edit}>
+        <Tabs.List className="wasmoffice-tab-list" aria-label={t.edit}>
           {visible.map(({ id, label, contextual }) => (
             <Tabs.Tab
               key={id}
               value={id}
-              className={contextual ? "od-tab-contextual" : undefined}
+              className={contextual ? "wasmoffice-tab-contextual" : undefined}
             >
               {t[label]}
             </Tabs.Tab>
@@ -254,7 +254,7 @@ export function EditorRibbon<E extends EditorHost>({
         </Tabs.List>
         <button
           type="button"
-          className="od-collapse"
+          className="wasmoffice-collapse"
           aria-label={collapsed ? t.expand : t.collapse}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed(!collapsed)}
@@ -267,7 +267,11 @@ export function EditorRibbon<E extends EditorHost>({
           key={active}
           value={active}
           data-format={product.format}
-          className={product.tabs ? "od-ribbon od-ribbon-compact" : "od-ribbon"}
+          className={
+            product.tabs
+              ? "wasmoffice-ribbon wasmoffice-ribbon-compact"
+              : "wasmoffice-ribbon"
+          }
         >
           {active === "edit" && (
             <>
@@ -358,7 +362,7 @@ export function EditorSurface<E extends EditorHost>({
   const currentPanel = () => getPanel(controller, portal);
   useLayoutEffect(() => () => pendingMenu.current?.abort(), []);
   const node = (
-    <NativeSlot node={controller.surfaces} className="od-surfaces" />
+    <NativeSlot node={controller.surfaces} className="wasmoffice-surfaces" />
   );
   if (!controller.product.contextActions) return node;
   const menuPanel = isMenuOpen ? currentPanel() : undefined;
@@ -409,7 +413,7 @@ export function EditorSurface<E extends EditorHost>({
       }}
     >
       <ContextMenu.Trigger
-        className="od-context-surface"
+        className="wasmoffice-context-surface"
         onPointerDownCapture={
           objectClickAction &&
           ((event) => {
@@ -602,19 +606,19 @@ export function EditorSurface<E extends EditorHost>({
         {node}
       </ContextMenu.Trigger>
       <ContextMenu.Portal container={portal}>
-        <ContextMenu.Positioner className="od-menu-positioner">
+        <ContextMenu.Positioner className="wasmoffice-menu-positioner">
           <ContextMenu.Popup
-            className="od-menu"
+            className="wasmoffice-menu"
             aria-label={t.contextActions}
             finalFocus={() => {
               if (focusPanel.current) {
                 const panel = controller.surfaces
-                  .closest(".od-workbench")
-                  ?.querySelector<HTMLElement>(".od-task-panel");
+                  .closest(".wasmoffice-workbench")
+                  ?.querySelector<HTMLElement>(".wasmoffice-task-panel");
                 // The user can already be editing a field while the menu closes.
                 if (!panel?.matches(":focus-within"))
                   panel
-                    ?.querySelector<HTMLElement>(".od-task-header")
+                    ?.querySelector<HTMLElement>(".wasmoffice-task-header")
                     ?.focus({ preventScroll: true });
                 return false;
               }
@@ -684,7 +688,7 @@ export function EditorPanel({
   }, []);
   return (
     <aside
-      className="od-properties od-task-panel"
+      className="wasmoffice-properties wasmoffice-task-panel"
       aria-label={label}
       onKeyDown={(event) => {
         if (
@@ -703,9 +707,9 @@ export function EditorPanel({
         }
       }}
     >
-      <header className="od-task-header" tabIndex={-1} ref={header}>
+      <header className="wasmoffice-task-header" tabIndex={-1} ref={header}>
         {icon && (
-          <span className="od-task-icon" aria-hidden="true">
+          <span className="wasmoffice-task-icon" aria-hidden="true">
             <Icon name={icon} />
           </span>
         )}
@@ -719,7 +723,7 @@ export function EditorPanel({
           <Icon name="close" />
         </button>
       </header>
-      <div className="od-task-body">
+      <div className="wasmoffice-task-body">
         <PanelTitleContext.Provider value={label}>
           {children}
         </PanelTitleContext.Provider>
