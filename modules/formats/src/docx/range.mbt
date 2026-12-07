@@ -24,7 +24,7 @@ fn Session::prepare_structural_range_in(
   text : String,
   check_graphemes~ : Bool = true,
   notes~ : Bool = false,
-  tree~ : WordTree = WordTree::new(document),
+  tree~ : WordTree = self.tree_for(document),
 ) -> PreparedEdit raise @failure.Failure {
   let source = document.source()
   let range = self.paragraph_range_in(

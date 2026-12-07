@@ -38,18 +38,30 @@ export const docxPreviewCommands = {
     {
       profile,
       prepareImages = false,
+      encodedImages = false,
+      unavailableImages,
       selectionView,
+      viewPage,
+      reuseLayoutId,
     }: {
       profile: Record<string, string>;
       prepareImages?: boolean | undefined;
+      encodedImages?: boolean;
+      unavailableImages?: string[];
       selectionView?: DocxSelectionViewRequest | undefined;
+      viewPage?: number | undefined;
+      reuseLayoutId?: number | undefined;
     },
   ): LayoutPreparation {
     return session.call<LayoutPreparation>({
       operation: "layout",
       profile,
       prepareImages,
+      encodedImages,
+      unavailableImages,
       selectionView,
+      viewPage,
+      reuseLayoutId,
     });
   },
   docxSelectionView(
@@ -129,6 +141,13 @@ export const docxPreviewCommands = {
     });
     return { ...image, bytes: session.outputBytes(image.bytes) };
   },
+  drawingImage(session: DocxRuntime, { key }: { key: string }) {
+    const image = session.call<ImagePreparation<number>>({
+      operation: "drawingImage",
+      key,
+    });
+    return { ...image, bytes: session.outputBytes(image.bytes) };
+  },
   imagePixels(session: DocxRuntime, { key }: { key: string }) {
     const { width, height, bytes } = session.call<{
       width: number;
@@ -144,7 +163,14 @@ export const docxPreviewCommands = {
       width,
       height,
       rgba,
-    }: { key: string; width: number; height: number; rgba: Uint8Array },
+      preserveLayout,
+    }: {
+      key: string;
+      width: number;
+      height: number;
+      rgba: Uint8Array;
+      preserveLayout?: boolean;
+    },
   ): string {
     return session.call<{ key: string }>({
       operation: "image",
@@ -152,6 +178,7 @@ export const docxPreviewCommands = {
       width,
       height,
       bytes: rgba,
+      preserveLayout,
     }).key;
   },
 };

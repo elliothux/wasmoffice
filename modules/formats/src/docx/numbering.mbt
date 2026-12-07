@@ -272,12 +272,25 @@ fn Session::apply_numbering(
   tree : WordTree,
   styles : Styles,
   paragraphs : Map[Int32, @layout.Paragraph],
-  backgrounds : Map[Int32, String],
+  background : String,
+  backgrounds~ : Map[Int32, String] = Map([]),
+  blocks~ : Map[Int32, FlowBlockEntry] = Map([]),
 ) -> Unit raise @failure.Failure {
   let references : Map[Int32, (Int32, Int32)] = Map([])
   for id in tree.order {
     if paragraphs.contains(id) {
-      if styles.numbering_reference(tree, id) is Some(reference) {
+      let reference = if blocks.get(id) is Some(block) {
+        if block.numbering is Some(reference) {
+          reference
+        } else {
+          let reference = styles.numbering_reference(tree, id)
+          block.numbering = Some(reference)
+          reference
+        }
+      } else {
+        styles.numbering_reference(tree, id)
+      }
+      if reference is Some(reference) {
         references[id] = reference
       }
     }
@@ -358,7 +371,7 @@ fn Session::apply_numbering(
         style: {
           font: character.key(),
           size: character.size,
-          color: character.text_color(backgrounds[id]),
+          color: character.text_color(backgrounds.get(id).unwrap_or(background)),
           underline: character.underline,
           strike: character.strike,
           caps: character.caps,

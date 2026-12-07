@@ -87,12 +87,15 @@ fn line_shape(preset : String) -> Bool {
 ///|
 fn supported_shape(preset : String) -> Bool {
   [
-    "rect", "ellipse", "donut", "heart", "pie", "wedgeRoundRectCallout", "curvedRightArrow",
+    "rect", "ellipse", "donut", "heart", "pie", "chord", "uturnArrow", "wedgeRoundRectCallout",
   ].contains(preset) ||
+  curved_arrow_shape(preset) ||
   rounded_shape(preset) ||
   line_shape(preset) ||
   arrow_shape(preset) ||
   math_symbol_shape(preset) ||
+  !symbol_defaults(preset).is_empty() ||
+  !bracket_defaults(preset).is_empty() ||
   polygon_shape(preset)
 }
 
@@ -108,13 +111,34 @@ fn read_shape_adjustments(
   geometry : Ref?,
   preset : String,
 ) -> (Double, Double, Double) raise @failure.Failure {
+  let symbol = symbol_defaults(preset)
+  if !symbol.is_empty() {
+    let values = read_preset_guides(geometry, symbol)
+    return (
+      values["adj1"] / 100000,
+      values.get("adj2").unwrap_or(0) / 100000,
+      values.get("adj3").unwrap_or(0) / 100000,
+    )
+  }
+  let bracket = bracket_defaults(preset)
+  if !bracket.is_empty() {
+    let values = read_preset_guides(geometry, bracket)
+    return (
+      values.get("adj").unwrap_or(values.get("adj1").unwrap_or(0)) / 100000,
+      values.get("adj2").unwrap_or(0) / 100000,
+      0,
+    )
+  }
+  if preset == "uturnArrow" {
+    return uturn_adjustments(geometry).0
+  }
   if preset == "flowChartAlternateProcess" {
     ignore(read_preset_guides(geometry, []))
     return (1.0 / 6.0, 0, 0)
   }
-  if preset == "pie" {
+  if preset == "pie" || preset == "chord" {
     let values = read_preset_guides(geometry, [
-      ("adj1", 0.0),
+      ("adj1", if preset == "chord" { 2700000.0 } else { 0.0 }),
       ("adj2", 16200000.0),
     ])
     return (values["adj1"], values["adj2"], 0)
@@ -131,7 +155,7 @@ fn read_shape_adjustments(
       values["adj3"] / 100000,
     )
   }
-  if preset == "curvedRightArrow" {
+  if curved_arrow_shape(preset) {
     let values = read_preset_guides(geometry, [
       ("adj1", 25000.0),
       ("adj2", 50000.0),
@@ -282,8 +306,8 @@ fn read_shape_adjustments(
       let value = number(formula[4:].trim().to_owned(), -2147483648, 2147483647) /
         100000
       if [
-          "bentConnector3", "bentConnector4", "bentConnector5", "curvedConnector3",
-          "curvedConnector4", "curvedConnector5",
+          "bentConnector3", "bentConnector4", "bentConnector5", "curvedConnector4",
+          "curvedConnector5",
         ].contains(preset) {
         // shortcut: Out-of-frame bends need expanded object bounds before editing support.
         guard value >= 0 && value <= 1 else {
@@ -468,6 +492,17 @@ fn Object::shape_body(
   } else if self.preset == "wedgeRoundRectCallout" {
     let inset = w.min(h) * self.adjustments.2 * 0.29289
     (inset, inset, inset, inset)
+  } else if !symbol_defaults(self.preset).is_empty() {
+    let (_, (l, t, r, b)) = symbol_geometry(self.preset, w, h, self.adjustments)
+    (l, t, w - r, h - b)
+  } else if !bracket_defaults(self.preset).is_empty() {
+    let (_, (l, t, r, b)) = bracket_geometry(
+      self.preset,
+      w,
+      h,
+      self.adjustments,
+    )
+    (l, t, w - r, h - b)
   } else if math_symbol_shape(self.preset) {
     let guides = math_symbol_guides(self.preset, w, h, self.adjustments)
     let (top, bottom) = if self.preset == "mathPlus" {
@@ -480,7 +515,7 @@ fn Object::shape_body(
     rounded_insets(self.preset, w, h, self.adjustments)
   } else if self.preset == "heart" {
     (w / 6, h / 4, w / 6, h / 3)
-  } else if ["ellipse", "donut", "pie"].contains(self.preset) {
+  } else if ["ellipse", "donut", "pie", "chord"].contains(self.preset) {
     let inset = (1.0 - @math.cos(@math.PI / 4)) / 2
     (w * inset, h * inset, w * inset, h * inset)
   } else if elbow_arrow_shape(self.preset) {

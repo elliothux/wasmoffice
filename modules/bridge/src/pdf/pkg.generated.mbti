@@ -7,19 +7,31 @@ import {
 }
 
 // Values
+pub fn abi_byte_length(Bytes) -> Int32
+
+pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
+
+pub fn abi_new_inputs() -> @common.InputBytes
+
+pub fn abi_push_bytes(@common.InputBytes, FixedArray[Byte]) -> Unit
+
+pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
+
 pub fn abi_version() -> Int32
 
-pub fn add_font(Context, String, String) -> String
+pub fn abi_write_bytes(FixedArray[Byte], Int32, Int32) -> Unit
 
-pub fn call(Context, String, first? : String, second? : String) -> String
+pub fn add_font(Context, FixedArray[Byte], String) -> String
 
-pub fn call_wire(Context, String, String, String) -> String
+pub fn call(Context, String, inputs? : @common.InputBytes?) -> String
+
+pub fn call_wire(Context, String, @common.InputBytes) -> String
 
 pub fn close(Context) -> Unit
 
 pub fn new_context() -> Context
 
-pub fn take_output(Context, Int32) -> String?
+pub fn take_output(Context, Int32) -> Bytes?
 
 // Errors
 
@@ -27,7 +39,9 @@ pub fn take_output(Context, Int32) -> String?
 pub struct Context {
   probe : @layout.TextProbe
   output : @common.OutputBytes
+  mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
+  domains : @common.DomainDelta
   mut pdf : @open_document/formats/pdf.PdfSession?
   mut ranged : @common.RangeInput?
   mut closed : Bool

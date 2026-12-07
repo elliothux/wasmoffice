@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import type {
   PathSegment,
   StrokeGeometry,
@@ -53,12 +54,7 @@ export class StrokeMaskCache {
   private readonly masks = new Map<string, MaskEntry>();
   private bytes = 0;
 
-  key(
-    path: Path2D,
-    context: CanvasRenderingContext2D,
-    m: DOMMatrix,
-    box: MaskBox,
-  ): string {
+  key(path: Path2D, context: Canvas2D, m: DOMMatrix, box: MaskBox): string {
     let id = this.paths.get(path);
     if (id === undefined) {
       id = ++this.nextId;
@@ -85,7 +81,7 @@ export class StrokeMaskCache {
 
   pathKey(
     source: PathMaskSource,
-    context: CanvasRenderingContext2D,
+    context: Canvas2D,
     m: DOMMatrix,
     box: MaskBox,
   ): string | undefined {
@@ -163,7 +159,7 @@ export class StrokeMaskCache {
 }
 
 export function buildStrokeMask(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   outline: Path2D,
   matrix: DOMMatrix,
   { left, top, width, height, scale }: MaskBox,
@@ -172,7 +168,7 @@ export function buildStrokeMask(
 ): ImageData | undefined {
   const sampleWidth = width * 4,
     sampleHeight = height * 4;
-  const mask = document.createElement("canvas");
+  const mask = new OffscreenCanvas(1, 1);
   mask.width = width * scale;
   mask.height = height * scale;
 

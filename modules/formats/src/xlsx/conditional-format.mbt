@@ -49,7 +49,9 @@ fn Session::conditional_rules(
 ) -> ConditionalRules raise @failure.Failure {
   let table_styles = self.table_styles(current, work, parts)
   try {
-    let tree = Tree::new(current.document)
+    let tree = Tree::sheet_metadata(current.document, [
+      "conditionalFormatting", "extLst",
+    ])
     let rules : Array[ConditionalRule] = []
     let priorities : Map[Int32, Bool] = Map([])
     let styles : Map[Int32, CellFormat] = Map([])

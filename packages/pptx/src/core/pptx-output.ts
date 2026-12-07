@@ -1,5 +1,10 @@
 import type { DrawingBatch } from "@open-document/wasm/abi/drawing";
 import type { PptxObjectEdit } from "./pptx-object-edit.js";
+import type { PptxGeometry } from "./pptx-objects.js";
+
+export type PptxPointerPreview = { geometry: PptxGeometry } & (
+  PptxPrintLayout | { regions?: never }
+);
 
 export interface PptxPrintLayout extends DrawingBatch {
   revision: number;
@@ -10,10 +15,16 @@ export interface PptxLayout extends DrawingBatch {
   revision: number;
   slide: string;
   diagnostics: string[];
+  reusedObjects: number;
 }
 
 export type PptxOutputCommand =
-  | { operation: "prepareImagePptx"; key: string; preview?: string }
+  | {
+      operation: "prepareImagePptx";
+      key: string;
+      preview?: string;
+      encodedImages?: boolean;
+    }
   | { operation: "mediaBytesPptx"; key: string }
   | {
       operation: "imageKeysPptx";

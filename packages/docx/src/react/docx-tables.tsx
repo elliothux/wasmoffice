@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { useState } from "react";
 import { pasteDocxCells } from "../web/foundation.js";
 import type { DocumentEditor } from "../web/editor.js";
@@ -66,7 +67,7 @@ export function DocxTables({
       </h3>
       {selected && (
         <DocxCellSelection
-          key={`${snapshot.documentId}:${snapshot.revision}:${JSON.stringify(snapshot.data.selection)}`}
+          key={`${snapshot.documentId}:${size?.id ?? ""}:${paragraph}`}
           controller={controller}
           state={state}
           editor={editor}
@@ -104,7 +105,7 @@ export function DocxTables({
       )}
       {size && (
         <DocxBorders
-          key={`borders:${snapshot.documentId}:${size.id}:${paragraph}:${snapshot.revision}`}
+          key={`borders:${snapshot.documentId}:${size.id}:${paragraph}`}
           controller={controller}
           state={state}
           editor={editor}
@@ -115,7 +116,7 @@ export function DocxTables({
       )}
       {size && (
         <TableProperties
-          key={`${snapshot.documentId}:${size.id}:${paragraph}:${snapshot.revision}`}
+          key={`${snapshot.documentId}:${size.id}:${paragraph}`}
           controller={controller}
           state={state}
           editor={editor}
@@ -385,10 +386,13 @@ function TableProperties({
   rowSplit: boolean;
 }) {
   const t = messages(state.locale);
-  const [tableWidth, setWidth] = useState(String(width)),
-    [headers, setHeaders] = useState(String(headerRows));
-  const [columnIndex, setColumnIndex] = useState(column),
-    [columnWidth, setColumnWidth] = useState(String(columnWidths[column]));
+  const [tableWidth, setWidth] = useTargetDraftState("", String(width)),
+    [headers, setHeaders] = useTargetDraftState("", String(headerRows));
+  const [columnIndex, setColumnIndex] = useTargetDraftState("", column),
+    [columnWidth, setColumnWidth] = useTargetDraftState(
+      "",
+      String(columnWidths[column]),
+    );
   const maximumColumnWidth = maxWidth - width + columnWidths[columnIndex]!;
   return (
     <fieldset disabled={disabled}>

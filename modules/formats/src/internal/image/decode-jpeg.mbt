@@ -1,105 +1,4 @@
 ///|
-fn tiff_exif_orientation(bytes : Bytes, tiff : Int32, end : Int32) -> Int32? {
-  let length = end - tiff
-  guard length >= 14 else { return None }
-  let little = match bytes[tiff:tiff + 4] {
-    b"II\x2a\x00" => true
-    b"MM\x00\x2a" => false
-    _ => return None
-  }
-  let read = fn(at : Int32, size : Int32) -> Int64 {
-    let mut value = 0L
-    for i in 0..<size {
-      let index = if little { at + size - i - 1 } else { at + i }
-      value = value * 256 + bytes[tiff + index].to_int().to_int64()
-    }
-    value
-  }
-  let mut orientation : Int32? = None
-  let directory = fn(offset : Int64, root : Bool) -> Int64? {
-    guard offset >= 8 && offset <= (length - 6).to_int64() else { return None }
-    let at = offset.to_int()
-    let count = read(at, 2).to_int()
-    guard count <= (length - at - 6) / 12 else { return None }
-    // Linked directories can carry metadata for other images.
-    guard read(at + 2 + count * 12, 4) == 0 else { return None }
-    let directory_end = at + 6 + count * 12
-    let mut sub = 0L
-    let mut density_tags = 0
-    for i in 0..<count {
-      let entry = at + 2 + i * 12
-      match read(entry, 2).to_int() {
-        0x0112 | 0xa001 as tag => {
-          guard read(entry + 2, 2) == 3 && read(entry + 4, 4) == 1 else {
-            return None
-          }
-          let value = read(entry + 8, 2).to_int()
-          if tag == 0x0112 {
-            guard (root || value == 1) &&
-              value >= 1 &&
-              value <= 8 &&
-              orientation.unwrap_or(value) == value else {
-              return None
-            }
-            orientation = Some(value)
-          } else {
-            guard value == 1 else { return None }
-          }
-        }
-        0x8769 => {
-          guard root &&
-            sub == 0 &&
-            read(entry + 2, 2) == 4 &&
-            read(entry + 4, 4) == 1 else {
-            return None
-          }
-          sub = read(entry + 8, 4)
-          guard sub > offset else { return None }
-        }
-        0x011a | 0x011b as tag => {
-          let bit = if tag == 0x011a { 1 } else { 2 }
-          let ratio = read(entry + 8, 4)
-          guard root &&
-            (density_tags & bit) == 0 &&
-            read(entry + 2, 2) == 5 &&
-            read(entry + 4, 4) == 1 &&
-            ratio >= directory_end.to_int64() &&
-            ratio <= (length - 8).to_int64() else {
-            return None
-          }
-          let numerator = read(ratio.to_int(), 4)
-          let denominator = read(ratio.to_int() + 4, 4)
-          // At Chromium's default 72 dpi the density-corrected size is unchanged.
-          guard denominator > 0 && numerator == denominator * 72 else {
-            return None
-          }
-          density_tags = density_tags | bit
-        }
-        0x0128 => {
-          guard root &&
-            (density_tags & 4) == 0 &&
-            read(entry + 2, 2) == 3 &&
-            read(entry + 4, 4) == 1 &&
-            read(entry + 8, 2) == 2 else {
-            return None
-          }
-          density_tags = density_tags | 4
-        }
-        0x014a | 0x927c => return None
-        _ => ()
-      }
-    }
-    guard density_tags == 0 || density_tags == 7 else { return None }
-    Some(sub)
-  }
-  guard directory(read(4, 4), true) is Some(sub) else { return None }
-  if sub != 0 {
-    guard directory(sub, false) is Some(0L) else { return None }
-  }
-  Some(orientation.unwrap_or(1))
-}
-
-///|
 fn orient_raster(
   width : Int32,
   height : Int32,
@@ -162,7 +61,8 @@ fn decode_plain_jpeg(
         guard exif is None &&
           end - start >= 6 &&
           bytes[start:start + 6] == b"Exif\x00\x00" &&
-          tiff_exif_orientation(bytes, start + 6, end) is Some(orientation) &&
+          @layout.tiff_exif_orientation(bytes, start + 6, end)
+          is Some(orientation) &&
           (exif_orientation || orientation == 1) else {
           return None
         }

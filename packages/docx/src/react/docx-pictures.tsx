@@ -48,7 +48,7 @@ export function DocxPictures({
       state.document?.composition ||
       state.document?.dragging ||
       state.document?.paused ||
-      state.document?.stopped ||
+      state.document?.recoveryNeeded ||
       !selection ||
       selection.anchor.paragraph !== selection.focus.paragraph ||
       Math.abs(selection.anchor.offset - selection.focus.offset) !== 1
@@ -82,7 +82,7 @@ export function DocxPictures({
     state.document?.composition,
     state.document?.dragging,
     state.document?.paused,
-    state.document?.stopped,
+    state.document?.recoveryNeeded,
     selection?.anchor.paragraph,
     selection?.anchor.offset,
     selection?.focus.paragraph,
@@ -191,7 +191,7 @@ export function DocxPictures({
       {image && (
         <>
           <DocxDrawingLink
-            key={`link:${image.id}:${catalog?.revision}`}
+            key={`link:${image.id}`}
             controller={controller}
             state={state}
             hyperlink={image.hyperlink}
@@ -209,7 +209,7 @@ export function DocxPictures({
             }}
           />
           <DocxDrawingPosition
-            key={`${image.id}:${catalog?.revision}`}
+            key={`${image.id}`}
             controller={controller}
             state={state}
             drawing={image}

@@ -124,7 +124,7 @@ fn Tree::reference_problem(self : Tree, node : @xml.Node) -> String? {
   if node.uri != spreadsheet_uri ||
     (
       node.name == "extLst" &&
-      !self.children.get(node.id).unwrap_or([]).is_empty()
+      !(self.document.children(node.id) catch { _ => [] }).is_empty()
     ) {
     return Some("Worksheet extensions require reference-aware renaming")
   }
@@ -209,7 +209,7 @@ fn Session::sheet_rename_reason(
         physical_equal(tree.document, sheet.document) {
         tree
       } else {
-        Tree::new(sheet.document)
+        Tree::worksheet_properties(sheet.document)
       }
       let root = tree.root("worksheet")
       if pictures && tree.one(root.id, "drawing") is Some(_) {

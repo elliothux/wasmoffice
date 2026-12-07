@@ -9,13 +9,7 @@ interface ZoomEditor {
 }
 
 function canZoom(state: EditorSnapshot): boolean {
-  return (
-    !state.paused &&
-    !state.stopped &&
-    !state.closed &&
-    !state.composition &&
-    !state.draft
-  );
+  return !state.paused && !state.closed && !state.composition && !state.draft;
 }
 
 /** Share the zoom and scroll anchor between touchscreen and trackpad pinch. */

@@ -32,7 +32,9 @@ let operation_handlers : Map[
 pub struct Context {
   probe : @layout.TextProbe
   output : @common.OutputBytes
+  mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
+  domains : @common.DomainDelta
   mut pdf : @model.PdfSession?
   mut ranged : @common.RangeInput?
   priv mut source_candidate : PdfSource?
@@ -45,7 +47,9 @@ pub fn new_context() -> Context {
   {
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
+    inputs: @common.abi_new_inputs(),
     outlines: @common.OutlineDelta::new(),
+    domains: @common.DomainDelta::new(),
     pdf: None,
     ranged: None,
     source_candidate: None,
@@ -58,16 +62,22 @@ pub fn new_context() -> Context {
 pub fn call(
   context : Context,
   input : String,
-  first~ : String = "",
-  second~ : String = "",
+  inputs~ : @common.InputBytes? = None,
 ) -> String {
+  let previous = context.inputs
+  if inputs is Some(inputs) {
+    context.inputs = inputs
+  }
+  defer {
+    context.inputs = previous
+  }
   context.output.clear()
   @common.encoded_response(() => {
     errdefer context.output.clear()
     guard !context.closed else {
       @failure.reject("closed-session", "Session is closed")
     }
-    let request = parse_request(input, first~, second~)
+    let request = parse_request(input)
     let command : @common.OperationRequest = @common.request(request)
     let operation = command.operation
     if lifecycle_handlers.get(operation) is Some(handler) {
@@ -92,12 +102,19 @@ pub fn call(
 }
 
 ///|
-pub fn add_font(context : Context, input : String, identity : String) -> String {
+pub fn add_font(
+  context : Context,
+  input : FixedArray[Byte],
+  identity : String,
+) -> String {
   response(() => {
     guard !context.closed else {
       @failure.reject("closed-session", "Session is closed")
     }
-    let index = context.probe.add_font_wire(input, identity, font_input_bytes)
+    let index = context.probe.add_font(
+      input.unsafe_reinterpret_as_bytes(),
+      identity,
+    )
     if context.pdf is Some(session) {
       session.invalidate()
     }
@@ -113,6 +130,7 @@ pub fn close(context : Context) -> Unit {
   context.closed = true
   context.output.clear()
   context.outlines.clear()
+  context.domains.clear()
   context.probe.close()
   if context.pdf is Some(session) {
     session.close()
@@ -124,6 +142,6 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
-pub fn take_output(context : Context, slot : Int32) -> String? {
-  context.output.take_string(slot)
+pub fn take_output(context : Context, slot : Int32) -> Bytes? {
+  context.output.take(slot)
 }

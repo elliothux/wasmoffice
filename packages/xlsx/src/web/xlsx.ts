@@ -1,4 +1,5 @@
 import type { EngineHandle } from "@open-document/wasm";
+import type { RequestOptions } from "@open-document/web-core/protocol";
 import { type XlsxCommand, type XlsxResult } from "../core/xlsx-command.js";
 import { resetCellClipboard } from "./spreadsheet-clipboard.js";
 
@@ -244,6 +245,7 @@ export class XlsxClient extends XlsxWorkerSession {
   }
   override async execute<C extends XlsxCommand>(
     command: C,
+    options?: RequestOptions,
   ): Promise<XlsxResult<C>> {
     this.checkCommand(command);
     if (
@@ -252,6 +254,6 @@ export class XlsxClient extends XlsxWorkerSession {
       command.operation === "importXlsxDelimited"
     )
       resetCellClipboard(this);
-    return super.execute(command);
+    return super.execute(command, options);
   }
 }

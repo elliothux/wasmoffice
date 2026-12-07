@@ -103,7 +103,11 @@ fn ParagraphCache::new(
 }
 
 ///|
-fn paragraph_cache_units(key_units : Int32, lines : Array[Line]) -> Int32 {
+fn paragraph_cache_units(
+  key_units : Int32,
+  lines : Array[Line],
+  outlines~ : Map[String, String]? = None,
+) -> Int32 {
   let mut units = key_units
   if units > 1048576 {
     return 1048577
@@ -145,7 +149,15 @@ fn paragraph_cache_units(key_units : Int32, lines : Array[Line]) -> Int32 {
         units += 4 + decoration.highlight.length()
       }
       for glyph in run.glyphs {
-        units += 10 + glyph.outline.length()
+        units += 10
+        if outlines is Some(pool) {
+          if !pool.contains(glyph.outline) {
+            pool[glyph.outline] = glyph.outline
+            units += glyph.outline.length()
+          }
+        } else {
+          units += glyph.outline.length()
+        }
       }
       for bidi in run.bidi {
         units += 4 + bidi.script.length() + bidi.language.length()

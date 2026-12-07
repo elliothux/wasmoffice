@@ -1,4 +1,41 @@
 ///|
+pub fn abi_new_bytes(length : Int32) -> FixedArray[Byte] {
+  @common.abi_new_bytes(length)
+}
+
+///|
+pub fn abi_write_bytes(
+  bytes : FixedArray[Byte],
+  offset : Int32,
+  count : Int32,
+) -> Unit {
+  @common.abi_write_bytes(bytes, offset, count)
+}
+
+///|
+pub fn abi_read_bytes(bytes : Bytes, offset : Int32, count : Int32) -> Unit {
+  @common.abi_read_bytes(bytes, offset, count)
+}
+
+///|
+pub fn abi_byte_length(bytes : Bytes) -> Int32 {
+  @common.abi_byte_length(bytes)
+}
+
+///|
+pub fn abi_new_inputs() -> @common.InputBytes {
+  @common.abi_new_inputs()
+}
+
+///|
+pub fn abi_push_bytes(
+  input : @common.InputBytes,
+  bytes : FixedArray[Byte],
+) -> Unit {
+  @common.abi_push_bytes(input, bytes)
+}
+
+///|
 pub fn abi_version() -> Int32 {
   @common.abi_version()
 }
@@ -7,8 +44,7 @@ pub fn abi_version() -> Int32 {
 pub fn call_wire(
   context : Context,
   input : String,
-  first : String,
-  second : String,
+  inputs : @common.InputBytes,
 ) -> String {
-  call(context, input, first~, second~)
+  call(context, input, inputs=Some(inputs))
 }

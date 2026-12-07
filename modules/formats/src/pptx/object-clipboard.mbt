@@ -16,9 +16,6 @@ fn Session::clipboard_object_resource(
   let value = if kind == "image" {
     let bytes = self.image_bytes(target)
     ignore(raster_image_info(bytes, embedded=true))
-    guard bytes.length() <= 2097152 else {
-      @failure.reject("limit-exceeded", "Object clipboard image exceeds 2MiB")
-    }
     @base64.encode(bytes)
   } else {
     check_external_hyperlink(target)
@@ -31,7 +28,7 @@ fn Session::clipboard_object_resource(
       sum +
       (match r {
         { "value": String(value), "kind": String(kind), .. } =>
-          if ["audio", "video"].contains(kind) {
+          if ["image", "audio", "video"].contains(kind) {
             0
           } else {
             value.length()
@@ -229,7 +226,7 @@ fn Session::copy_object_fragment(
       continue
     }
     let image = object.image.map(key => {
-      self.clipboard_object_resource("image", key, resources)
+      self.clipboard_object_resource("image", raster_source_key(key), resources)
     })
     changes.append(clipboard_object_style(object, image, retain_group_fill))
     if object.media is Some(_) {

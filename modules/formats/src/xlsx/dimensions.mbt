@@ -359,19 +359,12 @@ fn Dimensions::resolved(
 
 ///|
 fn Sheet::used(self : Sheet) -> Range {
-  let mut top = WorksheetRows
-  let mut left = WorksheetColumns
-  let mut bottom = 1
-  let mut right = 1
-  for cell in self.cells.values() {
-    if cell.value == Blank && cell.formula is None && cell.style == 0 {
-      continue
-    }
-    top = top.min(cell.address.row)
-    left = left.min(cell.address.column)
-    bottom = bottom.max(cell.address.row)
-    right = right.max(cell.address.column)
-  }
+  let mut top = self.cells.used.map(range => range.top).unwrap_or(WorksheetRows)
+  let mut left = self.cells.used
+    .map(range => range.left)
+    .unwrap_or(WorksheetColumns)
+  let mut bottom = self.cells.used.map(range => range.bottom).unwrap_or(1)
+  let mut right = self.cells.used.map(range => range.right).unwrap_or(1)
   for merge in self.merges {
     top = top.min(merge.top)
     left = left.min(merge.left)

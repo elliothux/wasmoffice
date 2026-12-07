@@ -12,7 +12,7 @@ import {
 import type { FoundationClient } from "./foundation.js";
 import { PageCanvas } from "./page-canvas.js";
 import type { DocxSelectionView } from "../core/docx-hit.js";
-import { docxSelectionRequest } from "./document-selection.js";
+import { docxSelectionRequest } from "../core/docx-frame.js";
 import { createDocumentReview } from "./document-review.js";
 import { createDocumentSources } from "./document-sources.js";
 import { createDocumentPages } from "./document-page.js";
@@ -147,7 +147,7 @@ export function publishDocumentState(
     busy: number;
     blocking: number;
     paused: boolean;
-    stopped: boolean;
+    recoveryNeeded: boolean;
     closed: boolean;
     error: string;
   },
@@ -167,7 +167,7 @@ export function publishDocumentState(
     busy: input.busy,
     blocking: input.blocking,
     paused: input.paused,
-    stopped: input.stopped,
+    recoveryNeeded: input.recoveryNeeded,
     closed: input.closed,
     error: input.error,
     diagnostics: input.layout.diagnostics,
@@ -183,10 +183,11 @@ export function assertDocumentEnqueueable(input: {
   composing: boolean;
   composition: boolean | "non-blocking" | "resize";
   output: boolean;
+  navigation: boolean;
 }): void {
   if (input.closed) throw new Error("Editor is disposed");
   if (input.paused && !input.output) throw new Error("Editor input is paused");
-  if (input.blocked && !input.output) throw input.blocked;
+  if (input.blocked && !input.output && !input.navigation) throw input.blocked;
   if (input.resuming) throw new Error("Wait for editing to resume");
   if (
     input.composition !== true &&

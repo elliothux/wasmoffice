@@ -1,5 +1,5 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxMathValue } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -24,9 +24,13 @@ export function PptxMath({
     query.selection.objects.length === 1
       ? query.objects.find((o) => o.id === query.selection.object)
       : undefined;
-  const [node, setNode] = useState(object?.equations[0]?.node);
+  const [node, setNode] = useTargetDraftState(
+    `${query.slide}:${object?.id ?? ""}`,
+    object?.equations[0]?.node,
+  );
   const current = object?.equations.find((item) => item.node === node);
-  const [draft, setDraft] = useState<PptxMathValue>(
+  const [draft, setDraft] = useTargetDraftState<PptxMathValue>(
+    `${object?.id ?? ""}:${node ?? ""}`,
     current
       ? { latex: current.latex, format: { ...current.format } }
       : {

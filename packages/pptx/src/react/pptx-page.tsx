@@ -1,7 +1,9 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { preventImeLineBreak } from "@open-document/web-core/text-input";
 import { imageRectangleReason } from "../core/pptx-image-rectangle.js";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { pptxNotesTextUnits } from "@open-document/wasm/engine-source";
 import type { PanelProps } from "./panels.js";
 import { messages } from "@open-document/ui/messages";
@@ -45,10 +47,10 @@ export function PptxSlideLayout({
   return (
     <>
       <fieldset disabled={disabled || !!layout.reason}>
-        <legend>
+        <EditorPanelHeading as="legend">
           <Icon name="presentation" />
           {t.slideLayout}
-        </legend>
+        </EditorPanelHeading>
         <div
           className="od-slide-gallery"
           role="radiogroup"
@@ -177,17 +179,19 @@ export function PptxBackground({
   const background =
     file.format === "pptx" ? file.editor.query.background : undefined;
   const fill = background?.value;
-  const [kind, setKind] = useState<"solid" | "linear" | "radial" | "image">(
-    fill?.kind ?? "solid",
-  );
-  const [mode, setMode] = useState<"stretch" | "tile">(
+  const [kind, setKind] = useTargetDraftState<
+    "solid" | "linear" | "radial" | "image"
+  >("", fill?.kind ?? "solid");
+  const [mode, setMode] = useTargetDraftState<"stretch" | "tile">(
+    "",
     fill?.kind === "image" ? fill.mode : "stretch",
   );
-  const [opacity, setOpacity] = useState(
+  const [opacity, setOpacity] = useTargetDraftState(
+    "",
     (fill?.kind === "image" ? fill.opacity : 1) * 100,
   );
   const cropErrorId = useId();
-  const [crop, setCrop] = useState({
+  const [crop, setCrop] = useTargetDraftState("", {
     left: fill?.kind === "image" ? Math.round(fill.crop[0] * 100000) / 1000 : 0,
     top: fill?.kind === "image" ? Math.round(fill.crop[1] * 100000) / 1000 : 0,
     right:
@@ -208,12 +212,14 @@ export function PptxBackground({
     !Number.isFinite(opacity) ||
     opacity < 0 ||
     opacity > 100;
-  const [color, setColor] = useState(
+  const [color, setColor] = useTargetDraftState(
+    "",
     `#${fill?.kind === "solid" ? fill.color : fill?.kind === "linear" || fill?.kind === "radial" ? fill.stops[0]?.color : "ffffff"}`,
   );
-  const [stops, setStops] = useState<
+  const [stops, setStops] = useTargetDraftState<
     Extract<PptxBackgroundFill, { kind: "linear" }>["stops"]
   >(
+    "",
     fill?.kind === "linear" || fill?.kind === "radial"
       ? fill.stops
       : [
@@ -221,10 +227,12 @@ export function PptxBackground({
           { opacity: 1, position: 1, color: "000000" },
         ],
   );
-  const [angle, setAngle] = useState(
+  const [angle, setAngle] = useTargetDraftState(
+    "",
     fill?.kind === "linear" ? String(fill.angle) : "0",
   );
-  const [scaled, setScaled] = useState(
+  const [scaled, setScaled] = useTargetDraftState(
+    "",
     fill?.kind === "linear" ? fill.scaled : true,
   );
   if (file.format !== "pptx" || !background) return null;
@@ -265,10 +273,10 @@ export function PptxBackground({
         }}
       >
         <fieldset disabled={disabled || !!background.reason}>
-          <legend>
+          <EditorPanelHeading as="legend">
             <Icon name="paint-bucket" />
             {t.slideBackground}
-          </legend>
+          </EditorPanelHeading>
           <label>
             {t.backgroundType}
             <select
@@ -490,10 +498,12 @@ export function PptxBackground({
 }
 
 export function PptxSize({ controller, state, file, disabled }: PanelProps) {
-  const [width, setWidth] = useState(
+  const [width, setWidth] = useTargetDraftState(
+    "",
     file.format === "pptx" ? String(file.editor.query.width) : "",
   );
-  const [height, setHeight] = useState(
+  const [height, setHeight] = useTargetDraftState(
+    "",
     file.format === "pptx" ? String(file.editor.query.height) : "",
   );
   if (file.format !== "pptx") return null;

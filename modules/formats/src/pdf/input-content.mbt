@@ -422,7 +422,8 @@ fn interpret(
             @failure.Failure(
               code="unsupported-pdf"
               | "invalid-pdf"
-              | "invalid-image",
+              | "invalid-image"
+              | "limit-exceeded",
               message~,
               ..
             ) => {
@@ -431,9 +432,6 @@ fn interpret(
               false
             }
             error => raise error
-          }
-          if !available {
-            continue
           }
           guard raw(object, "Interpolate") == @syntax.PdfNull ||
             raw(object, "Interpolate") is PdfBoolean(_) else {
@@ -447,7 +445,9 @@ fn interpret(
               state.matrix.then({ a: 1, b: 0, c: 0, d: -1, e: 0, f: 1, }),
             ),
           )
-          context.extracted_image(reference, key, state, depth)
+          if available {
+            context.extracted_image(reference, key, state, depth)
+          }
           context.commands.push(
             @layout.Image(
               {
@@ -749,6 +749,13 @@ fn interpret(
         }
         finish_marked(context)
       }
+      Op_InlineImage(_, _, _) =>
+        if context.visible() && !context.searchOnly {
+          context.displayComplete = false
+          if !context.diagnostics.contains("Unsupported PDF inline image") {
+            context.diagnostics.push("Unsupported PDF inline image")
+          }
+        }
       Op_MP(_) | Op_DP(_, _) | Op_ri(_) | Op_i(_) => ()
       Op_BX => compatibility += 1
       Op_EX => {

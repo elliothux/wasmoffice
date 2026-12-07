@@ -134,13 +134,17 @@ fn read_object(
   } else {
     native_preset
   }
-  let adjustments = read_shape_adjustments(
-    children(properties, "prstGeom").get(0),
-    preset,
-  ) catch {
+  let guides = children(properties, "prstGeom").get(0)
+  let (adjustments, uturn_turn) = try {
+    if preset == "uturnArrow" {
+      uturn_adjustments(guides)
+    } else {
+      (read_shape_adjustments(guides, preset), (0.4375, 0.75))
+    }
+  } catch {
     @failure.Failure(code="unsupported-geometry", message~, ..) => {
       diagnostic = message
-      (0.0, 0.0, 0.0)
+      ((0.0, 0.0, 0.0), (0.4375, 0.75))
     }
     error => raise error
   }
@@ -172,13 +176,22 @@ fn read_object(
       "/" +
       preset
   }
+  let mut approximation = ""
+  if preset == "curvedConnector3" && (adjustments.0 < 0 || adjustments.0 > 1) {
+    read_only = ConnectorBendReason
+    if geometry is Some(g) && !signed_bend_within_bounds(g, adjustments.0) {
+      diagnostic = "Connector bend exceeds drawing bounds"
+    }
+  }
+  let geometry_missing = !diagnostic.is_empty()
   let shadow = read_outer_shadow(theme, source, chain, properties) catch {
     @failure.Failure(code="unsupported-style", message~, ..) => {
-      diagnostic = message
+      approximation = message
       None
     }
     error => raise error
   }
+  let report_effect = message => approximation = message
   let paint = (fn() raise @failure.Failure {
     let first_fill = properties
       .iter()
@@ -214,8 +227,15 @@ fn read_object(
         gradient = Some(shape_gradient(fill, theme, None))
         (("", 1.0), None)
       } else if first.child("blipFill") is Some(fill) {
-        ignore(paint_fill(first))
-        let value = read_shape_image(opc, cache, fill, parts, media)
+        ignore(paint_fill(first, check_image=false))
+        let value = read_shape_image(
+          opc,
+          cache,
+          fill,
+          parts,
+          media,
+          effects=(theme, report_effect),
+        )
         image_fill = Some(value)
         (("", value.2), Some((fill, None)))
       } else {
@@ -237,7 +257,14 @@ fn read_object(
           (("", 1.0), None)
         }
         "blipFill" => {
-          let value = read_shape_image(opc, cache, item, parts, media)
+          let value = read_shape_image(
+            opc,
+            cache,
+            item,
+            parts,
+            media,
+            effects=(theme, report_effect),
+          )
           image_fill = Some(value)
           (("", value.2), Some((item, None)))
         }
@@ -418,19 +445,14 @@ fn read_object(
       if target is Some(target) {
         let reason = cache.embedded_raster_reason(opc, target, parts, media)
         if reason.is_empty() {
-          image = Some(target)
+          image = Some(raster_duotone_key(target, theme, blip, report_effect))
         } else {
           diagnostic = reason
         }
       } else {
         diagnostic = "Unsupported or external image"
       }
-      opacity = image_opacity(blip) catch {
-        @failure.Failure(message~, ..) => {
-          diagnostic = message
-          1.0
-        }
-      }
+      opacity = image_opacity(blip, report=report_effect)
     } else {
       diagnostic = "Missing embedded image"
     }
@@ -440,9 +462,14 @@ fn read_object(
     if blip_fill.child("tile") is Some(_) {
       try {
         let (key, source_crop, source_opacity, source_tile, source_insets) = read_shape_image(
-          opc, cache, blip_fill, parts, media,
+          opc,
+          cache,
+          blip_fill,
+          parts,
+          media,
+          effects=(theme, report_effect),
         )
-        image = Some(key)
+        image = Some(image.unwrap_or(key))
         crop = source_crop
         opacity = source_opacity
         tile = source_tile
@@ -464,8 +491,15 @@ fn read_object(
       effective_image_rotation_attribute(source, kind, paint.9),
     ) {
     check_image_crop_bounds(g.width, g.height, crop, insets~) catch {
-      @failure.Failure(message~, ..) => diagnostic = message
+      @failure.Failure(message~, ..) => {
+        diagnostic = message
+        image = None
+      }
     }
+  }
+  let approximate = diagnostic.is_empty() && !approximation.is_empty()
+  if approximate {
+    diagnostic = approximation
   }
   if !diagnostic.is_empty() {
     read_only = diagnostic
@@ -510,6 +544,7 @@ fn read_object(
     hidden: ancestor_hidden || own_hidden,
     group_has_visible_member: false,
     geometry,
+    geometry_missing,
     default_placeholder_bounds,
     text_rect: None,
     preset,
@@ -517,6 +552,7 @@ fn read_object(
     polyline,
     diagram_font: None,
     adjustments,
+    uturn_turn,
     fill: paint.0,
     gradient: paint.11,
     stroke: paint.1,
@@ -545,19 +581,38 @@ fn read_object(
     read_only,
     text_reason,
     diagnostic,
+    approximate,
   }
   let resolved = read_picture_metafile(
     opc, object, theme, parts, media, metafiles,
-  ).with_shadow_image() catch {
+  ) catch {
     @failure.Failure(code~, message~, ..) if [
         "unsupported-style", "unsupported-image", "invalid-image",
       ].contains(code) =>
       {
         ..object,
         diagnostic: message,
+        approximate: false,
         read_only: message,
         text_reason: message,
       }
+    error => raise error
+  }
+  let resolved = resolved.with_shadow_image() catch {
+    @failure.Failure(code="unsupported-style", message~, ..) => {
+      let resolved = { ..resolved, shadow: None, }
+      if resolved.diagnostic.is_empty() {
+        {
+          ..resolved,
+          diagnostic: message,
+          approximate: true,
+          read_only: message,
+          text_reason: message,
+        }
+      } else {
+        resolved
+      }
+    }
     error => raise error
   }
   guard resolved.diagnostic.is_empty() &&
@@ -591,182 +646,5 @@ fn read_object(
     resolved
   } else {
     { ..resolved, read_only: protection, }
-  }
-}
-
-///|
-fn read_objects(
-  opc : @opc.Package,
-  cache : SourceCache,
-  tree : Tree,
-  parent_node : Int32,
-  theme : Theme,
-  layout : Tree?,
-  master : Tree,
-  defaults : Ref?,
-  parent : @layout.Matrix,
-  reason : String,
-  depth : Int32,
-  output : Array[Object],
-  ids : Map[String, Bool],
-  parts : Map[String, @xml.Document],
-  page_number : String,
-  date_time : DateTime?,
-  media : Map[String, Bytes],
-  metafiles : Map[String, @layout.Metafile],
-  ancestor_hidden~ : Bool = false,
-) -> Unit raise @failure.Failure {
-  guard depth <= 16 else {
-    @failure.reject("limit-exceeded", "Group depth exceeds 16")
-  }
-  for node in tree.children.get(parent_node).unwrap_or([]) {
-    if ["nvGrpSpPr", "grpSpPr", "extLst"].contains(node.name) {
-      continue
-    }
-    guard ids.length() < 4096 else {
-      @failure.reject("limit-exceeded", "Slide objects exceed 4096")
-    }
-    let source : Ref = { tree, node, }
-    let ph = placeholder(source)
-    if !reason.is_empty() && ph is Some(_) {
-      continue
-    }
-    let chain = [source]
-    if ph is Some(ph) {
-      if layout is Some(layout) && matching(layout, ph, false) is Some(item) {
-        chain.push(item)
-      }
-      if tree.part != master.part &&
-        matching(master, ph, true, allow_cross_type=true) is Some(item) {
-        chain.push(item)
-      }
-    }
-    let object = read_object(
-      opc,
-      cache,
-      theme,
-      chain,
-      master,
-      defaults,
-      parent,
-      reason,
-      parts,
-      page_number,
-      date_time,
-      media,
-      metafiles~,
-      ancestor_hidden~,
-    )
-    let object = read_ole_preview(opc, object, parts) catch {
-      @failure.Failure(code~, message~, ..) if [
-          "unsupported-image", "unsupported-style",
-        ].contains(code) =>
-        {
-          ..object,
-          diagnostic: message,
-          read_only: message,
-          text_reason: message,
-        }
-      error => raise error
-    }
-    guard !ids.contains(object.id) else {
-      @failure.reject(
-        "malformed-pptx",
-        "Duplicate object identity",
-        part=tree.part,
-      )
-    }
-    ids[object.id] = true
-    let preview = read_diagram_preview(
-      opc, cache, object, theme, master, defaults, parts, page_number, date_time,
-      media,
-    ) catch {
-      @failure.Failure(code="unsupported-style", message~, ..) =>
-        Some([
-          {
-            ..object,
-            diagnostic: message,
-            read_only: message,
-            text_reason: message,
-          },
-        ])
-      error => raise error
-    }
-    if preview is Some(objects) {
-      for item in objects {
-        if item.id != object.id {
-          guard ids.length() < 4096 && !ids.contains(item.id) else {
-            @failure.reject(
-              "limit-exceeded", "SmartArt preview objects exceed budget",
-            )
-          }
-          ids[item.id] = true
-        }
-        output.push(item)
-      }
-    } else if object.kind == "group" && object.geometry is Some(geometry) {
-      let first = output.length()
-      read_objects(
-        opc,
-        cache,
-        tree,
-        node.id,
-        theme,
-        None,
-        master,
-        defaults,
-        group_matrix(source, geometry),
-        reason,
-        depth + 1,
-        output,
-        ids,
-        parts,
-        page_number,
-        date_time,
-        media,
-        metafiles,
-        ancestor_hidden=object.hidden,
-      )
-      let problem = source.group_problem()
-      let text_problem = if !problem.is_empty() {
-        problem
-      } else {
-        source.group_text_reason()
-      }
-      if !text_problem.is_empty() {
-        for i in first..<output.length() {
-          output[i] = { ..output[i], text_reason: text_problem, }
-        }
-      }
-      let blocked = if !object.read_only.is_empty() &&
-        object.read_only != "Group members are read-only" {
-        object.read_only
-      } else if !problem.is_empty() {
-        problem
-      } else {
-        output[first:]
-        .iter()
-        .find_first(child => {
-          (!child.hidden && !child.diagnostic.is_empty()) ||
-          child.read_only == "Object transform is locked"
-        })
-        .map(child => {
-          if child.hidden || child.diagnostic.is_empty() {
-            child.read_only
-          } else {
-            child.diagnostic
-          }
-        })
-        .unwrap_or(object.read_only)
-      }
-      output.push({
-        ..object,
-        read_only: blocked,
-        diagnostic: problem,
-        text_reason: "Groups do not have a text frame",
-      })
-    } else {
-      output.push(object)
-    }
   }
 }

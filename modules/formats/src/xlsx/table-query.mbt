@@ -78,6 +78,9 @@ fn Session::protect_table_cells(
   tables : Array[StructuredTable],
   edited~ : Array[String] = [],
 ) -> Unit raise @failure.Failure {
+  if tables.is_empty() {
+    return
+  }
   let previous = self.table_definitions(self.sheets, self.workbook, self.parts)
   let mut scanned = 0
   for table in tables {

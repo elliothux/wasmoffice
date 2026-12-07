@@ -1,6 +1,7 @@
 import {
   "open_document/core/xml",
   "moonbitlang/core/string",
+  "moonbitlang/core/buffer" @scene_buffer,
   "moonbitlang/core/math",
   "moonbitlang/core/encoding/utf16",
   "moonbitlang/core/encoding/utf8",

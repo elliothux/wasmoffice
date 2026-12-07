@@ -1,5 +1,5 @@
 ///|
-pub const ImageInputBytes : Int32 = 2097152
+pub const ImageInputBytes : Int32 = @image.InputBytes
 
 ///|
 fn picture_emu(value : Double) -> String {
@@ -184,7 +184,7 @@ pub fn Session::picture_resource(
     "width": Json(width),
     "height": Json(height),
   }
-  if mime == "image/jpeg" {
+  if mime == "image/jpeg" || mime == "image/png" {
     result["allowTranspose"] = Json(true)
   }
   Json::object(result)

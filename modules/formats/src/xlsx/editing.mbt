@@ -41,12 +41,15 @@ fn Sheet::cell_xml(
   let original = self.cells.get(key).map(cell => tree.nodes[cell.node])
   let qualified = original
     .map(node => node.qualified)
-    .unwrap_or(
+    .unwrap_or_else(() => {
       tree.nodes[self.data].qualified[:tree.nodes[self.data].qualified.length() -
       9].to_owned() +
-      "c",
-    )
+      "c"
+    })
   let prefix = qualified[:qualified.length() - 1].to_owned()
+  let before = original.map(node => {
+    self.document.source_view(node.start, node.end)
+  })
   let (kind, generated) = content_xml(prefix, value)
   let content = if value.keep_shared &&
     value.formula is Some(formula) &&
@@ -54,7 +57,7 @@ fn Sheet::cell_xml(
     tree.one(node.id, "f") is Some(f) {
     generated.replace(
       old="<\{prefix}f>\{@xml.escape_text(formula)}</\{prefix}f>",
-      new=self.document.source()[f.start:f.end],
+      new=self.document.source_view(f.start, f.end),
     )
   } else {
     generated
@@ -64,8 +67,7 @@ fn Sheet::cell_xml(
   if style is Some(id) {
     output <+ " s=\"\{id}\""
   }
-  if original is Some(node) {
-    let source = self.document.source()
+  if original is Some(node) && before is Some(source) {
     for attribute in node.attributes {
       if !(attribute.uri.is_empty() &&
         (
@@ -73,21 +75,20 @@ fn Sheet::cell_xml(
           (style is Some(_) && attribute.name == "s")
         )) {
         // Cache updates may touch read-only formulas; retain their other attributes exactly.
-        let mut end = attribute.start - 1
-        while end > node.start && source[end] != 61 {
+        let mut end = attribute.start - node.start - 1
+        while end > 0 && source[end] != 61 {
           end -= 1
         }
-        while end > node.start &&
-              [32, 9, 10, 13].contains(source[end - 1].to_int()) {
+        while end > 0 && [32, 9, 10, 13].contains(source[end - 1].to_int()) {
           end -= 1
         }
         let mut start = end
-        while start > node.start &&
+        while start > 0 &&
               ![32, 9, 10, 13, 60].contains(source[start - 1].to_int()) {
           start -= 1
         }
         output.write_char(' ')
-        output.write_view(source[start:attribute.end + 1])
+        output.write_view(source[start:attribute.end - node.start + 1])
       }
     }
     for (prefix, uri) in node.namespaces {
@@ -98,16 +99,15 @@ fn Sheet::cell_xml(
   output.write_string(kind)
   output <+ ">"
   output.write_string(content)
-  if original is Some(node) && !node.empty {
-    let source = self.document.source()
-    let mut cursor = node.opening_end
+  if original is Some(node) && before is Some(source) && !node.empty {
+    let mut cursor = node.opening_end - node.start
     for child in tree.children.get(node.id).unwrap_or([]) {
       if child.uri == spreadsheet_uri && ["v", "f", "is"].contains(child.name) {
-        output.write_view(source[cursor:child.start])
-        cursor = child.end
+        output.write_view(source[cursor:child.start - node.start])
+        cursor = child.end - node.start
       }
     }
-    output.write_view(source[cursor:node.closing_start])
+    output.write_view(source[cursor:node.closing_start - node.start])
   }
   output <+ "</\{qualified}>"
   output.to_string()
@@ -143,7 +143,10 @@ fn Sheet::prepare(
   guard !self.is_chart() else {
     @failure.reject("protected-content", "Chart sheets have no cells")
   }
-  let tree = Tree::new(self.document)
+  let tree = self
+    .cell_edit_tree(self.document, updates)
+    .map(scope => scope.0)
+    .unwrap_or_else(() => Tree::new(self.document))
   fn markup(
     address : Address,
     value : CellContent,
@@ -248,7 +251,14 @@ fn Sheet::prepare(
       changes.push({ node: id, offset, length: 0, xml: content, })
     }
   }
-  self.document.edit_source(changes)
+  self.document.edit_source(
+    changes,
+    defer_source=styles.is_empty() &&
+      !preserve_values &&
+      pending.is_empty() &&
+      fragments.is_empty() &&
+      !changes.is_empty(),
+  )
 }
 
 ///|
@@ -395,30 +405,17 @@ fn Session::validate(
   let mut units = 0
   let workbook = workbook.unwrap_or(self.workbook)
   let xml_parts = parts.unwrap_or(self.parts)
-  let replacements = self.replacements(sheets, workbook, xml_parts, media~)
-  let validated_xml : Set[String] = Set([])
-  for name, _ in xml_parts {
-    validated_xml.add(name)
-  }
-  if !workbook.is_original() {
-    validated_xml.add(workbook.part())
-  }
   for sheet in sheets {
-    if !sheet.document.is_original() {
-      validated_xml.add(sheet.id)
-    }
     cells += sheet.cells.length()
-    for cell in sheet.cells.values() {
-      match cell.value {
-        Text(text) => units += text.length()
-        _ => ()
-      }
-    }
+    units += sheet.text_units
   }
   guard cells <= 100000 && units <= 4194304 else {
     @failure.reject("limit-exceeded", "Workbook cells or text exceed budget")
   }
-  self.opc.validate_changes(replacements, removed~, validated_xml~)
+  self.opc.validate_part_updates(
+    self.part_updates(sheets, workbook, xml_parts, media),
+    removed~,
+  )
 }
 
 ///|
@@ -607,6 +604,7 @@ pub fn Session::undo(
   self.sheets = sheets
   self.styles = styles
   self.calculation = Some(calculation)
+  self.chart_bindings = None
   self.restore_selection(if redo { entry.after } else { entry.before })
   self.drawing_selection = if redo {
     entry.after_picture

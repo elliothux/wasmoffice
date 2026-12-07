@@ -1,6 +1,6 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
 import { ChartFields, initialChart } from "@open-document/ui/chart-fields";
-import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxChart } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -26,7 +26,10 @@ export function PptxCharts({
       : undefined;
   const chart = selected?.chart;
   const fill = !chart && selected?.chartFillReason === "";
-  const [draft, setDraft] = useState<PptxChart>(chart ?? initialChart);
+  const [draft, setDraft] = useTargetDraftState<PptxChart>(
+    `${query.slide}:${selected?.id ?? ""}`,
+    chart ?? initialChart,
+  );
   return (
     <form
       onSubmit={(event) => {

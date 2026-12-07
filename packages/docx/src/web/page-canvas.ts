@@ -2,10 +2,7 @@ import type { FoundationClient } from "./foundation.js";
 import type { PageLayout } from "../core/preview.js";
 import type { DocxSelectionViewRequest } from "../core/docx-hit.js";
 import { CanvasSurface } from "@open-document/web-core/canvas-surface";
-import {
-  imageBitmapFromPixels,
-  materializeImage,
-} from "@open-document/web-core/image";
+import type { DocxPresentation } from "../core/docx-frame.js";
 import type { DocxSelectionGeometry, DocxHit } from "../core/foundation.js";
 
 /** DOCX image preparation stays with its document host. */
@@ -31,57 +28,52 @@ export class PageCanvas extends CanvasSurface {
     return context;
   }
   private constructor(private readonly client: FoundationClient) {
-    super(true);
+    super();
+  }
+  drawPage(layout: PageLayout, page: number, zoom: number, retained: boolean) {
+    return retained
+      ? this.drawRetained(this.client, layout, page, zoom)
+      : this.draw(layout, page, zoom);
+  }
+  async preparePage(
+    layout: PageLayout,
+    page: number,
+    zoom: number,
+  ): Promise<PageLayout> {
+    const imageScale = (zoom * 96 * window.devicePixelRatio) / 72;
+    if (
+      (layout.paintedPages && !layout.paintedPages.includes(page)) ||
+      (layout.images.length && !this.hasImageScale(imageScale))
+    )
+      return this.show(layout, page, imageScale);
+    return layout;
   }
   async layout(
     profile: Record<string, string>,
     selectionView?: DocxSelectionViewRequest,
+    viewPage?: number,
+    reuseLayoutId?: number,
+    imageScale = (96 * window.devicePixelRatio) / 72,
   ) {
-    const preparation = await this.client.execute({
-      operation: "layout",
-      profile: profile,
-      prepareImages: true,
+    const presentation = await this.client.presentDocx({
+      profile,
+      knownImages: this.knownImagesForScale(imageScale),
+      imageScale,
       selectionView,
+      viewPage,
+      reuseLayoutId,
     });
-    if ("missingImages" in preparation) {
-      for (const key of preparation.missingImages) {
-        const { bitmap, rgba } = await materializeImage(
-          await this.client.execute({ operation: "imageSource", key }),
-        );
-        let identity: string;
-        try {
-          identity = await this.client.execute({
-            operation: "addImage",
-            key: key,
-            width: bitmap.width,
-            height: bitmap.height,
-            rgba: rgba,
-          });
-        } catch (error) {
-          bitmap.close();
-          throw error;
-        }
-        this.cacheImage(identity, bitmap, rgba);
-      }
-    }
-    const layout =
-      "missingImages" in preparation
-        ? await this.client.execute({
-            operation: "layout",
-            profile,
-            selectionView,
-          })
-        : preparation;
-    for (const identity of layout.images) {
-      if (this.images.has(identity)) continue;
-      const { width, height, bytes } = await this.client.execute({
-        operation: "imagePixels",
-        key: identity,
-      });
-      const bitmap = await imageBitmapFromPixels(width, height, bytes);
-      this.cacheImage(identity, bitmap, bytes);
-    }
-    this.retainImages(new Set(layout.images));
+    return this.applyPresentation(presentation);
+  }
+  show(layout: PageLayout, page?: number, imageScale?: number) {
+    return this.layout(layout.profile, undefined, page, layout.id, imageScale);
+  }
+  applyPresentation({
+    layout,
+    bitmaps,
+    imageScale,
+  }: DocxPresentation): PageLayout {
+    this.adoptBitmaps(bitmaps, layout.images, imageScale);
     return layout;
   }
   drawSelection(

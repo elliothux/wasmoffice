@@ -118,9 +118,63 @@ fn document_view(source : @pdflite.PdfDocument) -> @pdflite.PdfDocument {
 }
 
 ///|
+fn PdfSession::edit_view(self : PdfSession) -> @pdflite.PdfDocument {
+  self.editView.unwrap_or_else(() => {
+    let view = document_view(self.document)
+    view.sdk_clear_events()
+    self.editView = Some(view)
+    view
+  })
+}
+
+///|
+fn apply_object_patch(
+  document : @pdflite.PdfDocument,
+  changes : Array[ObjectChange],
+  trailer : @syntax.PdfObject,
+  forward : Bool,
+) -> Unit {
+  for change in changes {
+    let value = if forward { Some(change.after) } else { change.before }
+    if value is Some(value) {
+      document.add_object_given_number(
+        change.number,
+        value,
+        generation=change.generation,
+      )
+    } else {
+      document.remove_object(change.number)
+    }
+  }
+  document.set_trailer_dict(trailer)
+  document.sdk_clear_events()
+}
+
+///|
+fn PdfSession::candidate_pages(
+  self : PdfSession,
+  view : @pdflite.PdfDocument,
+  changes : Array[ObjectChange],
+  overlay_only : Bool,
+) -> (Array[SourcePage], PageTreeDependencies) raise {
+  if overlay_only &&
+    self.page_dependencies.nodes > 0 &&
+    changes.all(change => {
+      !self.page_dependencies.objects.contains(change.number)
+    }) {
+    @pdfcore.sdk_check(self.page_dependencies.nodes)
+    return (self.pages, self.page_dependencies)
+  }
+  let dependencies = PageTreeDependencies::new()
+  let pages = read_pages(view, self.generations, self.budget, dependencies~)
+  (pages, dependencies)
+}
+
+///|
 fn PdfTransaction::commit(
   self : PdfTransaction,
   page : String,
+  overlay_only~ : Bool = false,
 ) -> Json raise @failure.Failure {
   let session = self.session
   if self.objects.is_empty() {
@@ -152,23 +206,20 @@ fn PdfTransaction::commit(
     if changes.is_empty() {
       return session.query()
     }
-    let view = document_view(session.document)
     let beforeTrailer = session.document.trailer_dict().deep_copy()
-    view.set_trailer_dict(self.trailer)
-    let numbers = session.generations.copy()
-    for change in changes {
-      numbers[change.number] = change.generation
-      view.add_object_given_number(
-        change.number,
-        change.after,
-        generation=change.generation,
-      )
+    let view = session.edit_view()
+    apply_object_patch(view, changes, self.trailer, true)
+    errdefer apply_object_patch(view, changes, beforeTrailer, false)
+    let exists = number => {
+      session.generations.contains(number) || self.objects.contains(number)
     }
     for change in changes {
-      validate_value(number => numbers.contains(number), change.after, 0)
+      validate_value(exists, change.after, 0)
     }
-    validate_value(number => numbers.contains(number), self.trailer, 0)
-    let pages = read_pages(view, numbers, session.budget)
+    validate_value(exists, self.trailer, 0)
+    let (pages, page_dependencies) = session.candidate_pages(
+      view, changes, overlay_only,
+    )
     guard pages.any(item => item.id == page) else {
       @failure.reject("invalid-page", "PDF transaction removed the active page")
     }
@@ -180,22 +231,17 @@ fn PdfTransaction::commit(
       current: page,
       stateId: session.nextState,
       display: None,
+      overlayIndex: session.candidate_overlay_index(pages, changes),
     }
     let result = candidate.query()
     guard result is Object(fields) else {
       @failure.reject("invalid-pdf", "Invalid PDF candidate state")
     }
     // Only the checked candidate containers become visible at this point.
+    apply_object_patch(session.document, changes, self.trailer, true)
     for change in changes {
-      session.document.add_object_given_number(
-        change.number,
-        change.after,
-        generation=change.generation,
-      )
       session.generations[change.number] = change.generation
     }
-    session.document.sdk_clear_events()
-    session.document.set_trailer_dict(self.trailer)
     for entry in session.redo {
       session.historyBytes -= entry.bytes
     }
@@ -214,16 +260,19 @@ fn PdfTransaction::commit(
       beforeSelection: session.selection,
       beforeState: session.stateId,
       afterState: session.nextState,
+      overlay_only,
     })
     session.historyBytes += size.to_int()
     session.stateId = session.nextState
     session.nextState += 1
     session.nextObject = self.next
     session.pages = pages
+    session.page_dependencies = page_dependencies
+    session.overlayIndex = candidate.overlayIndex
     session.current = page
     session.selection = (0, 0)
     session.revision += 1
-    session.invalidate()
+    session.invalidate_after_edit(changes, overlay_only)
     fields["canUndo"] = Json(true)
     fields["canRedo"] = Json(false)
     fields["historyBytes"] = Json(session.historyBytes)
@@ -233,6 +282,12 @@ fn PdfTransaction::commit(
 
 ///|
 pub fn PdfSession::invalidate(self : PdfSession) -> Unit {
+  self.clear_base_display()
+  self.invalidate_views()
+}
+
+///|
+fn PdfSession::invalidate_views(self : PdfSession) -> Unit {
   self.textRange = None
   for _, display in self.views {
     display.probe.close()
@@ -256,82 +311,61 @@ pub fn PdfSession::undo_edit(
     return self.query()
   }
   let entry = source[source.length() - 1]
-  let view = document_view(self.document)
+  let view = self.edit_view()
   let trailer = if redo { entry.afterTrailer } else { entry.beforeTrailer }
-  view.set_trailer_dict(trailer)
-  let numbers = self.generations.copy()
-  for change in entry.changes {
-    if redo {
-      view.add_object_given_number(
-        change.number,
-        change.after,
-        generation=change.generation,
+  let previous = self.document.trailer_dict()
+  apply_object_patch(view, entry.changes, trailer, redo)
+  errdefer apply_object_patch(view, entry.changes, previous, !redo)
+  let (pages, page_dependencies, overlayIndex, result) = pdf_bound(
+    self.budget,
+    () => {
+      let (pages, page_dependencies) = self.candidate_pages(
+        view,
+        entry.changes,
+        entry.overlay_only,
       )
-      numbers[change.number] = change.generation
-    } else if change.before is Some(value) {
-      view.add_object_given_number(
-        change.number,
-        value,
-        generation=change.generation,
-      )
-    } else {
-      view.remove_object(change.number)
-      numbers.remove(change.number)
-    }
-  }
-  let (pages, result) = pdf_bound(self.budget, () => {
-    let pages = read_pages(view, numbers, self.budget)
-    let candidate : PdfSession = {
-      ..self,
-      document: view,
-      pages,
-      revision: self.revision + 1,
-      current: if redo {
-        entry.afterPage
-      } else {
-        entry.beforePage
-      },
-      stateId: if redo {
-        entry.afterState
-      } else {
-        entry.beforeState
-      },
-      display: None,
-    }
-    (pages, candidate.query())
-  })
+      let candidate : PdfSession = {
+        ..self,
+        document: view,
+        pages,
+        revision: self.revision + 1,
+        current: if redo {
+          entry.afterPage
+        } else {
+          entry.beforePage
+        },
+        stateId: if redo {
+          entry.afterState
+        } else {
+          entry.beforeState
+        },
+        display: None,
+        overlayIndex: self.candidate_overlay_index(pages, entry.changes),
+      }
+      (pages, page_dependencies, candidate.overlayIndex, candidate.query())
+    },
+  )
   guard result is Object(fields) else {
     @failure.reject("invalid-pdf", "Invalid PDF history state")
   }
+  apply_object_patch(self.document, entry.changes, trailer, redo)
   for change in entry.changes {
     if redo {
-      self.document.add_object_given_number(
-        change.number,
-        change.after,
-        generation=change.generation,
-      )
       self.generations[change.number] = change.generation
-    } else if change.before is Some(value) {
-      self.document.add_object_given_number(
-        change.number,
-        value,
-        generation=change.generation,
-      )
-    } else {
-      self.document.remove_object(change.number)
+    } else if change.before is None {
       self.generations.remove(change.number)
     }
   }
   ignore(source.pop())
-  self.document.set_trailer_dict(trailer)
-  self.document.sdk_clear_events()
   target.push(entry)
   self.pages = pages
+  self.page_dependencies = page_dependencies
+  self.overlayIndex = overlayIndex
   self.current = if redo { entry.afterPage } else { entry.beforePage }
   self.selection = if redo { (0, 0) } else { entry.beforeSelection }
   self.stateId = if redo { entry.afterState } else { entry.beforeState }
   self.revision += 1
-  self.invalidate()
+  self.invalidate_after_edit(entry.changes, entry.overlay_only)
   fields["canUndo"] = Json(!self.undo.is_empty())
   fields["canRedo"] = Json(!self.redo.is_empty())
   result

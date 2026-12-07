@@ -239,11 +239,27 @@ pub fn Package::validate_changes(
 }
 
 ///|
-fn Package::checked_metadata(
+/// Checks ZIP budgets after a payload-only edit to previously validated parts.
+fn Package::validate_payload_budget(
   self : Package,
-  replacements : Map[String, Bytes],
+  replacements : Map[String, Int64],
   removed : Array[String],
-) -> (Map[String, String], ReadOnlyArray[Relationship]) raise @failure.Failure {
+) -> Unit raise @failure.Failure {
+  self.check()
+  guard !self.signed else {
+    @failure.reject(
+      "unsupported-package", "Signed packages cannot be safely rewritten",
+    )
+  }
+  ignore(self.archive.validate_change_sizes(replacements, removed~))
+}
+
+///|
+fn Package::replacement_names(
+  self : Package,
+  replacements : Iter[String],
+  removed : Array[String],
+) -> Map[String, String] raise @failure.Failure {
   self.check()
   guard !self.signed else {
     @failure.reject(
@@ -256,7 +272,7 @@ fn Package::checked_metadata(
       names[key] = name
     }
   }
-  for name, _ in replacements {
+  for name in replacements {
     if name != "[Content_Types].xml" {
       part_name(name)
     }
@@ -270,6 +286,16 @@ fn Package::checked_metadata(
     }
     names[key] = name
   }
+  names
+}
+
+///|
+fn Package::checked_metadata(
+  self : Package,
+  replacements : Map[String, Bytes],
+  removed : Array[String],
+) -> (Map[String, String], ReadOnlyArray[Relationship]) raise @failure.Failure {
+  let names = self.replacement_names(replacements.keys(), removed)
   ignore(self.archive.validate_changes(replacements, removed~))
   if !removed.is_empty() ||
     replacements.keys().any(name => self.changes_metadata(name)) {

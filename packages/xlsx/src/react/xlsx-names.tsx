@@ -1,3 +1,4 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -38,10 +39,10 @@ export function XlsxNames({ controller, state, editor, disabled }: NameProps) {
   const reason = query.names.readOnlyReason || selected?.readOnlyReason || "";
   return (
     <section aria-label={t.definedNames}>
-      <h3>
+      <EditorPanelHeading>
         <Icon name="name-tag" />
         {t.definedNames}
-      </h3>
+      </EditorPanelHeading>
       <label>
         {t.definedNameChoice}
         <select

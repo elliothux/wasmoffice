@@ -67,7 +67,16 @@ fn cmyk_pixels(
     @failure.reject("limit-exceeded", "JPEG work exceeds budget")
   }
   @pdfcore.sdk_check(work.to_int())
-  @pdfcore.sdk_decoded(bytes.length() * 2 + blocks * 64 + width * height * 12)
+  let pixels = width.to_int64() * height.to_int64()
+  let allocation = bytes.length().to_int64() * 2 +
+    blocks.to_int64() * 64 +
+    pixels * 12
+  guard allocation <= 2147483647L else {
+    @failure.reject(
+      "limit-exceeded", "JPEG sample storage exceeds address range",
+    )
+  }
+  @pdfcore.sdk_decoded(allocation.to_int())
   let (decoded_width, decoded_height, samples) = @jpeg.decode_cmyk_jpeg(bytes) catch {
     Failure::Failure(message) => @failure.reject("invalid-image", message)
   }
@@ -75,11 +84,28 @@ fn cmyk_pixels(
     samples.length() == width * height * 4 else {
     @failure.reject("invalid-image", "JPEG samples do not match PDF dimensions")
   }
+  let (w, h) = context.image_display_size(width, height)
+  let preview = if (w, h) == (width, height) {
+    samples
+  } else {
+    @pdfcore.sdk_decoded(w * h * 4)
+    Bytes::makei(w * h * 4, i => {
+      samples[image_sample_index(i / 4, width, height, w, h).to_int() * 4 +
+      i % 4]
+    })
+  }
   context.images.add(
     key,
-    width,
-    height,
-    cmyk_rgba(samples, width * height, transform, decode, alpha, matte),
+    w,
+    h,
+    cmyk_rgba(
+      preview,
+      w * h,
+      transform,
+      decode,
+      sampled_mask(alpha, width, height, w, h),
+      matte,
+    ),
   )
 }
 

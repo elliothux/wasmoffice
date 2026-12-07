@@ -5,6 +5,13 @@ let history_entry_limit = 100
 let history_byte_limit = 4194304
 
 ///|
+fn Edit::media_bytes(self : Edit) -> Int64 {
+  self.created_media
+  .values()
+  .fold(init=0L, (sum, bytes) => sum + bytes.length().to_int64())
+}
+
+///|
 pub const TextCommandUnits : Int32 = 65536
 
 ///|
@@ -84,7 +91,7 @@ fn Session::editable_texts(
   self : Session,
   paragraph : Int32,
   notes~ : Bool = false,
-  tree~ : WordTree = WordTree::new(self.document()),
+  tree~ : WordTree = self.tree_for(self.document()),
 ) -> Array[TextNode] raise @failure.Failure {
   if tree.has_review_markup(paragraph) {
     ignore(tree.review_text_parts(paragraph))
@@ -381,7 +388,7 @@ fn Session::prepare_range(
   input_group~ : Int32? = None,
   check_graphemes~ : Bool = true,
 ) -> PreparedEdit? raise @failure.Failure {
-  let tree = WordTree::new(self.document())
+  let tree = self.tree_for(self.document())
   if self.tracking_context is Some(_) ||
     tree.has_review_markup(selection.anchor.paragraph) ||
     tree.has_review_markup(selection.focus.paragraph) {
@@ -465,7 +472,7 @@ fn Session::prepare_text(
     source~,
     object_offsets~,
     notes~,
-    tree=tree.unwrap_or_else(() => WordTree::new(document)),
+    tree=tree.unwrap_or_else(() => self.tree_for(document)),
   )
   {
     edit: {
@@ -518,11 +525,13 @@ fn Session::commit_edit(
     combined.get_or_init(part, () => []).append(steps)
   }
   let edit = { ..edit, parts: combined, bytes: edit.bytes + note_bytes, }
+  let original = self.document()
+  let tree = self.tree_for(original)
   if !bookmark_edit {
-    check_bookmark_integrity(self.document(), candidate)
+    check_bookmark_integrity(original, candidate, tree)
   }
   if !comment_edit {
-    check_comment_integrity(self.document(), candidate)
+    check_comment_integrity(original, candidate, tree)
   }
   let previous = if join_group &&
     edit.parts.is_empty() &&
@@ -573,9 +582,18 @@ fn Session::commit_edit(
   } else {
     edit
   }
-  while self.history.length() >= history_entry_limit ||
-        self.history_bytes > history_byte_limit - edit.bytes {
-    self.history_bytes -= self.history.remove(0).edit.bytes
+  let mut media_bytes = self.history.fold(init=edit.media_bytes(), (sum, entry) => {
+    sum + entry.edit.media_bytes()
+  })
+  while !self.history.is_empty() &&
+        (
+          self.history.length() >= history_entry_limit ||
+          self.history_bytes > history_byte_limit - edit.bytes ||
+          media_bytes > ImageInputBytes.to_int64()
+        ) {
+    let oldest = self.history.remove(0).edit
+    self.history_bytes -= oldest.bytes
+    media_bytes -= oldest.media_bytes()
   }
   self.history.push({
     edit,
@@ -680,10 +698,7 @@ fn Session::accept_document(
   guard self.revision < 0x7fffffff else {
     @failure.reject("limit-exceeded", "Revision exhausted")
   }
-  self.opc.validate_changes(
-    self.replacements(candidate, parts, media~),
-    validated_xml=self.validated_xml(candidate, parts),
-  )
+  self.opc.validate_part_updates(self.part_updates(candidate, parts, media))
   if candidate
     .nodes()
     .any(node => node.uri == word_shape_uri && node.name == "txbx") {
@@ -692,9 +707,21 @@ fn Session::accept_document(
     )
   }
   ignore({ ..self, document: Some(candidate), parts, media, }.default_tab())
-  let texts = docx_texts(WordTree::new(candidate))
+  let reused = self.main_story.bind(story => {
+    if physical_equal(story.document, self.document()) {
+      story.rebase_text(candidate)
+    } else {
+      None
+    }
+  })
+  let story = reused.unwrap_or_else(() => MainStoryTree::read(candidate))
+  let texts = if reused is Some(_) {
+    self.texts
+  } else {
+    docx_texts(story.tree)
+  }
   self.document = Some(candidate)
-  self.flow_cache = None
+  self.main_story = Some(story)
   self.parts = parts
   self.media = media
   self.texts = texts

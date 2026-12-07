@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { DocxTextBoxProperties as Properties } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -21,7 +21,7 @@ export function DocxTextBoxProperties({
   apply: (properties: Properties) => Promise<void>;
 }) {
   const t = messages(state.locale);
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useTargetDraftState("", value);
   return (
     <form
       onSubmit={(event) => {

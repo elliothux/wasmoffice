@@ -90,7 +90,7 @@ export function XlsxFormula({
     snapshot.closed ||
     snapshot.composition ||
     snapshot.dragging ||
-    snapshot.stopped;
+    snapshot.recoveryNeeded;
   return (
     <div className="od-formula" data-expanded={expanded || undefined}>
       <form

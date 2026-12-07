@@ -46,7 +46,6 @@ async function transformPresentationSelection(
   change: PresentationTransform,
 ): Promise<PptxQuery> {
   const { revision } = state;
-  let candidateId: number;
   if ("axis" in change) {
     const frame = state.transformFrame;
     if (!frame || !samePresentationSelection(change.selection, state.selection))
@@ -68,37 +67,23 @@ async function transformPresentationSelection(
     }
     if (frame[axis] === value) return state;
     const { x, y, width, height } = frame;
-    candidateId = await client.execute({
-      operation: "beginPptx",
+    return client.execute({
+      operation: "commitPptxFrame",
       revision,
-      kind: "transform",
-      candidateOnly: true,
-    });
-    await client.execute({
-      operation: "transformPptx",
-      revision,
-      candidateId,
-      slidePosition: true,
+      profile,
       x,
       y,
       width: locked && axis === "height" ? (value * width) / height : width,
       height: locked && axis === "width" ? (value * height) / width : height,
       [axis]: value,
     });
-  } else {
-    candidateId = await client.execute({
-      operation: "dragPptx",
-      revision,
-      kind: "transform",
-      candidateOnly: true,
-      ...change,
-    });
   }
   return client.execute({
-    operation: "finishPptx",
+    operation: "commitPptxDrag",
     revision,
-    candidateId,
     profile,
+    kind: "transform",
+    ...change,
   });
 }
 

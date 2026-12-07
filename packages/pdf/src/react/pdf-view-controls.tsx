@@ -131,7 +131,7 @@ export function PdfViewCommands({
     blocked ||
     state.mode === "view" ||
     !!data.query.readOnlyReason ||
-    !!state.document?.stopped;
+    !!state.document?.recoveryNeeded;
 
   return (
     <>

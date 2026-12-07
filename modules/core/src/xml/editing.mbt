@@ -35,7 +35,7 @@ pub(all) struct SourceChange {
 ///|
 /// Returns decoded source; Node source offsets refer to this string.
 pub fn Document::source(self : Document) -> String {
-  self.source
+  self.source_pieces.map(SourcePieces::source).unwrap_or(self.source)
 }
 
 ///|
@@ -52,10 +52,11 @@ fn Document::node_index(
   self : Document,
   id : Int32,
 ) -> Int32 raise @failure.Failure {
-  for index, node in self.nodes {
-    if node.id == id {
-      return index
-    }
+  if self.nodes.get(id) is Some(node) && node.id == id {
+    return id
+  }
+  if self.displaced_nodes.get(id) is Some(index) {
+    return index
   }
   @failure.reject(
     "invalid-operation",
@@ -79,17 +80,107 @@ pub fn Document::bytes(self : Document) -> Bytes {
 }
 
 ///|
+/// Counts canonical serialized UTF-8 bytes without encoding the XML part.
+/// ```mbt check
+/// test {
+///   let document = @xml.Document::parse(b"<r>\xe5\xad\x97</r>", "part.xml", 8, 32)
+///   assert_eq(document.serialized_size(), 10L)
+/// }
+/// ```
+pub fn Document::serialized_size(self : Document) -> Int64 {
+  if self.declaration_end > 0 {
+    self.source_utf8_size -
+    utf8_size(self.source_view(0, self.declaration_end)) +
+    utf8_size(self.declaration)
+  } else {
+    self.source_utf8_size
+  }
+}
+
+///|
+/// Return an element and its descendants in XML source order.
+/// ```mbt check
+/// test {
+///   let document = @xml.Document::parse(
+///     b"<r><x><y/></x><z/></r>", "part.xml", 8, 128,
+///   )
+///   assert_eq(document.subtree(1).map(node => node.name), ["x", "y"])
+/// }
+/// ```
+pub fn Document::subtree(
+  self : Document,
+  id : Int32,
+) -> Array[Node] raise @failure.Failure {
+  let index = self.node_index(id)
+  let root = self.nodes[index]
+  let nodes = [root]
+  for i in (index + 1)..<self.nodes.length() {
+    let node = self.nodes[i]
+    if node.start >= root.end {
+      break
+    }
+    nodes.push(node)
+  }
+  nodes
+}
+
+///|
+/// Returns immediate child elements in source order, skipping their descendants.
+/// ```mbt check
+/// test {
+///   let document = @xml.Document::parse(
+///     b"<r><x><y/></x><z/></r>", "part.xml", 8, 128,
+///   )
+///   assert_eq(document.children(0).map(node => node.name), ["x", "z"])
+/// }
+/// ```
+pub fn Document::children(
+  self : Document,
+  id : Int32,
+) -> Array[Node] raise @failure.Failure {
+  let index = self.node_index(id)
+  let parent = self.nodes[index]
+  let children : Array[Node] = []
+  let mut i = index + 1
+  while self.nodes.get(i) is Some(child) && child.start < parent.end {
+    children.push(child)
+    i += 1
+    if !child.empty {
+      let mut low = i
+      let mut high = self.nodes.length()
+      while low < high {
+        let middle = low + (high - low) / 2
+        if self.nodes[middle].start < child.end {
+          low = middle + 1
+        } else {
+          high = middle
+        }
+      }
+      i = low
+    }
+  }
+  children
+}
+
+///|
 pub fn Document::is_original(self : Document) -> Bool {
+  if self.source_pieces is Some(source) {
+    return source.length == self.origin.length() &&
+      source.pieces.all(piece => {
+        piece.text == self.origin[piece.start:piece.start + piece.text.length()]
+      })
+  }
   self.canonical_source() == self.origin
 }
 
 ///|
 fn Document::canonical_source(self : Document) -> String {
+  let source = self.source()
   if self.declaration_end > 0 &&
-    self.source[:self.declaration_end] != self.declaration {
-    self.declaration + self.source[self.declaration_end:].to_owned()
+    source[:self.declaration_end] != self.declaration {
+    self.declaration + source[self.declaration_end:].to_owned()
   } else {
-    self.source
+    source
   }
 }
 
@@ -136,7 +227,8 @@ fn Document::source_patch(
     start < node.end &&
     end >= start &&
     end <= node.end &&
-    self.source.get_view(start~, end~) is Some(_) else {
+    self.valid_source_boundary(start) &&
+    self.valid_source_boundary(end) else {
     @failure.reject(
       "invalid-operation",
       "XML patch leaves its node",
@@ -148,7 +240,7 @@ fn Document::source_patch(
     offset: start - node.start,
     after_offset: 0,
     position: start,
-    before: self.source[start:end].to_owned(),
+    before: self.source_view(start, end).to_owned(),
     after: text,
     before_ids: [],
     after_ids: [],
@@ -183,8 +275,14 @@ fn Document::source_patches(
 pub fn Document::edit_source(
   self : Document,
   changes : Array[SourceChange],
+  defer_source~ : Bool = false,
 ) -> (Document, Edit) raise @failure.Failure {
-  self.prepare_edit(self.source_patches(changes), forward=true, record=true)
+  self.prepare_edit(
+    self.source_patches(changes),
+    forward=true,
+    record=true,
+    defer_source~,
+  )
 }
 
 ///|
@@ -202,6 +300,7 @@ fn Document::prepare_edit(
   patches : Array[SourcePatch],
   forward~ : Bool,
   record~ : Bool,
+  defer_source~ : Bool = false,
 ) -> (Document, Edit) raise @failure.Failure {
   let absolute : Array[AbsolutePatch] = []
   for index, patch in patches {
@@ -220,7 +319,7 @@ fn Document::prepare_edit(
     }
     let start = node.start + offset
     let end = start + before.length()
-    guard self.source[start:end] == before else {
+    guard self.source_view(start, end) == before else {
       @failure.reject(
         "invalid-operation",
         "XML source patch is stale",
@@ -231,7 +330,7 @@ fn Document::prepare_edit(
     absolute.push({ start, end, text: after, index, })
   }
   if self.declaration_end > 0 &&
-    self.source[:self.declaration_end] != self.declaration {
+    self.source_view(0, self.declaration_end) != self.declaration {
     absolute.push({
       start: 0,
       end: self.declaration_end,
@@ -255,7 +354,7 @@ fn Document::prepare_edit(
   })
   let units = absolute
     .iter()
-    .fold(init=self.source.length().to_int64(), (units, patch) => {
+    .fold(init=self.source_length().to_int64(), (units, patch) => {
       units +
       patch.text.length().to_int64() -
       (patch.end - patch.start).to_int64()
@@ -268,9 +367,18 @@ fn Document::prepare_edit(
     )
   }
   let output = StringBuilder()
+  let pieces : SourcePieces = { pieces: [], length: 0, flat: None, }
+  let append : (StringView) -> Unit = if defer_source &&
+    absolute.length() <= 128 {
+    text => pieces.append(text)
+  } else {
+    text => output.write_view(text)
+  }
   let inserted : Array[(Int32, Int32, Int32)] = []
+  let patch_positions = Array::make(patches.length(), 0)
   let mut cursor = 0
   let mut shift = 0
+  let mut source_utf8_size = self.source_utf8_size
   for patch in absolute {
     guard patch.start >= cursor else {
       @failure.reject(
@@ -279,8 +387,11 @@ fn Document::prepare_edit(
         part=self.part,
       )
     }
-    output.write_view(self.source[cursor:patch.start])
-    output.write_string(patch.text)
+    self.append_source(cursor, patch.start, append)
+    append(patch.text[:])
+    if patch.index >= 0 {
+      patch_positions[patch.index] = patch.start + shift
+    }
     inserted.push(
       (
         patch.start + shift,
@@ -289,47 +400,84 @@ fn Document::prepare_edit(
       ),
     )
     shift += patch.text.length() - (patch.end - patch.start)
+    source_utf8_size += utf8_size(patch.text) -
+      utf8_size(self.source_view(patch.start, patch.end))
     cursor = patch.end
   }
-  output.write_view(self.source[cursor:])
-  let candidate = Document::parse(
-    @utf8.encode(output.to_string()),
-    self.part,
-    self.depth_limit,
-    self.byte_limit,
-  )
-  let survivors : Map[Int32, Int32] = Map([])
-  let before_ids = Array::makei(patches.length(), _ => [])
-  for node in self.nodes {
-    let mut shift = 0
-    let mut removed = false
-    for patch in absolute {
-      if node.start >= patch.start && node.start < patch.end {
-        removed = true
-        if patch.index >= 0 {
-          before_ids[patch.index].push(node.id)
-        }
-        break
-      }
-      if node.start >= patch.end {
-        shift += patch.text.length() - (patch.end - patch.start)
-      }
+  self.append_source(cursor, self.source_length(), append)
+  let (source, source_pieces) = if pieces.length > 0 {
+    if pieces.pieces.length() <= 512 {
+      ("", Some(pieces))
+    } else {
+      (pieces.source(), None)
     }
-    if !removed {
-      survivors[node.start + shift] = node.id
+  } else {
+    (output.to_string(), None)
+  }
+  guard source_utf8_size <= self.byte_limit.to_int64() else {
+    @failure.reject("limit-exceeded", "XML budget exceeded", part=self.part)
+  }
+  let replacement = { ..self, source, source_pieces, source_utf8_size, }
+  let (candidate, quick_history) = self
+    .subtree_parse(replacement, absolute, shift, record)
+    .unwrap_or_else(() => {
+      (
+        Document::parse(
+          @utf8.encode(replacement.source()),
+          self.part,
+          self.depth_limit,
+          self.byte_limit,
+        ),
+        None,
+      )
+    })
+  if quick_history is Some((before_ids, after_ids)) {
+    let patch = patches[0]
+    return (
+      candidate,
+      {
+        patches: [
+          { ..patch, after_offset: patch.offset, before_ids, after_ids, },
+        ],
+      },
+    )
+  }
+  let survivors : Array[(Int32, Int32)] = []
+  let before_ids = Array::makei(patches.length(), _ => [])
+  let mut old_patch = 0
+  let mut old_shift = 0
+  for node in self.nodes {
+    // The parser emits nodes in source order. Advance past each patch once.
+    while absolute.get(old_patch) is Some(patch) && patch.end <= node.start {
+      old_shift += patch.text.length() - (patch.end - patch.start)
+      old_patch += 1
+    }
+    if absolute.get(old_patch) is Some(patch) && patch.start <= node.start {
+      if patch.index >= 0 {
+        before_ids[patch.index].push(node.id)
+      }
+    } else {
+      survivors.push((node.start + old_shift, node.id))
     }
   }
   let after_ids = Array::makei(patches.length(), _ => [])
   let ids : Array[Int32] = []
   let used : Map[Int32, Bool] = Map([])
   let mut next_id = self.next_id
+  let mut new_patch = 0
+  let mut survivor = 0
   for node in candidate.nodes {
+    while inserted.get(new_patch) is Some(range) && range.1 <= node.start {
+      new_patch += 1
+    }
     let insertion = inserted
-      .iter()
-      .find_first(range => {
-        node.start >= range.0 && node.start < range.1 && range.2 >= 0
-      })
-    let id = if survivors.get(node.start) is Some(id) {
+      .get(new_patch)
+      .filter(range => range.0 <= node.start && range.2 >= 0)
+    while survivors.get(survivor) is Some((start, _)) && start < node.start {
+      survivor += 1
+    }
+    let id = if survivors.get(survivor) is Some((start, id)) &&
+      start == node.start {
       id
     } else if insertion is Some((_, _, index)) && !record {
       let expected = if forward {
@@ -358,14 +506,16 @@ fn Document::prepare_edit(
       id
     }
     ids.push(id)
-    guard id >= 0 && id < next_id && !used.contains(id) else {
-      @failure.reject(
-        "invalid-operation",
-        "XML patch reuses an unrelated node identity",
-        part=self.part,
-      )
+    if !record {
+      guard id >= 0 && id < next_id && !used.contains(id) else {
+        @failure.reject(
+          "invalid-operation",
+          "XML patch reuses an unrelated node identity",
+          part=self.part,
+        )
+      }
+      used[id] = true
     }
-    used[id] = true
     if insertion is Some((_, _, index)) {
       after_ids[index].push(id)
     }
@@ -392,27 +542,33 @@ fn Document::prepare_edit(
       }
     }
   }
+  let displaced_nodes : Map[Int32, Int32] = Map([])
   let nodes = candidate.nodes.mapi((index, node) => {
-    ..node,
-    id: ids[index],
-    parent: if node.parent < 0 {
-      -1
+    let id = ids[index]
+    if id != index {
+      displaced_nodes[id] = index
+    }
+    let parent = if node.parent < 0 { -1 } else { ids[node.parent] }
+    if node.id == id && node.parent == parent {
+      node
     } else {
-      ids[node.parent]
-    },
+      { ..node, id, parent, }
+    }
   })
-  let candidate = { ..candidate, nodes, origin: self.origin, next_id, }
+  let candidate = {
+    ..candidate,
+    nodes,
+    displaced_nodes,
+    origin: self.origin,
+    next_id,
+  }
   let edit = if record {
     {
       patches: patches.mapi((index, patch) => {
-        let range = inserted
-          .iter()
-          .find_first(range => range.2 == index)
-          .unwrap()
         let node = candidate.node(patch.node)
         {
           ..patch,
-          after_offset: range.0 - node.start,
+          after_offset: patch_positions[index] - node.start,
           before_ids: before_ids[index],
           after_ids: after_ids[index],
         }

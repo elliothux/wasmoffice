@@ -9,7 +9,16 @@ import {
 options(
   link: {
     "wasm-gc": {
+      "export-memory-name": "abi_memory",
+      "memory-limits-min": 1,
+      "memory-limits-max": 1,
       "exports": [
+        "abi_new_bytes",
+        "abi_write_bytes",
+        "abi_read_bytes",
+        "abi_byte_length",
+        "abi_new_inputs",
+        "abi_push_bytes",
         "abi_version",
         "docx_new",
         "docx_call",
@@ -33,7 +42,7 @@ options(
         "pdf_close",
       ],
       "use-js-builtin-string": true,
-      "imported-string-constants": "_",
+      "imported-string-constants": "",
     },
   },
 )

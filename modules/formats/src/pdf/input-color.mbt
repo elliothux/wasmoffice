@@ -4,6 +4,7 @@ priv enum InputColorSpace {
   RgbColor
   CmykColor
   IccColor(IccProfile)
+  IndexedColor(Array[Int32])
   PatternColor(InputColorSpace?)
 }
 
@@ -295,7 +296,7 @@ fn icc_rgb(data : Bytes) -> IccProfile raise {
 ///|
 fn InputColorSpace::components(self : InputColorSpace) -> Int32 {
   match self {
-    GrayColor => 1
+    GrayColor | IndexedColor(_) => 1
     CmykColor => 4
     IccColor(profile) => profile.curves.length()
     PatternColor(base) => base.map(space => space.components()).unwrap_or(0)
@@ -342,6 +343,18 @@ fn InputColorSpace::color(
   }
   if self is CmykColor {
     return rgb(cmyk_rgb(values))
+  }
+  if self is IndexedColor(palette) {
+    let color = palette[values[0]
+      .round()
+      .to_int()
+      .max(0)
+      .min(palette.length() - 1)]
+    return rgb(
+      Array::makei(3, channel => {
+        ((color >> (channel * 8)) & 255).to_double() / 255
+      }),
+    )
   }
   guard self is IccColor(profile) else {
     // Device colors pass through PDF's 16.16 components before conversion to bytes.
@@ -480,6 +493,12 @@ fn ContentContext::color_space(
       }
       _ => @failure.reject("invalid-pdf", "Invalid PDF pattern color space")
     }
+  }
+  if source is PdfArray([kind, base, high, lookup]) &&
+    is_name(resolve(document, kind), "Indexed") {
+    let base = self.color_space(resources, base, depth=depth + 1)
+    let high = integer(resolve(document, high))
+    return IndexedColor(indexed_palette(document, base, high, lookup))
   }
   guard source is PdfArray([kind, reference]) &&
     is_name(resolve(document, kind), "ICCBased") &&

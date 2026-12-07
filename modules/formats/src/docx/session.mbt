@@ -17,6 +17,7 @@ pub struct Session {
   priv mut parts : Map[String, @xml.Document]
   priv mut media : Map[String, Bytes]
   priv mut texts : Array[TextNode]
+  priv mut main_story : MainStoryTree?
   priv mut selection : Selection?
   priv mut typing_text : Int32?
   priv mut typing_format : CharacterFormat?
@@ -125,6 +126,7 @@ fn Session::from_package(opc : @opc.Package) -> Session raise @failure.Failure {
       diagnostics.push("preserved-structure:" + node.qualified)
     }
   }
+  let main_story = MainStoryTree::read(document)
   {
     opc,
     encrypted_source: None,
@@ -132,7 +134,8 @@ fn Session::from_package(opc : @opc.Package) -> Session raise @failure.Failure {
     document: Some(document),
     parts: Map([]),
     media: Map([]),
-    texts: docx_texts(WordTree::new(document)),
+    texts: docx_texts(main_story.tree),
+    main_story: Some(main_story),
     selection: None,
     typing_text: None,
     typing_format: None,
@@ -342,6 +345,7 @@ pub fn Session::close(self : Session) -> Unit {
   self.opc.close()
   self.encrypted_source = None
   self.document = None
+  self.main_story = None
   self.flow_cache = None
   self.parts.clear()
   self.media.clear()

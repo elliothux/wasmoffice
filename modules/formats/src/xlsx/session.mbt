@@ -53,11 +53,13 @@ pub struct Session {
   priv mut revision : Int32
   priv mut content_revision : Int32
   priv mut read_cache : ReadCache?
+  priv mut measured_rows : Map[String, MeasuredRows]
   priv history : Array[History]
   priv redo : Array[History]
   priv mut history_bytes : Int32
   priv mut read_only : String
   priv mut calculation : Calculation?
+  priv mut chart_bindings : Array[(Int32, Range)]?
   priv mut closed : Bool
   priv diagnostics : Array[String]
 }
@@ -377,6 +379,7 @@ fn Session::from_package(
     revision: 0,
     content_revision: 0,
     read_cache: None,
+    measured_rows: Map([]),
     history: [],
     redo: [],
     history_bytes: 0,
@@ -384,6 +387,7 @@ fn Session::from_package(
     closed: false,
     diagnostics,
     calculation: None,
+    chart_bindings: None,
     random,
   }
   session.validate(session.sheets)
@@ -587,7 +591,7 @@ pub fn Session::query(
       ),
     )
   }
-  let current_tree = Tree::new(current.document)
+  let current_tree = Tree::worksheet_properties(current.document)
   let reference_reason = self.sheet_rename_reason(
     tables=true,
     sparklines=true,
@@ -741,6 +745,7 @@ pub fn Session::close(self : Session) -> Unit {
   self.diagnostics.clear()
   self.history_bytes = 0
   self.calculation = None
+  self.chart_bindings = None
   self.font_context = None
   self.grid = None
   self.drawing_selection = None

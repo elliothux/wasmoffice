@@ -78,16 +78,10 @@ export function XlsxShapeFrame({
       ).map(([key, label]) => {
         const size = key === "width" || key === "height";
         return (
-          <label
-            key={JSON.stringify([
-              state.document?.documentId,
-              sheet,
-              shape.id,
-              key,
-            ])}
-          >
+          <label key={key}>
             {label}
             <CommitNumberInput
+              targetIdentity={`${state.document?.documentId}:${sheet}:${shape.id}`}
               value={shape[key]}
               min={size && shape.kind !== "line" ? 0.1 : 0}
               max={size ? 14400 : 1e9}
@@ -99,7 +93,6 @@ export function XlsxShapeFrame({
                   : !!shape.locks?.move)
               }
               readOnly={disabled}
-              preserveFocusedDraft
               pendingCommands={state.document?.busy}
               step="any"
               accept={(value) =>

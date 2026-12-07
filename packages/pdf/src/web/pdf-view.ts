@@ -1,5 +1,12 @@
 import { observeViewportSize } from "@open-document/web-core/viewport-zoom";
 import { CommandQueue } from "@open-document/web-core/command-queue";
+import {
+  frameScene,
+  needsEditorRecovery,
+  type FramePresentation,
+} from "@open-document/web-core/frame";
+import { closeSurfaceBitmaps } from "@open-document/web-core/image";
+import type { PdfFramePresentation } from "../core/pdf-frame.js";
 import { PdfBitmapCache } from "./pdf-bitmap-cache.js";
 import { PdfSearchRunner } from "./pdf-search-runner.js";
 import type {
@@ -19,7 +26,7 @@ import {
 } from "./pdf-view-elements.js";
 import { PdfCanvas } from "./pdf-canvas.js";
 import { PdfReading, readingPoint, type ReadingPage } from "./pdf-reading.js";
-import { copyPdfSelection } from "./pdf-keyboard.js";
+import { readPdfNavigation, readPdfSelection } from "./pdf-keyboard.js";
 import {
   type EditorOutput,
   type EditorSnapshot,
@@ -45,7 +52,7 @@ export class PdfView {
   readonly profile: Record<string, string>;
   closing = false;
   closed = false;
-  stopped = false;
+  recoveryNeeded = false;
   scale = 1;
   paused = false;
   readonly observable: ReturnType<typeof createPdfEditorState>;
@@ -147,6 +154,7 @@ export class PdfView {
       old.property === input.property &&
       old.propertyReason === input.propertyReason &&
       old.applying === input.applying &&
+      old.propertyDraft === input.propertyDraft &&
       old.marqueeMode === marqueeMode
         ? old
         : {
@@ -160,6 +168,7 @@ export class PdfView {
             property: input.property,
             propertyReason: input.propertyReason,
             applying: input.applying,
+            propertyDraft: input.propertyDraft,
             marqueeMode,
           };
     this.observable.update({
@@ -181,7 +190,7 @@ export class PdfView {
       draft: input.draft,
       busy: Math.max(this.queue.blocking, input.applying ? 1 : 0),
       paused: this.paused,
-      stopped: this.stopped,
+      recoveryNeeded: this.recoveryNeeded,
       closed: this.closed,
       error: this.errorMessage,
       readOnlyReason: this.state.readOnlyReason,
@@ -245,6 +254,14 @@ export class PdfView {
     if (this.hooks.stateChanged) this.hooks.stateChanged();
     else this.publish();
   }
+  async authoritative<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (needsEditorRecovery(error)) this.recoveryNeeded = true;
+      throw error;
+    }
+  }
   retainSearch(): void {
     this.singleBitmapCache.clear();
     this.searchRunner.retain(this.state.pages, () => this.publish());
@@ -255,12 +272,19 @@ export class PdfView {
     this.scale = scale;
     this.state = { ...this.state, page: layout.page };
   }
-  private async paintReadingPage(page: ReadingPage): Promise<void> {
+  private async paintReadingPage(
+    page: ReadingPage,
+    selected = false,
+  ): Promise<void> {
     this.useReadingPage(page);
-    await this.updateSelection(0, 0);
+    if (selected) this.surface.selection([], this.scale);
+    else await this.updateSelection(0, 0);
     this.semantics.textContent = page.layout.text;
-    this.pageDiagnostics = page.layout.diagnostics;
-    this.stopped = false;
+    this.pageDiagnostics = [
+      ...page.layout.diagnostics,
+      ...(this.reading?.diagnostics ?? []),
+    ];
+    this.observable.viewResult();
     this.errorMessage = "";
     this.stateChanged();
   }
@@ -274,7 +298,11 @@ export class PdfView {
       }),
     );
   }
-  async paint(page = this.state.page, navigate = true): Promise<void> {
+  async paint(
+    page = this.state.page,
+    navigate = true,
+    presentation?: FramePresentation<PdfFramePresentation>,
+  ): Promise<void> {
     this.rangeSelection = undefined;
     this.gesture++;
     this.dragging = false;
@@ -283,63 +311,56 @@ export class PdfView {
     try {
       if (this.reading) {
         if (this.autoZoom) this.zoom = this.fittedZoom();
-        await this.paintReadingPage(
-          await this.reading.update(this.state, page, this.zoom, navigate),
-        );
+        const frame = presentation && frameScene(presentation);
+        const ready = frame
+          ? await this.reading.updateFrame(
+              this.state,
+              page,
+              this.zoom,
+              navigate,
+              frame,
+            )
+          : await this.reading.update(this.state, page, this.zoom, navigate);
+        await this.paintReadingPage(ready, frame !== undefined);
         return;
       }
       const previous = this.layout;
-      const dpr = window.devicePixelRatio;
-      if (previous && previous.page !== page) {
-        if (
-          previous.images.length > 0 &&
-          previous.revision === this.state.revision
-        ) {
-          this.singleBitmapCache.store(
-            this.singleBitmapCache.key(
-              previous.revision,
-              previous.page,
-              this.zoom,
-              dpr,
-            ),
-            this.surface.canvas,
-            this.scale,
-          );
-        }
-        await this.client.execute({
-          operation: "releasePdfView",
-          layoutId: previous.id,
-        });
+      if (previous && previous.page !== page)
+        await this.surface.releasePage(
+          this.client,
+          previous,
+          this.state.revision,
+          this.zoom,
+          this.scale,
+          this.singleBitmapCache,
+        );
+      const frame = presentation && frameScene(presentation);
+      const layout =
+        frame?.layout ??
+        (await this.client.execute({
+          operation: "renderPdfPage",
+          revision: this.state.revision,
+          page,
+          profile: this.profile,
+        }));
+      if (this.closing || this.closed) {
+        if (frame) closeSurfaceBitmaps(frame.bitmaps);
+        return;
       }
-      const layout = await this.client.execute({
-        operation: "renderPdfPage",
-        revision: this.state.revision,
-        page,
-        profile: this.profile,
-      });
-      if (this.closing || this.closed) return;
       this.state = { ...this.state, page: layout.page };
       this.layout = layout;
       if (this.autoZoom) this.zoom = this.fittedZoom();
-      const cachedBitmap =
-        layout.images.length > 0
-          ? this.singleBitmapCache.get(
-              this.singleBitmapCache.key(
-                this.state.revision,
-                layout.page,
-                this.zoom,
-                dpr,
-              ),
-            )
-          : undefined;
-      if (cachedBitmap) {
-        this.scale = this.surface.blitCached(cachedBitmap);
-      } else {
-        await this.surface.prepare(this.client, layout);
-        if (this.closing || this.closed) return;
-        this.scale = this.surface.draw(layout, 0, this.zoom);
-      }
-      this.stopped = false;
+      const scale = await this.surface.paintPage(
+        this.client,
+        layout,
+        this.zoom,
+        this.singleBitmapCache,
+        () => this.closing || this.closed,
+        frame?.bitmaps,
+      );
+      if (scale === undefined) return;
+      this.scale = scale;
+      this.observable.viewResult();
       this.semantics.textContent = layout.text;
       this.pageDiagnostics = [
         ...new Set([...this.state.diagnostics, ...layout.diagnostics]),
@@ -347,29 +368,36 @@ export class PdfView {
       this.errorMessage = "";
       this.stateChanged();
     } catch (error) {
-      this.layout = undefined;
-      this.stopped = true;
-      if (!this.closed && !this.closing) {
-        if (!this.reading)
-          this.surface.canvas.width = this.surface.overlay.width = 0;
-        this.semantics.textContent = "";
-        this.errorMessage =
-          "Page presentation stopped. Refresh the page or undo; committed changes remain available for saving.";
-      }
-      throw error;
+      this.viewFailed(page, error);
     }
+  }
+  private viewFailed(page: string, error: unknown): void {
+    if (this.closed || this.closing) return;
+    if (this.state.pages.some(({ id }) => id === page))
+      this.state = { ...this.state, page };
+    this.layout = undefined;
+    if (this.reading) this.reading.showUnavailable(page);
+    else this.surface.showUnavailable();
+    this.semantics.textContent = "";
+    this.observable.viewResult(error);
+    this.stateChanged();
   }
   async refresh(): Promise<void> {
     this.checkDraft();
-    return this.enqueue(async () => {
-      const state = await this.client.execute({ operation: "queryPdf" });
-      if (state.revision !== this.state.revision) {
-        this.singleBitmapCache.clear();
-        this.searchRunner.reset(() => this.publish());
-      }
-      this.state = state;
-      await this.paint();
-    });
+    return this.observable.recover(() =>
+      this.enqueue(async () => {
+        const state = await this.authoritative(() =>
+          this.client.execute({ operation: "queryPdf" }),
+        );
+        if (state.revision !== this.state.revision) {
+          this.singleBitmapCache.clear();
+          this.searchRunner.reset(() => this.publish());
+        }
+        this.state = state;
+        this.recoveryNeeded = false;
+        await this.paint();
+      }),
+    );
   }
   async goToPage(page: string): Promise<void> {
     this.checkDraft();
@@ -397,14 +425,17 @@ export class PdfView {
   }
   private fittedZoom = () => fitPdfWidth(this, this.root, this.readingMode);
   private async resize(): Promise<void> {
-    if (!this.autoZoom || !this.layout || this.paused || this.stopped) return;
+    if (!this.autoZoom || !this.layout || this.paused) return;
     const zoom = this.fittedZoom();
     if (zoom !== this.zoom) await this.applyZoom(zoom);
   }
   private async applyZoom(zoom: number, autoZoom = this.autoZoom) {
     const layout = this.layout;
-    if (!layout) throw new Error("PDF page is not displayed");
-    const { scrollLeft, scrollTop } = this.viewport;
+    if (!layout) {
+      this.zoom = zoom;
+      this.autoZoom = autoZoom;
+      return this.paint();
+    }
     const draw = async (factor: number) => {
       if (this.reading) {
         this.useReadingPage(
@@ -413,21 +444,25 @@ export class PdfView {
       } else {
         this.singleBitmapCache.clear();
         if (layout.images.length > 0)
-          await this.surface.prepare(this.client, layout);
-        this.scale = this.surface.draw(layout, 0, factor);
+          await this.surface.prepare(this.client, layout, factor);
+        this.scale = await this.surface.drawRetained(
+          this.client,
+          layout,
+          0,
+          factor,
+        );
       }
       await this.updateSelection();
     };
     try {
       await draw(zoom);
     } catch (error) {
-      await draw(this.zoom);
-      this.viewport.scrollLeft = scrollLeft;
-      this.viewport.scrollTop = scrollTop;
-      throw error;
+      this.viewFailed(this.state.page, error);
+      return;
     }
     this.zoom = zoom;
     this.autoZoom = autoZoom;
+    this.observable.viewResult();
     this.errorMessage = "";
     this.publish();
   }
@@ -454,23 +489,7 @@ export class PdfView {
     return this.enqueue(() => this.updateSelection(anchor, focus));
   }
   async selectedText(): Promise<string> {
-    return this.enqueue(async () => {
-      if (this.rangeSelection)
-        return (
-          await this.client.execute({
-            operation: "selectedPdfRange",
-            revision: this.state.revision,
-            profile: this.profile,
-          })
-        ).text;
-      if (!this.layout) throw new Error("PDF page is not displayed");
-      return (
-        await this.client.execute({
-          operation: "selectedPdfText",
-          layoutId: this.layout.id,
-        })
-      ).text;
-    });
+    return this.enqueue(() => readPdfSelection(this, !!this.rangeSelection));
   }
   async extractText(page = this.state.page) {
     return this.enqueue(() =>
@@ -482,13 +501,7 @@ export class PdfView {
       }),
     );
   }
-  async navigation(page?: string) {
-    const request = {
-      operation: "pdfNavigation",
-      ...(page === undefined ? {} : { page }),
-    } as const;
-    return this.enqueue(() => this.client.execute(request), false, true);
-  }
+  navigation = (page?: string) => readPdfNavigation(this, page);
   async setReadingMode(
     mode: "single" | "continuous" | "double",
   ): Promise<void> {
@@ -497,19 +510,11 @@ export class PdfView {
       throw new Error("Unknown PDF reading mode");
     return this.enqueue(async () => {
       if (mode === this.readingMode) return;
-      const previous = this.readingMode;
-      const zoom = this.zoom;
-      const { scrollLeft, scrollTop } = this.viewport;
-      await this.mountReadingMode(mode);
       try {
+        await this.mountReadingMode(mode);
         await this.paint();
       } catch (error) {
-        await this.mountReadingMode(previous);
-        this.zoom = zoom;
-        await this.paint();
-        this.viewport.scrollLeft = scrollLeft;
-        this.viewport.scrollTop = scrollTop;
-        throw error;
+        this.viewFailed(this.state.page, error);
       }
     });
   }
@@ -544,7 +549,7 @@ export class PdfView {
             },
             false,
             "viewport",
-          ),
+          ).catch((error: unknown) => this.viewFailed(this.state.page, error)),
       );
     }
   }
@@ -588,18 +593,16 @@ export class PdfView {
       {
         getState: () => this.state,
         isStopped: () => this.closing || this.closed,
-        searchPage: (revision, page, text) =>
-          this.enqueue(
-            () =>
-              this.client.execute({
-                operation: "searchPdfPage",
-                revision,
-                page,
-                query: text,
-                profile: this.profile,
-              }),
-            false,
-            true,
+        searchPage: (revision, page, text, signal) =>
+          this.client.execute(
+            {
+              operation: "searchPdfPage",
+              revision,
+              page,
+              query: text,
+              profile: this.profile,
+            },
+            { lane: "background", signal },
           ),
         publish: () => this.publish(),
       },
@@ -707,7 +710,7 @@ export class PdfView {
           event.button !== 0 ||
           !this.layout ||
           this.paused ||
-          this.stopped ||
+          this.recoveryNeeded ||
           this.hooks.marqueeActive?.() ||
           event.target !== this.surface.canvas
         )
@@ -769,7 +772,11 @@ export class PdfView {
     await this.dispose();
   }
   copy(): Promise<void> {
-    return this.enqueue(() => copyPdfSelection(this, !!this.rangeSelection));
+    return this.enqueue(async () =>
+      navigator.clipboard.writeText(
+        await readPdfSelection(this, !!this.rangeSelection),
+      ),
+    );
   }
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;

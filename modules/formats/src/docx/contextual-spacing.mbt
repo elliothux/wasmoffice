@@ -52,6 +52,9 @@ fn Styles::apply_contextual_spacing(
     keys[id] = tree.contextual_style(id)
     enabled[id] = self.contextual_spacing(tree, id)
   }
+  if !enabled.values().any(value => value) {
+    return
+  }
   let neighbors : Map[Int32, (Int32?, Int32?)] = Map([])
   for _, children in tree.children {
     let content = children.filter(id => {

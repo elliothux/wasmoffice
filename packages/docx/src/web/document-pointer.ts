@@ -1,18 +1,20 @@
 import type { FoundationClient } from "./foundation.js";
 import type { PageLayout } from "../core/preview.js";
+import type { DocxSelectionView } from "../core/docx-hit.js";
 import type {
   EditState,
-  DocxSelectionGeometry,
   DocxDrawingGestureCommand,
   DocxInkTool,
 } from "../core/foundation.js";
 import {
   PointerSelection,
   clampPointerPoint,
+  revealInput,
   scrollPointerViewport,
   type PointerPoint,
 } from "@open-document/web-core/pointer-selection";
 import { pointerDocxSelection } from "./document-selection.js";
+import { positionDocumentInput } from "./document-elements.js";
 import { DocxDrawingGesture } from "./document-drawing-gesture.js";
 import { DocumentInkGesture } from "./document-ink.js";
 import type { PageCanvas } from "./page-canvas.js";
@@ -31,7 +33,8 @@ export interface DocxPointerHost {
   run<T>(operation: () => Promise<T>): Promise<T>;
   input(): void;
   selected(state: EditState): Promise<void>;
-  paint(page: number): void;
+  paint(page: number): void | Promise<void>;
+  changed(): void;
   settle(): Promise<void>;
   openComment(id: string): Promise<void>;
   gesture(change: () => DocxDrawingGestureCommand): Promise<void>;
@@ -46,8 +49,9 @@ export class DocumentPointer {
   private pageTime = 0;
   private pendingComment: string | undefined;
   constructor(
-    surface: PageCanvas,
+    private readonly surface: PageCanvas,
     private readonly viewport: HTMLElement,
+    private readonly input: HTMLTextAreaElement,
     client: FoundationClient,
     signal: AbortSignal,
     private readonly host: DocxPointerHost,
@@ -116,8 +120,13 @@ export class DocumentPointer {
     this.drawing.reset();
     this.ink.cancel();
   }
-  refresh(geometry: DocxSelectionGeometry | undefined) {
-    return this.drawing.refresh(geometry);
+  async drawSelection(view?: DocxSelectionView, reveal = false) {
+    const { page, scale } = this.host.current();
+    this.surface.drawSelection(page, scale, view?.geometry, view?.caret);
+    await this.drawing.refresh(view?.geometry, view?.selectedText);
+    const caret = view?.caret?.page === page ? view.caret : undefined;
+    positionDocumentInput(this.input, scale, caret);
+    if (caret && reveal) revealInput(this.input, this.viewport);
   }
 
   private select(
@@ -160,7 +169,7 @@ export class DocumentPointer {
           ),
           next = current.page + direction;
         if (direction && next >= 0 && next < current.layout.regions.length) {
-          this.host.paint(next);
+          await this.host.paint(next);
           this.viewport.scrollTop =
             direction < 0
               ? this.viewport.scrollHeight - this.viewport.clientHeight

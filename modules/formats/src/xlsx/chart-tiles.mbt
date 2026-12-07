@@ -6,7 +6,6 @@ priv struct ChartTiles {
   profile : Map[String, String]
   scale : Double?
   objects : Array[SheetObject]
-  wire : Bool
   generation : Int32
   entries : Map[(String, Double, Double), Array[@layout.PositionedPrimitive]]
   mut units : Int32
@@ -20,7 +19,6 @@ fn Session::chart_tiles(
   profile : Map[String, String],
   scale : Double?,
   objects : Array[SheetObject],
-  wire : Bool,
 ) -> ChartTiles raise @failure.Failure {
   let cache = self.read_cache()
   let fonts = probe.font_info().length()
@@ -30,8 +28,7 @@ fn Session::chart_tiles(
     tiles.fonts == fonts &&
     tiles.profile == profile &&
     tiles.scale == scale &&
-    physical_equal(tiles.objects, objects) &&
-    tiles.wire == wire {
+    physical_equal(tiles.objects, objects) {
     return tiles
   }
   let tiles = {
@@ -41,7 +38,6 @@ fn Session::chart_tiles(
     profile: profile.copy(),
     scale,
     objects,
-    wire,
     generation: self.grid_id,
     entries: Map([]),
     units: 0,
@@ -80,24 +76,23 @@ fn ChartTiles::keep(
       return tile
     }
   }
-  let tile = if self.wire &&
-    !tile.is_empty() &&
+  let tile = if !tile.is_empty() &&
     !tile.any(primitive => {
       primitive
       is (Image(_, _) | GradientRectangle(_, _) | RadialGradientRectangle(_, _))
     }) {
-    let (_, width, height) = key
+    let (id, width, height) = key
     let document : @layout.PositionedDocument = {
       pages: [{ width, height, primitives: tile, }],
       fonts: probe.font_info(),
       links: [],
     }
     let region = document.drawing(@layout.Images::new(), clear=false)[0]
-    let commands = region.commands[1:region.commands.length() - 1].to_owned()
+    let body = region.commands[1:region.commands.length() - 1].to_owned()
     [
       @layout.PositionedPrimitive::CachedDrawing(
-        "\{self.generation}:\{key.0}",
-        grid_commands_json(commands),
+        "\{self.generation}:\{id}:\{width}:\{height}",
+        body,
       ),
     ]
   } else {

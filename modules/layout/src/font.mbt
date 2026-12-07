@@ -128,6 +128,24 @@ pub fn TextProbe::new(embedded_faces~ : Bool = false) -> TextProbe {
 }
 
 ///|
+/// Fork a probe's loaded faces and outlines for independently scoped rendering.
+pub fn TextProbe::fork_render_resources(self : TextProbe) -> TextProbe {
+  {
+    ..self,
+    fonts: self.fonts.copy(),
+    outlines: self.outlines.copy(),
+    outline_boxes: self.outline_boxes.copy(),
+    paragraphs: Map([]),
+    paragraph_versions: Map([]),
+    next_paragraph_version: 0,
+    text_units: 0,
+    pagination: None,
+    section_pagination: Map([]),
+    measured_shape: None,
+  }
+}
+
+///|
 fn TextProbe::check(self : TextProbe) -> Unit raise @failure.Failure {
   guard !self.closed else {
     @failure.reject("closed-session", "Text probe is closed")
@@ -152,27 +170,6 @@ pub fn TextProbe::add_source_font(
   identity : String,
 ) -> Int32 raise @failure.Failure {
   self.add_font_data(bytes, identity, false)
-}
-
-///|
-/// The bridge decodes one validated octet per string code unit.
-pub fn TextProbe::add_font_wire(
-  self : TextProbe,
-  input : String,
-  identity : String,
-  decode : (String) -> Bytes raise @failure.Failure,
-) -> Int32 raise @failure.Failure {
-  if parsed_fonts.wire(input, decode) is Some(font) {
-    self.admit_font(font.bytes.length(), identity)
-    return self.register_font(font, identity)
-  }
-  let bytes = decode(input)
-  let input = if input.length() == bytes.length() {
-    Some((input, decode))
-  } else {
-    None
-  }
-  self.add_font_data(bytes, identity, true, input~)
 }
 
 ///|
@@ -202,7 +199,6 @@ fn TextProbe::add_font_data(
   bytes : Bytes,
   identity : String,
   unicode : Bool,
-  input~ : (String, (String) -> Bytes raise @failure.Failure)? = None,
 ) -> Int32 raise @failure.Failure {
   self.admit_font(bytes.length(), identity)
   guard bytes.length() >= 12 &&
@@ -211,7 +207,7 @@ fn TextProbe::add_font_data(
       "unsupported-font", "Only standalone TrueType outlines are supported; CFF and collections are unsupported",
     )
   }
-  let parsed = parsed_fonts.load(bytes, unicode, input)
+  let parsed = parsed_fonts.load(bytes, unicode)
   self.register_font(parsed, identity)
 }
 

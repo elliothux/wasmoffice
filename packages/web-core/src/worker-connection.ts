@@ -53,7 +53,11 @@ function releaseWorker(
   worker.onerror = entry.terminate;
   worker.onmessageerror = entry.terminate;
   try {
-    worker.postMessage({ id, command: { operation: "release" } });
+    worker.postMessage({
+      id,
+      lane: "interactive",
+      command: { operation: "release" },
+    });
   } catch {
     entry.terminate();
   }

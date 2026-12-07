@@ -80,7 +80,7 @@ export function XlsxTextColumns({
     snapshot.composition ||
     snapshot.dragging ||
     snapshot.paused ||
-    snapshot.stopped ||
+    snapshot.recoveryNeeded ||
     !!query.readOnlyReason ||
     !!query.sheets.find((sheet) => sheet.id === query.sheet)?.protected;
   const ready =

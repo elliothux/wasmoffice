@@ -16,7 +16,7 @@ DrawingML 对象编号接受无符号 32 位范围，包括 `0`。重复编号�
 
 普通顶层图片分别遵循 `a:picLocks` 的原生位置锁和大小锁。`noMove` 禁用拖动图片、方向键微调和位置输入，仍可拖动缩放柄或修改宽高。`noResize` 隐藏缩放柄并禁用尺寸输入，仍可移动。多选时每个成员都须允许当前操作。保存后保留原生锁定属性。
 
-幻灯片缩略图显示指定修订中已提交的内容。拖动中的位置、属性草稿和选框只在编辑画布上显示。调用低层 `previewPptx` 时，`currentImages: true` 可复用已准备好的图片。若缺少图片，或 TIFF 的采样尺寸与该页独立预览所需的尺寸不同，命令返回带资源键的 `missing-image`。默认编辑器会按该页的预算单独准备图片。缩略图编码期间可继续编辑。
+幻灯片缩略图显示指定修订中已提交的内容。拖动中的位置、属性草稿和选框只在编辑画布上显示。调用低层 `previewPptx` 时，`currentImages: true` 可复用已准备好的图片。缺少图片时，命令返回带资源键的 `missing-image`。默认编辑器使用独立的低分辨率缩略图资源。内嵌 RGB TIFF 按条带源取样，两种用途独立分配采样份额。缩略图编码期间可继续编辑。
 
 画布点击、Tab 和对象全选使用 `canvasSelectable` 判断目标。隐藏对象和全部成员均不可见的组在此字段返回 `false`。对象面板标明隐藏对象。选中可见组可以展开成员，包括已隐藏的成员。在对象模式下点击名称后，焦点保留在该行；Tab 移到可用的显隐按钮，空格或 Enter 即可切换。直接在名称上按 Enter 可进入画布操作或文字编辑。每次切换立即修改该对象的原生属性。再次显示组时，组内成员各自的隐藏标记保留。
 
@@ -136,13 +136,13 @@ DrawingML 对象编号接受无符号 32 位范围，包括 `0`。重复编号�
 
 ### 图片背景
 
-`PresentationEditor.editSlides({ action: "backgroundImage", bytes, mode }, slide?)` 设置或替换本页 PNG/JPEG/GIF 背景，`mode` 为 `stretch` 或 `tile`。Wasm/Worker 使用同一 `editPptxSlides` 命令。输入沿图片写入上限：4 MiB、单边 4096 像素及总计 4 Mi 像素。原图片字节、关系、内容类型和背景源合为一次有界事务；保留对象、选择与非目标部件，支持精确撤销/重做、页面复制及保存重开。重复设置相同本地图片及模式不增加历史，旧资源继续保留，不做包清理。
+`PresentationEditor.editSlides({ action: "backgroundImage", bytes, mode }, slide?)` 设置或替换本页 PNG/JPEG/GIF 背景，`mode` 为 `stretch` 或 `tile`。Wasm/Worker 使用同一 `editPptxSlides` 命令。图片输入传输上限为 64 MiB，仍须通过包与历史预算。原图片字节、关系、内容类型和背景源合为一次有界事务；保留对象、选择与非目标部件，支持精确撤销/重做、页面复制及保存重开。重复设置相同本地图片及模式不增加历史，旧资源继续保留，不做包清理。
 
 `{ action: "backgroundImageFormat", mode, crop, opacity }` 一次设置已有图片背景的模式、四边裁剪和不透明度，保留资源键及已有平铺参数。`crop: [left, top, right, bottom]` 为移除源图的比例，各项非负且小于 1；核心按 1/100000 舍入，两侧之和须小于 1。`opacity` 为 0–1，使用相同精度并乘上源像素 alpha。四个零移除裁剪，1 移除常量 alpha 覆盖；本地有效同值不增加历史。`tile` 保留非零裁剪，绘制整张源图；切回 `stretch` 后重新应用原裁剪。平铺沿用已有参数或标准默认值，也可在一次命令中重置裁剪并切换模式。继承图片可创建本页覆盖，继续复用原资源；本地替换只修改图片引用，格式编辑只修改变化的 `stretch/tile`、`srcRect` 和 `alphaModFix`；保留 `dpi/cstate/rotWithShape` 等已识别源属性、已有图片关系和其他部件。`{ action: "background", value: null }` 恢复继承，受支持的纯色/渐变命令也可替换图片背景。默认背景面板提供类型、图片、模式、四边百分比、裁剪重置、不透明度及恢复继承，格式一次应用并进入同一历史；文件读取绑定目标页，读完后检查目标是否改变。
 
 `query.background.value` 的图片分支为 `{ kind: "image", key, crop: [left, top, right, bottom], opacity, mode }`，其余分支为纯色、线性及居中圆形径向渐变。`key` 是核心图片资源身份，`crop` 是非负源裁剪比例，`opacity` 为 0–1。按幻灯片、版式、母版顺序选择背景，并按实际来源部件解析内部图片关系；主题 `bgRef` 也按主题部件解析。导入保留 `srcRect` 和常量 `alphaModFix`，替换图片继续保留这些值；格式候选沿用原资源和整页裁剪，不生成图片副本。缺图片、非法模式/数值、舍入后空源区域、未知源及预算失败保留源、选择和历史。拉伸展开后的宽高各不超过 1e9 pt；平铺的未生效裁剪不参与这个展开检查，切回拉伸时重新验证。
 
-背景先铺白底，再裁剪到整页并使用既有图片图元，前景对象随后绘制。拉伸以有效源矩形覆盖页面；平铺复用[形状图片](pptx-objects.md#形状图片填充)的 96 DPI、缩放/偏移、九种对齐及交替翻转，保留但不应用源裁剪。背景、形状填充和独立图片合计每页最多 65536 格；写入、模式、尺寸及变换候选先验证此上限。背景图片计入全稿 256 项使用中图片及既有字节/历史预算，预览、PNG 和 PDF 使用同一资源清单。目标内缩归[图片目标内缩](pptx-objects.md#图片目标内缩)；外链和未知效果继续保护；不抓取外部图片，也不删除未知源来替换背景。
+背景先铺白底，再裁剪到整页并使用既有图片图元，前景对象随后绘制。拉伸以有效源矩形覆盖页面；平铺复用[形状图片](pptx-objects.md#形状图片填充)的 96 DPI、缩放/偏移、九种对齐及交替翻转，保留但不应用源裁剪。密集平铺通过增大绘制单元减少重复次数。背景图片遵守源和历史预算，预览、PNG 和 PDF 沿用背景资源清单。目标内缩归[图片目标内缩](pptx-objects.md#图片目标内缩)；外链和未知效果继续保护；不抓取外部图片，也不删除未知源来替换背景。
 
 源矩形复用 [ONLYOFFICE 图片裁剪系数](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Image.js#L946-L960)，读取与绘制顺序参考 [ONLYOFFICE 背景继承](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Slide.js#L1260-L1322)、[背景图片资源](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Slide.js#L1134-L1151)及[背景先于对象绘制](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Slide.js#L1416-L1451)，未复制上游源码。实现归[背景图片](../../../modules/formats/src/pptx/background-image.mbt)、[图片事务](../../../modules/formats/src/pptx/object-image.mbt)和[共用平铺](../../../modules/formats/src/pptx/shape-tile.mbt)。
 
@@ -315,7 +315,11 @@ DrawingML 颜色读取支持原生有符号 `hueOff`，单位为 1/60000 度；�
 
 `PptxObjectEdit` 从 `wasm/pptx` 和 `web/pptx` 导出。`PresentationEditor.editObjects(change)` 使用同一队列与命令。插入参数为 `{ action: "insert", kind: "text" | "rect" | "roundRect" | "round1Rect" | "round2SameRect" | "round2DiagRect" | "snipRoundRect" | "snip1Rect" | "snip2SameRect" | "snip2DiagRect" | "ellipse" | "pie" | "wedgeRoundRectCallout" | "donut" | "heart" | "lightningBolt" | "triangle" | "rtTriangle" | "diamond" | "parallelogram" | "trapezoid" | "pentagon" | "hexagon" | "heptagon" | "octagon" | "decagon" | "dodecagon" | "plus" | "star4" | "star5" | "star6" | "star7" | "star8" | "star10" | "star12" | "star16" | "star24" | "star32" | "chevron" | "homePlate" | "line" | "leftArrow" | "rightArrow" | "notchedRightArrow" | "upArrow" | "downArrow" | "leftRightArrow" | "upDownArrow" | "quadArrow" | "leftRightUpArrow" | "leftUpArrow" | "bentUpArrow", x, y, width, height, text }`；坐标和尺寸为 point，绝对值不超过 14400。非线对象宽高至少 0.1；线可有一个零尺寸轴，总尺寸至少 0.1。文本框透明无描边，矩形、圆角矩形、椭圆和箭头白底黑色 1 pt 线，直线黑色 1 pt；文字为 Arial 18 pt 黑色，支持 `\n` 与 `U+2028`，线不接收文字。核心校验文字、字体和固定框容量，失败保留文档和历史。
 
-图片插入为 `{ action: "insertImage", bytes: Uint8Array, x, y, width, height }`，沿相同 `editObjects` 入口。坐标为 point，绝对值不超过 14400，宽高至少 0.1。接收本地 PNG/JPEG/GIF 原字节，单图最多 4 MiB，尺寸每轴不超过 4096，像素总数不超过 4194304，文稿最多 256 个不同图片资源；最终包与单项 4 MiB 历史预算仍可拒绝操作。核心检查文件头、声明尺寸和几何；浏览器客户端提交前验证实际解码与声明尺寸一致，坏图保留当前源和历史。同步 Wasm 入口不承担宿主解码，导入图片仍沿原有解码合同。核心分配对象与资源身份，事务新增图片、内部关系和内容类型；撤销移除本次新资源，重做恢复原字节及 ZIP 顺序。对象/页复制共用图片，删除对象/页保留资源，不清理整个包。默认 UI 选择图片文件，并采用插入面板中的 X/Y/宽高。创建矩形图片并 stretch 到给定几何的规则参考 [ONLYOFFICE fillImage](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/CommonController.js#L114-L142)。高级图片效果归 [P14](../roadmap.md#p14-兼容与性能已完成)。
+图片插入为 `{ action: "insertImage", bytes: Uint8Array, x, y, width, height }`，沿相同 `editObjects` 入口。坐标为 point，绝对值不超过 14400，宽高至少 0.1。接收本地 PNG/JPEG/GIF 原字节，输入传输最多 64 MiB，最终包与单项历史预算仍生效。核心检查文件头、声明尺寸和几何；浏览器客户端提交前验证实际解码与声明尺寸一致，坏图保留当前源和历史。同步 Wasm 入口依赖核心支持的解码器。嵌入图片的已知 `asvg:svgBlip` 扩展可沿 `a:blip` 绘制栅格回退。源关系和未使用的备用部件随原件保存。核心分配对象与资源身份，事务新增图片、内部关系和内容类型；撤销移除本次新资源，重做恢复原字节及 ZIP 顺序。对象/页复制共用图片，删除对象/页保留资源，不清理整个包。默认 UI 选择图片文件，并采用插入面板中的 X/Y/宽高。创建矩形图片并 stretch 到给定几何的规则参考 [ONLYOFFICE fillImage](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/CommonController.js#L114-L142)。高级图片效果归 [P14](../roadmap.md#p14-兼容与性能已完成)。
+
+独立图片、形状图片填充和背景图片读取 `a:duotone`。两个端点使用解析后的 DrawingML 颜色，整数亮度映射只改变 RGB，保留源 alpha。不同端点独立缓存，同一 OPC 部件可以同时显示原图和多种双色效果。PNG、JPEG、GIF 和受支持的 TIFF 走既有解码入口。编辑画布、缩略图和 PDF 使用相同的映射规则。其他已读到的图片效果保留可解码底图和受支持的常量不透明度，并报告诊断。源图片、效果 XML、关系及备用部件随保存保留。会重写效果标记的编辑和跨文稿对象复制受保护。
+
+编辑画布在 Worker 中按设备像素网格缩小满足条件的拉伸图片。正向轴对齐、两个方向均需缩小且源像素数不超过 2,097,152 时，按整数源像素区间计算带 alpha 的平均值。源裁剪与目标内缩仍由布局确定。旋转、翻转和超出采样预算的图片沿用 Canvas 采样。常规帧只向主线程传送位图和场景数据。
 
 图片替换为 `{ action: "replaceImage", object, bytes: Uint8Array }`，使用相同图片预算和浏览器解码检查。替换已有图片时要求对象模式中唯一的本地图片（含组成员），保持对象身份、选择、几何、旋转/翻转、裁剪及其他源属性；为它新建图片和关系，不覆盖共享资源或改变其他副本。空 `pic/obj` 槽位也可通过同一命令填入图片，尺寸适配归[占位框填图](#母版与版式编辑视图)。`object` 必须与提交时唯一选中的对象身份一致；文件读取期间改变选择会拒绝替换，防止改错目标。相同原字节不新增历史。已有图片的几何保留参考 [ONLYOFFICE replacePictureData 的 stretch 路径](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Image.js#L839-L869)，当前接口保留原裁剪，不提供 fit/fill/original 模式。
 

@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import type {
   ClipBounds,
   DrawCommand,
@@ -94,7 +95,7 @@ function transformClipBounds(
 
 /** Hint the core's rectangular clip in device coordinates. */
 export function pixelClipRectangle(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   rectangle: ClipBounds,
   deviceClips: boolean,
   domain?: GradientClip,
@@ -221,7 +222,7 @@ export function pixelClipRectangle(
 }
 
 export function clipDeviceRectangle(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   [left, top, right, bottom]: ClipBounds,
   glyphs: boolean,
 ): void {
@@ -245,7 +246,7 @@ export function clipDeviceRectangle(
 
 /** Opaque rectangular fills share the native stroke-adjust boundary grid. */
 export function pixelRectangleFill(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   rect: Extract<DrawCommand, { op: "fillRect" }>["rect"],
 ): boolean {
   if (
@@ -283,7 +284,7 @@ export function pixelRectangleFill(
 }
 
 function rectangleDashClip(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   local: RectangleCorners,
   device: DOMPoint[],
   wx: number,
@@ -370,7 +371,7 @@ function rectangleDashClip(
 
 /** Native rectangles align each side of their stroke outline. */
 export function pixelRectangleStroke(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   command: Extract<DrawCommand, { op: "path" | "strokeRect" }>,
   pdf = false,
   generated = false,

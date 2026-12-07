@@ -17,7 +17,7 @@ pub struct Images {
   entries : Map[String, ImageResource]
   order : Array[String]
   cache_bytes : Int32
-  mut retained : Int32
+  mut retained : Int64
 }
 
 ///|
@@ -28,6 +28,12 @@ pub fn Images::new(cache_bytes~ : Int32 = ImageBytes) -> Images {
     cache_bytes: cache_bytes.max(ImageBytes),
     retained: 0,
   }
+}
+
+///|
+/// Copy cache membership while sharing immutable pixel and encoded payloads.
+pub fn Images::copy(self : Images) -> Images {
+  { ..self, entries: self.entries.copy(), order: self.order.copy(), }
 }
 
 ///|
@@ -64,7 +70,10 @@ pub fn Images::evict_unused(
     !self.entries.contains(replace_key)
   let mut index = 0
   while index < self.order.length() &&
-        (needed > available || (needs_slot && self.entries.length() >= 256)) {
+        (
+          needed.to_int64() > available ||
+          (needs_slot && self.entries.length() >= 256)
+        ) {
     let key = self.order[index]
     let image = self.entries[key]
     if key == replace_key ||
@@ -75,33 +84,10 @@ pub fn Images::evict_unused(
     }
     ignore(self.order.remove(index))
     self.entries.remove(key)
-    let size = image.rgba.length()
+    let size = image.rgba.length().to_int64()
     self.retained -= size
     available += size
   }
-}
-
-///|
-/// Available bytes within the per-batch `ImageBytes` active budget for `key`.
-pub fn Images::available_bytes_excluding_unused(
-  self : Images,
-  key : String,
-  protected_keys : Array[String],
-) -> Int32 {
-  if self.cache_bytes <= ImageBytes {
-    return self.available_bytes(key)
-  }
-  let mut protected_retained = 0
-  for entry_key, image in self.entries {
-    if entry_key != key &&
-      (
-        protected_keys.contains(entry_key) ||
-        protected_keys.contains(image.identity)
-      ) {
-      protected_retained += image.rgba.length()
-    }
-  }
-  ImageBytes - protected_retained
 }
 
 ///|
@@ -118,7 +104,8 @@ pub fn Images::add(
     width <= ImageDimension &&
     height > 0 &&
     height <= ImageDimension &&
-    width.to_int64() * height.to_int64() * 4 == rgba.length().to_int64() else {
+    rgba.length() <= ImageBytes &&
+    width * height * 4 == rgba.length() else {
     @failure.reject(
       "invalid-image", "Invalid image dimensions or RGBA byte length",
     )
@@ -127,15 +114,25 @@ pub fn Images::add(
     .get(key)
     .map(image => image.rgba.length())
     .unwrap_or(0)
-  guard previous > 0 || self.entries.length() < 256 else {
-    @failure.reject("limit-exceeded", "Image count budget exceeded")
-  }
-  guard rgba.length() <= self.available_bytes(key) else {
-    @failure.reject("limit-exceeded", "Decoded image budget exceeded")
-  }
+  let identity = raster_identity(width, height, rgba, encoded=false)
+  self.entries[key] = { identity, width, height, rgba, }
+  self.touch_order(key)
+  self.retained += (rgba.length() - previous).to_int64()
+}
+
+///|
+fn raster_identity(
+  width : Int32,
+  height : Int32,
+  bytes : Bytes,
+  encoded~ : Bool,
+) -> String {
   let identity = StringBuilder()
+  if encoded {
+    identity <+ "source:"
+  }
   identity <+ "\{width}x\{height}:"
-  for byte in @crypto.sha256(rgba) {
+  for byte in @crypto.sha256(bytes) {
     identity.write_char(
       "0123456789abcdef"[byte.to_int() >> 4].to_char().unwrap(),
     )
@@ -143,9 +140,49 @@ pub fn Images::add(
       "0123456789abcdef"[byte.to_int() & 15].to_char().unwrap(),
     )
   }
-  self.entries[key] = { identity: identity.to_string(), width, height, rgba, }
+  identity.to_string()
+}
+
+///|
+/// This entry is sufficient for layout and browser display. Pixel-based export
+/// can replace it with a decoded resource on demand.
+pub fn Images::add_source(
+  self : Images,
+  key : String,
+  source : Bytes,
+  variant~ : String = "",
+) -> ImageResource? raise @failure.Failure {
+  guard !key.is_empty() && key.length() <= 256 else {
+    @failure.reject("invalid-image", "Invalid image key")
+  }
+  guard display_raster_size(source) is Some((width, height)) else {
+    return None
+  }
+  if self.entries.get(key) is Some(image) {
+    self.touch_order(key)
+    return Some(image)
+  }
+  let width = width.to_int()
+  let height = height.to_int()
+  let image : ImageResource = {
+    identity: variant + raster_identity(width, height, source, encoded=true),
+    width,
+    height,
+    rgba: b"",
+  }
+  self.entries[key] = image
   self.touch_order(key)
-  self.retained += rgba.length() - previous
+  Some(image)
+}
+
+///|
+pub fn Images::source_key(self : Images, identity : String) -> String? {
+  for key, image in self.entries {
+    if image.identity == identity {
+      return Some(key)
+    }
+  }
+  None
 }
 
 ///|
@@ -154,11 +191,29 @@ pub fn Images::contains(self : Images, key : String) -> Bool {
 }
 
 ///|
+/// Reserve the identity of an unavailable display resource without pixels.
+pub fn Images::add_unavailable(self : Images, key : String) -> Unit {
+  if !self.entries.contains(key) {
+    self.entries[key] = {
+      identity: "unavailable:" + key,
+      width: 1,
+      height: 1,
+      rgba: b"",
+    }
+    self.touch_order(key)
+  }
+}
+
+///|
 /// Capacity for a new entry or a replacement of the given key.
-pub fn Images::available_bytes(self : Images, key : String) -> Int32 {
-  self.cache_bytes -
+fn Images::available_bytes(self : Images, key : String) -> Int64 {
+  self.cache_bytes.to_int64() -
   self.retained +
-  self.entries.get(key).map(image => image.rgba.length()).unwrap_or(0)
+  self.entries
+  .get(key)
+  .map(image => image.rgba.length())
+  .unwrap_or(0)
+  .to_int64()
 }
 
 ///|
@@ -202,7 +257,7 @@ pub fn Images::retain(self : Images, keys : Array[String]) -> Unit {
       if keys.contains(key) || keys.contains(image.identity) {
         kept.push(key)
       } else {
-        self.retained -= image.rgba.length()
+        self.retained -= image.rgba.length().to_int64()
         self.entries.remove(key)
       }
     }

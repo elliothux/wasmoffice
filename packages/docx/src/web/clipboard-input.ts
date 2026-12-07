@@ -3,6 +3,58 @@ import type { EditState } from "../core/foundation.js";
 import { assertDocxSelection } from "./document-selection.js";
 import type { DocumentEditor } from "./editor.js";
 import type { DocxTableEdit } from "../core/foundation.js";
+import { viewOnlyError } from "@open-document/web-core/view-mode";
+
+export function createDocxClipboardInput(
+  client: () => FoundationClient,
+  host: {
+    state(): EditState;
+    assertOpen(): void;
+    endGroup(): void;
+    run(action: () => Promise<void>): Promise<void>;
+    changed(state: EditState): Promise<void>;
+    report(error: Error): void;
+  },
+) {
+  return {
+    copy(cut = false, mode?: "cells"): Promise<void> {
+      if (cut && client().readOnly) return Promise.reject(viewOnlyError());
+      return host.run(async () => {
+        const state = await copyDocxSelection(
+          client(),
+          host.state(),
+          cut,
+          host.assertOpen,
+          mode,
+        );
+        if (state) await host.changed(state);
+      });
+    },
+    paste(text: string): Promise<void> {
+      if (client().readOnly) return Promise.reject(viewOnlyError());
+      host.endGroup();
+      if (text.length > host.state().commandLimit) {
+        const error = new Error("Paste exceeds command budget");
+        host.report(error);
+        return Promise.reject(error);
+      }
+      const normalized = text.replace(/\r\n?/g, "\n");
+      return host.run(async () => {
+        if (!normalized.length) return;
+        const { revision, selection } = host.state();
+        if (!selection) throw new Error("Click a document position first");
+        await host.changed(
+          await client().execute({
+            operation: "replaceRange",
+            revision,
+            selection,
+            text: normalized,
+          }),
+        );
+      });
+    },
+  };
+}
 
 const docxCellsMime = "web application/x-open-document-docx-cells";
 const docxBodyMime = "web application/x-open-document-docx-body";
@@ -119,7 +171,7 @@ async function pasteDocxClipboard(
   if (
     current.closed ||
     current.paused ||
-    current.stopped ||
+    current.recoveryNeeded ||
     current.busy !== 0 ||
     current.dragging ||
     current.documentId !== before.documentId ||

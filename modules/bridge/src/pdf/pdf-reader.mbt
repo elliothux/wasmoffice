@@ -54,7 +54,7 @@ fn Context::supply_pdf_range(
     @failure.reject("invalid-operation", "PDF source reader is unavailable")
   }
   let command : @common.BytesRequest = @common.request(input)
-  ranges.supply(command.bytes)
+  ranges.supply(self.inputs, command.bytes)
   "null"
 }
 

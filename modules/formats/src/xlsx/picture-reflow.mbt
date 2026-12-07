@@ -120,7 +120,7 @@ fn Session::reflow_pictures(
       ) else {
       continue
     }
-    let tree = Tree::new(sheet.document)
+    let tree = Tree::sheet_metadata(sheet.document, ["drawing"])
     if tree.one(tree.root("worksheet").id, "drawing") is None {
       continue
     }

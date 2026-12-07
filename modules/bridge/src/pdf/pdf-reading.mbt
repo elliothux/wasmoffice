@@ -77,7 +77,9 @@ let reading_handlers : Map[
   String,
   (Context, @model.PdfSession, Json) -> String raise @failure.Failure,
 ] = {
-  "queryPdf": (_context, session, _input) => session.query().stringify(),
+  "queryPdf": (context, session, _input) => {
+    context.domains.pdf(session.query()).stringify()
+  },
   "pdfNavigation": (_context, session, input) => {
     let page = match input {
       { "page": String(page), .. } => Some(page)

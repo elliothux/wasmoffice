@@ -156,12 +156,15 @@ fn shape_path(
   height : Double,
   adjustments : (Double, Double, Double),
 ) -> Array[@layout.PathSegment] {
-  if preset == "curvedRightArrow" {
-    let arrow = curved_right_arrow(width, height, adjustments)
+  if curved_arrow_shape(preset) {
+    let arrow = curved_arrow(preset, width, height, adjustments)
     return arrow.main_path + arrow.shade_path
   }
   if math_symbol_shape(preset) {
     return math_symbol_path(preset, width, height, adjustments)
+  }
+  if !symbol_defaults(preset).is_empty() {
+    return symbol_geometry(preset, width, height, adjustments).0
   }
   if preset == "heart" {
     return heart_path(width, height)
@@ -169,8 +172,8 @@ fn shape_path(
   if preset == "donut" {
     return donut_path(width, height, adjustments.0)
   }
-  if preset == "pie" {
-    return pie_path(width, height, adjustments)
+  if preset == "pie" || preset == "chord" {
+    return pie_path(width, height, adjustments, chord=preset == "chord")
   }
   if preset == "wedgeRoundRectCallout" {
     return callout_path(width, height, adjustments)
@@ -182,17 +185,12 @@ fn shape_path(
     return rounded_path(preset, width, height, adjustments)
   }
   if arrow_shape(preset) || polygon_shape(preset) {
-    let path : Array[@layout.PathSegment] = []
     let points = if polygon_shape(preset) {
       polygon_points(preset, width, height, adjustments.0, second=adjustments.1)
     } else {
       arrow_points(preset, width, height, adjustments)
     }
-    for i, (x, y) in points {
-      path.push(if i == 0 { Move(x, y) } else { Line(x, y) })
-    }
-    path.push(Close)
-    return path
+    return closed_preset(points)
   }
   [Move(0, 0), Line(width, 0), Line(width, height), Line(0, height), Close]
 }

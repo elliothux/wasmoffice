@@ -19,6 +19,74 @@ priv struct CurvedRightArrow {
 }
 
 ///|
+fn curved_arrow_shape(preset : String) -> Bool {
+  match preset {
+    "curvedRightArrow"
+    | "curvedLeftArrow"
+    | "curvedDownArrow"
+    | "curvedUpArrow" => true
+    _ => false
+  }
+}
+
+///|
+fn map_preset_path(
+  path : Array[@layout.PathSegment],
+  point : (Double, Double) -> (Double, Double),
+) -> Array[@layout.PathSegment] {
+  path.map(segment => {
+    match segment {
+      Move(x, y) => {
+        let (x, y) = point(x, y)
+        Move(x, y)
+      }
+      Line(x, y) => {
+        let (x, y) = point(x, y)
+        Line(x, y)
+      }
+      Cubic(ax, ay, bx, by, x, y) => {
+        let (ax, ay) = point(ax, ay)
+        let (bx, by) = point(bx, by)
+        let (x, y) = point(x, y)
+        Cubic(ax, ay, bx, by, x, y)
+      }
+      Close => Close
+    }
+  })
+}
+
+///|
+fn curved_arrow(
+  preset : String,
+  w : Double,
+  h : Double,
+  adjustments : (Double, Double, Double),
+) -> CurvedRightArrow {
+  let vertical = preset == "curvedDownArrow" || preset == "curvedUpArrow"
+  let full_shade = preset == "curvedLeftArrow" || preset == "curvedUpArrow"
+  let arrow = if vertical {
+    curved_right_arrow(h, w, adjustments, full_shade~)
+  } else {
+    curved_right_arrow(w, h, adjustments, full_shade~)
+  }
+  if preset == "curvedRightArrow" {
+    return arrow
+  }
+  let point = fn(x, y) {
+    match preset {
+      "curvedLeftArrow" => (w - x, y)
+      "curvedDownArrow" => (y, x)
+      _ => (y, h - x)
+    }
+  }
+  {
+    main_path: map_preset_path(arrow.main_path, point),
+    shade_path: map_preset_path(arrow.shade_path, point),
+    outline: map_preset_path(arrow.outline, point),
+  }
+}
+
+///|
 fn curved_right_arrow_guides(
   w : Double,
   h : Double,
@@ -106,6 +174,7 @@ fn curved_right_arrow(
   w : Double,
   h : Double,
   adjustments : (Double, Double, Double),
+  full_shade~ : Bool = false,
 ) -> CurvedRightArrow {
   let guides = curved_right_arrow_guides(w, h, adjustments)
   let { handles, sites, radius_y: ry, thickness: th, .. } = guides
@@ -122,6 +191,67 @@ fn curved_right_arrow(
     (c, s) => scale(1.0 - c, ry * (1.0 + s)),
     handles[0],
   )
+  if full_shade {
+    // Left and up close the shaded band at the tail's full thickness.
+    let join_x = guides.intersection_x
+    let join_y = guides.intersection_y
+    let join_angle = @math.atan2(join_y, join_x)
+    let join = ((1.0 - join_x) * w, sites[0].1)
+    let inner_tail = (ry + th) * h
+    let inner_join_to_tail = curved_right_arrow_arc(
+      join_angle,
+      (c, s) => scale(1 - c, th + ry * (1 - s)),
+      (0, inner_tail),
+      reverse=true,
+    )
+    let head_to_join = curved_right_arrow_arc(
+      head_angle - join_angle,
+      (c, s) => {
+        scale(1 - join_x * c + join_y * s, ry * (1 + join_y * c + join_x * s))
+      },
+      join,
+      reverse=true,
+    )
+    let x = handles[0].0
+    let inner_head = curved_right_arrow_arc(
+      head_angle,
+      (c, s) => scale(1 - c, th + ry * (1 + s)),
+      (x, (th + ry * (1 + guides.head_sine)).min(1) * h),
+    )
+    let tail_band : Array[@layout.PathSegment] = [
+      Move(0, inner_tail),
+      ..curved_right_arrow_arc(
+        @math.PI / 2,
+        (c, s) => scale(1 - c, th + ry * (1 - s)),
+        (w, th * h),
+      ),
+      Line(w, 0),
+      ..curved_right_arrow_arc(
+        @math.PI / 2,
+        (c, s) => scale(1 - c, ry * (1 - s)),
+        (0, left_y),
+        reverse=true,
+      ),
+    ]
+    let head : Array[@layout.PathSegment] = [
+      Line(x, sites[1].1),
+      Line(w, sites[2].1),
+      Line(x, handles[1].1),
+      Line(x, handles[0].1),
+      ..head_to_join,
+    ]
+    return {
+      main_path: [
+        Move(join.0, join.1),
+        ..inner_join_to_tail,
+        ..inner_head,
+        ..head,
+        Close,
+      ],
+      shade_path: [..tail_band, Close],
+      outline: [..tail_band, Line(0, inner_tail), ..inner_head, ..head],
+    }
+  }
   let head_inner = curved_right_arrow_arc(
     head_angle,
     (c, s) => scale(1.0 - c, th + ry * (1.0 + s)),

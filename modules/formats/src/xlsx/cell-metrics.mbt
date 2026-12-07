@@ -5,7 +5,7 @@ fn Session::default_row_height(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Double raise @failure.Failure {
-  let tree = Tree::new(sheet.document)
+  let tree = Tree::sheet_metadata(sheet.document, ["sheetFormatPr"])
   let format = tree.one(tree.sheet_root().id, "sheetFormatPr")
   if sheet.dimensions.rows.default_size == 0 ||
     format.map(node => flag(node, "customHeight")).unwrap_or(false) {

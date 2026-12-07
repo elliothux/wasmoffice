@@ -154,12 +154,13 @@
   font-weight: 500;
 }
 
-.od-slide-preview img {
+.od-thumbnail-bitmap {
   display: block;
   width: 100%;
+}
+
+.od-slide-preview .od-thumbnail-bitmap {
   height: 100%;
-  object-fit: contain;
-  background: white;
 }
 
 .od-slide-list .od-slide-menu {

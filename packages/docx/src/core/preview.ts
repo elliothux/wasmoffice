@@ -202,6 +202,8 @@ export function checkDrawingAnchor(value: unknown): void {
 }
 
 export interface PageLayout extends DrawingBatch {
+  /** Global page indexes with drawing commands in a windowed response. */
+  paintedPages?: number[];
   selectionView?: DocxSelectionView;
   comments: DocxCommentLayout;
   id: number;

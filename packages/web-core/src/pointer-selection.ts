@@ -71,6 +71,8 @@ export class PointerSelection {
     ) => Promise<void>,
     private readonly scrollAtEdge = true,
     private readonly trackShift = false,
+    private readonly localMoves = false,
+    private readonly captureSample?: (event: PointerEvent) => void,
   ) {
     const options = { signal };
     canvas.style.touchAction = "none";
@@ -121,6 +123,7 @@ export class PointerSelection {
     this.canvas.setPointerCapture(event.pointerId);
     this.time = performance.now();
     this.send(true, event.shiftKey, 0);
+    this.captureSample?.(event);
     this.schedule();
   };
 
@@ -132,12 +135,14 @@ export class PointerSelection {
       return;
     }
     this.sample(event);
+    this.captureSample?.(event);
   };
 
   private readonly up = (event: PointerEvent): void => {
     if (event.pointerId !== this.pointerId) return;
     event.preventDefault();
     this.sample(event);
+    this.captureSample?.(event);
     this.finish();
   };
 
@@ -156,7 +161,7 @@ export class PointerSelection {
     this.frame = requestAnimationFrame((now) => {
       this.frame = undefined;
       if (!this.active) return;
-      if (this.inFlight === 0) {
+      if (this.localMoves || this.inFlight === 0) {
         const rect = this.viewport.getBoundingClientRect();
         const point = this.point;
         if (
@@ -184,7 +189,7 @@ export class PointerSelection {
   finish(cancelled = false): void {
     const active = this.active;
     const moved = this.moved || this.dirty;
-    this.flush();
+    if (!cancelled || !this.localMoves) this.flush();
     this.cancel();
     if (active) void this.settle(cancelled, moved).catch(() => {});
   }

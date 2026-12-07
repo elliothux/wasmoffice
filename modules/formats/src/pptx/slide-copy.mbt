@@ -134,7 +134,7 @@ fn check_slide_copy_markup(
   tree : Tree,
   whole_slide~ : Bool = false,
 ) -> Unit raise @failure.Failure {
-  let math_nodes = tree.math_copy_nodes(0, tree.document.source().length())
+  let math_nodes = tree.math_copy_nodes(tree.document.nodes()[0].id)
   for node in tree.document.nodes() {
     let creation = node.uri == creation_uri &&
       node.name == "creationId" &&

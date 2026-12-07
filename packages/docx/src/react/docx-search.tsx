@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import type { DocumentEditor, DocumentSearchResult } from "../web/editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -23,7 +23,7 @@ export function DocxSearch({
     [wholeWord, setWholeWord] = useState(false),
     [result, setResult] = useState<DocumentSearchResult>(),
     [selected, setSelected] = useState(0);
-  disabled ||= snapshot.stopped;
+  disabled ||= snapshot.recoveryNeeded;
   const stale =
     !!result &&
     (result.documentId !== snapshot.documentId ||
@@ -38,8 +38,10 @@ export function DocxSearch({
       const id = ++request.current;
       const found = await editor.search.find(text, { matchCase, wholeWord });
       if (id !== request.current) return;
-      setResult(found);
-      setSelected(0);
+      startTransition(() => {
+        setResult(found);
+        setSelected(0);
+      });
     });
   return (
     <section aria-label={t.findReplace}>

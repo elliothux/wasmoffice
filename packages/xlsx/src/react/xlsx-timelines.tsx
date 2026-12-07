@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type {
@@ -132,7 +133,7 @@ export function XlsxTimelinesPanel({
                 {t.timelineDelete}
               </button>
               <TimelineRangeForm
-                key={`${catalog.revision}:${item.name}`}
+                key={`${item.name}`}
                 item={item}
                 state={state}
                 disabled={
@@ -154,7 +155,7 @@ export function XlsxTimelinesPanel({
               />
               {drawing?.timeline && (
                 <AnalysisFrameEditor
-                  key={`frame:${catalog.revision}:${item.name}`}
+                  key={`frame:${item.name}`}
                   kind="timeline"
                   frame={drawing.timeline.frame}
                   state={state}
@@ -191,10 +192,12 @@ function TimelineRangeForm({
 }) {
   const t = messages(state.locale),
     bounds = item.state.bounds;
-  const [start, setStart] = useState(
+  const [start, setStart] = useTargetDraftState(
+    "",
     (item.state.selection ?? bounds).start.slice(0, 10),
   );
-  const [end, setEnd] = useState(
+  const [end, setEnd] = useTargetDraftState(
+    "",
     (item.state.selection ?? bounds).end.slice(0, 10),
   );
   return (

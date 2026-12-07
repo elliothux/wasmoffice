@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import {
+  CatalogButton,
+  useCatalogLocked,
+} from "@open-document/ui/catalog-button";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { EditorStore } from "@open-document/web-core/editor-store";
+import { equalProjection } from "@open-document/ui/editor-slices";
+import { identity, useEditorSlice } from "@open-document/ui/use-editor-slice";
 import { Command, Group } from "@open-document/ui/controls";
 import { messages } from "@open-document/ui/messages";
 import { downloadBytes } from "@open-document/web-core/download";
@@ -233,49 +240,32 @@ export function PageList({ controller, state, file, disabled }: PanelProps) {
   const zh = state.locale === "zh-CN";
   const { editor } = file;
   const collapsed = useSidebarCollapsed(editor);
-  const { pages, page: activePage, revision } = editor.snapshot;
+  const { pages } = editor.snapshot;
   const loadThumbnail = useCallback(
     (page: string, revision: number, signal: AbortSignal) =>
       editor.thumbnail(page, revision, signal),
     [editor],
   );
+  const readThumbnails = useCallback(() => {
+    const { pages, page, revision } = editor.snapshot;
+    const snapshot = editor.getSnapshot();
+    return {
+      keys: pages.map(({ id }) => id),
+      active: page,
+      revision,
+      paused:
+        controller.store.get("interactionLock").disabled ||
+        snapshot.draft ||
+        snapshot.recoveryNeeded,
+      version: editor.thumbnailVersion,
+    };
+  }, [controller, editor]);
   const thumbnails = useThumbnails(
     loadThumbnail,
-    pages.map(({ id }) => id),
-    activePage,
-    revision,
-    {
-      paused: disabled || !!state.document?.draft || !!state.document?.stopped,
-      version: editor.thumbnailVersion,
-    },
+    controller.subscribe,
+    readThumbnails,
   );
-  const [navigation, setNavigation] = useState<PdfNavigation>();
-  const [navigationError, setNavigationError] = useState("");
-  useLayoutEffect(() => {
-    if (file.format !== "pdf") return;
-    let active = true;
-    void file.editor.navigation(file.editor.snapshot.page).then(
-      (result) => {
-        if (active) {
-          setNavigation(result);
-          setNavigationError("");
-        }
-      },
-      (error: unknown) => {
-        if (active) {
-          setNavigation(undefined);
-          setNavigationError(
-            error instanceof Error
-              ? error.message
-              : "PDF navigation is unavailable",
-          );
-        }
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [file, state.document?.revision, state.document?.page]);
+  const navigation = useSidebarNavigation(controller, editor);
   if (file.format !== "pdf") return null;
   if (collapsed) {
     return (
@@ -308,28 +298,20 @@ export function PageList({ controller, state, file, disabled }: PanelProps) {
           <Icon name="chevron-left" />
         </button>
       </div>
-      {navigationError && (
-        <p role="status">{pdfReason(state.locale, navigationError)}</p>
-      )}
-      {navigation?.outlines.map((outline) => (
-        <div
-          key={outline.id}
-          style={{ marginInlineStart: `${outline.level * 12}px` }}
-        >
-          <Destination
-            target={outline.target}
-            label={outline.title}
-            disabled={disabled}
-            navigate={(page) =>
-              controller.run(() => file.editor.goToPage(page))
-            }
-          />
-        </div>
-      ))}
+      <SidebarDestinations
+        store={navigation}
+        controller={controller}
+        state={state}
+        file={file}
+        disabled={disabled}
+        kind="outlines"
+      />
       {pages.map((page, index) => (
-        <button
+        <CatalogButton
+          controller={controller}
           type="button"
           key={page.id}
+          navigation
           disabled={disabled}
           aria-current={state.document?.page === index ? "page" : undefined}
           className="od-page-thumb"
@@ -343,25 +325,131 @@ export function PageList({ controller, state, file, disabled }: PanelProps) {
           <span className="od-page-thumb-label">
             {t.pages} {index + 1}
           </span>
-        </button>
+        </CatalogButton>
       ))}
-      {navigation?.links
-        .filter((link) => link.page === file.editor.snapshot.page)
-        .map((link) => (
-          <Destination
-            key={link.id}
-            target={link.target}
-            label={
-              link.target.uri ||
-              (state.locale === "zh-CN" ? "页面链接" : "Page link")
-            }
-            disabled={disabled}
-            navigate={(page) =>
-              controller.run(() => file.editor.goToPage(page))
-            }
-          />
-        ))}
+      <SidebarDestinations
+        store={navigation}
+        controller={controller}
+        state={state}
+        file={file}
+        disabled={disabled}
+        kind="links"
+      />
     </nav>
+  );
+}
+
+interface SidebarNavigation {
+  outlines: PdfNavigation["outlines"];
+  links: PdfNavigation["links"];
+  error: string;
+}
+
+function useSidebarNavigation(
+  controller: PanelProps["controller"],
+  editor: PanelProps["file"]["editor"],
+): EditorStore<SidebarNavigation> {
+  const store = useMemo(
+    () =>
+      new EditorStore<SidebarNavigation>({
+        outlines: [],
+        links: [],
+        error: "",
+      }),
+    [editor],
+  );
+  useLayoutEffect(() => {
+    let request = 0;
+    let wanted: { page: string; revision: number } | undefined;
+    const refresh = () => {
+      const { page, revision } = editor.snapshot;
+      if (wanted?.page === page && wanted.revision === revision) return;
+      wanted = { page, revision };
+      const id = ++request;
+      void editor.navigation(page).then(
+        ({ outlines, links }) => {
+          if (id !== request) return;
+          const visible = links.filter((link) => link.page === page);
+          store.publish({
+            outlines: equalProjection(outlines, store.get("outlines"))
+              ? store.get("outlines")
+              : outlines,
+            links: equalProjection(visible, store.get("links"))
+              ? store.get("links")
+              : visible,
+            error: "",
+          });
+        },
+        (error: unknown) => {
+          if (id !== request) return;
+          store.publish({
+            outlines: [],
+            links: [],
+            error:
+              error instanceof Error
+                ? error.message
+                : "PDF navigation is unavailable",
+          });
+        },
+      );
+    };
+    // Subscribe first because navigation can publish a pending operation synchronously.
+    const unsubscribe = controller.subscribe(refresh);
+    refresh();
+    return () => {
+      request++;
+      unsubscribe();
+    };
+  }, [controller, editor, store]);
+  return store;
+}
+
+function SidebarDestinations({
+  store,
+  controller,
+  file,
+  state,
+  disabled,
+  kind,
+}: PanelProps & {
+  store: EditorStore<SidebarNavigation>;
+  kind: "outlines" | "links";
+}) {
+  const entries = useEditorSlice(store, kind, identity);
+  const error = useEditorSlice(store, "error", identity);
+  const locked = useCatalogLocked(controller);
+  const navigate = (page: string) =>
+    controller.run(() => file.editor.goToPage(page));
+  return (
+    <>
+      {kind === "outlines" && error && (
+        <p role="status">{pdfReason(state.locale, error)}</p>
+      )}
+      {entries.map((entry) => {
+        const outline = "level" in entry;
+        const label = outline
+          ? entry.title
+          : entry.target.uri ||
+            (state.locale === "zh-CN" ? "页面链接" : "Page link");
+        return (
+          <div
+            key={entry.id}
+            style={
+              outline
+                ? { marginInlineStart: `${entry.level * 12}px` }
+                : undefined
+            }
+          >
+            <Destination
+              target={entry.target}
+              label={label}
+              disabled={disabled || locked}
+              navigate={navigate}
+            />
+          </div>
+        );
+      })}
+    </>
   );
 }
 

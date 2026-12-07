@@ -8,6 +8,73 @@ fn raster_uint(bytes : Bytes, offset : Int32, length : Int32) -> Int64 {
 }
 
 ///|
+fn raster_little(bytes : Bytes, offset : Int32, size : Int32) -> Int64 {
+  let mut value = 0L
+  for i in 0..<size {
+    value = value | (bytes[offset + i].to_int().to_int64() << (i * 8))
+  }
+  value
+}
+
+///|
+fn webp_dimensions(bytes : Bytes, total : Int64) -> RasterHeaderScan {
+  guard bytes.length() >= 25 && bytes[0:4] == b"RIFF" && bytes[8:12] == b"WEBP" else {
+    return InvalidRasterHeader
+  }
+  let end = raster_little(bytes, 4, 4) + 8
+  let chunk = raster_little(bytes, 16, 4)
+  guard end <= total && chunk + 20 <= end else { return InvalidRasterHeader }
+  match bytes[12:16] {
+    b"VP8X" if bytes.length() >= 30 && chunk == 10 =>
+      RasterDimensions(
+        "webp",
+        1 + raster_little(bytes, 24, 3),
+        1 + raster_little(bytes, 27, 3),
+      )
+    b"VP8L" if chunk >= 5 && bytes[20] == b'\x2f' => {
+      let bits = raster_little(bytes, 21, 4)
+      RasterDimensions("webp", 1 + (bits & 0x3fff), 1 + ((bits >> 14) & 0x3fff))
+    }
+    b"VP8 " if bytes.length() >= 30 &&
+      chunk >= 10 &&
+      bytes[23:26] == b"\x9d\x01\x2a" =>
+      RasterDimensions(
+        "webp",
+        raster_little(bytes, 26, 2) & 0x3fff,
+        raster_little(bytes, 28, 2) & 0x3fff,
+      )
+    _ => InvalidRasterHeader
+  }
+}
+
+///|
+fn bmp_dimensions(bytes : Bytes, total : Int64) -> RasterHeaderScan {
+  guard bytes.length() >= 26 && bytes[0:2] == b"BM" else {
+    return InvalidRasterHeader
+  }
+  let dib = raster_little(bytes, 14, 4)
+  let pixels = raster_little(bytes, 10, 4)
+  guard pixels >= 14 + dib && pixels <= total else {
+    return InvalidRasterHeader
+  }
+  if dib == 12 && raster_little(bytes, 22, 2) == 1 {
+    RasterDimensions(
+      "bmp",
+      raster_little(bytes, 18, 2),
+      raster_little(bytes, 20, 2),
+    )
+  } else if dib >= 40 &&
+    bytes.length() >= 30 &&
+    raster_little(bytes, 26, 2) == 1 {
+    let width = raster_little(bytes, 18, 4).to_int().to_int64()
+    let height = raster_little(bytes, 22, 4).to_int().to_int64()
+    RasterDimensions("bmp", width, height.abs())
+  } else {
+    InvalidRasterHeader
+  }
+}
+
+///|
 pub(all) enum RasterHeaderScan {
   RasterDimensions(String, Int64, Int64)
   RasterReadAt(Int64)
@@ -38,16 +105,24 @@ pub fn raster_header_window(
       bytes[0:8] == b"\x89PNG\x0d\x0a\x1a\x0a" &&
       raster_uint(bytes, 8, 4) == 13 &&
       bytes[12:16] == b"IHDR" {
-      return RasterDimensions(
-        "png",
-        raster_uint(bytes, 16, 4),
-        raster_uint(bytes, 20, 4),
-      )
+      let width = raster_uint(bytes, 16, 4)
+      let height = raster_uint(bytes, 20, 4)
+      // PNG stores unsigned fields but only permits positive signed 31-bit dimensions.
+      guard width <= 2147483647L && height <= 2147483647L else {
+        return InvalidRasterHeader
+      }
+      return RasterDimensions("png", width, height)
     }
     if size >= 13 && (bytes[0:6] == b"GIF87a" || bytes[0:6] == b"GIF89a") {
       let width = raster_uint(bytes, 6, 1) + 256L * raster_uint(bytes, 7, 1)
       let height = raster_uint(bytes, 8, 1) + 256L * raster_uint(bytes, 9, 1)
       return RasterDimensions("gif", width, height)
+    }
+    if size >= 12 && bytes[0:4] == b"RIFF" && bytes[8:12] == b"WEBP" {
+      return webp_dimensions(bytes, total)
+    }
+    if size >= 2 && bytes[0:2] == b"BM" {
+      return bmp_dimensions(bytes, total)
     }
     guard size >= 4 && bytes[0:2] == b"\xff\xd8" else {
       return InvalidRasterHeader
@@ -100,16 +175,4 @@ pub fn raster_header_window(
     cursor += length
   }
   InvalidRasterHeader
-}
-
-///|
-pub fn check_raster_size(
-  width : Int64,
-  height : Int64,
-) -> Unit raise @failure.Failure {
-  guard width <= ImageDimension.to_int64() &&
-    height <= ImageDimension.to_int64() &&
-    width * height <= (ImageBytes / 4).to_int64() else {
-    @failure.reject("limit-exceeded", "Decoded image exceeds budget")
-  }
 }

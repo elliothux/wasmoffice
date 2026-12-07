@@ -1,4 +1,5 @@
 import { messages } from "@open-document/ui/messages";
+import { observeDocx } from "./editor-observers.js";
 import type { DocumentEditor } from "../web/index.js";
 import { mountProduct, ProductEditor } from "@open-document/ui";
 import { Navigation } from "@open-document/ui/panels";
@@ -20,6 +21,7 @@ function product(
 ): Product<DocumentEditor> & { format: "docx" } {
   return {
     format: "docx",
+    observe: observeDocx,
     localizeError: docxMessage,
     canCreate: true,
     delimited: false,

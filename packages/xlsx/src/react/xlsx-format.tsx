@@ -104,12 +104,7 @@ export function XlsxFormat({
           disabled={disabled}
         />
         <XlsxSparkline
-          key={JSON.stringify([
-            state.document?.documentId,
-            editor.currentState.sheet,
-            editor.currentState.selection.address,
-            editor.currentState.sparklines,
-          ])}
+          key={`${editor.currentState.sheet}:${editor.currentState.selection.anchor}`}
           controller={controller}
           state={state}
           editor={editor}
@@ -155,7 +150,7 @@ export function XlsxFormat({
   if (section === "validation")
     return (
       <XlsxValidation
-        key={`validation:${state.document?.documentId}:${editor.currentState.sheet}:${editor.currentState.selection.address}:${JSON.stringify(editor.currentState.dataValidation)}`}
+        key={`validation:${state.document?.documentId}:${editor.currentState.sheet}:${editor.currentState.selection.address}`}
         controller={controller}
         state={state}
         editor={editor}

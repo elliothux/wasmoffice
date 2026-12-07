@@ -294,6 +294,7 @@ fn paint_slide(
   profile : Map[String, String],
   tile_sizes : Map[String, (Int32, Int32)],
   parts~ : Array[(String, Array[@layout.PositionedPrimitive])]? = None,
+  cache~ : PaintReuse? = None,
 ) -> (@layout.PositionedPage, Array[TextGeometry], Array[String]) raise @failure.Failure {
   let primitives : Array[@layout.PositionedPrimitive] = []
   if slide.background is Linear(stops, _, _) &&
@@ -303,6 +304,8 @@ fn paint_slide(
   primitives.append(slide.background.paint(width, height, tile_sizes~))
   if parts is Some(parts) {
     parts.push(("", primitives.copy()))
+  } else {
+    primitives.insert(0, SceneBoundary("background"))
   }
   let texts : Array[TextGeometry] = []
   let fonts = probe.font_info()
@@ -315,11 +318,35 @@ fn paint_slide(
     }
     guard object.geometry is Some(geometry) else { continue }
     let start = primitives.length()
+    let text_start = texts.length()
+    let diagnostic_start = diagnostics.length()
+    let initial_units = units
+    if cache is Some(cache) &&
+      cache.previous.get(object.id) is Some(fragment) &&
+      fragment.matches(object, geometry) &&
+      fragment.units <= 262144 - units {
+      primitives.append(fragment.primitives)
+      texts.append(fragment.texts)
+      diagnostics.append(fragment.diagnostics)
+      units += fragment.units
+      cache.next[object.id] = { ..fragment, object, }
+      cache.reused += 1
+      continue
+    }
+    if parts is None {
+      let source = object.source.tree.part
+      let key = if source == slide.tree.part {
+        "object:" + object.id
+      } else {
+        "master:" + source + ":" + object.id
+      }
+      primitives.push(SceneBoundary(key))
+    }
     primitives.push(Transform(geometry.matrix))
     if object.shadow_primitive(geometry) is Some(shadow) {
       primitives.push(shadow)
     }
-    if !object.diagnostic.is_empty() {
+    if object.missing_drawable() {
       primitives.push(
         Rectangle({
           x: 0,
@@ -409,19 +436,44 @@ fn paint_slide(
           ),
         )
       } else if object.kind == "image" && object.image is Some(_) {
+        let stroke = !object.stroke.is_empty() &&
+          !(object.custom is Some({ stroke: false, .. }))
+        let outline = if stroke || object.preset != "rect" {
+          object.shape_path(geometry)
+        } else {
+          []
+        }
+        units += outline.length() * 3
+        guard units <= 262144 else {
+          @failure.reject(
+            "limit-exceeded", "Slide geometry exceeds drawing budget",
+          )
+        }
         if object.preset == "rect" {
           primitives.push(
             Clip({ x: 0, y: 0, width: geometry.width, height: geometry.height, }),
           )
         } else {
-          primitives.push(ClipPath(object.shape_path(geometry), false))
+          primitives.push(ClipPath(outline, false))
         }
         primitives.append(object.image_primitives(geometry, tile_sizes))
         primitives.push(Restore)
+        if stroke {
+          primitives.push(
+            Path(
+              outline,
+              "",
+              object.stroke,
+              object.line_width,
+              object.path_style(),
+            ),
+          )
+        }
       } else if object.has_fill() || !object.stroke.is_empty() {
         let style = object.path_style()
-        if object.preset == "curvedRightArrow" {
-          let arrow = curved_right_arrow(
+        if curved_arrow_shape(object.preset) {
+          let arrow = curved_arrow(
+            object.preset,
             geometry.width,
             geometry.height,
             object.adjustments,
@@ -476,6 +528,8 @@ fn paint_slide(
           } else {
             object.stroke
           }
+          let split_stroke = !stroke.is_empty() &&
+            !bracket_defaults(object.preset).is_empty()
           object.paint_shape_path(
             geometry,
             path,
@@ -483,8 +537,18 @@ fn paint_slide(
             primitives,
             style,
             fill=object.has_fill(),
-            stroke~,
+            stroke=if split_stroke { "" } else { stroke },
           )
+          if split_stroke {
+            let outline = object.shape_path(geometry, stroke=true)
+            units += outline.length() * 3
+            guard units <= 262144 else {
+              @failure.reject(
+                "limit-exceeded", "Slide geometry exceeds drawing budget",
+              )
+            }
+            primitives.push(Path(outline, "", stroke, object.line_width, style))
+          }
         }
         primitives.append(object.draw_line_ends(geometry))
       }
@@ -614,6 +678,15 @@ fn paint_slide(
     if parts is Some(parts) {
       parts.push((object.id, primitives[start:].to_owned()))
     }
+    if cache is Some(cache) && object.cacheable_paint() {
+      cache.next[object.id] = {
+        object,
+        primitives: primitives[start:].to_owned(),
+        texts: texts[text_start:].to_owned(),
+        diagnostics: diagnostics[diagnostic_start:].to_owned(),
+        units: units - initial_units,
+      }
+    }
   }
   ({ width, height, primitives, }, texts, diagnostics)
 }
@@ -624,29 +697,32 @@ pub fn Session::layout(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images : @layout.Images,
-) -> Json raise @failure.Failure {
+) -> (Json, Bytes) raise @failure.Failure {
   let slide = self.current()
+  let fonts = probe.font_info()
+  let font_key = Json::array([Json(profile), Json(fonts)]).stringify()
   let key = Json::array([
     Json(self.revision),
     Json(slide.tree.part),
-    Json(profile),
-    Json(probe.font_info()),
+    Json(font_key),
   ]).stringify()
   if self.view is Some(view) && view.key == key {
-    return view.result
+    return (view.result, view.scene)
   }
+  let cache = self.paint_reuse(slide, probe, font_key)
   let (page, texts, diagnostics) = paint_slide(
     slide,
     self.width,
     self.height,
     probe,
     profile,
-    self.tile_sizes(slide),
+    self.view_tile_sizes(slide),
+    cache=Some(cache),
   )
   let document : @layout.PositionedDocument = {
     links: [],
     pages: [page],
-    fonts: probe.font_info(),
+    fonts,
   }
   let resources : Array[String] = []
   for key in slide.image_keys(visible_only=true) {
@@ -663,11 +739,22 @@ pub fn Session::layout(
     "id": self.sequence,
     "revision": self.revision,
     "slide": slide.tree.part,
-    "regions": regions,
     "outlines": probe.drawing_outlines(regions),
     "images": resources,
     "diagnostics": diagnostics,
+    "reusedObjects": cache.reused,
   }
+  let (scene, blocks) = cache.encode(regions)
+  self.paint_cache = Some({
+    slide,
+    main: self.main,
+    parts: self.parts,
+    media: self.media,
+    probe,
+    font_key,
+    fragments: cache.next,
+    scene: blocks,
+  })
   self.view = Some({
     id: self.sequence,
     key,
@@ -675,72 +762,7 @@ pub fn Session::layout(
     slide: slide.tree.part,
     texts,
     result,
+    scene,
   })
-  result
-}
-
-///|
-pub fn Session::print_layout(
-  self : Session,
-  revision : Int32,
-  all : Bool,
-  hidden : Bool,
-  probe : @layout.TextProbe,
-  profile : Map[String, String],
-) -> @layout.PositionedDocument raise @failure.Failure {
-  self.check_revision(revision)
-  self.check_candidate_idle()
-  let pages : Array[@layout.PositionedPage] = []
-  let links : Array[@layout.PageLink] = []
-  let slides = (if all { self.slides } else { [self.current()] }).filter(slide => {
-    !all || hidden || !slide.hidden
-  })
-  let destinations = Map::from_array(
-    slides.mapi((index, slide) => (slide.tree.part, index)),
-  )
-  let relationships = self.relationships()
-  let mut link_work = 0
-  let mut primitives = 0
-  for slide in slides {
-    let (page, texts, diagnostics) = paint_slide(
-      slide,
-      self.width,
-      self.height,
-      probe,
-      profile,
-      self.tile_sizes(slide),
-    )
-    guard diagnostics.is_empty() else {
-      @failure.reject(
-        "unsupported-pdf",
-        diagnostics.join("; "),
-        part=slide.tree.part,
-      )
-    }
-    primitives += page.primitives.length()
-    guard primitives <= 1048576 else {
-      @failure.reject(
-        "limit-exceeded", "Presentation PDF primitives exceed budget",
-      )
-    }
-    let (items, work) = self.print_links(
-      slide,
-      texts,
-      probe.font_info(),
-      pages.length(),
-      destinations,
-      relationships,
-      8388608 - link_work,
-    )
-    link_work += work
-    guard items.length() <= 65536 - links.length() else {
-      @failure.reject("limit-exceeded", "Presentation PDF links exceed budget")
-    }
-    links.append(items)
-    pages.push(page)
-  }
-  guard !pages.is_empty() else {
-    @failure.reject("unsupported-pdf", "No slides selected for PDF")
-  }
-  { pages, fonts: probe.font_info(), links, }
+  (result, scene)
 }

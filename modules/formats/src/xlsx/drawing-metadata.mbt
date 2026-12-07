@@ -7,6 +7,7 @@ fn Tree::drawing_extension(
   extension : @xml.Node,
   uri : String,
   name : String,
+  payload_uri~ : String = drawing2010_uri,
 ) -> @xml.Node? {
   if extension.uri == picture_drawing_uri &&
     extension.name == "ext" &&
@@ -14,12 +15,31 @@ fn Tree::drawing_extension(
     extension.attribute("uri").map(value => value.to_upper()) == Some(uri) &&
     extension.text.trim().is_empty() &&
     self.children.get(extension.id).unwrap_or([]) is [payload] &&
-    payload.uri == drawing2010_uri &&
+    payload.uri == payload_uri &&
     payload.name == name {
     Some(payload)
   } else {
     None
   }
+}
+
+///|
+fn Tree::picture_svg_extension(self : Tree, extension : @xml.Node) -> Bool {
+  self.drawing_extension(
+    extension,
+    "{96DAC541-7B7A-43D3-8B79-37D633B846F1}",
+    "svgBlip",
+    payload_uri="http://schemas.microsoft.com/office/drawing/2016/SVG/main",
+  )
+  is Some(svg) &&
+  svg.attributes.length() == 1 &&
+  svg.attribute(
+    "embed",
+    uri="http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  )
+  is Some(_) &&
+  svg.text.trim().is_empty() &&
+  self.children.get(svg.id).unwrap_or([]).is_empty()
 }
 
 ///|
@@ -31,15 +51,22 @@ fn Tree::picture_compression_metadata(self : Tree, blip : @xml.Node) -> Bool {
       list.name == "extLst" &&
       list.attributes.is_empty() &&
       list.text.trim().is_empty() &&
-      self.children.get(list.id).unwrap_or([]) is [extension] &&
-      self.drawing_extension(
-        extension, "{28A0092B-C50C-407E-A947-70E740481C1C}", "useLocalDpi",
-      )
-      is Some(dpi) &&
-      dpi.attributes.length() == 1 &&
-      [Some("0"), Some("false")].contains(dpi.attribute("val")) &&
-      dpi.text.trim().is_empty() &&
-      self.children.get(dpi.id).unwrap_or([]).is_empty()
+      self.children
+      .get(list.id)
+      .unwrap_or([])
+      .all(extension => {
+        self.picture_svg_extension(extension) ||
+        (
+          self.drawing_extension(
+            extension, "{28A0092B-C50C-407E-A947-70E740481C1C}", "useLocalDpi",
+          )
+          is Some(dpi) &&
+          dpi.attributes.length() == 1 &&
+          [Some("0"), Some("false")].contains(dpi.attribute("val")) &&
+          dpi.text.trim().is_empty() &&
+          self.children.get(dpi.id).unwrap_or([]).is_empty()
+        )
+      })
     _ => false
   }
 }

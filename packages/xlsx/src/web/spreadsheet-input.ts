@@ -1,5 +1,6 @@
 import type {
   XlsxCell,
+  XlsxQuery,
   XlsxViewport,
   XlsxSelectionGeometry,
 } from "../core/xlsx.js";
@@ -7,12 +8,65 @@ import { preventImeLineBreak } from "@open-document/web-core/text-input";
 import { DocumentError } from "@open-document/wasm/abi/session";
 import { spreadsheetDate } from "../core/xlsx-filter.js";
 import type { XlsxClient } from "./xlsx.js";
+import type { CellReplace } from "../core/xlsx-frame.js";
+import type { CellFormulaSession } from "@open-document/web-core/cell-formula-session";
+import type { SpreadsheetEditorQueue } from "./spreadsheet-editor-queue.js";
+import { focusedElement } from "@open-document/web-core/editor-state";
+
+export function queueCellDraft(
+  queue: SpreadsheetEditorQueue,
+  session: CellFormulaSession<CellDraft>,
+  begin: (replace: boolean, retainValue?: boolean) => void,
+  handle: (action: () => Promise<unknown>) => void,
+): void {
+  if (queue.pending === 0) begin(true);
+  else {
+    const intent = session.defer();
+    handle(() =>
+      queue.run(async () => {
+        if (session.resume(intent)) begin(true, true);
+      }),
+    );
+  }
+}
+
+export function moveGridSelection(
+  client: XlsxClient,
+  queue: SpreadsheetEditorQueue,
+  input: HTMLTextAreaElement,
+  movement: { direction: GridDirection; extend: boolean },
+  host: {
+    revision(): number;
+    commit(): Promise<boolean>;
+    select(state: XlsxQuery): void;
+    present(): Promise<void>;
+    focus(): void;
+  },
+): Promise<void> {
+  const origin = focusedElement(input);
+  return queue.run(async () => {
+    if (!(await host.commit())) {
+      try {
+        host.select(
+          await client.execute({
+            operation: "navigateXlsx",
+            revision: host.revision(),
+            ...movement,
+          }),
+        );
+      } finally {
+        await host.present();
+      }
+    }
+    if (input.isConnected && focusedElement(input) === origin) host.focus();
+  });
+}
 
 export interface CellDraft {
   sheet: string;
   address: string;
   revision: number;
-  originalInput?: string;
+  originalInput?: string | undefined;
 }
 
 export async function commitCellDraft(
@@ -36,7 +90,15 @@ export async function commitCellDraft(
       );
     return;
   }
-  return client.execute({
+  return client.execute(replaceCellDraft(draft, text, acceptWarnings));
+}
+
+export function replaceCellDraft(
+  draft: CellDraft,
+  text: string,
+  acceptWarnings: boolean,
+): CellReplace {
+  return {
     operation: "replaceXlsx",
     date: spreadsheetDate(),
     revision: draft.revision,
@@ -45,7 +107,7 @@ export async function commitCellDraft(
     values: [[text]],
     literal: false,
     acceptWarnings,
-  });
+  };
 }
 
 export function requireCellCompositionEnd(composing: boolean): void {
@@ -55,11 +117,27 @@ export function requireCellCompositionEnd(composing: boolean): void {
     );
 }
 
-export function showCellDraft(
+export function beginCellDraft(
+  session: CellFormulaSession<CellDraft>,
   input: HTMLTextAreaElement,
   style: () => void,
-  text: string | undefined,
+  { sheet, revision }: XlsxQuery,
+  cell: XlsxCell | undefined,
+  replace: boolean,
+  retainValue: boolean,
 ): void {
+  if (!cell) throw new Error("Select a visible cell first");
+  if (cell.readOnlyReason) throw new Error(cell.readOnlyReason);
+  const text = retainValue ? undefined : replace ? "" : cell.input;
+  session.begin(
+    {
+      sheet,
+      revision,
+      address: cell.address,
+      originalInput: replace ? undefined : cell.input,
+    },
+    text ?? input.value,
+  );
   if (text !== undefined) input.value = text;
   style();
   if (text !== undefined) {
@@ -71,10 +149,12 @@ export function showCellDraft(
 export function bindCellDraft(
   input: HTMLTextAreaElement,
   signal: AbortSignal,
+  session: CellFormulaSession<CellDraft>,
   host: {
     start(): boolean;
-    composition(active: boolean, discardDraft?: boolean): void;
     changed(): void;
+    discard(): void;
+    canBlur(): boolean;
     blur(): void;
     reject(error: unknown): void;
   },
@@ -101,7 +181,8 @@ export function bindCellDraft(
     () => {
       try {
         startedDraft = host.start();
-        host.composition(true);
+        session.composing = true;
+        host.changed();
       } catch (error) {
         host.reject(error);
       }
@@ -111,13 +192,29 @@ export function bindCellDraft(
   input.addEventListener(
     "compositionend",
     (event) => {
-      host.composition(false, startedDraft && event.data === "");
+      session.composing = false;
+      session.change(input.value);
+      if (startedDraft && event.data === "") host.discard();
+      else host.changed();
       startedDraft = undefined;
     },
     options,
   );
-  input.addEventListener("input", () => host.changed(), options);
-  input.addEventListener("blur", () => host.blur(), options);
+  input.addEventListener(
+    "input",
+    () => {
+      session.change(input.value);
+      host.changed();
+    },
+    options,
+  );
+  input.addEventListener(
+    "blur",
+    () => {
+      if (session.active && !session.composing && host.canBlur()) host.blur();
+    },
+    options,
+  );
 }
 
 export function prepareGridInput(input: HTMLTextAreaElement): void {
@@ -269,7 +366,7 @@ export function spreadsheetKey(
       event.preventDefault();
       // Keep the line break in the textarea's native undo history.
       if (!host.readOnly && !event.target.readOnly)
-        event.target.ownerDocument.execCommand("insertLineBreak");
+        event.target.ownerDocument.execCommand("insertText", false, "\n");
       return;
     }
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) return;

@@ -33,7 +33,9 @@ let session_handlers : Map[
 pub struct Context {
   probe : @layout.TextProbe
   output : @common.OutputBytes
+  mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
+  domains : @common.DomainDelta
   mut pptx : @model.Session?
   priv mut ranged : RangeInput?
   mut closed : Bool
@@ -47,7 +49,9 @@ pub fn new_context() -> Context {
   {
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
+    inputs: @common.abi_new_inputs(),
     outlines: @common.OutlineDelta::new(),
+    domains: @common.DomainDelta::new(),
     pptx: None,
     ranged: None,
     closed: false,
@@ -61,20 +65,28 @@ pub fn new_context() -> Context {
 pub fn call(
   context : Context,
   input : String,
-  first~ : String = "",
-  second~ : String = "",
+  inputs~ : @common.InputBytes? = None,
 ) -> String {
+  let previous = context.inputs
+  if inputs is Some(inputs) {
+    context.inputs = inputs
+  }
+  defer {
+    context.inputs = previous
+  }
   context.output.clear()
   response(() => {
     errdefer context.output.clear()
     guard !context.closed else {
       @failure.reject("closed-session", "Session is closed")
     }
-    let request = parse_request(input, first~, second~)
+    let request = parse_request(input)
     let command : @common.OperationRequest = @common.request(request)
     let operation = command.operation
     if lifecycle_handlers.get(operation) is Some(handler) {
-      return context.outlines.drawing(handler(context, request))
+      return context.domains.presentation(
+        context.outlines.drawing(handler(context, request)),
+      )
     }
     guard context.pptx is Some(session) else {
       @failure.reject("session-required", "Open a PPTX presentation first")
@@ -100,22 +112,30 @@ pub fn call(
         | "previewKeysPptx"
         | "previewPptx"
         | "previewShapeAdjustmentPptx"
+        | "previewPointerPptx"
         | "queryPptx" => ()
         _ => context.image_batch = None
       }
-      return context.outlines.drawing(value)
+      return context.domains.presentation(context.outlines.drawing(value))
     }
     @failure.reject("invalid-operation", "Unknown PPTX operation")
   })
 }
 
 ///|
-pub fn add_font(context : Context, input : String, identity : String) -> String {
+pub fn add_font(
+  context : Context,
+  input : FixedArray[Byte],
+  identity : String,
+) -> String {
   response(() => {
     guard !context.closed else {
       @failure.reject("closed-session", "Session is closed")
     }
-    let index = context.probe.add_font_wire(input, identity, font_input_bytes)
+    let index = context.probe.add_font(
+      input.unsafe_reinterpret_as_bytes(),
+      identity,
+    )
     if context.pptx is Some(session) {
       session.invalidate_geometry()
     }
@@ -131,6 +151,7 @@ pub fn close(context : Context) -> Unit {
   context.closed = true
   context.output.clear()
   context.outlines.clear()
+  context.domains.clear()
   context.probe.close()
   if context.pptx is Some(session) {
     session.close()
@@ -146,6 +167,6 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
-pub fn take_output(context : Context, slot : Int32) -> String? {
-  context.output.take_string(slot)
+pub fn take_output(context : Context, slot : Int32) -> Bytes? {
+  context.output.take(slot)
 }

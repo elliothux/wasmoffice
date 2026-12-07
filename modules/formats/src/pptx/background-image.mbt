@@ -6,7 +6,8 @@ fn Session::image_content(
   if key.has_prefix("#shadow:") {
     return self.shadow_png(key)
   }
-  self.media.get(key).unwrap_or_else(() => self.opc.read(key))
+  let source = raster_source_key(key)
+  self.media.get(source).unwrap_or_else(() => self.opc.read(source))
 }
 
 ///|
@@ -180,17 +181,16 @@ pub fn Session::image_keys(
 ) -> Array[String] raise @failure.Failure {
   self.check()
   let keys : Array[String] = []
+  let seen : Set[String] = Set([])
   for slide in (if all { self.slides } else { [self.current()] }) {
     if !all || hidden || !slide.hidden {
       for key in slide.image_keys(visible_only=true) {
-        if !keys.contains(key) {
+        if !seen.contains(key) {
+          seen.add(key)
           keys.push(key)
         }
       }
     }
-  }
-  guard keys.length() <= 256 else {
-    @failure.reject("limit-exceeded", "Presentation images exceed 256")
   }
   keys
 }

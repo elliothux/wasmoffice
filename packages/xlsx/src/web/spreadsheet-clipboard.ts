@@ -8,7 +8,10 @@ import type { XlsxClient } from "./xlsx.js";
 import type { SpreadsheetEditor } from "./spreadsheet-editor.js";
 import { checkCopiedFormatFonts } from "./spreadsheet-format.js";
 import { bindClipboard } from "@open-document/web-core/clipboard";
-import { xlsxCellClipboardJsonUnits } from "@open-document/wasm/engine-source";
+import {
+  xlsxCellClipboardJsonUnits,
+  xlsxDrawingFragmentUnits,
+} from "@open-document/wasm/engine-source";
 
 const cellMime = "web application/x-open-document-cells";
 const cutMime = "web application/x-open-document-cut";
@@ -188,7 +191,7 @@ export async function pasteSpreadsheetDrawing(
   if (!item) throw new Error("Copy or cut a worksheet drawing before pasting");
   if (!item.types.includes(drawingCutMime)) {
     const blob = await item.getType(drawingMime);
-    if (blob.size > 8388608)
+    if (blob.size > xlsxDrawingFragmentUnits)
       throw new Error("Drawing clipboard exceeds byte budget");
     const fragment = await blob.text();
     if (closed()) throw new Error("Editor is disposed");

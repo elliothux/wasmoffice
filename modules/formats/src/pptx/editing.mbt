@@ -7,7 +7,7 @@ fn Session::prepare(
 ) -> (Slide, @xml.Edit) raise @failure.Failure {
   let (candidate, edit) = self.read_edited_page(slide, changes)
   if !for_commit {
-    self.validate(candidate)
+    self.validate(candidate, payload_only=true)
   }
   (
     candidate
@@ -24,15 +24,17 @@ fn Session::read_edited_page(
   changes : Array[@xml.SourceChange],
 ) -> (Slide, @xml.Edit) raise @failure.Failure {
   let (document, edit) = slide.tree.document.edit_source(changes)
+  let tree = Tree::new(slide.tree.part, document)
   let candidate = read_slide(
     self.opc,
     self.main,
     self.cache,
-    Tree::new(slide.tree.part, document),
+    tree,
     index=self.source_index(slide.tree.part),
     date_time=self.date_time,
     parts=self.parts,
     media=self.media,
+    reuse=self.reusable_page_objects(slide, tree, changes),
   )
   (candidate, edit)
 }
@@ -41,13 +43,14 @@ fn Session::read_edited_page(
 fn Session::validate(
   self : Session,
   candidate : Slide,
+  payload_only~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   let slides = self.slides.copy()
-  let parts = self.parts.copy()
   if slides.search_by(slide => slide.tree.part == candidate.tree.part)
     is Some(index) {
     slides[index] = candidate
   } else {
+    let parts = self.parts.copy()
     guard candidate.objects.length() <= 4096 else {
       @failure.reject("limit-exceeded", "Source view objects exceed 4096")
     }
@@ -68,7 +71,7 @@ fn Session::validate(
     self.validate_slides(self.main, updated, parts~)
     return
   }
-  self.validate_slides(self.main, slides)
+  self.validate_slides(self.main, slides, payload_only~)
 }
 
 ///|
@@ -80,41 +83,26 @@ fn Session::validate_slides(
   media~ : Map[String, Bytes] = self.media,
   removed~ : Array[String] = self.removed,
   check_package~ : Bool = true,
+  payload_only~ : Bool = false,
 ) -> Unit raise @failure.Failure {
-  ignore(slide_font_keys(slides))
-  let mut count = 0
-  let mut units = 0
-  let (width, height) = presentation_size(main)
-  let images : Map[String, Bool] = Map([])
-  for slide in slides {
-    ignore(self.tile_sizes(slide, media~, width~, height~))
-    for key in slide.image_keys() {
-      images[key] = true
-    }
-    if slide.background is Picture(_, crop, _, None, insets) {
-      check_image_crop_bounds(width, height, crop, insets~)
-    }
-    count += slide.objects.length()
-    for object in slide.objects {
-      units += object.text().length()
-    }
-  }
-  guard images.length() <= 256 else {
-    @failure.reject("limit-exceeded", "Presentation images exceed 256")
-  }
-  guard count <= 16384 && units <= 1048576 else {
-    @failure.reject(
-      "limit-exceeded", "Presentation objects or text exceed budget",
-    )
-  }
+  let stats = self.check_slide_budgets(main, slides, media)
   if check_package {
-    let replacements = self.replacements(main, slides, parts, media~)
-    self.check_media_budget(
-      self.opc.relationships(replacements~, removed~),
-      media,
-    )
-    self.opc.validate_changes(replacements, removed~)
+    if payload_only {
+      self.opc.validate_part_updates(
+        self.part_updates(main, slides, parts, media),
+        removed~,
+        payload_only=true,
+      )
+    } else {
+      let replacements = self.replacements(main, slides, parts, media~)
+      self.check_media_budget(
+        self.opc.relationships(replacements~, removed~),
+        media,
+      )
+      self.opc.validate_changes(replacements, removed~)
+    }
   }
+  self.slide_stats = stats
 }
 
 ///|
@@ -154,6 +142,7 @@ fn Session::commit_slides(
   checkpoint~ : () -> Unit raise @failure.Failure = () => (),
   normalize_geometry~ : Bool = true,
   input_group~ : Int32? = None,
+  local_page~ : String? = None,
 ) -> Unit raise @failure.Failure {
   let parts = parts.copy()
   let edits = edits.copy()
@@ -175,6 +164,9 @@ fn Session::commit_slides(
     slides
   }
   let slides = slides.mapi((index, slide) => {
+    if local_page is Some(part) && slide.tree.part != part {
+      return slide
+    }
     let numbered = numbered_slide(slide, presentation_number(main, index))
     if !normalize_geometry {
       return numbered
@@ -202,7 +194,9 @@ fn Session::commit_slides(
         "",
       )
       sum +
-      (if content_type.has_prefix("audio/") || content_type.has_prefix("video/") {
+      (if content_type.has_prefix("image/") ||
+        content_type.has_prefix("audio/") ||
+        content_type.has_prefix("video/") {
         pair.1.length().to_int64()
       } else {
         0L
@@ -243,7 +237,14 @@ fn Session::commit_slides(
       removed_parts.push(name)
     }
   }
-  self.validate_slides(main, slides, parts~, media~, removed=removed_parts)
+  self.validate_slides(
+    main,
+    slides,
+    parts~,
+    media~,
+    removed=removed_parts,
+    payload_only=local_page is Some(_),
+  )
   checkpoint()
   self.record_history(
     {

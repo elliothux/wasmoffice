@@ -1,10 +1,11 @@
 ///|
-fn Sheet::expand_shared(
-  self : Sheet,
+fn expand_shared(
+  cells : Map[String, Cell],
+  sheet : String,
   tree : Tree,
 ) -> Unit raise @failure.Failure {
   let groups : Map[Int32, (Address, Range, String)] = Map([])
-  for cell in self.cells.values() {
+  for cell in cells.values() {
     if cell.group is Some(group) &&
       cell.formula is Some(source) &&
       !source.is_empty() {
@@ -18,22 +19,22 @@ fn Sheet::expand_shared(
         @failure.reject(
           "malformed-xlsx",
           "Invalid or excessive shared formula group",
-          part=self.id,
+          part=sheet,
         )
       }
       groups[group] = (cell.address, range, source)
     }
   }
-  let names = self.cells.keys().collect()
+  let names = cells.keys().collect()
   for name in names {
-    let cell = self.cells[name]
+    let cell = cells[name]
     if cell.group is Some(group) {
       guard groups.get(group) is Some((anchor, range, source)) &&
         range.contains(cell.address) else {
         @failure.reject(
           "malformed-xlsx",
           "Shared formula is missing its anchor or leaves its range",
-          part=self.id,
+          part=sheet,
         )
       }
       let shifted = shared_formula_source(
@@ -42,12 +43,12 @@ fn Sheet::expand_shared(
         cell.address.column - anchor.column,
       ) catch {
         @failure.Failure(code~, ..) if code != "limit-exceeded" => {
-          self.cells[name] = { ..cell, read_only: "Unsupported formula group", }
+          cells[name] = { ..cell, read_only: "Unsupported formula group", }
           continue
         }
         error => raise error
       }
-      self.cells[name] = { ..cell, formula: Some(shifted), }
+      cells[name] = { ..cell, formula: Some(shifted), }
     }
   }
 }

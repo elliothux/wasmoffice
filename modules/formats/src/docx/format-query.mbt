@@ -323,7 +323,7 @@ pub fn Session::formatting_query(
   layout? : @layout.Layout,
 ) -> FormattingQuery raise @failure.Failure {
   self.check_revision(revision)
-  let tree = WordTree::new(self.document())
+  let tree = self.tree_for(self.document())
   let mut reason = ""
   let range = try {
     let range = self.formatting_range(

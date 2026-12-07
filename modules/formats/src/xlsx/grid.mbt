@@ -15,8 +15,8 @@ priv struct GridKey {
   profile : Array[(String, String)]
   fonts : Array[@layout.FontInfo]
   screen_scale : Double?
-  chart_wire : Bool
   compact_cells : Bool
+  binary_scene : Bool
 }
 
 ///|
@@ -36,7 +36,7 @@ priv struct Grid {
   rtl : Bool
   result : Json
   visible_cells : Array[Address]
-  chart_tiles : Array[ViewportChartTile]
+  scene : Bytes
   rows : Array[GridBand]
   columns : Array[GridBand]
   objects : Array[SheetObject]
@@ -109,6 +109,9 @@ fn Session::resolved_dimensions(
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Dimensions raise @failure.Failure {
+  if self.measured_row_entry(sheet, probe, profile) is Some(entry) {
+    return entry.dimensions
+  }
   let dimensions = sheet.dimensions.resolved(
     self.digit_width(probe, profile),
     sheet.view.formulas,
@@ -131,7 +134,7 @@ pub fn Session::viewport(
   slicer_hover~ : (String, Int32)? = None,
   editing_shape_text~ : String? = None,
   screen_scale~ : Double? = None,
-  chart_wire~ : Bool = false,
+  save_scene? : (Bytes) -> Int32,
   compact_cells~ : Bool = false,
 ) -> Json raise @failure.Failure {
   self.build_viewport(
@@ -147,7 +150,7 @@ pub fn Session::viewport(
     slicer_hover~,
     editing_shape_text~,
     screen_scale~,
-    chart_wire~,
+    save_scene?,
     compact_cells~,
   )
 }
@@ -167,7 +170,7 @@ fn Session::build_viewport(
   slicer_hover~ : (String, Int32)? = None,
   editing_shape_text~ : String? = None,
   screen_scale~ : Double? = None,
-  chart_wire~ : Bool = false,
+  save_scene? : (Bytes) -> Int32,
   compact_cells~ : Bool = false,
   preview_objects~ : Array[SheetObject]? = None,
   measured~ : Dimensions? = None,
@@ -320,12 +323,12 @@ fn Session::build_viewport(
     profile: profile.iter().collect(),
     fonts,
     screen_scale,
-    chart_wire,
     compact_cells,
+    binary_scene: save_scene is Some(_),
   }
   if preview_objects is None && self.grid is Some(grid) && grid.key == key {
     self.font_context = Some((probe, profile.copy()))
-    return grid.result
+    return grid.presentation(save_scene)
   }
   let rows = if current.is_chart() {
     [{ indices: [], scroll: y, start: 0, size: height, frozen: false, }]
@@ -357,7 +360,7 @@ fn Session::build_viewport(
     conditional,
   ) = self.paint_grid(
     index, dimensions, rows, columns, width, height, probe, profile, notes, objects,
-    slicer_hover, editing_shape_text, screen_scale, chart_wire, compact_cells,
+    slicer_hover, editing_shape_text, screen_scale, compact_cells,
   )
   let document : @layout.PositionedDocument = {
     links: [],
@@ -397,7 +400,15 @@ fn Session::build_viewport(
     }
   }
   let profile_snapshot = profile.copy()
-  let chart_tiles : Array[ViewportChartTile] = []
+  let regions = document.drawing(
+    images,
+    glyph_raster=if current.is_chart() {
+      FractionalGlyphs
+    } else {
+      IntegerGlyphs
+    },
+  )
+  let binary_cells = compact_cells && key.binary_scene
   let grid : Grid = {
     id: self.grid_id,
     revision: self.revision,
@@ -417,7 +428,18 @@ fn Session::build_viewport(
     rtl: current.view.rtl,
     result: Json::null(),
     visible_cells,
-    chart_tiles,
+    scene: if key.binary_scene {
+      @layout.flat_scene(
+        regions,
+        grid=if binary_cells {
+          Some((cells.map(pair => pair.0.rect), clips))
+        } else {
+          None
+        },
+      )
+    } else {
+      b""
+    },
     rows,
     columns,
     // Drawing commands still require a complete, validated drawing catalog.
@@ -439,23 +461,11 @@ fn Session::build_viewport(
     "headerWidth": header_width,
     "headerHeight": header_height,
     "rtl": current.view.rtl,
-    "regions": document
-    .drawing(
-      images,
-      glyph_raster=if current.is_chart() {
-        FractionalGlyphs
-      } else {
-        IntegerGlyphs
-      },
-    )
-    .map(region => {
-      region.encode(grid_commands_json(region.commands, chart_tiles~))
-    }),
     "outlines": probe.outline_resources(),
     "images": document.drawing_images(images),
     "cells": cells.map(pair => {
       let clip = if compact_cells { Json(pair.1) } else { Json(clips[pair.1]) }
-      pair.0.viewport_json(clip, compact_cells)
+      pair.0.viewport_json(clip, compact_cells, binary_cells)
     }),
     "notes": visible_notes,
     "objects": grid.objects.map(picture => {
@@ -471,25 +481,29 @@ fn Session::build_viewport(
     "columns": column_headers,
     "diagnostics": diagnostics,
   }
-  if compact_cells {
+  if !key.binary_scene {
+    fields["regions"] = Json(regions)
+  }
+  if compact_cells && !binary_cells {
     fields["cellClips"] = Json(
       clips.map(clip => (clip.x, clip.y, clip.width, clip.height)),
     )
   }
   let result = Json::object(fields)
-  self.grid = Some({ ..grid, result, })
+  let grid = { ..grid, result, }
+  self.grid = Some(grid)
   self.font_context = Some((probe, profile_snapshot))
-  result
+  grid.presentation(save_scene)
 }
 
 ///|
-/// Locations of encoded chart bodies in the current single-region viewport.
-pub fn Session::viewport_chart_tiles(
-  self : Session,
-) -> ArrayView[ViewportChartTile] {
-  match self.grid {
-    Some(grid) => grid.chart_tiles[:]
-    None => []
+fn Grid::presentation(self : Grid, save_scene : ((Bytes) -> Int32)?) -> Json {
+  if save_scene is Some(save) && self.result is Object(fields) {
+    let result = fields.copy()
+    result["sceneSlot"] = Json(save(self.scene))
+    Json::object(result)
+  } else {
+    self.result
   }
 }
 

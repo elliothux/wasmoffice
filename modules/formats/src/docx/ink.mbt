@@ -129,6 +129,7 @@ pub fn Session::preview_ink(
     width: frame.width,
     height: frame.height,
     strokeRaster: FractionalStroke,
+    nodes: [],
     glyphRaster: FractionalGlyphs,
     commands: [
       @layout.Style({

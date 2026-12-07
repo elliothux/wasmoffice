@@ -118,6 +118,7 @@ priv struct Object {
   hidden : Bool
   group_has_visible_member : Bool
   geometry : Geometry?
+  geometry_missing : Bool
   default_placeholder_bounds : Bool
   // Cached SmartArt text-frame edges, normalized to the shape frame.
   text_rect : (Double, Double, Double, Double)?
@@ -126,6 +127,7 @@ priv struct Object {
   polyline : Array[(Double, Double)]
   diagram_font : DiagramFont?
   adjustments : (Double, Double, Double)
+  uturn_turn : (Double, Double)
   fill : String
   gradient : BackgroundFill?
   stroke : String
@@ -154,11 +156,27 @@ priv struct Object {
   read_only : String
   text_reason : String
   diagnostic : String
+  approximate : Bool
 }
 
 ///|
 fn Object::is_canvas_target(self : Object) -> Bool {
   !self.hidden && (self.kind != "group" || self.group_has_visible_member)
+}
+
+///|
+fn Object::missing_drawable(self : Object) -> Bool {
+  if self.geometry_missing {
+    return true
+  }
+  guard !self.diagnostic.is_empty() else { return false }
+  match self.kind {
+    "image" => self.image is None && self.metafile is None
+    "chart" => self.chart is None
+    "table" => self.table is None
+    _ =>
+      !self.has_fill() && self.stroke.is_empty() && self.paragraphs.is_empty()
+  }
 }
 
 ///|
@@ -192,8 +210,11 @@ priv struct Slide {
   date_time : String?
   hidden : Bool
   objects : Array[Object]
+  reused_objects : Map[Int32, Object]
+  mut object_index : SlideObjectIndex?
   background : BackgroundFill
   diagnostics : Array[String]
+  approximations : Set[String]
   read_only : String
 }
 
@@ -264,4 +285,5 @@ priv struct View {
   slide : String
   texts : Array[TextGeometry]
   result : Json
+  scene : Bytes
 }

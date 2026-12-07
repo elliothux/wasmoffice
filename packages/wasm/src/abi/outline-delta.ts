@@ -1,5 +1,4 @@
 import type { DrawingBatch } from "./drawing.js";
-import { ChartDelta } from "./chart-delta.js";
 
 type Outline = DrawingBatch["outlines"][number];
 
@@ -9,7 +8,6 @@ const dictionaryUnitLimit = 1048576;
 /** The Wasm boundary retains one batch. Worker transport can also retain a bounded dictionary. */
 export class OutlineDelta {
   private previous = new Map<string, string>();
-  private readonly charts = new ChartDelta();
   private readonly dictionary: Map<string, string> | undefined;
   private dictionaryUnits = 0;
 
@@ -19,7 +17,6 @@ export class OutlineDelta {
 
   clear(): void {
     this.previous.clear();
-    this.charts.clear();
     this.dictionary?.clear();
     this.dictionaryUnits = 0;
   }
@@ -29,25 +26,14 @@ export class OutlineDelta {
     encode = false,
     send?: (value: unknown) => void,
   ): unknown {
-    if (
-      !value ||
-      typeof value !== "object" ||
-      !("regions" in value) ||
-      !Array.isArray(value.regions) ||
-      !("outlines" in value) ||
-      !Array.isArray(value.outlines)
-    ) {
-      send?.(value);
-      return value;
-    }
-
     const dictionary = this.dictionary;
     const next = new Map<string, string>();
+    let drawing = false;
     const retained = (key: string) =>
       (dictionary ? next.get(key) : undefined) ??
       this.previous.get(key) ??
       dictionary?.get(key);
-    const outlines = (value.outlines as (Outline | string)[]).map((entry) => {
+    const outline = (entry: Outline | string) => {
       if (typeof entry === "string") {
         const path = retained(entry);
         if (path === undefined) throw new Error("Missing retained outline");
@@ -60,20 +46,42 @@ export class OutlineDelta {
       const reference = encode && retained(key) === path;
       next.set(key, path);
       return reference ? key : entry;
-    });
-    const result = this.charts.update(
-      { ...value, regions: value.regions, outlines },
-      encode,
-    );
-    try {
-      send?.(result);
-    } catch (error) {
-      // A failed send leaves the receiver's dictionary unchanged. Resend chart bodies next time.
-      this.charts.clear();
-      throw error;
+    };
+    const visit = (entry: unknown): unknown => {
+      if (!entry || typeof entry !== "object") return entry;
+      const record = entry as Record<string, unknown>;
+      if (
+        (Array.isArray(record.regions) ||
+          record.flatScene instanceof ArrayBuffer) &&
+        Array.isArray(record.outlines)
+      ) {
+        drawing = true;
+        return { ...record, outlines: record.outlines.map(outline) };
+      }
+      if (!dictionary) return entry;
+      let result = record;
+      for (const key of [
+        "presentation",
+        "scene",
+        "layout",
+        "drawing",
+        "views",
+      ]) {
+        const child = record[key];
+        if (child === undefined) continue;
+        const replacement = Array.isArray(child)
+          ? child.map(visit)
+          : visit(child);
+        if (replacement !== child) result = { ...result, [key]: replacement };
+      }
+      return result;
+    };
+    const result = visit(value);
+    send?.(result);
+    if (drawing) {
+      this.previous = next;
+      if (dictionary) this.remember(dictionary, next);
     }
-    this.previous = next;
-    if (dictionary) this.remember(dictionary, next);
     return result;
   }
 

@@ -1,3 +1,5 @@
+import { EditorStore, shallowEqual } from "./editor-store.js";
+
 export type EditorFormat = "docx" | "xlsx" | "pptx" | "pdf";
 
 export interface EditorOutput {
@@ -26,7 +28,11 @@ export interface EditorFields<T> {
   /** Pending operations that suspend editor controls. */
   blocking: number;
   paused: boolean;
-  stopped: boolean;
+  recoveryNeeded: boolean;
+  recoveryAttempt: number;
+  recoveryResult: "idle" | "running" | "restored" | "degraded" | "failed";
+  viewDegraded: boolean;
+  viewError: string;
   closed: boolean;
   error: string;
   readOnlyReason: string;
@@ -49,18 +55,17 @@ export type EditorSnapshot<T = unknown> = Readonly<EditorFields<T>> & {
 /** UI metadata only; the editor's existing queue and core remain the state owners. */
 export class EditorState<T> {
   private readonly documentId = crypto.randomUUID();
-  private readonly listeners = new Set<() => void>();
   private readonly outputs = new WeakSet<EditorOutput>();
   private readonly saveOutputs = new WeakMap<EditorOutput, number>();
   private savedContentRevision = 0;
-  private value: EditorSnapshot<T>;
+  private readonly store: EditorStore<{ snapshot: EditorSnapshot<T> }>;
 
   constructor(
     private readonly format: EditorFormat,
     fields: Pick<EditorFields<T>, "revision" | "data"> &
       Partial<EditorFields<T>>,
   ) {
-    this.value = Object.freeze({
+    const snapshot = Object.freeze({
       canUndo: false,
       canRedo: false,
       page: 0,
@@ -73,7 +78,11 @@ export class EditorState<T> {
       busy: 0,
       blocking: fields.busy ?? 0,
       paused: false,
-      stopped: false,
+      recoveryNeeded: false,
+      recoveryAttempt: 0,
+      recoveryResult: "idle" as const,
+      viewDegraded: false,
+      viewError: "",
       closed: false,
       error: "",
       readOnlyReason: "",
@@ -85,30 +94,62 @@ export class EditorState<T> {
       savedRevision: 0,
       lastOutput: null,
     });
+    this.store = new EditorStore<{ snapshot: EditorSnapshot<T> }>({ snapshot });
+  }
+
+  private get value(): EditorSnapshot<T> {
+    return this.store.get("snapshot");
   }
 
   readonly getSnapshot = (): EditorSnapshot<T> => this.value;
   readonly subscribe = (listener: () => void): (() => void) => {
     if (this.value.closed) return () => {};
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return this.store.subscribe("snapshot", listener);
   };
 
   update(fields: Partial<EditorFields<T>>): void {
+    if (this.value.closed) return;
     const next = { ...this.value, ...fields };
     if (fields.busy !== undefined && fields.blocking === undefined)
       next.blocking = fields.busy;
     next.modified =
       (next.contentRevision ?? next.revision) !== this.savedContentRevision;
-    if (
-      Object.keys(next).every((key) =>
-        Object.is(Reflect.get(next, key), Reflect.get(this.value, key)),
-      )
-    )
-      return;
+    if (shallowEqual(next, this.value)) return;
     this.publish(next);
+  }
+
+  viewResult(error?: unknown): void {
+    const viewError =
+      error === undefined
+        ? ""
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    this.update({ viewDegraded: error !== undefined, viewError });
+  }
+
+  async recover<R>(operation: () => Promise<R>): Promise<R> {
+    if (this.value.closed) throw new Error("Editor is disposed");
+    if (this.value.recoveryResult === "running")
+      throw new Error("Recovery is already in progress");
+    this.update({
+      recoveryAttempt: this.value.recoveryAttempt + 1,
+      recoveryResult: "running",
+    });
+    try {
+      const value = await operation();
+      this.update({
+        recoveryResult: this.value.recoveryNeeded
+          ? "failed"
+          : this.value.viewDegraded
+            ? "degraded"
+            : "restored",
+      });
+      return value;
+    } catch (error) {
+      this.update({ recoveryResult: "failed" });
+      throw error;
+    }
   }
 
   output(
@@ -162,7 +203,7 @@ export class EditorState<T> {
 
   close(): void {
     this.update({ closed: true, paused: true });
-    this.listeners.clear();
+    this.store.clear();
   }
 
   private validateOutput(output: EditorOutput): void {
@@ -176,14 +217,7 @@ export class EditorState<T> {
   }
 
   private publish(value: EditorSnapshot<T>): void {
-    this.value = Object.freeze(value);
-    for (const listener of this.listeners) {
-      try {
-        listener();
-      } catch {
-        /* Host observers cannot change an accepted transaction. */
-      }
-    }
+    this.store.publish({ snapshot: Object.freeze(value) });
   }
 }
 

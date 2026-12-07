@@ -1,0 +1,156 @@
+import type { ImagePreparation } from "@open-document/wasm/abi/drawing";
+import {
+  closeSurfaceBitmaps,
+  decodeBitmap,
+  imageBitmapFromPixels,
+  imageDiagnostic,
+  materializeImage,
+  type ImageTarget,
+} from "@open-document/web-core/image";
+import type { XlsxSession } from "../core/xlsx-session.js";
+import type { XlsxBitmaps, XlsxMediaRequest } from "../core/xlsx-media.js";
+
+export async function prepareXlsxMedia(
+  session: XlsxSession,
+  command: XlsxMediaRequest,
+  signal: AbortSignal,
+): Promise<XlsxBitmaps> {
+  const { revision } = command;
+  const result: XlsxBitmaps = { identities: [], bitmaps: [] };
+  const add = async (
+    key: string,
+    image: ImagePreparation,
+    print: boolean,
+    upload = false,
+    target?: ImageTarget,
+  ) => {
+    if (!upload && image.kind === "encoded" && image.key) {
+      const bitmap = await decodeBitmap(
+        image.bytes,
+        image.header,
+        signal,
+        undefined,
+        target,
+      );
+      result.bitmaps.push({ key: image.key, bitmap });
+      result.identities.push([key, image.key]);
+      return;
+    }
+    if (!upload && !print && image.kind === "rgba") {
+      const bitmap = await imageBitmapFromPixels(
+        image.width,
+        image.height,
+        image.bytes,
+      );
+      result.bitmaps.push({ key: image.key, bitmap });
+      result.identities.push([key, image.key]);
+      return;
+    }
+    const { bitmap, rgba } = await materializeImage(image, signal, target);
+    try {
+      const identity =
+        image.kind === "rgba" && !upload
+          ? image.key
+          : session.execute({
+              operation: "imageXlsx",
+              revision,
+              key,
+              width: bitmap.width,
+              height: bitmap.height,
+              bytes: rgba,
+            });
+      result.bitmaps.push({
+        key: identity,
+        bitmap,
+        ...(print ? { pixels: rgba } : {}),
+      });
+      result.identities.push([key, identity]);
+    } catch (error) {
+      bitmap.close();
+      throw error;
+    }
+  };
+  try {
+    signal.throwIfAborted();
+    if (command.operation === "prepareXlsxUpload") {
+      const resource = session.execute({
+        operation: "pictureResourceXlsx",
+        revision,
+        bytes: command.bytes,
+        preparePixels: true,
+      });
+      await add(
+        resource.key,
+        resource.bytes
+          ? {
+              kind: "rgba",
+              key: resource.key,
+              width: resource.width,
+              height: resource.height,
+              bytes: resource.bytes,
+            }
+          : { kind: "encoded", bytes: command.bytes, header: resource },
+        false,
+        true,
+      );
+    } else {
+      const known = new Map(command.known);
+      const targets = new Map<string, ImageTarget>();
+      const scale = command.imageScale ?? 96 / 72;
+      for (const sheet of command.sheets) {
+        const pictures = session.execute({
+          operation: "picturesXlsx",
+          revision,
+          sheet,
+          profile: command.profile,
+        });
+        for (const { key, width, height, crop } of pictures.items) {
+          const previous = targets.get(key);
+          targets.set(key, {
+            width: Math.max(
+              previous?.width ?? 0,
+              (width * scale) / (1 - crop[0]! - crop[2]!),
+            ),
+            height: Math.max(
+              previous?.height ?? 0,
+              (height * scale) / (1 - crop[1]! - crop[3]!),
+            ),
+          });
+        }
+      }
+      const maxPixels = Math.max(4096, Math.floor(4194304 / targets.size));
+      for (const [key, target] of targets) {
+        signal.throwIfAborted();
+        const identity = known.get(key);
+        if (identity !== undefined) result.identities.push([key, identity]);
+        else {
+          try {
+            const image = session.execute({
+              operation: "prepareImageXlsx",
+              revision,
+              key,
+              encodedImages: !command.print,
+            });
+            await add(
+              key,
+              image,
+              command.print,
+              false,
+              command.print ? undefined : { ...target, maxPixels },
+            );
+          } catch (error) {
+            if (command.print) throw error;
+            (result.diagnostics ??= []).push(
+              imageDiagnostic(signal, key, error),
+            );
+          }
+        }
+      }
+    }
+    signal.throwIfAborted();
+    return result;
+  } catch (error) {
+    closeSurfaceBitmaps(result.bitmaps);
+    throw error;
+  }
+}

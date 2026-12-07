@@ -1,14 +1,41 @@
 import { DocumentError } from "@open-document/wasm/abi/session";
+import { frameScene } from "@open-document/web-core/frame";
 import type {
   XlsxQuery,
   XlsxSelectionGeometry,
   XlsxViewport,
 } from "../core/xlsx.js";
 import type { SpreadsheetCanvas } from "./spreadsheet-canvas.js";
-import { updateGridScroll } from "./spreadsheet-elements.js";
-import { updateGridSemantics } from "./spreadsheet-semantics.js";
+import { gridScrollChanged, updateGridScroll } from "./spreadsheet-elements.js";
 import { prepareGridViewport } from "./spreadsheet-elements.js";
 import type { XlsxClient } from "./xlsx.js";
+import type { XlsxFrameView } from "../core/xlsx-frame.js";
+import {
+  commitCellDraft,
+  replaceCellDraft,
+  type CellDraft,
+} from "./spreadsheet-input.js";
+
+export function gridFrameViewport(
+  viewport: HTMLElement,
+  query: XlsxQuery,
+  previousScrollX: number,
+  zoom: number,
+  profile: Record<string, string>,
+  reveal: boolean,
+  slicerHover?: { object: string; index: number },
+  editingShapeText?: string,
+): XlsxFrameView["viewport"] {
+  const scale = (zoom * 96) / 72;
+  return {
+    ...prepareGridViewport(viewport, query.view.rtl, previousScrollX, scale),
+    profile,
+    reveal,
+    screenScale: scale * window.devicePixelRatio,
+    ...(slicerHover ? { slicerHover } : {}),
+    ...(editingShapeText ? { editingShapeText } : {}),
+  };
+}
 
 const recoveryZooms = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4];
 const visibleGridBudgetMessages = new Set([
@@ -20,7 +47,7 @@ const visibleGridBudgetMessages = new Set([
   "Visible overflow text exceeds budget",
 ]);
 
-function retryableViewportError(
+export function retryableViewportError(
   error: DocumentError,
   { width, height, scrollX, scrollY }: ReturnType<typeof prepareGridViewport>,
 ): boolean {
@@ -52,28 +79,37 @@ export async function requestGridViewport(
   reveal: boolean,
   slicerHover?: { object: string; index: number },
   editingShapeText?: string,
+  signal?: AbortSignal,
 ) {
   let zoom = requestedZoom;
   let initialError: DocumentError | undefined;
   for (;;) {
     const scale = (zoom * 96) / 72;
-    const geometry = prepareGridViewport(
+    const geometry = gridFrameViewport(
       viewport,
-      query.view.rtl,
+      query,
       previousScrollX,
-      scale,
+      zoom,
+      profile,
+      reveal,
+      slicerHover,
+      editingShapeText,
     );
     try {
-      const layout = await client.execute({
-        operation: "viewportXlsx",
-        ...geometry,
-        sheet: query.sheet,
-        profile,
-        reveal,
-        screenScale: scale * window.devicePixelRatio,
-        ...(slicerHover ? { slicerHover } : {}),
-        ...(editingShapeText ? { editingShapeText } : {}),
-      });
+      const layout = await client.execute(
+        {
+          operation: "viewportXlsx",
+          ...geometry,
+          sheet: query.sheet,
+        },
+        reveal
+          ? undefined
+          : {
+              lane: "viewport",
+              coalesce: "grid",
+              ...(signal ? { signal } : {}),
+            },
+      );
       return { layout, viewport: geometry, scale, zoom };
     } catch (error) {
       if (
@@ -191,20 +227,18 @@ export class GridViewportCache {
 export interface GridRenderTarget {
   readonly viewport: HTMLElement;
   readonly spacer: HTMLElement;
-  readonly semantics: HTMLElement;
   readonly surface: SpreadsheetCanvas;
   readonly viewportCache: GridViewportCache;
 }
 
 export function createGridRenderTarget(
-  elements: Pick<GridRenderTarget, "viewport" | "spacer" | "semantics">,
+  elements: Pick<GridRenderTarget, "viewport" | "spacer">,
   surface: SpreadsheetCanvas,
   viewportCache: GridViewportCache,
 ): GridRenderTarget {
   return {
     viewport: elements.viewport,
     spacer: elements.spacer,
-    semantics: elements.semantics,
     surface,
     viewportCache,
   };
@@ -265,6 +299,7 @@ export async function loadGridViewport(
     state.hasDrawing ? [state.sheet] : [],
     profile,
     signal,
+    target.surface.sheetZoom(state),
   );
   return requestGridViewport(
     client,
@@ -276,6 +311,84 @@ export async function loadGridViewport(
     reveal,
     slicerHover,
     editingShapeText,
+    signal,
+  );
+}
+
+export async function commitGridDraft(
+  client: XlsxClient,
+  target: GridRenderTarget,
+  state: XlsxQuery,
+  draft: CellDraft,
+  text: string,
+  acceptWarnings: boolean,
+  scrollX: number,
+  profile: Record<string, string>,
+  paint: boolean,
+  movement: XlsxFrameView["movement"],
+  slicerHover?: { object: string; index: number },
+  editingShapeText?: string,
+) {
+  if (
+    (!paint && !movement) ||
+    target.viewport.hidden ||
+    text === draft.originalInput
+  ) {
+    const updated = await commitCellDraft(client, draft, text, acceptWarnings);
+    return { updated, moved: false };
+  }
+  const viewport = gridFrameViewport(
+    target.viewport,
+    state,
+    scrollX,
+    target.surface.sheetZoom(state),
+    profile,
+    true,
+    slicerHover,
+    editingShapeText,
+  );
+  const frame = await client.dispatchFrame({
+    operation: "dispatchFrame",
+    command: replaceCellDraft(draft, text, acceptWarnings),
+    present: {
+      viewport,
+      knownPictures: target.surface.knownPictures(viewport.screenScale),
+      ...(movement ? { movement } : {}),
+    },
+  });
+  return {
+    updated: frame.state,
+    moved: movement !== undefined,
+    present: () => {
+      try {
+        const scene = frameScene(frame.presentation);
+        target.surface.usePictures(
+          scene,
+          undefined,
+          false,
+          viewport.screenScale,
+        );
+        return scene;
+      } catch (error) {
+        if (!(
+          error instanceof DocumentError &&
+          retryableViewportError(error, viewport)
+        ))
+          throw error;
+      }
+    },
+  };
+}
+
+export function viewportWasReplaced(
+  element: HTMLElement,
+  result: Awaited<ReturnType<typeof loadGridViewport>>,
+  oldGeneration: number,
+  generation: number,
+): boolean {
+  return (
+    oldGeneration !== generation ||
+    gridScrollChanged(element, result.viewport, result.scale)
   );
 }
 
@@ -296,14 +409,15 @@ export function carryGridPictures(
   );
 }
 
-export function applyCommittedDrawingLayout(
+export async function applyCommittedDrawingLayout(
   target: GridRenderTarget,
+  client: XlsxClient,
   query: XlsxQuery,
   layout: XlsxViewport,
   slicerHover?: { object: string; index: number },
   editingShapeText?: string,
   paintOnly = false,
-): number {
+): Promise<number> {
   const zoom = target.surface.sheetZoom(query);
   target.viewportCache.recordCommitted(
     target.viewport,
@@ -313,10 +427,11 @@ export function applyCommittedDrawingLayout(
     slicerHover,
     editingShapeText,
   );
-  const scale = target.surface.drawSheet(query, layout, zoom);
-  if (!paintOnly) {
+  const scale = await target.surface.drawSheet(client, query, layout, zoom);
+  const diagnostics = target.surface.pictureDiagnostics;
+  if (diagnostics.length)
+    layout.diagnostics = [...new Set([...layout.diagnostics, ...diagnostics])];
+  if (!paintOnly)
     updateGridScroll(target.viewport, target.spacer, layout, scale);
-    updateGridSemantics(target.semantics, layout, query);
-  }
   return scale;
 }

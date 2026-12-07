@@ -1,4 +1,10 @@
 import { EditorState } from "@open-document/web-core/editor-state";
+import {
+  orderSemanticChildren,
+  setSemanticAttribute,
+  setSemanticText,
+  VirtualizedA11yProjector,
+} from "@open-document/web-core/a11y-projector";
 import type { XlsxViewport, XlsxQuery } from "../core/xlsx.js";
 import type { SpreadsheetPrint } from "./spreadsheet-print.js";
 
@@ -44,7 +50,7 @@ export function publishSpreadsheetState(
     busy: number;
     blocking: number;
     paused: boolean;
-    stopped: boolean;
+    recoveryNeeded: boolean;
     closed: boolean;
     error: string;
   },
@@ -67,7 +73,7 @@ export function publishSpreadsheetState(
     busy: params.busy,
     blocking: params.blocking,
     paused: params.paused,
-    stopped: params.stopped,
+    recoveryNeeded: params.recoveryNeeded,
     closed: params.closed,
     error: params.error,
     readOnlyReason: state.readOnlyReason || params.activeReadOnly || "",
@@ -108,91 +114,144 @@ export function activeGridCell(
   );
 }
 
-export function updateGridSelection(
-  root: HTMLElement,
-  areas: XlsxQuery["selection"]["areas"],
-): void {
-  for (const row of root.children) {
-    const index = Number(row.getAttribute("aria-rowindex"));
-    const matching = areas.filter(
-      ({ top, bottom }) => index >= top && index <= bottom,
+type Areas = XlsxQuery["selection"]["areas"];
+
+interface SemanticRow {
+  element: HTMLDivElement;
+  cells: Map<number, HTMLDivElement>;
+}
+
+function rowAreas(areas: Areas, row: number): Areas {
+  return areas.filter(({ top, bottom }) => row >= top && row <= bottom);
+}
+
+function containsColumn(areas: Areas, column: number): boolean {
+  return areas.some(({ left, right }) => column >= left && column <= right);
+}
+
+/** Only the core-provided visible grid is exposed to assistive technology. */
+export class SpreadsheetSemantics {
+  private rows = new Map<number, SemanticRow>();
+  private sheet: string | undefined;
+  private areas: Areas = [];
+  private window:
+    | {
+        layout: XlsxViewport;
+        sparklines: XlsxQuery["sparklines"];
+      }
+    | undefined;
+  private readonly projector: VirtualizedA11yProjector<Areas>;
+
+  constructor(private readonly root: HTMLElement) {
+    this.projector = new VirtualizedA11yProjector(root, (areas) => {
+      const window = this.window;
+      this.window = undefined;
+      if (window) this.project(window.layout, window.sparklines);
+      this.applySelection(areas);
+    });
+  }
+
+  schedule(layout: XlsxViewport, query: XlsxQuery): void {
+    this.window = { layout, sparklines: query.sparklines };
+    this.select(query.selection.areas);
+  }
+
+  readonly flush = (): void => this.projector.flush();
+
+  dispose(): void {
+    this.projector.dispose();
+  }
+
+  select(areas: Areas): void {
+    this.projector.schedule(areas);
+  }
+
+  private applySelection(areas: Areas): void {
+    const previous = this.areas;
+    this.areas = areas;
+    if (previous === areas) return;
+    for (const [row, { cells }] of this.rows) {
+      const before = rowAreas(previous, row);
+      const after = rowAreas(areas, row);
+      if (!before.length && !after.length) continue;
+      for (const [column, cell] of cells) {
+        const selected = containsColumn(after, column);
+        if (selected !== containsColumn(before, column))
+          cell.setAttribute("aria-selected", String(selected));
+      }
+    }
+  }
+
+  private project(
+    { cells, notes, sheet }: XlsxViewport,
+    sparklines: XlsxQuery["sparklines"],
+  ): void {
+    const descriptions = new Map(
+      notes.map((note) => [note.address, `${note.author}: ${note.text}`]),
     );
-    for (const cell of row.children) {
-      const column = Number(cell.getAttribute("aria-colindex"));
-      const selected = String(
-        matching.some(({ left, right }) => column >= left && column <= right),
+    const lines = new Map<string, string>();
+    for (const line of sparklines.items)
+      if (!lines.has(line.cell))
+        lines.set(line.cell, `Sparkline ${line.kind}: ${line.source}`);
+    const previousRows =
+      this.sheet === sheet ? this.rows : new Map<number, SemanticRow>();
+    this.sheet = sheet;
+    const rows = new Map<number, SemanticRow>();
+    const document = this.root.ownerDocument;
+    for (const item of cells) {
+      const { address, row, column, readOnlyReason } = item.cell;
+      const previous = previousRows.get(row);
+      let target = rows.get(row);
+      if (!target) {
+        const element = previous?.element ?? document.createElement("div");
+        if (!previous) {
+          element.setAttribute("role", "row");
+          element.setAttribute("aria-rowindex", String(row));
+        }
+        target = { element, cells: new Map() };
+        rows.set(row, target);
+      }
+      const existing = previous?.cells.get(column);
+      const cell = existing ?? document.createElement("div");
+      if (!existing) {
+        cell.dataset.address = address;
+        cell.setAttribute("role", "gridcell");
+        cell.setAttribute("aria-colindex", String(column));
+        cell.setAttribute(
+          "aria-selected",
+          String(containsColumn(rowAreas(this.areas, row), column)),
+        );
+      }
+      const content = item.accessibleText ?? item.display;
+      const note = descriptions.get(address);
+      const sparkline = lines.get(address);
+      setSemanticText(cell, content);
+      setSemanticAttribute(cell, "aria-readonly", String(!!readOnlyReason));
+      setSemanticAttribute(
+        cell,
+        "aria-label",
+        `${address}: ${content}${readOnlyReason ? `; ${readOnlyReason}` : ""}`,
       );
-      if (cell.getAttribute("aria-selected") !== selected)
-        cell.setAttribute("aria-selected", selected);
+      setSemanticAttribute(
+        cell,
+        "aria-description",
+        note && sparkline ? `${note}; ${sparkline}` : (note ?? sparkline),
+      );
+      target.cells.set(column, cell);
     }
-  }
-}
-
-const semanticsCache = new WeakMap<HTMLElement, string>();
-
-function semanticsSignature(
-  cells: XlsxViewport["cells"],
-  notes: XlsxViewport["notes"],
-  sparklines: XlsxQuery["sparklines"],
-): string {
-  const parts: string[] = [];
-  for (const item of cells) {
-    parts.push(
-      item.cell.address,
-      item.accessibleText ?? item.display,
-      item.cell.readOnlyReason ?? "",
-    );
-  }
-  for (const note of notes)
-    parts.push("N", note.address, note.author, note.text);
-  for (const line of sparklines.items)
-    parts.push("S", line.cell, line.kind, line.source);
-  return parts.join("\0");
-}
-
-/** Expose only the bounded, core-provided visible grid to assistive technology. */
-export function updateGridSemantics(
-  root: HTMLElement,
-  { cells, notes }: XlsxViewport,
-  { sparklines }: XlsxQuery,
-): void {
-  const signature = semanticsSignature(cells, notes, sparklines);
-  if (semanticsCache.get(root) === signature) return;
-  semanticsCache.set(root, signature);
-  const rows = new Map<number, HTMLDivElement>();
-  const descriptions = new Map(
-    notes.map((note) => [note.address, `${note.author}: ${note.text}`]),
-  );
-  root.replaceChildren();
-  for (const item of cells) {
-    let row = rows.get(item.cell.row);
-    if (!row) {
-      row = document.createElement("div");
-      row.setAttribute("role", "row");
-      row.setAttribute("aria-rowindex", String(item.cell.row));
-      rows.set(item.cell.row, row);
-      root.append(row);
+    for (const [row, previous] of previousRows) {
+      const target = rows.get(row);
+      if (!target) previous.element.remove();
+      else
+        for (const [column, cell] of previous.cells)
+          if (!target.cells.has(column)) cell.remove();
     }
-    const cell = document.createElement("div");
-    cell.dataset.address = item.cell.address;
-    cell.setAttribute("role", "gridcell");
-    cell.setAttribute("aria-colindex", String(item.cell.column));
-    cell.setAttribute("aria-readonly", String(!!item.cell.readOnlyReason));
-    cell.setAttribute(
-      "aria-label",
-      `${item.cell.address}: ${item.accessibleText ?? item.display}${item.cell.readOnlyReason ? "; " + item.cell.readOnlyReason : ""}`,
+    for (const { element, cells } of rows.values())
+      orderSemanticChildren(element, cells.values());
+    orderSemanticChildren(
+      this.root,
+      Array.from(rows.values(), ({ element }) => element),
     );
-    cell.textContent = item.accessibleText ?? item.display;
-    const sparkline = sparklines.items.find(
-      (line) => line.cell === item.cell.address,
-    );
-    const description = [
-      descriptions.get(item.cell.address),
-      sparkline && `Sparkline ${sparkline.kind}: ${sparkline.source}`,
-    ]
-      .filter(Boolean)
-      .join("; ");
-    if (description) cell.setAttribute("aria-description", description);
-    row.append(cell);
+    this.rows = rows;
   }
 }

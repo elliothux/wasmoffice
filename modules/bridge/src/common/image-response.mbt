@@ -56,6 +56,7 @@ priv struct RgbaImageOutput {
 #derive(ToJson)
 priv struct EncodedImageOutput {
   kind : String
+  key : String?
   bytes : Int32
   header : ImageHeader
 }
@@ -66,6 +67,7 @@ pub fn image_response(
   source : Bytes,
   prepared : @layout.ImageResource?,
   verify? : (Bytes) -> Bool,
+  identity? : String,
 ) -> Json {
   match prepared {
     Some(image) => {
@@ -81,6 +83,7 @@ pub fn image_response(
     None => {
       let value : EncodedImageOutput = {
         kind: "encoded",
+        key: identity,
         bytes: output.add(source),
         header: image_header_window(
           source,
@@ -103,18 +106,19 @@ pub fn image_header(source : Bytes) -> ImageHeader {
 ///|
 #derive(@json.FromJson)
 priv struct OfficeUploadRequest {
-  bytes : String
+  bytes : RequestInt
   verify : Bool?
 }
 
 ///|
 pub fn office_upload_header(
+  inputs : InputBytes,
   input : Json,
   limit : Int32,
   verify : (Bytes) -> Bool,
 ) -> Json raise @failure.Failure {
   let command : OfficeUploadRequest = request(input)
-  let bytes = byte_input(command.bytes, limit)
+  let bytes = inputs.read(command.bytes, limit)
   let verify = if command.verify == Some(true) { Some(verify) } else { None }
   image_header_window(
     bytes,
@@ -140,17 +144,12 @@ pub fn image_header_window(
   guard scan is @layout.RasterDimensions(kind, width, height) &&
     width > 0 &&
     height > 0 else {
-    return ImageError("Unsupported or malformed PNG, JPEG or GIF image header")
+    return ImageError("Unsupported or malformed raster image header")
   }
-  try @layout.check_raster_size(width, height) catch {
-    @failure.Failure(message~, ..) => ImageError(message)
-  } noraise {
-    _ =>
-      ImageDimensions(
-        width.to_int(),
-        height.to_int(),
-        transpose=office && kind == "jpeg",
-        verified=verify.map(check => check(source)).unwrap_or(false),
-      )
-  }
+  ImageDimensions(
+    width.to_int(),
+    height.to_int(),
+    transpose=office && (kind == "jpeg" || kind == "png" || kind == "webp"),
+    verified=verify.map(check => check(source)).unwrap_or(false),
+  )
 }

@@ -16,6 +16,44 @@ export interface PresentationSearchResult extends PptxSearchResult {
   options: PptxFindOptions;
 }
 
+export function createPresentationSearch(host: {
+  client(): PptxClient;
+  profile(): Record<string, string>;
+  snapshot(): EditorSnapshot<PptxQuery>;
+  run<T>(action: () => Promise<T>): Promise<T>;
+  select(selection: PptxSelection): Promise<void>;
+  changed(state: PptxQuery): Promise<void>;
+}) {
+  return {
+    find: (text: string, options: PptxFindOptions = {}) =>
+      host.run(() => {
+        const { data, documentId } = host.snapshot();
+        return findPresentation(host.client(), data, documentId, text, options);
+      }),
+    selectMatch: (result: PresentationSearchResult, index: number) =>
+      host.run(() =>
+        host.select(presentationMatchSelection(result, host.snapshot(), index)),
+      ),
+    replaceMatches: (
+      result: PresentationSearchResult,
+      replacement: string,
+      index?: number,
+    ) =>
+      host.run(async () =>
+        host.changed(
+          await replacePresentationMatches(
+            host.client(),
+            result,
+            host.snapshot(),
+            host.profile(),
+            replacement,
+            index,
+          ),
+        ),
+      ),
+  };
+}
+
 export async function findPresentation(
   client: PptxClient,
   state: PptxQuery,

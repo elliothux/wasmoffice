@@ -12,6 +12,7 @@ export type RasterHeader =
 
 export interface EncodedImage<Bytes = Uint8Array> {
   kind: "encoded";
+  key?: string;
   bytes: Bytes;
   header: RasterHeader;
 }
@@ -256,8 +257,19 @@ export interface DrawingRegion {
   height: number;
   backingClip?: true;
   deviceClips?: true;
-  imageSampling?: "coverage";
+  imageSampling?: "coverage" | "office";
   strokeRaster?: "integer" | "fractional" | "coverage";
   glyphRaster?: "integer" | "fractional" | "coverage";
   commands: DrawCommand[];
+  nodes?: readonly SceneNode[];
+}
+
+/** Paint-order child of a region, with a byte span in that region's stream. */
+export interface SceneNode {
+  nodeId: string;
+  bounds: DrawRect;
+  contentHash: string;
+  byteOffset: number;
+  byteEnd: number;
+  commandCount: number;
 }

@@ -1,7 +1,11 @@
 import type { PdfField, PdfQuery } from "../core/pdf.js";
 import { preventImeLineBreak } from "@open-document/web-core/text-input";
+import type {
+  PdfDraftSession,
+  PdfFieldValueDraft,
+  PdfInlineValue as Value,
+} from "./pdf-draft-session.js";
 
-type Value = string | boolean | string[];
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 type Widget = PdfField["widgets"][number];
 
@@ -15,11 +19,6 @@ interface Host {
   report(error: unknown): void;
 }
 
-interface Submission {
-  value: Value;
-  canceled: boolean;
-}
-
 interface Entry {
   field: PdfField;
   widget: Widget;
@@ -27,9 +26,7 @@ interface Entry {
   marker: HTMLDivElement;
   kind: string;
   options: string;
-  baseline: Value;
-  submission?: Submission;
-  failure?: { value: Value; error: unknown };
+  draft: PdfFieldValueDraft;
   composing: boolean;
   requested: boolean;
   visible: boolean;
@@ -48,7 +45,7 @@ function read(entry: Entry): Value {
   if (field.kind === "radio")
     return (control as HTMLInputElement).checked
       ? entry.widget.exportValue
-      : (entry.submission?.value ?? entry.baseline);
+      : (entry.draft.submission?.value ?? entry.draft.baseline);
   if (field.kind === "list")
     return Array.from(
       (control as HTMLSelectElement).selectedOptions,
@@ -81,11 +78,22 @@ function write(entry: Entry, value: Value): void {
 }
 
 function dirty(entry: Entry): boolean {
-  return !equal(read(entry), entry.submission?.value ?? entry.baseline);
+  return (
+    !entry.draft.inspector &&
+    !equal(
+      entry.draft.value,
+      entry.draft.submission?.value ?? entry.draft.baseline,
+    )
+  );
 }
 
 function protectedValue(entry: Entry): boolean {
-  return entry.composing || !!entry.submission || dirty(entry);
+  return (
+    entry.composing ||
+    entry.draft.inspector ||
+    !!entry.draft.submission ||
+    dirty(entry)
+  );
 }
 
 function fieldLabel(field: PdfField, widget: Widget): string {
@@ -112,14 +120,17 @@ export class PdfInlineFields {
   private readonly markers: HTMLDivElement;
   private readonly parent: HTMLElement;
   private readonly entries = new Map<string, Entry>();
-  private readonly radioSubmissions = new Map<string, Submission>();
   private readonly observer: ResizeObserver;
   private readonly canvases = new Set<HTMLCanvasElement>();
   private readonly previousPosition: string | undefined;
   private readonly inFlight = new Set<Promise<void>>();
   private disposed = false;
 
-  constructor(viewport: HTMLElement, host: Host) {
+  constructor(
+    viewport: HTMLElement,
+    private readonly drafts: PdfDraftSession,
+    host: Host,
+  ) {
     this.viewport = viewport;
     this.host = host;
     const parent = viewport.parentElement;
@@ -212,6 +223,11 @@ export class PdfInlineFields {
           current.widget = widget;
           current.control.setAttribute("aria-label", fieldLabel(field, widget));
           if (!preserve) this.sync(current);
+          else if (current.control !== focused && !current.composing)
+            write(current, current.draft.value);
+          if (current.draft.failure)
+            current.control.setAttribute("aria-invalid", "true");
+          else current.control.removeAttribute("aria-invalid");
           order.push(current);
         }
       }
@@ -219,6 +235,7 @@ export class PdfInlineFields {
     for (const [id, entry] of this.entries) {
       if (retained.has(id)) continue;
       this.entries.delete(id);
+      this.drafts.releaseWidget(id);
       entry.control.remove();
       entry.marker.remove();
     }
@@ -260,7 +277,7 @@ export class PdfInlineFields {
     }
     for (const entry of this.entries.values()) {
       if (dirty(entry)) {
-        if (entry.failure) throw entry.failure.error;
+        if (entry.draft.failure) throw entry.draft.failure.error;
         throw new Error("PDF field changes cannot be applied");
       }
     }
@@ -282,8 +299,8 @@ export class PdfInlineFields {
     this.viewport.removeEventListener("scroll", this.position);
     this.layer.removeEventListener("wheel", this.wheel);
     this.layer.remove();
+    for (const id of this.entries.keys()) this.drafts.releaseWidget(id);
     this.entries.clear();
-    this.radioSubmissions.clear();
     if (
       this.previousPosition !== undefined &&
       this.parent.style.position === "relative"
@@ -451,14 +468,14 @@ export class PdfInlineFields {
       marker,
       kind,
       options: "",
-      baseline: field.value ?? "",
+      draft: this.drafts.fieldWidget(widget.id, field.id, field.value ?? ""),
       composing: false,
       requested: false,
       visible: false,
       compatible: true,
     };
     this.entries.set(widget.id, entry);
-    this.sync(entry);
+    this.sync(entry, protectedValue(entry));
     if (control instanceof HTMLTextAreaElement) {
       control.addEventListener("beforeinput", (event) =>
         preventImeLineBreak(event, entry.composing),
@@ -481,19 +498,24 @@ export class PdfInlineFields {
       }
     });
     control.addEventListener("input", () => {
-      delete entry.failure;
+      this.updateCandidate(entry, read(entry));
+      delete entry.draft.failure;
       control.removeAttribute("aria-invalid");
       this.host.changed();
     });
     control.addEventListener("change", () => {
       if (field.kind === "radio") this.selectRadio(entry);
-      else if (field.kind !== "text") this.commit(entry);
+      else if (field.kind !== "text") {
+        this.updateCandidate(entry, read(entry));
+        this.commit(entry);
+      }
     });
     control.addEventListener("compositionstart", () => {
       entry.composing = true;
       this.host.changed();
     });
     control.addEventListener("compositionend", () => {
+      this.updateCandidate(entry, read(entry));
       entry.composing = false;
       if (entry.requested) this.commit(entry);
       this.host.changed();
@@ -563,12 +585,13 @@ export class PdfInlineFields {
       if (option.field.id === entry.field.id)
         (option.control as HTMLInputElement).checked = option === entry;
     }
-    delete entry.failure;
+    this.updateCandidate(entry, entry.widget.exportValue);
+    delete entry.draft.failure;
     entry.control.removeAttribute("aria-invalid");
     this.commit(entry);
   }
 
-  private sync(entry: Entry): void {
+  private sync(entry: Entry, preserve = false): void {
     const { control, field } = entry;
     if (field.kind === "choice" || field.kind === "list") {
       const options = JSON.stringify(field.options);
@@ -588,28 +611,30 @@ export class PdfInlineFields {
         control.setAttribute("maxlength", String(field.maxLength));
       else control.removeAttribute("maxlength");
     }
-    if (field.kind === "radio") {
-      entry.baseline = field.value ?? "";
-      write(
-        entry,
-        this.radioSubmissions.get(field.id)?.value ?? entry.baseline,
-      );
-    } else {
+    if (preserve) write(entry, entry.draft.value);
+    else {
       write(entry, field.value ?? "");
-      entry.baseline = read(entry);
+      entry.draft.reset(
+        field.kind === "radio" ? (field.value ?? "") : read(entry),
+      );
     }
+  }
+
+  private updateCandidate(entry: Entry, value: Value): void {
+    entry.draft.update(value);
+    this.drafts.projectFieldValue(entry.field.id, value);
   }
 
   private reset(entry: Entry): void {
     entry.requested = false;
-    delete entry.failure;
+    delete entry.draft.failure;
     entry.control.removeAttribute("aria-invalid");
-    if (entry.submission) entry.submission.canceled = true;
-    const submission =
-      entry.field.kind === "radio"
-        ? this.radioSubmissions.get(entry.field.id)
-        : entry.submission;
-    write(entry, submission?.value ?? entry.baseline);
+    const submission = entry.draft.submission;
+    if (submission) submission.canceled = true;
+    const baseline = entry.draft.baseline;
+    entry.draft.reset();
+    this.updateCandidate(entry, submission?.value ?? baseline);
+    write(entry, submission?.value ?? baseline);
   }
 
   private commit(entry: Entry): void {
@@ -625,20 +650,17 @@ export class PdfInlineFields {
       return;
     }
     entry.requested = false;
-    const value = read(entry);
+    const value = entry.draft.value;
     const field = entry.field.id;
     const radio = entry.field.kind === "radio";
     if (radio && !(entry.control as HTMLInputElement).checked) return;
-    const queued = radio ? this.radioSubmissions.get(field) : undefined;
-    const unchanged =
-      queued && radio ? equal(value, queued.value) : !dirty(entry);
-    if (unchanged || (entry.failure && equal(entry.failure.value, value)))
+    const draft = entry.draft;
+    if (!dirty(entry) || (draft.failure && equal(draft.failure.value, value)))
       return;
-    delete entry.failure;
+    delete draft.failure;
     entry.control.removeAttribute("aria-invalid");
     const submission = { value, canceled: false };
-    if (radio) this.radioSubmissions.set(field, submission);
-    entry.submission = submission;
+    draft.submission = submission;
     const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
     this.inFlight.add(pending);
 
@@ -646,23 +668,21 @@ export class PdfInlineFields {
     void (async () => {
       try {
         await this.host.setValue(field, value);
-        entry.baseline = value;
+        draft.baseline = value;
       } catch (error) {
         if (this.disposed) return;
-        const latest =
-          entry.submission === submission &&
-          (!radio || this.radioSubmissions.get(field) === submission);
-        if (latest && submission.canceled && equal(read(entry), value)) {
-          write(entry, entry.baseline);
-        } else if (latest && equal(read(entry), value)) {
-          entry.failure = { value, error };
-          entry.control.setAttribute("aria-invalid", "true");
+        if (draft.submission === submission && equal(draft.value, value)) {
+          if (submission.canceled) {
+            draft.reset();
+            this.updateCandidate(entry, draft.baseline);
+            write(entry, draft.baseline);
+          } else {
+            draft.failure = { value, error };
+          }
         }
         this.host.report(error);
       } finally {
-        if (entry.submission === submission) delete entry.submission;
-        if (this.radioSubmissions.get(field) === submission)
-          this.radioSubmissions.delete(field);
+        if (draft.submission === submission) delete draft.submission;
         this.inFlight.delete(pending);
         finish();
         if (!this.disposed) {

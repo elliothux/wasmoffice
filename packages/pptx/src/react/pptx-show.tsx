@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
 import { useState } from "react";
 import {
@@ -96,11 +97,10 @@ export function PptxShow({
 }) {
   const t = messages(state.locale);
   const labels = showLabels(t, state.locale);
-  const { revision, slide } = editor.getSnapshot().data;
+  const { slide } = editor.getSnapshot().data;
   return (
     <div>
       <PptxShowSettings
-        key={revision}
         editor={editor}
         controller={controller}
         state={state}
@@ -128,7 +128,7 @@ export function PptxShow({
         {t.showFromCurrent}
       </button>
       <CustomShows
-        key={`${revision}:${slide}`}
+        key={slide}
         editor={editor}
         controller={controller}
         state={state}
@@ -155,10 +155,13 @@ function CustomShows({
   const t = messages(state.locale),
     query = editor.getSnapshot().data,
     current = query.customShows;
-  const [id, setId] = useState(current.items[0]?.id ?? "");
+  const [id, setId] = useTargetDraftState(
+    query.slide,
+    current.items[0]?.id ?? "",
+  );
   const item = current.items.find((item) => item.id === id);
-  const [name, setName] = useState(item?.name ?? "");
-  const [slides, setSlides] = useState<string[]>(() => [
+  const [name, setName] = useTargetDraftState(id, item?.name ?? "");
+  const [slides, setSlides] = useTargetDraftState<string[]>(id, [
     ...(item?.slides ?? [query.slide]),
   ]);
   const [target, setTarget] = useState(query.slide);

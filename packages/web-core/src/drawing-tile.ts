@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import type { DrawCommand } from "@open-document/wasm/abi/drawing";
 import { tileReplayWork } from "@open-document/wasm/engine-source";
 
@@ -39,10 +40,10 @@ function resampleBitmapCell(
 }
 
 export function drawBitmapPattern(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   command: Extract<DrawCommand, { op: "patternRect" }>,
   coverage: boolean,
-  createTarget: (width: number, height: number) => CanvasRenderingContext2D,
+  createTarget: (width: number, height: number) => Canvas2D,
 ): void {
   const colors = [command.zero, command.one].map((color) => [
     Number.parseInt(color.slice(0, 2), 16),
@@ -105,19 +106,13 @@ export function drawBitmapPattern(
   }
 }
 
-export function drawTile(
-  context: CanvasRenderingContext2D,
-  command: Extract<DrawCommand, { op: "tile" }>,
-  createTarget: (
-    width: number,
-    height: number,
-    matrix: DOMMatrix,
-  ) => CanvasRenderingContext2D,
-  draw: (
-    target: CanvasRenderingContext2D,
-    commands: DrawCommand[],
-    nativeCell: boolean,
-  ) => void,
+export function drawTile<Commands extends { readonly length: number }>(
+  context: Canvas2D,
+  command: Omit<Extract<DrawCommand, { op: "tile" }>, "commands"> & {
+    commands: Commands;
+  },
+  createTarget: (width: number, height: number, matrix: DOMMatrix) => Canvas2D,
+  draw: (target: Canvas2D, commands: Commands, nativeCell: boolean) => void,
 ): void {
   const parent = context.getTransform(),
     m = command.matrix;
@@ -201,7 +196,7 @@ export function drawTile(
 
 /** Direct native pattern cells use complete device rows and columns for axis images. */
 export function drawPatternImage(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   bitmap: CanvasImageSource,
   image: Extract<DrawCommand, { op: "image" }>["image"],
 ): boolean {

@@ -1,3 +1,4 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
@@ -98,7 +99,7 @@ export function XlsxPivotsPanel({
       snapshot.composition ||
       snapshot.dragging ||
       snapshot.paused ||
-      snapshot.stopped ||
+      snapshot.recoveryNeeded ||
       !!query.readOnlyReason ||
       !!query.sheets.find((sheet) => sheet.id === query.sheet)?.protected;
   const updateValue = (index: number, patch: Partial<XlsxPivotValue>) =>
@@ -138,14 +139,14 @@ export function XlsxPivotsPanel({
         snapshot.composition ||
         snapshot.dragging ||
         snapshot.paused ||
-        snapshot.stopped
+        snapshot.recoveryNeeded
       }
     />,
     <fieldset key="pivots" disabled={blocked}>
-      <legend>
+      <EditorPanelHeading as="legend">
         <Icon name="pivot-table" />
         {t.pivots}
-      </legend>
+      </EditorPanelHeading>
       <XlsxSlicersPanel
         editor={editor}
         controller={controller}

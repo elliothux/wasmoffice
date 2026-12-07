@@ -23,7 +23,7 @@ export function panelEditingUnavailable(
     state.loading ||
     (state.saving && !keepFocusDuringSave) ||
     doc.paused ||
-    doc.stopped ||
+    doc.recoveryNeeded ||
     doc.composition ||
     doc.dragging ||
     doc.closed ||

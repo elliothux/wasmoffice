@@ -51,23 +51,31 @@ export function bindPdfKeyboard(
   );
 }
 
-export async function copyPdfSelection(
+export async function readPdfSelection(
   view: PdfView,
   range: boolean,
-): Promise<void> {
+): Promise<string> {
   if (range) {
     const selection = await view.client.execute({
       operation: "selectedPdfRange",
       revision: view.state.revision,
       profile: view.profile,
     });
-    await navigator.clipboard.writeText(selection.text);
-    return;
+    return selection.text;
   }
   if (!view.layout) throw new Error("PDF page is not displayed");
   const { text } = await view.client.execute({
     operation: "selectedPdfText",
     layoutId: view.layout.id,
   });
-  await navigator.clipboard.writeText(text);
+  return text;
+}
+
+export function readPdfNavigation(view: PdfView, page?: string) {
+  const target = page === undefined ? {} : { page };
+  return view.enqueue(
+    () => view.client.execute({ operation: "pdfNavigation", ...target }),
+    false,
+    true,
+  );
 }

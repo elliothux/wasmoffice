@@ -20,11 +20,13 @@
 
 按区间打开的文稿在放映时继续读取设置、备注和画面所需字节。放映画面沿用编辑器的对象占位框。`PptxShowLayout.diagnostics` 返回当前页的绘制提示。资源读取或预算失败仍会返回错误。
 
+对象保有可绘制主内容时，图片效果、外阴影和组绘制限制以诊断提示。纯色透明文字和背景按白色合成近似显示，保留源色与透明度。可绘制近似允许继续导出 PDF。缺少主几何或关键资源、以及其他会阻止准确导出的诊断仍返回错误。
+
 `PresentationEditor.slideshow.start("settings" | "first" | "current" | { show: id }, labels?)` 按已保存设置、从头、当前页或指定自定义放映开始。省略参数时使用 settings。默认页列表提供这些入口。`labels` 使用 `PresentationShowLabels`，从 `web/presentation-editor` 导出，默认 UI 随语言提供名称。`navigate(action, slide?)` 接受 `next/previous/first/last/goto/gotoPosition/click/tick/pause/resume/end`，`end()` 退出。goto 使用页身份并定位当前序列的首次出现；gotoPosition 使用从 0 开始的条目序号字符串，可以区分重复页。click 遵守单击换页设置，next 保持显式导航；tick 根据时间推进自动换页。`active` 包含开始中的状态，`state` 返回当前快照，未放映时为 undefined；`paused` 表示切换及自动换页计时暂停。Wasm/Web PPTX 模块导出 `PptxQuery/PptxShowAction/PptxShowState/PptxShowLayout`。
 
 核心保留编辑页及文字/对象选择，以已提交 revision 管理独立播放位置。普通及自定义导航均跳过隐藏页；当前页开始与显式跳页可到达隐藏页。普通 goto 在自定义放映中限于该序列；源链接的跨序列规则归[放映链接](#放映链接)。没有可见页时开始拒绝。切换尚未结束时，next 先完成当前切换；再次前进才换页或退出末页。后退直接显示目标条目，条目改变后重置入场、动画与计时，包括连续重复同一页。首屏从黑底进入。`index/count` 表示源页序和源页总数，包含隐藏页；`order` 为播放条目的页身份数组，`position` 为当前条目序号，`custom` 为自定义放映 ID 或 null。条目与计数保留隐藏页，默认导航跳过它们。`nextSlide` 是序列中的下一可见页或 null。结束状态的 order 为空、position 为 −1、custom 为 null。候选须先完成或取消；放映期间核心拒绝文档、选择和历史修改。保存及静态输出读取已提交的编辑布局，不改变播放位置或源内容。
 
-低层 controlShowPptx 携带 revision、action、slide 和必需的 time；start 可额外提供 custom ID，此时 slide 为空。startSettings 使用文稿默认选择，不接受 slide 或 custom。layoutShowPptx 携带 revision/profile/time，返回一至两个 R0 页面及 animating。time 为 0–1000000000 的有限单调毫秒，倒退请求拒绝且保留状态。核心扣除暂停间隔后计算进度，不调用宿主时钟。Web 每帧先用 tick 更新播放位置，再准备相邻资源和布局；animating 在切换或等待自动换页时为 true。每次最多处理一项帧工作，忙时只保留最新时间。核心缓存包含播放序列与条目位置，重复页也会更新下一页预览；每帧只重组位置及透明度。结束放映清除播放缓存。imageKeysShowPptx 返回当前、切换前及下一页资源；资源池同时保留编辑页，继续受 256 个键和 16 MiB 解码上限约束。
+低层 controlShowPptx 携带 revision、action、slide 和必需的 time；start 可额外提供 custom ID，此时 slide 为空。startSettings 使用文稿默认选择，不接受 slide 或 custom。layoutShowPptx 携带 revision/profile/time，返回一至两个 R0 页面及 animating。time 为 0–1000000000 的有限单调毫秒，倒退请求拒绝且保留状态。核心扣除暂停间隔后计算进度，不调用宿主时钟。Web 每帧先用 tick 更新播放位置，再准备相邻资源和布局；animating 在切换或等待自动换页时为 true。每次最多处理一项帧工作，忙时只保留最新时间。核心缓存包含播放序列与条目位置，重复页也会更新下一页预览；每帧只重组位置及透明度。结束放映清除播放缓存。imageKeysShowPptx 返回当前、切换前及下一页资源。缓存同时保留编辑页，优先淘汰未在用的位图。各张输出纹理每边最多 4096 像素、RGBA 最多 16 MiB。
 
 模态视图位于所属编辑器内，容器全屏兼容 Shadow DOM。支持方向键、PageUp/PageDown、Home/End、页面点击、显式条目跳转和 Escape；原生选择及颜色控件保留自身按键。演讲者开关显示下一页与普通备注；演讲已用时间继续累计，pause/resume 冻结/继续切换及自动换页计时。退出恢复原生焦点和选择；文件替换、宿主 setPaused(true) 和释放结束放映，清理画布、帧请求、监听器和计时器。对象与文字点击链接已有核心命中和键盘入口，范围归[放映链接](#放映链接)。临时画笔及手动媒体归下文；独立窗口仍待实现，源元数据保留。
 
@@ -160,7 +162,7 @@ click 开始一组；with 与当前组共享起点，各自保留延迟；after 
 
 `PresentationEditor.exportPageImages(scale = 1, outputBytes = 67108864, hidden = false, format = "png")` 返回全部可见页的只读 `EditorOutput[]`，按文稿顺序排列；hidden=true 包含隐藏页。format 接受 `"png" | "jpeg"`，默认 PNG。结果共享文档身份与 revision，所有图片的字节数之和受 outputBytes 限制。没有选中页面时拒绝。当前页、选区、编辑布局身份、预览和历史保持；后续输入沿同一队列等待集合生成。全部页面成功后才登记并返回输出，失败不交付前缀集合，也不覆盖此前输出记录。
 
-核心 `Session.print_drawing` / Wasm 与 Worker `printLayoutPptx` 复用 `print_layout` 的页面选择、诊断、图元预算和 PDF 几何，返回 `PptxPrintLayout { revision, regions, outlines, images }`。请求携带 revision、all、hidden 和 profile，不改变当前编辑页的布局缓存。批量 PNG 沿完整打印范围保护未知可见内容；单页 PNG 继续保留已有诊断的显示结果。Web 在输出期间准备所选页面图片，逐页编码并释放临时 Canvas，最后恢复当前编辑页的图片集合。
+批量 PNG 和 JPEG 按页生成绘制数据，独立准备每页的图片资源。单张图片失败时保留原位置的占位框。整页绘制数据失败时输出该页的占位图，并在编辑器快照中报告页级诊断。编码、字节预算和修订冲突仍会拒绝集合。每页完成后释放输出 Canvas，最后恢复当前编辑页的图片资源。
 
 默认文件菜单的“全部幻灯片 PNG”导出全部可见页，复用既有逐页保存/下载流程。名称按 `<原文件基名>-01.png`、`-02.png` 顺序补零，序号只计算导出的页面。所有图片生成后才依次调用 `onSave`；中途失败保留已完成的外部保存及进度，停止后续回调，重试按当前修订重新生成。回调期间继续编辑不会改变已生成图片的 revision。没有 `onSave` 时逐页下载并报告生成进度；多个下载仍受 Chrome 站点权限约束。派生输出不清除 PPTX 修改状态。
 
@@ -168,7 +170,7 @@ click 开始一组；with 与当前组共享起点，各自保留延迟；after 
 
 #### JPEG 输出
 
-`PresentationEditor.exportJpeg(scale = 1, outputBytes = 67108864)` 导出当前页，`exportPageImages(scale, outputBytes, hidden, "jpeg")` 导出页面集合。返回输出的 `format` 为 `jpeg`。两者复用上述布局、页面选择、尺寸、像素/总字节预算、队列、源与历史保护及失败恢复。单页保留已有诊断的显示结果，集合沿打印范围保护未知可见内容。
+`PresentationEditor.exportJpeg(scale = 1, outputBytes = 67108864)` 导出当前页，`exportPageImages(scale, outputBytes, hidden, "jpeg")` 导出页面集合。返回输出的 `format` 为 `jpeg`。两者复用上述尺寸、像素和总字节预算。集合按页生成图片和诊断，沿用原文稿顺序。
 
 JPEG 使用白色底图和固定 `0.92` 编码质量，属于有损输出，不保留透明通道。平台检查编码 Blob 的实际 MIME；编码失败或浏览器回退其他格式时拒绝交付。默认文件菜单提供“当前页 JPEG”和“全部幻灯片 JPEG”；回调收到 `.jpg` 或按页补零的 `-01.jpg` 名称，没有回调时按 `image/jpeg` 下载。逐页保存失败保留已完成进度，重试按当前修订重新生成；JPEG 输出不能确认原格式保存。实现归 [`canvas-surface.ts`](../../../packages/web-core/src/canvas-surface.ts)及 [`presentation-output.ts`](../../../packages/pptx/src/web/presentation-output.ts)。
 

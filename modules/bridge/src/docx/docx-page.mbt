@@ -123,7 +123,7 @@ priv struct DocumentProtectionRequest {
   revision : @common.RequestInt
   enabled : Bool
   password : String
-  passwordSalt : String
+  passwordSalt : @common.RequestInt
 }
 
 ///|
@@ -261,7 +261,7 @@ let page_handlers : Map[
     let command : DocumentProtectionRequest = @common.request(request)
     let revision = command.revision.value
     let result = {
-      let salt = @common.byte_input(command.passwordSalt, 24) catch {
+      let salt = self.inputs.read(command.passwordSalt, 24) catch {
         _ =>
           @failure.reject(
             "invalid-operation", "Invalid document protection salt",
@@ -650,7 +650,7 @@ let page_handlers : Map[
     let result = session.set_watermark(
       revision,
       command.section.value,
-      watermark_value(command.value),
+      watermark_value(self.inputs, command.value),
       probe=self.probe,
       profile=command.profile.value,
       images=self.images,

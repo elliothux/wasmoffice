@@ -27,7 +27,10 @@ pub(all) struct Node {
 ///|
 pub struct Document {
   priv source : String
+  priv source_pieces : SourcePieces?
+  priv source_utf8_size : Int64
   priv nodes : ReadOnlyArray[Node]
+  priv displaced_nodes : Map[Int32, Int32]
   priv text_spans : Array[Array[(Int32, Int32)]]
   priv declaration_end : Int32
   priv declaration : String
@@ -191,7 +194,10 @@ pub fn Document::parse(
   }
   {
     source,
+    source_pieces: None,
+    source_utf8_size: utf8_size(source),
     nodes: ReadOnlyArray::from_array(nodes),
+    displaced_nodes: Map([]),
     text_spans,
     declaration_end,
     declaration,

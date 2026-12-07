@@ -31,8 +31,9 @@ let session_handlers : Map[
 pub struct Context {
   probe : @layout.TextProbe
   output : @common.OutputBytes
+  mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
-  mut chart_tiles : Map[String, Json]
+  domains : @common.DomainDelta
   mut xlsx : @model.Session?
   mut closed : Bool
   images : @layout.Images
@@ -45,8 +46,9 @@ pub fn new_context() -> Context {
   {
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
+    inputs: @common.abi_new_inputs(),
     outlines: @common.OutlineDelta::new(),
-    chart_tiles: Map([]),
+    domains: @common.DomainDelta::new(),
     xlsx: None,
     closed: false,
     images: @layout.Images::new(),
@@ -59,20 +61,28 @@ pub fn new_context() -> Context {
 pub fn call(
   context : Context,
   input : String,
-  first~ : String = "",
-  second~ : String = "",
+  inputs~ : @common.InputBytes? = None,
 ) -> String {
+  let previous = context.inputs
+  if inputs is Some(inputs) {
+    context.inputs = inputs
+  }
+  defer {
+    context.inputs = previous
+  }
   context.output.clear()
   response(() => {
     errdefer context.output.clear()
     guard !context.closed else {
       @failure.reject("closed-session", "Session is closed")
     }
-    let request = parse_request(input, first~, second~)
+    let request = parse_request(input)
     let command : @common.OperationRequest = @common.request(request)
     let operation = command.operation
     if lifecycle_handlers.get(operation) is Some(handler) {
-      return context.outlines.drawing(handler(context, request))
+      return context.domains.workbook(
+        context.outlines.drawing(handler(context, request)),
+      )
     }
     if analysis_handlers.get(operation) is Some(handler) {
       return context.outlines.drawing(handler(context, request))
@@ -81,19 +91,28 @@ pub fn call(
       @failure.reject("session-required", "Open an XLSX workbook first")
     }
     if session_handlers.get(operation) is Some(handler) {
-      return context.outlines.drawing(handler(context, session, request))
+      return context.domains.workbook(
+        context.outlines.drawing(handler(context, session, request)),
+      )
     }
     @failure.reject("invalid-operation", "Unknown XLSX operation")
   })
 }
 
 ///|
-pub fn add_font(context : Context, input : String, identity : String) -> String {
+pub fn add_font(
+  context : Context,
+  input : FixedArray[Byte],
+  identity : String,
+) -> String {
   response(() => {
     guard !context.closed else {
       @failure.reject("closed-session", "Session is closed")
     }
-    let index = context.probe.add_font_wire(input, identity, font_input_bytes)
+    let index = context.probe.add_font(
+      input.unsafe_reinterpret_as_bytes(),
+      identity,
+    )
     context.xlsx_print = None
     if context.xlsx is Some(session) {
       session.invalidate_geometry()
@@ -110,7 +129,7 @@ pub fn close(context : Context) -> Unit {
   context.closed = true
   context.output.clear()
   context.outlines.clear()
-  context.chart_tiles.clear()
+  context.domains.clear()
   context.probe.close()
   if context.xlsx is Some(session) {
     session.close()
@@ -121,6 +140,6 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
-pub fn take_output(context : Context, slot : Int32) -> String? {
-  context.output.take_string(slot)
+pub fn take_output(context : Context, slot : Int32) -> Bytes? {
+  context.output.take(slot)
 }

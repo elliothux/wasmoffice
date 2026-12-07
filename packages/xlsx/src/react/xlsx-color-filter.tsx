@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { XlsxColorFilter, XlsxFilterColumn } from "../web/xlsx.js";
 import type { UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -19,9 +19,18 @@ export function XlsxColorFilterForm({
 }) {
   const t = messages(state.locale),
     initial = criterion?.kind === "color" ? criterion : undefined;
-  const [cellColor, setCellColor] = useState(initial?.cellColor ?? true);
-  const [color, setColor] = useState(`#${initial?.color ?? "000000"}`);
-  const [automatic, setAutomatic] = useState(initial?.color === null);
+  const [cellColor, setCellColor] = useTargetDraftState(
+    String(column),
+    initial?.cellColor ?? true,
+  );
+  const [color, setColor] = useTargetDraftState(
+    String(column),
+    `#${initial?.color ?? "000000"}`,
+  );
+  const [automatic, setAutomatic] = useTargetDraftState(
+    String(column),
+    initial?.color === null,
+  );
   return (
     <form
       onSubmit={(event) => {

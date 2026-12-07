@@ -40,7 +40,7 @@ export function XlsxSubtotal({
       snapshot.composition ||
       snapshot.dragging ||
       snapshot.paused ||
-      snapshot.stopped ||
+      snapshot.recoveryNeeded ||
       !!query.dimensions.readOnlyReason;
   const bounded =
     range.bottom > range.top &&

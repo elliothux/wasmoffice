@@ -9,6 +9,7 @@ fn Session::maintain_pivots(
   edited : Array[String],
   moved : Map[String, Range],
   removed~ : Array[String],
+  cell_only~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   let pivots = self.pivot_locations()
   if pivots.is_empty() {
@@ -45,23 +46,34 @@ fn Session::maintain_pivots(
       let rows = destination.top - pivot.range.top
       let columns = destination.left - pivot.range.left
       let keys : Map[String, Bool] = Map([])
-      for
-        (sheet, range, row_delta, column_delta) in [
-          (before, pivot.range, 0, 0),
-          (after, destination, rows, columns),
-        ] {
-        for _, cell in sheet.cells {
-          work += 1
-          guard work <= 1048576 else {
-            @failure.reject(
-              "limit-exceeded", "Pivot edit inspection exceeds budget",
-            )
+      work += before.cells.length() + after.cells.length()
+      guard work <= 1048576 else {
+        @failure.reject(
+          "limit-exceeded", "Pivot edit inspection exceeds budget",
+        )
+      }
+      if cell_only &&
+        rows == 0 &&
+        columns == 0 &&
+        after.cells.changed_existing(before.cells) is Some(cells) {
+        for cell in cells {
+          if destination.contains(cell.address) {
+            keys[cell.address.name()] = true
           }
-          if range.contains(cell.address) {
-            keys[Address::{
-              row: cell.address.row - row_delta,
-              column: cell.address.column - column_delta,
-            }.name()] = true
+        }
+      } else {
+        for
+          (sheet, range, row_delta, column_delta) in [
+            (before, pivot.range, 0, 0),
+            (after, destination, rows, columns),
+          ] {
+          for _, cell in sheet.cells {
+            if range.contains(cell.address) {
+              keys[Address::{
+                row: cell.address.row - row_delta,
+                column: cell.address.column - column_delta,
+              }.name()] = true
+            }
           }
         }
       }
@@ -100,16 +112,36 @@ fn Session::maintain_pivots(
       let old_sheet = self.sheets[old_index]
       let next_sheet = sheets[next_index]
       let keys : Map[String, Bool] = Map([])
-      for sheet in [old_sheet, next_sheet] {
-        for key, cell in sheet.cells {
-          work += 1
-          guard work <= 1048576 else {
-            @failure.reject(
-              "limit-exceeded", "Pivot source inspection exceeds budget",
-            )
-          }
+      work += old_sheet.cells.length() + next_sheet.cells.length()
+      guard work <= 1048576 else {
+        @failure.reject(
+          "limit-exceeded", "Pivot source inspection exceeds budget",
+        )
+      }
+      if cell_only &&
+        old_index == next_index &&
+        self.calculation is Some(previous) &&
+        calculation.point_dependents is Some(_) &&
+        physical_equal(calculation.order, previous.order) &&
+        physical_equal(old_sheet.row_styles, next_sheet.row_styles) &&
+        physical_equal(old_sheet.column_styles, next_sheet.column_styles) &&
+        next_sheet.cells.changed_existing(old_sheet.cells) is Some(cells) {
+        for cell in cells {
           if range.contains(cell.address) {
-            keys[key] = true
+            keys[cell.address.name()] = true
+          }
+        }
+        for (index, address) in calculation.changed_values {
+          if index == next_index && range.contains(address) {
+            keys[address.name()] = true
+          }
+        }
+      } else {
+        for sheet in [old_sheet, next_sheet] {
+          for key, cell in sheet.cells {
+            if range.contains(cell.address) {
+              keys[key] = true
+            }
           }
         }
       }

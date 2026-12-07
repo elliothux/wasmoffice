@@ -448,8 +448,14 @@ const reasons: Readonly<Record<string, string>> = {
   "Unsupported fill: grpFill": "暂不支持此组合的填充方式",
   "Unsupported object effect: effectLst": "该对象包含暂不支持的视觉效果",
   "Unsupported object geometry: sp/curvedRightArrow": "暂不支持向右弯曲箭头",
-  "Unsupported object geometry: sp/uturnArrow": "暂不支持掉头箭头",
-  "Unsupported object geometry: sp/chord": "暂不支持弦形",
+  "Unsupported picture effect": "暂不支持该图片效果，显示原图",
+  "Transparent text color is approximated over white":
+    "透明文字颜色按白色背景近似显示",
+  "Transparent background color is approximated over white":
+    "透明背景颜色按白色背景近似显示",
+  "Picture duotone is protected during portable copying":
+    "跨文稿复制时保护图片双色效果",
+  "Connector bend lies outside its editable frame": "连接线拐点超出可编辑范围",
   "Unsupported object geometry: sp/mathPlus": "暂不支持加号形状",
   "Unsupported object geometry: sp/mathEqual": "暂不支持等号形状",
   "Native circular chart appearance is read-only": "此圆形图表的外观为只读",

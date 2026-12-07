@@ -7,51 +7,54 @@ import type {
   PdfAnnotationStyle,
   PdfImageCrop,
 } from "../core/pdf.js";
+import type { PdfRasterEdit } from "../core/pdf-media.js";
 
-export type EditCommand = Extract<
-  PdfCommand,
-  {
-    operation:
-      | "reorderPdfPages"
-      | "rotatePdfPages"
-      | "deletePdfPages"
-      | "addPdfNote"
-      | "highlightPdfText"
-      | "markPdfText"
-      | "addPdfDrawingAnnotation"
-      | "editPdfAnnotation"
-      | "replyPdfAnnotation"
-      | "deletePdfAnnotationThread"
-      | "addPdfInkAnnotation"
-      | "addPdfStampAnnotation"
-      | "updatePdfAnnotation"
-      | "deletePdfAnnotation"
-      | "setPdfFieldValue"
-      | "setPdfMetadata"
-      | "insertPdfPages"
-      | "replacePdfPages"
-      | "insertBlankPdfPage"
-      | "cropPdfPage"
-      | "resizePdfPage"
-      | "splitPdfPage"
-      | "splitPdfPageGrid"
-      | "nupPdfPages"
-      | "addPdfText"
-      | "setPdfPageNumbers"
-      | "createPdfField"
-      | "updatePdfFieldDesign"
-      | "renamePdfField"
-      | "deletePdfField"
-      | "duplicatePdfField"
-      | "replacePdfText"
-      | "addPdfImage"
-      | "movePdfObject"
-      | "cropPdfImage"
-      | "deletePdfObject"
-      | "undoPdf"
-      | "redoPdf";
-  }
->;
+export type EditCommand =
+  | Extract<
+      PdfCommand,
+      {
+        operation:
+          | "reorderPdfPages"
+          | "rotatePdfPages"
+          | "deletePdfPages"
+          | "addPdfNote"
+          | "highlightPdfText"
+          | "markPdfText"
+          | "addPdfDrawingAnnotation"
+          | "editPdfAnnotation"
+          | "replyPdfAnnotation"
+          | "deletePdfAnnotationThread"
+          | "addPdfInkAnnotation"
+          | "addPdfStampAnnotation"
+          | "updatePdfAnnotation"
+          | "deletePdfAnnotation"
+          | "setPdfFieldValue"
+          | "setPdfMetadata"
+          | "insertPdfPages"
+          | "replacePdfPages"
+          | "insertBlankPdfPage"
+          | "cropPdfPage"
+          | "resizePdfPage"
+          | "splitPdfPage"
+          | "splitPdfPageGrid"
+          | "nupPdfPages"
+          | "addPdfText"
+          | "setPdfPageNumbers"
+          | "createPdfField"
+          | "updatePdfFieldDesign"
+          | "renamePdfField"
+          | "deletePdfField"
+          | "duplicatePdfField"
+          | "replacePdfText"
+          | "addPdfImage"
+          | "movePdfObject"
+          | "cropPdfImage"
+          | "deletePdfObject"
+          | "undoPdf"
+          | "redoPdf";
+      }
+    >
+  | PdfRasterEdit;
 export type Draft = {
   pageAction?: "crop" | "resize" | "scale";
   drawingKind?: PdfDrawingAnnotation["kind"];
@@ -76,11 +79,9 @@ export type Draft = {
     | "pageGeometry"
     | "objectGeometry"
     | "imageCrop";
-  originalSpec?: string;
   reason?: string;
   id: string;
   page: string;
-  original: string | boolean | string[];
 };
 
 export function pdfTextRole(value: string): PdfTextSpec["role"] {

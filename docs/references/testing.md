@@ -65,6 +65,25 @@ P7/P8 的五条 PDF 功能链与固定输入归私有 `cases/p7-p8-pdf.json`。�
 
 ## 独立执行档
 
+先在根目录按固定工具链执行 `bun run build`，然后在 `test-lab/` 执行质量命令。浏览器使用已安装的 Chrome。Office 参考固定为 ONLYOFFICE x2t 10.0.0.170 和 LibreOffice 26.8.1.1。Poppler 26.11.0 渲染 PDF，qpdf 12.4.1 独立验证 PDF 结构。报告记录检测到的版本和引擎摘要。用 `OD_QA_POPPLER` 指定 Poppler 的 bin 目录，用 `OD_QA_SOFFICE` 指定 LibreOffice 程序。当前参考进程离线模式使用 macOS 沙箱。
+
+| 命令 | 检查与报告 |
+| --- | --- |
+| `bun run test:visual-diff -- --suite smoke` | 六种自建输入。检查局部像素、页边、缩略图或独立低分辨率打印、SDK PDF 与外部参考。HTML 并排展示页面，JSON 区分失败、未覆盖和参考分歧。 |
+| `bun run test:chaos-edit -- --seed 731731` | 固定种子，检查编辑与撤销重做修订、源部件及故障恢复。外部引擎重新打开提交后的文件并验证文字、公式、几何或像素。 |
+| `bun run test:perf-gate -- --suite smoke` | 交替测量固定编辑位置的大小输入。报告每次采样、P95、编辑与绘制 RPC、主线程 RGBA 上传、释放后的活动 bitmap，以及无关 React 提交。 |
+| `bun run audit:corpus -- --dir /absolute/input --private` | 只读遍历本机语料。检查支持格式的容器、页面、工作表、缩略图、原格式保存和参考渲染。可用 `--no-reference` 仅运行 SDK 探针。 |
+
+各命令在本机临时目录新建报告，打印该目录。用 `--report /absolute/report-dir` 指定父目录。私密报告父目录须位于仓库之外并仅向当前用户开放。以 `OPEN_DOCUMENT_TEST_PORT` 指定测试端口，编辑及性能命令还会使用相邻端口运行定向浏览器用例。
+
+语料入口按容器和扩展名识别文件，不跟随符号链接。PPTX、PDF 使用浏览器 `File` 范围读取。DOCX、XLSX 和分隔文件经 SDK 字节入口打开。XLSX 网格检查可见与隐藏工作表，打印只映射可见工作表。CSV/TSV 保存为 XLSX，原文件字节相等不适用。不同参考页数记作映射未覆盖。报告保留参考分歧供复核，门禁失败和未覆盖返回非零退出码。
+
+视觉和语料命令使用固定 SHA-256 的 Arimo、Carlito、Tinos 和 Noto Sans SC 字面。SDK 通过显式 `FontProfile` 注册。x2t 的 FontDir 与 AllFonts 只引用本轮字面。LibreOffice 在临时应用副本中通过 CoreText 注册，可用 `OD_QA_LIBREOFFICE_APP` 指定应用路径。Poppler 使用独占 `FONTCONFIG_FILE`。已知 OOXML 别名可在临时比较副本中归一，报告标记 `fontNormalized`，SDK 另检原件无操作保存。
+
+每页用 `pdffonts` 核对嵌入和替换，用 SDK 字形或语义位置及 Poppler 文字框计算 `textDiff`。文字框外记录 `nonTextDiff`。`fontParity` 记录 `exact`、`normalized`、`unembedded-substituted` 或 `divergent`。同字体页检查文字存在性、颜色和位置。几何门禁独立于字体结论。文字框与图形重叠处受框掩码范围限制。CoreText 对未知字体仍可使用系统回退，实际替换以导出 PDF 为准。
+
+私密模式不生成 HTML。仅保留随机盐化 ID、格式、数量、时间、技术码和数值指标。临时参考副本与图像在每份文档结束时删除。私密源文件、原始异常和页面内容不得随报告共享。
+
 现有 `test:performance`、`test:native-performance`、`test:cpu-profile` 延后，只有功能被卡死或资源问题阻断时才选择最小诊断。保持已有输入、历史、队列、布局和 Canvas 安全上限及释放检查。
 
 `test:explore`、`test:isolation`、`test:office-candidates` 和 `test:replay` 分别用于扩展探索、本地 Docker 隔离、参考输入准备和干净检出诊断。需要对应任务时再用，不作为日常功能开发的固定步骤。Docker 不挂载凭据、HOME 或 socket，不上传私有文件。未启用的 CI 模板不算运行证据。

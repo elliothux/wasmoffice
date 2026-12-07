@@ -12,9 +12,7 @@ fn jpx_siz(reader : JpxReader) -> JpxHeader raise {
   let channels = reader.word()
   guard x1 > x0 &&
     y1 > y0 &&
-    x1 - x0 <= 4096 &&
-    y1 - y0 <= 4096 &&
-    (x1 - x0).to_int64() * (y1 - y0).to_int64() <= 4194304 &&
+    (x1 - x0).to_int64() * (y1 - y0).to_int64() <= 2147483647L / 40L &&
     tileWidth > 0 &&
     tileHeight > 0 &&
     tileX <= x0 &&

@@ -89,7 +89,7 @@ fn decode_plain_png(
         guard !image_data &&
           exif is None &&
           png_chunk_crc_valid(bytes, offset, size.to_int()) &&
-          tiff_exif_orientation(bytes, start, start + size.to_int())
+          @layout.tiff_exif_orientation(bytes, start, start + size.to_int())
           is Some(orientation) &&
           (exif_orientation || orientation == 1) else {
           return None

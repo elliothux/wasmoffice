@@ -27,7 +27,7 @@ export function DocxOverview({
     !!state.document?.composition ||
     !!state.document?.dragging ||
     !!state.document?.paused ||
-    !!state.document?.stopped;
+    !!state.document?.recoveryNeeded;
   useEffect(() => {
     if (blocked) return;
     let active = true;

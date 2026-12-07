@@ -14,14 +14,16 @@ fn PaintedCell::viewport_json(
   self : PaintedCell,
   clip : Json,
   compact : Bool,
+  binary : Bool,
 ) -> Json {
   if compact {
     let rect = self.rect
     let range = self.range
-    return Json::array([
-      self.cell,
-      Json(self.text),
-      Json((rect.x, rect.y, rect.width, rect.height)),
+    let fields = [self.cell, Json(self.text)]
+    if !binary {
+      fields.push(Json((rect.x, rect.y, rect.width, rect.height)))
+    }
+    fields.append([
       if range.top == range.bottom && range.left == range.right {
         Json::null()
       } else {
@@ -31,6 +33,7 @@ fn PaintedCell::viewport_json(
       clip,
       self.accessible.map(Json::string).unwrap_or(Json::null()),
     ])
+    return Json::array(fields)
   }
   let fields = {
     "cell": self.cell,

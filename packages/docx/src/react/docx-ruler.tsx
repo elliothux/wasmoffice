@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PointerTransformSession } from "@open-document/web-core/interaction-session";
 import type { DocumentEditor, DocumentRuler } from "../web/editor.js";
 import type { DocxRulerEdit, DocxRulerTabAlign } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -74,6 +75,7 @@ export function DocxRuler({
   const selection = JSON.stringify(snapshot.data.selection);
   const [source, setSource] = useState<DocumentRuler>();
   const [drag, setDrag] = useState<Drag>();
+  const [gesture] = useState(() => new PointerTransformSession<Drag>(setDrag));
   const [align, setAlign] = useState<DocxRulerTabAlign>("left");
   const [frame, setFrame] = useState({ left: 0, scale: 96 / 72 });
   const root = useRef<HTMLDivElement>(null);
@@ -84,13 +86,14 @@ export function DocxRuler({
   const t = state.locale === "zh-CN" ? zh : en;
   useEffect(() => {
     let current = true;
+    gesture.finish();
     setDrag(undefined);
     // Ruler queries finish editor gestures; refresh after text dragging settles.
     if (snapshot.dragging) return;
     if (
       !snapshot.data.selection ||
       snapshot.composition ||
-      snapshot.stopped ||
+      snapshot.recoveryNeeded ||
       snapshot.closed
     ) {
       setSource(undefined);
@@ -110,15 +113,17 @@ export function DocxRuler({
     });
     return () => {
       current = false;
+      gesture.finish();
     };
   }, [
     controller,
     editor,
+    gesture,
     snapshot.revision,
     selection,
     snapshot.composition,
     snapshot.dragging,
-    snapshot.stopped,
+    snapshot.recoveryNeeded,
     snapshot.closed,
   ]);
   useEffect(() => {
@@ -203,6 +208,10 @@ export function DocxRuler({
           align: aligns.find((value) => value === marker.align) ?? "left",
         }
       : { kind: marker.kind, position, snap };
+  const cancel = () => {
+    gesture.finish();
+    setDrag(undefined);
+  };
   return (
     <div className="od-ruler" ref={root} role="group" aria-label={t.ruler}>
       <label className="od-ruler-type" title={t.type}>
@@ -301,7 +310,7 @@ export function DocxRuler({
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") {
-                    setDrag(undefined);
+                    cancel();
                     event.preventDefault();
                     return;
                   }
@@ -355,7 +364,7 @@ export function DocxRuler({
                   event.stopPropagation();
                   event.currentTarget.focus();
                   event.currentTarget.setPointerCapture(event.pointerId);
-                  setDrag({
+                  gesture.update({
                     source,
                     marker,
                     pointer: event.pointerId,
@@ -365,9 +374,10 @@ export function DocxRuler({
                   });
                 }}
                 onPointerMove={(event) => {
+                  const drag = gesture.value;
                   if (!drag || drag.pointer !== event.pointerId) return;
                   const rect = track.current!.getBoundingClientRect();
-                  setDrag({
+                  gesture.update({
                     ...drag,
                     position: Math.min(
                       source.width,
@@ -384,6 +394,7 @@ export function DocxRuler({
                   });
                 }}
                 onPointerUp={(event) => {
+                  const drag = gesture.value;
                   if (!drag || drag.pointer !== event.pointerId) return;
                   const rect = track.current!.getBoundingClientRect();
                   const target = Math.min(
@@ -398,7 +409,7 @@ export function DocxRuler({
                     marker.kind === "tab" &&
                     (event.clientY < rect.top - 12 ||
                       event.clientY > rect.bottom + 12);
-                  setDrag(undefined);
+                  cancel();
                   if (Math.abs(event.clientX - drag.startX) >= 0.5 || remove)
                     apply(
                       drag.source,
@@ -406,8 +417,8 @@ export function DocxRuler({
                       true,
                     );
                 }}
-                onPointerCancel={() => setDrag(undefined)}
-                onLostPointerCapture={() => setDrag(undefined)}
+                onPointerCancel={cancel}
+                onLostPointerCapture={cancel}
               >
                 {marker.kind === "first"
                   ? "▼"

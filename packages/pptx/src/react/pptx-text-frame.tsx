@@ -88,7 +88,6 @@ export function PptxTextFrame({
         step={step}
         revision={revision}
         pendingCommands={state.document?.busy}
-        preserveFocusedDraft
         apply={(next) => submit(change(next))}
       />
     </label>

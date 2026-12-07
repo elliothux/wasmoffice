@@ -9,6 +9,7 @@ import type { PanelProps } from "./panels.js";
 import { messages } from "@open-document/ui/messages";
 import { pptxCommentTextUnits } from "@open-document/wasm/engine-source";
 import { Icon } from "@open-document/ui/icons";
+import { useTargetDraft } from "@open-document/ui/target-draft";
 
 export function PptxComments(props: PanelProps) {
   const { controller, state, file, disabled } = props;
@@ -42,7 +43,7 @@ export function PptxComments(props: PanelProps) {
       <ul>
         {roots.map((root) => (
           <li key={root.id}>
-            <CommentEntry key={root.id + root.text} {...props} entry={root} />
+            <CommentEntry {...props} entry={root} />
             {root.status !== null && (
               <button
                 type="button"
@@ -78,11 +79,7 @@ export function PptxComments(props: PanelProps) {
                 .filter((item) => item.parent === root.id)
                 .map((reply) => (
                   <li key={reply.id}>
-                    <CommentEntry
-                      key={reply.id + reply.text}
-                      {...props}
-                      entry={reply}
-                    />
+                    <CommentEntry {...props} entry={reply} />
                   </li>
                 ))}
             </ul>
@@ -148,11 +145,16 @@ function CommentEntry({
   file,
   entry,
 }: PanelProps & { entry: PptxComment }) {
-  const [text, setText] = useState(entry.text);
+  const documentId = state.document?.documentId;
+  const slide = file.format === "pptx" ? file.editor.query.slide : undefined;
+  const draft = useTargetDraft(
+    `${documentId}:${slide}:${entry.id}`,
+    entry.text,
+  );
+  const text = draft.value;
   const [error, setError] = useState("");
   if (file.format !== "pptx") return null;
   const editor = file.editor,
-    slide = editor.query.slide,
     t = messages(state.locale);
   return (
     <article aria-label={entry.id}>
@@ -168,6 +170,8 @@ function CommentEntry({
       {entry.status === "resolved" && <p>{t.commentResolved}</p>}
       {entry.status === "closed" && <p>{t.commentClosed}</p>}
       <form
+        onFocus={draft.onFocus}
+        onBlur={draft.onBlur}
         onSubmit={(event) => {
           event.preventDefault();
           const change: PptxSlideEdit = {
@@ -182,7 +186,9 @@ function CommentEntry({
             return;
           }
           setError("");
-          controller.run(() => editor.editSlides(change, slide));
+          draft.commit(text, () =>
+            controller.run(() => editor.editSlides(change, slide)),
+          );
         }}
       >
         <label>
@@ -191,7 +197,7 @@ function CommentEntry({
             aria-label={t.commentText}
             value={text}
             maxLength={pptxCommentTextUnits}
-            onChange={(event) => setText(event.currentTarget.value)}
+            onChange={(event) => draft.setValue(event.currentTarget.value)}
           />
         </label>
         <button type="submit" disabled={!text.trim() || text === entry.text}>

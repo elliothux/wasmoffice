@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { usePendingFields } from "@open-document/ui/use-pending-fields";
 import type { TableStyleField } from "../web/presentation-object-edit.js";
 import { CommitNumberInput } from "@open-document/ui/commit-number-input";
@@ -194,7 +195,6 @@ export function PptxTableSize({
             placeholder={table[key] === null ? t.mixed : ""}
             revision={revision}
             pendingCommands={state.document?.busy}
-            preserveFocusedDraft
             apply={(value) => {
               const write = editor.editObjects({ action, value });
               controller.run(() => write);
@@ -298,16 +298,24 @@ export function PptxCells({
   const t = messages(state.locale),
     table = editor.query.table!,
     format = table.format;
-  const [fill, setFill] = useState(format.fill || "ffffff");
-  const [border, setBorder] = useState(format.borderColor || "000000");
-  const [width, setWidth] = useState(String(format.borderWidth || 1));
-  const [fillOpacity, setFillOpacity] = useState(
+  const [fill, setFill] = useTargetDraftState("", format.fill || "ffffff");
+  const [border, setBorder] = useTargetDraftState(
+    "",
+    format.borderColor || "000000",
+  );
+  const [width, setWidth] = useTargetDraftState(
+    "",
+    String(format.borderWidth || 1),
+  );
+  const [fillOpacity, setFillOpacity] = useTargetDraftState(
+    "",
     String((format.fillOpacity ?? 1) * 100),
   );
-  const [opacity, setOpacity] = useState(
+  const [opacity, setOpacity] = useTargetDraftState(
+    "",
     String((format.borderOpacity ?? 1) * 100),
   );
-  const [margins, setMargins] = useState({
+  const [margins, setMargins] = useTargetDraftState("", {
     left: String(format.left ?? ""),
     top: String(format.top ?? ""),
     right: String(format.right ?? ""),

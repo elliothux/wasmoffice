@@ -1,5 +1,6 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxSlideEdit } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -21,18 +22,21 @@ export function PptxSections({
     query = editor.query,
     sections = query.sections;
   const current = sections.items.find((s) => s.slides.includes(query.slide));
-  const [id, setId] = useState(current?.id ?? "");
+  const [id, setId] = useTargetDraftState(query.slide, current?.id ?? "");
   const selected = sections.items.find((s) => s.id === id);
-  const [name, setName] = useState(selected?.name ?? t.defaultSection);
+  const [name, setName] = useTargetDraftState(
+    id,
+    selected?.name ?? t.defaultSection,
+  );
   const position = sections.items.findIndex((s) => s.id === id);
   const edit = (change: PptxSlideEdit) =>
     controller.run(() => editor.editSlides(change));
   return (
     <fieldset disabled={disabled || !!sections.reason}>
-      <legend>
+      <EditorPanelHeading as="legend">
         <Icon name="list-nested" />
         {t.sections}
-      </legend>
+      </EditorPanelHeading>
       <label>
         {t.section}
         <select

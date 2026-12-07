@@ -1,8 +1,9 @@
 import { record } from "@open-document/wasm/abi/validation";
+import { pptxShowInkStrokePoints } from "@open-document/wasm/engine-source";
 
 export type PptxShowInkChange =
   | {
-      action: "begin";
+      action: "add" | "begin";
       color: string;
       width: number;
       points: { x: number; y: number }[];
@@ -12,14 +13,14 @@ export type PptxShowInkChange =
 
 export function checkPptxShowInk(value: unknown, maxBatchPoints: number): void {
   const change = record(value);
-  const keys =
-    change.action === "begin"
-      ? ["action", "color", "width", "points"]
-      : change.action === "append" || change.action === "end"
-        ? ["action", "points"]
-        : change.action === "cancel" || change.action === "clear"
-          ? ["action"]
-          : [];
+  const hasStyle = change.action === "add" || change.action === "begin";
+  const keys = hasStyle
+    ? ["action", "color", "width", "points"]
+    : change.action === "append" || change.action === "end"
+      ? ["action", "points"]
+      : change.action === "cancel" || change.action === "clear"
+        ? ["action"]
+        : [];
   if (
     !keys.length ||
     Object.keys(change).length !== keys.length ||
@@ -31,7 +32,8 @@ export function checkPptxShowInk(value: unknown, maxBatchPoints: number): void {
       throw new Error("Slideshow ink batch limit is required");
     if (
       !Array.isArray(change.points) ||
-      change.points.length > maxBatchPoints ||
+      change.points.length >
+        (change.action === "add" ? pptxShowInkStrokePoints : maxBatchPoints) ||
       (change.action !== "end" && !change.points.length)
     )
       throw new Error("Invalid ink point batch");
@@ -51,7 +53,7 @@ export function checkPptxShowInk(value: unknown, maxBatchPoints: number): void {
     }
   }
   if (
-    change.action === "begin" &&
+    hasStyle &&
     (typeof change.color !== "string" ||
       !/^[0-9a-fA-F]{6}$/.test(change.color) ||
       typeof change.width !== "number" ||

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { DrawingAnchor, DrawingAxis } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -18,7 +18,10 @@ export function DocxDrawingPosition({
   apply: (anchor: DrawingAnchor | null) => Promise<void>;
 }) {
   const t = messages(state.locale);
-  const [anchor, setAnchor] = useState<DrawingAnchor | null>(drawing.anchor);
+  const [anchor, setAnchor] = useTargetDraftState<DrawingAnchor | null>(
+    "",
+    drawing.anchor,
+  );
   const defaults: DrawingAnchor = {
     horizontal: { relativeTo: "page", offset: 0, align: null },
     vertical: { relativeTo: "paragraph", offset: 0, align: null },

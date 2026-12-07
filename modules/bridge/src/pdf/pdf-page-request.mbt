@@ -83,7 +83,7 @@ priv struct ResizePageRequest {
 ///|
 #derive(@json.FromJson)
 priv struct ImportPagesRequest {
-  bytes : String
+  bytes : @common.RequestInt
   revision : @common.RequestInt
   pages : PdfPages
   index : @common.RequestInt
@@ -92,7 +92,7 @@ priv struct ImportPagesRequest {
 ///|
 #derive(@json.FromJson)
 priv struct ReplacePagesRequest {
-  bytes : String
+  bytes : @common.RequestInt
   revision : @common.RequestInt
   pages : PdfPages
   index : @common.RequestInt
@@ -187,7 +187,7 @@ priv struct ImageReadRequest {
 ///|
 #derive(@json.FromJson)
 priv struct ImageDecodeRequest {
-  bytes : String
+  bytes : @common.RequestInt
   layoutId : @common.RequestInt
   key : String
   width : @common.RequestInt

@@ -62,28 +62,44 @@ fn Session::replacements(
   parts : Map[String, @xml.Document],
   media~ : Map[String, Bytes] = self.media,
 ) -> Map[String, Bytes] {
-  let replacements : Map[String, Bytes] = Map([])
+  Map::from_iter(
+    self
+    .part_updates(main, slides, parts, media)
+    .iter()
+    .map(pair => (pair.0, pair.1.bytes())),
+  )
+}
+
+///|
+fn Session::part_updates(
+  self : Session,
+  main : Tree,
+  slides : Array[Slide],
+  parts : Map[String, @xml.Document],
+  media : Map[String, Bytes],
+) -> Map[String, @opc.PartUpdate] {
+  let replacements : Map[String, @opc.PartUpdate] = Map([])
   // Restoring created resources must preserve the saved ZIP order across undo/redo.
   let names = parts.keys().to_array()
   names.append(media.keys().to_array())
   names.sort()
   for part in names {
     if media.get(part) is Some(bytes) {
-      replacements[part] = bytes
+      replacements[part] = RawPart(bytes)
       continue
     }
     let document = parts[part]
     if !document.is_original() || !self.opc.names.contains(part.to_lower()) {
-      replacements[part] = document.bytes()
+      replacements[part] = XmlPart(document)
     }
   }
   if !main.document.is_original() {
-    replacements[main.part] = main.document.bytes()
+    replacements[main.part] = XmlPart(main.document)
   }
   for slide in slides {
     if !slide.tree.document.is_original() ||
       !self.opc.names.contains(slide.tree.part.to_lower()) {
-      replacements[slide.tree.part] = slide.tree.document.bytes()
+      replacements[slide.tree.part] = XmlPart(slide.tree.document)
     }
   }
   replacements
@@ -109,7 +125,7 @@ fn image_content_type(
 ///|
 priv struct RelationshipSnapshot {
   main : Tree
-  slides : Array[Tree]
+  slides : Array[String]
   parts : Map[String, @xml.Document]
   media : Map[String, Bytes]
   removed : Array[String]
@@ -155,7 +171,7 @@ fn Session::relationship_source(
     snapshot.slides
     .iter2()
     .iter()
-    .all(pair => physical_equal(pair.1, self.slides[pair.0].tree)) &&
+    .all(pair => pair.1 == self.slides[pair.0].tree.part) &&
     same_part_values(snapshot.parts, parts) &&
     same_part_values(snapshot.media, self.media) &&
     snapshot.removed == self.removed {
@@ -167,7 +183,7 @@ fn Session::relationship_source(
   )
   let snapshot : RelationshipSnapshot = {
     main: self.main,
-    slides: self.slides.map(slide => slide.tree),
+    slides: self.slides.map(slide => slide.tree.part),
     parts: parts.copy(),
     media: self.media.copy(),
     removed: self.removed.copy(),

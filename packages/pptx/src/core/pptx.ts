@@ -124,14 +124,21 @@ export type {
   PptxParagraphTab,
   PptxParagraphFormatting,
 } from "./pptx-format.js";
-import type { CompactLayoutRequest, WorkerLayout } from "./pptx-layout-rows.js";
-import type { PptxPrintLayout, PptxLayout } from "./pptx-output.js";
+import type {
+  PptxPrintLayout,
+  PptxLayout,
+  PptxPointerPreview,
+} from "./pptx-output.js";
 import type {
   EncodedImage,
   ImagePreparation,
   RasterHeader,
 } from "@open-document/wasm/abi/drawing";
-export type { PptxPrintLayout, PptxLayout } from "./pptx-output.js";
+export type {
+  PptxPrintLayout,
+  PptxLayout,
+  PptxPointerPreview,
+} from "./pptx-output.js";
 
 import type { PptxEditView, PptxGuides, PptxSnapping } from "./pptx-view.js";
 export type {
@@ -281,11 +288,13 @@ export type PptxResult<C extends PptxCommand> = C extends {
         changedObjects: PptxQuery["objects"];
         candidateId: number;
       }
-    : C extends { operation: "dragPptx" }
-      ? PptxQuery & { candidateId: number }
-      : C["operation"] extends "rasterHeaderPptx"
-        ? RasterHeader
-        : Result<C>;
+    : C extends { operation: "previewPointerPptx" }
+      ? PptxPointerPreview
+      : C extends { operation: "dragPptx" }
+        ? PptxQuery & { candidateId: number }
+        : C["operation"] extends "rasterHeaderPptx"
+          ? RasterHeader
+          : Result<C>;
 
 export { isPptxCommand } from "./pptx-command.js";
 
@@ -517,16 +526,6 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
     this.call({ operation: "supplyPptxRange", bytes });
   }
 
-  /** @internal Read a wire layout for the Worker. */
-  layoutForWorker(profile: CompactLayoutRequest["profile"]): WorkerLayout {
-    const request: CompactLayoutRequest = {
-      operation: "layoutPptx",
-      profile,
-      compactImageRows: true,
-    };
-    return this.call<WorkerLayout>(request);
-  }
-
   execute<C extends PptxCommand>(command: C): PptxResult<C> {
     checkPptxInput(command, this.inputLimits());
     let value: unknown;
@@ -553,7 +552,7 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
         ...info,
         images: info.images.map((image) =>
           typeof image === "number"
-            ? btoa(this.outputString(image))
+            ? this.outputBase64(image)
             : this.readImage(image),
         ),
         media: info.media.map((clip) => ({
@@ -561,7 +560,7 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
           bytes:
             command.prepareResources === true
               ? this.outputBytes(clip.bytes)
-              : btoa(this.outputString(clip.bytes)),
+              : this.outputBase64(clip.bytes),
         })),
       };
     } else if (command.operation === "objectFragmentResourcesPptx") {
@@ -579,13 +578,11 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
           ? this.call<EncodedImage<number>[]>(command).map((image) =>
               this.readImage(image),
             )
-          : this.call<number[]>(command).map((slot) =>
-              btoa(this.outputString(slot)),
-            );
+          : this.call<number[]>(command).map((slot) => this.outputBase64(slot));
     } else if (command.operation === "objectFragmentMediaPptx") {
       value = this.call<PptxFragmentMedia<number>[]>(command).map((clip) => ({
         ...clip,
-        bytes: btoa(this.outputString(clip.bytes)),
+        bytes: this.outputBase64(clip.bytes),
       }));
     } else if (
       command.operation === "openPptx" ||
@@ -596,11 +593,7 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
         ...command,
         dateTime: presentationDateTime(command.dateTime),
       });
-    else if (command.operation === "layoutPptx")
-      value = this.call({
-        operation: command.operation,
-        profile: command.profile,
-      });
+    else if (command.operation === "layoutPptx") value = this.call(command);
     else value = this.call(command);
     return value as PptxResult<C>;
   }

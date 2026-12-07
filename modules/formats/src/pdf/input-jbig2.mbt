@@ -48,7 +48,7 @@ fn jbig2_samples(
       9
     }
   }
-  let stride = (width + 7) / 8
+  let stride = ((width.to_int64() + 7L) / 8L).to_int()
   @pdfcore.sdk_decoded(stride * height)
   let output : Array[Byte] = Array::make(stride * height, 0)
   let mut page : Int64? = None
@@ -121,9 +121,9 @@ fn jbig2_samples(
       let y = jbig2_word(bytes, start + 12)
       guard region_width > 0 &&
         region_height > 0 &&
-        region_width <= 4096 &&
-        region_height <= 4096 &&
-        region_width * region_height <= 4194304 &&
+        region_width <= 2147483647L &&
+        region_height <= 2147483647L &&
+        region_width * region_height <= 2147483647L &&
         x <= 2147483647L &&
         y <= 2147483647L else {
         @failure.reject(

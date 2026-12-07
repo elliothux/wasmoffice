@@ -126,6 +126,14 @@ fn ConnectorEnd::resolved(
   self : ConnectorEnd,
   objects : Array[Object],
 ) -> ConnectorEnd raise @failure.Failure {
+  self.resolve_target(id => objects.iter().find_first(o => o.id == id))
+}
+
+///|
+fn ConnectorEnd::resolve_target(
+  self : ConnectorEnd,
+  find : (String) -> Object?,
+) -> ConnectorEnd raise @failure.Failure {
   guard [self.x, self.y].all(v => !v.is_nan() && !v.is_inf() && v.abs() <= 14400) &&
     self.site >= 0 &&
     self.site <= 255 &&
@@ -138,7 +146,7 @@ fn ConnectorEnd::resolved(
     }
     return self
   }
-  guard objects.iter().find_first(o => o.id == self.target) is Some(target) else {
+  guard find(self.target) is Some(target) else {
     @failure.reject(
       "protected-content", "Connection requires a supported local shape or picture",
     )

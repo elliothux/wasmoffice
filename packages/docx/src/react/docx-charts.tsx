@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { DocumentEditor, DocumentCharts } from "../web/editor.js";
 import type { ChartSettings } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -21,6 +21,7 @@ export function DocxCharts({
   insertDisabled: boolean;
 }) {
   const t = messages(state.locale);
+  const chooseLabel = useId();
   const [catalog, setCatalog] = useState<DocumentCharts>();
   const [id, setId] = useState<number>();
   const [draft, setDraft] = useState<ChartSettings>(initialChart);
@@ -50,7 +51,7 @@ export function DocxCharts({
       state.document?.composition ||
       state.document?.dragging ||
       state.document?.paused ||
-      state.document?.stopped ||
+      state.document?.recoveryNeeded ||
       !selection ||
       selection.anchor.paragraph !== selection.focus.paragraph ||
       Math.abs(selection.anchor.offset - selection.focus.offset) !== 1
@@ -79,7 +80,7 @@ export function DocxCharts({
     state.document?.composition,
     state.document?.dragging,
     state.document?.paused,
-    state.document?.stopped,
+    state.document?.recoveryNeeded,
     selection?.anchor.paragraph,
     selection?.anchor.offset,
     selection?.focus.paragraph,
@@ -107,9 +108,9 @@ export function DocxCharts({
         </button>
         {!!catalog?.items.length && (
           <label>
-            {t.chartChoose}
+            <span id={chooseLabel}>{t.chartChoose}</span>
             <select
-              aria-label={t.chartChoose}
+              aria-labelledby={chooseLabel}
               value={id ?? ""}
               onChange={(event) =>
                 choose(
@@ -137,7 +138,6 @@ export function DocxCharts({
           <label key={label}>
             {label}
             <input
-              aria-label={label}
               type="number"
               min={min}
               max={14400}
@@ -226,7 +226,7 @@ export function DocxCharts({
         )}
         {current && (
           <DocxDrawingPosition
-            key={`${current.id}:${catalog?.revision}`}
+            key={current.id}
             controller={controller}
             state={state}
             drawing={current}

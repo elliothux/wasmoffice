@@ -31,7 +31,9 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 共享成功/错误响应、Office 预算及 DOCX 查询外层、文本项和编辑状态使用私有响应结构。原协议中的可空字段继续显式映射为值或 `Json::null()`；直接派生 `Option` 字段会省略 `None`，直接转换 `Some` 也会改变结构。DOCX 关系项和格式详情仍沿用原映射。
 
-PDF 渲染在核心缓存最近一份编码主体，保留原有页面状态更新。固定切片在创建缓存时完成，`id/reused` 每次生成；页内容用原 `Json.stringify()` 序列化。缓存按不可变 regions 对象身份复用，最多 4,194,304 个 UTF-16 单元；更大的响应完整输出但不缓存。视图释放、编辑/字体失效和关闭均清理缓存。Bridge 的 `encoded_response` 只包装核心已编码 JSON，错误仍复用原映射；其他 PDF 响应继续标准序列化，ABI 对象形状保持。
+四个格式由 MoonBit 直接编码 `FlatSceneBuffer`。缓冲区的绘制区域目录记录场景节点的语义标识、内容哈希、绘制边界及指令字节范围。PDF 坐标保留 `Float64` 精度。浏览器将变动节点的旧、新边界合并为脏区，并跳过不相交的指令范围。
+
+编辑器把静态底图及脏区栅格化交给 Worker 的 `OffscreenCanvas`，再将位图写入可读的主画布。选区、光标和手势叠层在主线程绘制。PPTX 和 PDF 的预览方法返回 `ImageBitmap`，调用方在使用完毕后调用 `close()`。UI 的缩略图缓存按页内容版本复用位图，并在替换、淘汰或关闭时释放资源。
 
 包构建用固定工具链的 `moon-wasm-opt -Oz` 优化全格式和四个单格式引擎。全格式引擎先执行 `--gufa` 流分析，再迭代执行体积优化。构建按分发字节生成 SHA-256 构建身份。任一优化产物超过 8 MiB 时，构建在写入包文件前失败。
 
@@ -60,13 +62,13 @@ PDF 渲染在核心缓存最近一份编码主体，保留原有页面状态更�
 
 句柄持有编译结果。Client 首次将 `WebAssembly.Module` 结构化克隆到 Worker，由 Worker 实例化。同一运行环境中的同一 Module 复用一个 Wasm 实例，每个文档各有上下文。实例共享已解析字体和基础字形轮廓。字体别名、回退顺序和资源预算按文档计算。
 
-每个打开的 Client 独占一个 Worker。随包提供的 Worker 确认释放上下文后，可由相同模块和脚本 URL 的后续 Client 复用。浏览器页面最多保留一个空闲 Worker，最长 15 秒。取消在途请求或通信失败时直接终止 Worker。
+每个打开的 Client 独占一个 Worker。随包提供的 Worker 确认释放上下文后，可由相同模块和脚本 URL 的后续 Client 复用。浏览器页面最多保留一个空闲 Worker，最长 15 秒。调用方可用 `AbortSignal` 取消请求。释放时仍有未结请求、通信失败或 Worker 未确认释放，连接会终止 Worker。
 
 低层同步调用使用 `openDocx(engine)` 等格式工厂；浏览器使用 `FoundationClient.open(engine, workerUrl, signal?)`、`XlsxClient.open`、`PptxClient.open` 或 `PdfClient.open`。DOCX 的 `FoundationSession`/`FoundationClient` 名称仅表示 DOCX 绑定。每会话只拥有一种格式，公共连接通过类型参数接受该格式协议。
 
-无 UI 的浏览器接入使用 `*WorkerSession.open(engine, workerUrl, signal?)`。会话接收同一格式的 `execute(command)` 调用。先执行打开或新建命令，再查询、编辑和生成输出。一次只发送一个在途请求。用 `dispose()` 取消在途请求或释放会话。重开文件时创建新会话。同步核心用 `close()` 释放。
+无 UI 的浏览器接入使用 `*WorkerSession.open(engine, workerUrl, signal?)`。会话接收同一格式的 `execute(command)` 调用。先执行打开或新建命令，再查询、编辑和生成输出。请求以递增 `id` 对应响应。默认 `interactive`（P0）按接收顺序执行；`viewport`（P1）以 `coalesce` 键保留最新请求；`background`（P2）支持取消，缩略图可在资源阶段让出执行机会。同步 Wasm 调用在一次进入中完整执行。用 `dispose()` 结束连接并释放会话。重开文件时创建新会话。同步核心用 `close()` 释放。
 
-无 UI 入口由核心处理支持的文件内容，调用方提供文件与字体字节。布局、渲染数据和输出分别按格式合同使用。剪贴板、平台位图解码、浏览器媒体探测与下载由交互宿主或显式适配器负责。交互客户端复用 Worker 会话，并保留既有资源准备流程。
+无 UI 入口由核心处理支持的文件内容，调用方提供文件与字体字节。布局、渲染数据和输出分别按格式合同使用。剪贴板和下载由交互宿主接入。核心可从支持的嵌入图像格式读取尺寸；浏览器会话在 Worker 解码并转移 `ImageBitmap`，需要的像素提取也在 Worker 完成。同步会话由宿主提供需要解码的像素。
 
 ### 无 UI 示例与静态资源
 
@@ -79,6 +81,8 @@ Node 示例从已安装的包读取 Wasm。复制示例和样本到消费项目�
 ### CSP 与资源错误
 
 同源部署已在 Chrome 下验证以下策略。服务端为每个 HTML 响应生成新的 nonce，将同一个值用于 `style-src` 和示例入口 `<script id="example-script">` 的 `nonce` 属性。示例把该值传给编辑器 `styleNonce`，供 Shadow DOM 样式和 Base UI 弹层使用。宿主自行挂载时也传入响应的 nonce。
+
+未配置 `styleNonce` 时，同一 Document 的编辑器实例共享构造样式表。配置 nonce 时，各 ShadowRoot 使用带 nonce 的样式元素。
 
 ```http
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'nonce-<per-response-nonce>'; connect-src 'self'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'
@@ -94,9 +98,15 @@ Use `slots.toolbar`, `navigation`, `properties`, `status` and `actions` to compo
 
 `commands.getSnapshot(id)` returns the command state, including pressed, mixed and disabled states. Use `captureTarget()` before opening host controls that act on the current selection. Pass the returned target to `execute(id, target)`. Text format commands check it again in the edit queue before writing, so an earlier queued selection change invalidates the action. An instance in `view` mode guards changes at the browser command boundary. Complete any active draft, composition or gesture before switching modes.
 
+Use `useEditorCommand(id, commands)` to update a React control when its command state changes. SDK command objects expose `subscribeCommand(id, listener)` for imperative consumers. The mounted instance's `getSnapshot()` and `subscribe(listener)` expose the full document snapshot. Each custom slot receives that snapshot through its own subscription.
+
+The default UI publishes `shell`, `status`, `history`, `interactionLock`, `selectionToolbar`, `catalog`, and `inspector` through `EditorStore`. A domain's version advances when its value changes. Use `useEditorSlice` with a selector and provide an equality function for a structured result. The catalog observes page or sheet structure, and each thumbnail observes its own cached image. The inspector mounts the active task and observes its format-specific projection where one is declared.
+
+Key property controls by document targets, such as a sheet and drawing ID. Use `useTargetDraft` for controlled edits and return the queued write promise to keep optimistic values visible while a command runs. The committed worker result supplies the value after success, failure, undo, and redo.
+
 Import `EditorFontControls` from `@open-document/ui` to reuse the font family selector and point-size field. Pass the current selection's family and size, the font profile, and the format's size limits. Use `null` for mixed values. The family selector includes the current family and the named base entries in the profile. The `apply(change, target)` callback receives a family or size change and the captured target. Use `commands.assertTarget(target)` inside the format method's queued verification callback before applying the change.
 
-Use `EditorPanel` in a properties slot for the same panel frame, initial focus and Escape behavior as the default editor. Its `close` callback owns visibility and can call the slot's `focus()` to return to the document. `EditorColorPalette` and `EditorTablePicker` use the slot's `portal` for instance-local popups. Both capture a command target when the popup opens. Use `commands.assertTarget(target)` inside the queued format or insert callback. The palette accepts six RGB hex digits and uses `null` for mixed colors. The table picker uses an 8×8 grid with pointer and keyboard input. `EditorSymbolPicker` opens a symbol grid from a ribbon trigger, closes on choice and calls `insert(symbol)`; return focus to the document inside that callback. Pass `iconOnly` to `EditorCommandButton` for frequent toggles; the label stays the accessible name and tooltip. `AccentIcon` renders the decorative multi-shade icons used for format badges and notices, tinted by the CSS `color` of its container. Pass `icon` to `EditorPanel` and `EditorToolbarGroup` to title a panel or panel section. Inside a panel, unclassed sections, fieldsets and forms lay fields out on full rows and wrap actions inline; a heading that repeats the panel title is kept for assistive technology only.
+Use `EditorPanel` in a properties slot for the same panel frame, initial focus and Escape behavior as the default editor. Its `close` callback owns visibility and can call the slot's `focus()` to return to the document. `EditorColorPalette` and `EditorTablePicker` use the slot's `portal` for instance-local popups. Both capture a command target when the popup opens. Use `commands.assertTarget(target)` inside the queued format or insert callback. The palette accepts six RGB hex digits and uses `null` for mixed colors. The table picker uses an 8×8 grid with pointer and keyboard input. `EditorSymbolPicker` opens a symbol grid from a ribbon trigger, closes on choice and calls `insert(symbol)`; return focus to the document inside that callback. Pass `iconOnly` to `EditorCommandButton` for frequent toggles; the label stays the accessible name and tooltip. `AccentIcon` renders the decorative multi-shade icons used for format badges and notices, tinted by the CSS `color` of its container. Pass `icon` to `EditorPanel` and `EditorToolbarGroup` to title a panel or panel section. Inside a panel, unclassed sections, fieldsets and forms lay fields out on full rows and wrap actions inline; use `EditorPanelHeading` for a heading or legend that repeats the panel title. The repeated text stays available to assistive technology.
 
 Set the `--od-editor-*` CSS properties on the editor host or an ancestor. The supported color suffixes are `surface`, `subtle`, `workspace`, `ink`, `muted`, `line`, `hover`, `accent`, and `danger`. Use `radius` for button corners, `font-size` for UI text size, and `density` for control spacing. The defaults are `13px` for text and `1` for density. Density is limited to `0.8`–`1.25`. The active light or dark theme supplies values for properties the host leaves unset. These settings apply to the shell and its popups, with document zoom controlled independently. Shell motion stays under 250 ms and collapses to instant changes when the user enables reduced motion.
 
@@ -110,7 +120,7 @@ Set the `--od-editor-*` CSS properties on the editor host or an ancestor. The su
 
 After building the example and starting the static server above, open `http://127.0.0.1:4174/react.html` in Chrome and choose **Open sample**. The example mounts the editor in React Strict Mode and shares bold between the editor and an external host control. Choose **Custom toolbar** and **Formatting panel** to open the host panel and apply text color. Toggle **Spacious UI** to apply host CSS settings to the mounted editor. **Close editor** runs the normal save prompt before React unmounts the editor. Open the sample again to create a fresh session. [React example](../../examples/web-sdk/react.tsx)
 
-XLSX 的 `XlsxSession` 与 `XlsxClient` 统一使用 `execute(command)`。命令联合类型和返回类型从 core 的无状态处理函数推导，Worker 直接转发。连接使用 `{ id, command }` 区分请求编号与原生对象身份。宿主的查找组合流程位于 `SpreadsheetEditor.search`，共享既有草稿和编辑屏障。
+XLSX 的 `XlsxSession` 与 `XlsxClient` 统一使用 `execute(command)`。命令联合类型和返回类型从 core 的无状态处理函数推导，Worker 直接转发。连接使用 `{ id, lane, command }` 区分请求编号、车道与原生对象身份。宿主的查找组合流程位于 `SpreadsheetEditor.search`，共享既有草稿和编辑屏障。
 
 XLSX 视口的单元格以紧凑数组穿过 Wasm 和 Worker。直接会话和浏览器 Client 交付相同的 `XlsxViewport` 字段。
 
@@ -122,7 +132,11 @@ DOCX 的 `FoundationSession` 与 `FoundationClient` 使用同一模式。Session
 
 四格式的 Canvas 共用 `CanvasSurface` 管理图片别名、位图、像素和颜色平面。宿主负责解码与原生资源注册，Surface 负责去重、裁剪与释放，并拒绝关闭后的异步资源入库。
 
-字体由宿主显式提供。`addFont` 使用有界八位字符串进入各格式 ABI。单次输入上限由核心 `inputLimits` 提供，Session 缓存结果，Worker 初始化时带回连接。编码与结构化克隆前共用 `checkFontInput`。累计字体预算由核心字体库检查，见[共享格式合同](formats/shared.md)。ABI 4 将请求 JSON 与最多两个八位字符串分开传入 Wasm，核心按操作检查字节上限。响应 JSON 携带本次调用的输出槽位，宿主读取八位字符串后释放槽位。Wasm 和 Worker 各保留上一批绘制轮廓，重复路径只传键，SDK 交付完整绘制批次。错误类型归 wasm 基础层。Renderer 位于 `@open-document/web-core/drawing`，绘制合同位于 `@open-document/wasm/abi/drawing`。
+字体由宿主显式提供。单次输入上限由核心 `inputLimits` 提供，Session 缓存结果，Worker 初始化时带回连接。发送前共用 `checkFontInput`。累计字体预算见[共享格式合同](formats/shared.md)。
+
+ABI 19 用 `js-string` 传递请求 JSON 和文本，用线性内存中的 64 KiB 暂存区分块传递 `Uint8Array`。请求可带多个按索引读取的附件。响应中的输出槽位只读取一次。加载器启用 `js-string` 和空模块名的导入字符串常量，无需宿主函数。空模块名减少每条字符串导入的二进制开销。Worker 将独占的场景 `ArrayBuffer` 和位图作为 transferable 发送。场景内含区域偏移、绘制指令和 UTF-8 字符串表。Renderer 位于 `@open-document/web-core/drawing`，绘制合同位于 `@open-document/wasm/abi/drawing`。
+
+编辑帧把命令、提交状态和绘制结果放在一次 Worker 往返中。若提交成功后绘制失败，响应仍携带已提交修订。PPTX 母版与布局、XLSX 工作表与表格样式、PDF 页面与表单选项的目录版本按会话保留。新版本携带完整值，同版本可只携带索引和版本。释放会话时清除保留数据。
 
 PPTX 查询还返回导入文件、图片/海报、媒体及 RGBA 注册限额。数值归原生格式与图像模块；Session、Client、媒体准备和六处文件选择入口复用它们。共享 `WasmSession/OfficeSession/Connection` 用限额类型参数保留格式字段；共同字体检查保持。PPTX 的命令输入检查归 `checkPptxInput`，具体接口见[PPTX 合同](formats/pptx-editing.md#pptx)。
 
@@ -138,13 +152,13 @@ PPTX 的 45 个顶层入口已采用类型化请求和查表分发。导入索�
 
 DOCX 的 125 个顶层入口已迁移到查表分发。位置、选区、输入分组和输入法标识使用类型化字段。布局响应采用 `derive(ToJson)`，图片准备、修订失效和过期布局拒绝沿用原规则。页码、格式和表格等复杂内容由现有领域解析器处理。
 
-共享 Worker 转移保存、导出和 PDF 提取、拆分、转换所返回的完整文件缓冲区。结果仍为原有字节数组及元数据。局部视图、共享缓冲区和图片资源查询沿用结构化克隆。
+共享 Worker 转移保存、导出和 PDF 提取、拆分、转换所返回的完整文件缓冲区。结果仍为原有字节数组及元数据。共享缓冲区和部分字节视图继续使用结构化克隆。
 
 核心在绘制批次中标出图片裁剪框和可见交集，PPTX 放映媒体重写资源键时保留这两个字段。渐变裁剪保留指令索引，并携带轴向端点及变换顺序。Canvas 使用当前设备变换完成采样与像素对齐。
 
 必填可空字段使用私有解码器，接受标量或 `null`，拒绝缺失字段。固定工具链的 `Option::from_json` 使用单元素数组表示非空值，不能直接用于现有可空标量协议；派生结构的直接可选字段接受标量或缺失，已用固定工具链检查。
 
-页面列表、拆分组与拆分区域各自先检查 1024 项上限，再解码内容；画笔、表单选项、控件与脱敏区域保留各自的 4096 项上限，坐标数组最多 32768 项。脱敏仍区分修订参数错误与 `invalid-selection`。表单 `value/defaultValue` 必须出现，但可为 `null`；图片替换标识、图片 `size` 与打开密码区分缺失和 `null`。渲染缺失的 `activate/reuse` 分别补为 `true/false`。导入和 RGBA 字节沿原有有界字节入口。渲染直接返回核心缓存的编码字符串；其他表项各序列化一次 JSON，外层统一补成功或错误封装。转换与脱敏结果使用 `derive(ToJson)`，转换的空字节结果保留显式 `null`。Office 命令仍在迁移，原手工字段函数仅保留给现有调用者。
+页面列表、拆分组与拆分区域各自先检查 1024 项上限，再解码内容；画笔、表单选项、控件与脱敏区域保留各自的 4096 项上限，坐标数组最多 32768 项。脱敏仍区分修订参数错误与 `invalid-selection`。表单 `value/defaultValue` 必须出现，但可为 `null`；图片替换标识、图片 `size` 与打开密码区分缺失和 `null`。渲染缺失的 `activate/reuse` 分别补为 `true/false`。导入和 RGBA 字节使用有界附件。绘制响应使用场景槽位；其他表项序列化 JSON，外层统一封装成功或错误。转换与脱敏结果使用 `derive(ToJson)`，转换的空字节结果保留显式 `null`。Office 命令仍在迁移，原手工字段函数仅保留给现有调用者。
 
 ## 默认 Web UI
 

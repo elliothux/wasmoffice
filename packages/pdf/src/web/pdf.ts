@@ -1,6 +1,6 @@
 import type { EngineHandle } from "@open-document/wasm";
-import { decodeImage } from "@open-document/web-core/image";
-import type { PdfCommand, PdfRasterPixels } from "../core/pdf.js";
+import type { PdfCommand } from "../core/pdf.js";
+import type { PdfRasterEdit } from "../core/pdf-media.js";
 export type { PdfInputLimits } from "../core/pdf.js";
 import { PdfWorkerSession } from "../headless.js";
 
@@ -47,29 +47,8 @@ export class PdfClient extends PdfWorkerSession {
   ): Promise<PdfClient> {
     return new PdfClient(await this.connect(engine, workerUrl, signal));
   }
-  async decodeRaster(bytes: Uint8Array): Promise<PdfRasterPixels> {
-    const source = new Blob([new Uint8Array(bytes).buffer]);
-    const windowBytes =
-      source.size <= this.inputLimits().rgbaBytes ? source.size : 65536;
-    let offset = 0;
-    while (true) {
-      const result = await this.execute({
-        operation: "rasterHeaderPdf",
-        bytes: new Uint8Array(
-          await source.slice(offset, offset + windowBytes).arrayBuffer(),
-        ),
-        offset,
-        total: source.size,
-        decode: true,
-      });
-      if ("bytes" in result) return result;
-      if (!("nextOffset" in result)) {
-        const { bitmap, rgba } = await decodeImage(source, result);
-        const { width, height } = bitmap;
-        bitmap.close();
-        return { width, height, bytes: rgba };
-      }
-      offset = result.nextOffset;
-    }
+  override async editRaster(command: PdfRasterEdit) {
+    checkViewCommand(this.readOnly, new Set<string>(), command.operation);
+    return super.editRaster(command);
   }
 }

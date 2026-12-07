@@ -115,7 +115,7 @@ fn Session::picture_drawing(
   self : Session,
   sheet : Sheet,
 ) -> (String, Tree)? raise @failure.Failure {
-  let tree = Tree::new(sheet.document)
+  let tree = Tree::sheet_metadata(sheet.document, ["drawing"])
   guard tree.one(tree.sheet_root().id, "drawing") is Some(node) else {
     return None
   }
@@ -215,13 +215,9 @@ fn Session::parse_sheet_objects(
     @failure.reject("unsupported-drawing", "Expected a worksheet drawing")
   }
   let anchors = tree.children.get(root.id).unwrap_or([])
-  guard anchors.length() <= 256 else {
-    @failure.reject("limit-exceeded", "Worksheet pictures exceed256 entries")
-  }
   let relationships = self.relationships()
   let ids : Map[String, Unit] = Map([])
   let result : Array[SheetObject] = []
-  let mut source_bytes = 0
   for frame in anchors {
     guard frame.uri == picture_uri &&
       ["absoluteAnchor", "oneCellAnchor", "twoCellAnchor"].contains(frame.name) &&
@@ -405,12 +401,6 @@ fn Session::parse_sheet_objects(
         "unsupported-drawing", "Picture requires an internal image relationship",
       )
     }
-    let bytes = self.picture_bytes(link.target)
-    source_bytes += bytes.length()
-    guard source_bytes <= 16777216 else {
-      @failure.reject("limit-exceeded", "Worksheet image sources exceed16MiB")
-    }
-    ignore(@image.type_info(bytes))
     let props = tree.picture_node(source.id, "spPr")
     let transform = tree.picture_child(
       props.id,

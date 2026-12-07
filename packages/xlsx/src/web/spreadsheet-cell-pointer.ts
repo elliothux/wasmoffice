@@ -3,6 +3,10 @@ import { xlsxBounds } from "../core/xlsx-geometry.js";
 import type { XlsxViewport } from "../core/xlsx.js";
 import type { PointerHost } from "./spreadsheet-pointer.js";
 import type { XlsxClient } from "./xlsx.js";
+import {
+  GestureOverlay,
+  rectangleOutline,
+} from "@open-document/web-core/gesture-overlay";
 
 interface CellGesture {
   id: number;
@@ -43,6 +47,8 @@ export function bindCellSelection(
 ) {
   let active: CellGesture | undefined;
   let frame = 0;
+  const highlight = new GestureOverlay(canvas);
+  const clearReference = () => highlight.paint(undefined, 1);
   const options = { signal };
   const run = (action: () => Promise<void>, quiet = false) =>
     void host.run(action, quiet).catch((error: unknown) => {
@@ -221,6 +227,7 @@ export function bindCellSelection(
   }
 
   function cancel() {
+    clearReference();
     cancelAnimationFrame(frame);
     frame = 0;
     if (!active) return;
@@ -235,12 +242,26 @@ export function bindCellSelection(
     (event) => {
       if (event.button !== 0 || active || host.current().disabled) return;
       event.preventDefault();
+      const { layout, scale } = host.current();
+      if (layout && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const { x, y, outside } = gridPoint(event, layout, scale);
+        const cell = outside ? undefined : visibleCell(layout, x, y);
+        if (cell && host.reference(cell.address)) {
+          const outline = rectangleOutline(
+            cell.left,
+            cell.top,
+            cell.right - cell.left,
+            cell.bottom - cell.top,
+          );
+          highlight.paint({ points: outline.points }, scale);
+          return;
+        }
+      }
       const gesture: CellGesture = {
         id: event.pointerId,
         sheet: host.current().query.sheet,
         append: !event.shiftKey && (event.ctrlKey || event.metaKey),
       };
-      const { layout, scale } = host.current();
       if (gesture.append && layout) {
         const { x, y, outside } = gridPoint(event, layout, scale);
         const origin = outside ? undefined : visibleCell(layout, x, y);
@@ -308,6 +329,7 @@ export function bindCellSelection(
       options,
     );
   return {
+    clearReference,
     prepareContextMenu(event: MouseEvent, pending: AbortSignal) {
       if (
         event.target !== canvas ||

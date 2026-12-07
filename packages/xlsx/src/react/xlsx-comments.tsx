@@ -25,7 +25,7 @@ export function XlsxComments({
   const blocked =
     snapshot.composition ||
     snapshot.paused ||
-    snapshot.stopped ||
+    snapshot.recoveryNeeded ||
     snapshot.draft;
   const selection = query.selection.address;
   useEffect(() => {

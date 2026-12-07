@@ -41,6 +41,7 @@ fn supported_annotation_kind(object : @syntax.PdfObject) -> Bool {
 fn annotation_reason(
   document : @pdflite.PdfDocument,
   object : @syntax.PdfObject,
+  dependencies? : Set[Int32],
 ) -> String raise @failure.Failure {
   if !supported_annotation_kind(object) {
     return "Unsupported annotation type"
@@ -77,7 +78,7 @@ fn annotation_reason(
       if value == @syntax.PdfNull {
         continue
       }
-      let supported = try resolve(document, value) catch {
+      let supported = try resolve(document, value, dependencies?) catch {
         _ => false
       } noraise {
         PdfNull => true
@@ -329,12 +330,13 @@ fn annotation_appearance(
 fn render_appearances(
   context : ContentContext,
   state : GraphicsState,
+  nodes : Array[@layout.SceneSpan],
 ) -> Array[(PdfAnnotationHit, Int32, Int32)] raise {
   let document = context.session.document
-  let page = document.lookup_object_or_null(context.page.number)
   let mut fields : Array[FormField]? = None
   let hits : Array[(PdfAnnotationHit, Int32, Int32)] = []
-  for index, reference in annotation_refs(document, page) {
+  for
+    index, reference in context.session.page_annotation_index(context.page).references {
     let mut object = resolve(document, reference)
     if is_name(raw(object, "Subtype"), "Popup") {
       continue
@@ -467,6 +469,21 @@ fn render_appearances(
       context.displayComplete = page_complete && appearance_complete
       let draws_end = context.commands.length()
       context.restore()
+      let identity = context.session.annotation_identity(
+        context.page,
+        reference,
+        index,
+      )
+      let kind = if is_name(raw(object, "Subtype"), "Widget") {
+        "widget:"
+      } else {
+        "annotation:"
+      }
+      nodes.push({
+        nodeId: kind + identity,
+        start: before,
+        end: context.commands.length(),
+      })
       if context.session.ranged is None &&
         appearance_complete &&
         supported_annotation_kind(object) &&
@@ -484,7 +501,7 @@ fn render_appearances(
         hits.push(
           (
             {
-              id: context.session.annotation_identity(page, reference, index),
+              id: identity,
               bounds: {
                 x: left,
                 y: top,

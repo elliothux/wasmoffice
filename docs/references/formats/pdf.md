@@ -24,19 +24,21 @@ Type3 字形程序复用内容解释器，支持 `d0/d1` 和水平 FontMatrix（
 
 读取支持 DeviceGray/DeviceRGB 的 1 位打包样本，按行忽略填充位并应用 Decode。CCITT/CCF 只用于 1 位 DeviceGray 图像，支持 Group 3 一维/混合编码和 Group 4；Rows 缺省或为零时以图像高度约束解码。尺寸冲突、截断和预算耗尽拒绝。普通软遮罩仍限既有 8 位灰度范围；JPX 灰度按下述解码精度归一，损坏传真行恢复与无压缩传真扩展尚未实现；阅读支持不自动开放源对象重写。
 
+Indexed 图像支持 1、2、4、8 位索引，按行读取填充前的样本。在 `Decode` 后取整并限制到调色板。调色板最多 256 项，接受字符串或流，基色使用 DeviceGray、DeviceRGB、DeviceCMYK 或已支持的 ICC 配置。转换调色板后复用图像尺寸、解码预算和软遮罩检查。原格式保存保留源流。 [ONLYOFFICE 索引色](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/GfxState.cc#L1885-L2035)
+
 DeviceRGB/DeviceGray 的绘制分量先截为 16.16 定点值，再舍入到 RGB 字节，依据 [ONLYOFFICE 颜色转换](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/GfxState.h#L75-L99)。核心读取 ICC v2/v4 的 RGB 色度矩阵和 Gray 曲线，支持 XYZ 矩阵、单调采样曲线、gamma、type 0 幂函数和 type 3/4 分段参数曲线，再转换到 sRGB。Gray 的相对色度使用 PCS D50 轴，保留并验证源白点。命名 ColorSpace、DefaultRGB 及标准分量范围沿同一路径解析。配置最多 1 MiB、128 个标签、每曲线 4096 个样本，每页最多 256 份。截断、越界、循环别名、查找表配置和其他参数曲线拒绝。受支持 ICC 图像在 Decode、SMask 和 Matte 后由核心转换。每张图像缓存最先遇到的 256 种颜色及最多 4096 个近期 RGB 颜色。RGB 表复用每通道的 8 位曲线结果和 sRGB 舍入阈值，临界值按原始计算顺序求值。表、像素和颜色转换均扣预算，alpha 保持。 [ICC.1:2022](https://www.color.org/specifications/ICC.1-2022-05.pdf) · [W3C CSS Color 4](https://www.w3.org/TR/css-color-4/#color-conversion-code)
 
 `Tr` 模式 1 和 2 分别绘制描边与填充加描边。TrueType、CFF 和 Type1 的轮廓先转到 PDF 用户坐标，页面变换再统一作用于轮廓和线宽。描边使用源颜色、线型及透明度。文字仍可搜索和选择，源对象重构受保护。文字裁剪模式保留明确诊断。 [ONLYOFFICE 文字渲染](https://github.com/ONLYOFFICE/core/blob/b18715ae811aaa5cd9dae2dd9a4b9412d38b8b7b/PdfFile/lib/xpdf/SplashOutputDev.cc#L2216-L2280)
 
-8 位 RGB 或 Gray 的无预测器 Flate 图像可参与页面预览尺寸分配。源图最大单边 16,384、最多 16,777,216 像素。支持同尺寸的无预测器 Flate 灰度软遮罩。尺寸需要缩小时，布局先登记目标尺寸，绘制再逐张请求。Wasm 对颜色和遮罩分别逐行解压，校验完整样本数和 zlib 校验和，用相邻行的预乘色彩插值后恢复直通 RGBA。每页流式源样本总量最多为 `steps × 16`，临时行缓冲及 RGBA 仍扣解码字节预算。原件保存使用源数据，图片提取仍按原尺寸及其解码预算执行。
+8 位 RGB 或 Gray 的无预测器 Flate 图像可参与页面预览尺寸分配。源尺寸由字典、行字节和解码工作预算校验。支持同尺寸的无预测器 Flate 灰度软遮罩。尺寸需要缩小时，布局先登记目标尺寸，绘制再逐张请求。Wasm 对颜色和遮罩分别逐行解压，校验完整样本数和 zlib 校验和，用相邻行的预乘色彩插值后恢复直通 RGBA。每页流式源样本总量最多为 `steps × 16`，临时行缓冲及 RGBA 仍扣解码字节预算。原件保存使用源数据，图片提取仍按原尺寸及其解码预算执行。
 
 JBIG2Decode 接受单页、已知尺寸的嵌入段流或顺序文件头。即时通用区域支持 MMR，以及带四个合法自适应像素的算术模板 0；按页默认值或允许覆盖的区域操作合成，处理 OR/AND/XOR/XNOR/REPLACE、非字节对齐和页面外裁剪。结果反转成 PDF 的默认灰度位，沿用 Decode、颜色和源保存路径。实现归 [`input-jbig2.mbt`](../../../modules/formats/src/pdf/input-jbig2.mbt)及[算术解码](../../../modules/formats/src/pdf/input-jbig2-arithmetic.mbt)，算法参照固定 [ONLYOFFICE JBIG2Stream](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/JBIG2Stream.cc)和[算术状态](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/JArithmeticDecoder.cc)，未复制上游执行代码。
 
-每流最多 256 段，区域至多 4096×4096 且不超过 4,194,304 像素；输出、算术上下文和工作量扣除现有预算。段长度、页/区域尺寸、引用、自适应像素顺序、终止标记及编码标志先校验。符号字典、精化、其他算术模板与行预测、全局/被引用段、条带页和随机段序保持不完整诊断；截断、非法顺序和越界安全拒绝。能力不增加公共 API，也不开放源图片重构。参考范围及插值分歧见[测试说明](../testing.md#当前兼容证据入口)。
+每流最多 256 段。区域缓冲先检查可寻址范围，输出、算术上下文和工作量扣除解码预算。段长度、页/区域尺寸、引用、自适应像素顺序、终止标记及编码标志先校验。符号字典、精化、其他算术模板与行预测、全局/被引用段、条带页和随机段序保持不完整诊断；截断、非法顺序和越界安全拒绝。能力不增加公共 API，也不开放源图片重构。参考范围及插值分歧见[测试说明](../testing.md#当前兼容证据入口)。
 
 JPXDecode 由 MoonBit 有界解码 JP2 容器和裸 J2K，读取 1–16 位有符号/无符号分量并归一到 8 位。支持默认 precinct、LRCP/RLCP、多质量层、瓦片、顺序瓦片分段、5/3 与 9/7 逆小波、RGB 分量变换及 RESET/VSC/SEGSYM；SOP/EPH 按声明读取。MQ 算术状态与 JBIG2 共用。PDF 的 BitsPerComponent 与 Decode 按 JPX 规则忽略；显式色彩空间优先，省略时按容器或分量数推导 Gray/RGB/CMYK，并处理 sYCC。SMaskInData 的直通/预乘 alpha、Matte 与受支持外部软遮罩复用既有像素路径。JPX 灰度软遮罩允许省略 PDF 精度和色彩空间。
 
-图像边长最多 4096、像素最多 4,194,304、分量最多 5、瓦片最多 4096、质量层最多 256、小波层最多 16；块面积最多 4096，每带最多 65536 块。PDF 尺寸在瓦片分配前核对。容器、量化表、标记、包与样本范围先验证；编码流复制、树、系数、工作区及逐点运算扣除原预算。非默认 precinct、其他包顺序、编码旁路/逐段终止、ROI、HT、调色板、通道重排和内嵌 ICC 保持保护。普通 RGB/Gray/CMYK 与现有受支持 ICC 由 PDF 色彩空间进入，不因此扩大 ICC 配置支持。
+显示输出每边最多 4096 像素、RGBA 最多 16 MiB。JPX 合并瓦片样本时按目标采样。分量最多 5、瓦片最多 4096、质量层最多 256、小波层最多 16。块面积最多 4096，每带最多 65536 块。PDF 尺寸在瓦片分配前核对。容器、量化表、标记、包与样本范围先验证；编码流复制、树、系数、工作区及逐点运算扣除原预算。非默认 precinct、其他包顺序、编码旁路/逐段终止、ROI、HT、调色板、通道重排和内嵌 ICC 保持保护。普通 RGB/Gray/CMYK 与现有受支持 ICC 由 PDF 色彩空间进入，不因此扩大 ICC 配置支持。
 
 原始压缩流保持，完整显示的普通源图像沿既有裁剪合同编辑；裁剪保留隐藏像素，不是脱敏。C024 的裁剪、精确历史和保存重开已验证；其他源图像变体不自动授予资格。实现归 [`input-jpx.mbt`](../../../modules/formats/src/pdf/input-jpx.mbt)、[包读取](../../../modules/formats/src/pdf/input-jpx-packets.mbt)、[块解码](../../../modules/formats/src/pdf/input-jpx-codeblock.mbt)、[逆小波](../../../modules/formats/src/pdf/input-jpx-wavelet.mbt)及[图像接入](../../../modules/formats/src/pdf/input-jpx-images.mbt)。算法依据固定 ONLYOFFICE 随附 OpenJPEG 的 [Tier1 上下文表](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/DesktopEditor/raster/Jp2/openjpeg/openjpeg-2.4.0/src/lib/openjp2/t1_generate_luts.c)和[逆小波](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/DesktopEditor/raster/Jp2/openjpeg/openjpeg-2.4.0/src/lib/openjp2/dwt.c)独立实现，未复制上游执行代码。固定独立渲染及 Poppler 分量差异归[测试说明](../testing.md#当前兼容证据入口)。
 
@@ -44,7 +46,9 @@ DeviceCMYK 支持 `k/K`、命名资源、DefaultCMYK 和初始黑色。1 位打�
 
 DCT 图像按 PDF 声明的色彩空间转换。送给解码器的 JPEG 会移除首个扫描段前的内嵌 ICC 标记，保存时保留原始压缩流。 [PDF.js JPEG 标记解析](https://github.com/mozilla/pdf.js/blob/24de17e81b3357b30ffd710ec080be00d65ac98d/src/core/jpg.js#L913)
 
-无图像遮罩或仅有无预测器 Flate 灰度软遮罩的 RGB/Gray JPEG 支持最高 8192 像素边长及 16,777,216 源像素。超出常规单图或页面像素预算时，核心为页面上的可缩放图像分配预览尺寸，预览像素合计最多占用 8 MiB RGBA。图像响应的 `header` 给出源尺寸，`width` 和 `height` 给出解码目标。缩小带软遮罩的 JPEG 时，Chrome 解码原图并分条读取像素，给每个目标像素提供左上、右上、左下、右下四个 RGB 样本。核心逐行解压软遮罩，在相同源坐标处理 Decode 和 Matte，再按 alpha 加权插值并转换色彩。样本传输最多 16 MiB。页面继续使用原始图像位置和尺寸。原格式保存使用源流，提取和脱敏继续要求对应操作所需的完整数据。
+RGB/Gray JPEG 源尺寸以 JPEG 帧和 PDF 字典一致为准。核心按图像需求分配页面预览份额，每张输出以 4096 像素单边和 16 MiB RGBA 为上限。带 Flate 软遮罩的 JPEG 另为颜色取样预留传输空间。图像响应的 `header` 给出源尺寸，`width` 和 `height` 给出解码目标。缩小带软遮罩的 JPEG 时，Chrome 解码原图并分条读取像素，给每个目标像素提供左上、右上、左下、右下四个 RGB 样本。核心逐行解压软遮罩，在相同源坐标处理 Decode 和 Matte，再按 alpha 加权插值并转换色彩。样本传输最多 16 MiB。页面继续使用原始图像位置和尺寸。原格式保存使用源流。提取和脱敏需要经校验的原始样本，无法取得时拒绝。内联图像当前标记为显示不完整，页面继续呈现其余内容。
+
+视口 Worker 按场景图像框、当前缩放和设备像素比选择交付位图的采样级别。缩略图用自身画布比例。核心解码仍按页面分配的预览尺寸生成经色彩与遮罩处理的样本，视口采样只影响显示位图。
 
 `SA` 接受合法布尔值并保留源字典。绘制按固定 ONLYOFFICE 后端使用统一设备像素提示，不因该开关拒绝实际描边；非布尔值仍拒绝。描边宽度按当前变换后的最大宽度检查页面预算，绘制仍使用原始坐标和线宽。依据 [RendererOutputDev::updateStrokeAdjust](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/SrcReader/RendererOutputDev.cpp#L621-L624)和 [SplashOutputDev](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/SplashOutputDev.cc#L938-L951)。
 
@@ -209,15 +213,17 @@ await editor.dispose();
 client.dispose();
 ```
 
-viewer 提供 `snapshot`、`displayedPage`、`refresh`、`goToPage`、`navigatePage`、`setZoom`、`setReadingMode`、`selectText`、`selectRange`、`selectedText`、`copy`、`extractText`、`navigation`、`search`、`cancelSearch`、`nextMatch` 和 `showMatch(index)`。`showMatch` 使用从零开始的结果索引，定位并高亮命中，保留结果控件的焦点。editor 另外提供对象、页面编排、字段、批注、脱敏、转换及输出操作。`thumbnail(page)` 生成独立缩略图。`setReadingMode` 接受 single/continuous/double。`chooseProperty`、各 `begin…` 入口、`applyDraft` 和 `cancelDraft` 共用属性草稿。自定义 UI 可挂入稳定的 `propertyInput`。切页、换文档、刷新和输出前应用或取消草稿。组合期间禁止提交。默认 UI 的文件替换使用 `MountedEditor.open`。
+viewer 提供 `snapshot`、`displayedPage`、`refresh`、`goToPage`、`navigatePage`、`setZoom`、`setReadingMode`、`selectText`、`selectRange`、`selectedText`、`copy`、`extractText`、`navigation`、`search`、`cancelSearch`、`nextMatch` 和 `showMatch(index)`。`showMatch` 使用从零开始的结果索引，定位并高亮命中，保留结果控件的焦点。editor 另外提供对象、页面编排、字段、批注、脱敏、转换及输出操作。`thumbnail(page)` 生成独立缩略图。`setReadingMode` 接受 single/continuous/double。默认 UI 的文件替换使用 `MountedEditor.open`。
+
+`chooseProperty` 和各 `begin…` 入口开启类型化草稿。自定义界面可从 `getSnapshot().data.propertyDraft` 读取草稿，通过 `updateDraft(patch)` 更新。`applyDraft()` 提交草稿，`cancelDraft()` 恢复。无框架宿主也可挂载 `propertyInput`，它从同一草稿生成控件并转发输入事件。切页、换文档、刷新和输出前应用或取消草稿。IME 组合期间须先完成组合。
 
 默认 React 组件和 `mountEditor` 共用阅读、编辑内容、批注、页面、表单和视图标签。阅读标签提供搜索结果定位。文件菜单的文件属性读取标题、作者、主题和关键词。页面任务可以按稳定页面标识选择多页，批量移动、旋转和移除各提交一项历史。提取所选页面生成派生文件。表单和批注任务沿用原生草稿。脱敏副本在独立任务中标记、预览并确认导出。
 
 文档操作使用 `editor.operations`：页面移动/旋转/增删/替换/拆分/N-up、字段创建/改名/复制/移除/赋值、便笺/印章/文字标记/批注修改、脱敏预览与输出、Office 转换及派生图片/文字/分文件输出。它们共用 Editor 的草稿检查、队列和提交屏障，执行时读取当前状态与页面表面。原格式 `save()`、`undo()`、`redo()`、属性草稿与阅读操作仍直接归 Editor。
 
-`beginPageGeometry("crop" | "resize" | "scale")` 用原生属性草稿设置页面区域或尺寸；`beginImageCrop()` 使用百分比控件设置图片保留窗口。选中的正文/图片可以用 pointer 框拖动：候选只更新 x/y 输入，松开后等待显式应用，取消或 Escape 还原。拖动期间保存与关闭受屏障保护，应用才提交 `movePdfObject`；图片裁剪同样一次应用形成一项历史。
+`beginPageGeometry("crop" | "resize" | "scale")` 用属性草稿设置页面区域或尺寸。`beginImageCrop()` 使用百分比控件设置图片保留窗口，一次应用形成一项历史。拖动选中的正文或图片会在浏览器内预览位置。松手通过一帧请求提交 `movePdfObject` 并返回更新后的视图。拖动期间按 Escape 可取消，保存和关闭需等拖动结束。
 
-队列最多 128 个已接受意图，保存排在已接受编辑之后。低层 `close()` 校验草稿并等待已接受操作后释放表面；`dispose()` 停止接收新操作和搜索，等待已接受操作后释放表面，两者都保留调用者的 client。呈现失败保留已提交源，停止新编辑，允许保存、刷新或显式撤销。单页、连续及双页阅读共用绘制器；连续/双页仅保留可见页和有限邻页，最多 8 页 Canvas，合计 64 MiB。核心最多保留 9 个视图，其中一个供缩略图或后台输出临时使用，保留视图的解码图像合计仍限 16 MiB。缩略图和输出不改变活动页或选区；取消搜索及关闭后旧回复不能重绘。
+队列最多 128 个已接受意图，保存排在已接受编辑之后。低层 `close()` 校验草稿并等待已接受操作后释放表面；`dispose()` 停止接收新操作和搜索，等待已接受操作后释放表面，两者都保留调用者的 client。呈现失败保留已提交源，停止新编辑，允许保存、刷新或显式撤销。单页、连续及双页阅读共用绘制器；连续/双页仅保留可见页和有限邻页，最多 8 页 Canvas，合计 64 MiB。核心最多保留 9 个视图，其中一个供缩略图或后台输出临时使用，后台保留视图使用 16 MiB 软缓存目标，活动页按帧保留所需资源。缩略图和输出不改变活动页或选区；取消搜索及关闭后旧回复不能重绘。
 
 单页阅读翻页前释放上一个核心视图，使两张大图页可在同一 16 MiB 预算下依次显示。邻页缩略图失败时保留可点击的页码，缩略图 API 仍返回失败原因。
 

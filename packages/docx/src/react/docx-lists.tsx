@@ -224,7 +224,7 @@ export function DocxLists({
           .filter((item) => item.level === level)
           .map((item) => (
             <DocxListLevelEdit
-              key={`${editor.getSnapshot().documentId}:${choice.id}:${level}:${catalog?.revision}`}
+              key={`${editor.getSnapshot().documentId}:${choice.id}:${level}`}
               controller={controller}
               state={state}
               editor={editor}

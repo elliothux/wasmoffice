@@ -239,9 +239,6 @@ pub fn Session::pictures(
       ) {
       continue
     }
-    guard images.length() < 256 else {
-      @failure.reject("limit-exceeded", "Picture list exceeds 256 entries")
-    }
     let name = tree
       .descendants(id)
       .iter()

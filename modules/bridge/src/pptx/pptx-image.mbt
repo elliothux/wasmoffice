@@ -19,7 +19,7 @@ priv struct ImageOpacityRequest {
 ///|
 #derive(@json.FromJson)
 priv struct ReplaceImageRequest {
-  bytes : String
+  bytes : @common.RequestInt
   object : String
 }
 
@@ -46,6 +46,7 @@ fn pptx_image_insets(change : Json) -> Array[Double] raise @failure.Failure {
 
 ///|
 fn pptx_image_edit(
+  inputs : @common.InputBytes,
   action : String,
   change : Json,
 ) -> @model.ObjectEdit raise @failure.Failure {
@@ -59,7 +60,7 @@ fn pptx_image_edit(
       let selection : ObjectSelectionRequest = @common.request(objects)
       let objects = selection.identities()
       let source : @common.BytesRequest = @common.request(change)
-      let bytes = @common.byte_input(source.bytes, @model.ImageInputBytes)
+      let bytes = inputs.read(source.bytes, @model.ImageInputBytes)
       let request : ImageModeRequest = @common.request(change)
       @model.ImageFill(objects, bytes, request.mode)
     }
@@ -89,7 +90,7 @@ fn pptx_image_edit(
       let request : ReplaceImageRequest = @common.request(change)
       @model.ReplaceImage(
         request.object,
-        @common.byte_input(request.bytes, @model.ImageInputBytes),
+        inputs.read(request.bytes, @model.ImageInputBytes),
       )
     }
     "imageCrop" => {
@@ -112,7 +113,7 @@ fn pptx_image_edit(
     }
     "insertImage" => {
       let source : @common.BytesRequest = @common.request(change)
-      let bytes = @common.byte_input(source.bytes, @model.ImageInputBytes)
+      let bytes = inputs.read(source.bytes, @model.ImageInputBytes)
       let request : ObjectFrameRequest = @common.request(change)
       @model.InsertImage(
         bytes,

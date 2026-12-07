@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import type {
   DrawingBatch,
   DrawingRegion,
@@ -10,8 +11,14 @@ import type {
 } from "@open-document/wasm/abi/drawing";
 import type { ShapeBatch } from "@open-document/wasm/abi/shape";
 import { drawingLayerCount } from "@open-document/wasm/engine-source";
+import {
+  replayDrawing,
+  SceneReplay,
+  type SceneCommandSource,
+  type SceneNodeFilter,
+} from "@open-document/wasm/abi/flat-scene";
 import { StrokeMaskCache } from "./stroke-mask.js";
-import { ChartBitmaps, type ChartFrame } from "./drawing-chart.js";
+import { ChartBitmaps } from "./drawing-chart.js";
 import {
   clipDeviceRectangle,
   pixelRectangleFill,
@@ -24,9 +31,13 @@ import {
   type GlyphPath,
 } from "./drawing-glyphs.js";
 import { drawBitmapPattern, drawTile } from "./drawing-tile.js";
-import { textDamage } from "./drawing-damage.js";
 import { canvasForLayer, drawImageCommand } from "./drawing-image.js";
 import { ImageSampleAtlas } from "./drawing-image-atlas.js";
+import {
+  compositeLayer,
+  drawingBackingClip,
+  useMaskLuminosity,
+} from "./drawing-layer.js";
 import { pdfHairline } from "./pdf-hairline.js";
 import { pdfPathStroke, pdfStroke } from "./pdf-stroke.js";
 import {
@@ -70,27 +81,8 @@ export class CanvasRenderer {
         : (region.glyphRaster ?? "integer"))
     );
   }
-  textDamage(
-    before: DrawingRegion,
-    after: DrawingRegion,
-    previousOutlines: DrawingBatch["outlines"],
-    outlines: DrawingBatch["outlines"],
-    scale: number,
-    imageUnchanged: (key: string) => boolean,
-  ): DrawRect | undefined {
-    return textDamage(
-      before,
-      after,
-      scale,
-      previousOutlines,
-      outlines,
-      this.paths,
-      imageUnchanged,
-    );
-  }
-
   drawRegion(
-    context: CanvasRenderingContext2D,
+    context: Canvas2D,
     batch: DrawingBatch,
     index: number,
     images: ReadonlyMap<string, ImageBitmap> = new Map(),
@@ -99,6 +91,7 @@ export class CanvasRenderer {
     cacheImageSamples = false,
     damage?: DrawRect,
     cachePathMasks = false,
+    select?: SceneNodeFilter,
   ): void {
     if (this.closed) throw new Error("Renderer is disposed");
     const region = batch.regions[index];
@@ -115,23 +108,7 @@ export class CanvasRenderer {
     this.imageWork = 0;
     this.glyphWork = 0;
     const m = context.getTransform();
-    const backingClip =
-      region.backingClip &&
-      m.b === 0 &&
-      m.c === 0 &&
-      m.e === 0 &&
-      m.f === 0 &&
-      m.a > 0 &&
-      m.d > 0 &&
-      context.canvas.width === Math.ceil(region.width * m.a) &&
-      context.canvas.height === Math.ceil(region.height * m.d)
-        ? {
-            x: 0,
-            y: 0,
-            width: context.canvas.width / m.a,
-            height: context.canvas.height / m.d,
-          }
-        : undefined;
+    const backingClip = drawingBackingClip(context.canvas, region, m);
     this.layerPixels = 0;
     for (const canvas of this.layers) {
       if (
@@ -145,24 +122,15 @@ export class CanvasRenderer {
     this.imageAtlas.active = cacheImageSamples && !liveImages.size;
     this.imageAtlas.fit(16777216 - this.basePixels - this.layerPixels);
     try {
-      const charts =
-        cacheChartTiles && !liveImages.size
-          ? this.chartBitmaps.frame(
-              context,
-              region,
-              this.regionGlyphMode(region),
-              backingClip,
-            )
-          : undefined;
       this.drawCommands(
         context,
-        region.commands,
+        liveImages.size ? region.commands : replayDrawing(region, select),
         images,
         0,
         liveImages,
         region,
         false,
-        charts,
+        cacheChartTiles && !liveImages.size ? m : undefined,
         backingClip,
         damage,
         cachePathMasks && !damage ? this.glyphMasks : undefined,
@@ -180,24 +148,26 @@ export class CanvasRenderer {
       }
     }
   }
-
-  private readonly layers: HTMLCanvasElement[] = [];
+  private readonly layers: OffscreenCanvas[] = [];
   private usedLayers = 0;
   private drawCommands(
-    context: CanvasRenderingContext2D,
-    commands: DrawCommand[],
+    context: Canvas2D,
+    source: SceneCommandSource,
     images: ReadonlyMap<string, ImageBitmap>,
     depth: number,
     liveImages: ReadonlyMap<DrawCommand, CanvasImageSource>,
     raster: DrawingRegion,
     nativePatternCell = false,
-    charts?: ChartFrame,
+    chartRoot?: DOMMatrix,
     backingClip?: DrawRect,
     damage?: DrawRect,
     pathCache?: StrokeMaskCache,
   ): void {
     const chargeImageWork = (width: number, height: number) =>
       this.chargeImageWork(width, height);
+    const commands = source instanceof SceneReplay ? undefined : source;
+    const replay = source instanceof SceneReplay ? source : undefined;
+    replay?.rewind();
     const coverageImages = raster.imageSampling === "coverage";
     const coverageStroke = raster.strokeRaster === "coverage";
     const fractionalStroke = raster.strokeRaster === "fractional";
@@ -226,8 +196,9 @@ export class CanvasRenderer {
       glyphRasterMode: CanvasRasterMode;
       sourceMatrix: DrawMatrix;
       clipBounds: ClipBounds | undefined;
+      chartClip: DrawRect | "transform" | undefined;
     }[] = [];
-    const saveScope = () => {
+    const saveScope = (chartClip?: DrawRect | "transform") => {
       context.save();
       clips++;
       styles.push({
@@ -236,26 +207,16 @@ export class CanvasRenderer {
         glyphRasterMode,
         sourceMatrix,
         clipBounds,
+        chartClip,
       });
     };
     context.save();
     try {
       if (coverageImages) context.imageSmoothingQuality = "medium";
       applyDrawingStyle(context, style);
-      for (let index = 0; index < commands.length; index++) {
-        const next = charts?.(
-          index,
-          commands,
-          clips,
-          style === defaultStyle &&
-            !pixelCenters &&
-            glyphRasterMode === defaultGlyphMode,
-        );
-        if (next !== undefined) {
-          index = next - 1;
-          continue;
-        }
-        const command = commands[index]!;
+      for (let index = 0; ; index++) {
+        const command = replay ? replay.next() : commands?.[index];
+        if (!command) break;
         if (
           clipBounds &&
           command.op !== "style" &&
@@ -277,6 +238,53 @@ export class CanvasRenderer {
           );
         }
         switch (command.op) {
+          case "chartTile": {
+            const draw = () =>
+              this.drawCommands(
+                context,
+                command.commands,
+                images,
+                depth,
+                liveImages,
+                raster,
+                nativePatternCell,
+                undefined,
+                undefined,
+                damage,
+                pathCache,
+              );
+            const page = backingClip ?? styles[0]?.chartClip;
+            const pane = styles[1]?.chartClip;
+            const chart = styles[2]?.chartClip;
+            if (
+              chartRoot &&
+              clips === 4 &&
+              style === defaultStyle &&
+              !pixelCenters &&
+              glyphRasterMode === defaultGlyphMode &&
+              page &&
+              page !== "transform" &&
+              pane &&
+              pane !== "transform" &&
+              chart &&
+              chart !== "transform" &&
+              styles[3]?.chartClip === "transform"
+            )
+              this.chartBitmaps.paint(
+                context,
+                chartRoot,
+                glyphRasterMode,
+                page,
+                pane,
+                chart,
+                command.commands,
+                command.key,
+                draw,
+                damage,
+              );
+            else draw();
+            break;
+          }
           case "tile":
             drawTile(
               context,
@@ -444,8 +452,12 @@ export class CanvasRenderer {
               context.restore();
             }
             break;
-          case "image":
-            index +=
+          case "image": {
+            const batch =
+              !clipBounds &&
+              (replay?.canBatchImages || commands?.[index + 1]?.op === "image");
+            if (batch) replay?.startImageRun();
+            const consumed =
               drawImageCommand(
                 context,
                 command,
@@ -457,10 +469,13 @@ export class CanvasRenderer {
                 nativePatternCell,
                 (width, height, readPixels) =>
                   this.imageTarget(context, depth, width, height, readPixels),
-                !charts && !clipBounds && commands[index + 1]?.op === "image"
+                batch
                   ? {
-                      commands,
-                      index,
+                      length: replay?.imageRunLimit ?? commands!.length - index,
+                      at: (offset) =>
+                        replay
+                          ? replay.imageAhead(offset)
+                          : commands![index + offset],
                       charge: chargeImageWork,
                       atlas:
                         this.imageAtlas.active && depth === 0
@@ -468,8 +483,15 @@ export class CanvasRenderer {
                           : undefined,
                     }
                   : undefined,
+                raster.imageSampling === "office" &&
+                  depth === 0 &&
+                  this.basePixels <= 14680064 &&
+                  this.imageWork < 33554432,
               ) - 1;
+            replay?.consumeImages(consumed);
+            index += consumed;
             break;
+          }
           case "style":
             style = command.style;
             applyDrawingStyle(context, style);
@@ -562,7 +584,7 @@ export class CanvasRenderer {
           }
           case "transform": {
             const m = command.matrix;
-            saveScope();
+            saveScope(chartRoot ? "transform" : undefined);
             sourceMatrix = {
               a: sourceMatrix.a * m.a + sourceMatrix.c * m.b,
               b: sourceMatrix.b * m.a + sourceMatrix.d * m.b,
@@ -576,13 +598,17 @@ export class CanvasRenderer {
           }
           case "clipPath":
           case "clipRect":
-            saveScope();
+            saveScope(
+              chartRoot && command.op === "clipRect"
+                ? { ...command.rect }
+                : undefined,
+            );
             clipBounds = applyDrawingClip(
               context,
               command,
               raster.deviceClips === true,
               clipBounds,
-              index === 0 ? backingClip : undefined,
+              (replay ? replay.first : index === 0) ? backingClip : undefined,
             );
             break;
           case "restore":
@@ -614,14 +640,14 @@ export class CanvasRenderer {
   }
 
   private layer(
-    context: CanvasRenderingContext2D,
-    commands: DrawCommand[],
+    context: Canvas2D,
+    commands: SceneCommandSource,
     opacity: number,
     images: ReadonlyMap<string, ImageBitmap>,
     depth: number,
     liveImages: ReadonlyMap<DrawCommand, CanvasImageSource>,
     raster: DrawingRegion,
-    mask: DrawCommand[] | null,
+    mask: SceneCommandSource | null,
     luminosity = false,
   ): void {
     const target = this.layerContext(context, depth);
@@ -634,42 +660,25 @@ export class CanvasRenderer {
         this.imageWork += width * height * 2;
         if (this.imageWork > 67108864)
           throw new Error("Luminosity mask exceeds pixel work budget");
-        const pixels = alpha.getImageData(0, 0, width, height);
-        const data = pixels.data;
-        for (let at = 0; at < data.length; at += 4) {
-          const gray =
-            0.3 * data[at]! + 0.59 * data[at + 1]! + 0.11 * data[at + 2]!;
-          data[at + 3] = Math.round((data[at + 3]! * gray) / 255);
-        }
-        alpha.putImageData(pixels, 0, 0);
+        useMaskLuminosity(alpha);
       }
-      target.save();
-      try {
-        target.resetTransform();
-        target.globalAlpha = 1;
-        target.globalCompositeOperation = "destination-in";
-        target.drawImage(alpha.canvas, 0, 0);
-      } finally {
-        target.restore();
-      }
+      compositeLayer(target, alpha.canvas, 1, "destination-in");
     }
-    context.save();
-    try {
-      context.resetTransform();
-      context.globalAlpha = opacity;
-      context.drawImage(target.canvas, 0, 0);
-    } finally {
-      context.restore();
-    }
+    compositeLayer(
+      context,
+      target.canvas,
+      opacity,
+      context.globalCompositeOperation,
+    );
   }
 
   private imageTarget(
-    context: CanvasRenderingContext2D,
+    context: Canvas2D,
     depth: number,
     width: number,
     height: number,
     readPixels = false,
-  ): CanvasRenderingContext2D {
+  ): Canvas2D {
     this.chargeImageWork(width, height);
     return this.layerContext(
       context,
@@ -686,13 +695,13 @@ export class CanvasRenderer {
       throw new Error("Image sampling exceeds pixel work budget");
   }
   private layerContext(
-    context: CanvasRenderingContext2D,
+    context: Canvas2D,
     depth: number,
     width = context.canvas.width,
     height = context.canvas.height,
     matrix = context.getTransform(),
     readPixels = false,
-  ): CanvasRenderingContext2D {
+  ): Canvas2D {
     let pixels = this.basePixels + width * height;
     for (let i = 0; i < depth; i++)
       pixels += (this.layers[i]?.width ?? 0) * (this.layers[i]?.height ?? 0);
@@ -725,12 +734,7 @@ export class CanvasRenderer {
   }
 
   /** Standalone shaping probe, whose positions are already resolved by the core. */
-  draw(
-    context: CanvasRenderingContext2D,
-    batch: ShapeBatch,
-    x = 0,
-    baseline = 48,
-  ): void {
+  draw(context: Canvas2D, batch: ShapeBatch, x = 0, baseline = 48): void {
     if (this.closed) throw new Error("Renderer is disposed");
     this.basePixels = context.canvas.width * context.canvas.height;
     this.imageWork = 0;
@@ -758,7 +762,7 @@ export class CanvasRenderer {
   }
 
   private glyphs(
-    context: CanvasRenderingContext2D,
+    context: Canvas2D,
     runs: DrawGlyphRun[] | PdfGlyphCommand,
     mode: CanvasRasterMode = this.glyphRasterMode ?? "integer",
     pixelSize = false,

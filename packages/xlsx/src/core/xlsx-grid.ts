@@ -1,3 +1,4 @@
+import { sceneGridRects } from "@open-document/wasm/abi/flat-scene";
 import type { CellRange, XlsxCell } from "./xlsx.js";
 import type { XlsxShapeKind } from "./xlsx-shapes.js";
 import {
@@ -67,7 +68,6 @@ type BlankGridCell = [
 type CompactGridCell = [
   cell: XlsxCell | BlankGridCell,
   display: string,
-  rect: GridBounds,
   range: GridBounds | null,
   diagnostic: string,
   clip: number,
@@ -75,13 +75,9 @@ type CompactGridCell = [
 ];
 
 export type CompactXlsxViewport = Omit<XlsxViewport, "cells"> & {
-  cellClips: GridBounds[];
+  flatScene: ArrayBuffer;
   cells: CompactGridCell[];
 };
-
-function gridRect([x, y, width, height]: GridBounds): DrawRect {
-  return { x, y, width, height };
-}
 
 function blankGridCell([
   address,
@@ -108,14 +104,14 @@ function blankGridCell([
 }
 
 export function expandXlsxViewport({
-  cellClips,
   cells,
   ...viewport
 }: CompactXlsxViewport): XlsxViewport {
+  const geometry = sceneGridRects(viewport.flatScene, cells.length);
   return {
     ...viewport,
     cells: cells.map(
-      ([source, display, rect, range, diagnostic, clip, accessibleText]) => {
+      ([source, display, range, diagnostic, clip, accessibleText], index) => {
         const cell = "address" in source ? source : blankGridCell(source);
         const [top, left, bottom, right] = range ?? [
           cell.row,
@@ -126,11 +122,11 @@ export function expandXlsxViewport({
         return {
           cell,
           display,
-          rect: gridRect(rect),
+          rect: geometry.rect(index),
           range: { top, left, bottom, right },
           diagnostic,
           ...(accessibleText === null ? {} : { accessibleText }),
-          clip: gridRect(cellClips[clip]!),
+          clip: geometry.clip(clip),
         };
       },
     ),

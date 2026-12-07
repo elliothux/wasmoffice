@@ -174,59 +174,6 @@ fn append_grid_paint(
 }
 
 ///|
-pub struct ViewportChartTile {
-  index : Int32
-  key : String
-  body : Json
-}
-
-///|
-fn grid_commands_json(
-  commands : Array[@layout.DrawCommand],
-  chart_tiles? : Array[ViewportChartTile],
-) -> Json {
-  let output : Array[Json] = []
-  let mut index = 0
-  while index < commands.length() {
-    let command = commands[index]
-    index += 1
-    if command is StrokeRect(rect, color, width, screen_fractional=false) &&
-      commands.get(index)
-      is Some(StrokeRect(_, next_color, next_width, screen_fractional=false)) &&
-      color == next_color &&
-      width == next_width {
-      let bands = [(rect.y, rect.height, [(rect.x, rect.width)])]
-      while commands.get(index)
-            is Some(
-              StrokeRect(next, next_color, next_width, screen_fractional=false)
-            ) &&
-            color == next_color &&
-            width == next_width {
-        let (y, height, spans) = bands[bands.length() - 1]
-        if y == next.y && height == next.height {
-          spans.push((next.x, next.width))
-        } else {
-          bands.push((next.y, next.height, [(next.x, next.width)]))
-        }
-        index += 1
-      }
-      output.push({
-        "op": "strokeBands",
-        "color": color,
-        "lineWidth": width,
-        "bands": bands,
-      })
-    } else {
-      if chart_tiles is Some(tiles) && command is CachedDrawing(key, body) {
-        tiles.push({ index: output.length(), key, body, })
-      }
-      output.push(Json(command))
-    }
-  }
-  Json::array(output)
-}
-
-///|
 fn grid_header(
   page : PagePaint,
   text : String,
@@ -292,7 +239,6 @@ fn Session::paint_grid(
   slicer_hover : (String, Int32)?,
   editing_shape_text : String?,
   screen_scale : Double?,
-  chart_wire : Bool,
   compact_cells : Bool,
 ) -> (
   Array[@layout.PositionedPrimitive],
@@ -330,7 +276,6 @@ fn Session::paint_grid(
         profile,
         screen_scale,
         objects,
-        chart_wire,
       ),
     )
   } else {
@@ -408,6 +353,8 @@ fn Session::paint_grid(
       if screen_scale is Some(scale) {
         page.clip_screen_text(probe, clip, scale)
       }
+      let pane = "\{row.frozen}:\{column.frozen}"
+      primitives.push(SceneBoundary("grid:" + pane))
       append_grid_paint(primitives, page, clip)
       if !markers.is_empty() {
         primitives.push(Clip(clip))
@@ -426,6 +373,7 @@ fn Session::paint_grid(
         )
         let visible = grid_intersection(picture.paint_bounds(rect), clip)
         if visible.width > 0 && visible.height > 0 {
+          primitives.push(SceneBoundary("object:" + picture.id + ":" + pane))
           primitives.push(Clip(clip))
           picture.paint(
             primitives,
@@ -489,6 +437,7 @@ fn Session::paint_grid(
           "clip": Json(grid_intersection(rect, band)),
         })
       }
+      primitives.push(SceneBoundary("row-headers:\{row.frozen}"))
       append_grid_paint(primitives, page, band)
     }
     for column in columns {
@@ -536,6 +485,7 @@ fn Session::paint_grid(
           "clip": Json(grid_intersection(rect, band)),
         })
       }
+      primitives.push(SceneBoundary("column-headers:\{column.frozen}"))
       append_grid_paint(primitives, page, band)
     }
     let corner : PagePaint = {
@@ -560,8 +510,10 @@ fn Session::paint_grid(
       profile,
       self.styles[0].font,
     )
+    primitives.push(SceneBoundary("corner"))
     primitives.append(corner.positioned().primitives)
   }
+  primitives.push(SceneBoundary("pane-dividers"))
   for column in columns {
     if column.frozen && column.size < width - header_width {
       primitives.push(

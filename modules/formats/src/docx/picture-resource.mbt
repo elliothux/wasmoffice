@@ -116,9 +116,6 @@ fn Session::commit_picture_resource(
     }
     count += size
   }
-  guard resource.data.length() <= history_byte_limit - count else {
-    @failure.reject("limit-exceeded", "Picture resource exceeds history budget")
-  }
   self.commit_edit(
     {
       xml,
@@ -128,7 +125,7 @@ fn Session::commit_picture_resource(
       before: self.selection,
       after,
       paragraphs,
-      bytes: count + resource.data.length(),
+      bytes: count,
     },
     candidate,
     parts=resource.parts,

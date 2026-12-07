@@ -9,11 +9,21 @@ import {
 }
 
 // Values
+pub fn abi_byte_length(Bytes) -> Int32
+
+pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
+
+pub fn abi_new_inputs() -> InputBytes
+
+pub fn abi_push_bytes(InputBytes, FixedArray[Byte]) -> Unit
+
+pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
+
 pub fn abi_version() -> Int32
 
-pub fn archive_budget(budget? : @archive.Budget) -> @json.Json
+pub fn abi_write_bytes(FixedArray[Byte], Int32, Int32) -> Unit
 
-pub fn byte_input(String, Int32) -> Bytes raise @failure.Failure
+pub fn archive_budget(budget? : @archive.Budget) -> @json.Json
 
 pub fn encoded_response(() -> String raise @failure.Failure) -> String
 
@@ -21,19 +31,17 @@ pub fn field_int(@json.Json, String) -> Int32 raise @failure.Failure
 
 pub fn field_string(@json.Json, String) -> String raise @failure.Failure
 
-pub fn font_input_bytes(String) -> Bytes raise @failure.Failure
-
 pub fn font_profile(@json.Json) -> Map[String, String] raise @failure.Failure
 
 pub fn image_header(Bytes) -> ImageHeader
 
 pub fn image_header_window(Bytes, Int64, Int64, office? : Bool, verify? : (Bytes) -> Bool) -> ImageHeader
 
-pub fn image_response(OutputBytes, Bytes, @layout.ImageResource?, verify? : (Bytes) -> Bool) -> @json.Json
+pub fn image_response(OutputBytes, Bytes, @layout.ImageResource?, verify? : (Bytes) -> Bool, identity? : String) -> @json.Json
 
-pub fn office_upload_header(@json.Json, Int32, (Bytes) -> Bool) -> @json.Json raise @failure.Failure
+pub fn office_upload_header(InputBytes, @json.Json, Int32, (Bytes) -> Bool) -> @json.Json raise @failure.Failure
 
-pub fn parse_request(String, first? : String, second? : String) -> @json.Json raise @failure.Failure
+pub fn parse_request(String) -> @json.Json raise @failure.Failure
 
 pub fn[T : @json.FromJson] request(@json.Json) -> T raise @failure.Failure
 
@@ -52,9 +60,19 @@ pub fn ActionRequest::from_json(@json.Json, @json.JsonPath) -> Self raise @json.
 
 #derive(@json.FromJson)
 pub struct BytesRequest {
-  bytes : String
+  bytes : RequestInt
 }
 pub fn BytesRequest::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+
+pub struct DomainDelta {
+  entries : Map[String, (Int32, @json.Json)]
+}
+pub fn DomainDelta::clear(Self) -> Unit
+pub fn DomainDelta::indexed(Self, Map[String, @json.Json], String, String) -> Unit
+pub fn DomainDelta::new() -> Self
+pub fn DomainDelta::pdf(Self, @json.Json) -> @json.Json
+pub fn DomainDelta::presentation(Self, @json.Json) -> @json.Json
+pub fn DomainDelta::workbook(Self, @json.Json) -> @json.Json
 
 pub(all) enum ImageHeader {
   ImageDimensions(Int32, Int32, transpose~ : Bool, verified~ : Bool)
@@ -63,6 +81,12 @@ pub(all) enum ImageHeader {
 }
 pub fn ImageHeader::to_json(Self) -> @json.Json
 pub impl @json.ToJson for ImageHeader
+
+pub struct InputBytes {
+  parts : Array[Bytes]
+  mut length : Int32
+}
+pub fn InputBytes::read(Self, RequestInt, Int32) -> Bytes raise @failure.Failure
 
 #derive(@json.FromJson)
 pub struct OperationRequest {
@@ -87,7 +111,6 @@ pub fn OutputBytes::add(Self, Bytes) -> Int32
 pub fn OutputBytes::clear(Self) -> Unit
 pub fn OutputBytes::new() -> Self
 pub fn OutputBytes::take(Self, Int32) -> Bytes?
-pub fn OutputBytes::take_string(Self, Int32) -> String?
 
 pub struct RangeInput {
   // private fields
@@ -96,7 +119,7 @@ pub fn RangeInput::clear(Self) -> Unit
 pub fn RangeInput::new() -> Self
 pub fn RangeInput::read(Self, Int32, Int32) -> BytesView raise @failure.Failure
 pub fn RangeInput::require_ranges(Self) -> Unit raise @failure.Failure
-pub fn RangeInput::supply(Self, String) -> Unit raise @failure.Failure
+pub fn RangeInput::supply(Self, InputBytes, RequestInt) -> Unit raise @failure.Failure
 
 pub struct RequestArchiveBudget {
   value : @archive.Budget

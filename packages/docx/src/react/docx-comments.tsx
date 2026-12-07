@@ -38,7 +38,7 @@ export function DocxComments({
     !!snapshot.composition ||
     !!snapshot.dragging ||
     !!snapshot.paused ||
-    !!snapshot.stopped;
+    !!snapshot.recoveryNeeded;
   useEffect(() => {
     if (blocked) return;
     let active = true;

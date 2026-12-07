@@ -211,7 +211,7 @@ fn Session::read_note_vml(
   self : Session,
   sheet : Sheet,
 ) -> (String, Tree, Map[String, @xml.Node])? raise @failure.Failure {
-  let tree = Tree::new(sheet.document)
+  let tree = Tree::sheet_metadata(sheet.document, ["legacyDrawing"])
   let legacy = tree.one(tree.root("worksheet").id, "legacyDrawing")
   let links = self.relationships()
   let owned = links.filter(l => {

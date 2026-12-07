@@ -395,6 +395,7 @@ pub fn Session::show_image_keys(
 ) -> Array[String] raise @failure.Failure {
   self.check()
   let keys : Array[String] = []
+  let seen : Set[String] = Set([])
   if self.showing is Some(show) {
     for
       i in [
@@ -404,15 +405,13 @@ pub fn Session::show_image_keys(
       ] {
       if i is Some(i) {
         for key in self.slides[i].image_keys(visible_only=true) {
-          if !keys.contains(key) {
+          if !seen.contains(key) {
+            seen.add(key)
             keys.push(key)
           }
         }
       }
     }
-  }
-  guard keys.length() <= 256 else {
-    @failure.reject("limit-exceeded", "Slideshow images exceed 256")
   }
   keys
 }

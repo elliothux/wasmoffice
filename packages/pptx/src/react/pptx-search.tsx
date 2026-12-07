@@ -1,5 +1,5 @@
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import { pptxTextFrameUnits } from "@open-document/wasm/engine-source";
 import type {
   PresentationEditor,
@@ -29,17 +29,26 @@ export function PptxSearch({
     [all, setAll] = useState(true),
     [result, setResult] = useState<PresentationSearchResult>(),
     [selected, setSelected] = useState(0);
-  disabled ||= snapshot.stopped || snapshot.composition || snapshot.dragging;
+  disabled ||=
+    snapshot.recoveryNeeded || snapshot.composition || snapshot.dragging;
   const stale =
     !!result &&
     (result.documentId !== snapshot.documentId ||
       result.revision !== snapshot.revision);
-  const changeQuery = () => setResult(undefined);
+  const request = useRef(0);
+  const changeQuery = () => {
+    request.current++;
+    setResult(undefined);
+  };
   const find = () =>
     controller.run(async () => {
+      const id = ++request.current;
       const found = await editor.find(text, { matchCase, wholeWord, all });
-      setResult(found);
-      setSelected(0);
+      if (id !== request.current) return;
+      startTransition(() => {
+        setResult(found);
+        setSelected(0);
+      });
     });
   return (
     <section aria-label={t.findReplace}>

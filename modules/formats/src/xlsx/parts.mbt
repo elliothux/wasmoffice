@@ -14,29 +14,45 @@ fn Session::replacements(
   parts : Map[String, @xml.Document],
   media~ : Map[String, Bytes] = self.media,
 ) -> Map[String, Bytes] {
-  let replacements : Map[String, Bytes] = Map([])
+  Map::from_iter(
+    self
+    .part_updates(sheets, workbook, parts, media)
+    .iter()
+    .map(pair => (pair.0, pair.1.bytes())),
+  )
+}
+
+///|
+fn Session::part_updates(
+  self : Session,
+  sheets : Array[Sheet],
+  workbook : @xml.Document,
+  parts : Map[String, @xml.Document],
+  media : Map[String, Bytes],
+) -> Map[String, @opc.PartUpdate] {
+  let replacements : Map[String, @opc.PartUpdate] = Map([])
   // Restoring deleted new parts must not change their ZIP entry order.
   let names = parts.keys().to_array()
   names.sort()
   for part in names {
     let document = parts[part]
     if !document.is_original() || !self.opc.names.contains(part.to_lower()) {
-      replacements[part] = document.bytes()
+      replacements[part] = XmlPart(document)
     }
   }
   if !workbook.is_original() {
-    replacements[self.main] = workbook.bytes()
+    replacements[self.main] = XmlPart(workbook)
   }
   for sheet in sheets {
     if !sheet.document.is_original() ||
       !self.opc.names.contains(sheet.id.to_lower()) {
-      replacements[sheet.id] = sheet.document.bytes()
+      replacements[sheet.id] = XmlPart(sheet.document)
     }
   }
   let names = media.keys().to_array()
   names.sort()
   for part in names {
-    replacements[part] = media[part]
+    replacements[part] = RawPart(media[part])
   }
   replacements
 }

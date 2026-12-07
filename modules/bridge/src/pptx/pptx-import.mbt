@@ -17,6 +17,7 @@ priv struct InspectImportRequest {
 
 ///|
 fn pptx_import_source(
+  inputs : @common.InputBytes,
   request : Json,
 ) -> (Array[Int32], Bytes) raise @failure.Failure {
   guard request is { "indices": Array(values), .. } &&
@@ -36,7 +37,7 @@ fn pptx_import_source(
     index.value
   })
   let source : @common.BytesRequest = @common.request(request)
-  (indices, @common.byte_input(source.bytes, @model.SlideImportBytes))
+  (indices, inputs.read(source.bytes, @model.SlideImportBytes))
 }
 
 ///|
@@ -45,7 +46,7 @@ let import_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "inspectPptxSlides": (context, session, input) => {
-    let (indices, bytes) = pptx_import_source(input)
+    let (indices, bytes) = pptx_import_source(context.inputs, input)
     let command : InspectImportRequest = @common.request(input)
     let prepare_images = command.prepareResources is Some(True) ||
       command.prepareImages is Some(True)
@@ -69,7 +70,7 @@ let import_handlers : Map[
     )
   },
   "importPptxSlides": (context, session, input) => {
-    let (indices, bytes) = pptx_import_source(input)
+    let (indices, bytes) = pptx_import_source(context.inputs, input)
     let command : ImportRequest = @common.request(input)
     session.import_slides(
       command.revision.value,

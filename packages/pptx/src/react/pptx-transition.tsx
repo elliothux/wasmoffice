@@ -1,6 +1,6 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { CommitNumberInput } from "@open-document/ui/commit-number-input";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxSlideEdit } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -20,7 +20,10 @@ export function PptxTransitionForm({
 }) {
   const t = messages(state.locale);
   const { slide, transition: current } = editor.query;
-  const [settings, setSettings] = useState(current);
+  const [settings, setSettings] = useTargetDraftState(
+    editor.query.slide,
+    current,
+  );
   const effect = settings.value;
   const advance = settings.advance;
   const kind = effect?.kind ?? "";

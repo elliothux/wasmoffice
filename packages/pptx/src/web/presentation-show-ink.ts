@@ -1,4 +1,8 @@
 import { pptxShowInkStrokePoints } from "@open-document/wasm/engine-source";
+import {
+  MarqueeAndInkSession,
+  InkStrokeOverlay,
+} from "@open-document/web-core/marquee-ink-session";
 import type { PptxShowInkChange, PptxShowState } from "../core/pptx.js";
 
 export interface PresentationInkLabels {
@@ -16,15 +20,13 @@ interface InkGesture {
   pointer: number;
   frame: InkFrame;
   color: string;
-  points: { x: number; y: number }[];
-  started: boolean;
-  finish?: "end";
 }
 
-/** Batches platform pointer samples; the core owns strokes and their R0 drawing. */
+/** Previews pointer samples locally and sends the stroke on release. */
 export class PresentationShowInk {
   private gesture: InkGesture | undefined;
-  private frameRequest = 0;
+  private readonly samples: MarqueeAndInkSession;
+  private readonly overlay: InkStrokeOverlay;
   private pending: Promise<void> | undefined;
   private suppressClick = false;
   private readonly pen: HTMLButtonElement;
@@ -36,7 +38,6 @@ export class PresentationShowInk {
     dialog: HTMLElement,
     signal: AbortSignal,
     labels: PresentationInkLabels,
-    private readonly maxBatchPoints: number,
     private readonly frame: () => InkFrame | undefined,
     private readonly send: (
       change: PptxShowInkChange,
@@ -44,6 +45,21 @@ export class PresentationShowInk {
     ) => Promise<void>,
     private readonly report: (error: unknown) => void,
   ) {
+    this.overlay = new InkStrokeOverlay(canvas);
+    this.samples = new MarqueeAndInkSession(
+      pptxShowInkStrokePoints,
+      (points, predicted) => {
+        const gesture = this.gesture;
+        if (!gesture) return;
+        this.overlay.paint(
+          points,
+          predicted,
+          canvas.clientWidth / gesture.frame.width,
+          `#${gesture.color}`,
+          2.25,
+        );
+      },
+    );
     const pen = document.createElement("button"),
       clear = document.createElement("button"),
       color = document.createElement("input");
@@ -63,7 +79,7 @@ export class PresentationShowInk {
       "click",
       () => {
         this.enable(!this.enabled);
-        if (!this.enabled) void this.cancel().catch(report);
+        if (!this.enabled) this.reset();
       },
       options,
     );
@@ -85,7 +101,7 @@ export class PresentationShowInk {
         this.suppressClick = true;
         event.stopImmediatePropagation();
         this.enable(false);
-        void this.cancel().catch(report);
+        this.reset();
       },
       { signal, capture: true },
     );
@@ -107,8 +123,6 @@ export class PresentationShowInk {
           pointer: event.pointerId,
           frame,
           color: color.value.slice(1),
-          points: [],
-          started: false,
         };
         canvas.setPointerCapture(event.pointerId);
         this.sample(event);
@@ -125,9 +139,7 @@ export class PresentationShowInk {
       (event) => {
         if (this.gesture?.pointer !== event.pointerId) return;
         this.sample(event);
-        if (!this.gesture) return;
-        this.gesture.finish = "end";
-        this.schedule();
+        this.commit();
       },
       options,
     );
@@ -137,10 +149,9 @@ export class PresentationShowInk {
         (event) => {
           if (
             event instanceof PointerEvent &&
-            this.gesture?.pointer === event.pointerId &&
-            !this.gesture.finish
+            this.gesture?.pointer === event.pointerId
           )
-            void this.cancel().catch(report);
+            this.reset();
         },
         options,
       );
@@ -164,101 +175,60 @@ export class PresentationShowInk {
   reset(): void {
     const gesture = this.gesture;
     this.gesture = undefined;
-    cancelAnimationFrame(this.frameRequest);
-    this.frameRequest = 0;
+    this.samples.finish();
+    this.overlay.clear();
     if (gesture && this.canvas.hasPointerCapture(gesture.pointer))
       this.canvas.releasePointerCapture(gesture.pointer);
   }
   async settle(): Promise<void> {
-    await this.pending;
-    cancelAnimationFrame(this.frameRequest);
-    this.frameRequest = 0;
-    while (this.gesture?.finish) await this.flush();
-    if (this.gesture) await this.cancel();
-  }
-  private cancel(): Promise<void> {
     this.reset();
-    return (this.pending ?? Promise.resolve()).then(() =>
-      this.send({ action: "cancel" }),
-    );
+    await this.pending;
   }
   private sample(event: PointerEvent): void {
     const gesture = this.gesture;
-    if (!gesture || gesture.pointer !== event.pointerId || gesture.finish)
-      return;
+    if (!gesture || gesture.pointer !== event.pointerId) return;
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const coalesced = event.getCoalescedEvents(),
-      samples = coalesced.length ? coalesced : [event];
-    if (gesture.points.length + samples.length > pptxShowInkStrokePoints) {
-      void this.cancel()
-        .then(() => {
-          throw new Error("Ink pointer buffer exceeds budget");
-        })
-        .catch(this.report);
-      return;
-    }
-    for (const point of samples)
-      gesture.points.push({
-        x: Math.min(
-          gesture.frame.width,
-          Math.max(
-            0,
-            ((point.clientX - rect.left) * gesture.frame.width) / rect.width,
-          ),
+    const accepted = this.samples.append(event, (point) => ({
+      x: Math.min(
+        gesture.frame.width,
+        Math.max(
+          0,
+          ((point.clientX - rect.left) * gesture.frame.width) / rect.width,
         ),
-        y: Math.min(
-          gesture.frame.height,
-          Math.max(
-            0,
-            ((point.clientY - rect.top) * gesture.frame.height) / rect.height,
-          ),
+      ),
+      y: Math.min(
+        gesture.frame.height,
+        Math.max(
+          0,
+          ((point.clientY - rect.top) * gesture.frame.height) / rect.height,
         ),
-      });
-    this.schedule();
-  }
-  private schedule(): void {
-    if (this.frameRequest || this.pending || !this.gesture) return;
-    this.frameRequest = requestAnimationFrame(() => {
-      this.frameRequest = 0;
-      this.pending = this.flush()
-        .catch(async (error) => {
-          this.reset();
-          try {
-            await this.send({ action: "cancel" });
-          } catch {
-            /* The scene may already have ended. */
-          }
-          this.report(error);
-        })
-        .finally(() => {
-          this.pending = undefined;
-          if (
-            this.gesture &&
-            (this.gesture.points.length || this.gesture.finish)
-          )
-            this.schedule();
-        });
-    });
-  }
-  private async flush(): Promise<void> {
-    const gesture = this.gesture;
-    if (!gesture) return;
-    const points = gesture.points.splice(0, this.maxBatchPoints);
-    const change: PptxShowInkChange = !gesture.started
-      ? { action: "begin", color: gesture.color, width: 2.25, points }
-      : {
-          action: gesture.finish && !gesture.points.length ? "end" : "append",
-          points,
-        };
-    const frame = this.frame();
-    if (!frame || frame.slide !== gesture.frame.slide) {
+      ),
+    }));
+    if (!accepted) {
       this.reset();
-      return;
+      this.report(new Error("Ink pointer buffer exceeds budget"));
     }
-    await this.send(change, gesture.started ? frame.id : gesture.frame.id);
-    if (this.gesture !== gesture) return;
-    gesture.started = true;
-    if (change.action === "end") this.reset();
+  }
+  private commit(): void {
+    const gesture = this.gesture;
+    const frame = this.frame();
+    const points = this.samples.finish();
+    this.reset();
+    if (
+      !gesture ||
+      !frame ||
+      frame.slide !== gesture.frame.slide ||
+      !points.length
+    )
+      return;
+    this.pending = this.send(
+      { action: "add", color: gesture.color, width: 2.25, points },
+      frame.id,
+    )
+      .catch(this.report)
+      .finally(() => {
+        this.pending = undefined;
+      });
   }
 }

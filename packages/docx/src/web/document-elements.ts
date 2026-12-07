@@ -1,13 +1,27 @@
 import type { DocxHit } from "../core/docx-hit.js";
-import type { PageLayout } from "../core/preview.js";
+import type { SemanticPage } from "../core/preview.js";
+import {
+  setSemanticText,
+  VirtualizedA11yProjector,
+} from "@open-document/web-core/a11y-projector";
 
-export function docxPageText(layout: PageLayout, page: number): string {
-  return (
-    layout.semantics[page]?.lines
-      .map((line) =>
-        ((line.marker ?? "") + line.text).replaceAll("\ufffc", "[drawing]"),
-      )
-      .join("\n") ?? ""
+function projectDocumentText(text: HTMLPreElement) {
+  const pages = new WeakMap<SemanticPage, string>();
+  return new VirtualizedA11yProjector<SemanticPage | undefined>(
+    text,
+    (page) => {
+      const cached = page && pages.get(page);
+      const content =
+        cached ??
+        page?.lines
+          .map((line) =>
+            ((line.marker ?? "") + line.text).replaceAll("\ufffc", "[drawing]"),
+          )
+          .join("\n") ??
+        "";
+      if (page && cached === undefined) pages.set(page, content);
+      setSemanticText(text, content);
+    },
   );
 }
 
@@ -73,7 +87,13 @@ export function createDocumentElements(
     clipPath: "inset(50%)",
   });
   container.append(viewport, text);
-  return { container, viewport, input, text, setLocale };
+  return {
+    container,
+    viewport,
+    input,
+    semantics: projectDocumentText(text),
+    setLocale,
+  };
 }
 
 /** Anchor native text input only to a caret on the displayed page. */

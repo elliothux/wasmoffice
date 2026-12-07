@@ -36,23 +36,14 @@ fn PdfSession::annotation_target(
   page : SourcePage,
   identity : String,
 ) -> Int32 raise @failure.Failure {
-  let refs = annotation_refs(
-    self.document,
-    self.document.lookup_object_or_null(page.number),
-  )
-  for reference in refs {
-    if reference is PdfIndirect(number) &&
-      "\{number}:\{self.generations.get(number).unwrap_or(0)}" == identity {
-      let object = self.document.lookup_object_or_null(number)
-      let reason = annotation_reason(self.document, object)
-      guard reason.is_empty() else {
-        @failure.reject("protected-content", reason)
-      }
-      self.check_annotation_relationships(page, number)
-      return number
-    }
+  guard self.page_annotation_number(page, identity) is Some(number) else {
+    @failure.reject("invalid-operation", "Unknown PDF annotation")
   }
-  @failure.reject("invalid-operation", "Unknown PDF annotation")
+  let object = self.document.lookup_object_or_null(number)
+  let reason = annotation_reason(self.document, object)
+  guard reason.is_empty() else { @failure.reject("protected-content", reason) }
+  self.check_annotation_relationships(page, number)
+  number
 }
 
 ///|
@@ -286,6 +277,6 @@ pub fn PdfSession::edit_annotation(
     } else {
       annotation_appearance(tx, object)
     }
-    tx.commit(self.current)
+    tx.commit(self.current, overlay_only=true)
   })
 }

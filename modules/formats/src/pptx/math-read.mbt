@@ -10,14 +10,11 @@ let math_text_reason = "Mathematical text editing requires the expression editor
 ///|
 fn Tree::math_copy_nodes(
   self : Tree,
-  start : Int32,
-  end : Int32,
+  root : Int32,
 ) -> Set[Int32] raise @failure.Failure {
   let result : Set[Int32] = Set([])
-  for node in self.document.nodes() {
-    if node.start < start ||
-      node.end > end ||
-      node.parent < 0 ||
+  for node in self.document.subtree(root) {
+    if node.parent < 0 ||
       self.nodes[node.parent].uri != drawing_uri ||
       self.nodes[node.parent].name != "p" {
       continue

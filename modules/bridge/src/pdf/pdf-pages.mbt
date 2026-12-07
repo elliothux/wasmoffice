@@ -29,23 +29,23 @@ let page_handlers : Map[
     )
     .stringify()
   },
-  "insertPdfPages": (_context, session, input) => {
+  "insertPdfPages": (context, session, input) => {
     let command : ImportPagesRequest = @common.request(input)
     session
     .insert_pages(
       command.revision.value,
-      @common.byte_input(command.bytes, @model.PdfBudget::default().fileBytes),
+      context.inputs.read(command.bytes, @model.PdfBudget::default().fileBytes),
       command.pages.value,
       command.index.value,
     )
     .stringify()
   },
-  "replacePdfPages": (_context, session, input) => {
+  "replacePdfPages": (context, session, input) => {
     let command : ReplacePagesRequest = @common.request(input)
     session
     .insert_pages(
       command.revision.value,
-      @common.byte_input(command.bytes, @model.PdfBudget::default().fileBytes),
+      context.inputs.read(command.bytes, @model.PdfBudget::default().fileBytes),
       command.pages.value,
       command.index.value,
       replace=command.replace.value,
@@ -173,6 +173,7 @@ let page_handlers : Map[
       context.images,
       activate=command.activate.unwrap_or(true),
       reuse=command.reuse.unwrap_or(false),
+      save_scene=scene => context.output.add(scene),
       outline_delta=value => context.outlines.encode_string(value),
     )
   },
@@ -220,7 +221,7 @@ let page_handlers : Map[
       command.key,
       command.width.value,
       command.height.value,
-      @common.byte_input(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes, @layout.ImageBytes),
       context.images,
     )
     let image = context.images.get(command.key)

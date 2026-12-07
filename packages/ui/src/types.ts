@@ -235,6 +235,16 @@ export interface Product<E extends EditorHost> {
     locale: Locale,
   ): Promise<OwnedFile<E>>;
   render(slot: PanelSlot, props: PanelProps<E>): ReactNode;
+  /** Stable identity of the page, slide or sheet navigation structure. */
+  catalog?(editor: E): readonly unknown[];
+  /** Current task inferred from an active document interaction. */
+  activeTask?(editor: E): string | undefined;
+  /** Values read by a built-in UI region, used to skip unrelated updates. */
+  observe?(
+    region: PanelSlot | "ribbon",
+    editor: E,
+    task?: string,
+  ): readonly unknown[] | undefined;
   localizeError?(locale: Locale, message: string): string;
   selectionKey?(editor: E): string;
   tabs?(props?: PanelProps<E>): readonly RibbonTab[];

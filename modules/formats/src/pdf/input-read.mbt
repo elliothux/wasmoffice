@@ -23,7 +23,9 @@ fn @syntax.PdfObject::with_entry(
 fn resolve(
   document : @pdflite.PdfDocument,
   object : @syntax.PdfObject,
+  dependencies? : Set[Int32],
 ) -> @syntax.PdfObject raise @failure.Failure {
+  guard object is PdfIndirect(_) else { return object }
   let seen : Map[Int32, Bool] = Map([])
   let mut value = object
   while value is PdfIndirect(number) {
@@ -31,6 +33,9 @@ fn resolve(
       @failure.reject("invalid-pdf", "Cyclic or deep PDF reference")
     }
     seen[number] = true
+    if dependencies is Some(dependencies) {
+      dependencies.add(number)
+    }
     // All source and candidate references are checked before interpretation.
     value = document.lookup_object_or_null(number)
   }
@@ -42,8 +47,13 @@ fn get(
   document : @pdflite.PdfDocument,
   object : @syntax.PdfObject,
   key : String,
+  dependencies? : Set[Int32],
 ) -> @syntax.PdfObject raise @failure.Failure {
-  resolve(document, raw(resolve(document, object), key))
+  resolve(
+    document,
+    raw(resolve(document, object, dependencies?), key),
+    dependencies?,
+  )
 }
 
 ///|
@@ -136,17 +146,40 @@ fn validate_value(
 }
 
 ///|
+priv struct PageTreeDependencies {
+  objects : Set[Int32]
+  mut nodes : Int32
+}
+
+///|
+fn PageTreeDependencies::new() -> PageTreeDependencies {
+  { objects: Set([]), nodes: 0, }
+}
+
+///|
 fn read_pages(
   document : @pdflite.PdfDocument,
   generations : Map[Int32, Int32],
   budget : PdfBudget,
+  dependencies? : PageTreeDependencies,
 ) -> Array[SourcePage] raise {
-  let catalog = resolve(document, @syntax.PdfIndirect(document.root()))
+  let catalog = resolve(
+    document,
+    @syntax.PdfIndirect(document.root()),
+    dependencies?=dependencies.map(entry => entry.objects),
+  )
   read_page_tree(
     catalog,
-    object => resolve(document, object),
+    object => {
+      resolve(
+        document,
+        object,
+        dependencies?=dependencies.map(entry => entry.objects),
+      )
+    },
     id => generations.get(id).unwrap_or(0),
     budget,
+    dependencies?,
   )
 }
 
@@ -156,6 +189,7 @@ fn read_page_tree(
   resolve_object : (@syntax.PdfObject) -> @syntax.PdfObject raise,
   generation_of : (Int32) -> Int32,
   budget : PdfBudget,
+  dependencies? : PageTreeDependencies,
 ) -> Array[SourcePage] raise {
   let pages : Array[SourcePage] = []
   let visited : Map[Int32, Bool] = Map([])
@@ -171,6 +205,9 @@ fn read_page_tree(
     depth : Int32,
   ) -> Int32 raise {
     @pdfcore.sdk_depth(depth)
+    if dependencies is Some(dependencies) {
+      dependencies.nodes += 1
+    }
     guard reference is PdfIndirect(id) && !visited.contains(id) else {
       @failure.reject("invalid-pdf", "PDF page tree is cyclic or not indirect")
     }
@@ -394,7 +431,13 @@ pub fn PdfSession::open(
     guard raw(document.trailer_dict(), "Encrypt") == @syntax.PdfNull else {
       @failure.reject("unsupported-pdf", "Encrypted PDF is unsupported")
     }
-    let pages = read_pages(document, generations, budget)
+    let page_dependencies = PageTreeDependencies::new()
+    let pages = read_pages(
+      document,
+      generations,
+      budget,
+      dependencies=page_dependencies,
+    )
     PdfSession::from_source(
       document,
       bytes,
@@ -403,6 +446,7 @@ pub fn PdfSession::open(
       pages,
       maximum + 1,
       reason,
+      page_dependencies~,
     )
   })
 }
@@ -417,6 +461,7 @@ fn PdfSession::from_source(
   next_object : Int32,
   reason : String,
   ranged~ : PdfRangeDocument? = None,
+  page_dependencies~ : PageTreeDependencies = PageTreeDependencies::new(),
 ) -> PdfSession {
   {
     document,
@@ -425,12 +470,16 @@ fn PdfSession::from_source(
     budget,
     generations,
     pages,
+    page_dependencies,
     revision: 0,
     layoutId: 0,
     display: None,
     views: Map([]),
     searchCache: Map([]),
     encodedDisplay: None,
+    baseDisplay: None,
+    overlayIndex: PdfOverlayIndex::new(),
+    editView: None,
     current: pages[0].id,
     selection: (0, 0),
     textRange: None,

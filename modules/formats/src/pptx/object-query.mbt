@@ -112,6 +112,90 @@ priv struct QueryObject {
 }
 
 ///|
+priv struct ObjectQueries {
+  slide : Slide
+  source : Slide
+  main : Tree
+  links : ReadOnlyArray[@opc.Relationship]
+  parts : Map[String, @xml.Document]
+  selected : Array[String]
+  deletion_reason : String
+  visibility_reason : String
+  items : Array[Json]
+}
+
+///|
+fn Session::query_objects(
+  self : Session,
+  slide : Slide,
+  objects : Array[Object],
+  links : ReadOnlyArray[@opc.Relationship],
+  deletion_reason : String,
+  visibility_reason : String,
+  compact : Bool,
+) -> Array[Json] raise @failure.Failure {
+  if objects.is_empty() {
+    return []
+  }
+  let source = self.source_slide(slide.tree.part)
+  let previous = self.object_queries.filter(cache => {
+    !compact &&
+    physical_equal(cache.main, self.main) &&
+    physical_equal(cache.links, links) &&
+    same_part_values(cache.parts, self.parts) &&
+    cache.selected == self.selection.objects &&
+    cache.deletion_reason == deletion_reason &&
+    cache.visibility_reason == visibility_reason
+  })
+  if previous is Some(cache) &&
+    physical_equal(cache.slide, slide) &&
+    physical_equal(cache.source, source) {
+    return cache.items
+  }
+  let retained = previous.filter(cache => {
+    physical_equal(slide, source) &&
+    physical_equal(cache.slide, cache.source) &&
+    cache.slide.tree.part == slide.tree.part &&
+    cache.slide.read_only == slide.read_only &&
+    !slide.reused_objects.is_empty() &&
+    slide.tree.document.nodes()[0].name == "sld" &&
+    slide.index_objects().connectors.is_empty() &&
+    cache.slide.index_objects().connectors.is_empty() &&
+    slide.tree.shape_references().is_empty() &&
+    cache.slide.tree.shape_references().is_empty()
+  })
+  let groups = Map([])
+  let items = objects.map(object => {
+    if retained is Some(cache) &&
+      object.source.tree.part == slide.tree.part &&
+      slide.reused_objects.get(object.source.node.id) is Some(old) &&
+      cache.slide.index_objects().positions.get(object.id) is Some(index) &&
+      physical_equal(old, cache.slide.objects[index]) {
+      return cache.items[index]
+    }
+    Json(
+      self.query_object(
+        object, links, deletion_reason, visibility_reason, groups,
+      ),
+    )
+  })
+  if !compact {
+    self.object_queries = Some({
+      slide,
+      source,
+      main: self.main,
+      links,
+      parts: self.parts,
+      selected: self.selection.objects,
+      deletion_reason,
+      visibility_reason,
+      items,
+    })
+  }
+  items
+}
+
+///|
 fn Session::query_object(
   self : Session,
   object : Object,

@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub const InputBytes : Int32 = 4194304
+pub const InputBytes : Int32 = 67108864
 
 pub fn decode_plain_raster(Bytes, exif_orientation? : Bool) -> (Int32, Int32, Bytes)?
 

@@ -1,7 +1,7 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { ParagraphField } from "./pptx-paragraph-field.js";
 import { TextField } from "./pptx-text-field.js";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
 import { EditorCommandButton } from "@open-document/ui";
 import { pptxParagraphTabCount } from "@open-document/wasm/engine-source";
 import type { PresentationEditor } from "../web/presentation-editor.js";
@@ -40,9 +40,11 @@ export function PptxParagraph({
   const t = messages(state.locale),
     paragraph = editor.getSnapshot().data.paragraph;
   const target = controller.commands.captureTarget();
+  const pendingCommands = editor.pendingDocumentCommands;
   const apply = (format: PptxParagraphFormat) => {
+    const target = controller.commands.captureTarget();
     if (target)
-      controller.run(() =>
+      return controller.run(() =>
         editor.editObjects({ action: "textParagraph", format }, () =>
           controller.commands.assertTarget(target),
         ),
@@ -93,7 +95,6 @@ export function PptxParagraph({
         />
       ))}
       <PptxTabs
-        key={JSON.stringify(paragraph.tabs)}
         state={state}
         tabs={paragraph.tabs}
         defaultTab={paragraph.defaultTab}
@@ -101,7 +102,6 @@ export function PptxParagraph({
         apply={apply}
       />
       <PptxListFields
-        key={`list:${JSON.stringify(paragraph.list)}:${paragraph.level}`}
         state={state}
         disabled={disabled}
         list={paragraph.list}
@@ -115,13 +115,15 @@ export function PptxParagraph({
         ] as const
       ).map(([property, field, label]) => (
         <TextField
-          key={`${field}:${paragraph[field]}`}
+          key={field}
+          targetIdentity={target?.selection ?? ""}
           property={property}
           label={label}
           value={paragraph[field]}
           mixed={t.mixed}
           apply={t.apply}
           disabled={disabled}
+          busy={pendingCommands > 0}
           onApply={(format) => apply({ [field]: format[property] })}
         />
       ))}
@@ -179,7 +181,10 @@ export function PptxTabs({
   apply: (format: PptxParagraphFormat) => void;
 }) {
   const t = messages(state.locale);
-  const [draft, setDraft] = useState<PptxParagraphTab[]>(tabs ?? []);
+  const [draft, setDraft] = useTargetDraftState<PptxParagraphTab[]>(
+    "",
+    tabs ?? [],
+  );
   const update = (index: number, change: Partial<PptxParagraphTab>) =>
     setDraft(
       draft.map((tab, i) => (i === index ? { ...tab, ...change } : tab)),
@@ -321,15 +326,20 @@ export function PptxListFields({
   onApply: (format: PptxParagraphFormat) => void;
 }) {
   const t = messages(state.locale);
-  const [kind, setKind] = useState(list?.kind ?? "bullet");
-  const [symbol, setSymbol] = useState(
+  const [kind, setKind] = useTargetDraftState("", list?.kind ?? "bullet");
+  const [symbol, setSymbol] = useTargetDraftState(
+    "",
     list?.kind === "bullet" ? list.value : "•",
   );
-  const [number, setNumber] = useState<
+  const [number, setNumber] = useTargetDraftState<
     Extract<PptxListFormat, { kind: "number" }>["value"]
-  >(list?.kind === "number" ? list.value : "arabicPeriod");
-  const [start, setStart] = useState(list?.kind === "number" ? list.start : 1);
-  const [draftLevel, setLevel] = useState(
+  >("", list?.kind === "number" ? list.value : "arabicPeriod");
+  const [start, setStart] = useTargetDraftState(
+    "",
+    list?.kind === "number" ? list.start : 1,
+  );
+  const [draftLevel, setLevel] = useTargetDraftState(
+    "",
     level == null ? "" : String(level + 1),
   );
   const numberStyles = [
@@ -483,6 +493,7 @@ export function PptxFormat({
     format = editor.getSnapshot().data.formatting;
   const target = controller.commands.captureTarget();
   const apply = (format: PptxTextFormat) => {
+    const target = controller.commands.captureTarget();
     if (target)
       controller.run(() =>
         editor.editObjects({ action: "textFormat", format }, () =>
@@ -506,11 +517,10 @@ export function PptxFormat({
         ] as const
       ).map(([key, label]) => (
         <TextField
-          key={JSON.stringify([
-            key,
-            target?.selection,
-            key === "size" || key === "spacing" ? null : format[key],
-          ])}
+          key={key}
+          targetIdentity={editor
+            .getSnapshot()
+            .data.selection.objects.join("\0")}
           property={key}
           label={label}
           value={format[key]}

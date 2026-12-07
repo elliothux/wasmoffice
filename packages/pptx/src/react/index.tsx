@@ -1,4 +1,5 @@
 import { pptxReason } from "../web/presentation-messages.js";
+import { observePptx, pptxCatalog } from "./editor-observers.js";
 import type { PresentationEditor } from "../web/index.js";
 import { mountProduct, ProductEditor } from "@open-document/ui";
 import { Navigation } from "@open-document/ui/panels";
@@ -22,6 +23,8 @@ function product(
 ): Product<PresentationEditor> & { format: "pptx" } {
   return {
     format: "pptx",
+    observe: observePptx,
+    catalog: pptxCatalog,
     localizeError: pptxReason,
     canCreate: true,
     delimited: false,

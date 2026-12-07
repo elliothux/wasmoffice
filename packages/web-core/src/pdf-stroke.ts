@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import {
   buildStrokeMask,
   type PathMaskSource,
@@ -52,7 +53,7 @@ function strokeCurve(matrix: DOMMatrix, line: (point: StrokePoint) => boolean) {
 
 /** Hint outline edges and straight caps independently in device pixels. */
 export function pdfStroke(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   command: Extract<DrawCommand, { op: "path" }>,
   unrotated = false,
 ): boolean {
@@ -222,7 +223,7 @@ function buildStrokeOutline(
 }
 
 function pathStrokeOutline(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   matrix: DOMMatrix,
   contours: StrokeContour[],
   coveragePixels: number | null,
@@ -282,7 +283,7 @@ function pathStrokeOutline(
 
 /** Native strokes share one outline; curves subdivide in device space. */
 export function pdfPathStroke(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   segments: PathSegment[],
   geometry: StrokeGeometry | undefined,
   pdf: boolean,
@@ -491,7 +492,7 @@ export function pdfPathStroke(
 }
 
 function splitRoundDashes(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   contours: StrokeContour[],
 ): DashPoint[][] | undefined {
   const dash = context.getLineDash(),
@@ -569,7 +570,7 @@ function splitRoundDashes(
 }
 
 function roundDashStroke(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   matrix: DOMMatrix,
   contours: StrokeContour[],
   availablePixels: number,
@@ -681,7 +682,7 @@ function roundDashStroke(
 }
 
 export function strokeCoverage(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   outline: Path2D,
   pieces: StrokePoint[][] | DashPoint[][],
   radius: number,
@@ -766,7 +767,7 @@ export function strokeCoverage(
     if (!data) return false;
     if (key !== undefined) cache?.store(key, data, pathMask !== undefined);
   }
-  const raster = document.createElement("canvas");
+  const raster = new OffscreenCanvas(1, 1);
   raster.width = width;
   raster.height = height;
   try {

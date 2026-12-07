@@ -188,21 +188,28 @@ fn field_appearance(
   guard [0, 1, 2].contains(alignment) else {
     @failure.reject("protected-content", "Unsupported text field alignment")
   }
-  let probe = @layout.TextProbe::new()
-  defer probe.close()
-  for index, info in supplied.font_info() {
-    ignore(probe.add_font(supplied.font_bytes(index), info.identity))
+  let explicit = match @layout.font_profile_identity(profile, "form") {
+    Some(identity) => Some(identity)
+    None =>
+      field.attributes
+      .get("ODFont")
+      .bind(family => {
+        @layout.font_profile_identity(profile, pdf_text_string(family))
+      })
   }
-  let identity = if @layout.font_profile_identity(profile, "form")
-    is Some(identity) {
-    ignore(probe.font_index(identity))
-    identity
-  } else if field.attributes.get("ODFont") is Some(family) &&
-    @layout.font_profile_identity(profile, pdf_text_string(family))
-    is Some(identity) {
+  let probe = if explicit is Some(_) {
+    supplied
+  } else {
+    @layout.TextProbe::new()
+  }
+  defer (if explicit is None { probe.close() })
+  let identity = if explicit is Some(identity) {
     ignore(probe.font_index(identity))
     identity
   } else {
+    for index, info in supplied.font_info() {
+      ignore(probe.add_font(supplied.font_bytes(index), info.identity))
+    }
     let catalog = resolve(document, @syntax.PdfIndirect(document.root()))
     let form = get(document, catalog, "AcroForm")
     let resources = get(document, form, "DR")

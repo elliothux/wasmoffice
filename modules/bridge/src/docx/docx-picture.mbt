@@ -105,14 +105,14 @@ priv struct DrawingGestureMoveRequest {
 priv struct PictureInsertRequest {
   width : @common.RequestNumber
   height : @common.RequestNumber
-  bytes : String
+  bytes : @common.RequestInt
 }
 
 ///|
 #derive(@json.FromJson)
 priv struct PictureReplaceRequest {
   id : @common.RequestInt
-  bytes : String
+  bytes : @common.RequestInt
 }
 
 ///|
@@ -213,7 +213,7 @@ fn Context::edit_picture_command(
         revision,
         command.width.value,
         command.height.value,
-        @common.byte_input(command.bytes, @model.ImageInputBytes),
+        self.inputs.read(command.bytes, @model.ImageInputBytes),
       )
     }
     "delete" => {
@@ -225,7 +225,7 @@ fn Context::edit_picture_command(
       session.replace_picture(
         revision,
         command.id.value,
-        @common.byte_input(command.bytes, @model.ImageInputBytes),
+        self.inputs.read(command.bytes, @model.ImageInputBytes),
       )
     }
     "resize" => {

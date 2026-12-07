@@ -1,5 +1,5 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useEffect, useState } from "react";
 import { pptxFooterTextUnits } from "@open-document/wasm/engine-source";
 import type { PanelProps } from "./panels.js";
 import { messages } from "@open-document/ui/messages";
@@ -7,7 +7,8 @@ import { Icon } from "@open-document/ui/icons";
 
 export function PptxFooter({ controller, state, file, disabled }: PanelProps) {
   const current = file.format === "pptx" ? file.editor.query.footer : undefined;
-  const [dateOn, setDateOn] = useState(
+  const [dateOn, setDateOn] = useTargetDraftState(
+    "",
     current?.date !== null && current?.date !== undefined,
   );
   const initialDate = current?.date;
@@ -15,23 +16,27 @@ export function PptxFooter({ controller, state, file, disabled }: PanelProps) {
     typeof initialDate === "object" && initialDate !== null
       ? initialDate
       : undefined;
-  const [date, setDate] = useState(
+  const [date, setDate] = useTargetDraftState(
+    "",
     typeof initialDate === "string" ? initialDate : "",
   );
-  const [automatic, setAutomatic] = useState(!!settings);
-  const [format, setFormat] = useState(settings?.format ?? 1);
-  const [language, setLanguage] = useState<"en-US" | "zh-CN" | "zh-TW">(
-    settings?.language ?? "en-US",
-  );
-  const [footerOn, setFooterOn] = useState(
+  const [automatic, setAutomatic] = useTargetDraftState("", !!settings);
+  const [format, setFormat] = useTargetDraftState("", settings?.format ?? 1);
+  const [language, setLanguage] = useTargetDraftState<
+    "en-US" | "zh-CN" | "zh-TW"
+  >("", settings?.language ?? "en-US");
+  const [footerOn, setFooterOn] = useTargetDraftState(
+    "",
     current?.footer !== null && current?.footer !== undefined,
   );
-  const [footer, setFooter] = useState(current?.footer ?? "");
-  const [number, setNumber] = useState(current?.number ?? false);
+  const [footer, setFooter] = useTargetDraftState("", current?.footer ?? "");
+  const [number, setNumber] = useTargetDraftState("", current?.number ?? false);
   const sourceNumber =
     file.format === "pptx" ? file.editor.query.firstSlideNumber : 1;
-  const [firstNumber, setFirstNumber] = useState(String(sourceNumber));
-  useEffect(() => setFirstNumber(String(sourceNumber)), [sourceNumber]);
+  const [firstNumber, setFirstNumber] = useTargetDraftState(
+    "",
+    String(sourceNumber),
+  );
   if (file.format !== "pptx" || !current) return null;
   const editor = file.editor,
     t = messages(state.locale);

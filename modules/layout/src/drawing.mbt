@@ -188,7 +188,7 @@ pub(all) enum DrawCommand {
   Layer(Double, Array[DrawCommand])
   Mask(Array[DrawCommand], Array[DrawCommand], luminosity~ : Bool)
   Tile(Double, Double, Int32, Int32, Matrix, Double, Double, Array[DrawCommand])
-  CachedDrawing(String, Json)
+  CachedDrawing(String, Array[DrawCommand])
 }
 
 ///|
@@ -417,6 +417,14 @@ pub(all) struct DrawingRegion {
   strokeRaster : StrokeRaster
   glyphRaster : GlyphRaster
   commands : Array[DrawCommand]
+  nodes : Array[SceneSpan]
+}
+
+///|
+pub(all) struct SceneSpan {
+  nodeId : String
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -504,6 +512,15 @@ pub fn Layout::drawing(
 
 ///|
 pub fn Layout::semantics(self : Layout) -> Array[SemanticPage] {
+  self.collect_semantics(_ => None, page => page)
+}
+
+///|
+fn[A] Layout::collect_semantics(
+  self : Layout,
+  retain : (Int32) -> A?,
+  encode : (SemanticPage) -> A,
+) -> Array[A] {
   let detached : Map[Int32, Array[PlacedDrawingFrame]] = Map([])
   for page in self.pages {
     for line in page.lines {
@@ -514,6 +531,9 @@ pub fn Layout::semantics(self : Layout) -> Array[SemanticPage] {
     }
   }
   self.pages.mapi((index, page) => {
+    if retain(index) is Some(previous) {
+      return previous
+    }
     let lines : Array[SemanticLine] = []
     let source_lines = self.running[index].lines.filter(line => {
         line.container == -1
@@ -565,8 +585,94 @@ pub fn Layout::semantics(self : Layout) -> Array[SemanticPage] {
         }
       }
     }
-    { lines, }
+    encode({ lines, })
   })
+}
+
+///|
+/// Reuse serialized semantic pages with equal geometry and displayed source text.
+pub fn Layout::semantic_json(
+  self : Layout,
+  previous : (Array[PageFrame], Array[PageFrame], Array[Json])?,
+) -> Array[Json] {
+  // Detached drawings can contribute reading-order text to a different page.
+  let plain = Layout::has_plain_semantics(self.pages) &&
+    Layout::has_plain_semantics(self.running) &&
+    previous
+    .map(entry => {
+      Layout::has_plain_semantics(entry.0) &&
+      Layout::has_plain_semantics(entry.1)
+    })
+    .unwrap_or(false)
+  self.collect_semantics(
+    index => {
+      guard plain &&
+        previous is Some((pages, running, values)) &&
+        pages.get(index) is Some(page) &&
+        running.get(index) is Some(margin) &&
+        Layout::same_semantic_lines(page.lines, self.pages[index].lines) &&
+        Layout::same_semantic_lines(margin.lines, self.running[index].lines) else {
+        return None
+      }
+      values.get(index)
+    },
+    page => Json(page),
+  )
+}
+
+///|
+fn Layout::has_plain_semantics(pages : Array[PageFrame]) -> Bool {
+  pages.all(page => page.lines.all(line => line.drawings.is_empty()))
+}
+
+///|
+fn Layout::same_semantic_lines(
+  before : Array[Line],
+  after : Array[Line],
+) -> Bool {
+  guard before.length() == after.length() else { return false }
+  for i, old in before {
+    let line = after[i]
+    if !(physical_equal(old, line) ||
+      (
+        old.drawings.is_empty() &&
+        old.caretOnly == line.caretOnly &&
+        old.paragraph == line.paragraph &&
+        old.container == line.container &&
+        old.baseLevel == line.baseLevel &&
+        old.markerText == line.markerText &&
+        old.start == line.start &&
+        old.end == line.end &&
+        old.x == line.x &&
+        old.areaX == line.areaX &&
+        old.areaWidth == line.areaWidth &&
+        old.y == line.y &&
+        old.width == line.width &&
+        old.height == line.height &&
+        old.readOnlyReason == line.readOnlyReason &&
+        old.same_semantic_text(line)
+      )) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn Line::same_semantic_text(before : Line, after : Line) -> Bool {
+  guard before.text == after.text && before.runs.length() == after.runs.length() else {
+    return false
+  }
+  for i, run in before.runs {
+    let next = after.runs[i]
+    if run.text != next.text ||
+      run.start != next.start ||
+      (run.sources is [only] && only.end - only.start == 1) !=
+      (next.sources is [only] && only.end - only.start == 1) {
+      return false
+    }
+  }
+  true
 }
 
 ///|

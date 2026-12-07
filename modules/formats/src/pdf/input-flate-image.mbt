@@ -120,6 +120,13 @@ fn FlateImage::raster(
   let mask = self.mask.map(pair => FlateRows::new(pair.0))
   let mask_decode = self.mask.map(pair => pair.1)
   let channels = self.channels
+  let row = self.width.to_int64() *
+    (channels + (if mask is Some(_) { 1 } else { 0 })).to_int64()
+  guard row * 2 + (width + height).to_int64() * 24 <= 2147483647L else {
+    @failure.reject(
+      "limit-exceeded", "PDF image row storage exceeds address range",
+    )
+  }
   let stride = self.width * channels
   let mask_stride = if mask is Some(_) { self.width } else { 0 }
   @pdfcore.sdk_decoded((stride + mask_stride) * 2 + (width + height) * 24)

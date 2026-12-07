@@ -89,7 +89,7 @@ export function useXlsxDrawingCatalog<T extends Drawing>(
   const shouldRefresh =
     stale &&
     !state.loading &&
-    !state.document?.stopped &&
+    !state.document?.recoveryNeeded &&
     (targetId !== undefined ||
       view.catalog !== undefined ||
       selection !== undefined);

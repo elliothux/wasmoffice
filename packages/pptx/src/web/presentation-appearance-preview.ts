@@ -43,7 +43,7 @@ export class PresentationAppearancePreview {
     private readonly profile: Record<string, string>,
     private readonly queue: CommandQueue,
     private readonly state: () => PptxQuery | undefined,
-    private readonly draw: (layout?: PptxPrintLayout) => void,
+    private readonly draw: (layout?: PptxPrintLayout) => Promise<void>,
   ) {}
 
   update(
@@ -59,13 +59,17 @@ export class PresentationAppearancePreview {
   finish(owner: symbol, write?: Promise<void>): void {
     if (this.latest?.owner === owner) this.latest = undefined;
     const painted = this.painted;
-    const restore = () => {
+    const restore = async () => {
       if (painted?.draft.owner !== owner || this.painted !== painted) return;
       this.painted = undefined;
-      this.draw();
+      try {
+        await this.draw();
+      } catch (error: unknown) {
+        if (this.state()) painted.draft.error(error);
+      }
     };
     if (write) void write.then(restore, restore);
-    else restore();
+    else void restore();
   }
 
   /** Keep a focused draft visible when the viewport is resized or zoomed. */
@@ -115,7 +119,7 @@ export class PresentationAppearancePreview {
           });
           if (this.latest === request && this.state() === state) {
             this.painted = { draft: request, layout: drawing };
-            this.draw(drawing);
+            await this.draw(drawing);
           }
         })
         .catch((error: unknown) => {

@@ -20,6 +20,7 @@ fn Session::commit(
   pivot_moves~ : Map[String, Range] = Map([]),
   recalculate~ : Bool = false,
   chart_inputs_changed~ : Bool = true,
+  cell_changes~ : Array[(Int32, Range)]? = None,
   font_context~ : (@layout.TextProbe, Map[String, String])? = self.font_context,
   fit_default_columns~ : (Int32, Array[String])? = None,
   fit_work~ : FitWork = {
@@ -40,6 +41,7 @@ fn Session::commit(
     }
   }
   let context = { ..self, removed: removed_parts, }
+  let direct_edits = edits.length()
   self.maintain_pivots(
     sheets,
     workbook,
@@ -49,16 +51,27 @@ fn Session::commit(
     pivot_edits,
     pivot_moves,
     removed=context.removed,
+    cell_only=cell_changes is Some(_),
   )
-  if chart_inputs_changed {
-    context.maintain_charts(
-      sheets,
-      workbook,
-      calculation,
-      parts,
-      edits,
-      media,
-      recalculate~,
+  let chart_bindings = if !chart_inputs_changed {
+    None
+  } else if !recalculate &&
+    edits.length() == direct_edits &&
+    cell_changes is Some(changed) &&
+    self.chart_bindings is Some(bindings) &&
+    !chart_sources_changed(bindings, changed, calculation.changed_values) {
+    Some(bindings)
+  } else {
+    Some(
+      context.maintain_charts(
+        sheets,
+        workbook,
+        calculation,
+        parts,
+        edits,
+        media,
+        recalculate~,
+      ),
     )
   }
   self.protect_table_cells(sheets, calculation.names.tables, edited=table_edits)
@@ -78,15 +91,18 @@ fn Session::commit(
   } else {
     self.styles_from_parts(parts)
   }
-  if !styles_unchanged || !physical_equal(sheets, self.sheets) {
-    ignore(self.font_keys(styles~, tables=calculation.names.tables, parts~))
-    guard sheets.all(sheet => {
-      sheet.cells.values().all(cell => cell.style < styles.length())
-    }) else {
-      @failure.reject(
-        "malformed-xlsx", "Cell style is outside candidate styles",
+  if !styles_unchanged ||
+    (
+      !physical_equal(sheets, self.sheets) &&
+      (
+        cell_changes is None ||
+        edits.any(entry => !sheets.any(sheet => sheet.id == entry.0))
       )
-    }
+    ) {
+    ignore(self.font_keys(styles~, tables=calculation.names.tables, parts~))
+  }
+  guard sheets.all(sheet => sheet.highest_cell_style < styles.length()) else {
+    @failure.reject("malformed-xlsx", "Cell style is outside candidate styles")
   }
   let after_volatile = calculation.volatile_values(sheets)
   if !after_volatile.is_empty() {
@@ -95,15 +111,32 @@ fn Session::commit(
       self.cache_edits(sheets, calculation, style_count=styles.length()),
     )
   }
+  let measured_rows : Map[String, MeasuredRows] = Map([])
   context.reflow_dimensions(
-    sheets, calculation, styles, edits, font_context, fit_work, parts, workbook,
+    sheets,
+    calculation,
+    styles,
+    edits,
+    font_context,
+    fit_work,
+    parts,
+    workbook,
     fit_default_columns,
+    retained?=if cell_changes is Some(_) &&
+      styles_unchanged &&
+      calculation.names.tables.is_empty() &&
+      calculation.point_dependents is Some(_) {
+      Some(measured_rows)
+    } else {
+      None
+    },
   )
   let drawings = {
     ..context,
     workbook,
     media,
     styles,
+    measured_rows,
     calculation: Some(calculation),
   }
   drawings.reflow_pictures(self, sheets, parts, edits, font_context)
@@ -118,9 +151,6 @@ fn Session::commit(
     .fold(init=0L, (sum, document) => {
       sum + document.source().length().to_int64() * 2
     }) +
-    added_media
-    .values()
-    .fold(init=0L, (sum, bytes) => sum + bytes.length().to_int64()) +
     removed
     .values()
     .fold(init=0L, (sum, document) => {
@@ -139,8 +169,24 @@ fn Session::commit(
   guard payload <= 4194304 else {
     @failure.reject("limit-exceeded", "Edit exceeds history payload budget")
   }
+  let media_bytes = added_media
+    .values()
+    .fold(init=0L, (sum, bytes) => sum + bytes.length().to_int64())
+  let history_limit = 4194304 + ImageInputBytes
+  guard payload + media_bytes <= history_limit.to_int64() else {
+    @failure.reject("limit-exceeded", "Edit exceeds media history budget")
+  }
   self.check_partial_calculation(sheets, calculation)
   self.validate(sheets, workbook~, parts~, removed=removed_parts, media~)
+  let previous_reads = if cell_changes is Some(_) &&
+    created is None &&
+    deleted is None &&
+    sheets.length() == self.sheets.length() &&
+    sheets.iter2().iter().all(pair => pair.1.id == self.sheets[pair.0].id) {
+    Some(self.read_cache())
+  } else {
+    None
+  }
   for item in self.redo {
     self.history_bytes -= item.bytes
   }
@@ -156,14 +202,14 @@ fn Session::commit(
     deleted,
     removed,
     added_media,
-    bytes: payload.to_int(),
+    bytes: (payload + media_bytes).to_int(),
     before: before_selection,
     after: after_selection,
     before_picture: self.drawing_selection,
     after_picture: drawing_selection,
   }
   while self.history.length() >= 100 ||
-        entry.bytes > 4194304 - self.history_bytes {
+        entry.bytes > history_limit - self.history_bytes {
     self.history_bytes -= self.history.remove(0).bytes
   }
   self.history.push(entry)
@@ -175,10 +221,28 @@ fn Session::commit(
   self.sheets = sheets
   self.styles = styles
   self.calculation = Some(calculation)
+  self.measured_rows = measured_rows
+  self.chart_bindings = chart_bindings
   self.font_context = font_context
   self.restore_selection(after_selection)
   self.drawing_selection = drawing_selection
   self.grid = None
   self.revision += 1
   self.content_revision = self.revision
+  if previous_reads is Some(previous) {
+    self.retain_cell_read_cache(previous)
+  }
+}
+
+///|
+fn chart_sources_changed(
+  bindings : Array[(Int32, Range)],
+  cells : Array[(Int32, Range)],
+  formulas : Array[(Int32, Address)],
+) -> Bool {
+  bindings.any(binding => {
+    let (sheet, range) = binding
+    cells.any(cell => cell.0 == sheet && range.intersects(cell.1)) ||
+    formulas.any(formula => formula.0 == sheet && range.contains(formula.1))
+  })
 }

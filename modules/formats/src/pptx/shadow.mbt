@@ -330,7 +330,7 @@ fn read_outer_shadow(
 
 ///|
 fn Object::with_shadow_image(self : Object) -> Object raise @failure.Failure {
-  guard self.diagnostic.is_empty() &&
+  guard !self.geometry_missing &&
     self.shadow is Some(shadow) &&
     shadow.alpha > 0 &&
     self.geometry is Some(geometry) else {
@@ -375,10 +375,15 @@ fn Object::with_shadow_image(self : Object) -> Object raise @failure.Failure {
   }
   let path = if !self.has_fill() {
     @layout.stroke_contour(
-      if self.preset == "curvedRightArrow" {
-        curved_right_arrow(geometry.width, geometry.height, self.adjustments).outline
+      if curved_arrow_shape(self.preset) {
+        curved_arrow(
+          self.preset,
+          geometry.width,
+          geometry.height,
+          self.adjustments,
+        ).outline
       } else {
-        self.shape_path(geometry)
+        self.shape_path(geometry, stroke=true)
       },
       pen,
       self.cap,
@@ -438,15 +443,8 @@ fn Object::with_shadow_image(self : Object) -> Object raise @failure.Failure {
 ///|
 fn OuterShadow::png(self : OuterShadow) -> Bytes raise @failure.Failure {
   let image = self.image.unwrap()
-  let bytes = @image.encode_png(
-    (image.bounds.width * 2).to_int(),
-    (image.bounds.height * 2).to_int(),
-    shadow_pixels(image, self),
-  )
-  guard bytes.length() <= 4194304 else {
-    @failure.reject("limit-exceeded", "Outer shadow PNG exceeds image budget")
-  }
-  bytes
+  let (width, height, rgba) = shadow_pixels(image, self)
+  @image.encode_png(width, height, rgba)
 }
 
 ///|
@@ -480,9 +478,7 @@ fn Object::shadow_primitive(
   self : Object,
   geometry : Geometry,
 ) -> @layout.PositionedPrimitive? raise @failure.Failure {
-  guard self.diagnostic.is_empty() &&
-    self.shadow is Some(shadow) &&
-    shadow.image is Some(image) else {
+  guard self.shadow is Some(shadow) && shadow.image is Some(image) else {
     return None
   }
   let angle = shadow.direction * @math.PI / 180

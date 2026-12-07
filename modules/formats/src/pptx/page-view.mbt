@@ -259,6 +259,16 @@ fn Session::commit_page(
   profile~ : Map[String, String] = Map([]),
   input_group~ : Int32? = None,
 ) -> Unit raise @failure.Failure {
+  let local_page = if physical_equal(parts, self.parts) &&
+    physical_equal(media, self.media) &&
+    created_parts.is_empty() &&
+    created_media.is_empty() &&
+    edits.all(entry => entry.0 == slide.tree.part) &&
+    self.slides.any(item => item.tree.part == slide.tree.part) {
+    Some(slide.tree.part)
+  } else {
+    None
+  }
   let mut slides = self.slides.copy()
   let parts = parts.copy()
   let edits = edits.copy()
@@ -323,5 +333,6 @@ fn Session::commit_page(
     created_parts~,
     created_media~,
     input_group~,
+    local_page~,
   )
 }

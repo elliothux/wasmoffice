@@ -66,7 +66,7 @@ interface PendingTextBatch {
   group: number;
 }
 
-export class NativeTextInput<State extends { revision: number }> {
+export class TextEditSession<State extends { revision: number }> {
   private group: number | undefined;
   private groups = 0;
   private gesture: Composition | undefined;

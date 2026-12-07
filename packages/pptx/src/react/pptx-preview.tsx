@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ThumbnailBitmap } from "@open-document/ui/thumbnails";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 
 export function PptxPreview({
@@ -16,7 +17,7 @@ export function PptxPreview({
 }) {
   const box = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
-  const [url, setUrl] = useState("");
+  const [bitmap, setBitmap] = useState<ImageBitmap>();
 
   useEffect(() => {
     const target = box.current;
@@ -30,16 +31,19 @@ export function PptxPreview({
   }, []);
 
   useEffect(() => {
-    setUrl("");
+    setBitmap(undefined);
     if (!visible) return;
     const abort = new AbortController();
-    let image = "";
+    let image: ImageBitmap | undefined;
     const frame = requestAnimationFrame(() => {
       void editor.preview({ slide, revision, signal: abort.signal }).then(
-        (blob) => {
-          if (abort.signal.aborted) return;
-          image = URL.createObjectURL(blob);
-          setUrl(image);
+        (result) => {
+          if (abort.signal.aborted) {
+            result.close();
+            return;
+          }
+          image = result;
+          setBitmap(result);
         },
         () => {},
       );
@@ -47,7 +51,7 @@ export function PptxPreview({
     return () => {
       abort.abort();
       cancelAnimationFrame(frame);
-      if (image) URL.revokeObjectURL(image);
+      image?.close();
     };
   }, [editor, slide, revision, visible]);
 
@@ -58,7 +62,7 @@ export function PptxPreview({
       style={{ aspectRatio: width / height }}
       aria-hidden="true"
     >
-      {url && <img src={url} alt="" draggable={false} />}
+      {bitmap && <ThumbnailBitmap bitmap={bitmap} />}
     </span>
   );
 }

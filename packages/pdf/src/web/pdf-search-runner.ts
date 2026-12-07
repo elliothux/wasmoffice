@@ -8,7 +8,12 @@ const searchPublishIntervalMs = 100;
 export interface PdfSearchHost {
   getState(): PdfQuery;
   isStopped(): boolean;
-  searchPage(revision: number, page: string, query: string): Promise<PdfSearch>;
+  searchPage(
+    revision: number,
+    page: string,
+    query: string,
+    signal: AbortSignal,
+  ): Promise<PdfSearch>;
   publish(): void;
 }
 
@@ -19,13 +24,16 @@ export class PdfSearchRunner {
   searching = false;
   searchPage = 0;
   searchId = 0;
+  private request: AbortController | undefined;
 
   invalidate(): void {
     this.searchId++;
+    this.request?.abort();
+    this.request = undefined;
   }
 
   cancel(publish: () => void): void {
-    this.searchId++;
+    this.invalidate();
     if (!this.searching) return;
     this.searching = false;
     this.searchPage = 0;
@@ -33,7 +41,7 @@ export class PdfSearchRunner {
   }
 
   reset(publish: () => void): void {
-    this.searchId++;
+    this.invalidate();
     this.matches = [];
     this.searchQuery = "";
     this.matchIndex = -1;
@@ -60,7 +68,10 @@ export class PdfSearchRunner {
         `Search requires 1 through ${pdfSearchTextUnits} UTF-16 units`,
       );
     }
-    const id = ++this.searchId;
+    this.invalidate();
+    const id = this.searchId;
+    const request = new AbortController();
+    this.request = request;
     const initial = host.getState();
     const revision = initial.revision;
     const pages = initial.pages.map((page) => page.id);
@@ -83,7 +94,12 @@ export class PdfSearchRunner {
         ) {
           return { complete: false, matches: [...matches] };
         }
-        const result = await host.searchPage(revision, page, query);
+        const result = await host.searchPage(
+          revision,
+          page,
+          query,
+          request.signal,
+        );
         if (
           id !== this.searchId ||
           host.isStopped() ||
@@ -119,7 +135,11 @@ export class PdfSearchRunner {
         }
       }
       return { complete, matches };
+    } catch (error) {
+      if (request.signal.aborted) return { complete: false, matches };
+      throw error;
     } finally {
+      if (this.request === request) this.request = undefined;
       if (id === this.searchId && this.searching) {
         this.searching = false;
         this.searchPage = 0;

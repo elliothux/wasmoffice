@@ -2,24 +2,37 @@
 package "open_document/bridge/docx"
 
 import {
+  "moonbitlang/core/json",
   "open_document/bridge/common",
   "open_document/layout",
 }
 
 // Values
+pub fn abi_byte_length(Bytes) -> Int32
+
+pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
+
+pub fn abi_new_inputs() -> @common.InputBytes
+
+pub fn abi_push_bytes(@common.InputBytes, FixedArray[Byte]) -> Unit
+
+pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
+
 pub fn abi_version() -> Int32
 
-pub fn add_font(Context, String, String) -> String
+pub fn abi_write_bytes(FixedArray[Byte], Int32, Int32) -> Unit
 
-pub fn call(Context, String, first? : String, second? : String) -> String
+pub fn add_font(Context, FixedArray[Byte], String) -> String
 
-pub fn call_wire(Context, String, String, String) -> String
+pub fn call(Context, String, inputs? : @common.InputBytes?) -> String
+
+pub fn call_wire(Context, String, @common.InputBytes) -> String
 
 pub fn close(Context) -> Unit
 
 pub fn new_context() -> Context
 
-pub fn take_output(Context, Int32) -> String?
+pub fn take_output(Context, Int32) -> Bytes?
 
 // Errors
 
@@ -27,12 +40,15 @@ pub fn take_output(Context, Int32) -> String?
 pub struct Context {
   probe : @layout.TextProbe
   output : @common.OutputBytes
+  mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
+  domains : @common.DomainDelta
   mut docx : @open_document/formats/docx.Session?
   mut closed : Bool
   images : @layout.Images
   mut layout_id : Int32
   mut layout : @layout.Layout?
+  mut semantic_pages : (Array[@layout.PageFrame], Array[@layout.PageFrame], Array[@json.Json])?
 }
 
 // Type aliases

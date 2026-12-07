@@ -1,4 +1,6 @@
 import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import { GestureOverlay } from "@open-document/web-core/gesture-overlay";
+import type { DrawRect } from "@open-document/wasm/abi/drawing";
 import type { XlsxQuery, XlsxViewport } from "../core/xlsx.js";
 import type {
   XlsxClient,
@@ -11,7 +13,6 @@ import {
   scrollPointerViewport,
   type PointerPoint,
 } from "@open-document/web-core/pointer-selection";
-import { updateGridScroll } from "./spreadsheet-elements.js";
 import {
   copySpreadsheetDrawing,
   cutSpreadsheetDrawing,
@@ -21,6 +22,8 @@ import {
   allowsDrawingGesture,
   angleUnit,
   drawingDragDelta,
+  drawingCorners,
+  drawingPoint,
   paintDrawingSelection,
   normalizeDrawingRotation,
   type PointerRotation,
@@ -45,7 +48,8 @@ interface Gesture {
   cancelled: boolean;
   selectOnly: boolean;
   ready: boolean;
-  showingCandidate: boolean;
+  frame?: DrawRect | undefined;
+  angle: number;
   viewport: NonNullable<XlsxDrawingGesture["viewport"]>;
   rotation?: PointerRotation;
 }
@@ -99,16 +103,17 @@ export class SpreadsheetDrawingPointer {
   }
 
   private gesture: Gesture | undefined;
+  private readonly overlay: GestureOverlay;
   private ending = false;
   constructor(
     private readonly surface: CanvasSurface,
     holder: HTMLElement,
     private readonly viewport: HTMLElement,
-    private readonly spacer: HTMLElement,
     private readonly client: XlsxClient,
     private readonly signal: AbortSignal,
     private readonly host: PointerHost,
   ) {
+    this.overlay = new GestureOverlay(surface.canvas);
     holder.append(this.controls);
     window.addEventListener(
       "keydown",
@@ -227,6 +232,7 @@ export class SpreadsheetDrawingPointer {
             return;
           const sheet = now.query.sheet;
           const rect = this.surface.canvas.getBoundingClientRect();
+          const region = target.regions[regionIndex] ?? target.regions[0];
           const gesture: Gesture = {
             object,
             sheet,
@@ -239,7 +245,8 @@ export class SpreadsheetDrawingPointer {
             cancelled: false,
             selectOnly: handle === 0 && target.canMove === false,
             ready: false,
-            showingCandidate: false,
+            frame: region?.frame ?? region?.rect,
+            angle: target.rotation ?? 0,
             viewport: {
               originX: (point.x - rect.left) / now.scale,
               originY: (point.y - rect.top) / now.scale,
@@ -248,7 +255,6 @@ export class SpreadsheetDrawingPointer {
             },
           };
           if (handle === rotationHandle) {
-            const region = target.regions[regionIndex];
             if (!target.canRotate || !region) return;
             const frame = region.frame ?? region.rect;
             const initial = target.rotation ?? 0;
@@ -306,60 +312,20 @@ export class SpreadsheetDrawingPointer {
             });
         }
         const gesture = this.gesture;
-        if (!gesture || gesture.selectOnly) return;
+        if (!gesture || gesture.selectOnly || gesture.cancelled) return;
         gesture.point = point;
         if (gesture.rotation) gesture.rotation.snap = shiftKey;
-        return this.host
-          .run(async () => {
-            if (
-              gesture.cancelled ||
-              gesture.selectOnly ||
-              this.gesture !== gesture
-            )
-              return;
-            if (!this.ending && !gesture.rotation)
-              scrollPointerViewport(
-                this.viewport,
-                point,
-                elapsed,
-                performance.now(),
-              );
-            gesture.viewport.scrollX =
-              Math.abs(this.viewport.scrollLeft) / gesture.scale;
-            gesture.viewport.scrollY = this.viewport.scrollTop / gesture.scale;
-            const preview = await this.client.execute({
-              operation: "drawingGestureXlsx",
-              revision: gesture.revision,
-              layout: gesture.layout,
-              gesture: { handle, ...drawingDragDelta(gesture), commit: false },
-              profile: this.host.current().profile,
-            });
-            if (gesture.cancelled || this.signal.aborted) return;
-            const drawing =
-              preview.drawing ??
-              (gesture.showingCandidate
-                ? this.host.current().layout
-                : undefined);
-            if (drawing) {
-              this.surface.draw(drawing, 0, (gesture.scale * 72) / 96);
-              updateGridScroll(
-                this.viewport,
-                this.spacer,
-                drawing,
-                gesture.scale,
-              );
-              gesture.showingCandidate = preview.drawing !== null;
-              gesture.viewport.scrollX =
-                Math.abs(this.viewport.scrollLeft) / gesture.scale;
-              gesture.viewport.scrollY =
-                this.viewport.scrollTop / gesture.scale;
-            }
-            this.paint(preview.selection, true);
-          })
-          .catch((error) => {
-            this.cancel();
-            this.report(error);
-          });
+        if (!this.ending && !gesture.rotation)
+          scrollPointerViewport(
+            this.viewport,
+            point,
+            elapsed,
+            performance.now(),
+          );
+        gesture.viewport.scrollX =
+          Math.abs(this.viewport.scrollLeft) / gesture.scale;
+        gesture.viewport.scrollY = this.viewport.scrollTop / gesture.scale;
+        this.previewDrawing(gesture);
       },
       () =>
         !this.client.readOnly && !this.host.current().disabled && !this.active,
@@ -401,11 +367,7 @@ export class SpreadsheetDrawingPointer {
                   committed = { query: result.query, drawing: result.drawing };
                 else this.host.assign(result.query);
               }
-            } else if (
-              !gesture.cancelled &&
-              !moved &&
-              !gesture.showingCandidate
-            ) {
+            } else if (!gesture.cancelled && !moved) {
               selectedOnly = true;
             }
             this.gesture = undefined;
@@ -413,7 +375,10 @@ export class SpreadsheetDrawingPointer {
             this.controls.style.opacity = "";
             if (
               committed &&
-              this.host.applyDrawingCommit?.(committed.query, committed.drawing)
+              (await this.host.applyDrawingCommit?.(
+                committed.query,
+                committed.drawing,
+              ))
             )
               return;
             if (committed) this.host.assign(committed.query);
@@ -423,6 +388,7 @@ export class SpreadsheetDrawingPointer {
         } catch (error) {
           this.report(error);
         } finally {
+          this.overlay.paint(undefined, gesture.scale);
           this.gesture = undefined;
           this.ending = false;
           this.controls.style.opacity = "";
@@ -431,6 +397,7 @@ export class SpreadsheetDrawingPointer {
       },
       handle !== rotationHandle,
       handle === rotationHandle,
+      true,
     );
     button.addEventListener(
       "keydown",
@@ -641,6 +608,41 @@ export class SpreadsheetDrawingPointer {
       this.client.readOnly,
       preview,
       outline,
+    );
+  }
+  private previewDrawing(gesture: Gesture): void {
+    const initial = gesture.frame;
+    if (!initial) return;
+    const { dx, dy, rotation = gesture.angle } = drawingDragDelta(gesture);
+    const frame = { ...initial };
+    const handle = resizeHandles[gesture.handle - 1];
+    if (!gesture.handle) {
+      frame.x += dx;
+      frame.y += dy;
+    } else if (handle) {
+      const angle = (gesture.angle * Math.PI) / (angleUnit * 180);
+      const c = Math.cos(angle),
+        s = Math.sin(angle);
+      const xDelta = dx * c + dy * s;
+      const yDelta = -dx * s + dy * c;
+      const horizontal = 2 * handle.x - 1;
+      const vertical = 2 * handle.y - 1;
+      frame.width = Math.max(0.1, frame.width + horizontal * xDelta);
+      frame.height = Math.max(0.1, frame.height + vertical * yDelta);
+      const centerX = (horizontal * (frame.width - initial.width)) / 2;
+      const centerY = (vertical * (frame.height - initial.height)) / 2;
+      frame.x += centerX * c - centerY * s - (frame.width - initial.width) / 2;
+      frame.y +=
+        centerX * s + centerY * c - (frame.height - initial.height) / 2;
+    }
+    this.overlay.paint(
+      {
+        points: drawingCorners(frame, rotation),
+        handles: resizeHandles.map(({ x, y }) =>
+          drawingPoint(frame, rotation, x, y),
+        ),
+      },
+      gesture.scale,
     );
   }
   update(blocked = false, displayed?: XlsxViewport): boolean {

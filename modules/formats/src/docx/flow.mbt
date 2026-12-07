@@ -4,6 +4,7 @@ priv struct FlowCache {
   parts : Map[String, @xml.Document]
   media : Map[String, Bytes]
   flow : @layout.Flow
+  blocks : FlowBlocks?
 }
 
 ///|
@@ -18,12 +19,14 @@ pub fn Session::flow(self : Session) -> @layout.Flow raise @failure.Failure {
     return cache.flow
   }
   let (parts, _, _) = self.note_transition(document, self.parts)
-  let flow = { ..self, parts, }.flow_from(document)
+  let blocks = Ref(self.flow_cache.bind(cache => cache.blocks))
+  let flow = { ..self, parts, }.flow_from(document, blocks=Some(blocks))
   self.flow_cache = Some({
     document,
     parts: self.parts,
     media: self.media,
     flow,
+    blocks: blocks.val,
   })
   flow
 }
@@ -32,8 +35,9 @@ pub fn Session::flow(self : Session) -> @layout.Flow raise @failure.Failure {
 fn Session::flow_from(
   self : Session,
   document : @xml.Document,
+  blocks~ : Ref[FlowBlocks?]? = None,
 ) -> @layout.Flow raise @failure.Failure {
-  let tree = WordTree::new(document)
+  let tree = self.tree_for(document)
   let paragraphs : Array[@layout.Paragraph] = []
   let tables : Array[@layout.Table] = []
   let diagnostics : Array[String] = []
@@ -64,6 +68,14 @@ fn Session::flow_from(
     }
   }
   let body = tree.child(0, "body").unwrap()
+  let reuse = self.flow_block_reuse(
+    tree,
+    body,
+    background,
+    styles.paragraph.readOnlyReason,
+    note_refs,
+    blocks,
+  )
   for id in tree.children[body] {
     let node = tree.nodes[id]
     if node.uri != word_uri {
@@ -71,21 +83,10 @@ fn Session::flow_from(
       continue
     }
     match node.name {
-      "p" =>
-        paragraphs.push(
-          self.paragraph(tree, styles, id, diagnostics, background~, note_refs~),
-        )
-      "tbl" =>
-        tables.push(
-          self.table(
-            tree,
-            styles,
-            id,
-            paragraphs.length(),
-            diagnostics,
-            background~,
-            note_refs~,
-          ),
+      "p" | "tbl" =>
+        self.append_flow_block(
+          tree, styles, id, paragraphs, tables, diagnostics, background, note_refs,
+          reuse,
         )
       "sectPr" => ()
       "bookmarkStart" | "bookmarkEnd" =>
@@ -99,18 +100,18 @@ fn Session::flow_from(
           .iter()
           .find_first(toc => toc.control == Some(id) && toc.reason.is_empty())
         if toc is Some(toc) {
-          let content = tree.nodes[toc.paragraphs[0]].parent
-          for paragraph in tree.children[content] {
-            let p = self.paragraph(
-              tree,
-              styles,
-              paragraph,
-              diagnostics,
-              background~,
-              note_refs~,
-            )
-            paragraphs.push({ ..p, readOnlyReason: toc.edit_reason(), })
-          }
+          self.append_flow_block(
+            tree,
+            styles,
+            id,
+            paragraphs,
+            tables,
+            diagnostics,
+            background,
+            note_refs,
+            reuse,
+            toc=Some(toc),
+          )
         } else {
           diagnostics.push("unsupported-layout:" + node.qualified)
         }
@@ -118,18 +119,11 @@ fn Session::flow_from(
       _ => diagnostics.push("unsupported-layout:" + node.qualified)
     }
   }
-  for id in tree.order {
-    let node = tree.nodes[id]
-    if node.uri != word_uri {
-      continue
-    }
-    tree.diagnose_properties(id, self.main, diagnostics)
-  }
+  tree.flow_property_diagnostics(self.main, diagnostics, reuse.next)
   let numbered : Map[Int32, @layout.Paragraph] = Map([])
   let backgrounds : Map[Int32, String] = Map([])
   for p in paragraphs {
     numbered[p.id] = p
-    backgrounds[p.id] = background
   }
   fn collect(table : @layout.Table, inherited : String) -> Unit {
     for row, cells in table.rows {
@@ -138,7 +132,9 @@ fn Session::flow_from(
         let color = if color.is_empty() { inherited } else { color }
         for p in cell {
           numbered[p.id] = p
-          backgrounds[p.id] = color
+          if color != background {
+            backgrounds[p.id] = color
+          }
         }
         for child in table.nestedTables {
           if child.row == row && child.column == column {
@@ -151,7 +147,14 @@ fn Session::flow_from(
   for table in tables {
     collect(table, background)
   }
-  self.apply_numbering(tree, styles, numbered, backgrounds)
+  self.apply_numbering(
+    tree,
+    styles,
+    numbered,
+    background,
+    backgrounds~,
+    blocks=reuse.next,
+  )
   styles.apply_contextual_spacing(tree, numbered)
   let mut section = 0
   for index, body_paragraph in paragraphs {
@@ -176,7 +179,7 @@ fn Session::flow_from(
       outline_levels[id] = level
     }
   }
-  {
+  let flow : @layout.Flow = {
     revision: self.revision,
     background,
     pageBorders: first.pageBorders,
@@ -216,6 +219,21 @@ fn Session::flow_from(
     differentEven: first.differentEven,
     additiveSpacing: self.additive_spacing(),
   }
+  if blocks is Some(blocks) {
+    blocks.val = Some({
+      source: tree.source,
+      order: tree.order,
+      namespaces: flow_block_namespaces(tree, body),
+      parts: self.parts,
+      media: self.media,
+      background,
+      style_reason: styles.paragraph.readOnlyReason,
+      note_refs,
+      field_spans: tree.field_spans,
+      entries: reuse.next,
+    })
+  }
+  flow
 }
 
 ///|

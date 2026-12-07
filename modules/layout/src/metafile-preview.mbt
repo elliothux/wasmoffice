@@ -273,7 +273,14 @@ fn Metafile::prepare_preview(
   // ONLYOFFICE's stored-preview texture uses 300dpi, capped at 2000 pixels per edge.
   let nominal_width = (frame.width * 300 / 72).max(1)
   let nominal_height = (frame.height * 300 / 72).max(1)
-  let scale = (2000.0 / nominal_width.max(nominal_height)).min(1)
+  let scale = (2000.0 / nominal_width.max(nominal_height))
+    .min(
+      (67108864.0 /
+      file.primitives.length().max(1).to_double() /
+      nominal_width /
+      nominal_height).sqrt(),
+    )
+    .min(1)
   let width = (nominal_width * scale).to_int().max(10)
   let height = (nominal_height * scale).to_int().max(10)
   let raster : MetafileRaster = {

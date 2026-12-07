@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxFormatting } from "../web/foundation.js";
 import type { DocxCellMargins, DocxCellBorders } from "../web/foundation.js";
@@ -172,8 +172,14 @@ export function DocxRowHeight({
   maxHeight: number;
 }) {
   const t = messages(state.locale);
-  const [value, setValue] = useState(height === null ? "" : String(height));
-  const [mode, setMode] = useState<"atLeast" | "exact" | "">(rule ?? "");
+  const [value, setValue] = useTargetDraftState(
+    "",
+    height === null ? "" : String(height),
+  );
+  const [mode, setMode] = useTargetDraftState<"atLeast" | "exact" | "">(
+    "",
+    rule ?? "",
+  );
   const label =
     mode === "exact"
       ? t.rowHeightExactValue

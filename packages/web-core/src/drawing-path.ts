@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import type {
   DrawCommand,
   DrawRect,
@@ -11,7 +12,7 @@ import {
 } from "./pdf-pixels.js";
 
 export function applyDrawingClip(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   command: Extract<DrawCommand, { op: "clipPath" | "clipRect" }>,
   deviceClips: boolean,
   previous: ClipBounds | undefined,
@@ -94,7 +95,7 @@ export function drawingPath(segments: PathSegment[], grid?: DOMMatrix): Path2D {
 }
 
 export function strokeRectangle(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   command: Extract<DrawCommand, { op: "strokeRect" }>,
   pixelCenters: boolean,
   pdf: boolean,
@@ -117,10 +118,7 @@ export function strokeRectangle(
   }
 }
 
-export function applyDrawingStyle(
-  context: CanvasRenderingContext2D,
-  style: DrawStyle,
-): void {
+export function applyDrawingStyle(context: Canvas2D, style: DrawStyle): void {
   context.lineCap = (["butt", "round", "square"] as const)[style.cap]!;
   context.lineJoin = (["miter", "round", "bevel"] as const)[style.join]!;
   context.miterLimit = style.miter;

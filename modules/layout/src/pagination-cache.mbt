@@ -153,6 +153,7 @@ fn PaginationCache::units(
   keys : Array[String],
   positions : Array[PagePosition],
   pages : Array[PageFrame],
+  outlines : Map[String, String],
 ) -> Int32 {
   let mut units = context.length() +
     positions.length() * 11 +
@@ -167,7 +168,8 @@ fn PaginationCache::units(
     return 1048577
   }
   for page in pages {
-    units += paragraph_cache_units(0, page.lines) + page.borders.length() * 6
+    units += paragraph_cache_units(0, page.lines, outlines=Some(outlines)) +
+      page.borders.length() * 6
     for fill in page.fills {
       units += 4 + fill.color.length()
     }

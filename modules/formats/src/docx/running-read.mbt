@@ -52,7 +52,6 @@ fn Session::running_story(
     @failure.reject("invalid-docx", "Invalid header or footer root")
   }
   let paragraphs : Map[Int32, @layout.Paragraph] = Map([])
-  let backgrounds : Map[Int32, String] = Map([])
   let direct : Array[@layout.Paragraph] = []
   let tables : Array[@layout.Table] = []
   let ids = tree.running_nodes()
@@ -91,9 +90,8 @@ fn Session::running_story(
   let story : @layout.RunningStory = { paragraphs: direct, tables, }
   for paragraph in story.all_paragraphs() {
     paragraphs[paragraph.id] = paragraph
-    backgrounds[paragraph.id] = background
   }
-  self.apply_numbering(tree, styles, paragraphs, backgrounds)
+  self.apply_numbering(tree, styles, paragraphs, background)
   styles.apply_contextual_spacing(tree, paragraphs)
   story.map_paragraphs(paragraph => {
     ..paragraphs[paragraph.id],

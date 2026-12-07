@@ -1,22 +1,31 @@
 import { CanvasRenderer } from "./drawing.js";
+import { drawImagePlaceholder } from "./drawing-image.js";
 import { imageSampleAtlasPixelBudget } from "./drawing-image-atlas.js";
+import {
+  intersectsDamage,
+  sameNode,
+  sameRaster,
+  sceneDamage,
+  staticNodes,
+} from "./drawing-damage.js";
 import { documentFailure } from "./connection.js";
+import { closeSurfaceBitmaps, type SurfaceBitmap } from "./image.js";
+import { sceneRasterSource } from "@open-document/wasm/abi/flat-scene";
+import type { SceneRasterClient } from "./raster-frame.js";
 import type {
   DrawingBatch,
   DrawingRegion,
   DrawCommand,
+  SceneNode,
 } from "@open-document/wasm/abi/drawing";
 
 interface PaintedRegion {
   region: DrawingRegion;
-  outlines: DrawingBatch["outlines"];
+  outlines: ReadonlyMap<string, string>;
   images: Map<string, ImageBitmap>;
   scale: number;
-}
-
-interface PreviewImageOptions {
-  imageSource?: CanvasSurface;
-  imageSmoothingQuality?: ImageSmoothingQuality;
+  base: readonly SceneNode[];
+  worker: boolean;
 }
 
 /** Canvas size, DPR, overlays and renderer resources shared by format hosts. */
@@ -30,14 +39,19 @@ export class CanvasSurface {
   protected readonly imageKeys = new Map<string, string>();
   private key: string | undefined;
   private painted: PaintedRegion | undefined;
+  private baseCanvas: OffscreenCanvas | undefined;
+  private raster: SceneRasterClient | undefined;
+  private rasterImages = new Map<string, ImageBitmap>();
+  private frame = 0;
   private rasterDpr: number | undefined;
+  private imageLevel: number | undefined;
   private closed = false;
 
   constructor(
-    private readonly patchText = false,
     private readonly options: {
       cacheImageSamples?: boolean;
       cachePathMasks?: boolean;
+      officeImageSampling?: boolean;
     } = {},
   ) {
     this.renderer = new CanvasRenderer(
@@ -49,6 +63,27 @@ export class CanvasSurface {
     this.canvas.style.display = "block";
   }
 
+  protected invalidatePaint(): void {
+    this.key = undefined;
+    this.painted = undefined;
+    this.frame++;
+  }
+
+  showUnavailable(): void {
+    this.invalidatePaint();
+    const context = this.canvas.getContext("2d");
+    context?.reset();
+    this.overlayCanvas?.getContext("2d")?.reset();
+    if (context)
+      drawImagePlaceholder(
+        context,
+        0,
+        0,
+        this.canvas.width,
+        this.canvas.height,
+      );
+  }
+
   /** Takes ownership even when decoding completes after disposal. */
   protected cacheImage(
     identity: string,
@@ -56,15 +91,53 @@ export class CanvasSurface {
     pixels?: Uint8Array,
     colors?: ImageBitmap,
   ): void {
-    if (this.closed || this.images.has(identity)) {
+    const previous = this.images.get(identity);
+    if (
+      this.closed ||
+      (previous?.width === bitmap.width && previous.height === bitmap.height)
+    ) {
       bitmap.close();
       colors?.close();
       if (this.closed) throw new Error("Canvas surface is disposed");
       return;
     }
+    if (previous) {
+      this.invalidatePaint();
+      previous.close();
+      this.imagePixels.delete(identity);
+      this.imageColors.get(identity)?.close();
+      this.imageColors.delete(identity);
+    }
     this.images.set(identity, bitmap);
     if (pixels) this.imagePixels.set(identity, pixels);
     if (colors) this.imageColors.set(identity, colors);
+  }
+
+  knownImages(): string[] {
+    return [...this.images.keys()];
+  }
+
+  hasImageScale(scale: number): boolean {
+    return this.imageLevel === Math.ceil(Math.log2(scale));
+  }
+
+  knownImagesForScale(scale: number): string[] {
+    return this.hasImageScale(scale) ? this.knownImages() : [];
+  }
+
+  adoptBitmaps(
+    bitmaps: readonly SurfaceBitmap[],
+    active: readonly string[],
+    scale?: number,
+  ): void {
+    if (this.closed) {
+      closeSurfaceBitmaps(bitmaps);
+      throw new Error("Canvas surface is disposed");
+    }
+    for (const { key, bitmap, colors, pixels } of bitmaps)
+      this.cacheImage(key, bitmap, pixels, colors);
+    this.retainImages(new Set(active));
+    if (scale !== undefined) this.imageLevel = Math.ceil(Math.log2(scale));
   }
 
   protected retainImages(identities: ReadonlySet<string>): void {
@@ -142,6 +215,49 @@ export class CanvasSurface {
     liveImages?: ReadonlyMap<DrawCommand, CanvasImageSource>,
     rasterPixelLimit = Infinity,
   ): number {
+    return this.drawFrame(layout, index, zoom, liveImages, rasterPixelLimit);
+  }
+
+  async drawRetained(
+    client: { createSceneRaster(): SceneRasterClient },
+    layout: DrawingBatch & { id?: number },
+    index: number,
+    zoom: number,
+    rasterPixelLimit = Infinity,
+  ): Promise<number> {
+    return this.drawFrame(
+      layout,
+      index,
+      zoom,
+      undefined,
+      rasterPixelLimit,
+      client,
+    );
+  }
+
+  private drawFrame(
+    layout: DrawingBatch & { id?: number },
+    index: number,
+    zoom: number,
+    liveImages: ReadonlyMap<DrawCommand, CanvasImageSource> | undefined,
+    rasterPixelLimit: number,
+  ): number;
+  private drawFrame(
+    layout: DrawingBatch & { id?: number },
+    index: number,
+    zoom: number,
+    liveImages: undefined,
+    rasterPixelLimit: number,
+    client: { createSceneRaster(): SceneRasterClient },
+  ): number | Promise<number>;
+  private drawFrame(
+    layout: DrawingBatch & { id?: number },
+    index: number,
+    zoom: number,
+    liveImages: ReadonlyMap<DrawCommand, CanvasImageSource> | undefined,
+    rasterPixelLimit: number,
+    client?: { createSceneRaster(): SceneRasterClient },
+  ): number | Promise<number> {
     if (this.closed) throw new Error("Canvas surface is disposed");
     const page = layout.regions[index];
     if (!page) throw new Error("Unknown page");
@@ -173,12 +289,18 @@ export class CanvasSurface {
         16777216;
     if (this.options.cacheImageSamples && !cacheImageSamples)
       this.renderer.releaseImageSamples();
-    const key = `${layout.id}:${index}:${zoom}:${dpr}:${pixelLimit}:${page.glyphRaster ?? "integer"}`;
+    const source =
+      client && width * height * (this.overlayCanvas ? 5 : 4) <= 16777216
+        ? sceneRasterSource(page)
+        : undefined;
+    const worker = source !== undefined;
+    const key = `${layout.id}:${index}:${zoom}:${dpr}:${pixelLimit}:${page.glyphRaster ?? "integer"}:${worker}`;
     if (layout.id !== undefined && this.key === key && !liveImages?.size)
       return cssScale;
     const previous = this.painted;
-    this.painted = undefined;
-    const sameRaster =
+    this.invalidatePaint();
+    const request = this.frame;
+    const sameSize =
       this.canvas.width === width && this.canvas.height === height;
     const canvases = this.overlayCanvas
       ? [this.canvas, this.overlayCanvas]
@@ -189,32 +311,183 @@ export class CanvasSurface {
       canvas.style.width = `${page.width * cssScale}px`;
       canvas.style.height = `${page.height * cssScale}px`;
     }
-    this.key = undefined;
     this.rasterDpr = scale / cssScale;
     try {
       const context = this.canvas.getContext("2d");
       if (!context) throw new Error("Canvas is unavailable");
+      const compatible =
+        previous &&
+        sameSize &&
+        !liveImages?.size &&
+        previous.scale === scale &&
+        previous.worker === worker &&
+        sameRaster(previous.region, page) &&
+        layout.outlines.every(({ key, path }) => {
+          const old = previous.outlines.get(key);
+          return old === undefined || old === path;
+        }) &&
+        previous.images.size === this.images.size &&
+        [...this.images].every(
+          ([key, bitmap]) => previous.images.get(key) === bitmap,
+        );
+      const nodes = page.nodes;
+      const base =
+        nodes &&
+        !liveImages?.size &&
+        width * height * (this.overlayCanvas ? 3 : 2) <= 16777216
+          ? staticNodes(nodes)
+          : [];
+      const baseIds = new Set(base.map((node) => node.nodeId));
+      const baseChanged =
+        !compatible ||
+        previous.base.length !== base.length ||
+        base.some((node, i) => !sameNode(previous.base[i]!, node));
       const damage =
-        previous && sameRaster && !liveImages?.size && previous.scale === scale
-          ? this.renderer.textDamage(
-              previous.region,
-              page,
-              previous.outlines,
-              layout.outlines,
+        compatible && !baseChanged && previous.region.nodes && nodes
+          ? sceneDamage(
+              previous.region.nodes,
+              nodes,
               scale,
-              (key) => previous.images.get(key) === this.images.get(key),
+              width,
+              height,
+              base.length,
             )
           : undefined;
+      const finish = () => {
+        if (this.overlayCanvas) this.clearOverlay(cssScale);
+        if (!liveImages?.size && nodes)
+          this.painted = {
+            region: page,
+            outlines: new Map(
+              layout.outlines.map(({ key, path }) => [key, path]),
+            ),
+            images: new Map(this.images),
+            scale,
+            base,
+            worker,
+          };
+        this.key =
+          liveImages?.size || layout.id === undefined ? undefined : key;
+        return cssScale;
+      };
+      if (client && source) {
+        if (this.baseCanvas) {
+          this.baseCanvas.width = this.baseCanvas.height = 0;
+          this.baseCanvas = undefined;
+        }
+        // A cropped patch copies its pixels into a bitmap before the DOM blit.
+        // Transfer the active bitmap directly when the patch covers half the page.
+        const patch =
+          damage && 2 * damage.width * damage.height < width * height
+            ? damage
+            : { x: 0, y: 0, width, height };
+        if (!patch.width || !patch.height) return finish();
+        const raster = (this.raster ??= client.createSceneRaster());
+        const images = new Map(this.images);
+        const bitmaps: SurfaceBitmap[] = [];
+        for (const [key, bitmap] of images) {
+          if (this.rasterImages.get(key) === bitmap) continue;
+          const pixels = this.imagePixels.get(key);
+          const colors = this.imageColors.get(key);
+          bitmaps.push({
+            key,
+            bitmap,
+            ...(pixels && { pixels }),
+            ...(colors && { colors }),
+          });
+        }
+        return raster
+          .paint({
+            source: this.options.officeImageSampling
+              ? {
+                  ...source,
+                  region: { ...source.region, imageSampling: "office" },
+                }
+              : source,
+            width,
+            height,
+            scale,
+            damage: patch,
+            bitmaps,
+            outlines: layout.outlines,
+            baseIds: [...baseIds],
+            refreshBase: baseChanged,
+            images: [...images.keys()],
+            cacheImageSamples,
+            cachePathMasks: this.options.cachePathMasks === true,
+          })
+          .then((bitmap) => {
+            try {
+              if (this.closed || this.frame !== request) return cssScale;
+              context.save();
+              try {
+                context.resetTransform();
+                context.imageSmoothingEnabled = false;
+                context.clearRect(patch.x, patch.y, patch.width, patch.height);
+                context.drawImage(bitmap, patch.x, patch.y);
+              } finally {
+                context.restore();
+              }
+              this.rasterImages = images;
+              return finish();
+            } finally {
+              bitmap.close();
+            }
+          })
+          .catch((error: unknown) => {
+            this.rasterImages.clear();
+            throw documentFailure("draw", error);
+          });
+      }
+      if (base.length && baseChanged) {
+        const canvas = (this.baseCanvas ??= new OffscreenCanvas(width, height));
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        const target = canvas.getContext("2d");
+        if (!target) throw new Error("Static canvas is unavailable");
+        target.resetTransform();
+        target.clearRect(0, 0, width, height);
+        target.setTransform(scale, 0, 0, scale, 0, 0);
+        this.renderer.drawRegion(
+          target,
+          layout,
+          index,
+          this.images,
+          undefined,
+          false,
+          cacheImageSamples,
+          undefined,
+          this.options.cachePathMasks,
+          (node) => baseIds.has(node.nodeId),
+        );
+      } else if (!base.length && this.baseCanvas) {
+        this.baseCanvas.width = this.baseCanvas.height = 0;
+        this.baseCanvas = undefined;
+      }
       if (!damage || (damage.width > 0 && damage.height > 0)) {
+        const partial =
+          damage && (damage.width !== width || damage.height !== height)
+            ? damage
+            : undefined;
         context.save();
         try {
           context.resetTransform();
-          if (damage) {
+          if (partial) {
             const clip = new Path2D();
-            clip.rect(damage.x, damage.y, damage.width, damage.height);
+            clip.rect(partial.x, partial.y, partial.width, partial.height);
             context.clip(clip);
-            context.clearRect(damage.x, damage.y, damage.width, damage.height);
+            context.clearRect(
+              partial.x,
+              partial.y,
+              partial.width,
+              partial.height,
+            );
           } else context.clearRect(0, 0, width, height);
+          if (this.baseCanvas) {
+            context.imageSmoothingEnabled = false;
+            context.drawImage(this.baseCanvas, 0, 0);
+          }
+          context.imageSmoothingEnabled = true;
           context.setTransform(scale, 0, 0, scale, 0, 0);
           this.renderer.drawRegion(
             context,
@@ -224,26 +497,22 @@ export class CanvasSurface {
             liveImages,
             true,
             cacheImageSamples,
-            damage,
+            partial,
             this.options.cachePathMasks,
+            base.length || partial
+              ? (node) =>
+                  !baseIds.has(node.nodeId) &&
+                  (!partial || intersectsDamage(node, partial, scale))
+              : undefined,
           );
         } finally {
           context.restore();
         }
       }
-      if (this.overlayCanvas) this.clearOverlay(cssScale);
+      return finish();
     } catch (error) {
       throw documentFailure("draw", error);
     }
-    this.key = liveImages?.size || layout.id === undefined ? undefined : key;
-    if (this.patchText && !liveImages?.size)
-      this.painted = {
-        region: page,
-        outlines: layout.outlines,
-        images: new Map(this.images),
-        scale,
-      };
-    return cssScale;
   }
 
   clearOverlay(cssScale: number): CanvasRenderingContext2D {
@@ -299,25 +568,12 @@ export class CanvasSurface {
     return bytes;
   }
 
-  previewImage(
-    layout: DrawingBatch,
-    index: number,
-    outputBytes = 1_048_576,
-    options?: PreviewImageOptions,
-  ): Promise<Blob> {
-    const page = layout.regions[index];
-    if (!page) throw new Error("Unknown page");
-    const scale = Math.min(1 / 3, 256 / Math.max(page.width, page.height));
-    return this.encodeImage(layout, index, scale, outputBytes, "png", options);
-  }
-
   private async encodeImage(
     layout: DrawingBatch,
     index: number,
     scale: number,
     outputBytes: number,
     format: "png" | "jpeg",
-    options?: PreviewImageOptions,
   ): Promise<Blob> {
     if (this.closed) throw new Error("Canvas surface is disposed");
     const page = layout.regions[index];
@@ -353,24 +609,7 @@ export class CanvasSurface {
         context.fillRect(0, 0, width, height);
       }
       context.setTransform(scale, 0, 0, scale, 0, 0);
-      if (options?.imageSmoothingQuality)
-        context.imageSmoothingQuality = options.imageSmoothingQuality;
-      const imageSource = options?.imageSource ?? this;
-      // Borrow the bitmaps only for the synchronous draw. Keep the editor's
-      // renderer caches and the PNG encoder's lifetime independent.
-      const renderer =
-        imageSource === this
-          ? this.renderer
-          : new CanvasRenderer(
-              undefined,
-              imageSource.imagePixels,
-              imageSource.imageColors,
-            );
-      try {
-        renderer.drawRegion(context, layout, index, imageSource.images);
-      } finally {
-        if (renderer !== this.renderer) renderer.dispose();
-      }
+      this.renderer.drawRegion(context, layout, index, this.images);
       const blob = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
           (value) => {
@@ -393,9 +632,12 @@ export class CanvasSurface {
   dispose(): void {
     if (this.closed) return;
     this.closed = true;
+    this.raster?.dispose();
+    this.rasterImages.clear();
     this.painted = undefined;
     this.key = undefined;
     this.canvas.width = this.canvas.height = 0;
+    if (this.baseCanvas) this.baseCanvas.width = this.baseCanvas.height = 0;
     if (this.overlayCanvas)
       this.overlayCanvas.width = this.overlayCanvas.height = 0;
     this.renderer.dispose();

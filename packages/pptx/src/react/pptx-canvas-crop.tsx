@@ -7,6 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { messages } from "@open-document/ui/messages";
+import { PointerTransformSession } from "@open-document/web-core/interaction-session";
 import type { PptxObject } from "../core/pptx-query.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import { assertPresentationSelection } from "../web/presentation-selection.js";
@@ -92,6 +93,9 @@ export function PptxCanvasCrop({
     picture.right,
     picture.bottom,
   ]);
+  const [previewDrag] = useState(
+    () => new PointerTransformSession<Crop>(setCrop),
+  );
   const owner = useRef(Symbol()).current;
   const group = useRef<SVGGElement>(null);
   const drag = useRef<{
@@ -107,7 +111,7 @@ export function PptxCanvasCrop({
   const unavailable =
     state.saving ||
     !!state.document?.paused ||
-    !!state.document?.stopped ||
+    !!state.document?.recoveryNeeded ||
     state.mode === "view";
   const width = geometry.width / (1 - picture.left - picture.right),
     height = geometry.height / (1 - picture.top - picture.bottom);
@@ -121,8 +125,11 @@ export function PptxCanvasCrop({
     group.current
       ?.querySelector<SVGElement>('[tabindex="0"]')
       ?.focus({ preventScroll: true });
-    return () => editor.appearancePreview.finish(owner);
-  }, [editor, owner]);
+    return () => {
+      previewDrag.finish();
+      editor.appearancePreview.finish(owner);
+    };
+  }, [editor, owner, previewDrag]);
   const paint = useCallback(
     (next: Crop) => {
       setCrop(next);
@@ -139,10 +146,11 @@ export function PptxCanvasCrop({
     const session = drag.current;
     if (!session) return;
     drag.current = null;
+    previewDrag.finish();
     if (session.handle.hasPointerCapture(session.pointer))
       session.handle.releasePointerCapture(session.pointer);
-    if (!writing.current) paint(session.crop);
-  }, [paint]);
+    if (!writing.current) setCrop(session.crop);
+  }, [previewDrag]);
   useLayoutEffect(() => {
     const doc = editor.canvasContainer.ownerDocument;
     const onVisibilityChange = () => {
@@ -234,8 +242,8 @@ export function PptxCanvasCrop({
     const session = drag.current;
     if (session?.pointer !== event.pointerId) return;
     const end = point(event);
-    if (end)
-      preview(
+    if (end && !unavailable && !writing.current)
+      previewDrag.update(
         adjust(
           session.crop,
           session.grip,
@@ -316,6 +324,8 @@ export function PptxCanvasCrop({
             if (drag.current?.pointer === event.pointerId) {
               move(event);
               drag.current = null;
+              const latest = previewDrag.finish();
+              if (latest) paint(latest);
             }
           }}
           onPointerCancel={(event) => {

@@ -1,4 +1,9 @@
 import { DocumentError } from "@open-document/wasm/abi/session";
+import { closeSurfaceBitmaps } from "@open-document/web-core/image";
+import type {
+  PdfFramePresentation,
+  PdfPresentation,
+} from "../core/pdf-frame.js";
 import type { PdfLayout, PdfQuery } from "../core/pdf.js";
 import type { PdfClient } from "./pdf.js";
 import { PdfBitmapCache } from "./pdf-bitmap-cache.js";
@@ -74,6 +79,7 @@ export class PdfReading {
   private readonly hosts = new Map<string, HTMLElement>();
   private readonly rendered = new Map<string, ReadingPage>();
   private readonly limited = new Set<string>();
+  private readonly failures = new Map<string, string>();
   private readonly bitmapCache = new PdfBitmapCache();
   private pending = false;
   private disposed = false;
@@ -92,6 +98,20 @@ export class PdfReading {
     viewport.addEventListener("scroll", () => this.schedule(), {
       signal: this.events.signal,
     });
+  }
+
+  get diagnostics(): readonly string[] {
+    return [...this.failures].map(
+      ([page, detail]) => `Page ${page}: ${detail}`,
+    );
+  }
+
+  private pageFailed(page: string, error: unknown): void {
+    this.failures.set(
+      page,
+      error instanceof Error ? error.message : String(error),
+    );
+    this.showUnavailable(page);
   }
 
   private schedule(): void {
@@ -124,6 +144,7 @@ export class PdfReading {
     id: string,
     page: ReadingPage,
     cacheBitmap = false,
+    releaseCore = true,
   ): Promise<void> {
     if (
       cacheBitmap &&
@@ -142,18 +163,32 @@ export class PdfReading {
     page.surface.dispose();
     page.host.replaceChildren();
     this.rendered.delete(id);
-    await this.client.execute({
-      operation: "releasePdfView",
-      layoutId: page.layout.id,
-    });
+    if (releaseCore)
+      await this.client.execute({
+        operation: "releasePdfView",
+        layoutId: page.layout.id,
+      });
   }
 
-  private async clear(): Promise<void> {
+  private async clear(releaseCore = true): Promise<void> {
     this.bitmapCache.clear();
-    for (const [id, page] of this.rendered) await this.release(id, page, false);
+    for (const [id, page] of this.rendered)
+      await this.release(id, page, false, releaseCore);
     this.hosts.clear();
     this.limited.clear();
     this.viewport.replaceChildren();
+  }
+
+  showUnavailable(id: string): void {
+    const host = this.hosts.get(id);
+    if (!host) return;
+    host.dataset.viewDegraded = "true";
+    const page = this.rendered.get(id);
+    if (page) {
+      page.surface.showUnavailable();
+      return;
+    }
+    host.style.background = "#f1f5f9";
   }
 
   private visiblePages(pages: PdfQuery["pages"]): number[] {
@@ -198,6 +233,8 @@ export class PdfReading {
     zoom: number,
     navigate = true,
     canSwitchPage = false,
+    prepared?: Map<string, PdfPresentation>,
+    limitedPages: readonly string[] = [],
   ): Promise<ReadingPage> {
     if (this.disposed) throw new Error("PDF reading view is disposed");
     const dpr = window.devicePixelRatio;
@@ -208,7 +245,8 @@ export class PdfReading {
     ) {
       const { scrollLeft, scrollTop } = this.viewport;
       const { padding, gap } = readingSpacing(this.availableWidth());
-      await this.clear();
+      await this.clear(this.state?.revision === state.revision);
+      this.failures.clear();
       this.state = state;
       this.zoom = zoom;
       this.dpr = dpr;
@@ -248,24 +286,13 @@ export class PdfReading {
       this.hosts
         .get(active)
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const visible = this.visiblePages(state.pages);
-    const visibleIds = new Set(visible.map((index) => state.pages[index]!.id));
-    const keep = new Set([active, ...visibleIds]);
-    let partnerId: string | undefined;
-    if (this.mode === "double") {
-      const index = state.pages.findIndex((page) => page.id === active);
-      const partner = state.pages[index % 2 ? index - 1 : index + 1];
-      partnerId = partner?.id;
-      if (partnerId) keep.add(partnerId);
-    }
+    const { visibleIds, keep, partnerId } = this.pageWindow(state, active);
+    for (const id of limitedPages) this.limited.add(id);
     const canPromote =
       !navigate &&
       canSwitchPage &&
       !visibleIds.has(active) &&
       !(partnerId && visibleIds.has(partnerId));
-    const last = visible.at(-1);
-    const neighbor = last === undefined ? undefined : state.pages[last + 1];
-    if (neighbor && keep.size < 8) keep.add(neighbor.id);
     const offscreen = [...this.rendered].filter(([id]) => !keep.has(id));
     const spare = Math.min(2, 8 - keep.size);
     // Leave the engine's shared image budget available for incoming pages.
@@ -307,7 +334,10 @@ export class PdfReading {
     }
     for (const [id, limit] of limits) {
       const page = this.rendered.get(id);
-      if (page && backingPixels(page) > limit)
+      if (
+        page &&
+        (page.host.dataset.viewDegraded || backingPixels(page) > limit)
+      )
         await this.release(id, page, false);
     }
     for (const id of keep) {
@@ -315,6 +345,7 @@ export class PdfReading {
       const promote =
         canPromote && visibleIds.has(id) && !visibleIds.has(active);
       if (id !== active && this.limited.has(id) && !promote) continue;
+      if (id !== active && !promote && this.failures.has(id)) continue;
       const render = () =>
         this.client.execute({
           operation: "renderPdfPage",
@@ -325,15 +356,19 @@ export class PdfReading {
           reuse: true,
         });
       let layout: PdfLayout;
+      const frame = prepared?.get(id);
       try {
-        layout = await render();
+        layout = frame?.layout ?? (await render());
       } catch (error) {
         if (
           !(error instanceof DocumentError) ||
           error.code !== "limit-exceeded" ||
           !error.message.startsWith("Release PDF views")
-        )
-          throw error;
+        ) {
+          if (id === active) throw error;
+          this.pageFailed(id, error);
+          continue;
+        }
         if (id !== active && !promote) {
           this.limited.add(id);
           continue;
@@ -357,23 +392,34 @@ export class PdfReading {
           layout.images.length > 0 ? this.bitmapCache.get(cacheKey) : undefined;
         const limit = limits.get(id) ?? Infinity;
         let scale: number;
-        if (cachedBitmap && cachedBitmap.width * cachedBitmap.height <= limit) {
+        if (frame) {
+          surface.useBitmaps(frame.bitmaps);
+          prepared?.delete(id);
+          host.append(surface.canvas, surface.overlay);
+          scale = surface.draw(layout, 0, zoom, undefined, limit);
+        } else if (
+          cachedBitmap &&
+          cachedBitmap.width * cachedBitmap.height <= limit
+        ) {
           host.append(surface.canvas, surface.overlay);
           scale = surface.blitCached(cachedBitmap);
         } else {
-          await surface.prepare(this.client, layout);
+          await surface.prepare(this.client, layout, zoom);
           host.append(surface.canvas, surface.overlay);
           scale = surface.draw(layout, 0, zoom, undefined, limit);
         }
         this.rendered.set(id, { layout, surface, scale, host });
+        this.failures.delete(id);
+        delete host.dataset.viewDegraded;
+        host.style.background = "white";
       } catch (error) {
         surface.dispose();
         host.replaceChildren();
-        await this.client.execute({
-          operation: "releasePdfView",
-          layoutId: layout.id,
-        });
-        throw error;
+        await this.client
+          .execute({ operation: "releasePdfView", layoutId: layout.id })
+          .catch(() => {});
+        if (id === active) throw error;
+        this.pageFailed(id, error);
       }
     }
     if (canPromote && !visibleIds.has(active)) {
@@ -395,6 +441,58 @@ export class PdfReading {
     const page = this.rendered.get(active);
     if (!page) throw new Error("Active PDF page is unavailable");
     return page;
+  }
+
+  private pageWindow(state: PdfQuery, active: string) {
+    const visible = this.visiblePages(state.pages);
+    const visibleIds = new Set(visible.map((index) => state.pages[index]!.id));
+    const keep = new Set([active, ...visibleIds]);
+    let partnerId: string | undefined;
+    if (this.mode === "double") {
+      const index = state.pages.findIndex((page) => page.id === active);
+      partnerId = state.pages[index % 2 ? index - 1 : index + 1]?.id;
+      if (partnerId) keep.add(partnerId);
+    }
+    const last = visible.at(-1);
+    const neighbor = last === undefined ? undefined : state.pages[last + 1];
+    if (neighbor && keep.size < 8) keep.add(neighbor.id);
+    return { visibleIds, keep, partnerId };
+  }
+
+  framePages(state: PdfQuery): string[] {
+    return [...this.pageWindow(state, state.page).keep];
+  }
+
+  async updateFrame(
+    state: PdfQuery,
+    page: string,
+    zoom: number,
+    navigate: boolean,
+    frame: PdfFramePresentation,
+  ): Promise<ReadingPage> {
+    const prepared = new Map(
+      [frame, ...frame.views].map((view) => [view.layout.page, view]),
+    );
+    try {
+      return await this.update(
+        state,
+        page,
+        zoom,
+        navigate,
+        false,
+        prepared,
+        frame.limitedPages,
+      );
+    } finally {
+      for (const view of prepared.values()) {
+        closeSurfaceBitmaps(view.bitmaps);
+        if (!view.layout.reused && !this.disposed)
+          await this.client.execute({
+            operation: "releasePdfView",
+            layoutId: view.layout.id,
+          });
+      }
+    }
   }
 
   at(x: number, y: number): ReadingPage | undefined {

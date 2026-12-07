@@ -33,14 +33,8 @@
   transition: box-shadow 120ms var(--od-ui-ease);
 }
 
-.od-page-thumb-image:has(img) {
+.od-page-thumb-image:has(.od-thumbnail-bitmap) {
   aspect-ratio: auto;
-}
-
-.od-page-thumb-image img {
-  display: block;
-  width: 100%;
-  height: auto;
 }
 
 .od-page-thumb:enabled:hover .od-page-thumb-image {

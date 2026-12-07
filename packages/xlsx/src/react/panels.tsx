@@ -325,7 +325,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
               className="od-command"
               disabled={
                 disabled ||
-                !!state.document?.stopped ||
+                !!state.document?.recoveryNeeded ||
                 !!editor.currentState.frozen.readOnlyReason
               }
             >
@@ -374,9 +374,8 @@ export function Properties(props: PanelProps) {
   if (!task) return null;
   const t = messages(state.locale);
   const { editor } = file;
-  const { sheet, selection, printSetup, printRange, headerFooter, names } =
-    editor.currentState;
-  const disabled = props.disabled || !!state.document?.stopped;
+  const { sheet, selection } = editor.currentState;
+  const disabled = props.disabled || !!state.document?.recoveryNeeded;
   const panel = {
     controller,
     state,
@@ -432,58 +431,79 @@ export function Properties(props: PanelProps) {
   }
   if (!Object.hasOwn(labels, task)) return null;
   const selected = task as Task;
-  const views = {
-    format: (
-      <>
-        <Command
-          label={t.conditionalFormatting}
-          icon={icons.conditional}
-          action={() => workspace?.showTask("conditional")}
-          disabled={disabled}
-        />
-        <XlsxFormat {...panel} />
-      </>
-    ),
-    conditional: (
-      <XlsxConditional
-        key={JSON.stringify([
-          state.document?.documentId,
-          sheet,
-          selection.areas,
-        ])}
-        {...panel}
-      />
-    ),
-    objects: <XlsxFormat {...panel} section="objects" />,
-    review: <XlsxFormat {...panel} section="review" />,
-    find: <XlsxSearch {...panel} />,
-    sheets: <XlsxSheets {...panel} task="sheets" />,
-    dimensions: <XlsxSheets {...panel} task="dimensions" />,
-    tables: <XlsxTablesPanel key={sheet} {...props} disabled={disabled} />,
-    sort: <XlsxSort key={`${sheet}:${selection.address}`} {...panel} />,
-    filter: <XlsxFilter key={sheet} {...panel} />,
-    outline: <XlsxOutlinePanel {...props} disabled={disabled} />,
-    pivots: <XlsxPivotsPanel key={sheet} {...props} editor={editor} />,
-    names: <XlsxNames key={JSON.stringify(names)} {...panel} />,
-    validation: (
-      <>
-        <XlsxFormat {...panel} section="validation" />
-        <XlsxDataTools {...panel} />
-      </>
-    ),
-    print: (
-      <XlsxPrintSetup
-        key={JSON.stringify([sheet, printSetup, printRange, headerFooter])}
-        {...panel}
-      />
-    ),
-    view: (
-      <>
-        <XlsxView {...panel} />
-        <XlsxFrozen {...panel} disabled={disabled || state.mode === "view"} />
-      </>
-    ),
-  } satisfies Record<Task, React.ReactNode>;
+  let content: React.ReactNode;
+  switch (selected) {
+    case "format":
+      content = (
+        <>
+          <Command
+            label={t.conditionalFormatting}
+            icon={icons.conditional}
+            action={() => workspace?.showTask("conditional")}
+            disabled={disabled}
+          />
+          <XlsxFormat {...panel} />
+        </>
+      );
+      break;
+    case "conditional":
+      content = (
+        <XlsxConditional key={`${sheet}:${selection.anchor}`} {...panel} />
+      );
+      break;
+    case "objects":
+      content = <XlsxFormat {...panel} section="objects" />;
+      break;
+    case "review":
+      content = <XlsxFormat {...panel} section="review" />;
+      break;
+    case "find":
+      content = <XlsxSearch {...panel} />;
+      break;
+    case "sheets":
+      content = <XlsxSheets {...panel} task="sheets" />;
+      break;
+    case "dimensions":
+      content = <XlsxSheets {...panel} task="dimensions" />;
+      break;
+    case "tables":
+      content = <XlsxTablesPanel key={sheet} {...props} disabled={disabled} />;
+      break;
+    case "sort":
+      content = <XlsxSort key={`${sheet}:${selection.address}`} {...panel} />;
+      break;
+    case "filter":
+      content = <XlsxFilter key={sheet} {...panel} />;
+      break;
+    case "outline":
+      content = <XlsxOutlinePanel {...props} disabled={disabled} />;
+      break;
+    case "pivots":
+      content = <XlsxPivotsPanel key={sheet} {...props} editor={editor} />;
+      break;
+    case "names":
+      content = <XlsxNames {...panel} />;
+      break;
+    case "validation":
+      content = (
+        <>
+          <XlsxFormat {...panel} section="validation" />
+          <XlsxDataTools {...panel} />
+        </>
+      );
+      break;
+    case "print":
+      content = <XlsxPrintSetup key={sheet} {...panel} />;
+      break;
+    case "view":
+      content = (
+        <>
+          <XlsxView {...panel} />
+          <XlsxFrozen {...panel} disabled={disabled || state.mode === "view"} />
+        </>
+      );
+      break;
+  }
   if (state.mode === "view" && selected !== "find" && selected !== "view")
     return null;
   return (
@@ -497,7 +517,7 @@ export function Properties(props: PanelProps) {
         editor.focus();
       }}
     >
-      {views[selected]}
+      {content}
     </EditorPanel>
   );
 }

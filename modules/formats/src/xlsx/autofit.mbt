@@ -73,7 +73,15 @@ fn Session::fit_sizes(
       @failure.reject("limit-exceeded", "Automatic fitting exceeds 4096 axes")
     }
   }
-  let tree = Tree::new(current.document)
+  let tree = if reading {
+    Tree::sheet_metadata(current.document, ["cols"])
+  } else {
+    Tree::sheet_metadata(
+      current.document,
+      ["cols", "extLst", "pivotTableParts"],
+      include_other_children=true,
+    )
+  }
   let root = tree.root("worksheet")
   let conditional = self.conditional_rules(
     current,
@@ -85,7 +93,7 @@ fn Session::fit_sizes(
   guard conditional.reason.is_empty() else {
     @failure.reject("protected-content", conditional.reason)
   }
-  if !reading {
+  if !reading && tree.one(root.id, "autoFilter") is Some(_) {
     ignore(read_filter(current))
   }
   guard conditional.table_styles.reason.is_empty() else {
@@ -189,6 +197,17 @@ fn Session::fit_sizes(
       }
     }
     selected.iter()
+  } else if rows {
+    let selected : Array[(Int32, Cell)] = []
+    for row in sizes.keys() {
+      for column in current.cell_columns.get(row).unwrap_or([]) {
+        let cell = current.cells.at_address({ row, column, })
+        let node = current.document.node(cell.node)
+        selected.push((node.start, cell))
+      }
+    }
+    selected.sort_by((a, b) => a.0.compare(b.0))
+    selected.iter().map(entry => entry.1)
   } else {
     current.cells.values()
   }
@@ -489,10 +508,25 @@ fn Sheet::fitted_changes(
   rows~ : Bool,
   best_fit~ : Bool = true,
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
-  let tree = Tree::new(self.document)
   if rows {
-    return self.row_height_changes(tree, sizes, best_fit~)
+    if sizes.keys().all(row => self.rows.contains(row)) {
+      let subset = [self.document.nodes()[0], self.document.node(self.data)]
+      for row in sizes.keys() {
+        subset.push(self.document.node(self.rows[row]))
+      }
+      return self.row_height_changes(
+        Tree::new(self.document, subset=Some(subset)),
+        sizes,
+        best_fit~,
+      )
+    }
+    return self.row_height_changes(
+      Tree::rows(self.document, self.data),
+      sizes,
+      best_fit~,
+    )
   }
+  let tree = Tree::new(self.document)
   let axes = sizes.keys().to_array()
   axes.sort()
   let spans : Array[AxisSpan] = []

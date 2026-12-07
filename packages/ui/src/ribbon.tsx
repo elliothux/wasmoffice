@@ -15,6 +15,9 @@ import { Navigation, Zoom } from "./panels.js";
 import type { EditorController, UiSnapshot } from "./controller.js";
 import { messages } from "./messages.js";
 import type { EditorHost, PanelProps, RibbonTab } from "./types.js";
+import { getPanel } from "./panel-state.js";
+import { equalFields, useEditorSlice } from "./use-editor-slice.js";
+import { PanelTitleContext } from "./panel-heading.js";
 
 export interface RibbonAction {
   readonly label: string;
@@ -216,6 +219,15 @@ export function EditorRibbon<E extends EditorHost>({
   );
   const active =
     visible.find((entry) => entry.id === tab)?.id ?? visible[0]?.id ?? "edit";
+  useEditorSlice(
+    controller.store,
+    "status",
+    (status) =>
+      active === "view"
+        ? [status.page, status.pageCount, status.zoom, status.autoZoom]
+        : [],
+    equalFields,
+  );
   return (
     <Tabs.Root
       value={active}
@@ -267,7 +279,7 @@ export function EditorRibbon<E extends EditorHost>({
                 state={state}
                 file={file}
                 portal={portal}
-                disabled={panel.disabled || !!snapshot?.stopped}
+                disabled={panel.disabled || !!snapshot?.recoveryNeeded}
               />
               {state.mode === "edit" && !product.tabs && (
                 <Group label={t.history}>
@@ -292,13 +304,13 @@ export function EditorRibbon<E extends EditorHost>({
                 active === "view"
                   ? panel.disabled
                   : active === "edit" && !product.editReadOnly
-                    ? panel.disabled || !!snapshot?.stopped
+                    ? panel.disabled || !!snapshot?.recoveryNeeded
                     : editDisabled,
             })}
           {active === "view" && (
             <Group label={t.refresh}>
               <Command
-                label={snapshot?.stopped ? t.recover : t.refresh}
+                label={snapshot?.recoveryNeeded ? t.recover : t.refresh}
                 icon="refresh"
                 disabled={panel.disabled}
                 action={() => controller.run(() => file.recover())}
@@ -339,27 +351,33 @@ export function EditorSurface<E extends EditorHost>({
   const returnFocus = useRef<HTMLElement | null>(null);
   const focusPanel = useRef(false);
   const menuOpen = useRef(false);
+  const [isMenuOpen, setMenuOpen] = useState(false);
   const [menuObject, setMenuObject] = useState<EventTarget | null>(null);
   const pendingMenu = useRef<AbortController | undefined>(undefined);
+  useEditorSlice(controller.store, "document", ({ document }) =>
+    isMenuOpen ? document : undefined,
+  );
+  const currentPanel = () => getPanel(controller, portal);
   useLayoutEffect(() => () => pendingMenu.current?.abort(), []);
   const node = (
     <NativeSlot node={controller.surfaces} className="od-surfaces" />
   );
   if (!controller.product.contextActions) return node;
+  const menuPanel = isMenuOpen ? currentPanel() : undefined;
   const objectAction =
-    panel && controller.product.objectAction?.(panel, menuObject);
+    menuPanel && controller.product.objectAction?.(menuPanel, menuObject);
   const objectExtra =
-    objectAction && panel
-      ? controller.product.objectContextActions?.(panel, menuObject)
+    objectAction && menuPanel
+      ? controller.product.objectContextActions?.(menuPanel, menuObject)
       : undefined;
   const actions = objectAction
     ? [objectAction, ...(objectExtra ?? [])]
-    : panel
-      ? controller.product.contextActions(panel)
+    : menuPanel
+      ? controller.product.contextActions(menuPanel)
       : [];
   const t = messages(panel?.state.locale ?? "en-US");
   const commands = controller.commands;
-  const snapshot = panel?.state.document;
+  const snapshot = menuPanel?.state.document;
   const checkPointerPosition = (event: PointerEvent) => {
     const start = press.current;
     if (
@@ -374,6 +392,7 @@ export function EditorSurface<E extends EditorHost>({
     event: MouseEvent,
     actionFor: typeof objectClickAction,
   ) => {
+    const panel = currentPanel();
     const action =
       panel && actionFor?.call(controller.product, panel, event.target, event);
     if (!action || action.disabled) return;
@@ -384,6 +403,7 @@ export function EditorSurface<E extends EditorHost>({
     <ContextMenu.Root
       onOpenChange={(open) => {
         menuOpen.current = open;
+        setMenuOpen(open);
         if (open) {
           focusPanel.current = false;
           target.current = commands.captureTarget();
@@ -445,6 +465,7 @@ export function EditorSurface<E extends EditorHost>({
             pointerAction(event.nativeEvent, doubleClickAction);
         }}
         onKeyDownCapture={(event) => {
+          const panel = currentPanel();
           if (
             event.key !== "Escape" ||
             event.defaultPrevented ||
@@ -515,7 +536,7 @@ export function EditorSurface<E extends EditorHost>({
               !current.loading &&
               !current.document?.closed &&
               !current.document?.paused &&
-              !current.document?.stopped
+              !current.document?.recoveryNeeded
             );
           };
           const unsubscribe = controller.subscribe(() => {
@@ -554,7 +575,11 @@ export function EditorSurface<E extends EditorHost>({
             !(event.shiftKey && event.key === "F10")
           )
             return;
-          if (event.nativeEvent.isComposing || snapshot?.composition) return;
+          if (
+            event.nativeEvent.isComposing ||
+            controller.getUiSnapshot().document?.composition
+          )
+            return;
           pendingMenu.current?.abort();
           event.preventDefault();
           const anchor =
@@ -659,18 +684,6 @@ export function EditorPanel({
   useLayoutEffect(() => {
     header.current?.focus({ preventScroll: true });
   }, []);
-  // Headings that repeat the panel title stay for assistive technology only.
-  useLayoutEffect(() => {
-    const panel = header.current?.parentElement;
-    if (!panel) return;
-    for (const heading of panel.querySelectorAll(
-      ".od-task-body :is(h2, h3, h4, legend, .od-group-label)",
-    ))
-      heading.classList.toggle(
-        "od-repeat-heading",
-        heading.textContent?.trim() === label.trim(),
-      );
-  });
   return (
     <aside
       className="od-properties od-task-panel"
@@ -708,7 +721,11 @@ export function EditorPanel({
           <Icon name="close" />
         </button>
       </header>
-      <div className="od-task-body">{children}</div>
+      <div className="od-task-body">
+        <PanelTitleContext.Provider value={label}>
+          {children}
+        </PanelTitleContext.Provider>
+      </div>
     </aside>
   );
 }

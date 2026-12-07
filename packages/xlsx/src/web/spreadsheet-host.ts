@@ -7,7 +7,7 @@ export interface SpreadsheetHost {
   read<T>(action: () => Promise<T>, commitDraft?: boolean): Promise<T>;
   change(
     action: SheetEdit,
-    focusGrid?: boolean,
+    focusGrid?: boolean | "reference",
     nonBlocking?: boolean,
   ): Promise<void>;
   state(): XlsxQuery;

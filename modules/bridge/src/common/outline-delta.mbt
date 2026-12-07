@@ -55,7 +55,7 @@ pub fn OutlineDelta::encode_string(self : OutlineDelta, value : Json) -> String 
 ///|
 pub fn OutlineDelta::drawing(self : OutlineDelta, value : Json) -> Json {
   if value is Object(fields) &&
-    fields.get("regions") is Some(Array(_)) &&
+    (fields.contains("sceneSlot") || fields.get("regions") is Some(Array(_))) &&
     fields.get("outlines") is Some(outlines) {
     let copy = fields.copy()
     copy["outlines"] = self.encode(outlines)

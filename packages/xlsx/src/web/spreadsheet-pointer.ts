@@ -28,9 +28,10 @@ export interface PointerHost {
   };
   run<T>(action: () => Promise<T>, quiet?: boolean): Promise<T>;
   prepare(): Promise<void>;
+  reference(address: string): boolean;
   assign(query: XlsxQuery): void;
   carryPictures?(fromRevision: number, toRevision: number): void;
-  applyDrawingCommit?(query: XlsxQuery, layout: XlsxViewport): boolean;
+  applyDrawingCommit?(query: XlsxQuery, layout: XlsxViewport): Promise<boolean>;
   render(paintOnly?: boolean): Promise<void>;
   renderSelection(): Promise<void>;
   focus(): void;
@@ -129,6 +130,9 @@ export class SpreadsheetPointer {
   ownsDrawingScroll(): boolean {
     return this.drawings.ownsScroll();
   }
+  clearReference(): void {
+    this.cells.clearReference();
+  }
   private readonly cells: ReturnType<typeof bindCellSelection>;
   private readonly handle = document.createElement("button");
   private geometry: XlsxSelectionGeometry | undefined;
@@ -165,7 +169,6 @@ export class SpreadsheetPointer {
       surface,
       holder,
       viewport,
-      spacer,
       client,
       signal,
       host,

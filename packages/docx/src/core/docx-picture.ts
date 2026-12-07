@@ -50,7 +50,11 @@ export type DocxPictureEdit =
   | DocxDrawingPositionEdit;
 
 export type DocxDrawingGestureCommand =
-  | { action: "begin"; drawing: number; handle: 0 | 1 | 2 | 3 | 4 }
+  | {
+      action: "begin";
+      drawing: number;
+      handle: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+    }
   | { action: "cancel"; id: number }
   | {
       action: "update" | "commit";
@@ -66,7 +70,7 @@ export function checkDocxDrawingGesture(value: unknown): void {
   if (
     change.action === "begin" &&
     integer(change.drawing, 0, 2147483647) &&
-    integer(change.handle, 0, 4)
+    integer(change.handle, 0, 8)
   )
     return;
   if (!integer(change.id, 1, 2147483647))

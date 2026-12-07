@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { checkXlsxDrawingFrame, type XlsxDrawingFrame } from "../web/xlsx.js";
 import type { UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -18,7 +18,7 @@ export function AnalysisFrameEditor({
   apply: (frame: XlsxDrawingFrame) => void;
 }) {
   const t = messages(state.locale);
-  const [draft, setDraft] = useState(frame);
+  const [draft, setDraft] = useTargetDraftState("", frame);
   let valid = true;
   try {
     checkXlsxDrawingFrame(draft);

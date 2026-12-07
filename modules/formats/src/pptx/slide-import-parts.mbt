@@ -65,7 +65,6 @@ fn Session::slide_import_parts(
   let media : Map[String, Bytes] = Map([])
   let mut payload = 0L
   let mut media_payload = 0L
-  let mut pixels = 0L
   let mut index = 0
   while index < pending.length() {
     let part = pending[index]
@@ -75,19 +74,11 @@ fn Session::slide_import_parts(
       let bytes = self.image_content(part)
       let content_type = self.opc.content_type(part).unwrap_or("")
       if kind == "image" {
-        guard bytes.length() <= 2097152 else {
-          @failure.reject(
-            "limit-exceeded",
-            "Imported image exceeds 2MiB",
-            part~,
-          )
-        }
         if picture_metafile_format(Some(content_type)) is Some(format) {
           ignore(format.decode(bytes))
           kinds[part] = "metafile"
         } else {
-          let (_, _, width, height) = raster_image_info(bytes, embedded=true)
-          pixels += width.to_int64() * height.to_int64() * 4
+          ignore(raster_image_info(bytes, embedded=true))
         }
       } else if kind != "package" {
         let media_kind = if content_type.has_prefix("audio/") {
@@ -97,7 +88,9 @@ fn Session::slide_import_parts(
         }
         ignore(check_media_input(media_kind, content_type, bytes))
       }
-      if content_type.has_prefix("audio/") || content_type.has_prefix("video/") {
+      if content_type.has_prefix("image/") ||
+        content_type.has_prefix("audio/") ||
+        content_type.has_prefix("video/") {
         media_payload += bytes.length().to_int64()
       } else {
         payload += bytes.length().to_int64()
@@ -122,9 +115,7 @@ fn Session::slide_import_parts(
         documents[path] = relations
       }
     }
-    guard payload <= 4194304L &&
-      media_payload <= 67108864L &&
-      pixels <= 16777216L else {
+    guard payload <= 4194304L && media_payload <= 67108864L else {
       @failure.reject(
         "limit-exceeded", "Imported slide resources exceed history budget",
       )

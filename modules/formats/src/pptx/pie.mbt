@@ -10,60 +10,28 @@ fn pie_path(
   width : Double,
   height : Double,
   adjustments : (Double, Double, Double),
+  chord~ : Bool = false,
 ) -> Array[@layout.PathSegment] {
   guard width > 0 && height > 0 else { return [] }
   let (start, end) = pie_angles(adjustments)
   let rx = width / 2
   let ry = height / 2
-  if end - start >= 2 * @math.PI - 1.0e-12 {
-    // ONLYOFFICE's complete-arc path starts at the left edge with its fixed ellipse controls.
-    let k = 0.552
-    return [
-      Move(0, ry),
-      Cubic(0, ry + k * ry, rx - k * rx, height, rx, height),
-      Cubic(rx + k * rx, height, width, ry + k * ry, width, ry),
-      Cubic(width, ry - k * ry, rx + k * rx, 0, rx, 0),
-      Cubic(rx - k * rx, 0, 0, ry - k * ry, 0, ry),
-      Line(rx, ry),
-      Close,
+  let path : Array[@layout.PathSegment] = if end - start >=
+    2 * @math.PI - 1.0e-12 {
+    custom_arc((width, ry), rx, ry, 0, 21600000, 1, 1)
+  } else {
+    let angle = @math.atan2(rx * @math.sin(start), ry * @math.cos(start))
+    let first = (rx + rx * @math.cos(angle), ry + ry * @math.sin(angle))
+    let units = 10800000.0 / @math.PI
+    [
+      Move(first.0, first.1),
+      ..custom_arc(first, rx, ry, start * units, (end - start) * units, 1, 1),
     ]
   }
-  // DrawingML angles name rays from the center, rather than ellipse parameters.
-  let parameter = fn(angle : Double) {
-    @math.atan2(rx * @math.sin(angle), ry * @math.cos(angle))
+  if !chord {
+    path.push(Line(rx, ry))
   }
-  let a = parameter(start)
-  let b = parameter(end)
-  let b = if b <= a { b + 2 * @math.PI } else { b }
-  let points = [a]
-  let quarter = @math.PI / 2
-  let mut next = (a / quarter).floor() * quarter + quarter
-  while next < b - 1.0e-12 {
-    points.push(next)
-    next += quarter
-  }
-  points.push(b)
-  let first = (rx + rx * @math.cos(a), ry + ry * @math.sin(a))
-  let path : Array[@layout.PathSegment] = [Move(first.0, first.1)]
-  for i in 0..<(points.length() - 1) {
-    let (a, b) = (points[i], points[i + 1])
-    let sweep = b - a
-    let tangent = @math.tan(sweep / 2)
-    let k = @math.sin(sweep) * ((4.0 + 3 * tangent * tangent).sqrt() - 1) / 3
-    let (ax, ay) = (@math.cos(a), @math.sin(a))
-    let (bx, by) = (@math.cos(b), @math.sin(b))
-    path.push(
-      Cubic(
-        rx + rx * (ax - k * ay),
-        ry + ry * (ay + k * ax),
-        rx + rx * (bx + k * by),
-        ry + ry * (by - k * bx),
-        rx + rx * bx,
-        ry + ry * by,
-      ),
-    )
-  }
-  path.append([Line(rx, ry), Close])
+  path.push(Close)
   path
 }
 

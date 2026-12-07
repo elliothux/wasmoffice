@@ -13,7 +13,6 @@ priv struct MarkupInput {
   mut area : (Double, Double)?
   mut drawings : Int32
   mut afterRule : Bool
-  mut pictureBytes : Int32
 }
 
 ///|
@@ -36,7 +35,6 @@ fn MarkupInput::new(
     area: None,
     drawings: 0,
     afterRule: false,
-    pictureBytes: 0,
   }
   input.add("<od:body>")
   input

@@ -21,8 +21,9 @@ fn field_widget_placement(
   document : @pdflite.PdfDocument,
   object : @syntax.PdfObject,
   page : SourcePage,
+  dependencies? : Set[Int32],
 ) -> PdfPlacement raise @failure.Failure {
-  let (x, y, r, t) = rectangle(get(document, object, "Rect"))
+  let (x, y, r, t) = rectangle(get(document, object, "Rect", dependencies?))
   let (a, b) = page.matrix.point(x, y)
   let (c, d) = page.matrix.point(r, t)
   {

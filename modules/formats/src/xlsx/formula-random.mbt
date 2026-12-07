@@ -31,8 +31,7 @@ fn Calculation::volatile_values(
   sheets : Array[Sheet],
 ) -> Map[(Int32, Address), (Value, String?)] raise @failure.Failure {
   let result = Map([])
-  for (sheet, address), expression in self.expressions {
-    guard expression.contains_volatile() else { continue }
+  for (sheet, address) in self.volatile_cells {
     let key = (sheet, address)
     let value = match self.values.get(key) {
       Some(value) => value

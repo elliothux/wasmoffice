@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { messages } from "@open-document/ui/messages";
 import { Icon } from "@open-document/ui/icons";
 import type { PptxHyperlink } from "../web/pptx.js";
@@ -25,13 +25,16 @@ export function PptxHyperlinkForm({
     : query.objects.find((object) => object.id === query.selection.object)
         ?.hyperlink;
   const link = current?.value;
-  const [kind, setKind] = useState<PptxHyperlink["kind"]>(
+  const [kind, setKind] = useTargetDraftState<PptxHyperlink["kind"]>(
+    "",
     link?.kind ?? "external",
   );
-  const [address, setAddress] = useState(
+  const [address, setAddress] = useTargetDraftState(
+    "",
     link?.kind === "external" ? link.target : "",
   );
-  const [slide, setSlide] = useState(
+  const [slide, setSlide] = useTargetDraftState(
+    "",
     link?.kind === "slide" ? link.target : (query.slides[0]?.id ?? ""),
   );
   const actions = [
@@ -42,9 +45,9 @@ export function PptxHyperlinkForm({
     ["lastslideviewed", t.hyperlinkLastViewed],
     ["endshow", t.hyperlinkEndShow],
   ] as const;
-  const [action, setAction] = useState<
+  const [action, setAction] = useTargetDraftState<
     Extract<PptxHyperlink, { kind: "action" }>["target"]
-  >(link?.kind === "action" ? link.target : "nextslide");
+  >("", link?.kind === "action" ? link.target : "nextslide");
   const blocked =
     disabled ||
     query.selection.objects.length !== 1 ||

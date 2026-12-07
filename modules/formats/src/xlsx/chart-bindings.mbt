@@ -205,7 +205,7 @@ fn Session::maintain_charts(
   edits : Array[(String, @xml.Edit)],
   media : Map[String, Bytes],
   recalculate~ : Bool = false,
-) -> Unit raise @failure.Failure {
+) -> Array[(Int32, Range)] raise @failure.Failure {
   let view = {
     ..self,
     sheets,
@@ -222,6 +222,7 @@ fn Session::maintain_charts(
   })
   let work : FormulaWork = self.formula_work(names=calculation.names)
   let seen : Set[String] = Set([])
+  let bindings : Array[(Int32, Range)] = []
   let relationship_namespace = relationship_uri[:relationship_uri.length() - 1].to_owned()
   let mut original_drawing : (String, @xml.Document)? = None
   for link in links {
@@ -263,6 +264,22 @@ fn Session::maintain_charts(
     let original = view.part_xml(link.target)
     let chart = @chart.read_worksheet(link.target, original)
     let inputs = view.chart_input_state(drawing.owner, chart, work)
+    for cells in inputs.references.values() {
+      if cells is [first, ..] {
+        let last = cells.last().unwrap()
+        bindings.push(
+          (
+            view.sheet_index(first.sheet),
+            {
+              top: first.address.row,
+              bottom: last.address.row,
+              left: first.address.column,
+              right: last.address.column,
+            },
+          ),
+        )
+      }
+    }
     if calculation.manual && !recalculate && inputs.has_formula {
       continue
     }
@@ -306,4 +323,5 @@ fn Session::maintain_charts(
     parts[link.target] = document
     edits.push((link.target, edit))
   }
+  bindings
 }

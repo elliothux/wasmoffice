@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import {
   conditionalIconSets,
   type XlsxFilterColumn,
@@ -25,10 +25,12 @@ export function XlsxIconFilterForm({
 }) {
   const t = messages(state.locale),
     initial = criterion?.kind === "icon" ? criterion : undefined;
-  const [iconSet, setIconSet] = useState<XlsxIconSet["kind"]>(
+  const [iconSet, setIconSet] = useTargetDraftState<XlsxIconSet["kind"]>(
+    String(column),
     initial?.iconSet ?? "3Arrows",
   );
-  const [iconId, setIconId] = useState<number | null>(
+  const [iconId, setIconId] = useTargetDraftState<number | null>(
+    String(column),
     initial ? initial.iconId : 2,
   );
   const labels = conditionalIconLabels(t);

@@ -14,6 +14,7 @@ pub fn Session::timeline_gesture(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images~ : @layout.Images,
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let grid = self.drawing_grid(layout)
@@ -145,6 +146,7 @@ pub fn Session::timeline_gesture(
       probe,
       profile,
       images~,
+      save_scene?,
     )
   }
   if !commit {

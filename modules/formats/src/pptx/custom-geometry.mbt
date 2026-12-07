@@ -415,9 +415,25 @@ fn CustomGeometry::resolve(
 fn Object::shape_path(
   self : Object,
   geometry : Geometry,
+  stroke~ : Bool = false,
 ) -> Array[@layout.PathSegment] raise @failure.Failure {
   if self.custom is Some(custom) {
     custom.resolve(geometry.width, geometry.height).path
+  } else if self.preset == "uturnArrow" {
+    uturn_path(
+      geometry.width,
+      geometry.height,
+      self.adjustments,
+      self.uturn_turn,
+    )
+  } else if !bracket_defaults(self.preset).is_empty() {
+    bracket_geometry(
+      self.preset,
+      geometry.width,
+      geometry.height,
+      self.adjustments,
+      stroke~,
+    ).0
   } else {
     shape_path(self.preset, geometry.width, geometry.height, self.adjustments)
   }

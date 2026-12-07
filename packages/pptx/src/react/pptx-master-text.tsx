@@ -94,14 +94,8 @@ export function PptxMasterText({
             ] as const
           ).map(([property, label]) => (
             <TextField
-              key={JSON.stringify([
-                kind,
-                level,
-                property,
-                property === "size" || property === "spacing"
-                  ? null
-                  : selected.format?.[property],
-              ])}
+              key={property}
+              targetIdentity={`${kind}:${level}`}
               property={property}
               label={label}
               value={selected.format?.[property] ?? null}

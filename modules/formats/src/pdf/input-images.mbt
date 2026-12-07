@@ -2,34 +2,19 @@
 fn image_size(
   document : @pdflite.PdfDocument,
   object : @syntax.PdfObject,
-  preview~ : Bool = false,
-  streaming~ : Bool = false,
+  packed_samples~ : Bool = false,
 ) -> (Int32, Int32) raise @failure.Failure {
   let width = integer(get(document, object, "Width"))
   let height = integer(get(document, object, "Height"))
-  let dimension = if streaming {
-    16384
-  } else if preview {
-    8192
+  guard width > 0 && height > 0 else {
+    @failure.reject("invalid-pdf", "Invalid PDF image dimensions")
+  }
+  let bits = if jpx_filter(document, object) {
+    8
   } else {
-    @layout.ImageDimension
+    integer(get(document, object, "BitsPerComponent"))
   }
-  let pixels = if preview || streaming {
-    16777216L
-  } else {
-    (@layout.ImageBytes / 4).to_int64()
-  }
-  guard width > 0 &&
-    height > 0 &&
-    width <= dimension &&
-    height <= dimension &&
-    width.to_int64() * height.to_int64() <= pixels else {
-    @failure.reject("limit-exceeded", "PDF image dimensions exceed budget")
-  }
-  guard (
-      jpx_filter(document, object) ||
-      [1, 8].contains(integer(get(document, object, "BitsPerComponent")))
-    ) &&
+  guard (bits == 1 || bits == 8 || (packed_samples && (bits == 2 || bits == 4))) &&
     raw(object, "ImageMask") != @syntax.PdfBoolean(true) else {
     @failure.reject(
       "unsupported-pdf", "PDF image requires 1-bit or 8-bit samples",
@@ -213,7 +198,7 @@ fn image_mask(
     @failure.reject("unsupported-pdf", "Unsupported PDF soft mask")
   }
   let bytes = stream_bytes(document, mask)
-  guard bytes.length() == width * height else {
+  guard bytes.length().to_int64() == width.to_int64() * height.to_int64() else {
     @failure.reject(
       "invalid-pdf", "PDF mask byte count does not match dimensions",
     )
@@ -233,7 +218,7 @@ fn flate_image_mask(
   width : Int32,
   height : Int32,
 ) -> (@syntax.PdfObject, Array[Double]) raise @failure.Failure {
-  guard image_size(document, mask, streaming=true) == (width, height) &&
+  guard image_size(document, mask) == (width, height) &&
     integer(get(document, mask, "BitsPerComponent")) == 8 &&
     is_name(get(document, mask, "ColorSpace"), "DeviceGray") &&
     raw(mask, "SMask") == @syntax.PdfNull else {
@@ -305,9 +290,6 @@ fn add_image(
   if context.imageKeys.contains(key) {
     return
   }
-  guard context.imageKeys.length() < 256 else {
-    @failure.reject("limit-exceeded", "PDF image count exceeds budget")
-  }
   let document = context.session.document
   let filter = get(document, object, "Filter")
   let jpeg = is_name(filter, "DCTDecode") ||
@@ -317,20 +299,12 @@ fn add_image(
     context.extraction is None &&
     raw(object, "Mask") == @syntax.PdfNull &&
     is_plain_flate(document, mask)
-  let preview_jpeg = jpeg &&
-    raw(object, "Mask") == @syntax.PdfNull &&
-    (raw(object, "SMask") == @syntax.PdfNull || jpeg_flate_mask)
   let preview_flate = context.extraction is None &&
     raw(object, "Mask") == @syntax.PdfNull &&
     get(document, object, "BitsPerComponent") == @syntax.PdfInteger(8) &&
     is_plain_flate(document, object) &&
     (mask == @syntax.PdfNull || is_plain_flate(document, mask))
-  let (width, height) = image_size(
-    document,
-    object,
-    preview=preview_jpeg,
-    streaming=preview_flate,
-  )
+  let (width, height) = image_size(document, object, packed_samples=true)
   if jpx_filter(document, object) {
     add_jpx_image(context, object, key, resources, width, height)
     context.imageKeys.push(key)
@@ -340,6 +314,20 @@ fn add_image(
     resources,
     get(document, object, "ColorSpace"),
   )
+  let bits = integer(get(document, object, "BitsPerComponent"))
+  if space is IndexedColor(palette) {
+    guard !jpeg else {
+      @failure.reject("unsupported-pdf", "JPEG cannot use an indexed palette")
+    }
+    add_indexed_image(context, object, key, width, height, bits, palette)
+    context.imageKeys.push(key)
+    return
+  }
+  guard bits == 1 || bits == 8 else {
+    @failure.reject(
+      "unsupported-pdf", "PDF image requires 1-bit or 8-bit samples",
+    )
+  }
   let gray = space.components() == 1
   let cmyk = space is CmykColor
   guard gray || cmyk || space is (RgbColor | IccColor(_)) else {
@@ -350,7 +338,6 @@ fn add_image(
     _ => None
   }
   let channels = space.components()
-  let bits = integer(get(document, object, "BitsPerComponent"))
   let decode = image_decode(document, object, channels)
   if preview_flate && !cmyk {
     let mask = if mask == @syntax.PdfNull {
@@ -371,9 +358,6 @@ fn add_image(
     }
     context.imageKeys.push(key)
     return
-  }
-  if preview_flate {
-    @layout.check_raster_size(width.to_int64(), height.to_int64())
   }
   let flate_mask = if jpeg_flate_mask && !cmyk {
     Some(flate_image_mask(document, mask, width, height))
@@ -396,8 +380,6 @@ fn add_image(
     let bytes = object.deep_copy().stream_bytes()
     let (transform, blocks, bytes) = check_jpeg(bytes, width, height, channels)
     if cmyk {
-      @layout.check_raster_size(width.to_int64(), height.to_int64())
-      @pdfcore.sdk_check(width * height)
       cmyk_pixels(
         context, key, bytes, width, height, transform, blocks, decode, alpha, matte,
       )
@@ -417,71 +399,72 @@ fn add_image(
       }
     }
   } else {
-    @pdfcore.sdk_check(width * height)
+    let stride = (width.to_int64() * channels.to_int64() * bits.to_int64() + 7L) /
+      8L
+    guard stride <= 2147483647L / height.to_int64() else {
+      @failure.reject(
+        "limit-exceeded", "PDF image sample storage exceeds address range",
+      )
+    }
     let bytes = image_stream_bytes(
       document, object, width, height, channels, bits,
     )
-    let stride = (width * channels * bits + 7) / 8
-    guard bytes.length() == stride * height else {
+    guard bytes.length().to_int64() == stride * height.to_int64() else {
       @failure.reject(
         "invalid-pdf", "PDF image sample count does not match dimensions",
       )
     }
-    @pdfcore.sdk_decoded(width * height * 4)
-    if cmyk {
-      let samples = if bits == 8 {
-        bytes
-      } else {
-        @pdfcore.sdk_decoded(width * height * 4)
-        Bytes::makei(width * height * 4, index => {
-          let sample = index % (width * 4)
-          let value = bytes[index / (width * 4) * stride + sample / 8].to_int()
-          if ((value >> (7 - sample % 8)) & 1) == 0 {
-            0
-          } else {
-            255
-          }
-        })
-      }
-      context.images.add(
-        key,
-        width,
-        height,
-        cmyk_rgba(samples, width * height, None, decode, alpha, matte),
-      )
-      context.imageKeys.push(key)
-      return
+    let (w, h) = context.image_display_size(width, height)
+    let pixels = w * h
+    let stride = stride.to_int()
+    @pdfcore.sdk_check(pixels)
+    @pdfcore.sdk_decoded(pixels * (4 + channels))
+    let pixel_source = (pixel : Int32) => {
+      image_sample_index(pixel, width, height, w, h)
     }
-    let rgba = Bytes::makei(width * height * 4, i => {
-      let pixel = i / 4
-      let channel = i % 4
-      if channel == 3 {
-        alpha.map(mask => mask[pixel]).unwrap_or(255)
+    let sample = (pixel : Int64, channel : Int32) => {
+      let offset = (pixel % width.to_int64()).to_int() * channels + channel
+      let row = (pixel / width.to_int64()).to_int() * stride
+      if bits == 8 {
+        bytes[row + offset]
       } else {
-        let source_channel = if gray { 0 } else { channel }
-        let value = decoded_sample(
-          if bits == 8 {
-            bytes[pixel * channels + source_channel]
-          } else {
-            let sample = pixel % width * channels + source_channel
-            let value = bytes[pixel / width * stride + sample / 8].to_int()
-            if ((value >> (7 - sample % 8)) & 1) == 0 {
-              0
-            } else {
-              255
-            }
-          },
-          decode[source_channel * 2],
-          decode[source_channel * 2 + 1],
-        )
-        if matte is Some(matte) && alpha is Some(alpha) {
-          unblend_sample(value, alpha[pixel], matte[source_channel])
+        let value = bytes[row + offset / 8].to_int()
+        if ((value >> (7 - offset % 8)) & 1) == 0 {
+          b'\x00'
         } else {
-          value
+          b'\xff'
         }
       }
-    })
-    context.images.add(key, width, height, icc_rgba(rgba, profile))
+    }
+    let alpha = sampled_mask(alpha, width, height, w, h)
+    let rgba = if cmyk {
+      let samples = Bytes::makei(pixels * 4, i => {
+        sample(pixel_source(i / 4), i % 4)
+      })
+      cmyk_rgba(samples, pixels, None, decode, alpha, matte)
+    } else {
+      let rgba = Bytes::makei(pixels * 4, i => {
+        let pixel = i / 4
+        let channel = i % 4
+        if channel == 3 {
+          alpha.map(mask => mask[pixel]).unwrap_or(255)
+        } else {
+          let c = if gray { 0 } else { channel }
+          let value = decoded_sample(
+            sample(pixel_source(pixel), c),
+            decode[c * 2],
+            decode[c * 2 + 1],
+          )
+          if matte is Some(matte) && alpha is Some(alpha) {
+            unblend_sample(value, alpha[pixel], matte[c])
+          } else {
+            value
+          }
+        }
+      })
+      icc_rgba(rgba, profile)
+    }
+    context.images.add(key, w, h, rgba)
   }
   context.imageKeys.push(key)
 }

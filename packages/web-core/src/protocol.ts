@@ -10,10 +10,23 @@ export type WorkerControl =
 export type WorkerOperation<Command> = WorkerControl | Command;
 export type OfficeCommand<Command> = Command | { operation: "budget" };
 
+export type WorkerLane = "interactive" | "viewport" | "background";
+
+export interface RequestOptions {
+  readonly lane?: WorkerLane;
+  readonly coalesce?: string;
+  readonly signal?: AbortSignal;
+}
+
 export interface Request<Operation> {
   id: number;
+  lane: WorkerLane;
+  coalesce?: string;
   command: Operation;
 }
+
+export type WorkerMessage<Operation> =
+  Request<Operation> | { operation: "cancel"; targetId: number };
 
 export type Response =
   | { id: number; ok: true; value: unknown; reusable?: true }
@@ -24,9 +37,22 @@ export type Response =
       code?: string;
       part?: string;
       offset?: number;
+      cancelled?: true;
     };
 
-export function errorResponse(id: number, error: unknown): Response {
+export function cancelledResponse(id: number): Response {
+  return {
+    id,
+    ok: false,
+    error: "Worker request was cancelled",
+    cancelled: true,
+  };
+}
+
+export function errorResponse(
+  id: number,
+  error: unknown,
+): Extract<Response, { ok: false }> {
   return {
     id,
     ok: false,

@@ -122,7 +122,7 @@ priv struct InkAnnotationRequest {
 ///|
 #derive(@json.FromJson)
 priv struct StampAnnotationRequest {
-  bytes : String
+  bytes : @common.RequestInt
   revision : @common.RequestInt
   page : String
   style : AnnotationStyleRequest
@@ -264,7 +264,7 @@ let annotation_handlers : Map[
     )
     .stringify()
   },
-  "addPdfStampAnnotation": (_context, session, input) => {
+  "addPdfStampAnnotation": (context, session, input) => {
     let command : StampAnnotationRequest = @common.request(input)
     session
     .add_stamp_annotation(
@@ -273,7 +273,7 @@ let annotation_handlers : Map[
       command.style.style(),
       command.pixelWidth.value,
       command.pixelHeight.value,
-      @common.byte_input(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes, @layout.ImageBytes),
       command.signature,
     )
     .stringify()

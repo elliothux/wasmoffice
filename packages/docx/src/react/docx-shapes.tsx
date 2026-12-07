@@ -54,7 +54,7 @@ export function DocxShapes({
       state.document?.composition ||
       state.document?.dragging ||
       state.document?.paused ||
-      state.document?.stopped ||
+      state.document?.recoveryNeeded ||
       !selection ||
       selection.anchor.paragraph !== selection.focus.paragraph ||
       Math.abs(selection.anchor.offset - selection.focus.offset) !== 1
@@ -83,7 +83,7 @@ export function DocxShapes({
     state.document?.composition,
     state.document?.dragging,
     state.document?.paused,
-    state.document?.stopped,
+    state.document?.recoveryNeeded,
     selection?.anchor.paragraph,
     selection?.anchor.offset,
     selection?.focus.paragraph,
@@ -245,7 +245,7 @@ export function DocxShapes({
       {draft && shape && (
         <>
           <DocxDrawingLink
-            key={`link:${shape.id}:${catalog?.revision}`}
+            key={`link:${shape.id}`}
             controller={controller}
             state={state}
             hyperlink={shape.hyperlink}
@@ -265,7 +265,7 @@ export function DocxShapes({
           />
           {shape.textBox && (
             <DocxTextBoxProperties
-              key={`text:${shape.id}:${catalog?.revision}`}
+              key={`text:${shape.id}`}
               controller={controller}
               state={state}
               value={shape.textBox}
@@ -283,7 +283,7 @@ export function DocxShapes({
             />
           )}
           <DocxDrawingPosition
-            key={`${shape.id}:${catalog?.revision}`}
+            key={`${shape.id}`}
             controller={controller}
             state={state}
             drawing={shape}

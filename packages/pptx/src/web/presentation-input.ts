@@ -1,5 +1,5 @@
 import {
-  NativeTextInput,
+  TextEditSession,
   type NativeInputHost,
 } from "@open-document/web-core/text-input";
 import { pptxTextFrameUnits } from "@open-document/wasm/engine-source";
@@ -7,7 +7,7 @@ import type { PptxQuery } from "../core/pptx.js";
 import type { PptxClient } from "./pptx.js";
 
 /** Presentation positions and composition candidates stay in the format core. */
-export class PresentationInput extends NativeTextInput<PptxQuery> {
+export class PresentationInput extends TextEditSession<PptxQuery> {
   private pendingSelection: Promise<void> | undefined;
 
   constructor(
@@ -51,19 +51,15 @@ export class PresentationInput extends NativeTextInput<PptxQuery> {
               revision,
               candidateId,
             });
-          await client.execute({
-            operation: "replacePptx",
-            revision,
-            candidateId,
+          return client.commitComposition(
+            {
+              operation: "finishPptx",
+              revision,
+              candidateId,
+              profile,
+            },
             text,
-            profile,
-          });
-          return client.execute({
-            operation: "finishPptx",
-            revision,
-            candidateId,
-            profile,
-          });
+          );
         },
         cancel: (revision, candidateId) =>
           client.execute({ operation: "cancelPptx", revision, candidateId }),

@@ -79,7 +79,6 @@ export function PptxMasterParagraph({
         />
       ))}
       <PptxTabs
-        key={JSON.stringify(paragraph.tabs)}
         state={state}
         tabs={paragraph.tabs}
         defaultTab={paragraph.defaultTab}
@@ -87,7 +86,6 @@ export function PptxMasterParagraph({
         apply={apply}
       />
       <PptxListFields
-        key={JSON.stringify(paragraph.list)}
         state={state}
         disabled={blocked}
         list={paragraph.list}
@@ -100,7 +98,7 @@ export function PptxMasterParagraph({
         ] as const
       ).map(([property, field, label]) => (
         <TextField
-          key={`${field}:${paragraph[field]}`}
+          key={field}
           property={property}
           label={label}
           value={paragraph[field]}

@@ -73,7 +73,8 @@ pub(all) enum PositionedPrimitive {
   ClipPath(Array[PathSegment], Bool)
   PixelCenters
   IntegerScreenGlyphs
-  CachedDrawing(String, Json)
+  CachedDrawing(String, Array[DrawCommand])
+  SceneBoundary(String)
   Restore
 }
 
@@ -108,12 +109,19 @@ pub fn PositionedDocument::drawing_images(
 }
 
 ///|
-pub fn Layout::positioned(self : Layout) -> PositionedDocument {
+pub fn Layout::positioned(
+  self : Layout,
+  window~ : Set[Int32]? = None,
+) -> PositionedDocument {
   {
     fonts: self.fonts,
     links: [],
     pages: self.pages.mapi((index, page) => {
+      if window is Some(window) && !window.contains(index) {
+        return { width: page.width, height: page.height, primitives: [], }
+      }
       let primitives : Array[PositionedPrimitive] = []
+      primitives.push(SceneBoundary("background"))
       if self.background.to_lower() != "ffffff" {
         primitives.push(
           Rectangle({
@@ -129,13 +137,13 @@ pub fn Layout::positioned(self : Layout) -> PositionedDocument {
         {
           ..running,
           lines: running.lines.filter(line => line.container != -3),
-        }.paint(primitives, self.fonts)
+        }.paint(primitives, self.fonts, "running")
         {
           ..page,
           lines: page.lines + running.lines.filter(line => line.container == -3),
-        }.paint(primitives, self.fonts)
+        }.paint(primitives, self.fonts, "body")
       } else {
-        page.paint(primitives, self.fonts)
+        page.paint(primitives, self.fonts, "body")
       }
       { width: page.width, height: page.height, primitives, }
     }),
@@ -147,20 +155,32 @@ fn PageFrame::paint(
   self : PageFrame,
   out : Array[PositionedPrimitive],
   fonts : Array[FontInfo],
+  scope : String,
 ) -> Unit {
   let floating = self.floating_images()
+  out.push(SceneBoundary(scope + ":behind"))
   for (_, image) in floating {
     if image.anchor.unwrap().behind {
       image.paint(out, fonts)
     }
   }
+  out.push(SceneBoundary(scope + ":table"))
   for fill in self.fills {
     out.push(Rectangle(fill))
   }
   for border in self.borders {
     out.push(Stroke(border.rect, border.color, border.width))
   }
+  let mut previous = ""
+  let positions : Map[String, Int32] = Map([])
   for line in self.lines {
+    let id = "\{scope}:\{line.container}:\{line.paragraph}"
+    if id != previous {
+      let ordinal = positions.get(id).unwrap_or(0)
+      positions[id] = ordinal + 1
+      out.push(SceneBoundary("\{id}:\{ordinal}"))
+      previous = id
+    }
     if line.cellClip is Some(rect) {
       out.push(Clip(rect))
     }
@@ -169,11 +189,13 @@ fn PageFrame::paint(
       out.push(Restore)
     }
   }
+  out.push(SceneBoundary(scope + ":floating"))
   for (_, image) in floating {
     if !image.anchor.unwrap().behind {
       image.paint(out, fonts)
     }
   }
+  out.push(SceneBoundary(scope + ":border"))
   for border in self.pageBorders {
     out.push(Rectangle(border))
   }
@@ -193,6 +215,9 @@ pub fn PositionedDocument::drawing(
     let commands : Array[DrawCommand] = [
       ClipRect({ x: 0, y: 0, width: page.width, height: page.height, }),
     ]
+    let nodes : Array[SceneSpan] = []
+    let mut node_id = "paper"
+    let mut node_start = 1
     if clear {
       commands.push(
         FillRect(
@@ -209,6 +234,17 @@ pub fn PositionedDocument::drawing(
     }
     for primitive in page.primitives {
       match primitive {
+        SceneBoundary(id) => {
+          if commands.length() > node_start && !node_id.is_empty() {
+            nodes.push({
+              nodeId: node_id,
+              start: node_start,
+              end: commands.length(),
+            })
+          }
+          node_id = id
+          node_start = commands.length()
+        }
         Rectangle(fill) =>
           commands.push(FillRect(fill, screen_fractional=fractional_screen))
         GradientRectangle(rect, stops) => {
@@ -330,6 +366,9 @@ pub fn PositionedDocument::drawing(
           }
       }
     }
+    if commands.length() > node_start && !node_id.is_empty() {
+      nodes.push({ nodeId: node_id, start: node_start, end: commands.length(), })
+    }
     commands.push(Restore)
     if !fractional_screen {
       annotate_gradient_clips(commands, device=coverage)
@@ -344,6 +383,7 @@ pub fn PositionedDocument::drawing(
         glyph_raster
       },
       commands,
+      nodes,
     }
   })
 }

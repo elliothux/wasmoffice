@@ -135,6 +135,11 @@ fn clipboard_object_style(
   image_link : String?,
   retain_group_fill : Bool,
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
+  if object.image is Some(key) && raster_source_key(key) != key {
+    @failure.reject(
+      "protected-content", "Picture duotone is protected during portable copying",
+    )
+  }
   let changes = []
   let source = object.source
   if source.child("style", uri=presentation_uri) is Some(style) {

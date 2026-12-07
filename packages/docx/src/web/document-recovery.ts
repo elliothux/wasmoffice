@@ -18,16 +18,20 @@ export async function cancelDocxDrawingGesture(client: FoundationClient) {
 export async function recoverDocxState(
   client: FoundationClient,
   revision: number,
-  undo: boolean,
+  history: "undo" | "redo" | undefined,
   assertOpen: () => void,
 ) {
   const state = await cancelDocxDrawingGesture(client);
   assertOpen();
-  if (undo && state.revision !== revision)
-    throw new Error("Document changed outside the editor; resume before undo");
-  if (undo && !state.canUndo) throw new Error("There is no edit to undo");
-  const result = undo
-    ? await client.execute({ operation: "undoDocx", revision: state.revision })
+  if (history && state.revision !== revision)
+    throw new Error(
+      "Document changed outside the editor; resume before applying history",
+    );
+  const result = history
+    ? await client.execute({
+        operation: history === "undo" ? "undoDocx" : "redoDocx",
+        revision: state.revision,
+      })
     : state;
   assertOpen();
   return result;

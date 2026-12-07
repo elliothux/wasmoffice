@@ -12,8 +12,30 @@ import {
   scrollPointerViewport,
   type PointerPoint,
 } from "@open-document/web-core/pointer-selection";
+import {
+  GestureOverlay,
+  rectangleOutline,
+} from "@open-document/web-core/gesture-overlay";
 
-/** Selected floating frames move; four corners resize in the same core gesture. */
+const handles = [
+  { id: 1, x: 0, y: 0, labels: ["top left", "左上"], cursor: "nwse-resize" },
+  { id: 2, x: 1, y: 0, labels: ["top right", "右上"], cursor: "nesw-resize" },
+  {
+    id: 3,
+    x: 1,
+    y: 1,
+    labels: ["bottom right", "右下"],
+    cursor: "nwse-resize",
+  },
+  { id: 4, x: 0, y: 1, labels: ["bottom left", "左下"], cursor: "nesw-resize" },
+  { id: 5, x: 0.5, y: 0, labels: ["top", "上边"], cursor: "ns-resize" },
+  { id: 6, x: 1, y: 0.5, labels: ["right", "右边"], cursor: "ew-resize" },
+  { id: 7, x: 0.5, y: 1, labels: ["bottom", "下边"], cursor: "ns-resize" },
+  { id: 8, x: 0, y: 0.5, labels: ["left", "左边"], cursor: "ew-resize" },
+  { id: 0, x: 0, y: 0, labels: ["move", "移动"], cursor: "move" },
+] as const;
+
+/** Preview a selected drawing locally and commit its final geometry. */
 export class DocxDrawingGesture {
   private image:
     | DocxPictures["images"][number]
@@ -23,11 +45,16 @@ export class DocxDrawingGesture {
   private revision = -1;
   private readonly buttons: HTMLButtonElement[] = [];
   private readonly pointers: PointerSelection[] = [];
+  private readonly overlay: GestureOverlay;
+  private frame: DocxSelectionGeometry["rects"][number] | undefined;
+  private startFrame: DocxSelectionGeometry["rects"][number] | undefined;
   private origin: PointerPoint = { x: 0, y: 0 };
   private point = this.origin;
   private scale = 1;
   private ending = false;
   private pageTime = 0;
+  private originPage = 0;
+  private originScroll = 0;
   private locale = "en-US";
   setLocale(locale: string): void {
     this.locale = locale;
@@ -47,19 +74,17 @@ export class DocxDrawingGesture {
           : zh
             ? "图片"
             : "picture";
-    const corners = zh
-      ? ["左上", "右上", "右下", "左下"]
-      : ["top left", "top right", "bottom right", "bottom left"];
     for (const [i, button] of this.buttons.entries()) {
+      const handle = handles[i]!;
       button.setAttribute(
         "aria-label",
-        i === 4
+        handle.id === 0
           ? zh
             ? `移动${kind}`
             : `Move ${kind}`
           : zh
-            ? `调整${kind}大小：${corners[i]}`
-            : `Resize ${kind} ${corners[i]}`,
+            ? `调整${kind}大小：${handle.labels[1]}`
+            : `Resize ${kind} ${handle.labels[0]}`,
       );
     }
   }
@@ -75,19 +100,14 @@ export class DocxDrawingGesture {
     signal: AbortSignal,
     private readonly host: DocxPointerHost,
   ) {
-    for (const [i, corner] of [
-      "top left",
-      "top right",
-      "bottom right",
-      "bottom left",
-      "move",
-    ].entries()) {
+    this.overlay = new GestureOverlay(canvas);
+    for (const { id: handle, x, y, labels, cursor } of handles) {
       const button = document.createElement("button");
       button.type = "button";
       button.hidden = true;
       button.setAttribute(
         "aria-label",
-        i === 4 ? "Move picture" : `Resize picture ${corner}`,
+        handle === 0 ? "Move picture" : `Resize picture ${labels[0]}`,
       );
       button.setAttribute(
         "aria-keyshortcuts",
@@ -98,15 +118,14 @@ export class DocxDrawingGesture {
         width: "12px",
         height: "12px",
         padding: "0",
-        border: i === 4 ? "none" : "2px solid white",
-        background: i === 4 ? "transparent" : "#174ca0",
-        cursor: i === 4 ? "move" : i % 2 ? "nesw-resize" : "nwse-resize",
-        transform: i === 4 ? "none" : "translate(-50%, -50%)",
-        zIndex: i === 4 ? "1" : "2",
+        border: handle === 0 ? "none" : "2px solid white",
+        background: handle === 0 ? "transparent" : "#174ca0",
+        cursor,
+        transform: handle === 0 ? "none" : "translate(-50%, -50%)",
+        zIndex: handle === 0 ? "1" : "2",
       });
       viewport.append(button);
       this.buttons.push(button);
-      const handle = (i === 4 ? 0 : i + 1) as 0 | 1 | 2 | 3 | 4;
       const pointer = new PointerSelection(
         button,
         viewport,
@@ -114,8 +133,11 @@ export class DocxDrawingGesture {
         async (point, initial, _extend, elapsed) => {
           this.point = point;
           if (initial) {
+            this.startFrame = this.frame;
             this.origin = handle === 0 ? this.local(point) : point;
             this.scale = host.current().scale;
+            this.originPage = host.current().page;
+            this.originScroll = viewport.scrollTop;
             this.pageTime = performance.now();
             host.input();
             const drawing = this.image?.id;
@@ -123,35 +145,65 @@ export class DocxDrawingGesture {
               throw new Error("Select a drawing before starting a gesture");
             return host.gesture(() => ({ action: "begin", drawing, handle }));
           }
-          return host.gesture(() => {
-            if (handle === 0 && elapsed) {
-              const current = host.current();
-              const direction = scrollPointerViewport(
-                viewport,
-                point,
-                elapsed,
-                this.pageTime,
-              );
-              const next = current.page + direction;
-              if (
-                direction &&
-                next >= 0 &&
-                next < current.layout.regions.length
-              ) {
-                host.paint(next);
-                viewport.scrollTop =
-                  direction < 0
-                    ? viewport.scrollHeight - viewport.clientHeight
-                    : 0;
-                this.pageTime = performance.now();
-              }
+          if (handle === 0 && elapsed) {
+            const current = host.current();
+            const direction = scrollPointerViewport(
+              viewport,
+              point,
+              elapsed,
+              this.pageTime,
+            );
+            const next = current.page + direction;
+            if (
+              direction &&
+              next >= 0 &&
+              next < current.layout.regions.length
+            ) {
+              host.paint(next);
+              viewport.scrollTop =
+                direction < 0
+                  ? viewport.scrollHeight - viewport.clientHeight
+                  : 0;
+              this.pageTime = performance.now();
             }
-            return {
-              action: "update",
-              id: this.identity(),
-              ...this.delta(point, handle),
-            };
-          });
+          }
+          const rect = this.startFrame;
+          if (rect) {
+            const { dx, dy } = this.delta(point, handle);
+            if (handle === 0) {
+              this.overlay.paint(
+                rectangleOutline(
+                  rect.x + dx,
+                  rect.y + dy,
+                  rect.width,
+                  rect.height,
+                ),
+                this.scale,
+              );
+            } else {
+              let width = rect.width + (x === 0.5 ? 0 : x === 0 ? -dx : dx);
+              let height = rect.height + (y === 0.5 ? 0 : y === 0 ? -dy : dy);
+              if (this.pictureSelected && rect.width > 0 && rect.height > 0) {
+                const ratio =
+                  width === rect.width
+                    ? height / rect.height
+                    : height === rect.height
+                      ? width / rect.width
+                      : Math.max(width / rect.width, height / rect.height);
+                width = rect.width * ratio;
+                height = rect.height * ratio;
+              }
+              this.overlay.paint(
+                rectangleOutline(
+                  rect.x,
+                  rect.y,
+                  Math.max(0.1, width),
+                  Math.max(0.1, height),
+                ),
+                this.scale,
+              );
+            }
+          }
         },
         () =>
           host.available() &&
@@ -161,8 +213,13 @@ export class DocxDrawingGesture {
           this.revision === host.current().state.revision,
         (cancelled) => {
           this.ending = true;
+          this.overlay.paint(undefined, this.scale);
           // Output and toolbar updates can reflow the canvas before the queued commit runs.
           const delta = this.delta(this.point, handle);
+          if (cancelled && host.current().page !== this.originPage) {
+            host.paint(this.originPage);
+            viewport.scrollTop = this.originScroll;
+          }
           return host
             .gesture(() =>
               cancelled
@@ -175,10 +232,13 @@ export class DocxDrawingGesture {
             )
             .finally(() => {
               this.ending = false;
-              void host.settle().catch(() => {});
+              this.revision = host.current().state.revision;
+              host.changed();
             });
         },
         handle === 0,
+        false,
+        true,
       );
       this.pointers.push(pointer);
       button.addEventListener(
@@ -222,7 +282,8 @@ export class DocxDrawingGesture {
             }))
             .finally(() => {
               this.ending = false;
-              void host.settle().catch(() => {});
+              this.revision = host.current().state.revision;
+              host.changed();
             })
             .catch(() => {});
         },
@@ -259,6 +320,7 @@ export class DocxDrawingGesture {
   }
   reset() {
     this.ending = false;
+    this.overlay.paint(undefined, this.scale);
     this.pointers.forEach((p) => p.cancel());
     this.buttons.forEach((b) => (b.hidden = true));
   }
@@ -287,12 +349,16 @@ export class DocxDrawingGesture {
       dy: Math.max(-14400, Math.min(14400, (local.y - this.origin.y) / scale)),
     };
   }
-  async refresh(geometry: DocxSelectionGeometry | undefined): Promise<void> {
+  async refresh(
+    geometry: DocxSelectionGeometry | undefined,
+    selectedText?: string,
+  ): Promise<void> {
     const current = this.host.current(),
       selection = current.state.selection;
     if (current.state.drawingGestureId === null && !this.ending) {
       this.image = undefined;
       if (
+        (!selectedText || selectedText.includes("\ufffc")) &&
         selection &&
         selection.anchor.paragraph === selection.focus.paragraph &&
         Math.abs(selection.anchor.offset - selection.focus.offset) === 1 &&
@@ -327,22 +393,24 @@ export class DocxDrawingGesture {
     }
     const rect =
       this.image && geometry?.rects.find((r) => r.page === current.page);
+    this.frame = rect || undefined;
     this.updateLabels();
     for (const [i, button] of this.buttons.entries()) {
+      const { id, x, y } = handles[i]!;
       button.hidden =
         !rect ||
         this.host.ink().options.tool !== "select" ||
         !this.host.available() ||
-        (i === 4
+        (id === 0
           ? !this.image?.anchor || !!this.image.positionReason
           : !!this.image &&
             ("sizeReason" in this.image
               ? !!this.image.sizeReason
               : !!this.image.reason));
       if (rect) {
-        button.style.left = `${(rect.x + (i === 1 || i === 2 ? rect.width : 0)) * current.scale}px`;
-        button.style.top = `${(rect.y + (i === 2 || i === 3 ? rect.height : 0)) * current.scale}px`;
-        if (i === 4) {
+        button.style.left = `${(rect.x + rect.width * x) * current.scale}px`;
+        button.style.top = `${(rect.y + rect.height * y) * current.scale}px`;
+        if (id === 0) {
           button.style.width = `${rect.width * current.scale}px`;
           button.style.height = `${rect.height * current.scale}px`;
         }

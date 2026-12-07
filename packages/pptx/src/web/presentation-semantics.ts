@@ -4,9 +4,14 @@ import type { PptxObject, PptxQuery } from "../core/pptx.js";
 import { viewOnlyReason } from "@open-document/web-core/view-mode";
 import { focusedElement } from "@open-document/web-core/editor-state";
 import { ThumbnailRevisions } from "@open-document/web-core/thumbnail-revisions";
+import {
+  orderSemanticChildren,
+  setSemanticAttribute,
+  setSemanticText,
+  VirtualizedA11yProjector,
+} from "@open-document/web-core/a11y-projector";
 
 const thumbnailVersions = new WeakMap<object, ThumbnailRevisions>();
-const localSlideEdits = new WeakSet<PptxQuery>();
 
 export function trackSlideEdit(
   editor: object,
@@ -22,13 +27,8 @@ export function trackSlideEdit(
     const versions = thumbnailVersions.get(editor) ?? new ThumbnailRevisions();
     versions.update(before.revision, next.revision, [next.slide]);
     thumbnailVersions.set(editor, versions);
-    localSlideEdits.add(next);
   }
   return next;
-}
-
-export function isLocalSlideEdit(state: PptxQuery): boolean {
-  return localSlideEdits.has(state);
 }
 
 export function presentationThumbnailVersion(
@@ -72,22 +72,18 @@ export function objectSelectionReason(object: PptxObject): string {
   return object.readOnlyReason;
 }
 
-export function updatePresentationObjects(
-  editor: Pick<PresentationEditor, "objectList" | "select" | "editObjects">,
+function updatePresentationInput(
   input: HTMLTextAreaElement,
+  locale: string,
   state: PptxQuery,
-  signal: AbortSignal,
-  readOnly: boolean,
-  fail: (error: unknown) => void,
 ): void {
-  const list = editor.objectList;
-  const zh = list.lang === "zh-CN";
+  const zh = locale === "zh-CN";
   const textMode = state.selection.mode === "text";
   const name = state.objects.find(
     (object) => object.id === state.selection.object,
   )?.name;
-  list.setAttribute("aria-label", zh ? "幻灯片对象" : "Slide objects");
-  input.setAttribute(
+  setSemanticAttribute(
+    input,
     "aria-label",
     zh
       ? `${textMode ? "文字" : "对象"}输入：${name || "幻灯片"}`
@@ -98,135 +94,215 @@ export function updatePresentationObjects(
     table &&
     (table.firstRow !== table.lastRow || table.firstColumn !== table.lastColumn)
   )
-    input.setAttribute(
+    setSemanticAttribute(
+      input,
       "aria-description",
       zh
         ? `已选择第 ${table.firstRow + 1} 行第 ${table.firstColumn + 1} 列至第 ${table.lastRow + 1} 行第 ${table.lastColumn + 1} 列的单元格。`
         : `Selected cells: row ${table.firstRow + 1} column ${table.firstColumn + 1} to row ${table.lastRow + 1} column ${table.lastColumn + 1}.`,
     );
-  else input.removeAttribute("aria-description");
-  const focused = focusedElement(list);
-  const active =
-    focused instanceof HTMLButtonElement && list.contains(focused)
-      ? focused.dataset
-      : undefined;
-  const byId = new Map(state.objects.map((object) => [object.id, object]));
-  const expanded = new Set<string>();
-  const focusedParent =
-    active?.visibility && byId.get(active.visibility)?.parent;
-  const expandFrom = focusedParent
-    ? [...state.selection.objects, focusedParent]
-    : state.selection.objects;
-  for (const id of expandFrom) {
-    let object = byId.get(id);
-    while (object) {
-      expanded.add(object.id);
-      object = byId.get(object.parent);
-    }
+  else setSemanticAttribute(input, "aria-description", undefined);
+}
+
+interface ObjectRow {
+  item: HTMLLIElement;
+  button: HTMLButtonElement;
+  visibility: HTMLButtonElement;
+  members: HTMLOListElement | undefined;
+}
+
+export class PresentationSemantics {
+  private readonly rows = new Map<string, ObjectRow>();
+  private readonly projector: VirtualizedA11yProjector<{
+    state: PptxQuery;
+    readOnly: boolean;
+  }>;
+  private objects = new Map<string, PptxObject>();
+  private state: PptxQuery | undefined;
+
+  constructor(
+    private readonly list: HTMLOListElement,
+    private readonly input: HTMLTextAreaElement,
+    private readonly editor: Pick<PresentationEditor, "select" | "editObjects">,
+    signal: AbortSignal,
+    private readonly fail: (error: unknown) => void,
+  ) {
+    this.projector = new VirtualizedA11yProjector(list, ({ state, readOnly }) =>
+      this.project(state, readOnly),
+    );
+    list.addEventListener("focusin", this.flush, { signal });
+    list.addEventListener("click", this.activate, { signal });
+    list.addEventListener("keydown", this.activate, { signal });
   }
-  const items = (parent: string): HTMLLIElement[] =>
-    state.objects
-      .filter((object) => object.parent === parent)
-      .map((object) => {
-        const item = document.createElement("li"),
-          button = document.createElement("button");
-        item.className = "od-pptx-object-row";
-        button.type = "button";
-        button.dataset.object = object.id;
-        const textMember = !!object.parent && !object.textReadOnlyReason;
-        const objectMode =
-          state.selection.mode === "object" &&
-          byId.get(state.selection.object)?.parent === object.parent;
-        button.disabled = object.hidden;
+
+  schedule(state: PptxQuery, readOnly: boolean): void {
+    updatePresentationInput(this.input, this.list.lang, state);
+    this.projector.schedule({ state, readOnly });
+  }
+
+  readonly flush = (): void => this.projector.flush();
+
+  dispose(): void {
+    this.projector.dispose();
+  }
+
+  private readonly activate = (event: MouseEvent | KeyboardEvent): void => {
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement)) return;
+    this.flush();
+    const state = this.state;
+    const { object: id, visibility } = button.dataset;
+    const object = this.objects.get(id ?? visibility ?? "");
+    if (!state || !object || button.disabled) return;
+    if (event instanceof KeyboardEvent) {
+      if (event.key !== "Enter" || !id) return;
+      event.preventDefault();
+      void this.editor
+        .select(
+          id,
+          object.textReadOnlyReason ? "object" : "text",
+          0,
+          0,
+          !!object.textReadOnlyReason && event.shiftKey,
+        )
+        .catch(this.fail);
+    } else if (visibility) {
+      void this.editor
+        .editObjects({
+          action: "visibility",
+          slide: state.slide,
+          object: visibility,
+          hidden: !object.hidden,
+        })
+        .catch(this.fail);
+    } else {
+      const textMember = !!object.parent && !object.textReadOnlyReason;
+      const objectMode =
+        state.selection.mode === "object" &&
+        this.objects.get(state.selection.object)?.parent === object.parent;
+      const text = textMember && !objectMode;
+      void this.editor
+        .select(
+          object.id,
+          text ? "text" : "object",
+          0,
+          0,
+          !text && event.shiftKey,
+          { focusCanvas: false },
+        )
+        .catch(this.fail);
+    }
+  };
+
+  private project(state: PptxQuery, readOnly: boolean): void {
+    const { list } = this;
+    const locale = list.lang;
+    this.state = state;
+    setSemanticAttribute(
+      list,
+      "aria-label",
+      locale === "zh-CN" ? "幻灯片对象" : "Slide objects",
+    );
+    this.objects = new Map(state.objects.map((object) => [object.id, object]));
+    const children = new Map<string, PptxObject[]>();
+    for (const object of state.objects) {
+      const siblings = children.get(object.parent);
+      if (siblings) siblings.push(object);
+      else children.set(object.parent, [object]);
+    }
+    const active = focusedElement(list);
+    const focus =
+      active instanceof HTMLButtonElement && list.contains(active)
+        ? active
+        : undefined;
+    const selected = new Set(state.selection.objects);
+    const expanded = new Set<string>();
+    const focusId = focus?.dataset.visibility;
+    const focusedParent = focusId && this.objects.get(focusId)?.parent;
+    for (const id of focusedParent ? [...selected, focusedParent] : selected) {
+      let object = this.objects.get(id);
+      while (object && !expanded.has(object.id)) {
+        expanded.add(object.id);
+        object = this.objects.get(object.parent);
+      }
+    }
+    for (const [id, row] of this.rows) {
+      if (this.objects.has(id)) continue;
+      row.item.remove();
+      this.rows.delete(id);
+    }
+    const render = (parent: HTMLOListElement, id: string) => {
+      const items = [];
+      for (const object of children.get(id) ?? []) {
+        const row = this.rows.get(object.id) ?? this.createRow(object.id);
+        const name = object.name || pptxReason(locale, object.kind);
+        const kind = pptxReason(locale, object.kind);
         const reason = object.hidden
           ? "This object is hidden"
           : objectSelectionReason(object);
-        const kind = pptxReason(list.lang, object.kind);
-        button.textContent = `${object.name || kind}: ${object.text || kind}${reason ? ` (${pptxReason(list.lang, reason)})` : ""}`;
-        button.setAttribute(
+        row.button.disabled = object.hidden;
+        setSemanticText(
+          row.button,
+          `${name}: ${object.text || kind}${reason ? ` (${pptxReason(locale, reason)})` : ""}`,
+        );
+        setSemanticAttribute(
+          row.button,
           "aria-pressed",
-          String(state.selection.objects.includes(object.id)),
+          String(selected.has(object.id)),
         );
-        button.addEventListener(
-          "click",
-          (event) =>
-            void editor
-              .select(
-                object.id,
-                textMember && !objectMode ? "text" : "object",
-                0,
-                0,
-                (!textMember || objectMode) && event.shiftKey,
-                { focusCanvas: false },
-              )
-              .catch(fail),
-          { signal },
-        );
-        button.addEventListener(
-          "keydown",
-          (event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              void editor
-                .select(
-                  object.id,
-                  object.textReadOnlyReason ? "object" : "text",
-                  0,
-                  0,
-                  !!object.textReadOnlyReason && event.shiftKey,
-                )
-                .catch(fail);
-            }
-          },
-          { signal },
-        );
-        const visibility = document.createElement("button");
-        visibility.type = "button";
-        visibility.dataset.visibility = object.id;
-        const action = pptxReason(list.lang, object.hidden ? "Show" : "Hide");
-        visibility.textContent = action;
-        const label = `${action} ${object.name || kind}`;
-        visibility.setAttribute("aria-label", label);
+        const action = pptxReason(locale, object.hidden ? "Show" : "Hide");
+        const label = `${action} ${name}`;
         const visibilityReason = readOnly
           ? viewOnlyReason
           : object.visibilityReason;
-        visibility.disabled = !!visibilityReason;
-        visibility.title = pptxReason(list.lang, visibilityReason) || label;
-        visibility.addEventListener(
-          "click",
-          () => {
-            void editor
-              .editObjects({
-                action: "visibility",
-                slide: state.slide,
-                object: object.id,
-                hidden: !object.hidden,
-              })
-              .catch(fail);
-          },
-          { signal },
+        row.visibility.disabled = !!visibilityReason;
+        setSemanticText(row.visibility, action);
+        setSemanticAttribute(row.visibility, "aria-label", label);
+        setSemanticAttribute(
+          row.visibility,
+          "title",
+          pptxReason(locale, visibilityReason) || label,
         );
-        item.append(button, visibility);
-        if (object.kind === "group") {
-          button.setAttribute("aria-expanded", String(expanded.has(object.id)));
-          if (expanded.has(object.id)) {
-            const members = document.createElement("ol");
-            members.setAttribute(
-              "aria-label",
-              object.name || (zh ? pptxReason(list.lang, "group") : "Group"),
-            );
-            members.append(...items(object.id));
-            item.append(members);
-          }
-        }
-        return item;
-      });
-  list.replaceChildren(...items(""));
-  if (active)
-    for (const button of list.querySelectorAll("button"))
-      if (
-        (active.object && button.dataset.object === active.object) ||
-        (active.visibility && button.dataset.visibility === active.visibility)
-      )
-        button.focus({ preventScroll: true });
+        const group = object.kind === "group";
+        const open = group && expanded.has(object.id);
+        setSemanticAttribute(
+          row.button,
+          "aria-expanded",
+          group ? String(open) : undefined,
+        );
+        if (open) {
+          const members = (row.members ??=
+            list.ownerDocument.createElement("ol"));
+          setSemanticAttribute(
+            members,
+            "aria-label",
+            object.name || (locale === "zh-CN" ? kind : "Group"),
+          );
+          render(members, object.id);
+          if (members.parentElement !== row.item) row.item.append(members);
+        } else row.members?.remove();
+        items.push(row.item);
+      }
+      orderSemanticChildren(parent, items);
+    };
+    render(list, "");
+    // Reparenting can blur a focused button even when its identity survives.
+    if (focus && list.contains(focus) && active !== focusedElement(list))
+      focus.focus({ preventScroll: true });
+  }
+
+  private createRow(id: string): ObjectRow {
+    const document = this.list.ownerDocument;
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    const visibility = document.createElement("button");
+    item.className = "od-pptx-object-row";
+    button.type = visibility.type = "button";
+    button.dataset.object = id;
+    visibility.dataset.visibility = id;
+    item.append(button, visibility);
+    const row = { item, button, visibility, members: undefined };
+    this.rows.set(id, row);
+    return row;
+  }
 }

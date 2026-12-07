@@ -288,7 +288,7 @@ fn Session::table_definitions(
 ) -> Array[StructuredTable] raise @failure.Failure {
   let result : Array[StructuredTable] = []
   if !sheets.any(sheet => {
-      let tree = Tree::new(sheet.document)
+      let tree = Tree::sheet_metadata(sheet.document, ["tableParts"])
       tree.one(tree.sheet_root().id, "tableParts") is Some(_)
     }) {
     return result
@@ -303,7 +303,7 @@ fn Session::table_definitions(
   let mut columns = 0
   let mut formula_units = 0
   for sheet in sheets {
-    let tree = Tree::new(sheet.document)
+    let tree = Tree::sheet_metadata(sheet.document, ["tableParts"])
     if tree.one(tree.sheet_root().id, "tableParts") is Some(parent) {
       let entries = tree.all(parent.id, "tablePart")
       guard parent
@@ -402,6 +402,7 @@ fn Session::calculate(
   removed~ : Array[String] = self.removed,
   restored_volatile~ : Map[(Int32, Address), (Value, String?)] = Map([]),
   force~ : Bool = false,
+  reuse_graph~ : Bool = false,
 ) -> Calculation raise @failure.Failure {
   Calculation::build(
     self,
@@ -412,5 +413,6 @@ fn Session::calculate(
     tables=self.table_definitions(sheets, workbook, parts, removed~),
     restored_volatile~,
     force~,
+    reuse_graph~,
   )
 }

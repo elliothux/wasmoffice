@@ -78,77 +78,116 @@ fn fitted_image_size(
 }
 
 ///|
+fn image_sample_index(
+  pixel : Int32,
+  source_width : Int32,
+  source_height : Int32,
+  width : Int32,
+  height : Int32,
+) -> Int64 {
+  if (width, height) == (source_width, source_height) {
+    return pixel.to_int64()
+  }
+  let (x, _, _) = image_sample(pixel % width, source_width, width)
+  let (y, _, _) = image_sample(pixel / width, source_height, height)
+  y.to_int64() * source_width.to_int64() + x.to_int64()
+}
+
+///|
+fn sampled_mask(
+  alpha : Bytes?,
+  source_width : Int32,
+  source_height : Int32,
+  width : Int32,
+  height : Int32,
+) -> Bytes? {
+  if (width, height) == (source_width, source_height) {
+    return alpha
+  }
+  alpha.map(mask => {
+    Bytes::makei(width * height, pixel => {
+      mask[image_sample_index(pixel, source_width, source_height, width, height).to_int()]
+    })
+  })
+}
+
+///|
+fn ContentContext::image_display_size(
+  self : ContentContext,
+  width : Int32,
+  height : Int32,
+  max_pixels~ : Double = (@layout.ImageBytes / 4).to_double(),
+) -> (Int32, Int32) raise @failure.Failure {
+  let area = width.to_double() * height.to_double()
+  if self.extraction is Some(_) {
+    guard width <= @layout.ImageDimension &&
+      height <= @layout.ImageDimension &&
+      area <= (@layout.ImageBytes / 4).to_double() else {
+      @failure.reject(
+        "unsupported-pdf", "Exact PDF image extraction requires original pixel storage",
+      )
+    }
+    return (width, height)
+  }
+  let scale = (max_pixels / area).sqrt().min(1.0)
+  fitted_image_size(width, height, scale)
+}
+
+///|
 fn ContentContext::fit_image_budget(
   self : ContentContext,
   failed : Set[String],
 ) -> Int32 raise {
-  let mut fixed = 0L
-  let mut resizable = 0L
-  let mut oversized = false
-  let mut flateSamples = 0L
-  let limit = (@layout.ImageBytes / 4).to_int64()
+  let limit = (@layout.ImageBytes / 4).to_double()
+  let mut pixels = 0L
+  let mut demand = 0.0
   for key in self.imageKeys {
     if self.jpeg.get(key) is Some(image) {
-      let pixels = image.width.to_int64() * image.height.to_int64()
-      if image.flateMask is Some(_) {
-        flateSamples += pixels
-      }
-      if image.alpha is None {
-        resizable += pixels
-        oversized = oversized ||
-          pixels > limit ||
-          image.width > @layout.ImageDimension ||
-          image.height > @layout.ImageDimension
-      } else {
-        fixed += pixels
-      }
+      demand += (image.width.to_double() * image.height.to_double()).min(limit)
     } else if self.flateImages.get(key) is Some(image) {
-      let pixels = image.width.to_int64() * image.height.to_int64()
-      resizable += pixels
-      flateSamples += pixels *
-        (image.channels + (if image.mask is Some(_) { 1 } else { 0 })).to_int64()
-      oversized = oversized ||
-        pixels > limit ||
-        image.width > @layout.ImageDimension ||
-        image.height > @layout.ImageDimension
+      demand += (image.width.to_double() * image.height.to_double()).min(limit)
     } else {
-      fixed += (self.images.get(key).rgba.length() / 4).to_int64()
+      pixels += (self.images.get(key).rgba.length() / 4).to_int64()
     }
   }
-  // These samples are streamed through two rows, so bound inflation by work.
-  guard flateSamples <= self.session.budget.steps.to_int64() * 16L else {
-    @failure.reject("limit-exceeded", "PDF page Flate samples exceed budget")
-  }
-  let scale = if !oversized && fixed + resizable <= limit {
-    1.0
-  } else {
-    // Preserve room for a second view when the page uses resized images.
-    let available = (limit - fixed).min(limit / 2L)
-    guard available > 0L && resizable > 0L else {
-      @failure.reject("limit-exceeded", "PDF page decoded images exceed budget")
-    }
-    (available.to_double() / resizable.to_double()).sqrt().min(1.0)
-  }
-  let mut pixels = fixed
+  let available = (limit - pixels.to_double()).max(limit / 4)
+  let share = if demand > available { available / demand } else { 1.0 }
   for key in self.imageKeys {
-    if self.jpeg.get(key) is Some(image) && image.alpha is None {
-      let (width, height) = fitted_image_size(image.width, image.height, scale)
-      let (width, height) = if image.flateMask is Some(_) &&
-        (width, height) != (image.width, image.height) &&
-        width.to_int64() * height.to_int64() * 12 >
-        @layout.ImageBytes.to_int64() {
-        let tap_scale = ((@layout.ImageBytes / 12).to_double() /
-        (image.width.to_double() * image.height.to_double())).sqrt()
-        fitted_image_size(image.width, image.height, scale.min(tap_scale))
+    if self.jpeg.get(key) is Some(image) {
+      let area = image.width.to_double() * image.height.to_double()
+      let cap = if image.flateMask is Some(_) {
+        (@layout.ImageBytes / 12).to_double()
       } else {
-        (width, height)
+        limit
+      }
+      let budget = (area.min(cap) * share).max(4096)
+      let (width, height) = self.image_display_size(
+        image.width,
+        image.height,
+        max_pixels=budget,
+      )
+      if (width, height) != (image.width, image.height) {
+        self.jpeg[key] = {
+          ..image,
+          preview: Some((width, height)),
+          alpha: sampled_mask(
+            image.alpha,
+            image.width,
+            image.height,
+            width,
+            height,
+          ),
+        }
       }
       pixels += width.to_int64() * height.to_int64()
-      if (width, height) != (image.width, image.height) {
-        self.jpeg[key] = { ..image, preview: Some((width, height)), }
-      }
     } else if self.flateImages.get(key) is Some(image) {
-      let (width, height) = fitted_image_size(image.width, image.height, scale)
+      let area = image.width.to_double() * image.height.to_double()
+      let budget = (area.min(limit) * share).max(4096)
+      let (width, height) = self.image_display_size(
+        image.width,
+        image.height,
+        max_pixels=budget,
+      )
       if (width, height) != (image.width, image.height) {
         self.flateImages[key] = { ..image, preview: Some((width, height)), }
         pixels += width.to_int64() * height.to_int64()
@@ -160,8 +199,6 @@ fn ContentContext::fit_image_budget(
           failed.add(key)
           self.displayComplete = false
           self.diagnostics.push(message)
-          self.images.add(key, 1, 1, b"\x00\x00\x00\x00")
-          pixels += 1L
         }
         error => raise error
       } noraise {
@@ -172,8 +209,5 @@ fn ContentContext::fit_image_budget(
       }
     }
   }
-  guard pixels <= limit else {
-    @failure.reject("limit-exceeded", "PDF page decoded images exceed budget")
-  }
-  (pixels * 4L).to_int()
+  (pixels * 4L).min(2147483647L).to_int()
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import type {
   SpreadsheetEditor,
   SpreadsheetSearchResult,
@@ -30,12 +30,17 @@ export function XlsxSearch({
   });
   const [result, setResult] = useState<SpreadsheetSearchResult>(),
     [selected, setSelected] = useState(0);
-  disabled ||= snapshot.stopped || snapshot.composition;
+  disabled ||= snapshot.recoveryNeeded || snapshot.composition;
   const stale =
     !!result &&
     (result.documentId !== snapshot.documentId ||
       result.revision !== snapshot.revision);
   const readOnly = state.mode === "view";
+  const request = useRef(0);
+  const clearResult = () => {
+    request.current++;
+    setResult(undefined);
+  };
   return (
     <section aria-label={t.findReplace}>
       <form
@@ -43,8 +48,13 @@ export function XlsxSearch({
           event.preventDefault();
           if (text)
             controller.run(async () => {
-              setResult(await editor.search.find(text, options));
-              setSelected(0);
+              const id = ++request.current;
+              const found = await editor.search.find(text, options);
+              if (id !== request.current) return;
+              startTransition(() => {
+                setResult(found);
+                setSelected(0);
+              });
             });
         }}
       >
@@ -57,7 +67,7 @@ export function XlsxSearch({
             disabled={disabled}
             onChange={(event) => {
               setText(event.currentTarget.value);
-              setResult(undefined);
+              clearResult();
             }}
           />
         </label>
@@ -76,7 +86,7 @@ export function XlsxSearch({
               disabled={disabled}
               onChange={(event) => {
                 setOptions({ ...options, [key]: event.currentTarget.checked });
-                setResult(undefined);
+                clearResult();
               }}
             />
             {label}

@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { useState } from "react";
 import { xlsxFilterTextUnits } from "@open-document/wasm/engine-source";
 import type {
@@ -28,9 +29,18 @@ export function XlsxDateFilterForm({
 }) {
   const t = messages(state.locale);
   const initial = criterion?.kind === "dates" ? criterion : undefined;
-  const [groups, setGroups] = useState(initial?.groups.join("\n") ?? "");
-  const [values, setValues] = useState(initial?.values.join("\n") ?? "");
-  const [blank, setBlank] = useState(initial?.blank ?? false);
+  const [groups, setGroups] = useTargetDraftState(
+    String(column),
+    initial?.groups.join("\n") ?? "",
+  );
+  const [values, setValues] = useTargetDraftState(
+    String(column),
+    initial?.values.join("\n") ?? "",
+  );
+  const [blank, setBlank] = useTargetDraftState(
+    String(column),
+    initial?.blank ?? false,
+  );
   return (
     <>
       <RelativeFilter
@@ -139,7 +149,10 @@ function RelativeFilter({
     nextYear: t.filterRelativeNextYear,
     yearToDate: t.filterRelativeYearToDate,
   };
-  const [period, setPeriod] = useState<XlsxRelativeDateFilter["period"]>(
+  const [period, setPeriod] = useTargetDraftState<
+    XlsxRelativeDateFilter["period"]
+  >(
+    String(column),
     criterion?.kind === "relativeDate" ? criterion.period : "today",
   );
   return (

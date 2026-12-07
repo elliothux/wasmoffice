@@ -104,8 +104,6 @@ fn read_object_fragment(
   let resources : Array[ObjectClipboardResource] = []
   let ids : Set[String] = Set([])
   let mut units = 0
-  let mut image_bytes = 0
-  let mut pixels = 0L
   let mut media_bytes = 0L
   let mut media_count = 0
   for asset in assets {
@@ -144,7 +142,7 @@ fn read_object_fragment(
     } else {
       None
     }
-    if clip is None {
+    if clip is None && kind != "image" {
       units += value.length()
     }
     guard units <= 2796204 else {
@@ -159,10 +157,9 @@ fn read_object_fragment(
       let bytes = @base64.decode(value) catch {
         _ => @failure.reject("invalid-image", "Invalid clipboard image bytes")
       }
-      image_bytes += bytes.length()
-      let (_, _, width, height) = raster_image_info(bytes, embedded=true)
-      pixels += width.to_int64() * height.to_int64() * 4
-      guard image_bytes <= 2097152 && pixels <= 16777216L else {
+      media_bytes += bytes.length().to_int64()
+      ignore(raster_image_info(bytes, embedded=true))
+      guard media_bytes <= 67108864L else {
         @failure.reject(
           "limit-exceeded", "Clipboard image resources exceed budget",
         )

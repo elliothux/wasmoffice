@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import {
@@ -35,8 +36,8 @@ export function DocxListLevelEdit({
 }) {
   const t = messages(state.locale);
   const label = t.listDefinition;
-  const [definition, setDefinition] = useState(level);
-  const [start, setStart] = useState(String(level.start));
+  const [definition, setDefinition] = useTargetDraftState("", level);
+  const [start, setStart] = useTargetDraftState("", String(level.start));
   const [character, setCharacter] = useState<MarkerFormat>({});
   const [numbers, setNumbers] = useState({ size: "", left: "", first: "" });
   const [color, setColor] = useState("");

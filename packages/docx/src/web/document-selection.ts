@@ -1,5 +1,6 @@
 import { DocumentError, type EditState } from "../core/foundation.js";
 import type { FoundationClient } from "./foundation.js";
+
 import type {
   DocxPosition,
   DocxSelection,
@@ -9,10 +10,12 @@ import type {
 } from "../core/foundation.js";
 import type { EditorSnapshot } from "@open-document/web-core/editor-state";
 import type { PageLayout } from "../core/preview.js";
-import type {
-  DocxSelectionView,
-  DocxSelectionViewRequest,
-} from "../core/docx-hit.js";
+import type { DocxSelectionView } from "../core/docx-hit.js";
+
+export function requireDocxSelection(state: EditState): DocxSelection {
+  if (!state.selection) throw new Error("Click a document position first");
+  return state.selection;
+}
 
 export type DocumentOverview = DocxOverview & { documentId: string };
 
@@ -54,23 +57,6 @@ export function pointerDocxSelection(
     anchor:
       extend && current.selection ? current.selection.anchor : hit.position,
     focus: hit.position,
-  };
-}
-
-export function docxSelectionRequest(
-  state: EditState,
-): DocxSelectionViewRequest | undefined {
-  const selection = state.selection;
-  if (!selection) return undefined;
-  const formatTable = !!state.formatting?.table;
-  return {
-    revision: state.revision,
-    selection,
-    formatTable,
-    describeText:
-      state.compositionId === null &&
-      state.drawingGestureId === null &&
-      (formatTable || !state.formatting?.cellSelection.value),
   };
 }
 
@@ -167,10 +153,10 @@ export function assertDocxSelection(
 export function docxSelectionDescription(
   state: EditState,
   page: number,
-  stopped: boolean,
+  recoveryNeeded: boolean,
   view: DocxSelectionView | undefined,
 ): string {
-  if (stopped) return "Selection unavailable while editing is stopped";
+  if (recoveryNeeded) return "Selection unavailable while editing is stopped";
   if (state.compositionId !== null) return "Text composition in progress";
   if (state.drawingGestureId !== null) return "Drawing gesture in progress";
   const selection = state.selection;

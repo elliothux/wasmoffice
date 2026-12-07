@@ -1,5 +1,5 @@
 ///|
-pub const InputBytes : Int32 = 4194304
+pub const InputBytes : Int32 = 67108864
 
 ///|
 fn image_uint(bytes : Bytes, offset : Int32, length : Int32) -> Int64 {
@@ -30,7 +30,6 @@ pub fn type_info(
     ) else {
     @failure.reject("invalid-image", "Invalid PNG or JPEG image header")
   }
-  @layout.check_raster_size(width, height)
   (
     if kind == "png" {
       "png"

@@ -1,5 +1,8 @@
 ///|
-fn paint_fill(properties : Ref) -> @xml.Node? raise @failure.Failure {
+fn paint_fill(
+  properties : Ref,
+  check_image~ : Bool = true,
+) -> @xml.Node? raise @failure.Failure {
   let fills = properties.tree.children
     .get(properties.node.id)
     .unwrap_or([])
@@ -15,7 +18,9 @@ fn paint_fill(properties : Ref) -> @xml.Node? raise @failure.Failure {
   guard fills.get(0) is Some(fill) else { return None }
   let tree = properties.tree
   if fill.name == "blipFill" && properties.node.name == "spPr" {
-    ignore(shape_image_source({ tree, node: fill, }))
+    if check_image {
+      ignore(shape_image_source({ tree, node: fill, }))
+    }
     return Some(fill)
   }
   if fill.name == "gradFill" && properties.node.name == "spPr" {

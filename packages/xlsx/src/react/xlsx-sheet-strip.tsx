@@ -1,3 +1,7 @@
+import {
+  CatalogButton,
+  useCatalogLocked,
+} from "@open-document/ui/catalog-button";
 import { useRef, useState } from "react";
 import {
   RibbonContextMenuPopup,
@@ -33,13 +37,15 @@ export function XlsxSheetStrip({
   onOpenPanel?: ((task: "sheets" | "review") => void) | undefined;
 }) {
   const t = messages(state.locale);
+  const locked = () => controller.store.get("interactionLock").disabled;
   const query = editor.currentState;
   const visible = query.sheets.filter((sheet) => sheet.state === "visible");
   const contextSheetRef = useRef<string | undefined>(undefined);
   const [contextSheet, setContextSheet] = useState<string | undefined>(
     undefined,
   );
-  const canEdit = state.mode === "edit" && !state.document?.stopped && !!portal;
+  const canEdit =
+    state.mode === "edit" && !state.document?.recoveryNeeded && !!portal;
   const targetId =
     query.sheets.find((sheet) => sheet.id === contextSheet)?.id ?? query.sheet;
   const targetPosition = query.sheets.findIndex(
@@ -148,22 +154,23 @@ export function XlsxSheetStrip({
       onMouseDown={preserveGridDraft}
     >
       {visible.map((sheet) => (
-        <button
+        <CatalogButton
+          controller={controller}
           type="button"
           key={sheet.id}
           data-sheet-id={sheet.id}
+          navigation
           aria-current={sheet.id === query.sheet ? "page" : undefined}
           disabled={disabled}
-          onClick={() =>
-            controller.run(() => editor.objects.select("A1", sheet.id))
-          }
+          onClick={() => controller.run(() => editor.showSheet(sheet.id))}
         >
           {sheet.name}
-        </button>
+        </CatalogButton>
       ))}
       {manage && (
         <div className="od-sheets-actions">
-          <button
+          <CatalogButton
+            controller={controller}
             type="button"
             className="od-icon-command"
             aria-label={t.addSheet}
@@ -178,8 +185,9 @@ export function XlsxSheetStrip({
             }
           >
             <Icon name="plus" />
-          </button>
-          <button
+          </CatalogButton>
+          <CatalogButton
+            controller={controller}
             type="button"
             className="od-icon-command"
             aria-label={t.manageSheets}
@@ -188,7 +196,7 @@ export function XlsxSheetStrip({
             onClick={manage}
           >
             <Icon name="more-horizontal" />
-          </button>
+          </CatalogButton>
         </div>
       )}
     </nav>
@@ -198,7 +206,7 @@ export function XlsxSheetStrip({
     <RibbonContextMenuRoot
       onOpenChange={(open, details) => {
         if (open) {
-          if (!contextSheetRef.current || disabled) details.cancel();
+          if (!contextSheetRef.current || locked()) details.cancel();
           return;
         }
         contextSheetRef.current = undefined;
@@ -212,7 +220,7 @@ export function XlsxSheetStrip({
               ? event.target.closest<HTMLElement>("[data-sheet-id]")
               : null;
           const id = entry?.getAttribute("data-sheet-id") ?? undefined;
-          if (!id || disabled) {
+          if (!id || locked()) {
             contextSheetRef.current = undefined;
             return;
           }
@@ -220,7 +228,8 @@ export function XlsxSheetStrip({
           setContextSheet(id);
         }}
       />
-      <RibbonContextMenuPopup
+      <SheetContextMenu
+        controller={controller}
         actions={contextActions}
         label={t.sheetActions}
         portal={portal}
@@ -228,4 +237,15 @@ export function XlsxSheetStrip({
       />
     </RibbonContextMenuRoot>
   );
+}
+
+function SheetContextMenu({
+  controller,
+  disabled,
+  ...props
+}: Parameters<typeof RibbonContextMenuPopup>[0] & {
+  controller: EditorController;
+}) {
+  const locked = useCatalogLocked(controller);
+  return <RibbonContextMenuPopup {...props} disabled={disabled || locked} />;
 }

@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import type { DrawCommand } from "@open-document/wasm/abi/drawing";
 import {
   nearIntegerPitch,
@@ -9,8 +10,8 @@ import { drawPatternImage } from "./drawing-tile.js";
 type ImageCommand = Extract<DrawCommand, { op: "image" }>;
 
 type ImageRun = {
-  commands: readonly DrawCommand[];
-  index: number;
+  length: number;
+  at: (offset: number) => DrawCommand | undefined;
   preservePixels: ImageCommand["preservePixels"];
   liveImages: ReadonlyMap<DrawCommand, CanvasImageSource>;
   charge: (width: number, height: number) => void;
@@ -37,8 +38,8 @@ function sameImageRun(
 function atlasForRun(
   run: ImageRun,
   image: ImageCommand["image"],
-  context: CanvasRenderingContext2D,
-  target: CanvasRenderingContext2D,
+  context: Canvas2D,
+  target: Canvas2D,
   m: DOMMatrix,
   x: number,
   y: number,
@@ -47,7 +48,7 @@ function atlasForRun(
 ): ImageSampleAtlas | undefined {
   if (
     !run.atlas?.active ||
-    run.commands.length - run.index < 128 ||
+    run.length < 128 ||
     target.canvas.width > 5 ||
     target.canvas.height > 5 ||
     context.globalCompositeOperation !== "source-over" ||
@@ -55,7 +56,7 @@ function atlasForRun(
     !nearIntegerPitch(height)
   )
     return;
-  const next = run.commands[run.index + 1];
+  const next = run.at(1);
   if (!sameImageRun(next, image, run)) return;
   const nx = m.a * next.image.x + m.e;
   const ny = m.d * next.image.y + m.f;
@@ -67,8 +68,8 @@ function atlasForRun(
   )
     return;
   const { width: canvasWidth, height: canvasHeight } = context.canvas;
-  for (let i = run.index + 1; i < run.index + 128; i++) {
-    const cell = run.commands[i];
+  for (let i = 1; i < 128; i++) {
+    const cell = run.at(i);
     if (!sameImageRun(cell, image, run)) return;
     const cx = m.a * cell.image.x + m.e;
     const cy = m.d * cell.image.y + m.f;
@@ -87,23 +88,25 @@ function atlasForRun(
   return run.atlas;
 }
 
+const readbackLayers = new WeakSet<OffscreenCanvas>();
+
 /** Canvas readback policy is fixed when its first context is created. */
 export function canvasForLayer(
-  previous: HTMLCanvasElement | undefined,
+  previous: OffscreenCanvas | undefined,
   readPixels: boolean,
-): HTMLCanvasElement {
-  if (!readPixels) return previous ?? document.createElement("canvas");
-  if (previous?.getContext("2d")?.getContextAttributes().willReadFrequently)
-    return previous;
+): OffscreenCanvas {
+  if (!readPixels) return previous ?? new OffscreenCanvas(1, 1);
+  if (previous && readbackLayers.has(previous)) return previous;
   if (previous) previous.width = previous.height = 0;
-  const canvas = document.createElement("canvas");
+  const canvas = new OffscreenCanvas(1, 1);
   if (!canvas.getContext("2d", { willReadFrequently: true }))
     throw new Error("Layer canvas is unavailable");
+  readbackLayers.add(canvas);
   return canvas;
 }
 
 export function imageSmoothing(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   bitmap: CanvasImageSource,
   width: number,
   height: number,
@@ -128,10 +131,10 @@ export function imageSmoothing(
 }
 
 function drawColorImage(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   bitmap: CanvasImageSource,
   image: ImageCommand["image"],
-  createTarget: (width: number, height: number) => CanvasRenderingContext2D,
+  createTarget: (width: number, height: number) => Canvas2D,
   sourceColor?: ImageBitmap,
   run?: ImageRun,
 ): number {
@@ -268,8 +271,8 @@ function drawColorImage(
           phaseY = y - top;
         const tileWidth = target.canvas.width,
           tileHeight = target.canvas.height;
-        for (let index = run.index + 1; index < run.commands.length; index++) {
-          const next = run.commands[index];
+        for (let index = 1; index < run.length; index++) {
+          const next = run.at(index);
           if (!sameImageRun(next, image, run)) break;
           const nextX = m.a * next.image.x + m.e,
             nextY = m.d * next.image.y + m.f;
@@ -309,15 +312,16 @@ function drawColorImage(
 /** Downscaled images average complete source blocks before clipping. */
 // shortcut: mixed-axis reductions and rotations keep Canvas sampling; extend on a failing native case.
 function drawReducedImage(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   bitmap: CanvasImageSource,
   image: ImageCommand["image"],
-  createTarget: (width: number, height: number) => CanvasRenderingContext2D,
+  createTarget: (width: number, height: number) => Canvas2D,
   sourcePixels?: Uint8Array,
+  readSource?: (bitmap: ImageBitmap) => Uint8Array,
 ): boolean {
   if (
-    image.interpolate !== false ||
-    !sourcePixels ||
+    (image.interpolate !== false && !readSource) ||
+    (!sourcePixels && !readSource) ||
     !(bitmap instanceof ImageBitmap)
   )
     return false;
@@ -341,11 +345,10 @@ function drawReducedImage(
       width <= bitmap.width &&
       height <= bitmap.height
     ) {
-      if (sourcePixels.length !== bitmap.width * bitmap.height * 4)
+      const source = sourcePixels ?? readSource?.(bitmap);
+      if (!source) return false;
+      if (source.length !== bitmap.width * bitmap.height * 4)
         throw new Error("Invalid source image pixels");
-      const target = createTarget(width, height);
-      target.globalAlpha = 1;
-      target.globalCompositeOperation = "source-over";
       const pixels = new ImageData(width, height);
       for (let y = 0; y < height; y++) {
         const firstY = Math.floor((y * bitmap.height) / height),
@@ -360,24 +363,25 @@ function drawReducedImage(
           for (let py = firstY; py < lastY; py++)
             for (let px = firstX; px < lastX; px++) {
               const at = (py * bitmap.width + px) * 4,
-                a = sourcePixels[at + 3]!;
-              red += sourcePixels[at]!;
-              green += sourcePixels[at + 1]!;
-              blue += sourcePixels[at + 2]!;
+                a = source[at + 3]!;
+              const weight = readSource ? a : 1;
+              red += source[at]! * weight;
+              green += source[at + 1]! * weight;
+              blue += source[at + 2]! * weight;
               alpha += a;
             }
           const at = (y * width + x) * 4;
           if (alpha) {
             const count = (lastX - firstX) * (lastY - firstY);
-            pixels.data[at] = Math.floor(red / count);
-            pixels.data[at + 1] = Math.floor(green / count);
-            pixels.data[at + 2] = Math.floor(blue / count);
+            const divisor = readSource ? alpha : count;
+            pixels.data[at] = Math.floor(red / divisor);
+            pixels.data[at + 1] = Math.floor(green / divisor);
+            pixels.data[at + 2] = Math.floor(blue / divisor);
             pixels.data[at + 3] = Math.floor(alpha / count);
           }
         }
       }
-      target.canvas.width = width;
-      target.canvas.height = height;
+      const target = createTarget(width, height);
       target.putImageData(pixels, 0, 0);
       context.save();
       try {
@@ -394,11 +398,11 @@ function drawReducedImage(
 }
 
 export function drawImage(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   bitmap: CanvasImageSource,
   image: ImageCommand["image"],
   nativePatternCell: boolean,
-  createTarget: (width: number, height: number) => CanvasRenderingContext2D,
+  createTarget: (width: number, height: number) => Canvas2D,
   sourcePixels?: Uint8Array,
   sourceColor?: ImageBitmap,
   run?: ImageRun,
@@ -421,11 +425,11 @@ export function drawImage(
 
 /** A source crop avoids applying clip-edge coverage twice to the bitmap boundary. */
 export function drawCroppedImage(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   bitmap: ImageBitmap,
   image: ImageCommand["image"],
   visible: Extract<DrawCommand, { op: "clipRect" }>["rect"],
-  createTarget: (width: number, height: number) => CanvasRenderingContext2D,
+  createTarget: (width: number, height: number) => Canvas2D,
   sourcePixels?: Uint8Array,
   sourceColor?: ImageBitmap,
 ): void {
@@ -466,8 +470,37 @@ export function drawCroppedImage(
   );
 }
 
+export function drawImagePlaceholder(
+  context: Canvas2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): void {
+  if (!(width > 0 && height > 0)) return;
+  context.save();
+  try {
+    context.beginPath();
+    context.rect(x, y, width, height);
+    context.clip();
+    context.fillStyle = "#f1f5f9";
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = "#64748b";
+    context.lineWidth = Math.min(width, height) / 40;
+    context.strokeRect(x, y, width, height);
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + width, y + height);
+    context.moveTo(x + width, y);
+    context.lineTo(x, y + height);
+    context.stroke();
+  } finally {
+    context.restore();
+  }
+}
+
 export function drawImageCommand(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   command: ImageCommand,
   images: ReadonlyMap<string, ImageBitmap>,
   liveImages: ReadonlyMap<DrawCommand, CanvasImageSource>,
@@ -479,14 +512,19 @@ export function drawImageCommand(
     width: number,
     height: number,
     readPixels: boolean,
-  ) => CanvasRenderingContext2D,
-  run?: Pick<ImageRun, "commands" | "index" | "charge" | "atlas">,
+  ) => Canvas2D,
+  run?: Pick<ImageRun, "length" | "at" | "charge" | "atlas">,
+  officeSampling = false,
 ): number {
   const { image, crop } = command;
   const live = liveImages.get(command);
   const poster = images.get(image.key);
   const bitmap = live ?? poster;
-  if (!bitmap) throw new Error(`Missing image: ${image.key}`);
+  if (!bitmap) {
+    const { x, y, width, height } = crop?.visible ?? image;
+    drawImagePlaceholder(context, x, y, width, height);
+    return 1;
+  }
   if (crop) context.save();
   try {
     context.globalAlpha = opacity;
@@ -509,6 +547,32 @@ export function drawImageCommand(
     const readPixels = !!colors && image.interpolate === null;
     const target = (width: number, height: number) =>
       createTarget(width, height, readPixels);
+    if (
+      officeSampling &&
+      (!crop ||
+        (crop.visible.x === image.x &&
+          crop.visible.y === image.y &&
+          crop.visible.width === image.width &&
+          crop.visible.height === image.height)) &&
+      !live &&
+      image.interpolate === null &&
+      bitmap instanceof ImageBitmap &&
+      bitmap.width * bitmap.height <= 2_097_152 &&
+      drawReducedImage(context, bitmap, image, target, pixels, (source) => {
+        const readback = createTarget(source.width, source.height, true);
+        readback.globalAlpha = 1;
+        readback.globalCompositeOperation = "source-over";
+        readback.drawImage(source, 0, 0);
+        const { data } = readback.getImageData(
+          0,
+          0,
+          source.width,
+          source.height,
+        );
+        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      })
+    )
+      return 1;
     if (crop && !live && poster) {
       drawCroppedImage(
         context,

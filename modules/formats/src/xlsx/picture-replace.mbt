@@ -11,9 +11,6 @@ pub fn Session::replace_picture(
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
-  guard bytes.length() <= ImageInputBytes else {
-    @failure.reject("limit-exceeded", "Worksheet image input exceeds 2 MiB")
-  }
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
@@ -26,17 +23,12 @@ pub fn Session::replace_picture(
       @failure.reject("invalid-operation", "Worksheet picture no longer exists")
     })
   picture.check_change(false)
-  let (part, mime, width, height) = self.new_picture_part(bytes)
+  let (part, mime, _, _) = self.new_picture_part(bytes)
   if self.picture_bytes(picture.media.unwrap()) == bytes {
     return self.query()
   }
   if images is Some(images) {
-    let decoded = images.get(picture_key(part))
-    guard decoded.width == width && decoded.height == height else {
-      @failure.reject(
-        "missing-image", "Decoded worksheet picture dimensions differ",
-      )
-    }
+    ignore(images.get(picture_key(part)))
   }
   let parts = self.parts.copy()
   let created : Map[String, @xml.Document] = Map([])
@@ -60,14 +52,28 @@ pub fn Session::replace_picture(
       a.uri == relationship_uri[:relationship_uri.length() - 1].to_owned()
     })
     .unwrap()
-  let (document, edit) = tree.document.edit_source([
+  let changes : Array[@xml.SourceChange] = [
     {
       node: blip.id,
       offset: attribute.start - blip.start,
       length: attribute.end - attribute.start,
       xml: escaped_attribute(relation),
     },
-  ])
+  ]
+  if tree.picture_child(blip.id, "extLst", uri=picture_drawing_uri)
+    is Some(list) {
+    for extension in tree.children.get(list.id).unwrap_or([]) {
+      if tree.picture_svg_extension(extension) {
+        changes.push({
+          node: list.id,
+          offset: extension.start - list.start,
+          length: extension.end - extension.start,
+          xml: "",
+        })
+      }
+    }
+  }
+  let (document, edit) = tree.document.edit_source(changes)
   parts[picture.part] = document
   edits.push((picture.part, edit))
   let media = self.media.copy()

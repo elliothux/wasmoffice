@@ -4,6 +4,7 @@ fn shape_image_source(
   background~ : Bool = false,
   implicit_stretch~ : Bool = false,
   duotone~ : Bool = false,
+  report? : (String) -> Unit,
 ) -> (String, Array[Double], Double, ImageTile?, Array[Double]) raise @failure.Failure {
   try {
     guard fill.node.attributes.all(a => {
@@ -77,7 +78,7 @@ fn shape_image_source(
     } else {
       [0.0, 0.0, 0.0, 0.0]
     }
-    (embed, crop, image_opacity(blip, duotone~), tile, insets)
+    (embed, crop, image_opacity(blip, duotone~, report?), tile, insets)
   } catch {
     @failure.Failure(code="malformed-pptx", message~, ..) =>
       @failure.reject("unsupported-style", message)
@@ -93,10 +94,12 @@ fn read_shape_image(
   parts : Map[String, @xml.Document],
   media : Map[String, Bytes],
   background~ : Bool = false,
+  effects? : (Theme, (String) -> Unit),
 ) -> (String, Array[Double], Double, ImageTile?, Array[Double]) raise @failure.Failure {
   let (embed, crop, opacity, tile, insets) = shape_image_source(
     fill,
     background~,
+    report?=effects.map(item => item.1),
   )
   let target = relationship_target(
     opc,
@@ -118,7 +121,12 @@ fn read_shape_image(
     unsupported="Unsupported or external shape image fill",
   )
   guard reason.is_empty() else { @failure.reject("unsupported-style", reason) }
-  (key, crop, opacity, tile, insets)
+  let rendered = if effects is Some((theme, report)) {
+    raster_duotone_key(key, theme, fill.child("blip").unwrap(), report)
+  } else {
+    key
+  }
+  (rendered, crop, opacity, tile, insets)
 }
 
 ///|

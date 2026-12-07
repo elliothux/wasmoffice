@@ -1,5 +1,5 @@
 import type { ChartSettings } from "@open-document/wasm/abi/chart";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { messages } from "./messages.js";
 export const initialChart: ChartSettings = {
   kind: "column",
@@ -17,13 +17,14 @@ export function ChartFields({
   t: ReturnType<typeof messages>;
   children?: ReactNode;
 }) {
+  const id = useId();
   const holeSize = draft.holeSize ?? 75;
   return (
     <>
       <label>
-        {t.chartLegend}
+        <span id={`${id}-legend`}>{t.chartLegend}</span>
         <select
-          aria-label={t.chartLegend}
+          aria-labelledby={`${id}-legend`}
           value={
             draft.legend ??
             (["pie", "doughnut"].includes(draft.kind) ? "right" : "bottom")
@@ -48,9 +49,9 @@ export function ChartFields({
         </select>
       </label>
       <label>
-        {t.chartKind}
+        <span id={`${id}-kind`}>{t.chartKind}</span>
         <select
-          aria-label={t.chartKind}
+          aria-labelledby={`${id}-kind`}
           value={draft.kind}
           onChange={(event) => {
             const kind = event.currentTarget.value;
@@ -109,7 +110,6 @@ export function ChartFields({
         <label>
           {t.chartHoleSize}
           <input
-            aria-label={t.chartHoleSize}
             type="number"
             min={10}
             max={90}
@@ -128,7 +128,6 @@ export function ChartFields({
       <label>
         {t.chartTitle}
         <input
-          aria-label={t.chartTitle}
           maxLength={256}
           value={draft.title}
           onChange={(event) =>
@@ -139,9 +138,9 @@ export function ChartFields({
       {children ?? (
         <>
           <label>
-            {t.chartData}
+            <span id={`${id}-data`}>{t.chartData}</span>
             <textarea
-              aria-label={t.chartData}
+              aria-labelledby={`${id}-data`}
               maxLength={65536}
               rows={6}
               value={draft.data}

@@ -83,7 +83,7 @@ let cell_handlers : Map[
       @failure.reject("invalid-operation", "Screen scale must be numeric")
     }
     let command : ViewportRequest = @common.request(input)
-    let viewport = session.viewport(
+    session.viewport(
       command.sheet,
       command.scrollX.value,
       command.scrollY.value,
@@ -96,10 +96,9 @@ let cell_handlers : Map[
       slicer_hover=xlsx_slicer_hover(input),
       editing_shape_text=command.editingShapeText,
       screen_scale=command.screenScale.map(value => value.value),
-      chart_wire=true,
+      save_scene=bytes => context.output.add(bytes),
       compact_cells=command.compactCells.unwrap_or(false),
     )
-    context.encode_chart_tiles(viewport, session.viewport_chart_tiles())
   },
   "hitXlsx": (_context, session, input) => {
     let command : HitRequest = @common.request(input)

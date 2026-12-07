@@ -1,4 +1,6 @@
 import type { PdfEditor as PdfHost } from "../web/index.js";
+import { observePdf, pdfCatalog } from "./editor-observers.js";
+import { propertyTask } from "./panels.js";
 import { mountProduct, ProductEditor } from "@open-document/ui";
 import { PdfMarqueeBanner, PdfNavigationBar } from "./pdf-view-controls.js";
 import type { EditorEvents, Product } from "@open-document/ui/types";
@@ -17,6 +19,9 @@ export type * from "./types.js";
 function product(options: EditorOptions): Product<PdfHost> & { format: "pdf" } {
   return {
     format: "pdf",
+    observe: observePdf,
+    catalog: pdfCatalog,
+    activeTask: (editor) => propertyTask(editor.getSnapshot().data.property),
     canCreate: true,
     localizeError: pdfReason,
     delimited: false,

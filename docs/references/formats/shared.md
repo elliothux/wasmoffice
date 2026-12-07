@@ -82,21 +82,27 @@ PPTX 混排行的文字升降部由可见文字和不换行空格参与计算。
 
 | 格式 | 类型 | 字段与上限 |
 | --- | --- | --- |
-| DOCX | `DocxInputLimits` | `imageBytes`：4 MiB；`rgbaBytes`：16 MiB |
-| XLSX | `XlsxInputLimits` | `imageBytes`：2 MiB；`rgbaBytes`：16 MiB；`delimitedBytes`：4 MiB |
+| DOCX | `DocxInputLimits` | `imageBytes`：64 MiB；`rgbaBytes`：16 MiB |
+| XLSX | `XlsxInputLimits` | `imageBytes`：64 MiB；`rgbaBytes`：16 MiB；`delimitedBytes`：4 MiB |
 | PDF | `PdfInputLimits` | `rgbaBytes`：16 MiB；`importBytes`：64 MiB |
 
 `imageBytes` 限制编码图片，`rgbaBytes` 限制一次解码像素注册，`delimitedBytes` 限制 CSV/TSV 输入，`importBytes` 限制 PDF 页面导入。打开文件仍使用命令显式传入的预算，Office 同时检查 `fileBytes/retainedBytes`；CSV/TSV 还取这两者与 `delimitedBytes` 的最小值。PDF 打开使用 `PdfBudget.fileBytes`。
 
 DOCX、XLSX 和 PPTX 的 `inputLimits()` 还返回 `exportBytes`。它是原生 PDF 及 DOCX HTML/Markdown 导出的上限和默认值，当前为 64 MiB。DOCX 和 PPTX 编辑器的图片导出也用它作为默认值，浏览器继续执行像素和编码输出限额。
 
-剪贴板片段以 UTF-16 单元计。XLSX 的 `drawingFragmentUnits` 为 4,194,304。PPTX 的 `textFragmentUnits` 和 `objectFragmentUnits` 分别为 1,048,576 和 100,663,296。同步会话在序列化前检查，Worker 客户端在克隆前检查。浏览器读取剪贴板 Blob 时仍使用独立的字节上限。
+剪贴板片段以 UTF-16 单元计。XLSX 的 `drawingFragmentUnits` 为 67,108,864。PPTX 的 `textFragmentUnits` 和 `objectFragmentUnits` 分别为 1,048,576 和 100,663,296。同步会话在序列化前检查，Worker 客户端在克隆前检查。浏览器读取剪贴板 Blob 时仍使用独立的字节上限。
 
-`addFont`、文档字节和图片在编码或向 Worker 克隆前检查；超限返回 `DocumentError("limit-exceeded", …)`。DOCX 的图片与水印属性校验器只检查结构，完整会话入口另用 `checkDocxByteInput` 应用字节限额。核心继续独立检查字体合法性、图片格式、历史与累计资源预算；RGBA 缓存累计仍最多 16 MiB。查询表示输入上限，不能解释为剩余额度；关闭后不能使用缓存继续操作。
+`addFont`、文档字节和图片在编码或向 Worker 克隆前检查；超限返回 `DocumentError("limit-exceeded", …)`。DOCX 的图片与水印属性校验器只检查结构，完整会话入口另用 `checkDocxByteInput` 应用字节限额。核心继续独立检查字体、图片格式、包与历史预算。单张输出纹理每边最多 4096 像素，RGBA 最多 16 MiB。查询表示输入上限，不能解释为剩余额度；关闭后不能使用缓存继续操作。
 
 公开示例默认随附 Liberation Sans 四种样式、Noto Sans SC 常规和 DejaVu Math TeX Gyre，共六个字体。文件与 profile 可以留空；可提供至多两个额外字体及精确映射覆盖。中文后备目前只有常规样式，替代不承诺原版分页。字体资产、来源与许可证归[示例 NOTICE](../../../examples/web-sdk/fonts/NOTICE)；构建不依赖私有测试库。当前不自动读取系统字体或访问远程字体服务，示例从自身静态资源加载字体。
 
 策略参考 [ONLYOFFICE 字体默认项与选择](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/libfont/map.js#L2830-L2855)、[LibreOffice 字形后备](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/vcl/source/font/PhysicalFontCollection.cxx#L108-L179)；GenOffice 的[随附替代字体](https://github.com/genspark-ai/genoffice/blob/5eab98adc8d0ebf6ecea687e42400a791ef58d64/apps/docs/src/renderer/fonts/fonts.css#L1-L8)和[非阻塞提示](https://github.com/genspark-ai/genoffice/blob/5eab98adc8d0ebf6ecea687e42400a791ef58d64/apps/slides/src/renderer/App.tsx#L3618-L3640)定义用户体验参考。
+
+## 图片显示采样
+
+源头探测校验实际编码尺寸和字节边界。Office Worker 根据绘制框、裁剪及变换计算像素目标，并乘以当前缩放和设备像素比。多图按可用显示预算降低采样级别，当前帧继续持有所需位图。缩放跨级时，画布在新帧交付后替换旧采样。PPTX 缩略图使用独立的低分辨率资源。
+
+JPEG、PNG 和 WebP 的浏览器路径按 EXIF 方向计算输出轴，再校验解码位图的宽高。WebP 在缩小后用有界画布应用方向变换。图片显示采样只改变派生纹理。原格式保存从源资源写回未修改的媒体字节。CSV 和 TSV 本身没有内嵌图，导入后插入的图片走 XLSX 编辑路径。
 
 ## 默认 UI 与编辑宿主
 
@@ -193,7 +199,7 @@ PDF 图案原点按五位小数写出，变换基向量与页面内容保留布�
 
 PPTX 宿主为含透明像素的图片缓存独立颜色位图，全透明像素的 RGB 归白，颜色面的 Alpha 为 255。原始 RGBA、压缩源和资源身份保持。全不透明图片跳过该资源。普通图片的插值为 null、平滑开启且设备矩阵为正向轴缩放时，Canvas 按相同小数几何独立采样颜色与原始透明遮罩；最终八位 Alpha 合并对象透明度，再以一次像素拷贝合成。完整源覆盖的优化裁剪使用相同路径。实际源裁剪、旋转、剪切、明确的 true/false 及最近像素路径保留既有采样。派生位图随资源淘汰、替换和表面销毁关闭。PPTX 导出 PDF 时，普通图片的 RGB 色面也将全透明像素归白，软遮罩保留原 Alpha。
 
-采样目标限制在 backing canvas 内。每次区域绘制按两次 RGBA 回读计入累计 67108864 像素工作预算。主画布和活跃层合计最多 16777216 像素，离屏层最多八层。源图沿用单边 4096、总计 4194304 像素上限。归白及独立遮罩依据固定 [ONLYOFFICE `CPdfWriter::LoadImage`](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/PdfWriter.cpp#L3367-L3448)，由三个透明调色板控制和普通图片编辑流程核对。
+采样目标限制在 backing canvas 内。每次区域绘制按两次 RGBA 回读计入累计 67108864 像素工作预算。主画布和活跃层合计最多 16777216 像素，离屏层最多八层。单张交付纹理沿用单边 4096、总计 4,194,304 像素上限。归白及独立遮罩依据固定 [ONLYOFFICE `CPdfWriter::LoadImage`](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/PdfWriter.cpp#L3367-L3448)，由三个透明调色板控制和普通图片编辑流程核对。
 
 完整页面的首个矩形裁剪与无偏移、正向轴缩放的 backing canvas 完全对应时，Canvas 将裁剪边界对齐到 backing 像素，避免最外列重复混色。保存/恢复作用域保持，页面后的批注继续绘制。局部裁剪、较大表面、偏移、反射及剪切保留原边界。DOCX 实心斜接矩形复用既有像素边缘绘制；其他路径保持原规则。
 

@@ -184,7 +184,7 @@ fn formatted_properties(
     replacements["highlight"] = "<a:highlight xmlns:a=\"\{drawing_uri}\">\{color}</a:highlight>"
   }
   if format.color is Some(value) {
-    let fill = properties.bind(paint_fill)
+    let fill = properties.bind(properties => paint_fill(properties))
     replacements[fill.map(n => n.name).unwrap_or("solidFill")] = "<a:solidFill xmlns:a=\"\{drawing_uri}\"><a:srgbClr val=\"\{value}\"/></a:solidFill>"
   }
   if format.font is Some(value) {

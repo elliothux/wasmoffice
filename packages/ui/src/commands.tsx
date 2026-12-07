@@ -1,7 +1,10 @@
 import {
   createContext,
   memo,
+  startTransition,
+  useCallback,
   useContext,
+  useOptimistic,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -12,6 +15,7 @@ import type { EditorHost } from "./types.js";
 import { Icon, type IconName } from "./icons.js";
 import { messages } from "./messages.js";
 import { DocumentError } from "@open-document/wasm";
+import { shallowEqual } from "@open-document/web-core/editor-store";
 
 export interface CommandState {
   readonly id: string;
@@ -37,6 +41,7 @@ export interface CommandTarget {
 
 export interface EditorCommandApi {
   subscribe(listener: () => void): () => void;
+  subscribeCommand?(id: string, listener: () => void): () => void;
   getSnapshot(id: string): CommandState | undefined;
   captureTarget(): CommandTarget | undefined;
   assertTarget(target: CommandTarget): void;
@@ -55,6 +60,7 @@ export class CommandUnavailable extends DocumentError {
 
 export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
   private current?: UiSnapshot<E>;
+  private readonly listeners = new Map<string, Set<() => void>>();
   private entries = new Map<
     string,
     { state: CommandState; run: CommandDefinition["run"] }
@@ -65,6 +71,36 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
   readonly subscribe = (listener: () => void) =>
     this.controller.subscribe(listener);
 
+  readonly subscribeCommand = (
+    id: string,
+    listener: () => void,
+  ): (() => void) => {
+    const listeners = this.listeners.get(id) ?? new Set();
+    this.listeners.set(id, listeners);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size && this.listeners.get(id) === listeners)
+        this.listeners.delete(id);
+    };
+  };
+
+  publish(): void {
+    if (!this.listeners.size) return;
+    const previous = this.entries;
+    this.refresh();
+    for (const [id, listeners] of this.listeners) {
+      if (previous.get(id)?.state === this.entries.get(id)?.state) continue;
+      for (const listener of listeners) {
+        try {
+          listener();
+        } catch {
+          /* Observers cannot change command availability. */
+        }
+      }
+    }
+  }
+
   private refresh() {
     const state = this.controller.getUiSnapshot();
     if (this.current === state) return;
@@ -74,17 +110,17 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
     const { file, document } = state;
     if (!file || !document || document.closed) return;
     const t = messages(state.locale);
-    const blocked =
+    const unavailable =
       state.loading ||
       document.paused ||
       document.composition ||
-      document.dragging ||
-      document.stopped;
+      document.dragging;
+    const blocked = unavailable || document.recoveryNeeded;
     const disabledReason = blocked
       ? document.error || t.commandUnavailable
       : undefined;
     const viewReason = state.mode === "view" ? t.viewOnly : undefined;
-    const historyReason = disabledReason || viewReason;
+    const historyReason = (unavailable && t.commandUnavailable) || viewReason;
     const copyReason =
       disabledReason ||
       (file.clipboard().canCopy ? undefined : t.commandUnavailable);
@@ -143,12 +179,7 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
         enabled: !command.disabledReason,
       };
       const before = previous.get(command.id)?.state;
-      const stable =
-        before &&
-        Object.keys(before).length === Object.keys(next).length &&
-        Object.keys(next).every((key) =>
-          Object.is(Reflect.get(before, key), Reflect.get(next, key)),
-        );
+      const stable = before && shallowEqual(before, next);
       this.entries.set(command.id, {
         run,
         state: stable ? before : Object.freeze(next),
@@ -238,8 +269,15 @@ export function useEditorCommand(
 ): CommandState | undefined {
   const provided = useContext(CommandContext);
   const api = commands ?? provided;
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      api?.subscribeCommand?.(id, listener) ??
+      api?.subscribe(listener) ??
+      idleSubscribe(),
+    [api, id],
+  );
   return useSyncExternalStore(
-    api?.subscribe ?? idleSubscribe,
+    subscribe,
     () => api?.getSnapshot(id),
     emptySnapshot,
   );
@@ -260,6 +298,7 @@ export const EditorCommandButton = memo(function EditorCommandButton({
   const provided = useContext(CommandContext);
   const api = commands ?? provided;
   const state = useEditorCommand(id, api);
+  const [pressed, setPressed] = useOptimistic(state?.pressed);
   const history = id === "undo" || id === "redo";
   const [focused, setFocused] = useState(false);
   // Native disabling discards focus when the last history entry is consumed.
@@ -272,7 +311,7 @@ export const EditorCommandButton = memo(function EditorCommandButton({
       }
       title={state?.disabledReason ?? state?.label}
       aria-description={state?.disabledReason}
-      aria-pressed={state?.pressed}
+      aria-pressed={pressed}
       disabled={!state?.enabled && !keepDisabledFocus}
       aria-disabled={keepDisabledFocus || undefined}
       data-disabled={keepDisabledFocus || undefined}
@@ -292,7 +331,15 @@ export const EditorCommandButton = memo(function EditorCommandButton({
           event.preventDefault();
       }}
       onClick={() => {
-        if (state?.enabled) void api?.execute(id).catch(() => {});
+        if (!state?.enabled || !api) return;
+        if (pressed === undefined) {
+          void api.execute(id).catch(() => {});
+          return;
+        }
+        startTransition(async () => {
+          setPressed(pressed !== true);
+          await api.execute(id).catch(() => {});
+        });
       }}
     >
       {state?.icon && <Icon name={state.icon} />}

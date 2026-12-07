@@ -1,6 +1,13 @@
 import { record, hasFields } from "./validation.js";
 import type { Budget } from "./validation.js";
 import { OutlineDelta } from "./outline-delta.js";
+import {
+  attachmentBudget,
+  base64Output,
+  ByteTransport,
+} from "./byte-transport.js";
+import { sceneRegions, visitScenes } from "./flat-scene.js";
+import { DomainDelta } from "./domain-delta.js";
 
 export type DocumentStage =
   | "engine"
@@ -31,24 +38,6 @@ export class DocumentError extends Error {
   }
 }
 
-const byteWordDecoder = new TextDecoder(
-  new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
-    ? "utf-16le"
-    : "utf-16be",
-);
-
-export function binaryString(bytes: Uint8Array): string {
-  const words = new Uint16Array(Math.min(bytes.length, 32768));
-  let binary = "";
-  // Widen each octet without applying a legacy character encoding.
-  for (let start = 0; start < bytes.length; start += words.length) {
-    const chunk = bytes.subarray(start, start + words.length);
-    words.set(chunk);
-    binary += byteWordDecoder.decode(words.subarray(0, chunk.length));
-  }
-  return binary;
-}
-
 export interface InputLimits {
   readonly fontBytes: number;
 }
@@ -69,7 +58,7 @@ export function checkByteInput(
     );
 }
 
-/** Apply core limits before allocating a byte string or cloning host input. */
+/** Apply core limits before allocating or cloning host input. */
 export function checkFontInput(
   bytes: unknown,
   identity: unknown,
@@ -97,12 +86,16 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
   private closed = false;
   private limits: Limits | undefined;
   private readonly outlines = new OutlineDelta();
+  private readonly domains = new DomainDelta();
+  private readonly transport: ByteTransport;
 
   constructor(
     private readonly exports: WebAssembly.Exports,
     private readonly handle: unknown,
     private readonly format: "docx" | "xlsx" | "pptx" | "pdf",
-  ) {}
+  ) {
+    this.transport = new ByteTransport(exports);
+  }
 
   protected checkOpen(): void {
     if (this.closed) throw new Error("Session is closed");
@@ -119,7 +112,18 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
     const output = this.invokeRaw(name, ...args);
     if (typeof output !== "string") throw new Error("Invalid Wasm response");
     const result = record(JSON.parse(output));
-    if (result.ok === true) return this.outlines.update(result.value);
+    if (result.ok === true) {
+      visitScenes(result.value, (value) => {
+        const slot = value.sceneSlot;
+        if (typeof slot !== "number")
+          throw new Error("Missing Wasm scene slot");
+        const scene = this.outputBytes(slot).buffer;
+        delete value.sceneSlot;
+        value.flatScene = scene;
+        value.regions = sceneRegions(scene);
+      });
+      return this.domains.decode(this.outlines.update(result.value));
+    }
     const error = record(result.error);
     if (
       result.ok !== false ||
@@ -144,6 +148,7 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
   protected call<T = unknown>(request: object): T {
     this.checkOpen();
     const attachments: Uint8Array[] = [];
+    let byteLength = 0;
     const input = JSON.stringify(
       request,
       function (this: object, key, value: unknown) {
@@ -155,25 +160,23 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
             ? Object.getOwnPropertyDescriptor(this, key)?.value
             : value;
         if (!(bytes instanceof Uint8Array)) return value;
-        if (!bytes.length) return "";
-        if (attachments.length === 2)
+        byteLength += bytes.byteLength;
+        if (!attachmentBudget(byteLength))
           throw new DocumentError(
-            "invalid-operation",
-            "Too many byte attachments",
+            "limit-exceeded",
+            "ABI input exceeds budget",
             "",
             -1,
           );
         const index = attachments.length;
         attachments.push(bytes);
-        return { $bytes: index };
+        return index;
       },
     );
-    const [first, second] = attachments;
     return this.invoke(
       `${this.format}_call`,
       input,
-      first ? binaryString(first) : "",
-      second ? binaryString(second) : "",
+      this.transport.attachments(attachments),
     ) as T;
   }
 
@@ -186,7 +189,11 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
 
   addFont(bytes: Uint8Array, identity: string): void {
     checkFontInput(bytes, identity, this.inputLimits());
-    this.invoke(`${this.format}_add_font`, binaryString(bytes), identity);
+    this.invoke(
+      `${this.format}_add_font`,
+      this.transport.input(bytes),
+      identity,
+    );
   }
 
   protected bytes(request: Record<string, unknown>): Uint8Array {
@@ -194,23 +201,14 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
     return this.outputBytes(result.bytes);
   }
 
-  protected outputString(slot: number): string {
+  protected outputBytes(slot: number): Uint8Array<ArrayBuffer> {
     if (!Number.isSafeInteger(slot) || slot < 0 || slot > 2147483647)
       throw new Error("Invalid Wasm byte output slot");
-    const output = this.invokeRaw(`${this.format}_output`, slot);
-    if (typeof output !== "string") throw new Error("Missing Wasm byte output");
-    return output;
+    return this.transport.output(this.invokeRaw(`${this.format}_output`, slot));
   }
 
-  protected outputBytes(slot: number): Uint8Array {
-    const output = this.outputString(slot);
-    const bytes = new Uint8Array(output.length);
-    for (let index = 0; index < bytes.length; index++) {
-      const byte = output.charCodeAt(index);
-      if (byte > 255) throw new Error("Invalid Wasm byte output");
-      bytes[index] = byte;
-    }
-    return bytes;
+  protected outputBase64(slot: number): string {
+    return base64Output(this.outputBytes(slot));
   }
 
   close(): void {
@@ -220,6 +218,7 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
       throw new Error(`Missing ${this.format}_close export`);
     fn(this.handle);
     this.outlines.clear();
+    this.domains.clear();
     this.closed = true;
   }
 }

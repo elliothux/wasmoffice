@@ -214,7 +214,6 @@ fn TextSpan::display_span(self : TextSpan) -> PdfDisplaySpan {
 priv struct PdfDisplayContent {
   revision : Int32
   page : String
-  regions : Array[Json]
   images : Array[String]
   text : String
   spans : Array[PdfDisplaySpan]
@@ -225,7 +224,7 @@ priv struct PdfDisplayContent {
 
 ///|
 struct PageDisplay {
-  mut response : (PdfDisplayContent, Json)?
+  mut response : (PdfDisplayContent, Json, Bytes)?
   extraction : PdfExtractionData?
   sources : Array[PdfSourceObject]
   profile : Map[String, String]
@@ -288,6 +287,7 @@ struct PdfHistory {
   beforeSelection : (Int32, Int32)
   beforeState : Int32
   afterState : Int32
+  overlay_only : Bool
 }
 
 ///|
@@ -298,12 +298,16 @@ pub struct PdfSession {
   budget : PdfBudget
   generations : Map[Int32, Int32]
   mut pages : Array[SourcePage]
+  priv mut page_dependencies : PageTreeDependencies
   mut revision : Int32
   mut layoutId : Int32
   mut display : PageDisplay?
   views : Map[Int32, PageDisplay]
   priv searchCache : Map[String, PdfText]
   priv mut encodedDisplay : (PdfDisplayContent, String)?
+  priv mut baseDisplay : PdfBaseDisplay?
+  priv mut overlayIndex : PdfOverlayIndex
+  priv mut editView : @pdflite.PdfDocument?
   mut current : String
   mut selection : (Int32, Int32)
   mut textRange : (String, Int32, String, Int32)?
@@ -324,6 +328,7 @@ let pdf_layout_serial : Ref[Int32] = Ref(0)
 fn[T] pdf_bound(
   budget : PdfBudget,
   operation : () -> T raise,
+  headroom~ : Ref[(Int32, Int32)?]? = None,
 ) -> T raise @failure.Failure {
   let owner = !@pdfcore.sdk_active()
   if owner {
@@ -362,7 +367,19 @@ fn[T] pdf_bound(
       }
     }
   }
-  guard !(if owner { @pdfcore.sdk_end() } else { @pdfcore.sdk_exhausted() }) else {
+  let exhausted = @pdfcore.sdk_exhausted()
+  if owner {
+    if !exhausted && headroom is Some(headroom) {
+      // Sample only after the complete render. A failed sample must not change its outcome.
+      let steps = budget.steps / 2
+      let decoded = @pdfcore.sdk_decode_limit(budget.decodedBytes)
+      if steps > 0 && decoded > 0 && @pdfcore.sdk_allow(steps) {
+        headroom.val = Some((steps, decoded))
+      }
+    }
+    ignore(@pdfcore.sdk_end())
+  }
+  guard !exhausted else {
     @failure.reject("limit-exceeded", "PDF operation budget exceeded")
   }
   result
@@ -395,6 +412,9 @@ pub fn PdfSession::close(self : PdfSession) -> Unit {
   self.views.clear()
   self.searchCache.clear()
   self.encodedDisplay = None
+  self.clear_base_display()
+  self.overlayIndex = PdfOverlayIndex::new()
+  self.editView = None
   self.display = None
   self.document.sdk_clear()
   self.generations.clear()

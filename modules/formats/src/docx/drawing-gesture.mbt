@@ -27,7 +27,7 @@ fn Session::require_drawing_gesture(
 }
 
 ///|
-/// Begins a tentative move (0) or corner resize (1–4), honoring native aspect locks.
+/// Begins a tentative move (0), corner resize (1–4), or edge resize (5–8).
 pub fn Session::begin_drawing_gesture(
   self : Session,
   revision : Int32,
@@ -39,7 +39,7 @@ pub fn Session::begin_drawing_gesture(
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_document_protection()
-  guard handle >= 0 && handle <= 4 else {
+  guard handle >= 0 && handle <= 8 else {
     @failure.reject("invalid-operation", "Invalid drawing gesture handle")
   }
   let tree = WordTree::new(self.document())
@@ -222,8 +222,16 @@ fn Session::prepare_drawing_gesture(
       images?,
     )
   }
-  let dx = if handle == 1 || handle == 4 { -dx } else { dx }
-  let dy = if handle == 1 || handle == 2 { -dy } else { dy }
+  let dx = match handle {
+    1 | 4 | 8 => -dx
+    5 | 7 => 0.0
+    _ => dx
+  }
+  let dy = match handle {
+    1 | 2 | 5 => -dy
+    6 | 8 => 0.0
+    _ => dy
+  }
   if image.content
     is (@layout.Shape(_) | @layout.TextBox(_, _) | @layout.Chart(_)) {
     let (minimum_width, minimum_height) = match image.content {
@@ -339,9 +347,8 @@ pub fn Session::update_drawing_gesture(
   let gesture = self.require_drawing_gesture(revision, id)
   let prepared = self.prepare_drawing_gesture(gesture, dx, dy, page)
   if prepared is Some(prepared) {
-    self.opc.validate_changes(
-      self.replacements(prepared.document, self.parts),
-      validated_xml=self.validated_xml(prepared.document, self.parts),
+    self.opc.validate_part_updates(
+      self.part_updates(prepared.document, self.parts, self.media),
     )
   }
   self.drawing_gesture = Some({ ..gesture, prepared, })

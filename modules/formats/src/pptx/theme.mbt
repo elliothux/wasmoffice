@@ -312,14 +312,13 @@ fn color(
 }
 
 ///|
-fn fill(theme : Theme, sources : Array[Ref]) -> String raise @failure.Failure {
-  let (rgb, alpha) = fill_rgba(theme, sources)
-  guard alpha == 1 else {
-    @failure.reject(
-      "unsupported-style", "Transparent text or background is unsupported",
-    )
+fn color_over_white(value : (String, Double)) -> String raise @failure.Failure {
+  let (rgb, alpha) = value
+  if rgb.is_empty() || alpha == 1 {
+    rgb
+  } else {
+    rgb_hex(hex_color(rgb).map(channel => 1 - alpha * (1 - channel)))
   }
-  rgb
 }
 
 ///|

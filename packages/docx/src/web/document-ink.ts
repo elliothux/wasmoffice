@@ -3,6 +3,10 @@ import type { FoundationClient } from "./foundation.js";
 import type { PageCanvas } from "./page-canvas.js";
 import type { DocxPointerHost } from "./document-pointer.js";
 import {
+  MarqueeAndInkSession,
+  InkStrokeOverlay,
+} from "@open-document/web-core/marquee-ink-session";
+import {
   PointerSelection,
   clampPointerPoint,
   type PointerPoint,
@@ -19,6 +23,8 @@ interface Draft {
 /** Pointer samples and transient overlays only; the core owns saved ink geometry. */
 export class DocumentInkGesture {
   private readonly pointer: PointerSelection;
+  private readonly samples: MarqueeAndInkSession;
+  private readonly overlay: InkStrokeOverlay;
   private draft: Draft | undefined;
   private ending = false;
 
@@ -29,6 +35,11 @@ export class DocumentInkGesture {
     signal: AbortSignal,
     private readonly host: DocxPointerHost,
   ) {
+    this.overlay = new InkStrokeOverlay(surface.canvas);
+    this.samples = new MarqueeAndInkSession(
+      client.inputLimits().inkPoints,
+      (points, predicted) => this.preview(points, predicted),
+    );
     this.pointer = new PointerSelection(
       surface.canvas,
       viewport,
@@ -40,6 +51,9 @@ export class DocumentInkGesture {
         !this.ending,
       (cancelled) => this.end(cancelled),
       false,
+      false,
+      false,
+      (event) => this.capture(event),
     );
     window.addEventListener(
       "keydown",
@@ -74,8 +88,9 @@ export class DocumentInkGesture {
   }
   cancel(): void {
     this.pointer.cancel();
+    this.samples.finish();
     this.draft = undefined;
-    this.surface.clearOverlay(this.host.current().scale);
+    this.overlay.clear();
   }
 
   private sample(point: PointerPoint, initial: boolean): Promise<void> {
@@ -121,41 +136,56 @@ export class DocumentInkGesture {
         if (state.revision !== latest.state.revision)
           await this.host.selected(state);
       });
+    return Promise.resolve();
+  }
+
+  private capture(event: PointerEvent): void {
     const draft = this.draft;
+    const current = this.host.current();
+    const region = current.layout.regions[current.page];
     if (
       !draft ||
       draft.page !== current.page ||
-      draft.layoutId !== current.layout.id
+      draft.layoutId !== current.layout.id ||
+      !region
     )
-      return Promise.resolve();
-    const previous = draft.stroke.points.at(-1);
-    if (!previous || previous[0] !== local.x || previous[1] !== local.y) {
-      if (draft.stroke.points.length === this.client.inputLimits().inkPoints) {
-        this.pointer.finish();
-        return Promise.resolve();
-      }
-      draft.stroke.points.push([local.x, local.y]);
-    }
-    const stroke = { ...draft.stroke, points: draft.stroke.points.slice() };
-    return this.host.run(async () => {
-      if (this.draft !== draft) return;
-      const batch = await this.client.execute({
-        operation: "previewInk",
-        revision: draft.revision,
-        layoutId: draft.layoutId,
-        page: draft.page,
-        stroke: stroke,
-      });
-      if (this.draft === draft) this.surface.drawOverlay(batch, draft.scale);
-    });
+      return;
+    const bounds = this.surface.canvas.getBoundingClientRect();
+    this.samples.append(event, (sample) =>
+      clampPointerPoint(
+        { x: sample.clientX, y: sample.clientY },
+        bounds,
+        current.scale,
+        region,
+      ),
+    );
+  }
+
+  private preview(
+    points: readonly PointerPoint[],
+    predicted: readonly PointerPoint[],
+  ): void {
+    const draft = this.draft;
+    if (!draft) return;
+    const { stroke } = draft;
+    this.overlay.paint(
+      points,
+      predicted,
+      draft.scale,
+      `#${stroke.color}`,
+      stroke.width,
+      stroke.highlighter ? 0.35 : 1,
+    );
   }
 
   private async end(cancelled: boolean): Promise<void> {
     const draft = this.draft;
+    const points = this.samples.finish();
     this.draft = undefined;
     this.ending = true;
+    this.overlay.clear();
     try {
-      if (!cancelled && draft) {
+      if (!cancelled && draft && points.length) {
         await this.host.run(async () => {
           const current = this.host.current();
           if (
@@ -168,7 +198,10 @@ export class DocumentInkGesture {
             revision: draft.revision,
             layoutId: draft.layoutId,
             page: draft.page,
-            stroke: draft.stroke,
+            stroke: {
+              ...draft.stroke,
+              points: points.map(({ x, y }) => [x, y]),
+            },
             profile: this.host.ink().profile,
           });
           await this.host.selected(state);
@@ -176,8 +209,8 @@ export class DocumentInkGesture {
       }
     } finally {
       this.ending = false;
-      this.surface.clearOverlay(this.host.current().scale);
-      await this.host.settle();
+      if (!draft) await this.host.settle();
+      else this.host.changed();
     }
   }
 }

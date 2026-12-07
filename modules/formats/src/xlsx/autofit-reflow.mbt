@@ -92,20 +92,29 @@ fn Sheet::apply_fitted_sizes(
   if sizes.is_empty() {
     return self
   }
-  let (document, edit) = self.document.edit_source(
-    self.fitted_changes(sizes, rows~, best_fit~),
-  )
-  if document.source() == self.document.source() {
+  let changes = self.fitted_changes(sizes, rows~, best_fit~)
+  if changes.is_empty() {
     return self
   }
-  let sheet = Sheet::read(
-    self.id,
-    self.name,
-    self.state,
-    document,
-    strings,
-    styles,
+  let existing_rows = rows && sizes.keys().all(row => self.rows.contains(row))
+  let (document, edit) = self.document.edit_source(
+    changes,
+    defer_source=existing_rows,
   )
+  if !existing_rows && document.source() == self.document.source() {
+    return self
+  }
+  let sheet = if existing_rows {
+    let tree = Tree::rows(document, self.data, metadata=true)
+    let dimensions = read_dimensions(
+      tree,
+      tree.root("worksheet"),
+      tree.nodes[self.data],
+    )
+    { ..self, document, dimensions, }
+  } else {
+    Sheet::read(self.id, self.name, self.state, document, strings, styles)
+  }
   edits.push((self.id, edit))
   sheet
 }
@@ -185,6 +194,7 @@ fn Session::reflow_dimensions(
   parts : Map[String, @xml.Document],
   workbook : @xml.Document,
   fit_default_columns : (Int32, Array[String])?,
+  retained? : Map[String, MeasuredRows],
 ) -> Unit raise @failure.Failure {
   let view = {
     ..self,
@@ -233,10 +243,6 @@ fn Session::reflow_dimensions(
       }
     }
     let previous = old.get(candidate.id)
-    let rich_before = previous
-      .map(entry => entry.1.rich_layout_sources())
-      .unwrap_or(Map([]))
-    let rich_after = candidate.rich_layout_sources()
     let conditional = self.conditional_rules(
       candidate,
       index,
@@ -255,7 +261,46 @@ fn Session::reflow_dimensions(
       work.formulas.remaining = original_work.remaining
       rules
     })
-    for name, cell in candidate.cells {
+    let affected = if retained is Some(_) &&
+      previous is Some((old_index, before)) &&
+      old_index == index &&
+      self.calculation is Some(old_calculation) &&
+      physical_equal(calculation.order, old_calculation.order) &&
+      conditional.has_no_fit_styles() &&
+      old_conditional.unwrap().has_no_fit_styles() &&
+      physical_equal(candidate.row_styles, before.row_styles) &&
+      physical_equal(candidate.column_styles, before.column_styles) &&
+      candidate.cells.changed_existing(before.cells) is Some(cells) &&
+      cells.all(cell => {
+        cell.read_only != "Rich text cell is read-only" &&
+        before.cells.at_address(cell.address).read_only !=
+        "Rich text cell is read-only"
+      }) {
+      let selected : Map[String, Cell] = Map([])
+      for cell in cells {
+        selected[cell.address.name()] = cell
+      }
+      for (sheet, address) in calculation.changed_values {
+        if sheet == index {
+          selected[address.name()] = candidate.cells.at_address(address)
+        }
+      }
+      Some(selected)
+    } else {
+      None
+    }
+    let (rich_before, rich_after) = if affected is None {
+      (
+        previous.map(entry => entry.1.rich_layout_sources()).unwrap_or(Map([])),
+        candidate.rich_layout_sources(),
+      )
+    } else {
+      (Map([]), Map([]))
+    }
+    let cells = affected
+      .map(cells => cells.iter2())
+      .unwrap_or_else(() => candidate.cells.iter2())
+    for name, cell in cells {
       let value = calculation.values
         .get((index, cell.address))
         .unwrap_or(cell.value)
@@ -308,9 +353,11 @@ fn Session::reflow_dimensions(
       mark(cell.address, value)
     }
     if previous is Some((_, previous)) {
-      for name, cell in previous.cells {
-        if !candidate.cells.contains(name) {
-          mark(cell.address, Blank)
+      if affected is None {
+        for name, cell in previous.cells {
+          if !candidate.cells.contains(name) {
+            mark(cell.address, Blank)
+          }
         }
       }
       candidate.rows_affected_by_width(
@@ -328,6 +375,17 @@ fn Session::reflow_dimensions(
       }
     }
     if rows.is_empty() && columns.is_empty() {
+      if retained is Some(retained) && previous is Some((_, before)) {
+        self.carry_measured_rows(
+          before,
+          candidate,
+          calculation,
+          context,
+          Map([]),
+          work,
+          retained,
+        )
+      }
       continue
     }
     guard context is Some((probe, profile)) else {
@@ -376,8 +434,8 @@ fn Session::reflow_dimensions(
         )
       }
     }
-    if !rows.is_empty() {
-      let sizes = view.fit_sizes(
+    let sizes = if !rows.is_empty() {
+      view.fit_sizes(
         current,
         sheets,
         index,
@@ -390,6 +448,10 @@ fn Session::reflow_dimensions(
         rows=true,
         parts~,
       )
+    } else {
+      Map([])
+    }
+    if !rows.is_empty() {
       current = current.apply_fitted_sizes(
         sizes,
         edits,
@@ -398,6 +460,20 @@ fn Session::reflow_dimensions(
         rows=true,
       )
     }
+    if retained is Some(retained) && previous is Some((_, before)) {
+      self.carry_measured_rows(
+        before, current, calculation, context, sizes, work, retained,
+      )
+    }
     sheets[index] = current
   }
+}
+
+///|
+fn ConditionalRules::has_no_fit_styles(self : ConditionalRules) -> Bool {
+  self.reason.is_empty() &&
+  self.rules.is_empty() &&
+  self.table_styles.reason.is_empty() &&
+  self.table_styles.tables.is_empty() &&
+  self.table_styles.pivots.is_empty()
 }

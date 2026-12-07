@@ -285,6 +285,7 @@ fn read_background_fill(
   parts~ : Map[String, @xml.Document],
   media~ : Map[String, Bytes],
   placeholder~ : Ref? = None,
+  report~ : (String) -> Unit,
 ) -> BackgroundFill raise @failure.Failure {
   let image = if properties.node.name == "blipFill" {
     Some(properties)
@@ -293,7 +294,11 @@ fn read_background_fill(
   }
   if image is Some(image) {
     if image.node.id != properties.node.id {
-      background_image_properties(properties, image)
+      background_image_properties(properties, image) catch {
+        @failure.Failure(code="unsupported-style", message~, ..) =>
+          report(message)
+        error => raise error
+      }
     }
     let (key, crop, opacity, tile, insets) = read_shape_image(
       opc,
@@ -302,6 +307,7 @@ fn read_background_fill(
       parts,
       media,
       background=true,
+      effects=(theme, report),
     )
     return Picture(key, crop, opacity, tile, insets)
   }
@@ -337,12 +343,17 @@ fn read_background_fill(
       parts~,
       media~,
       placeholder~,
+      report~,
     )
   }
-  let value = if properties.node.name == "solidFill" {
-    color(theme, properties, placeholder~)
+  let rgba = if properties.node.name == "solidFill" {
+    color_rgba(theme, properties, placeholder~)
   } else {
-    fill(theme, [properties])
+    fill_rgba(theme, [properties])
+  }
+  let value = color_over_white(rgba)
+  if rgba.1 != 1 && !rgba.0.is_empty() {
+    report("Transparent background color is approximated over white")
   }
   Solid(if value.is_empty() { "ffffff" } else { value })
 }
@@ -388,7 +399,7 @@ fn BackgroundFill::paint(
   width : Double,
   height : Double,
   tile_sizes~ : Map[String, (Int32, Int32)] = Map([]),
-) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
+) -> Array[@layout.PositionedPrimitive] {
   if self is Radial(stops) {
     return [RadialGradientRectangle({ x: 0, y: 0, width, height, }, stops)]
   }

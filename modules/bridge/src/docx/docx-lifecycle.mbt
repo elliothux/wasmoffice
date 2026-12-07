@@ -2,7 +2,7 @@
 #derive(@json.FromJson)
 priv struct OpenRequest {
   budget : @common.RequestArchiveBudget
-  bytes : String
+  bytes : @common.RequestInt
   password : String?
 }
 
@@ -45,8 +45,9 @@ let lifecycle_handlers : Map[
   (Context, Json) -> Json raise @failure.Failure,
 ] = {
   "budget": (_context, _input) => archive_budget(),
-  "rasterHeaderDocx": (_context, input) => {
+  "rasterHeaderDocx": (context, input) => {
     @common.office_upload_header(
+      context.inputs,
       input,
       @model.ImageInputBytes,
       @model.verifies_upload_raster,
@@ -85,7 +86,7 @@ let lifecycle_handlers : Map[
     let budget : @archive.Budget = command.budget.value
     context.accept_docx(
       @model.Session::open(
-        @common.byte_input(
+        context.inputs.read(
           command.bytes,
           budget.file_bytes.min(budget.retained_bytes),
         ),

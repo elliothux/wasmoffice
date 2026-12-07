@@ -17,7 +17,7 @@ fn pptx_show_ink(value : Json) -> @model.ShowInkChange raise @failure.Failure {
   let command : @common.ActionRequest = @common.request(value)
   let action = command.action
   let keys = match action {
-    "begin" => ["action", "color", "width", "points"]
+    "add" | "begin" => ["action", "color", "width", "points"]
     "append" | "end" => ["action", "points"]
     "cancel" | "clear" => ["action"]
     _ => @failure.reject("invalid-operation", "Unknown ink action")
@@ -27,9 +27,13 @@ fn pptx_show_ink(value : Json) -> @model.ShowInkChange raise @failure.Failure {
     fields.keys().all(key => keys.contains(key)) else {
     @failure.reject("invalid-operation", "Invalid ink fields")
   }
+  let limit = if action == "add" {
+    @model.ShowInkStrokePoints
+  } else {
+    @model.ShowInkBatchPoints
+  }
   let points = if keys.contains("points") {
-    guard value is { "points": Array(points), .. } &&
-      points.length() <= @model.ShowInkBatchPoints else {
+    guard value is { "points": Array(points), .. } && points.length() <= limit else {
       @failure.reject("invalid-operation", "Invalid ink point batch")
     }
     points.map(point => {
@@ -43,9 +47,13 @@ fn pptx_show_ink(value : Json) -> @model.ShowInkChange raise @failure.Failure {
     []
   }
   match action {
-    "begin" => {
+    "add" | "begin" => {
       let style : ShowInkStyleRequest = @common.request(value)
-      @model.BeginInk(style.color, style.width.value, points)
+      if action == "add" {
+        @model.AddInk(style.color, style.width.value, points)
+      } else {
+        @model.BeginInk(style.color, style.width.value, points)
+      }
     }
     "append" => @model.AppendInk(points)
     "end" => @model.FinishInk(points)

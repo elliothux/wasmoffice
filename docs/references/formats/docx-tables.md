@@ -152,7 +152,7 @@ HTML 的 img/src 和 Markdown 的直接/引用式图片接受 `data:image/png;ba
 
 `FoundationSession.execute({ operation: "markupImages", revision, kind, input, mode: "source" })` 和异步 `FoundationClient.markupImages` 返回 `DocxFragmentImages`，其中 `kind` 为 html 或 markdown。查询保留源、选择、revision 和历史。宿主通过 `execute({ operation: "addImage", key, width, height, rgba })` 登记像素，再调用相同输入和方式的粘贴命令。Web 客户端自动准备并登记图片，再提交粘贴。损坏像素在提交前拒绝，浏览器创建的 bitmap 总会释放。
 
-源格式和匹配目标格式都保留图片框及资源；纯文本方式保留 alt，省略无 alt 的图片，不创建图片部件。所有方式仍验证图片源及尺寸。每片段的图片与水平线合计最多 256 个绘图，图片压缩字节累计最多 2 MiB，元数据各最多 1024 个 UTF-16 单元；总输入仍限 65536 单元。单图最多 4096×4096、4194304 像素，解码缓存继续限 16 MiB/256 项。图片框沿原 0.1–14400 pt 范围。实现归[图片输入与预检](../../../modules/formats/src/docx/markup-images.mbt)及[共享原生图片构造](../../../modules/formats/src/docx/picture-markup.mbt)。尺寸换算参考 [ONLYOFFICE 图片尺寸处理](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/wordcopypaste.js#L13583-L13625)，未移植上游可执行代码。
+源格式和匹配目标格式都保留图片框及资源；纯文本方式保留 alt，省略无 alt 的图片，不创建图片部件。所有方式仍验证图片源及尺寸。元数据各最多 1024 个 UTF-16 单元，总输入仍限 65536 单元。生成的富文本片段遵守剪贴板载荷预算。显示纹理按当前页和显示目标准备。图片框沿原 0.1–14400 pt 范围。实现归[图片输入与预检](../../../modules/formats/src/docx/markup-images.mbt)及[共享原生图片构造](../../../modules/formats/src/docx/picture-markup.mbt)。尺寸换算参考 [ONLYOFFICE 图片尺寸处理](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/wordcopypaste.js#L13583-L13625)，未移植上游可执行代码。
 
 ### HTML/Markdown 粘贴方式
 

@@ -1,3 +1,5 @@
+import { byteTransportExports } from "./abi/byte-transport.js";
+
 export interface EngineSource {
   readonly url: URL;
   readonly build: string;
@@ -100,7 +102,7 @@ async function compileBytes(
   return engineHandle(
     await WebAssembly.compile(input, {
       builtins: ["js-string"],
-      importedStringConstants: "_",
+      importedStringConstants: "",
     }),
   );
 }
@@ -130,6 +132,7 @@ export function instantiateEngine(
 ): { exports: WebAssembly.Exports; context: unknown } {
   for (const name of [
     "abi_version",
+    ...byteTransportExports,
     `${format}_new`,
     `${format}_call`,
     `${format}_output`,
@@ -149,7 +152,7 @@ export function instantiateEngine(
   const create = instance.exports[`${format}_new`];
   if (
     typeof version !== "function" ||
-    version() !== 18 ||
+    version() !== 19 ||
     typeof create !== "function"
   )
     throw new Error("Unsupported engine ABI");

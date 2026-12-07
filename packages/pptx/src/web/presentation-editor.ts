@@ -1,37 +1,33 @@
 import { PresentationAppearancePreview } from "./presentation-appearance-preview.js";
 import { CommandQueue } from "@open-document/web-core/command-queue";
+import { frameScene, needsEditorRecovery } from "@open-document/web-core/frame";
+import type { PptxGeometry } from "../core/pptx-objects.js";
 import { createPresentationElements } from "./presentation-elements.js";
 import { bindPresentationKeys } from "./presentation-keyboard.js";
-import {
-  presentationMatchSelection,
-  findPresentation,
-  replacePresentationMatches,
-  type PresentationSearchResult,
-} from "./presentation-search.js";
+import { createPresentationSearch } from "./presentation-search.js";
 import {
   presentationSnapshot,
   trackSlideEdit,
-  updatePresentationObjects,
+  PresentationSemantics,
 } from "./presentation-semantics.js";
 import {
   checkSelectionSize,
   objectSelection,
 } from "./presentation-selection.js";
 import { PresentationNotes } from "./presentation-notes.js";
+import { createPresentationSlideEdits } from "./presentation-slide-edit.js";
 import {
   PresentationCanvas,
   type PreviewTarget,
 } from "./presentation-canvas.js";
-import { presentationOutputs } from "./presentation-output.js";
 import {
-  PresentationInputError,
-  isPresentationInputError,
-} from "./presentation-input-error.js";
+  createPresentationOutputs,
+  presentationOutputs,
+} from "./presentation-output.js";
+import { PresentationInputError } from "./presentation-input-error.js";
 import { PresentationInput } from "./presentation-input.js";
-import {
-  PresentationPointer,
-  PresentationGestures,
-} from "./presentation-pointer.js";
+import { PresentationPointer } from "./presentation-pointer-events.js";
+import { PresentationGestures } from "./presentation-pointer.js";
 import { createPresentationObjectEdits } from "./presentation-object-edit.js";
 import { createPresentationTransforms } from "./presentation-transform.js";
 import { PresentationShow } from "./presentation-show.js";
@@ -47,19 +43,15 @@ import {
   type EditorOutput,
 } from "@open-document/web-core/editor-state";
 import type { PptxClient } from "./pptx.js";
-import type {
-  PptxFindOptions,
-  PptxQuery,
-  PptxLayout,
-  PptxSelection,
-  PptxSlideEdit,
-  PptxImportInfo,
-} from "../core/pptx.js";
+import type { PptxQuery, PptxLayout, PptxSelection } from "../core/pptx.js";
+type SlideEdits = ReturnType<typeof createPresentationSlideEdits>;
+type Transforms = ReturnType<typeof createPresentationTransforms>;
 export class PresentationEditor {
-  readonly transform: ReturnType<typeof createPresentationTransforms>["offset"];
-  readonly setFrameValue: ReturnType<
-    typeof createPresentationTransforms
-  >["frameValue"];
+  readonly editSlides: SlideEdits["editSlides"];
+  readonly inspectSlides: SlideEdits["inspectSlides"];
+  readonly importSlides: SlideEdits["importSlides"];
+  readonly transform: Transforms["offset"];
+  readonly setFrameValue: Transforms["frameValue"];
   readonly slideshow: PresentationShow;
   readonly appearancePreview: PresentationAppearancePreview;
   readonly notes: PresentationNotes;
@@ -68,6 +60,8 @@ export class PresentationEditor {
   private readonly viewport: HTMLDivElement;
   private readonly input: HTMLTextAreaElement;
   readonly objectList: HTMLOListElement;
+  private readonly semantics: PresentationSemantics;
+  readonly flushObjectList = (): void => this.semantics.flush();
   private readonly surface = new PresentationCanvas(true);
   private readonly listeners = new AbortController();
   private readonly observable: EditorState<PptxQuery>;
@@ -90,6 +84,25 @@ export class PresentationEditor {
     typeof createPresentationObjectEdits
   >["edit"];
   private readonly gestures: PresentationGestures;
+  private readonly output = createPresentationOutputs((...args) =>
+    this.outputs(...args),
+  );
+  readonly save = this.output.save;
+  readonly exportPdf = this.output.exportPdf;
+  readonly exportPng = this.output.exportPng;
+  readonly exportJpeg = this.output.exportJpeg;
+  readonly exportPageImages = this.output.exportPageImages;
+  private readonly search = createPresentationSearch({
+    client: () => this.client,
+    profile: () => this.profile,
+    snapshot: () => this.getSnapshot(),
+    run: (action) => this.enqueue(action),
+    select: (selection) => this.selectNow(selection),
+    changed: (state) => this.changed(state),
+  });
+  readonly find = this.search.find;
+  readonly selectMatch = this.search.selectMatch;
+  readonly replaceMatches = this.search.replaceMatches;
   private constructor(
     root: HTMLElement,
     private readonly client: PptxClient,
@@ -101,8 +114,23 @@ export class PresentationEditor {
     this.viewport = elements.viewport;
     this.input = elements.input;
     this.objectList = elements.objectList;
+    this.semantics = new PresentationSemantics(
+      this.objectList,
+      this.input,
+      this,
+      this.listeners.signal,
+      this.fail,
+    );
     this.state = state;
     this.inputLimits = client.inputLimits();
+    client.configurePresentation(() =>
+      this.surface.viewRequest(
+        this.profile,
+        this.viewport,
+        this.state,
+        this.gridVisibleValue,
+      ),
+    );
     const objectEdits = createPresentationObjectEdits(
       client,
       this.surface,
@@ -119,7 +147,7 @@ export class PresentationEditor {
       profile,
       this.queue,
       () => (this.available && !client.readOnly ? this.state : undefined),
-      (drawing) => this.surface.paintAppearancePreview(drawing),
+      (drawing) => this.surface.paintAppearancePreview(client, drawing),
     );
     this.slideshow = new PresentationShow(
       client,
@@ -145,6 +173,15 @@ export class PresentationEditor {
       enqueue: (operation) => this.enqueue(operation, "input"),
       changed: (state) => this.changed(state),
     });
+    ({
+      editSlides: this.editSlides,
+      inspectSlides: this.inspectSlides,
+      importSlides: this.importSlides,
+    } = createPresentationSlideEdits(client, profile, this.notes, {
+      state: () => this.state,
+      changed: (next) => this.changed(next),
+      enqueue: (operation) => this.enqueue(operation),
+    }));
     this.inputEvents = new PresentationInput(
       this.input,
       this.listeners.signal,
@@ -217,7 +254,12 @@ export class PresentationEditor {
       changed: (state, relayout) =>
         this.changed(trackSlideEdit(this, this.state, state), relayout),
       enqueue: (operation) => this.enqueue(operation, "pointer"),
+      publish: () => this.publish(),
       setMarquee: (rect) => this.surface.setMarquee(rect),
+      setPreview: (outline) => this.surface.setGesturePreview(outline),
+      paintNative: (preview) =>
+        this.surface.paintPointerPreview(client, preview),
+      fail: this.fail,
     });
     const zoom = {
       getSnapshot: this.getSnapshot,
@@ -263,6 +305,7 @@ export class PresentationEditor {
     try {
       await editor.queue.barrier(() => editor.present());
       signal?.throwIfAborted();
+      editor.flushObjectList();
       return editor;
     } catch (error) {
       await editor.dispose();
@@ -281,20 +324,18 @@ export class PresentationEditor {
     if (!this.drawing) throw new Error("Presentation layout is unavailable");
     return this.drawing;
   }
-  preview(request: PreviewTarget): Promise<Blob> {
+  preview(request: PreviewTarget): Promise<ImageBitmap> {
     const signal = AbortSignal.any([request.signal, this.listeners.signal]);
-    const target = { ...request, signal };
-    return this.surface.preview(this.client, this.profile, target, (read) =>
-      this.queue.barrier(() => {
-        this.assertOpen();
-        if (this.state.revision !== target.revision)
-          throw new Error("Slide preview is stale");
-        return read();
-      }),
-    );
+    this.assertOpen();
+    if (this.state.revision !== request.revision)
+      return Promise.reject(new Error("Slide preview is stale"));
+    return this.surface.preview(this.client, this.profile, request, signal);
   }
   get pendingDocumentCommands(): number {
     return this.queue.pendingDocumentCommands;
+  }
+  get pointerPressed(): boolean {
+    return this.pointer.active;
   }
   get query(): PptxQuery {
     return structuredClone(this.state);
@@ -351,17 +392,22 @@ export class PresentationEditor {
       ...presentationSnapshot(
         this.state,
         this.objectList.lang,
-        this.drawing?.diagnostics ?? this.state.diagnostics,
+        this.surface.exportDiagnostics.length
+          ? [
+              ...(this.drawing?.diagnostics ?? this.state.diagnostics),
+              ...this.surface.exportDiagnostics,
+            ]
+          : (this.drawing?.diagnostics ?? this.state.diagnostics),
         this.errorMessage,
       ),
       zoom: this.surface.scale * 0.75,
       autoZoom: this.surface.autoZoom,
       ...this.notes.inputState(this.inputEvents?.active),
-      dragging: this.pointer?.active || this.gestures?.dragging || false,
+      dragging: this.gestures?.dragging ?? false,
       busy: this.queue.pending,
       blocking: this.queue.blocking,
       paused: this.paused,
-      stopped: this.blocked,
+      recoveryNeeded: this.blocked,
       closed: this.closed,
     });
   }
@@ -372,9 +418,10 @@ export class PresentationEditor {
     void operation().catch((error: unknown) => this.fail(error));
   }
   private readonly fail = (error: unknown): void => {
-    if (this.closed || this.blocked) return;
-    this.blocked = !isPresentationInputError(error);
-    if (this.blocked) {
+    if (this.closed) return;
+    if (needsEditorRecovery(error)) {
+      this.blocked = true;
+      this.input.readOnly = true;
       this.pointer?.reset();
       this.gestures?.reset();
     }
@@ -413,7 +460,7 @@ export class PresentationEditor {
       output ? () => this.notes.flush().then(operation) : operation,
       () => this.publish(),
       (result) => {
-        if (output && !this.blocked) {
+        if (output) {
           const error: unknown =
             result.status === "rejected" ? result.reason : "";
           this.errorMessage =
@@ -432,42 +479,79 @@ export class PresentationEditor {
       this.state.revision !== state.revision ||
       this.state.slide !== state.slide;
     this.state = state;
+    const frame = this.client.takePresentation(state);
+    if (frame) {
+      try {
+        const presented = frameScene(frame);
+        this.drawing = this.surface.applyPresentation(presented);
+        if (!this.gestures.dragging) this.updateSemantics();
+        return this.paint("slide", presented.selection);
+      } catch (error) {
+        return this.viewFailed(error);
+      }
+    }
     if (content) return this.present();
     this.updateSemantics();
     await this.paint("selection");
   }
   private async present(): Promise<void> {
-    this.drawing = await this.surface.prepareLayout(
-      this.client,
-      this.profile,
-      this.state,
-    );
-    if (!this.gestures.dragging) this.updateSemantics();
-    await this.paint();
+    try {
+      const presentation = await this.client.presentPptx(
+        this.surface.viewRequest(
+          this.profile,
+          this.viewport,
+          this.state,
+          this.gridVisibleValue,
+        ),
+      );
+      this.drawing = this.surface.applyPresentation(presentation);
+      if (
+        this.drawing.revision !== this.state.revision ||
+        this.drawing.slide !== this.state.slide
+      )
+        throw new Error("Slide changed while preparing layout");
+      if (!this.gestures.dragging) this.updateSemantics();
+      await this.paint("slide", presentation.selection);
+    } catch (error) {
+      this.viewFailed(error);
+    }
   }
-  private async paint(layer: "slide" | "selection" = "slide"): Promise<void> {
-    const redraw = layer === "slide";
-    await this.surface.paintEditor(
-      this.client,
-      this.layout,
-      this.state,
-      this.viewport,
-      this.input,
-      this.gridVisibleValue,
-      redraw,
-      () => this.appearancePreview.drawingFor(this.state, this.layout, redraw),
-    );
+  private viewFailed(error: unknown): void {
+    if (this.closed || this.closing) return;
+    this.pointer.reset();
+    this.gestures.reset(false);
+    this.drawing = undefined;
+    this.surface.showUnavailable();
+    this.updateSemantics();
+    this.observable.viewResult(error);
     this.publish();
   }
+  private async paint(
+    layer: "slide" | "selection" = "slide",
+    geometry?: PptxGeometry,
+  ): Promise<void> {
+    const redraw = layer === "slide";
+    try {
+      await this.surface.paintEditor(
+        this.client,
+        this.layout,
+        this.state,
+        this.viewport,
+        this.input,
+        this.gridVisibleValue,
+        redraw,
+        () =>
+          this.appearancePreview.drawingFor(this.state, this.layout, redraw),
+        geometry,
+      );
+      this.observable.viewResult();
+      this.publish();
+    } catch (error) {
+      this.viewFailed(error);
+    }
+  }
   private updateSemantics(): void {
-    updatePresentationObjects(
-      this,
-      this.input,
-      this.state,
-      this.listeners.signal,
-      this.client.readOnly,
-      this.fail,
-    );
+    this.semantics.schedule(this.state, this.client.readOnly);
   }
   select(
     object: string,
@@ -508,11 +592,15 @@ export class PresentationEditor {
     if (takeFocus()) this.input.focus({ preventScroll: true });
   }
   showSlide(slide: string, { focusCanvas = true } = {}): Promise<void> {
-    return this.enqueue(async () => {
-      await this.cancelNow();
-      const selection = { ...objectSelection(this.state, "", false), slide };
-      await this.selectNow(selection, () => focusCanvas);
-    }, true);
+    return this.enqueue(
+      async () => {
+        await this.cancelNow();
+        const selection = { ...objectSelection(this.state, "", false), slide };
+        await this.selectNow(selection, () => focusCanvas);
+      },
+      true,
+      true,
+    );
   }
   followHyperlink(): Promise<void> {
     return this.enqueue(async () => {
@@ -530,10 +618,16 @@ export class PresentationEditor {
     return this.applyZoom(() => this.surface.setZoom(zoom, 0.25));
   }
   private applyZoom(update: () => void): Promise<void> {
-    return this.enqueue(() => {
-      update();
-      return this.paint();
-    }, "viewport");
+    return this.enqueue(
+      () => {
+        update();
+        return this.surface.needsLayout(this.drawing, this.viewport, this.state)
+          ? this.present()
+          : this.paint();
+      },
+      "viewport",
+      true,
+    );
   }
   fitToView(): Promise<void> {
     return this.applyZoom(() => this.surface.fitToView());
@@ -551,34 +645,6 @@ export class PresentationEditor {
         throw error;
       }
     }, "viewport");
-  }
-  async save(): Promise<EditorOutput> {
-    return (await this.outputs("pptx"))[0]!;
-  }
-  async exportPdf(
-    all = true,
-    hidden = false,
-    outputBytes?: number,
-  ): Promise<EditorOutput> {
-    return (await this.outputs("pdf", outputBytes, 1, all, hidden))[0]!;
-  }
-  async exportPng(scale = 1, outputBytes?: number): Promise<EditorOutput> {
-    return (await this.outputs("png", outputBytes, scale))[0]!;
-  }
-  async exportJpeg(scale = 1, outputBytes?: number): Promise<EditorOutput> {
-    return (await this.outputs("jpeg", outputBytes, scale))[0]!;
-  }
-  /** Exports visible slides in order at one revision, with a shared byte budget. */
-  exportPageImages(
-    scale = 1,
-    outputBytes?: number,
-    hidden = false,
-    format: "png" | "jpeg" = "png",
-  ): Promise<readonly EditorOutput[]> {
-    if (format !== "png" && format !== "jpeg")
-      return Promise.reject(new Error("Unsupported image output format"));
-    const kind = format === "jpeg" ? "jpegs" : "images";
-    return this.outputs(kind, outputBytes, scale, true, hidden);
   }
   private outputs(
     format: "pptx" | "pdf" | "png" | "jpeg" | "images" | "jpegs",
@@ -621,13 +687,18 @@ export class PresentationEditor {
       });
   }
   undo(): Promise<void> {
-    return this.recover(false);
+    return this.history(false);
   }
   redo(): Promise<void> {
-    return this.recover(true);
+    return this.history(true);
+  }
+  private history(redo: boolean): Promise<void> {
+    return this.blocked
+      ? this.observable.recover(() => this.recover(redo))
+      : this.recover(redo);
   }
   refresh(): Promise<void> {
-    return this.recover();
+    return this.observable.recover(() => this.recover());
   }
   refreshDateFields(dateTime?: string): Promise<void> {
     return this.enqueue(async () =>
@@ -654,6 +725,7 @@ export class PresentationEditor {
           });
         }
         this.blocked = false;
+        this.input.readOnly = this.client.readOnly || this.paused;
         this.errorMessage = "";
         await this.present();
       },
@@ -672,88 +744,6 @@ export class PresentationEditor {
       );
       if (state) await this.changed(state);
     });
-  }
-  find(text: string, options: PptxFindOptions = {}) {
-    return this.enqueue(() =>
-      findPresentation(
-        this.client,
-        this.state,
-        this.getSnapshot().documentId,
-        text,
-        options,
-      ),
-    );
-  }
-  selectMatch(result: PresentationSearchResult, index: number) {
-    return this.enqueue(() =>
-      this.selectNow(
-        presentationMatchSelection(result, this.getSnapshot(), index),
-      ),
-    );
-  }
-  replaceMatches(
-    result: PresentationSearchResult,
-    replacement: string,
-    index?: number,
-  ): Promise<void> {
-    return this.enqueue(async () =>
-      this.changed(
-        await replacePresentationMatches(
-          this.client,
-          result,
-          this.getSnapshot(),
-          this.profile,
-          replacement,
-          index,
-        ),
-      ),
-    );
-  }
-  editSlides(change: PptxSlideEdit, slide?: string, revision?: number) {
-    const current = slide === this.state.slide ? slide : undefined;
-    return this.enqueue(async () =>
-      this.changed(
-        await this.client.execute({
-          operation: "editPptxSlides",
-          revision: await this.notes.flushRevision(
-            revision,
-            change.action,
-            current,
-          ),
-          slide: slide ?? this.state.slide,
-          change,
-          profile: this.profile,
-        }),
-      ),
-    );
-  }
-  inspectSlides(bytes: Uint8Array): Promise<PptxImportInfo> {
-    const input = new Uint8Array(bytes);
-    return this.enqueue(() =>
-      this.client.execute({
-        operation: "inspectPptxSlides",
-        revision: this.state.revision,
-        bytes: input,
-        indices: [],
-      }),
-    );
-  }
-  importSlides(bytes: Uint8Array, indices: number[]) {
-    const input = new Uint8Array(bytes),
-      selected = [...indices],
-      { revision, slide: after } = this.state;
-    return this.enqueue(async () =>
-      this.changed(
-        await this.client.execute({
-          operation: "importPptxSlides",
-          revision: await this.notes.flushRevision(revision),
-          bytes: input,
-          indices: selected,
-          after,
-          profile: this.profile,
-        }),
-      ),
-    );
   }
   paste(text: string): Promise<void> {
     return this.enqueue(async () =>
@@ -776,8 +766,10 @@ export class PresentationEditor {
     if (this.cleanup) return this.cleanup;
     this.closing = true;
     this.appearancePreview.dispose();
+    this.semantics.dispose();
     this.listeners.abort();
     this.pointer.reset();
+    this.gestures.reset(false);
     this.observable.close();
     this.cleanup = (async () => {
       try {

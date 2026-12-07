@@ -4,6 +4,7 @@ import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import { docxIndexLabelUnits } from "@open-document/wasm/engine-source";
 import { Icon } from "@open-document/ui/icons";
+import { useTargetDraft } from "@open-document/ui/target-draft";
 
 export function DocxIndex({
   controller,
@@ -76,52 +77,31 @@ export function DocxIndex({
         </fieldset>
       </form>
       {source?.entries.map((entry, index) => (
-        <form
-          key={`${entry.id}:${entry.label}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const value = new FormData(event.currentTarget).get("label");
-            if (typeof value === "string")
-              controller.run(() =>
-                editor.pages.editIndex(source, {
-                  action: "updateEntry",
-                  id: entry.id,
-                  label: value,
-                }),
-              );
-          }}
-        >
-          <fieldset disabled={disabled || blocked || stale || !!entry.reason}>
-            <label>
-              {`${t.indexTerm} ${index + 1}`}
-              <input
-                name="label"
-                required
-                maxLength={docxIndexLabelUnits}
-                defaultValue={entry.label}
-              />
-            </label>
-            <button type="submit">
-              <Icon name="refresh" />
-              {t.updateIndexEntry}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                controller.run(() =>
-                  editor.pages.editIndex(source, {
-                    action: "deleteEntry",
-                    id: entry.id,
-                  }),
-                )
-              }
-            >
-              <Icon name="trash" />
-              {t.deleteIndexEntry}
-            </button>
-            {entry.reason && <p>{entry.reason}</p>}
-          </fieldset>
-        </form>
+        <IndexEntry
+          key={entry.id}
+          entry={entry}
+          target={`${source.documentId}:${entry.id}`}
+          label={`${t.indexTerm} ${index + 1}`}
+          disabled={disabled || blocked || stale || !!entry.reason}
+          t={t}
+          save={(label) =>
+            controller.run(() =>
+              editor.pages.editIndex(source, {
+                action: "updateEntry",
+                id: entry.id,
+                label,
+              }),
+            )
+          }
+          remove={() =>
+            controller.run(() =>
+              editor.pages.editIndex(source, {
+                action: "deleteEntry",
+                id: entry.id,
+              }),
+            )
+          }
+        />
       ))}
       {source?.indexes.map((index, number) => (
         <fieldset
@@ -161,5 +141,56 @@ export function DocxIndex({
         </fieldset>
       ))}
     </section>
+  );
+}
+
+function IndexEntry({
+  entry,
+  target,
+  label,
+  disabled,
+  t,
+  save,
+  remove,
+}: {
+  entry: DocumentIndexes["entries"][number];
+  target: string;
+  label: string;
+  disabled: boolean;
+  t: ReturnType<typeof messages>;
+  save: (label: string) => Promise<void>;
+  remove: () => void;
+}) {
+  const draft = useTargetDraft(target, entry.label);
+  return (
+    <form
+      onFocus={draft.onFocus}
+      onBlur={draft.onBlur}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!disabled) draft.commit(draft.value, () => save(draft.value));
+      }}
+    >
+      <fieldset disabled={disabled}>
+        <label>
+          {label}
+          <input
+            required
+            maxLength={docxIndexLabelUnits}
+            value={draft.value}
+            onChange={(event) => draft.setValue(event.currentTarget.value)}
+          />
+        </label>
+        <button type="submit">
+          <Icon name="refresh" />
+          {t.updateIndexEntry}
+        </button>
+        <button type="button" onClick={remove}>
+          <Icon name="trash" />
+          {t.deleteIndexEntry}
+        </button>
+        {entry.reason && <p>{entry.reason}</p>}
+      </fieldset>
+    </form>
   );
 }

@@ -4,6 +4,7 @@ import type { Connection } from "@open-document/web-core/connection";
 import { openWorkerConnection } from "@open-document/web-core/worker-connection";
 import type {
   OfficeCommand,
+  RequestOptions,
   WorkerOperation,
 } from "@open-document/web-core/protocol";
 import type { Budget } from "@open-document/wasm/abi/session";
@@ -14,15 +15,25 @@ import {
 } from "./core/xlsx-command.js";
 import { checkXlsxByteInput, type XlsxInputLimits } from "./core/xlsx.js";
 import { spreadsheetDate } from "./core/xlsx-filter.js";
+import type { FrameCommit } from "@open-document/web-core/frame";
+import type { XlsxQuery } from "./core/xlsx.js";
+import type { XlsxFrameRequest, XlsxPresentation } from "./core/xlsx-frame.js";
+import type { XlsxBitmaps, XlsxMediaRequest } from "./core/xlsx-media.js";
 export type { XlsxCommand, XlsxResult } from "./core/xlsx-command.js";
 
-type XlsxOperation = WorkerOperation<OfficeCommand<XlsxCommand>>;
+type XlsxOperation = WorkerOperation<
+  OfficeCommand<XlsxCommand> | XlsxFrameRequest | XlsxMediaRequest
+>;
 
 /** An asynchronous Xlsx session. File I/O and platform resources belong to the caller. */
 export class XlsxWorkerSession {
   protected constructor(
     private readonly connection: Connection<XlsxOperation, XlsxInputLimits>,
   ) {}
+
+  createSceneRaster() {
+    return this.connection.createSceneRaster();
+  }
 
   static async open(
     engine: EngineHandle,
@@ -60,7 +71,10 @@ export class XlsxWorkerSession {
     checkXlsxByteInput(command, this.inputLimits());
   }
 
-  async execute<C extends XlsxCommand>(command: C): Promise<XlsxResult<C>> {
+  async execute<C extends XlsxCommand>(
+    command: C,
+    options?: RequestOptions,
+  ): Promise<XlsxResult<C>> {
     this.checkCommand(command);
     const request =
       command.operation === "openXlsx" ||
@@ -69,7 +83,49 @@ export class XlsxWorkerSession {
       command.operation === "editXlsxSheet"
         ? { ...command, date: spreadsheetDate(command.date) }
         : command;
-    return decodeXlsxResult(command, await this.connection.request(request));
+    return decodeXlsxResult(
+      command,
+      await this.connection.request(request, options),
+    );
+  }
+
+  async dispatchFrame(
+    request: XlsxFrameRequest,
+  ): Promise<FrameCommit<XlsxQuery, XlsxPresentation>> {
+    this.checkCommand(request.command);
+    const frame = (await this.connection.request(request)) as FrameCommit<
+      XlsxQuery,
+      XlsxPresentation
+    >;
+    if (frame.presentation.ok) {
+      const scene = frame.presentation.scene;
+      scene.layout = decodeXlsxResult(
+        {
+          operation: "viewportXlsx",
+          ...request.present.viewport,
+          sheet: frame.state.sheet,
+        },
+        scene.layout,
+      );
+    }
+    return frame;
+  }
+
+  async preparePictures(
+    command: XlsxMediaRequest,
+    signal?: AbortSignal,
+  ): Promise<XlsxBitmaps> {
+    if (command.operation === "prepareXlsxUpload") {
+      this.checkCommand({
+        operation: "pictureResourceXlsx",
+        revision: command.revision,
+        bytes: command.bytes,
+      });
+    }
+    return (await this.connection.request(
+      command,
+      signal ? { signal } : undefined,
+    )) as XlsxBitmaps;
   }
 
   dispose(): void {

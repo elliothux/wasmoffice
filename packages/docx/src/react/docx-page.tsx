@@ -588,7 +588,7 @@ export function DocxPage({
       )}
       {loaded?.section === section && (
         <DocxPageBordersForm
-          key={JSON.stringify([section, loaded.value.borders])}
+          key={section}
           value={loaded.value.borders.value}
           reason={loaded.value.borders.reason}
           disabled={disabled || !settings || settings.page?.section !== section}

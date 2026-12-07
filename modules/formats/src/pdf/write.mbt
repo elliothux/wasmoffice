@@ -159,7 +159,7 @@ pub fn write(
           grouped = true
         }
         match primitive {
-          PixelCenters | IntegerScreenGlyphs => ()
+          PixelCenters | IntegerScreenGlyphs | SceneBoundary(_) => ()
           CachedDrawing(_, _) =>
             @failure.reject(
               "unsupported-drawing", "Screen drawing requires a vector source",

@@ -9,6 +9,13 @@ import {
 import type { XlsxClient } from "./xlsx.js";
 import { DocumentError } from "@open-document/wasm/abi/session";
 
+export function captureGridFormat(
+  client: XlsxClient,
+  revision: number,
+): Promise<CopiedCellFormat> {
+  return client.execute({ operation: "captureXlsxFormat", revision });
+}
+
 export function autoFitGrid(
   client: XlsxClient,
   query: XlsxQuery,
@@ -66,6 +73,20 @@ export function checkCopiedFormatFonts(
   copiedCellFormat(format);
   for (const row of format.cells)
     for (const patch of row) checkFormatFonts(patch, current, profile);
+}
+
+export function applyCopiedGridFormat(
+  client: XlsxClient,
+  state: XlsxQuery,
+  format: CopiedCellFormat,
+  profile: Record<string, string>,
+) {
+  checkCopiedFormatFonts(format, state.formatting, profile);
+  return client.execute({
+    operation: "applyXlsxFormat",
+    revision: state.revision,
+    format,
+  });
 }
 
 export function checkFormatFonts(

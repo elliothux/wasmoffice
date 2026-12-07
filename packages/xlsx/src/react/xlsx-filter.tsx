@@ -17,6 +17,10 @@ import { XlsxDateFilterForm } from "./xlsx-date-filter.js";
 import { XlsxColorFilterForm } from "./xlsx-color-filter.js";
 import { XlsxIconFilterForm } from "./xlsx-icon-filter.js";
 import { Icon } from "@open-document/ui/icons";
+import {
+  useTargetDraft,
+  useTargetDraftState,
+} from "@open-document/ui/target-draft";
 
 function FilterColumn({
   column,
@@ -30,48 +34,52 @@ function FilterColumn({
   state: UiSnapshot;
 }) {
   const t = messages(state.locale);
-  // The parent keys this draft by the complete native column catalog.
-  const [choices] = useState(column.values);
-  const [values, setValues] = useState(
-    () =>
-      new Set(
-        choices
-          .filter((choice) => choice.selected)
-          .map((choice) => choice.value),
-      ),
-  );
-  const inputs = useMemo(
-    () =>
-      choices.map((choice) => (
-        <label key={choice.value}>
-          <input
-            type="checkbox"
-            checked={values.has(choice.value)}
-            onChange={(event) => {
-              const checked = event.currentTarget.checked;
-              setValues((current) => {
-                const next = new Set(current);
-                if (checked) next.add(choice.value);
-                else next.delete(choice.value);
-                return next;
-              });
-            }}
-          />
-          {`${choice.value} (${choice.count})`}
-        </label>
-      )),
-    [choices, values],
-  );
-  const [blank, setBlank] = useState(column.blankSelected);
-  const all = values.size === choices.length && blank;
+  const choices = column.values;
+  const draft = useTargetDraft("", {
+    selected: choices
+      .filter((choice) => choice.selected)
+      .map((choice) => choice.value),
+    blank: column.blankSelected,
+  });
+  const { selected, blank } = draft.value;
+  const values = useMemo(() => new Set(selected), [selected]);
+  const inputs = choices.map((choice) => (
+    <label key={choice.value}>
+      <input
+        type="checkbox"
+        checked={values.has(choice.value)}
+        onChange={(event) => {
+          const checked = event.currentTarget.checked;
+          draft.setValue((current) => ({
+            ...current,
+            selected: checked
+              ? [...current.selected, choice.value]
+              : current.selected.filter((value) => value !== choice.value),
+          }));
+        }}
+      />
+      {`${choice.value} (${choice.count})`}
+    </label>
+  ));
+  const all = choices.every((choice) => values.has(choice.value)) && blank;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        apply([...values], blank, all);
+        apply(
+          choices
+            .filter((choice) => values.has(choice.value))
+            .map((choice) => choice.value),
+          blank,
+          all,
+        );
       }}
     >
-      <fieldset disabled={disabled}>
+      <fieldset
+        disabled={disabled}
+        onFocus={draft.onFocus}
+        onBlur={draft.onBlur}
+      >
         <legend>
           <Icon name="filter" />
           {t.filterValues}
@@ -82,10 +90,10 @@ function FilterColumn({
             checked={all}
             onChange={(event) => {
               const checked = event.currentTarget.checked;
-              setValues(
-                new Set(checked ? choices.map((choice) => choice.value) : []),
-              );
-              setBlank(checked);
+              draft.setValue({
+                selected: checked ? choices.map((choice) => choice.value) : [],
+                blank: checked,
+              });
             }}
           />
           {t.filterAll}
@@ -96,7 +104,10 @@ function FilterColumn({
             <input
               type="checkbox"
               checked={blank}
-              onChange={(e) => setBlank(e.currentTarget.checked)}
+              onChange={(event) => {
+                const blank = event.currentTarget.checked;
+                draft.setValue((current) => ({ ...current, blank }));
+              }}
             />
             {`${t.filterBlank} (${column.blank})`}
           </label>
@@ -123,12 +134,17 @@ function CustomFilter({
 }) {
   const t = messages(state.locale);
   const initial = criterion?.kind === "custom" ? criterion : undefined;
-  const [conditions, setConditions] = useState<XlsxFilterCondition[]>([
+  const [conditions, setConditions] = useTargetDraftState<
+    XlsxFilterCondition[]
+  >("", [
     initial?.conditions[0] ?? { operator: "equal", value: "" },
     initial?.conditions[1] ?? { operator: "equal", value: "" },
   ]);
-  const [second, setSecond] = useState(initial?.conditions.length === 2);
-  const [all, setAll] = useState(initial?.all ?? true);
+  const [second, setSecond] = useTargetDraftState(
+    "",
+    initial?.conditions.length === 2,
+  );
+  const [all, setAll] = useTargetDraftState("", initial?.all ?? true);
   const operators: [XlsxFilterOperator, string][] = [
     ["equal", "="],
     ["notEqual", "≠"],
@@ -311,7 +327,7 @@ export function XlsxFilter({
           {column && (
             <>
               <FilterColumn
-                key={JSON.stringify(column)}
+                key={column.column}
                 column={column}
                 disabled={blocked}
                 state={state}
@@ -371,7 +387,7 @@ export function XlsxFilter({
                 }
               />
               <XlsxRankFilterForm
-                key={`rank:${column.column}:${JSON.stringify(filter.columns.find((c) => c.column === column.column))}`}
+                key={`rank:${column.column}`}
                 column={column.column}
                 criterion={filter.columns.find(
                   (c) => c.column === column.column,
@@ -394,7 +410,7 @@ export function XlsxFilter({
                 }
               />
               <XlsxDateFilterForm
-                key={`dates:${column.column}:${JSON.stringify(filter.columns.find((c) => c.column === column.column))}`}
+                key={`dates:${column.column}`}
                 column={column.column}
                 criterion={filter.columns.find(
                   (c) => c.column === column.column,
@@ -417,7 +433,7 @@ export function XlsxFilter({
                 }
               />
               <XlsxColorFilterForm
-                key={`color:${column.column}:${JSON.stringify(filter.columns.find((c) => c.column === column.column))}`}
+                key={`color:${column.column}`}
                 column={column.column}
                 criterion={filter.columns.find(
                   (c) => c.column === column.column,
@@ -440,7 +456,7 @@ export function XlsxFilter({
                 }
               />
               <XlsxIconFilterForm
-                key={`icon:${column.column}:${JSON.stringify(filter.columns.find((c) => c.column === column.column))}`}
+                key={`icon:${column.column}`}
                 column={column.column}
                 criterion={filter.columns.find(
                   (c) => c.column === column.column,

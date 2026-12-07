@@ -80,7 +80,7 @@ let edit_handlers : Map[
     session.edit_slides(
       command.revision.value,
       command.slide,
-      pptx_slide_edit(command.change),
+      pptx_slide_edit(context.inputs, command.change),
       probe=context.probe,
       profile=command.profile.value,
       defer_query=command.deferQuery.unwrap_or(false),
@@ -90,7 +90,7 @@ let edit_handlers : Map[
     let command : ObjectEditRequest = @common.request(input)
     session.edit_objects(
       command.revision.value,
-      pptx_object_edit(command.change),
+      pptx_object_edit(context.inputs, command.change),
       context.probe,
       command.profile.value,
       defer_query=command.deferQuery.unwrap_or(false),

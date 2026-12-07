@@ -116,7 +116,7 @@ priv struct PrintResponse {
   id : Int32
   revision : Int32
   sheet : String
-  regions : Array[@layout.DrawingRegion]
+  sceneSlot : Int32
   images : Array[String]
   outlines : Array[@layout.Outline]
 }
@@ -228,7 +228,7 @@ let print_handlers : Map[
       id: context.layout_id,
       revision: command.revision.value,
       sheet: command.sheet,
-      regions,
+      sceneSlot: context.output.add(@layout.flat_scene(regions, wide=true)),
       images: document.drawing_images(context.images),
       outlines,
     }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { XlsxSparklineKind } from "../web/xlsx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -22,8 +22,11 @@ export function XlsxSparkline({
   const query = editor.currentState;
   const cell = query.selection.address;
   const current = query.sparklines.items.find((item) => item.cell === cell);
-  const [source, setSource] = useState(current?.source ?? "");
-  const [kind, setKind] = useState<XlsxSparklineKind>(current?.kind ?? "line");
+  const [source, setSource] = useTargetDraftState("", current?.source ?? "");
+  const [kind, setKind] = useTargetDraftState<XlsxSparklineKind>(
+    "",
+    current?.kind ?? "line",
+  );
   const blocked =
     disabled || !!query.sparklines.readOnlyReason || cell.includes(":");
   const apply = (source: string | null) =>

@@ -2,10 +2,11 @@
 fn image_opacity(
   blip : Ref,
   duotone~ : Bool = false,
+  report? : (String) -> Unit,
 ) -> Double raise @failure.Failure {
   if blip.child("extLst") is Some(list) {
-    guard image_dpi_metadata(list) else {
-      @failure.reject("unsupported-style", "Unsupported picture extension")
+    if !image_fallback_extensions(list) {
+      picture_effect_limitation(report, "Unsupported picture extension")
     }
   }
   let effects = blip.tree.children
@@ -13,41 +14,76 @@ fn image_opacity(
     .unwrap_or([])
     .filter(node => {
       node.uri != drawing_uri ||
-      (node.name != "extLst" && !(duotone && node.name == "duotone"))
+      (
+        node.name != "extLst" &&
+        !((duotone || report is Some(_)) && node.name == "duotone")
+      )
     })
   if effects.is_empty() {
     return 1
   }
-  guard effects is [effect] &&
-    effect.uri == drawing_uri &&
-    effect.name == "alphaModFix" &&
-    effect.attributes.all(a => a.uri.is_empty() && a.name == "amt") &&
-    effect.text.trim().is_empty() &&
-    blip.tree.children.get(effect.id).unwrap_or([]).is_empty() else {
-    @failure.reject("unsupported-style", "Unsupported picture effect")
+  let mut opacity = 1.0
+  let mut alpha = false
+  for effect in effects {
+    if !alpha &&
+      effect.uri == drawing_uri &&
+      effect.name == "alphaModFix" &&
+      effect.attributes.all(a => a.uri.is_empty() && a.name == "amt") &&
+      effect.text.trim().is_empty() &&
+      blip.tree.children.get(effect.id).unwrap_or([]).is_empty() {
+      alpha = true
+      opacity = (number(effect.attribute("amt").unwrap_or("100000"), 0, 100000) /
+      100000) catch {
+        @failure.Failure(message~, ..) => {
+          picture_effect_limitation(report, message)
+          1
+        }
+      }
+    } else {
+      picture_effect_limitation(report, "Unsupported picture effect")
+    }
   }
-  number(effect.attribute("amt").unwrap_or("100000"), 0, 100000) / 100000
+  opacity
 }
 
 ///|
-fn image_dpi_metadata(list : Ref) -> Bool {
+fn picture_effect_limitation(
+  report : ((String) -> Unit)?,
+  message : String,
+) -> Unit raise @failure.Failure {
+  if report is Some(report) {
+    report(message)
+  } else {
+    @failure.reject("unsupported-style", message)
+  }
+}
+
+///|
+fn image_fallback_extensions(list : Ref) -> Bool {
   let tree = list.tree
   list.node.attributes.is_empty() &&
   list.node.text.trim().is_empty() &&
-  tree.children.get(list.node.id).unwrap_or([]) is [extension] &&
-  extension.uri == drawing_uri &&
-  extension.name == "ext" &&
-  extension.attributes.length() == 1 &&
-  extension.attribute("uri").map(value => value.to_upper()) ==
-  Some("{28A0092B-C50C-407E-A947-70E740481C1C}") &&
-  extension.text.trim().is_empty() &&
-  tree.children.get(extension.id).unwrap_or([]) is [dpi] &&
-  dpi.uri == "http://schemas.microsoft.com/office/drawing/2010/main" &&
-  dpi.name == "useLocalDpi" &&
-  dpi.attributes.length() == 1 &&
-  (dpi.attribute("val") == Some("0") || dpi.attribute("val") == Some("false")) &&
-  dpi.text.trim().is_empty() &&
-  tree.children.get(dpi.id).unwrap_or([]).is_empty()
+  tree.children
+  .get(list.node.id)
+  .unwrap_or([])
+  .all(extension => {
+    guard extension.uri == drawing_uri &&
+      extension.name == "ext" &&
+      tree.children.get(extension.id).unwrap_or([]) is [candidate] else {
+      return false
+    }
+    // a:blip is the compatible raster. The extension can refer to SVG or
+    // JPEG XR variants we do not need to load for this drawing.
+    (
+      candidate.uri ==
+      "http://schemas.microsoft.com/office/drawing/2016/SVG/main" &&
+      candidate.name == "svgBlip"
+    ) ||
+    (
+      candidate.uri == "http://schemas.microsoft.com/office/drawing/2010/main" &&
+      (candidate.name == "useLocalDpi" || candidate.name == "imgProps")
+    )
+  })
 }
 
 ///|

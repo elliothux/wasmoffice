@@ -98,7 +98,11 @@ export type PptxCommand =
       operation: "undoPptx" | "redoPptx" | "savePptx" | "copyPptx";
       revision: number;
     }
-  | { operation: "layoutPptx"; profile: Record<string, string> }
+  | {
+      operation: "layoutPptx";
+      profile: Record<string, string>;
+      encodedImages?: boolean;
+    }
   | {
       operation: "hitPptx";
       layoutId: number;
@@ -134,7 +138,7 @@ export type PptxCommand =
       tolerance: number;
     } & PptxPoint)
   | {
-      operation: "previewTableDividerPptx";
+      operation: "previewTableDividerPptx" | "commitPptxTableDivider";
       revision: number;
       candidateId: number;
       dx: number;
@@ -147,6 +151,21 @@ export type PptxCommand =
       candidateId: number;
       slidePosition?: boolean;
     } & DrawRect)
+  | ({
+      operation: "commitPptxFrame";
+      revision: number;
+      profile: Record<string, string>;
+    } & DrawRect)
+  | (DragCoordinates & {
+      operation: "commitPptxDrag";
+      profile: Record<string, string>;
+    } & (
+        | { candidateId: number; kind?: never }
+        | {
+            kind: "transform" | "connector" | "adjustment";
+            candidateId?: never;
+          }
+      ))
   | (DragCoordinates & { operation: "dragPptx" } & (
         | { candidateId: number; kind?: never }
         | {
@@ -163,6 +182,12 @@ export type PptxCommand =
         | { candidateId: number; kind?: never }
         | { kind: "adjustment"; candidateId?: never }
       ))
+  | (Omit<DragCoordinates, "start"> & {
+      operation: "previewPointerPptx";
+      kind: "transform" | "adjustment" | "connector";
+      layoutId: number;
+      profile: Record<string, string>;
+    })
   | {
       operation: "finishPptx";
       revision: number;
@@ -222,7 +247,11 @@ const names: ReadonlySet<string> = new Set([
   "dragPptx",
   "previewTransformPptx",
   "previewAdjustmentPptx",
+  "previewPointerPptx",
   "finishPptx",
+  "commitPptxFrame",
+  "commitPptxDrag",
+  "commitPptxTableDivider",
   "cancelPptx",
   "prepareImagePptx",
   "mediaBytesPptx",

@@ -1,5 +1,6 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { hasMultipleAreas, singleRangeHelp } from "./xlsx-selection.js";
-import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
   validationKinds,
@@ -35,7 +36,8 @@ export function XlsxValidation({
     query = editor.currentState,
     current = query.dataValidation;
   const multi = hasMultipleAreas(query.selection);
-  const [rule, setRule] = useState<XlsxDataValidation>(
+  const [rule, setRule] = useTargetDraftState<XlsxDataValidation>(
+    "",
     current.rule ?? {
       kind: "whole",
       operator: "between",
@@ -129,10 +131,10 @@ export function XlsxValidation({
         }}
       >
         <fieldset disabled={multi || disabled || !!current.readOnlyReason}>
-          <legend>
+          <EditorPanelHeading as="legend">
             <Icon name="list-checks" />
             {t.dataValidation}
-          </legend>
+          </EditorPanelHeading>
           {multi && <p>{singleRangeHelp(state.locale)}</p>}
           {current.mixed && <p>{t.mixed}</p>}
           <label>

@@ -1,6 +1,6 @@
 ///|
 priv struct ParsedFonts {
-  faces : Map[(String, Bool), ParsedFont]
+  faces : Map[(String, Bool), Font]
   mut bytes : Int32
 }
 
@@ -8,40 +8,14 @@ priv struct ParsedFonts {
 let parsed_fonts : ParsedFonts = { faces: Map([]), bytes: 0, }
 
 ///|
-priv struct ParsedFont {
-  font : Font
-  mut input : (String, (String) -> Bytes raise @failure.Failure)?
-}
-
-///|
-fn ParsedFonts::wire(
-  self : ParsedFonts,
-  input : String,
-  decode : (String) -> Bytes raise @failure.Failure,
-) -> Font? {
-  self.faces
-  .values()
-  .find_first(entry => {
-    entry.input is Some((text, decoder)) &&
-    physical_equal(decoder, decode) &&
-    text == input
-  })
-  .map(entry => entry.font)
-}
-
-///|
 fn ParsedFonts::load(
   self : ParsedFonts,
   bytes : Bytes,
   unicode : Bool,
-  input : (String, (String) -> Bytes raise @failure.Failure)?,
 ) -> Font raise @failure.Failure {
   for (_, mode), entry in self.faces {
-    if mode == unicode && entry.font.bytes == bytes {
-      if input is Some(_) {
-        entry.input = input
-      }
-      return entry.font
+    if mode == unicode && entry.bytes == bytes {
+      return entry
     }
   }
   let hash = StringBuilder()
@@ -53,10 +27,10 @@ fn ParsedFonts::load(
   while self.faces.length() >= FontFaceCount ||
         bytes.length() > FontInputBytes - self.bytes {
     let oldest = self.faces.keys().next().unwrap()
-    self.bytes -= self.faces[oldest].font.bytes.length()
+    self.bytes -= self.faces[oldest].bytes.length()
     self.faces.remove(oldest)
   }
-  self.faces[key] = { font, input, }
+  self.faces[key] = font
   self.bytes += bytes.length()
   font
 }

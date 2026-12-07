@@ -6,6 +6,7 @@ pub const ShowInkStrokePoints : Int32 = 4096
 
 ///|
 pub(all) enum ShowInkChange {
+  AddInk(String, Double, Array[(Double, Double)])
   BeginInk(String, Double, Array[(Double, Double)])
   AppendInk(Array[(Double, Double)])
   FinishInk(Array[(Double, Double)])
@@ -32,10 +33,18 @@ pub fn Session::ink_show(
   ignore(self.current_show_frame(layout))
   let show = self.showing.unwrap().advance(time)
   let points = match change {
-    BeginInk(_, _, points) | AppendInk(points) | FinishInk(points) => points
+    AddInk(_, _, points)
+    | BeginInk(_, _, points)
+    | AppendInk(points)
+    | FinishInk(points) => points
     _ => []
   }
-  guard points.length() <= ShowInkBatchPoints &&
+  let limit = if change is AddInk(_, _, _) {
+    ShowInkStrokePoints
+  } else {
+    ShowInkBatchPoints
+  }
+  guard points.length() <= limit &&
     points.all(point => {
       let (x, y) = point
       !x.is_nan() &&
@@ -49,7 +58,7 @@ pub fn Session::ink_show(
     }) else {
     @failure.reject(
       "invalid-operation",
-      "Ink requires at most \{ShowInkBatchPoints} points inside the slide",
+      "Ink requires at most \{limit} points inside the slide",
     )
   }
   let next = match change {
@@ -69,7 +78,7 @@ pub fn Session::ink_show(
     }
     _ => {
       let stroke = match change {
-        BeginInk(color, width, _) => {
+        AddInk(color, width, _) | BeginInk(color, width, _) => {
           guard show.ink_draft is None && !points.is_empty() else {
             @failure.reject(
               "invalid-operation", "Finish or cancel the active ink stroke",
@@ -104,7 +113,7 @@ pub fn Session::ink_show(
           "limit-exceeded", "Slideshow ink exceeds stroke or point budget",
         )
       }
-      if change is FinishInk(_) {
+      if change is FinishInk(_) || change is AddInk(_, _, _) {
         let ink = show.ink.copy()
         ink[show.index] = ink.get(show.index).unwrap_or([]) + [stroke]
         {

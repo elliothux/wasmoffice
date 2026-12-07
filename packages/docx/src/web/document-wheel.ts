@@ -158,3 +158,15 @@ export function bindDocumentViewport(
   input.addEventListener("blur", host.onBlur, { signal });
   input.addEventListener("focus", host.onFocus, { signal });
 }
+
+export function scrollDocxPageEdge(
+  viewport: HTMLElement,
+  edge: "top" | "bottom" | undefined,
+): void {
+  if (edge === "top") viewport.scrollTop = 0;
+  else if (edge === "bottom")
+    viewport.scrollTop = Math.max(
+      0,
+      viewport.scrollHeight - viewport.clientHeight,
+    );
+}

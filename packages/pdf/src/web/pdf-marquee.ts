@@ -1,6 +1,7 @@
 import type { PdfLayout, PdfQuery, PdfRedactionRegion } from "../core/pdf.js";
 import type { PdfCanvas } from "./pdf-canvas.js";
 import type { PdfReading } from "./pdf-reading.js";
+import { PointerTransformSession } from "@open-document/web-core/interaction-session";
 
 export type PdfMarqueeMode = "note" | "Square" | "Circle" | "redaction";
 
@@ -55,6 +56,9 @@ function roundPt(value: number): number {
 export class PdfMarquee {
   private currentMode: PdfMarqueeMode | null = null;
   private gesture: PdfMarqueeGesture | undefined;
+  private readonly preview = new PointerTransformSession<PdfMarqueeGesture>(
+    () => this.renderBox(),
+  );
   private readonly box = document.createElement("div");
   private readonly events = new AbortController();
   private locale: "zh-CN" | "en-US" = "en-US";
@@ -286,7 +290,7 @@ export class PdfMarquee {
     const point = this.pageCoords(gesture.target, event.clientX, event.clientY);
     gesture.currentX = point.x;
     gesture.currentY = point.y;
-    this.renderBox();
+    this.preview.update(gesture);
   }
 
   private onPointerUp(event: PointerEvent): void {
@@ -364,6 +368,7 @@ export class PdfMarquee {
   }
 
   private releaseGesture(): void {
+    this.preview.finish();
     const gesture = this.gesture;
     this.gesture = undefined;
     this.box.remove();

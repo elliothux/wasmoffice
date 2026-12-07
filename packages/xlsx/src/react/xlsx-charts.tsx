@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -250,6 +251,7 @@ export function XlsxCharts({
   seriesSelection?: Promise<unknown> | undefined;
 }) {
   const handledSelection = useRef<Promise<unknown>>(undefined);
+  const id = useId();
   const t = messages(state.locale);
   const [range, setRange] = useState("");
   const [kind, setKind] = useState<XlsxChartSettings["kind"]>("column");
@@ -371,7 +373,6 @@ export function XlsxCharts({
               <label>
                 {t.cellRange}
                 <input
-                  aria-label={t.cellRange}
                   value={range}
                   placeholder={editor.currentState.selection.address}
                   maxLength={256}
@@ -386,9 +387,9 @@ export function XlsxCharts({
                 {t.nameFromSelection}
               </button>
               <label>
-                {t.chartKind}
+                <span id={`${id}-kind`}>{t.chartKind}</span>
                 <select
-                  aria-label={t.chartKind}
+                  aria-labelledby={`${id}-kind`}
                   value={kind}
                   onChange={(event) => {
                     const next = xlsxChartKinds.find(
@@ -457,9 +458,9 @@ export function XlsxCharts({
       )}
       {!targetId && !!catalog?.items.length && (
         <label>
-          {t.chartChoose}
+          <span id={`${id}-choose`}>{t.chartChoose}</span>
           <select
-            aria-label={t.chartChoose}
+            aria-labelledby={`${id}-choose`}
             value={draft?.id ?? ""}
             onChange={(event) =>
               setDraft(
@@ -490,11 +491,7 @@ export function XlsxCharts({
             colorTarget.kind !== "bubble" &&
             colorTarget.kind !== "surface" && (
               <XlsxChartColors
-                key={JSON.stringify([
-                  catalog.sheet,
-                  colorTarget.id,
-                  colorTarget.kind,
-                ])}
+                key={`${catalog.sheet}:${colorTarget.id}`}
                 chart={colorTarget}
                 sheet={catalog.sheet}
                 revision={catalog.revision}
@@ -571,9 +568,9 @@ export function XlsxCharts({
                     ] as const
                   ).map(([key, label]) => (
                     <label key={key}>
-                      {label}
+                      <span id={`${id}-${key}`}>{label}</span>
                       <textarea
-                        aria-label={label}
+                        aria-labelledby={`${id}-${key}`}
                         required
                         rows={3}
                         maxLength={8199}
@@ -588,9 +585,9 @@ export function XlsxCharts({
                     </label>
                   ))}
                   <label>
-                    {t.chartData}
+                    <span id={`${id}-data`}>{t.chartData}</span>
                     <textarea
-                      aria-label={t.chartData}
+                      aria-labelledby={`${id}-data`}
                       rows={4}
                       readOnly
                       value={draft.data}
@@ -645,7 +642,6 @@ export function XlsxCharts({
               <label>
                 {t.xlsxShapeAnchor}
                 <select
-                  aria-label={t.xlsxShapeAnchor}
                   value={draft.anchor}
                   onChange={(event) => {
                     const anchor = event.currentTarget.value;

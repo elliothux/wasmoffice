@@ -1,5 +1,5 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { PptxConnectorEnd } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -80,7 +80,7 @@ export function PptxConnectors({
     query = editor.getSnapshot().data;
   const selected = query.objects.find((o) => o.id === query.selection.object);
   const connector = selected?.connector;
-  const [kind, setKind] = useState<
+  const [kind, setKind] = useTargetDraftState<
     | "straight"
     | "rightAngle"
     | "elbow"
@@ -90,8 +90,9 @@ export function PptxConnectors({
     | "curved2"
     | "curved4"
     | "curved5"
-  >(!insert && connector?.kind ? connector.kind : "straight");
-  const [points, setPoints] = useState<PptxConnectorEnd[]>(
+  >("", !insert && connector?.kind ? connector.kind : "straight");
+  const [points, setPoints] = useTargetDraftState<PptxConnectorEnd[]>(
+    "",
     !insert && connector?.start && connector.end
       ? [{ ...connector.start }, { ...connector.end }]
       : [

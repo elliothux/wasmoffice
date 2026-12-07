@@ -20,9 +20,6 @@ pub fn Session::insert_picture(
   check_picture_text(name, description)
   let dimensions = self.resolved_dimensions(current, probe, profile)
   let pictures = self.sheet_objects(current, dimensions)
-  guard pictures.length() < 256 else {
-    @failure.reject("limit-exceeded", "Worksheet picture count exceeds256")
-  }
   let range = if self.selection.0 == sheet {
     self.selection.1
   } else {
@@ -35,14 +32,9 @@ pub fn Session::insert_picture(
     height,
   }
   check_picture_rect("move", rect, dimensions)
-  let (media_part, mime, width, height) = self.new_picture_part(bytes)
+  let (media_part, mime, _, _) = self.new_picture_part(bytes)
   if images is Some(images) {
-    let decoded = images.get(picture_key(media_part))
-    guard decoded.width == width && decoded.height == height else {
-      @failure.reject(
-        "missing-image", "Decoded worksheet picture dimensions differ",
-      )
-    }
+    ignore(images.get(picture_key(media_part)))
   }
   let identity = for i in 1..<=16384 {
     if !pictures.any(p => p.id == i.to_string()) {

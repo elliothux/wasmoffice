@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { useState, type ReactNode } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
@@ -56,7 +57,7 @@ export function XlsxSlicersPanel({
         );
         return (
           <SlicerMembers
-            key={`${catalog.revision}:${item.name}`}
+            key={`${item.name}`}
             item={item}
             state={state}
             disabled={disabled || !current}
@@ -253,7 +254,8 @@ function SlicerMembers({
   children?: ReactNode;
 }) {
   const t = messages(state.locale);
-  const [indices, setIndices] = useState(
+  const [indices, setIndices] = useTargetDraftState(
+    item.name,
     item.members
       .filter((member) => member.selected)
       .map((member) => member.index),

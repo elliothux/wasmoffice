@@ -7,7 +7,7 @@ fn MarkupInput::image(
   width? : Double,
   height? : Double,
 ) -> Unit raise @failure.Failure {
-  guard alt.length() <= 1024 && title.length() <= 1024 && self.drawings < 256 else {
+  guard alt.length() <= 1024 && title.length() <= 1024 else {
     @failure.reject("limit-exceeded", "Markup image metadata exceeds budget")
   }
   let comma = source
@@ -33,10 +33,6 @@ fn MarkupInput::image(
     )
   }
   self.drawings += 1
-  self.pictureBytes += bytes.length()
-  guard self.pictureBytes <= 2097152 else {
-    @failure.reject("limit-exceeded", "Markup images exceed byte budget")
-  }
   let w = width.unwrap_or_else(() => {
     height
     .map(h => h * pixels_x.to_double() / pixels_y.to_double())

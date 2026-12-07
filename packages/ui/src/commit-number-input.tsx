@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useTargetDraft } from "./target-draft.js";
 
 export function CommitNumberInput({
   value,
@@ -6,9 +7,8 @@ export function CommitNumberInput({
   max,
   disabled,
   readOnly,
-  revision,
+  targetIdentity = "",
   pendingCommands,
-  preserveFocusedDraft,
   commitUnchanged,
   label,
   describedBy,
@@ -23,9 +23,9 @@ export function CommitNumberInput({
   max: number;
   disabled?: boolean;
   readOnly?: boolean;
+  targetIdentity?: string | undefined;
   revision?: number | undefined;
   pendingCommands?: number | undefined;
-  preserveFocusedDraft?: boolean;
   commitUnchanged?: boolean;
   label?: string;
   describedBy?: string | undefined;
@@ -36,59 +36,55 @@ export function CommitNumberInput({
   apply(value: number): void | Promise<void>;
 }) {
   const current = value === null ? "" : String(value);
-  const field = useRef<HTMLInputElement>(null);
-  const [writes, setWrites] = useState(0);
-  const submitted = useRef<number | undefined>(undefined);
-  const editedWhileWriting = useRef(false);
-  const dirty = useRef(false);
-  useLayoutEffect(() => {
-    if (!field.current || writes) return;
-    if (
-      preserveFocusedDraft &&
-      dirty.current &&
-      field.current.matches(":focus")
-    )
-      return;
-    if (!editedWhileWriting.current || submitted.current !== value) {
-      field.current.value = current;
-      if (commitUnchanged) dirty.current = false;
-    }
-    editedWhileWriting.current = false;
-    submitted.current = undefined;
-  }, [current, revision, value, writes, preserveFocusedDraft, commitUnchanged]);
+  const draft = useTargetDraft(targetIdentity, current);
+  const [writes, setWrites] = useState<
+    readonly { target: string; value: number }[]
+  >([]);
+  const submitted = useRef<(typeof writes)[number] | undefined>(undefined);
+  const dirty = useRef<string | undefined>(undefined);
+  const activeSubmission =
+    submitted.current?.target === targetIdentity
+      ? submitted.current.value
+      : undefined;
+  const activeWrites = writes.filter(
+    (write) => write.target === targetIdentity,
+  ).length;
   const valid = (input: HTMLInputElement) =>
     !input.readOnly &&
     !input.matches(":disabled") &&
     input.validity.valid &&
     (accept?.(input.valueAsNumber) ?? true);
   const commit = (input: HTMLInputElement, explicit = false) => {
-    const confirmed = explicit || dirty.current;
-    dirty.current = false;
+    const confirmed = explicit || dirty.current === targetIdentity;
+    dirty.current = undefined;
     const next = input.valueAsNumber;
     const validDraft = valid(input);
-    const previous = submitted.current ?? value;
-    input.value = previous === null ? "" : String(previous);
-    editedWhileWriting.current = false;
+    const previous = activeSubmission ?? value;
     if (
       !validDraft ||
-      next === submitted.current ||
+      next === activeSubmission ||
       (commitUnchanged ? !confirmed : next === previous)
     ) {
+      draft.reset();
       onDraftChange?.(null);
       return;
     }
-    const write = apply(next);
-    if (pendingCommands === undefined || !write) return;
-    // Only an explicitly scoped writer may accept the next draft before acknowledgment.
-    submitted.current = next;
-    input.value = String(next);
-    setWrites((count) => count + 1);
-    const settled = () => setWrites((count) => count - 1);
-    void write.then(settled, settled);
+    draft.commit(String(next), () => {
+      const write = apply(next);
+      if (pendingCommands === undefined || !write) return write;
+      const submission = { target: targetIdentity, value: next };
+      submitted.current = submission;
+      setWrites((pending) => [...pending, submission]);
+      const settled = () => {
+        if (submitted.current === submission) submitted.current = undefined;
+        setWrites((pending) => pending.filter((item) => item !== submission));
+      };
+      void write.then(settled, settled);
+      return write;
+    });
   };
   return (
     <input
-      ref={field}
       type="number"
       aria-label={label}
       aria-describedby={describedBy}
@@ -97,32 +93,34 @@ export function CommitNumberInput({
       min={min}
       max={max}
       disabled={disabled}
-      readOnly={readOnly && !(writes > 0 && writes === pendingCommands)}
-      defaultValue={current}
+      readOnly={
+        readOnly && !(activeWrites > 0 && activeWrites === pendingCommands)
+      }
+      value={draft.value}
+      onFocus={draft.onFocus}
       placeholder={placeholder}
       onChange={({ currentTarget }) => {
-        dirty.current = true;
+        dirty.current = targetIdentity;
         onDraftChange?.(
           valid(currentTarget) &&
-            currentTarget.valueAsNumber !== (submitted.current ?? value)
+            currentTarget.valueAsNumber !== (activeSubmission ?? value)
             ? currentTarget.valueAsNumber
             : null,
         );
-        editedWhileWriting.current = writes > 0;
+        draft.setValue(currentTarget.value);
       }}
-      onBlur={(event) => commit(event.currentTarget)}
+      onBlur={(event) => {
+        commit(event.currentTarget);
+        draft.onBlur(event);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
         if (event.key === "Escape") {
-          dirty.current = false;
+          dirty.current = undefined;
           onDraftChange?.(null);
-          editedWhileWriting.current = false;
-          event.currentTarget.value =
-            submitted.current === undefined
-              ? current
-              : String(submitted.current);
+          draft.reset();
         } else commit(event.currentTarget, true);
       }}
     />

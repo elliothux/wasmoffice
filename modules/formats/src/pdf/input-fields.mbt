@@ -19,7 +19,7 @@ priv struct FormField {
 }
 
 ///|
-fn PdfSession::fields(
+fn PdfSession::read_fields(
   self : PdfSession,
 ) -> Array[FormField] raise @failure.Failure {
   let document = self.document
@@ -34,11 +34,7 @@ fn PdfSession::fields(
   }
   let page_widgets : Map[Int32, String] = Map([])
   for page in self.pages {
-    for
-      reference in annotation_refs(
-        document,
-        document.lookup_object_or_null(page.number),
-      ) {
+    for reference in self.page_annotation_index(page).references {
       if reference is PdfIndirect(id) &&
         is_name(raw(resolve(document, reference), "Subtype"), "Widget") {
         guard !page_widgets.contains(id) &&
@@ -377,19 +373,31 @@ fn FormField::radio_export_value(self : FormField, widget : Int32) -> String {
 }
 
 ///|
-fn query_widget_placement(
-  document : @pdflite.PdfDocument,
+fn PdfSession::query_widget_placement(
+  self : PdfSession,
   widget : Int32,
   page : SourcePage?,
 ) -> PdfPlacement? {
   guard page is Some(page) else { return None }
-  try {
+  let placements = self.overlayIndex.widget_placements
+  let key = (widget, page.id)
+  if placements.get(key) is Some(summary) {
+    return summary.value
+  }
+  let dependencies = Set([widget, page.number])
+  let document = self.document
+  let value = try {
     let object = document.lookup_object_or_null(widget)
-    let flags = get(document, object, "F")
+    let flags = get(document, object, "F", dependencies~)
     if flags != @syntax.PdfNull && (integer(flags) & (1 | 2 | 32)) != 0 {
       None
     } else {
-      let placement = field_widget_placement(document, object, page)
+      let placement = field_widget_placement(
+        document,
+        object,
+        page,
+        dependencies~,
+      )
       if placement.width > 0 && placement.height > 0 {
         Some(placement)
       } else {
@@ -399,12 +407,16 @@ fn query_widget_placement(
   } catch {
     _ => None
   }
+  if placements.length() < FieldWidgetCount {
+    placements[key] = { value, dependencies, }
+  }
+  value
 }
 
 ///|
-fn field_query(
+fn PdfSession::field_query(
+  self : PdfSession,
   field : FormField,
-  document : @pdflite.PdfDocument,
   pages : Map[String, SourcePage],
 ) -> PdfQueryField raise @failure.Failure {
   {
@@ -421,7 +433,7 @@ fn field_query(
     widgets: field.widgets.map(widget => {
       id: widget.0.to_string(),
       page: widget.1,
-      placement: query_widget_placement(document, widget.0, pages.get(widget.1)),
+      placement: self.query_widget_placement(widget.0, pages.get(widget.1)),
       exportValue: field.radio_export_value(widget.0),
     }),
   }
@@ -438,14 +450,7 @@ pub fn PdfSession::set_field(
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   pdf_bound(self.budget, () => {
-    let fields = self.fields()
-    let mut selected : FormField? = None
-    for field in fields {
-      if field.id == id {
-        selected = Some(field)
-      }
-    }
-    guard selected is Some(field) else {
+    guard self.field_index().1.get(id) is Some(field) else {
       @failure.reject("invalid-operation", "Unknown PDF field")
     }
     guard field.reason.is_empty() else {
@@ -498,6 +503,6 @@ pub fn PdfSession::set_field(
         .object(field.number)
         .with_entry(pdf_name("V"), pdf_string(text))
     }
-    tx.commit(self.current)
+    tx.commit(self.current, overlay_only=true)
   })
 }

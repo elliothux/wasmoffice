@@ -2,19 +2,23 @@
 fn text_source_color(
   theme : Theme,
   sources : Array[Ref],
+  approximate~ : () -> Unit = () => (),
 ) -> String raise @failure.Failure {
   for source in sources {
     let value = if source.node.name == "fontRef" {
       if source.tree.children.get(source.node.id).unwrap_or([]).is_empty() {
-        ""
+        ("", 1.0)
       } else {
-        color(theme, source)
+        color_rgba(theme, source)
       }
     } else {
-      fill(theme, [source])
+      fill_rgba(theme, [source])
     }
-    if !value.is_empty() {
-      break value
+    if !value.0.is_empty() {
+      if value.1 != 1 {
+        approximate()
+      }
+      break color_over_white(value)
     }
   } nobreak {
     "000000"
@@ -27,6 +31,7 @@ fn text_style(
   sources : Array[Ref],
   text : String,
   default_font : String,
+  approximate~ : () -> Unit = () => (),
 ) -> @layout.TextStyle raise @failure.Failure {
   let size = number(attribute(sources, "sz").unwrap_or("1800"), 100, 102400) /
     100
@@ -88,7 +93,7 @@ fn text_style(
   } nobreak {
     attribute(children(sources, "latin"), "typeface").unwrap_or(default_font)
   }
-  let source_color = text_source_color(theme, sources)
+  let source_color = text_source_color(theme, sources, approximate~)
   for source in sources {
     if source.node.attribute("cap") is Some(value) &&
       !["none", "all", "small"].contains(value) {
@@ -221,6 +226,9 @@ fn no_text_warp(properties : Array[Ref]) -> Bool raise @failure.Failure {
 }
 
 ///|
+const TransparentTextWarning : String = "Transparent text color is approximated over white"
+
+///|
 fn read_text(
   opc : @opc.Package,
   cache : SourceCache,
@@ -322,6 +330,11 @@ fn read_text(
     },
   }
   let mut reason = ""
+  let approximate = fn() {
+    if reason.is_empty() {
+      reason = TransparentTextWarning
+    }
+  }
   for item in properties {
     let fit_reason = text_fit_reason(item)
     if !fit_reason.is_empty() {
@@ -416,7 +429,7 @@ fn read_text(
       let item : Ref = { tree: current.tree, node, }
       if item.math_source() is Some((source, align)) {
         let formula = source.read_math(
-          text_style(theme, run_defaults, "0", default_font),
+          text_style(theme, run_defaults, "0", default_font, approximate~),
         )
         runs.push({
           source: Some(item),
@@ -485,7 +498,13 @@ fn read_text(
           presentation_date_format(item, style_sources)
         }),
         text,
-        parts: styled_text(theme, style_sources, text, default_font),
+        parts: styled_text(
+          theme,
+          style_sources,
+          text,
+          default_font,
+          approximate~,
+        ),
       })
       units += text.length()
     }
@@ -500,7 +519,7 @@ fn read_text(
         math: None,
         date_field: None,
         text: "",
-        parts: styled_text(theme, style_sources, "", default_font),
+        parts: styled_text(theme, style_sources, "", default_font, approximate~),
       })
     }
     guard runs.iter().fold(init=0, (sum, run) => sum + run.text.length()) <=

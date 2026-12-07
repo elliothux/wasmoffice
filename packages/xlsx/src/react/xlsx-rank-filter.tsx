@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { XlsxFilterColumn, XlsxRankFilter } from "../web/xlsx.js";
 import type { UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -18,7 +18,8 @@ export function XlsxRankFilterForm({
   state: UiSnapshot;
 }) {
   const t = messages(state.locale);
-  const [draft, setDraft] = useState<XlsxRankFilter>(
+  const [draft, setDraft] = useTargetDraftState<XlsxRankFilter>(
+    String(column),
     criterion?.kind === "rank"
       ? criterion
       : { kind: "rank", column, value: 10, top: true, percent: false },

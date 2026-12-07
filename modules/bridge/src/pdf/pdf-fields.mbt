@@ -222,13 +222,15 @@ let field_handlers : Map[
   },
   "setPdfFieldValue": (context, session, input) => {
     let command : FieldValueRequest = @common.request(input)
-    session
-    .set_field(
-      command.revision.value,
-      command.field,
-      command.value,
-      context.probe,
-      command.profile.value,
+    context.domains
+    .pdf(
+      session.set_field(
+        command.revision.value,
+        command.field,
+        command.value,
+        context.probe,
+        command.profile.value,
+      ),
     )
     .stringify()
   },

@@ -201,7 +201,7 @@ export function PptxPicture({
       </fieldset>
       {tileSettings}
       <PictureForms
-        key={JSON.stringify([object?.id, picture?.mode])}
+        key={object?.id}
         controller={controller}
         state={state}
         editor={editor}

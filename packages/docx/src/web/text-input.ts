@@ -7,7 +7,7 @@ import {
 import type { EditState, DocxSelection } from "../core/foundation.js";
 
 import {
-  NativeTextInput,
+  TextEditSession,
   type NativeInputHost,
 } from "@open-document/web-core/text-input";
 
@@ -15,7 +15,7 @@ interface InputHost extends Omit<NativeInputHost<EditState>, "limit"> {
   layoutId(): number;
 }
 
-export class TextInput extends NativeTextInput<EditState> {
+export class TextInput extends TextEditSession<EditState> {
   constructor(
     input: HTMLTextAreaElement,
     signal: AbortSignal,

@@ -6,13 +6,51 @@ import type {
 import type { PptxClient } from "./pptx.js";
 import type { PresentationCanvas } from "./presentation-canvas.js";
 
+type OutputFormat = "pptx" | "pdf" | "png" | "jpeg" | "images" | "jpegs";
+
+export function createPresentationOutputs(
+  run: (
+    format: OutputFormat,
+    outputBytes?: number,
+    scale?: number,
+    all?: boolean,
+    hidden?: boolean,
+  ) => Promise<readonly EditorOutput[]>,
+) {
+  return {
+    save: async () => (await run("pptx"))[0]!,
+    exportPdf: async (all = true, hidden = false, outputBytes?: number) =>
+      (await run("pdf", outputBytes, 1, all, hidden))[0]!,
+    exportPng: async (scale = 1, outputBytes?: number) =>
+      (await run("png", outputBytes, scale))[0]!,
+    exportJpeg: async (scale = 1, outputBytes?: number) =>
+      (await run("jpeg", outputBytes, scale))[0]!,
+    exportPageImages(
+      scale = 1,
+      outputBytes?: number,
+      hidden = false,
+      format: "png" | "jpeg" = "png",
+    ) {
+      if (format !== "png" && format !== "jpeg")
+        return Promise.reject(new Error("Unsupported image output format"));
+      return run(
+        format === "jpeg" ? "jpegs" : "images",
+        outputBytes,
+        scale,
+        true,
+        hidden,
+      );
+    },
+  };
+}
+
 export async function presentationOutputs(
   client: PptxClient,
   surface: PresentationCanvas,
   state: PptxQuery,
   layout: PptxLayout | undefined,
   profile: Record<string, string>,
-  format: "pptx" | "pdf" | "png" | "jpeg" | "images" | "jpegs",
+  format: OutputFormat,
   all: boolean,
   hidden: boolean,
   outputBytes: number,
@@ -30,7 +68,7 @@ export async function presentationOutputs(
   if (collection)
     buffers = await surface.exportPageImages(
       client,
-      revision,
+      state,
       profile,
       scale,
       outputBytes,

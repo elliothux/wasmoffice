@@ -14,6 +14,10 @@ priv struct PivotLocation {
 fn Session::pivot_locations(
   self : Session,
 ) -> Array[PivotLocation] raise @failure.Failure {
+  let cache = self.read_cache()
+  if cache.pivots is Some(pivots) {
+    return pivots
+  }
   let result : Array[PivotLocation] = []
   let relations = self.relationships()
   for sheet in self.sheets {
@@ -111,6 +115,7 @@ fn Session::pivot_locations(
       })
     }
   }
+  cache.pivots = Some(result)
   result
 }
 

@@ -20,7 +20,10 @@ priv struct TextWatermarkRequest {
 }
 
 ///|
-fn watermark_value(value : Json) -> @model.Watermark? raise @failure.Failure {
+fn watermark_value(
+  inputs : @common.InputBytes,
+  value : Json,
+) -> @model.Watermark? raise @failure.Failure {
   if value is Null {
     return None
   }
@@ -34,10 +37,10 @@ fn watermark_value(value : Json) -> @model.Watermark? raise @failure.Failure {
     }
     let image = match image {
       String(key) => @model.WatermarkImage::Resource(key)
-      { "bytes": String(bytes), .. } as input if input is Object(fields) &&
+      { "bytes": bytes, .. } as input if input is Object(fields) &&
         fields.length() == 1 =>
         @model.WatermarkImage::Data(
-          @common.byte_input(bytes, @model.ImageInputBytes),
+          inputs.read(@common.request(bytes), @model.ImageInputBytes),
         )
       _ => @failure.reject("invalid-operation", "Invalid watermark image")
     }

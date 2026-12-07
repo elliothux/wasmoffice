@@ -73,7 +73,7 @@ export function XlsxQuickFormatPainter({
       snapshot.busy ||
       snapshot.paused ||
       snapshot.composition ||
-      snapshot.stopped ||
+      snapshot.recoveryNeeded ||
       snapshot.closed
     )
       return;

@@ -550,12 +550,17 @@ export const xlsxDrawingCommands = {
   },
   prepareImageXlsx(
     session: XlsxRuntime,
-    { revision, key }: { revision: number; key: string },
+    {
+      revision,
+      key,
+      encodedImages,
+    }: { revision: number; key: string; encodedImages?: boolean },
   ): ImagePreparation {
     const image = session.call<ImagePreparation<number>>({
       operation: "prepareImageXlsx",
       revision,
       key,
+      encodedImages,
     });
     return { ...image, bytes: session.outputBytes(image.bytes) };
   },

@@ -1,3 +1,8 @@
+import {
+  CatalogButton,
+  useCatalogLocked,
+} from "@open-document/ui/catalog-button";
+import { useEditorSlice } from "@open-document/ui/use-editor-slice";
 import { pptxReason } from "../web/presentation-messages.js";
 import type { PptxQuery } from "../core/pptx.js";
 import {
@@ -31,7 +36,7 @@ import { presentationThumbnailVersion } from "../web/presentation-semantics.js";
 export function PptxSlideList(props: PanelProps) {
   const {
     file: { editor },
-    disabled,
+    controller,
     state,
   } = props;
   const query = editor.getSnapshot().data;
@@ -40,24 +45,26 @@ export function PptxSlideList(props: PanelProps) {
       editor.preview({ slide, revision, signal }),
     [editor],
   );
-  const version = useCallback(
-    (slide: string) =>
-      presentationThumbnailVersion(editor, slide, query.revision),
-    [editor, query.revision],
-  );
+  const readThumbnails = useCallback(() => {
+    const snapshot = editor.getSnapshot();
+    const { slides, slide, revision } = snapshot.data;
+    return {
+      keys: slides.map(({ id }) => id),
+      active: slide,
+      revision,
+      paused:
+        controller.store.get("interactionLock").disabled ||
+        editor.pointerPressed ||
+        !!snapshot.busy ||
+        snapshot.recoveryNeeded,
+      version: (id: string) =>
+        presentationThumbnailVersion(editor, id, revision),
+    };
+  }, [controller, editor]);
   const thumbnails = useThumbnails(
     loadThumbnail,
-    query.slides.map(({ id }) => id),
-    query.slide,
-    query.revision,
-    {
-      paused:
-        disabled ||
-        !!state.document?.busy ||
-        !!state.document?.dragging ||
-        !!state.document?.stopped,
-      version,
-    },
+    controller.subscribe,
+    readThumbnails,
   );
   return (
     <PptxSlideRail locale={state.locale}>
@@ -83,7 +90,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const drag = useRef<{ slide: string; revision: number } | null>(null);
   const [drop, setDrop] = useState<string>();
-  const canEdit = state.mode === "edit" && !state.document?.stopped;
+  const canEdit = state.mode === "edit" && !state.document?.recoveryNeeded;
   const [menuHandle] = useState(() => createRibbonMenuHandle());
   const [menu, setMenu] = useState<{
     file: PanelProps["file"];
@@ -103,8 +110,9 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
     if (!stale) return;
     if (canEdit && workspace) menuHandle.close();
     setMenu(undefined);
-  });
+  }, [canEdit, file, menu, menuHandle, workspace]);
   const canMove = canEdit && !disabled && !query.slideOrderReason;
+  const locked = () => controller.store.get("interactionLock").disabled;
   const active = sections.find((s) => s.slides.includes(query.slide))?.id;
   useEffect(() => {
     drag.current = null;
@@ -133,7 +141,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
   const page = (id: string) => {
     const index = indices.get(id)!,
       slide = query.slides[index]!;
-    const label = `${index + 1}. ${slide.title || t.slide}${slide.hidden ? ` (${t.hiddenSlide})` : ""}`;
+    const caption = { props, id, index, hidden: slide.hidden };
     return (
       <div
         className="od-slide-entry"
@@ -141,7 +149,13 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
         data-slide-id={id}
         data-drop={drop === id || undefined}
         onDragOver={(event) => {
-          if (!canMove || !drag.current || drag.current.slide === id) return;
+          if (
+            locked() ||
+            !canMove ||
+            !drag.current ||
+            drag.current.slide === id
+          )
+            return;
           event.preventDefault();
           event.dataTransfer.dropEffect = "move";
           setDrop(id);
@@ -155,7 +169,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
         }}
         onDrop={(event) => {
           const source = drag.current;
-          if (!canMove || !source || source.slide === id) return;
+          if (locked() || !canMove || !source || source.slide === id) return;
           event.preventDefault();
           drag.current = null;
           setDrop(undefined);
@@ -168,20 +182,25 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
           );
         }}
       >
-        <button
+        <CatalogButton
+          controller={controller}
           type="button"
           className="od-slide-select"
-          disabled={disabled || !!state.document?.stopped}
+          navigation
+          disabled={disabled}
           draggable={canMove && query.slides.length > 1}
           aria-keyshortcuts={canMove ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           aria-current={query.slide === id ? "page" : undefined}
           onClick={() => controller.run(() => editor.showSlide(id))}
           onDragStart={(event) => {
-            if (!canMove || editor.getSnapshot().busy) {
+            if (!canMove || locked() || editor.getSnapshot().busy) {
               event.preventDefault();
               return;
             }
-            drag.current = { slide: id, revision: query.revision };
+            drag.current = {
+              slide: id,
+              revision: editor.getSnapshot().revision,
+            };
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData(
               "application/x-open-document-slide",
@@ -195,20 +214,21 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
           onKeyDown={(event) => {
             if (
               !canMove ||
+              locked() ||
               !event.altKey ||
               (event.key !== "ArrowUp" && event.key !== "ArrowDown")
             )
               return;
             const target = index + (event.key === "ArrowUp" ? -1 : 1);
             if (target < 0 || target >= query.slides.length) return;
-            const { busy, blocking } = editor.getSnapshot();
+            const { busy, blocking, revision } = editor.getSnapshot();
             if (blocking) return;
             event.preventDefault();
             controller.run(() =>
               editor.editSlides(
                 { action: "move", index: target },
                 id,
-                busy ? undefined : query.revision,
+                busy ? undefined : revision,
               ),
             );
           }}
@@ -219,18 +239,10 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
             className="od-slide-preview"
             aspectRatio={query.width / query.height}
           />
-          <span>{label}</span>
-        </button>
+          <SlideCaption {...caption} />
+        </CatalogButton>
         {canEdit && workspace && (
-          <RibbonMenuTrigger
-            handle={menuHandle}
-            data-slide-id={id}
-            aria-label={t.slideActions + " · " + label}
-            className="od-slide-menu"
-            disabled={disabled}
-          >
-            <Icon name="more-horizontal" />
-          </RibbonMenuTrigger>
+          <SlideMenuTrigger {...caption} handle={menuHandle} />
         )}
       </div>
     );
@@ -265,7 +277,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
             }
             const trigger = details.trigger;
             const id = trigger?.getAttribute("data-slide-id");
-            const actions = id && !disabled ? slideActions(props, id) : [];
+            const actions = id && !locked() ? slideActions(props, id) : [];
             if (!trigger || !actions.length) {
               details.cancel();
               return;
@@ -274,7 +286,8 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
           }}
         >
           {menu?.file === file && (
-            <RibbonMenuPopup
+            <SlideMenuPopup
+              controller={controller}
               actions={menu.actions}
               portal={workspace.portal}
               disabled={disabled}
@@ -284,22 +297,24 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
       )}
       {sections.length > 0 && (
         <div className="od-section-actions">
-          <button
+          <CatalogButton
+            controller={controller}
             type="button"
             disabled={disabled}
             onClick={() => setCollapsed(new Set(sections.map((s) => s.id)))}
           >
             <Icon name="chevron-up" />
             {t.collapseSections}
-          </button>
-          <button
+          </CatalogButton>
+          <CatalogButton
+            controller={controller}
             type="button"
             disabled={disabled}
             onClick={() => setCollapsed(new Set())}
           >
             <Icon name="chevron-down" />
             {t.expandSections}
-          </button>
+          </CatalogButton>
         </div>
       )}
       {query.slides.filter((s) => !owned.has(s.id)).map((s) => page(s.id))}
@@ -309,7 +324,8 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
           id = `${prefix}-${section.id}`;
         return (
           <div key={section.id} role="group" aria-label={name}>
-            <button
+            <CatalogButton
+              controller={controller}
               type="button"
               className="od-section-heading"
               disabled={disabled}
@@ -329,7 +345,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
             >
               <Icon name={folded ? "chevron-right" : "chevron-down"} />
               {name} ({section.slides.length})
-            </button>
+            </CatalogButton>
             <div id={id} className="od-section-pages" hidden={folded}>
               {section.slides.map(page)}
             </div>
@@ -343,7 +359,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
     <RibbonContextMenuRoot
       onOpenChange={(open, details) => {
         if (open) {
-          if (!contextSlideRef.current || disabled) details.cancel();
+          if (!contextSlideRef.current || locked()) details.cancel();
           return;
         }
         contextSlideRef.current = undefined;
@@ -357,7 +373,7 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
               ? event.target.closest<HTMLElement>("[data-slide-id]")
               : null;
           const id = entry?.getAttribute("data-slide-id") ?? undefined;
-          if (!id || disabled) {
+          if (!id || locked()) {
             contextSlideRef.current = undefined;
             return;
           }
@@ -365,7 +381,8 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
           setContextSlide(id);
         }}
       />
-      <RibbonContextMenuPopup
+      <SlideContextMenuPopup
+        controller={controller}
         actions={contextActions}
         label={t.slideActions}
         portal={workspace.portal}
@@ -373,6 +390,67 @@ function SlideNavigationView({ props, thumbnails, query }: NavigationProps) {
       />
     </RibbonContextMenuRoot>
   );
+}
+
+interface SlideCaptionProps {
+  props: PanelProps;
+  id: string;
+  index: number;
+  hidden: boolean;
+}
+
+function useSlideCaption({ props, index, id, hidden }: SlideCaptionProps) {
+  const { controller, file, state } = props;
+  const title = useEditorSlice(controller.store, "document", () => {
+    const slide = file.editor.getSnapshot().data.slides[index];
+    return slide?.id === id ? slide.title : undefined;
+  });
+  const t = messages(state.locale);
+  return `${index + 1}. ${title || t.slide}${hidden ? ` (${t.hiddenSlide})` : ""}`;
+}
+
+function SlideCaption(props: SlideCaptionProps) {
+  return <span>{useSlideCaption(props)}</span>;
+}
+
+function SlideMenuTrigger(
+  props: SlideCaptionProps & {
+    handle: ReturnType<typeof createRibbonMenuHandle>;
+  },
+) {
+  const label = useSlideCaption(props);
+  const locked = useCatalogLocked(props.props.controller);
+  const t = messages(props.props.state.locale);
+  return (
+    <RibbonMenuTrigger
+      handle={props.handle}
+      data-slide-id={props.id}
+      aria-label={t.slideActions + " · " + label}
+      className="od-slide-menu"
+      disabled={locked || props.props.disabled}
+    >
+      <Icon name="more-horizontal" />
+    </RibbonMenuTrigger>
+  );
+}
+
+function SlideMenuPopup({
+  controller,
+  disabled,
+  ...props
+}: Parameters<typeof RibbonMenuPopup>[0] & Pick<PanelProps, "controller">) {
+  const locked = useCatalogLocked(controller);
+  return <RibbonMenuPopup {...props} disabled={disabled || locked} />;
+}
+
+function SlideContextMenuPopup({
+  controller,
+  disabled,
+  ...props
+}: Parameters<typeof RibbonContextMenuPopup>[0] &
+  Pick<PanelProps, "controller">) {
+  const locked = useCatalogLocked(controller);
+  return <RibbonContextMenuPopup {...props} disabled={disabled || locked} />;
 }
 
 function sameNavigation(before: NavigationProps, after: NavigationProps) {
@@ -388,13 +466,12 @@ function sameNavigation(before: NavigationProps, after: NavigationProps) {
     p.workspace?.portal !== q.workspace?.portal ||
     p.state.locale !== q.state.locale ||
     p.state.mode !== q.state.mode ||
-    p.state.document?.stopped !== q.state.document?.stopped
+    p.state.document?.recoveryNeeded !== q.state.document?.recoveryNeeded
   )
     return false;
   if (a === b) return true;
   // Pointer previews replace the core query while the slide rail usually stays identical.
   return (
-    a.revision === b.revision &&
     a.slide === b.slide &&
     a.width === b.width &&
     a.height === b.height &&
@@ -403,11 +480,7 @@ function sameNavigation(before: NavigationProps, after: NavigationProps) {
     a.slides.length === b.slides.length &&
     a.slides.every((slide, i) => {
       const next = b.slides[i]!;
-      return (
-        slide.id === next.id &&
-        slide.hidden === next.hidden &&
-        slide.title === next.title
-      );
+      return slide.id === next.id && slide.hidden === next.hidden;
     }) &&
     a.sections.items.length === b.sections.items.length &&
     a.sections.items.every((section, i) => {

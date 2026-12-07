@@ -20,34 +20,34 @@ fn Session::replacements(
   parts : Map[String, @xml.Document],
   media~ : Map[String, Bytes] = self.media,
 ) -> Map[String, Bytes] {
-  let replacements = media.copy()
-  for name, document in parts {
-    if !document.is_original() || !self.opc.names.contains(name.to_lower()) {
-      replacements[name] = document.bytes()
-    }
-  }
-  if !document.is_original() {
-    replacements[self.main] = document.bytes()
-  }
-  replacements
+  Map::from_iter(
+    self
+    .part_updates(document, parts, media)
+    .iter()
+    .map(pair => (pair.0, pair.1.bytes())),
+  )
 }
 
 ///|
-fn Session::validated_xml(
+fn Session::part_updates(
   self : Session,
   document : @xml.Document,
   parts : Map[String, @xml.Document],
-) -> Set[String] {
-  let validated : Set[String] = Set([])
-  for name, part in parts {
-    if !part.is_original() || !self.opc.names.contains(name.to_lower()) {
-      validated.add(name)
+  media : Map[String, Bytes],
+) -> Map[String, @opc.PartUpdate] {
+  let replacements : Map[String, @opc.PartUpdate] = Map([])
+  for name, bytes in media {
+    replacements[name] = RawPart(bytes)
+  }
+  for name, document in parts {
+    if !document.is_original() || !self.opc.names.contains(name.to_lower()) {
+      replacements[name] = XmlPart(document)
     }
   }
   if !document.is_original() {
-    validated.add(self.main)
+    replacements[self.main] = XmlPart(document)
   }
-  validated
+  replacements
 }
 
 ///|

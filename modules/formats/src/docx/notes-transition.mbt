@@ -27,10 +27,16 @@ fn Session::note_transition(
   document : @xml.Document,
   parts : Map[String, @xml.Document],
 ) -> (Map[String, @xml.Document], Map[String, Array[@xml.Edit]], Int32) raise @failure.Failure {
-  if !self.document().nodes().any(note_reference) {
+  let original = self.document()
+  if (
+      self.main_story is Some(story) &&
+      story.plain &&
+      physical_equal(story.document, original)
+    ) ||
+    !original.nodes().any(note_reference) {
     return (parts, Map([]), 0)
   }
-  let before = note_reference_counts(self.document())
+  let before = note_reference_counts(original)
   let after = note_reference_counts(document)
   let removed : Set[(String, String)] = Set([])
   for key, count in before {

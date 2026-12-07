@@ -1,3 +1,4 @@
+import { useRepeatedPanelHeading } from "./panel-heading.js";
 import {
   useEffect,
   useLayoutEffect,
@@ -10,7 +11,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Dialog } from "@base-ui/react/dialog";
 import type { EditorController, UiSnapshot } from "./controller.js";
 import { messages } from "./messages.js";
-import type { OwnedFile } from "./types.js";
+import type { EditorHost, OwnedFile } from "./types.js";
 import { EditorCommandButton, useEditorCommand } from "./commands.js";
 import { Icon, type IconName } from "./icons.js";
 import type { RibbonAction } from "./ribbon.js";
@@ -92,10 +93,15 @@ export function Group({
   icon?: IconName;
   children: ReactNode;
 }) {
+  const repeated = useRepeatedPanelHeading(label);
   return (
     <div className="od-group" role="group" aria-label={label}>
       <div className="od-group-items">{children}</div>
-      <span className="od-group-label">
+      <span
+        className={
+          repeated ? "od-group-label od-repeat-heading" : "od-group-label"
+        }
+      >
         {icon && <Icon name={icon} />}
         {label}
       </span>
@@ -107,28 +113,31 @@ export function Group({
 export function NativeSlot({
   node,
   className,
+  onMount,
 }: {
   node: HTMLElement;
   className?: string;
+  onMount?: () => void;
 }) {
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     slot.current?.append(node);
+    onMount?.();
     return () => {
       node.remove();
     };
-  }, [node]);
+  }, [node, onMount]);
   return <div ref={slot} className={className} />;
 }
 
-export function FileMenu({
+export function FileMenu<E extends EditorHost>({
   controller,
   state,
   portal,
   actions,
 }: {
-  controller: EditorController;
-  state: UiSnapshot;
+  controller: EditorController<E>;
+  state: UiSnapshot<E>;
   portal: HTMLElement;
   actions?: readonly RibbonAction[] | undefined;
 }) {
@@ -419,13 +428,13 @@ function Shortcut({ keys }: { keys: string }) {
   );
 }
 
-export function EditorSettings({
+export function EditorSettings<E extends EditorHost>({
   controller,
   state,
   portal,
 }: {
-  controller: EditorController;
-  state: UiSnapshot;
+  controller: EditorController<E>;
+  state: UiSnapshot<E>;
   portal: HTMLElement;
 }) {
   const t = messages(state.locale);
@@ -502,13 +511,13 @@ function SettingChoice({
   );
 }
 
-export function LeaveConfirmation({
+export function LeaveConfirmation<E extends EditorHost>({
   controller,
   state,
   portal,
 }: {
-  controller: EditorController;
-  state: UiSnapshot;
+  controller: EditorController<E>;
+  state: UiSnapshot<E>;
   portal: HTMLElement;
 }) {
   const t = messages(state.locale),
@@ -561,16 +570,16 @@ export function LeaveConfirmation({
   );
 }
 
-export function ClipboardGroup({
+export function ClipboardGroup<E extends EditorHost>({
   controller,
   state,
   file,
   portal,
   disabled,
 }: {
-  controller: EditorController;
-  state: UiSnapshot;
-  file: OwnedFile;
+  controller: EditorController<E>;
+  state: UiSnapshot<E>;
+  file: OwnedFile<E>;
   portal: HTMLElement;
   disabled: boolean;
 }) {

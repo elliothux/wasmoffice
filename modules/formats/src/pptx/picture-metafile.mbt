@@ -192,6 +192,7 @@ fn read_picture_metafile(
     metafile: Some(styled),
     opacity,
     diagnostic: "",
+    approximate: false,
     read_only: if frame.read_only == frame.diagnostic {
       if frame.parent.is_empty() {
         ""

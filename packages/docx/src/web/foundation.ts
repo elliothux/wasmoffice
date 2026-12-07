@@ -1,3 +1,11 @@
+import type { FramePresentation } from "@open-document/web-core/frame";
+import type {
+  DocxEditCommand,
+  DocxPresentation,
+  DocxViewRequest,
+} from "../core/docx-frame.js";
+import type { EditState } from "../core/foundation.js";
+
 export { pasteDocxCells, pasteDocxSelection } from "./clipboard-input.js";
 
 export { checkDocxComment } from "../core/foundation.js";
@@ -17,10 +25,6 @@ export {
 import type { EngineHandle } from "@open-document/wasm";
 import type { DocxCommand, DocxResult } from "../core/docx-command.js";
 export type { DocxCommand, DocxResult } from "../core/docx-command.js";
-import {
-  prepareDocxFragmentImages,
-  prepareDocxImages,
-} from "./document-fragment-images.js";
 export type { DocxInputLimits } from "../core/docx-input.js";
 import { DocxWorkerSession } from "../headless.js";
 
@@ -75,6 +79,23 @@ const viewCommands = new Set<DocxCommand["operation"]>([
 
 export class FoundationClient extends DocxWorkerSession {
   readOnly = false;
+  private presentation: (() => DocxViewRequest) | undefined;
+  private readonly frames = new WeakMap<
+    EditState,
+    FramePresentation<DocxPresentation>
+  >();
+
+  configurePresentation(view: () => DocxViewRequest): void {
+    this.presentation = view;
+  }
+
+  takePresentation(
+    state: EditState,
+  ): FramePresentation<DocxPresentation> | undefined {
+    const frame = this.frames.get(state);
+    this.frames.delete(state);
+    return frame;
+  }
 
   protected override checkCommand(command: DocxCommand): void {
     checkViewCommand(this.readOnly, viewCommands, command.operation);
@@ -92,39 +113,42 @@ export class FoundationClient extends DocxWorkerSession {
     command: C,
   ): Promise<DocxResult<C>> {
     this.checkCommand(command);
-    if (
-      command.operation === "pasteHtml" ||
-      command.operation === "pasteMarkdown"
-    ) {
-      await prepareDocxImages(
-        this,
-        await this.execute({
-          operation: "markupImages",
-          revision: command.revision,
-          kind: command.operation === "pasteHtml" ? "html" : "markdown",
-          input:
-            command.operation === "pasteHtml" ? command.html : command.markdown,
-          mode: command.mode,
-          preparePixels: true,
-        }),
-      );
-    } else if (command.operation === "pasteBodyFragment") {
-      await prepareDocxFragmentImages(
-        this,
-        command.revision,
-        command.fragment,
-        "body",
-      );
-    } else if (
-      command.operation === "editTable" &&
-      command.change.action === "pasteFragment"
-    ) {
-      await prepareDocxFragmentImages(
-        this,
-        command.revision,
-        command.change.fragment,
-      );
+    if (this.presentation && presentsDocx(command)) {
+      const frame = await this.dispatchFrame(command, this.presentation());
+      this.frames.set(frame.state, frame.presentation);
+      return frame.state as DocxResult<C>;
     }
     return super.execute(command);
   }
+}
+
+const docxFrameEdits = new Set<DocxEditCommand["operation"]>([
+  "replaceRange",
+  "deleteDocx",
+  "enterDocx",
+  "tabDocx",
+  "updateComposition",
+  "commitComposition",
+  "cancelComposition",
+  "setCharacterFormat",
+  "setParagraphFormat",
+  "setHyperlink",
+  "applyFormat",
+  "undoDocx",
+  "redoDocx",
+  "editShape",
+  "editPicture",
+  "insertTable",
+  "editTable",
+  "drawingGesture",
+  "insertInk",
+  "pasteHtml",
+  "pasteMarkdown",
+  "pasteBodyFragment",
+]);
+
+function presentsDocx(command: DocxCommand): command is DocxEditCommand {
+  return [...docxFrameEdits].some(
+    (operation) => command.operation === operation,
+  );
 }

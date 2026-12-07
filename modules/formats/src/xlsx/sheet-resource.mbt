@@ -194,7 +194,7 @@ fn Session::attach_sheet_resource(
   let (document, edit) = original.edit_source([
     insertion(
       original.nodes()[0],
-      "<od:Override xmlns:od=\"http://schemas.openxmlformats.org/package/2006/content-types\" PartName=\"/\{escaped_attribute(part)}\" ContentType=\"\{content_type}\"/>",
+      "<od:Override xmlns:od=\"http://schemas.openxmlformats.org/package/2006/content-types\" PartName=\"/\{escaped_attribute(part)}\" ContentType=\"\{escaped_attribute(content_type)}\"/>",
     ),
   ])
   parts[path] = document

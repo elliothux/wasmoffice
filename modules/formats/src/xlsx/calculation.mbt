@@ -47,11 +47,16 @@ fn FormulaWork::spend(
 ///|
 priv struct Calculation {
   manual : Bool
+  calendar_date : (Int32, Int32, Int32)?
+  graph_work : Int32
   names : NamedDefinitions
   sources : Map[(Int32, Address), String]
   expressions : Map[(Int32, Address), Expression]
+  volatile_cells : Array[(Int32, Address)]
   dependencies : Map[(Int32, Address), Array[Dependency]]
+  point_dependents : PointDependents?
   values : Map[(Int32, Address), Value]
+  changed_values : Array[(Int32, Address)]
   hyperlinks : Map[(Int32, Address), String?]
   order : Array[(Int32, Address)]
   uncomputed : Map[(Int32, Address), String]
@@ -259,6 +264,7 @@ fn Calculation::build(
   tables~ : Array[StructuredTable],
   restored_volatile~ : Map[(Int32, Address), (Value, String?)] = Map([]),
   force~ : Bool = false,
+  reuse_graph~ : Bool = false,
 ) -> Calculation raise @failure.Failure {
   let tree = Tree::new(workbook)
   let manual = tree
@@ -284,20 +290,55 @@ fn Calculation::build(
   } else {
     None
   }
+  let work = session.formula_work(names~, random=session.random)
+  let cell_work = sheets.fold(init=0, (sum, sheet) => sum + sheet.cells.length())
+  if reuse_graph &&
+    previous is Some(graph) &&
+    graph.manual == manual &&
+    graph.calendar_date == work.calendar_date {
+    work.spend(amount=cell_work + graph.graph_work)
+    if !force &&
+      restored_volatile.is_empty() &&
+      graph.point_dependents is Some(dependents) {
+      let points = changed.filter_map(pair => {
+        pair.1.point().map(address => (pair.0, address))
+      })
+      if points.length() == changed.length() {
+        return graph.calculate_points(dependents, sheets, points, work)
+      }
+    }
+    let calculation = {
+      ..graph,
+      values: Map([]),
+      changed_values: [],
+      hyperlinks: Map::from_array(
+        graph.hyperlinks.keys().map(key => (key, None)).to_array(),
+      ),
+    }
+    return calculation.evaluate_changed(
+      sheets, previous, changed, work, restored_volatile, force,
+    )
+  }
   let calculation : Calculation = {
     manual,
+    calendar_date: work.calendar_date,
+    graph_work: 0,
     names,
     sources: Map([]),
     expressions: Map([]),
+    volatile_cells: [],
     dependencies: Map([]),
+    point_dependents: None,
     values: Map([]),
+    changed_values: [],
     hyperlinks: Map([]),
     order: [],
     uncomputed: Map([]),
     guarded_ranges: Map([]),
     protected_visibility: false,
   }
-  let work = session.formula_work(names~, random=session.random)
+  let work_limit = work.remaining
+  let mut source_work = 0
   let formulas : Map[Int32, Array[(Address, Int32)]] = Map([])
   let mut references = 0
   let mut tokens = 0
@@ -313,7 +354,15 @@ fn Calculation::build(
           previous.sources.get(key) == Some(source) {
           previous.expressions[key]
         } else {
-          parse_formula(source).resolve_names(sheets, index, cell.address, work)
+          let before = work.remaining
+          let expression = parse_formula(source).resolve_names(
+            sheets,
+            index,
+            cell.address,
+            work,
+          )
+          source_work += before - work.remaining
+          expression
         }
         tokens += source.length()
         guard tokens <= 1048576 else {
@@ -347,6 +396,9 @@ fn Calculation::build(
         }
         calculation.sources[key] = source
         calculation.expressions[key] = expression
+        if expression.contains_volatile() {
+          calculation.volatile_cells.push(key)
+        }
         calculation.dependencies[key] = dependencies
         if formulas.get(index) is Some(items) {
           items.push((cell.address, items.length()))
@@ -364,6 +416,27 @@ fn Calculation::build(
     calculation.visit(key, formulas, marks, work, 0)
   }
   calculation.protect_dependencies(formulas, work)
+  let calculation = {
+    ..calculation,
+    point_dependents: calculation.point_dependents(),
+    graph_work: work_limit - work.remaining - cell_work - source_work,
+  }
+  calculation.evaluate_changed(
+    sheets, previous, changed, work, restored_volatile, force,
+  )
+}
+
+///|
+fn Calculation::evaluate_changed(
+  calculation : Calculation,
+  sheets : Array[Sheet],
+  previous : Calculation?,
+  changed : Array[(Int32, Range)],
+  work : FormulaWork,
+  restored_volatile : Map[(Int32, Address), (Value, String?)],
+  force : Bool,
+) -> Calculation raise @failure.Failure {
+  let manual = calculation.manual
   let missing_calendar = work.calendar_date is None &&
     calculation.uncomputed.values().any(reason => reason == today_date_required)
   let invalid = FormulaChanges::new(changed)
@@ -399,6 +472,9 @@ fn Calculation::build(
           previous.bind(p => p.sources.get(key)) == calculation.sources.get(key)
         ) else {
         @failure.reject("unsupported-formula", reason)
+      }
+      if previous.bind(item => item.uncomputed.get(key)) != Some(reason) {
+        calculation.changed_values.push(key)
       }
       continue
     }
@@ -448,7 +524,11 @@ fn Calculation::build(
         hyperlink=Some(hyperlink),
       )
     }
-    calculation.values[key] = formula_result(value)
+    let value = formula_result(value)
+    calculation.values[key] = value
+    if previous.bind(item => item.values.get(key)) != Some(value) {
+      calculation.changed_values.push(key)
+    }
     if calculation.hyperlinks.contains(key) {
       let target = if value is Error(_) { None } else { hyperlink.val }
       link_units += target.map(t => t.length()).unwrap_or(0)

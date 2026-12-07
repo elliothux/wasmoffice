@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import { pptxSlideAnimationCount } from "@open-document/wasm/engine-source";
@@ -136,7 +137,7 @@ export function PptxAnimations({
         ))}
       </ol>
       <AnimationForm
-        key={`${query.revision}:${editing ?? "add"}`}
+        key={editing ?? "add"}
         query={query}
         t={t}
         editing={editing}
@@ -170,25 +171,38 @@ function AnimationForm({
       ["shape", "image"].includes(object.kind) &&
       object.id.startsWith(`${query.slide}#`),
   );
-  const [chosenObject, setObject] = useState(initial?.object);
+  const identity = `${query.slide}:${editing ?? "add"}`;
+  const [chosenObject, setObject] = useTargetDraftState(
+    identity,
+    initial?.object,
+  );
   const object =
     chosenObject ??
     targets.find((target) => target.id === query.selection.object)?.id ??
     targets[0]?.id ??
     "";
   const playback = targets.find((target) => target.id === object)?.media;
-  const [kind, setKind] = useState<PptxAnimation["kind"]>(
+  const [kind, setKind] = useTargetDraftState<PptxAnimation["kind"]>(
+    identity,
     initial?.kind ?? "appear",
   );
-  const [trigger, setTrigger] = useState<PptxAnimation["trigger"]>(
+  const [trigger, setTrigger] = useTargetDraftState<PptxAnimation["trigger"]>(
+    identity,
     initial?.trigger ?? "click",
   );
-  const [delay, setDelay] = useState(initial?.delay ?? 0);
-  const [duration, setDuration] = useState(
+  const [delay, setDelay] = useTargetDraftState(identity, initial?.delay ?? 0);
+  const [duration, setDuration] = useTargetDraftState(
+    identity,
     initial && initial.duration > 1 ? initial.duration : 1000,
   );
-  const [repeat, setRepeat] = useState(initial?.repeat ?? 1);
-  const [params, setParams] = useState<number[]>(initial?.params ?? []);
+  const [repeat, setRepeat] = useTargetDraftState(
+    identity,
+    initial?.repeat ?? 1,
+  );
+  const [params, setParams] = useTargetDraftState<number[]>(
+    identity,
+    initial?.params ?? [],
+  );
   const media = kind.startsWith("media");
   const timed = kind !== "appear" && kind !== "disappear" && !media;
   const flight = kind === "flyIn" || kind === "flyOut";

@@ -2,7 +2,7 @@
 #derive(@json.FromJson)
 priv struct OpenRequest {
   budget : @common.RequestArchiveBudget
-  randomSeed : String
+  randomSeed : @common.RequestInt
   date : String?
 }
 
@@ -18,7 +18,7 @@ priv struct DelimitedOptionsRequest {
 #derive(@json.FromJson)
 priv struct ImportRequest {
   budget : @common.RequestArchiveBudget
-  randomSeed : String
+  randomSeed : @common.RequestInt
   date : String?
   delimiter : String
   options : DelimitedOptionsRequest
@@ -68,7 +68,7 @@ let lifecycle_handlers : Map[
   "createXlsx": (context, input) => {
     xlsx_open_request(context, input)
     let command : OpenRequest = @common.request(input)
-    let seed = @common.byte_input(command.randomSeed, 32)
+    let seed = context.inputs.read(command.randomSeed, 32)
     context.accept_xlsx(
       @model.Session::create(
         command.budget.value,
@@ -81,11 +81,11 @@ let lifecycle_handlers : Map[
     xlsx_open_request(context, input)
     let command : OpenRequest = @common.request(input)
     let budget : @archive.Budget = command.budget.value
-    let seed = @common.byte_input(command.randomSeed, 32)
+    let seed = context.inputs.read(command.randomSeed, 32)
     let source : @common.BytesRequest = @common.request(input)
     context.accept_xlsx(
       @model.Session::open(
-        @common.byte_input(
+        context.inputs.read(
           source.bytes,
           budget.file_bytes.min(budget.retained_bytes),
         ),
@@ -99,11 +99,11 @@ let lifecycle_handlers : Map[
     xlsx_open_request(context, input)
     let command : ImportRequest = @common.request(input)
     let budget : @archive.Budget = command.budget.value
-    let seed = @common.byte_input(command.randomSeed, 32)
+    let seed = context.inputs.read(command.randomSeed, 32)
     let source : @common.BytesRequest = @common.request(input)
     context.accept_xlsx(
       @model.Session::import_delimited(
-        @common.byte_input(
+        context.inputs.read(
           source.bytes,
           budget.file_bytes
           .min(budget.retained_bytes)

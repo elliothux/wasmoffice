@@ -25,12 +25,13 @@ pub fn Session::page_positioned(
   self : Session,
   layout : @layout.Layout,
   probe : @layout.TextProbe,
+  window~ : Set[Int32]? = None,
 ) -> @layout.PositionedDocument raise @failure.Failure {
   guard layout.revision == self.revision else {
     @failure.reject("stale-layout", "Watermarks require the current layout")
   }
   let tree = WordTree::new(self.display_document())
-  let base = layout.positioned()
+  let base = layout.positioned(window~)
   if !tree.order.any(id => {
       tree.nodes[id].uri == word_uri && tree.nodes[id].name == "headerReference"
     }) {
@@ -47,6 +48,9 @@ pub fn Session::page_positioned(
   }
   let paints : Map[(Int32, String), Array[@layout.PositionedPrimitive]] = Map([])
   let pages = base.pages.mapi((index, positioned) => {
+    if window is Some(window) && !window.contains(index) {
+      return positioned
+    }
     guard layout.pageSections[index] is Some((section, localPage)) else {
       return positioned
     }
@@ -77,14 +81,15 @@ pub fn Session::page_positioned(
       paint
     }
     let background = if layout.background.to_lower() == "ffffff" {
-      0
-    } else {
       1
+    } else {
+      2
     }
     {
       ..positioned,
       primitives: [
         ..positioned.primitives[:background],
+        @layout.SceneBoundary("watermark"),
         ..paint,
         ..positioned.primitives[background:],
       ],

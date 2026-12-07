@@ -1,5 +1,5 @@
 ///|
-pub const DrawingFragmentUnits : Int32 = 4194304
+pub const DrawingFragmentUnits : Int32 = 67108864
 
 ///|
 priv struct DrawingFragment {
@@ -70,7 +70,9 @@ pub fn Session::capture_drawing(
   let (document, _) = object.tree.document.edit_source(changes)
   let image = object.media.map(part => self.picture_bytes(part))
   guard image.map(bytes => bytes.length() <= ImageInputBytes).unwrap_or(true) else {
-    @failure.reject("limit-exceeded", "Copied drawing image exceeds 2MiB")
+    @failure.reject(
+      "limit-exceeded", "Copied drawing image exceeds attachment budget",
+    )
   }
   let frame = Tree::new(document).picture_markup(object.frame.id)
   guard frame.length() <= 1048576 else {
@@ -156,9 +158,6 @@ fn read_drawing_fragment(
   let bytes = match image {
     Null => None
     String(encoded) => {
-      guard encoded.length() <= 2796204 else {
-        @failure.reject("limit-exceeded", "Copied drawing image exceeds 2MiB")
-      }
       let bytes = @base64.decode(encoded) catch {
         _ =>
           @failure.reject(

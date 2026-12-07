@@ -294,6 +294,7 @@ pub fn Session::drawing_gesture(
   viewport~ : DrawingViewport? = None,
   rotation~ : Int32? = None,
   preview_object_id~ : String? = None,
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let grid = self.drawing_grid(layout)
@@ -398,6 +399,7 @@ pub fn Session::drawing_gesture(
       images~,
       screen_scale=grid.key.screen_scale,
       preview_objects=Some(objects),
+      save_scene?,
     )
     self.grid_id = view.grid_id
     return {
@@ -501,6 +503,7 @@ pub fn Session::drawing_gesture(
     images~,
     screen_scale=grid.key.screen_scale,
     preview_objects=validated_objects,
+    save_scene?,
     // Keep measured cell geometry unless the transaction reflowed the sheet.
     measured=if physical_equal(original_sheet, view.sheets[sheet_index]) {
       measured

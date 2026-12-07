@@ -3,6 +3,7 @@ package "open_document/formats/docx"
 
 import {
   "moonbitlang/core/json",
+  "moonbitlang/core/set",
   "open_document/core/archive",
   "open_document/core/failure",
   "open_document/layout",
@@ -23,7 +24,7 @@ pub const CoverTitleUnits : Int32 = 256
 
 pub const HyperlinkTargetUnits : Int32 = 2048
 
-pub const ImageInputBytes : Int32 = 4194304
+pub const ImageInputBytes : Int32 = 67108864
 
 pub const IndexLabelUnits : Int32 = 255
 
@@ -404,7 +405,7 @@ pub fn Session::notes(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, password? : String) -> Self raise @failure.Failure
 pub fn Session::overview(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::page_links(Self, @layout.Layout) -> Array[@layout.PageLink] raise @failure.Failure
-pub fn Session::page_positioned(Self, @layout.Layout, @layout.TextProbe) -> @layout.PositionedDocument raise @failure.Failure
+pub fn Session::page_positioned(Self, @layout.Layout, @layout.TextProbe, window? : @set.Set[Int32]?) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::page_setup(Self, Int32, section? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::paste_body_fragment(Self, Int32, Selection, String, @layout.TextProbe, Map[String, String], images? : @layout.Images?) -> @json.Json raise @failure.Failure
 pub fn Session::paste_html(Self, Int32, Selection, String, @layout.TextProbe, Map[String, String], images? : @layout.Images?, mode? : String) -> @json.Json raise @failure.Failure

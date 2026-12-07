@@ -49,7 +49,7 @@ fn Session::table_styles(
   }
   let mut overridden = [none]
   let mut reason = ""
-  let tree = Tree::new(sheet.document)
+  let tree = Tree::sheet_metadata(sheet.document, ["tableParts"])
   let diagnostic = tree
     .one(tree.sheet_root().id, "tableParts")
     .map(node => node.qualified)

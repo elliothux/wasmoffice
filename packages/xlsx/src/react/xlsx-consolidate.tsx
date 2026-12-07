@@ -44,7 +44,7 @@ export function XlsxConsolidate({
       snapshot.composition ||
       snapshot.dragging ||
       snapshot.paused ||
-      snapshot.stopped ||
+      snapshot.recoveryNeeded ||
       !!query.readOnlyReason;
   const target = multi && !targetEntered ? "" : settings.target;
   const ready =

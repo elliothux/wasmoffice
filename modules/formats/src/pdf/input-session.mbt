@@ -21,6 +21,7 @@ fn PdfSession::build_display(
   images : @layout.Images,
   extract~ : Bool = false,
   search_only~ : Bool = false,
+  retain_base~ : Bool = false,
 ) -> PageDisplay raise @failure.Failure {
   if self.ranged is Some(source) {
     return source.with_objects(self.document, id, check_source => {
@@ -35,7 +36,15 @@ fn PdfSession::build_display(
       )
     })
   }
-  self.interpret_display(id, supplied, profile, images, extract~, search_only~)
+  self.interpret_display(
+    id,
+    supplied,
+    profile,
+    images,
+    extract~,
+    search_only~,
+    retain_base~,
+  )
 }
 
 ///|
@@ -47,248 +56,328 @@ fn PdfSession::interpret_display(
   images : @layout.Images,
   extract~ : Bool,
   search_only~ : Bool = false,
+  retain_base~ : Bool = false,
   check_source~ : () -> Unit raise @failure.Failure = () => (),
 ) -> PageDisplay raise @failure.Failure {
   let page = self.page(id)
+  let cacheable = retain_base &&
+    !extract &&
+    !search_only &&
+    !@pdfcore.sdk_active()
+  if cacheable &&
+    self.baseDisplay is Some(base) &&
+    base.matches(page, supplied, profile) {
+    let context = base.context.fork_base(page, supplied, profile)
+    let (steps, decodedBytes) = base.headroom
+    let budget = { ..self.budget, steps, decodedBytes, }
+    let display = Some(
+      pdf_bound(budget, () => {
+        context.finish_page_display(base.state, check_source)
+      }),
+    ) catch {
+      _ => None
+    }
+    if display is Some(display) &&
+      display.displayComplete &&
+      display.diagnostics == base.context.diagnostics {
+      return display
+    }
+    context.probe.close()
+  }
   let probe = @layout.TextProbe::new(embedded_faces=true)
   errdefer probe.close()
-  pdf_bound(self.budget, () => {
-    let context : ContentContext = {
-      extraction: if extract {
-        Some(PdfExtractionData::new())
-      } else {
-        None
-      },
-      searchOnly: search_only,
-      sources: [],
-      collectSource: !search_only,
-      session: self,
-      page,
-      probe,
-      supplied,
-      profile,
-      images,
-      commands: [],
-      diagnostics: [],
-      spans: [],
-      chunks: [],
-      units: 0,
-      textComplete: true,
-      displayComplete: true,
-      fonts: Map([]),
-      nativeOutlines: Map([]),
-      strokeGlyphs: Map([]),
-      nativeOutlineBytes: Ref(0),
-      preparedStrokePoints: Ref(0),
-      colors: Map([]),
-      optional: None,
-      imageKeys: [],
-      jpeg: Map([]),
-      flateImages: Map([]),
-      forms: Map([]),
-      marked: [],
-      nesting: 0,
-    }
-    let state : GraphicsState = {
-      matrix: page.matrix,
-      fill: "000000",
-      stroke: "000000",
-      width: 1,
-      style: @layout.DrawStyle::default(),
-      text: @pdflite.pdf_content_initial_text_state(),
-      font: None,
-      clips: 0,
-      fillSpace: GrayColor,
-      strokeSpace: GrayColor,
-      softMask: None,
-      fillPattern: None,
-    }
-    context.scope(
-      @layout.ClipRect({ x: 0, y: 0, width: page.width, height: page.height, }),
-    )
-    context.commands.push(
-      @layout.FillRect(
-        { x: 0, y: 0, width: page.width, height: page.height, color: "ffffff", },
-        screen_fractional=false,
-      ),
-    )
-    let object = resolve(self.document, @syntax.PdfIndirect(page.number))
-    check_source()
-    try {
-      let grouped = page_transparency_group(context, object, page.resources)
-      let start = context.commands.length()
-      let (bytes, origin) = page_source(self.document, raw(object, "Contents"))
-      interpret(
-        context,
-        bytes,
-        page.resources,
-        id,
-        state,
-        0,
-        origin=Some(origin),
-      )
-      if grouped {
-        @pdfcore.sdk_check(context.commands.length() - start)
-        let commands = context.commands[start:].to_owned()
-        input_layer_budget(commands, 1)
-        context.commands.truncate(start)
-        context.commands.push(@layout.Layer(1, commands))
-      }
-    } catch {
-      @failure.Failure(code="limit-exceeded", ..) as error => raise error
-      @failure.Failure(message~, ..) => {
-        context.diagnostics.push(message)
-        context.textComplete = false
-        context.displayComplete = false
-        context.commands.clear()
-        context.imageKeys.clear()
-        context.jpeg.clear()
-        context.flateImages.clear()
-        images.clear()
-        context.commands.push(
-          @layout.FillRect(
-            {
-              x: 0,
-              y: 0,
-              width: page.width,
-              height: page.height,
-              color: "ffffff",
-            },
-            screen_fractional=false,
-          ),
-        )
-        context.nesting = 0
-      }
-      @pdfcore.PdfError::FlateOutputLimitExceeded(_) =>
-        @failure.reject("limit-exceeded", "PDF page stream exceeds budget")
-      _ => {
-        context.diagnostics.push("Malformed PDF page content")
-        context.textComplete = false
-        context.displayComplete = false
-        context.commands.clear()
-        context.imageKeys.clear()
-        context.jpeg.clear()
-        context.flateImages.clear()
-        images.clear()
-        context.commands.push(
-          @layout.FillRect(
-            {
-              x: 0,
-              y: 0,
-              width: page.width,
-              height: page.height,
-              color: "ffffff",
-            },
-            screen_fractional=false,
-          ),
-        )
-        context.nesting = 0
-      }
-    }
-    while context.nesting > 0 {
-      context.restore()
-    }
-    let bodySpans = context.spans.copy()
-    let bodyText = context.chunks.join("")
-    let bodyComplete = context.textComplete
-    context.marked.clear()
-    context.collectSource = false
-    if search_only {
-      return {
-        response: None,
-        extraction: None,
-        sources: [],
-        profile: profile.copy(),
-        supplied_fonts: "",
-        resources: images,
-        imageBytes: 0,
-        page: id,
-        id: self.layoutId + 1,
-        revision: self.revision,
-        region: {
-          width: page.width,
-          height: page.height,
-          strokeRaster: CoverageStroke,
-          glyphRaster: CoverageGlyphs,
-          commands: [],
+  let next_base : Ref[(ContentContext, GraphicsState)?] = Ref(None)
+  errdefer (if next_base.val is Some((context, _)) { context.probe.close() })
+  let headroom : Ref[(Int32, Int32)?] = Ref(None)
+  let display = pdf_bound(
+    self.budget,
+    () => {
+      let context : ContentContext = {
+        extraction: if extract {
+          Some(PdfExtractionData::new())
+        } else {
+          None
         },
-        text: bodyText,
-        spans: bodySpans,
-        annotationHits: [],
-        textComplete: bodyComplete,
-        displayComplete: context.displayComplete,
-        diagnostics: context.diagnostics,
-        images: [],
+        searchOnly: search_only,
+        sources: [],
+        collectSource: !search_only,
+        session: self,
+        page,
+        probe,
+        supplied,
+        profile,
+        images,
+        commands: [],
+        diagnostics: [],
+        spans: [],
+        chunks: [],
+        units: 0,
+        textComplete: true,
+        displayComplete: true,
+        fonts: Map([]),
+        nativeOutlines: Map([]),
+        strokeGlyphs: Map([]),
+        nativeOutlineBytes: Ref(0),
+        preparedStrokePoints: Ref(0),
+        colors: Map([]),
+        optional: None,
+        imageKeys: [],
         jpeg: Map([]),
         flateImages: Map([]),
-        probe,
-        outlines: [],
+        forms: Map([]),
+        marked: [],
+        nesting: 0,
       }
-    }
-    let appearances = render_appearances(context, state)
-    check_source()
-    let failed_images : Set[String] = Set([])
-    let imageBytes = context.fit_image_budget(failed_images)
-    let annotationHits = appearances
-      .iter()
-      .filter_map(fn(appearance) {
-        let (hit, start, end) = appearance
-        if !failed_images.is_empty() &&
-          context.commands[start:end]
-          .iter()
-          .any(command => annotation_uses_failed_image(command, failed_images)) {
-          None
-        } else {
-          Some(hit)
+      let state : GraphicsState = {
+        matrix: page.matrix,
+        fill: "000000",
+        stroke: "000000",
+        width: 1,
+        style: @layout.DrawStyle::default(),
+        text: @pdflite.pdf_content_initial_text_state(),
+        font: None,
+        clips: 0,
+        fillSpace: GrayColor,
+        strokeSpace: GrayColor,
+        softMask: None,
+        fillPattern: None,
+      }
+      context.scope(
+        @layout.ClipRect({ x: 0, y: 0, width: page.width, height: page.height, }),
+      )
+      context.commands.push(
+        @layout.FillRect(
+          {
+            x: 0,
+            y: 0,
+            width: page.width,
+            height: page.height,
+            color: "ffffff",
+          },
+          screen_fractional=false,
+        ),
+      )
+      let object = resolve(self.document, @syntax.PdfIndirect(page.number))
+      check_source()
+      try {
+        let grouped = page_transparency_group(context, object, page.resources)
+        let start = context.commands.length()
+        let (bytes, origin) = page_source(
+          self.document,
+          raw(object, "Contents"),
+        )
+        interpret(
+          context,
+          bytes,
+          page.resources,
+          id,
+          state,
+          0,
+          origin=Some(origin),
+        )
+        if grouped {
+          @pdfcore.sdk_check(context.commands.length() - start)
+          let commands = context.commands[start:].to_owned()
+          input_layer_budget(commands, 1)
+          context.commands.truncate(start)
+          context.commands.push(@layout.Layer(1, commands))
         }
+      } catch {
+        @failure.Failure(code="limit-exceeded", ..) as error => raise error
+        @failure.Failure(message~, ..) => {
+          context.diagnostics.push(message)
+          context.textComplete = false
+          context.displayComplete = false
+          context.commands.clear()
+          context.imageKeys.clear()
+          context.jpeg.clear()
+          context.flateImages.clear()
+          images.clear()
+          context.commands.push(
+            @layout.FillRect(
+              {
+                x: 0,
+                y: 0,
+                width: page.width,
+                height: page.height,
+                color: "ffffff",
+              },
+              screen_fractional=false,
+            ),
+          )
+          context.nesting = 0
+        }
+        @pdfcore.PdfError::FlateOutputLimitExceeded(_) =>
+          @failure.reject("limit-exceeded", "PDF page stream exceeds budget")
+        _ => {
+          context.diagnostics.push("Malformed PDF page content")
+          context.textComplete = false
+          context.displayComplete = false
+          context.commands.clear()
+          context.imageKeys.clear()
+          context.jpeg.clear()
+          context.flateImages.clear()
+          images.clear()
+          context.commands.push(
+            @layout.FillRect(
+              {
+                x: 0,
+                y: 0,
+                width: page.width,
+                height: page.height,
+                color: "ffffff",
+              },
+              screen_fractional=false,
+            ),
+          )
+          context.nesting = 0
+        }
+      }
+      while context.nesting > 0 {
+        context.restore()
+      }
+      context.marked.clear()
+      context.collectSource = false
+      if search_only {
+        return {
+          response: None,
+          extraction: None,
+          sources: [],
+          profile: profile.copy(),
+          supplied_fonts: "",
+          resources: images,
+          imageBytes: 0,
+          page: id,
+          id: self.layoutId + 1,
+          revision: self.revision,
+          region: {
+            width: page.width,
+            height: page.height,
+            strokeRaster: CoverageStroke,
+            glyphRaster: CoverageGlyphs,
+            commands: [],
+            nodes: [],
+          },
+          text: context.chunks.join(""),
+          spans: context.spans,
+          annotationHits: [],
+          textComplete: context.textComplete,
+          displayComplete: context.displayComplete,
+          diagnostics: context.diagnostics,
+          images: [],
+          jpeg: Map([]),
+          flateImages: Map([]),
+          probe,
+          outlines: [],
+        }
+      }
+      if cacheable && context.displayComplete {
+        next_base.val = Some(
+          (context.fork_base(page, supplied, profile), state),
+        )
+      }
+      context.finish_page_display(state, check_source)
+    },
+    headroom=if cacheable { Some(headroom) } else { None },
+  )
+  if next_base.val is Some((context, state)) {
+    if headroom.val is Some(headroom) &&
+      page_display_dependencies(self.document, page) is Some(dependencies) {
+      self.clear_base_display()
+      self.baseDisplay = Some({
+        context,
+        state,
+        supplied_fonts: display.supplied_fonts,
+        dependencies,
+        headroom,
       })
-      .to_array()
-    let outlines : Map[String, @layout.Outline] = Map([])
-    for outline in probe.outline_resources() {
-      outlines[outline.key] = outline
+    } else {
+      context.probe.close()
     }
-    for (_, outline) in context.nativeOutlines {
-      outlines[outline.key] = outline
-    }
-    let outlines = outlines.iter().map(pair => pair.1).to_array()
-    guard outlines.fold(init=0L, (sum, item) => {
-        sum + item.path.length().to_int64()
-      }) <=
-      8388608 else {
-      @failure.reject("limit-exceeded", "PDF page outlines exceed budget")
-    }
-    @layout.annotate_gradient_clips(context.commands, device=true)
-    {
-      response: None,
-      extraction: context.extraction,
-      sources: context.sources,
-      profile: profile.copy(),
-      supplied_fonts: Json(supplied.font_info()).stringify(),
-      resources: images,
-      imageBytes,
-      page: id,
-      id: self.layoutId + 1,
-      revision: self.revision,
-      region: {
-        width: page.width,
-        height: page.height,
-        strokeRaster: CoverageStroke,
-        glyphRaster: CoverageGlyphs,
-        commands: context.commands,
-      },
-      text: bodyText,
-      spans: bodySpans,
-      annotationHits,
-      textComplete: bodyComplete,
-      displayComplete: context.displayComplete,
-      diagnostics: context.diagnostics,
-      images: context.imageKeys,
-      jpeg: context.jpeg,
-      flateImages: context.flateImages,
-      probe,
-      outlines,
-    }
-  })
+  }
+  display
+}
+
+///|
+fn ContentContext::finish_page_display(
+  context : ContentContext,
+  state : GraphicsState,
+  check_source : () -> Unit raise @failure.Failure,
+) -> PageDisplay raise {
+  let bodySpans = context.spans.copy()
+  let bodyText = context.chunks.join("")
+  let bodyComplete = context.textComplete
+  let page = context.page
+  let probe = context.probe
+  let nodes : Array[@layout.SceneSpan] = []
+  let page_content_end = context.commands.length()
+  if page_content_end > 0 {
+    nodes.push({ nodeId: "page-content", start: 0, end: page_content_end, })
+  }
+  let appearances = render_appearances(context, state, nodes)
+  check_source()
+  let failed_images : Set[String] = Set([])
+  let imageBytes = context.fit_image_budget(failed_images)
+  let annotationHits = appearances
+    .iter()
+    .filter_map(fn(appearance) {
+      let (hit, start, end) = appearance
+      if !failed_images.is_empty() &&
+        context.commands[start:end]
+        .iter()
+        .any(command => annotation_uses_failed_image(command, failed_images)) {
+        None
+      } else {
+        Some(hit)
+      }
+    })
+    .to_array()
+  let outlines : Map[String, @layout.Outline] = Map([])
+  for outline in probe.outline_resources() {
+    outlines[outline.key] = outline
+  }
+  for (_, outline) in context.nativeOutlines {
+    outlines[outline.key] = outline
+  }
+  let outlines = outlines.iter().map(pair => pair.1).to_array()
+  guard outlines.fold(init=0L, (sum, item) => {
+      sum + item.path.length().to_int64()
+    }) <=
+    8388608 else {
+    @failure.reject("limit-exceeded", "PDF page outlines exceed budget")
+  }
+  @layout.annotate_gradient_clips(context.commands, device=true)
+  {
+    response: None,
+    extraction: context.extraction,
+    sources: context.sources,
+    profile: context.profile.copy(),
+    supplied_fonts: Json(context.supplied.font_info()).stringify(),
+    resources: context.images,
+    imageBytes,
+    page: page.id,
+    id: context.session.layoutId + 1,
+    revision: context.session.revision,
+    region: {
+      width: page.width,
+      height: page.height,
+      strokeRaster: CoverageStroke,
+      glyphRaster: CoverageGlyphs,
+      commands: context.commands,
+      nodes,
+    },
+    text: bodyText,
+    spans: bodySpans,
+    annotationHits,
+    textComplete: bodyComplete,
+    displayComplete: context.displayComplete,
+    diagnostics: context.diagnostics,
+    images: context.imageKeys.filter(key => !failed_images.contains(key)),
+    jpeg: context.jpeg,
+    flateImages: context.flateImages,
+    probe,
+    outlines,
+  }
 }
 
 ///|
@@ -329,7 +418,7 @@ fn PdfSession::retain_display(
     @failure.reject("limit-exceeded", "PDF drawing identity exhausted")
   }
   let candidate = cached.unwrap_or_else(() => {
-    self.build_display(page, supplied, profile, temporary)
+    self.build_display(page, supplied, profile, temporary, retain_base=true)
   })
   errdefer (if cached is None { candidate.probe.close() })
   let mut retained : Int64 = candidate.imageBytes.to_int64()
@@ -343,7 +432,7 @@ fn PdfSession::retain_display(
       count += 1
     }
   }
-  guard count <= 9 && retained <= 16777216 else {
+  guard count <= 9 && (activate || retained <= 16777216) else {
     @failure.reject(
       "limit-exceeded", "Release PDF views before retaining more than nine pages or 16 MiB of images",
     )
@@ -379,18 +468,13 @@ fn PdfSession::retain_display(
 }
 
 ///|
-fn display_content(display : PageDisplay) -> (PdfDisplayContent, Json) {
+fn display_content(display : PageDisplay) -> (PdfDisplayContent, Json, Bytes) {
   if display.response is Some(response) {
     return response
   }
   let content : PdfDisplayContent = {
     revision: display.revision,
     page: display.page,
-    regions: [
-      display.region.encode(
-        Json::array(pdf_display_commands(display.region.commands)),
-      ),
-    ],
     images: display.images,
     text: display.text,
     spans: display.spans.map(TextSpan::display_span),
@@ -398,7 +482,11 @@ fn display_content(display : PageDisplay) -> (PdfDisplayContent, Json) {
     displayComplete: display.displayComplete,
     diagnostics: display.diagnostics,
   }
-  let response = (content, Json(display.outlines))
+  let response = (
+    content,
+    Json(display.outlines),
+    @layout.flat_scene([display.region], wide=true),
+  )
   display.response = Some(response)
   response
 }
@@ -414,6 +502,7 @@ pub fn PdfSession::render_response(
   images : @layout.Images,
   activate~ : Bool = true,
   reuse~ : Bool = false,
+  save_scene~ : (Bytes) -> Int32,
   outline_delta? : (Json) -> String,
 ) -> String raise @failure.Failure {
   let (display, reused) = self.retain_display(
@@ -425,8 +514,15 @@ pub fn PdfSession::render_response(
     activate~,
     reuse~,
   )
-  let (content, outlines) = display_content(display)
-  self.encode_display(display.id, reused, content, outlines, outline_delta?)
+  let (content, outlines, scene) = display_content(display)
+  self.encode_display(
+    display.id,
+    reused,
+    save_scene(scene),
+    content,
+    outlines,
+    outline_delta?,
+  )
 }
 
 ///|
@@ -434,6 +530,7 @@ fn PdfSession::encode_display(
   self : PdfSession,
   id : Int32,
   reused : Bool,
+  scene_slot : Int32,
   content : PdfDisplayContent,
   outlines : Json,
   outline_delta? : (Json) -> String,
@@ -455,7 +552,10 @@ fn PdfSession::encode_display(
     Some(encode) => encode(outlines)
     None => outlines.stringify()
   }
-  "{\"id\":\{id},\"reused\":\{reused},\"outlines\":" + outlines + "," + body
+  "{\"id\":\{id},\"reused\":\{reused},\"sceneSlot\":\{scene_slot},\"outlines\":" +
+  outlines +
+  "," +
+  body
 }
 
 ///|
@@ -626,82 +726,6 @@ pub fn PdfSession::hit(
     offset,
     annotation,
   }
-}
-
-///|
-pub fn PdfSession::image(
-  self : PdfSession,
-  layout_id : Int32,
-  key : String,
-  images : @layout.Images,
-  size~ : (Int32, Int32)? = None,
-) -> (String, Bytes, Int32, Int32, Bool) raise @failure.Failure {
-  let display = self.current_display(layout_id)
-  guard display.images.contains(key) else {
-    @failure.reject("missing-image", "Unknown PDF page image")
-  }
-  let image = display.resources.get(key) catch {
-    @failure.Failure(code="missing-image", ..) as missing => {
-      let (width, height, output) = if display.flateImages.get(key)
-        is Some(flate) &&
-        flate.preview is Some((width, height)) {
-        (
-          width,
-          height,
-          pdf_bound(self.budget, () => flate.raster(width, height)),
-        )
-      } else {
-        guard display.jpeg.get(key) is Some(jpeg) else { raise missing }
-        let (width, height) = jpeg.display_size()
-        guard jpeg.core_pixels(self.budget) is Some(output) else {
-          if size is None {
-            return (
-              "jpeg",
-              jpeg.bytes,
-              width,
-              height,
-              jpeg.needs_source_samples(),
-            )
-          }
-          raise missing
-        }
-        (width, height, output)
-      }
-      images.add(key, width, height, output)
-      display.resources.add(key, width, height, output)
-      display.resources.get(key)
-    }
-    error => raise error
-  }
-  if size is Some((width, height)) {
-    let rgba = pdf_bound(self.budget, () => resized_rgba(image, width, height))
-    return ("rgba", rgba, width, height, false)
-  }
-  ("rgba", image.rgba, image.width, image.height, false)
-}
-
-///|
-pub fn PdfSession::decoded_image(
-  self : PdfSession,
-  layout_id : Int32,
-  key : String,
-  width : Int32,
-  height : Int32,
-  rgba : Bytes,
-  images : @layout.Images,
-) -> Unit raise @failure.Failure {
-  let display = self.current_display(layout_id)
-  guard display.jpeg.get(key) is Some(jpeg) &&
-    (width, height) == jpeg.display_size() &&
-    width.to_int64() *
-    height.to_int64() *
-    (if jpeg.needs_source_samples() { 12L } else { 4L }) ==
-    rgba.length().to_int64() else {
-    @failure.reject("invalid-image", "JPEG decoder dimensions do not match PDF")
-  }
-  let output = pdf_bound(self.budget, () => jpeg.pixels(rgba))
-  display.resources.add(key, width, height, output)
-  images.add(key, width, height, output)
 }
 
 ///|

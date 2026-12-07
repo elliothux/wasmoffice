@@ -234,8 +234,8 @@ fn WordTree::bookmark_targets(self : WordTree) -> Map[String, Bool] {
 fn check_bookmark_integrity(
   original : @xml.Document,
   candidate : @xml.Document,
+  before : WordTree,
 ) -> Unit raise @failure.Failure {
-  let before = WordTree::new(original)
   if !before.order.any(id => before.is_bookmark(id)) {
     return
   }

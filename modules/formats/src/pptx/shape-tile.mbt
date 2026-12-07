@@ -70,10 +70,19 @@ fn ImageTile::grid(
   shape_width : Double,
   shape_height : Double,
   pixels : (Int32, Int32),
-) -> TileGrid raise @failure.Failure {
+) -> TileGrid {
   // ONLYOFFICE uses 96 DPI rather than embedded image DPI for texture sizing.
-  let width = pixels.0.to_double() * 0.75 * self.sx / 100000
-  let height = pixels.1.to_double() * 0.75 * self.sy / 100000
+  let raw_width = pixels.0.to_double() * 0.75 * self.sx / 100000
+  let raw_height = pixels.1.to_double() * 0.75 * self.sy / 100000
+  let columns = shape_width / raw_width
+  let rows = shape_height / raw_height
+  let scale = (columns * rows / 32768)
+    .sqrt()
+    .max(columns / 16384)
+    .max(rows / 16384)
+    .max(1)
+  let width = raw_width * scale
+  let height = raw_height * scale
   let ax = if ["t", "ctr", "b"].contains(self.align) {
     0.5
   } else if ["tr", "r", "br"].contains(self.align) {
@@ -94,9 +103,6 @@ fn ImageTile::grid(
   let top = (-y / height).floor()
   let columns = ((shape_width - x) / width).ceil() - left
   let rows = ((shape_height - y) / height).ceil() - top
-  guard columns > 0 && rows > 0 && columns * rows <= 65536 else {
-    @failure.reject("limit-exceeded", image_tile_limit_message)
-  }
   {
     width,
     height,
@@ -118,7 +124,6 @@ fn Session::tile_sizes(
   height~ : Double = self.height,
 ) -> Map[String, (Int32, Int32)] raise @failure.Failure {
   let sizes : Map[String, (Int32, Int32)] = Map([])
-  let mut count = 0
   let entries : Array[(String, ImageTile, @layout.Border, Bool)] = []
   if slide.background is Picture(key, _, _, Some(tile), _) {
     entries.push((key, tile, { x: 0, y: 0, width, height, }, false))
@@ -129,7 +134,7 @@ fn Session::tile_sizes(
     }
     if object.image is Some(key) &&
       object.geometry is Some(geometry) &&
-      object.diagnostic.is_empty() {
+      !object.geometry_missing {
       if object.tile is Some(tile) {
         let (bounds, inverse) = object.image_paint_frame(geometry)
         entries.push((key, tile, bounds, inverse is Some(_)))
@@ -142,7 +147,10 @@ fn Session::tile_sizes(
     let pixels = sizes
       .get(key)
       .unwrap_or_else(() => {
-        let source = media.get(key).unwrap_or_else(() => self.opc.read(key))
+        let source_key = raster_source_key(key)
+        let source = media
+          .get(source_key)
+          .unwrap_or_else(() => self.opc.read(source_key))
         let (width, height) = match @image.tiff_rgb_dimensions(source) {
           Some(size) => size
           None => {
@@ -166,10 +174,6 @@ fn Session::tile_sizes(
         @failure.reject("limit-exceeded", image_tile_bounds_message)
       }
     }
-    count += grid.columns * grid.rows
-    guard count <= 65536 else {
-      @failure.reject("limit-exceeded", image_tile_limit_message)
-    }
   }
   sizes
 }
@@ -183,7 +187,7 @@ fn ImageTile::paint(
   height : Double,
   pixels : (Int32, Int32),
   direct_placement~ : Bool = true,
-) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
+) -> Array[@layout.PositionedPrimitive] {
   let grid = tile.grid(width, height, pixels)
   let result : Array[@layout.PositionedPrimitive] = []
   // A repeated unmirrored texture needs only image placements. Keep a single

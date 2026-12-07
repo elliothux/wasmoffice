@@ -169,7 +169,7 @@ fn drawing_diagnostic(
   sheet : Sheet,
   diagnostic : String,
 ) -> Bool raise @failure.Failure {
-  let tree = Tree::new(sheet.document)
+  let tree = Tree::sheet_metadata(sheet.document, ["drawing"])
   tree
   .one(tree.sheet_root().id, "drawing")
   .map(node => diagnostic == "unrendered:" + sheet.id + ":" + node.qualified)

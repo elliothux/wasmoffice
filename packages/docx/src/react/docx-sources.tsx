@@ -13,6 +13,7 @@ import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
 import { DocxBibliography } from "./docx-bibliography.js";
 import { Icon } from "@open-document/ui/icons";
+import { useTargetDraft } from "@open-document/ui/target-draft";
 
 function sourceValue(
   form: HTMLFormElement,
@@ -40,11 +41,30 @@ function SourceFields({
   t: ReturnType<typeof messages>;
   value?: DocumentSources["sources"][number];
 }) {
+  const draft = useTargetDraft(value?.tag ?? "", {
+    kind: value?.kind ?? "Book",
+    tag: value?.tag ?? "",
+    author: value?.author ?? "",
+    title: value?.title ?? "",
+    year: value?.year ?? "",
+    publisher: value?.publisher ?? "",
+    url: value?.url ?? "",
+  });
   return (
     <>
       <label>
         {t.sourceKind}
-        <select name="kind" defaultValue={value?.kind ?? "Book"}>
+        <select
+          name="kind"
+          value={value ? draft.value.kind : undefined}
+          defaultValue={value ? undefined : "Book"}
+          onFocus={draft.onFocus}
+          onBlur={draft.onBlur}
+          onChange={(event) => {
+            const kind = event.currentTarget.value;
+            if (value) draft.setValue((previous) => ({ ...previous, kind }));
+          }}
+        >
           {[
             ["Book", t.sourceBook],
             ["JournalArticle", t.sourceJournal],
@@ -77,7 +97,14 @@ function SourceFields({
           <input
             name={key}
             maxLength={maxLength}
-            defaultValue={value?.[key] ?? ""}
+            value={value ? draft.value[key] : undefined}
+            onFocus={draft.onFocus}
+            onBlur={draft.onBlur}
+            onChange={(event) => {
+              const text = event.currentTarget.value;
+              if (value)
+                draft.setValue((previous) => ({ ...previous, [key]: text }));
+            }}
             required={key === "tag" || key === "title"}
             readOnly={key === "tag" && !!value}
             disabled={key === "author" && !!value?.authorReason}
@@ -167,7 +194,7 @@ export function DocxSources({
       {source?.sources.map((entry) => (
         <form
           aria-label={entry.tag}
-          key={JSON.stringify(entry)}
+          key={entry.tag}
           onSubmit={(event) => {
             event.preventDefault();
             const value = sourceValue(event.currentTarget, entry);

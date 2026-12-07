@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useLayoutEffect,
   useSyncExternalStore,
 } from "react";
@@ -11,8 +12,8 @@ type LoadThumbnail = (
   key: string,
   revision: number,
   signal: AbortSignal,
-) => Promise<Blob>;
-type Entry = { url: string; bytes: number; version: number };
+) => Promise<ImageBitmap>;
+type Entry = { bitmap: ImageBitmap; bytes: number; version: number };
 
 const navigationSettleMs = 160;
 const entryLimit = 96;
@@ -28,7 +29,8 @@ class ThumbnailCache {
   private versions = new Map<string, number>();
   private order: string[] = [];
   private observer: IntersectionObserver | undefined;
-  private running: AbortController | undefined;
+  private running:
+    { key: string; version: number; abort: AbortController } | undefined;
   private idle: number | undefined;
   private timer: number | undefined;
   private revision = -1;
@@ -41,7 +43,7 @@ class ThumbnailCache {
 
   setPaused(paused: boolean) {
     this.paused = paused;
-    if (paused) this.running?.abort();
+    if (paused) this.running?.abort.abort();
     else this.schedule();
   }
 
@@ -62,11 +64,11 @@ class ThumbnailCache {
       this.attempted.delete(active);
       this.failed.delete(active);
     }
-    if (revision !== this.revision) {
-      this.running?.abort();
-      this.revision = revision;
-    }
+    this.revision = revision;
     this.versions = new Map(keys.map((key) => [key, version(key)]));
+    const running = this.running;
+    if (running && this.versions.get(running.key) !== running.version)
+      running.abort.abort();
     const pivot = Math.max(0, keys.indexOf(active));
     this.order = keys
       .map((key, index) => ({ key, distance: Math.abs(index - pivot) }))
@@ -114,8 +116,8 @@ class ThumbnailCache {
     };
   }
 
-  get(key: string): string | undefined {
-    return this.entries.get(key)?.url;
+  get(key: string): ImageBitmap | undefined {
+    return this.entries.get(key)?.bitmap;
   }
 
   subscribe(key: string, listener: () => void): () => void {
@@ -129,7 +131,7 @@ class ThumbnailCache {
   }
 
   reset() {
-    this.running?.abort();
+    this.running?.abort.abort();
     if (this.idle !== undefined) cancelIdleCallback(this.idle);
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.idle = this.timer = undefined;
@@ -145,7 +147,7 @@ class ThumbnailCache {
   private remove(key: string) {
     const entry = this.entries.get(key);
     if (!entry) return;
-    URL.revokeObjectURL(entry.url);
+    entry.bitmap.close();
     this.entries.delete(key);
     this.bytes -= entry.bytes;
     this.notify(key);
@@ -209,21 +211,25 @@ class ThumbnailCache {
 
   private async render(key: string) {
     const version = this.versions.get(key)!;
+    const revision = this.revision;
     const abort = new AbortController();
-    this.running = abort;
+    this.running = { key, version, abort };
+    let bitmap: ImageBitmap | undefined;
     try {
-      const blob = await this.load(key, this.revision, abort.signal);
+      bitmap = await this.load(key, revision, abort.signal);
       if (abort.signal.aborted || this.versions.get(key) !== version) return;
-      if (blob.size > byteLimit)
+      const bytes = bitmap.width * bitmap.height * 4;
+      if (bytes <= 0 || bytes > byteLimit)
         throw new Error("Thumbnail exceeds cache budget");
       const old = this.entries.get(key);
       if (old) {
+        old.bitmap.close();
         this.bytes -= old.bytes;
         this.entries.delete(key);
       }
       while (
         this.entries.size >= entryLimit ||
-        this.bytes + blob.size > byteLimit
+        this.bytes + bytes > byteLimit
       ) {
         const oldest = this.entries.keys().next().value!;
         const offscreen = [...this.entries.keys()].find(
@@ -232,47 +238,65 @@ class ThumbnailCache {
         this.remove(offscreen ?? oldest);
       }
       this.entries.set(key, {
-        url: URL.createObjectURL(blob),
-        bytes: blob.size,
+        bitmap,
+        bytes,
         version,
       });
-      if (old) URL.revokeObjectURL(old.url);
-      this.bytes += blob.size;
+      bitmap = undefined;
+      this.bytes += bytes;
       this.attempted.set(key, version);
       // Give a page click priority before starting a neighboring page's decode.
       if (key === this.active)
         this.readyAt = performance.now() + navigationSettleMs;
       this.notify(key);
     } catch {
-      if (!abort.signal.aborted && this.versions.get(key) === version)
+      if (
+        !abort.signal.aborted &&
+        this.versions.get(key) === version &&
+        this.revision === revision
+      )
         this.failed.set(key, version);
     } finally {
+      bitmap?.close();
       this.running = undefined;
       this.schedule();
     }
   }
 }
 
+interface ThumbnailState {
+  readonly keys: string[];
+  readonly active: string;
+  readonly revision: number;
+  readonly paused: boolean;
+  version(key: string): number;
+}
+
 export function useThumbnails(
   load: LoadThumbnail,
-  keys: string[],
-  active: string,
-  revision: number,
-  options: { paused?: boolean; version?: (key: string) => number } = {},
+  subscribe: (listener: () => void) => () => void,
+  read: () => ThumbnailState,
 ): ThumbnailCache {
   const cache = useMemo(() => new ThumbnailCache(load), [load]);
-  const { paused = false, version } = options;
-  const identity = keys.join("\0");
+  useLayoutEffect(() => {
+    let previous: ThumbnailState | undefined;
+    const refresh = () => {
+      const next = read();
+      if (previous?.paused !== next.paused) cache.setPaused(next.paused);
+      if (
+        !previous ||
+        previous.revision !== next.revision ||
+        previous.active !== next.active ||
+        previous.keys.length !== next.keys.length ||
+        previous.keys.some((key, index) => key !== next.keys[index])
+      )
+        cache.update(next.keys, next.active, next.revision, next.version);
+      previous = next;
+    };
+    refresh();
+    return subscribe(refresh);
+  }, [cache, read, subscribe]);
   useEffect(() => () => cache.reset(), [cache]);
-  useLayoutEffect(() => cache.setPaused(paused), [cache, paused]);
-  useEffect(() => {
-    cache.update(
-      identity ? identity.split("\0") : [],
-      active,
-      revision,
-      version ?? (() => revision),
-    );
-  }, [cache, identity, active, revision, version]);
   return cache;
 }
 
@@ -296,7 +320,7 @@ export const CachedThumbnail = memo(function CachedThumbnail({
     (listener: () => void) => cache.subscribe(id, listener),
     [cache, id],
   );
-  const url = useSyncExternalStore(subscribe, () => cache.get(id));
+  const bitmap = useSyncExternalStore(subscribe, () => cache.get(id));
   return (
     <span
       ref={watch}
@@ -304,7 +328,48 @@ export const CachedThumbnail = memo(function CachedThumbnail({
       style={aspectRatio ? { aspectRatio } : undefined}
       aria-hidden="true"
     >
-      {url && <img src={url} alt="" draggable={false} decoding="async" />}
+      {bitmap && <ThumbnailBitmap bitmap={bitmap} />}
     </span>
   );
 });
+
+export function ThumbnailBitmap({ bitmap }: { bitmap: ImageBitmap }) {
+  const host = useRef<HTMLSpanElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (!element || !bitmap.width || !bitmap.height) return;
+    canvas.current ??= createThumbnailCanvas(element);
+    const surface = canvas.current;
+    if (surface.width === bitmap.width && surface.height === bitmap.height)
+      surface.getContext("2d")?.clearRect(0, 0, surface.width, surface.height);
+    else {
+      surface.width = bitmap.width;
+      surface.height = bitmap.height;
+    }
+    surface.getContext("2d")?.drawImage(bitmap, 0, 0);
+  }, [bitmap]);
+  return (
+    <span
+      ref={host}
+      className="od-thumbnail-bitmap"
+      style={{ aspectRatio: bitmap.width / bitmap.height }}
+    />
+  );
+}
+
+export function createThumbnailCanvas(
+  host: HTMLSpanElement,
+): HTMLCanvasElement {
+  const root = host.attachShadow({ mode: "closed" });
+  const canvas = host.ownerDocument.createElement("canvas");
+  Object.assign(canvas.style, {
+    display: "block",
+    width: "100%",
+    height: "100%",
+    objectFit: "contain",
+    background: "white",
+  });
+  root.append(canvas);
+  return canvas;
+}

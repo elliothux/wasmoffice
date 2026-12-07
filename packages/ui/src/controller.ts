@@ -5,7 +5,7 @@ import {
   focusedElement,
   type EditorOutput,
 } from "@open-document/web-core/editor-state";
-import { readFile } from "./file.js";
+import { ConfirmedFile, exportedFileName, readFile } from "./file.js";
 import { messages } from "./messages.js";
 import { PdfPrinter } from "./print.js";
 import { mime } from "./types.js";
@@ -21,63 +21,28 @@ import type {
 } from "./types.js";
 import { EditorCommands } from "./commands.js";
 import { documentErrorMessage } from "@open-document/web-core/document-error-message";
+import {
+  EditorStore,
+  shallowEqual,
+} from "@open-document/web-core/editor-store";
+import {
+  editorSlices,
+  equalProjection,
+  feedbackMessage,
+  reuseSlice,
+  type EditorSlices,
+  type InspectorTask,
+  type LeaveChoice,
+  type LeaveDialog,
+  type OutputProgress,
+  type UiSnapshot,
+} from "./editor-slices.js";
 
-export type LeaveChoice = "save" | "discard" | "cancel";
-export interface LeaveDialog {
-  readonly kind: "draft" | "unsaved";
-  readonly canSave: boolean;
-}
-interface OutputProgress {
-  readonly done: number;
-  readonly total: number;
-  readonly format: "JPEG" | "PNG";
-}
-type Feedback =
-  | {
-      kind: "output";
-      destination: "host" | "download";
-      pages?: OutputProgress | undefined;
-    }
-  | { kind: "previousCleanup"; detail: string }
-  | { kind: "compositionText" | "modified" | "cancel" };
-
-function feedbackMessage(
-  locale: Locale,
-  feedback: Feedback | undefined,
-): string {
-  if (!feedback) return "";
-  const t = messages(locale);
-  if (feedback.kind === "previousCleanup")
-    return `${t.previousCleanup}: ${feedback.detail}`;
-  if (feedback.kind !== "output") return t[feedback.kind];
-  const { pages, destination } = feedback;
-  const saved = destination === "host";
-  if (!pages) return saved ? t.outputSaved : t.generated;
-  return (saved ? t.imageSavedProgress : t.imageGeneratedProgress)
-    .replace("{done}", String(pages.done))
-    .replace("{total}", String(pages.total))
-    .replace("{format}", pages.format);
-}
-
-export interface UiSnapshot<E extends EditorHost = EditorHost> {
-  readonly file: OwnedFile<E> | undefined;
-  readonly document: MountedSnapshot | undefined;
-  readonly name: string;
-  readonly saving: boolean;
-  readonly loading: boolean;
-  readonly theme: Theme;
-  readonly locale: Locale;
-  readonly mode: EditorMode;
-  readonly feedback: Feedback | undefined;
-  readonly message: string;
-  readonly error: string;
-  readonly dialog: LeaveDialog | undefined;
-}
+export type { LeaveChoice, LeaveDialog, UiSnapshot } from "./editor-slices.js";
 
 /** Coordinates file ownership; document commands stay in each editor's queue. */
 export class EditorController<E extends EditorHost = EditorHost> {
-  private value: UiSnapshot<E>;
-  private readonly listeners = new Set<() => void>();
+  readonly store: EditorStore<EditorSlices<E>>;
   private unsubscribe: (() => void) | undefined;
   private saving:
     { kind: string; name: string; promise: Promise<SavedDocument> } | undefined;
@@ -90,6 +55,9 @@ export class EditorController<E extends EditorHost = EditorHost> {
   private disposed = false;
   private errorVersion = 0;
   private newDocumentId: string | undefined;
+  readonly confirmed = new ConfirmedFile();
+  private requestedTask: InspectorTask | undefined;
+  private findFocus = 0;
   private readonly printer: PdfPrinter;
   readonly commands = new EditorCommands(this);
 
@@ -102,7 +70,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
     private readonly notifyError: (error: unknown) => void,
   ) {
     this.printer = new PdfPrinter(host.ownerDocument);
-    this.value = {
+    const initial: UiSnapshot<E> = Object.freeze({
       file: undefined,
       document: undefined,
       name: config.document.name,
@@ -115,8 +83,17 @@ export class EditorController<E extends EditorHost = EditorHost> {
       message: "",
       error: "",
       dialog: undefined,
-    };
+    });
+    this.store = new EditorStore<EditorSlices<E>>({
+      ...editorSlices(initial, this.config, this.product),
+      document: initial,
+      inspector: undefined,
+    });
     this.host.dataset.theme = this.value.theme;
+  }
+
+  private get value(): UiSnapshot<E> {
+    return this.store.get("document");
   }
 
   get options(): EditorOptions {
@@ -150,6 +127,44 @@ export class EditorController<E extends EditorHost = EditorHost> {
   }
 
   readonly getUiSnapshot = (): UiSnapshot<E> => this.value;
+  readonly recover = (): Promise<void> =>
+    this.run(() => this.value.file?.recover());
+  readonly showTask = (
+    id?: string,
+    selection?: Promise<unknown>,
+    findFocus = false,
+  ): void => {
+    const documentId = this.value.document?.documentId;
+    this.requestedTask = id
+      ? {
+          id,
+          selection,
+          documentId,
+          findFocus: findFocus ? ++this.findFocus : 0,
+        }
+      : undefined;
+    this.store.publish({ inspector: this.activeInspector(this.value) });
+  };
+
+  private activeInspector({
+    file,
+    document,
+  }: UiSnapshot<E>): InspectorTask | undefined {
+    const requested = this.requestedTask;
+    if (requested && requested.documentId !== document?.documentId)
+      this.requestedTask = undefined;
+    const inferred = file && this.product.activeTask?.(file.editor);
+    const next = inferred
+      ? {
+          id: inferred,
+          documentId: document?.documentId,
+          selection: undefined,
+          findFocus: 0,
+        }
+      : this.requestedTask;
+    const current = this.store.get("inspector");
+    return current && next ? reuseSlice(current, next) : next;
+  }
   errorMessage(error: unknown): string {
     const { locale } = this.value;
     const message = error instanceof Error ? error.message : String(error);
@@ -165,10 +180,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
   };
   readonly subscribe = (listener: () => void): (() => void) => {
     if (this.disposed) return () => {};
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return this.store.subscribe("document", listener);
   };
 
   private publish(fields: Partial<Omit<UiSnapshot<E>, "message">> = {}): void {
@@ -194,21 +206,46 @@ export class EditorController<E extends EditorHost = EditorHost> {
       };
       const previous = this.value.document;
       value.document =
-        previous &&
-        Object.keys(next).every((key) =>
-          Object.is(Reflect.get(next, key), Reflect.get(previous, key)),
-        )
+        previous && shallowEqual(next, previous)
           ? previous
           : Object.freeze(next);
     }
-    this.value = Object.freeze(value);
-    for (const listener of this.listeners) {
-      try {
-        listener();
-      } catch {
-        /* Observers do not own file transactions. */
-      }
-    }
+    const next = editorSlices(value, this.config, this.product);
+    const store = this.store;
+    const catalog = store.get("catalog");
+    if (
+      catalog.file === next.catalog.file &&
+      equalProjection(catalog.data, next.catalog.data)
+    )
+      next.catalog.data = catalog.data;
+    const toolbar = store.get("selectionToolbar");
+    if (
+      toolbar.file === next.selectionToolbar.file &&
+      equalProjection(toolbar.data, next.selectionToolbar.data)
+    )
+      next.selectionToolbar.data = toolbar.data;
+    const status = store.get("status");
+    if (equalProjection(status.diagnostics, next.status.diagnostics))
+      next.status.diagnostics = status.diagnostics;
+    store.publish(
+      {
+        shell: reuseSlice(store.get("shell"), next.shell),
+        status: reuseSlice(store.get("status"), next.status),
+        history: reuseSlice(store.get("history"), next.history),
+        interactionLock: reuseSlice(
+          store.get("interactionLock"),
+          next.interactionLock,
+        ),
+        selectionToolbar: reuseSlice(
+          store.get("selectionToolbar"),
+          next.selectionToolbar,
+        ),
+        catalog: reuseSlice(store.get("catalog"), next.catalog),
+        inspector: this.activeInspector(value),
+        document: Object.freeze(value),
+      },
+      () => this.commands.publish(),
+    );
   }
 
   private assertOpen(): void {
@@ -229,12 +266,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       const file = await this.prepare(this.options.document);
       this.options.signal?.throwIfAborted();
       this.assertOpen();
-      this.install(
-        file,
-        this.options.document.name,
-        "blank" in this.options.document &&
-          this.options.document.blank === true,
-      );
+      this.install(file, this.options.document);
     } finally {
       this.options.signal?.removeEventListener("abort", abort);
     }
@@ -288,10 +320,10 @@ export class EditorController<E extends EditorHost = EditorHost> {
     );
   }
 
-  private install(file: OwnedFile<E>, name: string, isNew = false): void {
+  private install(file: OwnedFile<E>, document: OfficeDocument | File): void {
     this.printer.cancel();
-    name = file.originalName;
-    isNew ||= file.imported;
+    this.confirmed.open(file, document);
+    const isNew = file.imported || ("blank" in document && document.blank);
     this.newDocumentId = isNew
       ? file.editor.getSnapshot().documentId
       : undefined;
@@ -307,7 +339,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
     this.unsubscribe = file.editor.subscribe(() => this.publish());
     this.publish({
       file,
-      name,
+      name: file.originalName,
       loading: false,
       feedback: undefined,
       error: "",
@@ -315,6 +347,8 @@ export class EditorController<E extends EditorHost = EditorHost> {
   }
 
   readonly save = (): Promise<SavedDocument> => this.output("original");
+  readonly saveConfirmed = (): Promise<void> =>
+    this.run(() => this.output("confirmed"));
   saveAs(name: string): Promise<SavedDocument> {
     return this.output("original", false, this.fileName(name));
   }
@@ -379,19 +413,18 @@ export class EditorController<E extends EditorHost = EditorHost> {
     const name =
       kind === "original"
         ? targetName
-        : this.value.name.replace(/\.[^.]*$/, "") +
-          (kind === "html"
-            ? ".html"
-            : kind === "markdown"
-              ? ".md"
-              : kind === "png"
-                ? ".png"
-                : kind === "jpeg"
-                  ? ".jpg"
-                  : kind.startsWith("csv")
-                    ? ".csv"
-                    : ".pdf");
+        : exportedFileName(this.value.name, kind);
     const operation = async (): Promise<SavedDocument> => {
+      if (kind === "confirmed") {
+        const confirmed = await this.confirmed.read();
+        return this.deliverOutput(
+          confirmed,
+          confirmed.name,
+          kind,
+          file,
+          onSave,
+        );
+      }
       if (kind === "images" || kind === "jpegs") {
         if (!file.pageImages) throw new Error("Page images are unavailable");
         const pages = await file.pageImages(kind === "jpegs" ? "jpeg" : "png");
@@ -450,6 +483,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
     pages?: OutputProgress,
   ): Promise<SavedDocument> {
     this.assertOpen();
+    if (kind === "original") this.confirmed.remember(output, name);
     const result = Object.freeze({ ...output, name });
     if (onSave) {
       await onSave(result);
@@ -465,7 +499,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       }
     } else {
       downloadBytes(output.bytes, mime[output.format], name);
-      file.editor.markDownloaded(output);
+      if (kind !== "confirmed") file.editor.markDownloaded(output);
       this.publish({
         name: kind === "original" ? name : this.value.name,
         feedback: { kind: "output", destination: "download", pages },
@@ -585,11 +619,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       this.assertOpen();
       const candidate = await this.prepare(document);
       this.assertOpen();
-      this.install(
-        candidate,
-        document.name,
-        "blank" in document && document.blank === true,
-      );
+      this.install(candidate, document);
       try {
         await previous.dispose();
       } catch (error) {
@@ -698,10 +728,10 @@ export class EditorController<E extends EditorHost = EditorHost> {
       }
     }
   }
-  run(operation: () => unknown | Promise<unknown>): void {
+  run(operation: () => unknown | Promise<unknown>): Promise<void> {
     const errorVersion = this.errorVersion;
     try {
-      void Promise.resolve(operation()).then(
+      return Promise.resolve(operation()).then(
         () => {
           if (
             !this.disposed &&
@@ -714,12 +744,14 @@ export class EditorController<E extends EditorHost = EditorHost> {
       );
     } catch (error) {
       this.report(error);
+      return Promise.resolve();
     }
   }
 
   readonly dispose = (): Promise<void> => {
     if (this.cleanup) return this.cleanup;
     this.disposed = true;
+    this.confirmed.clear();
     this.printer.cancel();
     this.candidateAbort?.abort();
     this.choose("cancel");
@@ -748,7 +780,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         failures.push(error);
       }
       this.publish({ loading: false, saving: false });
-      this.listeners.clear();
+      this.store.clear();
       try {
         this.releaseUi();
       } catch (error) {

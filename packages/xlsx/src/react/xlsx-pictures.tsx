@@ -250,7 +250,7 @@ export function XlsxPictures({
               const size = key === "width" || key === "height";
               const other = key === "width" ? "height" : "width";
               return (
-                <label key={JSON.stringify([catalog?.sheet, draft.id, key])}>
+                <label key={key}>
                   {label}
                   <CommitNumberInput
                     value={draft[key]}
@@ -260,7 +260,6 @@ export function XlsxPictures({
                       (size ? draft.canResize : draft.canMove) === false
                     }
                     readOnly={disabled}
-                    preserveFocusedDraft
                     pendingCommands={state.document?.busy}
                     step="any"
                     accept={(next) => {

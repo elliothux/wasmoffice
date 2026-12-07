@@ -135,7 +135,7 @@ priv struct ImagePixelsRequest {
   key : String
   width : @common.RequestInt
   height : @common.RequestInt
-  bytes : String
+  bytes : @common.RequestInt
 }
 
 ///|
@@ -147,7 +147,7 @@ priv struct InsertPictureRequest {
   height : @common.RequestNumber
   name : String
   description : String
-  bytes : String
+  bytes : @common.RequestInt
   profile : @common.RequestProfile
 }
 
@@ -157,7 +157,7 @@ priv struct ReplacePictureRequest {
   revision : @common.RequestInt
   sheet : String
   id : String
-  bytes : String
+  bytes : @common.RequestInt
   profile : @common.RequestProfile
 }
 

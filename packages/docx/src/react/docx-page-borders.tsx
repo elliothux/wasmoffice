@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { DocxPageBorders, DocxPageBorder } from "../web/foundation.js";
 import type { UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -19,7 +19,7 @@ export function DocxPageBordersForm({
   apply: (value: DocxPageBorders | null) => void;
 }) {
   const t = messages(state.locale);
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useTargetDraftState("", value);
   const themeColors = borderThemeOptions(t);
   const sides: [DocxPageBorder["side"], string][] = [
     ["top", t.pageBorderTop],

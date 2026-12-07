@@ -1,11 +1,10 @@
 import { viewOnlyReason } from "@open-document/web-core/view-mode";
 import { PdfInlineFields } from "./pdf-inline-fields.js";
 import {
-  pdfDraftValue,
-  pdfDraftDirty,
   pdfDraftExtras,
+  pdfDraftPlacement,
+  pdfDraftSpec,
   propertyDraft,
-  renderPdfPropertyDraft,
 } from "./pdf-property-draft.js";
 import {
   annotationStyleDraft,
@@ -15,7 +14,6 @@ import {
   fieldDraft,
   fieldDesignDraft,
   fieldNameDraft,
-  imagePlacement,
   noteDraft,
   pageGeometryDraft,
   imageCropDraft,
@@ -34,20 +32,27 @@ import {
 } from "./pdf-marquee.js";
 import { createPdfOperations, savePdfOutput } from "./pdf-operations.js";
 import { PdfView } from "./pdf-view.js";
+import { dispatchPdfEdit } from "./pdf-edit-frame.js";
 import type { PdfViewer } from "./pdf-viewer.js";
 import type { PdfClient } from "./pdf.js";
 import type { EditorOutput } from "@open-document/web-core/editor-state";
 import { ThumbnailRevisions } from "@open-document/web-core/thumbnail-revisions";
 import { pdfThumbnail } from "./pdf-thumbnail.js";
-import { PdfPropertyInputs } from "./pdf-property-input.js";
+import {
+  objectDraft,
+  PdfDraftSession,
+  type PdfDraftState,
+  type PdfDraftPatch,
+} from "./pdf-draft-session.js";
+import { PdfNativeDraftView } from "./pdf-native-draft-view.js";
+export type { PdfDraftState, PdfDraftPatch } from "./pdf-draft-session.js";
 import { PdfObjectDrag } from "./pdf-object-drag.js";
 import {
   draftCommand,
   pdfFieldValueCommand,
-  type Draft,
   type EditCommand,
 } from "./pdf-draft.js";
-/** Page operations and a native draft panel; PDF body text remains positioned. */
+/** Page operations and typed property drafts; PDF body text remains positioned. */
 export class PdfEditor {
   private readonly view: PdfView;
   get element() {
@@ -113,17 +118,20 @@ export class PdfEditor {
   readonly copy = (...args: Parameters<PdfViewer["copy"]>) =>
     this.view.copy(...args);
   readonly operations: ReturnType<typeof createPdfOperations>;
-  async undo(): Promise<PdfQuery> {
+  undo = () => this.history(false);
+  redo = () => this.history(true);
+  private async history(redo: boolean): Promise<PdfQuery> {
     this.checkDraft();
     this.cancelSearch();
-    return this.commit((revision) => ({ operation: "undoPdf", revision }));
+    const apply = () =>
+      this.commit((revision) => ({
+        operation: redo ? "redoPdf" : "undoPdf",
+        revision,
+      }));
+    return this.view.recoveryNeeded
+      ? this.view.observable.recover(apply)
+      : apply();
   }
-  async redo(): Promise<PdfQuery> {
-    this.checkDraft();
-    this.cancelSearch();
-    return this.commit((revision) => ({ operation: "redoPdf", revision }));
-  }
-  private thumbnails: Promise<unknown> = Promise.resolve();
   private readonly thumbnailRevisions = new ThumbnailRevisions();
   readonly thumbnailVersion = (page: string): number =>
     this.thumbnailRevisions.version(page, this.view.state.revision);
@@ -131,30 +139,54 @@ export class PdfEditor {
     page: string,
     revision?: number,
     signal?: AbortSignal,
-  ): Promise<Blob> {
-    const task = this.thumbnails.then(() => {
-      return this.view.enqueue(
-        () => {
-          signal?.throwIfAborted();
-          const current = this.view.state.revision;
-          if (revision !== undefined && current !== revision)
-            throw new Error("PDF thumbnail is stale");
-          return pdfThumbnail(this.client, current, page, this.profile, signal);
-        },
-        false,
-        true,
-      );
-    });
-    this.thumbnails = task.catch(() => {});
-    return task;
+  ): Promise<ImageBitmap> {
+    signal?.throwIfAborted();
+    const current = this.view.state.revision;
+    if (revision !== undefined && current !== revision)
+      throw new Error("PDF thumbnail is stale");
+    return pdfThumbnail(this.client, current, page, this.profile, signal);
   }
-  private readonly controls: PdfPropertyInputs;
+  private readonly drafts = new PdfDraftSession();
+  get propertyDraft(): PdfDraftState | undefined {
+    return this.drafts.draft;
+  }
+  private get draft() {
+    return this.propertyDraft?.target;
+  }
+  private locale = "en-US";
+  private nativeDraftView: PdfNativeDraftView | undefined;
+  get propertyInput(): HTMLDivElement {
+    this.nativeDraftView ??= new PdfNativeDraftView(this, () => this.locale);
+    return this.nativeDraftView.element;
+  }
+  readonly updateDraft = (patch: PdfDraftPatch): void => {
+    if (
+      this.view.paused ||
+      this.applying ||
+      this.propertyReason ||
+      this.view.closed ||
+      this.view.closing
+    )
+      throw new Error(
+        this.propertyReason || "PDF property editing is unavailable",
+      );
+    this.drafts.update(patch);
+    this.showDraft();
+  };
+  readonly setDraftComposition = (value: boolean): void => {
+    if (!this.draft || this.drafts.composing === value) return;
+    this.drafts.composing = value;
+    this.view.publish();
+  };
+  readonly setDraftInking = (value: boolean): void => {
+    if (this.draft?.kind !== "newInk" || this.drafts.inking === value) return;
+    this.drafts.inking = value;
+    this.view.publish();
+  };
   private readonly objectDrag: PdfObjectDrag;
   private readonly marquee: PdfMarquee;
-  readonly propertyInput: HTMLDivElement;
   private readonly inline: PdfInlineFields;
   private propertyReason = "";
-  private draft: Draft | undefined;
   private applying = false;
   private applicationDone: Promise<void> = Promise.resolve();
   readonly inputLimits: ReturnType<PdfClient["inputLimits"]>;
@@ -165,11 +197,6 @@ export class PdfEditor {
     private readonly profile: Record<string, string>,
   ) {
     this.inputLimits = client.inputLimits();
-    this.controls = new PdfPropertyInputs(
-      () => this.view.publish(),
-      () => this.view.publish(),
-      this.inputLimits,
-    );
     this.objectDrag = new PdfObjectDrag({
       view: () =>
         this.view.layout
@@ -179,18 +206,19 @@ export class PdfEditor {
               scale: this.view.scale,
             }
           : undefined,
-      placement: () => this.controls.objectInputs.read("").placement,
-      inputs: {
-        root: this.controls.objectInputs.element,
-        x: this.controls.objectInputs.inputs.x,
-        y: this.controls.objectInputs.inputs.y,
+      placement: () =>
+        pdfDraftPlacement(this.propertyDraft?.values.object ?? objectDraft()),
+      commit: ({ x, y }) => {
+        this.updateDraft({ object: { x, y } });
+        void this.applyDraft().catch(this.view.report);
       },
       beforeStart: () => {
         const draft = this.draft;
         if (
           this.view.paused ||
           this.applying ||
-          this.controls.composing ||
+          this.drafts.composing ||
+          this.drafts.dirty ||
           this.getSnapshot().busy ||
           this.propertyReason ||
           !draft ||
@@ -198,16 +226,13 @@ export class PdfEditor {
         )
           return false;
         if (draft.kind === "textObject") {
-          if (pdfDraftDirty(this.controls, this.draft, this.view.state))
-            return false;
-          draft.kind = "objectGeometry";
+          this.drafts.moveObject();
           this.showDraft();
         }
         return true;
       },
       change: () => this.view.publish(),
     });
-    this.propertyInput = this.controls.element;
     this.view = new PdfView(client, state, root, profile, {
       inputState: () => this.inputState(),
       marqueeActive: () => this.marquee?.active ?? false,
@@ -253,7 +278,7 @@ export class PdfEditor {
         this.view.publish();
       },
     });
-    this.inline = new PdfInlineFields(this.view.viewport, {
+    this.inline = new PdfInlineFields(this.view.viewport, this.drafts, {
       state: () => this.view.state,
       page: (id) => this.view.fieldPage(id),
       activatePage: (id) => this.view.activateFieldPage(id),
@@ -261,13 +286,11 @@ export class PdfEditor {
         !this.client.readOnly &&
         !this.view.state.readOnlyReason &&
         !this.view.paused &&
-        !this.view.stopped &&
+        !this.view.recoveryNeeded &&
         !this.view.closing &&
         !this.view.closed &&
         !this.applying &&
-        (!this.draft ||
-          (this.draft.kind === "field" &&
-            !pdfDraftDirty(this.controls, this.draft, this.view.state))),
+        (!this.draft || (this.draft.kind === "field" && !this.drafts.dirty)),
       setValue: (field, value) =>
         this.commit((revision) =>
           pdfFieldValueCommand(revision, field, value, profile),
@@ -303,12 +326,10 @@ export class PdfEditor {
   }
   private inputState() {
     return {
-      draft:
-        this.inline?.dirty ||
-        pdfDraftDirty(this.controls, this.draft, this.view.state),
-      composition: this.controls.composing || this.inline?.composing,
+      draft: this.inline?.dirty || this.drafts.dirty,
+      composition: this.drafts.composing || this.inline?.composing,
       dragging:
-        this.controls.inkInputs.dragging ||
+        this.drafts.inking ||
         this.objectDrag.dragging ||
         this.marquee?.dragging === true,
       marqueeMode: this.marquee?.mode ?? null,
@@ -321,12 +342,12 @@ export class PdfEditor {
             : `${this.draft.kind}:${this.draft.id}`
         : "",
       propertyReason: this.propertyReason,
+      propertyDraft: this.propertyDraft,
       applying: this.applying,
     };
   }
   private pauseChanged(): void {
     if (this.view.paused) this.marquee?.cancel();
-    this.propertyInput.inert = this.view.paused || this.client.readOnly;
     this.showDraft();
   }
   beginMarquee(mode: PdfMarqueeMode): void {
@@ -366,21 +387,20 @@ export class PdfEditor {
     return this.view.enqueue(() => this.chooseNow(value));
   }
   private beginDraft(
-    setup: () => Draft | Promise<Draft>,
-    focus: HTMLElement = this.controls.text,
+    setup: () => PdfDraftState | Promise<PdfDraftState>,
+    focus = "text",
   ): Promise<void> {
     this.checkDraft();
     return this.view.enqueue(async () => {
       this.checkDraft();
-      this.draft = await setup();
+      this.drafts.choose({ ...(await setup()), focus });
       this.showDraft();
-      if (!this.view.closed && !this.view.closing) focus.focus();
     });
   }
   setLocale(locale: "zh-CN" | "en-US"): void {
     this.view.setLocale(locale);
-    this.controls.widgetInputs.setLocale(locale);
-    this.controls.cropInputs.setLocale(locale);
+    this.locale = locale;
+    this.nativeDraftView?.sync();
     this.objectDrag.setLocale(locale);
     this.marquee.setLocale(locale);
   }
@@ -398,8 +418,8 @@ export class PdfEditor {
         throw new Error(
           target?.readOnlyReason || "Choose an editable PDF image",
         );
-      return imageCropDraft(this.controls, draft.page, draft.id);
-    }, this.controls.cropInputs.inputs.x);
+      return imageCropDraft(draft.page, draft.id);
+    }, "crop-x");
   }
   beginFieldDesign(): Promise<void> {
     return this.beginDraft(async () => {
@@ -412,11 +432,11 @@ export class PdfEditor {
       });
       if (!details.spec)
         throw new Error(details.readOnlyReason || "Field design is protected");
-      return fieldDesignDraft(this.controls, this.view.state, {
+      return fieldDesignDraft(this.view.state, {
         ...details,
         spec: details.spec,
       });
-    }, this.controls.fieldInputs.controls.name);
+    }, "field-name");
   }
   beginAnnotationEdit(): Promise<void> {
     return this.beginAnnotationDraft("annotationStyle");
@@ -436,7 +456,7 @@ export class PdfEditor {
         page: this.draft.page,
         annotation: this.draft.id,
       });
-      return annotationStyleDraft(this.controls, kind, d);
+      return annotationStyleDraft(kind, d);
     });
   }
   deleteAnnotationThread(): Promise<PdfQuery> {
@@ -452,13 +472,11 @@ export class PdfEditor {
     }));
   }
   beginNote(x = 20, y = 20): Promise<void> {
-    return this.beginDraft(() =>
-      noteDraft(this.controls, this.view.state, x, y),
-    );
+    return this.beginDraft(() => noteDraft(this.view.state, x, y));
   }
   beginText(role: PdfTextSpec["role"] = "text"): Promise<void> {
     return this.beginDraft(() =>
-      textDraft(this.controls, this.view.state, this.profile, role),
+      textDraft(this.view.state, this.profile, role),
     );
   }
   async objects() {
@@ -490,31 +508,22 @@ export class PdfEditor {
     if (replace && draft?.kind !== "objectGeometry")
       throw new Error("Choose an image to replace");
     const page = draft && replace ? draft.page : this.view.state.page;
-    const placement = this.controls.objectInputs.read("").placement;
+    const placement = pdfDraftPlacement(
+      this.propertyDraft?.values.object ?? objectDraft(),
+    );
     const completion = Promise.withResolvers<void>();
     this.applicationDone = completion.promise;
     this.applying = true;
     this.showDraft();
     try {
-      return await this.commit(async (revision) => {
-        const image = await this.client.decodeRaster(bytes);
-        return {
-          operation: "addPdfImage",
-          profile: this.profile,
-          revision,
-          page,
-          placement: imagePlacement(
-            replace,
-            placement,
-            image.width,
-            image.height,
-          ),
-          pixelWidth: image.width,
-          pixelHeight: image.height,
-          bytes: image.bytes,
-          ...(replace ? { replace: draft!.id } : {}),
-        };
-      });
+      return await this.commit((revision) => ({
+        operation: "insertPdfRaster",
+        profile: this.profile,
+        revision,
+        page,
+        bytes,
+        ...(replace ? { replace: { object: draft!.id, placement } } : {}),
+      }));
     } finally {
       this.applying = false;
       completion.resolve();
@@ -527,19 +536,25 @@ export class PdfEditor {
     rect?: { x: number; y: number; width: number; height: number },
   ): Promise<void> {
     return this.beginDraft(() =>
-      drawingDraft(this.controls, this.view.state, kind, arrow, rect),
+      drawingDraft(this.view.state, kind, arrow, rect),
     );
   }
   beginInk(signature = false): Promise<void> {
     return this.beginDraft(
-      () => inkDraft(this.controls, this.view.state, signature),
-      this.controls.inkInputs.pad,
+      () => inkDraft(this.view.state, signature),
+      "ink-pad",
     );
   }
   beginField(kind: PdfFieldDesign["kind"]): Promise<void> {
     return this.beginDraft(
-      () => fieldDraft(this.controls, this.view.state, this.profile, kind),
-      this.controls.fieldInputs.controls.name,
+      () =>
+        fieldDraft(
+          this.view.state,
+          this.profile,
+          kind,
+          this.inputLimits.textUnits,
+        ),
+      "field-name",
     );
   }
   beginFieldRename(): Promise<void> {
@@ -550,7 +565,7 @@ export class PdfEditor {
   }
   private beginFieldName(kind: "fieldName" | "fieldCopy"): Promise<void> {
     return this.beginDraft(() =>
-      fieldNameDraft(this.controls, this.view.state, this.draft, kind),
+      fieldNameDraft(this.view.state, this.draft, kind),
     );
   }
   deleteField(): Promise<PdfQuery> {
@@ -560,34 +575,30 @@ export class PdfEditor {
     return this.operations.removeField(this.draft.id);
   }
   private checkDraft(): void {
-    if (this.controls.inkInputs.dragging || this.objectDrag.dragging)
+    if (this.drafts.inking || this.objectDrag.dragging)
       throw new Error(
         "Finish or cancel the current pointer gesture before this operation",
       );
-    if (this.controls.composing || this.inline.composing)
+    if (this.drafts.composing || this.inline.composing)
       throw new Error(
         "Finish or cancel text composition before this operation",
       );
     if (this.applying)
       throw new Error("Wait for the accepted PDF property edit");
-    if (
-      this.inline.dirty ||
-      pdfDraftDirty(this.controls, this.draft, this.view.state)
-    )
+    if (this.inline.dirty || this.drafts.dirty)
       throw new Error(
         "Apply or cancel the PDF property draft before this operation",
       );
   }
   private checkClose(): void {
-    if (this.controls.inkInputs.dragging || this.objectDrag.dragging)
+    if (this.drafts.inking || this.objectDrag.dragging)
       throw new Error("Finish or cancel the pointer gesture before closing");
     if (!this.applying) this.checkDraft();
-    else if (this.controls.composing)
+    else if (this.drafts.composing)
       throw new Error("Finish or cancel composition before closing");
   }
   private stateChanged(): void {
-    this.draft = undefined;
-    this.controls.text.value = "";
+    this.drafts.choose(undefined);
     this.showDraft();
     this.view.publish();
   }
@@ -608,61 +619,69 @@ export class PdfEditor {
       annotation?.readOnlyReason ||
       draft?.reason ||
       "";
-    renderPdfPropertyDraft(
-      this.controls,
-      draft,
-      field,
-      this.view.paused,
-      this.applying,
-      this.propertyReason,
-      this.objectDrag,
+    const movable =
+      !this.view.paused &&
+      !this.applying &&
+      !this.propertyReason &&
+      (draft?.kind === "textObject" || draft?.kind === "objectGeometry");
+    this.objectDrag.show(
+      movable ? draft.page : undefined,
+      movable ? draft.id : undefined,
     );
     this.view.publish();
   }
   private async chooseNow(value: string): Promise<void> {
-    this.draft = await propertyDraft(
-      value,
-      this.controls,
-      this.view.state,
-      this.client,
-      this.profile,
-      (page) => this.view.paint(page),
+    this.drafts.choose(
+      await propertyDraft(
+        value,
+        this.view.state,
+        this.client,
+        this.profile,
+        (page) => this.view.paint(page),
+      ),
     );
     this.showDraft();
   }
   cancelDraft(): void {
-    if (this.controls.composing || this.applying)
+    if (this.drafts.composing || this.applying)
       throw new Error(
         "Finish composition or the accepted edit before cancelling",
       );
     this.inline.cancel();
     this.objectDrag.cancel();
-    this.draft = undefined;
-    this.controls.text.value = "";
-    this.controls.checked.checked = false;
-    this.controls.x.value = this.controls.y.value = "20";
+    this.drafts.choose(undefined);
     this.showDraft();
   }
   private async commit(
     command: (revision: number) => EditCommand | Promise<EditCommand>,
   ): Promise<PdfQuery> {
     return this.view.enqueue(async () => {
-      const request = await command(this.view.state.revision);
-      if (
-        this.view.stopped &&
-        !["undoPdf", "redoPdf"].includes(request.operation)
-      )
-        throw new Error("Refresh or undo before further PDF edits");
+      let request = await command(this.view.state.revision);
+      if (this.view.recoveryNeeded) {
+        if (request.operation !== "undoPdf" && request.operation !== "redoPdf")
+          throw new Error("Refresh or undo before further PDF edits");
+        this.view.state = await this.view.authoritative(() =>
+          this.client.execute({ operation: "queryPdf" }),
+        );
+        request = { ...request, revision: this.view.state.revision };
+      }
       const before = this.view.state;
-      const state = await this.client.execute(request);
-      const changedPages =
+      const { state, presentation } = await dispatchPdfEdit(
+        this.client,
+        this.view,
+        request,
+      );
+      this.view.recoveryNeeded = false;
+      const changedField =
         request.operation === "setPdfFieldValue"
-          ? state.fields
-              .find(({ id }) => id === request.field)
-              ?.widgets.map(({ page }) => page)
-          : request.operation === "replacePdfText"
-            ? [request.page]
-            : undefined;
+          ? state.fields.find(({ id }) => id === request.field)
+          : undefined;
+      const changedPages = changedField
+        ? changedField.widgets.map(({ page }) => page)
+        : request.operation === "replacePdfText" ||
+            request.operation === "movePdfObject"
+          ? [request.page]
+          : undefined;
       if (changedPages)
         this.thumbnailRevisions.update(
           before.revision,
@@ -671,11 +690,12 @@ export class PdfEditor {
         );
       this.view.state = state;
       this.view.retainSearch();
-      this.draft = undefined;
-      this.controls.text.value = "";
-      if (!this.view.closing && !this.view.closed) {
-        if (request.operation === "setPdfFieldValue")
-          await this.view.paint(before.page, false);
+      if (changedField)
+        this.drafts.acceptField(changedField.id, changedField.value ?? "");
+      this.drafts.choose(undefined);
+      if (presentation || (!this.view.closing && !this.view.closed)) {
+        if (presentation)
+          await this.view.paint(before.page, false, presentation);
         else await this.view.paint();
       }
       return state;
@@ -683,18 +703,20 @@ export class PdfEditor {
   }
   async applyDraft(): Promise<void> {
     if (
-      this.controls.composing ||
+      this.drafts.composing ||
       this.applying ||
       this.objectDrag.dragging ||
-      this.controls.inkInputs.dragging
+      this.drafts.inking
     )
       throw new Error("Finish composition or the accepted edit first");
-    const draft = this.draft;
+    const draft = this.propertyDraft;
     if (!draft) throw new Error("Choose a PDF property first");
-    const value = pdfDraftValue(this.controls, this.draft, this.view.state);
-    const x = Number(this.controls.x.value),
-      y = Number(this.controls.y.value);
-    const spec = this.controls.objectInputs.read(String(value), draft.role);
+    const { values } = draft;
+    const value =
+      typeof values.value === "object" ? [...values.value] : values.value;
+    const x = Number(values.x),
+      y = Number(values.y);
+    const spec = pdfDraftSpec(draft, String(value));
     const completion = Promise.withResolvers<void>();
     this.applicationDone = completion.promise;
     this.applying = true;
@@ -703,14 +725,14 @@ export class PdfEditor {
     try {
       await this.commit((revision) =>
         draftCommand(
-          draft,
+          draft.target,
           value,
           spec,
           x,
           y,
           revision,
           this.profile,
-          pdfDraftExtras(this.controls, draft, value, spec),
+          pdfDraftExtras(draft, value, spec, this.inputLimits),
         ),
       );
     } finally {
@@ -721,8 +743,8 @@ export class PdfEditor {
   }
   beginPageGeometry(action: "crop" | "resize" | "scale"): Promise<void> {
     return this.beginDraft(
-      () => pageGeometryDraft(this.controls, this.view.state, action),
-      this.controls.objectInputs.inputs.width,
+      () => pageGeometryDraft(this.view.state, action),
+      "object-width",
     );
   }
   async deleteAnnotation(): Promise<PdfQuery> {
@@ -744,7 +766,7 @@ export class PdfEditor {
   async save(): Promise<EditorOutput> {
     if (this.inline.dirty || this.inline.pending) await this.inline.flush();
     if (!this.applying) this.checkDraft();
-    if (this.controls.composing)
+    if (this.drafts.composing)
       throw new Error("Finish or cancel composition before saving");
     const applicationDone = this.applicationDone;
     return this.view.enqueue(async () => {
@@ -767,7 +789,6 @@ export class PdfEditor {
     await this.view.dispose();
     this.inline.dispose();
     this.objectDrag.dispose();
-    this.controls.dispose();
-    this.propertyInput.remove();
+    this.nativeDraftView?.dispose();
   }
 }

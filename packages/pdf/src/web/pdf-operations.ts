@@ -77,41 +77,17 @@ export function createPdfOperations(
     ): Promise<PdfQuery> {
       host.checkDraft();
       host.cancelSearch();
-      return host.commit(async (revision) => {
-        const image = await client.decodeRaster(bytes);
-        const page = host
-          .state()
-          .pages.find((page) => page.id === host.state().page)!;
-        const x = Math.min(20, page.width / 10),
-          y = Math.min(20, page.height / 10);
-        const width = Math.min(
-          200,
-          page.width - x * 2,
-          ((page.height - y * 2) * image.width) / image.height,
-        );
-        const placement = {
-          x,
-          y,
-          width,
-          height: (width * image.height) / image.width,
-          rotation: 0,
-        };
+      return host.commit((revision) => {
+        const state = host.state();
+        const page = state.pages.find(({ id }) => id === state.page)!;
         return {
-          operation: "addPdfStampAnnotation",
+          operation: "insertPdfRasterStamp",
           revision,
           page: page.id,
-          style: style ?? {
-            placement,
-            color: "000000",
-            opacity: 1,
-            border: 0,
-            author: "",
-            text: "",
-          },
+          pageSize: { width: page.width, height: page.height },
+          bytes,
           signature,
-          pixelWidth: image.width,
-          pixelHeight: image.height,
-          bytes: image.bytes,
+          style,
         };
       });
     },

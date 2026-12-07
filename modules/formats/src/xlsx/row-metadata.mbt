@@ -8,6 +8,17 @@ fn Sheet::row_metadata_changes(
     @failure.reject("limit-exceeded", "Row metadata edit exceeds 4096 rows")
   }
   let changes : Array[@xml.SourceChange] = []
+  if metadata.keys().all(number => self.rows.contains(number)) {
+    let rows = metadata
+      .iter()
+      .map(pair => (tree.nodes[self.rows[pair.0]], pair.1))
+      .to_array()
+    rows.sort_by((a, b) => a.0.start.compare(b.0.start))
+    for (node, values) in rows {
+      changes.append(metadata_changes(node, values))
+    }
+    return changes
+  }
   let data = tree.nodes[self.data]
   let prefix = data.qualified[:data.qualified.length() - 9].to_owned()
   let insertions : Map[Int32, String] = Map([])

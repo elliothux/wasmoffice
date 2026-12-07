@@ -1,9 +1,14 @@
 import type { UiSnapshot } from "./controller.js";
-import type { PanelProps } from "./types.js";
+import type { EditorHost, PanelProps } from "./types.js";
 export type { PanelProps } from "./types.js";
 import { Command, Group } from "./controls.js";
 import { messages } from "./messages.js";
-export function Navigation({ controller, state, file, disabled }: PanelProps) {
+export function Navigation<E extends EditorHost>({
+  controller,
+  state,
+  file,
+  disabled,
+}: PanelProps<E>) {
   const t = messages(state.locale);
   const snapshot = file.editor.getSnapshot();
   const page = snapshot.page,
@@ -33,7 +38,12 @@ export function Navigation({ controller, state, file, disabled }: PanelProps) {
   );
 }
 
-export function Zoom({ controller, state, file, disabled }: PanelProps) {
+export function Zoom<E extends EditorHost>({
+  controller,
+  state,
+  file,
+  disabled,
+}: PanelProps<E>) {
   const t = messages(state.locale);
   const current = state.document?.zoom ?? 1;
   const autoZoom = !!file.editor.fitToView && state.document?.autoZoom;

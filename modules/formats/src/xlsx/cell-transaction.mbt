@@ -6,6 +6,7 @@ priv struct CellEditPlan {
   parts : Map[String, @xml.Document]
   created_parts : Map[String, @xml.Document]
   edits : Array[(String, @xml.Edit)]
+  changed : Array[(Int32, Range)]
 }
 
 ///|
@@ -54,13 +55,12 @@ fn Session::prepare_cells(
     } else {
       document
     }
-    candidate[index] = Sheet::read(
-      current.id,
-      current.name,
-      current.state,
+    candidate[index] = current.read_cell_updates(
       document,
+      values,
       self.strings,
       cell_styles.length(),
+      cells_only=styles.get(index) is None && merges.get(index) is None,
     )
     for key in values.keys() {
       let address = Address::parse(key)
@@ -82,6 +82,12 @@ fn Session::prepare_cells(
     self.calculation,
     changed,
     self.workbook,
+    reuse_graph=changed.all(pair => {
+      let (index, range) = pair
+      let key = Address::{ row: range.top, column: range.left, }.name()
+      self.sheets[index].cells.get(key).bind(cell => cell.formula) ==
+      candidate[index].cells.get(key).bind(cell => cell.formula)
+    }),
   )
   if validate_values {
     self.validate_inputs(candidate, calculation, targets, accept_warnings)
@@ -93,6 +99,7 @@ fn Session::prepare_cells(
     sheets: candidate,
     calculation,
     edits,
+    changed,
     styles: cell_styles,
     parts: formatting
     .map(plan => plan.parts)
@@ -136,6 +143,11 @@ fn Session::commit_cells(
     created_parts=plan.created_parts,
     fit_default_columns~,
     preserve_selection~,
+    cell_changes=if formatting is None && styles.is_empty() && merges.is_empty() {
+      Some(plan.changed)
+    } else {
+      None
+    },
   )
   self.query()
 }

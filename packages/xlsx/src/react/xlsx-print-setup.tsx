@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -62,9 +63,12 @@ export function XlsxPrintSetup({
 }: PrintProps) {
   const t = messages(state.locale),
     current = editor.currentState.printSetup;
-  const [paper, setPaper] = useState(current.paper),
-    [orientation, setOrientation] = useState(current.orientation);
-  const [values, setValues] = useState({
+  const [paper, setPaper] = useTargetDraftState("", current.paper),
+    [orientation, setOrientation] = useTargetDraftState(
+      "",
+      current.orientation,
+    );
+  const [values, setValues] = useTargetDraftState("", {
     left: String(current.left),
     top: String(current.top),
     right: String(current.right),
@@ -76,12 +80,12 @@ export function XlsxPrintSetup({
   const currentRange = editor.currentState.printRange;
   const currentHeaders = editor.currentState.headerFooter;
   const { readOnlyReason: headerReason, ...headerSettings } = currentHeaders;
-  const [headers, setHeaders] = useState(headerSettings);
-  const [distances, setDistances] = useState({
+  const [headers, setHeaders] = useTargetDraftState("", headerSettings);
+  const [distances, setDistances] = useTargetDraftState("", {
     headerMargin: String(headerSettings.headerMargin),
     footerMargin: String(headerSettings.footerMargin),
   });
-  const [range, setRange] = useState({
+  const [range, setRange] = useTargetDraftState("", {
     area: currentRange.area,
     rows: currentRange.rows,
     columns: currentRange.columns,
@@ -95,10 +99,10 @@ export function XlsxPrintSetup({
   return (
     <>
       <fieldset disabled={draftDisabled || !!current.readOnlyReason}>
-        <legend>
+        <EditorPanelHeading as="legend">
           <Icon name="ruler" />
           {t.sheetPrintSetup}
-        </legend>
+        </EditorPanelHeading>
         <form
           onSubmit={(event) => {
             event.preventDefault();

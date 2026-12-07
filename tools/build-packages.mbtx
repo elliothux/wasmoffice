@@ -160,6 +160,7 @@ async fn main {
     ("formats/src/xlsx", "CellFragmentMerges", "xlsxCellFragmentMerges"),
     ("formats/src/xlsx", "CellFragmentTextUnits", "xlsxCellFragmentTextUnits"),
     ("formats/src/xlsx", "CellClipboardJsonUnits", "xlsxCellClipboardJsonUnits"),
+    ("formats/src/xlsx", "DrawingFragmentUnits", "xlsxDrawingFragmentUnits"),
     ("formats/src/xlsx", "CopiedRuleRanges", "xlsxCopiedRuleRanges"),
     ("formats/src/xlsx", "CopiedRuleTextUnits", "xlsxCopiedRuleTextUnits"),
     ("formats/src/xlsx", "CopiedHyperlinkCount", "xlsxCopiedHyperlinkCount"),

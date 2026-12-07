@@ -38,38 +38,6 @@ pub fn font_profile(input : Json) -> Map[String, String] raise @failure.Failure 
 }
 
 ///|
-pub fn font_input_bytes(input : String) -> Bytes raise @failure.Failure {
-  guard input.length() <= @layout.FontInputBytes else {
-    @failure.reject("limit-exceeded", "Font input exceeds budget")
-  }
-  byte_input(input, @layout.FontInputBytes)
-}
-
-///|
-pub fn byte_input(
-  input : String,
-  ceiling : Int32,
-) -> Bytes raise @failure.Failure {
-  guard input.length() <= ceiling else {
-    @failure.reject("limit-exceeded", "Byte input exceeds budget")
-  }
-  let length = input.length()
-  guard length > 0 else { return b"" }
-  guard input[0].to_int() <= 255 else {
-    @failure.reject("invalid-operation", "Invalid byte input")
-  }
-  let bytes = FixedArray::make(length, input[0].to_byte())
-  for i in 1..<length {
-    let value = input[i].to_int()
-    guard value <= 255 else {
-      @failure.reject("invalid-operation", "Invalid byte input")
-    }
-    bytes[i] = value.to_byte()
-  }
-  bytes.unsafe_reinterpret_as_bytes()
-}
-
-///|
 #derive(ToJson)
 priv struct SuccessResponse {
   ok : Bool
@@ -120,51 +88,12 @@ pub fn encoded_response(
 }
 
 ///|
-pub fn parse_request(
-  input : String,
-  first~ : String = "",
-  second~ : String = "",
-) -> Json raise @failure.Failure {
-  guard input.length() <= 100000000 &&
-    first.length().to_int64() + second.length().to_int64() <= 75000000L else {
+pub fn parse_request(input : String) -> Json raise @failure.Failure {
+  guard input.length() <= 100000000 else {
     @failure.reject("limit-exceeded", "ABI input exceeds budget")
   }
-  let request = @json.parse(input) catch {
+  @json.parse(input) catch {
     _ => @failure.reject("invalid-operation", "Invalid request JSON")
-  }
-  if first.is_empty() && second.is_empty() {
-    request
-  } else {
-    attach_request_bytes(request, first, second)
-  }
-}
-
-///|
-fn attach_request_bytes(
-  value : Json,
-  first : String,
-  second : String,
-) -> Json raise @failure.Failure {
-  match value {
-    Object(fields) if fields.length() == 1 && fields.contains("$bytes") =>
-      match fields["$bytes"] {
-        Number(0, ..) if !first.is_empty() => Json::string(first)
-        Number(1, ..) if !second.is_empty() => Json::string(second)
-        _ => @failure.reject("invalid-operation", "Invalid byte attachment")
-      }
-    Object(fields) => {
-      for key, item in fields {
-        fields[key] = attach_request_bytes(item, first, second)
-      }
-      value
-    }
-    Array(items) => {
-      for index, item in items {
-        items[index] = attach_request_bytes(item, first, second)
-      }
-      value
-    }
-    _ => value
   }
 }
 

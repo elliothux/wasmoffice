@@ -52,7 +52,7 @@ export function xlsxDrawingAction(
     return {
       label: messages(state.locale)[drawingPanels[drawing.kind].label],
       icon: drawingPanels[drawing.kind].icon,
-      disabled: !!state.document?.stopped || state.loading,
+      disabled: !!state.document?.recoveryNeeded || state.loading,
       run: () => {
         if (
           drawing.kind === "shape" &&
@@ -73,7 +73,7 @@ export function xlsxDrawingAction(
   return {
     label: messages(state.locale).editWorksheetChart,
     icon: "chart",
-    disabled: !!state.document?.stopped || state.loading,
+    disabled: !!state.document?.recoveryNeeded || state.loading,
     run: () => {
       if (!event) {
         workspace.showTask(task);
@@ -113,7 +113,8 @@ export function xlsxDrawingContextActions(
   const { controller, file, state, workspace } = props;
   const { editor } = file;
   const t = messages(state.locale);
-  const disabled = props.disabled || !!state.document?.stopped || state.loading;
+  const disabled =
+    props.disabled || !!state.document?.recoveryNeeded || state.loading;
   const { id, kind, task } = drawing;
   const order = (
     direction: "front" | "forward" | "backward" | "back",
@@ -199,7 +200,8 @@ export function xlsxContextActions(
   const { editor } = file;
   const query = editor.currentState;
   const t = messages(state.locale);
-  const blocked = props.disabled || !!state.document?.stopped || state.loading;
+  const blocked =
+    props.disabled || !!state.document?.recoveryNeeded || state.loading;
   const multi = hasMultipleAreas(query.selection);
   const dimBlocked = blocked || multi || !!query.dimensions.readOnlyReason;
   const range = query.selection.range;

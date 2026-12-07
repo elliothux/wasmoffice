@@ -1,3 +1,4 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
 import type { FormatValue } from "../web/foundation.js";
 import { DocxProtection } from "./docx-protection.js";
 import { useEffect, useRef, useState } from "react";
@@ -471,10 +472,10 @@ function DocxHyperlink({
         }}
       >
         <fieldset disabled={disabled}>
-          <legend>
+          <EditorPanelHeading as="legend">
             <Icon name="link" />
             {t.textHyperlink}
-          </legend>
+          </EditorPanelHeading>
           <label>
             {t.hyperlinkAddress}
             <input

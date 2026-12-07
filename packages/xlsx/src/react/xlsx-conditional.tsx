@@ -1,3 +1,4 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
 import { xlsxMessage } from "./xlsx-message.js";
 import { VisualRuleFields, scaleStops } from "./conditional-visual.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -176,10 +177,10 @@ export function XlsxConditional({
       onMouseDown={preserveGridDraft}
     >
       <fieldset disabled={disabled}>
-        <legend>
+        <EditorPanelHeading as="legend">
           <Icon name="magic-wand" />
           {t.conditionalFormatting}
-        </legend>
+        </EditorPanelHeading>
         <label>
           {t.conditionalRules}
           <select

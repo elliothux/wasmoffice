@@ -1,5 +1,5 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
 import type { PptxLineEnd } from "../web/pptx.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -73,7 +73,8 @@ function LineEndForm({
   apply: (end: PptxLineEnd | null) => void;
 }) {
   const t = messages(state.locale);
-  const [draft, setDraft] = useState<PptxLineEnd>(
+  const [draft, setDraft] = useTargetDraftState<PptxLineEnd>(
+    "",
     value ?? { kind: "none", width: "med", length: "med" },
   );
   const kinds: [PptxLineEnd["kind"], string][] = [

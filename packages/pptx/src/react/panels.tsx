@@ -513,7 +513,7 @@ export function Properties(props: PanelProps) {
   const readUnavailable =
     state.loading ||
     snapshot.paused ||
-    snapshot.stopped ||
+    snapshot.recoveryNeeded ||
     snapshot.closed ||
     snapshot.composition ||
     snapshot.dragging;
@@ -534,131 +534,147 @@ export function Properties(props: PanelProps) {
             selected.id.startsWith(choice.id + "#"),
         )
       : undefined;
-  const views = {
-    insert: <PptxObjects {...form} task="insert" />,
-    import: <PptxImport {...form} />,
-    objects: (
-      <>
-        <NativeSlot node={editor.objectList} />
-        {selected && (
-          <>
-            <div className="flex gap-1" role="group" aria-label={t.edit}>
-              <button
-                type="button"
-                disabled={disabled}
-                aria-pressed={query.selection.mode === "object"}
-                onClick={() =>
-                  controller.run(() =>
-                    editor.selectObjects(
-                      query.selection.objects,
-                      query.selection.object,
-                    ),
-                  )
-                }
-              >
-                <Icon name="selection" />
-                {t.objectMode}
-              </button>
-              <button
-                type="button"
-                disabled={disabled || !!selected.textReadOnlyReason}
-                title={textReason || undefined}
-                aria-description={textReason || undefined}
-                aria-pressed={query.selection.mode === "text"}
-                onClick={() =>
-                  controller.run(() =>
-                    editor.select(query.selection.object, "text"),
-                  )
-                }
-              >
-                <Icon name="text" />
-                {t.textMode}
-              </button>
-            </div>
-            {owner ? (
-              <section>
-                <p>
-                  {owner.kind === "master"
-                    ? t.pptxMasterPictureHint
-                    : t.pptxLayoutPictureHint}
-                </p>
+  const selectedTask = task as Task;
+  const objectTarget = query.selection.objects.join("\0");
+  let content: React.ReactNode;
+  switch (selectedTask) {
+    case "insert":
+      content = <PptxObjects {...form} task="insert" />;
+      break;
+    case "import":
+      content = <PptxImport {...form} />;
+      break;
+    case "objects":
+      content = (
+        <>
+          <NativeSlot
+            node={editor.objectList}
+            onMount={editor.flushObjectList}
+          />
+          {selected && (
+            <>
+              <div className="flex gap-1" role="group" aria-label={t.edit}>
                 <button
                   type="button"
-                  disabled={readDisabled || !!query.editView.reason}
+                  disabled={disabled}
+                  aria-pressed={query.selection.mode === "object"}
                   onClick={() =>
-                    controller.run(async () => {
-                      await editor.showSlide(owner.id);
-                      await editor.select(selected.id);
-                    })
+                    controller.run(() =>
+                      editor.selectObjects(
+                        query.selection.objects,
+                        query.selection.object,
+                      ),
+                    )
                   }
                 >
-                  {owner.kind === "master"
-                    ? t.pptxEditMasterPicture
-                    : t.pptxEditLayoutPicture}
+                  <Icon name="selection" />
+                  {t.objectMode}
                 </button>
-              </section>
-            ) : (
-              reason && <p>{pptxReason(state.locale, reason)}</p>
-            )}
-            <PptxObjects {...form} task="object" />
-          </>
-        )}
-      </>
-    ),
-    arrange: (
-      <>
-        <PptxFrame key={JSON.stringify(query.selection)} {...form} />
-        <PptxAlignment {...form} />
-        <PptxArrange
-          key={`arrange:${JSON.stringify(query.selection)}`}
-          {...form}
-        />
-        <PptxTransform
-          key={`offset:${JSON.stringify(query.selection)}`}
-          {...form}
-        />
-      </>
-    ),
-    find: <PptxSearch {...form} disabled={readDisabled} />,
-    layout: normal && <PptxSlideLayout key={query.slide} {...base} />,
-    background: (
-      <PptxBackground
-        key={JSON.stringify([query.slide, query.background])}
-        {...base}
-      />
-    ),
-    design: normal ? (
-      <>
-        <PptxTheme {...base} />
-        <PptxThemeFonts {...base} />
-        <PptxSize key={query.revision} {...base} />
-        <PptxFooter
-          key={JSON.stringify([query.slide, query.footer])}
-          {...base}
-        />
-      </>
-    ) : (
-      <PptxDesign key={query.slide} {...base} />
-    ),
-    sections: normal && (
-      <PptxSections key={`${query.slide}:${query.revision}`} {...form} />
-    ),
-    transitions: normal && (
-      <PptxTransitionForm key={`${query.slide}:${query.revision}`} {...form} />
-    ),
-    animations: normal && <PptxAnimations key={query.slide} {...form} />,
-    review: normal && <PptxComments key={query.slide} {...base} />,
-    show: normal && <PptxShow {...form} disabled={readDisabled} />,
-    view: <PptxViewSelector {...props} disabled={readUnavailable} />,
-    guides: (
-      <>
-        <PptxGuides key={query.editView.slide} {...base} />
-        <PptxSnapping key={`snapping:${query.slide}`} {...base} />
-      </>
-    ),
-  } satisfies Record<Task, React.ReactNode>;
-  const selectedTask = task as Task;
-  const content = views[selectedTask];
+                <button
+                  type="button"
+                  disabled={disabled || !!selected.textReadOnlyReason}
+                  title={textReason || undefined}
+                  aria-description={textReason || undefined}
+                  aria-pressed={query.selection.mode === "text"}
+                  onClick={() =>
+                    controller.run(() =>
+                      editor.select(query.selection.object, "text"),
+                    )
+                  }
+                >
+                  <Icon name="text" />
+                  {t.textMode}
+                </button>
+              </div>
+              {owner ? (
+                <section>
+                  <p>
+                    {owner.kind === "master"
+                      ? t.pptxMasterPictureHint
+                      : t.pptxLayoutPictureHint}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={readDisabled || !!query.editView.reason}
+                    onClick={() =>
+                      controller.run(async () => {
+                        await editor.showSlide(owner.id);
+                        await editor.select(selected.id);
+                      })
+                    }
+                  >
+                    {owner.kind === "master"
+                      ? t.pptxEditMasterPicture
+                      : t.pptxEditLayoutPicture}
+                  </button>
+                </section>
+              ) : (
+                reason && <p>{pptxReason(state.locale, reason)}</p>
+              )}
+              <PptxObjects {...form} task="object" />
+            </>
+          )}
+        </>
+      );
+      break;
+    case "arrange":
+      content = (
+        <>
+          <PptxFrame key={`frame:${objectTarget}`} {...form} />
+          <PptxAlignment {...form} />
+          <PptxArrange key={`arrange:${objectTarget}`} {...form} />
+          <PptxTransform key={`transform:${objectTarget}`} {...form} />
+        </>
+      );
+      break;
+    case "find":
+      content = <PptxSearch {...form} disabled={readDisabled} />;
+      break;
+    case "layout":
+      content = normal && <PptxSlideLayout key={query.slide} {...base} />;
+      break;
+    case "background":
+      content = <PptxBackground key={query.slide} {...base} />;
+      break;
+    case "design":
+      content = normal ? (
+        <>
+          <PptxTheme {...base} />
+          <PptxThemeFonts {...base} />
+          <PptxSize {...base} />
+          <PptxFooter key={query.slide} {...base} />
+        </>
+      ) : (
+        <PptxDesign key={query.slide} {...base} />
+      );
+      break;
+    case "sections":
+      content = normal && <PptxSections key={query.slide} {...form} />;
+      break;
+    case "transitions":
+      content = normal && <PptxTransitionForm key={query.slide} {...form} />;
+      break;
+    case "animations":
+      content = normal && <PptxAnimations key={query.slide} {...form} />;
+      break;
+    case "review":
+      content = normal && <PptxComments key={query.slide} {...base} />;
+      break;
+    case "show":
+      content = normal && <PptxShow {...form} disabled={readDisabled} />;
+      break;
+    case "view":
+      content = <PptxViewSelector {...props} disabled={readUnavailable} />;
+      break;
+    case "guides":
+      content = (
+        <>
+          <PptxGuides key={query.editView.slide} {...base} />
+          <PptxSnapping key={`snapping:${query.slide}`} {...base} />
+        </>
+      );
+      break;
+  }
   if (!content) return null;
   return (
     <EditorPanel

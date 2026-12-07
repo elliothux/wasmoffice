@@ -95,7 +95,10 @@ fn Session::move_drawing(
   }
   if object.part != drawing {
     let resource = if object.media is Some(part) {
-      Some((part, "image", @image.type_info(self.picture_bytes(part)).1))
+      let mime = self.opc
+        .content_type(part)
+        .unwrap_or_else(() => @image.type_info(self.picture_bytes(part)).1)
+      Some((part, "image", mime))
     } else {
       object.chart.map(chart => {
         (

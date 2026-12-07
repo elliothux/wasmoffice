@@ -51,7 +51,8 @@ pub fn RangeInput::clear(self : RangeInput) -> Unit {
 ///|
 pub fn RangeInput::supply(
   self : RangeInput,
-  input : String,
+  inputs : InputBytes,
+  slot : RequestInt,
 ) -> Unit raise @failure.Failure {
   guard self.needed is Some((offset, length)) else {
     @failure.reject("invalid-operation", "No pending source range")
@@ -59,7 +60,7 @@ pub fn RangeInput::supply(
   guard length <= 64 * 1024 * 1024 - self.retained else {
     @failure.reject("limit-exceeded", "Source range budget exceeded", offset~)
   }
-  let bytes = byte_input(input, length)
+  let bytes = inputs.read(slot, length)
   guard bytes.length() == length else {
     @failure.reject("truncated-source", "Incomplete source range", offset~)
   }

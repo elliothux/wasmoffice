@@ -120,7 +120,7 @@ pub extend ActionRequest with @json.FromJson::{from_json}
 ///|
 #derive(@json.FromJson)
 pub struct BytesRequest {
-  bytes : String
+  bytes : RequestInt
 }
 
 ///|

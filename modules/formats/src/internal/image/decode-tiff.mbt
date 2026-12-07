@@ -184,9 +184,9 @@ fn read_tiff_rgb(
   let channels = scalar(277, 1)
   let extra = scalar(338, 0)
   guard width > 0 &&
-    width <= @layout.ImageDimension.to_int64() &&
+    width <= length / 3 &&
     height > 0 &&
-    height <= @layout.ImageDimension.to_int64() &&
+    height <= length / 3 &&
     (
       (channels == 3 && !fields.contains(338)) ||
       (channels == 4 && (extra == 1 || extra == 2))
@@ -232,6 +232,7 @@ fn read_tiff_rgb(
   let count_values = values(counts)
   let sample_bytes = depth / 8
   let stride = width * channels * sample_bytes
+  guard stride <= length / height else { return None }
   let row_offsets = []
   for strip in 0..<strips.to_int() {
     let offset = tiff_rgb_uint(
@@ -274,10 +275,11 @@ pub fn tiff_rgb_output_size(
   height : Int32,
   pixels : Int32,
 ) -> (Int32, Int32) {
-  if width * height <= pixels {
-    return (width, height)
-  }
-  let scale = (pixels.to_double() / (width * height).to_double()).sqrt()
+  let scale = (pixels.to_double() / (width.to_double() * height.to_double()))
+    .sqrt()
+    .min(1)
+    .min(@layout.ImageDimension.to_double() / width.to_double())
+    .min(@layout.ImageDimension.to_double() / height.to_double())
   let w = (width.to_double() * scale).to_int().max(1)
   let h = (height.to_double() * scale).to_int().max(1)
   // Rounding an axis up to one pixel can put a thin image over budget.
@@ -318,7 +320,13 @@ fn tiff_rgb_byte(value : Int64, full : Int64) -> Byte {
   if full == 255 {
     return value.to_byte()
   }
-  // At 4096², the rounded 16-bit weighted sum fits UInt64 but not Int64.
+  // Use integer rounding where the scaled numerator fits, including ordinary scans.
+  if value > 70000000000000000L {
+    return (value.to_double() / full.to_double() * 255)
+      .round()
+      .to_int()
+      .to_byte()
+  }
   let divisor = full.reinterpret_as_uint64()
   ((value.reinterpret_as_uint64() * 255 + divisor / 2) / divisor).to_byte()
 }
@@ -399,31 +407,36 @@ fn TiffRgb::sample_rgba(
 ) -> Bool {
   // Integer edge overlaps give each output pixel the same total area, even at
   // fractional source boundaries. Accumulate colors in premultiplied form.
-  let area = (self.width * self.height).to_int64()
+  let source_width = self.width.to_int64()
+  let source_height = self.height.to_int64()
+  let target_width = width.to_int64()
+  let target_height = height.to_int64()
+  let area = source_width * source_height
   let full = self.max_sample()
   let step = self.sample_bytes
   let pixel_bytes = step * self.channels
   for y in 0..<height {
-    let top = y * self.height
-    let bottom = top + self.height
-    let first_row = top / height
-    let last_row = (bottom - 1) / height
+    let top = y.to_int64() * source_height
+    let bottom = top + source_height
+    let first_row = (top / target_height).to_int()
+    let last_row = ((bottom - 1) / target_height).to_int()
     for x = 0; x < width; {
-      let left = x * self.width
-      let right = left + self.width
+      let left = x.to_int64() * source_width
+      let right = left + source_width
       let mut alpha_sum = 0L
       let mut red = 0L
       let mut green = 0L
       let mut blue = 0L
-      let first_pixel = left / width
-      let last_pixel = (right - 1) / width
+      let first_pixel = (left / target_width).to_int()
+      let last_pixel = ((right - 1) / target_width).to_int()
       for sy = first_row; sy <= last_row; sy = sy + 1 {
         let row = self.row_offsets[sy]
-        let weight_y = bottom.min((sy + 1) * height) - top.max(sy * height)
+        let y = sy.to_int64() * target_height
+        let weight_y = bottom.min(y + target_height) - top.max(y)
         for sx = first_pixel; sx <= last_pixel; sx = sx + 1 {
           let offset = row + sx * pixel_bytes
-          let weight_x = right.min((sx + 1) * width) - left.max(sx * width)
-          let weight = (weight_x * weight_y).to_int64()
+          let x = sx.to_int64() * target_width
+          let weight = (right.min(x + target_width) - left.max(x)) * weight_y
           let alpha = if self.channels == 4 {
             self.sample(bytes, offset + 3 * step)
           } else {
@@ -459,7 +472,7 @@ fn TiffRgb::sample_rgba(
           first_row,
           last_row,
           first_pixel,
-          (end * self.width - 1) / width,
+          ((end.to_int64() * source_width - 1) / target_width).to_int(),
         ) {
         if alpha_sum > 0 {
           for pixel = x + 1; pixel < end; pixel = pixel + 1 {
@@ -509,12 +522,8 @@ pub fn decode_tiff_rgb(
   max_pixels? : Int32,
 ) -> (Int32, Int32, Bytes)? {
   guard read_memory_tiff_rgb(bytes) is Some(image) else { return None }
-  let source_pixels = image.width * image.height
   let output_limit = @layout.ImageBytes / 4
-  guard max_pixels is Some(_) || source_pixels <= output_limit else {
-    return None
-  }
-  let budget = max_pixels.unwrap_or(source_pixels).min(output_limit)
+  let budget = max_pixels.unwrap_or(output_limit).min(output_limit)
   guard budget > 0 else { return None }
   let (width, height) = tiff_rgb_output_size(image.width, image.height, budget)
   let rgba : FixedArray[Byte] = FixedArray::make(width * height * 4, 0)

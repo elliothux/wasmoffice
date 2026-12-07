@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 import type {
   DrawGlyphRun,
   DrawMatrix,
@@ -179,7 +180,7 @@ function flattenGlyphStroke(
 }
 
 export function drawGlyphs(
-  context: CanvasRenderingContext2D,
+  context: Canvas2D,
   commands: DrawGlyphRun[] | PdfGlyphCommand,
   mode: CanvasRasterMode,
   pixelSize: boolean,

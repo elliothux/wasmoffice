@@ -9,6 +9,7 @@ fn read_slide(
   index~ : Int32,
   parts~ : Map[String, @xml.Document] = Map([]),
   date_time~ : DateTime? = None,
+  reuse~ : Map[Int32, Object] = Map([]),
 ) -> Slide raise @failure.Failure {
   let page_number = presentation_number(main, index)
   let root = tree.document.nodes()[0]
@@ -89,6 +90,7 @@ fn read_slide(
     .map(node => { tree: main, node, })
   let objects : Array[Object] = []
   let diagnostics : Array[String] = []
+  let approximations : Set[String] = Set([])
   let ids : Map[String, Bool] = Map([])
   let identity = @layout.Matrix::identity()
   if master.part != tree.part &&
@@ -158,6 +160,7 @@ fn read_slide(
     date_time,
     media,
     metafiles,
+    reuse~,
   )
   let mut background = Solid("ffffff")
   for layer in layers {
@@ -167,6 +170,11 @@ fn read_slide(
       uri=presentation_uri,
     )
     if layer.one(container.id, "bg", uri=presentation_uri) is Some(bg) {
+      let report = message => {
+        let warning = layer.part + ":" + message
+        diagnostics.push(warning)
+        approximations.add(warning)
+      }
       if layer.one(bg.id, "bgPr", uri=presentation_uri) is Some(properties) {
         background = read_background_fill(
           theme,
@@ -175,6 +183,7 @@ fn read_slide(
           cache~,
           parts~,
           media~,
+          report~,
         ) catch {
           @failure.Failure(code="unsupported-style", message~, ..) => {
             diagnostics.push(layer.part + ":" + message)
@@ -201,6 +210,7 @@ fn read_slide(
             parts~,
             media~,
             placeholder=Some(ph),
+            report~,
           )
         })() catch {
           @failure.Failure(code="unsupported-style", message~, ..) => {
@@ -229,6 +239,7 @@ fn read_slide(
           } else {
             problem
           },
+          approximate: paint_source && object.approximate,
           text_reason: problem,
         }
       }
@@ -264,7 +275,11 @@ fn read_slide(
       continue
     }
     if !object.diagnostic.is_empty() {
-      diagnostics.push(object.id + ":" + object.diagnostic)
+      let warning = object.id + ":" + object.diagnostic
+      diagnostics.push(warning)
+      if object.approximate && !object.missing_drawable() {
+        approximations.add(warning)
+      }
     }
     if object.paragraphs.any(p => {
         p.runs.any(run => run.has_date_source() && run.date_field is None)
@@ -280,7 +295,11 @@ fn read_slide(
       !calculated_field_reason(object.text_reason) &&
       object.text_reason != math_text_reason &&
       object.read_only.is_empty() {
-      diagnostics.push(object.id + ":" + object.text_reason)
+      let warning = object.id + ":" + object.text_reason
+      diagnostics.push(warning)
+      if object.text_reason == TransparentTextWarning {
+        approximations.add(warning)
+      }
     }
     if object.geometry is None {
       read_only = "Unresolved object bounds prevent direct canvas editing"
@@ -292,8 +311,11 @@ fn read_slide(
     date_time: date_time.map(time => time.value),
     hidden: !flag(root, "show", default=true),
     objects,
+    reused_objects: reuse,
+    object_index: None,
     background,
     diagnostics,
+    approximations,
     read_only,
   }
 }

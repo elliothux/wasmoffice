@@ -1,22 +1,11 @@
-import type {
-  DrawCommand,
-  DrawRect,
-  DrawingRegion,
-} from "@open-document/wasm/abi/drawing";
-import { chartTileSpans } from "@open-document/wasm/abi/chart-delta";
-
-type Box = { x: number; y: number; width: number; height: number };
-export type ChartFrame = (
-  index: number,
-  commands: DrawCommand[],
-  clips: number,
-  defaultStyle: boolean,
-) => number | undefined;
+import type { Canvas2D } from "./canvas-context.js";
+import type { DrawRect } from "@open-document/wasm/abi/drawing";
+import type { SceneReplay } from "@open-document/wasm/abi/flat-scene";
 
 const pixelLimit = 2_097_152;
 const keyLimit = 1_048_576;
 
-function deviceBox(rect: Box, matrix: DOMMatrix): Box {
+function deviceBox(rect: DrawRect, matrix: DOMMatrix): DrawRect {
   return {
     x: rect.x * matrix.a + matrix.e,
     y: rect.y * matrix.d + matrix.f,
@@ -25,7 +14,7 @@ function deviceBox(rect: Box, matrix: DOMMatrix): Box {
   };
 }
 
-function contains(outer: Box, inner: Box): boolean {
+function contains(outer: DrawRect, inner: DrawRect): boolean {
   return (
     outer.x <= inner.x &&
     outer.y <= inner.y &&
@@ -34,132 +23,128 @@ function contains(outer: Box, inner: Box): boolean {
   );
 }
 
+function hasOpaqueBase(
+  body: SceneReplay,
+  matrix: DOMMatrix,
+  box: DrawRect,
+): boolean {
+  body.rewind();
+  let opaque = false;
+  for (let command = body.next(); command; command = body.next()) {
+    if (
+      command.op === "image" ||
+      command.op === "layer" ||
+      command.op === "mask" ||
+      command.op === "tile" ||
+      command.op === "chartTile"
+    )
+      return false;
+    if (
+      opaque ||
+      command.op === "integerScreenGlyphs" ||
+      (command.op === "clipRect" &&
+        contains(deviceBox(command.rect, matrix), box))
+    )
+      continue;
+    if (
+      command.op !== "fillRect" ||
+      !/^[0-9a-f]{6}$/i.test(command.rect.color) ||
+      !contains(deviceBox(command.rect, matrix), box)
+    )
+      return false;
+    opaque = true;
+  }
+  return opaque;
+}
+
 export class ChartBitmaps {
-  private readonly tiles = new Map<string, HTMLCanvasElement>();
+  private readonly tiles = new Map<string, OffscreenCanvas>();
   private pixels = 0;
   private keys = 0;
 
-  frame(
-    context: CanvasRenderingContext2D,
-    region: DrawingRegion,
+  paint(
+    context: Canvas2D,
+    root: DOMMatrix,
     mode: string,
-    backingClip?: DrawRect,
-  ): ChartFrame | undefined {
-    const spans = chartTileSpans(region);
+    page: DrawRect,
+    pane: DrawRect,
+    chart: DrawRect,
+    body: SceneReplay,
+    identity: string,
+    draw: () => void,
+    damage?: DrawRect,
+  ): void {
+    const matrix = context.getTransform();
     if (
-      !spans ||
+      root.b !== 0 ||
+      root.c !== 0 ||
+      root.a <= 0 ||
+      root.d <= 0 ||
+      matrix.b !== 0 ||
+      matrix.c !== 0 ||
+      matrix.a <= 0 ||
+      matrix.d <= 0 ||
       context.filter !== "none" ||
       context.shadowColor !== "rgba(0, 0, 0, 0)" ||
-      context.getContextAttributes().colorSpace !== "srgb"
+      ("getContextAttributes" in context &&
+        context.getContextAttributes().colorSpace !== "srgb")
     )
+      return draw();
+    const box = deviceBox(chart, root);
+    const { x, y, width, height } = box;
+    if (
+      ![x, y, width, height].every(Number.isSafeInteger) ||
+      width <= 0 ||
+      height <= 0 ||
+      width * height > pixelLimit ||
+      !contains(
+        {
+          x: 0,
+          y: 0,
+          width: context.canvas.width,
+          height: context.canvas.height,
+        },
+        box,
+      ) ||
+      !contains(deviceBox(page, root), box) ||
+      !contains(deviceBox(pane, root), box) ||
+      (damage && !contains(damage, box))
+    )
+      return draw();
+    const key = [
+      mode,
+      matrix.a,
+      matrix.d,
+      matrix.e - x,
+      matrix.f - y,
+      width,
+      height,
+      identity,
+    ].join(":");
+    if (key.length > keyLimit) return draw();
+    const bitmap = this.tiles.get(key);
+    if (bitmap) {
+      context.save();
+      try {
+        context.resetTransform();
+        context.globalAlpha = 1;
+        context.globalCompositeOperation = "source-over";
+        context.imageSmoothingEnabled = false;
+        context.drawImage(bitmap, x, y);
+      } finally {
+        context.restore();
+      }
       return;
-    const root = context.getTransform();
-    let pending: { end: number; store: () => void } | undefined;
-    return (index, commands, clips, defaultStyle) => {
-      if (pending?.end === index) {
-        if (clips === 4) pending.store();
-        pending = undefined;
-      }
-      const end = spans.get(index);
-      if (!end || clips !== 4 || !defaultStyle) return;
-      const page = commands[0];
-      const pane = commands[index - 3];
-      const chart = commands[index - 2];
-      const transform = commands[index - 1];
-      if (
-        page?.op !== "clipRect" ||
-        pane?.op !== "clipRect" ||
-        chart?.op !== "clipRect" ||
-        transform?.op !== "transform" ||
-        commands[end]?.op !== "restore" ||
-        commands[end + 1]?.op !== "restore" ||
-        commands[end + 2]?.op !== "restore" ||
-        root.b !== 0 ||
-        root.c !== 0 ||
-        root.a <= 0 ||
-        root.d <= 0
-      )
-        return;
-      const matrix = context.getTransform();
-      if (matrix.b !== 0 || matrix.c !== 0 || matrix.a <= 0 || matrix.d <= 0)
-        return;
-      const box = deviceBox(chart.rect, root);
-      const { x, y, width, height } = box;
-      if (
-        ![x, y, width, height].every(Number.isSafeInteger) ||
-        width <= 0 ||
-        height <= 0 ||
-        width * height > pixelLimit ||
-        !contains(
-          {
-            x: 0,
-            y: 0,
-            width: context.canvas.width,
-            height: context.canvas.height,
-          },
-          box,
-        ) ||
-        !contains(deviceBox(backingClip ?? page.rect, root), box) ||
-        !contains(deviceBox(pane.rect, root), box)
-      )
-        return;
-      const body = commands.slice(index, end);
-      if (
-        body.some(
-          (command) =>
-            command.op === "image" ||
-            command.op === "layer" ||
-            command.op === "mask" ||
-            command.op === "tile",
-        )
-      )
-        return;
-      const first = body.find((command) => {
-        if (command.op === "integerScreenGlyphs") return false;
-        return (
-          command.op !== "clipRect" ||
-          !contains(deviceBox(command.rect, matrix), box)
-        );
-      });
-      if (
-        first?.op !== "fillRect" ||
-        !/^[0-9a-f]{6}$/i.test(first.rect.color) ||
-        !contains(deviceBox(first.rect, matrix), box)
-      )
-        return;
-      const key = JSON.stringify([
-        mode,
-        matrix.a,
-        matrix.d,
-        matrix.e - x,
-        matrix.f - y,
-        width,
-        height,
-        body,
-      ]);
-      if (key.length > keyLimit) return;
-      const bitmap = this.tiles.get(key);
-      if (bitmap) {
-        context.save();
-        try {
-          context.resetTransform();
-          context.globalAlpha = 1;
-          context.globalCompositeOperation = "source-over";
-          context.imageSmoothingEnabled = false;
-          context.drawImage(bitmap, x, y);
-        } finally {
-          context.restore();
-        }
-        return end;
-      }
-      pending = { end, store: () => this.capture(context, key, box) };
-    };
+    }
+    const opaque = hasOpaqueBase(body, matrix, box);
+    draw();
+    if (opaque) this.capture(context, key, box);
   }
 
   private capture(
-    source: CanvasRenderingContext2D,
+    source: Canvas2D,
     key: string,
-    { x, y, width, height }: Box,
+    { x, y, width, height }: DrawRect,
   ): void {
     const area = width * height;
     while (
@@ -170,7 +155,7 @@ export class ChartBitmaps {
       if (oldest === undefined) return;
       this.release(oldest);
     }
-    const bitmap = document.createElement("canvas");
+    const bitmap = new OffscreenCanvas(1, 1);
     bitmap.width = width;
     bitmap.height = height;
     const target = bitmap.getContext("2d");

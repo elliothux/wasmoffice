@@ -22,7 +22,7 @@ fn Session::prepare_plain_range(
     self.check_display_math_input(selection)
   }
   let document = self.document()
-  let tree = tree.unwrap_or_else(() => WordTree::new(document))
+  let tree = tree.unwrap_or_else(() => self.tree_for(document))
   if has_region_break(text) {
     tree.check_region_break_input(anchor.paragraph, text)
     tree.check_region_break_input(focus.paragraph, text)

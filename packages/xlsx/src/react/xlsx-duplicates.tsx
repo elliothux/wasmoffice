@@ -45,7 +45,7 @@ export function XlsxDuplicates({
     snapshot.composition ||
     snapshot.dragging ||
     snapshot.paused ||
-    snapshot.stopped ||
+    snapshot.recoveryNeeded ||
     !!query.readOnlyReason ||
     !!query.sheets.find((s) => s.id === query.sheet)?.protected;
   const ready =

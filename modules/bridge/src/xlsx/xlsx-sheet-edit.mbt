@@ -184,6 +184,7 @@ priv struct DateSeriesRequest {
 
 ///|
 fn xlsx_sheet_edit(
+  inputs : @common.InputBytes,
   session : @model.Session,
   request : Json,
 ) -> Json raise @failure.Failure {
@@ -221,8 +222,8 @@ fn xlsx_sheet_edit(
         )
       }
       let salt = match request {
-        { "passwordSalt": String(value), .. } =>
-          @common.byte_input(value, 18) catch {
+        { "passwordSalt": value, .. } =>
+          inputs.read(@common.request(value), 18) catch {
             _ =>
               @failure.reject(
                 "invalid-operation", "Invalid worksheet password salt",
@@ -491,5 +492,7 @@ let sheet_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
-  "editXlsxSheet": (_context, session, input) => xlsx_sheet_edit(session, input),
+  "editXlsxSheet": (context, session, input) => {
+    xlsx_sheet_edit(context.inputs, session, input)
+  },
 }

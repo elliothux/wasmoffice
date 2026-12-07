@@ -10,7 +10,10 @@ export {
   type EditorCommandApi,
 } from "./commands.js";
 export { Group as EditorToolbarGroup } from "./controls.js";
+export { useEditorSlice } from "./use-editor-slice.js";
+export { useTargetDraft, useTargetDraftState } from "./target-draft.js";
 export { EditorPanel, type EditorPanelProps } from "./ribbon.js";
+export { EditorPanelHeading } from "./panel-heading.js";
 export {
   EditorColorPalette,
   type EditorColorPaletteProps,

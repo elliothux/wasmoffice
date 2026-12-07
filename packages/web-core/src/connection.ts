@@ -1,7 +1,20 @@
-import type { Response, WorkerInitialization } from "./protocol.js";
+import type {
+  Request,
+  RequestOptions,
+  Response,
+  WorkerInitialization,
+} from "./protocol.js";
 export type { WorkerInitialization } from "./protocol.js";
 import { DocumentError, checkFontInput } from "@open-document/wasm/abi/session";
 import { OutlineDelta } from "@open-document/wasm/abi/outline-delta";
+import {
+  SceneStrings,
+  sceneRegions,
+  visitScenes,
+} from "@open-document/wasm/abi/flat-scene";
+import { DomainDelta } from "@open-document/wasm/abi/domain-delta";
+import { visitBitmaps } from "./image.js";
+import type { RasterCommand, SceneRasterClient } from "./raster-frame.js";
 import type {
   DocumentStage,
   InputLimits,
@@ -60,23 +73,27 @@ export async function registerFonts(
   }
 }
 
-/** One worker owner with one in-flight operation. Disposal cancels pending work. */
+interface PendingRequest {
+  resolve: (value: unknown) => void;
+  reject: (reason: unknown) => void;
+  detach: () => void;
+  aborted: boolean;
+}
+
+/** One Worker owner routes each reply to its request. */
 export class Connection<
   Operation extends { operation: string },
   Limits extends InputLimits = InputLimits,
 > {
   private nextId = 0;
+  private rasterId = 0;
   private closed = false;
   private reusable = false;
   private limits: Limits | undefined;
   private readonly outlines = new OutlineDelta("worker");
-  private pending:
-    | {
-        id: number;
-        resolve: (value: unknown) => void;
-        reject: (error: Error) => void;
-      }
-    | undefined;
+  private readonly domains = new DomainDelta();
+  private readonly sceneStrings = new SceneStrings();
+  private readonly pending = new Map<number, PendingRequest>();
 
   constructor(
     private readonly worker: Worker,
@@ -84,19 +101,47 @@ export class Connection<
   ) {
     worker.onmessage = (event: MessageEvent<Response>) => {
       const response = event.data;
-      const pending = this.pending;
-      if (!pending || response.id !== pending.id) return;
-      this.pending = undefined;
+      const pending = this.pending.get(response.id);
+      if (!pending) {
+        if (response.ok)
+          visitBitmaps(response.value, (bitmap) => bitmap.close());
+        return;
+      }
+      this.pending.delete(response.id);
+      pending.detach();
       if (response.ok) {
         if (response.reusable) this.reusable = true;
         try {
-          pending.resolve(this.outlines.update(response.value));
-        } catch (error) {
-          pending.reject(
-            error instanceof Error ? error : new Error(String(error)),
+          const scenes = new Map<
+            ArrayBuffer,
+            ReturnType<typeof sceneRegions>
+          >();
+          visitScenes(response.value, (value) => {
+            if (!(value.flatScene instanceof ArrayBuffer)) return;
+            const regions =
+              scenes.get(value.flatScene) ??
+              sceneRegions(value.flatScene, this.sceneStrings);
+            scenes.set(value.flatScene, regions);
+            value.regions = regions;
+          });
+          const value = this.domains.decode(
+            this.outlines.update(response.value),
           );
-          this.dispose(false);
+          if (pending.aborted) visitBitmaps(value, (bitmap) => bitmap.close());
+          else pending.resolve(value);
+        } catch (error) {
+          visitBitmaps(response.value, (bitmap) => bitmap.close());
+          const failure = new DocumentError(
+            "worker",
+            error instanceof Error ? error.message : String(error),
+            "",
+            -1,
+          );
+          pending.reject(failure);
+          this.fail(failure);
         }
+      } else if (response.cancelled) {
+        pending.reject(new DOMException(response.error, "AbortError"));
       } else
         pending.reject(
           response.code
@@ -121,9 +166,16 @@ export class Connection<
   }
 
   private fail(error: Error): void {
-    this.pending?.reject(error);
-    this.pending = undefined;
+    this.rejectPending(new DocumentError("worker", error.message, "", -1));
     this.dispose(false);
+  }
+
+  private rejectPending(reason: unknown): void {
+    for (const pending of this.pending.values()) {
+      pending.detach();
+      pending.reject(reason);
+    }
+    this.pending.clear();
   }
 
   inputLimits(): Limits {
@@ -132,10 +184,16 @@ export class Connection<
     return this.limits;
   }
 
-  request(operation: Operation | WorkerInitialization): Promise<unknown> {
-    if (this.closed) return Promise.reject(new Error("Client is closed"));
-    if (this.pending)
-      return Promise.reject(new Error("Await the previous operation"));
+  request(
+    operation: Operation | WorkerInitialization | RasterCommand,
+    { lane = "interactive", coalesce, signal }: RequestOptions = {},
+    transfer: Transferable[] = [],
+  ): Promise<unknown> {
+    if (this.closed)
+      return Promise.reject(
+        new DocumentError("worker", "Client is closed", "", -1),
+      );
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (operation.operation === "font") {
       try {
         checkFontInput(
@@ -149,15 +207,72 @@ export class Connection<
     }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending = { id, resolve, reject };
+      const abort = () => {
+        pending.aborted = true;
+        reject(signal?.reason);
+        try {
+          this.worker.postMessage({ operation: "cancel", targetId: id });
+        } catch (cause) {
+          this.fail(new Error("Cannot cancel Worker request", { cause }));
+        }
+      };
+      const pending: PendingRequest = {
+        resolve,
+        reject,
+        detach: () => signal?.removeEventListener("abort", abort),
+        aborted: false,
+      };
+      this.pending.set(id, pending);
+      const request: Request<Operation | WorkerInitialization | RasterCommand> =
+        {
+          id,
+          command: operation,
+          lane,
+          ...(coalesce === undefined ? {} : { coalesce }),
+        };
       try {
-        this.worker.postMessage({ id, command: operation });
+        if (transfer.length) this.worker.postMessage(request, transfer);
+        else this.worker.postMessage(request);
+        signal?.addEventListener("abort", abort, { once: true });
+        if (signal?.aborted) abort();
       } catch (error) {
-        this.pending = undefined;
+        this.pending.delete(id);
+        pending.detach();
         this.dispose(false);
         reject(error);
       }
     });
+  }
+
+  createSceneRaster(): SceneRasterClient {
+    const id = this.rasterId++;
+    const layer = () =>
+      document.createElement("canvas").transferControlToOffscreen();
+    const base = layer();
+    const active = layer();
+    const attached = this.request(
+      { operation: "attachSceneRaster", id, base, active },
+      undefined,
+      [base, active],
+    );
+    return {
+      paint: async (frame) => {
+        await attached;
+        const bitmap = await this.request({
+          operation: "paintSceneRaster",
+          id,
+          frame,
+        });
+        if (!(bitmap instanceof ImageBitmap))
+          throw new Error("Scene raster did not return a bitmap");
+        return bitmap;
+      },
+      dispose: () => {
+        void attached
+          .then(() => this.request({ operation: "releaseSceneRaster", id }))
+          .catch(() => {});
+      },
+    };
   }
 
   async initialize(
@@ -182,10 +297,11 @@ export class Connection<
   dispose(recycle = true): void {
     if (this.closed) return;
     this.closed = true;
-    const idle = !this.pending;
-    this.pending?.reject(new Error("Client is closed"));
-    this.pending = undefined;
+    const idle = this.pending.size === 0;
+    this.rejectPending(new Error("Client is closed"));
     this.outlines.clear();
+    this.domains.clear();
+    this.sceneStrings.clear();
     if (recycle && idle && this.limits && this.reusable && this.release)
       this.release(this.worker, this.nextId);
     else this.worker.terminate();

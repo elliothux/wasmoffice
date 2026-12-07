@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { DocumentEditor } from "../web/editor.js";
 import type { DocxStyleCatalog } from "../web/foundation.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -26,6 +26,17 @@ export function DocxStyles({
   const paragraph = kind === "paragraph";
   const currentId = current?.kind === "value" ? current.value : "";
   const [catalog, setCatalog] = useState<DocxStyleCatalog>();
+  const visibleCatalog = useDeferredValue(catalog);
+  const styleOptions = useMemo(
+    () =>
+      visibleCatalog?.styles.map((style) => (
+        <option key={style.id} value={style.id} disabled={!!style.reason}>
+          {style.name}
+          {style.reason ? ` (${style.reason})` : ""}
+        </option>
+      )),
+    [visibleCatalog],
+  );
   const [selected, setSelected] = useState(currentId);
   const [newName, setNewName] = useState("");
   useEffect(() => setCatalog(undefined), [editor, kind]);
@@ -79,12 +90,7 @@ export function DocxStyles({
           <option value="" disabled>
             {current?.kind === "mixed" ? t.mixed : t.chooseStyle}
           </option>
-          {catalog?.styles.map((style) => (
-            <option key={style.id} value={style.id} disabled={!!style.reason}>
-              {style.name}
-              {style.reason ? ` (${style.reason})` : ""}
-            </option>
-          ))}
+          {styleOptions}
         </select>
       </label>
       {choice?.preview &&

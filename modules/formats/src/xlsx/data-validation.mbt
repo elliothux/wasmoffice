@@ -119,7 +119,11 @@ fn Session::validate_inputs(
   indices.sort()
   for index in indices {
     let sheet = sheets[index]
-    let tree = Tree::new(sheet.document)
+    if !sheet.has_validation_markup {
+      work.spend(amount=sheet.document.nodes().length())
+      continue
+    }
+    let tree = Tree::sheet_metadata(sheet.document, ["dataValidations"])
     for node in sheet.document.nodes() {
       work.spend()
       guard !(["dataValidation", "dataValidations"].contains(node.name) &&

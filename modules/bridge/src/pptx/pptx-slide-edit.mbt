@@ -151,7 +151,10 @@ priv struct SlideSizeRequest {
 }
 
 ///|
-fn pptx_slide_edit(change : Json) -> @model.SlideEdit raise @failure.Failure {
+fn pptx_slide_edit(
+  inputs : @common.InputBytes,
+  change : Json,
+) -> @model.SlideEdit raise @failure.Failure {
   let command : @common.ActionRequest = @common.request(change)
   let action = command.action
   match action {
@@ -300,7 +303,7 @@ fn pptx_slide_edit(change : Json) -> @model.SlideEdit raise @failure.Failure {
     }
     "backgroundImage" => {
       let source : @common.BytesRequest = @common.request(change)
-      let bytes = @common.byte_input(source.bytes, @model.ImageInputBytes)
+      let bytes = inputs.read(source.bytes, @model.ImageInputBytes)
       let request : ImageModeRequest = @common.request(change)
       @model.BackgroundImage(bytes, request.mode)
     }

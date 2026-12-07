@@ -85,6 +85,13 @@ fn encode_pdf_export_images(
         Some(image) => image
         None => images.get(key.0)
       }
+      if source.rgba.is_empty() {
+        @failure.reject(
+          "missing-image",
+          "PDF export requires image pixels",
+          part=key.0,
+        )
+      }
       let encoded = @pdf.encode_image_for_pdf(
         source,
         state.output_limit,

@@ -77,11 +77,12 @@ let lifecycle_handlers : Map[
       @failure.reject("invalid-operation", "PPTX source reader is unavailable")
     }
     let command : @common.BytesRequest = @common.request(input)
-    ranged.ranges.supply(command.bytes)
+    ranged.ranges.supply(context.inputs, command.bytes)
     Json::null()
   },
-  "rasterHeaderPptx": (_context, input) => {
+  "rasterHeaderPptx": (context, input) => {
     @common.office_upload_header(
+      context.inputs,
       input,
       @model.ImageInputBytes,
       @model.verifies_upload_raster,
@@ -100,7 +101,7 @@ let lifecycle_handlers : Map[
     let command = pptx_open_request(context, input)
     let budget = command.budget.value
     let source : @common.BytesRequest = @common.request(input)
-    let bytes = @common.byte_input(
+    let bytes = context.inputs.read(
       source.bytes,
       budget.file_bytes.min(budget.retained_bytes),
     )

@@ -7,199 +7,197 @@ import type {
   PdfTextSpec,
 } from "../core/pdf.js";
 import type { Draft } from "./pdf-draft.js";
-import type { PdfPropertyInputs } from "./pdf-property-input.js";
+import {
+  draftState,
+  objectDraft,
+  type PdfFieldDraft,
+} from "./pdf-draft-session.js";
 
 function currentPage(state: PdfQuery) {
   const page = state.pages.find((page) => page.id === state.page);
   if (!page) throw new Error("Current PDF page is unavailable");
   return page;
 }
+
 function fontFamily(profile: Readonly<Record<string, string>>): string {
   return profile["*"]
     ? "Arial"
     : (Object.keys(profile).find((name) => !name.includes("|")) ?? "Arial");
 }
 
-export function imageCropDraft(
-  controls: PdfPropertyInputs,
-  page: string,
-  id: string,
-): Draft {
-  controls.cropInputs.reset();
-  return {
-    kind: "imageCrop",
-    page,
-    id,
-    original: "",
-    originalSpec: controls.cropInputs.signature,
-  };
+export function imageCropDraft(page: string, id: string) {
+  return draftState(
+    { kind: "imageCrop", page, id },
+    {
+      crop: { x: "0", y: "0", width: "100", height: "100" },
+    },
+  );
 }
 
-/** Initialize DOM inputs only; the editor queues and owns the returned draft. */
 export function textDraft(
-  controls: PdfPropertyInputs,
   state: PdfQuery,
   profile: Readonly<Record<string, string>>,
   role: PdfTextSpec["role"],
-): Draft {
-  const page = currentPage(state),
-    bottom = role === "footer" || role === "page-number";
-  controls.objectInputs.set({
-    placement: {
-      x: 20,
-      y: bottom ? Math.max(0, page.height - 40) : 20,
-      width: Math.max(1, Math.min(200, page.width - 40)),
-      height: bottom ? 30 : 60,
-      rotation: 0,
+) {
+  const page = currentPage(state);
+  const bottom = role === "footer" || role === "page-number";
+  return draftState(
+    {
+      kind: "newText",
+      id: "",
+      page: page.id,
+      role,
+      pages: role === "text" ? [page.id] : state.pages.map((page) => page.id),
     },
-    text: "",
-    font: fontFamily(profile),
-    size: 14,
-    color: "000000",
-    role,
-    foreground: role !== "watermark",
-  });
-  controls.text.value = role === "page-number" ? "{page}" : "";
-  return {
-    kind: "newText",
-    id: "",
-    page: page.id,
-    original: "",
-    originalSpec: controls.objectInputs.signature,
-    role,
-    pages: role === "text" ? [page.id] : state.pages.map((page) => page.id),
-  };
+    {
+      value: role === "page-number" ? "{page}" : "",
+      object: objectDraft({
+        placement: {
+          x: 20,
+          y: bottom ? Math.max(0, page.height - 40) : 20,
+          width: Math.max(1, Math.min(200, page.width - 40)),
+          height: bottom ? 30 : 60,
+          rotation: 0,
+        },
+        font: fontFamily(profile),
+        size: 14,
+        color: "000000",
+        foreground: role !== "watermark",
+      }),
+    },
+  );
 }
 
 export function drawingDraft(
-  controls: PdfPropertyInputs,
   state: PdfQuery,
   kind: PdfDrawingAnnotation["kind"],
   arrow: boolean,
   rect?: { x: number; y: number; width: number; height: number },
-): Draft {
-  const page = currentPage(state),
-    x = rect ? rect.x : Math.min(20, page.width / 10),
-    y = rect ? rect.y : Math.min(20, page.height / 10);
-  const width = rect ? rect.width : Math.min(120, page.width - x * 2),
-    height = rect ? rect.height : Math.min(60, page.height - y * 2);
-  controls.objectInputs.set({
+) {
+  const page = currentPage(state);
+  const x = rect?.x ?? Math.min(20, page.width / 10);
+  const y = rect?.y ?? Math.min(20, page.height / 10);
+  const width = rect?.width ?? Math.min(120, page.width - x * 2);
+  const height = rect?.height ?? Math.min(60, page.height - y * 2);
+  const object = objectDraft({
     placement: { x, y, width, height, rotation: 0 },
-    text: "",
     font: "",
     size: 14,
     color: "000000",
-    role: "text",
     foreground: true,
   });
-  controls.objectInputs.inputs.points.value =
+  object.points =
     kind === "Line" || kind === "Ink"
       ? `${x + 2},${y + 2},${x + width - 2},${y + height - 2}`
       : "";
-  controls.text.value = "";
-  return {
-    kind: "newDrawing",
-    drawingKind: kind,
-    arrow,
-    page: page.id,
-    id: "",
-    original: "",
-    originalSpec: controls.objectInputs.signature,
-  };
+  return draftState(
+    { kind: "newDrawing", drawingKind: kind, arrow, page: page.id, id: "" },
+    { object },
+  );
 }
 
-export function inkDraft(
-  controls: PdfPropertyInputs,
-  state: PdfQuery,
-  signature: boolean,
-): Draft {
-  const draft = drawingDraft(controls, state, "Ink", false);
-  controls.objectInputs.inputs.points.value = "";
-  controls.inkInputs.set([], signature);
+export function inkDraft(state: PdfQuery, signature: boolean) {
+  const { target, values } = drawingDraft(state, "Ink", false);
+  return draftState(
+    { ...target, kind: "newInk" },
+    {
+      ...values,
+      object: { ...values.object, points: "" },
+      ink: { strokes: "", signature },
+    },
+  );
+}
+
+function newField(
+  kind: PdfFieldDesign["kind"],
+  name: string,
+  textUnits: number,
+): PdfFieldDraft {
   return {
-    ...draft,
-    kind: "newInk",
-    originalSpec:
-      controls.objectInputs.signature + controls.inkInputs.signatureKey,
+    kind,
+    name,
+    tooltip: "",
+    options: ["radio", "choice", "list"].includes(kind)
+      ? "one\tFirst option\ntwo\tSecond option"
+      : "",
+    defaultText: "",
+    defaultChecked: false,
+    readOnly: false,
+    required: false,
+    multiline: false,
+    multiSelect: false,
+    maxLength: String(textUnits),
+    border: "1",
+    background: "FFFFFF",
   };
 }
 
 export function fieldDraft(
-  controls: PdfPropertyInputs,
   state: PdfQuery,
   profile: Readonly<Record<string, string>>,
   kind: PdfFieldDesign["kind"],
-): Draft {
-  const page = currentPage(state),
-    x = Math.min(20, page.width / 10),
-    y = Math.min(20, page.height / 10);
+  textUnits: number,
+) {
+  const page = currentPage(state);
+  const x = Math.min(20, page.width / 10);
+  const y = Math.min(20, page.height / 10);
   let index = 1;
   while (state.fields.some((field) => field.name === `Field${index}`)) index++;
-  controls.fieldInputs.reset(kind, `Field${index}`);
-  controls.objectInputs.set({
-    placement: {
-      x,
-      y,
-      width: Math.min(200, page.width - x * 2),
-      height: Math.min(
-        kind === "list" || kind === "radio" ? 100 : 30,
-        page.height - y * 2,
-      ),
-      rotation: 0,
+  return draftState(
+    { kind: "newField", id: "", page: page.id },
+    {
+      value: kind === "checkbox" ? false : "",
+      field: newField(kind, `Field${index}`, textUnits),
+      object: objectDraft({
+        placement: {
+          x,
+          y,
+          width: Math.min(200, page.width - x * 2),
+          height: Math.min(
+            kind === "list" || kind === "radio" ? 100 : 30,
+            page.height - y * 2,
+          ),
+          rotation: 0,
+        },
+        font: fontFamily(profile),
+        size: 12,
+        color: "000000",
+        foreground: true,
+      }),
     },
-    text: "",
-    font: fontFamily(profile),
-    size: 12,
-    color: "000000",
-    role: "text",
-    foreground: true,
-  });
-  controls.text.value = "";
-  controls.checked.checked = false;
-  return {
-    kind: "newField",
-    id: "",
-    page: page.id,
-    original: kind === "checkbox" ? false : "",
-    originalSpec:
-      controls.objectInputs.signature + controls.fieldInputs.signature,
-  };
+  );
 }
 
 export function pageGeometryDraft(
-  controls: PdfPropertyInputs,
   state: PdfQuery,
   pageAction: "crop" | "resize" | "scale",
-): Draft {
+) {
   const page = currentPage(state);
-  controls.objectInputs.set({
-    placement: {
-      x: 0,
-      y: 0,
-      width: page.width,
-      height: page.height,
-      rotation: 0,
+  return draftState(
+    { kind: "pageGeometry", pageAction, page: page.id, id: "" },
+    {
+      object: objectDraft({
+        placement: {
+          x: 0,
+          y: 0,
+          width: page.width,
+          height: page.height,
+          rotation: 0,
+        },
+        font: "",
+        size: 14,
+        color: "000000",
+        foreground: true,
+      }),
     },
-    text: "",
-    font: "",
-    size: 14,
-    color: "000000",
-    role: "text",
-    foreground: true,
-  });
-  controls.text.value = "";
-  return {
-    kind: "pageGeometry",
-    pageAction,
-    page: page.id,
-    id: "",
-    original: "",
-    originalSpec: controls.objectInputs.signature,
-  };
+  );
+}
+
+export function designValue(value: PdfFieldDesign["value"]): string | boolean {
+  return Array.isArray(value) ? value.join("\n") : value;
 }
 
 export function fieldDesignDraft(
-  controls: PdfPropertyInputs,
   state: PdfQuery,
   details: {
     field: string;
@@ -207,91 +205,114 @@ export function fieldDesignDraft(
     widgets: PdfFieldWidgetDesign[];
     readOnlyReason: string;
   },
-): Draft {
-  const spec = details.spec;
-  controls.fieldInputs.set(spec);
-  controls.objectInputs.set({
-    ...spec,
-    text: String(spec.value),
-    role: "text",
-    foreground: true,
-  });
-  controls.widgetInputs.setPages(state.pages);
-  controls.widgetInputs.set(details.widgets, spec.kind);
-  const value = Array.isArray(spec.value) ? spec.value.join("\n") : spec.value;
-  controls.text.value = typeof value === "boolean" ? "" : value;
-  controls.checked.checked = value === true;
-  return {
-    kind: "fieldDesign",
-    id: details.field,
-    page: state.page,
-    original: value,
-    reason: details.readOnlyReason,
-    originalSpec:
-      controls.objectInputs.signature +
-      controls.fieldInputs.signature +
-      controls.widgetInputs.signature,
-  };
+) {
+  const { spec } = details;
+  return draftState(
+    {
+      kind: "fieldDesign",
+      id: details.field,
+      page: state.page,
+      reason: details.readOnlyReason,
+    },
+    {
+      value: designValue(spec.value),
+      object: objectDraft({
+        ...spec,
+        font: spec.font.replace(/[\r\n]/g, ""),
+        foreground: true,
+      }),
+      field: {
+        kind: spec.kind,
+        name: spec.name.replace(/[\r\n]/g, ""),
+        tooltip: spec.tooltip.replace(/\r\n?/g, "\n"),
+        options: spec.options
+          .map(({ value, label }) => `${value}\t${label}`)
+          .join("\n")
+          .replace(/\r\n?/g, "\n"),
+        defaultText: String(designValue(spec.defaultValue)).replace(
+          /\r\n?/g,
+          "\n",
+        ),
+        defaultChecked: spec.defaultValue === true,
+        readOnly: spec.readOnly,
+        required: spec.required,
+        multiline: spec.multiline,
+        multiSelect: spec.multiSelect,
+        maxLength: String(spec.maxLength),
+        border: String(spec.border),
+        background: spec.background,
+      },
+      widgets: details.widgets.map(
+        ({
+          id,
+          page,
+          placement,
+          border,
+          borderColor,
+          background,
+          exportValue,
+        }) => ({
+          id,
+          page,
+          x: String(placement.x),
+          y: String(placement.y),
+          width: String(placement.width),
+          height: String(placement.height),
+          border: String(border),
+          borderColor,
+          background,
+          exportValue,
+        }),
+      ),
+    },
+    spec,
+  );
 }
 
 export function annotationStyleDraft(
-  controls: PdfPropertyInputs,
   kind: "annotationStyle" | "annotationReply",
   details: { annotation: string; page: string; style: PdfAnnotationStyle },
-): Draft {
-  controls.objectInputs.setAnnotation({
-    ...details.style,
-    ...(kind === "annotationReply" ? { author: "", text: "" } : {}),
-  });
-  controls.text.value = kind === "annotationReply" ? "" : details.style.text;
-  return {
-    kind,
-    id: details.annotation,
-    page: details.page,
-    original: controls.text.value,
-    originalSpec: controls.objectInputs.signature,
-  };
+) {
+  const { style, annotation, page } = details;
+  return draftState(
+    { kind, id: annotation, page },
+    {
+      value: kind === "annotationReply" ? "" : style.text,
+      object: {
+        ...objectDraft({
+          placement: style.placement,
+          font: "",
+          size: 14,
+          color: style.color,
+          foreground: true,
+        }),
+        opacity: String(style.opacity),
+        border: String(style.border),
+        author: kind === "annotationReply" ? "" : style.author,
+      },
+    },
+  );
 }
 
-export function noteDraft(
-  controls: PdfPropertyInputs,
-  state: PdfQuery,
-  x: number,
-  y: number,
-): Draft {
-  controls.text.value = "";
-  controls.x.value = String(x);
-  controls.y.value = String(y);
-  return { kind: "note", id: "", page: state.page, original: "" };
+export function noteDraft(state: PdfQuery, x: number, y: number) {
+  return draftState(
+    { kind: "note", id: "", page: state.page },
+    { x: String(x), y: String(y) },
+  );
 }
 
 export function fieldNameDraft(
-  controls: PdfPropertyInputs,
   state: PdfQuery,
   draft: Draft | undefined,
   kind: "fieldName" | "fieldCopy",
-): Draft {
+) {
   if (draft?.kind !== "field") throw new Error("Choose a field to rename");
-  const field = state.fields.find((item) => item.id === draft.id)!;
-  const original = field.name + (kind === "fieldCopy" ? "_copy" : "");
-  controls.text.value = original;
-  controls.x.value = controls.y.value = "20";
-  return { kind, id: field.id, page: state.page, original };
-}
-
-export function imagePlacement(
-  replace: boolean,
-  placement: PdfTextSpec["placement"],
-  width: number,
-  height: number,
-): PdfTextSpec["placement"] {
-  return replace
-    ? placement
-    : {
-        x: 20,
-        y: 20,
-        width: Math.min(200, width),
-        height: (Math.min(200, width) * height) / width,
-        rotation: 0,
-      };
+  const field = state.fields.find((item) => item.id === draft.id);
+  if (!field) throw new Error("Unknown PDF field");
+  return draftState(
+    { kind, id: field.id, page: state.page },
+    {
+      value: field.name + (kind === "fieldCopy" ? "_copy" : ""),
+    },
+  );
 }

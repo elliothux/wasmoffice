@@ -19,10 +19,13 @@ priv struct Tree {
 }
 
 ///|
-fn Tree::new(document : @xml.Document) -> Tree {
+fn Tree::new(
+  document : @xml.Document,
+  subset~ : Array[@xml.Node]? = None,
+) -> Tree {
   let nodes : Map[Int32, @xml.Node] = Map([])
   let children : Map[Int32, Array[@xml.Node]] = Map([])
-  for node in document.nodes() {
+  fn add(node : @xml.Node) -> Unit {
     nodes[node.id] = node
     if children.get(node.parent) is Some(items) {
       items.push(node)
@@ -30,12 +33,72 @@ fn Tree::new(document : @xml.Document) -> Tree {
       children[node.parent] = [node]
     }
   }
+  if subset is Some(subset) {
+    subset.each(add)
+  } else {
+    document.nodes().each(add)
+  }
   let spreadsheet = if document.nodes()[0].uri == strict_spreadsheet_uri {
     strict_spreadsheet_uri
   } else {
     spreadsheet_uri
   }
   { document, spreadsheet, nodes, children, }
+}
+
+///|
+fn Tree::sheet_metadata(
+  document : @xml.Document,
+  properties : Array[String],
+  include_other_children~ : Bool = false,
+) -> Tree raise @failure.Failure {
+  let root = document.nodes()[0]
+  let nodes = [root]
+  for child in document.children(root.id) {
+    if properties.contains(child.name) {
+      nodes.append(document.subtree(child.id))
+    } else if include_other_children {
+      nodes.push(child)
+    }
+  }
+  Tree::new(document, subset=Some(nodes))
+}
+
+///|
+fn Tree::rows(
+  document : @xml.Document,
+  data : Int32,
+  metadata~ : Bool = false,
+) -> Tree raise @failure.Failure {
+  let nodes = [document.node(data)]
+  nodes.append(document.children(data))
+  if metadata {
+    let root = document.nodes()[0]
+    nodes.push(root)
+    for child in document.children(root.id) {
+      if child.name is ("cols" | "sheetFormatPr") {
+        nodes.append(document.subtree(child.id))
+      }
+    }
+  }
+  Tree::new(document, subset=Some(nodes))
+}
+
+///|
+fn Tree::worksheet_properties(
+  document : @xml.Document,
+) -> Tree raise @failure.Failure {
+  let root = document.nodes()[0]
+  let nodes = [root]
+  for child in document.children(root.id) {
+    if child.uri == root.uri && child.name == "sheetData" {
+      nodes.push(child)
+      nodes.append(document.children(child.id))
+    } else {
+      nodes.append(document.subtree(child.id))
+    }
+  }
+  Tree::new(document, subset=Some(nodes))
 }
 
 ///|

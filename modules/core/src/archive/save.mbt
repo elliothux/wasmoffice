@@ -5,6 +5,21 @@ pub fn Package::validate_changes(
   replacements : Map[String, Bytes],
   removed~ : Array[String] = [],
 ) -> Int32 raise @failure.Failure {
+  self.validate_change_sizes(
+    Map::from_iter(
+      replacements.iter().map(pair => (pair.0, pair.1.length().to_int64())),
+    ),
+    removed~,
+  )
+}
+
+///|
+/// Validates a ZIP rewrite using the sizes of replacement entries.
+pub fn Package::validate_change_sizes(
+  self : Package,
+  replacements : Map[String, Int64],
+  removed~ : Array[String] = [],
+) -> Int32 raise @failure.Failure {
   self.check()
   let names : Map[String, Bool] = Map([])
   for name in removed {
@@ -20,14 +35,14 @@ pub fn Package::validate_changes(
     names[name] = true
   }
   let entries = self.names()
-  for name, bytes in replacements {
+  for name, size in replacements {
     guard !name.is_empty() &&
       !name.contains("\u0000") &&
       name.length() <= 65535 &&
       @utf8.encode(name).length() <= 65535 else {
       @failure.reject("malformed-package", "Invalid entry name", part=name)
     }
-    guard bytes.length() <= self.budget.entry_bytes else {
+    guard size >= 0L && size <= self.budget.entry_bytes.to_int64() else {
       @failure.reject(
         "limit-exceeded",
         "Replacement entry exceeds budget",
@@ -53,26 +68,26 @@ pub fn Package::validate_changes(
       continue
     }
     let entry = self.index.get(name)
-    let bytes = replacements.get(name)
-    let local_size = match bytes {
+    let replacement = replacements.get(name).map(size => size.to_int())
+    let local_size = match replacement {
       Some(bytes) => {
         let header = 30 + @utf8.encode(name).length()
-        guard bytes.length() <= self.budget.output_bytes - header else {
+        guard bytes <= self.budget.output_bytes - header else {
           @failure.reject(
             "limit-exceeded",
             "Replacement output budget exceeded",
             part=name,
           )
         }
-        header + bytes.length()
+        header + bytes
       }
       None => {
         let entry = entry.unwrap()
         entry.local_end - entry.local_start
       }
     }
-    let decoded = match bytes {
-      Some(bytes) => bytes.length()
+    let decoded = match replacement {
+      Some(bytes) => bytes
       None => entry.unwrap().decoded
     }
     guard decoded <= self.budget.total_bytes - total else {

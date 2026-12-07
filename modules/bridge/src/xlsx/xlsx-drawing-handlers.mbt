@@ -88,6 +88,7 @@ let drawing_handlers : Map[
       viewport=xlsx_drawing_viewport(input),
       rotation=command.rotation.map(angle => angle.value),
       preview_object_id=command.previewObjectId,
+      save_scene=bytes => context.output.add(bytes),
     )
   },
   "slicerGestureXlsx": (context, session, input) => {
@@ -105,6 +106,7 @@ let drawing_handlers : Map[
       context.probe,
       command.profile.value,
       images=context.images,
+      save_scene=bytes => context.output.add(bytes),
     )
   },
   "timelineGestureXlsx": (context, session, input) => {
@@ -122,6 +124,7 @@ let drawing_handlers : Map[
       context.probe,
       command.profile.value,
       images=context.images,
+      save_scene=bytes => context.output.add(bytes),
     )
   },
   "picturesXlsx": (context, session, input) => {
@@ -138,7 +141,7 @@ let drawing_handlers : Map[
     let source : PictureResourceRequest = @common.request(input)
     session.picture_resource(
       revision,
-      @common.byte_input(source.bytes, @model.ImageInputBytes),
+      context.inputs.read(source.bytes, @model.ImageInputBytes),
       encode_pixels?=if source.preparePixels == Some(true) {
         Some(bytes => context.output.add(bytes))
       } else {
@@ -148,12 +151,44 @@ let drawing_handlers : Map[
   },
   "prepareImageXlsx": (context, session, input) => {
     let command : ImageKeyRequest = @common.request(input)
-    let (source, image) = session.prepare_picture_image(
-      command.revision.value,
-      command.key,
-      context.images,
-    )
-    @common.image_response(context.output, source, image)
+    let display = input is { "encodedImages": True, .. }
+    try {
+      if display {
+        let source = session.picture_image(command.revision.value, command.key)
+        if context.images.add_source(command.key, source) is Some(image) {
+          if image.rgba.is_empty() {
+            return @common.image_response(
+              context.output,
+              source,
+              None,
+              identity=image.identity,
+            )
+          }
+          return @common.image_response(context.output, b"", Some(image))
+        }
+      }
+      let (source, image) = session.prepare_picture_image(
+        command.revision.value,
+        command.key,
+        context.images,
+      )
+      if display && image is None {
+        context.images.add_unavailable(command.key)
+      }
+      @common.image_response(context.output, source, image)
+    } catch {
+      @failure.Failure(
+        code="invalid-image"
+        | "missing-image"
+        | "unsupported-image"
+        | "limit-exceeded",
+        ..
+      ) as error if display => {
+        context.images.add_unavailable(command.key)
+        raise error
+      }
+      error => raise error
+    }
   },
   "imageXlsx": (context, session, input) => {
     let command : ImagePixelsRequest = @common.request(input)
@@ -162,7 +197,7 @@ let drawing_handlers : Map[
       command.key,
       command.width.value,
       command.height.value,
-      @common.byte_input(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes, @layout.ImageBytes),
       context.images,
     )
     { "key": context.images.get(command.key).identity }
@@ -174,7 +209,7 @@ let drawing_handlers : Map[
       command.sheet,
       command.width.value,
       command.height.value,
-      @common.byte_input(command.bytes, @model.ImageInputBytes),
+      context.inputs.read(command.bytes, @model.ImageInputBytes),
       context.probe,
       command.profile.value,
       name=command.name,
@@ -188,7 +223,7 @@ let drawing_handlers : Map[
       command.revision.value,
       command.sheet,
       command.id,
-      @common.byte_input(command.bytes, @model.ImageInputBytes),
+      context.inputs.read(command.bytes, @model.ImageInputBytes),
       context.probe,
       command.profile.value,
       images=context.images,
@@ -230,6 +265,6 @@ let drawing_handlers : Map[
 ///|
 #derive(@json.FromJson)
 priv struct PictureResourceRequest {
-  bytes : String
+  bytes : @common.RequestInt
   preparePixels : Bool?
 }

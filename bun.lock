@@ -33,7 +33,7 @@
       "name": "@open-document/devtools",
       "version": "0.0.1",
       "devDependencies": {
-        "@open-document/ui": "workspace:*",
+        "@open-document/web-core": "0.0.1",
       },
       "peerDependencies": {
         "react": "19.3.1",

@@ -1,5 +1,5 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
 import { pptxPlaceholderTypes, type PptxPlaceholderType } from "../web/pptx.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
@@ -56,10 +56,14 @@ export function PptxPlaceholder({
       (object) => object.id === query.selection.object,
     ),
     metadata = selected?.placeholder;
-  const [type, setType] = useState<PptxPlaceholderType>(
+  const [type, setType] = useTargetDraftState<PptxPlaceholderType>(
+      "",
       metadata?.value?.type ?? "body",
     ),
-    [index, setIndex] = useState(String(metadata?.value?.index ?? 0));
+    [index, setIndex] = useTargetDraftState(
+      "",
+      String(metadata?.value?.index ?? 0),
+    );
   if (query.editView.kind === "slide" || !metadata) return null;
   const blocked =
     disabled ||

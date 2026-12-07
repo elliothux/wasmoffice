@@ -36,6 +36,22 @@ fn curved_connector(preset : String) -> Bool {
 }
 
 ///|
+const ConnectorBendReason : String = "Connector bend lies outside its editable frame"
+
+///|
+fn signed_bend_within_bounds(geometry : Geometry, bend : Double) -> Bool {
+  let left = bend.min(0) * geometry.width
+  let right = bend.max(1) * geometry.width
+  [left, right].all(x => {
+    x.abs() <= 1000000000 &&
+    [0.0, geometry.height].all(y => {
+      let (px, py) = geometry.matrix.point(x, y)
+      px.abs() <= 1000000000 && py.abs() <= 1000000000
+    })
+  })
+}
+
+///|
 fn Object::line_points(self : Object) -> Array[(Double, Double)] {
   if self.preset == "curvedConnector2" {
     [(0, 0), (0.5, 0), (1, 0.5), (1, 1)]

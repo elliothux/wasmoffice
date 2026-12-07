@@ -394,14 +394,20 @@ export function createSpreadsheetObjects(
         }),
       );
     },
-    select(range: string, sheet = host.state().sheet): Promise<void> {
-      return host.change(() =>
-        client.execute({
-          operation: "selectXlsx",
-          revision: host.state().revision,
-          sheet: sheet,
-          range: range,
-        }),
+    select(
+      range: string,
+      sheet = host.state().sheet,
+      focus: true | "reference" = true,
+    ): Promise<void> {
+      return host.change(
+        () =>
+          client.execute({
+            operation: "selectXlsx",
+            revision: host.state().revision,
+            sheet,
+            range,
+          }),
+        focus,
       );
     },
 

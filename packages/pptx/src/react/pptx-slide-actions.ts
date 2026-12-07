@@ -33,7 +33,7 @@ export function slideActions(
         live.file !== file ||
         live.mode !== "edit" ||
         live.loading ||
-        live.document?.stopped ||
+        live.document?.recoveryNeeded ||
         live.document?.paused ||
         live.document?.closed ||
         live.document?.composition ||

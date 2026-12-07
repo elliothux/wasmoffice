@@ -76,7 +76,7 @@ Rust、Zig、Go 不作为当前核心主语言。选择 MoonBit 不意味着为�
 
 ### 默认 Web UI：现有能力已接入
 
-各领域的 `react` 入口使用 React + open Shadow DOM + Tailwind CSS + [Base UI](https://base-ui.com/react/overview/quick-start)，接通本格式已有操作。`packages/ui` 提供共用外壳和控件；领域的 `web` 入口保持框架无关。`packages/web-core` 复用连接、原生输入、Renderer、Canvas 和快照，领域宿主保留各自的编辑队列。
+各领域的 `react` 入口使用 React 19、open Shadow DOM、Tailwind CSS 和 Base UI。`packages/ui` 提供共用外壳和控件。`packages/web-core` 复用连接、原生输入、Renderer、Canvas 和快照。领域的 `web` 入口保持框架无关，各宿主持有自己的编辑队列。[Base UI](https://base-ui.com/react/overview/quick-start)
 
 交付与检查边界见 [P9](../implemented/p9-web-sdk-ui.md)和 [G4](../implemented/g4-office-sdk-productization.md)。挂载、状态、保存/关闭与资源所有权归[格式合同](formats/shared.md#默认-ui-与编辑宿主)。新建和核心格式操作已由 P10–P13 在声明范围内交付。四个 `react` 入口提供编辑器组件，`mountEditor` 使用同一生命周期。组件、插槽和公开命令的用法见[开发说明](development.md#react-integration)。
 
@@ -96,6 +96,7 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 - 默认 UI 通过框架无关的 Web SDK 调用会话与命令。宿主可用普通 JS 挂载，也可替换 UI；核心、Worker 通信和 Renderer 不依赖 React。
 - 文档权威状态、编辑语义、历史、布局与序列化继续归 MoonBit。GenOffice 中依赖 Tiptap、Univer 或 Electron 的调用改接本项目接口，不引入第二套编辑模型。
 - Canvas、原生输入和无障碍语义节点保持稳定。React 更新 UI 状态，不因工具栏或面板变化重建编辑表面；保留输入法、选区、保存与释放流程。
+- React 区域订阅各自的版本化切片。状态栏、历史、交互锁、格式工具栏、页面目录和活动属性面板独立更新。公开快照和插槽上下文仍提供完整状态。
 - Tailwind 产物与基础样式放入 ShadowRoot，主题变量在 `:host` 或实例容器定义；不要求宿主安装 Tailwind。UI 主题不改变文档颜色。缩放菜单区分固定比例和自动适应，并显示当前比例。DOCX 和 PDF 可自动适应页宽，PPTX 可自动适应窗口；窗口或侧栏尺寸变化时，固定比例保持不变。翻页后的缩放保留正在浏览的页面。在 DOCX 正文或 PPTX 文本框里使用输入法时，自动适应仍随窗口变化；原生输入框的光标位置随画布缩放，候选文字由输入法确认或取消。
 - Base UI 的 Portal 明确指定实例内弹层容器。焦点查询、外部点击判断和键盘处理按实际 ShadowRoot 工作；菜单关闭后恢复相应焦点与编辑选区。Portal 容器可配置不等于全部交互已验证。
 - 按实际使用的控件引入依赖，在接入时固定版本并更新依赖记录。复用 GenOffice 源码或资源时保留对应许可与来源。
@@ -154,18 +155,26 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 
 ### 编辑、排版与界面更新
 
-浏览器将键盘、IME 和指针输入交给编辑器队列。队列按接受顺序调用文档 Worker。WASM 更新文档、选区和撤销历史，浏览器用返回的修订号和布局标识绘制。主画布显示文档内容，独立画布显示光标和选区。DOCX 与 PPTX 在确认绘制变化限于字形时更新受影响的像素，其他绘制变化走完整重绘。[输入适配](../../packages/web-core/src/text-input.ts)、[命令队列](../../packages/web-core/src/command-queue.ts)、[画布](../../packages/web-core/src/canvas-surface.ts)
+浏览器通过交互会话处理键盘、IME 和指针输入。支持本地预览的对象拖动在叠层显示，松手时向编辑器队列提交变换。Worker 按顺序处理编辑、保留最新的同类视口请求，并在输入间隙生成可取消的缩略图。常用编辑帧返回核心提交的状态、布局和选区。浏览器按修订号和布局标识绘制。主画布显示文档内容，独立画布显示光标和选区。DOCX 与 PPTX 在确认绘制变化限于字形时更新受影响的像素，其他绘制变化走完整重绘。[输入适配](../../packages/web-core/src/text-input.ts)、[交互会话](../../packages/web-core/src/interaction-session.ts)、[命令队列](../../packages/web-core/src/command-queue.ts)、[画布](../../packages/web-core/src/canvas-surface.ts)
 
 界面快照区分待处理工作和控件可用性。`busy` 记录编辑器报告的待处理操作，`blocking` 记录需要暂停控件的操作。DOCX 与 PPTX 的普通原生输入和 DOCX 的只读查询保持工具栏与页面导航可用。PDF 导航目录的查询在后台排队。命令在队列中保持顺序。打开文件、IME 组合、指针手势和其他需要等待的操作仍按各自的条件限制控件。命令的显示状态值相同就复用快照，执行时使用当前命令。侧栏保留已有缩略图，在输入间隙生成失效的预览。[界面状态](../../packages/ui/src/shell.tsx)、[命令订阅](../../packages/ui/src/commands.tsx)、[缩略图](../../packages/ui/src/thumbnails.tsx)
 
 | 格式 | 内容和画布如何更新 |
 | --- | --- |
-| DOCX | 输入后请求排版和当前选区。核心复用可用的段落塑形及分页结果，仍返回包含各页的绘制批次。浏览器绘制当前页和选区。 [排版入口](../../modules/bridge/src/docx/docx-view-handlers.mbt) |
-| PPTX | 输入后请求当前幻灯片布局，再请求该布局的选区几何。普通文本修改复用已解码图片，遇到缺失图片时补齐后重试。受影响的幻灯片缩略图在空闲时更新。 [编辑宿主](../../packages/pptx/src/web/presentation-editor.ts)、[幻灯片布局](../../modules/formats/src/pptx/layout.mbt) |
-| XLSX | 单元格草稿由原生输入框显示。提交后核心写入单元格并更新计算结果。按 Enter 提交并移动选区时，浏览器在移动完成后绘制一次工作表视口。 [电子表格宿主](../../packages/xlsx/src/web/spreadsheet-editor.ts) |
-| PDF | 属性草稿保留在原生控件中。应用后核心提交修订，阅读视图更新页面。存在未应用草稿时，导航要求先应用或取消草稿。 [PDF 编辑宿主](../../packages/pdf/src/web/pdf-editor.ts) |
+| DOCX | 普通输入和格式修改在同一编辑帧中提交，并返回排版及当前选区。核心复用可用的段落塑形及分页，返回各页的绘制批次。浏览器绘制当前页和选区。 [排版入口](../../modules/bridge/src/docx/docx-view-handlers.mbt) |
+| PPTX | 常用文本和对象修改随编辑帧返回当前幻灯片的布局及选区。Worker 复用已准备的图片标识，并解码当前布局缺少的图片。受影响的幻灯片缩略图在空闲时更新。 [编辑宿主](../../packages/pptx/src/web/presentation-editor.ts)、[幻灯片布局](../../modules/formats/src/pptx/layout.mbt) |
+| XLSX | 单元格草稿由原生输入框显示。按 Enter 提交时，编辑帧在核心写入单元格、更新计算结果并移动选区，再返回工作表视口。 [电子表格宿主](../../packages/xlsx/src/web/spreadsheet-editor.ts) |
+| PDF | 属性草稿由编辑器持有。内联字段与受控属性面板映射到同一个字段候选值。应用表单值的编辑帧提交修订并返回当前阅读窗口的页面绘制数据。存在未应用草稿时，导航要求先应用或取消草稿。 [PDF Web 嵌入与生命周期](formats/pdf.md#web-嵌入与生命周期) |
 
-后续性能分析分别测量核心排版、Worker 传输、Canvas 绘制和 React 控件更新。DOCX 可用核心返回的塑形与分页计数区分重新计算和绘制批次传输。PPTX 当前仍按幻灯片请求布局，布局与选区几何分两次返回。评估减少传输时，用长文档和复杂幻灯片核验画面、选区、IME 及撤销结果。
+编辑器快照用 `paused` 表示宿主暂停输入，用 `viewDegraded` 和 `viewError` 表示当前视图绘制失败。成功提交的编辑保留修订与历史。用户可以继续导航、缩放、撤销和保存。原子拒绝的输入不会触发恢复。需要重新确认文档状态时，快照设置 `recoveryNeeded`。
+
+刷新或恢复先查询核心状态，再重绘当前页。每次接受恢复请求递增 `recoveryAttempt`。执行时 `recoveryResult` 为 `running`，结束后为 `restored`、`degraded` 或 `failed`，分别表示恢复了视图、确认了文档状态但视图仍降级、或查不到可信状态。
+
+权威查询失败时，默认界面可另存上次取得的原格式快照。文件名以 `-recovery` 区分，输出携带快照自身的修订号，当前编辑的未保存状态保留。快照来自打开的原格式文件或最近一次成功序列化的原格式输出。新建文档和 CSV、TSV 导入首次保存为原格式后建立快照。
+
+单张图片读取或解码失败时，画布在原几何位置绘制占位框，其他对象继续显示。当前页或工作表的 `diagnostics` 携带资源故障。原格式保存保留嵌入资源字节，图片替换等编辑仍使用原对象身份。
+
+绘制数据由核心生成二进制场景，经 Worker 转移给画布。嵌入栅格图像可用原生尺寸参与排版。浏览器在 Worker 解码图像，画布使用转移后的位图。性能分析分别测量核心排版、Worker 传输、Canvas 绘制和 React 更新。用长文档和复杂幻灯片核验画面、选区、IME 和撤销结果。
 
 ## 4. 跨阶段的 SDK 验证目标
 

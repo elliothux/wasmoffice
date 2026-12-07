@@ -46,7 +46,7 @@ const icons = {
   reading: "book",
 } as const satisfies Record<Task, IconName>;
 
-function propertyTask(property: string): PdfPropertyTask | undefined {
+export function propertyTask(property: string): PdfPropertyTask | undefined {
   switch (property.split(":", 1)[0]) {
     case "object":
     case "newText":
@@ -123,7 +123,7 @@ export function pdfContextActions(props: PanelProps): readonly RibbonAction[] {
     !busy &&
     state.mode === "edit" &&
     !data.query.readOnlyReason &&
-    !snapshot.stopped;
+    !snapshot.recoveryNeeded;
   const actions: RibbonAction[] = [
     taskAction(props, "search"),
     {
@@ -213,7 +213,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
     );
   };
   const marqueeDisabled =
-    disabled || !!state.document?.draft || !!state.document?.stopped;
+    disabled || !!state.document?.draft || !!state.document?.recoveryNeeded;
 
   switch (props.tab) {
     case "edit":
@@ -283,8 +283,7 @@ export function Properties(props: PanelProps) {
   const { controller, state, file, disabled, workspace } = props;
   const editor = file.editor;
   const { property, applying, query } = editor.getSnapshot().data;
-  const selected = propertyTask(property);
-  const task = selected ?? workspace?.task;
+  const task = workspace?.task;
   if (!task || !Object.hasOwn(labels, task)) return null;
   const id = task as Task;
   if (
@@ -297,7 +296,8 @@ export function Properties(props: PanelProps) {
   const t = messages(state.locale);
   const editable = {
     ...props,
-    disabled: disabled || !!query.readOnlyReason || !!state.document?.stopped,
+    disabled:
+      disabled || !!query.readOnlyReason || !!state.document?.recoveryNeeded,
   };
   const closeDisabled =
     applying ||
@@ -316,7 +316,7 @@ export function Properties(props: PanelProps) {
     <PdfProperties
       {...props}
       task={task}
-      disabled={disabled || !!state.document?.stopped}
+      disabled={disabled || !!state.document?.recoveryNeeded}
     />
   );
 

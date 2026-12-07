@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import css from "../dist/styles.js";
 import { EditorController } from "./controller.js";
 import { EditorShell } from "./shell.js";
+import { mountEditorStyle } from "./editor-style.js";
 import type {
   EditorHost,
   EditorEvents,
@@ -60,16 +61,14 @@ export function ProductEditor<
     const { options, product } = initial.current;
     const dom = element.ownerDocument;
     const shadow = element.shadowRoot ?? element.attachShadow({ mode: "open" });
-    const style = dom.createElement("style");
-    if (options.styleNonce) style.nonce = options.styleNonce;
-    style.textContent = css;
+    const releaseStyle = mountEditorStyle(shadow, css, options.styleNonce);
     const target = dom.createElement("div");
     target.style.height = "100%";
     const portal = dom.createElement("div");
     portal.dataset.odPortal = "";
     const surfaces = dom.createElement("div");
     surfaces.className = "od-surfaces";
-    shadow.append(style, target, portal);
+    shadow.append(target, portal);
     const definition = product(options);
     const controller = new EditorController(
       options,
@@ -77,7 +76,7 @@ export function ProductEditor<
       element,
       surfaces,
       () => {
-        style.remove();
+        releaseStyle();
         target.remove();
         portal.remove();
         if (session.active) {
@@ -121,7 +120,7 @@ export function ProductEditor<
       host.current = null;
       session.active = false;
       // Detach this mount immediately; an in-flight candidate can only release its own nodes.
-      style.remove();
+      releaseStyle();
       target.remove();
       portal.remove();
       void controller

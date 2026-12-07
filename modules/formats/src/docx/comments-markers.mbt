@@ -149,8 +149,8 @@ fn WordTree::comment_anchors(self : WordTree) -> Array[CommentAnchor] {
 fn check_comment_integrity(
   original : @xml.Document,
   candidate : @xml.Document,
+  before : WordTree,
 ) -> Unit raise @failure.Failure {
-  let before = WordTree::new(original)
   if !before.order.any(id => before.is_comment_marker(id)) {
     return
   }

@@ -1,5 +1,77 @@
 import { documentFailure } from "@open-document/web-core/connection";
 import { DocumentError } from "@open-document/wasm/abi/session";
+import type { EditorOutput } from "@open-document/web-core/editor-state";
+import type { OfficeDocument, OwnedFile, SavedDocument } from "./types.js";
+
+export class ConfirmedFile {
+  private checkpoint:
+    { source: Blob; identity: Omit<SavedDocument, "bytes"> } | undefined;
+
+  open(file: OwnedFile, document: OfficeDocument | File): void {
+    this.clear();
+    if (file.imported || ("blank" in document && document.blank)) return;
+    const { documentId, revision } = file.editor.getSnapshot();
+    const source =
+      document instanceof File ? document : nativeBlob(document.bytes);
+    this.checkpoint = {
+      source,
+      identity: {
+        documentId,
+        revision,
+        format: file.format,
+        name: file.originalName,
+      },
+    };
+  }
+
+  remember(output: EditorOutput, name: string): void {
+    const { bytes, ...identity } = output;
+    this.checkpoint = {
+      source: nativeBlob(bytes),
+      identity: { ...identity, name },
+    };
+  }
+
+  get available(): boolean {
+    return this.checkpoint !== undefined;
+  }
+
+  async read(): Promise<SavedDocument> {
+    if (!this.checkpoint)
+      throw new Error("No confirmed native snapshot is available");
+    const { source, identity } = this.checkpoint;
+    const name = identity.name.replace(/(\.[^.]+)?$/, "-recovery$1");
+    return Object.freeze({
+      ...identity,
+      name,
+      bytes: new Uint8Array(await source.arrayBuffer()),
+    });
+  }
+
+  clear(): void {
+    this.checkpoint = undefined;
+  }
+}
+
+function nativeBlob(bytes: Uint8Array): Blob {
+  const source =
+    bytes.buffer instanceof ArrayBuffer
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : new Uint8Array(bytes);
+  return new Blob([source]);
+}
+
+export function exportedFileName(name: string, kind: string): string {
+  const extension =
+    kind === "html" || kind === "markdown" || kind === "png"
+      ? kind
+      : kind === "jpeg"
+        ? "jpg"
+        : kind.startsWith("csv")
+          ? "csv"
+          : "pdf";
+  return name.replace(/\.[^.]*$/, "") + "." + extension;
+}
 
 /** FileReader supplies cancellation before a candidate Worker exists. */
 export function readFile(file: File, signal: AbortSignal): Promise<Uint8Array> {

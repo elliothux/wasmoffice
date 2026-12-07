@@ -1,5 +1,5 @@
 import { pptxReason } from "../web/presentation-messages.js";
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import type {
   PresentationEditor,
   PresentationShowLabels,
@@ -58,7 +58,8 @@ export function PptxShowSettings({
     customShows,
   } = editor.getSnapshot().data;
   const t = state.locale === "zh-CN" ? zh : en;
-  const [draft, setDraft] = useState<Settings>(() =>
+  const [draft, setDraft] = useTargetDraftState<Settings>(
+    "",
     current.value
       ? { ...current.value, slides: { ...current.value.slides } }
       : {

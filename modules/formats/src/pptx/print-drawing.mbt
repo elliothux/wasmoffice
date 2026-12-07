@@ -8,6 +8,7 @@ pub fn Session::print_drawing(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images : @layout.Images,
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   let document = self.print_layout(revision, all, hidden, probe, profile)
   drawing_batch(
@@ -16,6 +17,7 @@ pub fn Session::print_drawing(
     self.image_keys(all, hidden),
     probe,
     images,
+    save_scene?,
   )
 }
 
@@ -27,18 +29,7 @@ pub fn Session::preview_keys(
   part : String,
 ) -> Array[String] raise @failure.Failure {
   self.check_revision(revision)
-  self.source_slide(part).preview_image_keys()
-}
-
-///|
-fn Slide::preview_image_keys(
-  self : Slide,
-) -> Array[String] raise @failure.Failure {
-  let keys = self.image_keys(visible_only=true)
-  guard keys.length() <= 256 else {
-    @failure.reject("limit-exceeded", "Presentation images exceed 256")
-  }
-  keys
+  self.source_slide(part).image_keys(visible_only=true)
 }
 
 ///|
@@ -50,15 +41,18 @@ pub fn Session::preview_drawing(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images : @layout.Images,
-  current_images~ : Bool = false,
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let slide = self.source_slide(part)
-  let keys = slide.preview_image_keys()
-  if current_images {
-    self.check_preview_image_sizes(keys, images)
-  }
-  self.preview_slide_drawing(slide, revision, probe, profile, images, keys~)
+  self.preview_slide_drawing(
+    slide,
+    revision,
+    probe,
+    profile,
+    images,
+    save_scene?,
+  )
 }
 
 ///|
@@ -72,6 +66,7 @@ pub fn Session::preview_opacity(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images : @layout.Images,
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   guard part == self.selection.slide else {
@@ -133,6 +128,7 @@ pub fn Session::preview_opacity(
     probe,
     profile,
     images,
+    save_scene?,
   )
 }
 
@@ -147,6 +143,7 @@ pub fn Session::preview_shape_adjustment(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images : @layout.Images,
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -185,7 +182,14 @@ pub fn Session::preview_shape_adjustment(
     )
     connected
   }
-  self.preview_slide_drawing(slide, revision, probe, profile, images)
+  self.preview_slide_drawing(
+    slide,
+    revision,
+    probe,
+    profile,
+    images,
+    save_scene?,
+  )
 }
 
 ///|
@@ -199,6 +203,7 @@ pub fn Session::preview_crop(
   profile : Map[String, String],
   images : @layout.Images,
   resize_frame~ : Bool = false,
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   guard part == self.selection.slide else {
@@ -226,6 +231,7 @@ pub fn Session::preview_crop(
     probe,
     profile,
     images,
+    save_scene?,
   )
 }
 
@@ -238,6 +244,7 @@ fn Session::preview_slide_drawing(
   profile : Map[String, String],
   images : @layout.Images,
   keys? : Array[String],
+  save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
   let (page, _, _) = paint_slide(
     slide,
@@ -261,6 +268,8 @@ fn Session::preview_slide_drawing(
     keys.unwrap_or_else(() => slide.image_keys(visible_only=true)),
     probe,
     images,
+    save_scene?,
+    wide=false,
   )
 }
 
@@ -271,6 +280,8 @@ fn drawing_batch(
   keys : Array[String],
   probe : @layout.TextProbe,
   images : @layout.Images,
+  save_scene? : (Bytes) -> Int32,
+  wide~ : Bool = true,
 ) -> Json raise @failure.Failure {
   let resources : Array[String] = []
   for key in keys {
@@ -280,10 +291,15 @@ fn drawing_batch(
     }
   }
   let regions = document.drawing(images, glyph_raster=FractionalGlyphs)
-  {
+  let result : Map[String, Json] = {
     "revision": revision,
-    "regions": regions,
     "outlines": probe.drawing_outlines(regions),
     "images": resources,
   }
+  match save_scene {
+    Some(save) =>
+      result["sceneSlot"] = Json(save(@layout.flat_scene(regions, wide~)))
+    None => result["regions"] = Json(regions)
+  }
+  Json::object(result)
 }

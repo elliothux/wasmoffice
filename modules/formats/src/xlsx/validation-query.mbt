@@ -35,6 +35,9 @@ fn Sheet::validation_at(
   target : Range,
   tree~ : Tree = Tree::new(sheet.document),
 ) -> (DataValidation?, Bool) raise @failure.Failure {
+  if !sheet.has_validation_markup {
+    return (None, false)
+  }
   let nodes = validation_nodes(tree)
   let anchor : Address = { row: target.top, column: target.left, }
   let mut selected : DataValidation? = None
@@ -104,6 +107,9 @@ fn Session::validation_reason(
   let reason = self.dimension_reason(sheet)
   if !reason.is_empty() {
     return reason
+  }
+  if !sheet.has_validation_markup {
+    return ""
   }
   try {
     let tree = tree.unwrap_or_else(() => Tree::new(sheet.document))

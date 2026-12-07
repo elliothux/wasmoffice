@@ -45,7 +45,7 @@ priv struct ReplaceTextRequest {
 ///|
 #derive(@json.FromJson)
 priv struct ImageAddRequest {
-  bytes : String
+  bytes : @common.RequestInt
   revision : @common.RequestInt
   page : String
   placement : PlacementRequest
@@ -151,7 +151,7 @@ let object_handlers : Map[
       command.placement.placement(),
       command.pixelWidth.value,
       command.pixelHeight.value,
-      @common.byte_input(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes, @layout.ImageBytes),
       context.probe,
       command.profile.value,
       replace=command.replace.unwrap_or(""),

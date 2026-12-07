@@ -2,6 +2,7 @@
 fn jpx_decode(
   bytes : Bytes,
   expected~ : (Int32, Int32)? = None,
+  preview? : (Int32, Int32),
 ) -> JpxPixels raise {
   let container = jpx_container(bytes)
   let reader : JpxReader = {
@@ -140,8 +141,9 @@ fn jpx_decode(
   guard finished && reader.offset == reader.end && tiles.length() == tileCount else {
     @failure.reject("invalid-pdf", "Incomplete JPEG2000 codestream")
   }
-  let width = header.x1 - header.x0
-  let height = header.y1 - header.y0
+  let sw = header.x1 - header.x0
+  let sh = header.y1 - header.y0
+  let (width, height) = preview.unwrap_or((sw, sh))
   let channels = header.components.length()
   @pdfcore.sdk_decoded(width * height * channels)
   let samples : Array[Byte] = Array::make(width * height * channels, 0)
@@ -192,7 +194,11 @@ fn jpx_decode(
         }
       }
     }
-    @pdfcore.sdk_check((tile.x1 - tile.x0) * (tile.y1 - tile.y0) * channels)
+    let ox0 = jpx_preview_boundary(tile.x0 - header.x0, sw, width)
+    let ox1 = jpx_preview_boundary(tile.x1 - header.x0, sw, width)
+    let oy0 = jpx_preview_boundary(tile.y0 - header.y0, sh, height)
+    let oy1 = jpx_preview_boundary(tile.y1 - header.y0, sh, height)
+    @pdfcore.sdk_check((ox1 - ox0) * (oy1 - oy0) * channels)
     for component, info in header.components {
       let left = jpx_ceil(tile.x0, info.dx)
       let top = jpx_ceil(tile.y0, info.dy)
@@ -205,8 +211,12 @@ fn jpx_decode(
       }
       let maximum = (1 << info.precision) - 1
       let minimum = if info.signed { -(1 << (info.precision - 1)) } else { 0 }
-      for y in tile.y0..<tile.y1 {
-        for x in tile.x0..<tile.x1 {
+      for py in oy0..<oy1 {
+        let (y, _, _) = image_sample(py, sh, height)
+        let y = y + header.y0
+        for px in ox0..<ox1 {
+          let (x, _, _) = image_sample(px, sw, width)
+          let x = x + header.x0
           let sx = (x / info.dx).max(left).min(right - 1) - left
           let sy = (y / info.dy).max(top).min(bottom - 1) - top
           let value = planes[component][sy * (right - left) + sx] +
@@ -221,8 +231,9 @@ fn jpx_decode(
             .max(minimum)
             .min(maximum + minimum) -
             minimum
-          samples[((y - header.y0) * width + x - header.x0) * channels +
-          component] = (sample.to_double() * 255.0 / maximum.to_double())
+          samples[(py * width + px) * channels + component] = (sample.to_double() *
+            255.0 /
+            maximum.to_double())
             .round()
             .to_int()
             .to_byte()
@@ -239,4 +250,15 @@ fn jpx_decode(
     alpha: container.alpha,
     associated: container.associated,
   }
+}
+
+///|
+fn jpx_preview_boundary(edge : Int32, source : Int32, target : Int32) -> Int32 {
+  if source == target {
+    return edge
+  }
+  ((edge.to_double() + 0.5) * target.to_double() / source.to_double() - 0.5)
+  .ceil()
+  .to_int()
+  .clamp(min=0, max=target)
 }

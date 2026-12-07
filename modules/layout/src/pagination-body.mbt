@@ -133,14 +133,23 @@ fn Pagination::body(
     reflowed = self.pages.length() - prefix_pages
   }
   let next = if keys is Some(keys) {
-    let units = PaginationCache::units(context, keys, positions, self.pages)
+    let outlines = Map([])
+    let units = PaginationCache::units(
+      context,
+      keys,
+      positions,
+      self.pages,
+      outlines,
+    )
     if units <= 1048576 {
       Some({
         units,
         context,
         keys,
         positions,
-        pages: self.pages.map(page => page.copy_geometry()),
+        pages: self.pages.map(page => {
+          page.copy_geometry(outlines=Some(outlines))
+        }),
       })
     } else {
       None

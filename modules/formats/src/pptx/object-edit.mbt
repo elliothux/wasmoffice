@@ -101,10 +101,7 @@ fn Session::object_edit_reason(
       return slide.read_only
     }
     if ["transform", "rotate", "flip", "arrange"].contains(action) {
-      for connector in slide.objects {
-        if connector.source.node.name != "cxnSp" {
-          continue
-        }
+      for connector in slide.index_objects().connectors {
         let linked = connector.connector_targets().contains(object.id)
         if linked &&
           !["", "Group members are read-only"].contains(connector.read_only) {
@@ -191,7 +188,7 @@ fn Session::object_edit_reason(
     }
     let target = object.source.node
     let math_nodes = if duplicate {
-      object.source.tree.math_copy_nodes(target.start, target.end)
+      object.source.tree.math_copy_nodes(target.id)
     } else {
       Set([])
     }

@@ -102,6 +102,7 @@ fn Session::shape_type_changes(
       ..object,
       preset,
       adjustments: read_shape_adjustments(None, preset),
+      uturn_turn: (0.4375, 0.75),
     }
   }
   for connector in slide.objects {

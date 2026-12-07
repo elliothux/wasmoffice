@@ -32,7 +32,7 @@ fn BudgetRequest::budget(self : BudgetRequest) -> @model.PdfBudget {
 ///|
 #derive(@json.FromJson)
 priv struct OpenPdfRequest {
-  bytes : String
+  bytes : @common.RequestInt
   budget : BudgetRequest
   password : String?
 }
@@ -48,7 +48,7 @@ priv struct CreatePdfRequest {
 ///|
 #derive(@json.FromJson)
 priv struct RasterHeaderRequest {
-  bytes : String
+  bytes : @common.RequestInt
   offset : @common.RequestNumber
   total : @common.RequestNumber
   decode : Bool?
@@ -104,7 +104,7 @@ let lifecycle_handlers : Map[
     let command : RasterHeaderRequest = @common.request(input)
     let offset = command.offset.value
     let total = command.total.value
-    let bytes = @common.byte_input(command.bytes, @layout.ImageBytes)
+    let bytes = context.inputs.read(command.bytes, @layout.ImageBytes)
     let remaining = total - offset
     guard total <= 9007199254740991.0 &&
       offset >= 0 &&
@@ -145,7 +145,7 @@ let lifecycle_handlers : Map[
     let command : OpenPdfRequest = @common.request(input)
     let budget = command.budget.budget()
     let candidate = @model.PdfSession::open(
-      @common.byte_input(command.bytes, budget.fileBytes),
+      context.inputs.read(command.bytes, budget.fileBytes),
       budget,
       password=command.password,
     )

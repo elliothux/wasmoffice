@@ -4,6 +4,7 @@ package "open_document/layout"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/set",
   "open_document/core/failure",
 }
 
@@ -48,9 +49,11 @@ pub fn bookmark_name_key(String) -> String
 
 pub fn chart_color(Int32) -> String
 
-pub fn check_raster_size(Int64, Int64) -> Unit raise @failure.Failure
-
 pub fn circular_sector(Double, Double, Double, Double, Double, inner? : Double, office? : Bool) -> Array[PathSegment] raise @failure.Failure
+
+pub fn flat_scene(Array[DrawingRegion], wide? : Bool, grid? : (Array[Border], Array[Border])?) -> Bytes
+
+pub fn flat_scene_blocks(Array[DrawingRegion], Map[String, Array[PositionedPrimitive]], previous? : SceneBlockCache) -> (Bytes, SceneBlockCache)
 
 pub fn font_profile_identity(Map[String, String], String) -> String?
 
@@ -73,6 +76,8 @@ pub fn raster_header_window(Bytes, Int64, Int64) -> RasterHeaderScan
 pub fn stacked_chart(String) -> Bool
 
 pub fn stroke_contour(Array[PathSegment], Double, String, String, Double) -> Array[PathSegment] raise @failure.Failure
+
+pub fn tiff_exif_orientation(Bytes, Int32, Int32) -> Int32?
 
 pub fn valid_bookmark_name(String) -> Bool
 
@@ -281,7 +286,7 @@ pub(all) enum DrawCommand {
   Layer(Double, Array[DrawCommand])
   Mask(Array[DrawCommand], Array[DrawCommand], luminosity~ : Bool)
   Tile(Double, Double, Int32, Int32, Matrix, Double, Double, Array[DrawCommand])
-  CachedDrawing(String, @json.Json)
+  CachedDrawing(String, Array[DrawCommand])
 }
 pub fn DrawCommand::linear_path(Array[PathSegment], String, String, Double, DrawStyle, Int32) -> Self
 pub fn DrawCommand::prepare_fill_outline(Self, DrawStyle) -> Self
@@ -366,6 +371,7 @@ pub(all) struct DrawingRegion {
   strokeRaster : StrokeRaster
   glyphRaster : GlyphRaster
   commands : Array[DrawCommand]
+  nodes : Array[SceneSpan]
 }
 pub fn DrawingRegion::encode(Self, @json.Json) -> @json.Json
 pub fn DrawingRegion::to_json(Self) -> @json.Json
@@ -540,18 +546,20 @@ pub struct Images {
   entries : Map[String, ImageResource]
   order : Array[String]
   cache_bytes : Int32
-  mut retained : Int32
+  mut retained : Int64
 }
 pub fn Images::add(Self, String, Int32, Int32, Bytes) -> Unit raise @failure.Failure
-pub fn Images::available_bytes(Self, String) -> Int32
-pub fn Images::available_bytes_excluding_unused(Self, String, Array[String]) -> Int32
+pub fn Images::add_source(Self, String, Bytes, variant? : String) -> ImageResource? raise @failure.Failure
+pub fn Images::add_unavailable(Self, String) -> Unit
 pub fn Images::clear(Self) -> Unit
 pub fn Images::contains(Self, String) -> Bool
+pub fn Images::copy(Self) -> Self
 pub fn Images::evict_unused(Self, Array[String], Int32, replace_key? : String) -> Unit
 pub fn Images::get(Self, String) -> ImageResource raise @failure.Failure
 pub fn Images::get_by_identity(Self, String) -> ImageResource?
 pub fn Images::new(cache_bytes? : Int32) -> Self
 pub fn Images::retain(Self, Array[String]) -> Unit
+pub fn Images::source_key(Self, String) -> String?
 pub fn Images::touch(Self, Array[String]) -> Unit
 
 #derive(@json.ToJson)
@@ -579,8 +587,9 @@ pub fn Layout::drawing_images(Self, Images) -> Array[String] raise @failure.Fail
 pub fn Layout::hit_test(Self, Int32, Double, Double, text_only? : Bool) -> Hit raise @failure.Failure
 pub fn Layout::move_caret(Self, (Int32, Int32, String), String, goal_x? : Double, bidi_level? : Int32, frame_start? : Int32) -> Hit raise @failure.Failure
 pub fn Layout::move_drawing(Self, PageSetup, Int32, Int32, Double, Double, Int32) -> (DrawingAnchor, Hit?) raise @failure.Failure
-pub fn Layout::positioned(Self) -> PositionedDocument
+pub fn Layout::positioned(Self, window? : @set.Set[Int32]?) -> PositionedDocument
 pub fn Layout::selection_rects(Self, (Int32, Int32, String), (Int32, Int32, String)) -> Array[SelectionRect] raise @failure.Failure
+pub fn Layout::semantic_json(Self, (Array[PageFrame], Array[PageFrame], Array[@json.Json])?) -> Array[@json.Json]
 pub fn Layout::semantics(Self) -> Array[SemanticPage]
 pub fn Layout::to_json(Self) -> @json.Json
 
@@ -1006,7 +1015,8 @@ pub(all) enum PositionedPrimitive {
   ClipPath(Array[PathSegment], Bool)
   PixelCenters
   IntegerScreenGlyphs
-  CachedDrawing(String, @json.Json)
+  CachedDrawing(String, Array[DrawCommand])
+  SceneBoundary(String)
   Restore
 }
 
@@ -1045,6 +1055,16 @@ pub(all) struct RunningStory {
 pub fn RunningStory::all_paragraphs(Self) -> Array[Paragraph]
 pub fn RunningStory::map_paragraphs(Self, (Paragraph) -> Paragraph raise @failure.Failure) -> Self raise @failure.Failure
 pub fn RunningStory::to_json(Self) -> @json.Json
+
+pub struct SceneBlockCache {
+  // private fields
+}
+
+pub(all) struct SceneSpan {
+  nodeId : String
+  start : Int32
+  end : Int32
+}
 
 #derive(@json.ToJson)
 pub(all) struct SectionBreak {
@@ -1242,7 +1262,6 @@ pub struct TextProbe {
   mut measured_shape : MeasuredShape?
 }
 pub fn TextProbe::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
-pub fn TextProbe::add_font_wire(Self, String, String, (String) -> Bytes raise @failure.Failure) -> Int32 raise @failure.Failure
 pub fn TextProbe::add_source_font(Self, Bytes, String) -> Int32 raise @failure.Failure
 pub fn TextProbe::cell_metrics(Self, Int32, Double) -> (Double, Double) raise @failure.Failure
 pub fn TextProbe::close(Self) -> Unit
@@ -1253,6 +1272,7 @@ pub fn TextProbe::font_family(Self, Int32) -> String raise @failure.Failure
 pub fn TextProbe::font_index(Self, String) -> Int32 raise @failure.Failure
 pub fn TextProbe::font_info(Self) -> Array[FontInfo] raise @failure.Failure
 pub fn TextProbe::font_style(Self, Int32) -> (Bool, Bool) raise @failure.Failure
+pub fn TextProbe::fork_render_resources(Self) -> Self
 pub fn TextProbe::glyph_width(Self, Int32, UInt32) -> Double raise @failure.Failure
 pub fn TextProbe::new(embedded_faces? : Bool) -> Self
 pub fn TextProbe::outline_resources(Self) -> Array[Outline] raise @failure.Failure

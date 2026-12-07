@@ -21,7 +21,10 @@ priv struct HyperlinkTargetRequest {
 }
 
 ///|
-fn pptx_object_edit(change : Json) -> @model.ObjectEdit raise @failure.Failure {
+fn pptx_object_edit(
+  inputs : @common.InputBytes,
+  change : Json,
+) -> @model.ObjectEdit raise @failure.Failure {
   let command : @common.ActionRequest = @common.request(change)
   let action = command.action
   match action {
@@ -42,8 +45,8 @@ fn pptx_object_edit(change : Json) -> @model.ObjectEdit raise @failure.Failure {
     | "imageOpacity"
     | "replaceImage"
     | "imageCrop"
-    | "insertImage" => pptx_image_edit(action, change)
-    "insertMedia" | "fillMedia" => pptx_insert_media(action, change)
+    | "insertImage" => pptx_image_edit(inputs, action, change)
+    "insertMedia" | "fillMedia" => pptx_insert_media(inputs, action, change)
     "mediaPlayback" => pptx_media_playback(change)
     "insertChart" | "chartData" | "fillChart" => pptx_chart_edit(action, change)
     "insert" | "insertPlaceholder" => pptx_insert_object(action, change)

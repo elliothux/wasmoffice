@@ -2,7 +2,7 @@
 #derive(@json.FromJson)
 priv struct LayoutRequest {
   profile : @common.RequestProfile
-  compactImageRows : Bool?
+  encodedImages : Bool?
 }
 
 ///|
@@ -56,7 +56,7 @@ priv struct ResourceKeyRequest {
 ///|
 #derive(@json.FromJson)
 priv struct ImageRequest {
-  bytes : String
+  bytes : @common.RequestInt
   key : String
   width : @common.RequestInt
   height : @common.RequestInt
@@ -136,13 +136,25 @@ fn Context::retain_image_keys(
       retained.push(key)
     }
   }
-  guard retained.length() <= 256 else {
-    @failure.reject("limit-exceeded", "Presentation images exceed 256")
-  }
   // Keep recent slides warm in the bounded LRU cache while prioritizing the active batch.
   self.images.touch(retained)
+  self.images.evict_unused(retained, 0)
   self.image_batch = Some(retained)
   Json(keys)
+}
+
+///|
+fn add_pptx_image_source(
+  images : @layout.Images,
+  key : String,
+  source : Bytes,
+) -> @layout.ImageResource? raise @failure.Failure {
+  let variant = if key.has_prefix("#duotone:") {
+    key[:22].to_owned()
+  } else {
+    ""
+  }
+  images.add_source(key, source, variant~)
 }
 
 ///|
@@ -167,13 +179,43 @@ let view_handlers : Map[
   },
   "layoutPptx": (context, session, input) => {
     let command : LayoutRequest = @common.request(input)
-    let layout = session.layout(
+    if command.encodedImages.unwrap_or(false) {
+      let keys = session.image_keys(false, false)
+      ignore(context.retain_image_keys(session, keys))
+      for key in keys {
+        if !context.images.contains(key) {
+          try {
+            if add_pptx_image_source(
+                context.images,
+                key,
+                session.image_bytes(key),
+              )
+              is None {
+              ignore(session.prepare_image(key, context.images, batch=keys))
+            }
+          } catch {
+            @failure.Failure(
+              code="invalid-image"
+              | "unsupported-image"
+              | "missing-image"
+              | "limit-exceeded",
+              ..
+            ) => ()
+            error => raise error
+          }
+          context.images.add_unavailable(key)
+        }
+      }
+    }
+    let (layout, scene) = session.layout(
       context.probe,
       command.profile.value,
       context.images,
     )
-    if command.compactImageRows is Some(true) {
-      pack_layout_image_rows(layout)
+    if layout is Object(fields) {
+      let response = fields.copy()
+      response["sceneSlot"] = Json(context.output.add(scene))
+      Json::object(response)
     } else {
       layout
     }
@@ -187,6 +229,7 @@ let view_handlers : Map[
       context.probe,
       command.profile.value,
       context.images,
+      save_scene=bytes => context.output.add(bytes),
     )
   },
   "exportPptxPdf": (context, session, input) => {
@@ -235,6 +278,20 @@ let view_handlers : Map[
       Some(_) => (context.preview_images, None)
       None => (context.images, context.image_batch)
     }
+    if input is { "encodedImages": True, .. } {
+      let source = session.image_bytes(command.key, preview?)
+      if add_pptx_image_source(images, command.key, source) is Some(image) {
+        if image.rgba.is_empty() {
+          return @common.image_response(
+            context.output,
+            source,
+            None,
+            identity=image.identity,
+          )
+        }
+        return @common.image_response(context.output, b"", Some(image))
+      }
+    }
     let (source, image) = session.prepare_image(
       command.key,
       images,
@@ -257,7 +314,7 @@ let view_handlers : Map[
       command.key,
       command.width.value,
       command.height.value,
-      @common.byte_input(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes, @layout.ImageBytes),
       preview=preview is Some(_),
       batch?=if preview is Some(_) { None } else { context.image_batch },
     )
@@ -272,14 +329,20 @@ let view_handlers : Map[
   "previewPptx": (context, session, input) => {
     let command : PreviewDrawingRequest = @common.request(input)
     if command.currentImages is Some(true) {
+      for key in session.preview_keys(command.revision.value, command.slide) {
+        context.images.add_unavailable(key)
+      }
       return session.preview_drawing(
         command.revision.value,
         command.slide,
         context.probe,
         command.profile.value,
         context.images,
-        current_images=true,
+        save_scene=bytes => context.output.add(bytes),
       )
+    }
+    for key in session.preview_keys(command.revision.value, command.slide) {
+      context.preview_images.add_unavailable(key)
     }
     let value = session.preview_drawing(
       command.revision.value,
@@ -287,6 +350,7 @@ let view_handlers : Map[
       context.probe,
       command.profile.value,
       context.preview_images,
+      save_scene=bytes => context.output.add(bytes),
     ) catch {
       @failure.Failure(code="source-range-required", ..) as error => raise error
       error => {
@@ -307,6 +371,7 @@ let view_handlers : Map[
       context.probe,
       command.profile.value,
       context.images,
+      save_scene=bytes => context.output.add(bytes),
     )
   },
   "previewShapeAdjustmentPptx": (context, session, input) => {
@@ -319,6 +384,7 @@ let view_handlers : Map[
       context.probe,
       command.profile.value,
       context.images,
+      save_scene=bytes => context.output.add(bytes),
     )
   },
   "previewCropPptx": (context, session, input) => {
@@ -331,6 +397,7 @@ let view_handlers : Map[
       command.profile.value,
       context.images,
       resize_frame=command.resizeFrame.unwrap_or(false),
+      save_scene=bytes => context.output.add(bytes),
     )
   },
   "imageKeysPptx": (context, session, input) => {

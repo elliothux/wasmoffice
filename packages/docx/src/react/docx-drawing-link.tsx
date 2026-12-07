@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { docxHyperlinkTargetUnits } from "@open-document/wasm/engine-source";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@open-document/ui/messages";
@@ -20,7 +20,7 @@ export function DocxDrawingLink({
   goTo(name: string): Promise<void>;
 }) {
   const t = messages(state.locale);
-  const [target, setTarget] = useState(hyperlink.target ?? "");
+  const [target, setTarget] = useTargetDraftState("", hyperlink.target ?? "");
   disabled ||= !!hyperlink.reason;
   return (
     <section aria-label={t.objectHyperlink}>

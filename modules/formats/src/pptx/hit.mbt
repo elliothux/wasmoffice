@@ -48,12 +48,13 @@ fn object_hit(
   if !polygon_shape(object.preset) &&
     object.custom is None &&
     !elbow_arrow_shape(object.preset) &&
+    object.preset != "curvedConnector3" &&
     object.preset != "heart" &&
     object.preset != "wedgeRoundRectCallout" &&
     (x < -bounds || y < -bounds || x > width + bounds || y > height + bounds) {
     return false
   }
-  if !object.diagnostic.is_empty() ||
+  if object.missing_drawable() ||
     object.kind == "image" ||
     object.kind == "chart" ||
     object.kind == "ole" ||
@@ -103,7 +104,7 @@ fn object_hit(
       (y - t * height) * (y - t * height) <=
       margin * margin
   }
-  if object.preset == "curvedRightArrow" {
+  if curved_arrow_shape(object.preset) {
     if !object.paragraphs.is_empty() && !object.text().is_empty() {
       let body = object.shape_body(geometry)
       if x >= body.left &&
@@ -113,7 +114,7 @@ fn object_hit(
         return true
       }
     }
-    let arrow = curved_right_arrow(width, height, object.adjustments)
+    let arrow = curved_arrow(object.preset, width, height, object.adjustments)
     if object.has_fill() &&
       (
         path_hit(arrow.main_path, true, false, x, y, margin) ||
@@ -136,7 +137,11 @@ fn object_hit(
   if object.preset == "wedgeRoundRectCallout" {
     return object.callout_hit(geometry, x, y, margin)
   }
-  if math_symbol_shape(object.preset) {
+  if math_symbol_shape(object.preset) ||
+    !symbol_defaults(object.preset).is_empty() ||
+    !bracket_defaults(object.preset).is_empty() ||
+    object.preset == "chord" ||
+    object.preset == "uturnArrow" {
     if !object.paragraphs.is_empty() && !object.text().is_empty() {
       let body = object.shape_body(geometry)
       if x >= body.left &&
@@ -146,14 +151,27 @@ fn object_hit(
         return true
       }
     }
+    let split_stroke = !bracket_defaults(object.preset).is_empty()
     return path_hit(
-      object.shape_path(geometry),
-      object.has_fill(),
-      !object.stroke.is_empty(),
-      x,
-      y,
-      margin,
-    )
+        object.shape_path(geometry),
+        object.has_fill(),
+        !split_stroke && !object.stroke.is_empty(),
+        x,
+        y,
+        margin,
+      ) ||
+      (
+        split_stroke &&
+        !object.stroke.is_empty() &&
+        path_hit(
+          object.shape_path(geometry, stroke=true),
+          false,
+          true,
+          x,
+          y,
+          margin,
+        )
+      )
   }
   if object.preset == "ellipse" {
     if width <= 0 || height <= 0 {

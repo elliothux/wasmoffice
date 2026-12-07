@@ -57,11 +57,12 @@ export function XlsxDrawingAngle({
         max={360}
         step="any"
         disabled={
-          !drawing.canRotate || state.loading || !!state.document?.stopped
+          !drawing.canRotate ||
+          state.loading ||
+          !!state.document?.recoveryNeeded
         }
         readOnly={disabled}
         pendingCommands={state.document?.busy}
-        preserveFocusedDraft
         revision={state.document?.revision}
         onDraftChange={(angle) => {
           const owner = activeScope.current;

@@ -359,6 +359,19 @@ fn Session::write_image(
         length: embed.end - embed.start,
         xml: link,
       })
+      if blip.child("extLst") is Some(list) {
+        for extension in blip.tree.children.get(list.node.id).unwrap_or([]) {
+          if blip.tree.children.get(extension.id).unwrap_or([]) is [candidate] &&
+            ["svgBlip", "imgProps"].contains(candidate.name) {
+            changes.push({
+              node: list.node.id,
+              offset: extension.start - list.node.start,
+              length: extension.end - extension.start,
+              xml: "",
+            })
+          }
+        }
+      }
     }
   } else {
     changes.push(object_insertion(original.tree, markup))

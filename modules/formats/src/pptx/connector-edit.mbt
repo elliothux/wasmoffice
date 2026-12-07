@@ -121,8 +121,8 @@ fn Session::edit_connector(
       @failure.reject("protected-content", ConnectorOwnerReason)
     }
   }
-  let start = start.resolved(slide.objects)
-  let end = end.resolved(slide.objects)
+  let start = start.resolve_target(id => slide.find_object(id))
+  let end = end.resolve_target(id => slide.find_object(id))
   for point in [start, end] {
     guard point.target.is_empty() ||
       point.target.has_prefix(slide.tree.part + "#") else {
@@ -230,29 +230,30 @@ fn Slide::connector_bounds(
   self : Slide,
   before : Slide,
 ) -> Slide raise @failure.Failure {
-  let objects = self.objects.map(object => {
-    if object.source.node.name != "cxnSp" ||
-      object.source.tree.part != self.tree.part {
-      return object
+  let affected : Set[Int32] = Set([])
+  for target, connectors in self.connections() {
+    if before.find_object(target) is Some(old) &&
+      self.find_object(target) is Some(next) &&
+      old.geometry is Some(a) &&
+      next.geometry is Some(b) &&
+      (
+        old.preset != next.preset ||
+        old.adjustments != next.adjustments ||
+        connector_frame_changed(a, b)
+      ) {
+      for index in connectors {
+        affected.add(index)
+      }
     }
-    let moved = object
-      .connector_targets()
-      .any(target => {
-        let old = before.objects.iter().find_first(o => o.id == target)
-        let next = self.objects.iter().find_first(o => o.id == target)
-        old is Some(old) &&
-        next is Some(next) &&
-        old.geometry is Some(a) &&
-        next.geometry is Some(b) &&
-        (
-          old.preset != next.preset ||
-          old.adjustments != next.adjustments ||
-          connector_frame_changed(a, b)
-        )
-      })
-    if !moved {
-      return object
-    }
+  }
+  if affected.is_empty() {
+    return self
+  }
+  let indices = affected.to_array()
+  indices.sort()
+  let objects = self.objects.copy()
+  for index in indices {
+    let object = self.objects[index]
     guard ["", "Group members are read-only"].contains(object.read_only) else {
       @failure.reject(
         "protected-content", "A protected connector prevents moving its target",
@@ -264,18 +265,18 @@ fn Slide::connector_bounds(
     let parent = g.matrix.then(
       object_matrix(g.x, g.y, g.width, g.height, g.rotation, g.flip_x, g.flip_y).inverse(),
     )
-    {
+    objects[index] = {
       ..object,
       geometry: Some(
         connector_geometry(
-          start.resolved(self.objects),
-          end.resolved(self.objects),
+          start.resolve_target(id => self.find_object(id)),
+          end.resolve_target(id => self.find_object(id)),
           parent~,
         ),
       ),
     }
-  })
-  { ..self, objects, }
+  }
+  { ..self, objects, object_index: None, }
 }
 
 ///|

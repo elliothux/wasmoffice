@@ -230,6 +230,7 @@ fn read_diagram_preview(
       ..frame,
       kind: "diagram",
       diagnostic: "",
+      approximate: false,
       read_only: reason,
       text_reason: reason,
       fill: background,

@@ -63,7 +63,8 @@ fn image_stream_bytes(
     source.data,
   )
   let bytes = document.pdf_decode_stream(copied).stream_bytes()
-  guard bytes.length() == (width + 7) / 8 * height else {
+  guard bytes.length().to_int64() ==
+    (width.to_int64() + 7L) / 8L * height.to_int64() else {
     @failure.reject(
       "invalid-pdf", "CCITT sample count does not match image dimensions",
     )

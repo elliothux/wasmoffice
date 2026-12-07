@@ -18,7 +18,7 @@ export function isPdfAnnotationHit(view: PdfView, hit: PdfHit): boolean {
   return (
     !view.client.readOnly &&
     !view.paused &&
-    !view.stopped &&
+    !view.recoveryNeeded &&
     !view.closing &&
     hit.layoutId === view.layout?.id &&
     hit.revision === view.state.revision &&

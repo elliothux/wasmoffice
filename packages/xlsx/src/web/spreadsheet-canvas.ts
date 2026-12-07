@@ -1,6 +1,6 @@
 import { CanvasSurface } from "@open-document/web-core/canvas-surface";
-import { materializeImage } from "@open-document/web-core/image";
-import type { ImagePreparation } from "@open-document/wasm/abi/drawing";
+import { closeSurfaceBitmaps } from "@open-document/web-core/image";
+import type { XlsxBitmaps } from "../core/xlsx-media.js";
 import type { XlsxViewport } from "../core/xlsx-grid.js";
 import type { XlsxQuery } from "../core/xlsx-query.js";
 import type { XlsxClient } from "./xlsx.js";
@@ -24,8 +24,13 @@ export class SpreadsheetCanvas extends CanvasSurface {
     else this.zoomOverrides.set(query.sheet, { zoom, limited: false });
   }
 
-  drawSheet(query: XlsxQuery, layout: XlsxViewport, zoom: number): number {
-    const scale = this.draw(layout, 0, zoom);
+  async drawSheet(
+    client: XlsxClient,
+    query: XlsxQuery,
+    layout: XlsxViewport,
+    zoom: number,
+  ): Promise<number> {
+    const scale = await this.drawRetained(client, layout, 0, zoom);
     if (zoom !== this.sheetZoom(query)) {
       this.zoomOverrides.set(query.sheet, { zoom, limited: true });
     }
@@ -42,36 +47,34 @@ export class SpreadsheetCanvas extends CanvasSurface {
     super();
   }
 
-  private async add(
-    client: XlsxClient,
-    revision: number,
-    key: string,
-    image: ImagePreparation,
-    signal?: AbortSignal,
-    registerPixels = false,
-  ): Promise<void> {
-    const { bitmap, rgba } = await materializeImage(image, signal);
-    let identity: string;
-    try {
-      identity =
-        image.kind === "rgba" && !registerPixels
-          ? image.key
-          : await client.execute({
-              operation: "imageXlsx",
-              revision,
-              key,
-              width: bitmap.width,
-              height: bitmap.height,
-              bytes: rgba,
-            });
-      signal?.throwIfAborted();
-    } catch (error) {
-      bitmap.close();
-      throw error;
-    }
-    this.cacheImage(identity, bitmap, this.mode === "print" ? rgba : undefined);
-    this.imageKeys.set(key, identity);
+  knownPictures(scale?: number): [string, string][] {
+    return scale === undefined || this.hasImageScale(scale)
+      ? [...this.imageKeys]
+      : [];
   }
+
+  usePictures(
+    result: XlsxBitmaps,
+    signal?: AbortSignal,
+    retain = false,
+    scale?: number,
+  ): void {
+    if (signal?.aborted) {
+      closeSurfaceBitmaps(result.bitmaps);
+      signal.throwIfAborted();
+    }
+    const existing = retain ? this.knownImages() : [];
+    this.adoptBitmaps(
+      result.bitmaps,
+      [...existing, ...result.identities.map(([, identity]) => identity)],
+      scale,
+    );
+    if (!retain) this.imageKeys.clear();
+    if (!retain) this.pictureDiagnostics = result.diagnostics ?? [];
+    for (const [key, identity] of result.identities)
+      this.imageKeys.set(key, identity);
+  }
+  pictureDiagnostics: readonly string[] = [];
 
   async addPicture(
     client: XlsxClient,
@@ -79,25 +82,15 @@ export class SpreadsheetCanvas extends CanvasSurface {
     bytes: Uint8Array,
     signal?: AbortSignal,
   ): Promise<void> {
-    const resource = await client.execute({
-      operation: "pictureResourceXlsx",
-      revision,
-      bytes,
-      preparePixels: true,
-    });
-    await this.add(
-      client,
-      revision,
-      resource.key,
-      resource.bytes
-        ? {
-            kind: "rgba",
-            key: resource.key,
-            width: resource.width,
-            height: resource.height,
-            bytes: resource.bytes,
-          }
-        : { kind: "encoded", bytes, header: resource },
+    this.usePictures(
+      await client.preparePictures(
+        {
+          operation: "prepareXlsxUpload",
+          revision,
+          bytes,
+        },
+        signal,
+      ),
       signal,
       true,
     );
@@ -125,37 +118,33 @@ export class SpreadsheetCanvas extends CanvasSurface {
     sheets: string[],
     profile: Record<string, string>,
     signal?: AbortSignal,
+    zoom = 1,
   ): Promise<void> {
     signal?.throwIfAborted();
+    const imageScale = (zoom * 96 * window.devicePixelRatio) / 72;
     const key = JSON.stringify([revision, sheets, profile]);
-    if (this.prepared?.client === client && this.prepared.key === key) return;
+    if (
+      this.prepared?.client === client &&
+      this.prepared.key === key &&
+      this.hasImageScale(imageScale)
+    )
+      return;
     this.prepared = undefined;
-    const keys = new Set<string>();
-    for (const sheet of sheets) {
-      const pictures = await client.execute({
-        operation: "picturesXlsx",
-        revision: revision,
-        sheet: sheet,
-        profile: profile,
-      });
-      for (const item of pictures.items) keys.add(item.key);
-    }
-    this.retainImageKeys(keys);
-    for (const key of keys) {
-      if (!this.imageKeys.has(key))
-        await this.add(
-          client,
-          revision,
-          key,
-          await client.execute({
-            operation: "prepareImageXlsx",
-            revision: revision,
-            key: key,
-          }),
+    const result = await (sheets.length
+      ? client.preparePictures(
+          {
+            operation: "prepareXlsxPictures",
+            revision,
+            sheets,
+            profile,
+            known: this.knownPictures(imageScale),
+            print: this.mode === "print",
+            imageScale,
+          },
           signal,
-        );
-    }
-    signal?.throwIfAborted();
+        )
+      : { identities: [], bitmaps: [] });
+    this.usePictures(result, signal, false, imageScale);
     this.prepared = { client, key };
   }
 }

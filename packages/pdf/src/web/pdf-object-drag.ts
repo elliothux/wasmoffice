@@ -1,4 +1,5 @@
 import type { PdfPlacement } from "../core/pdf.js";
+import { PointerTransformSession } from "@open-document/web-core/interaction-session";
 
 export interface PdfObjectDragView {
   canvas: HTMLCanvasElement;
@@ -8,7 +9,7 @@ export interface PdfObjectDragView {
 export interface PdfObjectDragOptions {
   view(): PdfObjectDragView | undefined;
   placement(): PdfPlacement;
-  inputs: { root: HTMLElement; x: HTMLInputElement; y: HTMLInputElement };
+  commit(position: { x: string; y: string }): void;
   /** Validate the draft and switch text objects to geometry editing. */
   beforeStart(): boolean;
   change(): void;
@@ -20,17 +21,17 @@ interface Gesture {
   startY: number;
   x: number;
   y: number;
-  rawX: string;
-  rawY: string;
 }
 
-/** A movable candidate box; source content changes only through Apply. */
+/** A movable candidate box that commits on pointer release. */
 export class PdfObjectDrag {
   readonly element = document.createElement("div");
   private readonly events = new AbortController();
   private selected: { page: string; object: string } | undefined;
   private gesture: Gesture | undefined;
-  private pending: Pick<Gesture, "rawX" | "rawY"> | undefined;
+  private readonly preview = new PointerTransformSession<PdfPlacement>(
+    (placement) => this.render(placement),
+  );
 
   constructor(private readonly options: PdfObjectDragOptions) {
     this.element.tabIndex = 0;
@@ -48,10 +49,6 @@ export class PdfObjectDrag {
       zIndex: "2",
     });
     const signal = this.events.signal;
-    for (const event of ["input", "change"] as const)
-      options.inputs.root.addEventListener(event, () => this.render(), {
-        signal,
-      });
     this.element.addEventListener(
       "pointerdown",
       (event) => {
@@ -82,12 +79,6 @@ export class PdfObjectDrag {
           startY: (event.clientY - bounds.top) / view.scale,
           x: placement.x,
           y: placement.y,
-          rawX: options.inputs.x.value,
-          rawY: options.inputs.y.value,
-        };
-        this.pending = {
-          rawX: options.inputs.x.value,
-          rawY: options.inputs.y.value,
         };
         this.element.focus({ preventScroll: true });
         this.element.setPointerCapture(event.pointerId);
@@ -103,8 +94,16 @@ export class PdfObjectDrag {
       (event) => {
         if (event.pointerId !== this.gesture?.pointer) return;
         this.move(event);
+        const placement = this.preview.finish();
+        const gesture = this.gesture;
         this.release();
-        options.change();
+        if (
+          placement &&
+          gesture &&
+          (placement.x !== gesture.x || placement.y !== gesture.y)
+        )
+          options.commit({ x: String(placement.x), y: String(placement.y) });
+        else this.cancel();
       },
       { signal },
     );
@@ -119,11 +118,7 @@ export class PdfObjectDrag {
     this.element.addEventListener(
       "keydown",
       (event) => {
-        if (
-          event.key === "Escape" &&
-          !event.isComposing &&
-          (this.gesture || this.pending)
-        ) {
+        if (event.key === "Escape" && !event.isComposing && this.gesture) {
           event.preventDefault();
           event.stopPropagation();
           this.cancel();
@@ -146,8 +141,8 @@ export class PdfObjectDrag {
     );
     this.element.title =
       locale === "zh-CN"
-        ? "拖动仅预览位置，确认后应用；Esc 取消本次拖动"
-        : "Drag previews position; Apply commits; Escape cancels this gesture";
+        ? "拖动以移动对象，松手提交。按 Esc 取消拖动"
+        : "Drag to move. Release to commit or press Escape to cancel.";
   }
   get dragging(): boolean {
     return this.gesture !== undefined;
@@ -155,7 +150,6 @@ export class PdfObjectDrag {
   show(page?: string, object?: string): void {
     if (this.selected?.page !== page || this.selected?.object !== object) {
       this.release();
-      this.pending = undefined;
     }
     this.selected = page && object ? { page, object } : undefined;
     this.render();
@@ -186,18 +180,16 @@ export class PdfObjectDrag {
     event.preventDefault();
     event.stopPropagation();
     const bounds = view.canvas.getBoundingClientRect();
-    this.options.inputs.x.value = String(
-      gesture.x + (event.clientX - bounds.left) / view.scale - gesture.startX,
-    );
-    this.options.inputs.y.value = String(
-      gesture.y + (event.clientY - bounds.top) / view.scale - gesture.startY,
-    );
-    this.render();
-    this.options.change();
+    const dx = (event.clientX - bounds.left) / view.scale - gesture.startX;
+    const dy = (event.clientY - bounds.top) / view.scale - gesture.startY;
+    this.preview.update({
+      ...this.options.placement(),
+      x: gesture.x + dx,
+      y: gesture.y + dy,
+    });
   }
-  private render(): void {
-    const view = this.options.view(),
-      placement = this.options.placement();
+  private render(placement = this.options.placement()): void {
+    const view = this.options.view();
     const host =
       view?.canvas.offsetParent instanceof HTMLElement
         ? view.canvas.offsetParent
@@ -222,24 +214,19 @@ export class PdfObjectDrag {
     });
   }
   private release(): void {
+    this.preview.finish();
     const gesture = this.gesture;
     this.gesture = undefined;
     if (gesture && this.element.hasPointerCapture(gesture.pointer))
       this.element.releasePointerCapture(gesture.pointer);
   }
   cancel(): void {
-    const original = this.gesture ?? this.pending;
     this.release();
-    this.pending = undefined;
-    if (original) {
-      this.options.inputs.x.value = original.rawX;
-      this.options.inputs.y.value = original.rawY;
-      this.render();
-      this.options.change();
-    }
+    this.render();
+    this.options.change();
   }
   dispose(): void {
-    this.cancel();
+    this.release();
     this.events.abort();
     this.selected = undefined;
     this.element.remove();

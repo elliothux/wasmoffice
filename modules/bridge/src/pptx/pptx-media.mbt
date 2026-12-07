@@ -1,7 +1,7 @@
 ///|
 #derive(@json.FromJson)
 priv struct MediaKindRequest {
-  bytes : String
+  bytes : @common.RequestInt
   kind : String
   contentType : String
 }
@@ -9,7 +9,7 @@ priv struct MediaKindRequest {
 ///|
 #derive(@json.FromJson)
 priv struct MediaPosterRequest {
-  poster : String
+  poster : @common.RequestInt
 }
 
 ///|
@@ -22,13 +22,14 @@ priv struct MediaPlaybackRequest {
 
 ///|
 fn pptx_insert_media(
+  inputs : @common.InputBytes,
   action : String,
   change : Json,
 ) -> @model.ObjectEdit raise @failure.Failure {
   let request : MediaKindRequest = @common.request(change)
-  let bytes = @common.byte_input(request.bytes, @model.MediaInputBytes)
+  let bytes = inputs.read(request.bytes, @model.MediaInputBytes)
   let poster_request : MediaPosterRequest = @common.request(change)
-  let poster = @common.byte_input(poster_request.poster, @model.ImageInputBytes)
+  let poster = inputs.read(poster_request.poster, @model.ImageInputBytes)
   if action == "fillMedia" {
     return @model.FillMedia(request.kind, request.contentType, bytes, poster)
   }

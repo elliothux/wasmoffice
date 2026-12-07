@@ -1,4 +1,12 @@
 import {
+  presentsPptx,
+  type PptxPresentation,
+  type PptxViewRequest,
+} from "../core/pptx-frame.js";
+import type { FramePresentation } from "@open-document/web-core/frame";
+import type { RequestOptions } from "@open-document/web-core/protocol";
+
+import {
   rethrowImportInspectionError,
   rethrowRejectedEdit,
 } from "./presentation-input-error.js";
@@ -6,7 +14,7 @@ import type { EngineHandle } from "@open-document/wasm";
 import { verifyEncodedImage } from "@open-document/web-core/image";
 import { verifyPresentationMedia } from "./presentation-media.js";
 export { preparePresentationMedia } from "./presentation-media.js";
-import { type PptxCommand, type PptxResult } from "../core/pptx.js";
+import type { PptxCommand, PptxQuery, PptxResult } from "../core/pptx.js";
 export type {
   PptxInputLimits,
   MathFormat,
@@ -117,6 +125,39 @@ const viewCommands = new Set<PptxCommand["operation"]>([
 
 export class PptxClient extends PptxWorkerSession {
   readOnly = false;
+  private presentation: (() => PptxViewRequest) | undefined;
+  private readonly frames = new WeakMap<
+    PptxQuery,
+    FramePresentation<PptxPresentation>
+  >();
+
+  configurePresentation(view: () => PptxViewRequest): void {
+    this.presentation = view;
+  }
+
+  takePresentation(
+    state: PptxQuery,
+  ): FramePresentation<PptxPresentation> | undefined {
+    const presentation = this.frames.get(state);
+    this.frames.delete(state);
+    return presentation;
+  }
+
+  async commitComposition(
+    command: Extract<PptxCommand, { operation: "finishPptx" }>,
+    text: string,
+  ): Promise<PptxQuery> {
+    this.checkCommand(command);
+    const update = { ...command, operation: "replacePptx" as const, text };
+    this.checkCommand(update);
+    if (!this.presentation) {
+      await super.execute(update);
+      return super.execute(command);
+    }
+    const frame = await this.dispatchFrame(command, this.presentation(), text);
+    this.frames.set(frame.state, frame.presentation);
+    return frame.state;
+  }
 
   protected override checkCommand(command: PptxCommand): void {
     checkViewCommand(this.readOnly, viewCommands, command.operation);
@@ -133,6 +174,7 @@ export class PptxClient extends PptxWorkerSession {
   }
   override async execute<C extends PptxCommand>(
     command: C,
+    options?: RequestOptions,
   ): Promise<PptxResult<C>> {
     this.checkCommand(command);
     if (
@@ -237,7 +279,13 @@ export class PptxClient extends PptxWorkerSession {
       await this.verifyRaster(bytes);
       command = { ...command, change: { ...command.change, bytes } };
     }
-    const result = super.execute(command);
+    const result =
+      this.presentation && presentsPptx(command)
+        ? this.dispatchFrame(command, this.presentation()).then((frame) => {
+            this.frames.set(frame.state, frame.presentation);
+            return frame.state as PptxResult<C>;
+          })
+        : super.execute(command, options);
     if (command.operation === "inspectPptxSlides")
       return result.catch(rethrowImportInspectionError);
     if (

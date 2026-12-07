@@ -1,3 +1,4 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
 import {
   columnLabel,
   hasMultipleAreas,
@@ -62,10 +63,10 @@ export function XlsxSheets({
       {task === "sheets" ? (
         <>
           <fieldset disabled={disabled}>
-            <legend>
+            <EditorPanelHeading as="legend">
               <Icon name="file-spreadsheet" />
               {t.manageSheets}
-            </legend>
+            </EditorPanelHeading>
             <button
               type="button"
               disabled={
@@ -208,10 +209,10 @@ export function XlsxSheets({
         </>
       ) : (
         <fieldset disabled={disabled || !!query.dimensions.readOnlyReason}>
-          <legend>
+          <EditorPanelHeading as="legend">
             <Icon name="ruler" />
             {t.dimensions}
-          </legend>
+          </EditorPanelHeading>
           {multi && <p>{singleRangeHelp(state.locale)}</p>}
           <label>
             <input
@@ -520,10 +521,10 @@ export function XlsxView({ controller, state, editor, disabled }: SheetProps) {
     query = editor.currentState;
   return (
     <fieldset disabled={disabled || !!query.view.readOnlyReason}>
-      <legend>
+      <EditorPanelHeading as="legend">
         <Icon name="eye" />
         {t.worksheetView}
-      </legend>
+      </EditorPanelHeading>
       {(["gridLines", "headings", "rtl", "formulas"] as const).map((key) => (
         <label key={key} onMouseDown={(event) => event.preventDefault()}>
           <input
@@ -563,7 +564,7 @@ export function freezeActions({
   const blocked =
     disabled ||
     state.mode !== "edit" ||
-    !!state.document?.stopped ||
+    !!state.document?.recoveryNeeded ||
     !!frozen.readOnlyReason;
   const command = (
     label: string,

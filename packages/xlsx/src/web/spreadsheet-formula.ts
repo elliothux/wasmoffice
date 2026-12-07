@@ -1,4 +1,6 @@
-import type { XlsxCell } from "../core/xlsx.js";
+import type { XlsxCell, XlsxQuery } from "../core/xlsx.js";
+import type { CellFormulaSession } from "@open-document/web-core/cell-formula-session";
+import type { CellDraft } from "./spreadsheet-input.js";
 import { prepareGridInput } from "./spreadsheet-input.js";
 import { worksheetMessage } from "./spreadsheet-messages.js";
 import { SpreadsheetFormulaHints } from "./spreadsheet-formula-hints.js";
@@ -110,6 +112,45 @@ export class SpreadsheetFormula {
 
   prepare(): void {
     if (this.active) this.input.style.cssText = this.mirror.style.cssText;
+  }
+
+  get acceptsReference(): boolean {
+    const { value, selectionStart, selectionEnd, readOnly } = this.input;
+    return (
+      !readOnly &&
+      value.startsWith("=") &&
+      (selectionStart !== selectionEnd ||
+        /[=(+\-*/^&,;<>:]\s*$/.test(value.slice(0, selectionStart)))
+    );
+  }
+
+  private referenceDraft(edit: CellFormulaSession<CellDraft>): boolean {
+    return !!edit.draft && !edit.composing && this.acceptsReference;
+  }
+
+  focusForReference(edit: CellFormulaSession<CellDraft>): true | "reference" {
+    if (!this.referenceDraft(edit)) return true;
+    this.show(true);
+    return "reference";
+  }
+
+  insertReference(
+    address: string,
+    query: XlsxQuery,
+    edit: CellFormulaSession<CellDraft>,
+  ): boolean {
+    if (!this.referenceDraft(edit)) return false;
+    const sheet = query.sheets.find(({ id }) => id === query.sheet);
+    const prefix =
+      sheet && edit.draft?.sheet !== sheet.id
+        ? `'${sheet.name.replaceAll("'", "''")}'!`
+        : "";
+    this.input.focus({ preventScroll: true });
+    return this.input.ownerDocument.execCommand(
+      "insertText",
+      false,
+      prefix + address,
+    );
   }
 
   update(

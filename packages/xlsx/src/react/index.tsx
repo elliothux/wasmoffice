@@ -1,4 +1,5 @@
 import type { SpreadsheetEditor } from "../web/index.js";
+import { observeXlsx, xlsxCatalog } from "./editor-observers.js";
 import { mountProduct, ProductEditor } from "@open-document/ui";
 import type { EditorEvents, Product } from "@open-document/ui/types";
 import { xlsxMessage } from "./xlsx-message.js";
@@ -22,6 +23,8 @@ function product(
 ): Product<SpreadsheetEditor> & { format: "xlsx" } {
   return {
     format: "xlsx",
+    observe: observeXlsx,
+    catalog: xlsxCatalog,
     canCreate: true,
     localizeError: xlsxMessage,
     delimited: true,

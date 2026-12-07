@@ -39,15 +39,6 @@ fn shadow_bounds(
   let y = (top * 2).floor() - padding
   let width = (right * 2).ceil() + padding - x
   let height = (bottom * 2).ceil() + padding - y
-  guard width > 0 &&
-    width <= @layout.ImageDimension.to_double() &&
-    height > 0 &&
-    height <= @layout.ImageDimension.to_double() &&
-    width * height <= (@layout.ImageBytes / 4).to_double() else {
-    @failure.reject(
-      "limit-exceeded", "Outer shadow bitmap exceeds image budget",
-    )
-  }
   { x: x / 2, y: y / 2, width: width / 2, height: height / 2, }
 }
 
@@ -58,10 +49,7 @@ fn shadow_edge(
   y : Double,
   next_x : Double,
   next_y : Double,
-) -> Unit raise @failure.Failure {
-  guard edges.length() < 32768 else {
-    @failure.reject("limit-exceeded", "Outer shadow contour exceeds budget")
-  }
+) -> Unit {
   if y != next_y {
     edges.push((x, y, next_x, next_y))
   }
@@ -79,7 +67,7 @@ fn shadow_curve(
   x3 : Double,
   y3 : Double,
   depth : Int32,
-) -> Unit raise @failure.Failure {
+) -> Unit {
   let dx = x3 - x0
   let dy = y3 - y0
   let chord = dx * dx + dy * dy
@@ -98,10 +86,9 @@ fn shadow_curve(
     shadow_edge(edges, x0, y0, x3, y3)
     return
   }
-  guard depth < 12 else {
-    @failure.reject(
-      "limit-exceeded", "Outer shadow curve exceeds subdivision budget",
-    )
+  if depth >= 12 || edges.length() >= 28672 {
+    shadow_edge(edges, x0, y0, x3, y3)
+    return
   }
   let ax = (x0 + x1) / 2
   let ay = (y0 + y1) / 2
@@ -122,7 +109,7 @@ fn shadow_curve(
 ///|
 fn shadow_edges(
   path : Array[@layout.PathSegment],
-) -> Array[(Double, Double, Double, Double)] raise @failure.Failure {
+) -> Array[(Double, Double, Double, Double)] {
   let edges = []
   let mut pen = (0.0, 0.0)
   let mut start = (0.0, 0.0)
@@ -160,25 +147,23 @@ fn shadow_edges(
 
 ///|
 fn shadow_coverage(
-  path : Array[@layout.PathSegment],
+  edges : Array[(Double, Double, Double, Double)],
   bounds : @layout.Border,
-) -> Array[Double] raise @failure.Failure {
-  let width = (bounds.width * 2).to_int()
-  let height = (bounds.height * 2).to_int()
-  let edges = shadow_edges(path)
-  guard edges.length().to_int64() * height.to_int64() * 8 <= 16777216 else {
-    @failure.reject("limit-exceeded", "Outer shadow scan exceeds work budget")
-  }
+  width : Int32,
+  height : Int32,
+) -> Array[Double] {
+  let sx = width.to_double() / bounds.width
+  let sy = height.to_double() / bounds.height
   let pixels = Array::make(width * height, 0.0)
   for row in 0..<height {
     for sample in 0..<8 {
-      let y = bounds.y + (row.to_double() + (sample.to_double() + 0.5) / 8) / 2
+      let y = bounds.y + (row.to_double() + (sample.to_double() + 0.5) / 8) / sy
       let hits : Array[(Double, Int32)] = []
       for (x1, y1, x2, y2) in edges {
         if y >= y1.min(y2) && y < y1.max(y2) {
           hits.push(
             (
-              (x1 + (y - y1) * (x2 - x1) / (y2 - y1) - bounds.x) * 2,
+              (x1 + (y - y1) * (x2 - x1) / (y2 - y1) - bounds.x) * sx,
               if y2 > y1 {
                 1
               } else {
@@ -221,12 +206,11 @@ fn shadow_blur_axis(
   height : Int32,
   radius : Int32,
   vertical : Bool,
-) -> Array[Double] raise @failure.Failure {
+) -> Array[Double] {
   let output = Array::make(input.length(), 0.0)
   let length = if vertical { height } else { width }
   let lines = if vertical { width } else { height }
   let denominator = ((radius + 1) * (radius + 1)).to_double()
-  let mut work = 0
   for line in 0..<lines {
     let changes = Array::make(length, 0.0)
     let mut previous = 0.0
@@ -240,12 +224,6 @@ fn shadow_blur_axis(
       let delta = value - previous
       previous = value
       if delta.abs() > 1.0e-8 {
-        work += radius * 2 + 1
-        guard work <= 33554432 else {
-          @failure.reject(
-            "limit-exceeded", "Outer shadow blur exceeds work budget",
-          )
-        }
         for
           offset in (-radius).max(-position)..<(radius.min(
             length - position - 1,
@@ -275,12 +253,21 @@ fn shadow_blur_axis(
 fn shadow_pixels(
   image : ShadowImage,
   shadow : OuterShadow,
-) -> Bytes raise @failure.Failure {
-  let width = (image.bounds.width * 2).to_int()
-  let height = (image.bounds.height * 2).to_int()
-  let coverage = shadow_coverage(image.path, image.bounds)
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
+  let edges = shadow_edges(image.path)
+  let w = image.bounds.width * 2
+  let h = image.bounds.height * 2
+  let blur = shadow.blur * 2
+  let scale = (@layout.ImageDimension.to_double() / w.max(h))
+    .min(((@layout.ImageBytes / 4).to_double() / w / h).sqrt())
+    .min(2097152.0 / h / edges.length().max(1).to_double())
+    .min((33554432.0 / w / h / (blur + 1)).sqrt())
+    .min(1)
+  let width = (w * scale).to_int().max(1)
+  let height = (h * scale).to_int().max(1)
+  let coverage = shadow_coverage(edges, image.bounds, width, height)
   // Stack blur is a separable triangular kernel; sparse changes avoid filtering constant spans repeatedly.
-  let radius = (shadow.blur * 2).ceil().to_int()
+  let radius = (blur * scale).ceil().to_int()
   let pixels = if radius == 0 {
     coverage
   } else {
@@ -297,7 +284,7 @@ fn shadow_pixels(
       _ => @failure.reject("unsupported-style", "Invalid outer shadow color")
     }).to_byte()
   })
-  Bytes::makei(width * height * 4, index => {
+  let rgba = Bytes::makei(width * height * 4, index => {
     let alpha = (pixels[index / 4] * image.alpha)
       .round()
       .to_int()
@@ -312,4 +299,5 @@ fn shadow_pixels(
       rgb[index % 4]
     }
   })
+  (width, height, rgba)
 }

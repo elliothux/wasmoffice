@@ -1,3 +1,4 @@
+import type { Canvas2D } from "./canvas-context.js";
 const slotSize = 5;
 const columns = 70;
 const rows = 40;
@@ -7,13 +8,13 @@ export const imageSampleAtlasPixelBudget =
   (sealedFrames + 1) * slotsPerPage * slotSize ** 2;
 
 type Page = {
-  context: CanvasRenderingContext2D;
+  context: Canvas2D;
   rows: Map<string, Map<number, number>>;
   used: number;
 };
 
 export type ImageSampleSlot = {
-  canvas: HTMLCanvasElement;
+  canvas: Canvas2D["canvas"];
   x: number;
   y: number;
 };
@@ -47,7 +48,7 @@ export class ImageSampleAtlas {
     color: ImageBitmap,
     width: number,
     height: number,
-    target: HTMLCanvasElement,
+    target: Canvas2D["canvas"],
     opacity: number,
     quality: ImageSmoothingQuality,
   ): string {
@@ -78,7 +79,7 @@ export class ImageSampleAtlas {
   store(
     row: string,
     phaseX: number,
-    sample: HTMLCanvasElement,
+    sample: Canvas2D["canvas"],
     previous?: ImageSampleSlot,
   ): void {
     if (!this.active) return;
@@ -147,7 +148,7 @@ export class ImageSampleAtlas {
   }
 
   private createPage(): Page | undefined {
-    const canvas = document.createElement("canvas");
+    const canvas = new OffscreenCanvas(1, 1);
     canvas.width = columns * slotSize;
     canvas.height = rows * slotSize;
     const context = canvas.getContext("2d");

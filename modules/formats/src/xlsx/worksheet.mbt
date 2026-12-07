@@ -17,7 +17,10 @@ priv struct Sheet {
   name : String
   state : String
   document : @xml.Document
-  cells : Map[String, Cell]
+  cells : CellGrid
+  text_units : Int32
+  has_validation_markup : Bool
+  highest_cell_style : Int32
   cell_columns : Map[Int32, Array[Int32]]
   rows : Map[Int32, Int32]
   merges : Array[Range]
@@ -101,6 +104,8 @@ fn Sheet::read(
     })
     .unwrap_or(false)
   let cells : Map[String, Cell] = Map([])
+  let mut text_units = 0
+  let mut highest_cell_style = 0
   let cell_columns : Map[Int32, Array[Int32]] = Map([])
   let rows : Map[Int32, Int32] = Map([])
   let row_styles : Map[Int32, Int32] = Map([])
@@ -175,102 +180,10 @@ fn Sheet::read(
           .get(row_index)
           .unwrap_or(column_style(column_styles, address.column))
         })
-      let kind = node.attribute("t").unwrap_or("n")
-      let raw = tree.one(node.id, "v").map(node => node.text)
-      let mut rich = false
-      let mut shared : Int32? = None
-      let value = match kind {
-        "n" => raw.map(value => Value::Number(number(value))).unwrap_or(Blank)
-        "b" =>
-          match raw {
-            Some("1") => Boolean(true)
-            Some("0") => Boolean(false)
-            _ =>
-              @failure.reject("malformed-xlsx", "Invalid boolean cell", part=id)
-          }
-        "e" => {
-          guard raw is Some(error) &&
-            [
-              "#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A",
-              "#GETTING_DATA",
-            ].contains(error) else {
-            @failure.reject("malformed-xlsx", "Invalid cell error", part=id)
-          }
-          Error(error)
-        }
-        "s" => {
-          guard raw is Some(index) else {
-            @failure.reject("malformed-xlsx", "Missing string index", part=id)
-          }
-          let index = natural(index, strings.length() - 1)
-          shared = Some(index)
-          let (text, is_rich) = strings[index]
-          rich = is_rich
-          Text(text)
-        }
-        "inlineStr" => {
-          let inline = tree
-            .one(node.id, "is")
-            .unwrap_or_error(
-              @failure.Failure(
-                code="malformed-xlsx",
-                message="Missing inline string",
-                part=id,
-                offset=-1,
-              ),
-            )
-          let (text, is_rich) = tree.text(inline.id)
-          rich = is_rich
-          Text(text)
-        }
-        "str" =>
-          raw.map(value => Value::Text(decode_text(value))).unwrap_or(Blank)
-        _ => raw.map(value => Value::Text(value)).unwrap_or(Blank)
-      }
-      let formula_node = tree.one(node.id, "f")
-      let formula = formula_node.map(node => node.text)
-      let group = if formula_node is Some(node) &&
-        node.attribute("t") == Some("shared") {
-        Some(natural(node.attribute("si").unwrap_or(""), 2147483647))
-      } else {
-        None
-      }
-      let unknown = tree.children
-        .get(node.id)
-        .unwrap_or([])
-        .any(child => {
-          child.uri != tree.spreadsheet ||
-          !["f", "v", "is", "extLst"].contains(child.name)
-        }) ||
-        node.attributes
-        .iter()
-        .any(attribute => {
-          attribute.uri != "" || !["r", "s", "t"].contains(attribute.name)
-        })
-      let read_only = if rich {
-        "Rich text cell is read-only"
-      } else if unknown ||
-        !["n", "b", "e", "s", "inlineStr", "str"].contains(kind) {
-        "Unsupported cell editing semantics"
-      } else if formula_node is Some(node) &&
-        !["normal", "shared"].contains(node.attribute("t").unwrap_or("normal")) {
-        "Unsupported formula group"
-      } else {
-        ""
-      }
-      cells[key] = {
-        address,
-        node: node.id,
-        style,
-        value,
-        formula,
-        group,
-        shared,
-        read_only,
-        calculation_supported: ["n", "b", "e", "s", "inlineStr", "str"].contains(
-          kind,
-        ),
-      }
+      let cell = tree.read_cell(id, node, address, style, strings)
+      text_units += cell.text_units()
+      highest_cell_style = highest_cell_style.max(style)
+      cells[key] = cell
       guard cells.length() <= 100000 else {
         @failure.reject(
           "limit-exceeded",
@@ -300,28 +213,149 @@ fn Sheet::read(
     }
   }
   let primary = primary_view(tree)
-  let sheet : Sheet = {
+  let protection_reason = sheet_protection_reason(tree, root.id)
+  let dimensions = read_dimensions(tree, root, data)
+  let frozen = read_frozen(tree)
+  let view = read_view(primary)
+  let zoom_scale = view_zoom_scale(primary)
+  let sparklines = read_sparklines(tree, name, merges)
+  expand_shared(cells, id, tree)
+  {
     id,
     name,
     state,
     document,
-    cells,
+    cells: CellGrid::from_cells(cells),
+    text_units,
+    has_validation_markup: document
+    .nodes()
+    .any(node => node.name == "dataValidation" || node.name == "dataValidations"),
+    highest_cell_style,
     cell_columns,
     rows,
     merges,
     locked,
-    protection_reason: sheet_protection_reason(tree, root.id),
+    protection_reason,
     data: data.id,
-    dimensions: read_dimensions(tree, root, data),
+    dimensions,
     row_styles,
     column_styles,
-    frozen: read_frozen(tree),
-    view: read_view(primary),
-    zoom_scale: view_zoom_scale(primary),
-    sparklines: read_sparklines(tree, name, merges),
+    frozen,
+    view,
+    zoom_scale,
+    sparklines,
   }
-  sheet.expand_shared(tree)
-  sheet
+}
+
+///|
+fn Tree::read_cell(
+  tree : Tree,
+  id : String,
+  node : @xml.Node,
+  address : Address,
+  style : Int32,
+  strings : Array[(String, Bool)],
+) -> Cell raise @failure.Failure {
+  let kind = node.attribute("t").unwrap_or("n")
+  let raw = tree.one(node.id, "v").map(node => node.text)
+  let mut rich = false
+  let mut shared : Int32? = None
+  let value = match kind {
+    "n" => raw.map(value => Value::Number(number(value))).unwrap_or(Blank)
+    "b" =>
+      match raw {
+        Some("1") => Boolean(true)
+        Some("0") => Boolean(false)
+        _ => @failure.reject("malformed-xlsx", "Invalid boolean cell", part=id)
+      }
+    "e" => {
+      guard raw is Some(error) &&
+        [
+          "#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA",
+        ].contains(error) else {
+        @failure.reject("malformed-xlsx", "Invalid cell error", part=id)
+      }
+      Error(error)
+    }
+    "s" => {
+      guard raw is Some(index) else {
+        @failure.reject("malformed-xlsx", "Missing string index", part=id)
+      }
+      let index = natural(index, strings.length() - 1)
+      shared = Some(index)
+      let (text, is_rich) = strings[index]
+      rich = is_rich
+      Text(text)
+    }
+    "inlineStr" => {
+      let inline = tree
+        .one(node.id, "is")
+        .unwrap_or_error(
+          @failure.Failure(
+            code="malformed-xlsx",
+            message="Missing inline string",
+            part=id,
+            offset=-1,
+          ),
+        )
+      let (text, is_rich) = tree.text(inline.id)
+      rich = is_rich
+      Text(text)
+    }
+    "str" => raw.map(value => Value::Text(decode_text(value))).unwrap_or(Blank)
+    _ => raw.map(value => Value::Text(value)).unwrap_or(Blank)
+  }
+  let formula_node = tree.one(node.id, "f")
+  let formula = formula_node.map(node => node.text)
+  let group = if formula_node is Some(node) &&
+    node.attribute("t") == Some("shared") {
+    Some(natural(node.attribute("si").unwrap_or(""), 2147483647))
+  } else {
+    None
+  }
+  let unknown = tree.children
+    .get(node.id)
+    .unwrap_or([])
+    .any(child => {
+      child.uri != tree.spreadsheet ||
+      !["f", "v", "is", "extLst"].contains(child.name)
+    }) ||
+    node.attributes
+    .iter()
+    .any(attribute => {
+      attribute.uri != "" || !["r", "s", "t"].contains(attribute.name)
+    })
+  let read_only = if rich {
+    "Rich text cell is read-only"
+  } else if unknown || !["n", "b", "e", "s", "inlineStr", "str"].contains(kind) {
+    "Unsupported cell editing semantics"
+  } else if formula_node is Some(node) &&
+    !["normal", "shared"].contains(node.attribute("t").unwrap_or("normal")) {
+    "Unsupported formula group"
+  } else {
+    ""
+  }
+  {
+    address,
+    node: node.id,
+    style,
+    value,
+    formula,
+    group,
+    shared,
+    read_only,
+    calculation_supported: ["n", "b", "e", "s", "inlineStr", "str"].contains(
+      kind,
+    ),
+  }
+}
+
+///|
+fn Cell::text_units(self : Cell) -> Int32 {
+  match self.value {
+    Text(text) => text.length()
+    _ => 0
+  }
 }
 
 ///|

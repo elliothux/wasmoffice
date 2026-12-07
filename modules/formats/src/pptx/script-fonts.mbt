@@ -27,6 +27,7 @@ fn styled_text(
   sources : Array[Ref],
   text : String,
   default_font : String,
+  approximate~ : () -> Unit = () => (),
 ) -> Array[(@layout.TextStyle, String)] raise @failure.Failure {
   let boundaries = @layout.grapheme_boundaries(text)
   let parts : Array[String] = []
@@ -43,5 +44,7 @@ fn styled_text(
     script = next
   }
   parts.push(text[start:].to_owned())
-  parts.map(part => (text_style(theme, sources, part, default_font), part))
+  parts.map(part => {
+    (text_style(theme, sources, part, default_font, approximate~), part)
+  })
 }

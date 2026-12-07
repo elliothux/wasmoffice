@@ -14,20 +14,16 @@ fn jpx_image(
   object : @syntax.PdfObject,
   width : Int32,
   height : Int32,
+  preview? : (Int32, Int32),
 ) -> JpxPixels raise {
   guard get(document, object, "DecodeParms") == @syntax.PdfNull else {
     @failure.reject("unsupported-pdf", "JPEG2000 DecodeParms are unsupported")
   }
-  let decoded = jpx_decode(
+  jpx_decode(
     object.deep_copy().stream_bytes(),
     expected=Some((width, height)),
+    preview?,
   )
-  guard decoded.width == width && decoded.height == height else {
-    @failure.reject(
-      "invalid-pdf", "JPEG2000 dimensions do not match the PDF image",
-    )
-  }
-  decoded
 }
 
 ///|
@@ -68,7 +64,17 @@ fn add_jpx_image(
   height : Int32,
 ) -> Unit raise {
   let document = context.session.document
-  let decoded = jpx_image(document, object, width, height)
+  let (w, h) = context.image_display_size(width, height)
+  let decoded = jpx_image(document, object, width, height, preview=(w, h))
+  let external = sampled_mask(
+    image_mask(document, object, width, height),
+    width,
+    height,
+    w,
+    h,
+  )
+  let width = decoded.width
+  let height = decoded.height
   let mode = get(document, object, "SMaskInData")
   let mode = if mode == @syntax.PdfNull { 0 } else { integer(mode) }
   guard mode >= 0 && mode <= 2 else {
@@ -118,7 +124,6 @@ fn add_jpx_image(
       "invalid-pdf", "JPEG2000 embedded alpha conflicts with SMask",
     )
   }
-  let external = image_mask(document, object, width, height)
   let alpha = if mode > 0 {
     let index = alpha_index.unwrap()
     @pdfcore.sdk_decoded(width * height)

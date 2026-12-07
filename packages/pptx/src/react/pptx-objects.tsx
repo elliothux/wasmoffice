@@ -1,3 +1,4 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
 import { PptxHyperlinkForm } from "./pptx-hyperlink.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { PptxConnectors } from "./pptx-connectors.js";
@@ -71,6 +72,7 @@ export function PptxObjects({
   const selectedColumns = query.table
     ? query.table.lastColumn - query.table.firstColumn + 1
     : 0;
+  const target = query.selection.objects.join("\0");
   const [rows, setRows] = useState("2");
   const [columns, setColumns] = useState("2");
   const selected = query.objects.find(
@@ -83,7 +85,6 @@ export function PptxObjects({
   const sameParent = selectedObjects.every(
     (object) => object.parent === selected?.parent,
   );
-  const hyperlink = objectMode ? selected?.hyperlink : query.textHyperlink;
   const duplicationReason = query.objects.find(
     (object) =>
       query.selection.objects.includes(object.id) && object.duplicateReason,
@@ -112,10 +113,10 @@ export function PptxObjects({
             }}
           >
             <fieldset disabled={disabled || !!query.readOnlyReason}>
-              <legend>
+              <EditorPanelHeading as="legend">
                 <Icon name="shapes" />
                 {t.insertObject}
-              </legend>
+              </EditorPanelHeading>
               <label>
                 {t.objectKind}
                 <select
@@ -349,7 +350,7 @@ export function PptxObjects({
       )}
       {task === "object" && selected && (
         <PptxPlaceholder
-          key={`placeholder:${selected.id}:${JSON.stringify(selected.placeholder.value)}`}
+          key={selected.id}
           controller={controller}
           state={state}
           editor={editor}
@@ -413,15 +414,13 @@ export function PptxObjects({
                 <p>{pptxReason(state.locale, query.table.reason)}</p>
               )}
               <PptxTableSize
-                key={JSON.stringify([
-                  state.document?.documentId,
-                  query.slide,
+                key={[
                   query.table.object,
                   query.table.firstRow,
                   query.table.lastRow,
                   query.table.firstColumn,
                   query.table.lastColumn,
-                ])}
+                ].join("\0")}
                 table={query.table}
                 revision={query.revision}
                 controller={controller}
@@ -439,13 +438,7 @@ export function PptxObjects({
           )}
           {query.table && (
             <PptxTableStyle
-              key={JSON.stringify([
-                state.document?.documentId,
-                query.editView.kind,
-                query.editView.slide,
-                query.slide,
-                query.table.object,
-              ])}
+              key={query.table.object}
               query={query.table.style}
               controller={controller}
               state={state}
@@ -455,14 +448,13 @@ export function PptxObjects({
           )}
           {query.table && (
             <PptxCells
-              key={JSON.stringify([
-                query.selection.mode,
+              key={[
+                query.table.object,
                 query.table.firstRow,
                 query.table.lastRow,
                 query.table.firstColumn,
                 query.table.lastColumn,
-                { ...query.table.format, borderDash: undefined },
-              ])}
+              ].join("\0")}
               controller={controller}
               state={state}
               editor={editor}
@@ -500,7 +492,7 @@ export function PptxObjects({
           {(selectedObjects.some((object) => object.kind === "image") ||
             !selected.picture.replaceReason) && (
             <PptxPicture
-              key={JSON.stringify(query.selection)}
+              key={`picture:${target}`}
               controller={controller}
               state={state}
               editor={editor}
@@ -570,7 +562,7 @@ export function PptxObjects({
               <p>{pptxReason(state.locale, selected.duplicateReason)}</p>
             )}
           <PptxConnectors
-            key={`connector:${selected?.id}:${JSON.stringify(selected?.connector)}`}
+            key={selected.id}
             controller={controller}
             state={state}
             editor={editor}
@@ -578,36 +570,21 @@ export function PptxObjects({
             insert={false}
           />
           <PptxShapeAdjustments
-            key={JSON.stringify([state.document?.documentId, query.selection])}
+            key={`adjustments:${target}`}
             controller={controller}
             state={state}
             editor={editor}
             disabled={disabled}
           />
           <PptxHyperlinkForm
-            key={`link:${state.document?.documentId}:${query.selection.object}:${JSON.stringify([hyperlink?.value ?? null, !objectMode && query.textHyperlink.mixed])}`}
+            key={`hyperlink:${target}`}
             controller={controller}
             state={state}
             editor={editor}
             disabled={disabled}
           />
           <PptxPaint
-            key={JSON.stringify([
-              query.selection,
-              selectedObjects.map(
-                ({
-                  appearance: {
-                    fillOpacity: _fill,
-                    strokeOpacity: _stroke,
-                    imageFillMode: _mode,
-                    dash: _dash,
-                    dashPattern: _dashPattern,
-                    dashReason: _dashReason,
-                    ...paint
-                  },
-                }) => paint,
-              ),
-            ])}
+            key={`paint:${target}`}
             controller={controller}
             state={state}
             editor={editor}
@@ -626,16 +603,18 @@ export function PptxObjects({
       )}
       {(task === "insert" || selected?.chart) && (
         <PptxCharts
-          key={`chart:${query.revision}:${query.selection.object}`}
+          key={`chart:${query.selection.object}`}
           controller={controller}
           state={state}
           editor={editor}
           disabled={disabled}
         />
       )}
-      {(task === "insert" || (selected && !selected.textReadOnlyReason)) && (
+      {(task === "insert" ||
+        (selected &&
+          (!selected.textReadOnlyReason || selected.equations.length > 0))) && (
         <PptxMath
-          key={`math:${query.revision}:${query.selection.object}`}
+          key={`math:${query.selection.object}`}
           controller={controller}
           state={state}
           editor={editor}
@@ -659,12 +638,7 @@ export function PptxObjects({
             disabled={disabled}
           />
           <PptxTextFrame
-            key={JSON.stringify([
-              state.document?.documentId,
-              query.editView.kind,
-              query.editView.slide,
-              [...query.selection.objects].sort(),
-            ])}
+            key={target}
             controller={controller}
             state={state}
             editor={editor}

@@ -28,6 +28,9 @@ pub struct Session {
   priv mut input_group : Int32?
   priv mut candidate : Candidate?
   priv mut relationship_snapshot : RelationshipSnapshot?
+  priv mut slide_stats : Map[String, SlideStats]
+  priv mut paint_cache : SlidePaintCache?
+  priv mut object_queries : ObjectQueries?
   priv mut theme_query : ThemeQuery?
   priv mut view : View?
   priv mut sequence : Int32
@@ -257,6 +260,9 @@ pub fn PresentationReader::finish(
     input_group: None,
     candidate: None,
     relationship_snapshot: None,
+    slide_stats: Map([]),
+    paint_cache: None,
+    object_queries: None,
     theme_query: None,
     view: None,
     sequence: 0,
@@ -267,7 +273,7 @@ pub fn PresentationReader::finish(
     showing: None,
     show_drawing: None,
   }
-  session.validate(slides[0])
+  session.validate_slides(main, slides)
   checkpoint()
   self.metafiles.clear()
   self.finished = true
@@ -349,9 +355,8 @@ fn Session::current(self : Session) -> Slide raise @failure.Failure {
 
 ///|
 fn Slide::object(self : Slide, id : String) -> Object raise @failure.Failure {
-  self.objects
-  .iter()
-  .find_first(object => object.id == id)
+  self
+  .find_object(id)
   .unwrap_or_error(
     @failure.Failure(
       code="invalid-object",
@@ -412,7 +417,7 @@ priv struct QueryState {
   height : Double
   slide : String
   slides : Array[QuerySlide]
-  objects : Array[QueryObject]
+  objects : Array[Json]
   mediaPlayback : MediaPlaybackQuery
   fontKeys : Array[String]
   imageKeys : Array[String]
@@ -440,7 +445,6 @@ fn Session::query_state(
   let links = self.relationships()
   let deletion_reason = self.deletion_group_reason()
   let visibility_page_reason = self.object_visibility_page_reason(current)
-  let visibility_groups : Map[Int32, String] = Map([])
   let font_slides = self.slides.map(slide => {
     if slide.tree.part == current.tree.part {
       current
@@ -451,7 +455,7 @@ fn Session::query_state(
   if !self.slides.any(slide => slide.tree.part == current.tree.part) {
     font_slides.push(current)
   }
-  let fonts = slide_font_keys(font_slides)
+  let fonts = self.cached_font_keys(font_slides)
   let theme = self.query_theme()
   let selection = self.candidate
     .map(item => item.selection)
@@ -520,11 +524,9 @@ fn Session::query_state(
       hidden: slide.hidden,
       title: slide.title(),
     }),
-    objects: objects.map(object => {
-      self.query_object(
-        object, links, deletion_reason, visibility_page_reason, visibility_groups,
-      )
-    }),
+    objects: self.query_objects(
+      current, objects, links, deletion_reason, visibility_page_reason, compact_drag,
+    ),
     mediaPlayback: self.media_playback_query(),
     fontKeys: fonts,
     imageKeys: self.image_keys(false, false),
@@ -695,39 +697,30 @@ pub fn Session::prepare_image(
   preview? : String,
   batch? : Array[String],
 ) -> (Bytes, @layout.ImageResource?) raise @failure.Failure {
-  if preview is None && self.cached_image_matches(key, images, batch?) {
+  if preview is None && images.contains(key) && !images.get(key).rgba.is_empty() {
     return (b"", Some(images.get(key)))
   }
   let source = self.image_bytes(key, preview?)
-  let decoded = if @image.decode_plain_raster(source, exif_orientation=true)
-    is Some(raster) {
-    Some(raster)
-  } else if @image.tiff_rgb_dimensions(source) is Some((width, height)) {
-    // Record TIFFs identified from bytes even when the package labels them JPEG.
-    if !self.media.contains(key) && self.opc.names.contains(key.to_lower()) {
-      self.cache.tiff_sizes[key] = Some((width, height))
+  let decoded = self.decode_native_image(key, source, () => {
+    let count = match preview {
+      Some(part) =>
+        self.source_slide(part).image_keys(visible_only=true).length()
+      None => batch.map(keys => keys.length()).unwrap_or(1)
     }
-    let max_pixels = self.tiff_image_budget(
-      key,
-      width.to_int64() * height.to_int64(),
-      images,
-      preview?,
-      batch?,
-    )
-    guard @image.decode_tiff_rgb(source, max_pixels~) is Some(raster) else {
-      @failure.reject("invalid-image", "Invalid TIFF pixel data", part=key)
+    let frame_pixels = if preview is Some(_) {
+      512 * 512
+    } else {
+      @layout.ImageBytes / 4
     }
-    Some(raster)
-  } else {
-    None
-  }
+    (frame_pixels / count.max(1)).max(64 * 64)
+  })
   guard decoded is Some((width, height, pixels)) else { return (source, None) }
   let image = self.register_image(
     images,
     key,
     width,
     height,
-    pixels,
+    raster_duotone(key, pixels),
     preview=preview is Some(_),
     batch?,
   )
@@ -744,6 +737,8 @@ pub fn Session::invalidate_geometry(self : Session) -> Unit {
 pub fn Session::close(self : Session) -> Unit {
   self.closed = true
   self.relationship_snapshot = None
+  self.slide_stats.clear()
+  self.paint_cache = None
   self.theme_query = None
   self.slides.clear()
   self.input_group = None

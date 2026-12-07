@@ -1,3 +1,4 @@
+import { EditorPanelHeading } from "@open-document/ui/panel-heading";
 import { frameSizeBounds } from "../web/presentation-transform.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { CommitNumberInput } from "@open-document/ui/commit-number-input";
@@ -218,10 +219,10 @@ export function PptxArrange({ controller, state, editor, disabled }: Props) {
     objects.some((item) => item.parent !== object.parent);
   return (
     <fieldset disabled={unavailable}>
-      <legend>
+      <EditorPanelHeading as="legend">
         <Icon name="layers" />
         {t.arrangeObjects}
-      </legend>
+      </EditorPanelHeading>
       <div className="od-pptx-arrange-actions">
         {(
           [

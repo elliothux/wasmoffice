@@ -543,7 +543,7 @@ pub fn PdfSession::preview_redaction(Self, Int32, Array[PdfRedactionRegion], @la
 pub fn PdfSession::query(Self) -> @json.Json raise @failure.Failure
 pub fn PdfSession::release_view(Self, Int32) -> Unit
 pub fn PdfSession::rename_field(Self, Int32, String, String) -> @json.Json raise @failure.Failure
-pub fn PdfSession::render_response(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images, activate? : Bool, reuse? : Bool, outline_delta? : (@json.Json) -> String) -> String raise @failure.Failure
+pub fn PdfSession::render_response(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images, activate? : Bool, reuse? : Bool, save_scene~ : (Bytes) -> Int32, outline_delta? : (@json.Json) -> String) -> String raise @failure.Failure
 pub fn PdfSession::reorder(Self, Int32, Array[String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::replace_source_text(Self, Int32, String, String, PdfTextSpec, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::replace_text(Self, Int32, String, String, PdfTextSpec, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure

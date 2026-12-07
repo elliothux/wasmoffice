@@ -1,3 +1,4 @@
+import { useTargetDraftState } from "@open-document/ui/target-draft";
 import { PptxTileSettings } from "./pptx-tile-settings.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { PresentationInputError } from "../web/presentation-input-error.js";
@@ -160,7 +161,8 @@ export function PptxPaint({
     selection.objects.includes(object.id),
   );
   const first = objects[0]?.appearance;
-  const [fill, setFill] = useState(
+  const [fill, setFill] = useTargetDraftState(
+    "",
     `#${first?.gradient?.stops[0]?.color ?? first?.fill ?? "336699"}`,
   );
   const [fillType, setFillType] = useState<
@@ -169,28 +171,43 @@ export function PptxPaint({
   const [uploadMode, setUploadMode] = useState<"stretch" | "tile">(
     first?.imageFillMode ?? "stretch",
   );
-  const [stops, setStops] = useState<Stops>(
-    () =>
-      first?.gradient?.stops.map((stop) => ({ ...stop })) ?? [
-        { opacity: 1, position: 0, color: fill.slice(1) },
-        { opacity: 1, position: 1, color: "ffffff" },
-      ],
+  const [stops, setStops] = useTargetDraftState<Stops>(
+    "",
+    first?.gradient?.stops.map((stop) => ({ ...stop })) ?? [
+      { opacity: 1, position: 0, color: fill.slice(1) },
+      { opacity: 1, position: 1, color: "ffffff" },
+    ],
   );
-  const [angle, setAngle] = useState(
+  const [angle, setAngle] = useTargetDraftState(
+    "",
     String(first?.gradient?.kind === "linear" ? first.gradient.angle : 0),
   );
-  const [scaled, setScaled] = useState(
+  const [scaled, setScaled] = useTargetDraftState(
+    "",
     first?.gradient?.kind === "linear" ? first.gradient.scaled : true,
   );
-  const [stroke, setStroke] = useState(`#${first?.stroke ?? "000000"}`);
-  const [noFill, setNoFill] = useState(
+  const [stroke, setStroke] = useTargetDraftState(
+    "",
+    `#${first?.stroke ?? "000000"}`,
+  );
+  const [noFill, setNoFill] = useTargetDraftState(
+    "",
     first?.fill === null && !first?.gradient && !first?.imageFill,
   );
-  const [noStroke, setNoStroke] = useState(first?.stroke === null);
-  const [width, setWidth] = useState(String(first?.width ?? 1));
+  const [noStroke, setNoStroke] = useTargetDraftState(
+    "",
+    first?.stroke === null,
+  );
+  const [width, setWidth] = useTargetDraftState("", String(first?.width ?? 1));
   const [cap, setCap] = useState<PptxCap>(first?.cap ?? "flat");
-  const [join, setJoin] = useState<PptxJoin>(first?.join ?? "round");
-  const [miter, setMiter] = useState(String(first?.miterLimit ?? 8));
+  const [join, setJoin] = useTargetDraftState<PptxJoin>(
+    "",
+    first?.join ?? "round",
+  );
+  const [miter, setMiter] = useTargetDraftState(
+    "",
+    String(first?.miterLimit ?? 8),
+  );
   const penReason = objects.find((object) => object.appearance.penReason)
     ?.appearance.penReason;
   const caps = [
@@ -670,13 +687,7 @@ export function PptxPaint({
           {penReason && <p>{pptxReason(state.locale, penReason)}</p>}
         </fieldset>
         <PptxLineEnds
-          key={JSON.stringify(
-            objects.map((o) => [
-              o.id,
-              o.appearance.headEnd,
-              o.appearance.tailEnd,
-            ]),
-          )}
+          key={objects.map(({ id }) => id).join("\0")}
           editor={editor}
           controller={controller}
           state={state}

@@ -147,8 +147,10 @@ fn read_ole_preview(
     ..frame,
     hidden: frame.hidden || picture_hidden,
     kind: "ole",
+    geometry_missing: false,
     metafile: Some(file),
     diagnostic: "",
+    approximate: false,
     read_only: if frame.read_only.is_empty() ||
       frame.read_only == frame.diagnostic {
       reason

@@ -42,6 +42,7 @@ pub fn Package::part_probe(Self, String) -> (Int32, (Int32, Int32) -> BytesView 
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> Writer raise @failure.Failure
+pub fn Package::validate_change_sizes(Self, Map[String, Int64], removed? : Array[String]) -> Int32 raise @failure.Failure
 pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String]) -> Int32 raise @failure.Failure
 
 pub struct Reader {

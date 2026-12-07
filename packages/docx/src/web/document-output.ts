@@ -8,8 +8,68 @@ import {
   downloadBytes,
   docxContentType,
 } from "@open-document/web-core/download";
-import type { CanvasSurface } from "@open-document/web-core/canvas-surface";
+import type { PageCanvas } from "./page-canvas.js";
 import type { PageLayout } from "../core/preview.js";
+
+type DocxOutputFormat = "docx" | "pdf" | "png" | "images" | "html" | "markdown";
+
+export function createDocxOutputs(
+  client: () => FoundationClient,
+  surface: () => PageCanvas,
+  observable: () => EditorState<EditState>,
+  assertOpen: () => void,
+  finishTyping: () => void,
+  current: () => { revision: number; layout: PageLayout; page: number },
+  run: (
+    operation: () => Promise<readonly EditorOutput[]>,
+    format: DocxOutputFormat,
+  ) => Promise<readonly EditorOutput[]>,
+  canReport: () => boolean,
+) {
+  const output = (
+    format: DocxOutputFormat,
+    outputBytes = client().inputLimits().exportBytes,
+    scale = 1,
+  ) => {
+    finishTyping();
+    return run(() => {
+      const { revision, layout, page } = current();
+      return docxOutputs(
+        client(),
+        revision,
+        layout,
+        surface(),
+        page,
+        format,
+        outputBytes,
+        scale,
+        observable(),
+        assertOpen,
+      );
+    }, format);
+  };
+  const saveDocx = async () => (await output("docx"))[0]!;
+  const exportPdf = async (bytes?: number) => (await output("pdf", bytes))[0]!;
+  const download = (result: EditorOutput, filename: string) => {
+    assertOpen();
+    downloadDocxOutput(result, filename, observable(), canReport());
+  };
+  return {
+    saveDocx,
+    exportPdf,
+    exportHtml: async (bytes?: number) => (await output("html", bytes))[0]!,
+    exportMarkdown: async (bytes?: number) =>
+      (await output("markdown", bytes))[0]!,
+    exportPng: async (scale = 1, bytes?: number) =>
+      (await output("png", bytes, scale))[0]!,
+    exportPageImages: (scale = 1, bytes?: number) =>
+      output("images", bytes, scale),
+    downloadPdf: async (filename = "document.pdf", bytes?: number) =>
+      download(await exportPdf(bytes), filename),
+    downloadDocx: async (filename = "document.docx") =>
+      download(await saveDocx(), filename),
+  };
+}
 
 async function checkedDocxOutputState(
   client: FoundationClient,
@@ -30,13 +90,13 @@ async function checkedDocxOutputState(
   return current;
 }
 
-export async function docxOutputs(
+async function docxOutputs(
   client: FoundationClient,
   expectedRevision: number,
   layout: PageLayout,
-  surface: CanvasSurface,
+  surface: PageCanvas,
   page: number,
-  format: "docx" | "pdf" | "png" | "images" | "html" | "markdown",
+  format: DocxOutputFormat,
   outputBytes: number,
   scale: number,
   observable: EditorState<EditState>,
@@ -55,6 +115,8 @@ export async function docxOutputs(
       throw new Error(
         `PNG requires supported layout: ${layout.diagnostics.join("; ")}`,
       );
+    if (format === "images" && layout.paintedPages)
+      layout = await surface.show(layout);
     const maxOutputBytes = client.inputLimits().exportBytes;
     let remaining = outputBytes;
     const pages = format === "images" ? layout.regions.keys() : [page];
@@ -104,7 +166,7 @@ export async function docxOutputs(
   );
 }
 
-export function downloadDocxOutput(
+function downloadDocxOutput(
   output: EditorOutput,
   filename: string,
   observable: EditorState<EditState>,

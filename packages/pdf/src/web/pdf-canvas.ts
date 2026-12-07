@@ -1,64 +1,111 @@
 import type { PdfLayout } from "../core/pdf.js";
 import { CanvasSurface } from "@open-document/web-core/canvas-surface";
 import { documentFailure } from "@open-document/web-core/connection";
-import {
-  decodeImage,
-  imageBitmapFromPixels,
-} from "@open-document/web-core/image";
+import { imageTargets } from "@open-document/web-core/image";
+import type { PdfSurfaceBitmap } from "../core/pdf-frame.js";
 import type { PdfClient } from "./pdf.js";
-import type { CachedPdfPageBitmap } from "./pdf-bitmap-cache.js";
-import { sampleJpeg } from "./pdf-jpeg-samples.js";
+import type {
+  CachedPdfPageBitmap,
+  PdfBitmapCache,
+} from "./pdf-bitmap-cache.js";
 
 export class PdfCanvas extends CanvasSurface {
   private cachedRasterDpr: number | undefined;
+  private imageContents = new Map<string, string>();
 
-  async prepare(client: PdfClient, layout: PdfLayout): Promise<void> {
-    this.cachedRasterDpr = undefined;
-    this.retainImages(new Set());
+  async prepare(
+    client: PdfClient,
+    layout: PdfLayout,
+    zoom?: number,
+  ): Promise<void> {
     try {
-      for (const key of layout.images) {
-        let resource = await client.execute({
-          operation: "imagePdf",
-          layoutId: layout.id,
-          key,
-        });
-        if (resource.kind === "jpeg") {
-          const { width, height, header, bytes } = resource;
-          const size =
-            "width" in header &&
-            (width !== header.width || height !== header.height)
-              ? { width, height }
-              : undefined;
-          let pixels: Uint8Array;
-          if (resource.sourceSamples) {
-            pixels = await sampleJpeg(bytes, header, width, height);
-          } else {
-            const decoded = await decodeImage(bytes, header, undefined, size);
-            pixels = decoded.rgba;
-            decoded.bitmap.close();
-          }
-          resource = await client.execute({
-            operation: "decodedImagePdf",
-            layoutId: layout.id,
-            key,
-            width,
-            height,
-            bytes: pixels,
-          });
-        }
-        const bitmap = await imageBitmapFromPixels(
-          resource.width,
-          resource.height,
-          resource.bytes,
-        );
-        this.cacheImage(key, bitmap);
-      }
+      const { bitmaps, diagnostics } = layout.images.length
+        ? await client.prepareBitmaps(
+            layout.id,
+            layout.images,
+            zoom === undefined
+              ? undefined
+              : [
+                  ...imageTargets(
+                    layout,
+                    (zoom * 96 * window.devicePixelRatio) / 72,
+                  ),
+                ],
+          )
+        : { bitmaps: [], diagnostics: [] };
+      layout.diagnostics = [
+        ...new Set([...layout.diagnostics, ...diagnostics]),
+      ];
+      this.useBitmaps(bitmaps);
     } catch (error) {
       this.retainImages(new Set());
+      this.imageContents.clear();
       throw documentFailure("image", error);
     }
   }
+  useBitmaps(bitmaps: PdfSurfaceBitmap[]): void {
+    this.cachedRasterDpr = undefined;
+    const retained = new Set<string>();
+    const contents = new Map<string, string>();
+    for (const { key, contentId } of bitmaps) {
+      if (contentId === undefined) continue;
+      contents.set(key, contentId);
+      if (this.imageContents.get(key) === contentId) retained.add(key);
+    }
+    this.retainImages(retained);
+    this.adoptBitmaps(
+      bitmaps,
+      bitmaps.map(({ key }) => key),
+    );
+    this.imageContents = contents;
+  }
+  async releasePage(
+    client: PdfClient,
+    previous: PdfLayout,
+    revision: number,
+    zoom: number,
+    scale: number,
+    cache: PdfBitmapCache,
+  ): Promise<void> {
+    if (previous.images.length && previous.revision === revision)
+      cache.store(
+        cache.key(revision, previous.page, zoom, window.devicePixelRatio),
+        this.canvas,
+        scale,
+      );
+    await client.execute({
+      operation: "releasePdfView",
+      layoutId: previous.id,
+    });
+  }
+  async paintPage(
+    client: PdfClient,
+    layout: PdfLayout,
+    zoom: number,
+    cache: PdfBitmapCache,
+    closing: () => boolean,
+    bitmaps?: PdfSurfaceBitmap[],
+  ): Promise<number | undefined> {
+    if (bitmaps) this.useBitmaps(bitmaps);
+    else {
+      const cached = layout.images.length
+        ? cache.get(
+            cache.key(
+              layout.revision,
+              layout.page,
+              zoom,
+              window.devicePixelRatio,
+            ),
+          )
+        : undefined;
+      if (cached) return this.blitCached(cached);
+      await this.prepare(client, layout, zoom);
+      if (closing()) return;
+    }
+    return this.drawRetained(client, layout, 0, zoom);
+  }
   blitCached(entry: CachedPdfPageBitmap): number {
+    this.invalidatePaint();
     this.cachedRasterDpr = entry.rasterDpr;
     for (const canvas of [this.canvas, this.overlay]) {
       if (canvas.width !== entry.width) canvas.width = entry.width;
