@@ -88,10 +88,14 @@ fn Ref::group_creation_extension(self : Ref, list : @xml.Node) -> Bool {
 }
 
 ///|
+const GroupGradientReason : String = "Group gradient fill is read-only"
+
+///|
 fn Ref::group_problem(self : Ref) -> String {
   if !self.node.attributes.is_empty() {
     return "Unsupported group attributes"
   }
+  let mut gradient = false
   for node in self.tree.children.get(self.node.id).unwrap_or([]) {
     if node.uri != presentation_uri ||
       !["nvGrpSpPr", "grpSpPr", "sp", "pic", "grpSp", "cxnSp", "graphicFrame"].contains(
@@ -107,13 +111,16 @@ fn Ref::group_problem(self : Ref) -> String {
         .unwrap_or([])
         .any(child => {
           child.uri != drawing_uri ||
-          !["xfrm", "noFill", "solidFill", "grpFill"].contains(child.name)
+          !["xfrm", "noFill", "solidFill", "grpFill", "gradFill"].contains(
+            child.name,
+          )
         }) {
         return "Group paint and effects require editing support"
       }
-      ignore(self.group_fill()) catch {
-        @failure.Failure(message~, ..) => return message
-      }
+      gradient = (self.group_fill() catch {
+          @failure.Failure(message~, ..) => return message
+        })
+        is Some({ node: { name: "gradFill", .. }, .. })
     }
     if node.name == "nvGrpSpPr" {
       for child in self.tree.children.get(node.id).unwrap_or([]) {
@@ -138,7 +145,11 @@ fn Ref::group_problem(self : Ref) -> String {
       }
     }
   }
-  ""
+  if gradient {
+    GroupGradientReason
+  } else {
+    ""
+  }
 }
 
 ///|

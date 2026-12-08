@@ -193,6 +193,11 @@ fn read_object(
     error => raise error
   }
   let report_effect = message => approximation = message
+  let approximate_effect = message => {
+    if approximation.is_empty() {
+      approximation = message
+    }
+  }
   let paint = (fn() raise @failure.Failure {
     let first_fill = properties
       .iter()
@@ -217,11 +222,12 @@ fn read_object(
         .unwrap_or([])
         .any(node => node.uri == drawing_uri && node.name == "grpFill") {
         ignore(paint_fill(first))
-        if source.inherited_group_fill() is Some(fill) &&
-          fill.node.name == "solidFill" {
-          (color_rgba(theme, fill), Some((fill, None)))
-        } else {
-          (("", 1.0), None)
+        match source.inherited_group_fill() {
+          Some(fill) if fill.node.name == "solidFill" =>
+            (color_rgba(theme, fill), Some((fill, None)))
+          Some(fill) if fill.node.name == "gradFill" =>
+            @failure.reject("unsupported-style", GroupGradientReason)
+          _ => (("", 1.0), None)
         }
       } else if first.child("gradFill") is Some(fill) {
         ignore(paint_fill(first))
@@ -333,7 +339,17 @@ fn read_object(
     error => raise error
   }
   let (plain_paragraphs, body, limitation) = read_text(
-    opc, cache, theme, chain, master, defaults, page_number, date_time, parts, media,
+    opc,
+    cache,
+    theme,
+    chain,
+    master,
+    defaults,
+    page_number,
+    date_time,
+    parts,
+    media,
+    approximate_effect~,
   ) catch {
     @failure.Failure(code~, message~, ..) if code == "unsupported-text" ||
       code == "unsupported-style" ||
@@ -369,7 +385,7 @@ fn read_object(
   let table = if kind == "table" && geometry is Some(geometry) {
     read_drawing_table(
       opc, cache, source, theme, master, defaults, geometry, page_number, date_time,
-      parts, media,
+      parts, media, approximate_effect,
     ) catch {
       @failure.Failure(code~, message~, ..) if [
           "unsupported-table", "unsupported-text", "unsupported-style", "unsupported-math",

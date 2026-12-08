@@ -428,6 +428,7 @@ priv struct QueryState {
   candidateId : Json
   readOnlyReason : String
   diagnostics : Array[String]
+  approximations : Array[String]
 }
 
 ///|
@@ -561,6 +562,9 @@ fn Session::query_state(
     .unwrap_or(Json::null()),
     readOnlyReason: current.read_only,
     diagnostics: current.diagnostics,
+    approximations: current.diagnostics.filter(message => {
+      current.approximations.contains(message)
+    }),
   }
   let json = ToJson::to_json(result)
   if compact_drag && json is Object(fields) {

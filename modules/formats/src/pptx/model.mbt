@@ -175,6 +175,7 @@ fn Object::missing_drawable(self : Object) -> Bool {
     "image" => self.image is None && self.metafile is None
     "chart" => self.chart is None
     "table" => self.table is None
+    "group" => false
     _ =>
       !self.has_fill() && self.stroke.is_empty() && self.paragraphs.is_empty()
   }

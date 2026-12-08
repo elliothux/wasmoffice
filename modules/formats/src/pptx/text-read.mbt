@@ -32,6 +32,7 @@ fn text_style(
   text : String,
   default_font : String,
   approximate~ : () -> Unit = () => (),
+  approximate_effect? : (String) -> Unit,
 ) -> @layout.TextStyle raise @failure.Failure {
   let size = number(attribute(sources, "sz").unwrap_or("1800"), 100, 102400) /
     100
@@ -54,19 +55,12 @@ fn text_style(
   let underline = attribute(sources, "u").unwrap_or("none")
   let strike = attribute(sources, "strike").unwrap_or("noStrike")
   let caps = attribute(sources, "cap").unwrap_or("none")
-  guard ["none", "all"].contains(caps) else {
-    @failure.reject("unsupported-text", "Unsupported text decoration: cap")
-  }
   // ONLYOFFICE interprets DrawingML baseline by sign, using shared script metrics.
   let baseline = number(
     attribute(sources, "baseline").unwrap_or("0"),
     -2147483648,
     2147483647,
   )
-  guard ["none", "sng", "heavy", "0", "false"].contains(underline) &&
-    ["noStrike", "sngStrike", "0", "false"].contains(strike) else {
-    @failure.reject("unsupported-text", "Unsupported underline or strike style")
-  }
   let script = font_script(text)
   let font_kind = if ["Hans", "Hant", "Jpan", "Hang"].contains(script) {
     "ea"
@@ -94,44 +88,26 @@ fn text_style(
     attribute(children(sources, "latin"), "typeface").unwrap_or(default_font)
   }
   let source_color = text_source_color(theme, sources, approximate~)
-  for source in sources {
-    if source.node.attribute("cap") is Some(value) &&
-      !["none", "all", "small"].contains(value) {
-      @failure.reject("unsupported-text", "Unsupported text decoration: cap")
+  check_run_decorations(theme, sources, caps, underline, strike) catch {
+    @failure.Failure(
+      code="unsupported-text"
+      | "unsupported-style",
+      message~,
+      ..
+    ) if approximate_effect is Some(report) => report(message)
+    error => raise error
+  }
+  let highlight = text_highlight(theme, sources) catch {
+    @failure.Failure(
+      code="unsupported-text"
+      | "unsupported-style",
+      message~,
+      ..
+    ) if approximate_effect is Some(report) => {
+      report(message)
+      ""
     }
-    // ONLYOFFICE keeps drawing text when kumimoji is set.
-    if source.node.attribute("kumimoji") is Some(value) &&
-      !["0", "1", "false", "true"].contains(value) {
-      @failure.reject("unsupported-text", "Invalid kumimoji flag")
-    }
-    for child in source.tree.children.get(source.node.id).unwrap_or([]) {
-      if child.uri == drawing_uri && ["uFillTx", "uLnTx"].contains(child.name) {
-        guard child.attributes.is_empty() &&
-          child.text.trim().is_empty() &&
-          source.tree.children.get(child.id).unwrap_or([]).is_empty() else {
-          @failure.reject(
-            "unsupported-text", "Extended underline settings are protected",
-          )
-        }
-      }
-      if child.uri == drawing_uri && child.name == "uFill" {
-        let reference = { tree: source.tree, node: child, }
-        guard child.attributes.is_empty() &&
-          child.text.trim().is_empty() &&
-          source.tree.children.get(child.id).unwrap_or([]).length() == 1 &&
-          !source_xml(reference).contains("<!--") &&
-          !source_xml(reference).contains("<?") &&
-          paint_fill(reference) is Some({ name: "solidFill", .. }) else {
-          @failure.reject("unsupported-text", "Unsupported underline fill")
-        }
-        // ONLYOFFICE skips the uFill record and paints with the text color.
-        ignore(fill_rgba(theme, [reference]))
-      }
-      if child.uri == drawing_uri &&
-        ["effectLst", "effectDag", "ln", "uLn"].contains(child.name) {
-        check_text_effect(theme, { tree: source.tree, node: child, })
-      }
-    }
+    error => raise error
   }
   let hyperlink = sources.any(source => {
     ["rPr", "endParaRPr"].contains(source.node.name) &&
@@ -150,9 +126,9 @@ fn text_style(
   {
     font: font_key(theme, family, text, bold, italic),
     // ONLYOFFICE imports DrawingML heavy into the same boolean underline as sng.
-    underline: ["sng", "heavy"].contains(underline) || hyperlink,
-    strike: strike == "sngStrike",
-    highlight: text_highlight(theme, sources),
+    underline: !["none", "0", "false"].contains(underline) || hyperlink,
+    strike: !["noStrike", "0", "false"].contains(strike),
+    highlight,
     spacing: spacing / 100,
     kerning: "none",
     fontLeading: true,
@@ -240,6 +216,7 @@ fn read_text(
   date_time : DateTime?,
   parts : Map[String, @xml.Document],
   media : Map[String, Bytes],
+  approximate_effect~ : (String) -> Unit,
   run_styles~ : Array[Ref] = [],
 ) -> (Array[TextParagraph], Body, String) raise @failure.Failure {
   let bodies = children(
@@ -429,7 +406,14 @@ fn read_text(
       let item : Ref = { tree: current.tree, node, }
       if item.math_source() is Some((source, align)) {
         let formula = source.read_math(
-          text_style(theme, run_defaults, "0", default_font, approximate~),
+          text_style(
+            theme,
+            run_defaults,
+            "0",
+            default_font,
+            approximate~,
+            approximate_effect~,
+          ),
         )
         runs.push({
           source: Some(item),
@@ -504,6 +488,7 @@ fn read_text(
           text,
           default_font,
           approximate~,
+          approximate_effect~,
         ),
       })
       units += text.length()
@@ -519,7 +504,14 @@ fn read_text(
         math: None,
         date_field: None,
         text: "",
-        parts: styled_text(theme, style_sources, "", default_font, approximate~),
+        parts: styled_text(
+          theme,
+          style_sources,
+          "",
+          default_font,
+          approximate~,
+          approximate_effect~,
+        ),
       })
     }
     guard runs.iter().fold(init=0, (sum, run) => sum + run.text.length()) <=

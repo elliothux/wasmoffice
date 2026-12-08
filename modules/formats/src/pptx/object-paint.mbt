@@ -23,7 +23,8 @@ fn paint_fill(
     }
     return Some(fill)
   }
-  if fill.name == "gradFill" && properties.node.name == "spPr" {
+  if fill.name == "gradFill" &&
+    ["spPr", "grpSpPr"].contains(properties.node.name) {
     ignore(gradient_source({ tree, node: fill, }))
     guard [None, Some("1"), Some("true")].contains(
       fill.attribute("rotWithShape"),

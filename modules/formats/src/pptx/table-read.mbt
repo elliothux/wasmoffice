@@ -102,6 +102,7 @@ fn read_drawing_table(
   date_time : DateTime?,
   parts : Map[String, @xml.Document],
   media : Map[String, Bytes],
+  approximate_effect : (String) -> Unit,
 ) -> DrawingTable? raise @failure.Failure {
   table_profile(
     source
@@ -247,6 +248,7 @@ fn read_drawing_table(
         date_time,
         parts,
         media,
+        approximate_effect~,
         run_styles=layers.filter_map(layer => layer.text),
       )
       table_profile(

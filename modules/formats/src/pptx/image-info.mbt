@@ -93,6 +93,14 @@ fn Session::decode_native_image(
   source : Bytes,
   max_pixels : () -> Int32 raise @failure.Failure,
 ) -> (Int32, Int32, Bytes)? raise @failure.Failure {
+  if @layout.raster_header(source) is Some((_, width, height)) &&
+    (
+      width > @layout.ImageDimension.to_int64() ||
+      height > @layout.ImageDimension.to_int64() ||
+      width * height > (@layout.ImageBytes / 4).to_int64()
+    ) {
+    return None
+  }
   let raster = @image.decode_plain_raster(source, exif_orientation=true)
   if raster is Some(_) {
     return raster

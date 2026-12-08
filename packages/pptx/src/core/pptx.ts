@@ -213,6 +213,7 @@ export interface PptxQuery extends PptxPlaybackState {
   comments: PptxComments;
   slideLayout: PptxSlideLayouts;
   diagnostics: string[];
+  approximations: string[];
 }
 type PreflightImage<C> = C extends
   { prepareImages: true } | { prepareResources: true }

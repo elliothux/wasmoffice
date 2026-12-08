@@ -97,6 +97,66 @@ fn check_highlight(source : Ref) -> Unit raise @failure.Failure {
 }
 
 ///|
+fn check_run_decorations(
+  theme : Theme,
+  sources : Array[Ref],
+  caps : String,
+  underline : String,
+  strike : String,
+) -> Unit raise @failure.Failure {
+  guard ["none", "all"].contains(caps) else {
+    @failure.reject("unsupported-text", "Unsupported text decoration: cap")
+  }
+  guard ["none", "sng", "heavy", "0", "false"].contains(underline) &&
+    ["noStrike", "sngStrike", "0", "false"].contains(strike) else {
+    @failure.reject("unsupported-text", "Unsupported underline or strike style")
+  }
+  for source in sources {
+    if source.node.attribute("cap") is Some(value) &&
+      !["none", "all", "small"].contains(value) {
+      @failure.reject("unsupported-text", "Unsupported text decoration: cap")
+    }
+    // ONLYOFFICE keeps drawing text when kumimoji is set.
+    if source.node.attribute("kumimoji") is Some(value) &&
+      !["0", "1", "false", "true"].contains(value) {
+      @failure.reject("unsupported-text", "Invalid kumimoji flag")
+    }
+    for child in source.tree.children.get(source.node.id).unwrap_or([]) {
+      if child.uri != drawing_uri {
+        continue
+      }
+      match child.name {
+        "uFillTx" | "uLnTx" => {
+          guard child.attributes.is_empty() &&
+            child.text.trim().is_empty() &&
+            source.tree.children.get(child.id).unwrap_or([]).is_empty() else {
+            @failure.reject(
+              "unsupported-text", "Extended underline settings are protected",
+            )
+          }
+        }
+        "uFill" => {
+          let reference = { tree: source.tree, node: child, }
+          guard child.attributes.is_empty() &&
+            child.text.trim().is_empty() &&
+            source.tree.children.get(child.id).unwrap_or([]).length() == 1 &&
+            !source_xml(reference).contains("<!--") &&
+            !source_xml(reference).contains("<?") &&
+            paint_fill(reference) is Some({ name: "solidFill", .. }) else {
+            @failure.reject("unsupported-text", "Unsupported underline fill")
+          }
+          // ONLYOFFICE skips the uFill record and paints with the text color.
+          ignore(fill_rgba(theme, [reference]))
+        }
+        "effectLst" | "effectDag" | "ln" | "uLn" =>
+          check_text_effect(theme, { tree: source.tree, node: child, })
+        _ => ()
+      }
+    }
+  }
+}
+
+///|
 fn text_highlight(
   theme : Theme,
   sources : Array[Ref],

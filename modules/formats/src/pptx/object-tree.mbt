@@ -184,7 +184,7 @@ fn read_objects(
         ..object,
         read_only: blocked,
         diagnostic: problem,
-        approximate: true,
+        approximate: problem == GroupGradientReason,
         text_reason: "Groups do not have a text frame",
       })
     } else {
