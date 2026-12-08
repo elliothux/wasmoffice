@@ -30,6 +30,7 @@ pub struct Document {
   priv source_pieces : SourcePieces?
   priv source_utf8_size : Int64
   priv nodes : ReadOnlyArray[Node]
+  priv stable_subtree : (ReadOnlyArray[Node], Int32, Int32)?
   priv displaced_nodes : Map[Int32, Int32]
   priv text_spans : Array[Array[(Int32, Int32)]]
   priv declaration_end : Int32
@@ -197,6 +198,7 @@ pub fn Document::parse(
     source_pieces: None,
     source_utf8_size: utf8_size(source),
     nodes: ReadOnlyArray::from_array(nodes),
+    stable_subtree: None,
     displaced_nodes: Map([]),
     text_spans,
     declaration_end,
@@ -235,6 +237,20 @@ pub fn Document::nodes(self : Document) -> ReadOnlyArray[Node] {
 }
 
 ///|
+/// Node indices reparsed by a stable edit to `previous`, as a half-open range.
+/// Nodes outside the range keep their identities and semantic fields.
+pub fn Document::stable_subtree_range(
+  self : Document,
+  previous : Document,
+) -> (Int32, Int32)? {
+  guard self.stable_subtree is Some((nodes, start, end)) &&
+    physical_equal(nodes, previous.nodes) else {
+    return None
+  }
+  Some((start, end))
+}
+
+///|
 pub fn Node::attribute(
   self : Node,
   name : String,
@@ -270,6 +286,7 @@ pub fn Document::edit_text(
   self : Document,
   replacements : Map[Int32, String],
   source~ : Array[SourceChange] = [],
+  defer_source~ : Bool = false,
 ) -> (Document, Edit) raise @failure.Failure {
   let patches = self.source_patches(source)
   let mut added = 0
@@ -283,7 +300,7 @@ pub fn Document::edit_text(
     }
     let index = self.node_index(id)
     let node = self.nodes[index]
-    guard !self.nodes.iter().any(child => child.parent == id) else {
+    guard !(self.nodes.get(index + 1) is Some(child) && child.parent == id) else {
       @failure.reject(
         "invalid-operation",
         "Cannot replace element with children",
@@ -347,7 +364,7 @@ pub fn Document::edit_text(
       )
     }
   }
-  self.prepare_edit(patches, forward=true, record=true)
+  self.prepare_edit(patches, forward=true, record=true, defer_source~)
 }
 
 ///|

@@ -55,7 +55,6 @@ fn Session::delete_slides(
   self : Session,
   targets : Array[String],
   section~ : String? = None,
-  checkpoint~ : () -> Unit raise @failure.Failure = () => (),
 ) -> Unit raise @failure.Failure {
   let deleted = self.slides.filter(slide => targets.contains(slide.tree.part))
   guard deleted.length() < self.slides.length() else {
@@ -278,14 +277,5 @@ fn Session::delete_slides(
   } else {
     self.selection
   }
-  self.commit_slides(
-    main,
-    slides,
-    edits,
-    after,
-    parts~,
-    deleted~,
-    removed~,
-    checkpoint~,
-  )
+  self.commit_slides(main, slides, edits, after, parts~, deleted~, removed~)
 }

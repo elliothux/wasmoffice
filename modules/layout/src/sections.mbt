@@ -333,7 +333,11 @@ fn paginate_sections(
           } else {
             combined.pages[combined.pages.length() - 1] = frame
             let notes = stories[page].lines.filter(line => line.container == -3)
-            running[running.length() - 1].lines.append(notes)
+            if !notes.is_empty() {
+              let last = running.length() - 1
+              let margin = running[last]
+              running[last] = { ..margin, lines: margin.lines + notes, }
+            }
             lines += notes.length()
           }
           guard lines <= 32768 else {

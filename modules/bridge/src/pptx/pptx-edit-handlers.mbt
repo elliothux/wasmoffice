@@ -5,7 +5,6 @@ priv struct SlideEditRequest {
   slide : String
   change : Json
   profile : @common.RequestProfile
-  deferQuery : Bool?
 }
 
 ///|
@@ -14,7 +13,6 @@ priv struct ObjectEditRequest {
   revision : @common.RequestInt
   change : Json
   profile : @common.RequestProfile
-  deferQuery : Bool?
 }
 
 ///|
@@ -83,7 +81,6 @@ let edit_handlers : Map[
       pptx_slide_edit(context.inputs, command.change),
       probe=context.probe,
       profile=command.profile.value,
-      defer_query=command.deferQuery.unwrap_or(false),
     )
   },
   "editPptxObjects": (context, session, input) => {
@@ -93,7 +90,6 @@ let edit_handlers : Map[
       pptx_object_edit(context.inputs, command.change),
       context.probe,
       command.profile.value,
-      defer_query=command.deferQuery.unwrap_or(false),
     )
   },
   "selectPptx": (_context, session, input) => {

@@ -53,6 +53,7 @@ export interface DocxSelectionView {
   revision: number;
   caret: DocxHit;
   geometry: DocxSelectionGeometry;
+  drawingSelected: boolean;
   formatting: DocxFormatting | null;
   selectedText: string;
   selectionError: string;

@@ -229,7 +229,16 @@ fn Slide::group_preview(
       }
     }
   }
-  { ..self, objects: objects.map(object => object.with_shadow_image()), }
+  {
+    ..self,
+    objects: objects.mapi((index, object) => {
+      if physical_equal(object, self.objects[index]) {
+        object
+      } else {
+        object.with_shadow_image()
+      }
+    }),
+  }
 }
 
 ///|

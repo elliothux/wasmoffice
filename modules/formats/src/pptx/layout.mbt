@@ -312,7 +312,10 @@ fn paint_slide(
   let diagnostics = slide.diagnostics.copy()
   let mut units = 0
   let visible = slide.objects.filter(object => !object.hidden)
-  for object in fit_diagram_text(visible, probe, profile) {
+  if cache is Some(cache) {
+    cache.next = Array::make(visible.length(), None)
+  }
+  for index, object in fit_diagram_text(visible, probe, profile) {
     if object.kind == "group" {
       continue
     }
@@ -322,14 +325,24 @@ fn paint_slide(
     let diagnostic_start = diagnostics.length()
     let initial_units = units
     if cache is Some(cache) &&
-      cache.previous.get(object.id) is Some(fragment) &&
-      fragment.matches(object, geometry) &&
+      cache.previous.get(index) is Some(Some(fragment)) &&
+      (
+        (
+          slide.reused_objects.get(object.source.node.id) is Some(old) &&
+          physical_equal(old, fragment.object) &&
+          physical_equal(old.geometry, object.geometry) &&
+          old.diagnostic == object.diagnostic &&
+          old.source.tree.part == object.source.tree.part
+        ) ||
+        fragment.matches(object, geometry)
+      ) &&
       fragment.units <= 262144 - units {
       primitives.append(fragment.primitives)
       texts.append(fragment.texts)
       diagnostics.append(fragment.diagnostics)
       units += fragment.units
-      cache.next[object.id] = { ..fragment, object, }
+      cache.next[index] = Some({ ..fragment, object, })
+      cache.sources.push(fragment.primitives)
       cache.reused += 1
       continue
     }
@@ -679,13 +692,15 @@ fn paint_slide(
       parts.push((object.id, primitives[start:].to_owned()))
     }
     if cache is Some(cache) && object.cacheable_paint() {
-      cache.next[object.id] = {
+      let fragment : PaintFragment = {
         object,
         primitives: primitives[start:].to_owned(),
         texts: texts[text_start:].to_owned(),
         diagnostics: diagnostics[diagnostic_start:].to_owned(),
         units: units - initial_units,
       }
+      cache.next[index] = Some(fragment)
+      cache.sources.push(fragment.primitives)
     }
   }
   ({ width, height, primitives, }, texts, diagnostics)

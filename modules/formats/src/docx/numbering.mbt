@@ -275,10 +275,12 @@ fn Session::apply_numbering(
   background : String,
   backgrounds~ : Map[Int32, String] = Map([]),
   blocks~ : Map[Int32, FlowBlockEntry] = Map([]),
+  ordered~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   let references : Map[Int32, (Int32, Int32)] = Map([])
-  for id in tree.order {
-    if paragraphs.contains(id) {
+  let order = if ordered { paragraphs.keys() } else { tree.order.iter() }
+  for id in order {
+    if ordered || paragraphs.contains(id) {
       let reference = if blocks.get(id) is Some(block) {
         if block.numbering is Some(reference) {
           reference
@@ -301,8 +303,7 @@ fn Session::apply_numbering(
   let context = self.numbering_context()
   let numbers = context.tree
   let counters : Map[Int32, NumberCounter] = Map([])
-  for id in tree.order {
-    guard references.get(id) is Some((instance, index)) else { continue }
+  for id, (instance, index) in references {
     let definition = context.definition(instance)
     guard definition.levels.get(index) is Some(level) else {
       @failure.reject("invalid-numbering", "Missing numbering level")

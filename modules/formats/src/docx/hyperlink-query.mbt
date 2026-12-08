@@ -54,20 +54,20 @@ fn Session::hyperlink_runs(
 ) -> Array[Int32] {
   let selected : Array[Int32] = []
   let seen : Map[Int32, Bool] = Map([])
-  let texts = docx_texts(tree)
   let collapsed = range.start.paragraph == range.end.paragraph &&
     range.start.offset == range.end.offset
   if collapsed &&
     self.selection == Some({ anchor: range.start, focus: range.end, }) &&
     self.typing_text is Some(id) &&
-    texts
+    tree
+    .paragraph_texts(range.start.paragraph)
     .iter()
-    .find_first(item => item.id == id && item.paragraph == range.start.paragraph)
+    .find_first(item => item.id == id)
     is Some(item) {
     return [item.run]
   }
   for p in range.paragraphs {
-    let items = texts.filter(item => item.paragraph == p)
+    let items = tree.paragraph_texts(p)
     let start = if p == range.start.paragraph { range.start.offset } else { 0 }
     let end = if p == range.end.paragraph {
       range.end.offset

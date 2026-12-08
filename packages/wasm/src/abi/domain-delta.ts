@@ -28,6 +28,38 @@ function fields(value: unknown): Fields | undefined {
     : undefined;
 }
 
+function copyJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(copyJson);
+  const object = fields(value);
+  if (!object) return value;
+  const copy = { ...object };
+  for (const key of Object.keys(copy)) {
+    const child = copy[key];
+    if (child && typeof child === "object") copy[key] = copyJson(child);
+  }
+  return copy;
+}
+
+function snapshot(target: Fields, key: string, value: unknown): void {
+  const write = (copy: unknown) =>
+    Object.defineProperty(target, key, {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: copy,
+    });
+  Object.defineProperty(target, key, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const copy = copyJson(value);
+      write(copy);
+      return copy;
+    },
+    set: write,
+  });
+}
+
 function domain(value: unknown): Domain | undefined {
   const entry = fields(value);
   if (typeof entry?._domain !== "string" || typeof entry.epoch !== "number")
@@ -37,7 +69,7 @@ function domain(value: unknown): Domain | undefined {
 
 function restoreFields(root: Fields, options: Fields): void {
   if (!Array.isArray(root.fields)) throw new Error("Missing PDF fields");
-  for (const entry of root.fields) {
+  root.fields = root.fields.map((entry: unknown) => {
     const field = fields(entry);
     if (
       !field ||
@@ -45,8 +77,8 @@ function restoreFields(root: Fields, options: Fields): void {
       !Object.hasOwn(options, field.id)
     )
       throw new Error("Missing retained PDF field options");
-    field.options = options[field.id];
-  }
+    return { ...field, options: options[field.id] };
+  });
   delete root.fieldOptions;
 }
 
@@ -107,12 +139,17 @@ export class DomainDelta {
   }
 
   decode(value: unknown): unknown {
-    return visit(value, (root) => {
+    return visit(value, (wireRoot) => {
+      let root = wireRoot;
       const received: Location[] = [];
       for (const [parent, key] of paths) {
-        const target = parent ? fields(root[parent]) : root;
-        const entry = domain(target?.[key]);
-        if (!entry || !target) continue;
+        const entry = domain(
+          (parent ? fields(wireRoot[parent]) : wireRoot)?.[key],
+        );
+        if (!entry) continue;
+        if (root === wireRoot) root = { ...wireRoot };
+        const target = parent ? { ...fields(root[parent]) } : root;
+        if (parent) root[parent] = target;
         if (Object.hasOwn(entry, "value"))
           this.retained.set(entry._domain, entry);
         else if (entry.base !== undefined)
@@ -127,13 +164,9 @@ export class DomainDelta {
           const options = fields(current.value);
           if (!options) throw new Error("Invalid PDF field options");
           restoreFields(root, options);
-        } else {
-          // Public object and semantics arrays are mutable snapshots.
-          target[key] =
-            key === "objects" || key === "semantics"
-              ? structuredClone(current.value)
-              : current.value;
-        }
+        } else if (key === "objects" || key === "semantics")
+          snapshot(target, key, current.value);
+        else target[key] = current.value;
         received.push({
           key,
           ...(parent ? { parent } : {}),
@@ -151,17 +184,27 @@ export class DomainDelta {
     const encoded = visit(value, (root) => {
       const received = locations.get(root);
       if (!received) return root;
-      const result = { ...root };
+      // Relaying an untouched catalog requires only its retained wire entry.
+      const result: Fields = Object.defineProperties(
+        {},
+        Object.getOwnPropertyDescriptors(root),
+      );
       for (const { key, parent, domain: entry, wire } of received) {
         const target = parent ? { ...fields(result[parent]) } : result;
         if (parent) result[parent] = target;
         const sent = this.sent.get(entry._domain);
-        target[key] =
+        const encoded =
           sent === entry.epoch
             ? { _domain: entry._domain, epoch: entry.epoch }
             : wire.base !== undefined && sent === wire.base
               ? wire
               : entry;
+        Object.defineProperty(target, key, {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: encoded,
+        });
         if (key === "fieldOptions" && Array.isArray(result.fields))
           result.fields = result.fields.map((value: unknown) => {
             const field = { ...fields(value) };

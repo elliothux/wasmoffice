@@ -20,6 +20,9 @@ priv struct Sheet {
   cells : CellGrid
   text_units : Int32
   has_validation_markup : Bool
+  has_hyperlink_markup : Bool
+  has_conditional_markup : Bool
+  has_reference_markup : Bool
   highest_cell_style : Int32
   cell_columns : Map[Int32, Array[Int32]]
   rows : Map[Int32, Int32]
@@ -220,6 +223,20 @@ fn Sheet::read(
   let zoom_scale = view_zoom_scale(primary)
   let sparklines = read_sparklines(tree, name, merges)
   expand_shared(cells, id, tree)
+  let mut has_validation_markup = false
+  let mut has_hyperlink_markup = false
+  let mut has_conditional_markup = false
+  let mut has_reference_markup = false
+  for node in document.nodes() {
+    match node.name {
+      "dataValidation" | "dataValidations" => has_validation_markup = true
+      "hyperlink" | "hyperlinks" => has_hyperlink_markup = true
+      "conditionalFormatting" | "extLst" => has_conditional_markup = true
+      _ => ()
+    }
+    has_reference_markup = has_reference_markup ||
+      tree.reference_problem(node) is Some(_)
+  }
   {
     id,
     name,
@@ -227,9 +244,10 @@ fn Sheet::read(
     document,
     cells: CellGrid::from_cells(cells),
     text_units,
-    has_validation_markup: document
-    .nodes()
-    .any(node => node.name == "dataValidation" || node.name == "dataValidations"),
+    has_validation_markup,
+    has_hyperlink_markup,
+    has_conditional_markup,
+    has_reference_markup,
     highest_cell_style,
     cell_columns,
     rows,

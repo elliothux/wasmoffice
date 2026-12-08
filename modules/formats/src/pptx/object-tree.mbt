@@ -73,6 +73,7 @@ fn read_objects(
       media,
       metafiles~,
       ancestor_hidden~,
+      may_have_placeholder=ph is Some(_),
     )
     let object = read_ole_preview(opc, object, parts) catch {
       @failure.Failure(code~, message~, ..) if [

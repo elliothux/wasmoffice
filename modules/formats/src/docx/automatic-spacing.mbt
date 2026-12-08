@@ -57,13 +57,31 @@ fn Styles::apply_automatic_spacing(
   self : Styles,
   tree : WordTree,
   paragraphs : Map[Int32, @layout.Paragraph],
+  blocks : Map[Int32, FlowBlockEntry],
 ) -> Unit raise @failure.Failure {
-  let original = paragraphs.copy()
-  for id, paragraph in original {
-    let (before, after) = self.automatic_spacing(tree, id)
-    if !before && !after {
-      continue
+  let automatic = []
+  for id, _ in paragraphs {
+    let block = blocks.get(id)
+    let (before, after) = if block is Some(entry) &&
+      entry.automatic_spacing is Some(spacing) {
+      spacing
+    } else {
+      let spacing = self.automatic_spacing(tree, id)
+      if block is Some(entry) {
+        entry.automatic_spacing = Some(spacing)
+      }
+      spacing
     }
+    if before || after {
+      automatic.push((id, before, after))
+    }
+  }
+  if automatic.is_empty() {
+    return
+  }
+  let original = paragraphs.copy()
+  for (id, before, after) in automatic {
+    let paragraph = original[id]
     let parent = tree.nodes[id].parent
     let content = tree.children[parent].filter(id => {
       tree.nodes[id].uri == word_uri &&

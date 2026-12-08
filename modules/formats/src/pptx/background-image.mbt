@@ -113,14 +113,14 @@ fn Slide::image_keys(
     if visible_only && object.hidden {
       continue
     }
-    let paragraphs = object.paragraphs +
-      object.table
-      .map(table => {
-        table.rows
-        .map(row => row.cells.map(cell => cell.paragraphs).flatten())
-        .flatten()
-      })
-      .unwrap_or([])
+    let paragraphs = if object.table is Some(table) {
+      object.paragraphs +
+      table.rows
+      .map(row => row.cells.map(cell => cell.paragraphs).flatten())
+      .flatten()
+    } else {
+      object.paragraphs
+    }
     for paragraph in paragraphs {
       if paragraph.picture is Some((key, _)) && !keys.contains(key) {
         keys.push(key)

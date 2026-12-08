@@ -5,6 +5,7 @@ pub const SlideCountLimit : Int32 = 256
 pub struct Session {
   priv opc : @opc.Package
   priv source_checkpoint : () -> Unit raise @failure.Failure
+  priv mut defer_query : Bool
   priv mut main : Tree
   priv mut parts : Map[String, @xml.Document]
   priv mut media : Map[String, Bytes]
@@ -230,6 +231,7 @@ pub fn PresentationReader::finish(
   let session : Session = {
     opc,
     source_checkpoint: checkpoint,
+    defer_query: false,
     main,
     parts: Map([]),
     media: Map([]),
@@ -376,11 +378,8 @@ priv struct QueryBackground {
 }
 
 ///|
-#derive(ToJson)
-priv struct QuerySlide {
-  id : String
-  hidden : Bool
-  title : String
+fn Slide::query_summary(self : Slide) -> Json {
+  { "id": self.tree.part, "hidden": self.hidden, "title": self.title() }
 }
 
 ///|
@@ -416,8 +415,8 @@ priv struct QueryState {
   width : Double
   height : Double
   slide : String
-  slides : Array[QuerySlide]
-  objects : Array[Json]
+  slides : Json
+  objects : Json
   mediaPlayback : MediaPlaybackQuery
   fontKeys : Array[String]
   imageKeys : Array[String]
@@ -433,7 +432,27 @@ priv struct QueryState {
 
 ///|
 pub fn Session::query(self : Session) -> Json raise @failure.Failure {
-  self.query_state(compact_drag=false)
+  if self.defer_query {
+    Json::null()
+  } else {
+    self.query_state(compact_drag=false)
+  }
+}
+
+///|
+/// Apply a ranged edit whose readback is requested as a separate operation.
+pub fn Session::edit_without_query(
+  self : Session,
+  apply : () -> Json raise @failure.Failure,
+) -> Json raise @failure.Failure {
+  let previous = self.defer_query
+  self.defer_query = true
+  defer {
+    self.defer_query = previous
+  }
+  let result = apply()
+  (self.source_checkpoint)()
+  result
 }
 
 ///|
@@ -442,21 +461,13 @@ fn Session::query_state(
   compact_drag~ : Bool,
 ) -> Json raise @failure.Failure {
   let current = self.current()
-  let links = self.relationships()
+  let relationship_source = self.relationship_source(self.parts)
+  let links = relationship_source.links
   let deletion_reason = self.deletion_group_reason()
   let visibility_page_reason = self.object_visibility_page_reason(current)
-  let font_slides = self.slides.map(slide => {
-    if slide.tree.part == current.tree.part {
-      current
-    } else {
-      slide
-    }
-  })
-  if !self.slides.any(slide => slide.tree.part == current.tree.part) {
-    font_slides.push(current)
-  }
-  let fonts = self.cached_font_keys(font_slides)
+  let fonts = self.cached_font_keys(current)
   let theme = self.query_theme()
+  let visibility_reason = self.slide_visibility_reason()
   let selection = self.candidate
     .map(item => item.selection)
     .unwrap_or(self.selection)
@@ -486,9 +497,11 @@ fn Session::query_state(
     table: nullable_json(self.table_query()),
     groupReason: self.group_edit_reason(false),
     ungroupReason: self.group_edit_reason(true),
-    slideOrderReason: self.slide_order_reason(),
-    slideSizeReason: self.slide_size_reason(),
-    slideVisibilityReason: self.slide_visibility_reason(),
+    slideOrderReason: self.slide_order_reason(reason=visibility_reason),
+    slideSizeReason: self.slide_size_reason(
+      visibility_reason, relationship_source,
+    ),
+    slideVisibilityReason: visibility_reason,
     sections: self.section_query(),
     notes: self.notes_query(current.tree.part),
     transition: self.transition_query(current),
@@ -519,13 +532,18 @@ fn Session::query_state(
     width: self.width,
     height: self.height,
     slide: self.selection.slide,
-    slides: self.slides.map(slide => {
-      id: slide.tree.part,
-      hidden: slide.hidden,
-      title: slide.title(),
-    }),
-    objects: self.query_objects(
-      current, objects, links, deletion_reason, visibility_page_reason, compact_drag,
+    slides: Json::array(
+      self.slides.map(slide => {
+        match self.slide_stats.get(slide.tree.part) {
+          Some(stats) if physical_equal(stats.slide, slide) => stats.summary
+          _ => slide.query_summary()
+        }
+      }),
+    ),
+    objects: Json::array(
+      self.query_objects(
+        current, objects, links, deletion_reason, visibility_page_reason, compact_drag,
+      ),
     ),
     mediaPlayback: self.media_playback_query(),
     fontKeys: fonts,
@@ -745,6 +763,8 @@ pub fn Session::close(self : Session) -> Unit {
   self.history.clear()
   self.redo.clear()
   self.cache.trees.clear()
+  self.cache.table_styles = None
+  self.cache.table_style_link = None
   self.cache.tiff_sizes.clear()
   self.parts.clear()
   self.media.clear()

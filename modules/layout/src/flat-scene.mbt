@@ -496,22 +496,23 @@ fn SceneWriter::region_commands(
   }
   directory.write_int_le(spans.length())
   let mut start = 0
-  for node in spans {
+  for index, node in spans {
     self.command_span(region.commands, start, node.start)
     self.hash = 14695981039346656037UL
     let offset = self.words.length() - root
-    let bounds = self.write_scene_node(region, node, blocks)
+    let bounds = self.write_scene_node(region, node, index, blocks)
     let end = self.words.length() - root
     let content_hash = self.hash
-    directory.write_int_le(self.string_id(node.nodeId))
-    directory.write_int_le(offset)
-    directory.write_int_le(end)
-    directory.write_int_le(node.end - node.start)
-    directory.write_uint64_le(content_hash)
-    directory.write_double_le(bounds.x)
-    directory.write_double_le(bounds.y)
-    directory.write_double_le(bounds.width)
-    directory.write_double_le(bounds.height)
+    write_scene_directory_entry(
+      directory,
+      self.string_id(node.nodeId),
+      offset,
+      end,
+      node.end - node.start,
+      content_hash,
+      bounds,
+      blocks.bind(cache => cache.next[index]),
+    )
     start = node.end
   }
   self.command_span(region.commands, start, region.commands.length())
@@ -529,53 +530,94 @@ pub fn flat_scene(
 }
 
 ///|
+fn SceneWriter::region(
+  self : SceneWriter,
+  region : DrawingRegion,
+  directory : @scene_buffer.Buffer,
+  blocks : SceneBlocks?,
+) -> Unit {
+  self.words.write_double_le(region.width)
+  self.words.write_double_le(region.height)
+  self.int(
+    match region.strokeRaster {
+      IntegerStroke => 0
+      FractionalStroke => 1
+      CoverageStroke => 2
+    },
+  )
+  self.int(
+    match region.glyphRaster {
+      IntegerGlyphs => 0
+      FractionalGlyphs => 1
+      CoverageGlyphs => 2
+    },
+  )
+  self.bool(
+    region.commands.get(0) is Some(ClipRect(rect) | GradientClipRect(rect, _)) &&
+    rect.x == 0 &&
+    rect.y == 0 &&
+    rect.width == region.width &&
+    rect.height == region.height,
+  )
+  self.region_commands(region, directory, blocks)
+}
+
+///|
 fn encode_scene(
   regions : Array[DrawingRegion],
   wide : Bool,
   grid : (Array[Border], Array[Border])?,
   blocks? : SceneBlocks,
 ) -> Bytes {
+  let capacity = blocks
+    .bind(cache => cache.previous)
+    .map(cache => cache.bytes)
+    .unwrap_or(0)
   let writer : SceneWriter = {
-    words: @scene_buffer.Buffer(),
+    words: @scene_buffer.Buffer(capacity~),
     pool: @scene_buffer.Buffer(),
     strings: Map([]),
     hash: 0UL,
     wide,
     slots: None,
   }
-  let directory = @scene_buffer.Buffer()
+  let directory = @scene_buffer.Buffer(
+    capacity=regions.fold(init=0, (size, region) => {
+      size + 4 + region.nodes.length().max(1) * 56
+    }),
+  )
   let offsets = []
-  for region in regions {
+  let mut repeated : (DrawingRegion, Bytes, Bytes)? = None
+  for index, region in regions {
     offsets.push(writer.words.length())
-    writer.words.write_double_le(region.width)
-    writer.words.write_double_le(region.height)
-    writer.int(
-      match region.strokeRaster {
-        IntegerStroke => 0
-        FractionalStroke => 1
-        CoverageStroke => 2
-      },
-    )
-    writer.int(
-      match region.glyphRaster {
-        IntegerGlyphs => 0
-        FractionalGlyphs => 1
-        CoverageGlyphs => 2
-      },
-    )
-    writer.bool(
-      region.commands.get(0) is Some(ClipRect(rect) | GradientClipRect(rect, _)) &&
-      rect.x == 0 &&
-      rect.y == 0 &&
-      rect.width == region.width &&
-      rect.height == region.height,
-    )
-    writer.region_commands(region, directory, blocks)
+    if repeated is Some((prior, commands, nodes)) &&
+      physical_equal(prior, region) {
+      writer.words.write_bytesview(commands[:])
+      directory.write_bytesview(nodes[:])
+    } else if blocks is None &&
+      region.commands.length() <= 3 &&
+      regions.get(index + 1) is Some(next) &&
+      physical_equal(region, next) {
+      // Region payloads use relative offsets and share the scene string table.
+      let words = writer.words
+      writer.words = @scene_buffer.Buffer()
+      let nodes = @scene_buffer.Buffer()
+      writer.region(region, nodes, None)
+      let command_bytes = writer.words.to_bytes()
+      let node_bytes = nodes.to_bytes()
+      writer.words = words
+      words.write_bytesview(command_bytes[:])
+      directory.write_bytesview(node_bytes[:])
+      repeated = Some((region, command_bytes, node_bytes))
+    } else {
+      writer.region(region, directory, blocks)
+    }
   }
   let header_bytes = (7 + offsets.length()) * 4
-  let nodes = header_bytes + writer.words.length()
-  writer.words.write_iter(directory.view().iter())
-  let geometry = header_bytes + writer.words.length()
+  let commands = writer.words
+  let nodes = header_bytes + commands.length()
+  let geometry = nodes + directory.length()
+  writer.words = directory
   if grid is Some((rects, clips)) {
     for group in [rects, clips] {
       writer.int(group.length())
@@ -587,20 +629,21 @@ fn encode_scene(
       }
     }
   }
-  let buffer = @scene_buffer.Buffer(
-    capacity=header_bytes + writer.words.length() + writer.pool.length(),
-  )
-  buffer.write_int_le(0x3243444f)
-  buffer.write_int_le(regions.length())
-  buffer.write_int_le(header_bytes + writer.words.length())
-  buffer.write_int_le(writer.strings.length())
-  buffer.write_int_le(if wide { 1 } else { 0 })
-  buffer.write_int_le(geometry)
-  buffer.write_int_le(nodes)
+  let header = @scene_buffer.Buffer(capacity=header_bytes)
+  header.write_int_le(0x3243444f)
+  header.write_int_le(regions.length())
+  header.write_int_le(nodes + directory.length())
+  header.write_int_le(writer.strings.length())
+  header.write_int_le(if wide { 1 } else { 0 })
+  header.write_int_le(geometry)
+  header.write_int_le(nodes)
   for offset in offsets {
-    buffer.write_int_le(header_bytes + offset)
+    header.write_int_le(header_bytes + offset)
   }
-  buffer.write_iter(writer.words.view().iter())
-  buffer.write_iter(writer.pool.view().iter())
-  buffer.to_bytes()
+  let output = Array(capacity=nodes + directory.length() + writer.pool.length())
+  header.view().blit_to(output)
+  commands.view().blit_to(output, dst_offset=header_bytes)
+  directory.view().blit_to(output, dst_offset=nodes)
+  writer.pool.view().blit_to(output, dst_offset=nodes + directory.length())
+  Bytes::from_array(output)
 }

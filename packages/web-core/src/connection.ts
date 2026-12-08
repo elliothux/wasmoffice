@@ -14,7 +14,12 @@ import {
 } from "@wasmoffice/wasm/abi/flat-scene";
 import { DomainDelta } from "@wasmoffice/wasm/abi/domain-delta";
 import { visitBitmaps } from "./image.js";
-import type { RasterCommand, SceneRasterClient } from "./raster-frame.js";
+import { rasterPatchNodes } from "./drawing-damage.js";
+import {
+  isRasterOutlines,
+  type RasterCommand,
+  type SceneRasterClient,
+} from "./raster-frame.js";
 import type { DocumentStage, InputLimits } from "@wasmoffice/wasm/abi/session";
 
 export function documentFailure(
@@ -90,6 +95,11 @@ export class Connection<
   private readonly outlines = new OutlineDelta("worker");
   private readonly domains = new DomainDelta();
   private readonly sceneStrings = new SceneStrings();
+  private readonly rasterScenes = new WeakMap<
+    ArrayBuffer,
+    { id: number; outlines: string[] }
+  >();
+  private latestRasterScene = 0;
   private readonly pending = new Map<number, PendingRequest>();
 
   constructor(
@@ -109,21 +119,35 @@ export class Connection<
       if (response.ok) {
         if (response.reusable) this.reusable = true;
         try {
+          // Restore outlines on owned drawing records before hydrating their regions.
+          const decoded = this.outlines.update(response.value);
           const scenes = new Map<
             ArrayBuffer,
             ReturnType<typeof sceneRegions>
           >();
-          visitScenes(response.value, (value) => {
+          visitScenes(decoded, (value) => {
             if (!(value.flatScene instanceof ArrayBuffer)) return;
             const regions =
               scenes.get(value.flatScene) ??
               sceneRegions(value.flatScene, this.sceneStrings);
             scenes.set(value.flatScene, regions);
+            const id = value.rasterScene;
+            if (
+              typeof id === "number" &&
+              Number.isSafeInteger(id) &&
+              id > 0 &&
+              isRasterOutlines(value.outlines)
+            ) {
+              const outlines = [];
+              for (const { key, path } of value.outlines)
+                outlines.push(key, path);
+              this.rasterScenes.set(value.flatScene, { id, outlines });
+              this.latestRasterScene = Math.max(this.latestRasterScene, id);
+            }
+            delete value.rasterScene;
             value.regions = regions;
           });
-          const value = this.domains.decode(
-            this.outlines.update(response.value),
-          );
+          const value = this.domains.decode(decoded);
           if (pending.aborted) visitBitmaps(value, (bitmap) => bitmap.close());
           else pending.resolve(value);
         } catch (error) {
@@ -255,11 +279,59 @@ export class Connection<
     return {
       paint: async (frame) => {
         await attached;
-        const bitmap = await this.request({
-          operation: "paintSceneRaster",
-          id,
-          frame,
-        });
+        const { source, outlines, baseIds, ...options } = frame;
+        const { data, region, index } = source;
+        const retained = this.rasterScenes.get(data.buffer);
+        let bitmap: unknown = null;
+        if (
+          index !== undefined &&
+          retained &&
+          retained.id + 1 >= this.latestRasterScene &&
+          this.pending.size === 0 &&
+          retained.outlines.length === 2 * outlines.length &&
+          outlines.every(
+            ({ key, path }, index) =>
+              retained.outlines[2 * index] === key &&
+              retained.outlines[2 * index + 1] === path,
+          )
+        ) {
+          bitmap = await this.request({
+            operation: "paintSceneRaster",
+            id,
+            frame: {
+              ...options,
+              ...(options.refreshBase && { baseIds }),
+              scene: { id: retained.id, index },
+            },
+          });
+        }
+        if (bitmap === null) {
+          const { damage, width, height, scale } = frame;
+          const nodes =
+            region.nodes && (damage.width !== width || damage.height !== height)
+              ? rasterPatchNodes(region.nodes, new Set(baseIds), damage, scale)
+              : region.nodes;
+          const bytes = data.buffer.slice(
+            data.byteOffset,
+            data.byteOffset + data.byteLength,
+          );
+          bitmap = await this.request({
+            operation: "paintSceneRaster",
+            id,
+            frame: {
+              ...frame,
+              source: {
+                ...source,
+                data: new DataView(bytes),
+                region: {
+                  ...region,
+                  ...(nodes && { nodes }),
+                  ...(frame.officeImageSampling && { imageSampling: "office" }),
+                },
+              },
+            },
+          });
+        }
         if (!(bitmap instanceof ImageBitmap))
           throw new Error("Scene raster did not return a bitmap");
         return bitmap;

@@ -50,6 +50,7 @@ fn WordTree::check_comment_marker(
 
 ///|
 fn WordTree::comment_anchors(self : WordTree) -> Array[CommentAnchor] {
+  guard self.has_comment_markers else { return [] }
   let markers : Map[String, Array[Int32]] = Map([])
   let keys : Array[String] = []
   for id in self.order {
@@ -151,7 +152,11 @@ fn check_comment_integrity(
   candidate : @xml.Document,
   before : WordTree,
 ) -> Unit raise @failure.Failure {
-  if !before.order.any(id => before.is_comment_marker(id)) {
+  if !before.has_comment_markers ||
+    (
+      before.has_alternate &&
+      !before.order.any(id => before.is_comment_marker(id))
+    ) {
     return
   }
   let after = WordTree::new(candidate)

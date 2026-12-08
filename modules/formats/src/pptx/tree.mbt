@@ -12,44 +12,108 @@ let relationship_uri = "http://schemas.openxmlformats.org/officeDocument/2006/re
 priv struct SourceCache {
   trees : Map[String, Tree]
   tiff_sizes : Map[String, (Int32, Int32)?]
+  mut table_styles : Map[String, Ref]?
+  mut table_style_link : (String, String?)?
   mut pending_tiff : String?
 }
 
 ///|
 fn SourceCache::new() -> SourceCache {
-  { trees: Map([]), tiff_sizes: Map([]), pending_tiff: None, }
+  {
+    trees: Map([]),
+    tiff_sizes: Map([]),
+    table_styles: None,
+    table_style_link: None,
+    pending_tiff: None,
+  }
 }
 
 ///|
 priv struct Tree {
   part : String
   document : @xml.Document
-  nodes : Map[Int32, @xml.Node]
-  children : Map[Int32, Array[@xml.Node]]
+  nodes : TreeNodes
+  children : TreeChildren
   mut size_checked : Bool
   mut shape_references : Array[(@xml.Node, String)]?
 }
 
 ///|
-fn Tree::new(part : String, document : @xml.Document) -> Tree {
-  let nodes = Map([])
-  let children : Map[Int32, Array[@xml.Node]] = Map([])
-  for node in document.nodes() {
-    nodes[node.id] = node
-    if children.get(node.parent) is Some(items) {
-      items.push(node)
-    } else {
-      children[node.parent] = [node]
-    }
-  }
+fn Tree::new(
+  part : String,
+  document : @xml.Document,
+  diagram~ : Bool = false,
+) -> Tree {
+  let nodes : TreeNodes = { document, diagram, }
   {
     part,
     document,
     nodes,
-    children,
+    children: { nodes, cache: Map([]), },
     size_checked: false,
     shape_references: None,
   }
+}
+
+///|
+priv struct TreeNodes {
+  document : @xml.Document
+  diagram : Bool
+}
+
+///|
+fn TreeNodes::normalize(self : TreeNodes, node : @xml.Node) -> @xml.Node {
+  if self.diagram && node.uri == diagram_drawing_uri {
+    { ..node, uri: presentation_uri, }
+  } else {
+    node
+  }
+}
+
+///|
+fn TreeNodes::get(self : TreeNodes, id : Int32) -> @xml.Node? {
+  self.document.find_node(id).map(node => self.normalize(node))
+}
+
+///|
+#alias("_[_]")
+fn TreeNodes::at(self : TreeNodes, id : Int32) -> @xml.Node {
+  self.get(id).unwrap()
+}
+
+///|
+priv struct TreeChildren {
+  nodes : TreeNodes
+  cache : Map[Int32, Array[@xml.Node]]
+}
+
+///|
+fn TreeChildren::get(self : TreeChildren, id : Int32) -> Array[@xml.Node]? {
+  let nodes = self.cache.get_or_init(id, () => {
+    let nodes = if id == -1 {
+      [self.nodes.document.nodes()[0]]
+    } else {
+      self.nodes.document.children(id) catch {
+        _ => []
+      }
+    }
+    if self.nodes.diagram {
+      nodes.map(node => self.nodes.normalize(node))
+    } else {
+      nodes
+    }
+  })
+  if nodes.is_empty() {
+    None
+  } else {
+    Some(nodes)
+  }
+}
+
+///|
+#alias("_[_]")
+fn TreeChildren::at(self : TreeChildren, id : Int32) -> Array[@xml.Node] {
+  self.get(id).unwrap()
 }
 
 ///|
@@ -90,11 +154,16 @@ fn Tree::one(
   name : String,
   uri~ : String = drawing_uri,
 ) -> @xml.Node? raise @failure.Failure {
-  let nodes = self.all(parent, name, uri~)
-  guard nodes.length() <= 1 else {
-    @failure.reject("malformed-pptx", "Duplicate " + name, part=self.part)
+  let mut found = None
+  for node in self.children.get(parent).unwrap_or([]) {
+    if node.name == name && node.uri == uri {
+      guard found is None else {
+        @failure.reject("malformed-pptx", "Duplicate " + name, part=self.part)
+      }
+      found = Some(node)
+    }
   }
-  nodes.get(0)
+  found
 }
 
 ///|
@@ -207,11 +276,9 @@ fn relation(
       })
   }
   let links = opc
-    .relationships()
+    .relationships_for(owner)
     .iter()
-    .filter(rel => {
-      rel.owner == owner && rel.kind == relationship_uri + "/" + kind
-    })
+    .filter(rel => rel.kind == relationship_uri + "/" + kind)
     .collect()
   guard links.length() <= 1 && links.all(link => !link.external) else {
     @failure.reject(

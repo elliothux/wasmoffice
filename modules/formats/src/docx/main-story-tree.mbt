@@ -3,6 +3,7 @@ priv struct MainStoryTree {
   document : @xml.Document
   tree : WordTree
   plain : Bool
+  text_edit : (@xml.Document, Set[Int32])?
 }
 
 ///|
@@ -17,8 +18,12 @@ fn MainStoryTree::read(document : @xml.Document) -> MainStoryTree {
       | "body"
       | "p"
       | "pPr"
+      | "pageBreakBefore"
       | "r"
       | "rPr"
+      | "rFonts"
+      | "sz"
+      | "szCs"
       | "t"
       | "sectPr"
       | "pgSz"
@@ -26,7 +31,7 @@ fn MainStoryTree::read(document : @xml.Document) -> MainStoryTree {
       | "cols"
       | "docGrid")
     })
-  { document, tree: WordTree::new(document), plain, }
+  { document, tree: WordTree::new(document), plain, text_edit: None, }
 }
 
 ///|
@@ -46,9 +51,17 @@ fn MainStoryTree::rebase_text(
   let before = self.document.nodes()
   let after = document.nodes()
   guard self.plain && before.length() == after.length() else { return None }
-  let nodes : Map[Int32, @xml.Node] = Map([])
-  for i, node in after {
+  let paragraphs : Set[Int32] = Set([])
+  let mut attach = true
+  let (start, end) = document
+    .stable_subtree_range(self.document)
+    .unwrap_or((0, after.length()))
+  for i in start..<end {
+    let node = after[i]
     let old = before[i]
+    if physical_equal(node, old) {
+      continue
+    }
     guard node.id == old.id &&
       node.parent == old.parent &&
       node.qualified == old.qualified &&
@@ -56,26 +69,49 @@ fn MainStoryTree::rebase_text(
       node.namespaces == old.namespaces else {
       return None
     }
-    if node.name != "t" {
-      guard node.empty == old.empty &&
-        node.text == old.text &&
-        node.attributes.length() == old.attributes.length() else {
-        return None
-      }
-      for index, attribute in node.attributes {
+    let unchanged = node.empty == old.empty &&
+      node.text == old.text &&
+      node.attributes.length() == old.attributes.length() &&
+      (for index, attribute in node.attributes {
         let previous = old.attributes[index]
-        guard attribute.uri == previous.uri &&
-          attribute.name == previous.name &&
-          attribute.value == previous.value else {
-          return None
+        if attribute.uri != previous.uri ||
+          attribute.name != previous.name ||
+          attribute.value != previous.value {
+          break false
         }
+      } nobreak {
+        true
+      })
+    if !unchanged {
+      guard node.name == "t" else { return None }
+      let parent = self.tree.nodes
+        .get(node.parent)
+        .bind(run => {
+          if run.name == "r" {
+            self.tree.nodes.get(run.parent)
+          } else {
+            None
+          }
+        })
+      if parent is Some(paragraph) && paragraph.name == "p" {
+        paragraphs.insert(paragraph.id)
+      } else {
+        attach = false
       }
     }
-    nodes[node.id] = node
   }
   Some({
     document,
-    tree: { ..self.tree, nodes, source: document.source(), },
+    tree: {
+      ..self.tree,
+      nodes: { ..self.tree.nodes, document, },
+      source: { document, },
+    },
     plain: true,
+    text_edit: if attach {
+      Some((self.document, paragraphs))
+    } else {
+      None
+    },
   })
 }

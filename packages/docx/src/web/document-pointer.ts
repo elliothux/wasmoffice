@@ -123,7 +123,7 @@ export class DocumentPointer {
   async drawSelection(view?: DocxSelectionView, reveal = false) {
     const { page, scale } = this.host.current();
     this.surface.drawSelection(page, scale, view?.geometry, view?.caret);
-    await this.drawing.refresh(view?.geometry);
+    await this.drawing.refresh(view?.geometry, view?.drawingSelected);
     const caret = view?.caret?.page === page ? view.caret : undefined;
     positionDocumentInput(this.input, scale, caret);
     if (caret && reveal) revealInput(this.input, this.viewport);

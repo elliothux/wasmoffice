@@ -140,7 +140,11 @@ fn Session::hyperlink_at(
   tree~ : Tree = Tree::new(sheet.document),
 ) -> (String?, Bool) raise @failure.Failure {
   let links = self.hyperlink_relations(sheet.id)
-  let nodes = hyperlink_nodes(tree)
+  let nodes = if sheet.has_hyperlink_markup {
+    hyperlink_nodes(tree)
+  } else {
+    []
+  }
   let anchor : Address = { row: target.top, column: target.left, }
   let mut value : String? = None
   let mut picked : Array[(Range, String)] = []

@@ -1,6 +1,6 @@
 ///|
 fn WordTree::alternate_branch(self : WordTree, id : Int32) -> Int32? {
-  let mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+  let mc = compatibility_uri
   let supported = [
     word_uri, picture_drawing_uri, picture_inline_uri, word_shape_uri,
   ]
@@ -36,7 +36,8 @@ fn WordTree::alternate_branch(self : WordTree, id : Int32) -> Int32? {
 
 ///|
 fn WordTree::select_alternate_content(self : WordTree) -> Unit {
-  let mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+  guard self.has_alternate else { return }
+  let mc = compatibility_uri
   // Resolve the logical tree only. Every original branch stays in the XML document.
   for id in self.order.copy() {
     let parent = self.nodes[id]
@@ -52,7 +53,7 @@ fn WordTree::select_alternate_content(self : WordTree) -> Unit {
         for selected in self.children[branch] {
           let original = self.nodes[selected]
           let namespaces = self.namespace_bindings(selected).iter().to_array()
-          self.nodes[selected] = {
+          self.nodes.overrides[selected] = {
             ..original,
             parent: id,
             namespaces: ReadOnlyArray::from_array(namespaces),

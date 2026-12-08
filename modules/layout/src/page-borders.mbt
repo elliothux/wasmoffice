@@ -51,11 +51,10 @@ pub fn PageBorders::validate(self : PageBorders) -> Unit raise @failure.Failure 
     self.sides.length() <= PageBorderSideCount else {
     @failure.reject("invalid-style", "Invalid page border settings")
   }
-  let seen : Map[String, Bool] = Map([])
-  for border in self.sides {
+  for index, border in self.sides {
     guard ["top", "left", "bottom", "right"].contains(border.side) &&
       ["single", "double", "dashed", "dotted"].contains(border.style) &&
-      !seen.contains(border.side) &&
+      self.sides[:index].iter().all(side => side.side != border.side) &&
       border.color.length() == 6 &&
       border.color.iter().all(c => c.is_ascii_hexdigit()) &&
       (
@@ -74,7 +73,6 @@ pub fn PageBorders::validate(self : PageBorders) -> Unit raise @failure.Failure 
       border.space == border.space.round() else {
       @failure.reject("invalid-style", "Invalid or duplicate page border")
     }
-    seen[border.side] = true
   }
 }
 
@@ -85,23 +83,23 @@ pub fn PageBorders::fills(
   index : Int32,
 ) -> Array[Fill] raise @failure.Failure {
   self.validate()
-  if (self.display == "firstPage" && index != 0) ||
+  if self.sides.is_empty() ||
+    (self.display == "firstPage" && index != 0) ||
     (self.display == "notFirstPage" && index == 0) {
     return []
   }
-  let sides : Map[String, PageBorder] = Map([])
-  for side in self.sides {
-    sides[side.side] = side
+  fn side(name : String) -> PageBorder? {
+    self.sides.iter().find_first(border => border.side == name)
   }
   let text = self.offsetFrom == "text"
-  let edge = fn(side : String) {
-    let border = sides.get(side)
+  let edge = fn(side_name : String) {
+    let border = side(side_name)
     let space = border.map(b => b.space).unwrap_or(0)
     // Word double borders contain two lines and a gap of the declared width.
     let width = border
       .map(b => b.width * (if b.style == "double" { 3 } else { 1 }))
       .unwrap_or(0)
-    match side {
+    match side_name {
       "left" => if text { page.left - space - width } else { space }
       "top" => if text { page.top - space - width } else { space }
       "right" =>
@@ -125,12 +123,11 @@ pub fn PageBorders::fills(
   let result : Array[Fill] = []
   // ONLYOFFICE draws vertical sides first, then horizontal sides across their corners.
   for name in ["left", "right", "top", "bottom"] {
-    if sides.get(name) is Some(border) {
+    if side(name) is Some(border) {
       let vertical = name == "left" || name == "right"
       for stripe in 0..<(if border.style == "double" { 2 } else { 1 }) {
-        let inset = fn(side : String) {
-          sides
-          .get(side)
+        let inset = fn(name : String) {
+          side(name)
           .map(b => {
             if stripe == 1 && b.style == "double" {
               2.0 * b.width
@@ -142,10 +139,10 @@ pub fn PageBorders::fills(
         }
         let top_mid = top +
           inset("top") +
-          sides.get("top").map(b => b.width / 2).unwrap_or(0)
+          side("top").map(b => b.width / 2).unwrap_or(0)
         let bottom_mid = bottom -
           inset("bottom") -
-          sides.get("bottom").map(b => b.width / 2).unwrap_or(0)
+          side("bottom").map(b => b.width / 2).unwrap_or(0)
         let offset = if stripe == 0 { 0.0 } else { 2 * border.width }
         let rect : Fill = {
           x: if vertical {

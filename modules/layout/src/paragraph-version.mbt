@@ -3,6 +3,7 @@ struct ParagraphVersion {
   paragraph : Paragraph
   content : String
   number : Int32
+  pagination_key : String
   mut checked : Bool
 }
 
@@ -43,7 +44,13 @@ fn ParagraphCache::version(
       let number = versions.probe.next_paragraph_version
       guard number < 2147483647 else { return None }
       versions.probe.next_paragraph_version += 1
-      { paragraph, content, number, checked: false, }
+      {
+        paragraph,
+        content,
+        number,
+        pagination_key: "paragraph-version:\{number}",
+        checked: false,
+      }
     }
   }
   let units = version.content.length() + 1

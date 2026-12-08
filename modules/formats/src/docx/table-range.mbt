@@ -315,7 +315,7 @@ pub fn Session::selection_rects(
   selection : Selection,
 ) -> Array[@layout.SelectionRect] raise @failure.Failure {
   self.check_revision_value(layout.revision)
-  let tree = WordTree::new(self.document())
+  let tree = self.tree_for(self.document())
   let selected = if self.composition is Some(_) ||
     self.drawing_gesture is Some(_) {
     None

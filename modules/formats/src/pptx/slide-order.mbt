@@ -167,9 +167,11 @@ fn preserved_slide_extensions(
 }
 
 ///|
-fn Session::slide_order_reason(self : Session) -> String {
+fn Session::slide_order_reason(
+  self : Session,
+  reason~ : String = self.slide_visibility_reason(),
+) -> String {
   try {
-    let reason = self.slide_visibility_reason()
     if !reason.is_empty() {
       return reason
     }
@@ -242,20 +244,9 @@ pub fn Session::edit_slides(
   change : SlideEdit,
   probe? : @layout.TextProbe,
   profile~ : Map[String, String] = Map([]),
-  defer_query~ : Bool = false,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
-  guard !defer_query || change is CopySlide || change is DeleteSlide else {
-    @failure.reject(
-      "invalid-operation", "Deferred query requires a slide copy or deletion",
-    )
-  }
-  fn checkpoint() -> Unit raise @failure.Failure {
-    if defer_query {
-      (self.source_checkpoint)()
-    }
-  }
   if !self.slides.any(item => item.tree.part == slide) {
     return self.edit_source(slide, change, probe, profile)
   }
@@ -347,10 +338,8 @@ pub fn Session::edit_slides(
       }
       return self.set_footer(index, content, all, probe, profile)
     }
-    AddSlide | CopySlide =>
-      self.add_slide(index, copy=change is CopySlide, checkpoint~)
-    DeleteSlide =>
-      self.delete_slides([self.slides[index].tree.part], checkpoint~)
+    AddSlide | CopySlide => self.add_slide(index, copy=change is CopySlide)
+    DeleteSlide => self.delete_slides([self.slides[index].tree.part])
     MoveSlide(target) => {
       guard target >= 0 && target < self.slides.length() else {
         @failure.reject(
@@ -417,9 +406,5 @@ pub fn Session::edit_slides(
       self.commit(candidate, edit, self.selection)
     }
   }
-  if defer_query {
-    Json::null()
-  } else {
-    self.query()
-  }
+  self.query()
 }

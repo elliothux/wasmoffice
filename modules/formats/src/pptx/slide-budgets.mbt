@@ -5,28 +5,54 @@ priv struct SlideStats {
   dimensions : (Double, Double)
   units : Int32
   fonts : Array[String]
+  summary : Json
   tiles : Map[String, (Int32, Int32)]
 }
 
 ///|
 fn Session::cached_font_keys(
   self : Session,
-  slides : Array[Slide],
+  current : Slide,
 ) -> Array[String] raise @failure.Failure {
   let fonts : Map[String, Unit] = Map([])
-  for slide in slides {
-    let keys = match self.slide_stats.get(slide.tree.part) {
-      Some(stats) if physical_equal(stats.slide, slide) => stats.fonts
-      _ => slide_font_keys([slide])
+  let mut found = false
+  for slide in self.slides {
+    let slide = if slide.tree.part == current.tree.part {
+      found = true
+      current
+    } else {
+      slide
     }
-    for key in keys {
-      fonts[key] = ()
-    }
-    guard fonts.length() <= 256 else {
-      @failure.reject("limit-exceeded", "Font keys exceed 256")
-    }
+    merge_slide_fonts(fonts, self.slide_fonts(slide))
+  }
+  if !found {
+    merge_slide_fonts(fonts, self.slide_fonts(current))
   }
   fonts.keys().to_array()
+}
+
+///|
+fn Session::slide_fonts(
+  self : Session,
+  slide : Slide,
+) -> Array[String] raise @failure.Failure {
+  match self.slide_stats.get(slide.tree.part) {
+    Some(stats) if physical_equal(stats.slide, slide) => stats.fonts
+    _ => slide_font_keys([slide])
+  }
+}
+
+///|
+fn merge_slide_fonts(
+  fonts : Map[String, Unit],
+  keys : Array[String],
+) -> Unit raise @failure.Failure {
+  for key in keys {
+    fonts[key] = ()
+  }
+  guard fonts.length() <= 256 else {
+    @failure.reject("limit-exceeded", "Font keys exceed 256")
+  }
 }
 
 ///|
@@ -37,12 +63,16 @@ fn Session::check_slide_budgets(
   media : Map[String, Bytes],
 ) -> Map[String, SlideStats] raise @failure.Failure {
   let (width, height) = presentation_size(main)
-  let next : Map[String, SlideStats] = Map([])
-  let fonts = self.cached_font_keys(slides)
-  ignore(fonts)
+  let next : Map[String, SlideStats] = Map([], capacity=slides.length())
+  let fonts : Map[String, Unit] = Map([])
+  let slide_fonts = slides.map(slide => {
+    let keys = self.slide_fonts(slide)
+    merge_slide_fonts(fonts, keys)
+    keys
+  })
   let mut count = 0
   let mut units = 0
-  for slide in slides {
+  for index, slide in slides {
     let stats = match self.slide_stats.get(slide.tree.part) {
       Some(stats) if physical_equal(stats.slide, slide) &&
         physical_equal(stats.media, media) &&
@@ -57,9 +87,17 @@ fn Session::check_slide_budgets(
           media,
           dimensions: (width, height),
           units: slide.objects.fold(init=0, (sum, object) => {
-            sum + object.text().length()
+            object.paragraphs.fold(
+              init=sum + (object.paragraphs.length() - 1).max(0),
+              (units, paragraph) => {
+                paragraph.runs.fold(init=units, (units, run) => {
+                  units + run.text.length()
+                })
+              },
+            )
           }),
-          fonts: slide_font_keys([slide]),
+          fonts: slide_fonts[index],
+          summary: slide.query_summary(),
           tiles,
         }
       }

@@ -201,7 +201,7 @@ fn keep_running_field(
   fields : Map[Int32, String],
   results : Array[Int32],
   code : String,
-  nodes : Map[Int32, @xml.Node],
+  nodes : WordNodes,
   cache : Map[Int32, String],
 ) -> Unit raise @failure.Failure {
   guard !results.is_empty() else {

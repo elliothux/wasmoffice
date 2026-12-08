@@ -12,7 +12,7 @@ import { exportDocxPdf, presentDocx } from "./presentation.js";
 import { prepareDocxPaste } from "./document-fragment-images.js";
 
 serveDocument(
-  instantiateDocx,
+  (module) => instantiateDocx(module).deferSceneRegions(),
   async (
     session,
     command: OfficeCommand<

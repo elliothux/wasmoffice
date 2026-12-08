@@ -41,6 +41,8 @@ pub struct Package {
   index : Map[String, Entry]
   cache : Map[String, Bytes]
   budget : Budget
+  rewrite_size : Int64
+  decoded_size : Int64
   mut inflated : Int32
   mut closed : Bool
 }
@@ -401,7 +403,23 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
     }
   }
   self.finished = true
-  { source, index, cache: Map([]), budget, inflated: 0, closed: false, }
+  let mut rewrite_size = 22L
+  let mut decoded_size = 0L
+  for _, entry in index {
+    rewrite_size += (entry.local_end - entry.local_start).to_int64() +
+      entry.central_size.to_int64()
+    decoded_size += entry.decoded.to_int64()
+  }
+  {
+    source,
+    index,
+    cache: Map([]),
+    budget,
+    rewrite_size,
+    decoded_size,
+    inflated: 0,
+    closed: false,
+  }
 }
 
 ///|

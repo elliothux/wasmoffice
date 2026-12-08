@@ -18,28 +18,6 @@ fn Session::prepare(
 }
 
 ///|
-fn Session::read_edited_page(
-  self : Session,
-  slide : Slide,
-  changes : Array[@xml.SourceChange],
-) -> (Slide, @xml.Edit) raise @failure.Failure {
-  let (document, edit) = slide.tree.document.edit_source(changes)
-  let tree = Tree::new(slide.tree.part, document)
-  let candidate = read_slide(
-    self.opc,
-    self.main,
-    self.cache,
-    tree,
-    index=self.source_index(slide.tree.part),
-    date_time=self.date_time,
-    parts=self.parts,
-    media=self.media,
-    reuse=self.reusable_page_objects(slide, tree, changes),
-  )
-  (candidate, edit)
-}
-
-///|
 fn Session::validate(
   self : Session,
   candidate : Slide,
@@ -139,7 +117,6 @@ fn Session::commit_slides(
   created_media~ : Map[String, Bytes] = Map([]),
   deleted~ : Array[Slide] = [],
   removed~ : Map[String, @xml.Document] = Map([]),
-  checkpoint~ : () -> Unit raise @failure.Failure = () => (),
   normalize_geometry~ : Bool = true,
   input_group~ : Int32? = None,
   local_page~ : String? = None,
@@ -147,7 +124,8 @@ fn Session::commit_slides(
   let parts = parts.copy()
   let edits = edits.copy()
   self.sync_show_range(slides.length(), parts, edits)
-  let slides = if self.source_inheritance_changed(edits, parts) {
+  let slides = if local_page is None &&
+    self.source_inheritance_changed(edits, parts) {
     slides.mapi((index, slide) => {
       read_slide(
         self.opc,
@@ -245,7 +223,7 @@ fn Session::commit_slides(
     removed=removed_parts,
     payload_only=local_page is Some(_),
   )
-  checkpoint()
+  (self.source_checkpoint)()
   self.record_history(
     {
       before_content_revision: self.content_revision,
@@ -274,6 +252,11 @@ fn Session::commit_slides(
   self.selection = after
   if self.slides.any(slide => slide.tree.part == after.slide) {
     self.last_slide = after.slide
+  }
+  if local_page is Some(_) &&
+    self.theme_query is Some(theme) &&
+    theme.revision == self.revision {
+    self.theme_query = Some({ ..theme, revision: self.revision + 1, })
   }
   self.revision += 1
   self.content_revision = self.revision
@@ -449,6 +432,7 @@ pub fn Session::undo(
       slides
     }
     self.validate_slides(main, slides, parts~, media~, removed=removed_parts)
+    (self.source_checkpoint)()
     // Preserve identity allocation after later edits were undone, for their next redo.
     if !removed.is_empty() {
       entry.created = removed

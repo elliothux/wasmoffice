@@ -53,7 +53,6 @@ fn Session::formatting_styles(
   range : ParagraphRange,
 ) -> (Array[RunStyle], Array[String]) raise @failure.Failure {
   let styles = self.styles([])
-  let all_texts = docx_texts(tree)
   let result : Array[RunStyle] = []
   let identifiers : Array[String] = []
   let collapsed = range.start.paragraph == range.end.paragraph &&
@@ -65,7 +64,7 @@ fn Session::formatting_styles(
     None
   }
   for paragraph in range.paragraphs {
-    let texts = all_texts.filter(item => item.paragraph == paragraph)
+    let texts = tree.paragraph_texts(paragraph)
     let mut cursor = 0
     let mut selected = false
     let first = if paragraph == range.start.paragraph {
@@ -206,7 +205,7 @@ fn Session::formatting_range(
   notes~ : Bool = false,
   math~ : Bool = false,
 ) -> ParagraphRange raise @failure.Failure {
-  let tree = WordTree::new(document)
+  let tree = self.tree_for(document)
   if self.tracking_context is Some(_) ||
     tree.has_review_markup(selection.anchor.paragraph) ||
     tree.has_review_markup(selection.focus.paragraph) {

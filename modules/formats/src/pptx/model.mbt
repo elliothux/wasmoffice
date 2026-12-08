@@ -120,6 +120,7 @@ priv struct Object {
   geometry : Geometry?
   geometry_missing : Bool
   default_placeholder_bounds : Bool
+  may_have_placeholder : Bool
   // Cached SmartArt text-frame edges, normalized to the shape frame.
   text_rect : (Double, Double, Double, Double)?
   preset : String
@@ -220,11 +221,15 @@ priv struct Slide {
 
 ///|
 fn Slide::title(self : Slide) -> String {
-  self.objects
-  .iter()
-  .find_first(object => !object.hidden && !object.text().is_empty())
-  .map(object => object.text())
-  .unwrap_or("")
+  for object in self.objects {
+    if !object.hidden && !object.paragraphs.is_empty() {
+      let text = object.text()
+      if !text.is_empty() {
+        return text
+      }
+    }
+  }
+  ""
 }
 
 ///|

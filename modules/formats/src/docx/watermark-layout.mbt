@@ -30,11 +30,16 @@ pub fn Session::page_positioned(
   guard layout.revision == self.revision else {
     @failure.reject("stale-layout", "Watermarks require the current layout")
   }
-  let tree = WordTree::new(self.display_document())
+  let tree = self.tree_for(self.display_document())
   let base = layout.positioned(window~)
-  if !tree.order.any(id => {
-      tree.nodes[id].uri == word_uri && tree.nodes[id].name == "headerReference"
-    }) {
+  if !tree.has_headers ||
+    (
+      tree.has_alternate &&
+      !tree.order.any(id => {
+        tree.nodes[id].uri == word_uri &&
+        tree.nodes[id].name == "headerReference"
+      })
+    ) {
     return base
   }
   let sections = tree.page_sections()

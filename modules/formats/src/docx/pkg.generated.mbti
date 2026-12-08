@@ -378,7 +378,7 @@ pub fn Session::erase_ink(Self, Int32, @layout.Layout, Int32, Double, Double) ->
 pub fn Session::export_markup(Self, Int32, String, Int32, layout? : @layout.Layout) -> Bytes raise @failure.Failure
 pub fn Session::find(Self, Int32, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::finish_drawing_gesture(Self, Int32, Int32, Double, Double, page? : Int32) -> @json.Json raise @failure.Failure
-pub fn Session::flow(Self) -> @layout.Flow raise @failure.Failure
+pub fn Session::flow(Self, retain_text? : Bool) -> @layout.Flow raise @failure.Failure
 pub fn Session::formatting_on_layout(Self, FormattingQuery, @layout.Layout) -> FormattingQuery raise @failure.Failure
 pub fn Session::formatting_query(Self, Int32, Selection, layout? : @layout.Layout) -> FormattingQuery raise @failure.Failure
 pub fn Session::image_bytes(Self, String) -> Bytes raise @failure.Failure
@@ -432,6 +432,7 @@ pub fn Session::save(Self) -> Bytes raise @failure.Failure
 pub fn Session::select(Self, Int32, Selection) -> @json.Json raise @failure.Failure
 pub fn Session::select_all(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::selected_text(Self, Int32, Selection, cut? : Bool, layout? : @layout.Layout) -> String raise @failure.Failure
+pub fn Session::selection_is_drawing(Self, Selection) -> Bool raise @failure.Failure
 pub fn Session::selection_rects(Self, @layout.Layout, Selection) -> Array[@layout.SelectionRect] raise @failure.Failure
 pub fn Session::set_character_format(Self, Int32, Selection, CharacterFormat, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::set_cover_page(Self, Int32, String?, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
@@ -473,6 +474,7 @@ pub fn Session::update_drawing_gesture(Self, Int32, Int32, Double, Double, page?
 pub fn Session::update_list_level(Self, Int32, Int32, Int32, ListLevelFormat) -> @json.Json raise @failure.Failure
 pub fn Session::update_style(Self, Int32, String, CharacterFormat, ParagraphFormat, name? : String?, based_on? : FormatChange[String], reset? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::watermark(Self, Int32, Int32) -> @json.Json raise @failure.Failure
+pub fn Session::watermark_images(Self) -> Array[String] raise @failure.Failure
 
 pub(all) struct TableBorderStyle {
   style : String

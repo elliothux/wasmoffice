@@ -51,13 +51,14 @@ export class OutlineDelta {
       if (!entry || typeof entry !== "object") return entry;
       const record = entry as Record<string, unknown>;
       if (
-        (Array.isArray(record.regions) ||
-          record.flatScene instanceof ArrayBuffer) &&
+        (record.flatScene instanceof ArrayBuffer ||
+          Array.isArray(record.regions)) &&
         Array.isArray(record.outlines)
       ) {
         drawing = true;
         return { ...record, outlines: record.outlines.map(outline) };
       }
+      if (record.flatScene instanceof ArrayBuffer) return { ...record };
       if (!dictionary) return entry;
       let result = record;
       for (const key of [

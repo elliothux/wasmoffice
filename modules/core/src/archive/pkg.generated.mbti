@@ -29,6 +29,8 @@ pub struct Package {
   index : Map[String, Entry]
   cache : Map[String, Bytes]
   budget : Budget
+  rewrite_size : Int64
+  decoded_size : Int64
   mut inflated : Int32
   mut closed : Bool
 }

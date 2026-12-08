@@ -1,7 +1,28 @@
-import { sceneRasterRegion } from "@wasmoffice/wasm/abi/flat-scene";
+import {
+  SceneStrings,
+  sceneRegionAt,
+  sceneRasterRegion,
+  sceneRasterSource,
+} from "@wasmoffice/wasm/abi/flat-scene";
+import type { SceneRasterSource } from "@wasmoffice/wasm/abi/flat-scene";
 import { CanvasRenderer } from "./drawing.js";
-import { intersectsDamage } from "./drawing-damage.js";
-import type { RasterCommand, RasterFrame } from "./raster-frame.js";
+import { intersectsDamage, rasterPatchNodes } from "./drawing-damage.js";
+import { closeSurfaceBitmaps } from "./image.js";
+import type {
+  RasterCommand,
+  RasterFrame,
+  RasterPaint,
+} from "./raster-frame.js";
+
+const retainedScenes = 2;
+const retainedSceneBytes = 8 * 1024 * 1024;
+const retainedOutlineUnits = 1024 * 1024;
+
+interface RetainedScene {
+  readonly data: ArrayBuffer;
+  readonly outlines: RasterFrame["outlines"];
+  readonly regions: Map<number, SceneRasterSource>;
+}
 
 export function isRasterCommand(command: {
   operation: string;
@@ -23,6 +44,7 @@ class WorkerRaster {
     this.colors,
   );
   private hasBase = false;
+  private baseIds = new Set<string>();
 
   constructor(
     private readonly base: OffscreenCanvas,
@@ -40,7 +62,7 @@ class WorkerRaster {
     }
   }
 
-  async paint(frame: RasterFrame): Promise<ImageBitmap> {
+  async paint(frame: RasterPaint, retained = false): Promise<ImageBitmap> {
     const { width, height, scale, damage } = frame;
     for (const { key, bitmap, colors, pixels } of frame.bitmaps) {
       this.images.get(key)?.close();
@@ -52,12 +74,29 @@ class WorkerRaster {
       else this.pixels.delete(key);
     }
     this.retainImages(new Set(frame.images));
+    if (frame.baseIds) this.baseIds = new Set(frame.baseIds);
+    const baseIds = this.baseIds;
+    const partial = damage.width !== width || damage.height !== height;
+    let source = frame.source;
+    if (retained) {
+      const nodes = source.region.nodes;
+      source = {
+        ...source,
+        region: {
+          ...source.region,
+          ...(partial &&
+            nodes && {
+              nodes: rasterPatchNodes(nodes, baseIds, damage, scale),
+            }),
+          ...(frame.officeImageSampling && { imageSampling: "office" }),
+        },
+      };
+    }
     const layout = {
-      regions: [sceneRasterRegion(frame.source)],
+      regions: [sceneRasterRegion(source)],
       outlines: frame.outlines,
       images: [...frame.images],
     };
-    const baseIds = new Set(frame.baseIds);
     if (baseIds.size) {
       if (frame.refreshBase || !this.hasBase) {
         this.hasBase = false;
@@ -90,7 +129,6 @@ class WorkerRaster {
     if (this.active.height !== height) this.active.height = height;
     const target = this.active.getContext("2d");
     if (!target) throw new Error("Active canvas is unavailable");
-    const partial = damage.width !== width || damage.height !== height;
     target.save();
     try {
       target.resetTransform();
@@ -157,6 +195,32 @@ class WorkerRaster {
 
 export class WorkerRasters {
   private readonly layers = new Map<number, WorkerRaster>();
+  private readonly scenes = new Map<number, RetainedScene>();
+  private readonly strings = new SceneStrings();
+  private nextScene = 0;
+
+  retain(
+    data: ArrayBuffer,
+    sent: ArrayBuffer,
+    outlines: RasterFrame["outlines"],
+  ): number | undefined {
+    if (data.byteLength > retainedSceneBytes) return undefined;
+    let units = 0;
+    for (const { key, path } of outlines) {
+      units += key.length + path.length;
+      if (units > retainedOutlineUnits) return undefined;
+    }
+    const oldest = this.scenes.keys().next();
+    if (this.scenes.size === retainedScenes && !oldest.done)
+      this.scenes.delete(oldest.value);
+    const id = ++this.nextScene;
+    this.scenes.set(id, {
+      data: sent === data ? data.slice(0) : data,
+      outlines,
+      regions: new Map(),
+    });
+    return id;
+  }
 
   execute(command: RasterCommand): Promise<ImageBitmap> | null {
     switch (command.operation) {
@@ -173,7 +237,31 @@ export class WorkerRasters {
       case "paintSceneRaster": {
         const raster = this.layers.get(command.id);
         if (!raster) throw new Error("Scene raster is closed");
-        return raster.paint(command.frame);
+        const frame = command.frame;
+        if ("source" in frame) return raster.paint(frame);
+        const { id, index } = frame.scene;
+        const retained = this.scenes.get(id);
+        if (!retained) {
+          closeSurfaceBitmaps(frame.bitmaps);
+          return null;
+        }
+        let source = retained.regions.get(index);
+        try {
+          if (!source) {
+            source = sceneRasterSource(
+              sceneRegionAt(retained.data, index, this.strings),
+            );
+            if (!source) throw new Error("Missing retained raster source");
+            retained.regions.set(index, source);
+          }
+        } catch (error) {
+          closeSurfaceBitmaps(frame.bitmaps);
+          throw error;
+        }
+        return raster.paint(
+          { ...frame, outlines: retained.outlines, source },
+          true,
+        );
       }
     }
   }
@@ -181,5 +269,7 @@ export class WorkerRasters {
   clear(): void {
     for (const raster of this.layers.values()) raster.dispose();
     this.layers.clear();
+    this.scenes.clear();
+    this.strings.clear();
   }
 }

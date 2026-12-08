@@ -53,7 +53,7 @@ pub fn circular_sector(Double, Double, Double, Double, Double, inner? : Double, 
 
 pub fn flat_scene(Array[DrawingRegion], wide? : Bool, grid? : (Array[Border], Array[Border])?) -> Bytes
 
-pub fn flat_scene_blocks(Array[DrawingRegion], Map[String, Array[PositionedPrimitive]], previous? : SceneBlockCache) -> (Bytes, SceneBlockCache)
+pub fn flat_scene_blocks(Array[DrawingRegion], Array[Array[PositionedPrimitive]], previous? : SceneBlockCache) -> (Bytes, SceneBlockCache)
 
 pub fn font_profile_identity(Map[String, String], String) -> String?
 
@@ -65,7 +65,7 @@ pub fn line_chart(String) -> Bool
 
 pub fn numbering_value(String, Int32) -> String raise @failure.Failure
 
-pub fn paginate(TextProbe, Flow, Map[String, String], Images, source_versions? : Bool) -> Layout raise @failure.Failure
+pub fn paginate(TextProbe, Flow, Map[String, String], Images, source_versions? : Bool, share_geometry? : Bool) -> Layout raise @failure.Failure
 
 pub fn percent_stacked_chart(String) -> Bool
 
@@ -990,7 +990,7 @@ pub(all) struct PositionedDocument {
   fonts : Array[FontInfo]
   links : Array[PageLink]
 }
-pub fn PositionedDocument::drawing(Self, Images, clear? : Bool, stroke_raster? : StrokeRaster, glyph_raster? : GlyphRaster) -> Array[DrawingRegion] raise @failure.Failure
+pub fn PositionedDocument::drawing(Self, Images, clear? : Bool, stroke_raster? : StrokeRaster, glyph_raster? : GlyphRaster, share_empty? : Bool) -> Array[DrawingRegion] raise @failure.Failure
 pub fn PositionedDocument::drawing_images(Self, Images) -> Array[String] raise @failure.Failure
 
 pub(all) struct PositionedPage {

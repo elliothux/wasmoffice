@@ -28,7 +28,7 @@ fn Pagination::body(
     self.balance
     .map(value => Json::array([Json(value.0), Json(value.1)]))
     .unwrap_or(Json::null()),
-    Json(cache.profile),
+    Json(cache.profile.source),
   ]).stringify()
   let previous = match previous {
     Some(old) if old.context == context && keys is Some(_) => Some(old)
@@ -37,13 +37,23 @@ fn Pagination::body(
   let mut prefix = 0
   let mut suffix = 0
   let positions : Array[PagePosition] = []
+  // Single-column paragraph layout writes only to the current frame.
+  let share_frames = cache.share_geometry &&
+    self.columns.count == 1 &&
+    flow.tables.is_empty()
   if previous is Some(old) && keys is Some(current) {
     while prefix < old.keys.length().min(current.length()) &&
           old.keys[prefix] == current[prefix] {
       prefix += 1
     }
     if prefix == old.keys.length() && prefix == current.length() {
-      self.restore(old, old.positions.last().unwrap(), images)
+      self.restore(
+        old,
+        old.positions.last().unwrap(),
+        images,
+        cache.share_geometry,
+        share_frames,
+      )
       for index, block in blocks {
         self.retain_block(
           block,
@@ -61,7 +71,13 @@ fn Pagination::body(
           current[current.length() - suffix - 1] {
       suffix += 1
     }
-    self.restore(old, old.positions[prefix], images)
+    self.restore(
+      old,
+      old.positions[prefix],
+      images,
+      cache.share_geometry,
+      share_frames,
+    )
     positions.append(old.positions[0:prefix + 1].to_owned())
     for index in 0..<prefix {
       self.retain_block(
@@ -79,6 +95,7 @@ fn Pagination::body(
   let prefix_pages = self.pages.length() - 1
   let mut reused = prefix_pages
   let mut reflowed = 1
+  let mut tail = None
   let mut index = prefix
   while index < blocks.length() {
     if previous is Some(old) &&
@@ -90,25 +107,31 @@ fn Pagination::body(
       let now = self.position()
       if now.stable(before) &&
         (self.pageSetups.is_empty() || now.page == before.page) &&
-        self.page_at(now.page).to_json() == self.page_at(before.page).to_json() &&
+        self.page_at(now.page).same_setup(self.page_at(before.page)) &&
         (
           (now.page / self.columns.count - before.page / self.columns.count) % 2 ==
           0 ||
           self.setups.is_empty() ||
-          self.setups[1].to_json() == self.setups[2].to_json()
+          self.setups[1].same_setup(self.setups[2])
         ) {
         reflowed = now.page - prefix_pages + 1
         reused += old.pages.length() - before.page - 1
-        self.append_tail(old, before, images)
+        tail = Some((now.page + 1, before.page + 1))
+        self.append_tail(
+          old,
+          before,
+          images,
+          cache.share_geometry,
+          share_frames,
+        )
         for next in (old_index + 1)..<old.positions.length() {
           positions.push(translated_position(old.positions[next], before, now))
         }
         for next in index..<blocks.length() {
-          let source_index = old_index + next - index
           self.retain_block(
             blocks[next],
-            translated_position(old.positions[source_index], before, now),
-            translated_position(old.positions[source_index + 1], before, now),
+            positions[next],
+            positions[next + 1],
             cache,
             probe,
             profile,
@@ -133,29 +156,21 @@ fn Pagination::body(
     reflowed = self.pages.length() - prefix_pages
   }
   let next = if keys is Some(keys) {
-    let outlines = Map([])
-    let units = PaginationCache::units(
+    PaginationCache::capture(
       context,
       keys,
       positions,
       self.pages,
-      outlines,
+      previous.map(old => { old, prefix: prefix_pages, tail, }),
+      cache.share_geometry,
     )
-    if units <= 1048576 {
-      Some({
-        units,
-        context,
-        keys,
-        positions,
-        pages: self.pages.map(page => {
-          page.copy_geometry(outlines=Some(outlines))
-        }),
-      })
-    } else {
-      None
-    }
   } else {
     None
   }
   (reflowed, reused, next)
+}
+
+///|
+fn PageSetup::same_setup(self : PageSetup, other : PageSetup) -> Bool {
+  physical_equal(self, other) || self.to_json() == other.to_json()
 }

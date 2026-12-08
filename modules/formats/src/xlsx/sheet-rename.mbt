@@ -199,7 +199,6 @@ fn Session::sheet_rename_reason(
         return "Worksheet resource references require renaming support"
       }
     }
-    let reference_sensitive = self.read_cache().reference_sensitive
     for sheet in self.sheets {
       ignore(self.read_sheet_notes(sheet, allow_threads=threads))
       if threads {
@@ -262,16 +261,7 @@ fn Session::sheet_rename_reason(
           return "Worksheet content requires reference-aware renaming"
         }
       }
-      let needs_scan = reference_sensitive
-        .get(sheet.id)
-        .unwrap_or_else(() => {
-          let found = tree.document
-            .nodes()
-            .any(node => tree.reference_problem(node) is Some(_))
-          reference_sensitive[sheet.id] = found
-          found
-        })
-      if !needs_scan {
+      if !sheet.has_reference_markup {
         continue
       }
       for node in tree.document.nodes() {

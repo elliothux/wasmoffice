@@ -93,7 +93,13 @@ pub fn call(
       @failure.reject("session-required", "Open a PPTX presentation first")
     }
     if session_handlers.get(operation) is Some(handler) {
-      let value = handler(context, session, request) catch {
+      let value = try {
+        if context.ranged is Some(_) && request is { "deferQuery": True, .. } {
+          session.edit_without_query(() => handler(context, session, request))
+        } else {
+          handler(context, session, request)
+        }
+      } catch {
         @failure.Failure(..) as error => {
           if context.ranged is Some(ranged) {
             ranged.ranges.require_ranges()

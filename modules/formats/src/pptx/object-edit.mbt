@@ -344,17 +344,11 @@ pub fn Session::edit_objects(
   change : ObjectEdit,
   probe : @layout.TextProbe,
   profile : Map[String, String],
-  defer_query~ : Bool = false,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
   if change is Visibility(part, id, hidden) {
-    return self.set_object_visibility(part, id, hidden, defer_query)
-  }
-  guard !defer_query else {
-    @failure.reject(
-      "invalid-operation", "Deferred query requires an object visibility edit",
-    )
+    return self.set_object_visibility(part, id, hidden)
   }
   if change is InsertConnector(kind, start, end) {
     return self.edit_connector(kind, start, end, true)

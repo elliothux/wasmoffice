@@ -224,6 +224,7 @@ pub fn Session::transform(
   height : Double,
   slide_position~ : Bool = false,
   compact~ : Bool = false,
+  query~ : Bool = true,
 ) -> Json raise @failure.Failure {
   self.apply_transform(
     revision,
@@ -235,7 +236,11 @@ pub fn Session::transform(
     slide_position,
     check_frame_locks=true,
   )
-  self.query_state(compact_drag=compact)
+  if query {
+    self.query_state(compact_drag=compact)
+  } else {
+    Json::null()
+  }
 }
 
 ///|

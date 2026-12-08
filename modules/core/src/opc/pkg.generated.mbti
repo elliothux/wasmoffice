@@ -38,6 +38,7 @@ pub fn Package::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Fa
 pub fn Package::part_probe(Self, String) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
 pub fn Package::relationships(Self, replacements? : Map[String, Bytes], removed? : Array[String]) -> ReadOnlyArray[Relationship] raise @failure.Failure
+pub fn Package::relationships_for(Self, String) -> ReadOnlyArray[Relationship] raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> @archive.Writer raise @failure.Failure
 pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String], validated_xml? : @set.Set[String]) -> Unit raise @failure.Failure

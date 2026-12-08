@@ -46,16 +46,16 @@ async function execute(
   const file = files.get(session);
   if (!file) return session.execute(command);
   if (
-    (command.operation === "editPptxSlides" &&
-      (command.change.action === "copy" ||
-        command.change.action === "delete")) ||
-    (command.operation === "editPptxObjects" &&
-      command.change.action === "visibility")
+    command.operation === "editPptxSlides" ||
+    command.operation === "editPptxObjects" ||
+    command.operation === "commitPptxFrame" ||
+    command.operation === "undoPptx" ||
+    command.operation === "redoPptx"
   ) {
-    // Range requests during this call stop before the commit boundary.
+    // The model stops for missing ranges before it publishes an edit or history step.
     const commit = { ...command, deferQuery: true };
     await readPptxFile(session, file, () => session.execute(commit));
-    // The new selection can reference cold parts. Only replay the readback.
+    // The new selection can reference cold parts. Read them without replaying the edit.
     return readPptxFile(session, file, () =>
       session.execute({ operation: "queryPptx" }),
     );
@@ -96,7 +96,7 @@ async function execute(
 }
 
 serveDocument(
-  instantiatePptx,
+  (module) => instantiatePptx(module).deferSceneRegions(),
   async (
     session,
     command:

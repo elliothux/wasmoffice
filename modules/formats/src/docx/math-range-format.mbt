@@ -4,7 +4,6 @@ fn ParagraphRange::math_roots(
   tree : WordTree,
 ) -> Array[Int32] {
   let roots : Array[Int32] = []
-  let texts = docx_texts(tree)
   for paragraph in self.paragraphs {
     let start = if paragraph == self.start.paragraph {
       self.start.offset
@@ -16,7 +15,7 @@ fn ParagraphRange::math_roots(
     } else {
       2147483647
     }
-    for item in texts.filter(item => item.paragraph == paragraph); offset = 0 {
+    for item in tree.paragraph_texts(paragraph); offset = 0 {
       let node = tree.nodes[item.id]
       let length = inline_text(node).length()
       if node.uri == math_uri && start < offset + length && end > offset {

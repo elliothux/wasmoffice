@@ -138,6 +138,9 @@ fn Flow::resolve_body_fields(
 fn Flow::body_field_paragraphs(
   self : Flow,
 ) -> Array[Paragraph] raise @failure.Failure {
+  if self.tables.is_empty() {
+    return self.paragraphs
+  }
   let paragraphs : Array[Paragraph] = []
   let mut table = 0
   for index in 0..<=self.paragraphs.length() {

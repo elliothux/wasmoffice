@@ -39,42 +39,60 @@ let table_style_regions : Array[String] = [
 ]
 
 ///|
+fn table_style_target(
+  document : @xml.Document,
+  owner : String,
+) -> String? raise @failure.Failure {
+  let root = document.nodes()[0].id
+  let links = document
+    .nodes()
+    .filter(node => {
+      node.parent == root &&
+      node.name == "Relationship" &&
+      node.uri == "http://schemas.openxmlformats.org/package/2006/relationships" &&
+      node.attribute("Type") == Some(relationship_uri + "/tableStyles")
+    })
+  table_profile(links.length() <= 1, "Multiple table style resources")
+  links
+  .get(0)
+  .map(link => {
+    table_profile(
+      link.attribute("TargetMode") != Some("External"),
+      "External table styles are protected",
+    )
+    @opc.resolve_target(owner, link.attribute("Target").unwrap_or(""))
+  })
+}
+
+///|
 fn read_table_styles(
   opc : @opc.Package,
   main : Tree,
   cache : SourceCache,
   parts : Map[String, @xml.Document],
 ) -> TableStyleBook raise @failure.Failure {
-  let builtins = builtin_table_styles()
-  let styles : Map[String, Ref] = Map([])
-  for node in builtins.all(builtins.document.nodes()[0].id, "tblStyle") {
-    styles[node.attribute("styleId").unwrap().to_upper()] = {
-      tree: builtins,
-      node,
+  let builtins = cache.table_styles.unwrap_or_else(() => {
+    let tree = builtin_table_styles()
+    let styles : Map[String, Ref] = Map([])
+    for node in tree.all(tree.document.nodes()[0].id, "tblStyle") {
+      styles[node.attribute("styleId").unwrap().to_upper()] = { tree, node, }
     }
-  }
+    cache.table_styles = Some(styles)
+    styles
+  })
   let path = relationship_part(main.part)
-  let document = parts.get(path).unwrap_or_else(() => opc.xml(path))
-  let links = document
-    .nodes()
-    .filter(node => {
-      node.parent == document.nodes()[0].id &&
-      node.name == "Relationship" &&
-      node.uri == "http://schemas.openxmlformats.org/package/2006/relationships" &&
-      node.attribute("Type") == Some(relationship_uri + "/tableStyles")
-    })
-  table_profile(links.length() <= 1, "Multiple table style resources")
-  guard links.get(0) is Some(link) else {
-    return { part: None, styles, reason: "", }
+  let target = if parts.get(path) is Some(document) {
+    table_style_target(document, main.part)
+  } else if cache.table_style_link is Some((part, target)) && part == main.part {
+    target
+  } else {
+    let target = table_style_target(opc.xml(path), main.part)
+    cache.table_style_link = Some((main.part, target))
+    target
   }
-  table_profile(
-    link.attribute("TargetMode") != Some("External"),
-    "External table styles are protected",
-  )
-  let resolved = @opc.resolve_target(
-    main.part,
-    link.attribute("Target").unwrap_or(""),
-  )
+  guard target is Some(resolved) else {
+    return { part: None, styles: builtins, reason: "", }
+  }
   let target = opc.names
     .get(resolved.to_lower())
     .unwrap_or_else(() => {
@@ -95,6 +113,7 @@ fn read_table_styles(
     tree.children.get(root.id).unwrap_or([]).length() == nodes.length(),
     "Unsupported table style catalog",
   )
+  let styles = builtins.copy()
   let seen : Map[String, Bool] = Map([])
   for node in nodes {
     let id = node.attribute("styleId").unwrap_or("").to_upper()

@@ -12,7 +12,6 @@ priv struct ReadCache {
   notes : Map[(String, Bool), SheetNotes?]
   threads : Map[String, SheetThreads]
   objects : Map[String, (Dimensions, Array[SheetObject], Array[String])]
-  reference_sensitive : Map[String, Bool]
   mut conditional : ConditionalRead?
   mut chart_tiles : ChartTiles?
 }
@@ -47,7 +46,6 @@ fn Session::read_cache(self : Session) -> ReadCache {
     notes: Map([]),
     threads: Map([]),
     objects: Map([]),
-    reference_sensitive: Map([]),
     conditional: None,
     chart_tiles: None,
   }

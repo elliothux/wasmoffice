@@ -283,6 +283,13 @@ fn Pagination::finish_notes(
     32768 - self.count else {
     @failure.reject("limit-exceeded", "Note line budget exceeded")
   }
+  if stories.is_empty() &&
+    self.notePages.is_empty() &&
+    self.noteCursor == self.notePending.length() {
+    self.noteBodyEnds[self.pages.length() - 1] = self.y + self.after
+    self.noteBodyHeight = 0
+    return Array::makei(self.pages.length(), _ => [])
+  }
   for note in stories {
     for paragraph in note.content {
       self.paragraph(

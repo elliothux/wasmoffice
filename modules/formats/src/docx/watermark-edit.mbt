@@ -24,7 +24,7 @@ pub fn Session::watermark(
     @failure.reject("invalid-operation", "Invalid page section")
   }
   try {
-    let tree = WordTree::new(self.display_document())
+    let tree = self.tree_for(self.display_document())
     guard tree.page_sections().get(sectionIndex) is Some(_) else {
       @failure.reject("invalid-operation", "Unknown page section")
     }
@@ -36,14 +36,6 @@ pub fn Session::watermark(
       .bind(part => sources[part])
       .map(mark => mark.value)
     })
-    let images : Array[String] = []
-    for source in sources.values() {
-      if source is Some({ value: Picture(Resource(key), _, _, _), .. }) &&
-        !images.contains(key) {
-        images.push(key)
-      }
-    }
-    images.sort()
     let reason = try {
       ignore(self.editable_page_section(tree, target=Some(sectionIndex)))
       ""
@@ -60,7 +52,7 @@ pub fn Session::watermark(
       "revision": revision,
       "mixed": reason.is_empty() && values.any(value => value != values[0]),
       "reason": reason,
-      "images": images,
+      "images": watermark_image_keys(sources),
     }
   } catch {
     @failure.Failure(code="invalid-operation", ..) as error => raise error

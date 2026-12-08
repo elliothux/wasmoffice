@@ -34,7 +34,7 @@ fn paint_fill(
     }
     return Some(fill)
   }
-  let source = tree.document.source()[fill.start:fill.end]
+  let source = tree.document.source_view(fill.start, fill.end)
   let group_fill = fill.name == "grpFill" &&
     ["spPr", "grpSpPr"].contains(properties.node.name)
   guard (["noFill", "solidFill"].contains(fill.name) || group_fill) &&

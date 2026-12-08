@@ -65,5 +65,6 @@ fn Sheet::parse_cell_updates(
   }
   guard modified.length() == updates.length() else { return None }
   let cells = self.cells.replace_existing(modified)
+  // The cell writer retains unknown children and only emits standard cell payloads.
   Some({ ..self, document: tree.document, cells, text_units, })
 }

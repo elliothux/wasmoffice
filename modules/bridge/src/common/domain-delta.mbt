@@ -55,6 +55,10 @@ pub fn DomainDelta::indexed(
   let previous = self.entries.get(name)
   let epoch = previous.map(entry => entry.0 + 1).unwrap_or(1)
   if previous is Some((base, Array(before))) {
+    if physical_equal(before, items) {
+      fields[key] = { "_domain": name, "epoch": base }
+      return
+    }
     let changes : Array[Json] = []
     for index, item in items {
       if before.get(index) is Some(old) &&

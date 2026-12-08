@@ -84,6 +84,7 @@ export function checkFontInput(
 
 export class WasmSession<Limits extends InputLimits = InputLimits> {
   private closed = false;
+  private workerScenes = false;
   private limits: Limits | undefined;
   private readonly outlines = new OutlineDelta();
   private readonly domains = new DomainDelta();
@@ -99,6 +100,12 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
 
   protected checkOpen(): void {
     if (this.closed) throw new Error("Session is closed");
+  }
+
+  /** @internal A Worker forwards scene bytes and reads regions for local paint only. */
+  deferSceneRegions(): this {
+    this.workerScenes = true;
+    return this;
   }
 
   private invokeRaw(name: string, ...args: unknown[]): unknown {
@@ -120,9 +127,20 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
         const scene = this.outputBytes(slot).buffer;
         delete value.sceneSlot;
         value.flatScene = scene;
-        value.regions = sceneRegions(scene);
+        if (!this.workerScenes) value.regions = sceneRegions(scene);
       });
-      return this.domains.decode(this.outlines.update(result.value));
+      const decoded = this.domains.decode(this.outlines.update(result.value));
+      if (this.workerScenes)
+        visitScenes(decoded, (value) => {
+          const scene = value.flatScene;
+          if (!(scene instanceof ArrayBuffer)) return;
+          let regions: ReturnType<typeof sceneRegions> | undefined;
+          Object.defineProperty(value, "regions", {
+            configurable: true,
+            get: () => (regions ??= sceneRegions(scene)),
+          });
+        });
+      return decoded;
     }
     const error = record(result.error);
     if (

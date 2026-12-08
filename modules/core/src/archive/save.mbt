@@ -21,6 +21,11 @@ pub fn Package::validate_change_sizes(
   removed~ : Array[String] = [],
 ) -> Int32 raise @failure.Failure {
   self.check()
+  // Most local edits only replace existing payloads. Retain the full walk
+  // for other rewrites and for the original per-entry error reporting.
+  if removed.is_empty() && self.replacement_size(replacements) is Some(size) {
+    return size
+  }
   let names : Map[String, Bool] = Map([])
   for name in removed {
     guard self.index.contains(name) &&
@@ -112,6 +117,37 @@ pub fn Package::validate_change_sizes(
     @failure.reject("limit-exceeded", "Output budget exceeded")
   }
   size
+}
+
+///|
+fn Package::replacement_size(
+  self : Package,
+  replacements : Map[String, Int64],
+) -> Int32? {
+  guard self.index.length() <= self.budget.entries &&
+    self.index.length() < 65535 else {
+    return None
+  }
+  let mut output = self.rewrite_size
+  let mut decoded = self.decoded_size
+  for name, size in replacements {
+    guard self.index.get(name) is Some(entry) &&
+      !name.contains("\u0000") &&
+      size >= 0L &&
+      size <= self.budget.entry_bytes.to_int64() else {
+      return None
+    }
+    output += 30L +
+      @utf8.encode(name).length().to_int64() +
+      size -
+      (entry.local_end - entry.local_start).to_int64()
+    decoded += size - entry.decoded.to_int64()
+  }
+  guard output <= self.budget.output_bytes.to_int64() &&
+    decoded <= self.budget.total_bytes.to_int64() else {
+    return None
+  }
+  Some(output.to_int())
 }
 
 ///|

@@ -4,9 +4,10 @@ import { imageSampleAtlasPixelBudget } from "./drawing-image-atlas.js";
 import {
   intersectsDamage,
   sameNode,
+  sameNodeOrder,
   sameRaster,
   sceneDamage,
-  staticNodes,
+  staticNodeCount,
 } from "./drawing-damage.js";
 import { documentFailure } from "./connection.js";
 import { closeSurfaceBitmaps, type SurfaceBitmap } from "./image.js";
@@ -25,7 +26,38 @@ interface PaintedRegion {
   images: Map<string, ImageBitmap>;
   scale: number;
   base: readonly SceneNode[];
+  baseIds: ReadonlySet<string>;
+  uniqueNodes: boolean;
   worker: boolean;
+}
+
+function outlinePaths(
+  outlines: DrawingBatch["outlines"],
+  before?: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  if (before?.size === outlines.length) {
+    let index = 0;
+    let equal = true;
+    for (const [key, path] of before) {
+      const outline = outlines[index++]!;
+      if (outline.key === key && outline.path === path) continue;
+      equal = false;
+      break;
+    }
+    if (equal) return before;
+  }
+  const paths = new Map<string, string>();
+  for (const { key, path } of outlines) paths.set(key, path);
+  return paths;
+}
+
+function uniqueNodeIds(nodes: readonly SceneNode[]): boolean {
+  const ids = new Set<string>();
+  for (const { nodeId } of nodes) {
+    if (ids.has(nodeId)) return false;
+    ids.add(nodeId);
+  }
+  return true;
 }
 
 /** Canvas size, DPR, overlays and renderer resources shared by format hosts. */
@@ -331,17 +363,33 @@ export class CanvasSurface {
           ([key, bitmap]) => previous.images.get(key) === bitmap,
         );
       const nodes = page.nodes;
-      const base =
+      const baseCount =
         nodes &&
         !liveImages?.size &&
         width * height * (this.overlayCanvas ? 3 : 2) <= 16777216
-          ? staticNodes(nodes)
-          : [];
-      const baseIds = new Set(base.map((node) => node.nodeId));
-      const baseChanged =
-        !compatible ||
-        previous.base.length !== base.length ||
-        base.some((node, i) => !sameNode(previous.base[i]!, node));
+          ? staticNodeCount(nodes)
+          : 0;
+      let retainedBase = compatible && previous.base.length === baseCount;
+      if (retainedBase && previous && nodes)
+        for (let index = 0; index < baseCount; index++) {
+          if (sameNode(previous.base[index]!, nodes[index]!)) continue;
+          retainedBase = false;
+          break;
+        }
+      const baseChanged = !retainedBase;
+      const base =
+        retainedBase && previous
+          ? previous.base
+          : (nodes?.slice(0, baseCount) ?? []);
+      const baseIds =
+        retainedBase && previous
+          ? previous.baseIds
+          : new Set(base.map((node) => node.nodeId));
+      const ordered =
+        previous?.uniqueNodes === true &&
+        previous.region.nodes !== undefined &&
+        nodes !== undefined &&
+        sameNodeOrder(previous.region.nodes, nodes);
       const damage =
         compatible && !baseChanged && previous.region.nodes && nodes
           ? sceneDamage(
@@ -351,6 +399,7 @@ export class CanvasSurface {
               width,
               height,
               base.length,
+              ordered,
             )
           : undefined;
       const finish = () => {
@@ -358,12 +407,12 @@ export class CanvasSurface {
         if (!liveImages?.size && nodes)
           this.painted = {
             region: page,
-            outlines: new Map(
-              layout.outlines.map(({ key, path }) => [key, path]),
-            ),
-            images: new Map(this.images),
+            outlines: outlinePaths(layout.outlines, previous?.outlines),
+            images: compatible ? previous.images : new Map(this.images),
             scale,
             base,
+            baseIds,
+            uniqueNodes: ordered || uniqueNodeIds(nodes),
             worker,
           };
         this.key =
@@ -383,7 +432,7 @@ export class CanvasSurface {
             : { x: 0, y: 0, width, height };
         if (!patch.width || !patch.height) return finish();
         const raster = (this.raster ??= client.createSceneRaster());
-        const images = new Map(this.images);
+        const images = compatible ? previous.images : new Map(this.images);
         const bitmaps: SurfaceBitmap[] = [];
         for (const [key, bitmap] of images) {
           if (this.rasterImages.get(key) === bitmap) continue;
@@ -398,12 +447,7 @@ export class CanvasSurface {
         }
         return raster
           .paint({
-            source: this.options.officeImageSampling
-              ? {
-                  ...source,
-                  region: { ...source.region, imageSampling: "office" },
-                }
-              : source,
+            source,
             width,
             height,
             scale,
@@ -415,6 +459,7 @@ export class CanvasSurface {
             images: [...images.keys()],
             cacheImageSamples,
             cachePathMasks: this.options.cachePathMasks === true,
+            officeImageSampling: this.options.officeImageSampling === true,
           })
           .then((bitmap) => {
             try {

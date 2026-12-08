@@ -208,10 +208,20 @@ pub fn PositionedDocument::drawing(
   clear~ : Bool = true,
   stroke_raster~ : StrokeRaster = IntegerStroke,
   glyph_raster~ : GlyphRaster = IntegerGlyphs,
+  share_empty~ : Bool = false,
 ) -> Array[DrawingRegion] raise @failure.Failure {
   let fractional_screen = stroke_raster is FractionalStroke
   let coverage = stroke_raster is CoverageStroke
+  let mut empty : DrawingRegion? = None
   self.pages.map(page => {
+    if share_empty &&
+      page.primitives.is_empty() &&
+      empty is Some(region) &&
+      region.width.reinterpret_as_uint64() == page.width.reinterpret_as_uint64() &&
+      region.height.reinterpret_as_uint64() ==
+      page.height.reinterpret_as_uint64() {
+      return region
+    }
     let commands : Array[DrawCommand] = [
       ClipRect({ x: 0, y: 0, width: page.width, height: page.height, }),
     ]
@@ -373,7 +383,7 @@ pub fn PositionedDocument::drawing(
     if !fractional_screen {
       annotate_gradient_clips(commands, device=coverage)
     }
-    {
+    let region = {
       width: page.width,
       height: page.height,
       strokeRaster: stroke_raster,
@@ -385,6 +395,10 @@ pub fn PositionedDocument::drawing(
       commands,
       nodes,
     }
+    if share_empty && page.primitives.is_empty() {
+      empty = Some(region)
+    }
+    region
   })
 }
 

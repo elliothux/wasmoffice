@@ -520,13 +520,16 @@ fn[A] Layout::collect_semantics(
   self : Layout,
   retain : (Int32) -> A?,
   encode : (SemanticPage) -> A,
+  plain~ : Bool = false,
 ) -> Array[A] {
   let detached : Map[Int32, Array[PlacedDrawingFrame]] = Map([])
-  for page in self.pages {
-    for line in page.lines {
-      if line.caretOnly && !line.drawings.is_empty() {
-        let drawings = detached.get_or_init(line.paragraph, () => [])
-        drawings.append(line.drawings)
+  if !plain {
+    for page in self.pages {
+      for line in page.lines {
+        if line.caretOnly && !line.drawings.is_empty() {
+          let drawings = detached.get_or_init(line.paragraph, () => [])
+          drawings.append(line.drawings)
+        }
       }
     }
   }
@@ -617,6 +620,7 @@ pub fn Layout::semantic_json(
       values.get(index)
     },
     page => Json(page),
+    plain~,
   )
 }
 
@@ -630,6 +634,9 @@ fn Layout::same_semantic_lines(
   before : Array[Line],
   after : Array[Line],
 ) -> Bool {
+  if physical_equal(before, after) {
+    return true
+  }
   guard before.length() == after.length() else { return false }
   for i, old in before {
     let line = after[i]

@@ -54,9 +54,14 @@ fn Session::flow_sections(
   let headers : Map[String, @layout.RunningStory] = Map([])
   let footers : Map[String, @layout.RunningStory] = Map([])
   let identities : Map[(String, Int32), Int32] = Map([])
-  let has_footnotes = tree.order.any(id => {
-    tree.nodes[id].uri == word_uri && tree.nodes[id].name == "footnoteReference"
-  })
+  let has_footnotes = tree.has_footnotes &&
+    (
+      !tree.has_alternate ||
+      tree.order.any(id => {
+        tree.nodes[id].uri == word_uri &&
+        tree.nodes[id].name == "footnoteReference"
+      })
+    )
   let note_defaults = try {
     if has_footnotes {
       Some(self.note_settings("footnote"))

@@ -6,19 +6,8 @@ let diagram_drawing_uri = "http://schemas.microsoft.com/office/drawing/2008/diag
 
 ///|
 fn diagram_view(source : Tree) -> Tree {
-  let nodes = Map([])
-  let children : Map[Int32, Array[@xml.Node]] = Map([])
   // Cached shapes share PresentationML semantics; the view keeps the original XML.
-  for node in source.document.nodes() {
-    let node = if node.uri == diagram_drawing_uri {
-      { ..node, uri: presentation_uri, }
-    } else {
-      node
-    }
-    nodes[node.id] = node
-    children.get_or_init(node.parent, () => []).push(node)
-  }
-  { ..source, nodes, children, }
+  Tree::new(source.part, source.document, diagram=true)
 }
 
 ///|

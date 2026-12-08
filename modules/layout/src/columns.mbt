@@ -260,9 +260,12 @@ fn column_body(
         endnotes~,
         flushFootnotes~,
       )
+      if !wraps {
+        return (pagination, notes, reflowed, reused, next)
+      }
       let current = wrapping_rects(pagination.pages, columns.count) +
         pagination.wrapping.filter(rect => rect.start == -1)
-      if !wraps || Json(current) == Json(wrapping) {
+      if Json(current) == Json(wrapping) {
         return (pagination, notes, reflowed, reused, next)
       }
       wrapping = current

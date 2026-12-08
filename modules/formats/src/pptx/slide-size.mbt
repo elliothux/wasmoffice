@@ -73,6 +73,41 @@ fn check_size_guides(tree : Tree) -> Unit raise @failure.Failure {
 }
 
 ///|
+fn Tree::coordinate_changes(
+  self : Tree,
+  changes : Array[@xml.SourceChange],
+) -> Bool {
+  changes.all(change => {
+    let node = self.nodes[change.node]
+    guard node.uri == drawing_uri &&
+      node.name is ("off" | "ext" | "chOff" | "chExt") else {
+      return false
+    }
+    let offset = node.name is ("off" | "chOff")
+    let start = node.start + change.offset
+    guard node.attributes.any(attribute => {
+      attribute.uri.is_empty() &&
+      (if offset {
+        attribute.name is ("x" | "y")
+      } else {
+        attribute.name is ("cx" | "cy")
+      }) &&
+      attribute.start == start &&
+      attribute.end == start + change.length
+    }) else {
+      return false
+    }
+    // A bounded decimal token cannot modify element topology or namespace bindings.
+    try {
+      ignore(number(change.xml, if offset { -182880000 } else { 0 }, 182880000))
+      true
+    } catch {
+      _ => false
+    }
+  })
+}
+
+///|
 fn size_changes(
   tree : Tree,
   sx : Double,
@@ -176,25 +211,40 @@ fn size_changes(
 }
 
 ///|
-fn Session::slide_size_reason(self : Session) -> String {
-  let reason = self.slide_visibility_reason()
+fn Session::slide_size_reason(
+  self : Session,
+  reason : String,
+  source : RelationshipSnapshot,
+) -> String {
   if !reason.is_empty() {
     return reason
   }
   try {
-    if self.guide_properties() is Some(tree) {
-      ignore(guide_size_changes(tree, 1, 1))
-    }
-    for tree in self.size_trees() {
-      // The XML tree is immutable. Edits construct a new tree and must validate it again.
-      if !tree.size_checked {
-        ignore(size_changes(tree, 1, 1))
-        tree.size_checked = true
+    if source.size_design_checked {
+      for slide in self.slides {
+        slide.tree.check_size()
       }
+    } else {
+      if self.guide_properties() is Some(tree) {
+        ignore(guide_size_changes(tree, 1, 1))
+      }
+      for tree in self.size_trees() {
+        tree.check_size()
+      }
+      source.size_design_checked = true
     }
     ""
   } catch {
     @failure.Failure(message~, ..) => message
+  }
+}
+
+///|
+fn Tree::check_size(self : Tree) -> Unit raise @failure.Failure {
+  // A new XML tree must validate its transforms again.
+  if !self.size_checked {
+    ignore(size_changes(self, 1, 1))
+    self.size_checked = true
   }
 }
 

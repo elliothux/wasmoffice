@@ -106,7 +106,6 @@ fn Session::edit_inline_text(
   let plain : Map[Int32, String] = Map([])
   let changes = source.copy()
   let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
-  let original = document.source()
   let mut units = 0
   for id, text in replacements {
     let node = document.node(id)
@@ -203,8 +202,8 @@ fn Session::edit_inline_text(
           ["type", "clear"].contains(attribute.name)
         )
       }) &&
-      !original[node.start:node.end].contains("<!--") &&
-      !original[node.start:node.end].contains("<?") else {
+      !tree.source[node.start:node.end].contains("<!--") &&
+      !tree.source[node.start:node.end].contains("<?") else {
       @failure.reject(
         "protected-content", "Unknown inline markup prevents replacement",
       )
@@ -219,7 +218,7 @@ fn Session::edit_inline_text(
       xml,
     })
   }
-  document.edit_text(plain, source=changes)
+  document.edit_text(plain, source=changes, defer_source=changes.is_empty())
 }
 
 ///|

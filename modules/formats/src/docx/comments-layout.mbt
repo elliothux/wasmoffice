@@ -14,7 +14,8 @@ pub fn Session::comment_overlays(
     let entries = source.map(s => s.entries).unwrap_or([])
     let known = Map::from_array(entries.map(e => (e.key, true)))
     let anchors = Map::from_array(
-      WordTree::new(self.display_document())
+      self
+      .tree_for(self.display_document())
       .comment_anchors()
       .map(a => (a.key, a)),
     )

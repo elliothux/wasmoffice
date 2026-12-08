@@ -178,7 +178,7 @@ fn Session::slicer_parts(
   child : String,
   kind : String,
 ) -> Array[String] raise @failure.Failure {
-  let tree = Tree::new(document)
+  let tree = Tree::sheet_metadata(document, ["extLst"])
   let root = document.nodes()[0]
   let extensions = tree
     .one(root.id, "extLst")

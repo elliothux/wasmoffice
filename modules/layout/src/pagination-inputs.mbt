@@ -10,7 +10,13 @@ priv enum BodyBlock {
 
 ///|
 fn Flow::body_blocks(self : Flow) -> Array[BodyBlock] raise @failure.Failure {
-  let blocks : Array[BodyBlock] = []
+  if self.tables.is_empty() &&
+    self.paragraphs.all(paragraph => {
+      paragraph.frame is None && !paragraph.keepNext
+    }) {
+    return self.paragraphs.map(paragraph => BodyParagraph(paragraph))
+  }
+  let blocks : Array[BodyBlock] = Array(capacity=self.paragraphs.length())
   let mut paragraph = 0
   let mut table = 0
   while paragraph < self.paragraphs.length() || table < self.tables.length() {
@@ -107,7 +113,7 @@ fn BodyBlock::key(self : BodyBlock, cache : ParagraphCache) -> String? {
     }
     BodyParagraph(paragraph) => {
       if cache.version(paragraph) is Some(version) {
-        return Some("paragraph-version:\{version.number}")
+        return Some(version.pagination_key)
       }
       guard paragraph.finite_geometry() else { return None }
       Json::array([Json("paragraph"), paragraph.to_json()])
@@ -245,7 +251,7 @@ fn pagination_keys(
   cache : ParagraphCache,
 ) -> Array[String]? {
   guard blocks.length() <= 1024 else { return None }
-  let keys = []
+  let keys = Array(capacity=blocks.length())
   let mut units = 0
   for block in blocks {
     guard block.key(cache) is Some(key) else { return None }

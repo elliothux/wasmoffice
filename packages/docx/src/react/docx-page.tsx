@@ -298,7 +298,7 @@ export function DocxPage({
         disabled={disabled}
       />
       <DocxWatermark
-        key={section}
+        key={`watermark:${section}`}
         section={section}
         controller={controller}
         state={state}
@@ -588,7 +588,7 @@ export function DocxPage({
       )}
       {loaded?.section === section && (
         <DocxPageBordersForm
-          key={section}
+          key={`page-borders:${section}`}
           value={loaded.value.borders.value}
           reason={loaded.value.borders.reason}
           disabled={disabled || !settings || settings.page?.section !== section}

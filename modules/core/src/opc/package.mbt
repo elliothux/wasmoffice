@@ -25,6 +25,7 @@ pub struct Package {
   names : Map[String, String]
   types : Map[String, String]
   mut relationships : ReadOnlyArray[Relationship]
+  priv relationships_by_owner : Map[String, ReadOnlyArray[Relationship]]
   priv mut updated_metadata : ReplacementMetadata?
   budget : @archive.Budget
   signed : Bool
@@ -80,11 +81,18 @@ pub fn Package::open_archive(
   let (types, relationships, signed) = read_metadata(names, budget, name => {
     archive.read(name)
   })
+  let owners : Map[String, Array[Relationship]] = Map([])
+  for link in relationships {
+    owners.get_or_init(link.owner, () => []).push(link)
+  }
   {
     archive,
     names,
     types,
     relationships: ReadOnlyArray::from_array(relationships),
+    relationships_by_owner: Map::from_iter(
+      owners.iter().map(pair => (pair.0, ReadOnlyArray::from_array(pair.1))),
+    ),
     updated_metadata: None,
     budget,
     signed,
@@ -111,6 +119,18 @@ pub fn Package::relationships(
     return self.checked_metadata(replacements, removed).1
   }
   self.relationships
+}
+
+///|
+/// Original relationships for a single owner, in package order.
+pub fn Package::relationships_for(
+  self : Package,
+  owner : String,
+) -> ReadOnlyArray[Relationship] raise @failure.Failure {
+  self.check()
+  self.relationships_by_owner
+  .get(owner)
+  .unwrap_or(ReadOnlyArray::from_array([]))
 }
 
 ///|
@@ -381,5 +401,6 @@ pub fn Package::close(self : Package) -> Unit {
   self.archive.close()
   self.names.clear()
   self.types.clear()
+  self.relationships_by_owner.clear()
   self.relationships = ReadOnlyArray::from_array([])
 }

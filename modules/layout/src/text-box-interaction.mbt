@@ -28,7 +28,16 @@ pub fn PlacedDrawingFrame::text_lines(self : PlacedDrawingFrame) -> Array[Line] 
 
 ///|
 fn Layout::text_box_layout(self : Layout, paragraph : Int32) -> Layout? {
-  let mut found = false
+  guard self.pages.any(frame => {
+    frame.lines.any(line => {
+      line.drawings.any(drawing => {
+        drawing.content is TextBox(_, text) &&
+        text.paragraphs.any(p => p.id == paragraph)
+      })
+    })
+  }) else {
+    return None
+  }
   let pages = self.pages.map(frame => {
     let lines : Array[Line] = []
     for
@@ -37,15 +46,11 @@ fn Layout::text_box_layout(self : Layout, paragraph : Int32) -> Layout? {
       ) {
       if drawing.content is TextBox(_, text) &&
         text.paragraphs.any(p => p.id == paragraph) {
-        found = true
         lines.append(drawing.text_lines())
       }
     }
     { ..frame, lines, cellAreas: [], }
   })
-  if !found {
-    return None
-  }
   Some({
     ..self,
     pages,

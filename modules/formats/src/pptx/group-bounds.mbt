@@ -14,7 +14,10 @@ fn Slide::changed_group_members(
   self : Slide,
   before : Slide,
 ) -> Array[String] raise @failure.Failure {
-  if physical_equal(self.objects, before.objects) {
+  if physical_equal(self.objects, before.objects) ||
+    !self.objects.any(object => {
+      object.source.tree.part == self.tree.part && !object.parent.is_empty()
+    }) {
     return []
   }
   let previous : Map[String, Object] = Map([])
@@ -72,7 +75,7 @@ fn Slide::group_bounds(
   self : Slide,
   ids : Array[String],
 ) -> Slide raise @failure.Failure {
-  if ids.is_empty() {
+  if !ids.any(id => !self.object(id).parent.is_empty()) {
     return self
   }
   let by_id : Map[String, Int32] = Map([])

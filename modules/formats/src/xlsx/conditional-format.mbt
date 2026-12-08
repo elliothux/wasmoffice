@@ -48,6 +48,15 @@ fn Session::conditional_rules(
   parts~ : Map[String, @xml.Document] = self.parts,
 ) -> ConditionalRules raise @failure.Failure {
   let table_styles = self.table_styles(current, work, parts)
+  if !current.has_conditional_markup {
+    return {
+      rules: [],
+      table_styles,
+      reason: "",
+      scales: ConditionalMemo::new(),
+      duplicates: ConditionalMemo::new(),
+    }
+  }
   try {
     let tree = Tree::sheet_metadata(current.document, [
       "conditionalFormatting", "extLst",

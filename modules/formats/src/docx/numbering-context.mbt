@@ -116,7 +116,7 @@ fn Session::formatting_paragraphs(
   document : @xml.Document,
   paragraphs : Array[Int32],
 ) -> Array[@layout.Paragraph] raise @failure.Failure {
-  let tree = WordTree::new(document)
+  let tree = self.tree_for(document)
   let styles = self.styles([])
   let note_refs = if paragraphs.any(p => {
       tree.descendants(p).any(id => note_reference(tree.nodes[id]))

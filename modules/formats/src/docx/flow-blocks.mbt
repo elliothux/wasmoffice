@@ -14,12 +14,15 @@ priv struct FlowBlockEntry {
   diagnostics : Array[String]
   properties : Array[String]
   mut numbering : (Int32, Int32)??
+  mut automatic_spacing : (Bool, Bool)?
+  mut contextual_spacing : Bool?
+  mut outline_level : Result[Int32?, String]?
   reused : Bool
 }
 
 ///|
 priv struct FlowBlocks {
-  source : String
+  source : WordSource
   order : Array[Int32]
   namespaces : (
     ReadOnlyArray[(String, String)],
@@ -74,7 +77,14 @@ fn Session::flow_block_reuse(
   } else {
     None
   }
-  { previous, next: Map([]), enabled, }
+  {
+    previous,
+    next: Map(
+      [],
+      capacity=if enabled { tree.children[body].length() } else { 0 },
+    ),
+    enabled,
+  }
 }
 
 ///|
@@ -159,6 +169,10 @@ fn Session::append_flow_block(
       tree.descendants(id)
     }
     let entry = match prior {
+      Some(entry) if entry.reused &&
+        entry.start == node.start &&
+        entry.end == node.end &&
+        physical_equal(entry.ids, ids) => entry
       Some(entry) if entry.ids == ids =>
         { ..entry, start: node.start, end: node.end, reused: true, }
       _ => {
@@ -172,6 +186,9 @@ fn Session::append_flow_block(
           diagnostics: messages,
           properties: [],
           numbering: None,
+          automatic_spacing: None,
+          contextual_spacing: None,
+          outline_level: None,
           reused: false,
         }
       }

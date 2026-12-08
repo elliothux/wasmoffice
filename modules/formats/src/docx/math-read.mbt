@@ -24,7 +24,7 @@ fn Session::read_inline_math(
 ) -> @layout.DrawingFrame raise @failure.Failure {
   let (root, display) = tree.math_source(id)
   let formula = @omml.read(
-    tree.nodes,
+    Map::from_array(tree.descendants(root).map(id => (id, tree.nodes[id]))),
     tree.children,
     root,
     self.math_base_style(style),

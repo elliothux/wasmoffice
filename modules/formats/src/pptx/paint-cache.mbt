@@ -9,8 +9,9 @@ priv struct PaintFragment {
 
 ///|
 priv struct PaintReuse {
-  previous : Map[String, PaintFragment]
-  next : Map[String, PaintFragment]
+  previous : Array[PaintFragment?]
+  mut next : Array[PaintFragment?]
+  sources : Array[Array[@layout.PositionedPrimitive]]
   scene : @layout.SceneBlockCache?
   mut reused : Int32
 }
@@ -23,7 +24,7 @@ priv struct SlidePaintCache {
   media : Map[String, Bytes]
   probe : @layout.TextProbe
   font_key : String
-  fragments : Map[String, PaintFragment]
+  fragments : Array[PaintFragment?]
   scene : @layout.SceneBlockCache
 }
 
@@ -61,8 +62,8 @@ fn PaintFragment::matches(
   !connector_frame_changed(self.object.geometry.unwrap(), geometry) &&
   (
     physical_equal(self.object, object) ||
-    source.tree.document.source()[source.node.start:source.node.end] ==
-    old.tree.document.source()[old.node.start:old.node.end]
+    source.tree.document.source_view(source.node.start, source.node.end) ==
+    old.tree.document.source_view(old.node.start, old.node.end)
   )
 }
 
@@ -97,8 +98,9 @@ fn Session::paint_reuse(
     _ => None
   }
   {
-    previous: retained.map(cache => cache.fragments).unwrap_or(Map([])),
-    next: Map([]),
+    previous: retained.map(cache => cache.fragments).unwrap_or([]),
+    next: [],
+    sources: Array(capacity=slide.objects.length()),
     scene: retained.map(cache => cache.scene),
     reused: 0,
   }
@@ -109,11 +111,5 @@ fn PaintReuse::encode(
   self : PaintReuse,
   regions : Array[@layout.DrawingRegion],
 ) -> (Bytes, @layout.SceneBlockCache) {
-  let sources = Map([])
-  for fragment in self.next.values() {
-    if fragment.primitives.get(0) is Some(@layout.SceneBoundary(node)) {
-      sources[node] = fragment.primitives
-    }
-  }
-  @layout.flat_scene_blocks(regions, sources, previous?=self.scene)
+  @layout.flat_scene_blocks(regions, self.sources, previous?=self.scene)
 }

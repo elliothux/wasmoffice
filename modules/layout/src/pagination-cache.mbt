@@ -20,6 +20,22 @@ struct PaginationCache {
   keys : Array[String]
   positions : Array[PagePosition]
   pages : Array[PageFrame]
+  geometry : Array[PageGeometryCost]
+  outlines : Map[String, (String, Int32)]
+  outline_units : Int32
+}
+
+///|
+priv struct PageGeometryCost {
+  units : Int32
+  outlines : Array[String]
+}
+
+///|
+priv struct PaginationReuse {
+  old : PaginationCache
+  prefix : Int32
+  tail : (Int32, Int32)?
 }
 
 ///|
@@ -61,10 +77,17 @@ fn Pagination::restore(
   old : PaginationCache,
   position : PagePosition,
   images : Images,
+  share_geometry : Bool,
+  share_frames : Bool,
 ) -> Unit raise @failure.Failure {
   self.pages.clear()
   for index in 0..<position.page {
-    let page = old.pages[index].copy_geometry()
+    let page = old.pages[index]
+    let page = if share_frames {
+      page
+    } else {
+      page.copy_geometry(share_geometry~)
+    }
     page.validate_images(images)
     self.pages.push(page)
   }
@@ -106,6 +129,8 @@ fn Pagination::append_tail(
   old : PaginationCache,
   position : PagePosition,
   images : Images,
+  share_geometry : Bool,
+  share_frames : Bool,
 ) -> Unit raise @failure.Failure {
   let end = old.positions.last().unwrap()
   let count = self.count + end.count - position.count
@@ -135,7 +160,12 @@ fn Pagination::append_tail(
   current.fills.append(tail.fills)
   current.cellAreas.append(tail.cellAreas)
   for index in (position.page + 1)..<old.pages.length() {
-    let page = old.pages[index].copy_geometry()
+    let page = old.pages[index]
+    let page = if share_frames && index < old.pages.length() - 1 {
+      page
+    } else {
+      page.copy_geometry(share_geometry~)
+    }
     page.validate_images(images)
     self.pages.push(page)
   }
@@ -148,13 +178,71 @@ fn Pagination::append_tail(
 }
 
 ///|
-fn PaginationCache::units(
+fn PageGeometryCost::new(page : PageFrame) -> PageGeometryCost {
+  let outlines = Map([])
+  let mut units = paragraph_cache_units(
+      0,
+      page.lines,
+      outlines=Some(outlines),
+      count_outlines=false,
+    ) +
+    page.borders.length() * 6
+  for fill in page.fills {
+    units += 4 + fill.color.length()
+  }
+  for area in page.cellAreas {
+    units += 4 + area.paragraphs.length()
+  }
+  { units, outlines: outlines.keys().to_array(), }
+}
+
+///|
+fn PaginationReuse::retained(
+  self : PaginationReuse,
+  index : Int32,
+) -> (PageFrame, PageGeometryCost)? {
+  let old_index = if index < self.prefix {
+    index
+  } else if self.tail is Some((current, old)) && index >= current {
+    index - current + old
+  } else {
+    return None
+  }
+  Some((self.old.pages[old_index], self.old.geometry[old_index]))
+}
+
+///|
+fn PageGeometryCost::update_outlines(
+  self : PageGeometryCost,
+  outlines : Map[String, (String, Int32)],
+  delta : Int32,
+) -> Int32 {
+  let mut units = 0
+  for outline in self.outlines {
+    if outlines.get(outline) is Some((source, count)) {
+      if count + delta == 0 {
+        outlines.remove(outline)
+        units -= outline.length()
+      } else {
+        outlines[outline] = (source, count + delta)
+      }
+    } else {
+      outlines[outline] = (outline, delta)
+      units += outline.length()
+    }
+  }
+  units
+}
+
+///|
+fn PaginationCache::capture(
   context : String,
   keys : Array[String],
   positions : Array[PagePosition],
   pages : Array[PageFrame],
-  outlines : Map[String, String],
-) -> Int32 {
+  reuse : PaginationReuse?,
+  share_geometry : Bool,
+) -> PaginationCache? {
   let mut units = context.length() +
     positions.length() * 11 +
     pages.length() * 2
@@ -165,22 +253,54 @@ fn PaginationCache::units(
     units += key.length()
   }
   if units > 1048576 {
-    return 1048577
+    return None
   }
-  for page in pages {
-    units += paragraph_cache_units(0, page.lines, outlines=Some(outlines)) +
-      page.borders.length() * 6
-    for fill in page.fills {
-      units += 4 + fill.color.length()
+  let (outlines, retained_outline_units) = if reuse is Some(prior) {
+    let old = prior.old
+    let outlines = old.outlines.copy()
+    let mut outline_units = old.outline_units
+    let end = prior.tail.map(pair => pair.1).unwrap_or(old.pages.length())
+    for index in prior.prefix..<end {
+      outline_units += old.geometry[index].update_outlines(outlines, -1)
     }
-    for area in page.cellAreas {
-      units += 4 + area.paragraphs.length()
-    }
-    if units > 1048576 {
-      return 1048577
-    }
+    (outlines, outline_units)
+  } else {
+    (Map([]), 0)
   }
-  units
+  let mut outline_units = retained_outline_units
+  let frames = []
+  let geometry = []
+  for index, page in pages {
+    let prior = reuse.bind(item => item.retained(index))
+    let cost = prior
+      .map(pair => pair.1)
+      .unwrap_or_else(() => PageGeometryCost::new(page))
+    if prior is None {
+      outline_units += cost.update_outlines(outlines, 1)
+    }
+    units += cost.units
+    if units > 1048576 - outline_units {
+      return None
+    }
+    frames.push(
+      prior
+      .map(pair => pair.0)
+      .unwrap_or_else(() => {
+        page.copy_geometry(outlines=Some(outlines), share_geometry~)
+      }),
+    )
+    geometry.push(cost)
+  }
+  Some({
+    units: units + outline_units,
+    context,
+    keys,
+    positions,
+    pages: frames,
+    geometry,
+    outlines,
+    outline_units,
+  })
 }
 
 ///|
@@ -190,6 +310,19 @@ fn translated_position(
   current : PagePosition,
 ) -> PagePosition {
   let same_page = position.page == old.page
+  if current.page == old.page &&
+    current.count == old.count &&
+    (
+      !same_page ||
+      (
+        current.lines == old.lines &&
+        current.borders == old.borders &&
+        current.fills == old.fills &&
+        current.cellAreas == old.cellAreas
+      )
+    ) {
+    return position
+  }
   {
     ..position,
     page: position.page + current.page - old.page,

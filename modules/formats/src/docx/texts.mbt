@@ -1,9 +1,12 @@
 ///|
-fn docx_texts(tree : WordTree) -> Array[TextNode] {
+fn docx_texts(
+  tree : WordTree,
+  order~ : Array[Int32] = tree.order,
+) -> Array[TextNode] {
   let body = tree.child(0, "body").unwrap()
   let texts : Array[TextNode] = []
   let fields : Map[Int32, Bool] = Map([])
-  for id in tree.order {
+  for id in order {
     let node = tree.nodes[id]
     if tree.index_markers.contains(id) {
       continue
@@ -106,6 +109,20 @@ fn docx_texts(tree : WordTree) -> Array[TextNode] {
     }
   }
   texts
+}
+
+///|
+fn WordTree::paragraph_texts(
+  self : WordTree,
+  paragraph : Int32,
+) -> Array[TextNode] {
+  guard self.nodes.contains(paragraph) &&
+    (!self.has_alternate || self.order.contains(paragraph)) else {
+    return []
+  }
+  docx_texts(self, order=self.descendants(paragraph)).filter(node => {
+    node.paragraph == paragraph
+  })
 }
 
 ///|

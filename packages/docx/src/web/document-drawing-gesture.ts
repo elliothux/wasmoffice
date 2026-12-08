@@ -349,17 +349,14 @@ export class DocxDrawingGesture {
       dy: Math.max(-14400, Math.min(14400, (local.y - this.origin.y) / scale)),
     };
   }
-  async refresh(geometry: DocxSelectionGeometry | undefined): Promise<void> {
-    const current = this.host.current(),
-      selection = current.state.selection;
+  async refresh(
+    geometry: DocxSelectionGeometry | undefined,
+    drawingSelected = false,
+  ): Promise<void> {
+    const current = this.host.current();
     if (current.state.drawingGestureId === null && !this.ending) {
       this.image = undefined;
-      if (
-        selection &&
-        selection.anchor.paragraph === selection.focus.paragraph &&
-        Math.abs(selection.anchor.offset - selection.focus.offset) === 1 &&
-        this.host.available()
-      ) {
+      if (drawingSelected && this.host.available()) {
         const catalog = await this.client.execute({
           operation: "pictures",
           revision: current.state.revision,

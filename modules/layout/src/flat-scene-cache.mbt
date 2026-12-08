@@ -1,24 +1,28 @@
 ///|
 pub struct SceneBlockCache {
-  priv blocks : Map[String, SceneBlock]
+  priv blocks : Array[SceneBlock?]
   priv viewport : (Double, Double, StrokeRaster, GlyphRaster)?
+  priv bytes : Int32
 }
 
 ///|
 priv struct SceneBlock {
+  node : String
   source : Array[PositionedPrimitive]
   bytes : Bytes
   strings : Array[(Int32, String, Int32)]
   hash : UInt64
   bounds : Border
   count : Int32
+  mut directory : (Int32, Int32, Int32, Bytes)?
 }
 
 ///|
 priv struct SceneBlocks {
-  sources : Map[String, Array[PositionedPrimitive]]
-  previous : Map[String, SceneBlock]
-  next : Map[String, SceneBlock]
+  sources : Array[Array[PositionedPrimitive]]
+  previous : SceneBlockCache?
+  next : Array[SceneBlock?]
+  mut source_index : Int32
   mut bytes : Int32
 }
 
@@ -30,22 +34,22 @@ priv struct SceneStringSlots {
 
 ///|
 /// Encode a single slide region with immutable, separately painted primitives
-/// as the identity of each retained node. Callers keep the region geometry,
+/// in paint order as the identity of each retained node. Callers keep the region geometry,
 /// raster settings and font resources stable while sharing a cache.
 /// ```mbt check
 /// test "FlatScene encodes empty regions consistently with retained blocks" {
-///   let (encoded, cache) = @layout.flat_scene_blocks([], Map([]))
-///   let (repeated, _) = @layout.flat_scene_blocks([], Map([]), previous=cache)
+///   let (encoded, cache) = @layout.flat_scene_blocks([], [])
+///   let (repeated, _) = @layout.flat_scene_blocks([], [], previous=cache)
 ///   assert_eq(encoded, @layout.flat_scene([]))
 ///   assert_eq(repeated, encoded)
 /// }
 /// ```
 pub fn flat_scene_blocks(
   regions : Array[DrawingRegion],
-  sources : Map[String, Array[PositionedPrimitive]],
+  sources : Array[Array[PositionedPrimitive]],
   previous? : SceneBlockCache,
 ) -> (Bytes, SceneBlockCache) {
-  let next = Map([])
+  let next = []
   let viewport = if regions is [region] {
     Some((region.width, region.height, region.strokeRaster, region.glyphRaster))
   } else {
@@ -59,17 +63,19 @@ pub fn flat_scene_blocks(
       physical_equal(stroke, s) &&
       physical_equal(glyph, g)
     })
-    Some({
-      sources,
-      previous: previous.map(cache => cache.blocks).unwrap_or(Map([])),
-      next,
-      bytes: 0,
-    })
+    Some({ sources, previous, next, source_index: 0, bytes: 0, })
   } else {
     None
   }
   let encoded = encode_scene(regions, false, None, blocks?)
-  (encoded, { blocks: next, viewport, })
+  (
+    encoded,
+    {
+      blocks: next,
+      viewport,
+      bytes: blocks.map(cache => cache.bytes).unwrap_or(0),
+    },
+  )
 }
 
 ///|
@@ -110,12 +116,14 @@ fn SceneWriter::encode_scene_block(
   let bounds = scene_paint_bounds(region, node.start, node.end)
   let entry = if slots.reusable {
     Some({
+      node: node.nodeId,
       source,
       bytes,
       strings: slots.items,
       hash: self.hash,
       bounds,
       count: node.end - node.start,
+      directory: None,
     })
   } else {
     None
@@ -128,15 +136,24 @@ fn SceneWriter::write_scene_node(
   self : SceneWriter,
   region : DrawingRegion,
   node : SceneSpan,
+  index : Int32,
   blocks : SceneBlocks?,
 ) -> Border {
   guard blocks is Some(blocks) &&
-    blocks.sources.get(node.nodeId) is Some(source) &&
+    blocks.sources.get(blocks.source_index) is Some(source) &&
+    source.get(0) is Some(SceneBoundary(key)) &&
+    key == node.nodeId &&
     blocks.bytes < 4194304 else {
+    if blocks is Some(blocks) {
+      blocks.next.push(None)
+    }
     self.command_span(region.commands, node.start, node.end)
     return scene_paint_bounds(region, node.start, node.end)
   }
-  let (bounds, entry) = if blocks.previous.get(node.nodeId) is Some(block) &&
+  blocks.source_index += 1
+  let (bounds, entry) = if blocks.previous.bind(cache => cache.blocks.get(index))
+    is Some(Some(block)) &&
+    block.node == node.nodeId &&
     physical_equal(block.source, source) &&
     block.count == node.end - node.start {
     self.write_scene_block(block)
@@ -144,9 +161,51 @@ fn SceneWriter::write_scene_node(
   } else {
     self.encode_scene_block(region, node, source)
   }
-  if entry is Some(entry) && entry.bytes.length() <= 4194304 - blocks.bytes {
-    blocks.bytes += entry.bytes.length()
-    blocks.next[node.nodeId] = entry
+  if entry is Some(entry) && entry.bytes.length() + 56 <= 4194304 - blocks.bytes {
+    blocks.bytes += entry.bytes.length() + 56
+    blocks.next.push(Some(entry))
+  } else {
+    blocks.next.push(None)
   }
   bounds
+}
+
+///|
+fn write_scene_directory_entry(
+  directory : @scene_buffer.Buffer,
+  id : Int32,
+  offset : Int32,
+  end : Int32,
+  count : Int32,
+  hash : UInt64,
+  bounds : Border,
+  block : SceneBlock?,
+) -> Unit {
+  if block is Some(block) &&
+    block.directory is Some((previous_id, previous_offset, previous_end, bytes)) &&
+    previous_id == id &&
+    previous_offset == offset &&
+    previous_end == end {
+    directory.write_bytesview(bytes[:])
+    return
+  }
+  let buffer = if block is Some(_) {
+    @scene_buffer.Buffer(capacity=56)
+  } else {
+    directory
+  }
+  buffer.write_int_le(id)
+  buffer.write_int_le(offset)
+  buffer.write_int_le(end)
+  buffer.write_int_le(count)
+  buffer.write_uint64_le(hash)
+  buffer.write_double_le(bounds.x)
+  buffer.write_double_le(bounds.y)
+  buffer.write_double_le(bounds.width)
+  buffer.write_double_le(bounds.height)
+  if block is Some(block) {
+    let bytes = buffer.to_bytes()
+    block.directory = Some((id, offset, end, bytes))
+    directory.write_bytesview(bytes[:])
+  }
 }

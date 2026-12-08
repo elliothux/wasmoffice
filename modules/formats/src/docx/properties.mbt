@@ -1,29 +1,101 @@
 ///|
 priv struct WordTree {
   part : String
-  source : String
-  nodes : Map[Int32, @xml.Node]
+  source : WordSource
+  nodes : WordNodes
   order : Array[Int32]
   children : Map[Int32, Array[Int32]]
   contents : Map[Int32, TableOfContents]
   field_spans : Set[Int32]
   index_entries : Map[Int32, IndexEntry]
   index_markers : Set[Int32]
+  has_footnotes : Bool
   has_endnotes : Bool
+  has_headers : Bool
+  has_comment_markers : Bool
+  has_bookmark_markers : Bool
+  has_alternate : Bool
+  mut sections : Array[Int32?]?
+}
+
+///|
+let compatibility_uri = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+///|
+priv struct WordSource {
+  document : @xml.Document
+}
+
+///|
+#alias("_[_:_]")
+fn WordSource::view(
+  self : WordSource,
+  start~ : Int32,
+  end~ : Int32,
+) -> StringView {
+  self.document.source_view(start, end)
+}
+
+///|
+priv struct WordNodes {
+  document : @xml.Document
+  overrides : Map[Int32, @xml.Node]
+}
+
+///|
+fn WordNodes::get(self : WordNodes, id : Int32) -> @xml.Node? {
+  match self.overrides.get(id) {
+    Some(node) => Some(node)
+    None => self.document.find_node(id)
+  }
+}
+
+///|
+#alias("_[_]")
+fn WordNodes::at(self : WordNodes, id : Int32) -> @xml.Node {
+  self.get(id).unwrap()
+}
+
+///|
+fn WordNodes::contains(self : WordNodes, id : Int32) -> Bool {
+  self.document.find_node(id) is Some(_)
+}
+
+///|
+fn WordNodes::values(self : WordNodes) -> Iter[@xml.Node] {
+  self.document
+  .nodes()
+  .iter()
+  .map(node => self.overrides.get(node.id).unwrap_or(node))
 }
 
 ///|
 fn WordTree::new(document : @xml.Document) -> WordTree {
-  let nodes : Map[Int32, @xml.Node] = Map([])
+  let nodes : WordNodes = { document, overrides: Map([]), }
   let order : Array[Int32] = []
   let children : Map[Int32, Array[Int32]] = Map([])
+  let mut has_footnotes = false
   let mut has_endnotes = false
+  let mut has_headers = false
+  let mut has_comment_markers = false
+  let mut has_bookmark_markers = false
+  let mut has_alternate = false
   for node in document.nodes() {
-    nodes[node.id] = node
     order.push(node.id)
     children[node.id] = []
-    has_endnotes = has_endnotes ||
-      (node.uri == word_uri && node.name == "endnoteReference")
+    if node.uri == word_uri {
+      match node.name {
+        "footnoteReference" => has_footnotes = true
+        "endnoteReference" => has_endnotes = true
+        "headerReference" => has_headers = true
+        "commentRangeStart" | "commentRangeEnd" | "commentReference" =>
+          has_comment_markers = true
+        "bookmarkStart" | "bookmarkEnd" => has_bookmark_markers = true
+        _ => ()
+      }
+    } else if node.uri == compatibility_uri && node.name == "AlternateContent" {
+      has_alternate = true
+    }
   }
   for id in order {
     let node = nodes[id]
@@ -33,7 +105,7 @@ fn WordTree::new(document : @xml.Document) -> WordTree {
   }
   let tree = {
     part: document.part(),
-    source: document.source(),
+    source: { document, },
     nodes,
     order,
     children,
@@ -41,7 +113,13 @@ fn WordTree::new(document : @xml.Document) -> WordTree {
     field_spans: Set([]),
     index_entries: Map([]),
     index_markers: Set([]),
+    has_footnotes,
     has_endnotes,
+    has_headers,
+    has_comment_markers,
+    has_bookmark_markers,
+    has_alternate,
+    sections: None,
   }
   tree.select_alternate_content()
   let (contents, field_spans) = tree.read_contents()
@@ -66,7 +144,8 @@ fn WordTree::descendants(self : WordTree, id : Int32) -> Array[Int32] {
 ///|
 fn WordTree::child(self : WordTree, parent : Int32, name : String) -> Int32? {
   for id in self.children[parent] {
-    if self.nodes[id].uri == word_uri && self.nodes[id].name == name {
+    let node = self.nodes[id]
+    if node.uri == word_uri && node.name == name {
       return Some(id)
     }
   }

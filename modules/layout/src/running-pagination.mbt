@@ -65,37 +65,50 @@ fn paginate_running(
       flushFootnotes~,
       continuation~,
     )
+    let has_notes = frames.any(lines => !lines.is_empty())
     let notes : Array[Array[Line]] = []
-    for index, lines in frames {
-      if index % flow.columns.count == 0 {
-        notes.push(lines.copy())
-      } else {
-        notes.last().unwrap().append(lines)
+    if has_notes {
+      for index, lines in frames {
+        if index % flow.columns.count == 0 {
+          notes.push(lines.copy())
+        } else {
+          notes.last().unwrap().append(lines)
+        }
       }
     }
     pagination.finish_columns(frames)
-    let reflowed = if frames.all(lines => lines.is_empty()) {
-      reflowed
-    } else {
+    let reflowed = if has_notes {
       pagination.pages.length() - reused
+    } else {
+      reflowed
     }
-    let previous_frames = pagination.pages.mapi((index, _) => {
-      prepared
-      .get(index)
-      .unwrap_or(
-        patterns[if index == 0 { 0 } else if index % 2 == 1 { 1 } else { 2 }],
-      )
-    })
-    let previous = previous_frames.mapi((index, frame) => {
-      ..frame,
-      lines: frame.lines + notes[index],
+    fn with_notes(index : Int32, frame : PageFrame) -> PageFrame {
+      if notes.get(index) is Some(lines) && !lines.is_empty() {
+        { ..frame, lines: frame.lines + lines, }
+      } else if !cache.share_geometry {
+        { ..frame, lines: frame.lines.copy(), }
+      } else {
+        frame
+      }
+    }
+    let previous = pagination.pages.mapi((index, _) => {
+      let frame = prepared
+        .get(index)
+        .unwrap_or(
+          patterns[if index == 0 { 0 } else if index % 2 == 1 { 1 } else { 2 }],
+        )
+      with_notes(index, frame)
     })
     let total = pagination.pages.length()
     let (values, diagnostics) = pagination.body_field_values(
       fields,
       flow,
       fixed_values,
-      noteRunning=previous.map(frame => frame.lines),
+      noteRunning=if fields.is_empty() {
+        []
+      } else {
+        previous.map(frame => frame.lines)
+      },
     )
     let (updated, body_stable) = if fields.is_empty() {
       (body, true)
@@ -150,10 +163,7 @@ fn paginate_running(
     if stable {
       return (
         pagination,
-        running.mapi((index, frame) => {
-          ..frame,
-          lines: frame.lines + notes[index],
-        }),
+        running.mapi(with_notes),
         reflowed,
         reused,
         next,

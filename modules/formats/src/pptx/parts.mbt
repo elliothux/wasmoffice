@@ -46,11 +46,9 @@ fn relationship_target(
     return Some(@opc.resolve_target(owner, target))
   }
   opc
-  .relationships()
+  .relationships_for(owner)
   .iter()
-  .find_first(rel => {
-    rel.owner == owner && rel.id == id && rel.kind == kind && !rel.external
-  })
+  .find_first(rel => rel.id == id && rel.kind == kind && !rel.external)
   .map(rel => rel.target)
 }
 
@@ -132,6 +130,7 @@ priv struct RelationshipSnapshot {
   links : ReadOnlyArray[@opc.Relationship]
   mut masters : ReadOnlyArray[(Tree, String)]?
   mut layouts : ReadOnlyArray[LayoutChoice]?
+  mut size_design_checked : Bool
 }
 
 ///|
@@ -190,6 +189,7 @@ fn Session::relationship_source(
     links,
     masters: None,
     layouts: None,
+    size_design_checked: false,
   }
   self.relationship_snapshot = Some(snapshot)
   snapshot

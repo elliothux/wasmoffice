@@ -59,11 +59,9 @@ fn Context::docx_image_keys(
       retain(paragraph)
     }
   }
-  if session.watermark(flow.revision, 0) is { "images": Array(images), .. } {
-    for image in images {
-      if image is String(key) && !keys.contains(key) {
-        keys.push(key)
-      }
+  for key in session.watermark_images() {
+    if !keys.contains(key) {
+      keys.push(key)
     }
   }
   if self.layout is Some(layout) && layout.revision == flow.revision {

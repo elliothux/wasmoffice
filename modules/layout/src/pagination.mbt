@@ -574,12 +574,14 @@ fn Table::left(
 
 ///|
 /// Source versions are only for immutable paragraphs supplied by a document session.
+/// Share geometry only when returned layout arrays stay read-only.
 pub fn paginate(
   probe : TextProbe,
   flow : Flow,
   profile : Map[String, String],
   images : Images,
   source_versions~ : Bool = false,
+  share_geometry~ : Bool = false,
 ) -> Layout raise @failure.Failure {
   probe.check()
   flow.page.validate()
@@ -602,7 +604,12 @@ pub fn paginate(
   }
   flow.validate_floating_images()
   flow.validate_notes()
-  let cache = ParagraphCache::new(probe, profile, source_versions~)
+  let cache = ParagraphCache::new(
+    probe,
+    profile,
+    source_versions~,
+    share_geometry~,
+  )
   if !flow.sectionBreaks.is_empty() {
     let (
       pages,
@@ -660,19 +667,18 @@ pub fn paginate(
     reusedPages: reused,
     profile: profile.copy(),
     running,
-    pages: pagination.pages.mapi((index, page) => {
-      ..page,
-      pageBorders: if flow.pageBorders.zOrder == "front" {
-        flow.pageBorders.fills(flow.page, index)
-      } else {
-        []
-      },
-      fills: if flow.pageBorders.zOrder == "back" {
-        [..flow.pageBorders.fills(flow.page, index), ..page.fills]
-      } else {
-        page.fills
-      },
-    }),
+    pages: if flow.pageBorders.sides.is_empty() {
+      pagination.pages
+    } else {
+      pagination.pages.mapi((index, page) => {
+        let borders = flow.pageBorders.fills(flow.page, index)
+        if flow.pageBorders.zOrder == "front" {
+          { ..page, pageBorders: borders, }
+        } else {
+          { ..page, fills: borders + page.fills, }
+        }
+      })
+    },
     diagnostics: flow.diagnostics + diagnostics,
     outlines: probe.outline_resources(),
     fonts: probe.font_info(),

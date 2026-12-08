@@ -291,7 +291,7 @@ let gesture_handlers : Map[
         command.width.value,
         command.height.value,
         slide_position=true,
-        compact=true,
+        query=false,
       ),
     )
     session.finish(revision, id.value, context.probe, command.profile.value)

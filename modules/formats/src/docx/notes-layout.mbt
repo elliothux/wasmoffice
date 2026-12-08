@@ -7,6 +7,9 @@ fn Session::layout_notes(
 ) -> (Map[Int32, (String, String)], Array[@layout.Note], String) raise @failure.Failure {
   let references : Map[Int32, (String, String)] = Map([])
   let notes : Array[@layout.Note] = []
+  if !tree.has_footnotes && !tree.has_endnotes {
+    return (references, notes, "docEnd")
+  }
   let mut story_id = -1000000000
   let sections = tree.note_sections()
   let mut endnotes_at = "docEnd"

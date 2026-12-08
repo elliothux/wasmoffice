@@ -13,11 +13,23 @@ pub extend ParagraphKeySource with Eq::{equal, not_equal}
 pub extend ParagraphKeySource with Hash::{hash, hash_combine}
 
 ///|
+#derive(Eq)
+priv struct ParagraphProfile {
+  source : String
+  digest : Int32
+}
+
+///|
+impl Hash for ParagraphProfile with fn hash_combine(self, hasher) {
+  hasher.combine(self.digest)
+}
+
+///|
 #derive(Eq, Hash)
 struct ParagraphCacheKey {
   source : ParagraphKeySource
   width : UInt64
-  profile : String
+  profile : ParagraphProfile
   startOffset : Int32
   baseLevel : Int32?
   inTable : Bool
@@ -37,7 +49,7 @@ pub extend ParagraphCacheKey with Hash::{hash, hash_combine}
 fn ParagraphCacheKey::units(self : ParagraphCacheKey) -> Int32 {
   // Charge fixed key fields as well as the retained strings.
   32 +
-  self.profile.length() +
+  self.profile.source.length() +
   (match self.source {
     Version(_) => 0
     Content(content) => content.length()
@@ -70,8 +82,9 @@ struct CachedParagraph {
 priv struct ParagraphCache {
   previous : Map[ParagraphCacheKey, CachedParagraph]
   current : Map[ParagraphCacheKey, CachedParagraph]
-  profile : String
+  profile : ParagraphProfile
   versions : ParagraphVersions?
+  share_geometry : Bool
   mut units : Int32
   mut shaped : Int32
   mut reused : Int32
@@ -82,20 +95,23 @@ fn ParagraphCache::new(
   probe : TextProbe,
   profile : Map[String, String],
   source_versions~ : Bool = false,
+  share_geometry~ : Bool = false,
 ) -> ParagraphCache {
   let keys = profile.keys().collect()
   keys.sort()
+  let profile_source = Json::array(
+    keys.map(key => Json::array([Json(key), Json(profile[key])])),
+  ).stringify()
   {
     previous: probe.paragraphs,
     current: Map([]),
+    share_geometry,
     versions: if source_versions {
       Some({ probe, current: Map([]), units: 0, })
     } else {
       None
     },
-    profile: Json::array(
-      keys.map(key => Json::array([Json(key), Json(profile[key])])),
-    ).stringify(),
+    profile: { source: profile_source, digest: profile_source.hash(), },
     units: 0,
     shaped: 0,
     reused: 0,
@@ -107,6 +123,7 @@ fn paragraph_cache_units(
   key_units : Int32,
   lines : Array[Line],
   outlines~ : Map[String, String]? = None,
+  count_outlines~ : Bool = true,
 ) -> Int32 {
   let mut units = key_units
   if units > 1048576 {
@@ -153,7 +170,9 @@ fn paragraph_cache_units(
         if outlines is Some(pool) {
           if !pool.contains(glyph.outline) {
             pool[glyph.outline] = glyph.outline
-            units += glyph.outline.length()
+            if count_outlines {
+              units += glyph.outline.length()
+            }
           }
         } else {
           units += glyph.outline.length()

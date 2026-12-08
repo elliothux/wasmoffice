@@ -22,7 +22,7 @@ priv struct LayoutResponse {
   profile : Map[String, String]
   sceneSlot : Int32
   images : Array[String]
-  semantics : Array[Json]
+  semantics : Json
   comments : Json
   diagnostics : Array[String]
   outlines : Array[@layout.Outline]
@@ -97,7 +97,7 @@ fn Context::layout_document(
     @failure.reject("invalid-operation", "Explicit font profile is required")
   }
   let command : LayoutRequest = @common.request(input)
-  let flow = session.flow()
+  let flow = session.flow(retain_text=true)
   if command.unavailableImages is Some(unavailable) {
     let keys = Set::from_array(self.docx_image_keys(session, flow))
     for key in unavailable {
@@ -153,8 +153,10 @@ fn Context::layout_document(
       command.profile,
       self.images,
       source_versions=true,
+      share_geometry=true,
     )
   }
+  let mut view_caret = None
   let window = command.viewPage.map(view => {
     let page = view.value.max(0).min(result.pages.length() - 1)
     let window = Set([page])
@@ -173,6 +175,7 @@ fn Context::layout_document(
         bidi_level?=focus.bidiLevel,
         frame_start?=focus.frameStart,
       )
+      view_caret = Some(caret)
       window.insert(caret.page)
     }
     window
@@ -193,12 +196,16 @@ fn Context::layout_document(
     profile: result.profile,
     sceneSlot: self.output.add(
       @layout.flat_scene(
-        positioned.drawing(self.images, stroke_raster=FractionalStroke),
+        positioned.drawing(
+          self.images,
+          stroke_raster=FractionalStroke,
+          share_empty=window is Some(_),
+        ),
         wide=true,
       ),
     ),
     images: positioned.drawing_images(self.images),
-    semantics,
+    semantics: Json::array(semantics),
     comments: session.comment_overlays(result),
     diagnostics: result.diagnostics,
     outlines: self.probe.outline_resources(),
@@ -217,6 +224,7 @@ fn Context::layout_document(
         view.selection.selection(),
         view.formatTable,
         view.describeText,
+        view_caret?,
       )
     }
     self.semantic_pages = Some((result.pages, result.running, semantics))

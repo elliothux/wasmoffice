@@ -8,7 +8,10 @@ priv struct FlowCache {
 }
 
 ///|
-pub fn Session::flow(self : Session) -> @layout.Flow raise @failure.Failure {
+pub fn Session::flow(
+  self : Session,
+  retain_text~ : Bool = false,
+) -> @layout.Flow raise @failure.Failure {
   let document = self.display_document()
   // Previews and transaction candidates can change without advancing revision.
   if self.flow_cache is Some(cache) &&
@@ -18,9 +21,19 @@ pub fn Session::flow(self : Session) -> @layout.Flow raise @failure.Failure {
     physical_equal(cache.media, self.media) {
     return cache.flow
   }
-  let (parts, _, _) = self.note_transition(document, self.parts)
   let blocks = Ref(self.flow_cache.bind(cache => cache.blocks))
-  let flow = { ..self, parts, }.flow_from(document, blocks=Some(blocks))
+  let refreshed = if retain_text {
+    self.refresh_text_flow(document)
+  } else {
+    None
+  }
+  let flow = if refreshed is Some(flow) {
+    blocks.val = None
+    flow
+  } else {
+    let (parts, _, _) = self.note_transition(document, self.parts)
+    { ..self, parts, }.flow_from(document, blocks=Some(blocks))
+  }
   self.flow_cache = Some({
     document,
     parts: self.parts,
@@ -29,6 +42,49 @@ pub fn Session::flow(self : Session) -> @layout.Flow raise @failure.Failure {
     blocks: blocks.val,
   })
   flow
+}
+
+///|
+fn Session::refresh_text_flow(
+  self : Session,
+  document : @xml.Document,
+) -> @layout.Flow? raise @failure.Failure {
+  guard self.flow_cache is Some(cache) &&
+    cache.flow.diagnostics.is_empty() &&
+    physical_equal(cache.parts, self.parts) &&
+    physical_equal(cache.media, self.media) &&
+    self.main_story is Some(story) &&
+    physical_equal(story.document, document) &&
+    story.text_edit is Some((before, changed)) &&
+    physical_equal(cache.document, before) else {
+    return None
+  }
+  // The certified edit keeps story structure and all paragraph properties.
+  let diagnostics = []
+  let styles = self.styles(diagnostics)
+  let paragraphs = cache.flow.paragraphs.copy()
+  let mut updated = 0
+  for index, old in paragraphs {
+    if changed.contains(old.id) {
+      let paragraph = self.paragraph(
+        story.tree,
+        styles,
+        old.id,
+        diagnostics,
+        background=cache.flow.background,
+      )
+      guard diagnostics.is_empty() &&
+        paragraph.readOnlyReason == old.readOnlyReason else {
+        return None
+      }
+      paragraphs[index] = { ..old, spans: paragraph.spans, }
+      updated += 1
+    }
+  }
+  if updated != changed.length() || !diagnostics.is_empty() {
+    return None
+  }
+  Some({ ..cache.flow, revision: self.revision, paragraphs, })
 }
 
 ///|
@@ -120,7 +176,10 @@ fn Session::flow_from(
     }
   }
   tree.flow_property_diagnostics(self.main, diagnostics, reuse.next)
-  let numbered : Map[Int32, @layout.Paragraph] = Map([])
+  let numbered : Map[Int32, @layout.Paragraph] = Map(
+    [],
+    capacity=paragraphs.length(),
+  )
   let backgrounds : Map[Int32, String] = Map([])
   for p in paragraphs {
     numbered[p.id] = p
@@ -154,8 +213,9 @@ fn Session::flow_from(
     background,
     backgrounds~,
     blocks=reuse.next,
+    ordered=tables.is_empty(),
   )
-  styles.apply_contextual_spacing(tree, numbered)
+  styles.apply_contextual_spacing(tree, numbered, blocks=reuse.next)
   let mut section = 0
   for index, body_paragraph in paragraphs {
     while section + 1 < sections.length() &&
@@ -163,20 +223,32 @@ fn Session::flow_from(
       section += 1
     }
     let paragraph = numbered[body_paragraph.id]
-    if grids[section] > 0 && paragraph.lineGrid is Some(_) {
-      numbered[paragraph.id] = { ..paragraph, lineGrid: Some(grids[section]), }
+    let pitch = grids[section]
+    if pitch > 0 &&
+      paragraph.lineGrid is Some(_) &&
+      paragraph.lineGrid != Some(pitch) {
+      numbered[paragraph.id] = { ..paragraph, lineGrid: Some(pitch), }
     }
   }
   let outline_levels : Map[Int32, Int32] = Map([])
   for id, _ in numbered {
-    let level = styles.outline_level(tree, id) catch {
-      @failure.Failure(message~, ..) => {
-        diagnostics.push("unsupported-layout:outline-level:" + message)
-        None
+    let block = reuse.next.get(id)
+    let level = if block is Some(entry) && entry.outline_level is Some(level) {
+      level
+    } else {
+      let level = Ok(styles.outline_level(tree, id)) catch {
+        @failure.Failure(message~, ..) => Err(message)
       }
+      if block is Some(entry) {
+        entry.outline_level = Some(level)
+      }
+      level
     }
-    if level is Some(level) {
-      outline_levels[id] = level
+    match level {
+      Ok(Some(level)) => outline_levels[id] = level
+      Ok(None) => ()
+      Err(message) =>
+        diagnostics.push("unsupported-layout:outline-level:" + message)
     }
   }
   let flow : @layout.Flow = {

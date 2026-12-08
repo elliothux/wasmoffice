@@ -13,7 +13,6 @@ fn Session::add_slide(
   self : Session,
   index : Int32,
   copy~ : Bool = false,
-  checkpoint~ : () -> Unit raise @failure.Failure = () => (),
 ) -> Unit raise @failure.Failure {
   guard self.slides.length() < SlideCountLimit else {
     @failure.reject("limit-exceeded", "Slides exceed \{SlideCountLimit}")
@@ -168,7 +167,6 @@ fn Session::add_slide(
     created_parts~,
     media~,
     created_media~,
-    checkpoint~,
   )
   self.slide_sequence = identity + 1L
   self.object_sequence = object_sequence

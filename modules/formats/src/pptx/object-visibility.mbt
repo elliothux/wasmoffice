@@ -202,12 +202,9 @@ fn Session::set_object_visibility(
   part : String,
   id : String,
   hidden : Bool,
-  defer_query : Bool,
 ) -> Json raise @failure.Failure {
   let (original, change) = self.visibility_change(part, id, hidden)
-  guard change is Some(change) else {
-    return if defer_query { Json::null() } else { self.query() }
-  }
+  guard change is Some(change) else { return self.query() }
   let (candidate, edit) = self.read_edited_page(original, [change])
   let after = if hidden {
     visibility_selection(self.selection, candidate)
@@ -229,12 +226,7 @@ fn Session::set_object_visibility(
     [(part, edit)],
     after,
     parts~,
-    checkpoint=self.source_checkpoint,
     normalize_geometry=false,
   )
-  if defer_query {
-    Json::null()
-  } else {
-    self.query()
-  }
+  self.query()
 }

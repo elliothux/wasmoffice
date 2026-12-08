@@ -93,13 +93,20 @@ fn Document::enclosing_edit_nodes(
 }
 
 ///|
+priv enum SubtreeHistory {
+  StableIds
+  ReplacedIds(Array[Int32], Array[Int32])
+}
+
+///|
 fn Document::subtree_parse(
   self : Document,
   replacement : Document,
   absolute : Array[AbsolutePatch],
   shift : Int32,
   record : Bool,
-) -> (Document, (Array[Int32], Array[Int32])?)? {
+  stable_history : Bool,
+) -> (Document, SubtreeHistory?)? {
   // The full parser removes a leading UTF-8 BOM before assigning offsets.
   guard replacement.source_view(0, 1) != "\uFEFF" else { return None }
   guard absolute is [first, ..] && first.index >= 0 else { return None }
@@ -145,6 +152,16 @@ fn Document::subtree_parse(
     return None
   }
   let local_shift = original.start - prefix.length()
+  if stable_history &&
+    absolute.all(patch => {
+      patch.start > original.start && patch.end < original.end
+    }) &&
+    self.update_stable_subtree(
+      replacement, index, fragment, local_shift, absolute, shift,
+    )
+    is Some(document) {
+    return Some((document, Some(StableIds)))
+  }
   if record &&
     shift == 0 &&
     absolute.length() == 1 &&
@@ -213,13 +230,83 @@ fn Document::subtree_parse(
 }
 
 ///|
+fn Document::update_stable_subtree(
+  self : Document,
+  replacement : Document,
+  index : Int32,
+  fragment : Document,
+  shift : Int32,
+  patches : Array[AbsolutePatch],
+  total_shift : Int32,
+) -> Document? {
+  let count = fragment.nodes.length() - 1
+  let end = self.nodes[index].end
+  guard self.nodes.get(index + count - 1) is Some(last) &&
+    last.start < end &&
+    self.nodes.get(index + count).map(node => node.start >= end).unwrap_or(true) else {
+    return None
+  }
+  let mut patch_index = 0
+  let mut shifted = 0
+  for i in 0..<count {
+    let start = self.nodes[index + i].start
+    while patches.get(patch_index) is Some(patch) && patch.end <= start {
+      shifted += patch.text.length() - (patch.end - patch.start)
+      patch_index += 1
+    }
+    // Any replacement covering an opening offset must use the history remap.
+    guard fragment.nodes[i + 1].start + shift == start + shifted &&
+      !(patches.get(patch_index) is Some(patch) && patch.start <= start) else {
+      return None
+    }
+  }
+  let nodes = self.nodes[:].to_owned()
+  let spans = self.text_spans.copy()
+  for i in 0..<count {
+    let old = self.nodes[index + i]
+    let new = fragment.nodes[i + 1].shift_source(shift)
+    let parent = if i == 0 {
+      old.parent
+    } else {
+      self.nodes[index + new.parent - 1].id
+    }
+    nodes[index + i] = { ..new, id: old.id, parent, }
+    spans[index + i] = shifted_spans(fragment.text_spans[i + 1], 0, shift)
+  }
+  if total_shift != 0 {
+    let mut parent = self.nodes[index].parent
+    while parent >= 0 {
+      let i = self.node_index(parent) catch { _ => return None }
+      let node = nodes[i]
+      nodes[i] = {
+        ..node,
+        closing_start: node.closing_start + total_shift,
+        end: node.end + total_shift,
+      }
+      spans[i] = shifted_spans(spans[i], end, total_shift)
+      parent = node.parent
+    }
+    for i in (index + count)..<nodes.length() {
+      nodes[i] = nodes[i].shift_source(total_shift)
+      spans[i] = shifted_spans(spans[i], end, total_shift)
+    }
+  }
+  Some({
+    ..replacement,
+    nodes: ReadOnlyArray::from_array(nodes),
+    stable_subtree: Some((self.nodes, index, index + count)),
+    text_spans: spans,
+  })
+}
+
+///|
 fn Document::replace_equal_subtree(
   self : Document,
   replacement : Document,
   index : Int32,
   fragment : Document,
   shift : Int32,
-) -> (Document, (Array[Int32], Array[Int32])?)? {
+) -> (Document, SubtreeHistory?)? {
   let count = fragment.nodes.length() - 1
   let end = self.nodes[index].end
   guard self.nodes.get(index + count - 1) is Some(last) &&
@@ -254,7 +341,7 @@ fn Document::replace_equal_subtree(
         displaced_nodes: displaced,
         next_id: self.next_id + count,
       },
-      Some((before, after)),
+      Some(ReplacedIds(before, after)),
     ),
   )
 }

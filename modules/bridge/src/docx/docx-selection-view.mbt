@@ -22,6 +22,7 @@ priv struct SelectionViewResponse {
   revision : Int32
   caret : HitResponse
   geometry : SelectionGeometryResponse
+  drawingSelected : Bool
   formatting : Json
   selectedText : String
   selectionError : String
@@ -73,13 +74,17 @@ fn Context::selection_view(
   format_table : Bool,
   describe_text : Bool,
   cached_formatting? : @model.FormattingQuery,
+  view_caret? : @layout.Hit,
 ) -> Json raise @failure.Failure {
   guard layout.revision == revision else {
     @failure.reject(
       "stale-layout", "Selection view requires the current layout revision",
     )
   }
-  let caret = self.selection_caret(session, layout, selection.focus)
+  let caret = match view_caret {
+    Some(hit) => self.hit_result(session, hit)
+    None => self.selection_caret(session, layout, selection.focus)
+  }
   let geometry = self.selection_geometry(session, layout, selection)
   let formatting = if cached_formatting is Some(formatting) {
     Some(session.formatting_on_layout(formatting, layout))
@@ -111,6 +116,7 @@ fn Context::selection_view(
     revision,
     caret,
     geometry,
+    drawingSelected: session.selection_is_drawing(selection),
     formatting: formatting.map(format => Json(format)).unwrap_or(Json::null()),
     selectedText: text,
     selectionError: reason,

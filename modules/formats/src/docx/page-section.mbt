@@ -2,6 +2,9 @@
 fn WordTree::page_sections(
   self : WordTree,
 ) -> Array[Int32?] raise @failure.Failure {
+  if self.sections is Some(sections) {
+    return sections
+  }
   let body = self.child(0, "body").unwrap()
   let sections : Array[Int32?] = []
   for id in self.children[body] {
@@ -33,11 +36,13 @@ fn WordTree::page_sections(
       }
     }
   }
-  let native_count = self.order
-    .filter(id => {
-      self.nodes[id].uri == word_uri && self.nodes[id].name == "sectPr"
-    })
-    .length()
+  let mut native_count = 0
+  for id in self.order {
+    let node = self.nodes[id]
+    if node.uri == word_uri && node.name == "sectPr" {
+      native_count += 1
+    }
+  }
   guard sections.length() == native_count else {
     @failure.reject(
       "protected-content", "Section properties are inside a protected container",
@@ -52,6 +57,7 @@ fn WordTree::page_sections(
   guard sections.length() <= 1024 else {
     @failure.reject("limit-exceeded", "Section count exceeds page budget")
   }
+  self.sections = Some(sections)
   sections
 }
 

@@ -31,7 +31,8 @@ fn Slide::footer_objects(
   }
   let result : Map[String, Object] = Map([])
   for object in slide.objects {
-    if object.source.tree.part != slide.tree.part {
+    if !object.may_have_placeholder ||
+      object.source.tree.part != slide.tree.part {
       continue
     }
     if placeholder(object.source) is Some((kind, _)) &&

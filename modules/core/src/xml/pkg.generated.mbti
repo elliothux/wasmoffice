@@ -28,7 +28,8 @@ pub fn Document::apply(Self, Edit, forward~ : Bool) -> Self raise @failure.Failu
 pub fn Document::bytes(Self) -> Bytes
 pub fn Document::children(Self, Int32) -> Array[Node] raise @failure.Failure
 pub fn Document::edit_source(Self, Array[SourceChange], defer_source? : Bool) -> (Self, Edit) raise @failure.Failure
-pub fn Document::edit_text(Self, Map[Int32, String], source? : Array[SourceChange]) -> (Self, Edit) raise @failure.Failure
+pub fn Document::edit_text(Self, Map[Int32, String], source? : Array[SourceChange], defer_source? : Bool) -> (Self, Edit) raise @failure.Failure
+pub fn Document::find_node(Self, Int32) -> Node?
 pub fn Document::is_original(Self) -> Bool
 pub fn Document::node(Self, Int32) -> Node raise @failure.Failure
 pub fn Document::nodes(Self) -> ReadOnlyArray[Node]
@@ -38,6 +39,7 @@ pub fn Document::replace(Self, Map[Int32, String]) -> Bytes raise @failure.Failu
 pub fn Document::serialized_size(Self) -> Int64
 pub fn Document::source(Self) -> String
 pub fn Document::source_view(Self, Int32, Int32) -> StringView
+pub fn Document::stable_subtree_range(Self, Self) -> (Int32, Int32)?
 pub fn Document::subtree(Self, Int32) -> Array[Node] raise @failure.Failure
 
 pub struct Edit {

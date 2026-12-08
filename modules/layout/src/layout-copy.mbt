@@ -1,13 +1,13 @@
 ///|
 fn PlacedRun::copy_geometry(
   self : PlacedRun,
-  outlines~ : Map[String, String]? = None,
+  outlines~ : Map[String, (String, Int32)]? = None,
 ) -> PlacedRun {
   {
     ..self,
     sources: self.sources.copy(),
     glyphs: if outlines is Some(pool) {
-      self.glyphs.map(glyph => { ..glyph, outline: pool[glyph.outline], })
+      self.glyphs.map(glyph => { ..glyph, outline: pool[glyph.outline].0, })
     } else {
       self.glyphs.copy()
     },
@@ -19,7 +19,7 @@ fn PlacedRun::copy_geometry(
 ///|
 fn Line::copy_geometry(
   self : Line,
-  outlines~ : Map[String, String]? = None,
+  outlines~ : Map[String, (String, Int32)]? = None,
 ) -> Line {
   {
     ..self,
@@ -43,14 +43,23 @@ fn CellArea::copy_geometry(self : CellArea) -> CellArea {
 ///|
 fn PageFrame::copy_geometry(
   self : PageFrame,
-  outlines~ : Map[String, String]? = None,
+  outlines~ : Map[String, (String, Int32)]? = None,
+  share_geometry~ : Bool = false,
 ) -> PageFrame {
   {
     ..self,
-    lines: self.lines.map(line => line.copy_geometry(outlines~)),
+    lines: if share_geometry {
+      self.lines.copy()
+    } else {
+      self.lines.map(line => line.copy_geometry(outlines~))
+    },
     borders: self.borders.copy(),
     fills: self.fills.copy(),
-    cellAreas: self.cellAreas.map(area => area.copy_geometry()),
+    cellAreas: if share_geometry {
+      self.cellAreas.copy()
+    } else {
+      self.cellAreas.map(area => area.copy_geometry())
+    },
   }
 }
 

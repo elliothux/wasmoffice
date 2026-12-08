@@ -18,7 +18,9 @@ fn valid_text_frame_content(text : String) -> Bool {
 
 ///|
 fn source_xml(source : Ref) -> String {
-  source.tree.document.source()[source.node.start:source.node.end].to_owned()
+  source.tree.document
+  .source_view(source.node.start, source.node.end)
+  .to_owned()
 }
 
 ///|

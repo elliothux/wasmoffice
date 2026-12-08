@@ -95,6 +95,9 @@ fn fit_diagram_text(
         .min(low.to_double())
     }
   }
+  if maximums.is_empty() {
+    return objects
+  }
   objects.map(object => {
     if object.diagram_font is Some(font) {
       let minimum = match font {

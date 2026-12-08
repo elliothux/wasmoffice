@@ -45,3 +45,30 @@ fn Session::watermark_sources(
   }
   sources
 }
+
+///|
+fn watermark_image_keys(
+  sources : Map[String, WatermarkSource?],
+) -> Array[String] {
+  let images : Array[String] = []
+  for source in sources.values() {
+    if source is Some({ value: Picture(Resource(key), _, _, _), .. }) &&
+      !images.contains(key) {
+      images.push(key)
+    }
+  }
+  images.sort()
+  images
+}
+
+///|
+/// Returns the image resources used by the effective headers of the current view.
+pub fn Session::watermark_images(
+  self : Session,
+) -> Array[String] raise @failure.Failure {
+  let tree = self.tree_for(self.display_document())
+  guard tree.has_headers else { return [] }
+  watermark_image_keys(self.watermark_sources(self.watermark_headers(tree))) catch {
+    _ => []
+  }
+}

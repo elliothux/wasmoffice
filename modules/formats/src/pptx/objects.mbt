@@ -14,6 +14,7 @@ fn read_object(
   media : Map[String, Bytes],
   metafiles? : Map[String, @layout.Metafile],
   ancestor_hidden~ : Bool = false,
+  may_have_placeholder~ : Bool = true,
 ) -> Object raise @failure.Failure {
   let source = chain[0]
   let nv_name = match source.node.name {
@@ -546,6 +547,7 @@ fn read_object(
     geometry,
     geometry_missing,
     default_placeholder_bounds,
+    may_have_placeholder,
     text_rect: None,
     preset,
     custom: custom_geometry,

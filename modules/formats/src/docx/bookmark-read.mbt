@@ -113,7 +113,7 @@ fn WordTree::inline_marker_positions(self : WordTree) -> Map[Int32, Position] {
 
 ///|
 fn WordTree::bookmarks(self : WordTree) -> Array[Bookmark] {
-  if !self.order.any(id => self.is_bookmark(id)) {
+  if !self.has_bookmark_markers {
     return []
   }
   let positions = self.inline_marker_positions()
@@ -236,7 +236,8 @@ fn check_bookmark_integrity(
   candidate : @xml.Document,
   before : WordTree,
 ) -> Unit raise @failure.Failure {
-  if !before.order.any(id => before.is_bookmark(id)) {
+  if !before.has_bookmark_markers ||
+    (before.has_alternate && !before.order.any(id => before.is_bookmark(id))) {
     return
   }
   let after = WordTree::new(candidate)

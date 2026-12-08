@@ -270,12 +270,15 @@ fn native_transform_changes(
           guard attr is Some(attr) else {
             @failure.reject("malformed-pptx", "Incomplete transform attribute")
           }
-          changes.push({
-            node: item.node.id,
-            offset: attr.start - item.node.start,
-            length: attr.end - attr.start,
-            xml: (value * 12700).round().to_int64().to_string(),
-          })
+          let xml = (value * 12700).round().to_int64().to_string()
+          if item.tree.document.source_view(attr.start, attr.end) != xml[:] {
+            changes.push({
+              node: item.node.id,
+              offset: attr.start - item.node.start,
+              length: attr.end - attr.start,
+              xml,
+            })
+          }
         }
       } else {
         missing.write_string(xml)

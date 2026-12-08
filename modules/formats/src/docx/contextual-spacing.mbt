@@ -44,17 +44,30 @@ fn Styles::apply_contextual_spacing(
   self : Styles,
   tree : WordTree,
   paragraphs : Map[Int32, @layout.Paragraph],
+  blocks~ : Map[Int32, FlowBlockEntry] = Map([]),
 ) -> Unit raise @failure.Failure {
-  self.apply_automatic_spacing(tree, paragraphs)
-  let keys : Map[Int32, String?] = Map([])
-  let enabled : Map[Int32, Bool] = Map([])
+  self.apply_automatic_spacing(tree, paragraphs, blocks)
+  let enabled : Map[Int32, Unit] = Map([])
   for id, _ in paragraphs {
-    keys[id] = tree.contextual_style(id)
-    enabled[id] = self.contextual_spacing(tree, id)
+    let block = blocks.get(id)
+    let contextual = if block is Some(entry) &&
+      entry.contextual_spacing is Some(value) {
+      value
+    } else {
+      let value = self.contextual_spacing(tree, id)
+      if block is Some(entry) {
+        entry.contextual_spacing = Some(value)
+      }
+      value
+    }
+    if contextual {
+      enabled[id] = ()
+    }
   }
-  if !enabled.values().any(value => value) {
+  if enabled.is_empty() {
     return
   }
+  let keys = paragraphs.map(fn(id, _) { tree.contextual_style(id) })
   let neighbors : Map[Int32, (Int32?, Int32?)] = Map([])
   for _, children in tree.children {
     let content = children.filter(id => {
@@ -96,7 +109,7 @@ fn Styles::apply_contextual_spacing(
   }
   let original = paragraphs.copy()
   for id, paragraph in original {
-    if !enabled[id] {
+    if !enabled.contains(id) {
       continue
     }
     let key = keys[id]

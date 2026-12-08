@@ -73,7 +73,7 @@ fn Session::timeline_parts(
   child : String,
   kind : String,
 ) -> Array[String] raise @failure.Failure {
-  let tree = Tree::new(document)
+  let tree = Tree::sheet_metadata(document, ["extLst"])
   let matches = tree
     .one(0, "extLst")
     .map(list => {

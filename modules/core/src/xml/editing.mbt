@@ -48,14 +48,20 @@ pub fn escape_text(text : String) -> String raise @failure.Failure {
 }
 
 ///|
+fn Document::find_node_index(self : Document, id : Int32) -> Int32? {
+  if self.nodes.get(id) is Some(node) && node.id == id {
+    Some(id)
+  } else {
+    self.displaced_nodes.get(id)
+  }
+}
+
+///|
 fn Document::node_index(
   self : Document,
   id : Int32,
 ) -> Int32 raise @failure.Failure {
-  if self.nodes.get(id) is Some(node) && node.id == id {
-    return id
-  }
-  if self.displaced_nodes.get(id) is Some(index) {
+  if self.find_node_index(id) is Some(index) {
     return index
   }
   @failure.reject(
@@ -72,6 +78,12 @@ pub fn Document::node(
   id : Int32,
 ) -> Node raise @failure.Failure {
   self.nodes[self.node_index(id)]
+}
+
+///|
+/// Finds an element by stable identity in the current document.
+pub fn Document::find_node(self : Document, id : Int32) -> Node? {
+  self.find_node_index(id).map(index => self.nodes[index])
 }
 
 ///|
@@ -145,7 +157,7 @@ pub fn Document::children(
   while self.nodes.get(i) is Some(child) && child.start < parent.end {
     children.push(child)
     i += 1
-    if !child.empty {
+    if self.nodes.get(i) is Some(next) && next.start < child.end {
       let mut low = i
       let mut high = self.nodes.length()
       while low < high {
@@ -417,9 +429,19 @@ fn Document::prepare_edit(
   guard source_utf8_size <= self.byte_limit.to_int64() else {
     @failure.reject("limit-exceeded", "XML budget exceeded", part=self.part)
   }
-  let replacement = { ..self, source, source_pieces, source_utf8_size, }
+  let replacement = {
+    ..self,
+    source,
+    source_pieces,
+    source_utf8_size,
+    stable_subtree: None,
+  }
+  let stable_history = record ||
+    patches.all(patch => {
+      patch.before_ids.is_empty() && patch.after_ids.is_empty()
+    })
   let (candidate, quick_history) = self
-    .subtree_parse(replacement, absolute, shift, record)
+    .subtree_parse(replacement, absolute, shift, record, stable_history)
     .unwrap_or_else(() => {
       (
         Document::parse(
@@ -431,7 +453,18 @@ fn Document::prepare_edit(
         None,
       )
     })
-  if quick_history is Some((before_ids, after_ids)) {
+  if quick_history is Some(StableIds) {
+    let patches = if record {
+      patches.mapi((index, patch) => {
+        ..patch,
+        after_offset: patch_positions[index] - candidate.node(patch.node).start,
+      })
+    } else {
+      patches
+    }
+    return (candidate, { patches, })
+  }
+  if quick_history is Some(ReplacedIds(before_ids, after_ids)) {
     let patch = patches[0]
     return (
       candidate,

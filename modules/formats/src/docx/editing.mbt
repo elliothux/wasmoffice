@@ -106,7 +106,7 @@ fn Session::editable_texts(
     )
   }
   self.check_native_drawings(tree, paragraph)
-  self.texts.filter(node => node.paragraph == paragraph)
+  tree.paragraph_texts(paragraph)
 }
 
 ///|
@@ -276,7 +276,7 @@ fn Session::select_state(
   for position in [selection.anchor, selection.focus] {
     self.check_position(position)
   }
-  let tree = WordTree::new(self.display_document())
+  let tree = self.tree_for(self.display_document())
   guard tree.text_box_drawing(selection.anchor.paragraph) ==
     tree.text_box_drawing(selection.focus.paragraph) else {
     @failure.reject("protected-content", "Selection crosses text box stories")
@@ -306,7 +306,7 @@ fn Session::check_position_in(
   position : Position,
   check_graphemes~ : Bool = true,
 ) -> Unit raise @failure.Failure {
-  let tree = WordTree::new(document)
+  let tree = self.tree_for(document)
   if tree.has_review_markup(position.paragraph) {
     ignore(tree.review_text_parts(position.paragraph))
   } else if tree.nodes.contains(position.paragraph) &&
@@ -327,9 +327,7 @@ fn Session::check_position_in(
   }
   self.check_native_drawings(tree, position.paragraph)
   let nodes = tree.nodes
-  let texts = docx_texts(tree).filter(node => {
-    node.paragraph == position.paragraph
-  })
+  let texts = tree.paragraph_texts(position.paragraph)
   let text = texts.map(node => inline_text(nodes[node.id])).join("")
   validate_position(position, editing_boundaries(text, check_graphemes))
 }
@@ -699,14 +697,6 @@ fn Session::accept_document(
     @failure.reject("limit-exceeded", "Revision exhausted")
   }
   self.opc.validate_part_updates(self.part_updates(candidate, parts, media))
-  if candidate
-    .nodes()
-    .any(node => node.uri == word_shape_uri && node.name == "txbx") {
-    ignore(
-      { ..self, document: Some(candidate), parts, media, }.flow_from(candidate),
-    )
-  }
-  ignore({ ..self, document: Some(candidate), parts, media, }.default_tab())
   let reused = self.main_story.bind(story => {
     if physical_equal(story.document, self.document()) {
       story.rebase_text(candidate)
@@ -714,6 +704,15 @@ fn Session::accept_document(
       None
     }
   })
+  if reused is None &&
+    candidate
+    .nodes()
+    .any(node => node.uri == word_shape_uri && node.name == "txbx") {
+    ignore(
+      { ..self, document: Some(candidate), parts, media, }.flow_from(candidate),
+    )
+  }
+  ignore({ ..self, document: Some(candidate), parts, media, }.default_tab())
   let story = reused.unwrap_or_else(() => MainStoryTree::read(candidate))
   let texts = if reused is Some(_) {
     self.texts
