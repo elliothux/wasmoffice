@@ -2,7 +2,7 @@
 
 状态 `implemented`。2026-11-11 对照 Univer、GenOffice 和 BetterOffice，梳理并补齐无 UI SDK、编辑组件和主要交互的集成缺口。交付与验收见第 7 节。
 
-产品目标与核心职责归 [SDK 合同](../references/sdk.md)，功能覆盖归 [G3](../g3-genoffice-sdk-gap.md) 和[格式合同](../references/formats.md)，阶段状态归[路线图](../references/roadmap.md)。本文拥有开发者体验、组件边界、交互差距和本轮截图依据。
+产品目标与核心职责归 [SDK 合同](../references/sdk.md)，已交付 API 归[格式合同](../references/formats.md)，阶段状态归[路线图](../references/roadmap.md)。本文拥有开发者体验、组件边界、交互差距和本轮截图依据。
 
 ## 1. 结论
 
@@ -20,7 +20,7 @@
 
 目标交付应同时包含三种入口：纯逻辑会话、浏览器无 UI 会话、带默认 UI 或自定义 UI 的编辑组件。它们共享一个文档状态和同一组领域命令。无 UI 运行不能要求创建隐藏编辑器。
 
-当前核心独立性已有证据。[P16.1](../p16-cross-host-runtime.md)记录了 Node 与 moonrun 中的四格式含图闭环。本轮需要补齐的是可供普通开发者使用的入口、资源配置和示例。不能把已通过的内部探针等同于已发布的跨宿主 SDK。
+当前核心独立性已有证据。[P21.1](../p21-cross-host-runtime.md#p211-无浏览器核心独立性闭环)记录了 Node 与 moonrun 中的四格式含图闭环。本轮需要补齐的是可供普通开发者使用的入口、资源配置和示例。不能把已通过的内部探针等同于已发布的跨宿主 SDK。
 
 ## 2. 证据范围
 
@@ -69,7 +69,7 @@
 | 维度 | Univer | GenOffice | BetterOffice | wasmoffice 当前 |
 | --- | --- | --- | --- | --- |
 | 主要交付 | Web SDK、Facade、预设和插件 | 桌面 Office 应用及其引擎代码 | 分格式无框架核心、React 编辑器、其他语言入口 | 四格式 `core/web/react/worker`、默认 UI、普通 JS 示例 |
-| 无 UI | JS/TS 内容模型和已注册能力；可在 Node 或浏览器运行 | DOCX headless 导出使用隐藏 Electron renderer | Rust 核心、Wasm 与原生绑定；具体入口各有边界 | 纯核心会话和 Worker 客户端；P16.1 已有无 DOM 证据 |
+| 无 UI | JS/TS 内容模型和已注册能力；可在 Node 或浏览器运行 | DOCX headless 导出使用隐藏 Electron renderer | Rust 核心、Wasm 与原生绑定；具体入口各有边界 | 纯核心会话和 Worker 客户端；P21.1 已有无 DOM 证据 |
 | 文件边界 | 当前官方 Office 导入导出指南使用独立 Server SDK；snapshot 保存不等于 Office 文件保存 | 应用负责本地文件与转换流程 | React 编辑器直接接收文件字节；字体另行配置 | 原生格式字节与输出已接通；资源配置较底层 |
 | UI 组合 | Facade 菜单、组件与 UI 区域注册 | 丰富应用 UI；耦合各编辑引擎及应用状态 | 公开 React 编辑器；DOCX 工具栏组件和命令 store | 主 `react` 入口是 `mountEditor`；内部组件依赖内部 controller |
 | 格式范围 | 当前文档已有 Sheets、Docs、Slides、PDFs 等；各能力及授权分别核实 | 四格式功能目标 | 本轮文档与 demo 核对 DOCX/XLSX/PPTX；不能把 PDF 导出当作 PDF 编辑器 | DOCX/XLSX/PPTX/PDF 均有领域包与默认 UI |
@@ -126,13 +126,7 @@ BetterOffice 的源码测试还覆盖：队列前序输入完成后再执行命�
 
 以上尺寸是本轮特定文档与视口的 DOM 测量，不是所有状态的固定值。横向滚动仍能访问工具，问题是交互效率与可发现性，不能写成命令不存在。
 
-当前 DOCX 窄窗口：
-
-![wasmoffice DOCX，960×720，横向工具栏和常驻属性栏](../assets/g4-office-sdk/open-document-docx-960.jpg)
-
-BetterOffice 同宽窗口，More actions 已展开：
-
-![BetterOffice DOCX，960×720，溢出菜单保留工具组](../assets/g4-office-sdk/betteroffice-docx-960.jpg)
+在 960×720 视口，wasmoffice DOCX 使用横向工具栏和常驻属性栏。BetterOffice 的 More actions 菜单保留了完整工具组。
 
 ### 5.2 DOCX
 
@@ -149,11 +143,9 @@ BetterOffice 同宽窗口，More actions 已展开：
 
 建议常规标签：Home、Insert、Layout、References、Review、View；选中表格、图片或页眉页脚时增加对应上下文标签。标签只包含已支持能力，具体名称按中英文词表统一。不要为了对齐截图增加未实现菜单。
 
-GenOffice 的 Home 功能区与表格选择器提供视觉参考：
+GenOffice 的 Home 功能区和插表操作提供交互参考。
 
-![GenOffice DOCX Home 功能区](../assets/g4-office-sdk/genoffice-docx.png)
-
-[GenOffice 表格选择器](../assets/g4-office-sdk/genoffice-table-picker.png)与 [BetterOffice 表格选择器](../assets/g4-office-sdk/betteroffice-table-picker.jpg)均采用网格。BetterOffice 此次可读取到逐格的行列标签；GenOffice 此次原生 AX 中出现多个无名称按钮。借鉴外观时仍需自行实现可访问名称，不能据此认为上游控件已满足本项目无障碍要求。
+GenOffice 表格选择器与 BetterOffice 表格选择器均采用网格。BetterOffice 此次可读取到逐格的行列标签；GenOffice 此次原生 AX 中出现多个无名称按钮。借鉴外观时仍需自行实现可访问名称，不能据此认为上游控件已满足本项目无障碍要求。
 
 ### 5.3 XLSX
 
@@ -170,9 +162,7 @@ GenOffice 的 Home 功能区与表格选择器提供视觉参考：
 
 Univer 的可借鉴点是表格任务的空间分配：工具栏、地址/公式栏、网格、工作表标签各司其职；边框菜单直接表达结果。它的依赖体系和文档模型无需引入本项目。
 
-![Univer Sheets 工具栏与网格](../assets/g4-office-sdk/univer-sheets.jpg)
-
-![wasmoffice XLSX，960×720，底部管理表单压缩网格](../assets/g4-office-sdk/open-document-xlsx-960.jpg)
+wasmoffice XLSX 在 960×720 视口的底部管理表单压缩了网格空间。
 
 ### 5.4 PPTX
 
@@ -189,13 +179,11 @@ Univer 的可借鉴点是表格任务的空间分配：工具栏、地址/公式
 
 缩略图应复用已有绘制结果和资源，不引入第二套渲染器。只渲染可见及附近页面，按文档、页标识和 revision 失效；必须正确释放位图。
 
-![BetterOffice PPTX：缩略图、主画布、备注](../assets/g4-office-sdk/betteroffice-pptx.jpg)
-
-[当前 PPTX 截图](../assets/g4-office-sdk/open-document-pptx.jpg)展示相同区域目前的安排。两张图使用不同文档，不作文本或形状保真对比。
+观察中，BetterOffice 与 wasmoffice 都将缩略图、主画布和备注分区呈现。
 
 ### 5.5 PDF
 
-PDF 已有阅读、视图、页面、批注标签，也有缩略图组件和有界挂载逻辑，不应重新登记为“没有缩略图”。当前阅读标签仍放置插入文字、图片、水印等修改操作；右侧将字段、内容对象和元数据放入同一选择框。[缩略图实现](../../packages/pdf/src/react/thumbnail.tsx)、[当前界面](../assets/g4-office-sdk/open-document-pdf.jpg)
+PDF 已有阅读、视图、页面、批注标签，也有缩略图组件和有界挂载逻辑，不应重新登记为“没有缩略图”。当前阅读标签仍放置插入文字、图片、水印等修改操作；右侧将字段、内容对象和元数据放入同一选择框。[PDF 缩略图接入](../../packages/pdf/src/react/pdf-pages.tsx)
 
 建议按阅读、编辑内容、批注、页面整理、表单分组。元数据放文件属性；搜索结果提供定位；字段属性只在选中字段时出现。页面整理支持清楚的多选和撤销。
 
@@ -236,7 +224,7 @@ flowchart BT
 
 不建议增加一套把所有格式方法扁平化的巨大 `Office` API。文档生命周期、资源和状态保持一致；段落、单元格、幻灯片、PDF 对象使用各自领域类型。底层 typed commands 可保留为进阶接口，常用操作避免让宿主手写内部协议。
 
-纯逻辑验收应沿实际依赖链检查。例：DOCX `FoundationClient.execute` 在粘贴 HTML、Markdown 或片段时，会调用[图片准备路径](../../packages/docx/src/web/document-fragment-images.ts)。该路径优先使用核心返回的 RGBA，其他情况仍调用平台 `materializeImage`。整理无 UI 入口时，应明确哪些输入完全由核心处理，哪些需要显式宿主适配；不能只验证普通文字后就承诺全部命令无浏览器依赖。图像内容解析与可移植解码继续归核心，资源获取和平台位图释放留在宿主。
+纯逻辑验收应沿实际依赖链检查。例：DOCX Worker 在提交 HTML、Markdown 或片段的粘贴指令前，会调用[图片准备路径](../../packages/docx/src/worker/document-fragment-images.ts)。该路径优先使用核心返回的 RGBA，其他情况仍调用平台 `materializeImage`。整理无 UI 入口时，应明确哪些输入完全由核心处理，哪些需要显式宿主适配；不能只验证普通文字后就承诺全部命令无浏览器依赖。图像内容解析与可移植解码继续归核心，资源获取和平台位图释放留在宿主。
 
 ### 6.2 资源加载是即插即用的一部分
 
@@ -251,7 +239,7 @@ flowchart BT
 
 清单不能自动引入远程字体、遥测或转换服务。若宿主选择 CDN，来源由宿主明确配置。打包示例说明 MIME、CSP、Worker URL、资源路径与离线缓存要求。纯逻辑入口导入时不能触发浏览器资源获取。
 
-WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他运行时继续按 P16 验证，不泛称“任意 WASM runtime 可运行”。
+WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他运行时继续按 [P21](../p21-cross-host-runtime.md) 验证，不泛称“任意 WASM runtime 可运行”。
 
 ### 6.3 一份命令状态服务所有 UI
 
@@ -336,68 +324,68 @@ PPTX 排列面板用带标签的图标展示六种对齐、两种分布和四种
 | 判据 | 已核对范围 |
 | --- | --- |
 | 公开包可独立消费 | 在独立目录使用七个打包归档。Chrome 按需加载四格式，Node 26 运行 DOCX 核心示例。 |
-| 核心和 Worker 可无 UI 运行 | 复用 P16.1 无浏览器全局对象的结果。新增入口在 Chrome Worker 对四格式含图样本完成编辑、保存和重开。 |
+| 核心和 Worker 可无 UI 运行 | 复用 P21.1 无浏览器全局对象的结果。新增入口在 Chrome Worker 对四格式含图样本完成编辑、保存和重开。 |
 | 默认 UI 与宿主命令共享状态 | Chromium 核对混合格式、双实例、查看模式、过期目标、宿主保存回执和失败恢复。 |
 | 960px 下常用任务可达 | 人工查看四格式的真实 Chrome 界面。用定向用例核对窄屏菜单、键盘导航及编辑输出。 |
 | 原生输入、历史及输出保持一致 | DOCX 组合输入、XLSX 草稿和计算、PPTX 对象和页面、PDF 字段和页面都用受影响任务核对。保存重开及精确撤销按各格式条目记录。 |
 | 公开 API 明确支持面 | [开发说明](../references/development.md)给出入口和资源配置。[格式合同](../references/formats.md)记录读取、显示、编辑、保真、保存和转换的边界。 |
 
-范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [C1](../c1-corpus-and-producer-compatibility.md)，CLI 和其他宿主归 [P16](../p16-cross-host-runtime.md)。
+范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [P15–P19](../references/roadmap.md#后续阶段与顺序)，CLI 和其他宿主归 [P21](../p21-cross-host-runtime.md)。
 
-## 8. 截图索引与复查路径
+## 8. 界面观察与复查路径
 
-研究截图索引保留采集时的文件名。截图目录 `docs/assets/g4-office-sdk/` 未纳入仓库。上游产品的设计与标识归原项目。实施后的截图单独列出。
+下表保留调研和实施期间的界面观察、视口与复查路径。
 
-| 截图 | 入口/状态 |
+| 界面 | 入口/状态 |
 | --- | --- |
-| [wasmoffice DOCX](../assets/g4-office-sdk/open-document-docx.jpg) | 本地新建 `sdk-review.docx`，文字选中并加粗；DevTools 收起 |
-| [wasmoffice DOCX 960](../assets/g4-office-sdk/open-document-docx-960.jpg) | 同一文档撤销加粗后，960×720 |
-| [wasmoffice XLSX](../assets/g4-office-sdk/open-document-xlsx.jpg) | 本地 `sample.xlsx`，默认界面 |
-| [wasmoffice XLSX 960](../assets/g4-office-sdk/open-document-xlsx-960.jpg) | 同一工作簿，960×720 |
-| [wasmoffice PPTX](../assets/g4-office-sdk/open-document-pptx.jpg) | 本地 `testShapeAutofit.pptx`，默认界面 |
-| [wasmoffice PDF](../assets/g4-office-sdk/open-document-pdf.jpg) | 本地 `basic.pdf`，阅读标签 |
-| [Univer Sheets](../assets/g4-office-sdk/univer-sheets.jpg) | [边框与网格线 demo](https://office.univer.ai/playground/sheets/cell-borders-and-gridlines) |
-| [Univer 边框菜单](../assets/g4-office-sdk/univer-border-menu.jpg) | 同一 demo，选择 B5:D8 后打开边框菜单 |
-| [BetterOffice DOCX](../assets/g4-office-sdk/betteroffice-docx.jpg) | [DOCX demo](https://demo.betteroffice.dev/docx)，默认工具栏 |
-| [BetterOffice 表格选择器](../assets/g4-office-sdk/betteroffice-table-picker.jpg) | Insert → Table |
-| [BetterOffice DOCX 960](../assets/g4-office-sdk/betteroffice-docx-960.jpg) | 960×720，More actions 展开 |
-| [BetterOffice PPTX](../assets/g4-office-sdk/betteroffice-pptx.jpg) | [PPTX demo](https://demo.betteroffice.dev/pptx)，切换只读之前 |
-| [GenOffice DOCX](../assets/g4-office-sdk/genoffice-docx.png) | 本机 App 0.12.852，新建空白 DOCX，Home |
-| [GenOffice 表格选择器](../assets/g4-office-sdk/genoffice-table-picker.png) | 同一文档，Insert → Table |
-| [DOCX 实施后功能区](../assets/g4-office-sdk/sdk-docx-home-960.jpg) | 打包后的 React 示例，960×720，More actions 展开 |
-| [DOCX 实施后插表](../assets/g4-office-sdk/sdk-docx-table-960.jpg) | 同一示例，键盘选中 2×2 |
-| [DOCX 实施后页面设置](../assets/g4-office-sdk/sdk-docx-layout-1280.jpg) | 同一示例，1280×800，选中 36 pt 边距预设 |
-| [DOCX 宽屏编辑](../assets/g4-office-sdk/sdk-docx-edit-1280.jpg) | 1280×800，图标更新前的流程，键盘选中 2×2 |
-| [DOCX 宽屏保存重开](../assets/g4-office-sdk/sdk-docx-reopened-1280.jpg) | 更新后的 Insert 功能区，下载文件中的文字和四格表格可见 |
-| [XLSX 实施后 Data](../assets/g4-office-sdk/sdk-xlsx-data-960.jpg) | 打包后的普通 JS 示例，960×720，网格和工作表标签可见 |
-| [XLSX 实施后工作表管理](../assets/g4-office-sdk/sdk-xlsx-sheets-960.jpg) | 同一示例，管理面板打开 |
-| [XLSX 行标题菜单](../assets/g4-office-sdk/sdk-xlsx-header-menu-960.jpg) | 同一示例，右击第 2 行，菜单显示操作目标 |
-| [XLSX 数字格式与边框](../assets/g4-office-sdk/sdk-xlsx-borders-960.jpg) | 同一示例，选中 A2:B2，展开六个边框预设 |
-| [XLSX 实施后函数候选](../assets/g4-office-sdk/sdk-xlsx-formula-candidates-960.jpg) | 同一示例，公式栏输入 `=su` |
-| [XLSX 实施后公式引用](../assets/g4-office-sdk/sdk-xlsx-formula-references-960.jpg) | 同一示例，编辑嵌套 `IF`，标记 `A2:B2` 和 `A2` |
-| [PPTX 实施后工作区](../assets/g4-office-sdk/sdk-pptx-workspace-960.jpg) | 打包后的普通 JS 示例，960×720，50% 缩放，含图幻灯片及备注 |
-| [PPTX 实施后版式图库](../assets/g4-office-sdk/sdk-pptx-layout-1280.jpg) | 同一示例，1280×840，选中 Title and Content 预设 |
-| [PDF 实施后搜索](../assets/g4-office-sdk/sdk-pdf-search-960.jpg) | 打包后的普通 JS 示例，960×720，双页样本定位到第二页 |
-| [PDF 实施后页面整理](../assets/g4-office-sdk/sdk-pdf-pages-960.jpg) | 同一示例，选中两页 |
-| [PDF 实施后脱敏确认](../assets/g4-office-sdk/sdk-pdf-redaction-960.jpg) | 960×720，合成样本的实际移除范围及导出确认 |
-| [CSP 下的普通 JS 示例](../assets/g4-office-sdk/sdk-static-csp-960.jpg) | 同源加载样本后选择文档文字，展开 More actions |
-| [CSP 下的 React 示例](../assets/g4-office-sdk/sdk-react-csp-960.jpg) | 宿主按钮和自定义工具栏显示同一加粗状态 |
-| [React 自定义属性面板](../assets/g4-office-sdk/sdk-react-custom-panel-960.jpg) | 宿主复用调色板，文档选区保持可见 |
-| [React 宿主主题](../assets/g4-office-sdk/sdk-react-theme-960.jpg) | 960×720，宿主调整强调色、字号和密度，展开调色板 |
-| [CSP 下的 Worker 示例](../assets/g4-office-sdk/sdk-worker-csp-960.jpg) | 同源样本在 Worker 中修改后生成下载 |
-| [共用设置菜单](../assets/g4-office-sdk/sdk-settings-960.jpg) | React 示例，深色和中文已选中 |
-| [PPTX 共用文字命令](../assets/g4-office-sdk/sdk-pptx-text-commands-960.jpg) | 选中标题后，功能区与属性面板同步显示加粗 |
-| [DOCX 字体与字号](../assets/g4-office-sdk/sdk-docx-font-controls-960.jpg) | Home 为所选正文应用 Liberation Sans 17.5 pt |
-| [DOCX 样式预览](../assets/g4-office-sdk/sdk-docx-style-preview-960.jpg) | 样式面板预览 Heading 1 的字形和字号 |
-| [DOCX 表格边框菜单](../assets/g4-office-sdk/sdk-docx-border-picker-960.jpg) | 新插入的 2×2 表格，打开整表边框图示 |
-| [DOCX 修订导航](../assets/g4-office-sdk/sdk-docx-revisions-960.jpg) | 定位删除修订，正文高亮与列表标记同步 |
-| [DOCX 引用导航](../assets/g4-office-sdk/sdk-docx-references-960.jpg) | 从第二页跳回书签，标记所在条目 |
-| [XLSX 字体与字号](../assets/g4-office-sdk/sdk-xlsx-font-controls-960.jpg) | Home 为 A2 应用 18.5 pt，格式控件保持单行 |
-| [XLSX 操作栏图标](../assets/g4-office-sdk/sdk-xlsx-action-icons-960.jpg) | 960×720，跳转至 A2:B2，确认 18.5 pt 并重算 |
-| [PPTX 字体与字号](../assets/g4-office-sdk/sdk-pptx-font-controls-960.jpg) | Object tools 为所选标题应用 28 pt |
-| [PPTX 对象排列](../assets/g4-office-sdk/sdk-pptx-arrange-960.jpg) | 选择两个形状，显示对齐、分布和层级操作 |
-| [PPTX 设计图标](../assets/g4-office-sdk/sdk-pptx-ribbon-icons-960.jpg) | 960×720，版式、背景和设计动作 |
-| [PDF 批注图标](../assets/g4-office-sdk/sdk-pdf-ribbon-icons-960.jpg) | 960×720，批注和脱敏副本入口 |
+| wasmoffice DOCX | 本地新建文档，文字选中并加粗；DevTools 收起 |
+| wasmoffice DOCX 960 | 同一文档撤销加粗后，960×720 |
+| wasmoffice XLSX | 本地示例工作簿，默认界面 |
+| wasmoffice XLSX 960 | 同一工作簿，960×720 |
+| wasmoffice PPTX | 本地形状自动适配样例，默认界面 |
+| wasmoffice PDF | 本地 PDF 示例，阅读标签 |
+| Univer Sheets | [边框与网格线 demo](https://office.univer.ai/playground/sheets/cell-borders-and-gridlines) |
+| Univer 边框菜单 | 同一 demo，选择 B5:D8 后打开边框菜单 |
+| BetterOffice DOCX | [DOCX demo](https://demo.betteroffice.dev/docx)，默认工具栏 |
+| BetterOffice 表格选择器 | Insert → Table |
+| BetterOffice DOCX 960 | 960×720，More actions 展开 |
+| BetterOffice PPTX | [PPTX demo](https://demo.betteroffice.dev/pptx)，切换只读之前 |
+| GenOffice DOCX | 本机 App 0.12.852，新建空白 DOCX，Home |
+| GenOffice 表格选择器 | 同一文档，Insert → Table |
+| DOCX 实施后功能区 | 打包后的 React 示例，960×720，More actions 展开 |
+| DOCX 实施后插表 | 同一示例，键盘选中 2×2 |
+| DOCX 实施后页面设置 | 同一示例，1280×800，选中 36 pt 边距预设 |
+| DOCX 宽屏编辑 | 1280×800，图标更新前的流程，键盘选中 2×2 |
+| DOCX 宽屏保存重开 | 更新后的 Insert 功能区，下载文件中的文字和四格表格可见 |
+| XLSX 实施后 Data | 打包后的普通 JS 示例，960×720，网格和工作表标签可见 |
+| XLSX 实施后工作表管理 | 同一示例，管理面板打开 |
+| XLSX 行标题菜单 | 同一示例，右击第 2 行，菜单显示操作目标 |
+| XLSX 数字格式与边框 | 同一示例，选中 A2:B2，展开六个边框预设 |
+| XLSX 实施后函数候选 | 同一示例，公式栏输入 `=su` |
+| XLSX 实施后公式引用 | 同一示例，编辑嵌套 `IF`，标记 `A2:B2` 和 `A2` |
+| PPTX 实施后工作区 | 打包后的普通 JS 示例，960×720，50% 缩放，含图幻灯片及备注 |
+| PPTX 实施后版式图库 | 同一示例，1280×840，选中 Title and Content 预设 |
+| PDF 实施后搜索 | 打包后的普通 JS 示例，960×720，双页样本定位到第二页 |
+| PDF 实施后页面整理 | 同一示例，选中两页 |
+| PDF 实施后脱敏确认 | 960×720，合成样本的实际移除范围及导出确认 |
+| CSP 下的普通 JS 示例 | 同源加载样本后选择文档文字，展开 More actions |
+| CSP 下的 React 示例 | 宿主按钮和自定义工具栏显示同一加粗状态 |
+| React 自定义属性面板 | 宿主复用调色板，文档选区保持可见 |
+| React 宿主主题 | 960×720，宿主调整强调色、字号和密度，展开调色板 |
+| CSP 下的 Worker 示例 | 同源样本在 Worker 中修改后生成下载 |
+| 共用设置菜单 | React 示例，深色和中文已选中 |
+| PPTX 共用文字命令 | 选中标题后，功能区与属性面板同步显示加粗 |
+| DOCX 字体与字号 | Home 为所选正文应用 Liberation Sans 17.5 pt |
+| DOCX 样式预览 | 样式面板预览 Heading 1 的字形和字号 |
+| DOCX 表格边框菜单 | 新插入的 2×2 表格，打开整表边框图示 |
+| DOCX 修订导航 | 定位删除修订，正文高亮与列表标记同步 |
+| DOCX 引用导航 | 从第二页跳回书签，标记所在条目 |
+| XLSX 字体与字号 | Home 为 A2 应用 18.5 pt，格式控件保持单行 |
+| XLSX 操作栏图标 | 960×720，跳转至 A2:B2，确认 18.5 pt 并重算 |
+| PPTX 字体与字号 | Object tools 为所选标题应用 28 pt |
+| PPTX 对象排列 | 选择两个形状，显示对齐、分布和层级操作 |
+| PPTX 设计图标 | 960×720，版式、背景和设计动作 |
+| PDF 批注图标 | 960×720，批注和脱敏副本入口 |
 
 本地复查从仓库根目录执行 `bun run preview`，在 Chrome 打开 `http://127.0.0.1:4173`。该命令依赖已有 Wasm 构建；完整构建前提见[开发说明](../references/development.md)。输入样本继续由本地测试资源管理，公开消费示例应使用独立可分发的小样本。不要把研究页、协作房间标识或本机绝对路径写入 SDK 默认配置。
 
@@ -410,7 +398,7 @@ PPTX 排列面板用带标签的图标展示六种对齐、两种分布和四种
 ## 9. 固定源码依据
 
 - Univer：[UI Facade][u-facade]；在线资料的版本与源码快照分别见第 2 节。
-- GenOffice：[DOCX Ribbon][g-ribbon]、[Sheets 依赖][g-sheets]、[DOCX headless 导出][g-headless]。更多功能入口归 [G3](../g3-genoffice-sdk-gap.md)。
+- GenOffice：[DOCX Ribbon][g-ribbon]、[Sheets 依赖][g-sheets]、[DOCX headless 导出][g-headless]。wasmoffice 四格式的文件覆盖与缺口见[文件兼容性矩阵](../references/compatibility.md)。
 - BetterOffice：[项目说明][b-readme]、[公开组件][b-exports]、[命令类型][b-commands]、[无 DOM 工具入口][b-headless]、[命令测试][b-command-tests]、[宿主工具栏测试][b-host-tests]、[溢出菜单测试][b-overflow-tests]。
 
 [u-facade]: https://github.com/dream-num/univer/blob/d61608dace76b0db299c552eb3d1dccf0f8986dc/packages/ui/src/facade/f-univer.ts

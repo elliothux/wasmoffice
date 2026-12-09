@@ -28,7 +28,7 @@
 
 19 图表工作簿在另一固定构建 `3bd39b83…` 的五个滚动位置中位数为 8.73 ms。ABI 18 固定构建的 tracemonkey 前四页各有 25–629 条顶层指令，首次响应为 0.73–1.10 MB。DOCX 一次按键使用两条 Worker 消息。
 
-构建 `37258651…` 的五份 Wasm 均低于 8 MiB。全格式为 8,201,033 字节。DOCX、XLSX、PPTX、PDF 分别为 4,487,890、3,962,457、3,787,292 和 5,776,024 字节。七个发布归档的安装和消费检查在 `bec9a24b…` 通过。共享字体的固定探针中，Noto Sans SC 原生注册中位数从 102.79 ms 降至 0.28 ms。
+R2 历史构建 `37258651…` 的五份 Wasm 均低于 8 MiB。全格式为 8,201,033 字节。DOCX、XLSX、PPTX、PDF 分别为 4,487,890、3,962,457、3,787,292 和 5,776,024 字节。七个发布归档的安装和消费检查在 `bec9a24b…` 通过。共享字体的固定探针中，Noto Sans SC 原生注册中位数从 102.79 ms 降至 0.28 ms。现行分发归 [P15.1](../p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)。
 
 ## 三、兼容矩阵覆盖审计
 
@@ -36,4 +36,4 @@
 
 复核发现局部裁剪误收设备像素对齐标记。核心将标记限定于首个裁剪覆盖整页的区域。修复后，PDF 原件和三种 XLSX 面积图打印的独立像素差异均为 0/0。XLSX 切片器用例首次未观察到第二次选择提交，原用例重跑通过，首轮记录已保留。
 
-详细证据归私有 `cases/r2-architecture.json` 和 `cases/r2-performance.json`。四格式的无浏览器核心闭环见 [P16.1](../p16-cross-host-runtime.md)。新增语料、多生产工具及分级降级归 [C1](../c1-corpus-and-producer-compatibility.md)。支持范围以[兼容性矩阵](../references/compatibility.md)为准。
+详细证据归私有 `cases/r2-architecture.json` 和 `cases/r2-performance.json`。四格式的无浏览器核心闭环见 [P21.1](../p21-cross-host-runtime.md#p211-无浏览器核心独立性闭环)。分级降级基线随 [R3](r3-retained-scene-and-quality-gates.md) 交付。新增语料与多生产工具覆盖归 [P15–P19](../references/roadmap.md#后续阶段与顺序)。支持范围以[兼容性矩阵](../references/compatibility.md)为准。

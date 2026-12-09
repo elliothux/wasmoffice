@@ -1,7 +1,7 @@
-import { loadEngine } from "@wasmoffice/wasm";
-import { engineBuildId } from "@wasmoffice/wasm/engine-source";
 import { loadDocumentAssets } from "@wasmoffice/wasm/assets";
 import { loadSampleDocument } from "./sample.js";
+
+export { loadDocumentAssets };
 
 export async function mountEditor(container, options) {
   const { format } = options;
@@ -112,10 +112,3 @@ document.querySelector("#close").addEventListener("click", async () => {
     status.textContent = String(error);
   }
 });
-
-export function loadSharedEngine() {
-  return loadEngine({
-    url: new URL("./engine.wasm", import.meta.url),
-    build: engineBuildId,
-  });
-}

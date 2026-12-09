@@ -1,6 +1,6 @@
 # 语料管理
 
-当前四格式覆盖和上游矩阵归[文件兼容性矩阵](compatibility.md)。C0 首批原件候选登记在私有 `cases/c0-upstream-candidates.json`，固定 revision、路径、SHA-256 与上游测试入口；后续历史清单去重归并、开源黄金测试集（`IronCalc`、`calamine`、`Open-XML-SDK`、`excelize` 等）引入与多生产工具分层覆盖按 [C1 方案](../c1-corpus-and-producer-compatibility.md)推进。候选身份核对不授予 SDK 通过；旧 `cases/compatibility.json` 保留 P2/P3 历史范围，将在 C1.1 合并入统一账本。后续优先直接复用原件，不用 SDK 或自制 writer 替代真实来源。
+当前四格式覆盖和上游矩阵归[文件兼容性矩阵](compatibility.md)。首批 11 份历史清单已按内容哈希并入统一账本。旧清单继续索引各自历史范围，候选身份核对与当前资格分别登记。C0 首批原件登记固定 revision、来源路径、SHA-256 和上游测试入口。
 
 P7/P8 的 PDF 输入、许可、固定 SHA-256、操作和证据统一登记在私有 `cases/p7-p8-pdf.json`。ONLYOFFICE `document-templates` 固定 `71430c9f183489e8912f54f9dc859e369cf0dfb4` 的 new/sample PDF 保留 LICENSE/AUTHORS；LibreOffice 补充输入复用已归档 P6 输出及其来源。独立 PDF fixture writer 只在私有测试中生成组合输入；qpdf/Poppler 提供结构、文字和像素预期，公开构建不读取这些资源。
 
@@ -35,6 +35,8 @@ P4 验证范围与证据入口见 [P4](../implemented/p4-docx-editing.md#验证�
 每个新输入登记来源 revision/路径、内容 hash、许可、特征、操作及独立预期。派生输入保留原件关联和具体改动，不能算成新的独立来源。生产工具或版本未知时如实记录 unknown。
 
 参考结果另记录引擎、OS、字体、profile 和诊断。SDK 输出是比较对象，不能直接提升为 golden。参考有差异时保留原始差异；只有独立依据支持的行为变更才能修改预期。
+
+从本地参考复用上游原件。共享 OOXML 容器及鲁棒性归 [P15](../p15-streaming-runtime-and-recovery.md)，公式和数据归 [P16](../p16-xlsx-calculation-and-data-parity.md)，DOCX 排版和控件归 [P17](../p17-docx-layout-cjk-and-controls.md)，PDF 专业输入归 [P18](../p18-pdf-rendering-editing-and-conversion.md)，PPTX 整稿归 [P19](../p19-pptx-graphics-smartart-and-motion.md)。各阶段按生产工具和特征覆盖分层取样，记录原件配额与独立预期。
 
 ## 增长策略
 

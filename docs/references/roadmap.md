@@ -1,18 +1,18 @@
 # 产品路线图
 
-**当前目标：复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。** 本地 `references/genoffice` 是功能与 UI 交互参考，App 仅用于视觉对比验收和交互参考。Office 能力、布局、算法与兼容行为仍优先参考 ONLYOFFICE，其次 LibreOffice。完整目标与职责归 [SDK 合同](sdk.md)，源码差距见 [G3](../g3-genoffice-sdk-gap.md)。
+**当前目标：复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。** 本地 `references/genoffice` 是功能与 UI 交互参考，App 仅用于视觉对比验收和交互参考。Office 能力、布局、算法与兼容行为仍优先参考 ONLYOFFICE，其次 LibreOffice。完整目标与职责归 [SDK 合同](sdk.md)，当前文件覆盖与缺口见[文件兼容性矩阵](compatibility.md)。
 
 项目未发布，当前有 0 个用户。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。浏览器只覆盖 Chrome/Chromium，发布和规模化建设按真实需求安排。
 
-2026-10-14 重排后，先补四类编辑器的核心功能，再扩大兼容与性能，接入外围能力，最后完成跨宿主。**功能优先级 P0/P1/P2 与阶段编号分开**：P0–P14 已完成声明范围，后续阶段为 P15、P16。2026-10-30 根据真实文件不可用反馈，先实施 [C0 兼容补齐](../implemented/c0-real-file-compatibility.md)，再进入 P15。证据与未补齐项统一见[兼容性矩阵](compatibility.md)。
+阶段 P0–P14 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续先补核心功能与真实性兼容（P15–P19），再接外围能力和跨宿主（P20–P21）。功能优先级 P0/P1/P2 与阶段编号分开。
 
-2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。C1 中阻塞实际流程的问题随对应工作处理。
+2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。阻塞编辑与保存的输入按所属格式阶段处理。
 
 | 功能优先级 | 范围 | 对应阶段 |
 | --- | --- | --- |
-| P0 核心功能 | 可嵌入 SDK、默认 UI、文档操作、必要布局/计算、保存及常用转换；普通文件打开/显示/保存的阻塞修复与分级降级 | P9–P13；C0 核心可用性修复；C1.1 分级降级基线 |
-| P1 兼容与性能 | 复杂文件/格式变体、多生产工具与开源测试集覆盖、核心下沉与 ABI/算法性能优化 | P14 选定范围；R2 架构精简与性能重构；C0/C1 兼容扩展 |
-| P2 次要与外围能力 | AI、协作、Diff、OCR、校对、证书等接入，以及次要宿主 | P15、P16 |
+| P0 核心功能 | 可嵌入 SDK、默认 UI、文档操作、必要布局/计算、保存及常用转换；普通文件打开/显示/保存的阻塞修复与分级降级 | P9–P13、P15–P19 核心缺口、C0 和 R2/R3 可用性基线 |
+| P1 兼容与性能 | 复杂文件/格式变体、多生产工具与开源测试集覆盖、核心下沉与 ABI/算法性能优化 | P14、P15–P19 兼容扩展、C0 和 R2/R3 架构与性能 |
+| P2 次要与外围能力 | AI、协作、Diff、OCR、校对、证书等接入，以及次要宿主 | P20、P21 |
 
 安全、保真、恢复、资源上限和无障碍随每个功能完成。使核心操作可用的布局、计算和格式支持属于 P0；不能以“兼容放 P1”为由留下不能保存的功能。卡死或无法交互的问题在阻塞的阶段处理。
 
@@ -46,45 +46,54 @@
 | [P14 兼容与性能](../implemented/p14-compatibility-performance.md) | 扩大真实文件覆盖，使复杂/大文件操作可用 | P1 | `implemented`；七个兼容批次、真实文件编辑与输出，以及 DOCX 首次布局优化 |
 | [R2 架构精简、核心下沉与性能重构](../implemented/r2-architecture-and-performance.md) | 消除核心重算并缓存解析结果，统一命令协议与校验瘦身，渲染与图像逻辑下沉 MoonBit，响应合并与增量传输，排版/计算热点，单格式 Wasm 拆分与文档瘦身 | P0 / P1 | `implemented`。七个批次及登记兼容性复核已完成 |
 | [C0 真实文件可用性与兼容补齐](../implemented/c0-real-file-compatibility.md) | 首批 51 份候选文件能打开、主要内容可见，已支持操作可安全保存 | P0 / P1 | `implemented`；48 份正向与 3 份控制符合预期，128 条登记浏览器流程通过 |
-| [C1 兼容矩阵整合、开源语料引入与多生产工具覆盖](../c1-corpus-and-producer-compatibility.md) | 统一兼容账本、局部特性分级降级、接入 IronCalc/Calamine/Open-XML-SDK 等测试集及多生产工具/CJK 样本 | P0 / P1 | `planned`；账本已合并 11 份清单，C1.2 探针已记录部分公式与数字格式差异。分级降级与语料配额仍待完成 |
-| [P15 次要与外围能力](../p15-peripheral-capabilities.md) | 原生 Diff、AI 命令事务、OCR/校对 Provider、PDF 签名与协作原语接入 | P2 | `planned`；在 R2、C0/C1 及 P16.1 核心独立闭环后逐项接入 |
-| [P16 跨宿主与非浏览器运行时](../p16-cross-host-runtime.md) | 无浏览器核心闭环、CLI 和一个明确的非浏览器宿主复用同一核心 | P2 | P16.1 核心独立性探针已通过；P16.2–P16.3 `planned` |
+| [R3 保留场景渲染、按需媒体恢复与差分质量门禁](../implemented/r3-retained-scene-and-quality-gates.md) | 四格式增量编辑与保留场景、媒体按需采样与恢复、大型 PPTX 区间替图、同字体对照与独立质量门禁 | P0 / P1 | `implemented` |
+| [P15 单格式引擎、区间流式读写与崩溃重放](../p15-streaming-runtime-and-recovery.md) | 按格式加载，大文件可按需读写，Worker 丢失后恢复编辑 | P0 / P1 | P15.1 `implemented`，P15.2–P15.5 `planned`。沿用 R3 区间读取与降级基线 |
+| [P16 XLSX 公式、动态数组与数据兼容](../p16-xlsx-calculation-and-data-parity.md) | 复杂公式、数组溢出、数据分析、区域显示可靠重算并保存 | P0 / P1 | `planned`。保留原四项探针结果，独立验证 100 份以上上游原件 |
+| [P17 DOCX 专业版式、CJK、表格绕排与内容控件](../p17-docx-layout-cjk-and-controls.md) | 编辑专业版式与模板，跨页保留布局和源结构 | P0 / P1 | `planned`。以 100 份以上 DOCX 的独立布局断言验收 |
+| [P18 PDF 字体色彩、原位编辑与转换](../p18-pdf-rendering-editing-and-conversion.md) | 阅读、编辑和转换专业 PDF，安全处理受保护结构 | P0 / P1 | `planned`。独立验证 100 份以上上游原件 |
+| [P19 PPTX 复合几何、SmartArt、特效与放映](../p19-pptx-graphics-smartart-and-motion.md) | 编辑复合图稿、播放动画、输出整稿和讲义 | P0 / P1 | `planned`。100 份以上上游原件通过锁字体视觉与整稿 PDF 门禁 |
+| [P20 次要与外围能力](../p20-peripheral-capabilities.md) | Diff、AI 命令、OCR/校对、签名与协作 | P2 | `planned`。基于 P15–P19 的核心能力及 P21.1 已验证入口 |
+| [P21 跨宿主与非浏览器运行时](../p21-cross-host-runtime.md) | CLI 和一个明确的非浏览器宿主复用核心 | P2 | P21.1 探针已通过。P21.2–P21.3 `planned`，在 P20 后推进 |
 
-**分步推进顺序：**
+### 分步推进顺序
 
-1. **第一步（消除重算与协议精简）**：[R2.1–R2.2](../implemented/r2-architecture-and-performance.md) 已交付核心缓存和命令协议。R2.7 完成文档拆分、历史迁移与证据索引。
-2. **第二步（分级降级基线）**：[C0](../implemented/c0-real-file-compatibility.md) 已完成首批登记范围。[C1.1](../c1-corpus-and-producer-compatibility.md) 已合并历史清单，继续落地局部不支持特性分级降级（Graceful Degradation）并补齐分操作资格。
-3. **第三步（开源语料扩充与核心性能攻坚）**：推进 [C1.2–C1.6](../c1-corpus-and-producer-compatibility.md)，接入公式向量、布局对照及多生产工具和 CJK 语料。[R2.4–R2.6](../implemented/r2-architecture-and-performance.md) 已交付增量传输、排版与计算缓存、单格式 Wasm 和字体共享。
-4. **第四步（无浏览器核心闭环探针）**：[P16.1](../p16-cross-host-runtime.md) 已在固定构建中通过。该探针覆盖无 DOM/Canvas 的四格式含图打开、编辑、重算、排版和输出。[R2.3](../implemented/r2-architecture-and-performance.md) 已交付核心渲染策略和图像处理。
-5. **第五步（外围能力与跨宿主交付）**：按 [P15.1–P15.5](../p15-peripheral-capabilities.md) 接入原生 Diff、AI 批量事务、OCR/校对 Provider、PDF 签名与协作原语，最后完成 [P16.2–P16.3](../p16-cross-host-runtime.md) 的 CLI 与非浏览器宿主绑定。
+R2、R3 和 C0 已交付增量传输、核心缓存、对象级降级和首批真实文件验收。统一账本按文件及操作登记后续资格。[兼容性矩阵](compatibility.md#当前证据账本)
 
-跨格式工程重构 [R1 领域拆包与共享 Wasm 加载](../implemented/r1-domain-packages-shared-wasm.md)已完成。四格式有独立 package 和前端入口，共用全格式 Wasm 与公共 Loader。[R2](../implemented/r2-architecture-and-performance.md) 提供单格式 Wasm 产物并统一内部命令边界。
+1. **P15** 收口单格式引擎，继续四格式区间读写、崩溃重放和 OOXML 容器验收。
+2. **P16** 补齐 XLSX 公式、数据兼容与工作簿独立重算对照。
+3. **P17** 补齐 DOCX 专业布局、控件与 LibreOffice 布局对照。
+4. **P18** 补齐 PDF 专业阅读、原位编辑、表单与转换。
+5. **P19** 补齐 PPTX 复杂图稿、整稿输出和放映。
+6. **P20** 在核心功能与独立性探针基础上接入外围能力。
+7. **P21** 复用 P21.1 探针验证的入口，交付 CLI 与非浏览器宿主。
+
+四格式各有独立前端入口和 Wasm，公共 Loader 负责共享编译。R1 完成领域拆包，R2 开始分发单格式 Wasm，P15.1 完成分发收口。[开发说明](development.md#公开入口与共享加载)
 
 ### P9 Web SDK 与默认 UI（已完成）
 
 用户结果：宿主加载公开构建产物，用普通 JS 挂载和释放编辑器。用户能通过默认 UI 完成当前已有的打开、编辑、撤销、缩放、保存和输出，明确看到不支持或只读的原因。
 
-交付与足够检查归 [P9](../implemented/p9-web-sdk-ui.md)。UI 使用 React + open Shadow DOM + Tailwind CSS + Base UI（`@base-ui/react`）。R1 后，领域 React 面板与编辑宿主归各格式包，共用外壳归 `packages/ui`，输入和薄 Renderer 归 `packages/web-core`。已完成 G3 C01–C05 的现有能力接入，Office 新建与核心创作已由 P10–P12 交付，PDF 核心扩展已由 P13 交付。
+交付与足够检查归 [P9](../implemented/p9-web-sdk-ui.md)。UI 使用 React + open Shadow DOM + Tailwind CSS + Base UI（`@base-ui/react`）。R1 后，领域 React 面板与编辑宿主归各格式包，共用外壳归 `packages/ui`，输入和薄 Renderer 归 `packages/web-core`。当前 UI 接通四格式已有能力。Office 新建与核心创作由 P10–P12 交付，PDF 核心扩展由 P13 交付。
 
 ### P10–P12 Office 核心功能（已完成）
 
 [P10](../implemented/p10-docx-core.md)、[P11](../implemented/p11-xlsx-core.md)及 [P12](../implemented/p12-pptx-core.md) 已完成各自操作表的最低交付范围。核心、同步/Worker SDK、默认 UI、历史、保存重开及对应输出已接通。最近补齐脚注逐页编号、尾注位置、共享堆积折线图、合并计算和分类汇总，并通过所改流程的定向检查。
 
-完成范围以三份结果和[格式合同](formats.md)为准。G3 仍保留真实差距：复杂嵌套/浮动、外部或动态引用、原生 diagram、长尾效果/媒体/旧格式及更广真实文件兼容按 P14 扩展；AI、协作、Diff、校对和其他外围能力归 P15。阶段完成不表示完整 Office 兼容，也不表示执行过当前工作树的全量测试。
+完成范围以三份结果和[格式合同](formats.md)为准。P14 已扩展选定的复杂排版、公式、效果及媒体能力，更广真实文件变体归 P15–P19。AI、协作、Diff 和校对归 P20。阶段完成不表示完整 Office 兼容，也不表示执行过当前工作树的全量测试。
 
 ### P13 PDF 核心功能（已完成）
 
-用户结果：能够新建/整理 PDF，编辑受支持的文字和图片，完成批注、表单与真实脱敏，并进行常用输出和文本型 PDF 转 Office。对应 G3 F01–F22 的 P0 项。
+用户结果：能够新建/整理 PDF，编辑受支持的文字和图片，完成批注、表单与真实脱敏，并进行常用输出和文本型 PDF 转 Office。
 
 交付结果归 [P13](../implemented/p13-pdf-core.md)。创建/阅读、页面整理、正文/叠加、批注/表单、真实脱敏、输出/转换六批最低范围已交付。基于 R1 的领域包与共享 Wasm，扩展现有源对象事务和多页资源；PDF → Office 在 MoonBit 中复用 P10–P12 的创建与保存。真实脱敏使用独立清理输出，普通删除和裁剪不承担脱敏语义。
 
-当前 API 与保护边界归[格式合同](formats/pdf.md#pdf-输入与文档操作)，定向证据归[测试说明](testing.md)。更广文件兼容归 P14；OCR 和证书签名归 P15。已有签名、资源和完整性保护随核心功能保留。
+当前 API 与保护边界归[格式合同](formats/pdf.md#pdf-输入与文档操作)，定向证据归[测试说明](testing.md)。P14 已覆盖选定文件，更广 PDF 兼容归 [P18](../p18-pdf-rendering-editing-and-conversion.md)。OCR 和证书签名归 [P20](../p20-peripheral-capabilities.md)。已有签名、资源和完整性保护随核心功能保留。
 
 ### P14 兼容与性能（已完成）
 
-用户结果：P10–P13 的操作能用于更广的真实文件，复杂和大文件的交互达到可用。对应 G3 各表的 P1 项。
+用户结果：P10–P13 的操作能用于更广的真实文件，复杂和大文件的交互达到可用。
 
-交付结果归 [P14](../implemented/p14-compatibility-performance.md)。四份 XLSX、三份 DOCX、两份 PPTX、四份 PDF 及独立向量已完成声明的编辑、历史、保存重开与输出检查；其中一份 PDF 从上游向量派生，其余 12 份为上游原件。DOCX 4096 字符首次布局在固定的已就绪 Node 环境降低约 29.6%。完整资格基线与优化后定向结果分别绑定源码，详情归[测试说明](testing.md)。[C0](../implemented/c0-real-file-compatibility.md) 已完成首批登记范围，更广真实文件继续按 [C1](../c1-corpus-and-producer-compatibility.md)补齐。
+交付结果归 [P14](../implemented/p14-compatibility-performance.md)。四份 XLSX、三份 DOCX、两份 PPTX、四份 PDF 及独立向量已完成声明的编辑、历史、保存重开与输出检查；其中一份 PDF 从上游向量派生，其余 12 份为上游原件。DOCX 4096 字符首次布局在固定的已就绪 Node 环境降低约 29.6%。完整资格基线与优化后定向结果分别绑定源码，详情归[测试说明](testing.md)。[C0](../implemented/c0-real-file-compatibility.md) 已完成首批登记范围，更广真实文件继续按 [P15–P19](#后续阶段与顺序)补齐。
 
 按具体文件缺口推进：DOCX 复杂分节/浮动/表格/字段与字体排版，XLSX 更广函数/引用/格式规则与复杂结构，PPTX 图形/效果/动画/媒体和继承变体，PDF 字体/色彩/图像/透明与受保护输入。旧格式和加密输入逐条声明查看、转换和编辑范围；不自动承诺宏、任意 OLE 或全标准支持。
 
@@ -92,20 +101,8 @@
 
 足够检查：兼容改动使用触发差距的样本及受影响的已有用例；性能改动记录同输入、同环境的前后结果，并检查文档输出和资源释放。没有实测依据时不设毫秒/体积门槛，不建立全量性能或浏览器矩阵。
 
-### P15 次要与外围能力
-
-用户结果：宿主可按需启用原生文档比较（Diff）、AI 结构化事务、OCR、校对、数字签名与实时协作原语。对应 G3 的 P2 项；详细分批计划归 [P15 方案](../p15-peripheral-capabilities.md)。
-
-按 P15.1（DOCX/XLSX 原生 Diff）→ P15.2（AI 结构化命令与原子批量事务）→ P15.3（OCR 与校对 Host Provider）→ P15.4（PDF 数字签名核验与增量签署）→ P15.5（协作确定性事务与冲突重放）顺序实施。AI 与外部服务不能绕过 MoonBit 核心校验；上传、模型服务、凭据与授权由宿主显式提供。没有外部服务时能继续使用全部本地核心功能。
-
-### P16 跨宿主与非浏览器运行时
-
-复用同一 MoonBit 核心完成无浏览器环境的真实读取、编辑、计算、排版、保存与 PDF 输出。详细分批计划归 [P16 方案](../p16-cross-host-runtime.md)。
-
-P16.1 已验证四格式操作与输出可在无浏览器全局对象的运行时完成。P16.2 CLI 工具与 P16.3 非浏览器宿主接入在 P15 之后完成。数据操作和视觉输出分别验证。
-
 ## 实施与完成口径
 
-以上是阶段范围，不要求一次生成全部详细方案或一次完成整阶段。进入某阶段时，仅细化下一批用户操作及代码归属。G3 维护功能差距，SDK 文档维护职责，格式合同只记录已交付 API 与范围。
+以上是阶段范围，不要求一次生成全部详细方案或一次完成整阶段。进入某阶段时，仅细化下一批用户操作及代码归属。[文件兼容性矩阵](compatibility.md) 维护真实文件的证据与缺口。SDK 合同维护职责，格式合同维护已交付 API 与范围。
 
 每个操作将核心、API、UI、保存和必要检查一起交付。完成 P0 核心功能不表示 P1/P2 已完成，也不把“有菜单”“能保留源文件”计为可编辑功能。文件读写、交互与视觉分别声明范围；执行细节见[测试说明](testing.md)。

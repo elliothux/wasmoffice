@@ -45,6 +45,6 @@ MoonBit 负责格式读取、状态、编辑、布局、计算和序列化。Typ
 
 本批只证明固定输入和登记操作。旧二进制、未声明图表组合、其他密码方案及长尾 PDF 编码继续受支持范围和资源预算约束。原生源改写仍按各格式权限保护。
 
-更广生产工具、CJK、开源语料和历史账本归[C1](../c1-corpus-and-producer-compatibility.md)。核心下沉和性能重构归[R2](r2-architecture-and-performance.md)，外围能力与跨宿主沿[路线图](../references/roadmap.md)推进。
+更广生产工具、CJK 与开源语料归 [P15–P19](../references/roadmap.md#后续阶段与顺序)。历史账本见[兼容性矩阵](../references/compatibility.md#当前证据账本)。核心下沉和性能重构归[R2](r2-architecture-and-performance.md)，外围能力与跨宿主沿[路线图](../references/roadmap.md)推进。
 
 未运行全仓、性能套件、其他浏览器、Windows/Word 或 VoiceOver 验收。

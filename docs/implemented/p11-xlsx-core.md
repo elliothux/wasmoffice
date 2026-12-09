@@ -1,6 +1,6 @@
 # P11 XLSX 核心功能
 
-状态：`implemented`。五批最低交付范围已接通核心、同步 Wasm/Worker SDK、默认 UI、历史及保存输出。基于 [P5](p5-xlsx-editing.md) 和 [P9](p9-web-sdk-ui.md)，复用 P10 的包创建与多部件事务。当前支持范围与预算归[格式合同](../references/formats/xlsx-editing.md#p5-xlsx-合同)，功能差距归 [G3](../g3-genoffice-sdk-gap.md#表格xlsx)，后续归[路线图](../references/roadmap.md)。
+状态：`implemented`。五批最低交付范围已接通核心、同步 Wasm/Worker SDK、默认 UI、历史及保存输出。基于 [P5](p5-xlsx-editing.md) 和 [P9](p9-web-sdk-ui.md)，复用 P10 的包创建与多部件事务。当前支持范围与预算归[格式合同](../references/formats/xlsx-editing.md#p5-xlsx-合同)，真实文件证据与缺口见[文件兼容性矩阵](../references/compatibility.md)，后续归[路线图](../references/roadmap.md)。
 
 ## 已交付结果
 
@@ -24,4 +24,4 @@
 
 按所改用户流程执行定向核心、接口和 Chromium 检查，复用未改变路径的通过结果。最近合并计算与分类汇总检查预览、覆盖或修订保护、源输入重算、结构引用、精确历史、保存重开、独立 XML/PDF；合并计算还检查 Canvas。分类汇总的 4 项核心包含 2 项既有结构引用回归，25 个接口断言和 1 条浏览器流程通过。公开 api/check/build 通过。详细证据归[测试说明](../references/testing.md)、私有 `consolidationCheckpoint` 和 `subtotalCreationCheckpoint`。
 
-复杂资源组合、外部工作簿/动态依赖、数组/溢出、更多函数/格式、其他编码、旧 XLS/XLSB、加密和大表专项归 P14。公式审计、快速填充、AI、协作和 Diff 归 P15。未知依赖不能证明隔离时保持保护，导入缓存不等于已重算。未执行全量套件、外部 Office 或其他浏览器验收。
+复杂资源组合、外部工作簿/动态依赖、数组/溢出、更多函数/格式、其他编码、旧 XLS/XLSB、加密和大表专项归 P14。动态数组、专业公式与数据兼容归 [P16](../p16-xlsx-calculation-and-data-parity.md)。公式审计、快速填充、AI、协作和 Diff 归 [P20](../p20-peripheral-capabilities.md)。未知依赖不能证明隔离时保持保护，导入缓存不等于已重算。未执行全量套件、外部 Office 或其他浏览器验收。

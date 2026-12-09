@@ -48,8 +48,8 @@ export function loadEngine(
   if (!shared) {
     const pending = compile(source);
     engines.set(key, pending);
-    // The combined engine and four format engines fit in one realm.
-    if (engines.size > 5) engines.delete(engines.keys().next().value!);
+    // The four format engines fit in one realm.
+    if (engines.size > 4) engines.delete(engines.keys().next().value!);
     void pending.catch(() => {
       if (engines.get(key) === pending) engines.delete(key);
     });

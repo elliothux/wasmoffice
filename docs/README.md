@@ -2,7 +2,7 @@
 
 项目未发布，当前有 0 个用户。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P14 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)与 [G4](implemented/g4-office-sdk-productization.md)已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P14 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -10,7 +10,6 @@
 | 当前字体、DOCX/XLSX/PPTX/PDF 支持面与预算 | [格式合同](references/formats.md) |
 | 固定依赖、许可与本地缺口 | [依赖记录](references/dependencies.md) |
 | 产品阶段与依赖关系 | [Roadmap](references/roadmap.md) |
-| GenOffice 四类功能、当前缺口与优先级 | [G3 功能对照](g3-genoffice-sdk-gap.md) |
 | 无 UI SDK、组件集成与交互交付 | [G4 SDK 产品化](implemented/g4-office-sdk-productization.md) |
 | 实际模块、工具链与开发命令 | [开发说明](references/development.md) |
 | 文档组织、编号与维护资料 | [文档与参考规范](references/README.md) |
@@ -49,29 +48,30 @@
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P15 | [次要与外围能力接入](p15-peripheral-capabilities.md) | `planned`：原生 Diff、AI 结构化命令事务、OCR/校对 Provider、PDF 签名与协作原语 |
-| P16 | [跨宿主与非浏览器运行时](p16-cross-host-runtime.md) | P16.1 无浏览器探针已通过。P16.2 CLI 和 P16.3 非浏览器宿主仍为 `planned` |
+| P15 | [单格式引擎、区间流式读写与崩溃重放](p15-streaming-runtime-and-recovery.md) | P15.1 `implemented`，P15.2–P15.5 `planned` |
+| P16 | [XLSX 公式、动态数组与数据兼容](p16-xlsx-calculation-and-data-parity.md) | `planned`，四项探针已记录基线 |
+| P17 | [DOCX 专业版式、CJK、表格绕排与内容控件](p17-docx-layout-cjk-and-controls.md) | `planned` |
+| P18 | [PDF 字体色彩、原位编辑与转换](p18-pdf-rendering-editing-and-conversion.md) | `planned` |
+| P19 | [PPTX 复合几何、SmartArt、特效与放映](p19-pptx-graphics-smartart-and-motion.md) | `planned` |
+| P20 | [次要与外围能力接入](p20-peripheral-capabilities.md) | `planned` |
+| P21 | [跨宿主与非浏览器运行时](p21-cross-host-runtime.md) | P21.1 无浏览器探针已通过，P21.2–P21.3 `planned` |
 
 ## 兼容性专项
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
 | C0 | [真实文件可用性与兼容补齐](implemented/c0-real-file-compatibility.md) | `implemented`：51 份候选的登记范围完成，128 条浏览器流程通过 |
-| C1 | [兼容矩阵整合、开源语料引入与多生产工具覆盖](c1-corpus-and-producer-compatibility.md) | `planned`：账本已合并 11 份历史清单；C1.2 探针已记录部分公式与数字格式差异。分级降级、开源语料配额与多生产工具/CJK 覆盖仍待完成 |
 
-## 活动研究
-
-| 编号 | 文档 | 当前状态 |
-| --- | --- | --- |
-| G3 | [GenOffice 功能对照与全功能 SDK 差距](g3-genoffice-sdk-gap.md) | `research`：本地源码对照，分别记录功能证据、当前缺口和 P0/P1/P2 优先级；不是运行验收 |
+原 C1 的历史账本归并与分级降级基线已随 [R3](implemented/r3-retained-scene-and-quality-gates.md) 和[兼容性矩阵](references/compatibility.md)交付。开源黄金集及多生产工具验收并入 [P15–P19](references/roadmap.md#后续阶段与顺序)。
 
 ## 通用架构
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
 | R0 | [通用渲染架构与薄 Renderer](implemented/r0-renderer-foundation.md) | `implemented`：DOCX/XLSX/PPTX/PDF Web 接入；有序图元、路径/矩阵/样式、共用 Canvas 表面与独立覆盖层 |
-| R1 | [领域拆包与共享 Wasm 加载](implemented/r1-domain-packages-shared-wasm.md) | `implemented`：四格式独立入口、领域 Bridge、唯一 Wasm、共享编译与独立文档会话 |
+| R1 | [领域拆包与共享 Wasm 加载](implemented/r1-domain-packages-shared-wasm.md) | `implemented`：四格式独立入口、领域 Bridge、共享加载与编译与独立文档会话 |
 | R2 | [架构精简、核心下沉与性能重构](implemented/r2-architecture-and-performance.md) | `implemented`：核心缓存、命令协议、绘制与图像处理、响应传输、单格式 Wasm 和证据索引 |
+| R3 | [保留场景渲染、按需媒体恢复与差分质量门禁](implemented/r3-retained-scene-and-quality-gates.md) | `implemented`：保留场景与局部编辑、目标尺寸采样、大型 PPTX 区间替图、故障恢复与同字体差分门禁 |
 
 ## 测试基础设施
 
@@ -79,7 +79,7 @@
 | --- | --- | --- |
 | G2 | [测试流水线与 Agent 改进闭环](implemented/g2-test-pipeline.md) | `implemented`：授权的本地 A–F、双路径报告、受控恢复、性能及 Docker 验收；不包含远端启用或盲测 |
 
-[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作；P16 跨宿主仍按[路线图](references/roadmap.md)延后。测试实现、数据与详细证据在私有 `test-lab/`。
+[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作；[P21 跨宿主](p21-cross-host-runtime.md)的 CLI 和非浏览器宿主仍按路线图延后。测试实现、数据与详细证据在私有 `test-lab/`。
 
 索引只维护入口与状态；产品合同归所属方案，文档规则归维护规范。历史测试结果不代表当前工作树已经验收。
 

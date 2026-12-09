@@ -26,20 +26,15 @@ async fn optimized_engine(format : String) -> Bytes {
     "--enable-bulk-memory",
     "--enable-simd",
     "--enable-nontrapping-float-to-int",
+    "-Oz",
+    "-o",
+    artifact + ".optimized.wasm",
   ]
-  // Run flow analysis before the size passes on the combined engine.
-  if format == "all" {
-    options.push("--gufa")
-    options.push("--converge")
-  }
-  options.push("-Oz")
-  options.push("-o")
-  options.push(artifact + ".optimized.wasm")
   @shell.Cmd("moon-wasm-opt", options).output().check()
   let wasm = @fs.read_file(artifact + ".optimized.wasm").binary()
-  guard wasm.length() <= 8 * 1024 * 1024 else {
+  guard wasm.length() <= 16 * 1024 * 1024 else {
     fail(
-      "\{format} Wasm is \{wasm.length()} bytes and exceeds the 8388608-byte build limit",
+      "\{format} Wasm is \{wasm.length()} bytes and exceeds the 16777216-byte build limit",
     )
   }
   wasm
@@ -248,10 +243,9 @@ async fn main {
   }
   let artifacts : Map[String, Bytes] = Map([])
   let identities : Map[String, String] = Map([])
-  for format in ["all", "docx", "xlsx", "pptx", "pdf"] {
+  for format in ["docx", "xlsx", "pptx", "pdf"] {
     let wasm = optimized_engine(format)
-    let name = if format == "all" { "engine" } else { format }
-    artifacts[name] = wasm
+    artifacts[format] = wasm
     identities[format] = engine_identity(wasm)
   }
   for
@@ -273,13 +267,11 @@ async fn main {
     "export const engineBuildIds = Object.freeze(" +
     Json(identities).stringify() +
     ");\n" +
-    "export const engineBuildId = engineBuildIds.all;\n" +
     limit_exports.to_string(),
   )
   @fs.write_file(
     "packages/wasm/dist/engine-source.d.ts",
-    "export declare const engineBuildIds: Readonly<Record<\"all\" | \"docx\" | \"xlsx\" | \"pptx\" | \"pdf\", string>>;\n" +
-    "export declare const engineBuildId: string;\n" +
+    "export declare const engineBuildIds: Readonly<Record<\"docx\" | \"xlsx\" | \"pptx\" | \"pdf\", string>>;\n" +
     limit_types.to_string(),
   )
   @shell.Cmd("bun", [

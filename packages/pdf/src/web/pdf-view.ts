@@ -302,6 +302,7 @@ export class PdfView {
     page = this.state.page,
     navigate = true,
     presentation?: FramePresentation<PdfFramePresentation>,
+    initial = false,
   ): Promise<void> {
     this.rangeSelection = undefined;
     this.gesture++;
@@ -309,9 +310,9 @@ export class PdfView {
     this.latestPoint = undefined;
     this.selection = { anchor: 0, focus: 0 };
     try {
+      const frame = presentation && frameScene(presentation);
       if (this.reading) {
         if (this.autoZoom) this.zoom = this.fittedZoom();
-        const frame = presentation && frameScene(presentation);
         const ready = frame
           ? await this.reading.updateFrame(
               this.state,
@@ -321,8 +322,7 @@ export class PdfView {
               frame,
             )
           : await this.reading.update(this.state, page, this.zoom, navigate);
-        await this.paintReadingPage(ready, frame !== undefined);
-        return;
+        return await this.paintReadingPage(ready, frame !== undefined);
       }
       const previous = this.layout;
       if (previous && previous.page !== page)
@@ -334,7 +334,6 @@ export class PdfView {
           this.scale,
           this.singleBitmapCache,
         );
-      const frame = presentation && frameScene(presentation);
       const layout =
         frame?.layout ??
         (await this.client.execute({
@@ -368,6 +367,7 @@ export class PdfView {
       this.errorMessage = "";
       this.stateChanged();
     } catch (error) {
+      if (initial) throw error;
       this.viewFailed(page, error);
     }
   }
@@ -382,7 +382,7 @@ export class PdfView {
     this.observable.viewResult(error);
     this.stateChanged();
   }
-  async refresh(): Promise<void> {
+  async refresh(initial = false): Promise<void> {
     this.checkDraft();
     return this.observable.recover(() =>
       this.enqueue(async () => {
@@ -395,7 +395,7 @@ export class PdfView {
         }
         this.state = state;
         this.recoveryNeeded = false;
-        await this.paint();
+        await this.paint(this.state.page, true, undefined, initial);
       }),
     );
   }

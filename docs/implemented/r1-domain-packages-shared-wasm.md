@@ -2,11 +2,13 @@
 
 状态：`implemented`。交付日期：2026-10-28。格式功能与限制归[格式合同](../references/formats.md)，接入方式与构建命令归[开发说明](../references/development.md)。
 
+R1 的记录保留当时的聚合分发形态。当前发布入口见 [P15.1](../p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底) 与[开发说明](../references/development.md#公开入口与共享加载)。
+
 ## 交付结果
 
 DOCX、XLSX、PPTX、PDF 各有独立 package，提供 `core`、`web`、`react`、`worker` 子路径。宿主可以单独接入一种格式，或按文件类型动态导入。React 入口确定格式，options 不再传 `format`。
 
-| 所属位置 | 当前职责 |
+| 所属位置 | R1 交付时的职责 |
 | --- | --- |
 | `packages/docx`、`xlsx`、`pptx`、`pdf` | 本格式绑定、校验、协议、Worker、编辑宿主、文件准备、面板及输出动作 |
 | `packages/wasm` | 唯一 `engine.wasm`、SHA-256 构建身份、共享 Loader、基础 ABI 与错误 |

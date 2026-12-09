@@ -1,6 +1,6 @@
 # P10 DOCX 核心功能
 
-状态：`implemented`。六批最低交付范围已接通核心、同步 Wasm/Worker SDK、默认 UI、历史及保存输出。实现从 [P4](p4-docx-editing.md) 和 [P9](p9-web-sdk-ui.md) 扩展；阶段范围不包含完整 Word 兼容。当前 API、原生字段、保护与预算归[格式合同](../references/formats/docx-editing.md#p10-当前格式编辑)，功能差距归 [G3](../g3-genoffice-sdk-gap.md#文档docx)；后续归[路线图](../references/roadmap.md)。
+状态：`implemented`。六批最低交付范围已接通核心、同步 Wasm/Worker SDK、默认 UI、历史及保存输出。实现从 [P4](p4-docx-editing.md) 和 [P9](p9-web-sdk-ui.md) 扩展；阶段范围不包含完整 Word 兼容。当前 API、原生字段、保护与预算归[格式合同](../references/formats/docx-editing.md#p10-当前格式编辑)，真实文件证据与缺口见[文件兼容性矩阵](../references/compatibility.md)，后续归[路线图](../references/roadmap.md)。
 
 ## 已交付结果
 
@@ -25,4 +25,4 @@
 
 按受影响用户流程执行定向核心、接口及 Chromium 检查，覆盖原生输入、候选/取消、精确历史、失败恢复、保存重开和独立 XML/PDF；复用已通过且路径未改变的结果。最近的脚注/尾注位置、节编号和逐页编号已有核心、默认控件、布局及输出证据。公开 api/check/build 通过。详细记录归[测试说明](../references/testing.md)、私有 `p10-docx-core.json` 及 `pageNoteNumberingCheckpoint`。
 
-支持范围以格式合同为准。复杂嵌套/浮动表格、其他对象容器、长尾字段/数学/装饰、整套主题导入、旧格式和加密继续按 P14 扩展。AI、Diff、协作、校对和 Zotero 归 P15。HTML/Markdown 是已支持语义与对象的交换输出，完整页面外观使用同布局 PDF/PNG。未执行全量套件、外部 Office 或其他浏览器验收。
+支持范围以格式合同为准。复杂嵌套/浮动表格、其他对象容器、长尾字段/数学/装饰、整套主题导入、旧格式和加密继续按 P14 扩展。更广专业布局、CJK 与内容控件归 [P17](../p17-docx-layout-cjk-and-controls.md)。AI、Diff、协作、校对和 Zotero 归 [P20](../p20-peripheral-capabilities.md)。HTML/Markdown 是已支持语义与对象的交换输出，完整页面外观使用同布局 PDF/PNG。未执行全量套件、外部 Office 或其他浏览器验收。

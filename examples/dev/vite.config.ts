@@ -7,6 +7,7 @@ const path = (relative: string) =>
 const domains = ["docx", "xlsx", "pptx", "pdf"];
 export default defineConfig({
   root: path("./"),
+  publicDir: path("../web-sdk/dist"),
   plugins: [react(), tailwindcss()],
   optimizeDeps: {
     include: [
@@ -24,18 +25,10 @@ export default defineConfig({
     ],
     alias: [
       {
-        find: /^@wasmoffice\/wasm\/engine\.wasm(\?.*)?$/,
-        replacement: `${path("../../packages/wasm/dist/engine.wasm")}$1`,
-      },
-      {
         find: "@wasmoffice/wasm/engine-source",
         replacement: path("../../packages/wasm/dist/engine-source.js"),
       },
       ...domains.flatMap((domain) => [
-        {
-          find: new RegExp(`^@wasmoffice/${domain}/worker(\\?.*)?$`),
-          replacement: `${path(`../../packages/${domain}/src/worker/index.ts`)}$1`,
-        },
         {
           find: new RegExp(`^@wasmoffice/${domain}/react$`),
           replacement: path(`../../packages/${domain}/src/react/index.tsx`),
@@ -69,7 +62,6 @@ export default defineConfig({
       },
     ],
   },
-  worker: { format: "es" },
   server: {
     host: "127.0.0.1",
     port: 4173,

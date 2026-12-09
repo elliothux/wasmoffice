@@ -1,6 +1,6 @@
 # 开发与模块边界
 
-当前功能与格式限制归[格式合同](formats.md)，核心/宿主职责归 [SDK 合同](sdk.md)。四格式的领域拆包与共享加载结果归 [R1](../implemented/r1-domain-packages-shared-wasm.md)。
+当前功能与格式限制归[格式合同](formats.md)，核心/宿主职责归 [SDK 合同](sdk.md)。四格式的领域拆包和共享加载见 [R1](../implemented/r1-domain-packages-shared-wasm.md)，单格式分发见 [P15.1](../p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)。
 
 ## Workspace
 
@@ -11,7 +11,6 @@
 | `modules/formats/src/docx`、`xlsx`、`pptx`、`pdf` | 各格式的权威状态、事务、读写与编辑语义 |
 | `modules/bridge/src/common` | 有界字段/字节解析、字体输入、错误响应 |
 | `modules/bridge/src/docx`、`xlsx`、`pptx`、`pdf` | 各格式独立上下文、命令、资源与关闭 |
-| `modules/bridge/src/all` | 组装四类 ABI，链接唯一分发的 `engine.wasm` |
 | `modules/bridge/src/probe` | 独立文本 POC 测试入口，不进入格式引擎导出 |
 | `packages/wasm` | 共享 Wasm、构建身份、Loader 和基础 ABI；不导入格式绑定 |
 | `packages/web-core` | 通用连接、原生输入、剪贴板、Renderer、Canvas 与快照 |
@@ -35,9 +34,9 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 编辑器把静态底图及脏区栅格化交给 Worker 的 `OffscreenCanvas`，再将位图写入可读的主画布。选区、光标和手势叠层在主线程绘制。PPTX 和 PDF 的预览方法返回 `ImageBitmap`，调用方在使用完毕后调用 `close()`。UI 的缩略图缓存按页内容版本复用位图，并在替换、淘汰或关闭时释放资源。
 
-包构建用固定工具链的 `moon-wasm-opt -Oz` 优化全格式和四个单格式引擎。全格式引擎先执行 `--gufa` 流分析，再迭代执行体积优化。构建按分发字节生成 SHA-256 构建身份。任一优化产物超过 8 MiB 时，构建在写入包文件前失败。
+包构建用固定工具链的 `moon-wasm-opt -Oz` 优化四个单格式引擎，按分发字节生成 SHA-256 构建身份。任一单格式产物超过 16 MiB（16,777,216 B）时，构建在写入产物前失败。
 
-`@wasmoffice/wasm/engine.wasm` 是全格式入口。普通 JS 示例使用单格式 Wasm。宿主也可以显式提供同一包下的 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 或 `pdf.wasm`。调用 `loadEngine` 时传入该资产的绝对 URL，并从 `@wasmoffice/wasm/engine-source` 读取对应的 `engineBuildIds` 字段。全格式入口使用 `engineBuildId`。核心和 Worker 使用相同的编译模块。
+四个引擎通过 `@wasmoffice/wasm/<format>.wasm` 分发，文件名分别为 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 和 `pdf.wasm`。`loadDocumentAssets` 按格式获取引擎和对应 Worker URL。宿主也可以向 `loadEngine` 提供该资产的绝对 URL 和 `@wasmoffice/wasm/engine-source` 的对应 `engineBuildIds` 字段。核心与 Worker 使用相同的编译模块。
 
 一个 Bun workspace 管理 `packages/*`，公开依赖由根 `bun.lock` 固定。领域包对 wasm/web-core 使用精确版本；React、React DOM 和公共 UI 是领域 React 入口的可选 peer。消费 React 入口时显式安装这些固定版本。`core`、`web` 不需要 React。
 
@@ -53,12 +52,11 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 | `@wasmoffice/<format>/react` | `DocxEditor`、`XlsxEditor`、`PptxEditor` 或 `PdfEditor`，以及命令式 `mountEditor` |
 | `@wasmoffice/<format>/worker` | 本格式的独立 Worker 资源 |
 | `@wasmoffice/wasm` | `loadEngine`、不透明 `EngineHandle` 与公共错误 |
-| `@wasmoffice/wasm/engine.wasm` | 全格式引擎 |
 | `@wasmoffice/wasm/<format>.wasm` | 单格式引擎 |
-| `@wasmoffice/wasm/engine-source` | 按产物生成的 `engineBuildId` 和 `engineBuildIds` |
+| `@wasmoffice/wasm/engine-source` | 按单格式产物生成的 `engineBuildIds` |
 | `@wasmoffice/wasm/assets` | `documentAssets` 解析静态资源位置，`loadDocumentAssets` 加载对应格式引擎 |
 
-`loadEngine(source, signal?)` 接受 `{ url, build }`、`Uint8Array` 或已编译的 `WebAssembly.Module`。相同 URL 和构建身份复用获取和编译结果，缓存最多五个来源。加载失败后可重试。取消只结束当前等待者，其他调用方继续等待。Node 从文件读取 Wasm 字节后调用 Loader。
+`loadEngine(source, signal?)` 接受 `{ url, build }`、`Uint8Array` 或已编译的 `WebAssembly.Module`。相同 URL 和构建身份复用获取和编译结果，缓存最多四个引擎来源。加载失败后可重试。取消只结束当前等待者，其他调用方继续等待。Node 从文件读取 Wasm 字节后调用 Loader。
 
 句柄持有编译结果。Client 首次将 `WebAssembly.Module` 结构化克隆到 Worker，由 Worker 实例化。同一运行环境中的同一 Module 复用一个 Wasm 实例，每个文档各有上下文。实例共享已解析字体和基础字形轮廓。字体别名、回退顺序和资源预算按文档计算。
 
@@ -165,13 +163,12 @@ DOCX 的 125 个顶层入口已迁移到查表分发。位置、选区、输入�
 容器需要可测量的高度。格式由 React 入口确定，options 不再传 `format`：
 
 ```js
-import { loadEngine } from "@wasmoffice/wasm";
-import { engineBuildId } from "@wasmoffice/wasm/engine-source";
+import { loadDocumentAssets } from "@wasmoffice/wasm/assets";
 
-const engine = await loadEngine({
-  url: new URL("/assets/engine.wasm", location.href),
-  build: engineBuildId,
-});
+const { engine, workerUrl } = await loadDocumentAssets(
+  "docx",
+  new URL("/assets/", location.href),
+);
 const { mountEditor } = await import("@wasmoffice/docx/react");
 const mounted = await mountEditor(container, {
   document: { name: "example.docx", bytes: docxBytes },
@@ -207,7 +204,7 @@ bun run preview
 
 Chrome 打开 `http://127.0.0.1:4173/`。中央按钮选择文件后全屏打开；文件菜单通过宿主回调选择文件。关闭后回到中央按钮。同格式候选失败保留旧文档，跨格式切换保留原确认。
 
-Vite 直接加载领域及公共 TS 源码，dedupe 共享包与 React。构建身份随 Wasm 更新；修改 MoonBit 后先运行 `bun run build`，再重新打开文档。UI Fast Refresh 和样式更新保留已挂载会话。修改挂载适配器或 Worker 后重新打开文件。
+Vite 直接加载编辑器及公共 TS 源码，dedupe 共享包与 React。开发预览和 Web SDK 示例均通过 `loadDocumentAssets` 按格式加载同一套 Wasm 和 Worker 构建产物。修改 MoonBit 或 Worker 后先运行 `bun run build`，再重新打开文档。UI Fast Refresh 和样式更新保留已挂载会话。修改挂载适配器后重新打开文件。
 
 DEV 宿主动态导入 `@wasmoffice/devtools` 并调用 `setupDevTools(editor)`，替换或关闭时清理。面板只依赖 `getSnapshot`/`subscribe` 合同。产品包不引用它，生产 Vite 构建排除 DEV 分支。生产预览命令为 `bun node_modules/vite/bin/vite.js build --config examples/dev/vite.config.ts`。
 

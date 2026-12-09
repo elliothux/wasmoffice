@@ -78,9 +78,11 @@ P7/P8 的五条 PDF 功能链与固定输入归私有 `cases/p7-p8-pdf.json`。�
 
 语料入口按容器和扩展名识别文件，不跟随符号链接。PPTX、PDF 使用浏览器 `File` 范围读取。DOCX、XLSX 和分隔文件经 SDK 字节入口打开。XLSX 网格检查可见与隐藏工作表，打印只映射可见工作表。CSV/TSV 保存为 XLSX，原文件字节相等不适用。不同参考页数记作映射未覆盖。报告保留参考分歧供复核，门禁失败和未覆盖返回非零退出码。
 
-视觉和语料命令使用固定 SHA-256 的 Arimo、Carlito、Tinos 和 Noto Sans SC 字面。SDK 通过显式 `FontProfile` 注册。x2t 的 FontDir 与 AllFonts 只引用本轮字面。LibreOffice 在临时应用副本中通过 CoreText 注册，可用 `WASMOFFICE_QA_LIBREOFFICE_APP` 指定应用路径。Poppler 使用独占 `FONTCONFIG_FILE`。已知 OOXML 别名可在临时比较副本中归一，报告标记 `fontNormalized`，SDK 另检原件无操作保存。
+视觉和语料命令锁定八个测试字面：Arimo 常规、粗体、斜体和粗斜体，Carlito 常规和斜体，Tinos 常规，以及一个静态 Noto Sans SC 字面。SDK 用显式 `FontProfile`。ONLYOFFICE `x2t` 的 FontDir 与 AllFonts 只加载同一套字面。LibreOffice 在临时应用副本中用 CoreText 注册这套字面，macOS 沙箱屏蔽系统补充字体与用户字体目录。用 `WASMOFFICE_QA_LIBREOFFICE_APP` 指定应用路径。Poppler 使用独立的 `FONTCONFIG_FILE`。
 
-每页用 `pdffonts` 核对嵌入和替换，用 SDK 字形或语义位置及 Poppler 文字框计算 `textDiff`。文字框外记录 `nonTextDiff`。`fontParity` 记录 `exact`、`normalized`、`unembedded-substituted` 或 `divergent`。同字体页检查文字存在性、颜色和位置。几何门禁独立于字体结论。文字框与图形重叠处受框掩码范围限制。CoreText 对未知字体仍可使用系统回退，实际替换以导出 PDF 为准。
+OOXML 比较副本把受检查部件中的非主题显式字体名映射到锁定字体集，保留主题占位符。报告记录 `fontNormalized`。SDK 对原件单独检查 `save(0)` 无操作保存字节一致性。
+
+每页用 `pdffonts` 和参考 PDF 的实际用字、嵌入或替代证据记录 `fontParity`，区分 `exact`、`normalized`、`unembedded-substituted` 与 `divergent`。Office 判定与 SDK 字形数解耦，SDK 如绘制了非锁定字面仍记为分歧。SDK 字形或语义位置与 Poppler 文字框用于划分 `textDiff` 和 `nonTextDiff`。两套参考都有可靠前景时，即使几何重合低或 `fontParity` 有分歧，SDK 的空白前景（包括文字丢失）与显著偏色仍可触发门禁。文字与其他图元重叠时，差异归因受掩膜范围限制。
 
 私密模式不生成 HTML。仅保留随机盐化 ID、格式、数量、时间、技术码和数值指标。临时参考副本与图像在每份文档结束时删除。私密源文件、原始异常和页面内容不得随报告共享。
 

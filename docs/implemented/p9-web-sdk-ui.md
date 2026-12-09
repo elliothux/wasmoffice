@@ -1,6 +1,6 @@
 # P9 Web SDK 与默认 UI
 
-状态：`implemented`。已接通 DOCX、XLSX、PPTX、PDF 的现有能力。浏览器范围为 Chrome/Chromium，包仍为 private/WIP。本阶段不授予完整 GenOffice 功能；新增文档能力与后续顺序归[路线图](../references/roadmap.md)，差距归 [G3](../g3-genoffice-sdk-gap.md)。
+状态：`implemented`。已接通 DOCX、XLSX、PPTX、PDF 的现有能力。浏览器范围为 Chrome/Chromium，包仍为 private/WIP。当前 API 与支持范围见[格式合同](../references/formats.md)，新增文档能力与后续顺序见[路线图](../references/roadmap.md)。
 
 ## 已交付结果
 

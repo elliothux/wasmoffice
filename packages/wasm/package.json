@@ -27,7 +27,6 @@
       "types": "./dist/types/abi/*.d.ts",
       "default": "./dist/abi/*.js"
     },
-    "./engine.wasm": "./dist/engine.wasm",
     "./docx.wasm": "./dist/docx.wasm",
     "./xlsx.wasm": "./dist/xlsx.wasm",
     "./pptx.wasm": "./dist/pptx.wasm",

@@ -1,6 +1,6 @@
 # P13 PDF 核心功能
 
-状态：`implemented`。六批最低交付范围已接通 PDF 核心、同步 Wasm/Worker SDK、默认 UI、历史及保存或派生输出。基于 [P7](p7-pdf-input.md)、[P8](p8-pdf-operations.md)、[P9](p9-web-sdk-ui.md)及 [R1](r1-domain-packages-shared-wasm.md)。当前 API、字体与预算归[格式合同](../references/formats/pdf.md#pdf-输入与文档操作)，功能差距归 [G3](../g3-genoffice-sdk-gap.md#pdf)，后续归[路线图](../references/roadmap.md)。
+状态：`implemented`。六批最低交付范围已接通 PDF 核心、同步 Wasm/Worker SDK、默认 UI、历史及保存或派生输出。基于 [P7](p7-pdf-input.md)、[P8](p8-pdf-operations.md)、[P9](p9-web-sdk-ui.md)及 [R1](r1-domain-packages-shared-wasm.md)。当前 API、字体与预算归[格式合同](../references/formats/pdf.md#pdf-输入与文档操作)，真实文件证据与缺口见[文件兼容性矩阵](../references/compatibility.md)，后续归[路线图](../references/roadmap.md)。
 
 ## 已交付结果
 
@@ -31,7 +31,7 @@
 
 详细输入、运行记录和适用构建归[测试说明](../references/testing.md)及私有 `cases/p7-p8-pdf.json` 的 `p13Checkpoint`。复用路径未改变的已通过证据；未执行全量套件、其他浏览器、外部参考应用 GUI 或新的系统输入法验收。阶段完成只覆盖以上最低范围，不表示任意 PDF 均可编辑、可转换或可清理。
 
-更广字体、色彩、图像过滤器、透明/图案、加密输入、复杂 Form/页面引用、Tagged PDF 和字段/批注变体归 P14。OCR、证书签署/验证、资产库、AI 与协作归 P15；可视签名不具有证书签署含义。图片裁剪保留原像素与 mask；真正脱敏仍须用户选择其他页面或复用位置的同类信息。完整 PDF/A/UA、PAdES/LTV、任意原 Office 结构恢复均不由此成为承诺。
+更广字体、色彩、图像过滤器、透明/图案、加密输入、复杂 Form/页面引用、Tagged PDF 和字段/批注变体归 P14。专业字体、色彩、原位编辑与转换归 [P18](../p18-pdf-rendering-editing-and-conversion.md)。OCR、证书签署/验证、资产库、AI 与协作归 [P20](../p20-peripheral-capabilities.md)。可视签名不具有证书签署含义。图片裁剪保留原像素与 mask；真正脱敏仍须用户选择其他页面或复用位置的同类信息。完整 PDF/A/UA、PAdES/LTV、任意原 Office 结构恢复均不由此成为承诺。
 
 ## 固定源码依据
 

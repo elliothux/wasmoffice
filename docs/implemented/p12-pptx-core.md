@@ -1,6 +1,6 @@
 # P12 PPTX 核心功能
 
-状态：`implemented`。五批最低交付范围已接通核心、同步 Wasm/Worker SDK、默认 UI、历史及保存输出。基于 [P6](p6-pptx-editing.md)、[P9](p9-web-sdk-ui.md)及共享包事务。当前 API、原生资源和预算归[格式合同](../references/formats/pptx-editing.md#pptx)，功能差距归 [G3](../g3-genoffice-sdk-gap.md#演示pptx)，后续归[路线图](../references/roadmap.md)。
+状态：`implemented`。五批最低交付范围已接通核心、同步 Wasm/Worker SDK、默认 UI、历史及保存输出。基于 [P6](p6-pptx-editing.md)、[P9](p9-web-sdk-ui.md)及共享包事务。当前 API、原生资源和预算归[格式合同](../references/formats/pptx-editing.md#pptx)，真实文件证据与缺口见[文件兼容性矩阵](../references/compatibility.md)，后续归[路线图](../references/roadmap.md)。
 
 ## 已交付结果
 
@@ -24,4 +24,4 @@
 
 所改操作使用定向核心、严格接口及 Chromium 流程检查原生输入、真实指针/播放、精确历史、失败恢复、原生 XML、保存重开及对应 Canvas/PDF/图片。最近堆积折线沿三个格式共用核心和图表合同，检查累计/比例、默认控件、复制、历史和输出；既有面积图回归通过。公开 api/check/build 通过。详细证据归[测试说明](../references/testing.md)及私有 `stackedLineCheckpoint`，复用未改变路径的通过结果。
 
-原生 SmartArt、任意自定义几何、跨父容器连接、复杂效果/动画/媒体计时、东亚直排和长尾继承/适配/导入变体归 P14。3D、AI、协作、Diff 与跨窗口演讲者扩展归 P15/P16。静态 PDF/图片使用媒体封面和已提交完整内容，不能承载可播放媒体。未执行全量套件、外部 PowerPoint 或其他浏览器验收。
+原生 SmartArt、任意自定义几何、跨父容器连接、复杂效果/动画/媒体计时、东亚直排和长尾继承/适配/导入变体归 P14。复合几何、原生 SmartArt、基础三维和放映深化归 [P19](../p19-pptx-graphics-smartart-and-motion.md)。AI、协作和 Diff 归 [P20](../p20-peripheral-capabilities.md)，跨窗口演讲者扩展随 [P21](../p21-cross-host-runtime.md) 的新宿主验证。静态 PDF/图片使用媒体封面和已提交完整内容，不能承载可播放媒体。未执行全量套件、外部 PowerPoint 或其他浏览器验收。

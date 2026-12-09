@@ -61,7 +61,7 @@
 
 - [上游仓库](https://github.com/genspark-ai/genoffice)
 - [固定源码快照](https://github.com/genspark-ai/genoffice/tree/70e5149e814b4c8b46ae1304ea5f6c5ae39ceef0/)，研究 revision：`70e5149e814b4c8b46ae1304ea5f6c5ae39ceef0`。
-- 重点核对：四类编辑器的实际功能、操作入口、默认 UI、保存结果与源码限制。详细差距见 [G3](../g3-genoffice-sdk-gap.md)。
+- 重点核对：四类编辑器的实际功能、操作入口、默认 UI、保存结果与源码限制。wasmoffice 的文件覆盖与缺口见[文件兼容性矩阵](compatibility.md)。
 - 早期研究中的模型、RenderTree、布局和字体度量入口保留来源；不据此改变 ONLYOFFICE、LibreOffice 的实现参考顺序。
 - DOCX 部分分页依赖 DOM 测量，headless 导出依赖隐藏的 Electron renderer。迁移这一部分需要重建计算能力，不是替换 I/O 即可。
 - Sheets 集成了 Univer OSS 包；不能把 GenOffice 表格功能全部当成其自研且可独立搬走的引擎。已检查的集成不是以 Univer PRO 作为这套功能来源。

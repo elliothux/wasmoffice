@@ -14,7 +14,6 @@ export type PdfViewer = Pick<
   | "setPaused"
   | "snapshot"
   | "displayedPage"
-  | "refresh"
   | "goToPage"
   | "navigatePage"
   | "setZoom"
@@ -32,7 +31,7 @@ export type PdfViewer = Pick<
   | "close"
   | "copy"
   | "dispose"
->;
+> & { refresh(): Promise<void> };
 
 export const PdfViewer = {
   async create(
@@ -49,7 +48,7 @@ export const PdfViewer = {
       profile,
     );
     try {
-      await viewer.refresh();
+      await viewer.refresh(true);
       signal?.throwIfAborted();
       return viewer;
     } catch (error) {

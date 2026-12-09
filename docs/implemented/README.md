@@ -17,9 +17,11 @@
 | [P12 PPTX 核心功能](p12-pptx-core.md) | 五批最低范围：页面/对象、母版/文本、复合内容、放映媒体与输出 |
 | [P13 PDF 核心功能](p13-pdf-core.md) | 六批最低范围：创建/阅读、页面/内容、批注/表单、独立脱敏与输出转换 |
 | [P14 兼容与性能](p14-compatibility-performance.md) | 七个真实文件兼容批次、精确历史/保存输出，以及 DOCX 首次布局优化 |
+| [C0 真实文件可用性与兼容补齐](c0-real-file-compatibility.md) | 首批 51 份候选按登记范围通过打开、内容显示、编辑与保存重开，含 3 份拒绝控制 |
 | [R0 通用渲染架构与薄 Renderer](r0-renderer-foundation.md) | DOCX/XLSX/PPTX/PDF Web 接入；有序路径/矩阵/样式与核心指令、共用 Canvas 表面、独立覆盖层与资源身份；其他平台待需求 |
-| [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、唯一 Wasm、共享 Module 与独立会话 |
+| [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、共享加载与独立会话 |
 | [R2 架构精简、核心下沉与性能重构](r2-architecture-and-performance.md) | 核心缓存、命令协议、绘制下沉、增量传输、单格式 Wasm 与登记兼容性复核 |
+| [R3 保留场景渲染、按需媒体恢复与差分质量门禁](r3-retained-scene-and-quality-gates.md) | 增量编辑与保留场景、目标尺寸采样、PPTX 区间替图、对象隔离与会话恢复、同字体差分门禁 |
 | [G2 测试流水线与 Agent 改进闭环](g2-test-pipeline.md) | 冻结双路径报告、真实文件、受控恢复、独立性能与本地 Docker；不声明远端 CI 或盲测 |
 | [G4 Office SDK 集成与交互](g4-office-sdk-productization.md) | 四格式纯逻辑、Worker 和可组合编辑器。真实 Chrome 交互截图、打包接入与定向验证 |
 | [P0–P3 审查与修复记录](p0-p3-review.md) | 2026-10-10 的原始审查、已修复问题和当时的验证边界 |

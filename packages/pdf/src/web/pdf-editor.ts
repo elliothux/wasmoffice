@@ -316,7 +316,7 @@ export class PdfEditor {
       profile,
     );
     try {
-      await editor.refresh();
+      await editor.view.refresh(true);
       signal?.throwIfAborted();
       return editor;
     } catch (error) {

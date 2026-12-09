@@ -2,7 +2,7 @@
 
 状态：`implemented`。已完成选定的七个兼容批次及一个性能优化，覆盖 12 份上游原件、一份从 PDF.js 向量派生的 `smask-matte.pdf`，以及独立 CMap、RGBA 向量。
 
-用户能在指定 DOCX、XLSX、PPTX、PDF 输入中完成打开、编辑、精确撤销/重做、保存重开和相应输出。Office 行为优先对齐 ONLYOFFICE。此处保留已交付范围；更广真实文件的证据与缺口归[兼容性矩阵](../references/compatibility.md)，[C0](c0-real-file-compatibility.md) 已完成首批登记范围，更广语料继续按 [C1](../c1-corpus-and-producer-compatibility.md)补齐。
+用户能在指定 DOCX、XLSX、PPTX、PDF 输入中完成打开、编辑、精确撤销/重做、保存重开和相应输出。Office 行为优先对齐 ONLYOFFICE。此处保留已交付范围；更广真实文件的证据与缺口归[兼容性矩阵](../references/compatibility.md)，[C0](c0-real-file-compatibility.md) 已完成首批登记范围，更广语料继续按 [P15–P19](../references/roadmap.md#后续阶段与顺序)补齐。
 
 ## 兼容交付
 

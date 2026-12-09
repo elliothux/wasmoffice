@@ -303,7 +303,7 @@ export class PresentationEditor {
     const state = await client.execute({ operation: "queryPptx" });
     const editor = new PresentationEditor(root, client, { ...profile }, state);
     try {
-      await editor.queue.barrier(() => editor.present());
+      await editor.queue.barrier(() => editor.present(true));
       signal?.throwIfAborted();
       editor.flushObjectList();
       return editor;
@@ -494,7 +494,7 @@ export class PresentationEditor {
     this.updateSemantics();
     await this.paint("selection");
   }
-  private async present(): Promise<void> {
+  private async present(initial = false): Promise<void> {
     try {
       const presentation = await this.client.presentPptx(
         this.surface.viewRequest(
@@ -511,8 +511,9 @@ export class PresentationEditor {
       )
         throw new Error("Slide changed while preparing layout");
       if (!this.gestures.dragging) this.updateSemantics();
-      await this.paint("slide", presentation.selection);
+      await this.paint("slide", presentation.selection, initial);
     } catch (error) {
+      if (initial) throw error;
       this.viewFailed(error);
     }
   }
@@ -529,6 +530,7 @@ export class PresentationEditor {
   private async paint(
     layer: "slide" | "selection" = "slide",
     geometry?: PptxGeometry,
+    initial = false,
   ): Promise<void> {
     const redraw = layer === "slide";
     try {
@@ -547,6 +549,7 @@ export class PresentationEditor {
       this.observable.viewResult();
       this.publish();
     } catch (error) {
+      if (initial) throw error;
       this.viewFailed(error);
     }
   }
