@@ -6,6 +6,7 @@ pub fn PlacedDrawingFrame::text_lines(self : PlacedDrawingFrame) -> Array[Line] 
     ..line,
     x: line.x + self.x,
     y: line.y + self.y,
+    vertical: line.vertical.map(matrix => matrix.moved(self.x, self.y)),
     areaX: line.areaX + self.x,
     bars: line.bars.map(x => x + self.x),
     carets: line.carets.map(c => {
@@ -27,42 +28,29 @@ pub fn PlacedDrawingFrame::text_lines(self : PlacedDrawingFrame) -> Array[Line] 
 }
 
 ///|
-fn Layout::text_box_layout(self : Layout, paragraph : Int32) -> Layout? {
-  guard self.pages.any(frame => {
-    frame.lines.any(line => {
-      line.drawings.any(drawing => {
-        drawing.content is TextBox(_, text) &&
-        text.paragraphs.any(p => p.id == paragraph)
-      })
-    })
-  }) else {
-    return None
-  }
-  let pages = self.pages.map(frame => {
-    let lines : Array[Line] = []
-    for
-      drawing in text_box_reading_order(
-        frame.lines.map(line => line.drawings).flatten(),
-      ) {
-      if drawing.content is TextBox(_, text) &&
-        text.paragraphs.any(p => p.id == paragraph) {
-        lines.append(drawing.text_lines())
+fn Layout::text_box_layout(self : Layout, paragraph : Int32) -> TextBoxStory? {
+  let frames : Array[(Int32, Int32, PlacedDrawingFrame)] = []
+  let mut source = []
+  for page, frame in self.pages {
+    for line in frame.lines {
+      for drawing in line.drawings {
+        if drawing.content is TextBox(_, text) &&
+          text.paragraphs.any(p => p.id == paragraph) {
+          source = text.paragraphs
+          frames.push((page, text.flowFrames.length(), drawing))
+        }
       }
     }
-    { ..frame, lines, cellAreas: [], }
+  }
+  guard !frames.is_empty() else { return None }
+  // Shapes can be anchored in a different order than their text frames.
+  frames.sort_by((a, b) => a.1.compare(b.1))
+  let pages = frames.map(entry => {
+    ..self.pages[entry.0],
+    lines: entry.2.text_lines(),
+    cellAreas: [],
   })
-  Some({
-    ..self,
-    pages,
-    running: self.running.map(frame => {
-      ..frame,
-      lines: [],
-      borders: [],
-      fills: [],
-      pageBorders: [],
-      cellAreas: [],
-    }),
-  })
+  Some({ layout: { ..self, pages, running: [], }, frames, source, })
 }
 
 ///|
@@ -107,7 +95,20 @@ fn Layout::text_box_hit(
   let top = drawing.y + text.insets[0].max(3)
   let right = drawing.x + drawing.width - text.insets[1].max(3)
   let bottom = drawing.y + drawing.height - text.insets[2].max(3)
-  guard x >= left && x <= right && y >= top && y <= bottom else { return None }
-  let story = self.text_box_layout(text.paragraphs[0].id).unwrap()
-  Some(story.hit_test(page, x, y))
+  guard x >= left &&
+    x <= right &&
+    y >= top &&
+    y <= bottom &&
+    self.text_box_layout(text.paragraphs[0].id) is Some(story) else {
+    return None
+  }
+  for index, frame in story.frames {
+    if frame.0 == page && frame.1 == text.flowFrames.length() {
+      if text.lines.is_empty() {
+        return Some(story.empty_hit(index))
+      }
+      return Some(story.physical(story.layout.hit_test(index, x, y)))
+    }
+  }
+  None
 }

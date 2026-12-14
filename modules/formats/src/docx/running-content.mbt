@@ -280,31 +280,26 @@ fn refresh_running_fields(
   let tree = WordTree::new(document)
   let changes : Array[@xml.SourceChange] = []
   for paragraph in tree.children[0] {
-    for id, code in tree.running_fields(paragraph) {
+    let dependencies : Map[Int32, (Int32, String)] = Map([])
+    for
+      id, code in tree.running_fields(
+        paragraph,
+        dependencies~,
+        strictRefresh=true,
+      ) {
+      let code = if code == "FIELD-INSTRUCTION-RESULT" {
+        guard dependencies.get(id) is Some((_, child)) else { continue }
+        child
+      } else {
+        code
+      }
       let value = if code.is_empty() {
         ""
       } else {
         numbering.field_text(code, page, layout.pages.length())
       }
-      let node = tree.nodes[id]
-      if node.text != value {
-        changes.push(
-          if node.empty {
-            {
-              node: id,
-              offset: node.opening_end - node.start - 2,
-              length: 2,
-              xml: ">\{value}</\{node.qualified}>",
-            }
-          } else {
-            {
-              node: id,
-              offset: node.opening_end - node.start,
-              length: node.closing_start - node.opening_end,
-              xml: value,
-            }
-          },
-        )
+      if field_result_change(document, tree.nodes[id], value) is Some(change) {
+        changes.push(change)
       }
     }
   }

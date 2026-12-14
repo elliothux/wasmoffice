@@ -159,17 +159,28 @@ fn Session::drag_adjustment(
   handle : Int32,
 ) -> Unit raise @failure.Failure {
   let object = self.adjustment_object()
-  let handles = object.adjustment_handles()
-  guard handle >= 1 && handle <= handles.length() else {
-    @failure.reject("invalid-transform", "Select a shape adjustment handle")
-  }
-  let knob = handles[handle - 1]
   let geometry = object.geometry.unwrap()
   let inverse = geometry.matrix.inverse()
   let (x, y) = (
     inverse.a * dx + inverse.c * dy,
     inverse.b * dx + inverse.d * dy,
   )
+  if object.custom is Some(custom) {
+    let original = self.source_slide(self.selection.slide)
+    let adjusted = custom.move_handle(geometry, handle - 1, (x, y))
+    let objects = original.objects.copy()
+    let index = objects.search_by(item => item.id == object.id).unwrap()
+    objects[index] = { ..object, custom: Some(adjusted), }
+    let slide = { ..original, objects, }.connector_bounds(original)
+    self.candidate = Some({ ..candidate, slide, })
+    self.view = None
+    return
+  }
+  let handles = object.adjustment_handles()
+  guard handle >= 1 && handle <= handles.length() else {
+    @failure.reject("invalid-transform", "Select a shape adjustment handle")
+  }
+  let knob = handles[handle - 1]
   let axis = knob.dx * knob.dx + knob.dy * knob.dy
   let delta = if object.preset == "curvedRightArrow" && handle < 3 {
     object.curved_arrow_guide_delta(handle - 1, knob, y)
@@ -235,6 +246,22 @@ fn Session::finish_adjustment(
   let original = self.source_slide(self.selection.slide)
   let initial = original.object(self.selection.object)
   let changed = candidate.slide.object(self.selection.object)
+  if initial.custom is Some(before) && changed.custom is Some(after) {
+    let changes = initial.managed_adjustment_changes(before, after)
+    return if changes.is_empty() {
+      None
+    } else {
+      Some(
+        self.prepare_fitted(
+          original,
+          changes,
+          self.selection.objects,
+          probe,
+          profile,
+        ),
+      )
+    }
+  }
   guard initial.adjustments != changed.adjustments else { return None }
   let base = { ..self, candidate: None, }
   let changes : Array[@xml.SourceChange] = []
@@ -279,6 +306,14 @@ fn Session::adjustment_geometry(
   let object = self.current().object(self.selection.object)
   guard self.adjustment_reason(object).is_empty() else { return [] }
   let matrix = object.geometry.unwrap().matrix
+  if object.custom is Some(_) {
+    return object
+      .managed_adjustment_handles()
+      .mapi((i, handle) => {
+        let (x, y) = matrix.point(handle.x, handle.y)
+        { "name": "guide-\{i + 1}", "x": x, "y": y }
+      })
+  }
   object
   .adjustment_handles()
   .map(handle => {

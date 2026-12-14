@@ -101,10 +101,31 @@ fn Session::conditional_rules(
         if extended {
           extended_conditional_rule(tree, node)
         } else {
+          let inactive = node.attributes
+            .iter()
+            .filter_map(attribute => {
+              if attribute.uri.is_empty() &&
+                (
+                  (
+                    ["aboveAverage", "equalAverage", "bottom", "percent"].contains(
+                      attribute.name,
+                    ) &&
+                    ["0", "false"].contains(attribute.value)
+                  ) ||
+                  (attribute.name == "rank" && attribute.value == "0") ||
+                  (attribute.name == "text" && attribute.value.is_empty())
+                ) {
+                Some(attribute.name)
+              } else {
+                None
+              }
+            })
+            .to_array()
           conditional_node(
             tree,
             node,
             ["type", "operator", "priority", "stopIfTrue", "dxfId"] +
+            inactive +
             (if kind == "top10" {
               ["rank", "percent", "bottom"]
             } else if kind == "aboveAverage" {

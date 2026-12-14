@@ -115,6 +115,7 @@ fn Session::commit_slides(
   created_parts~ : Map[String, @xml.Document] = Map([]),
   media~ : Map[String, Bytes] = self.media,
   created_media~ : Map[String, Bytes] = Map([]),
+  changed_workbooks~ : Map[String, (Bytes?, Bytes)] = Map([]),
   deleted~ : Array[Slide] = [],
   removed~ : Map[String, @xml.Document] = Map([]),
   normalize_geometry~ : Bool = true,
@@ -204,7 +205,14 @@ fn Session::commit_slides(
     created_media
     .values()
     .fold(init=0L, (sum, bytes) => sum + bytes.length().to_int64()) -
-    media_payload
+    media_payload +
+    changed_workbooks
+    .values()
+    .fold(init=0L, (sum, change) => {
+      sum +
+      change.0.map(bytes => bytes.length().to_int64()).unwrap_or(0L) +
+      change.1.length().to_int64()
+    })
   guard payload <= HistoryByteLimit.to_int64() &&
     media_payload <= HistoryMediaByteLimit.to_int64() else {
     @failure.reject("limit-exceeded", "Edit exceeds history budget")
@@ -232,6 +240,7 @@ fn Session::commit_slides(
       created,
       created_parts,
       created_media,
+      changed_workbooks,
       deleted,
       removed,
       before: self.selection,
@@ -285,6 +294,23 @@ pub fn Session::undo(
     let deleted_slides : Array[Slide] = []
     let removed : Array[(Slide, @xml.Document)] = []
     let removed_created_parts : Map[String, @xml.Document] = Map([])
+    for name, (before, after) in entry.changed_workbooks {
+      let (expected, value) = if redo {
+        (before, Some(after))
+      } else {
+        (Some(after), before)
+      }
+      guard media.get(name) == expected else {
+        @failure.reject(
+          "invalid-operation", "Embedded workbook history has changed",
+        )
+      }
+      if value is Some(bytes) {
+        media[name] = bytes
+      } else {
+        media.remove(name)
+      }
+    }
     if redo {
       for (slide, relations) in entry.created {
         slides.push(slide)
@@ -316,6 +342,7 @@ pub fn Session::undo(
       }
     }
     let mut main = self.main
+    let edited_parts : Set[String] = Set([])
     for (part, edit) in (if redo { entry.edits } else { entry.edits.rev() }) {
       if part == main.part {
         main = Tree::new(part, main.document.apply(edit, forward=redo))
@@ -325,6 +352,7 @@ pub fn Session::undo(
             .get(part)
             .unwrap_or_else(() => self.opc.xml(part))
           parts[part] = document.apply(edit, forward=redo)
+          edited_parts.insert(part)
           continue
         }
         let original = slides[index]
@@ -415,8 +443,24 @@ pub fn Session::undo(
     let theme_changed = self.source_inheritance_changed(entry.edits, parts)
     let slides = if width != self.width ||
       height != self.height ||
-      theme_changed {
+      theme_changed ||
+      !edited_parts.is_empty() ||
+      !entry.changed_workbooks.is_empty() {
       slides.mapi((index, slide) => {
+        if width == self.width &&
+          height == self.height &&
+          !theme_changed &&
+          !slide.objects.any(object => {
+            object.chart
+            .map(chart => {
+              edited_parts.contains(chart.part) ||
+              edited_parts.contains(relationship_part(chart.part)) ||
+              entry.changed_workbooks.contains(chart.workbook)
+            })
+            .unwrap_or(false)
+          }) {
+          return slide
+        }
         read_slide(
           self.opc,
           main,
@@ -470,49 +514,6 @@ pub fn Session::undo(
   }
   self.input_group = None
   self.query()
-}
-
-///|
-pub fn Session::save(
-  self : Session,
-  revision : Int32,
-) -> Bytes raise @failure.Failure {
-  let bytes = self.start_save(revision).archive.finish()
-  let checked = @opc.Package::open(bytes, self.budget)
-  checked.close()
-  bytes
-}
-
-///|
-pub struct PresentationWriter {
-  priv session : Session
-  priv revision : Int32
-  priv archive : @archive.Writer
-}
-
-///|
-pub fn Session::start_save(
-  self : Session,
-  revision : Int32,
-) -> PresentationWriter raise @failure.Failure {
-  self.check_revision(revision)
-  self.check_candidate_idle()
-  let replacements = self.replacements(self.main, self.slides, self.parts)
-  let archive = self.opc.start_save(replacements, removed=self.removed)
-  self.input_group = None
-  { session: self, revision, archive, }
-}
-
-///|
-pub fn PresentationWriter::finish(
-  self : PresentationWriter,
-  checkpoint : () -> Unit,
-) -> Bytes raise @failure.Failure {
-  self.session.check_revision(self.revision)
-  self.session.check_candidate_idle()
-  let bytes = self.archive.finish(checkpoint~)
-  self.session.opc.verify_output(bytes, Map([]))
-  bytes
 }
 
 ///|

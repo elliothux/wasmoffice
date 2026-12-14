@@ -1,5 +1,6 @@
 import { record } from "@wasmoffice/wasm/abi/validation";
 import { pptxParagraphTabCount } from "@wasmoffice/wasm/engine-source";
+import { checkTextAppearance, type PptxTextAppearance } from "./pptx-effect.js";
 
 export interface PptxTextFormat {
   font?: string;
@@ -12,6 +13,7 @@ export interface PptxTextFormat {
   strike?: boolean;
   highlight?: string;
   script?: "baseline" | "superscript" | "subscript";
+  appearance?: PptxTextAppearance;
 }
 export interface PptxFormatting {
   font: string | null;
@@ -26,6 +28,7 @@ export interface PptxFormatting {
   script: "baseline" | "superscript" | "subscript" | null;
   alignment: "left" | "center" | "right" | "justify" | null;
   reason: string;
+  pictures: string[];
 }
 
 export interface PptxTextSpacing {
@@ -273,7 +276,13 @@ export function checkPptxTextFormat(value: unknown): void {
   const format = record(value);
   if (
     !Object.keys(format).length ||
-    Object.entries(format).some(([key, value]) => !property(key, value))
+    Object.entries(format).some(([key, value]) => {
+      if (key === "appearance") {
+        checkTextAppearance(value);
+        return false;
+      }
+      return !property(key, value);
+    })
   )
     throw new Error("Invalid text format");
 }

@@ -150,6 +150,11 @@ pub fn Session::pivots(
         .unwrap_or(Json::null()),
         "stale": flag(self.part_xml(pivot.cache).nodes()[0], "invalid"),
         "settings": settings.map(value => Json(value)).unwrap_or(Json::null()),
+        "calculatedFields": pivot_calculated_fields(
+          Tree::new(self.part_xml(pivot.cache)),
+        ) catch {
+          @failure.Failure(..) => []
+        },
         "reason": reason,
       }
       if settings is None &&

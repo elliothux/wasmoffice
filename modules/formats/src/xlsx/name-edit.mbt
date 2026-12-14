@@ -270,6 +270,13 @@ fn Session::edit_name(
       @failure.reject("invalid-name", "Invalid defined name formula")
     }
   }
+  let formula = if !delete &&
+    formula.to_upper().contains("LAMBDA") &&
+    tokens_have_lambda(formula_tokens(formula) catch { _ => [] }) {
+    parse_formula(formula).source()
+  } else {
+    formula
+  }
   if !delete &&
     current is Some(node) &&
     node.attribute("name") == Some(settings.name) &&
@@ -365,6 +372,12 @@ fn Session::edit_name(
       work.origin,
       work,
     )
+    guard !(expression is Function(callee, _) &&
+      callee == settings.name.to_upper()) else {
+      @failure.reject(
+        "unsupported-formula", "A recursive function requires LAMBDA",
+      )
+    }
     expression.dependencies(self.sheets, scope.max(0), work, [], 0)
   }
   let sheets = self.sheets.copy()

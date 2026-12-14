@@ -6,6 +6,7 @@ import { record } from "@wasmoffice/wasm/abi/validation";
 import type { XlsxSlicerView } from "./xlsx-slicer-view.js";
 import type { XlsxTimelineView } from "./xlsx-timeline.js";
 import type { XlsxDrawingRegion } from "./xlsx-drawing-pointer.js";
+import type { XlsxSplitViewport } from "./xlsx-split.js";
 
 export interface XlsxViewport extends DrawingBatch {
   id: number;
@@ -52,6 +53,7 @@ export interface XlsxViewport extends DrawingBatch {
   }[];
   columns: XlsxViewport["rows"];
   diagnostics: string[];
+  split?: XlsxSplitViewport;
 }
 
 type GridBounds = [number, number, number, number];
@@ -97,6 +99,7 @@ function blankGridCell([
     calculationReason: "",
     display: "",
     readOnlyReason,
+    spill: null,
   };
 }
 

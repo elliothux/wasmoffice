@@ -115,18 +115,24 @@ fn Session::chart_data_reason(self : Session, object : Object) -> String {
       1 {
       return "Shared chart resources require independent copying before editing"
     }
-    for node in object.source.tree.document.nodes() {
-      if node.start >= object.source.node.start &&
-        node.end <= object.source.node.end &&
-        node.name.has_suffix("Locks") &&
-        ["noDrilldown", "noSelect", "noTextEdit"].any(key => flag(node, key)) {
-        return "Chart data editing is locked"
-      }
-    }
-    ""
+    object.chart_content_lock()
   } catch {
     @failure.Failure(message~, ..) => message
   }
+}
+
+///|
+fn Object::chart_content_lock(self : Object) -> String raise @failure.Failure {
+  let source = self.source
+  for node in source.tree.document.nodes() {
+    if node.start >= source.node.start &&
+      node.end <= source.node.end &&
+      node.name.has_suffix("Locks") &&
+      ["noDrilldown", "noSelect", "noTextEdit"].any(key => flag(node, key)) {
+      return "Chart data editing is locked"
+    }
+  }
+  ""
 }
 
 ///|

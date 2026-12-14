@@ -1,6 +1,11 @@
 import { checkImageTileEdit } from "./pptx-image-tile.js";
+import {
+  isPictureCropPreset,
+  validPictureRecolor,
+} from "./pptx-picture-appearance.js";
 import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import { checkPptxConnectorEdit } from "./pptx-connectors.js";
+import { checkGraphicEffect } from "./pptx-effect.js";
 import { record } from "@wasmoffice/wasm/abi/validation";
 import {
   pptxDiagramItemCount,
@@ -13,6 +18,7 @@ import {
 } from "@wasmoffice/wasm/engine-source";
 import {
   pptxInsertKinds,
+  pptxShapeMergeOperations,
   checkPptxShapeEdit,
   objectText,
 } from "./pptx-object-edit.js";
@@ -49,7 +55,7 @@ export interface PptxGeometry {
   outlines: PptxPoint[][];
   handles: PptxPoint[];
   rotationHandle: boolean;
-  adjustmentHandles: (PptxPoint & { name: "adj" | "adj1" | "adj2" | "adj3" })[];
+  adjustmentHandles: (PptxPoint & { name: string })[];
   rects: PptxPoint[][];
   caret: (PptxPoint & { endX: number; endY: number; height: number }) | null;
 }
@@ -207,6 +213,10 @@ export function number(value: unknown, low = 0, high = 0x7fffffff): number {
 }
 export function checkPptxObjectEdit(value: unknown): void {
   const change = record(value);
+  if (change.action === "graphicEffect") {
+    checkGraphicEffect(change);
+    return;
+  }
   if (change.action === "visibility") {
     if (
       Object.keys(change).length !== 4 ||
@@ -250,6 +260,31 @@ export function checkPptxObjectEdit(value: unknown): void {
   }
   if (change.action === "insertMedia" || change.action === "fillMedia") {
     checkPptxMediaInput(value);
+    return;
+  }
+  if (change.action === "diagramText" || change.action === "diagramStructure") {
+    if (
+      Object.keys(change).length !==
+        (change.action === "diagramText" ? 3 : 4) ||
+      (change.action === "diagramStructure" &&
+        (typeof change.operation !== "string" ||
+          ![
+            "addSibling",
+            "addChild",
+            "delete",
+            "moveEarlier",
+            "moveLater",
+            "promote",
+            "demote",
+          ].includes(change.operation))) ||
+      typeof change.node !== "string" ||
+      change.node.length < 1 ||
+      change.node.length > 128 ||
+      typeof change.text !== "string" ||
+      change.text.length > pptxDiagramLabelUnits ||
+      /[\r\n]/.test(change.text)
+    )
+      throw new Error("Invalid SmartArt node or label");
     return;
   }
   if (change.action === "insertDiagram") {
@@ -304,7 +339,16 @@ export function checkPptxObjectEdit(value: unknown): void {
   }
   if (change.action === "tableStyle") {
     checkPptxTableStyle(change.style);
-    if (Object.keys(change).some((key) => key !== "action" && key !== "style"))
+    if (
+      ("preserveDirectFormatting" in change &&
+        typeof change.preserveDirectFormatting !== "boolean") ||
+      Object.keys(change).some(
+        (key) =>
+          key !== "action" &&
+          key !== "style" &&
+          key !== "preserveDirectFormatting",
+      )
+    )
       throw new Error("Invalid PPTX table style command");
     return;
   }
@@ -545,6 +589,24 @@ export function checkPptxObjectEdit(value: unknown): void {
     change.action === "delete" ||
     change.action === "group" ||
     change.action === "ungroup"
+  )
+    return;
+  if (
+    change.action === "mergeShapes" &&
+    Object.keys(change).length === 2 &&
+    pptxShapeMergeOperations.some((operation) => operation === change.operation)
+  )
+    return;
+  if (
+    change.action === "imageCropShape" &&
+    Object.keys(change).length === 2 &&
+    isPictureCropPreset(change.preset)
+  )
+    return;
+  if (
+    change.action === "imageRecolor" &&
+    Object.keys(change).length === 2 &&
+    validPictureRecolor(change.effects)
   )
     return;
   if (

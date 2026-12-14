@@ -2,6 +2,7 @@
 fn Table::check_grid(self : Table) -> Unit raise @failure.Failure {
   let count = self.rows.length()
   guard count > 0 &&
+    self.indent.abs() <= 14400 &&
     self.headerRows >= 0 &&
     self.headerRows <= count &&
     !self.widths.is_empty() &&
@@ -145,6 +146,7 @@ fn Pagination::table_rows(
     self.sheet_break()
   }
   let decorations : Map[(Int32, Int32), PageFrame] = Map([])
+  let nested : Map[(Int32, Int32), Array[NestedTableMeasure]] = Map([])
   let (heights, cells) = table.measure_rows(
     cache,
     probe,
@@ -154,6 +156,7 @@ fn Pagination::table_rows(
     profile,
     additive,
     decorations~,
+    nested~,
   )
   let total = heights.iter().fold(init=0.0, (sum, value) => sum + value)
   let bottom = table.border_width(last_row + 1)
@@ -170,15 +173,12 @@ fn Pagination::table_rows(
     total + bottom,
   )
   self.avoid_wrapping(total + bottom)
-  let contained = table.nestedTables.any(child => {
-    child.row >= first_row && child.row <= last_row
-  })
-  if contained {
-    guard total + bottom <= self.page.height - self.page.top - self.page.bottom else {
-      @failure.reject(
-        "unsupported-layout", "Nested table rows spanning pages require continuation support",
-      )
-    }
+  let contained = !nested.is_empty()
+  if first_row == last_row &&
+    table.verticalCells
+    .map(rows => rows[first_row].any(value => value))
+    .unwrap_or(false) &&
+    total + bottom <= self.page.height - self.page.top - self.page.bottom {
     self.fit(total + bottom)
   }
   if !contained &&
@@ -190,12 +190,11 @@ fn Pagination::table_rows(
     )
     return
   }
-  if !contained &&
-    first_row < last_row &&
+  if (contained || first_row < last_row) &&
     self.y + total + bottom > self.page.height - self.page.bottom {
     self.continue_table_group(
       cache, probe, table, first_row, last_row, heights, cells, profile, images,
-      additive,
+      additive, nested,
     )
     return
   }
@@ -256,7 +255,7 @@ fn Pagination::table_rows(
         x: rect.x + text_x,
         y: rect.y + y + shift,
       })
-      let cell_clip = if exact {
+      let cell_clip = if exact || line.vertical is Some(_) {
         let rect : Border = { x, y, width, height, }
         Some(
           translated_clip

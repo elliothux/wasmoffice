@@ -10,6 +10,7 @@ pub(all) struct TextFormat {
   strike : Bool?
   highlight : String?
   script : String?
+  appearance : TextAppearance?
 }
 
 ///|
@@ -24,6 +25,7 @@ pub fn TextFormat::new(
   strike? : Bool,
   highlight? : String,
   script? : String,
+  appearance? : TextAppearance,
 ) -> TextFormat {
   {
     font,
@@ -36,6 +38,7 @@ pub fn TextFormat::new(
     strike,
     highlight,
     script,
+    appearance,
   }
 }
 
@@ -43,6 +46,10 @@ pub fn TextFormat::new(
 fn TextFormat::normalized(
   self : TextFormat,
 ) -> TextFormat raise @failure.Failure {
+  guard self.color is None ||
+    !(self.appearance is Some(TextGradient(_) | TextPicture(_))) else {
+    @failure.reject("invalid-operation", "Choose one text fill")
+  }
   guard self.font is Some(_) ||
     self.size is Some(_) ||
     self.spacing is Some(_) ||
@@ -52,7 +59,8 @@ fn TextFormat::normalized(
     self.underline is Some(_) ||
     self.strike is Some(_) ||
     self.highlight is Some(_) ||
-    self.script is Some(_) else {
+    self.script is Some(_) ||
+    self.appearance is Some(_) else {
     @failure.reject("invalid-operation", "Specify a text format property")
   }
   if self.font is Some(font) {
@@ -111,6 +119,7 @@ fn TextFormat::normalized(
 ///|
 fn TextFormat::matches(self : TextFormat, style : @layout.TextStyle) -> Bool {
   let font = style.font.split("|").map(v => v.to_owned()).to_array()
+  self.appearance is None &&
   self.font.map(v => v == font[0]).unwrap_or(true) &&
   self.size.map(v => v == style.size).unwrap_or(true) &&
   self.spacing.map(v => v == style.spacing).unwrap_or(true) &&
@@ -186,6 +195,10 @@ fn formatted_properties(
   if format.color is Some(value) {
     let fill = properties.bind(properties => paint_fill(properties))
     replacements[fill.map(n => n.name).unwrap_or("solidFill")] = "<a:solidFill xmlns:a=\"\{drawing_uri}\"><a:srgbClr val=\"\{value}\"/></a:solidFill>"
+  }
+  if format.appearance is Some(appearance) {
+    let (kind, markup) = appearance.replacement(properties)
+    replacements[kind] = markup
   }
   if format.font is Some(value) {
     let value = @xml.escape_text(value).replace_all(old="\"", new="&quot;")

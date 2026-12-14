@@ -101,7 +101,7 @@ fn copied_shape_extension(tree : Tree, ext : @xml.Node) -> Bool {
       tree.copied_shape_site(shape) else {
       return false
     }
-    return Ref::{ tree, node: owner, }.group_creation_extension(list)
+    return tree.object_identity_extensions(list)
   }
   owner.name == "spPr" &&
   parent.name == "sp" &&

@@ -122,7 +122,7 @@ fn read_shape_image(
   )
   guard reason.is_empty() else { @failure.reject("unsupported-style", reason) }
   let rendered = if effects is Some((theme, report)) {
-    raster_duotone_key(key, theme, fill.child("blip").unwrap(), report)
+    raster_effect_key(key, theme, fill.child("blip").unwrap(), report)
   } else {
     key
   }

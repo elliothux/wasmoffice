@@ -611,8 +611,11 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "setPageSetup": (self, session, request) => {
-    if request is { "page": page, .. } {
+    let page_fields = if request is { "page": Object(fields) as page, .. } {
       check_page_setup_fields(page)
+      fields
+    } else {
+      @failure.reject("invalid-operation", "Invalid page setup fields")
     }
     let command : SetPageSetupRequest = @common.request(request)
     let revision = command.revision.value
@@ -631,6 +634,8 @@ let page_handlers : Map[
       orientation=page.orientation,
       startType=page.startType,
       footnotesAt=page.footnotesAt,
+      lineNumbering?=page_line_numbering(page_fields.get("lineNumbering")),
+      documentGrid?=page_document_grid(page_fields.get("documentGrid")),
     )
     self.clear_edit_layout(result, previous=revision)
   },

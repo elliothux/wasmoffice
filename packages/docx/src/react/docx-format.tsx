@@ -22,6 +22,7 @@ import { Command, Group } from "@wasmoffice/ui/controls";
 import { messages } from "@wasmoffice/ui/messages";
 import { DocxSymbols } from "./docx-symbols.js";
 import { RibbonMenu } from "@wasmoffice/ui/ribbon";
+import { chineseFontSizes } from "../core/chinese-font-sizes.js";
 
 export interface DocxPanelProps {
   controller: EditorController;
@@ -399,6 +400,8 @@ export function DocxFormatCommands({
                 keepLines: null,
                 keepNext: null,
                 widowControl: null,
+                autoSpaceDE: null,
+                autoSpaceDN: null,
               })
             }
           />
@@ -425,6 +428,9 @@ export function DocxFormatCommands({
           minSize={0.5}
           maxSize={1024}
           sizeStep={0.5}
+          {...(state.locale === "zh-CN"
+            ? { namedSizes: chineseFontSizes }
+            : {})}
           disabled={fontDisabled}
           apply={(change, target) =>
             controller.run(() =>

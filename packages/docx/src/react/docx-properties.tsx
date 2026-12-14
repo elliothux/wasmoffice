@@ -9,6 +9,7 @@ import { DocxSearch } from "./docx-search.js";
 import { DocxOverview } from "./docx-overview.js";
 import { DocxComments } from "./docx-comments.js";
 import { DocxRevisions } from "./docx-revisions.js";
+import { DocxContentControlsPanel } from "./docx-content-controls.js";
 import { DocxTabs, DocxDefaultTab } from "./docx-tabs.js";
 import { DocxStyles } from "./docx-styles.js";
 import { DocxLists } from "./docx-lists.js";
@@ -44,6 +45,7 @@ const taskIcons: Partial<Record<string, IconName>> = {
   references: "table-of-contents",
   notes: "list-ordered",
   review: "comment-count",
+  "content-controls": "list-ordered",
 };
 
 export function DocxProperties({
@@ -69,6 +71,17 @@ export function DocxProperties({
   let content;
   let label: string;
   switch (task) {
+    case "content-controls":
+      label = t.docxContentControls;
+      content = (
+        <DocxContentControlsPanel
+          controller={controller}
+          state={state}
+          editor={editor}
+          disabled={stylesDisabled}
+        />
+      );
+      break;
     case "font":
       label = t.fontOptions;
       content = (
@@ -161,6 +174,8 @@ export function DocxProperties({
               "keepLines",
               "keepNext",
               "widowControl",
+              "autoSpaceDE",
+              "autoSpaceDN",
             ] as const
           ).map((key) => (
             <label key={key}>
@@ -176,13 +191,14 @@ export function DocxProperties({
                   formatting?.paragraph[key].kind === "value" &&
                   formatting.paragraph[key].value
                 }
-                onChange={(event) =>
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
                   controller.run(() =>
                     editor.formatting.setParagraphFormat({
-                      [key]: event.currentTarget.checked,
+                      [key]: checked,
                     }),
-                  )
-                }
+                  );
+                }}
               />
               {t[key]}
             </label>

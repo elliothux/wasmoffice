@@ -20,6 +20,13 @@ import type { XlsxQuery } from "./core/xlsx.js";
 import type { XlsxFrameRequest, XlsxPresentation } from "./core/xlsx-frame.js";
 import type { XlsxBitmaps, XlsxMediaRequest } from "./core/xlsx-media.js";
 export type { XlsxCommand, XlsxResult } from "./core/xlsx-command.js";
+export type {
+  XlsxExternalWorkbook,
+  XlsxGoalSeekResult,
+  XlsxGoalSeekSettings,
+  XlsxIterationSettings,
+  XlsxSpill,
+} from "./core/xlsx.js";
 
 type XlsxOperation = WorkerOperation<
   OfficeCommand<XlsxCommand> | XlsxFrameRequest | XlsxMediaRequest
@@ -85,7 +92,12 @@ export class XlsxWorkerSession {
         : command;
     return decodeXlsxResult(
       command,
-      await this.connection.request(request, options),
+      await this.connection.request(
+        request,
+        command.operation === "goalSeekXlsx" && options?.signal
+          ? { ...options, awaitCancellation: true }
+          : options,
+      ),
     );
   }
 

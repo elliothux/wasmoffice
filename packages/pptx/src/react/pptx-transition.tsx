@@ -19,6 +19,7 @@ export function PptxTransitionForm({
   disabled: boolean;
 }) {
   const t = messages(state.locale);
+  const chinese = state.locale === "zh-CN";
   const { slide, transition: current } = editor.query;
   const [settings, setSettings] = useTargetDraftState(
     editor.query.slide,
@@ -63,7 +64,14 @@ export function PptxTransitionForm({
             value={kind}
             onChange={(event) => {
               const value = event.currentTarget.value;
-              if (value !== "none" && value !== "fade" && value !== "push")
+              if (
+                value !== "none" &&
+                value !== "fade" &&
+                value !== "push" &&
+                value !== "morph" &&
+                value !== "morphWords" &&
+                value !== "morphCharacters"
+              )
                 return;
               apply({
                 action: "transition",
@@ -82,6 +90,21 @@ export function PptxTransitionForm({
             <option value="none">{t.transitionNone}</option>
             <option value="fade">{t.transitionFade}</option>
             <option value="push">{t.transitionPush}</option>
+            <option value="morph">
+              {chinese
+                ? "\u5E73\u6ED1\uFF08\u5BF9\u8C61\uFF09"
+                : "Morph (objects)"}
+            </option>
+            <option value="morphWords">
+              {chinese
+                ? "\u5E73\u6ED1\uFF08\u5355\u8BCD\uFF09"
+                : "Morph (words)"}
+            </option>
+            <option value="morphCharacters">
+              {chinese
+                ? "\u5E73\u6ED1\uFF08\u5B57\u7B26\uFF09"
+                : "Morph (characters)"}
+            </option>
           </select>
         </label>
         <label>

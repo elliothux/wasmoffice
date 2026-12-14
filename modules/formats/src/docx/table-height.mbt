@@ -1,4 +1,23 @@
 ///|
+fn WordTree::table_row_header(
+  self : WordTree,
+  row : Int32,
+) -> Bool? raise @failure.Failure {
+  guard self.child(row, "trPr").bind(p => self.child(p, "tblHeader"))
+    is Some(flag) else {
+    return None
+  }
+  guard self.valid_on_off_property(flag) else {
+    @failure.reject("unsupported-layout", "Invalid table header property")
+  }
+  Some(
+    !["0", "false", "off"].contains(
+      self.nodes[flag].attribute("val", uri=word_uri).unwrap_or("1"),
+    ),
+  )
+}
+
+///|
 fn WordTree::table_row_split(
   self : WordTree,
   row : Int32,

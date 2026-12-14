@@ -110,3 +110,38 @@ fn simple_image_form(bytes : Bytes) -> Bool raise {
   }
   images == 1
 }
+
+///|
+fn ContentContext::extraction_image_crop(
+  self : ContentContext,
+  transform : @layout.Matrix,
+) -> (Double, Double, Double, Double)? {
+  guard self.extraction is Some(data) &&
+    !data.complexClip &&
+    (
+      (transform.b.abs() < 0.000001 && transform.c.abs() < 0.000001) ||
+      (transform.a.abs() < 0.000001 && transform.d.abs() < 0.000001)
+    ) else {
+    return None
+  }
+  let inverse = transform.inverse() catch { _ => return None }
+  let clip = data.clipBounds.unwrap_or({
+    x: 0,
+    y: 0,
+    width: self.page.width,
+    height: self.page.height,
+  })
+  let x = clip.x.max(0)
+  let y = clip.y.max(0)
+  let r = (clip.x + clip.width).min(self.page.width)
+  let b = (clip.y + clip.height).min(self.page.height)
+  guard x < r && y < b else { return None }
+  let (u, v) = inverse.point(x, y)
+  let (s, t) = inverse.point(r, b)
+  let l = u.min(s).max(0)
+  let top = v.min(t).max(0)
+  let right = u.max(s).min(1)
+  let bottom = v.max(t).min(1)
+  guard right - l > 0.00001 && bottom - top > 0.00001 else { return None }
+  Some((l, top, 1 - right, 1 - bottom))
+}

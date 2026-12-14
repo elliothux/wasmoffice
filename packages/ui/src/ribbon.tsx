@@ -267,6 +267,7 @@ export function EditorRibbon<E extends EditorHost>({
           key={active}
           value={active}
           data-format={product.format}
+          data-tab={active}
           className={
             product.tabs
               ? "wasmoffice-ribbon wasmoffice-ribbon-compact"

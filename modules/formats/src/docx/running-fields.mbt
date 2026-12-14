@@ -3,6 +3,9 @@ fn running_field_code(instruction : String) -> String raise @failure.Failure {
   guard instruction.length() <= 256 else {
     @failure.reject("limit-exceeded", "Running field instruction is too long")
   }
+  if instruction.trim().has_prefix("=") {
+    return "TABLEFORMULA:" + instruction.trim().to_owned()
+  }
   let tokens = instruction
     .replace_all(old="\t", new=" ")
     .split(" ")
@@ -208,7 +211,13 @@ fn keep_running_field(
     @failure.reject("protected-content", "Running field has no result text")
   }
   for index, id in results {
-    fields[id] = if index == 0 || code == "STYLEREF:stored" { code } else { "" }
+    fields[id] = if index == 0 || code == "STYLEREF:stored" {
+      code
+    } else if code.has_prefix("TABLEFORMULA:") {
+      "TABLEFORMULA-RESULT"
+    } else {
+      ""
+    }
     if code.has_prefix("CITATION:") {
       cache[id] = if index == 0 {
         results.map(id => nodes[id].text).join("")
@@ -220,10 +229,89 @@ fn keep_running_field(
 }
 
 ///|
+priv struct ComplexField {
+  begin : Int32
+  mut separated : Bool
+  mut instruction : String
+  mut expression : String
+  operands : Array[String]
+  dependent : Array[(Int32, String)]
+  results : Array[Int32]
+  mut nested_result : Bool
+}
+
+///|
+fn ComplexField::code(self : ComplexField) -> String? raise @failure.Failure {
+  guard !self.nested_result && self.separated else { return None }
+  match conditional_field_code(self.expression, self.operands) {
+    Some(code) => Some(code)
+    None => cached_field_code(self.instruction)
+  }
+}
+
+///|
+fn WordTree::reject_field_marker(
+  self : WordTree,
+  id : Int32,
+  message : String,
+) -> Unit raise @failure.Failure {
+  let node = self.nodes[id]
+  @failure.reject(
+    "protected-content",
+    message + " at XML offset \{node.start}",
+    part=self.part,
+    offset=node.start,
+  )
+}
+
+///|
+fn cached_field_code(instruction : String) -> String? raise @failure.Failure {
+  Some(running_field_code(instruction)) catch {
+    @failure.Failure(code="limit-exceeded", ..) as error => raise error
+    @failure.Failure(..) => None
+  }
+}
+
+///|
+fn field_result_change(
+  document : @xml.Document,
+  node : @xml.Node,
+  value : String,
+) -> @xml.SourceChange? raise @failure.Failure {
+  guard node.text != value else { return None }
+  let source = document.source()[node.start:node.end]
+  guard !source.contains("<!--") && !source.contains("<?") else {
+    @failure.reject(
+      "protected-content", "Opaque field result source cannot be refreshed",
+    )
+  }
+  let text = @xml.escape_text(value)
+  Some(
+    if node.empty {
+      {
+        node: node.id,
+        offset: node.opening_end - node.start - 2,
+        length: 2,
+        xml: ">\{text}</\{node.qualified}>",
+      }
+    } else {
+      {
+        node: node.id,
+        offset: node.opening_end - node.start,
+        length: node.closing_start - node.opening_end,
+        xml: text,
+      }
+    },
+  )
+}
+
+///|
 fn WordTree::running_fields(
   self : WordTree,
   paragraph : Int32,
   cache~ : Map[Int32, String] = Map([]),
+  dependencies~ : Map[Int32, (Int32, String)] = Map([]),
+  strictRefresh~ : Bool = false,
   allowOrphanEnd~ : Bool = false,
 ) -> Map[Int32, String] raise @failure.Failure {
   let contents = self.contents
@@ -244,7 +332,9 @@ fn WordTree::running_fields(
     }
   }
   for child in self.children[paragraph] {
-    if self.nodes[child].uri != word_uri || self.nodes[child].name != "sdt" {
+    if self.nodes[child].uri != word_uri ||
+      self.nodes[child].name != "sdt" ||
+      self.content_control(child) is Some(_) {
       continue
     }
     guard citations.length() < 64 else {
@@ -253,7 +343,12 @@ fn WordTree::running_fields(
       )
     }
     let content = self.citation_content(child)
-    let nested = self.running_fields(content, cache~)
+    let nested = self.running_fields(
+      content,
+      cache~,
+      dependencies~,
+      strictRefresh~,
+    )
     guard nested.values().filter(code => !code.is_empty()).to_array() is [code] &&
       code.has_prefix("CITATION:") else {
       @failure.reject(
@@ -269,7 +364,9 @@ fn WordTree::running_fields(
     citations.insert(child)
   }
   for id in self.descendants(paragraph) {
-    if ignored.contains(id) || self.index_markers.contains(id) {
+    if ignored.contains(id) ||
+      self.index_markers.contains(id) ||
+      self.story_field_markers.contains(id) {
       continue
     }
     let node = self.nodes[id]
@@ -302,10 +399,7 @@ fn WordTree::running_fields(
       fields[id] = ""
     }
   }
-  let mut state = 0
-  let mut instruction = ""
-  let mut code = ""
-  let mut results : Array[Int32] = []
+  let stack : Array[ComplexField] = []
   let mut count = citations.length()
   let children : Array[Int32] = []
   for child in self.children[paragraph] {
@@ -319,7 +413,7 @@ fn WordTree::running_fields(
   }
   for child in children {
     if citations.contains(child) {
-      guard state == 0 else {
+      guard stack.is_empty() else {
         @failure.reject(
           "protected-content", "Running field crosses a citation boundary",
         )
@@ -331,7 +425,7 @@ fn WordTree::running_fields(
     }
     let node = self.nodes[child]
     if node.name == "fldSimple" && node.uri == word_uri {
-      guard state == 0 && node.text.trim().is_empty() else {
+      guard stack.is_empty() && node.text.trim().is_empty() else {
         @failure.reject(
           "protected-content", "Nested running fields are unsupported",
         )
@@ -369,6 +463,16 @@ fn WordTree::running_fields(
         if item.uri != word_uri {
           continue
         }
+        if self.story_field_markers.contains(content) {
+          if item.name == "fldChar" {
+            self.check_running_field_node(content, [
+              "fldCharType", "dirty", "fldLock",
+            ])
+          } else {
+            self.check_field_text(content)
+          }
+          continue
+        }
         match item.name {
           "fldChar" => {
             self.check_running_field_node(content, [
@@ -380,63 +484,129 @@ fn WordTree::running_fields(
                 "protected-content", "Extended running field marker",
               )
             }
-            match (state, item.attribute("fldCharType", uri=word_uri)) {
-              (0, Some("begin")) => {
-                state = 1
-                instruction = ""
-                results = []
+            match (stack.last(), item.attribute("fldCharType", uri=word_uri)) {
+              (_, Some("begin")) => {
+                guard stack.length() < 16 else {
+                  @failure.reject(
+                    "limit-exceeded",
+                    "Complex field nesting exceeds 16 levels",
+                    part=self.part,
+                    offset=item.start,
+                  )
+                }
+                stack.push({
+                  begin: content,
+                  separated: false,
+                  instruction: "",
+                  expression: "",
+                  operands: [],
+                  dependent: [],
+                  results: [],
+                  nested_result: false,
+                })
               }
-              (1, Some("separate")) => {
-                code = running_field_code(instruction)
-                state = 2
-              }
-              (2, Some("end")) => {
-                keep_running_field(fields, results, code, self.nodes, cache)
+              (Some(field), Some("separate")) if !field.separated =>
+                field.separated = true
+              (Some(field), Some("end")) if field.separated ||
+                empty_bidi_outline(field.instruction) => {
+                ignore(stack.pop())
                 count += 1
-                state = 0
+                if stack.last() is Some(parent) && !parent.separated {
+                  let cached = field.results
+                    .map(id => self.nodes[id].text)
+                    .join("")
+                  guard cached.length() <= 256 - parent.instruction.length() else {
+                    @failure.reject(
+                      "limit-exceeded",
+                      "Nested field instruction is too long",
+                      part=self.part,
+                      offset=item.start,
+                    )
+                  }
+                  parent.instruction += cached
+                  if field.code() is Some(code) && is_page_value_field(code) {
+                    let operand = parent.operands.length()
+                    parent.operands.push(code)
+                    parent.expression += "\u0001" +
+                      operand.to_string() +
+                      "\u0001"
+                    parent.dependent.append(field.dependent)
+                    for index, id in field.results {
+                      parent.dependent.push(
+                        (id, if index == 0 { code } else { "" }),
+                      )
+                    }
+                  } else {
+                    parent.expression += cached
+                  }
+                  for id in field.results {
+                    fields[id] = "FIELD-INSTRUCTION-RESULT"
+                  }
+                } else {
+                  if stack.last() is Some(parent) {
+                    parent.nested_result = true
+                  }
+                  if field.code() is Some(code) {
+                    keep_running_field(
+                      fields,
+                      field.results,
+                      code,
+                      self.nodes,
+                      cache,
+                    )
+                    if code.has_prefix("IF:") &&
+                      field.results.get(0) is Some(result) {
+                      for (id, child) in field.dependent {
+                        dependencies[id] = (result, child)
+                      }
+                    }
+                  } else if strictRefresh && stack.is_empty() && field.separated {
+                    self.reject_field_marker(
+                      field.begin,
+                      "Unsupported standalone field refresh",
+                    )
+                  }
+                }
               }
-              (0, Some("end")) if allowOrphanEnd => {
-                // ONLYOFFICE complex-field-stack ignores an end when its stack is empty.
+              (None, Some("end")) if allowOrphanEnd => {
+                // ONLYOFFICE ignores an unmatched end in layout. Edit validation stays strict.
                 fields[content] = ""
                 count += 1
               }
-              (1, Some("end")) if empty_bidi_outline(instruction) => {
-                count += 1
-                state = 0
-              }
               _ =>
-                @failure.reject(
-                  "protected-content", "Unbalanced or nested running field",
+                self.reject_field_marker(
+                  content, "Unbalanced complex field marker",
                 )
             }
           }
           "instrText" => {
-            guard state == 1 else {
-              @failure.reject(
-                "protected-content", "Running instruction outside a field",
+            guard stack.last() is Some(field) && !field.separated else {
+              self.reject_field_marker(
+                content, "Running instruction outside a field",
               )
             }
             self.check_field_text(content)
-            guard item.text.length() <= 256 - instruction.length() else {
+            guard item.text.length() <= 256 - field.instruction.length() else {
               @failure.reject(
                 "limit-exceeded", "Running field instruction is too long",
               )
             }
-            instruction += item.text
+            field.instruction += item.text
+            field.expression += item.text
           }
           "rPr" => ()
-          "t" if state == 2 => {
+          "t" if stack.last() is Some(field) && field.separated => {
             self.check_field_text(content)
-            results.push(content)
+            field.results.push(content)
           }
-          _ if state != 0 =>
+          _ if !stack.is_empty() =>
             @failure.reject(
               "protected-content", "Extended running field content",
             )
           _ => ()
         }
       }
-    } else if state != 0 {
+    } else if !stack.is_empty() {
       @failure.reject(
         "protected-content", "Running field crosses a paragraph boundary",
       )
@@ -447,8 +617,8 @@ fn WordTree::running_fields(
       )
     }
   }
-  guard state == 0 else {
-    @failure.reject("protected-content", "Incomplete running field")
+  if stack.last() is Some(field) {
+    self.reject_field_marker(field.begin, "Incomplete complex field")
   }
   fields
 }

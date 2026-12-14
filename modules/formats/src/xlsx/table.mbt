@@ -400,7 +400,7 @@ fn Session::calculate(
   workbook : @xml.Document,
   parts~ : Map[String, @xml.Document] = self.parts,
   removed~ : Array[String] = self.removed,
-  restored_volatile~ : Map[(Int32, Address), (Value, String?)] = Map([]),
+  restored_volatile~ : Map[(Int32, Address), VolatileResult] = Map([]),
   force~ : Bool = false,
   reuse_graph~ : Bool = false,
 ) -> Calculation raise @failure.Failure {

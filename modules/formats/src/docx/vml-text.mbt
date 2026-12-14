@@ -41,5 +41,6 @@ fn Session::vml_text(
     anchor: "t",
     wrap: true,
     clip: false,
+    direction: None,
   })
 }

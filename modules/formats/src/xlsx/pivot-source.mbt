@@ -53,9 +53,19 @@ fn PivotCache::definition(
   out <+
     "<pivotCacheDefinition xmlns=\"\{spreadsheet_uri}\" xmlns:r=\"\{relationship_uri[:relationship_uri.length() - 1]}\" r:id=\"\{records}\" recordCount=\"\{self.records.length()}\" saveData=\"1\" refreshOnLoad=\"0\" enableRefresh=\"1\" invalid=\"0\" createdVersion=\"6\" refreshedVersion=\"6\" minRefreshableVersion=\"3\"><cacheSource type=\"worksheet\">\{source}</cacheSource><cacheFields count=\"\{self.headers.length()}\">"
   for index, name in self.headers {
+    let format = self.native_formats
+      .get(index)
+      .map(value => " numFmtId=\"\{value}\"")
+      .unwrap_or("")
+    if self.calculated.iter().find_first(field => field.field == index)
+      is Some(field) {
+      out <+
+        "<cacheField name=\"\{escaped_attribute(encoded_text(name))}\"\{format} databaseField=\"0\" formula=\"\{escaped_attribute(encoded_text(field.formula))}\"/>"
+      continue
+    }
     if index >= self.source_width {
       out <+
-        "<cacheField name=\"\{escaped_attribute(encoded_text(name))}\" databaseField=\"0\">\{self.groups[index].markup(self.date1904)}</cacheField>"
+        "<cacheField name=\"\{escaped_attribute(encoded_text(name))}\"\{format} databaseField=\"0\">\{self.groups[index].markup(self.date1904)}</cacheField>"
       continue
     }
     let items = self.items[index]
@@ -73,7 +83,7 @@ fn PivotCache::definition(
       value is Text(text) && text.length() > 255
     })
     out <+
-      "<cacheField name=\"\{escaped_attribute(encoded_text(name))}\"><sharedItems count=\"\{items.length()}\" containsNumber=\"\{if numeric { 1 } else { 0 }}\" containsString=\"\{if text { 1 } else { 0 }}\" containsBlank=\"\{if blank { 1 } else { 0 }}\" containsNonDate=\"\{if date {0} else {1}}\"\{if date {" containsDate=\"1\""} else {""}} containsSemiMixedTypes=\"\{if text || blank { 1 } else { 0 }}\" containsMixedTypes=\"\{if numeric && text { 1 } else { 0 }}\" containsInteger=\"\{if integer { 1 } else { 0 }}\" longText=\"\{if long_text { 1 } else { 0 }}\">"
+      "<cacheField name=\"\{escaped_attribute(encoded_text(name))}\"\{format}><sharedItems count=\"\{items.length()}\" containsNumber=\"\{if numeric { 1 } else { 0 }}\" containsString=\"\{if text { 1 } else { 0 }}\" containsBlank=\"\{if blank { 1 } else { 0 }}\" containsNonDate=\"\{if date {0} else {1}}\"\{if date {" containsDate=\"1\""} else {""}} containsSemiMixedTypes=\"\{if text || blank { 1 } else { 0 }}\" containsMixedTypes=\"\{if numeric && text { 1 } else { 0 }}\" containsInteger=\"\{if integer { 1 } else { 0 }}\" longText=\"\{if long_text { 1 } else { 0 }}\">"
     for value in items {
       if date && value is Number(value) {
         out <+ "<d v=\"\{pivot_date_text(value,self.date1904)}\"/>"
@@ -87,6 +97,11 @@ fn PivotCache::definition(
         .get(index)
         .bind(fields => if fields.length() > 1 { Some(fields[0]) } else { None })
       out.write_string(group.markup(self.date1904, parent?))
+    } else if self.groups
+      .iter()
+      .find_first(pair => pair.1.settings is Discrete(base) && base == index)
+      is Some((parent, _)) {
+      out <+ "<fieldGroup par=\"\{parent}\"/>"
     }
     out <+ "</cacheField>"
   }
@@ -117,16 +132,22 @@ fn PivotLayout::definition(
   cache : Int32,
   range : Range,
   data_caption~ : String = "",
-  native_header~ : Bool = false,
+  first_header? : Int32,
 ) -> String raise @failure.Failure {
   let settings = self.settings
   let out = StringBuilder()
   let caption = self.caption(data_caption)
   let range = settings.body(range)
   let ordinary_columns = !settings.columns.is_empty()
-  let first_header = if ordinary_columns || native_header { 1 } else { 0 }
+  let first_header = first_header.unwrap_or(
+    if ordinary_columns {
+      1
+    } else {
+      0
+    },
+  )
   out <+
-    "<pivotTableDefinition xmlns=\"\{spreadsheet_uri}\" name=\"\{escaped_attribute(name)}\" cacheId=\"\{cache}\" dataCaption=\"\{escaped_attribute(caption)}\" rowGrandTotals=\"1\" colGrandTotals=\"\{if ordinary_columns {1} else {0}}\" compact=\"0\" compactData=\"0\" outline=\"0\" outlineData=\"0\" gridDropZones=\"1\" createdVersion=\"6\" updatedVersion=\"6\" minRefreshableVersion=\"3\"><location ref=\"\{range.name()}\" firstHeaderRow=\"\{first_header}\" firstDataRow=\"\{settings.header_rows()}\" firstDataCol=\"\{settings.rows.length()}\"/><pivotFields count=\"\{self.cache.headers.length()}\">"
+    "<pivotTableDefinition xmlns=\"\{spreadsheet_uri}\" name=\"\{escaped_attribute(name)}\" cacheId=\"\{cache}\" dataCaption=\"\{escaped_attribute(caption)}\" rowGrandTotals=\"1\" colGrandTotals=\"\{if ordinary_columns {1} else {0}}\" compact=\"\{if self.compact_rows {1} else {0}}\" compactData=\"0\" outline=\"0\" outlineData=\"0\" gridDropZones=\"1\" createdVersion=\"6\" updatedVersion=\"6\" minRefreshableVersion=\"3\"><location ref=\"\{range.name()}\" firstHeaderRow=\"\{first_header}\" firstDataRow=\"\{self.header_rows()}\" firstDataCol=\"\{self.row_columns()}\"/><pivotFields count=\"\{self.cache.headers.length()}\">"
   for field in 0..<self.cache.headers.length() {
     let row = settings.rows.contains(field)
     let value = settings.values.any(value => value.field == field)
@@ -155,7 +176,7 @@ fn PivotLayout::definition(
       filter.map(filter => filter.report).unwrap_or(false)
     let subtotal = settings.subtotals.contains(field)
     out <+
-      "<pivotField\{axis} dataField=\"\{if value { 1 } else { 0 }}\" defaultSubtotal=\"\{if subtotal {1} else {0}}\" subtotalTop=\"0\" showAll=\"0\" compact=\"0\" outline=\"0\"\{if multiple {" multipleItemSelectionAllowed=\"1\""} else {""}}>"
+      "<pivotField\{axis} dataField=\"\{if value { 1 } else { 0 }}\" defaultSubtotal=\"\{if subtotal {1} else {0}}\" subtotalTop=\"\{if self.first_subtotals.contains(field) {1} else {0}}\" showAll=\"0\" compact=\"\{if row && self.compact_rows {1} else {0}}\" outline=\"0\"\{if multiple {" multipleItemSelectionAllowed=\"1\""} else {""}}>"
     if row || column || filter is Some(_) {
       out <+
         "<items count=\"\{self.cache.axis_items(field).length() + (if subtotal {1} else {0})}\">"

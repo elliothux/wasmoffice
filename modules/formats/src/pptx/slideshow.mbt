@@ -36,9 +36,12 @@ pub fn Session::control_show(
   guard [
       "start", "startSettings", "end", "next", "previous", "first", "last", "goto",
       "pause", "resume", "tick", "click", "gotoPosition", "followLink", "saveInk",
+      "rehearseStart", "rehearseClear", "rehearseSave",
     ].contains(action) &&
     (
-      ["start", "goto", "gotoPosition", "followLink"].contains(action) ||
+      ["start", "rehearseStart", "goto", "gotoPosition", "followLink"].contains(
+        action,
+      ) ||
       slide.is_empty()
     ) &&
     (custom is None || (action == "start" && slide.is_empty())) &&
@@ -52,6 +55,9 @@ pub fn Session::control_show(
       ignore(show.advance(time))
     }
     return self.save_show_ink()
+  }
+  if action == "rehearseSave" {
+    return self.save_rehearsal(time)
   }
   if layout is Some(layout) {
     let drawing = self.current_show_frame(layout)
@@ -70,16 +76,21 @@ pub fn Session::control_show(
     }
   }
   let old = self.showing.map(show => show.advance(time))
-  let (old, media_sequence) = if ["start", "startSettings", "end"].contains(
-      action,
-    ) {
+  let (old, media_sequence) = if [
+      "start", "startSettings", "rehearseStart", "end",
+    ].contains(action) {
     (old, self.media_sequence)
   } else {
     self.show_media_cues(old)
   }
+  let tapped = if point is Some((x, y)) && old is Some(current) {
+    self.trigger_show_interaction(current, x, y)
+  } else {
+    None
+  }
   let show = if action == "end" {
     None
-  } else if action == "start" || action == "startSettings" {
+  } else if ["start", "startSettings", "rehearseStart"].contains(action) {
     self.check_idle()
     let settings = self.read_show_settings()
     let custom = if action == "startSettings" {
@@ -113,13 +124,33 @@ pub fn Session::control_show(
     } else {
       self.index(slide)
     }
-    Some(self.show_scene(route, position, custom, None, time, true))
+    Some(
+      self.show_scene(
+        route,
+        position,
+        custom,
+        None,
+        time,
+        true,
+        rehearse=action == "rehearseStart",
+      ),
+    )
   } else {
     guard old is Some(current) else {
       @failure.reject("show-required", "Start the slideshow first")
     }
-    if action == "tick" {
+    if tapped is Some(show) {
+      Some(show)
+    } else if action == "tick" {
       self.show_tick(current)
+    } else if action == "rehearseClear" {
+      guard current.rehearsal is Some(rehearsal) else {
+        @failure.reject("show-required", "Start a rehearsal first")
+      }
+      Some({
+        ..current,
+        rehearsal: Some({ ..rehearsal, started: current.elapsed, }),
+      })
     } else if action == "pause" || action == "resume" {
       Some({ ..current, paused: action == "pause", })
     } else if (action == "next" || action == "click") &&
@@ -130,7 +161,7 @@ pub fn Session::control_show(
       current.animations_running() {
       Some(current.finish_animations())
     } else if (action == "next" || action == "click") &&
-      current.step < current.animations.length() {
+      current.step < current.main_count {
       Some(current.schedule_animations(current.elapsed))
     } else if action == "click" && !current.advance.click {
       Some(current)
@@ -169,23 +200,28 @@ pub fn Session::control_show(
           )
         _ => abort("Validated slideshow action")
       }
-      next.map(position => {
-        if position == current.position &&
-          !(current.cycling && ["next", "click"].contains(action)) {
-          current
-        } else {
-          self.show_scene(
-            current.route,
-            position,
-            current.custom,
-            Some(current.index),
-            time,
-            action != "previous",
-            leaving=current.animation_state(),
-            last_view=Some((current.route, current.position, current.custom)),
-          )
-        }
-      })
+      if next is None && current.rehearsal is Some(_) {
+        Some({ ..current, paused: true, })
+      } else {
+        next.map(position => {
+          if position == current.position &&
+            !(current.cycling && ["next", "click"].contains(action)) {
+            current
+          } else {
+            self.show_scene(
+              current.route,
+              position,
+              current.custom,
+              Some(current.index),
+              time,
+              action != "previous",
+              leaving=current.animation_state(),
+              last_view=Some((current.route, current.position, current.custom)),
+              reverse=action == "previous",
+            )
+          }
+        })
+      }
     }
   }
   let (show, media_sequence) = self.show_media_cues(
@@ -251,11 +287,13 @@ pub fn Session::show_layout(
           probe,
           profile,
           self.tile_sizes(slide),
+          missing_glyphs=true,
           parts=if role == 2 ||
             (
               role == 0 &&
               (
                 !show.animations.is_empty() ||
+                show.effect.bind(v => morph_option(v.kind)) is Some(_) ||
                 slide.objects.any(object => {
                   !object.hidden && object.media is Some(_)
                 })
@@ -345,7 +383,23 @@ pub fn Session::show_layout(
       show.ink.get(show.from.unwrap()).unwrap_or([]),
     )
   }
-  let regions = [self.show_region(show, painted)]
+  let regions = [
+    if show.effect is Some(effect) &&
+      morph_option(effect.kind) is Some(_) &&
+      show.from is Some(_) {
+      if show.elapsed == 0 {
+        painted.last().unwrap()
+      } else {
+        self.morph_region(
+          show,
+          drawing,
+          (show.elapsed / effect.duration.to_double()).max(0).min(1),
+        )
+      }
+    } else {
+      self.show_region(show, painted)
+    },
+  ]
   if self.show_neighbor(show, true) is Some(position) {
     regions.push(
       ink_region(
@@ -384,6 +438,7 @@ pub fn Session::show_layout(
       show.effect is Some(_) ||
       show.advance.after is Some(_) ||
       show.animations_running() ||
+      show.interaction_running() ||
       show.pending_media_cues()
     ),
   }

@@ -73,7 +73,10 @@ fn Session::image_frame(
     if node.uri == drawing &&
       node.name == "xfrm" &&
       (
-        node.attribute("rot").unwrap_or("0") != "0" ||
+        (
+          node.attribute("rot").unwrap_or("0") != "0" &&
+          anchor.bind(a => a.polygon) is None
+        ) ||
         node.attribute("flipH") is Some("1" | "true") ||
         node.attribute("flipV") is Some("1" | "true")
       ) {

@@ -92,32 +92,51 @@ fn PdfTransaction::button_appearance(
   radio : Bool,
   spec : PdfFieldDesign,
 ) -> @syntax.PdfObject raise {
+  self.add(
+    button_appearance_stream(
+      width,
+      height,
+      on,
+      radio,
+      spec.color,
+      spec.background,
+      spec.border,
+    ),
+  )
+}
+
+///|
+fn button_appearance_stream(
+  width : Double,
+  height : Double,
+  on : Bool,
+  radio : Bool,
+  color : String,
+  background : String,
+  border : Double,
+) -> @syntax.PdfObject raise {
   let ops : Array[@content.PdfContentOp] = [@content.Op_q]
-  if !spec.background.is_empty() {
+  if !background.is_empty() {
     ops.append([
       @content.Op_rg(
-        channel(spec.background, 0),
-        channel(spec.background, 2),
-        channel(spec.background, 4),
+        channel(background, 0),
+        channel(background, 2),
+        channel(background, 4),
       ),
       @content.Op_re(0, 0, width, height),
       @content.Op_f,
     ])
   }
   ops.append([
-    @content.Op_RG(
-      channel(spec.color, 0),
-      channel(spec.color, 2),
-      channel(spec.color, 4),
-    ),
-    @content.Op_w(spec.border.max(0.5)),
+    @content.Op_RG(channel(color, 0), channel(color, 2), channel(color, 4)),
+    @content.Op_w(border.max(0.5)),
   ])
   if radio {
     let cx = width / 2
     let cy = height / 2
-    let radius = (width.min(height) - spec.border).max(1) / 2
+    let radius = (width.min(height) - border).max(1) / 2
     let k = 0.5522847498307936
-    if spec.border > 0 {
+    if border > 0 {
       ops.append([
         @content.Op_m(cx + radius, cy),
         @content.Op_c(
@@ -158,11 +177,7 @@ fn PdfTransaction::button_appearance(
     }
     if on {
       ops.append([
-        @content.Op_rg(
-          channel(spec.color, 0),
-          channel(spec.color, 2),
-          channel(spec.color, 4),
-        ),
+        @content.Op_rg(channel(color, 0), channel(color, 2), channel(color, 4)),
         @content.Op_w(radius * 0.8),
         @content.Op_m(cx, cy),
         @content.Op_l(cx + 0.001, cy),
@@ -171,14 +186,9 @@ fn PdfTransaction::button_appearance(
       ])
     }
   } else {
-    if spec.border > 0 {
+    if border > 0 {
       ops.append([
-        @content.Op_re(
-          spec.border / 2,
-          spec.border / 2,
-          width - spec.border,
-          height - spec.border,
-        ),
+        @content.Op_re(border / 2, border / 2, width - border, height - border),
         @content.Op_S,
       ])
     }
@@ -193,13 +203,11 @@ fn PdfTransaction::button_appearance(
     }
   }
   ops.push(@content.Op_Q)
-  self.add(
-    appearance_stream(
-      @pdflite.pdf_content_bytes_of_ops(ops),
-      width,
-      height,
-      dict([]),
-    ),
+  appearance_stream(
+    @pdflite.pdf_content_bytes_of_ops(ops),
+    width,
+    height,
+    dict([]),
   )
 }
 
@@ -468,6 +476,7 @@ pub fn PdfSession::create_field(
       onState: "Yes",
       options,
       exportStates,
+      needAppearances: false,
     }
     let profile = profile.copy()
     profile["form"] = @layout.font_profile_identity(profile, spec.font).unwrap_or(

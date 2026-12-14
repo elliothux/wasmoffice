@@ -235,6 +235,7 @@ export class PdfReading {
     canSwitchPage = false,
     prepared?: Map<string, PdfPresentation>,
     limitedPages: readonly string[] = [],
+    requireSpread = false,
   ): Promise<ReadingPage> {
     if (this.disposed) throw new Error("PDF reading view is disposed");
     const dpr = window.devicePixelRatio;
@@ -342,6 +343,7 @@ export class PdfReading {
     }
     for (const id of keep) {
       if (this.rendered.has(id)) continue;
+      const required = id === active || (requireSpread && id === partnerId);
       const promote =
         canPromote && visibleIds.has(id) && !visibleIds.has(active);
       if (id !== active && this.limited.has(id) && !promote) continue;
@@ -365,7 +367,7 @@ export class PdfReading {
           error.code !== "limit-exceeded" ||
           !error.message.startsWith("Release PDF views")
         ) {
-          if (id === active) throw error;
+          if (required) throw error;
           this.pageFailed(id, error);
           continue;
         }
@@ -418,7 +420,7 @@ export class PdfReading {
         await this.client
           .execute({ operation: "releasePdfView", layoutId: layout.id })
           .catch(() => {});
-        if (id === active) throw error;
+        if (required) throw error;
         this.pageFailed(id, error);
       }
     }
@@ -461,6 +463,19 @@ export class PdfReading {
 
   framePages(state: PdfQuery): string[] {
     return [...this.pageWindow(state, state.page).keep];
+  }
+
+  async zoomSpread(state: PdfQuery, zoom: number): Promise<ReadingPage> {
+    return this.update(
+      state,
+      state.page,
+      zoom,
+      true,
+      false,
+      undefined,
+      [],
+      true,
+    );
   }
 
   async updateFrame(

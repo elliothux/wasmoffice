@@ -389,6 +389,10 @@ fn SceneWriter::command_span(
         self.rect(rect)
         self.shading(None)
       }
+      ImageFrame(rect) => {
+        self.int(25)
+        self.rect(rect)
+      }
       GradientClipRect(rect, shading) => {
         self.int(9)
         self.rect(rect)
@@ -409,9 +413,11 @@ fn SceneWriter::command_span(
         self.number(opacity)
         self.nested(commands)
       }
-      Mask(mask, commands, luminosity~) => {
+      Mask(mask, commands, luminosity~, backdrop~, transfer~) => {
         self.int(17)
         self.bool(luminosity)
+        self.string(backdrop)
+        self.string(transfer)
         self.nested(mask)
         self.nested(commands)
       }

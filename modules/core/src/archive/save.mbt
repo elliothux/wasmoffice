@@ -21,6 +21,12 @@ pub fn Package::validate_change_sizes(
   removed~ : Array[String] = [],
 ) -> Int32 raise @failure.Failure {
   self.check()
+  if replacements.is_empty() && removed.is_empty() {
+    guard self.source.size <= self.budget.output_bytes else {
+      @failure.reject("limit-exceeded", "Output budget exceeded")
+    }
+    return self.source.size
+  }
   // Most local edits only replace existing payloads. Retain the full walk
   // for other rewrites and for the original per-entry error reporting.
   if removed.is_empty() && self.replacement_size(replacements) is Some(size) {
@@ -167,7 +173,8 @@ pub fn Package::start_save(
   removed~ : Array[String] = [],
 ) -> Writer raise @failure.Failure {
   let size = self.validate_changes(replacements, removed~)
-  let entries = self.names()
+  let preserve_source = replacements.is_empty() && removed.is_empty()
+  let entries = if preserve_source { [] } else { self.names() }
   for name, _ in replacements {
     if !self.index.contains(name) {
       entries.push(name)
@@ -175,6 +182,7 @@ pub fn Package::start_save(
   }
   {
     archive: self,
+    preserve_source,
     originals: self.names().filter(name => !self.cache.contains(name)),
     entries: entries.filter(name => !removed.contains(name)),
     replacements: replacements.copy(),
@@ -195,6 +203,7 @@ pub fn Package::start_save(
 ///|
 pub struct Writer {
   priv archive : Package
+  priv preserve_source : Bool
   priv originals : Array[String]
   priv entries : Array[String]
   priv replacements : Map[String, Bytes]
@@ -223,6 +232,19 @@ pub fn Writer::finish(
   }
   self.archive.check()
   self.verify(checkpoint)
+  if self.preserve_source {
+    while self.cursor < self.out.length() {
+      let length = (self.out.length() - self.cursor).min(EntryChunkBytes)
+      self.out.blit_from_bytesview(
+        self.cursor,
+        self.archive.source.read(self.cursor, length),
+      )
+      self.cursor += length
+      checkpoint()
+    }
+    self.finished = true
+    return Bytes::from_array(self.out)
+  }
   while self.local_index < self.entries.length() {
     self.write_local(checkpoint)
     self.local_index += 1

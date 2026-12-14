@@ -182,6 +182,17 @@ fn Layout::clip_cell_selection(
 ) -> Array[SelectionRect] {
   rects.filter_map(rect => {
     let line = self.pages[rect.page].lines[rect.line]
+    let rect = if line.vertical is Some(matrix) {
+      let area = matrix.rectangle({
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      })
+      { ..rect, x: area.x, y: area.y, width: area.width, height: area.height, }
+    } else {
+      rect
+    }
     guard line.cellClip is Some(clip) else { return Some(rect) }
     let x = rect.x.max(clip.x)
     let y = rect.y.max(clip.y)

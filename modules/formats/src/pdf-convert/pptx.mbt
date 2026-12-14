@@ -4,101 +4,72 @@ fn presentation_shapes(
   scale : Double,
   dx : Double,
   dy : Double,
-  warnings : Array[String],
-  number : Int32,
 ) -> Array[@pptx.ContentShape] {
   let result : Array[@pptx.ContentShape] = []
-  let used : Array[Int32] = []
-  for table in page.tables {
-    used.append(table.paths)
-  }
   for index, path in page.paths {
-    if used.contains(index) {
+    if page.tables.any(table => table.paths.contains(index)) ||
+      path_loss(path) != "" {
       continue
     }
-    let mut current = (0.0, 0.0)
-    let mut first = current
     let points : Array[Double] = []
-    let mut closed = false
-    let mut supported = true
     for segment in path.path {
       match segment {
-        Move(x, y) => {
-          current = (x, y)
-          first = current
-          points.append([x, y])
-        }
-        Line(x, y) => {
-          current = (x, y)
-          points.append([x, y])
-        }
-        Close => closed = true
-        _ => supported = false
+        Move(x, y) | Line(x, y) => points.append([x, y])
+        Cubic(a, b, c, d, e, f) => points.append([a, b, c, d, e, f])
+        Close => ()
       }
     }
-    if path.clipped ||
-      !supported ||
-      path.style.fillAlpha != 1 ||
-      path.style.strokeAlpha != 1 ||
-      path.style.blend != Normal ||
-      !path.style.dash.is_empty() {
-      @pdf.read_warning(
-        warnings,
-        "Page \{number}: a complex or clipped path was omitted",
-      )
+    if points.is_empty() {
       continue
     }
-    if points.length() == 4 && !closed && path.fill.is_empty() {
-      let x = points[0]
-      let y = points[1]
-      let r = points[2]
-      let b = points[3]
-      if (x - r).abs() <= 0.1 || (y - b).abs() <= 0.1 {
-        result.push({
-          kind: "line",
-          x: dx + x.min(r) * scale,
-          y: dy + y.min(b) * scale,
-          width: (x - r).abs() * scale,
-          height: (y - b).abs() * scale,
-          fill: "",
-          stroke: path.stroke,
-          thickness: path.width * scale,
-        })
-      } else {
-        @pdf.read_warning(
-          warnings,
-          "Page \{number}: a diagonal path was omitted",
-        )
+    let (x, y, r, b) = @pdf.read_bounds(points)
+    let segments = path.path.map(segment => {
+      match segment {
+        Move(a, b) => @layout.Move((a - x) * scale, (b - y) * scale)
+        Line(a, b) => @layout.Line((a - x) * scale, (b - y) * scale)
+        Cubic(a, b, c, d, e, f) =>
+          @layout.Cubic(
+            (a - x) * scale,
+            (b - y) * scale,
+            (c - x) * scale,
+            (d - y) * scale,
+            (e - x) * scale,
+            (f - y) * scale,
+          )
+        Close => @layout.Close
       }
-    } else if closed && points.length() == 8 {
-      let (x, y, r, b) = @pdf.read_bounds(points)
-      let corners = Array::makei(4, i => {
-        (points[i * 2] - x).abs() < 0.1 || (points[i * 2] - r).abs() < 0.1
-      })
-      if corners.all(value => value) {
-        result.push({
-          kind: "rect",
-          x: dx + x * scale,
-          y: dy + y * scale,
-          width: (r - x) * scale,
-          height: (b - y) * scale,
-          fill: path.fill,
-          stroke: path.stroke,
-          thickness: path.width * scale,
-        })
-      } else {
-        @pdf.read_warning(
-          warnings,
-          "Page \{number}: a nonrectangular shape was omitted",
-        )
-      }
-    } else if !points.is_empty() {
-      @pdf.read_warning(warnings, "Page \{number}: a complex path was omitted")
-    }
-    ignore(first)
-    ignore(current)
+    })
+    result.push({
+      order: path.primitive,
+      x: dx + x * scale,
+      y: dy + y * scale,
+      width: ((r - x) * scale).max(0.1),
+      height: ((b - y) * scale).max(0.1),
+      fill: path.fill,
+      stroke: path.stroke,
+      thickness: path.width * scale,
+      path: segments,
+      style: path.style,
+    })
   }
   result
+}
+
+///|
+fn path_loss(path : @pdf.PdfExtractedPath) -> String {
+  if path.clipped {
+    "path-clip"
+  } else if path.style.blend != Normal {
+    "path-blend"
+  } else if path.style.evenOdd {
+    "path-even-odd"
+  } else if !path.style.dash.is_empty() {
+    "path-dash"
+  } else if path.path.length() > 2048 {
+    "path-complexity"
+  } else {
+    ""
+  }
 }
 
 ///|
@@ -107,24 +78,17 @@ fn write_pptx(
   budget : @archive.Budget,
   probe : @layout.TextProbe,
   profile : Map[String, String],
-  warnings : Array[String],
 ) -> (Bytes, Array[PageMap]) raise @failure.Failure {
   let slides : Array[@pptx.ContentSlide] = []
   let width = pages[0].width
   let height = pages[0].height
-  for pageIndex, page in pages {
+  for page in pages {
     let scale = (width / page.width).min(height / page.height)
     let dx = (width - page.width * scale) / 2
     let dy = (height - page.height * scale) / 2
     let texts : Array[@pptx.ContentText] = []
     for line in page.lines {
       let style = line.runs[0]
-      if line.runs.length() > 1 {
-        @pdf.read_warning(
-          warnings,
-          "Page \{pageIndex+1}: styling within a line was normalized to its first run",
-        )
-      }
       let angle = line.rotation * 3.141592653589793 / 180
       let centerX = line.x +
         @math.cos(angle) * line.width / 2 -
@@ -133,6 +97,7 @@ fn write_pptx(
         @math.sin(angle) * line.width / 2 +
         @math.cos(angle) * line.height / 2
       texts.push({
+        order: line.primitive,
         text: @pdf.read_line_text(line),
         font: style.font,
         size: style.size * scale,
@@ -147,14 +112,16 @@ fn write_pptx(
       })
     }
     let pictures = page.images.map(image => {
-      let (x, y, w, h, rotation) = image_box(image)
+      let (x, y, w, h, rotation) = cropped_image_box(image)
       let picture : @pptx.ContentPicture = {
+        order: image.primitive,
         bytes: image_bytes(image),
         x: dx + x * scale,
         y: dy + y * scale,
         width: w * scale,
         height: h * scale,
         rotation,
+        crop: image.crop,
       }
       picture
     })
@@ -189,6 +156,10 @@ fn write_pptx(
         value
       })
       let value : @pptx.ContentTable = {
+        order: table.paths
+        .iter()
+        .map(index => page.paths[index].primitive)
+        .fold(init=2147483647, (first, next) => first.min(next)),
         x: dx + table.xs[0] * scale,
         y: dy + table.ys[0] * scale,
         widths: Array::makei(table.xs.length() - 1, index => {
@@ -204,7 +175,7 @@ fn write_pptx(
     slides.push({
       texts,
       pictures,
-      shapes: presentation_shapes(page, scale, dx, dy, warnings, pageIndex + 1),
+      shapes: presentation_shapes(page, scale, dx, dy),
       tables,
     })
   }

@@ -1,7 +1,7 @@
 {
   "file": "moon.pkg",
   "originalSha256": "f127acffe5e20e2fb1fb79e29594912c3affb8d990519db62bb8dd66466c04fd",
-  "patchedSha256": "ffe6d89d69ce27f10af4830b7eb365c9c3d76f2b22bc6d37a3124092cb4fbd23",
+  "patchedSha256": "10f10710a2d61bd14850a18301166d4b3373b1b2a67d7a6f614a87f18868cdaf",
   "lineEdits": [
     [
       1,
@@ -9,7 +9,8 @@
       [
         "  \"moonbitlang/pdflite/internal/read_fonts/ps\" @cffparser,",
         "  \"moonbitlang/pdflite/internal/read_fonts\",",
-        "  \"moonbitlang/pdflite/internal/font_types\","
+        "  \"moonbitlang/pdflite/internal/font_types\",",
+        "  \"moonbitlang/pdflite/internal/skrifa\","
       ]
     ]
   ]

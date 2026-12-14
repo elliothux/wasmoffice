@@ -4,6 +4,8 @@ priv enum InputColorSpace {
   RgbColor
   CmykColor
   IccColor(IccProfile)
+  IccCmykColor(IccCmykTransform, Array[Double])
+  TintColor(Int32, InputColorSpace, PdfInputFunction)
   IndexedColor(Array[Int32])
   PatternColor(InputColorSpace?)
 }
@@ -89,6 +91,23 @@ fn icc_curve(data : Bytes, offset : Int32, length : Int32) -> IccCurve raise {
     }
     return GammaCurve(gamma)
   }
+  if kind == 1 || kind == 2 {
+    guard length == (if kind == 1 { 24 } else { 28 }) &&
+      icc_word(data, offset + 4) == 0 &&
+      icc_word(data, offset + 10, bytes=2) == 0 else {
+      @failure.reject("invalid-pdf", "Invalid ICC parametric tone curve")
+    }
+    let gamma = icc_fixed(data, offset + 12)
+    let scale = icc_fixed(data, offset + 16)
+    let bias = icc_fixed(data, offset + 20)
+    let offset = if kind == 2 { icc_fixed(data, offset + 24) } else { 0.0 }
+    guard gamma > 0 && gamma <= 10 && scale > 0 else {
+      @failure.reject(
+        "invalid-pdf", "Invalid ICC parametric tone curve coefficients",
+      )
+    }
+    return PiecewiseCurve(gamma, scale, bias, 0, -bias / scale, offset, offset)
+  }
   if kind == 3 || kind == 4 {
     let extended = kind == 4
     guard length == (if extended { 40 } else { 32 }) &&
@@ -171,15 +190,20 @@ fn srgb_linear(value : Double) -> Double {
 fn icc_tags(
   data : Bytes,
   signature : Int64,
+  lookup~ : Bool = false,
 ) -> Map[Int64, (Int32, Int32)] raise {
-  guard data.length() >= 132 && data.length() <= 1048576 else {
+  let size_limit = if lookup { 2097152 } else { 1048576 }
+  guard data.length() >= 132 && data.length() <= size_limit else {
     @failure.reject("limit-exceeded", "ICC profile size exceeds bounds")
   }
   guard icc_word(data, 0) == data.length().to_int64() &&
     icc_word(data, 36) == 0x61637370L &&
     [2, 4].contains(data[8].to_int()) &&
     icc_word(data, 16) == signature &&
-    icc_word(data, 20) == 0x58595a20L else {
+    (
+      icc_word(data, 20) == 0x58595a20L ||
+      (lookup && icc_word(data, 20) == 0x4c616220L)
+    ) else {
     @failure.reject(
       "unsupported-pdf", "ICC profile requires matching matrix/XYZ data",
     )
@@ -201,10 +225,11 @@ fn icc_tags(
       offset + length <= data.length().to_int64() else {
       @failure.reject("invalid-pdf", "Invalid ICC tag range or identity")
     }
-    guard ![
-      0x41324230L, 0x41324231L, 0x41324232L, 0x44324230L, 0x44324231L, 0x44324232L,
-      0x44324233L,
-    ].contains(signature) else {
+    guard lookup ||
+      ![
+        0x41324230L, 0x41324231L, 0x41324232L, 0x44324230L, 0x44324231L, 0x44324232L,
+        0x44324233L,
+      ].contains(signature) else {
       @failure.reject(
         "unsupported-pdf", "ICC lookup-table profiles are unsupported",
       )
@@ -297,7 +322,8 @@ fn icc_rgb(data : Bytes) -> IccProfile raise {
 fn InputColorSpace::components(self : InputColorSpace) -> Int32 {
   match self {
     GrayColor | IndexedColor(_) => 1
-    CmykColor => 4
+    CmykColor | IccCmykColor(_, _) => 4
+    TintColor(count, _, _) => count
     IccColor(profile) => profile.curves.length()
     PatternColor(base) => base.map(space => space.components()).unwrap_or(0)
     _ => 3
@@ -305,15 +331,15 @@ fn InputColorSpace::components(self : InputColorSpace) -> Int32 {
 }
 
 ///|
-fn InputColorSpace::initial_color(
-  self : InputColorSpace,
-) -> String raise @failure.Failure {
+fn InputColorSpace::initial_color(self : InputColorSpace) -> String raise {
   if self is PatternColor(_) {
     return ""
   }
   self.color(
-    if self is CmykColor {
+    if self is (CmykColor | IccCmykColor(_, _)) {
       [0, 0, 0, 1]
+    } else if self is TintColor(count, _, _) {
+      Array::make(count, 1)
     } else {
       Array::make(self.components(), 0)
     },
@@ -333,7 +359,7 @@ fn InputColorSpace::srgb_blending(self : InputColorSpace) -> Bool {
 fn InputColorSpace::color(
   self : InputColorSpace,
   values : Array[Double],
-) -> String raise @failure.Failure {
+) -> String raise {
   guard !(self is PatternColor(_)) else {
     @failure.reject("invalid-pdf", "Pattern color requires a pattern name")
   }
@@ -343,6 +369,19 @@ fn InputColorSpace::color(
   }
   if self is CmykColor {
     return rgb(cmyk_rgb(values))
+  }
+  if self is IccCmykColor(transform, range) {
+    @pdfcore.sdk_check(64)
+    return rgb(
+      transform.rgb(
+        values.mapi((i, value) => value.max(range[i * 2]).min(range[i * 2 + 1])),
+      ),
+    )
+  }
+  if self is TintColor(_, alternate, transform) {
+    return alternate.color(
+      transform.eval(values.map(value => value.max(0).min(1))),
+    )
   }
   if self is IndexedColor(palette) {
     let color = palette[values[0]
@@ -418,6 +457,15 @@ fn IccProfile::linear_srgb(
   let x = row(0)
   let y = row(1)
   let z = row(2)
+  icc_xyz_to_linear_srgb(x, y, z)
+}
+
+///|
+fn icc_xyz_to_linear_srgb(
+  x : Double,
+  y : Double,
+  z : Double,
+) -> (Double, Double, Double) {
   // Bradford D50 -> D65 and XYZ -> linear sRGB coefficients: W3C CSS Color 4, conversions.js.
   let ax = 0.955473421488075 * x -
     0.02309845494876471 * y +
@@ -500,6 +548,14 @@ fn ContentContext::color_space(
     let high = integer(resolve(document, high))
     return IndexedColor(indexed_palette(document, base, high, lookup))
   }
+  if source is PdfArray([kind, names, alternate, function, ..]) {
+    let kind = resolve(document, kind)
+    if is_name(kind, "Separation") || is_name(kind, "DeviceN") {
+      return self.tint_space(
+        resources, source, names, alternate, function, depth,
+      )
+    }
+  }
   guard source is PdfArray([kind, reference]) &&
     is_name(resolve(document, kind), "ICCBased") &&
     reference is PdfIndirect(id) else {
@@ -516,12 +572,19 @@ fn ContentContext::color_space(
   let profile = resolve(document, reference)
   let components = get(document, profile, "N")
   guard profile is PdfStreamObject(_) &&
-    [@syntax.PdfInteger(1), @syntax.PdfInteger(3)].contains(components) else {
+    [@syntax.PdfInteger(1), @syntax.PdfInteger(3), @syntax.PdfInteger(4)].contains(
+      components,
+    ) else {
     @failure.reject(
-      "unsupported-pdf", "ICC profile requires gray or RGB components",
+      "unsupported-pdf", "ICC profile requires gray, RGB or CMYK components",
     )
   }
   let range = get(document, profile, "Range")
+  if components == @syntax.PdfInteger(4) {
+    let space = self.icc_cmyk_space(resources, profile, depth)
+    self.colors[id] = space
+    return space
+  }
   guard range == @syntax.PdfNull ||
     (
       range is PdfArray(values) &&

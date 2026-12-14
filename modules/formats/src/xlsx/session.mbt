@@ -5,8 +5,11 @@ pub const WorksheetCount : Int32 = 256
 priv struct History {
   before_content_revision : Int32
   after_content_revision : Int32
-  before_volatile : Map[(Int32, Address), (Value, String?)]
-  after_volatile : Map[(Int32, Address), (Value, String?)]
+  view_only : Bool
+  before_volatile : Map[(Int32, Address), VolatileResult]
+  after_volatile : Map[(Int32, Address), VolatileResult]
+  before_external : Map[String, ExternalWorkbook]
+  after_external : Map[String, ExternalWorkbook]
   edits : Array[(String, @xml.Edit)]
   mut created : Sheet?
   created_parts : Map[String, @xml.Document]
@@ -32,6 +35,7 @@ pub struct Session {
   priv budget : @archive.Budget
   priv strings : Array[(String, Bool)]
   priv strings_part : String?
+  priv original_font_count : Int32
   priv mut styles : Array[CellStyle]
   priv theme : Array[String]
   priv normal_font : String
@@ -40,6 +44,7 @@ pub struct Session {
   priv date1904 : Bool
   priv random : @random.Rand?
   priv mut calendar_date : (Int32, Int32, Int32)?
+  priv mut calendar_time : Double
   priv mut sheets : Array[Sheet]
   priv mut selection : (String, Range)
   priv mut prior_areas : Array[Range]
@@ -62,6 +67,9 @@ pub struct Session {
   priv mut chart_bindings : Array[(Int32, Range)]?
   priv mut closed : Bool
   priv diagnostics : Array[String]
+  priv external_links : Array[ExternalLink]
+  priv mut external_bindings : Map[String, ExternalWorkbook]
+  priv dynamic_metadata : DynamicMetadata
 }
 
 ///|
@@ -142,6 +150,9 @@ fn Session::from_package(
     )
   }
   let workbook = opc.xml(main)
+  let dynamic_metadata = read_dynamic_metadata(
+    opc, relationships, main, relationship,
+  )
   let tree = Tree::new(workbook)
   let root = tree.root("workbook")
   guard root.uri == spreadsheet else {
@@ -286,6 +297,7 @@ fn Session::from_package(
       strings,
       cell_styles.length(),
       tree=source,
+      dynamic_indices=Some(dynamic_metadata.indices),
     )
     cell_count += sheet.cells.length()
     guard cell_count <= 100000 else {
@@ -345,6 +357,7 @@ fn Session::from_package(
     })
     .unwrap_or(0)
   let active = sheets[visible_sheet(sheets, active)].id
+  let clock = date.map(workbook_clock)
   let session : Session = {
     opc,
     main,
@@ -356,12 +369,14 @@ fn Session::from_package(
     budget,
     strings,
     strings_part,
+    original_font_count: font_count,
     styles: cell_styles,
     theme,
     normal_font: base_font.0,
     normal_size: base_font.1,
     font_context: None,
-    calendar_date: date.map(filter_current_date),
+    calendar_date: clock.map(value => value.0),
+    calendar_time: clock.map(value => value.1).unwrap_or(0),
     date1904: tree
     .one(root.id, "workbookPr")
     .map(node => flag(node, "date1904"))
@@ -388,6 +403,15 @@ fn Session::from_package(
     diagnostics,
     calculation: None,
     chart_bindings: None,
+    external_links: read_external_links(
+      tree,
+      opc,
+      relationships,
+      main,
+      relationship[:relationship.length() - 1].to_owned(),
+    ),
+    external_bindings: Map([]),
+    dynamic_metadata,
     random,
   }
   session.validate(session.sheets)
@@ -530,6 +554,19 @@ pub fn Session::query(
   let diagnostics = self.diagnostics.filter(diagnostic => {
     !conditional.renders(diagnostic, current)
   })
+  let external = self.external_status()
+  for item in external {
+    if item.status != "bound" {
+      diagnostics.push("external-workbook:" + item.status + ":" + item.name)
+    }
+  }
+  if self.calculation is Some(calculation) {
+    for (index, address) in calculation.iteration_exhausted {
+      diagnostics.push(
+        "iteration-limit:" + self.sheets[index].id + ":" + address.name(),
+      )
+    }
+  }
   if !conditional.reason.is_empty() {
     diagnostics.push(
       "conditional-format:" + current.id + ":" + conditional.reason,
@@ -545,6 +582,7 @@ pub fn Session::query(
       calculated,
       hide_formula=self.styles[current.style_at(cell.address)].formula_hidden,
       calculation_reason=self.cell_calculation_reason(sheet_index, cell.address),
+      spill?=self.query_spill(sheet_index, cell.address),
     )
     let value = calculated.unwrap_or(cell.value)
     if current.view.formulas || !(cell.formula is Some(_) && value == Blank) {
@@ -700,6 +738,8 @@ pub fn Session::query(
       columns: current.frozen.columns,
       readOnlyReason: self.freeze_reason(current),
     },
+    split: { value: current.frozen.split(), },
+    splitEditReason: self.freeze_reason(current, require_calculation=false),
     printSetup: self.print_setup_query(current, current_tree),
     dataValidation: self.validation_query(sheet_index, range, current_tree),
     conditionalFormats: self.conditional_query(
@@ -727,6 +767,8 @@ pub fn Session::query(
     merging: self.merging(current, range, selected, current_tree, prior),
     diagnostics,
     date1904: self.date1904,
+    iteration: IterationSettings::read(self.workbook),
+    externalReferences: external,
   }
   ToJson::to_json(result)
 }
@@ -742,6 +784,8 @@ pub fn Session::close(self : Session) -> Unit {
   self.strings.clear()
   self.history.clear()
   self.redo.clear()
+  self.external_bindings.clear()
+  self.external_links.clear()
   self.diagnostics.clear()
   self.history_bytes = 0
   self.calculation = None

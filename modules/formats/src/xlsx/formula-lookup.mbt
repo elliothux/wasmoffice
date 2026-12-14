@@ -45,9 +45,11 @@ fn lookup_function(
   work : FormulaWork,
   depth : Int32,
   hyperlink~ : Ref[String?]? = None,
+  spill~ : Ref[FormulaArray?]? = None,
 ) -> Value raise @failure.Failure {
   let argument = (index : Int32, default : Value) => {
     match args.get(index) {
+      Some(Omitted) => default
       Some(arg) => arg.evaluate(sheets, sheet, calculated, work, depth + 1)
       None => default
     }
@@ -55,24 +57,19 @@ fn lookup_function(
   if name == "INDEX" {
     let range = args[0].aggregate_range(sheets, sheet)
     let scalar_link : Ref[String?] = Ref(None)
-    let scalar = if range is None {
-      args[0].evaluate(
-        sheets,
-        sheet,
-        calculated,
-        work,
-        depth + 1,
-        hyperlink=Some(scalar_link),
-      )
+    let context = { sheets, sheet, values: calculated, work, }
+    let input = if range is None {
+      args[0].evaluate_value(context, depth + 1, hyperlink=Some(scalar_link))
     } else {
-      Blank
+      Scalar(Blank)
     }
-    if scalar is Error(_) {
-      return scalar
+    if input is Scalar(Error(_) as error) {
+      return error
     }
+    let input = input.matrix()
     let parameters : Array[Double] = []
     for index in 1..<args.length() {
-      let value = argument(index, Number(0))
+      let value = argument(index, Number(if index == 3 { 1 } else { 0 }))
       let value = numeric_value(
         if index == 3 && value == Blank {
           Number(1)
@@ -91,10 +88,10 @@ fn lookup_function(
     }
     let height = range
       .map(range => range.bounds.bottom - range.bounds.top + 1)
-      .unwrap_or(1)
+      .unwrap_or(input.rows)
     let width = range
       .map(range => range.bounds.right - range.bounds.left + 1)
-      .unwrap_or(1)
+      .unwrap_or(input.columns)
     let row = parameters[0]
     let column = parameters.get(1).unwrap_or(if height == 1 { row } else { 1 })
     let row = if args.length() == 2 && height == 1 { 1.0 } else { row }
@@ -104,33 +101,74 @@ fn lookup_function(
     if row > height.to_double() || column > width.to_double() {
       return Error("#REF!")
     }
-    // shortcut: INDEX returns one cell; row/column arrays need the P14 array value model.
-    let row = if row == 0 && height == 1 { 1.0 } else { row }
-    let column = if column == 0 && width == 1 { 1.0 } else { column }
-    if row == 0 || column == 0 {
-      return Error("#VALUE!")
+    let row = row.to_int()
+    let column = column.to_int()
+    let at = (r : Int32, c : Int32) => {
+      match range {
+        Some(range) =>
+          range.value(
+            r.to_int64() * width.to_int64() + c.to_int64(),
+            sheets,
+            calculated,
+            work,
+          )
+        None => input.at(r, c)
+      }
+    }
+    let rows = if row == 0 { height } else { 1 }
+    let columns = if column == 0 { width } else { 1 }
+    if rows > 1 || columns > 1 {
+      let result = FormulaArray::build(rows, columns, work, (r, c) => {
+        at(
+          if row == 0 {
+            r
+          } else {
+            row - 1
+          },
+          if column == 0 {
+            c
+          } else {
+            column - 1
+          },
+        )
+      })
+      if result is Matrix(array) && spill is Some(spill) {
+        spill.val = Some(array)
+      }
+      return result.cell()
     }
     if range is None && hyperlink is Some(hyperlink) {
       hyperlink.val = scalar_link.val
     }
-    return formula_result(
-      if range is Some(range) {
-        range.value(
-          (row.to_int64() - 1) * width.to_int64() + column.to_int64() - 1,
-          sheets,
-          calculated,
-          work,
-        )
-      } else {
-        scalar
-      },
-    )
+    return formula_result(at((row - 1).max(0), (column - 1).max(0)))
   }
   let needle = argument(0, Blank)
   if needle is Error(_) {
     return needle
   }
   let needle = formula_result(needle)
+  if name == "XLOOKUP" {
+    let match_mode = numeric_value(argument(4, Number(0)))
+    guard match_mode is Number(match_mode) else { return match_mode }
+    let search_mode = numeric_value(argument(5, Number(1)))
+    guard search_mode is Number(search_mode) else { return search_mode }
+    let result = xlookup_array(
+      args,
+      needle,
+      match_mode.trunc(),
+      search_mode.trunc(),
+      { sheets, sheet, values: calculated, work, },
+      depth,
+      hyperlink,
+    )
+    if result is Matrix(array) {
+      if spill is Some(spill) {
+        spill.val = Some(array)
+      }
+      return formula_result(array.cells[0])
+    }
+    return formula_result(result.cell())
+  }
   guard args[1].aggregate_range(sheets, sheet) is Some(table) else {
     let value = argument(1, Blank)
     return if value is Error(_) { value } else { Error("#N/A") }
@@ -138,7 +176,6 @@ fn lookup_function(
   let height = table.bounds.bottom - table.bounds.top + 1
   let width = table.bounds.right - table.bounds.left + 1
   let mut range = table
-  let mut target = table
   let mut result_index = 0
   let mut mode = 0
   let mut search = 1
@@ -156,30 +193,6 @@ fn lookup_function(
     mode = if value == 0 { 2 } else if value > 0 { -1 } else { 1 }
     search = if value == 0 { 1 } else if value > 0 { 2 } else { -2 }
     last_equal = value != 0
-  } else if name == "XLOOKUP" {
-    guard args[2].aggregate_range(sheets, sheet) is Some(result) else {
-      let value = argument(2, Blank)
-      return if value is Error(_) { value } else { Error("#N/A") }
-    }
-    if (height != 1 && width != 1) ||
-      result.bounds.bottom - result.bounds.top + 1 != height ||
-      result.bounds.right - result.bounds.left + 1 != width {
-      return Error("#VALUE!")
-    }
-    target = result
-    let match_mode = numeric_value(argument(4, Number(0)))
-    guard match_mode is Number(match_mode) else { return match_mode }
-    let search_mode = numeric_value(argument(5, Number(1)))
-    guard search_mode is Number(search_mode) else { return search_mode }
-    if ![-1.0, 0, 1, 2].contains(match_mode.trunc()) ||
-      ![-2.0, -1, 1, 2].contains(search_mode.trunc()) {
-      return Error("#VALUE!")
-    }
-    mode = match_mode.trunc().to_int()
-    search = search_mode.trunc().to_int()
-    if mode == 2 && search.abs() == 2 {
-      return Error("#VALUE!")
-    }
   } else {
     let value = numeric_value(argument(2, Number(0)))
     guard value is Number(value) else { return value }
@@ -207,36 +220,18 @@ fn lookup_function(
   }
   match
     lookup_search(
-      range,
+      range.area().to_int(),
+      index => range.value(index.to_int64(), sheets, calculated, work),
+      range.lookup_indices(search, sheets, work),
       needle,
       mode,
       search,
       last_equal,
-      name == "XLOOKUP",
-      sheets,
-      calculated,
+      false,
       work,
     ) {
     Failed(error) => Error(error)
-    Missing =>
-      if name == "XLOOKUP" && !(args.get(3) is Some(Constant(Blank))) {
-        formula_result(
-          match args.get(3) {
-            Some(arg) =>
-              arg.evaluate(
-                sheets,
-                sheet,
-                calculated,
-                work,
-                depth + 1,
-                hyperlink~,
-              )
-            None => Error("#N/A")
-          },
-        )
-      } else {
-        Error("#N/A")
-      }
+    Missing => Error("#N/A")
     Found(index) => {
       if name == "MATCH" {
         return Number((index + 1).to_double())
@@ -248,7 +243,7 @@ fn lookup_function(
           result_index.to_int64() * width.to_int64() + index.to_int64()
         _ => index.to_int64()
       }
-      formula_result(target.value(offset, sheets, calculated, work))
+      formula_result(table.value(offset, sheets, calculated, work))
     }
   }
 }

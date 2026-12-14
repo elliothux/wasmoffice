@@ -8,6 +8,7 @@ priv struct GridKey {
   sheet : String
   x : Double
   y : Double
+  split : SplitViewport?
   width : Double
   height : Double
   extent_width : Double
@@ -136,6 +137,7 @@ pub fn Session::viewport(
   screen_scale~ : Double? = None,
   save_scene? : (Bytes) -> Int32,
   compact_cells~ : Bool = false,
+  split_scroll~ : (Double, Double, String)? = None,
 ) -> Json raise @failure.Failure {
   self.build_viewport(
     sheet,
@@ -152,6 +154,7 @@ pub fn Session::viewport(
     screen_scale~,
     save_scene?,
     compact_cells~,
+    split_scroll~,
   )
 }
 
@@ -174,6 +177,7 @@ fn Session::build_viewport(
   compact_cells~ : Bool = false,
   preview_objects~ : Array[SheetObject]? = None,
   measured~ : Dimensions? = None,
+  split_scroll~ : (Double, Double, String)? = None,
 ) -> Json raise @failure.Failure {
   let index = self.sheet_index(sheet)
   if slicer_hover is Some((object, member_index)) {
@@ -270,6 +274,14 @@ fn Session::build_viewport(
   }
   let mut bottom = used.bottom.max(current.frozen.rows + 1)
   let mut right = used.right.max(current.frozen.columns + 1)
+  let split = current.frozen.split()
+  if split is Some(pane) {
+    for cell in [pane.primaryCell, pane.topLeftCell] {
+      let origin = Address::parse(cell)
+      bottom = bottom.max(origin.row)
+      right = right.max(origin.column)
+    }
+  }
   if self.selection.0 == sheet {
     for area in self.selected_areas() {
       bottom = bottom.max(area.bottom)
@@ -282,9 +294,43 @@ fn Session::build_viewport(
   let extent_height = dimensions.rows.position(extent_row + 1)
   let mut x = scroll_x.min((extent_width - width + header_width).max(0))
   let mut y = scroll_y.min((extent_height - height + header_height).max(0))
+  if split is Some(pane) && split_scroll is None {
+    let primary = Address::parse(pane.primaryCell)
+    if scroll_x == 0 {
+      x = dimensions.columns.position(primary.column)
+    }
+    if scroll_y == 0 {
+      y = dimensions.rows.position(primary.row)
+    }
+  }
+  let mut split = split.map(pane => {
+    pane.viewport(
+      dimensions,
+      width - header_width,
+      height - header_height,
+      extent_width,
+      extent_height,
+      split_scroll,
+    )
+  })
   let frozen_width = dimensions.columns.position(current.frozen.columns + 1)
   let frozen_height = dimensions.rows.position(current.frozen.rows + 1)
-  if reveal && self.selection.0 == sheet {
+  if reveal &&
+    self.selection.0 == sheet &&
+    split is Some(view) &&
+    split_scroll is Some(_) {
+    let (view, px, py) = view.reveal(
+      dimensions,
+      self.focus,
+      width - header_width,
+      height - header_height,
+      x,
+      y,
+    )
+    split = Some(view)
+    x = px
+    y = py
+  } else if reveal && self.selection.0 == sheet && split is None {
     let focus = self.focus
     let left = dimensions.columns.position(focus.column)
     let right = left + dimensions.columns.size(focus.column)
@@ -316,6 +362,7 @@ fn Session::build_viewport(
     sheet,
     x,
     y,
+    split,
     width,
     height,
     extent_width,
@@ -332,6 +379,14 @@ fn Session::build_viewport(
   }
   let rows = if current.is_chart() {
     [{ indices: [], scroll: y, start: 0, size: height, frozen: false, }]
+  } else if split is Some(view) {
+    dimensions.rows.split_bands(
+      y,
+      view.bottomScroll,
+      view.y,
+      height - header_height,
+      extent_row,
+    )
   } else {
     dimensions.rows.bands(
       current.frozen.rows,
@@ -342,6 +397,14 @@ fn Session::build_viewport(
   }
   let columns = if current.is_chart() {
     [{ indices: [], scroll: x, start: 0, size: width, frozen: false, }]
+  } else if split is Some(view) {
+    dimensions.columns.split_bands(
+      x,
+      view.rightScroll,
+      view.x,
+      width - header_width,
+      extent_column,
+    )
   } else {
     dimensions.columns.bands(
       current.frozen.columns,
@@ -375,9 +438,6 @@ fn Session::build_viewport(
     !conditional.renders(diagnostic, current) &&
     !(picture_reason.is_empty() && drawing_diagnostic(current, diagnostic))
   })
-  if current.frozen.view is Split {
-    diagnostics.push(current.frozen.edit_reason)
-  }
   if !picture_reason.is_empty() {
     diagnostics.push("unrendered:" + current.id + ":" + picture_reason)
   } else {
@@ -484,6 +544,9 @@ fn Session::build_viewport(
   if !key.binary_scene {
     fields["regions"] = Json(regions)
   }
+  if split is Some(view) {
+    fields["split"] = Json(view)
+  }
   if compact_cells && !binary_cells {
     fields["cellClips"] = Json(
       clips.map(clip => (clip.x, clip.y, clip.width, clip.height)),
@@ -567,214 +630,4 @@ pub fn Session::hit(
 ///|
 pub fn Session::invalidate_geometry(self : Session) -> Unit {
   self.grid = None
-}
-
-///|
-pub fn Session::select(
-  self : Session,
-  revision : Int32,
-  sheet : String,
-  range : String,
-  extend_selection~ : Bool = false,
-  append_selection~ : Bool = false,
-) -> Json raise @failure.Failure {
-  self.check_revision(revision)
-  let index = self.sheet_index(sheet)
-  guard self.sheets[index].state == "visible" else {
-    @failure.reject(
-      "invalid-sheet", "Show a hidden worksheet before selecting it",
-    )
-  }
-  let (first, last) = selection_endpoints(range)
-  let point = if first == last { Some(first) } else { None }
-  let (first, focus) = if point is Some(address) {
-    let merged = self.sheets[index].cell_range(address)
-    let origin : Address = { row: merged.top, column: merged.left, }
-    (origin, origin)
-  } else {
-    (first, last)
-  }
-  let anchor = if extend_selection {
-    guard self.selection.0 == sheet && point is Some(_) else {
-      @failure.reject(
-        "invalid-address", "Extend to one cell on the active sheet",
-      )
-    }
-    self.anchor
-  } else {
-    first
-  }
-  let mut selected : Range = {
-    top: anchor.row.min(focus.row),
-    bottom: anchor.row.max(focus.row),
-    left: anchor.column.min(focus.column),
-    right: anchor.column.max(focus.column),
-  }
-  if extend_selection {
-    let merges = self.sheets[index].merges
-    while true {
-      let previous = selected
-      for merge in merges {
-        if selected.intersects(merge) && !selected.covers(merge) {
-          selected = {
-            top: selected.top.min(merge.top),
-            bottom: selected.bottom.max(merge.bottom),
-            left: selected.left.min(merge.left),
-            right: selected.right.max(merge.right),
-          }
-        }
-      }
-      if selected == previous {
-        break
-      }
-    }
-  }
-  let next : SelectionSnapshot = {
-    active: (sheet, selected),
-    prior_areas: [],
-    prior_endpoints: [],
-    anchor,
-    focus,
-  }
-  let next = if extend_selection {
-    let previous = self.selection_snapshot()
-    let previous = if previous.prior_areas.search_by(area => area == selected)
-      is Some(index) {
-      previous.without_prior(index)
-    } else {
-      previous
-    }
-    {
-      ..next,
-      prior_areas: previous.prior_areas,
-      prior_endpoints: previous.prior_endpoints,
-    }
-  } else if append_selection && self.selection.0 == sheet {
-    self.selection_snapshot().toggle(next, point)
-  } else {
-    next
-  }
-  guard next.prior_areas.length() < 256 else {
-    @failure.reject("limit-exceeded", "Selection exceeds 256 areas")
-  }
-  let candidate = {
-    ..self,
-    selection: next.active,
-    prior_areas: next.prior_areas,
-    prior_endpoints: next.prior_endpoints,
-    anchor: next.anchor,
-    focus: next.focus,
-    drawing_selection: None,
-  }
-  let result = candidate.query()
-  self.restore_selection(next)
-  self.drawing_selection = None
-  result
-}
-
-///|
-pub fn Session::selection_geometry(
-  self : Session,
-  id : Int32,
-) -> SelectionGeometry raise @failure.Failure {
-  self.check()
-  guard self.grid is Some(grid) &&
-    grid.id == id &&
-    grid.revision == self.revision &&
-    grid.sheet == self.selection.0 else {
-    @failure.reject("stale-layout", "Selection requires current grid geometry")
-  }
-  let sheet = self.sheets[self.sheet_index(grid.sheet)]
-  if sheet.is_chart() {
-    return { x: 0, y: 0, width: 0, height: 0, rects: [], }
-  }
-  let active = sheet.selection_geometry_for(grid, self.selection.1)
-  if self.prior_areas.is_empty() {
-    return active
-  }
-  let rects : Array[@layout.Border] = []
-  for area in self.prior_areas {
-    rects.append(sheet.selection_geometry_for(grid, area).rects)
-  }
-  rects.append(active.rects)
-  { ..active, rects, }
-}
-
-///|
-pub fn Session::navigate(
-  self : Session,
-  revision : Int32,
-  direction : String,
-  extend_selection : Bool,
-) -> Json raise @failure.Failure {
-  self.check_revision(revision)
-  let sheet = self.sheets[self.sheet_index(self.selection.0)]
-  let merged = sheet.cell_range(self.focus)
-  let mut focus = self.focus
-  let mut step = 1
-  match direction {
-    "left" => {
-      focus = { ..focus, column: merged.left - 1, }
-      step = -1
-    }
-    "right" => focus = { ..focus, column: merged.right + 1, }
-    "up" => {
-      focus = { ..focus, row: merged.top - 1, }
-      step = -1
-    }
-    "down" => focus = { ..focus, row: merged.bottom + 1, }
-    "home" => focus = { ..focus, column: 1, }
-    _ =>
-      @failure.reject("invalid-operation", "Unknown grid navigation direction")
-  }
-  let horizontal = ["left", "right", "home"].contains(direction)
-  let axis = if horizontal {
-    sheet.dimensions.columns
-  } else {
-    sheet.dimensions.rows
-  }
-  let mut value = (if horizontal { focus.column } else { focus.row })
-    .max(1)
-    .min(axis.limit)
-  while axis.size(value) == 0 {
-    let next = if axis.spans
-      .iter()
-      .find_first(span => {
-        span.first <= value && value <= span.last && span.size == 0
-      })
-      is Some(span) {
-      if step > 0 {
-        span.last + 1
-      } else {
-        span.first - 1
-      }
-    } else if axis.default_size == 0 {
-      axis.spans
-      .iter()
-      .filter(span => {
-        span.size > 0 &&
-        (if step > 0 { span.first > value } else { span.last < value })
-      })
-      .map(span => if step > 0 { span.first } else { span.last })
-      .fold(init=if step > 0 { axis.limit + 1 } else { 0 }, (a, b) => {
-        if step > 0 {
-          a.min(b)
-        } else {
-          a.max(b)
-        }
-      })
-    } else {
-      value + step
-    }
-    if next < 1 || next > axis.limit {
-      return self.query()
-    }
-    value = next
-  }
-  focus = if horizontal {
-    { ..focus, column: value, }
-  } else {
-    { ..focus, row: value, }
-  }
-  self.select(revision, sheet.id, focus.name(), extend_selection~)
 }

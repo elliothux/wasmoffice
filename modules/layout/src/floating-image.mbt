@@ -67,15 +67,17 @@ pub(all) struct DrawingAnchor {
   horizontal : DrawingAxis
   vertical : DrawingAxis
   behind : Bool
+  allowOverlap : Bool
   order : Int64
   wrapping : String
   wrapSide : String
   distance : CellMargins
+  polygon : WrapPolygon?
 }
 
 ///|
 pub impl ToJson for DrawingAnchor with fn to_json(self) {
-  {
+  let json : Json = {
     "horizontal": self.horizontal,
     "vertical": self.vertical,
     "behind": self.behind,
@@ -84,6 +86,13 @@ pub impl ToJson for DrawingAnchor with fn to_json(self) {
     "wrapSide": self.wrapSide,
     "distance": self.distance,
   }
+  if self.polygon is Some(polygon) && json is Object(fields) {
+    fields["polygon"] = polygon.to_json()
+  }
+  if !self.allowOverlap && json is Object(fields) {
+    fields["allowOverlap"] = Json(false)
+  }
+  json
 }
 
 ///|
@@ -137,9 +146,12 @@ pub fn DrawingAnchor::validate(
   guard self.order >= 0 && self.order <= 4294967295L else {
     @failure.reject("invalid-image", "Invalid floating image layer order")
   }
-  guard ["none", "topBottom", "square"].contains(self.wrapping) &&
+  guard ["none", "topBottom", "square", "tight", "through"].contains(
+      self.wrapping,
+    ) &&
     ["bothSides", "left", "right", "largest"].contains(self.wrapSide) &&
-    (self.wrapping == "square" || self.wrapSide == "bothSides") &&
+    (fragmented_wrap(self.wrapping) || self.wrapSide == "bothSides") &&
+    (self.polygon is Some(_)) == ["tight", "through"].contains(self.wrapping) &&
     [
       self.distance.top,
       self.distance.right,
@@ -151,6 +163,9 @@ pub fn DrawingAnchor::validate(
     @failure.reject(
       "invalid-image", "Invalid floating image wrapping or text distance",
     )
+  }
+  if self.polygon is Some(polygon) {
+    polygon.validate()
   }
 }
 
@@ -266,6 +281,23 @@ fn PlacedDrawingFrame::paint(
   primitives : Array[PositionedPrimitive],
   fonts : Array[FontInfo],
 ) -> Unit {
+  if self.anchor is Some(anchor) &&
+    anchor.polygon is Some(polygon) &&
+    polygon.angle != 0 {
+    primitives.push(
+      Transform(
+        centered_rotation(
+          polygon.angle,
+          self.x + self.width / 2,
+          self.y + self.height / 2,
+        ),
+      ),
+    )
+    let unrotated = { ..anchor, polygon: Some({ ..polygon, angle: 0, }), }
+    { ..self, anchor: Some(unrotated), }.paint(primitives, fonts)
+    primitives.push(Restore)
+    return
+  }
   if self.content is Metafile(file) {
     file.paint(self, primitives)
     return
@@ -324,7 +356,7 @@ fn PlacedDrawingFrame::paint(
         )
       }
       for border in text.borders {
-        primitives.push(Stroke(border.rect, border.color, border.width))
+        border.paint(primitives)
       }
       if text.clip {
         primitives.push(Restore)
@@ -394,6 +426,7 @@ fn Layout::image_hit(
       },
       y: top,
       height: (bottom - top).max(0),
+      horizontal: false,
       reason: line.readOnlyReason,
     },
     line,

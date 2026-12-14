@@ -20,6 +20,8 @@ priv struct SoftMask {
   resources : @syntax.PdfObject
   state : GraphicsState
   luminosity : Bool
+  backdrop : String
+  transfer : String
 }
 
 ///|
@@ -183,11 +185,12 @@ fn rgb(values : Array[Double]) -> String raise @failure.Failure {
 
 ///|
 fn ext_state(
-  document : @pdflite.PdfDocument,
+  context : ContentContext,
   resources : @syntax.PdfObject,
   name : @pdfcore.PdfName,
   state : GraphicsState,
-) -> GraphicsState raise @failure.Failure {
+) -> GraphicsState raise {
+  let document = context.session.document
   let object = get(
     document,
     get(document, resources, "ExtGState"),
@@ -268,7 +271,7 @@ fn ext_state(
   if mask == @syntax.PdfNull {
     result
   } else {
-    { ..result, softMask: read_soft_mask(document, mask, resources, result), }
+    { ..result, softMask: read_soft_mask(context, mask, resources, result), }
   }
 }
 

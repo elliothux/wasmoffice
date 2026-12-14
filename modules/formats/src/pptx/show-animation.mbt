@@ -8,7 +8,7 @@ fn ShowState::schedule_animations(self : ShowState, base : Double) -> ShowState 
   let starts = self.starts.copy()
   let mut group = base
   let mut end = base
-  for i in self.step..<self.animations.length() {
+  for i in self.step..<self.main_count {
     let item = self.animations[i]
     if i > self.step && item.trigger == "click" {
       break
@@ -31,6 +31,16 @@ fn ShowState::animations_running(self : ShowState) -> Bool {
     }
   }
   false
+}
+
+///|
+fn ShowState::interaction_running(self : ShowState) -> Bool {
+  self.interactive_starts
+  .iter()
+  .any(pair => {
+    let (index, start) = pair
+    self.elapsed < start + self.interactive[index].span
+  })
 }
 
 ///|
@@ -57,27 +67,37 @@ fn ShowState::animation_state(self : ShowState) -> Map[String, ShowObject] {
     }
   }
   // Later start times replace earlier opacity, retaining source order on ties.
-  let order = Array::makei(self.starts.length(), i => i)
+  let order = Array::makei(self.starts.length(), i => {
+    (i, self.starts[i], i < self.finished)
+  })
+  for index, start in self.interactive_starts {
+    let sequence = self.interactive[index]
+    for at, offset in sequence.offsets {
+      order.push((sequence.first + at, start + offset, false))
+    }
+  }
   order.sort_by((a, b) => {
-    if a < self.finished && b >= self.finished {
+    if a.2 != b.2 {
+      if a.2 {
+        -1
+      } else {
+        1
+      }
+    } else if a.1 < b.1 {
       -1
-    } else if b < self.finished && a >= self.finished {
-      1
-    } else if self.starts[a] < self.starts[b] {
-      -1
-    } else if self.starts[a] > self.starts[b] {
+    } else if a.1 > b.1 {
       1
     } else {
-      a - b
+      a.0 - b.0
     }
   })
-  for i in order {
+  for (i, start, finished) in order {
     let item = self.animations[i]
-    let elapsed = self.elapsed - self.starts[i]
-    if i >= self.finished && elapsed < 0 {
+    let elapsed = self.elapsed - start
+    if !finished && elapsed < 0 {
       continue
     }
-    let progress = if i < self.finished || elapsed >= item.span() {
+    let progress = if finished || elapsed >= item.span() {
       1.0
     } else {
       let cycle = elapsed / item.duration.to_double()
@@ -113,12 +133,13 @@ fn ShowState::animation_state(self : ShowState) -> Map[String, ShowObject] {
         }
       "rotate" =>
         values[item.object] = { ..state, rotation: item.params[0] * progress, }
-      "move" =>
-        values[item.object] = {
-          ..state,
-          x: item.params[0] * progress,
-          y: item.params[1] * progress,
+      "move" => {
+        let (x, y) = match self.motions[i] {
+          Some(path) => path.point(progress)
+          None => (item.params[0] * progress, item.params[1] * progress)
         }
+        values[item.object] = { ..state, x, y, }
+      }
       "flyIn" => {
         let (x, y) = self.flights[i]
         visible[item.object] = true

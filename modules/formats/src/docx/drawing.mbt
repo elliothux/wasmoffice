@@ -6,21 +6,24 @@ fn Session::drawing_frame(
 ) -> @layout.DrawingFrame raise @failure.Failure {
   let (_, data) = tree.drawing_data(id)
   if data.attribute("uri") == Some(chart_uri) {
-    let resource = self.read_chart(tree, id)
+    let chart = self.chart_for_layout(tree, id)
     let (width, height, anchor) = tree.drawing_geometry(id)
     let frame : @layout.DrawingFrame = {
       width,
       height,
       effectExtent: tree.drawing_effect_extent(id),
       anchor,
-      content: @layout.Chart(@layout.ChartFrame::new(resource.data)),
+      content: @layout.Chart(chart),
     }
     frame.validate()
     return frame
   }
   if data.attribute("uri") == Some(word_shape_uri) {
-    let frame = tree.read_basic_shape(id, data.id)
-    let shape = tree.children[data.id][0]
+    guard tree.children[data.id] is [shape] else {
+      @failure.reject("unsupported-layout", "Drawing requires one Word shape")
+    }
+    let theme = self.shape_theme(tree, shape)
+    let frame = tree.read_basic_shape(id, data.id, theme?)
     if tree.linked_text_boxes(shape) is Some((members, sequence)) {
       let result = {
         ..frame,
@@ -38,7 +41,10 @@ fn Session::drawing_frame(
       }
       let result : @layout.DrawingFrame = {
         ..frame,
-        content: @layout.TextBox(paint, self.shape_text(tree, shape, text)),
+        content: @layout.TextBox(
+          paint,
+          self.shape_text(tree, shape, text, theme?),
+        ),
       }
       result.validate()
       return result

@@ -89,21 +89,51 @@ fn rgb_hex(rgb : Array[Double]) -> String {
 }
 
 ///|
-fn rotate_hue(rgb : Array[Double], degrees : Double) -> Array[Double] {
+fn srgb_to_linear(value : Double) -> Double {
+  if value <= 0.04045 {
+    value / 12.92
+  } else {
+    @math.pow((value + 0.055) / 1.055, 2.4)
+  }
+}
+
+///|
+fn linear_to_srgb(value : Double) -> Double {
+  if value <= 0.0031308 {
+    value * 12.92
+  } else {
+    1.055 * @math.pow(value, 1.0 / 2.4) - 0.055
+  }
+}
+
+///|
+fn linear_rgb_markup(node : @xml.Node) -> Bool {
+  node.text.trim().is_empty() &&
+  node.attributes.length() == 3 &&
+  ["r", "g", "b"].all(channel => node.attribute(channel) is Some(_)) &&
+  node.attributes.all(a => a.uri.is_empty())
+}
+
+///|
+fn transform_hue(
+  rgb : Array[Double],
+  multiplier : Double,
+  degrees : Double,
+) -> Array[Double] {
   let low = rgb[0].min(rgb[1]).min(rgb[2])
   let high = rgb[0].max(rgb[1]).max(rgb[2])
   let chroma = high - low
   if chroma == 0 {
     return rgb
   }
-  let hue = (if high == rgb[0] {
-      (rgb[1] - rgb[2]) / chroma
-    } else if high == rgb[1] {
-      (rgb[2] - rgb[0]) / chroma + 2
-    } else {
-      (rgb[0] - rgb[1]) / chroma + 4
-    }) +
-    degrees / 60
+  let base = if high == rgb[0] {
+    (rgb[1] - rgb[2]) / chroma
+  } else if high == rgb[1] {
+    (rgb[2] - rgb[0]) / chroma + 2
+  } else {
+    (rgb[0] - rgb[1]) / chroma + 4
+  }
+  let hue = (if base < 0 { base + 6 } else { base }) * multiplier + degrees / 60
   let hue = hue - (hue / 6).floor() * 6
   let middle = chroma * (1 - (hue - (hue / 2).floor() * 2 - 1).abs())
   let channels : Array[Double] = match hue.floor().to_int() {
@@ -148,6 +178,25 @@ fn color_value_rgba(
   let value = node.attribute("val").unwrap_or("")
   let base = match node.name {
     "srgbClr" => (value, 1.0)
+    "scrgbClr" => {
+      guard linear_rgb_markup(node) else {
+        @failure.reject("unsupported-style", "Invalid scRGB declaration")
+      }
+      let rgb = ["r", "g", "b"].map(channel => {
+        let value = number(
+            node.attribute(channel).unwrap(),
+            -2147483648,
+            2147483647,
+          ) /
+          100000
+        if value >= 1 {
+          1.0
+        } else {
+          (linear_to_srgb(value.max(0)) * 255).floor() / 255
+        }
+      })
+      (rgb_hex(rgb), 1.0)
+    }
     "sysClr" => (node.attribute("lastClr").unwrap_or(""), 1.0)
     "prstClr" => {
       guard ["black", "white"].contains(value) &&
@@ -181,6 +230,19 @@ fn color_value_rgba(
       container.tree.children.get(modifier.id).unwrap_or([]).is_empty() else {
       @failure.reject("unsupported-style", "Unknown color transform markup")
     }
+    if ["gamma", "invGamma"].contains(modifier.name) {
+      guard modifier.attributes.is_empty() else {
+        @failure.reject("unsupported-style", "Unexpected gamma transform value")
+      }
+      rgb = rgb.map(
+        if modifier.name == "gamma" {
+          linear_to_srgb
+        } else {
+          srgb_to_linear
+        },
+      )
+      continue
+    }
     let amount = number(
         modifier.attribute("val").unwrap_or("0"),
         if modifier.name == "hueOff" {
@@ -209,7 +271,32 @@ fn color_value_rgba(
         alpha *= amount
       }
       "alphaOff" => alpha += amount
-      "hueOff" => rgb = rotate_hue(rgb, amount)
+      "hueOff" => rgb = transform_hue(rgb, 1, amount)
+      "hueMod" => {
+        let parent = container.tree.nodes.get(node.parent)
+        let theme_pen = value == "phClr" &&
+          node.name == "schemeClr" &&
+          placeholder is Some(_) &&
+          container.tree.part == theme.tree.part &&
+          parent is Some({ name: "solidFill", uri, parent: line, .. }) &&
+          uri == drawing_uri &&
+          container.tree.nodes.get(line)
+          is Some({ name: "ln", uri, parent: styles, .. }) &&
+          uri == drawing_uri &&
+          container.tree.nodes.get(styles)
+          is Some({ name: "lnStyleLst", uri, .. }) &&
+          uri == drawing_uri
+        guard theme_pen ||
+          (parent is Some({ name: "gs", uri, .. }) && uri == drawing_uri) else {
+          @failure.reject(
+            "unsupported-style", "Hue multiplication requires a gradient stop or theme pen",
+          )
+        }
+        guard amount >= 0 else {
+          @failure.reject("unsupported-style", "Invalid hue multiplier")
+        }
+        rgb = transform_hue(rgb, amount, 0)
+      }
       "tint" | "shade" => {
         guard amount >= 0 && amount <= 1 else {
           @failure.reject(
@@ -218,21 +305,13 @@ fn color_value_rgba(
         }
         // DrawingML tint/shade mix linear light; tint retains the specified base fraction.
         rgb = rgb.map(value => {
-          let linear = if value <= 0.04045 {
-            value / 12.92
-          } else {
-            @math.pow((value + 0.055) / 1.055, 2.4)
-          }
+          let linear = srgb_to_linear(value)
           let mixed = if modifier.name == "tint" {
             1.0 - (1.0 - linear) * amount
           } else {
             linear * amount
           }
-          if mixed <= 0.0031308 {
-            mixed * 12.92
-          } else {
-            1.055 * @math.pow(mixed, 1.0 / 2.4) - 0.055
-          }
+          linear_to_srgb(mixed)
         })
       }
       "lumMod" | "lumOff" | "satMod" | "satOff" => {
@@ -326,6 +405,7 @@ fn fill_rgba(
   theme : Theme,
   sources : Array[Ref],
   placeholder~ : Ref? = None,
+  gradient? : (Ref) -> (String, Double) raise @failure.Failure,
 ) -> (String, Double) raise @failure.Failure {
   for item in sources {
     for node in item.tree.children.get(item.node.id).unwrap_or([]) {
@@ -336,6 +416,8 @@ fn fill_rgba(
         "noFill" => return ("", 1)
         "solidFill" =>
           return color_rgba(theme, { tree: item.tree, node, }, placeholder~)
+        "gradFill" if gradient is Some(resolve) =>
+          return resolve({ tree: item.tree, node, })
         "gradFill" | "pattFill" | "blipFill" | "grpFill" =>
           @failure.reject("unsupported-style", "Unsupported fill: " + node.name)
         _ => ()
@@ -419,11 +501,15 @@ fn font_key(
         },
       )
       .unwrap_or("")
-    family = if declared.is_empty() {
-      fonts.get(script).unwrap_or(fonts.get("latin").unwrap_or(""))
-    } else {
-      declared
-    }
+    family = [
+        declared,
+        fonts.get(script).unwrap_or(""),
+        fonts.get("latin").unwrap_or(""),
+        fonts.get("ea").unwrap_or(""),
+      ]
+      .iter()
+      .find_first(value => !value.trim().is_empty())
+      .unwrap_or("Arial")
   }
   guard !family.is_empty() && family.length() <= 200 else {
     @failure.reject("missing-font", "Unresolved theme font")

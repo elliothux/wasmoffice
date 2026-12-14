@@ -83,7 +83,14 @@ fn PictureMetafileFormat::decode(
   bytes : Bytes,
 ) -> @layout.Metafile raise @failure.Failure {
   let file = match self {
-    Emf => @image.read_emf(bytes)
+    Emf => {
+      guard bytes.length() < 44 || @image.has_emf_signature(bytes) else {
+        @failure.reject(
+          "invalid-emf-signature", "PPTX EMF picture has an invalid format signature",
+        )
+      }
+      @image.read_emf(bytes)
+    }
     Wmf => @image.read_wmf(bytes)
   }
   guard file.image_keys().is_empty() else {
@@ -209,14 +216,25 @@ fn read_picture_metafile(
 ///|
 fn positioned_picture_metafile(
   file : @layout.Metafile,
+  object : Object,
   geometry : Geometry,
-  crop : Array[Double],
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   let width = geometry.width
   let height = geometry.height
+  let crop = object.crop
   let paint = file.positioned(width, height, probe, profile)
+  // Duotone is a picture effect, so Canvas samples the recolored vector in its image frame.
+  if object.source
+    .child("blipFill", uri=presentation_uri)
+    .bind(fill => fill.child("blip", uri=drawing_uri))
+    .bind(blip => blip.child("duotone", uri=drawing_uri))
+    is Some(_) &&
+    paint.get(0) is Some(Clip(rect)) &&
+    file.commands.all(command => command is @layout.Vector(_, _, _, _, _, _)) {
+    paint[0] = ImageFrame(rect)
+  }
   if crop.all(value => value == 0) {
     return paint
   }

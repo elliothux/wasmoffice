@@ -1,22 +1,18 @@
 ///|
 fn WordTree::run_paragraph(self : WordTree, run : Int32) -> Int32 {
-  let parent = self.nodes[run].parent
-  if parent >= 0 &&
-    self.nodes[parent].uri == word_uri &&
-    self.nodes[parent].name == "sdtContent" {
-    let control = self.nodes[parent].parent
-    if (try self.citation_content(control) == parent catch {
-        _ => false
-      }) {
-      return self.nodes[control].parent
+  for parent = self.nodes[run].parent; parent >= 0; {
+    let node = self.nodes[parent]
+    if node.uri == word_uri &&
+      node.name == "sdtContent" &&
+      self.inline_control_content(node.parent) == Some(parent) {
+      continue self.nodes[node.parent].parent
     }
-  }
-  if parent >= 0 &&
-    self.nodes[parent].uri == word_uri &&
-    ["hyperlink", "fldSimple"].contains(self.nodes[parent].name) {
-    self.nodes[parent].parent
-  } else {
-    parent
+    if node.uri == word_uri && ["hyperlink", "fldSimple"].contains(node.name) {
+      continue node.parent
+    }
+    break parent
+  } nobreak {
+    -1
   }
 }
 
@@ -38,9 +34,9 @@ fn WordTree::paragraph_runs(
     } else if node.uri == word_uri && node.name == "r" {
       runs.push(child)
     } else if node.uri == word_uri && node.name == "sdt" {
-      let content = Some(self.citation_content(child)) catch { _ => None }
+      let content = self.inline_control_content(child)
       if content is Some(content) {
-        runs.append(self.children[content])
+        runs.append(self.paragraph_runs(content, running~, review~, math~))
       }
     } else if review &&
       node.uri == word_uri &&

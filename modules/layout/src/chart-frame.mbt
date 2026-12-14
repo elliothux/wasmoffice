@@ -2,11 +2,28 @@
 pub struct ChartFrame {
   data : ChartData
   primitives : Array[PositionedPrimitive]
+  priv native : (
+    String,
+    (Double, Double, TextProbe, Map[String, String]) -> Array[
+      PositionedPrimitive,
+    ] raise @failure.Failure,
+  )?
 }
 
 ///|
 pub fn ChartFrame::new(data : ChartData) -> ChartFrame {
-  { data: data.copy(), primitives: [], }
+  { data: data.copy(), primitives: [], native: None, }
+}
+
+///|
+pub fn ChartFrame::native(
+  data : ChartData,
+  identity : String,
+  paint : (Double, Double, TextProbe, Map[String, String]) -> Array[
+    PositionedPrimitive,
+  ] raise @failure.Failure,
+) -> ChartFrame {
+  { data: data.copy(), primitives: [], native: Some((identity, paint)), }
 }
 
 ///|
@@ -23,7 +40,11 @@ fn ChartData::copy(self : ChartData) -> ChartData {
 
 ///|
 pub impl ToJson for ChartFrame with fn to_json(self) {
-  self.data.query()
+  let value = self.data.query()
+  if value is Object(fields) && self.native is Some((identity, _)) {
+    fields["nativeIdentity"] = Json(identity)
+  }
+  value
 }
 
 ///|
@@ -31,7 +52,7 @@ pub extend ChartFrame with ToJson::{to_json}
 
 ///|
 fn ChartFrame::copy(self : ChartFrame) -> ChartFrame {
-  { data: self.data.copy(), primitives: self.primitives.copy(), }
+  { ..self, data: self.data.copy(), primitives: self.primitives.copy(), }
 }
 
 ///|
@@ -41,16 +62,18 @@ fn ChartFrame::prepare(
   probe : TextProbe,
   profile : Map[String, String],
 ) -> DrawingFrame raise @failure.Failure {
-  {
-    ..frame,
-    content: Chart({
-      ..self,
-      primitives: self.data.paint(frame.width, frame.height, probe, profile),
-    }),
+  let primitives = match self.native {
+    Some((_, paint)) => paint(frame.width, frame.height, probe, profile)
+    None => self.data.paint(frame.width, frame.height, probe, profile)
   }
+  { ..frame, content: Chart({ ..self, primitives, }), }
 }
 
 ///|
 fn ChartFrame::cache_units(self : ChartFrame) -> Int32 {
-  positioned_cache_units([self.data.query().stringify()], self.primitives)
+  let identity = self.native.map(value => value.0).unwrap_or("")
+  positioned_cache_units(
+    [self.data.query().stringify(), identity],
+    self.primitives,
+  )
 }

@@ -1,6 +1,7 @@
 import {
   "wasmoffice/core/xml",
   "moonbitlang/core/string",
+  "moonbitlang/core/json",
   "moonbitlang/core/buffer" @scene_buffer,
   "moonbitlang/core/math",
   "moonbitlang/core/encoding/utf16",
@@ -25,10 +26,3 @@ import {
   "Milky2018/moon_zeno" @zeno,
   "moonbitlang/x/crypto",
 }
-
-import {
-  "moonbitlang/x/fs",
-  "moonbitlang/core/json",
-  "moonbitlang/core/env",
-  "moonbit-community/harfbuzz/blob",
-} for "wbtest"

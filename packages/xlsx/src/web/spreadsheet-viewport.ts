@@ -10,7 +10,10 @@ import { gridScrollChanged, updateGridScroll } from "./spreadsheet-elements.js";
 import { prepareGridViewport } from "./spreadsheet-elements.js";
 import type { XlsxClient } from "./xlsx.js";
 import type { XlsxFrameView } from "../core/xlsx-frame.js";
+import type { SpreadsheetEditorQueue } from "./spreadsheet-editor-queue.js";
+import { presentSplitPanes, splitViewportScroll } from "./spreadsheet-split.js";
 import {
+  type RichDraftSelection,
   commitCellDraft,
   replaceCellDraft,
   type CellDraft,
@@ -27,11 +30,13 @@ export function gridFrameViewport(
   editingShapeText?: string,
 ): XlsxFrameView["viewport"] {
   const scale = (zoom * 96) / 72;
+  const splitScroll = splitViewportScroll(viewport, query);
   return {
     ...prepareGridViewport(viewport, query.view.rtl, previousScrollX, scale),
     profile,
     reveal,
     screenScale: scale * window.devicePixelRatio,
+    ...(splitScroll ? { splitScroll } : {}),
     ...(slicerHover ? { slicerHover } : {}),
     ...(editingShapeText ? { editingShapeText } : {}),
   };
@@ -128,6 +133,10 @@ export async function requestGridViewport(
 export class GridViewportCache {
   private key = "";
 
+  invalidate(): void {
+    this.key = "";
+  }
+
   private compute(
     state: XlsxQuery,
     geometry: ReturnType<typeof prepareGridViewport>,
@@ -175,6 +184,14 @@ export class GridViewportCache {
     editingShapeText?: string,
   ): boolean {
     if (!layout || viewport.hidden) return false;
+    const split = splitViewportScroll(viewport, state);
+    if (
+      split &&
+      (split.activePane !== layout.split?.activePane ||
+        split.rightScroll !== layout.split.rightScroll ||
+        split.bottomScroll !== layout.split.bottomScroll)
+    )
+      return false;
     const scale = (zoom * 96) / 72;
     const geometry = prepareGridViewport(
       viewport,
@@ -290,9 +307,13 @@ export async function loadGridViewport(
   profile: Record<string, string>,
   signal: AbortSignal,
   reveal: boolean,
-  slicerHover?: { object: string; index: number },
-  editingShapeText?: string,
+  slicerHover: { object: string; index: number } | undefined,
+  editingShapeText: string | undefined,
+  queue: SpreadsheetEditorQueue,
+  isCurrent: () => boolean,
+  force: boolean,
 ) {
+  const generation = queue.viewportGeneration;
   await target.surface.prepare(
     client,
     state.revision,
@@ -301,7 +322,9 @@ export async function loadGridViewport(
     signal,
     target.surface.sheetZoom(state),
   );
-  return requestGridViewport(
+  // An aborted response can leave the Worker on a newer grid than the canvas.
+  target.viewportCache.invalidate();
+  const result = await requestGridViewport(
     client,
     target.viewport,
     state,
@@ -313,6 +336,21 @@ export async function loadGridViewport(
     editingShapeText,
     signal,
   );
+  if (!isCurrent()) return;
+  // Native scroll offsets may change before the scroll event requests a frame.
+  if (
+    !force &&
+    viewportWasReplaced(
+      target.viewport,
+      result,
+      generation,
+      queue.viewportGeneration,
+    )
+  ) {
+    queue.request();
+    return;
+  }
+  return result;
 }
 
 export async function commitGridDraft(
@@ -328,15 +366,24 @@ export async function commitGridDraft(
   movement: XlsxFrameView["movement"],
   slicerHover?: { object: string; index: number },
   editingShapeText?: string,
+  rich?: RichDraftSelection,
 ) {
   if (
-    (!paint && !movement) ||
-    target.viewport.hidden ||
-    text === draft.originalInput
+    !rich &&
+    ((!paint && !movement) ||
+      target.viewport.hidden ||
+      text === draft.originalInput)
   ) {
     const updated = await commitCellDraft(client, draft, text, acceptWarnings);
     return { updated, moved: false };
   }
+  const command = replaceCellDraft(draft, rich?.text ?? text, acceptWarnings);
+  if (rich) {
+    const { start, end, patch } = rich;
+    command.rich = { start, end, ...(patch ? { patch } : {}) };
+  }
+  if (target.viewport.hidden)
+    return { updated: await client.execute(command), moved: false };
   const viewport = gridFrameViewport(
     target.viewport,
     state,
@@ -349,7 +396,7 @@ export async function commitGridDraft(
   );
   const frame = await client.dispatchFrame({
     operation: "dispatchFrame",
-    command: replaceCellDraft(draft, text, acceptWarnings),
+    command,
     present: {
       viewport,
       knownPictures: target.surface.knownPictures(viewport.screenScale),
@@ -380,9 +427,9 @@ export async function commitGridDraft(
   };
 }
 
-export function viewportWasReplaced(
+function viewportWasReplaced(
   element: HTMLElement,
-  result: Awaited<ReturnType<typeof loadGridViewport>>,
+  result: Awaited<ReturnType<typeof requestGridViewport>>,
   oldGeneration: number,
   generation: number,
 ): boolean {
@@ -414,11 +461,11 @@ export async function applyCommittedDrawingLayout(
   client: XlsxClient,
   query: XlsxQuery,
   layout: XlsxViewport,
+  zoom: number,
   slicerHover?: { object: string; index: number },
   editingShapeText?: string,
   paintOnly = false,
 ): Promise<number> {
-  const zoom = target.surface.sheetZoom(query);
   target.viewportCache.recordCommitted(
     target.viewport,
     query,
@@ -428,6 +475,7 @@ export async function applyCommittedDrawingLayout(
     editingShapeText,
   );
   const scale = await target.surface.drawSheet(client, query, layout, zoom);
+  presentSplitPanes(target.viewport, query, layout, scale);
   const diagnostics = target.surface.pictureDiagnostics;
   if (diagnostics.length)
     layout.diagnostics = [...new Set([...layout.diagnostics, ...diagnostics])];

@@ -66,8 +66,12 @@ fn Session::move_cells(
     ignore(self.hyperlink_at(sheet, range))
     check_merge_markup(Tree::new(sheet.document))
   }
-  let sheets = self.sheets.copy()
   let edits : Array[(String, @xml.Edit)] = []
+  let originals = self.move_spill_caches(
+    from_index, source, to_index, target, edits,
+  )
+  let from = originals[from_index]
+  let sheets = originals.copy()
   let parts = self.parts.copy()
   let created : Map[String, @xml.Document] = Map([])
   let targets : Map[Int32, Array[String]] = Map([])
@@ -80,7 +84,7 @@ fn Session::move_cells(
     source: 0,
     limit: self.budget.entry_bytes.min(4194304),
   }
-  for index, original in self.sheets {
+  for index, original in originals {
     let updates : Map[String, CellContent] = Map([])
     let styles : Map[String, Int32] = Map([])
     let fragments : Map[String, String] = Map([])
@@ -156,7 +160,18 @@ fn Session::move_cells(
     for key, value in updates {
       if !fragments.contains(key) {
         let address = Address::parse(key)
-        let markup = original.sorted_cell(tree, address, address, value)
+        let markup = if original.cells.get(key).bind(cell => cell.dynamic_range)
+          is Some(range) {
+          original.cell_xml(
+            tree,
+            address,
+            value,
+            dynamic=Some(range),
+            metadata_index=self.dynamic_metadata.index,
+          )
+        } else {
+          original.sorted_cell(tree, address, address, value)
+        }
         units += markup.length().to_int64()
         guard units <= 1048576 else {
           @failure.reject("limit-exceeded", "Moved cell source exceeds budget")
@@ -242,4 +257,65 @@ fn Session::move_cells(
     created_parts=created,
   )
   self.query()
+}
+
+///|
+fn Session::move_spill_caches(
+  self : Session,
+  from : Int32,
+  source : Range,
+  to : Int32,
+  target : Range,
+  edits : Array[(String, @xml.Edit)],
+) -> Array[Sheet] raise @failure.Failure {
+  let result = self.sheets.copy()
+  guard self.calculation is Some(calculation) else { return result }
+  let changed : Map[Int32, Map[String, CellContent]] = Map([])
+  for (index, anchor), array in calculation.spills.arrays {
+    let footprint = array.footprint(anchor)
+    let touches_source = index == from && footprint.intersects(source)
+    let touches_target = index == to && footprint.intersects(target)
+    if !touches_source && !touches_target {
+      continue
+    }
+    guard (!touches_source || source.contains(anchor)) &&
+      (!touches_target || target.contains(anchor) || touches_source) else {
+      @failure.reject(
+        "protected-content", "Cell is part of a dynamic array spill",
+      )
+    }
+    if !changed.contains(index) {
+      changed[index] = Map([])
+    }
+    let sheet = self.sheets[index]
+    for row in footprint.top..<=footprint.bottom {
+      for column in footprint.left..<=footprint.right {
+        let address = Address::{ row, column, }
+        let name = address.name()
+        if sheet.cells.get(name) is Some(cell) {
+          changed[index][name] = {
+            value: Blank,
+            formula: if address == anchor {
+              cell.formula
+            } else {
+              None
+            },
+            keep_shared: false,
+          }
+        }
+      }
+    }
+  }
+  for index, updates in changed {
+    let sheet = self.sheets[index]
+    let (document, edit) = sheet.prepare(updates)
+    edits.push((sheet.id, edit))
+    result[index] = sheet.read_cell_updates(
+      document,
+      updates,
+      self.strings,
+      self.styles.length(),
+    )
+  }
+  result
 }

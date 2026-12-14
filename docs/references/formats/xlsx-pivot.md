@@ -4,6 +4,10 @@
 
 ### 透视表核心
 
+`editSheet({ action: "setPivotCalculatedField", part, name, formula, sourceRevision })` 增加或更新原生透视缓存计算字段。按名称区分已有字段，可带前导 `=`。新字段写入 `cacheField@formula` 并加入值区。`pivotsXlsx` 的 `calculatedFields` 返回字段索引、名称和公式，默认透视面板提供同一编辑入口。
+
+计算字段以筛选后各组的源字段总和为输入。各值区、分组小计与总计使用自己的记录范围。刷新重算依赖字段并保留缓存字段身份。多个报表共享缓存时，协调更新受影响的报表。重算结果、缓存和定义共用一项历史及保存事务。公式支持常量、字段引用和基本算术，未知字段、不可用源、循环及预算失败按核心保护或求值错误处理。实现归 [`pivot-calculated.mbt`](../../../modules/formats/src/xlsx/pivot-calculated.mbt)。
+
 单行字段、单普通值的原生大纲透视表可在默认面板刷新。核心保留原报表起点、样式、修订标识和已识别的扩展，并随结果一起写入缓存。紧凑布局保留报表原行标题。共享缓存、分组、筛选、切片器、时间线和未知扩展仍按现有保护处理。实现归 [`pivot-native.mbt`](../../../modules/formats/src/xlsx/pivot-native.mbt)。布局和行标题依据 [ONLYOFFICE 原生刷新](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L11249-L11278)。
 
 `PivotStyleLight15` 可绘制单行字段、单值透视表。网格、格式查询和打印共用样式。标题、总计、条带及边线按原生标记和工作簿主题计算，直接单元格格式优先。样式绘制沿用报表定义，保存保留原始样式部件。分组布局的其他区域仍待实现。实现归 [`pivot-style.mbt`](../../../modules/formats/src/xlsx/pivot-style.mbt)。区域顺序依据 [ONLYOFFICE 透视表样式](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L11495-L11620)。

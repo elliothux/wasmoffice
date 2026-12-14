@@ -284,13 +284,32 @@ fn shadow_pixels(
       _ => @failure.reject("unsupported-style", "Invalid outer shadow color")
     }).to_byte()
   })
+  let displacement = match image.mask {
+    Inner(dx, dy) =>
+      (
+        (dx * width.to_double() / image.bounds.width).round().to_int(),
+        (dy * height.to_double() / image.bounds.height).round().to_int(),
+      )
+    _ => (0, 0)
+  }
   let rgba = Bytes::makei(width * height * 4, index => {
-    let alpha = (pixels[index / 4] * image.alpha)
-      .round()
-      .to_int()
-      .max(0)
-      .min(255)
-      .to_byte()
+    let pixel = index / 4
+    let mask = match image.mask {
+      Outer => pixels[pixel]
+      Inner(_, _) => {
+        let x = pixel % width - displacement.0
+        let y = pixel / width - displacement.1
+        let blurred = if x < 0 || x >= width || y < 0 || y >= height {
+          0.0
+        } else {
+          pixels[y * width + x]
+        }
+        coverage[pixel] * (1 - blurred / 255)
+      }
+      Soft | SoftPicture(_, _, _) =>
+        coverage[pixel] * (2.0 * pixels[pixel] / 255 - 1).clamp(min=0, max=1)
+    }
+    let alpha = (mask * image.alpha).round().to_int().max(0).min(255).to_byte()
     if index % 4 == 3 {
       alpha
     } else if alpha == 0 {

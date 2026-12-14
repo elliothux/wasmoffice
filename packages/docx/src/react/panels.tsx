@@ -300,6 +300,12 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
               section="insert"
               portal={workspace.portal}
             />
+            <Command
+              label={t.docxContentControls}
+              icon="list-ordered"
+              disabled={disabled}
+              action={() => workspace.showTask("content-controls")}
+            />
           </Group>
           <TaskCommands
             label={t.referencesTab}

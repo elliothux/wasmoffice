@@ -67,17 +67,12 @@ fn WordTree::check_table_format_properties(
               child.attribute("type", uri=word_uri).unwrap_or("autofit"),
             )
           "tblInd" =>
-            child.attribute("type", uri=word_uri) == Some("dxa") &&
-            child
-            .attribute("w", uri=word_uri)
-            .map(value => {
-              match value[:] {
-                ['+' | '-', .. digits] =>
-                  !digits.is_empty() && digits.iter().all(c => c == '0')
-                digits => !digits.is_empty() && digits.iter().all(c => c == '0')
-              }
-            })
-            .unwrap_or(false)
+            try {
+              ignore(self.table_indent(id))
+              true
+            } catch {
+              @failure.Failure(..) => false
+            }
           _ =>
             child.attributes.all(a => {
               if a.name == "val" {

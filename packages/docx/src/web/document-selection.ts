@@ -51,7 +51,8 @@ export function pointerDocxSelection(
   initial: boolean,
   extend: boolean,
 ): DocxSelection {
-  if (!hit.position) throw new Error(hit.reason);
+  if (!hit.position)
+    throw new DocumentError("protected-content", hit.reason, "", -1);
   if (initial && !extend && hit.drawing) return hit.drawing;
   return {
     anchor:

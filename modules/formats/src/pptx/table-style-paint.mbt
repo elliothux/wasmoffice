@@ -130,7 +130,7 @@ fn table_style_border(
     if color.is_empty() {
       0
     } else {
-      number(line.node.attribute("w").unwrap_or("12700"), 1, 12700000) / 12700
+      number(line.node.attribute("w").unwrap_or("12700"), 0, 20116800) / 12700
     },
     dash,
     alpha,
@@ -188,12 +188,17 @@ fn table_style_borders(
       edges.table_children([
         "left", "top", "right", "bottom", "insideH", "insideV",
       ])
-      let name = if layer.source.node.name == "wholeTbl" && !boundary {
-        inside
+      let edge = if boundary {
+        edges.child(side)
+      } else if layer.source.node.name == "wholeTbl" {
+        edges.child(inside)
       } else {
-        side
+        match edges.child(side) {
+          Some(edge) => Some(edge)
+          None => edges.child(inside)
+        }
       }
-      if edges.child(name) is Some(edge) {
+      if edge is Some(edge) {
         break Some(
           (
             table_style_border(theme, edge),

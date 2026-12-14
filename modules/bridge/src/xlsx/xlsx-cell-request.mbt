@@ -24,6 +24,14 @@ priv struct RecalculationRequest {
 
 ///|
 #derive(@json.FromJson)
+priv struct RichTextRequest {
+  start : @common.RequestInt
+  end : @common.RequestInt
+  patch : Json?
+}
+
+///|
+#derive(@json.FromJson)
 priv struct ReplaceCellsRequest {
   revision : @common.RequestInt
   sheet : String
@@ -32,6 +40,7 @@ priv struct ReplaceCellsRequest {
   literal : Bool
   acceptWarnings : Bool
   date : String?
+  rich : RichTextRequest?
 }
 
 ///|
@@ -91,6 +100,15 @@ priv struct ViewportRequest {
   screenScale : @common.RequestNumber?
   compactCells : Bool?
   editingShapeText : String?
+  splitScroll : SplitScrollRequest?
+}
+
+///|
+#derive(@json.FromJson)
+priv struct SplitScrollRequest {
+  rightScroll : @common.RequestNumber
+  bottomScroll : @common.RequestNumber
+  activePane : String
 }
 
 ///|

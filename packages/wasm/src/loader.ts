@@ -15,6 +15,7 @@ export interface EngineHandle {
 
 const modules = new WeakMap<EngineHandle, WebAssembly.Module>();
 const instances = new WeakMap<WebAssembly.Module, WebAssembly.Instance>();
+const preparations = new WeakMap<WebAssembly.Module, Promise<void>>();
 const engines = new Map<string, Promise<EngineHandle>>();
 
 /** Share fetch/compile per engine source. Cancellation belongs to each waiter. */
@@ -24,11 +25,12 @@ export function loadEngine(
 ): Promise<EngineHandle> {
   signal?.throwIfAborted();
   if (source instanceof WebAssembly.Module)
-    return Promise.resolve()
-      .then(() => engineHandle(source))
-      .catch((cause: unknown) => {
+    return waitForEngine(
+      engineHandle(source).catch((cause: unknown) => {
         throw engineFailure(cause);
-      });
+      }),
+      signal,
+    );
   if (source instanceof Uint8Array)
     return waitForEngine(
       compileBytes(source).catch((cause: unknown) => {
@@ -104,16 +106,37 @@ async function compileBytes(
       builtins: ["js-string"],
       importedStringConstants: "",
     }),
+    input.byteLength,
   );
 }
 
-function engineHandle(module: WebAssembly.Module): EngineHandle {
+async function engineHandle(
+  module: WebAssembly.Module,
+  byteLength?: number,
+): Promise<EngineHandle> {
   if (
     !WebAssembly.Module.exports(module).some(
       (entry) => entry.name === "abi_version" && entry.kind === "function",
     )
   )
     throw new Error("Missing engine ABI export");
+  // Chromium caps synchronous main-thread instantiation at 8 MiB.
+  if (
+    typeof window !== "undefined" &&
+    (byteLength === undefined || byteLength > 8 * 1024 * 1024) &&
+    !instances.has(module)
+  ) {
+    let pending = preparations.get(module);
+    if (!pending) {
+      pending = WebAssembly.instantiate(module, {})
+        .then((instance) => {
+          if (!instances.has(module)) instances.set(module, instance);
+        })
+        .finally(() => preparations.delete(module));
+      preparations.set(module, pending);
+    }
+    await pending;
+  }
   const handle = Object.freeze({}) as EngineHandle;
   modules.set(handle, module);
   return handle;

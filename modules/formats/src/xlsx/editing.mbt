@@ -36,6 +36,9 @@ fn Sheet::cell_xml(
   address : Address,
   value : CellContent,
   style~ : Int32? = None,
+  dynamic~ : Range? = None,
+  metadata_index~ : String = "1",
+  rich~ : Array[CopiedRichRun]? = None,
 ) -> String raise @failure.Failure {
   let key = address.name()
   let original = self.cells.get(key).map(cell => tree.nodes[cell.node])
@@ -50,8 +53,16 @@ fn Sheet::cell_xml(
   let before = original.map(node => {
     self.document.source_view(node.start, node.end)
   })
-  let (kind, generated) = content_xml(prefix, value)
-  let content = if value.keep_shared &&
+  let (kind, generated) = match rich {
+    Some(runs) => (" t=\"inlineStr\"", rich_runs_markup(runs, prefix))
+    None => content_xml(prefix, value)
+  }
+  let content = if dynamic is Some(range) && value.formula is Some(formula) {
+    generated.replace(
+      old="<\{prefix}f>\{@xml.escape_text(formula)}</\{prefix}f>",
+      new="<\{prefix}f t=\"array\" ref=\"\{range.name()}\">\{@xml.escape_text(formula)}</\{prefix}f>",
+    )
+  } else if value.keep_shared &&
     value.formula is Some(formula) &&
     original is Some(node) &&
     tree.one(node.id, "f") is Some(f) {
@@ -64,6 +75,10 @@ fn Sheet::cell_xml(
   }
   let output = StringBuilder()
   output <+ "<\{qualified} r=\"\{key}\""
+  if dynamic is Some(_) {
+    output <+
+      " cm=\"\{original.bind(node => node.attribute("cm")).unwrap_or(metadata_index)}\""
+  }
   if style is Some(id) {
     output <+ " s=\"\{id}\""
   }
@@ -72,6 +87,13 @@ fn Sheet::cell_xml(
       if !(attribute.uri.is_empty() &&
         (
           ["r", "t"].contains(attribute.name) ||
+          (
+            attribute.name == "cm" &&
+            (
+              dynamic is Some(_) ||
+              self.cells.get(key).bind(cell => cell.dynamic_range) is Some(_)
+            )
+          ) ||
           (style is Some(_) && attribute.name == "s")
         )) {
         // Cache updates may touch read-only formulas; retain their other attributes exactly.
@@ -195,15 +217,13 @@ fn Sheet::prepare(
     if self.rows.get(row_number) is Some(row_id) {
       let row = tree.nodes[row_id]
       for (address, value) in items {
-        let next = tree
-          .all(row_id, "c")
+        let next = self.cell_columns
+          .get(row_number)
+          .unwrap_or([])
           .iter()
-          .find_first(node => {
-            self.cells
-            .values()
-            .any(cell => {
-              cell.node == node.id && cell.address.column > address.column
-            })
+          .find_first(column => column > address.column)
+          .map(column => {
+            tree.nodes[self.cells.at_address({ row: row_number, column, }).node]
           })
         let offset = next
           .map(node => node.start - row.start)
@@ -558,7 +578,12 @@ pub fn Session::undo(
       )
     }
   }
-  let restored = { ..self, media, }
+  let external_bindings = if redo {
+    entry.after_external
+  } else {
+    entry.before_external
+  }
+  let restored = { ..self, media, external_bindings, }
   let sheets = restored.ordered_sheets(
     workbook,
     sheets,
@@ -571,19 +596,25 @@ pub fn Session::undo(
   }) else {
     @failure.reject("malformed-xlsx", "Cell style is outside restored styles")
   }
-  let calculation = restored.calculate(
-    sheets,
-    None,
-    [],
-    workbook,
-    parts~,
-    removed=removed_parts,
-    restored_volatile=if redo {
-      entry.after_volatile
-    } else {
-      entry.before_volatile
-    },
-  )
+  let calculation = if entry.view_only || self.calculation is None {
+    self.calculation
+  } else {
+    Some(
+      restored.calculate(
+        sheets,
+        None,
+        [],
+        workbook,
+        parts~,
+        removed=removed_parts,
+        restored_volatile=if redo {
+          entry.after_volatile
+        } else {
+          entry.before_volatile
+        },
+      ),
+    )
+  }
   // Retain XML identity allocation from later undone edits for their next redo.
   if removed is Some(_) {
     entry.created = removed
@@ -603,8 +634,11 @@ pub fn Session::undo(
   self.removed = removed_parts
   self.sheets = sheets
   self.styles = styles
-  self.calculation = Some(calculation)
-  self.chart_bindings = None
+  self.calculation = calculation
+  self.external_bindings = external_bindings
+  if !entry.view_only {
+    self.chart_bindings = None
+  }
   self.restore_selection(if redo { entry.after } else { entry.before })
   self.drawing_selection = if redo {
     entry.after_picture
@@ -664,6 +698,9 @@ pub fn Session::save(self : Session) -> Bytes raise @failure.Failure {
       []
     },
   ]
+  if modified {
+    self.save_dynamic_metadata(replacements)
+  }
   let output = self.opc.save(replacements, removed~)
   let checked = @opc.Package::open(output, self.budget)
   checked.close()

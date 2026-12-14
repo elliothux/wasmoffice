@@ -84,6 +84,8 @@ priv struct PivotCache {
   source_width : Int32
   axes : Map[Int32, Array[Int32]]
   native_dates : Array[Int32]
+  native_formats : Map[Int32, Int32]
+  calculated : Array[PivotCalculatedField]
 }
 
 ///|
@@ -210,7 +212,7 @@ fn PivotSettings::validate(
       pivot_filter_value(item)
     }
     guard value.field >= 0 &&
-      value.field < width &&
+      value.field < PivotCacheFields &&
       pivot_aggregates.contains(value.aggregate) &&
       pivot_value_modes.contains(value.showDataAs) &&
       (if pivot_base_mode(value.showDataAs) {
@@ -250,6 +252,8 @@ fn Session::pivot_cache(
   self : Session,
   settings : PivotSettings,
   peers~ : Array[PivotSettings] = [],
+  calculated~ : Array[PivotCalculatedField] = [],
+  discrete~ : Array[PivotDiscreteGroup] = [],
 ) -> PivotCache raise @failure.Failure {
   let (range, source_table) = self.pivot_source(settings)
   let index = self.sheet_index(settings.sourceSheet)
@@ -453,8 +457,11 @@ fn Session::pivot_cache(
     date1904: self.date1904,
     source_width,
     native_dates: [],
+    native_formats: Map([]),
     axes,
+    calculated: [],
   }
+  let cache = cache.install_derived(calculated, discrete)
   for context in [settings] + peers {
     for value in context.values {
       if value.baseItem is Some(Member(item)) {
@@ -646,7 +653,21 @@ pub fn Session::pivot_preview(
     let peers = known.filter(peer => peer.cache == pivot.cache)
     let timelines = self.affected_timeline_caches(peers)
     if timelines.is_empty() {
-      self.pivot_cache(settings).layout(settings)
+      let tree = Tree::new(self.part_xml(pivot.cache))
+      let calculated = pivot_calculated_fields(tree)
+      let source = self.pivot_source(settings).0
+      let discrete = pivot_discrete_groups(
+        tree,
+        source.right - source.left + 1,
+        self.date1904,
+      )
+      let cache = self.pivot_cache(settings, calculated~, discrete~)
+      let axes = pivot_discrete_axes(
+        Tree::new(self.part_xml(pivot.part)),
+        discrete,
+        cache.axes,
+      )
+      cache.layout(settings, axes~)
     } else {
       let (data, next, _) = self.timeline_refresh_group(
         peers,

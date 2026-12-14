@@ -11,6 +11,9 @@ pub fn Session::enter(
   self.check_position(selection.anchor)
   self.check_position(selection.focus)
   let tree = WordTree::new(self.document())
+  if tree.selected_control_range(selection) is Some(_) {
+    return self.replace_range(revision, selection, "\n")
+  }
   let input_selection = match
     self.table_cell_range(
       tree,

@@ -34,3 +34,27 @@ fn Session::styles_from_parts(
     self.theme,
   )
 }
+
+///|
+fn Session::differential_font_formats(
+  self : Session,
+  parts : Map[String, @xml.Document],
+) -> Array[CellFormat] raise @failure.Failure {
+  guard self.styles_part(parts) is Some(part) else { return [] }
+  let tree = Tree::new(parts.get(part).unwrap_or_else(() => self.opc.xml(part)))
+  let root = tree.root("styleSheet")
+  guard tree.one(root.id, "dxfs") is Some(dxfs) else { return [] }
+  let formats : Array[CellFormat] = []
+  for node in tree.all(dxfs.id, "dxf") {
+    guard tree.one(node.id, "font") is Some(_) else { continue }
+    let format = conditional_style(tree, node, self.theme) catch {
+      _ => continue
+    }
+    if format.family is Some(_) ||
+      format.bold is Some(_) ||
+      format.italic is Some(_) {
+      formats.push(format)
+    }
+  }
+  formats
+}

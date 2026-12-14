@@ -18,7 +18,15 @@ fn pie_path(
   let ry = height / 2
   let path : Array[@layout.PathSegment] = if end - start >=
     2 * @math.PI - 1.0e-12 {
-    custom_arc((width, ry), rx, ry, 0, 21600000, 1, 1)
+    // ONLYOFFICE's complete arc starts at the left edge with fixed ellipse controls.
+    let k = 0.552
+    [
+      Move(0, ry),
+      Cubic(0, ry + k * ry, rx - k * rx, height, rx, height),
+      Cubic(rx + k * rx, height, width, ry + k * ry, width, ry),
+      Cubic(width, ry - k * ry, rx + k * rx, 0, rx, 0),
+      Cubic(rx - k * rx, 0, 0, ry - k * ry, 0, ry),
+    ]
   } else {
     let angle = @math.atan2(rx * @math.sin(start), ry * @math.cos(start))
     let first = (rx + rx * @math.cos(angle), ry + ry * @math.sin(angle))

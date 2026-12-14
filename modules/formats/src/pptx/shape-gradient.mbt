@@ -3,13 +3,15 @@ fn shape_gradient(
   fill : Ref,
   theme : Theme,
   placeholder : Ref?,
+  report? : (String) -> Unit,
 ) -> BackgroundFill raise @failure.Failure {
-  let (points, angle, scaled, radial) = gradient_source(fill)
-  guard [None, Some("1"), Some("true")].contains(
-    fill.node.attribute("rotWithShape"),
-  ) else {
+  let (points, angle, scaled, radial) = gradient_source(fill, report?)
+  guard !radial ||
+    [None, Some("1"), Some("true")].contains(
+      fill.node.attribute("rotWithShape"),
+    ) else {
     @failure.reject(
-      "unsupported-style", "Fixed-angle shape gradients are unsupported",
+      "unsupported-style", "Fixed-angle radial gradients are unsupported",
     )
   }
   let stops : Array[@layout.GradientStop] = points.map(point => {
@@ -21,6 +23,35 @@ fn shape_gradient(
   } else {
     Linear(stops, angle, scaled)
   }
+}
+
+///|
+fn outline_gradient_color(
+  fill : Ref,
+  theme : Theme,
+  placeholder : Ref?,
+  lines : Array[Ref],
+) -> String? raise @failure.Failure {
+  let gradient = shape_gradient(fill, theme, placeholder, report=_ => ())
+  let line = fill.tree.nodes[fill.node.parent]
+  let fills = fill.tree.children
+    .get(line.id)
+    .unwrap_or([])
+    .filter(node => {
+      node.uri == drawing_uri &&
+      ["noFill", "solidFill", "gradFill", "pattFill", "blipFill", "grpFill"].contains(
+        node.name,
+      )
+    })
+  guard fills is [_] &&
+    [None, Some("sng")].contains(attribute(lines, "cmpd")) &&
+    [None, Some("ctr")].contains(attribute(lines, "algn")) &&
+    gradient is Linear(stops, _, _) &&
+    stops.all(stop => stop.opacity == 1) else {
+    return None
+  }
+  // ONLYOFFICE ShapeDrawer uses the first position-sorted stop as the pen color.
+  Some(stops[0].color)
 }
 
 ///|

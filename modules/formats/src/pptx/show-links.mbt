@@ -10,10 +10,40 @@ priv struct ShowLink {
 }
 
 ///|
+fn sound_only_click(source : Ref) -> Bool {
+  let tree = source.tree
+  let node = source.node
+  guard node.uri == drawing_uri &&
+    node.attribute("action") == Some("ppaction://noaction") &&
+    node.attribute("id", uri=relationship_uri).unwrap_or("").is_empty() &&
+    node.attributes.all(a => {
+      (a.uri.is_empty() && a.name == "action") ||
+      (a.uri == relationship_uri && a.name == "id")
+    }) &&
+    node.text.trim().is_empty() &&
+    tree.children.get(node.id) is Some([sound]) else {
+    return false
+  }
+  sound.uri == drawing_uri &&
+  sound.name == "snd" &&
+  sound
+  .attribute("embed", uri=relationship_uri)
+  .map(id => !id.is_empty())
+  .unwrap_or(false) &&
+  sound.attributes.all(a => {
+    (a.uri == relationship_uri && a.name == "embed") ||
+    (a.uri.is_empty() && ["name", "builtIn"].contains(a.name))
+  }) &&
+  sound.text.trim().is_empty() &&
+  tree.children.get(sound.id).unwrap_or([]).is_empty()
+}
+
+///|
 fn Session::show_links(
   self : Session,
   slide : Slide,
   links : ReadOnlyArray[@opc.Relationship],
+  for_print~ : Bool = false,
 ) -> Array[ShowLink] raise @failure.Failure {
   let result : Array[ShowLink] = []
   let mut units = 0
@@ -27,13 +57,20 @@ fn Session::show_links(
       end : Int32,
       label : String,
     ) -> Unit raise @failure.Failure {
-      guard properties.bind(p => p.child("hlinkClick")) is Some(_) else {
+      guard properties.bind(p => p.child("hlinkClick")) is Some(click) &&
+        !(for_print && sound_only_click(click)) else {
         return
       }
       let (kind, target, reason) = try {
-        let value = self
-          .read_hyperlink_at(properties, object.source.tree.part, links)
-          .unwrap()
+        guard self.read_hyperlink_at(
+            properties,
+            object.source.tree.part,
+            links,
+            read_color_metadata=true,
+          )
+          is Some(value) else {
+          return
+        }
         (value.0, value.1, "")
       } catch {
         @failure.Failure(message~, ..) => ("", "", message)

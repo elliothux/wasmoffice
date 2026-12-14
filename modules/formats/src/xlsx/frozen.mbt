@@ -1,7 +1,7 @@
 ///|
 priv enum PaneView {
   Grid
-  Split
+  Split(SplitPane)
   Unsupported
 }
 
@@ -76,8 +76,8 @@ fn read_frozen(tree : Tree) -> Frozen raise @failure.Failure {
     "split" =>
       return {
         ..empty,
-        edit_reason: "Split panes are displayed in a single worksheet view",
-        view: Split,
+        edit_reason: reason,
+        view: Split(read_split(view, pane)),
       }
     "frozen" | "frozenSplit" => ()
     _ =>
@@ -106,8 +106,16 @@ fn read_frozen(tree : Tree) -> Frozen raise @failure.Failure {
 }
 
 ///|
-fn Session::freeze_reason(self : Session, sheet : Sheet) -> String {
-  if !self.read_only.is_empty() {
+fn Session::freeze_reason(
+  self : Session,
+  sheet : Sheet,
+  require_calculation~ : Bool = true,
+) -> String {
+  if !self.read_only.is_empty() &&
+    (
+      require_calculation ||
+      self.workbook.nodes()[0].uri == strict_spreadsheet_uri
+    ) {
     return self.read_only
   }
   if !sheet.frozen.edit_reason.is_empty() {
@@ -145,7 +153,9 @@ fn Session::freeze(
   let current = self.sheets[index]
   let reason = self.freeze_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  if current.frozen.rows == rows && current.frozen.columns == columns {
+  if current.frozen.view is Grid &&
+    current.frozen.rows == rows &&
+    current.frozen.columns == columns {
     return self.query()
   }
   let tree = Tree::new(current.document)
@@ -218,17 +228,25 @@ fn Session::freeze(
       ""
     }) +
     "<od:selection xmlns:od=\"\{spreadsheet_uri}\" pane=\"\{pane}\" activeCell=\"\{focus.name()}\"\{active_attr} sqref=\"\{escaped_attribute(range)}\"/>"
-  let change : @xml.SourceChange = if primary_view(tree) is Some(view) {
+  self.commit_view(index, [replace_pane_view(tree, markup)])
+}
+
+///|
+fn replace_pane_view(
+  tree : Tree,
+  markup : String,
+) -> @xml.SourceChange raise @failure.Failure {
+  if primary_view(tree) is Some(view) {
     if view.empty {
       insertion(view, markup)
     } else {
       let gaps = StringBuilder()
       let mut cursor = view.opening_end
       for child in tree.children.get(view.id).unwrap_or([]) {
-        gaps.write_view(current.document.source()[cursor:child.start])
+        gaps.write_view(tree.document.source()[cursor:child.start])
         cursor = child.end
       }
-      gaps.write_view(current.document.source()[cursor:view.closing_start])
+      gaps.write_view(tree.document.source()[cursor:view.closing_start])
       {
         node: view.id,
         offset: view.opening_end - view.start,
@@ -242,5 +260,4 @@ fn Session::freeze(
       "<od:sheetView xmlns:od=\"\{spreadsheet_uri}\" workbookViewId=\"0\">\{markup}</od:sheetView>",
     )
   }
-  self.commit_view(index, [change])
 }

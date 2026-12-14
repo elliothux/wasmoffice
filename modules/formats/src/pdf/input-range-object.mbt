@@ -1,7 +1,7 @@
 ///|
 fn range_object_prefix(
   data : BytesView,
-) -> (@syntax.PdfParsedIndirectObject, Int32?) raise @pdfcore.PdfError {
+) -> (@syntax.PdfParsedIndirectObject, Int32?, Int32) raise @pdfcore.PdfError {
   let cursor = @pdfcore.byte_cursor_of_view(data)
   let tokens : Array[@syntax.PdfLexeme] = []
   for ;; {
@@ -18,7 +18,7 @@ fn range_object_prefix(
     tokens, 0,
   )
   if complete {
-    return (parsed, None)
+    return (parsed, None, cursor.absolute_position())
   }
   guard end == tokens.length() && parsed.object is @syntax.PdfDictionary(_) else {
     raise @pdfcore.PdfError::ParseEndObjectExpected
@@ -36,7 +36,7 @@ fn range_object_prefix(
     10 => ()
     _ => raise @pdfcore.PdfError::ParseStreamExpected
   }
-  (parsed, Some(cursor.absolute_position()))
+  (parsed, Some(cursor.absolute_position()), cursor.absolute_position())
 }
 
 ///|
@@ -61,7 +61,7 @@ fn PdfRangeReader::read_plain_object(
 ) -> @syntax.PdfObject raise {
   let offset = entry.offset
   let limit = (self.size - offset).min(self.budget.streamBytes)
-  let (parsed, start) = for length = PdfIndexWindow.min(limit) {
+  let (parsed, start, _) = for length = PdfIndexWindow.min(limit) {
     let data = self.read(offset, length)
     try range_object_prefix(data) catch {
       error if length == limit || @pdfcore.sdk_exhausted() => raise error

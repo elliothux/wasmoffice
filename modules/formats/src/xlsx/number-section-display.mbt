@@ -61,21 +61,41 @@ fn section_display(value : Value, format : String) -> NumberSection? {
       }
       (index, false)
     }
-    Number(number) => {
-      let separate_negative = sections.length() >= 2 && !has_text(sections[1])
-      (
-        if number < 0 && separate_negative {
-          1
-        } else if number == 0 &&
-          sections.length() >= 3 &&
-          !has_text(sections[2]) {
-          2
-        } else {
-          0
-        },
-        number < 0 && !separate_negative,
-      )
-    }
+    Number(number) =>
+      if sections.any(section => section.condition is Some(_)) {
+        let mut fallback = None
+        for i, section in sections {
+          if i == 3 || has_text(section) {
+            continue
+          }
+          match section.condition {
+            Some(condition) if condition.matches(number) => {
+              fallback = Some(i)
+              break
+            }
+            None if fallback is None => fallback = Some(i)
+            _ => ()
+          }
+        }
+        guard fallback is Some(index) else {
+          return Some({ ..sections[0], parts: [Visible("########")], })
+        }
+        (index, number < 0)
+      } else {
+        let separate_negative = sections.length() >= 2 && !has_text(sections[1])
+        (
+          if number < 0 && separate_negative {
+            1
+          } else if number == 0 &&
+            sections.length() >= 3 &&
+            !has_text(sections[2]) {
+            2
+          } else {
+            0
+          },
+          number < 0 && !separate_negative,
+        )
+      }
     _ => return None
   }
   let section = sections[index]

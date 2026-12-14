@@ -569,12 +569,14 @@ export const xlsxSheetCommands = {
       literal = false,
       acceptWarnings = false,
       date,
+      rich,
     }: {
       revision: number;
       sheet: string;
       range: string;
       values: string[][];
       date?: string | undefined;
+      rich?: { start: number; end: number; patch?: XlsxCellFormat };
       literal?: boolean | undefined;
       acceptWarnings?: boolean | undefined;
     },
@@ -589,6 +591,7 @@ export const xlsxSheetCommands = {
       values,
       literal,
       acceptWarnings,
+      rich,
       date: date === undefined ? undefined : spreadsheetDate(date),
     });
   },

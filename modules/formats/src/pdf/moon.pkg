@@ -4,8 +4,10 @@ import {
   "wasmoffice/layout",
   "wasmoffice/formats/internal/image",
   "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/json",
   "moonbitlang/pdflite",
   "moonbitlang/pdflite/core" @pdfcore,
+  "moonbitlang/pdflite/crypt_core",
   "moonbitlang/pdflite/syntax",
   "moonbitlang/pdflite/page",
   "moonbitlang/pdflite/content",
@@ -26,5 +28,4 @@ import {
 import {
   "moonbitlang/x/fs",
   "moonbitlang/core/env",
-  "moonbitlang/core/json",
 } for "wbtest"

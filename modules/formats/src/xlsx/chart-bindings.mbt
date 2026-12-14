@@ -119,6 +119,42 @@ fn chart_label(value : Value) -> String raise @failure.Failure {
 }
 
 ///|
+/// Resolve linear chart references from the calculated values of an embedded workbook.
+pub fn Session::chart_cache_values(
+  self : Session,
+  formula : String,
+  numeric : Bool,
+) -> Array[String] raise @failure.Failure {
+  self.check()
+  self
+  .chart_reference_values(formula, self.selection.0, self.formula_work())
+  .map(value => {
+    match value {
+      Number(value) => value.to_string()
+      Text(text) if !numeric => text
+      Boolean(value) if !numeric => if value { "TRUE" } else { "FALSE" }
+      _ => ""
+    }
+  })
+}
+
+///|
+/// Replace a named worksheet range while preserving the workbook and its other sheets.
+pub fn Session::replace_chart_cells(
+  self : Session,
+  sheet : String,
+  range : String,
+  values : Array[Array[String]],
+) -> Unit raise @failure.Failure {
+  self.check()
+  guard self.sheets.iter().find_first(value => value.name == sheet)
+    is Some(target) else {
+    @failure.reject("invalid-sheet", "Chart worksheet name does not exist")
+  }
+  ignore(self.replace(self.revision, target.id, range, values))
+}
+
+///|
 fn Session::resolved_chart(
   self : Session,
   owner : String,

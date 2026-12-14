@@ -190,27 +190,51 @@ fn column_body(
   for setup in setups + page_setups {
     ignore(columns.width(setup))
   }
-  let run = fn(balance : (Int32, Double)?) raise @failure.Failure {
-    let wraps = continuation
-      .map(state => !wrapping_rects([state.frame], 1).is_empty())
-      .unwrap_or(false) ||
-      flow.paragraphs.any(p => {
-        p.frame is Some(_) ||
-        p.spans.any(span => {
-          span.drawing
-          .bind(image => image.anchor)
-          .map(anchor => anchor.wrapping != "none")
-          .unwrap_or(false)
+  let inherited_wraps = continuation
+    .map(state => wrapping_rects([state.frame], 1))
+    .unwrap_or([])
+  let mut wraps = !inherited_wraps.is_empty() ||
+    flow.tables.any(table => table.position is Some(_))
+  let mut avoid_overlap = continuation
+    .map(state => {
+      !state.empty &&
+      state.frame.lines.any(line => {
+        line.drawings.any(image => {
+          image.anchor is Some(anchor) && !anchor.allowOverlap
         })
       })
+    })
+    .unwrap_or(false) ||
+    flow.tables.any(table => table.position is Some({ allowOverlap: false, .. }))
+  for paragraph in flow.paragraphs {
+    wraps = wraps || paragraph.frame is Some(_)
+    for span in paragraph.spans {
+      if span.drawing is Some({ anchor: Some(anchor), .. }) {
+        wraps = wraps || anchor.wrapping != "none"
+        avoid_overlap = avoid_overlap || !anchor.allowOverlap
+      }
+    }
+    if wraps && avoid_overlap {
+      break
+    }
+  }
+  let run = fn(balance : (Int32, Double)?) raise @failure.Failure {
     let mut wrapping = if wraps {
       previous
-      .map(old => wrapping_rects(old.pages, columns.count))
-      .unwrap_or_else(() => {
-        continuation
-        .map(state => wrapping_rects([state.frame], 1))
-        .unwrap_or([])
+      .map(old => {
+        let pages = old.pages.copy()
+        for placement in old.anchors {
+          if placement.overflow is Some(line) {
+            while placement.slot >= pages.length() {
+              pages.push(table_decoration(0, 0))
+            }
+            let frame = pages[placement.slot]
+            pages[placement.slot] = { ..frame, lines: [..frame.lines, line], }
+          }
+        }
+        wrapping_rects(pages, columns.count)
       })
+      .unwrap_or(inherited_wraps)
     } else {
       []
     }
@@ -223,6 +247,7 @@ fn column_body(
         balance~,
         anchorPage=Some(flow.page),
         wrapping=wrapping.copy(),
+        avoidAnchorOverlap=avoid_overlap,
         noteReferences=note_references,
         noteReflow=Some((pending, page) => {
           reflow_notes(probe, flow, pending, page, cache, profile, images)
@@ -251,6 +276,7 @@ fn column_body(
         images,
         previous,
       )
+      pagination.finish_floating_tables()
       let notes = pagination.finish_notes(
         flow,
         cache,
@@ -260,12 +286,16 @@ fn column_body(
         endnotes~,
         flushFootnotes~,
       )
+      pagination.finish_anchor_overflow()
+      while notes.length() < pagination.pages.length() {
+        notes.push([])
+      }
       if !wraps {
         return (pagination, notes, reflowed, reused, next)
       }
       let current = wrapping_rects(pagination.pages, columns.count) +
-        pagination.wrapping.filter(rect => rect.start == -1)
-      if Json(current) == Json(wrapping) {
+        pagination.frameWrapping
+      if current == wrapping {
         return (pagination, notes, reflowed, reused, next)
       }
       wrapping = current

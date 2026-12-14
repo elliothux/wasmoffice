@@ -36,16 +36,7 @@ fn Context::selection_caret(
   position : @model.Position,
 ) -> HitResponse raise @failure.Failure {
   session.check_position(position)
-  self.hit_result(
-    session,
-    layout.caret(
-      position.paragraph,
-      position.offset,
-      position.affinity,
-      bidi_level?=position.bidiLevel,
-      frame_start?=position.frameStart,
-    ),
-  )
+  self.hit_result(session, session.review_caret(layout, position))
 }
 
 ///|

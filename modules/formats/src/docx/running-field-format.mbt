@@ -1,5 +1,8 @@
 ///|
 fn running_field_instruction(field : String) -> String raise @failure.Failure {
+  if field.has_prefix("TABLEFORMULA:") {
+    return field[13:].to_owned()
+  }
   if field.has_prefix("CITATION:") {
     let tag = field[9:].to_owned()
     check_source_tag(tag)

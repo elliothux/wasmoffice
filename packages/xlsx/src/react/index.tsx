@@ -54,7 +54,8 @@ function product(
       const reason =
         state.mode === "view"
           ? t.viewOnly
-          : xlsxMessage(state.locale, current.readOnlyReason) ||
+          : (!file.editor.hasTextSelection &&
+              xlsxMessage(state.locale, current.readOnlyReason)) ||
             (disabled ? t.commandUnavailable : "");
       return (["bold", "italic", "underline", "strike"] as const).map((id) => ({
         id,

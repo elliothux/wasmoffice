@@ -71,6 +71,7 @@ pub(all) enum PositionedPrimitive {
   Transform(Matrix)
   Clip(Border)
   ClipPath(Array[PathSegment], Bool)
+  ImageFrame(Border)
   PixelCenters
   IntegerScreenGlyphs
   CachedDrawing(String, Array[DrawCommand])
@@ -169,7 +170,7 @@ fn PageFrame::paint(
     out.push(Rectangle(fill))
   }
   for border in self.borders {
-    out.push(Stroke(border.rect, border.color, border.width))
+    border.paint(out)
   }
   let mut previous = ""
   let positions : Map[String, Int32] = Map([])
@@ -324,6 +325,7 @@ pub fn PositionedDocument::drawing(
           commands.push(TextRule(path, color, width))
         Transform(matrix) => commands.push(Transform(matrix))
         Clip(rect) => commands.push(ClipRect(rect))
+        ImageFrame(rect) => commands.push(ImageFrame(rect))
         ClipPath(path, even_odd) => commands.push(ClipPath(path, even_odd))
         PixelCenters => if !coverage { commands.push(PixelCenters) }
         IntegerScreenGlyphs =>
@@ -339,7 +341,8 @@ pub fn PositionedDocument::drawing(
                 run.x,
                 run.baseline,
                 run.color,
-                run.glyphs.map(glyph => {
+                run.glyphs.filter_map(glyph => {
+                  guard !glyph.outline.is_empty() else { return None }
                   let font = self.fonts
                     .get(glyph.font)
                     .unwrap_or_else(() => {
@@ -358,7 +361,7 @@ pub fn PositionedDocument::drawing(
                       "malformed-font", "Invalid positioned font bounds",
                     )
                   }
-                  {
+                  Some({
                     outline: glyph.outline,
                     upem: font.upem,
                     fontBounds: Some(
@@ -369,7 +372,7 @@ pub fn PositionedDocument::drawing(
                     y: glyph.y,
                     scaleX: glyph.scale,
                     scaleY: -glyph.scale,
-                  }
+                  })
                 }),
               ),
             )
@@ -506,6 +509,7 @@ pub fn TextProbe::span_block(
     after: 0,
     line: Auto(240),
     lineGrid: None,
+    eastAsian: None,
     left: 0,
     right: 0,
     first: 0,
@@ -518,6 +522,7 @@ pub fn TextProbe::span_block(
     keepLines: false,
     keepNext: false,
     widowControl: false,
+    suppressLineNumbers: false,
     rtl: false,
     marker: None,
     readOnlyReason: "",
@@ -540,6 +545,7 @@ pub fn TextProbe::span_block(
       ligatures: true,
       cell,
       writerTwips: true,
+      missingGlyphs: false,
     })
   } else {
     None
@@ -604,6 +610,9 @@ pub fn Line::positioned(
 ) -> Array[PositionedPrimitive] {
   let line = self
   let primitives : Array[PositionedPrimitive] = []
+  if line.vertical is Some(matrix) {
+    primitives.push(Transform(matrix))
+  }
   if line.clip {
     primitives.push(Clip({ x: 0, y: line.y, width, height: line.height, }))
   }
@@ -626,6 +635,22 @@ pub fn Line::positioned(
       }),
     )
   }
+  if line.lineNumber is Some(number) {
+    primitives.push(
+      Text({
+        text: number.text,
+        runs: [
+          {
+            color: number.color,
+            text: number.text,
+            glyphs: number.glyphs,
+            x: number.x,
+            baseline: number.baseline,
+          },
+        ],
+      }),
+    )
+  }
   for run in line.paint_runs() {
     for decoration in run.decorations {
       if !decoration.highlight.is_empty() {
@@ -641,20 +666,26 @@ pub fn Line::positioned(
       }
     }
   }
-  primitives.push(
-    Text({
-      text: line.markerText + line.display_text(objects=false),
-      runs: line
-      .paint_runs()
-      .map(run => {
-        color: run.color,
-        text: run.text,
-        glyphs: run.glyphs,
-        x: run.x,
-        baseline: run.baseline,
+  if line.vertical is Some(_) {
+    for run in line.paint_runs() {
+      run.paint_vertical(fonts, line, primitives)
+    }
+  } else {
+    primitives.push(
+      Text({
+        text: line.markerText + line.display_text(objects=false),
+        runs: line
+        .paint_runs()
+        .map(run => {
+          color: run.color,
+          text: run.text,
+          glyphs: run.glyphs,
+          x: run.x,
+          baseline: run.baseline,
+        }),
       }),
-    }),
-  )
+    )
+  }
   let descent = underline_descent.unwrap_or_else(() => {
     let mut descent = 0.0
     for run in line.paint_runs() {
@@ -693,6 +724,9 @@ pub fn Line::positioned(
     }
   }
   if line.clip {
+    primitives.push(Restore)
+  }
+  if line.vertical is Some(_) {
     primitives.push(Restore)
   }
 

@@ -121,10 +121,9 @@ fn WordTree::image_anchor(
       "unsupported-layout", "Unknown floating image frame attributes",
     )
   }
-  guard !anchor_flag(node, "simplePos", false) &&
-    anchor_flag(node, "allowOverlap", true) else {
+  guard !anchor_flag(node, "simplePos", false) else {
     @failure.reject(
-      "unsupported-layout", "Simple or nonoverlapping floating image positioning requires support",
+      "unsupported-layout", "Simple floating image positioning requires support",
     )
   }
   ignore(anchor_flag(node, "layoutInCell", true))
@@ -148,7 +147,8 @@ fn WordTree::image_anchor(
   }
   self.anchor_children(id, [
     "simplePos", "positionH", "positionV", "extent", "effectExtent", "docPr", "cNvGraphicFramePr",
-    "wrapNone", "wrapTopAndBottom", "wrapSquare", "graphic", "sizeRelH", "sizeRelV",
+    "wrapNone", "wrapTopAndBottom", "wrapSquare", "wrapTight", "wrapThrough", "graphic",
+    "sizeRelH", "sizeRelV",
   ])
   let graphics = self.children[id].filter(child => {
     self.nodes[child].uri == picture_drawing_uri &&
@@ -183,12 +183,22 @@ fn WordTree::image_anchor(
     )
   }
   let wrapping = self.children[id].filter(child => {
-    ["wrapNone", "wrapTopAndBottom", "wrapSquare"].contains(
+    ["wrapNone", "wrapTopAndBottom", "wrapSquare", "wrapTight", "wrapThrough"].contains(
       self.nodes[child].name,
     )
   })
   guard wrapping is [wrap] else {
     @failure.reject("unsupported-layout", "Picture requires one wrapping mode")
+  }
+  let wrap_kind = self.nodes[wrap].name
+  let polygon_wrap = ["wrapTight", "wrapThrough"].contains(wrap_kind)
+  let side = if wrap_kind == "wrapSquare" || polygon_wrap {
+    self.nodes[wrap].attribute("wrapText").unwrap_or("")
+  } else {
+    "bothSides"
+  }
+  guard ["bothSides", "left", "right", "largest"].contains(side) else {
+    @failure.reject("invalid-image", "Invalid wrapping text side")
   }
   guard self.nodes[wrap].text.trim().is_empty() &&
     (if self.nodes[wrap].name == "wrapNone" {
@@ -196,7 +206,7 @@ fn WordTree::image_anchor(
     } else {
       self.nodes[wrap].attributes.all(a => {
         a.uri.is_empty() &&
-        (if self.nodes[wrap].name == "wrapSquare" {
+        (if wrap_kind == "wrapSquare" || polygon_wrap {
           ["distT", "distB", "distL", "distR", "wrapText"].contains(a.name)
         } else {
           ["distT", "distB"].contains(a.name)
@@ -206,7 +216,14 @@ fn WordTree::image_anchor(
     @failure.reject("unsupported-layout", "Unknown floating image wrapping")
   }
   if self.nodes[wrap].name != "wrapNone" {
-    self.anchor_children(wrap, ["effectExtent"])
+    self.anchor_children(
+      wrap,
+      if polygon_wrap {
+        ["wrapPolygon"]
+      } else {
+        ["effectExtent"]
+      },
+    )
     for attr in self.nodes[wrap].attributes {
       if attr.name == "wrapText" {
         continue
@@ -223,10 +240,13 @@ fn WordTree::image_anchor(
     }
   }
   let simple = self.anchor_child(id, "simplePos")
+  let coordinates = self.nodes[simple].attributes
   guard self.nodes[simple].text.trim().is_empty() &&
     self.children[simple].is_empty() &&
-    self.nodes[simple].attributes.all(a => {
-      a.uri.is_empty() && ["x", "y"].contains(a.name) && a.value == "0"
+    coordinates.all(a => {
+      a.uri.is_empty() &&
+      ["x", "y"].contains(a.name) &&
+      (Some(@string.parse_int64(a.value[:])) catch { _ => None }) is Some(_)
     }) else {
     @failure.reject(
       "unsupported-layout", "Unsupported floating image simple position",
@@ -243,7 +263,11 @@ fn WordTree::image_anchor(
             a.value == "0" ||
             (
               self.nodes[child].parent == id &&
-              self.nodes[wrap].name == "wrapNone"
+              (
+                wrap_kind == "wrapNone" ||
+                polygon_wrap ||
+                self.nodes[data].attribute("uri") == Some(word_shape_uri)
+              )
             )
           )
         }) else {
@@ -270,24 +294,26 @@ fn WordTree::image_anchor(
     horizontal: self.image_axis(self.anchor_child(id, "positionH")),
     vertical: self.image_axis(self.anchor_child(id, "positionV")),
     behind: anchor_flag(node, "behindDoc", false),
+    allowOverlap: anchor_flag(node, "allowOverlap", true),
     order,
-    wrapping: if self.nodes[wrap].name == "wrapNone" {
-      "none"
-    } else if self.nodes[wrap].name == "wrapSquare" {
-      "square"
-    } else {
-      "topBottom"
+    wrapping: match wrap_kind {
+      "wrapNone" => "none"
+      "wrapSquare" => "square"
+      "wrapTight" => "tight"
+      "wrapThrough" => "through"
+      _ => "topBottom"
     },
-    wrapSide: if self.nodes[wrap].name == "wrapSquare" {
-      self.nodes[wrap].attribute("wrapText").unwrap_or("")
-    } else {
-      "bothSides"
-    },
+    wrapSide: side,
     distance: {
       top: distances["distT"],
       right: distances["distR"],
       bottom: distances["distB"],
       left: distances["distL"],
+    },
+    polygon: if polygon_wrap {
+      Some(self.wrap_polygon(self.anchor_child(wrap, "wrapPolygon"), picture))
+    } else {
+      None
     },
   }
   result.validate()

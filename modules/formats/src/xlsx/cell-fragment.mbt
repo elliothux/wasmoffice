@@ -15,6 +15,7 @@ pub(all) struct CopiedCell {
   value : Value
   formula : String?
   format : CellFormat
+  rich : Array[CopiedRichRun]?
 }
 
 ///|
@@ -68,15 +69,21 @@ pub impl ToJson for CopiedCells with fn to_json(self) {
     "date1904": self.date1904,
     "cells": self.cells.map(row => {
       row.map(cell => {
-        "value": Json(cell.value),
-        "formula": if cell.formula is Some(formula) {
-          Json(formula)
-        } else {
-          Json::null()
-        },
-        "format": Json::object(
-          cell.format.applied(default_style()).cell_format().format_values(),
-        ),
+        let result : Map[String, Json] = {
+          "value": Json(cell.value),
+          "formula": if cell.formula is Some(formula) {
+            Json(formula)
+          } else {
+            Json::null()
+          },
+          "format": Json::object(
+            cell.format.applied(default_style()).cell_format().format_values(),
+          ),
+        }
+        if cell.rich is Some(runs) {
+          result["rich"] = Json(runs)
+        }
+        Json::object(result)
       })
     }),
     "merges": self.merges,
@@ -171,6 +178,9 @@ fn CopiedCells::validate(self : CopiedCells) -> Unit raise @failure.Failure {
       }
       units += text.length().to_int64() +
         cell.formula.map(value => value.length().to_int64()).unwrap_or(0L)
+      if cell.rich is Some(runs) {
+        units += cell.validate_rich(runs)
+      }
       guard units <= CellFragmentTextUnits.to_int64() else {
         @failure.reject("limit-exceeded", "Copied cell text exceeds budget")
       }
@@ -189,7 +199,7 @@ pub fn Session::capture_cells(
   let index = self.sheet_index(id)
   let sheet = self.sheets[index]
   let range = sheet.merge_target(selected)
-  let reason = self.format_reason(sheet, range)
+  let reason = self.format_reason(sheet, range, allow_rich=true)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   self.check_fill_resources(
     sheet,
@@ -201,6 +211,7 @@ pub fn Session::capture_cells(
   )
   check_merge_markup(Tree::new(sheet.document))
   let calculation = self.calculation.unwrap()
+  let rich = self.clipboard_rich_runs(sheet, range)
   let rows : Array[Array[CopiedCell]] = []
   for row in range.top..<=range.bottom {
     let cells : Array[CopiedCell] = []
@@ -214,6 +225,7 @@ pub fn Session::capture_cells(
         .unwrap_or(cell.map(cell => cell.value).unwrap_or(Blank)),
         formula: cell.bind(cell => cell.formula),
         format: self.styles[sheet.style_at(address)].copied_format(),
+        rich: rich.get(key),
       })
     }
     rows.push(cells)
@@ -283,7 +295,7 @@ pub fn Session::paste_cells(
   guard target.bottom <= WorksheetRows && target.right <= WorksheetColumns else {
     @failure.reject("invalid-address", "Copied cells leave the worksheet")
   }
-  let reason = self.format_reason(sheet, target)
+  let reason = self.format_reason(sheet, target, allow_rich=true)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   self.check_fill_resources(
     sheet,
@@ -321,6 +333,8 @@ pub fn Session::paste_cells(
     sheet.merges
   }
   let updates : Map[String, CellContent] = Map([])
+  let original_rich = self.clipboard_rich_runs(sheet, target)
+  let pasted_rich : Map[String, Array[CopiedRichRun]] = Map([])
   let sparklines = if mode == "all" {
     copied.sparklines_at(sheet, target, transpose)
   } else {
@@ -344,6 +358,9 @@ pub fn Session::paste_cells(
       let address : Address = { row: target.top + r, column: target.left + c, }
       let key = address.name()
       let old = sheet.cells.get(key)
+      if mode == "all" && cell.rich is Some(runs) {
+        pasted_rich[key] = runs
+      }
       let formula = if mode == "values" {
         None
       } else {
@@ -396,9 +413,11 @@ pub fn Session::paste_cells(
         restyle = true
       }
       if restyle ||
+        pasted_rich.contains(key) ||
         (
           mode != "format" &&
           (
+            original_rich.contains(key) ||
             old.bind(cell => cell.formula) != formula ||
             (
               formula is None &&
@@ -465,6 +484,9 @@ pub fn Session::paste_cells(
     (formatting, [])
   }
   let styles = formatting.map(plan => plan.indices).unwrap_or(Map([]))
+  let fragments = sheet.clipboard_rich_fragments(
+    updates, styles, original_rich, pasted_rich, mode,
+  )
   let plan = self.prepare_cells(
     Map([(index, updates)]),
     styles=Map([(index, styles)]),
@@ -473,6 +495,7 @@ pub fn Session::paste_cells(
     accept_warnings~,
     preserve_values=mode == "format",
     validate_values=mode == "values" || mode == "formulas",
+    fragments=Map([(index, fragments)]),
   )
   if rules {
     self.prepare_copied_rules(

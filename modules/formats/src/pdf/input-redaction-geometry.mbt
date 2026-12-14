@@ -101,9 +101,7 @@ fn PdfSession::redaction_regions(
   regions : Array[PdfRedactionRegion],
 ) -> Unit raise @failure.Failure {
   self.check(revision)
-  guard self.readOnlyReason.is_empty() else {
-    @failure.reject("protected-content", self.readOnlyReason)
-  }
+  self.check_source_write()
   guard !regions.is_empty() && regions.length() <= RedactionRegionCount else {
     @failure.reject("invalid-selection", "Choose bounded PDF redaction regions")
   }

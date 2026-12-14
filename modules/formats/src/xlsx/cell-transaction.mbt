@@ -19,6 +19,8 @@ fn Session::prepare_cells(
   formatting~ : StyleEdit? = None,
   preserve_values~ : Bool = false,
   validate_values~ : Bool = true,
+  force_calculation~ : Bool = false,
+  fragments~ : Map[Int32, Map[String, String]] = Map([]),
 ) -> CellEditPlan raise @failure.Failure {
   guard self.read_only.is_empty() else {
     @failure.reject("protected-content", self.read_only)
@@ -35,7 +37,14 @@ fn Session::prepare_cells(
     let values = updates[index]
     for key in values.keys() {
       let reason = self.cell_edit_reason(current, Address::parse(key))
-      guard reason.is_empty() else {
+      guard reason.is_empty() ||
+        (
+          reason == rich_cell_reason &&
+          fragments
+          .get(index)
+          .map(cells => cells.contains(key))
+          .unwrap_or(false)
+        ) else {
         @failure.reject("protected-content", reason)
       }
     }
@@ -45,6 +54,7 @@ fn Session::prepare_cells(
       values,
       styles=styles.get(index).unwrap_or(Map([])),
       preserve_values~,
+      fragments=fragments.get(index).unwrap_or(Map([])),
     )
     edits.push((current.id, edit))
     let document = if merges.get(index) is Some(ranges) &&
@@ -82,6 +92,7 @@ fn Session::prepare_cells(
     self.calculation,
     changed,
     self.workbook,
+    force=force_calculation,
     reuse_graph=changed.all(pair => {
       let (index, range) = pair
       let key = Address::{ row: range.top, column: range.left, }.name()
@@ -119,6 +130,7 @@ fn Session::commit_cells(
   formatting~ : StyleEdit? = None,
   fit_default_columns~ : (Int32, Array[String])? = None,
   preserve_selection~ : Bool = false,
+  fragments~ : Map[Int32, Map[String, String]] = Map([]),
 ) -> Json raise @failure.Failure {
   guard self.read_only.is_empty() else {
     @failure.reject("protected-content", self.read_only)
@@ -132,6 +144,7 @@ fn Session::commit_cells(
     merges~,
     accept_warnings~,
     formatting~,
+    fragments~,
   )
   self.commit(
     plan.sheets,

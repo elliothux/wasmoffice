@@ -238,7 +238,8 @@ fn paragraph_format(
 ) -> @model.ParagraphFormat raise @failure.Failure {
   let fields = format_fields(format, [
     "style", "align", "before", "after", "left", "right", "first", "line", "tabs",
-    "pageBreakBefore", "rtl", "keepLines", "keepNext", "widowControl",
+    "pageBreakBefore", "rtl", "keepLines", "keepNext", "widowControl", "autoSpaceDE",
+    "autoSpaceDN",
   ])
   @model.ParagraphFormat::new(
     style=format_string(fields, "style"),
@@ -304,6 +305,8 @@ fn paragraph_format(
     keepLines=format_boolean(fields, "keepLines"),
     keepNext=format_boolean(fields, "keepNext"),
     widowControl=format_boolean(fields, "widowControl"),
+    autoSpaceDE=format_boolean(fields, "autoSpaceDE"),
+    autoSpaceDN=format_boolean(fields, "autoSpaceDN"),
   )
 }
 

@@ -8,9 +8,17 @@ pub fn Session::print_drawing(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   images : @layout.Images,
+  paper? : PrintPaper,
   save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
-  let document = self.print_layout(revision, all, hidden, probe, profile)
+  let document = self.print_layout(
+    revision,
+    all,
+    hidden,
+    probe,
+    profile,
+    paper?,
+  )
   drawing_batch(
     document,
     self.revision,
@@ -253,6 +261,7 @@ fn Session::preview_slide_drawing(
     probe,
     profile,
     self.tile_sizes(slide),
+    missing_glyphs=true,
   )
   guard page.primitives.length() <= 1048576 else {
     @failure.reject("limit-exceeded", "Slide preview primitives exceed budget")

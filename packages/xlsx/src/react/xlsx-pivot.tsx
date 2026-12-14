@@ -1,5 +1,6 @@
 import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import { useState } from "react";
+import { XlsxCalculatedPivotFields } from "./xlsx-pivot-calculated.js";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import {
   checkXlsxPivotSettings,
@@ -19,6 +20,7 @@ import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@wasmoffice/ui/messages";
 import {
   xlsxDefinedNameUnits,
+  xlsxPivotCacheFields,
   xlsxPivotValueNameUnits,
 } from "@wasmoffice/wasm/engine-source";
 import { PivotFilters } from "./xlsx-pivot-filters.js";
@@ -253,7 +255,7 @@ export function XlsxPivotsPanel({
             <input
               type="number"
               min={1}
-              max={64}
+              max={xlsxPivotCacheFields}
               step={1}
               value={Number.isFinite(value.field) ? value.field + 1 : ""}
               onChange={(event) =>
@@ -607,6 +609,24 @@ export function XlsxPivotsPanel({
               </p>
               <p>{pivot.stale ? t.pivotStale : t.pivotCurrent}</p>
               {pivot.reason && <p>{pivot.reason}</p>}
+              <XlsxCalculatedPivotFields
+                fields={pivot.calculatedFields}
+                disabled={!current || !!pivot.reason}
+                locale={state.locale}
+                save={(field, formula) =>
+                  controller.run(async () => {
+                    await editor.objects.editSheet({
+                      action: "setPivotCalculatedField",
+                      part: pivot.part,
+                      name: field,
+                      formula,
+                      sourceRevision: catalog.revision,
+                    });
+                    setPreview(undefined);
+                    setCatalog(await editor.objects.pivots());
+                  })
+                }
+              />
               <button
                 type="button"
                 disabled={!current || (!pivot.settings && !pivot.recovery)}

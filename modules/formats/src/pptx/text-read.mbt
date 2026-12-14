@@ -12,7 +12,11 @@ fn text_source_color(
         color_rgba(theme, source)
       }
     } else {
-      fill_rgba(theme, [source])
+      match paint_fill(source, check_fixed_gradient=false) {
+        Some({ name: "gradFill" | "blipFill" | "noFill", .. }) =>
+          return "000000"
+        _ => fill_rgba(theme, [source])
+      }
     }
     if !value.0.is_empty() {
       if value.1 != 1 {
@@ -85,7 +89,13 @@ fn text_style(
       break value
     }
   } nobreak {
-    attribute(children(sources, "latin"), "typeface").unwrap_or(default_font)
+    for font in children(sources, "latin") {
+      if font.node.attribute("typeface") is Some(name) && !name.is_empty() {
+        break name
+      }
+    } nobreak {
+      default_font
+    }
   }
   let source_color = text_source_color(theme, sources, approximate~)
   check_run_decorations(theme, sources, caps, underline, strike) catch {
@@ -109,11 +119,22 @@ fn text_style(
     }
     error => raise error
   }
-  let hyperlink = sources.any(source => {
-    ["rPr", "endParaRPr"].contains(source.node.name) &&
-    source.child("hlinkClick") is Some(_)
-  })
-  let color = if hyperlink {
+  let link = for source in sources {
+    if ["rPr", "endParaRPr"].contains(source.node.name) &&
+      source.child("hlinkClick") is Some(link) &&
+      link.node.attribute("action") != Some("ppaction://noaction") {
+      break Some(link)
+    }
+  } nobreak {
+    None
+  }
+  let hyperlink = link is Some(_)
+  let color = if link is Some(link) &&
+    hyperlink_color_metadata(
+      link,
+      link.tree.children.get(link.node.id).unwrap_or([]),
+    ) !=
+    Some("tx") {
     let key = theme.mapping.get("hlink").unwrap_or("hlink")
     guard theme.colors.get(key) is Some(source) else {
       @failure.reject("unsupported-style", "Unknown theme color: hlink")
@@ -205,6 +226,9 @@ fn no_text_warp(properties : Array[Ref]) -> Bool raise @failure.Failure {
 const TransparentTextWarning : String = "Transparent text color is approximated over white"
 
 ///|
+const ImportedVerticalWarning : String = "Imported vertical text uses the compatible rotated text flow"
+
+///|
 fn read_text(
   opc : @opc.Package,
   cache : SourceCache,
@@ -225,7 +249,19 @@ fn read_text(
     uri=if chain[0].node.name == "tc" { drawing_uri } else { presentation_uri },
   )
   let properties = children(bodies, "bodyPr")
-  let fit = for item in properties {
+  let ph = placeholder(chain[0])
+  let fit_properties = if ph is Some(("subTitle", _)) {
+    let without_master_body = chain.filter(item => {
+      item.tree.part != master.part || !(placeholder(item) is Some(("body", _)))
+    })
+    children(
+      children(without_master_body, "txBody", uri=presentation_uri),
+      "bodyPr",
+    )
+  } else {
+    properties
+  }
+  let fit = for item in fit_properties {
     if item.child("noAutofit") is Some(_) {
       break "none"
     }
@@ -239,24 +275,32 @@ fn read_text(
     "none"
   }
   let normal_fit = if fit == "shrink" {
-    children(properties, "normAutofit").get(0)
+    children(fit_properties, "normAutofit").get(0)
   } else {
     None
   }
   let body : Body = {
-    left: number(attribute(properties, "lIns").unwrap_or("91440"), 0, 182880000) /
-    12700,
-    right: number(
-      attribute(properties, "rIns").unwrap_or("91440"),
-      0,
+    left: number(
+      attribute(properties, "lIns").unwrap_or("91440"),
+      -182880000,
       182880000,
     ) /
     12700,
-    top: number(attribute(properties, "tIns").unwrap_or("45720"), 0, 182880000) /
+    right: number(
+      attribute(properties, "rIns").unwrap_or("91440"),
+      -182880000,
+      182880000,
+    ) /
+    12700,
+    top: number(
+      attribute(properties, "tIns").unwrap_or("45720"),
+      -182880000,
+      182880000,
+    ) /
     12700,
     bottom: number(
       attribute(properties, "bIns").unwrap_or("45720"),
-      0,
+      -182880000,
       182880000,
     ) /
     12700,
@@ -312,7 +356,7 @@ fn read_text(
       reason = TransparentTextWarning
     }
   }
-  for item in properties {
+  for item in fit_properties {
     let fit_reason = text_fit_reason(item)
     if !fit_reason.is_empty() {
       reason = fit_reason
@@ -320,9 +364,14 @@ fn read_text(
     }
   }
   if !["t", "ctr", "b"].contains(body.anchor) ||
-    !["horz", "vert", "vert270"].contains(body.direction) ||
+    !["horz", "vert", "vert270", "eaVert", "wordArtVert"].contains(
+      body.direction,
+    ) ||
     !no_text_warp(properties) {
     reason = "Unsupported text frame direction"
+  } else if reason.is_empty() &&
+    ["eaVert", "wordArtVert"].contains(body.direction) {
+    reason = ImportedVerticalWarning
   }
   if chain[0].node.name == "tc" && (body.rotation != 0 || body.upright) {
     reason = "Independent table cell text orientation requires cell text matrices"
@@ -333,7 +382,6 @@ fn read_text(
     return (paragraphs, body, reason)
   }
   let lists = children(bodies, "lstStyle")
-  let ph = placeholder(chain[0])
   let kind = if ph
     .map(value => ["title", "ctrTitle"].contains(value.0))
     .unwrap_or(false) {
@@ -427,6 +475,7 @@ fn read_text(
           ),
           text: "\ufffc",
           parts: [(formula.style, "\ufffc")],
+          paint: None,
         })
         units += formula.expression.linear_text().length()
         if align is Some(_) {
@@ -482,6 +531,18 @@ fn read_text(
           presentation_date_format(item, style_sources)
         }),
         text,
+        paint: read_text_paint(theme, style_sources, opc, cache, parts, media) catch {
+          @failure.Failure(
+            code="unsupported-text"
+            | "unsupported-style",
+            message~,
+            ..
+          ) => {
+            approximate_effect(message)
+            None
+          }
+          error => raise error
+        },
         parts: styled_text(
           theme,
           style_sources,
@@ -493,26 +554,35 @@ fn read_text(
       })
       units += text.length()
     }
-    if runs.is_empty() {
+    let empty_line_style = if runs.all(run => {
+        run.text.is_empty() && run.math is None
+      }) {
       let style_sources = source
         .child("endParaRPr")
         .map(item => [item])
         .unwrap_or([])
       style_sources.append(run_defaults)
-      runs.push({
-        source: None,
-        math: None,
-        date_field: None,
-        text: "",
-        parts: styled_text(
-          theme,
-          style_sources,
-          "",
-          default_font,
-          approximate~,
-          approximate_effect~,
-        ),
-      })
+      let parts = styled_text(
+        theme,
+        style_sources,
+        "",
+        default_font,
+        approximate~,
+        approximate_effect~,
+      )
+      if runs.is_empty() {
+        runs.push({
+          source: None,
+          math: None,
+          date_field: None,
+          text: "",
+          paint: None,
+          parts,
+        })
+      }
+      Some(parts[0].0)
+    } else {
+      None
     }
     guard runs.iter().fold(init=0, (sum, run) => sum + run.text.length()) <=
       TextParagraphUnits &&
@@ -521,8 +591,19 @@ fn read_text(
       @failure.reject("limit-exceeded", "Text frame exceeds budget")
     }
     let (resolved, diagnostic) = read_paragraph_style(
-      opc, cache, source, own, styles, level, runs, run_defaults, theme, paragraphs,
-      parts, media,
+      opc,
+      cache,
+      source,
+      own,
+      styles,
+      level,
+      runs,
+      run_defaults,
+      theme,
+      paragraphs,
+      parts,
+      media,
+      empty_line_style?,
     )
     if !diagnostic.is_empty() {
       reason = diagnostic
@@ -565,6 +646,10 @@ fn slide_font_keys(
         @failure.reject("limit-exceeded", "Font keys exceed 256")
       }
       for paragraph in object.paragraphs {
+        if paragraph.empty_line_style is Some(style) &&
+          !fonts.contains(style.font) {
+          fonts.push(style.font)
+        }
         if !paragraph.bullet.is_empty() &&
           !fonts.contains(paragraph.bullet_style.font) {
           fonts.push(paragraph.bullet_style.font)

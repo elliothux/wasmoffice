@@ -71,8 +71,16 @@ export interface PdfTextSpec {
   role: "text" | "watermark" | "header" | "footer" | "page-number";
   foreground: boolean;
 }
+export type PdfLineCap = "None" | "OpenArrow" | "ClosedArrow";
+export interface PdfAnnotationAppearance {
+  textSize?: number | null;
+  fill?: string | null;
+  startCap?: PdfLineCap | null;
+  endCap?: PdfLineCap | null;
+  measure?: { unitsPerPoint: number; unit: string } | null;
+}
 export interface PdfDrawingAnnotation {
-  kind: "Square" | "Circle" | "Line" | "Ink";
+  kind: "Square" | "Circle" | "Line" | "Ink" | "FreeText";
   placement: PdfPlacement;
   points: number[];
   color: string;
@@ -81,6 +89,7 @@ export interface PdfDrawingAnnotation {
   author: string;
   text: string;
   arrow: boolean;
+  appearance?: PdfAnnotationAppearance;
 }
 export interface PdfAnnotationStyle {
   placement: PdfPlacement;
@@ -89,6 +98,7 @@ export interface PdfAnnotationStyle {
   border: number;
   author: string;
   text: string;
+  appearance?: PdfAnnotationAppearance;
 }
 export interface PdfAnnotationDetails {
   revision: number;
@@ -99,6 +109,7 @@ export interface PdfAnnotationDetails {
   points: number[];
   strokes: number[][];
   arrow: boolean;
+  appearance: PdfAnnotationAppearance | null;
   replyTo: string;
   signature: boolean;
 }
@@ -169,6 +180,13 @@ export interface PdfOfficeConversion {
   format: "docx" | "xlsx" | "pptx";
   status: "success" | "completed-with-loss" | "needs-acceptance" | "failed";
   warnings: string[];
+  diagnostics: {
+    page: string;
+    kind: string;
+    code: string;
+    sourceOrder: number;
+    message: string;
+  }[];
   reason: string;
   pages: { source: string; target: number }[];
   bytes: Uint8Array | null;
@@ -256,6 +274,7 @@ export interface PdfText {
 }
 export interface PdfLayout extends DrawingBatch {
   reused?: boolean;
+  readOnlyReason?: string;
   id: number;
   page: string;
   revision: number;
@@ -634,7 +653,20 @@ export type PdfCommand =
       profile: Record<string, string>;
     }
   | { operation: "undoPdf" | "redoPdf"; revision: number }
-  | { operation: "savePdf"; revision: number };
+  | { operation: "savePdf"; revision: number }
+  | ({
+      operation: "saveEncryptedPdf";
+      revision: number;
+    } & PdfEncryptionOptions);
+
+export type PdfSaveRestriction = "Edit" | "Annotate" | "FillForms" | "Assemble";
+
+/** Distinct user and owner passwords, each 1 to 32 PDFDocEncoding bytes. */
+export interface PdfEncryptionOptions {
+  userPassword: string;
+  ownerPassword: string;
+  restrictions?: readonly PdfSaveRestriction[];
+}
 
 type Result<O extends PdfCommand["operation"]> =
   O extends "defaultPdfOfficeBudget"
@@ -688,7 +720,9 @@ type Result<O extends PdfCommand["operation"]> =
                                                 "imagePdf" | "decodedImagePdf"
                                             ? PdfImage
                                             : O extends
-                                                  "savePdf" | "extractPdfPages"
+                                                  | "savePdf"
+                                                  | "saveEncryptedPdf"
+                                                  | "extractPdfPages"
                                               ? {
                                                   revision: number;
                                                   bytes: Uint8Array;

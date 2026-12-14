@@ -53,6 +53,7 @@ fn cmyk_pixels(
   decode : Array[Double],
   alpha : Bytes?,
   matte : Array[Double]?,
+  space~ : InputColorSpace = CmykColor,
 ) -> Unit raise {
   guard transform is (None | Some(0 | 2)) else {
     @failure.reject(
@@ -105,6 +106,7 @@ fn cmyk_pixels(
       decode,
       sampled_mask(alpha, width, height, w, h),
       matte,
+      space~,
     ),
   )
 }
@@ -117,7 +119,8 @@ fn cmyk_rgba(
   decode : Array[Double],
   alpha : Bytes?,
   matte : Array[Double]?,
-) -> Bytes {
+  space~ : InputColorSpace = CmykColor,
+) -> Bytes raise {
   let rgba : Array[Byte] = Array::make(pixels * 4, 0)
   for pixel in 0..<pixels {
     let at = pixel * 4
@@ -149,7 +152,13 @@ fn cmyk_rgba(
         value.to_int().to_double() / 255
       }
     })
-    let color = cmyk_rgb(decoded)
+    let color = match space {
+      IccCmykColor(_, _) => {
+        let packed = packed_pdf_color(space, decoded)
+        Array::makei(3, c => ((packed >> (16 - c * 8)) & 255).to_double() / 255)
+      }
+      _ => cmyk_rgb(decoded)
+    }
     for channel in 0..<3 {
       rgba[at + channel] = (color[channel] * 255).round().to_int().to_byte()
     }

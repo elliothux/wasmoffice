@@ -141,16 +141,31 @@ fn ContentContext::fit_image_budget(
   let limit = (@layout.ImageBytes / 4).to_double()
   let mut pixels = 0L
   let mut demand = 0.0
+  let mut oversized = false
   for key in self.imageKeys {
-    if self.jpeg.get(key) is Some(image) {
-      demand += (image.width.to_double() * image.height.to_double()).min(limit)
-    } else if self.flateImages.get(key) is Some(image) {
-      demand += (image.width.to_double() * image.height.to_double()).min(limit)
+    let deferred = if self.jpeg.get(key) is Some(image) {
+      Some((image.width, image.height))
+    } else {
+      self.flateImages.get(key).map(image => (image.width, image.height))
+    }
+    if deferred is Some((width, height)) {
+      let area = width.to_double() * height.to_double()
+      demand += area.min(limit)
+      oversized = oversized ||
+        area > limit ||
+        width > @layout.ImageDimension ||
+        height > @layout.ImageDimension
     } else {
       pixels += (self.images.get(key).rgba.length() / 4).to_int64()
     }
   }
-  let available = (limit - pixels.to_double()).max(limit / 4)
+  let remaining = limit - pixels.to_double()
+  // Leave room for a second page when deferred images need smaller previews.
+  let available = if oversized || demand > remaining {
+    remaining.min(limit / 2)
+  } else {
+    remaining
+  }
   let share = if demand > available { available / demand } else { 1.0 }
   for key in self.imageKeys {
     if self.jpeg.get(key) is Some(image) {
@@ -209,5 +224,8 @@ fn ContentContext::fit_image_budget(
       }
     }
   }
-  (pixels * 4L).min(2147483647L).to_int()
+  guard pixels <= limit.to_int64() else {
+    @failure.reject("limit-exceeded", "PDF page decoded images exceed budget")
+  }
+  (pixels * 4L).to_int()
 }

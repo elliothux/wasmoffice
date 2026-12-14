@@ -12,6 +12,7 @@ priv struct CopiedCellRequest {
   value : CellValueRequest
   formula : @common.RequiredNullable[String]
   format : CellFormatRequest
+  rich : Array[@model.CopiedRichRun]?
 }
 
 ///|
@@ -112,7 +113,12 @@ fn xlsx_copied_cells(value : Json) -> @model.CopiedCells raise @failure.Failure 
     }
     count += columns.length()
     columns.map(cell => {
-      guard cell is Object(fields) && fields.length() == 3 else {
+      guard cell is Object(fields) &&
+        (
+          fields.length() == 3 ||
+          (fields.length() == 4 && cell is { "rich": Array(_), .. })
+        ) &&
+        cell is { "value": _, "formula": _, "format": _, .. } else {
         @failure.reject("invalid-operation", "Invalid copied cell fields")
       }
       let input : CopiedCellRequest = @common.request(cell)
@@ -120,6 +126,7 @@ fn xlsx_copied_cells(value : Json) -> @model.CopiedCells raise @failure.Failure 
         value: input.value.value,
         formula: input.formula.value,
         format: input.format.value,
+        rich: input.rich,
       }
     })
   })

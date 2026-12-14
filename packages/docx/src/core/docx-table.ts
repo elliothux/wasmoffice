@@ -60,15 +60,22 @@ export interface DocxBorderEdit extends DocxBorderStyle {
   themeColor?: DocxPageBorder["themeColor"];
 }
 export type DocxBorderSide =
-  "top" | "right" | "bottom" | "left" | "insideH" | "insideV";
+  | "top"
+  | "right"
+  | "bottom"
+  | "left"
+  | "insideH"
+  | "insideV"
+  | "tl2br"
+  | "tr2bl";
 export type DocxBorderPatch = Partial<
   Record<DocxBorderSide, DocxBorderEdit | null>
 >;
 export type DocxCellBorders = Record<
-  "top" | "right" | "bottom" | "left",
+  "top" | "right" | "bottom" | "left" | "tl2br" | "tr2bl",
   DocxBorderStyle | null
 >;
-export type DocxTableBorders = DocxCellBorders &
+export type DocxTableBorders = Omit<DocxCellBorders, "tl2br" | "tr2bl"> &
   Record<"insideH" | "insideV", DocxBorderStyle | null>;
 
 export function checkDocxBorders(value: unknown, wholeTable: boolean): void {
@@ -82,7 +89,7 @@ export function checkDocxBorders(value: unknown, wholeTable: boolean): void {
         "right",
         "bottom",
         "left",
-        ...(wholeTable ? ["insideH", "insideV"] : []),
+        ...(wholeTable ? ["insideH", "insideV"] : ["tl2br", "tr2bl"]),
       ].includes(key)
     )
       throw new Error("Invalid border side");

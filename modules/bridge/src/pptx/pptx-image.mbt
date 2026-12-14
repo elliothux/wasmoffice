@@ -82,6 +82,23 @@ fn pptx_image_edit(
       @model.ImageRotateWithShape(change is { "value": True, .. })
     }
     "imageInsets" => @model.ImageInsets(pptx_image_insets(change))
+    "imageCropShape" => {
+      guard change is Object(fields) &&
+        fields.length() == 2 &&
+        fields.get("preset") is Some(String(preset)) else {
+        @failure.reject("invalid-operation", "Invalid picture crop shape")
+      }
+      @model.ImageCropShape(preset)
+    }
+    "imageRecolor" => {
+      guard change is Object(fields) &&
+        fields.length() == 2 &&
+        fields.get("effects") is Some(Array(effects)) &&
+        effects.length() <= 8 else {
+        @failure.reject("invalid-operation", "Invalid picture recolor effects")
+      }
+      @model.ImageRecolor(effects.map(pptx_picture_effect))
+    }
     "imageOpacity" => {
       let request : ImageOpacityRequest = @common.request(change)
       @model.ImageOpacity(request.opacity.value)
@@ -124,6 +141,44 @@ fn pptx_image_edit(
       )
     }
     _ => @failure.reject("invalid-operation", "Unknown image edit")
+  }
+}
+
+///|
+fn pptx_picture_effect(
+  value : Json,
+) -> @model.PictureRecolor raise @failure.Failure {
+  let whole = fn(
+    value : Double,
+    min : Double,
+    max : Double,
+  ) raise @failure.Failure {
+    guard value >= min && value <= max && value == value.round() else {
+      @failure.reject("invalid-operation", "Invalid picture effect parameter")
+    }
+    value.to_int()
+  }
+  match value {
+    { "kind": String("grayscale"), .. } => @model.Grayscale
+    {
+      "kind": String("luminance"),
+      "bright": Number(bright, ..),
+      "contrast": Number(contrast, ..),
+      ..
+    } =>
+      @model.Luminance(
+        whole(bright, -100000, 100000),
+        whole(contrast, -100000, 100000),
+      )
+    { "kind": String("bilevel"), "threshold": Number(threshold, ..), .. } =>
+      @model.Bilevel(whole(threshold, 0, 100000))
+    {
+      "kind": String("duotone"),
+      "dark": String(dark),
+      "light": String(light),
+      ..
+    } => @model.Duotone(dark, light)
+    _ => @failure.reject("invalid-operation", "Unknown picture recolor effect")
   }
 }
 

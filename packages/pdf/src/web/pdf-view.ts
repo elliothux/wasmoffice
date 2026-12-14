@@ -34,12 +34,12 @@ import {
 import {
   createPdfEditorState,
   idlePdfInput,
+  layoutState,
   type PdfMatch,
   type PdfEditorData,
   type PdfViewHooks,
 } from "./pdf-viewer-state.js";
 const fitZoom = Symbol("fit zoom");
-/** Bounded reading views, with text and geometry supplied by the core. */
 export class PdfView {
   private singleSurface = new PdfCanvas();
   surface = this.singleSurface;
@@ -270,7 +270,7 @@ export class PdfView {
     this.layout = layout;
     this.surface = surface;
     this.scale = scale;
-    this.state = { ...this.state, page: layout.page };
+    this.state = layoutState(this.state, layout);
   }
   private async paintReadingPage(
     page: ReadingPage,
@@ -346,7 +346,7 @@ export class PdfView {
         if (frame) closeSurfaceBitmaps(frame.bitmaps);
         return;
       }
-      this.state = { ...this.state, page: layout.page };
+      this.state = layoutState(this.state, layout);
       this.layout = layout;
       if (this.autoZoom) this.zoom = this.fittedZoom();
       const scale = await this.surface.paintPage(
@@ -438,9 +438,7 @@ export class PdfView {
     }
     const draw = async (factor: number) => {
       if (this.reading) {
-        this.useReadingPage(
-          await this.reading.update(this.state, this.state.page, factor),
-        );
+        this.useReadingPage(await this.reading.zoomSpread(this.state, factor));
       } else {
         this.singleBitmapCache.clear();
         if (layout.images.length > 0)
@@ -457,7 +455,12 @@ export class PdfView {
     try {
       await draw(zoom);
     } catch (error) {
-      this.viewFailed(this.state.page, error);
+      try {
+        await draw(this.zoom);
+        this.report(error);
+      } catch {
+        this.viewFailed(this.state.page, error);
+      }
       return;
     }
     this.zoom = zoom;

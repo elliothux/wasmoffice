@@ -18,6 +18,9 @@ export type {
 export type PptxShowAction =
   | "start"
   | "startSettings"
+  | "rehearseStart"
+  | "rehearseClear"
+  | "rehearseSave"
   | "followLink"
   | "end"
   | "saveInk"
@@ -36,6 +39,8 @@ export interface PptxShowState {
   active: boolean;
   external: string | null;
   paused: boolean;
+  rehearsing: boolean;
+  rehearsalMs: number;
   step: number;
   steps: number;
   revision: number;
@@ -142,6 +147,9 @@ export function checkPptxShow(
     (![
       "start",
       "startSettings",
+      "rehearseStart",
+      "rehearseClear",
+      "rehearseSave",
       "followLink",
       "end",
       "saveInk",
@@ -158,9 +166,13 @@ export function checkPptxShow(
     ].includes(command.action) ||
       typeof command.slide !== "string" ||
       command.slide.length > 1024 ||
-      (!["start", "goto", "gotoPosition", "followLink"].includes(
-        command.action,
-      ) &&
+      (![
+        "start",
+        "rehearseStart",
+        "goto",
+        "gotoPosition",
+        "followLink",
+      ].includes(command.action) &&
         command.slide !== "") ||
       (["goto", "gotoPosition", "followLink"].includes(command.action) &&
         command.slide === "") ||

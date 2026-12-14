@@ -57,7 +57,21 @@ fn pptx_table_edit(
         fields.length() == 7 else {
         @failure.reject("invalid-operation", "Invalid table style settings")
       }
-      @model.TableStyle(@common.request(style))
+      let preserve_direct_formatting = match change {
+        { "preserveDirectFormatting"? : None, .. } => false
+        { "preserveDirectFormatting": True, .. } => true
+        { "preserveDirectFormatting": False, .. } => false
+        _ =>
+          @failure.reject(
+            "invalid-operation", "Invalid direct formatting option",
+          )
+      }
+      let settings = @common.request(style)
+      if preserve_direct_formatting {
+        @model.TableStyleFlags(settings)
+      } else {
+        @model.TableStyle(settings)
+      }
     }
     "tableDirection" => {
       let request : TableDirectionRequest = @common.request(change)

@@ -1,4 +1,5 @@
 import { OfficeSession, DocumentError } from "@wasmoffice/wasm/abi/session";
+import type { XlsxGoalSeekResult } from "./xlsx-what-if.js";
 import { checkXlsxByteInput, type XlsxInputLimits } from "./xlsx.js";
 import {
   xlsxCommands,
@@ -27,6 +28,25 @@ export class XlsxSession extends OfficeSession<XlsxInputLimits> {
 
   execute<C extends XlsxCommand>(command: C): XlsxResult<C> {
     return decodeXlsxResult(command, this.executeWire(command));
+  }
+
+  /** @internal */
+  async runGoalSeek(
+    command: Extract<XlsxCommand, { operation: "goalSeekXlsx" }>,
+    checkpoint: () => Promise<void>,
+  ): Promise<XlsxGoalSeekResult> {
+    await checkpoint();
+    this.call({ ...command, operation: "beginGoalSeekXlsx" });
+    try {
+      await checkpoint();
+      while (!this.call<boolean>({ operation: "stepGoalSeekXlsx" })) {
+        await checkpoint();
+      }
+      await checkpoint();
+      return this.call({ operation: "commitGoalSeekXlsx" });
+    } finally {
+      this.call({ operation: "discardGoalSeekXlsx" });
+    }
   }
 
   /** Keep compact viewport responses in the Worker until the client reads them. */

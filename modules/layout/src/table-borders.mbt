@@ -31,25 +31,26 @@ fn PageFrame::paint_table_border(
         },
         color: edge.color,
         width: edge.width,
+        diagonal: None,
       })
     }
     return
   }
   if edge.style == "single" {
-    self.borders.push({ rect, color: edge.color, width: edge.width, })
+    self.borders.push({
+      rect,
+      color: edge.color,
+      width: edge.width,
+      diagonal: None,
+    })
     return
   }
   let vertical = rect.width == 0
   let length = if vertical { rect.height } else { rect.width }
   // LibreOffice GetLineDashing supplies line/gap ratios; retain the native width scale.
-  let pattern : Array[Double] = match edge.style {
-    "dashed" => [16, 5]
-    "dotted" => [1, 2]
-    "dashSmallGap" => [6, 2]
-    "dotDash" => [16, 5, 5, 5]
-    "dotDotDash" => [16, 5, 5, 5, 5, 5]
-    _ =>
-      @failure.reject("unsupported-layout", "Unsupported table border pattern")
+  let pattern = table_border_pattern(edge.style)
+  guard !pattern.is_empty() else {
+    @failure.reject("unsupported-layout", "Unsupported table border pattern")
   }
   let period = pattern.fold(init=0.0, (sum, value) => sum + value) * edge.width
   let cycles = (length / period).ceil().to_int()
@@ -93,6 +94,7 @@ fn PageFrame::paint_table_border(
       },
       color: edge.color,
       width: edge.width,
+      diagonal: None,
     })
   }
 }
@@ -150,6 +152,7 @@ fn Table::paint_borders(
   x : Double,
   y : Double,
   heights : Array[Double],
+  diagonals~ : Bool = true,
 ) -> Unit raise @failure.Failure {
   let previous = if first > 0 {
     self.rows[first - 1].flatten().map(paragraph => paragraph.id)
@@ -196,6 +199,9 @@ fn Table::paint_borders(
   }
   let mut top = y
   for row in first..<=last {
+    if diagonals {
+      self.paint_row_diagonals(page, row, x, top, heights[row - first:], 0, 1)
+    }
     let mut left = x
     for column in 0..<=self.widths.length() {
       let edge = self.borders.vertical[row][column]

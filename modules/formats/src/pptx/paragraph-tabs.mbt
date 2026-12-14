@@ -65,8 +65,9 @@ fn read_paragraph_tabs(
           _ => @failure.reject("unsupported-text", "Unsupported tab alignment")
         }
         let tab : ParagraphTab = {
-          position: number(node.attribute("pos").unwrap_or("0"), 0, 20116800) /
-          12700,
+          position: (number(node.attribute("pos").unwrap_or("0"), 0, 20116800) /
+          635).round() /
+          20,
           align,
         }
         if tabs.search_by(t => t.position == tab.position) is Some(index) {

@@ -69,6 +69,7 @@ fn master_paragraph(
     {
       source: None,
       date_field: None,
+      paint: None,
       math: None,
       text: "",
       parts: [(style, "")],

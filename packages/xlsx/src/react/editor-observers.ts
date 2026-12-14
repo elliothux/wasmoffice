@@ -25,6 +25,8 @@ export const observeXlsx: NonNullable<Product<SpreadsheetEditor>["observe"]> = (
       return [
         q.formatting,
         q.frozen.readOnlyReason,
+        q.split,
+        q.splitEditReason,
         q.readOnlyReason,
         q.selection,
         snapshot.draft,
@@ -75,7 +77,14 @@ export const observeXlsx: NonNullable<Product<SpreadsheetEditor>["observe"]> = (
         case "names":
           return [q.sheet, q.selection, q.names];
         case "validation":
-          return [q.sheet, q.selection, q.dataValidation, q.readOnlyReason];
+          return [
+            q.sheet,
+            q.selection,
+            q.dataValidation,
+            q.iteration,
+            q.contentRevision,
+            q.readOnlyReason,
+          ];
         case "print":
           return [
             q.sheet,
@@ -85,7 +94,14 @@ export const observeXlsx: NonNullable<Product<SpreadsheetEditor>["observe"]> = (
             q.headerFooter,
           ];
         case "view":
-          return [q.sheet, q.view, q.frozen, snapshot.data.printVisible];
+          return [
+            q.sheet,
+            q.view,
+            q.frozen,
+            q.split,
+            q.splitEditReason,
+            snapshot.data.printVisible,
+          ];
         default:
           return undefined;
       }

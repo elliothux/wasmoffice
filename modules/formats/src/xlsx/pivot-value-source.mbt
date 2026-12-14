@@ -22,6 +22,7 @@ fn pivot_read_value_mode(
   tree : Tree,
   field : @xml.Node,
   native~ : Bool,
+  preserve_format~ : Bool = false,
 ) -> String raise @failure.Failure {
   conditional_node(
     tree,
@@ -84,7 +85,13 @@ fn pivot_read_value_mode(
   }
   guard field
     .attribute("numFmtId")
-    .map(id => id == (if pivot_percent(mode) { "10" } else { "0" }))
+    .map(id => {
+      if preserve_format {
+        natural(id, 65535) >= 0
+      } else {
+        id == (if pivot_percent(mode) { "10" } else { "0" })
+      }
+    })
     .unwrap_or(true) else {
     @failure.reject(
       "protected-content", "Unsupported pivot value number format",

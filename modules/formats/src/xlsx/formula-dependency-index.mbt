@@ -60,13 +60,22 @@ fn FormulaChanges::new(changed : Array[(Int32, Range)]) -> FormulaChanges {
     if range.top == range.bottom && range.left == range.right {
       changes.add_cell(sheet, range.top, range.left)
     } else {
-      match changes.ranges.get(sheet) {
-        Some(ranges) => ranges.push(range)
-        None => changes.ranges[sheet] = [range]
-      }
+      changes.add_range(sheet, range)
     }
   }
   changes
+}
+
+///|
+fn FormulaChanges::add_range(
+  self : FormulaChanges,
+  sheet : Int32,
+  range : Range,
+) -> Unit {
+  match self.ranges.get(sheet) {
+    Some(ranges) => ranges.push(range)
+    None => self.ranges[sheet] = [range]
+  }
 }
 
 ///|

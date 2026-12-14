@@ -1,7 +1,12 @@
 ///|
+const FixedShapeGradientReason : String = "Fixed-angle shape gradients are protected"
+
+///|
 fn paint_fill(
   properties : Ref,
   check_image~ : Bool = true,
+  check_fixed_gradient~ : Bool = true,
+  report_path_gradient? : (String) -> Unit,
 ) -> @xml.Node? raise @failure.Failure {
   let fills = properties.tree.children
     .get(properties.node.id)
@@ -17,21 +22,19 @@ fn paint_fill(
   }
   guard fills.get(0) is Some(fill) else { return None }
   let tree = properties.tree
-  if fill.name == "blipFill" && properties.node.name == "spPr" {
+  let text = ["rPr", "defRPr", "endParaRPr"].contains(properties.node.name)
+  if fill.name == "blipFill" && (properties.node.name == "spPr" || text) {
     if check_image {
       ignore(shape_image_source({ tree, node: fill, }))
     }
     return Some(fill)
   }
   if fill.name == "gradFill" &&
-    ["spPr", "grpSpPr"].contains(properties.node.name) {
-    ignore(gradient_source({ tree, node: fill, }))
-    guard [None, Some("1"), Some("true")].contains(
-      fill.attribute("rotWithShape"),
-    ) else {
-      @failure.reject(
-        "protected-content", "Fixed-angle shape gradients are protected",
-      )
+    (["spPr", "grpSpPr"].contains(properties.node.name) || text) {
+    ignore(gradient_source({ tree, node: fill, }, report?=report_path_gradient))
+    guard !check_fixed_gradient ||
+      [None, Some("1"), Some("true")].contains(fill.attribute("rotWithShape")) else {
+      @failure.reject("protected-content", FixedShapeGradientReason)
     }
     return Some(fill)
   }
@@ -66,8 +69,15 @@ fn paint_fill(
       ["srgbClr", "schemeClr", "sysClr", "prstClr"].contains(color.name) &&
       color.text.trim().is_empty() &&
       color.attributes.all(a => {
-        a.uri.is_empty() &&
-        (a.name == "val" || (color.name == "sysClr" && a.name == "lastClr"))
+        (
+          a.uri.is_empty() &&
+          (a.name == "val" || (color.name == "sysClr" && a.name == "lastClr"))
+        ) ||
+        (
+          a.uri == "http://schemas.openxmlformats.org/markup-compatibility/2006" &&
+          a.name == "Ignorable" &&
+          a.value.trim().is_empty()
+        )
       }) else {
       @failure.reject("protected-content", "Unknown shape color is protected")
     }
@@ -77,8 +87,8 @@ fn paint_fill(
       .all(node => {
         node.uri == drawing_uri &&
         [
-          "tint", "shade", "lumMod", "lumOff", "hueOff", "satMod", "satOff", "alpha",
-          "alphaMod", "alphaOff",
+          "tint", "shade", "lumMod", "lumOff", "hueOff", "hueMod", "satMod", "satOff",
+          "alpha", "alphaMod", "alphaOff",
         ].contains(node.name) &&
         node.text.trim().is_empty() &&
         node.attributes.all(a => a.uri.is_empty() && a.name == "val") &&

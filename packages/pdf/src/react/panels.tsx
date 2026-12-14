@@ -15,6 +15,7 @@ import { AnnotationActions, FormActions, ReadingTools } from "./pdf-tools.js";
 import { pdfReason } from "./pdf-messages.js";
 import { PdfViewCommands } from "./pdf-view-controls.js";
 import { RedactionPanel } from "./redaction.js";
+import { EncryptedSaveDialog } from "./encrypted-save.js";
 
 export const pdfTabs = [
   { id: "edit", label: "read", readOnly: true },
@@ -100,7 +101,23 @@ function taskAction(props: PanelProps, task: Task): RibbonAction {
 }
 
 export function pdfFileActions(props: PanelProps): readonly RibbonAction[] {
-  return [taskAction(props, "metadata")];
+  const { state, file, workspace } = props;
+  const snapshot = file.editor.getSnapshot();
+  return [
+    taskAction(props, "metadata"),
+    {
+      label: state.locale === "zh-CN" ? "加密另存为" : "Save encrypted PDF",
+      icon: "confidential-document",
+      disabled:
+        state.mode !== "edit" ||
+        state.loading ||
+        !!snapshot.busy ||
+        snapshot.draft ||
+        !!snapshot.recoveryNeeded ||
+        !!snapshot.data.query.readOnlyReason,
+      run: () => workspace?.showTask("encrypted-save"),
+    },
+  ];
 }
 
 export function pdfContextActions(props: PanelProps): readonly RibbonAction[] {
@@ -284,6 +301,8 @@ export function Properties(props: PanelProps) {
   const editor = file.editor;
   const { property, applying, query } = editor.getSnapshot().data;
   const task = workspace?.task;
+  if (task === "encrypted-save" && state.mode === "edit")
+    return <EncryptedSaveDialog {...props} />;
   if (!task || !Object.hasOwn(labels, task)) return null;
   const id = task as Task;
   if (

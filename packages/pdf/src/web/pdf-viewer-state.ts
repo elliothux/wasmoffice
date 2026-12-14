@@ -1,7 +1,15 @@
 import { EditorState } from "@wasmoffice/web-core/editor-state";
-import type { PdfQuery } from "../core/pdf.js";
+import type { PdfLayout, PdfQuery } from "../core/pdf.js";
 import type { PdfMarqueeMode } from "./pdf-marquee.js";
 import type { PdfDraftState } from "./pdf-draft-session.js";
+
+export function layoutState(state: PdfQuery, layout: PdfLayout): PdfQuery {
+  return {
+    ...state,
+    page: layout.page,
+    readOnlyReason: layout.readOnlyReason || state.readOnlyReason,
+  };
+}
 
 export interface PdfMatch {
   page: string;

@@ -25,12 +25,7 @@ fn PageFrame::append_decoration(
       "limit-exceeded", "Nested table geometry exceeds page budget",
     )
   }
-  self.borders.append(
-    source.borders.map(stroke => {
-      ..stroke,
-      rect: { ..stroke.rect, x: stroke.rect.x + x, y: stroke.rect.y + y, },
-    }),
-  )
+  self.borders.append(source.borders.map(stroke => stroke.shifted(x, y)))
   self.fills.append(
     source.fills.map(fill => { ..fill, x: fill.x + x, y: fill.y + y, }),
   )
@@ -45,8 +40,7 @@ fn PageFrame::append_decoration(
 }
 
 ///|
-/// Measure a contained native table in its cell coordinate system. Splitting a
-/// nested row across physical pages requires a separate continuation contract.
+/// Measure a contained native table in its cell coordinate system.
 fn Table::measure_nested(
   self : Table,
   cache : ParagraphCache,
@@ -70,11 +64,6 @@ fn Table::measure_nested(
   )
   let height = heights.fold(init=0.0, (sum, height) => sum + height) +
     table.border_width(table.rows.length())
-  guard height <= page.height - page.top - page.bottom else {
-    @failure.reject(
-      "unsupported-layout", "Nested tables spanning pages require continuation support",
-    )
-  }
   let frame = table_decoration(page.width, height)
   let result : Array[(Line, Double, Line)] = []
   let left = table.left(page)
@@ -144,6 +133,7 @@ fn Table::measure_nested(
         x: line.x + text_x,
         areaX: line.areaX + text_x,
         bars: line.bars.map(v => v + text_x),
+        vertical: line.vertical.map(matrix => matrix.moved(text_x, 0)),
         cellClip: clip,
       }
       result.push((translated, y + offset + shift, first))

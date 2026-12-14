@@ -16,6 +16,8 @@ export interface RequestOptions {
   readonly lane?: WorkerLane;
   readonly coalesce?: string;
   readonly signal?: AbortSignal;
+  /** A committed response wins over cancellation that reaches the Worker too late. */
+  readonly awaitCancellation?: boolean;
 }
 
 export interface Request<Operation> {

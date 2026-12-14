@@ -2,6 +2,39 @@
 
 [格式合同目录](../formats.md)
 
+### 动态数组与词法函数
+
+公式可用 `{1,2;3,4}` 构造矩阵。行、列和标量沿长度为 1 的轴广播。支持 `FILTER`、`SORT`、`SORTBY`、`UNIQUE`、`SEQUENCE`，以及 `INDEX` 的整行或整列结果和 `XLOOKUP` 的匹配行或列。工作表边界、非空目标、合并区域和 Excel 表格可阻挡溢出，锚格返回 `#SPILL!`。没有结果且未提供替代值的筛选返回 `#CALC!`。
+
+`A1#` 和 `Sheet2!A1#` 引用锚格的当前完整矩阵。前缀 `@` 取隐式交叉的单值。新输入按 SpreadsheetML 写为 `_xlfn.ANCHORARRAY` 和 `_xlfn.SINGLE`，读取也接受这两种函数形式。锚格源含 `t="array"`、`ref` 和指向 `XLDAPR` 的 `cm`，结果单元格写各自的缓存值。已有元数据和无关部件沿原类型和关系保存。选中溢出范围内任一格时，编辑器显示[溢出轮廓](xlsx-objects.md#溢出轮廓)。
+
+`LET` 按顺序求值绑定，内层同名绑定遮蔽外层。`LAMBDA` 捕获定义处的绑定，支持立即调用和递归的工作簿定义名称。保存时为参数及其作用域内的引用写入 SpreadsheetML 的 `_xlpm.` 前缀。`ISOMITTED` 区分缺省参数和空白值。`MAP`、`REDUCE`、`SCAN`、`MAKEARRAY`、`BYROW` 和 `BYCOL` 可调用这些函数。表达式深度、递归及数组元素共同受公式工作预算限制。
+
+### 扩展函数
+
+| 函数族 | 代表函数 |
+| --- | --- |
+| 数学与统计 | `EVEN`、`ODD`、`ISO.CEILING`、`PERMUT`、`FREQUENCY`、`MMULT`、`AGGREGATE`、`CORREL`、`FORECAST.LINEAR` |
+| 财务和日期 | `PMT`、`PV`、`FV`、`IPMT`、`PPMT`、`DDB`、`XIRR`、`ACCRINT`、`EDATE`、`EOMONTH`、`DATEVALUE`、`TIMEVALUE` |
+| 文本与类型 | `NUMBERVALUE`、`VALUE`、`FIXED`、`DOLLAR`、`ROMAN`、`ARABIC`、`TEXTBEFORE`、`TEXTAFTER`、`TEXTSPLIT`、`FORMULATEXT`、`TYPE`、`ERROR.TYPE` |
+| 查找及重组 | `XMATCH`、`LOOKUP`、`ADDRESS`、`TAKE`、`DROP`、`HSTACK`、`VSTACK`、`TOCOL`、`TOROW`、`WRAPROWS`、`WRAPCOLS`、`CHOOSECOLS`、`CHOOSEROWS`、`EXPAND` |
+
+公式解析识别已支持函数的 `_xlfn.` 与 `_xlfn._xlws.` 前缀。已有固定范围的传统数组公式以原固定区域重算并保留原生 `f@t="array"` 与 `ref`。未知函数、未知元数据以及需要重划固定范围的编辑受保护。
+
+### 三维与外部引用
+
+`SUM('Jan:Mar'!A1)` 按当前标签顺序访问两端之间的工作表。限定符也接受分开引用的两个带引号表名或反向端点。支持求和、乘积、计数、平均、最小最大、中位数、方差与标准差等聚合。重命名保留端点身份，删除端点时按删除前顺序向另一端收缩。插入或重排标签后按新顺序重算。
+
+原生 `externalLink` 部件、关系与缓存保留。有效引用优先使用宿主显式绑定的工作簿，再使用原生缓存。缺失值返回 `#REF!`。 `XlsxQuery.externalReferences` 返回名称和 `bound`、`cached` 或 `missing` 状态，诊断提供未绑定身份。
+
+同步和 Worker 会话均接受 `{ operation: "bindExternalWorkbookXlsx", revision, name, bytes }`。宿主根据自身授权提供 `Uint8Array`，以 `null` 清除绑定。名称使用已引用的无路径 XLSX 文件名，大小写不影响匹配。受保护、依赖其他工作簿或身份不明确的输入拒绝。每个会话绑定的压缩输入总计最多 4 MiB，解析同时受宿主预算和独立解压上限约束。绑定和清除计入撤销历史，源文件字节和授权不写入输出包。引擎不访问外链 URL 或文件系统。
+
+### 迭代计算
+
+`XlsxQuery.iteration` 返回 `{ iterate, maxIterations, maxChange }`，对应原生 `calcPr` 的 `iterate`、`iterateCount` 和 `iterateDelta`。默认禁用迭代并保护循环引用。启用后按工作表、行和列的稳定顺序计算每个循环分量。在最大变化量以内停止，达到迭代上限时保留最后一次结果并返回 `iteration-limit` 诊断。
+
+`{ operation: "setIterationXlsx", revision, ...settings }` 修改工作簿设置，最大次数为 1–1000，最大变化量为正有限数。设置和本次计算出的缓存合为一项历史。默认编辑器在「数据 → 数据验证」侧栏提供计算设置。
+
 ### 条件格式
 
 原生 `x14:conditionalFormatting` 的 `cellIs` 与 `expression` 已接入同一计算路径。`xm:f` 保留跨表、绝对和相对引用；内嵌 `x14:dxf` 复用既有差异样式。扩展规则与普通规则共用优先级和 `stopIfTrue`，重复优先级拒绝。范围、公式、样式和工作量沿既有预算校验。语义按 [MS-XLSX CT_CfRule](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/025ea6e4-ad42-43ea-a016-16f4e4688ac8) 核对。
@@ -182,6 +215,10 @@ Web 复用核心矩形显示悬停或选中便笺的作者与纯文字提示，�
 
 ### 显示与计算
 
+区域货币掩码 `[$符号-LCID]` 在数字段内按原位置显示符号。短十六进制 LCID 及带前导零的等价写法使用相同语言，例如 `[$-809]`、`[$-0809]`、`[$-00000809]`。日期支持常用中日韩、英语及多种欧洲语言的月名和星期名，俄语和波兰语日期按日数占位决定完整月名词形。额外日历或数字系统位及未知格式保留诊断。日期显示采用工作簿日期系统。
+
+数字段可组合命名颜色或 `Color1`–`Color56` 与 `[<0]`、`[>=100]` 等有限数值条件。核心按段顺序选择命中的条件和回退段，网格和 PDF 使用该段颜色。实现归 [`number-format-tags.mbt`](../../../modules/formats/src/xlsx/number-format-tags.mbt)、[`number-date-language.mbt`](../../../modules/formats/src/xlsx/number-date-language.mbt)和 [`number-section-display.mbt`](../../../modules/formats/src/xlsx/number-section-display.mbt)。
+
 `execute({ operation: "numberFormatSamplesXlsx", formats })` 按请求顺序返回格式示例。每次最多 64 个格式，每个最多 256 个 UTF-16 单元。示例复用单元格格式化和当前工作簿的日期系统。`SpreadsheetEditor.data.numberFormatSamples(formats)` 通过 Worker 查询，保留选区、草稿和历史。Home 的数字格式菜单用同一结果显示代表值。
 
 `formulaAssistXlsx({ revision, sheet, source, caret, layoutId? })` 是只读查询。`source` 包含开头的 `=`，`caret` 与补全区间使用 UTF-16 偏移。结果包含最多八个函数候选、当前函数的参数位置，以及最多 24 个可解析的 A1 引用。绝对地址、矩形、整行整列及限定工作表引用复用计算词法和引用解析。传入当前 `layoutId` 时，当前表引用附带视口矩形。无 UI 调用可以省略 `layoutId`。过期视口请求会被拒绝。命名和结构化引用仍由计算路径处理。
@@ -236,7 +273,7 @@ Web 复用核心矩形显示悬停或选中便笺的作者与纯文字提示，�
 
 这些函数支持现有名称、共享及跨表引用，首次查看计算但保留源缓存，后续有效事务同步实际值；普通输入、引用变换、保存重开及 PDF 沿同一结果。`SIN/COS/TAN` 不再属于未计算链。数组及动态引用仍按既有范围保护。实现归 [formula-numeric.mbt](../../../modules/formats/src/xlsx/formula-numeric.mbt)，规则参考 [ONLYOFFICE SIN](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/FormulaObjects/mathematicFunctions.js#L4907-L4940)、[角度换算](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/FormulaObjects/mathematicFunctions.js#L3740-L3773)及[独立标量用例](https://github.com/ONLYOFFICE/sdkjs/blob/b2f0aa1d5ca8c82e827ff3af6577d8edf913a2e7/tests/cell/spreadsheet-calculation/formula-tests/mathematicTests.js#L18936-L18960)。复用 MoonBit 标准数学函数，未复制上游执行代码。
 
-读取共享/内联字符串、数值、布尔值、错误、公式及缓存。富文本读出文字，保留原 XML并保护编辑。受保护工作表及含未知编辑语义的单元格只读。图表、未支持的条件格式、绘图等未呈现内容给出诊断，继续保留源部件。
+读取共享及内联字符串、数值、布尔值、错误、公式及缓存。受支持的格内富文本可以修改文字和格式段，编辑共享字符串格时只转换该格。受保护工作表及含未知编辑语义的单元格只读。图表、未支持的条件格式、绘图等未呈现内容给出诊断，继续保留源部件。
 
 网格读取行高、列宽、隐藏行列与合并区域。核心使用 Normal 字体和字号的最大数字宽度换算列宽；不依赖 DOM 度量。字体键沿用 `family|bold|italic`，宿主明确映射到已添加的字体身份。支持字体大小、粗斜体、基本文字色、纯色填充、实线边框、左中右/上中下对齐与换行。行列尺寸使用声明值，显式自动适配命令更新这些值；自动模式的内容和列宽变化在文档事务内同步尺寸。数字宽度不足时显示 `#`；文字按单元格裁剪。
 
@@ -248,9 +285,9 @@ Web 复用核心矩形显示悬停或选中便笺的作者与纯文字提示，�
 
 数字格式目录提供 General、`@`、整数、0–4 位小数的普通/千分位/百分比、两位小数的美元与人民币、科学计数和日期时间，以及内置 1–4、9–11、14–22、46、49。自定义固定小数支持 0–30 位，沿用下述分节语法。核心、严格传输和默认控件使用同一支持范围。小数、百分比及缩放整数共用 15 位有效数字的十进制移位、舍入和进位，不先做浮点缩放。`1.005` 的两位小数为 `1.01`，`0.10005` 的两位百分比为 `10.01%`；大数 `1234560000000` 仍显示 `123456000000000.00%`。数值、公式和源缓存保持原精度。查询、TEXT、测量、网格和 PDF 共用结果；公式视图中的数值与货币显示原值，百分比显示未固定小数位的比例值。转义或引号内的 `%` 保留文字语义。日期保留数值，核心解释 1900/1904 系统，1900 序号 60 显示虚构的 2 月 29 日，序号 0 显示 1900-01-00，不使用宿主时区。其他格式保留声明并诊断。
 
-数字分节接受最多四段，按正数、负数、零和文字选择；两段或三段中的末段 `@` 也可作为文字段。每段可带八个原生命名颜色之一，`Green` 为 `00ff00`。整数部分支持可选 `#/?` 前缀、`0` 后缀及千分组，小数部分只接受固定 `0`。数字占位末尾每个未转义的逗号把显示值除以 1,000，可与千分组、小数、百分比和分节组合。引号内或反斜杠转义的逗号仍按文字显示。每段至多一组数字或一个 `@`，支持引号、反斜杠文字和重复百分比。负数专用段使用绝对数字；自动负号在舍入成零时省略。未转义的 `+/-` 按原值符号显示，转义符号保持文字。规则依据 [ONLYOFFICE 分节选择](https://github.com/ONLYOFFICE/sdkjs/blob/3679e0375a758d7dc59d31337a45461be3525ed8/common/NumFormat.js#L2860-L2960)与[符号处理](https://github.com/ONLYOFFICE/sdkjs/blob/3679e0375a758d7dc59d31337a45461be3525ed8/common/NumFormat.js#L2438-L2458)。实现归 [`number-sections.mbt`](../../../modules/formats/src/xlsx/number-sections.mbt)与 [`number-section-display.mbt`](../../../modules/formats/src/xlsx/number-section-display.mbt)。 [Excel 自定义数字格式](https://support.microsoft.com/en-us/excel/review-guidelines-for-customizing-a-number-format)
+数字分节接受最多四段，按正数、负数、零和文字或显式条件选择。两段或三段中的末段 `@` 也可作为文字段。每段可带八个原生命名颜色之一或 `Color1`–`Color56`，`Green` 为 `00ff00`。条件和颜色可按任意顺序放在段首，地区货币标记可在数字占位之前或之后。整数部分支持可选 `#/?` 前缀、`0` 后缀及千分组，小数部分只接受固定 `0`。数字占位末尾每个未转义的逗号把显示值除以 1,000，可与千分组、小数、百分比和分节组合。引号内或反斜杠转义的逗号仍按文字显示。每段至多一组数字或一个 `@`，支持引号、反斜杠文字和重复百分比。负数专用段使用绝对数字，自动负号在舍入成零时省略。未转义的 `+/-` 按原值符号显示，转义符号保持文字。实现归 `number-sections.mbt` 与 `number-section-display.mbt`。 [ONLYOFFICE 分节选择](https://github.com/ONLYOFFICE/sdkjs/blob/3679e0375a758d7dc59d31337a45461be3525ed8/common/NumFormat.js#L2860-L2960) · [符号处理](https://github.com/ONLYOFFICE/sdkjs/blob/3679e0375a758d7dc59d31337a45461be3525ed8/common/NumFormat.js#L2438-L2458) · [Excel 自定义数字格式](https://support.microsoft.com/en-us/excel/review-guidelines-for-customizing-a-number-format)
 
-`_x` 预留字符宽度但不绘制或提取文字，缺少的 `?` 位预留零字宽。`*x` 按剩余单元格宽度重复字符，列宽适配只计自然宽度。会计零值的 `DispValue` 保留 `-`，绘制另补空白；`TEXT` 不包含隐藏和重复填充。间距片段共用字体测量、颜色、缩小字体及文字预算。当前带 `_/*/?` 间距的格式仅支持单行、零旋转及普通对齐；换行、旋转和分散等组合明确拒绝。普通数字或颜色段继续复用既有文字布局。条件分节、分数及科学计数分节仍受保护。日期只支持下述区域文字段。实现归 [`number-section-layout.mbt`](../../../modules/formats/src/xlsx/number-section-layout.mbt)。C42 的全部七项自定义源代码和十三个样式现可读取；B2:I6 的四十个显示值及 B8/B9/B10 匹配原生 FormatTest。另五处 General/内置日期按同版原生输出核对。原件及默认控件修改后的全部三页 Canvas/PDF，在固定 Noto 字体替代下均为 0/0；不授予其他字体或上述未支持组合的资格。
+`_x` 预留字符宽度但不绘制或提取文字，缺少的 `?` 位预留零字宽。`*x` 按剩余单元格宽度重复字符，列宽适配只计自然宽度。会计零值的 `DispValue` 保留 `-`，绘制另补空白。`TEXT` 省略隐藏占位与重复填充。间距片段共用字体测量、颜色、缩小字体及文字预算。带 `_/*/?` 间距的格式限单行、零旋转及普通对齐。分数和科学计数分节仍受保护。C42 的七项自定义源代码和十三个样式可读取。B2:I6 的四十个显示值及 B8/B9/B10 按原生 FormatTest 核对。另五处 General 或内置日期按同版原生输出核对。固定 Noto 字体替代下，原有 C42 整页 Canvas/PDF 证据覆盖原件和默认控件修改后的三页，各为 0/0。 [间距实现](../../../modules/formats/src/xlsx/number-section-layout.mbt)
 
 科学计数接受一位整数占位 `0`、0–30 位固定小数及 `E+` 或 `E-` 后的 1–6 个零。指数位数为最小补齐位数；`E+` 保留正号，`E-` 省略非负指数的正号。`E/e` 不区分大小写，显示统一使用 `E`。尾数使用既有 15 位有效数字，处理进位而不重解析 Double，避免最大有限数及次正规数归一化溢出。文字、布尔、错误和空白保留原显示。内置 11 读取为 `0.00E+00`；导入自定义精度保留源代码。非法、超长掩码及尚未支持的颜色、分节、工程计数等组合继续保护。实现归 [`number-scientific.mbt`](../../../modules/formats/src/xlsx/number-scientific.mbt)。C42 原件 B4:I4 的八个显示值按 [ONLYOFFICE FormatTest](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/Test/Applications/AVSOfficeEWSEditorTest/AVSOfficeEWSEditorTest/Tests/FormatTest.cs#L284-L355)逐项核对。
 
@@ -360,7 +397,7 @@ XLOOKUP 当前使用同形的一维查找和返回引用，默认精确查找，
 
 首次打开计算支持的公式，编辑只重新求值受影响公式。首次有效事务同步与已计算结果不同的导入缓存，包括未受本次输入影响的陈旧缓存；无编辑打开不写回。语法、越界引用、未支持公式、新建循环和预算超限整体拒绝；除零等是带类型的公式结果。共享公式按锚点派生；编辑命中组时有界展开该组，其他组保留。
 
-结构化/外部/三维引用、数组、动态数组、易变函数及迭代计算未支持。依赖无法确定、函数参数语义未核实或存在原有循环时，整个工作簿只读。公式不访问网络、宏或宿主脚本。
+依赖无法确定、公式语义不受支持或导入工作簿存在未启用[迭代计算](#迭代计算)的循环时，沿既有保护规则保留源和缓存。公式不访问网络、宏或宿主脚本。
 
 DEVSQ 已真实求值，接入名称、共享公式、跨表、稀疏引用及普通重算、缓存和历史事务。原 DEVSQ 专用未计算链及其隔离检查已移除。核心只把实际求值结果放入 `calculated`，缓存不参与新的公式、条件格式、验证或筛选计算。每格 `calculationReason` 在已计算/普通值时为空，未计算格返回自身或依赖原因，整本保护时返回工作簿原因。默认公式栏显示原因；有缓存时显示缓存，缺缓存显示未计算。选区含未计算公式时，计数仍可读，四项汇总均为 null 并给出原因。
 

@@ -38,9 +38,7 @@ fn PageFrame::clipped_to(self : PageFrame, clip : Border) -> PageFrame {
         color: fill.color,
       })
     }),
-    borders: self.borders.filter_map(stroke => {
-      stroke.rect.intersect(clip).map(rect => { ..stroke, rect, })
-    }),
+    borders: self.borders.filter_map(stroke => stroke.clipped(clip)),
     cellAreas: self.cellAreas.filter_map(area => {
       (
         { x: area.x, y: area.y, width: area.width, height: area.height, } :

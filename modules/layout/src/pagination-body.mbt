@@ -24,6 +24,7 @@ fn Pagination::body(
     Json::array(self.pageSetups.map(page => page.to_json())),
     Json(flow.additiveSpacing),
     Json(self.columns),
+    Json(self.avoidAnchorOverlap),
     Json(self.wrapping),
     self.balance
     .map(value => Json::array([Json(value.0), Json(value.1)]))
@@ -106,6 +107,20 @@ fn Pagination::body(
       let before = old.positions[old_index]
       let now = self.position()
       if now.stable(before) &&
+        (
+          !self.avoidAnchorOverlap ||
+          (
+            now.page == before.page &&
+            now.anchors == before.anchors &&
+            (for i, placement in self.anchorPlacements {
+              if !placement.same_state(old.anchors[i]) {
+                break false
+              }
+            } nobreak {
+              true
+            })
+          )
+        ) &&
         (self.pageSetups.is_empty() || now.page == before.page) &&
         self.page_at(now.page).same_setup(self.page_at(before.page)) &&
         (
@@ -161,6 +176,7 @@ fn Pagination::body(
       keys,
       positions,
       self.pages,
+      self.anchorPlacements,
       previous.map(old => { old, prefix: prefix_pages, tail, }),
       cache.share_geometry,
     )

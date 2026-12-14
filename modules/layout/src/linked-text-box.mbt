@@ -1,4 +1,11 @@
 ///|
+priv struct LinkedFrameLayout {
+  source : Array[Paragraph]
+  areas : Array[(Double, Double)]
+  frames : Array[(Array[Line], Int32, Int32)]
+}
+
+///|
 fn DrawingFrame::prepare_linked_text(
   self : DrawingFrame,
   probe : TextProbe,
@@ -14,9 +21,33 @@ fn DrawingFrame::prepare_linked_text(
   let mut paragraph_index = 0
   let mut offset = 0
   let mut visible : Array[Line] = []
-  for (width, height) in text.flowFrames {
+  let source = text.paragraphs[0].id
+  let layout = match probe.linked_frames.get(source) {
+    Some(layout) if physical_equal(layout.source, text.paragraphs) => layout
+    _ => {
+      let layout = { source: text.paragraphs, areas: [], frames: [], }
+      if probe.linked_frames.length() < 64 {
+        probe.linked_frames[source] = layout
+      }
+      layout
+    }
+  }
+  for index, (width, height) in text.flowFrames {
+    if layout.areas.get(index) == Some((width, height)) {
+      let (lines, next, consumed) = layout.frames[index]
+      visible = lines
+      paragraph_index = next
+      offset = consumed
+      continue
+    }
+    while layout.areas.length() > index {
+      ignore(layout.areas.pop())
+      ignore(layout.frames.pop())
+    }
     visible = []
     if paragraph_index == text.paragraphs.length() {
+      layout.areas.push((width, height))
+      layout.frames.push((visible, paragraph_index, offset))
       continue
     }
     let original = text.paragraphs[paragraph_index]
@@ -64,7 +95,8 @@ fn DrawingFrame::prepare_linked_text(
         flowFrames: [],
       }),
     }
-    guard frame.prepare_text(probe, profile).content is TextBox(_, prepared) else {
+    guard frame.prepare_text(probe, profile, linked_limit=Some(height)).content
+      is TextBox(_, prepared) else {
       abort("Text box expected")
     }
     let first_length = spans.get(0).map(s => s.text.length()).unwrap_or(0)
@@ -111,6 +143,8 @@ fn DrawingFrame::prepare_linked_text(
         offset = 0
       }
     }
+    layout.areas.push((width, height))
+    layout.frames.push((visible, paragraph_index, offset))
   }
   {
     ..self,

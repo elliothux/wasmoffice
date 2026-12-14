@@ -59,8 +59,11 @@ fn Table::continued_cell_lines(
   lines : Array[(Line, Double, Line)],
   height : Double,
   start : Double,
-) -> (Array[(Line, Double)], Double) raise @failure.Failure {
+  children : Array[NestedTableMeasure],
+  input : TableContinuationInput,
+) -> (Array[(Line, Double)], Array[NestedTableFragment], Double) raise @failure.Failure {
   let placed : Array[(Line, Double)] = []
+  let fragments : Array[NestedTableFragment] = []
   let top = self.row_top_margin(row) + self.border_width(row)
   let margin = self.margins[row][column].bottom
   let clipped = self.exactHeights[row + self.rowSpans[row][column] - 1]
@@ -69,8 +72,31 @@ fn Table::continued_cell_lines(
   let mut delta = 0.0
   let mut first = 0
   let mut index = 0
+  let mut child_index = 0
   let mut content_end = start
-  while index < lines.length() {
+  while index < lines.length() || child_index < children.length() {
+    if children.get(child_index) is Some(child) && child.firstLine == index {
+      let boundary = space.end(base)
+      let position = base +
+        child.top -
+        origin -
+        (if index > first { delta } else { 0.0 })
+      let position = if position >= boundary - margin {
+        space.end(base) + top
+      } else {
+        position
+      }
+      let (pages, end) = child.paginate(space, position, top, margin, input)
+      fragments.append(pages)
+      base = end
+      content_end = (end + margin).min(space.end(end))
+      origin = child.top + child.height
+      delta = 0
+      index = child.endLine
+      first = index
+      child_index += 1
+      continue
+    }
     let (normal, offset, initial) = lines[index]
     let line = if index == first && index > 0 { initial } else { normal }
     let position = base +
@@ -113,7 +139,11 @@ fn Table::continued_cell_lines(
     index += 1
   }
   let boundary = space.end(base)
-  (placed, content_end.max((base + height - origin - delta).min(boundary)))
+  (
+    placed,
+    fragments,
+    content_end.max((base + height - origin - delta).min(boundary)),
+  )
 }
 
 ///|
@@ -129,7 +159,15 @@ fn Pagination::continue_table_group(
   profile : Map[String, String],
   images : Images,
   additive : Bool,
+  nested : Map[(Int32, Int32), Array[NestedTableMeasure]],
 ) -> Unit raise @failure.Failure {
+  let input : TableContinuationInput = {
+    cache,
+    probe,
+    profile,
+    images,
+    additive,
+  }
   let bottom = table.borders.horizontal.fold(init=0.0, (value, edges) => {
     edges.fold(init=value, (value, edge) => value.max(edge.extent()))
   })
@@ -221,17 +259,23 @@ fn Pagination::continue_table_group(
   let ends = Array::make(count, 0.0)
   let needed = Array::make(count, 0.0)
   let positioned : Array[Array[(Line, Double)]] = []
+  let contained : Array[Array[NestedTableFragment]] = []
   let owners : Array[Array[Int32]] = Array::makei(count, _ => [])
   for index, (row, _, _, _) in cells {
     owners[row - first_row].push(index)
     positioned.push([])
+    contained.push([])
   }
   let mut cursor = 0.0
   for row in first_row..<=last_row {
     let index = row - first_row
     let boundary = space.end(cursor)
+    let page = space.index(cursor)
     if !table.splitRows[row] &&
-      cursor > space.start(space.index(cursor)) &&
+      (
+        cursor > space.start(page) ||
+        (page == 0 && space.initial > space.tops[0])
+      ) &&
       heights[index] > boundary - cursor {
       cursor = boundary
       if index > 0 {
@@ -241,10 +285,18 @@ fn Pagination::continue_table_group(
     starts[index] = cursor
     for cell in owners[index] {
       let (_, column, lines, height) = cells[cell]
-      let (placed, end) = table.continued_cell_lines(
-        space, row, column, lines, height, cursor,
+      let (placed, fragments, end) = table.continued_cell_lines(
+        space,
+        row,
+        column,
+        lines,
+        height,
+        cursor,
+        nested.get((row, column)).unwrap_or([]),
+        input,
       )
       positioned[cell] = placed
+      contained[cell] = fragments
       let last = index + table.rowSpans[row][column] - 1
       if !table.exactHeights[first_row + last] {
         needed[last] = needed[last].max(end)
@@ -295,6 +347,7 @@ fn Pagination::continue_table_group(
         table.left(self.page_at(base_page + page)),
         space.y(a, page),
         [b - a],
+        diagonals=false,
       )
     }
   }
@@ -341,6 +394,14 @@ fn Pagination::continue_table_group(
         paragraphs: table.rows[row][column].map(p => p.id),
       }
       frame.cellAreas.push(area)
+      if table.borders.diagonal is Some(grid) && end > start {
+        frame.paint_cell_diagonals(
+          grid[row][column],
+          { x, y: area.y, width, height: area.height, },
+          (a - start) / (end - start),
+          (b - start) / (end - start),
+        )
+      }
       let color = table.fills[row][column]
       if !color.is_empty() {
         frame.fills.push({ x, y: area.y, width, height: area.height, color, })
@@ -360,12 +421,36 @@ fn Pagination::continue_table_group(
         )
       }
     }
+    for fragment in contained[index] {
+      let page = fragment.page
+      if page < first_page || page > last_page {
+        continue
+      }
+      let x = table.left(self.page_at(base_page + page)) + offset
+      let a = start.max(space.start(page))
+      let b = end.min(space.start(page + 1))
+      self.paint_nested_fragment(
+        fragment,
+        base_page + page,
+        x + table.cell_insets(row, column).left,
+        if page == text_page {
+          shift
+        } else {
+          0
+        },
+        { x, y: space.y(a, page), width, height: b - a, },
+      )
+    }
     for (line, position) in positioned[index] {
       let page = if position >= end { last_page } else { space.index(position) }
       let x = table.left(self.page_at(base_page + page)) + offset
       let a = start.max(space.start(page))
       let b = end.min(space.start(page + 1))
-      let line = if table.exactHeights[row + table.rowSpans[row][column] - 1] {
+      let text_x = x + table.cell_insets(row, column).left
+      let y = space.y(position, page) +
+        (if page == text_page { shift } else { 0 })
+      let line = if table.exactHeights[row + table.rowSpans[row][column] - 1] ||
+        line.vertical is Some(_) {
         {
           ..line,
           cellClip: Some({ x, y: space.y(a, page), width, height: b - a, }),
@@ -373,13 +458,7 @@ fn Pagination::continue_table_group(
       } else {
         line
       }
-      self.place(
-        line,
-        x + table.cell_insets(row, column).left,
-        space.y(position, page) + (if page == text_page { shift } else { 0 }),
-        images,
-        page=base_page + page,
-      )
+      self.place(line, text_x, y, images, page=base_page + page)
     }
   }
   self.y = space.y(cursor, final_page)

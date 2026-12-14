@@ -109,6 +109,18 @@ export function AnnotationActions(props: PanelProps) {
           disabled={disabled || !!state.document?.draft}
           action={() => controller.run(() => editor.beginDrawing("Line", true))}
         />
+        <Command
+          label={state.locale === "zh-CN" ? "自由文本" : "Free text"}
+          icon="text-input"
+          disabled={disabled || !!state.document?.draft}
+          action={() => controller.run(() => editor.beginDrawing("FreeText"))}
+        />
+        <Command
+          label={state.locale === "zh-CN" ? "测量距离" : "Measure distance"}
+          icon="minus"
+          disabled={disabled || !!state.document?.draft}
+          action={() => controller.run(() => editor.beginDrawing("Measure"))}
+        />
       </Group>
       <AnnotationCommands {...props} />
     </>

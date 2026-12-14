@@ -93,18 +93,8 @@ fn read_color(
     theme[i]
   } else if node.attribute("indexed") is Some(index) {
     let i = natural(index, 65)
-    let indexed = [
-      "000000", "ffffff", "ff0000", "00ff00", "0000ff", "ffff00", "ff00ff", "00ffff",
-      "000000", "ffffff", "ff0000", "00ff00", "0000ff", "ffff00", "ff00ff", "00ffff",
-      "800000", "008000", "000080", "808000", "800080", "008080", "c0c0c0", "808080",
-      "9999ff", "993366", "ffffcc", "ccffff", "660066", "ff8080", "0066cc", "ccccff",
-      "000080", "ff00ff", "ffff00", "00ffff", "800080", "800000", "008080", "0000ff",
-      "00ccff", "ccffff", "ccffcc", "ffff99", "99ccff", "ff99cc", "cc99ff", "ffcc99",
-      "3366ff", "33cccc", "99cc00", "ffcc00", "ff9900", "ff6600", "666699", "969696",
-      "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333",
-    ]
-    if i < indexed.length() {
-      indexed[i]
+    if i < indexed_style_colors.length() {
+      indexed_style_colors[i]
     } else {
       fallback
     }
@@ -114,6 +104,18 @@ fn read_color(
   let tint = node.attribute("tint").map(number).unwrap_or(0)
   color_tint(color, tint)
 }
+
+///|
+let indexed_style_colors : ReadOnlyArray[String] = [
+  "000000", "ffffff", "ff0000", "00ff00", "0000ff", "ffff00", "ff00ff", "00ffff",
+  "000000", "ffffff", "ff0000", "00ff00", "0000ff", "ffff00", "ff00ff", "00ffff",
+  "800000", "008000", "000080", "808000", "800080", "008080", "c0c0c0", "808080",
+  "9999ff", "993366", "ffffcc", "ccffff", "660066", "ff8080", "0066cc", "ccccff",
+  "000080", "ff00ff", "ffff00", "00ffff", "800080", "800000", "008080", "0000ff",
+  "00ccff", "ccffff", "ccffcc", "ffff99", "99ccff", "ff99cc", "cc99ff", "ffcc99",
+  "3366ff", "33cccc", "99cc00", "ffcc00", "ff9900", "ff6600", "666699", "969696",
+  "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333",
+]
 
 ///|
 fn color_tint(

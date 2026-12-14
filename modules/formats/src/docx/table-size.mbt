@@ -1,4 +1,42 @@
 ///|
+fn WordTree::table_indent(
+  self : WordTree,
+  id : Int32,
+) -> Double raise @failure.Failure {
+  let property = self.nodes[id]
+  guard self.children[id].is_empty() &&
+    property.text.trim().is_empty() &&
+    property.attributes.all(attribute => {
+      attribute.uri == word_uri && ["w", "type"].contains(attribute.name)
+    }) else {
+    @failure.reject("unsupported-layout", "Unknown table indentation markup")
+  }
+  let kind = property.attribute("type", uri=word_uri).unwrap_or("dxa")
+  guard property.attribute("w", uri=word_uri) is Some(raw) else {
+    @failure.reject("unsupported-layout", "Missing table indentation")
+  }
+  let digits = if raw.has_prefix("-") || raw.has_prefix("+") {
+    raw[1:]
+  } else {
+    raw[:]
+  }
+  guard !digits.is_empty() && digits.iter().all(Char::is_ascii_digit) else {
+    @failure.reject("unsupported-layout", "Invalid table indentation")
+  }
+  let value = (@string.parse_int(raw[:]).to_double() / 20) catch {
+    _ => @failure.reject("unsupported-layout", "Invalid table indentation")
+  }
+  guard ["dxa", "nil", "auto", "pct"].contains(kind) && value.abs() <= 14400 else {
+    @failure.reject("unsupported-layout", "Invalid table indentation")
+  }
+  if kind == "dxa" {
+    value
+  } else {
+    0
+  }
+}
+
+///|
 fn table_row_height_limit(
   table : @layout.Table,
   row : Int32,

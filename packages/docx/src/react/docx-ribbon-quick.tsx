@@ -6,6 +6,7 @@ import { Command, Group } from "@wasmoffice/ui/controls";
 import { Icon } from "@wasmoffice/ui/icons";
 import { messages } from "@wasmoffice/ui/messages";
 import { RibbonMenu } from "@wasmoffice/ui/ribbon";
+import type { DocxReviewView } from "../core/docx-command-review.js";
 
 const marginPresets = [
   { key: "normalMargins", top: 72, bottom: 72, left: 72, right: 72 },
@@ -131,6 +132,7 @@ export function DocxReviewQuick({
   const t = messages(state.locale);
   const editor = file.editor;
   const [tracking, setTracking] = useState<DocxTracking>();
+  const [view, setView] = useState<DocxReviewView>("allMarkup");
   const documentId = state.document?.documentId;
   useEffect(() => {
     let active = true;
@@ -138,6 +140,12 @@ export function DocxReviewQuick({
       .tracking()
       .then((value) => {
         if (active) setTracking(value);
+      })
+      .catch(() => {});
+    void editor.review
+      .view()
+      .then((value) => {
+        if (active) setView(value);
       })
       .catch(() => {});
     return () => {
@@ -166,6 +174,32 @@ export function DocxReviewQuick({
         pressed={tracking?.enabled ?? false}
         action={toggleTracking}
       />
+      <label>
+        {t.docxReviewView}
+        <select
+          value={view}
+          disabled={disabled}
+          onChange={(event) => {
+            const mode = event.currentTarget.value;
+            if (
+              mode === "allMarkup" ||
+              mode === "simpleMarkup" ||
+              mode === "noMarkup" ||
+              mode === "original"
+            ) {
+              controller.run(async () => {
+                await editor.review.setView(mode);
+                setView(mode);
+              });
+            }
+          }}
+        >
+          <option value="allMarkup">{t.docxReviewAllMarkup}</option>
+          <option value="simpleMarkup">{t.docxReviewSimpleMarkup}</option>
+          <option value="noMarkup">{t.docxReviewNoMarkup}</option>
+          <option value="original">{t.docxReviewOriginal}</option>
+        </select>
+      </label>
     </Group>
   );
 }

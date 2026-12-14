@@ -65,20 +65,17 @@ fn character_font_class(codepoint : UInt32, inherited : Int32) -> Int32 {
 
 ///|
 fn letter_numeric_at(text : String, offset : Int32) -> Bool {
-  if offset < 0 || offset >= text.length() {
-    return false
-  }
-  let first = text[offset].to_int()
-  let codepoint = if first >= 0xD800 &&
-    first <= 0xDBFF &&
-    offset + 1 < text.length() &&
-    text[offset + 1] >= 0xDC00 &&
-    text[offset + 1] <= 0xDFFF {
-    0x10000 + (first - 0xD800) * 1024 + text[offset + 1].to_int() - 0xDC00
-  } else {
-    first
-  }
-  let category = @unicode.general_category(codepoint.reinterpret_as_uint())
+  // Writer checks the adjacent UTF-16 position, which can be a trailing surrogate.
+  text.get_char(offset).map(letter_numeric_character).unwrap_or(false)
+}
+
+///|
+fn letter_numeric_character(character : Char) -> Bool {
+  numeric_or_letter_category(@unicode.general_category(character.to_uint()))
+}
+
+///|
+fn numeric_or_letter_category(category : UInt32) -> Bool {
   (
     category >= @unicode.gc_lowercase_letter &&
     category <= @unicode.gc_uppercase_letter
@@ -95,6 +92,7 @@ fn script_spaces(
   text : String,
   bidi : @bidi.BidiParagraph,
   native~ : Bool = false,
+  typography? : EastAsianTypography,
 ) -> Map[Int32, Double] {
   let spaces : Map[Int32, Double] = Map([])
   let mut previous = 0
@@ -112,7 +110,20 @@ fn script_spaces(
       while span < spans.length() && spans[span].end <= offset - 1 {
         span += 1
       }
-      if span < spans.length() && spans[span].font >= 0 && !native {
+      let enabled = match typography {
+        None => !native
+        Some(typography) => {
+          let outside = if current == 1 { bidi.chars[i - 1] } else { ch }
+          let category = @unicode.general_category(outside.to_uint())
+          if category >= @unicode.gc_decimal_number &&
+            category <= @unicode.gc_other_number {
+            typography.spaceNumbers.unwrap_or(!native)
+          } else {
+            typography.spaceLetters.unwrap_or(!native)
+          }
+        }
+      }
+      if enabled && span < spans.length() && spans[span].font >= 0 {
         let width = ((spans[span].span.style.size * 20).floor() / 5).floor() /
           20
         if width > 0 {

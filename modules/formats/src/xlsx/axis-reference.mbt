@@ -214,7 +214,23 @@ fn axis_formula(
   while index < tokens.length() - 1 {
     let prefix = index
     let mut sheet = current
+    if tokens[index] is Brackets(_) &&
+      tokens.get(index + 2) is Some(Operator("!")) {
+      index = deleted_reference_end(tokens, index + 2) + 1
+      continue
+    }
+    if tokens.get(index + 3) is Some(Operator("!")) &&
+      span_tokens(tokens, index + 3) is Some((start, _, _)) &&
+      start == index {
+      index = deleted_reference_end(tokens, index + 3) + 1
+      continue
+    }
     if tokens.get(index + 1) is Some(Operator("!")) {
+      if span_tokens(tokens, index + 1) is Some(_) ||
+        (tokens[index] is Quoted(name, true) && name.contains("[")) {
+        index = deleted_reference_end(tokens, index + 1) + 1
+        continue
+      }
       sheet = match tokens[index] {
         Word(name) | Quoted(name, true) => Some(name)
         _ => @failure.reject("protected-content", "Unknown worksheet reference")
@@ -333,6 +349,10 @@ fn axis_formula(
         }),
       )
     } else {
+      if tokens.get(last_index + 1) is Some(Operator("#")) {
+        last_index += 1
+        index += 1
+      }
       (spans[prefix].0, "#REF!")
     }
     output.write_view(text[cursor:start])

@@ -27,10 +27,26 @@ fn Session::check_text_box_paragraph(
   paragraph : Int32,
 ) -> Unit raise @failure.Failure {
   if tree.text_box_drawing(paragraph) is Some(drawing) {
-    ignore(self.editable_shape(tree, drawing))
-    guard !tree.shape_locked(drawing, "noTextEdit") &&
-      !tree.shape_locked(drawing, "noSelect") else {
-      @failure.reject("protected-content", "Text box text editing is locked")
-    }
+    self.check_text_box_drawing(tree, drawing)
+  }
+}
+
+///|
+fn Session::check_text_box_drawing(
+  self : Session,
+  tree : WordTree,
+  drawing : Int32,
+) -> Unit raise @failure.Failure {
+  ignore(self.editable_shape(tree, drawing, text_edit=true))
+  let (_, data) = tree.drawing_data(drawing)
+  let shape = tree.children[data.id][0]
+  let members = tree
+    .linked_text_boxes(shape)
+    .map(pair => pair.0.filter_map(shape => tree.linked_frame_drawing(shape)))
+    .unwrap_or([drawing])
+  guard !members.any(id => {
+    tree.shape_locked(id, "noTextEdit") || tree.shape_locked(id, "noSelect")
+  }) else {
+    @failure.reject("protected-content", "Text box text editing is locked")
   }
 }

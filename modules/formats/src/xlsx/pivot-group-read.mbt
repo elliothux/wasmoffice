@@ -27,6 +27,7 @@ fn pivot_read_groups(
   date1904 : Bool,
   width : Int32,
   captions : Array[String],
+  discrete~ : Array[PivotDiscreteGroup] = [],
 ) -> (Array[PivotNumberGroup], Array[PivotDateGroup], Map[Int32, Array[Int32]]) raise @failure.Failure {
   let fields = cache.all(cache.one(0, "cacheFields").unwrap().id, "cacheField")
   guard fields.length() >= width && fields.length() <= 80 else {
@@ -45,6 +46,24 @@ fn pivot_read_groups(
       )
     }
     let group = cache.one(field.id, "fieldGroup")
+    if field.attribute("formula") is Some(formula) {
+      guard derived &&
+        group is None &&
+        !formula.is_empty() &&
+        formula.length() <= FormulaSourceUnits &&
+        cache
+        .one(field.id, "sharedItems")
+        .map(items => cache.children.get(items.id).unwrap_or([]).is_empty())
+        .unwrap_or(true) else {
+        @failure.reject(
+          "protected-content", "Invalid native calculated pivot field",
+        )
+      }
+      continue
+    }
+    if discrete.any(group => group.field == index || group.base == index) {
+      continue
+    }
     guard !derived ||
       (group is Some(_) && cache.one(field.id, "sharedItems") is None) else {
       @failure.reject(
@@ -191,6 +210,13 @@ fn pivot_read_groups(
         )
       }
       for offset in 0..<(entries.length() - 1) {
+        while next < fields.length() &&
+              (
+                fields[next].attribute("formula") is Some(_) ||
+                discrete.any(group => group.field == next)
+              ) {
+          next += 1
+        }
         let entry = entries[entries.length() - 2 - offset]
         guard entry.1 == next &&
           decode_text(fields[next].attribute("name").unwrap_or("")) ==
@@ -216,8 +242,11 @@ fn pivot_read_groups(
       axes[base] = entries.map(entry => entry.1)
     }
   }
-  guard next == fields.length() else {
-    @failure.reject("protected-content", "Unowned pivot derived fields")
+  for index in next..<fields.length() {
+    guard fields[index].attribute("formula") is Some(_) ||
+      discrete.any(group => group.field == index) else {
+      @failure.reject("protected-content", "Unowned pivot derived fields")
+    }
   }
   (numbers, dates, axes)
 }

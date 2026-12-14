@@ -74,8 +74,8 @@ fn check_fragment_content(
       "pPr" =>
         [
           "rPr", "spacing", "ind", "jc", "pageBreakBefore", "autoSpaceDE", "autoSpaceDN",
-          "tabs", "bidi", "numPr", "outlineLvl", "keepLines", "keepNext", "widowControl",
-          "contextualSpacing",
+          "kinsoku", "snapToGrid", "suppressLineNumbers", "tabs", "bidi", "numPr",
+          "outlineLvl", "keepLines", "keepNext", "widowControl", "contextualSpacing",
         ]
       "rPr" =>
         [

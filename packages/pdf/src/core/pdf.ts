@@ -107,6 +107,7 @@ const operations: ReadonlySet<string> = new Set([
   "undoPdf",
   "redoPdf",
   "savePdf",
+  "saveEncryptedPdf",
 ]);
 export function isPdfCommand(value: {
   operation: string;
@@ -172,6 +173,7 @@ function decodePdfOutput<C extends PdfCommand>(
     command.operation === "exportPdfRedaction" ||
     command.operation === "exportPdfText" ||
     command.operation === "savePdf" ||
+    command.operation === "saveEncryptedPdf" ||
     command.operation === "extractPdfPages" ||
     command.operation === "imagePdf" ||
     command.operation === "decodedImagePdf"
@@ -224,7 +226,15 @@ export class PdfSession extends WasmSession<PdfInputLimits> {
       command.operation === "decodedImagePdf"
     )
       checkPdfByteInput(command, this.inputLimits());
-    return decodePdfOutput(command, this.call(command), (slot) =>
+    const input =
+      command.operation === "saveEncryptedPdf"
+        ? {
+            ...command,
+            restrictions: command.restrictions ?? [],
+            bytes: globalThis.crypto.getRandomValues(new Uint8Array(48)),
+          }
+        : command;
+    return decodePdfOutput(command, this.call(input), (slot) =>
       this.outputBytes(slot),
     );
   }

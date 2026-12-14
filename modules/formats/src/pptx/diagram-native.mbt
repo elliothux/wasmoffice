@@ -181,7 +181,7 @@ fn diagram_text_markup(
 }
 
 ///|
-fn read_diagram_native(
+fn read_diagram_org_chart(
   opc : @opc.Package,
   cache : SourceCache,
   frame : Object,

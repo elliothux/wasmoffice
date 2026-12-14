@@ -256,6 +256,10 @@ fn WordTree::check_structure_properties(
           "pageBreakBefore",
           "autoSpaceDE",
           "autoSpaceDN",
+          "kinsoku",
+          "snapToGrid",
+          "suppressLineNumbers",
+          "cnfStyle",
           "adjustRightInd",
           "tabs",
           "bidi",
@@ -265,6 +269,7 @@ fn WordTree::check_structure_properties(
           "keepNext",
           "widowControl",
           "contextualSpacing",
+          "textAlignment",
           ..if framed {
             ["framePr", "pBdr"]
           } else {
@@ -280,9 +285,31 @@ fn WordTree::check_structure_properties(
       "numPr" => ["ilvl", "numId"]
       "rPr" =>
         [
-          "rStyle", "rFonts", "sz", "color", "b", "i", "lang", "bCs", "iCs", "szCs",
-          "u", "strike", "highlight", "vertAlign", "cs", "rtl", "spacing", "kern",
-          "noProof", "caps",
+          "rStyle",
+          "rFonts",
+          "sz",
+          "color",
+          "b",
+          "i",
+          "lang",
+          "bCs",
+          "iCs",
+          "szCs",
+          "u",
+          "strike",
+          "highlight",
+          "vertAlign",
+          "cs",
+          "rtl",
+          "spacing",
+          "kern",
+          "noProof",
+          "caps",
+          ..if self.drop_cap_property(id) {
+            ["position"]
+          } else {
+            []
+          },
         ]
       _ => []
     }
@@ -317,6 +344,9 @@ fn WordTree::check_structure_properties(
       | "bidi"
       | "autoSpaceDE"
       | "autoSpaceDN"
+      | "kinsoku"
+      | "snapToGrid"
+      | "suppressLineNumbers"
       | "adjustRightInd"
       | "outlineLvl"
       | "sz"
@@ -326,6 +356,8 @@ fn WordTree::check_structure_properties(
       | "i"
       | "bCs"
       | "iCs" => ["val"]
+      "position" if self.drop_cap_property(id) => ["val"]
+      "textAlignment" => ["val"]
       "cs" | "rtl" | "noProof" | "caps" => ["val"]
       "color" => ["val", "themeColor", "themeTint", "themeShade"]
       "u" | "strike" | "highlight" | "vertAlign" => ["val"]
@@ -361,9 +393,10 @@ fn WordTree::check_structure_properties(
         "Unknown structural attribute: " + node.qualified,
       )
     }
-    if ["autoSpaceDE", "autoSpaceDN", "adjustRightInd", "bidi", "cs", "rtl"].contains(
-        node.name,
-      ) {
+    if [
+        "autoSpaceDE", "autoSpaceDN", "kinsoku", "snapToGrid", "suppressLineNumbers",
+        "adjustRightInd", "bidi", "cs", "rtl",
+      ].contains(node.name) {
       guard self.valid_on_off_property(id) else {
         @failure.reject(
           "protected-content",
@@ -430,6 +463,7 @@ fn WordTree::check_editable_paragraph(
   complexFields~ : Bool = false,
   math~ : Bool = false,
   notes~ : Bool = false,
+  inlineControls~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   guard self.nodes.contains(paragraph) &&
     self.nodes[paragraph].uri == word_uri &&
@@ -539,6 +573,9 @@ fn WordTree::check_editable_paragraph(
       continue
     }
     if node.uri == word_uri && node.name == "pPr" {
+      continue
+    }
+    if inlineControls && self.content_control(child) is Some(_) {
       continue
     }
     if self.is_bookmark(child) {

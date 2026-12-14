@@ -56,8 +56,8 @@ export function pdfStroke(
   context: Canvas2D,
   command: Extract<DrawCommand, { op: "path" }>,
   unrotated = false,
+  gridScale = 1,
 ): boolean {
-  // shortcut: connected or dashed paths use Canvas; extend when a native comparison fails.
   if (
     command.strokeGeometry !== "segments" ||
     command.lineWidth <= 0 ||
@@ -77,12 +77,20 @@ export function pdfStroke(
     if (start?.op !== "move" || end?.op !== "line") return false;
     const a = matrix.transformPoint(start);
     const b = matrix.transformPoint(end);
+    a.x *= gridScale;
+    a.y *= gridScale;
+    b.x *= gridScale;
+    b.y *= gridScale;
     if (a.x !== b.x && a.y !== b.y) return false;
     const localLength = Math.hypot(end.x - start.x, end.y - start.y);
     const deviceLength = Math.hypot(b.x - a.x, b.y - a.y);
     if (!localLength || !deviceLength) return false;
     const width =
-      (command.lineWidth * Math.abs(determinant) * localLength) / deviceLength;
+      (command.lineWidth *
+        Math.abs(determinant) *
+        gridScale ** 2 *
+        localLength) /
+      deviceLength;
     const cap =
       context.lineCap === "butt"
         ? 0
@@ -128,7 +136,7 @@ export function pdfStroke(
   }
   context.save();
   try {
-    context.resetTransform();
+    context.setTransform(1 / gridScale, 0, 0, 1 / gridScale, 0, 0);
     context.fillStyle = context.strokeStyle;
     context.fill(path);
   } finally {
@@ -145,7 +153,6 @@ function buildStrokeOutline(
   const path = new Path2D();
   let count = 0;
   const polygon = (points: StrokePoint[]): boolean => {
-    // shortcut: larger outlines use Canvas widening; extend for a failing native case.
     if ((count += points.length + 1) > 8192) return false;
     const area = points.reduce((sum, p, i) => {
       const next = points[(i + 1) % points.length]!;
@@ -381,7 +388,6 @@ export function pdfPathStroke(
     first = current;
   let count = 0;
   const line = (point: StrokePoint): boolean => {
-    // shortcut: larger paths use Canvas subdivision; extend for a failing native case.
     if (++count > 8192) return false;
     if (!active.points.length) active.points.push(current);
     active.points.push(point);

@@ -25,6 +25,18 @@ export const observeDocx: NonNullable<Product<DocumentEditor>["observe"]> = (
       switch (task) {
         case "find":
           return [snapshot.revision];
+        case "review":
+          return [
+            snapshot.page,
+            snapshot.selection,
+            snapshot.draft,
+            data,
+            snapshot.composition,
+            snapshot.dragging,
+            snapshot.paused,
+            snapshot.recoveryNeeded,
+            editor.review.getShownRevision(),
+          ];
         case "font":
           return [formatting, data.selection, snapshot.revision, snapshot.busy];
         case "paragraph":

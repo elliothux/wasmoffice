@@ -110,7 +110,8 @@ fn width_distribution(
 ///|
 fn Table::grid_limit(self : Table, available : Double) -> Double {
   // Legacy Word measures available content width between the outer cell margins.
-  available +
+  available -
+  (if self.align == "left" { self.indent.max(0) } else { 0 }) +
   (if self.legacyCellAlignment {
     self.cell_insets(0, 0).left +
     self.cell_insets(0, self.rows[0].length() - 1).right
@@ -165,9 +166,12 @@ pub fn Table::fit_widths(
         let mut b = a
         let mut d = a
         for paragraph in paragraphs {
-          let (hard, minimum, maximum) = paragraph.content_widths(
-            probe, profile,
-          )
+          let (hard, minimum, maximum) = if self.vertical_cell(r, c) {
+            let width = paragraph.nominalSize * 1.15
+            (width, width, width)
+          } else {
+            paragraph.content_widths(probe, profile)
+          }
           a = a.max(hard + inset)
           b = b.max(minimum + inset)
           d = d.max(maximum + inset)

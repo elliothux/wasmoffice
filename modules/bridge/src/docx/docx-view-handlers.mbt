@@ -147,7 +147,7 @@ fn Context::layout_document(
     layout
   } else {
     self.layout = None
-    @layout.paginate(
+    let layout = @layout.paginate(
       self.probe,
       flow,
       command.profile,
@@ -155,6 +155,7 @@ fn Context::layout_document(
       source_versions=true,
       share_geometry=true,
     )
+    session.review_bars(layout)
   }
   let mut view_caret = None
   let window = command.viewPage.map(view => {
@@ -168,13 +169,7 @@ fn Context::layout_document(
       }
       let focus = view.selection.selection().focus
       session.check_position(focus)
-      let caret = result.caret(
-        focus.paragraph,
-        focus.offset,
-        focus.affinity,
-        bidi_level?=focus.bidiLevel,
-        frame_start?=focus.frameStart,
-      )
+      let caret = session.review_caret(result, focus)
       view_caret = Some(caret)
       window.insert(caret.page)
     }
@@ -364,7 +359,7 @@ let view_handlers : Map[
       )
     }
     let output : PdfOutputRequest = @common.request(input)
-    let positioned = session.page_positioned(layout, context.probe)
+    let positioned = session.pdf_positioned(layout, context.probe)
     for page in positioned.pages {
       for primitive in page.primitives {
         if primitive is Image(image, _) &&
@@ -380,7 +375,7 @@ let view_handlers : Map[
     {
       "bytes": context.output.add(
         @pdf.write(
-          { ..positioned, links: session.page_links(layout), },
+          positioned,
           context.probe,
           context.images,
           output.outputBytes.value,

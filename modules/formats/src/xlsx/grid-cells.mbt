@@ -591,6 +591,7 @@ fn Session::paint_cells(
             calculated,
             hide_formula=style.formula_hidden,
             calculation_reason=self.cell_calculation_reason(index, address),
+            spill?=self.query_spill(index, address),
           ),
         )
       }

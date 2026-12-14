@@ -104,7 +104,8 @@ export function positionDocumentInput(
 ): void {
   input.style.left = caret ? `${caret.x * scale}px` : "0px";
   input.style.top = caret ? `${caret.y * scale}px` : "0px";
-  input.style.height = caret ? `${caret.height * scale}px` : "1px";
+  input.style.height =
+    caret && !caret.horizontal ? `${caret.height * scale}px` : "1px";
 }
 
 export function fitDocumentWidth(

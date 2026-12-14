@@ -335,14 +335,24 @@ priv struct DrawingDistanceRequest {
 
 ///|
 #derive(@json.FromJson)
+priv struct WrapPolygonRequest {
+  points : Array[(@common.RequestNumber, @common.RequestNumber)]
+  angle : @common.RequestNumber
+  edited : Bool
+}
+
+///|
+#derive(@json.FromJson)
 priv struct DrawingAnchorRequest {
   horizontal : DrawingAxisRequest
   vertical : DrawingAxisRequest
   behind : Bool
+  allowOverlap : Bool?
   order : @common.RequestNumber
   wrapping : String
   wrapSide : String
   distance : DrawingDistanceRequest
+  polygon : WrapPolygonRequest?
 }
 
 ///|
@@ -357,9 +367,15 @@ fn DrawingAnchorRequest::anchor(
     horizontal: anchor.horizontal.axis(),
     vertical: anchor.vertical.axis(),
     behind: anchor.behind,
+    allowOverlap: anchor.allowOverlap.unwrap_or(true),
     order: order.to_int64(),
     wrapping: anchor.wrapping,
     wrapSide: anchor.wrapSide,
+    polygon: anchor.polygon.map(value => @layout.WrapPolygon::{
+      points: value.points.map(point => (point.0.value, point.1.value)),
+      angle: value.angle.value,
+      edited: value.edited,
+    }),
     distance: {
       top: anchor.distance.top.value,
       right: anchor.distance.right.value,

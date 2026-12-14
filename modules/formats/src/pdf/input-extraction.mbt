@@ -38,6 +38,7 @@ pub(all) struct PdfExtractedImage {
   formDepth : Int32
   clipped : Bool
   simpleForm : Bool
+  crop : (Double, Double, Double, Double)?
   annotation : Bool
   cleanReason : String
 }
@@ -68,6 +69,7 @@ pub(all) struct PdfExtraction {
   textComplete : Bool
   displayComplete : Bool
   diagnostics : Array[String]
+  unsupportedEffects : Array[(Int32, String)]
   glyphs : Array[PdfExtractedGlyph]
   images : Array[PdfExtractedImage]
   paths : Array[PdfExtractedPath]

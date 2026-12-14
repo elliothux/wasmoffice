@@ -5,6 +5,7 @@ fn Session::text_box_content(
   content : Int32,
   properties : @layout.DrawingTextBoxProperties,
   linked~ : Bool = false,
+  theme? : ShapeThemeStyle,
 ) -> @layout.DrawingTextBox raise @failure.Failure {
   let root = tree.nodes[content]
   guard root.uri == word_uri &&
@@ -56,6 +57,35 @@ fn Session::text_box_content(
   }
   let diagnostics : Array[String] = []
   let styles = self.styles(diagnostics)
+  let styles = if theme is Some(theme) {
+    let defaults = styles.defaults
+    let slots = defaults.fonts.slots.copy()
+    if !theme.font.is_empty() {
+      for
+        (slot, suffix) in [
+          ("ascii", "Ascii"),
+          ("hAnsi", "HAnsi"),
+          ("eastAsia", "EastAsia"),
+          ("cs", "Bidi"),
+        ] {
+        slots[slot] = (theme.font + suffix, true)
+      }
+    }
+    {
+      ..styles,
+      defaults: {
+        ..defaults,
+        fonts: { ..defaults.fonts, slots, },
+        color: if theme.color.is_empty() {
+          defaults.color
+        } else {
+          theme.color
+        },
+      },
+    }
+  } else {
+    styles
+  }
   let values : Map[Int32, @layout.Paragraph] = Map([])
   for id in nodes {
     values[id] = self.paragraph(tree, styles, id, diagnostics, running~)
@@ -114,5 +144,6 @@ fn Session::text_box_content(
     properties.wrap,
     properties.clip,
     bottomBorders~,
+    direction?=properties.direction,
   )
 }

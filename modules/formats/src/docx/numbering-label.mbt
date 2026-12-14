@@ -6,6 +6,9 @@ fn numbering_label(
   reference~ : Bool = false,
 ) -> String raise @failure.Failure {
   let definition = levels[level]
+  if definition.format == "none" {
+    return ""
+  }
   let mut end = definition.pattern.length()
   // ONLYOFFICE CNum.GetText omits only the final literal token for REF \n.
   if reference &&
@@ -35,7 +38,8 @@ fn numbering_label(
           "unsupported-numbering", "Unsupported numbering placeholder",
         )
       }
-      let text = @layout.numbering_value(target.format, values[index])
+      let format = if definition.legal { "decimal" } else { target.format }
+      let text = @layout.numbering_value(format, values[index])
       units += text.length()
       output.write_string(text)
       i += 1

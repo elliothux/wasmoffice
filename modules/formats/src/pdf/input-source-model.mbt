@@ -52,6 +52,15 @@ priv struct PdfSourceObject {
   color : String
   reason : String
   op : @content.PdfContentOp
+  textRun : PdfSourceTextRun?
+}
+
+///|
+priv struct PdfSourceTextRun {
+  font : SourceFont
+  lastOperator : Int32
+  lineCount : Int32
+  lineStep : Double
 }
 
 ///|

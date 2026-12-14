@@ -8,15 +8,19 @@
 
 主题效果中的正面正交相机、三点灯光和圆形顶部斜面可作为平面元数据保留。相机旋转须为零；灯光方向接受八个标准方向，旋转角为 0–21599999，斜面宽高为 0–2147483647 EMU。缺省旋转和斜面尺寸保持源值。绘制只采用已有外阴影，与 [ONLYOFFICE GetOuterShdw](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L10176-L10185)一致；主题的场景与斜面不生成 3D 投影。独立原生控制只移除两项主题元数据，三个完整页面仍复现冻结 PNG。未知属性、重复节点、注释/处理指令、非平面相机、挤出和其他斜面继续保护；对象直接 3D 按下述范围验证。实现归上述 [shadow.mbt](../../../modules/formats/src/pptx/shadow.mbt)，证据归[测试说明](../testing.md#当前兼容证据入口)。
 
-对象直接 `scene3d/sp3d` 在已验证范围内作为二维元数据保留。场景接受 `orthographicFront`、零相机旋转、0–10800000 视场角、标准灯光及八方向，灯光旋转仍限 0–21599999。形状接受标准材质、顶部/底部标准斜面、挤出高度、轮廓宽度及已支持的轮廓颜色；尺寸限 0–2147483647 EMU。复用颜色与数值校验，绘制保留既有二维填充、描边和外阴影，不生成 3D 投影。依据 [ONLYOFFICE SpPr 记录](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/SpPr.cpp#L350-L360)及 [ReadSpPr 跳过场景和形状 3D](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L5573-L5646)。独立原生控制移除 C13 两页的 34 个直接节点，完整页面仍逐字节复现冻结 PNG。普通编辑、复制、历史及保存重开保留源；SmartArt 缓存的既有编辑保护保持。未知属性/预设/命名空间、重复、注释/处理指令、非正面相机和扩展节点继续保护。实现归 [object-3d.mbt](../../../modules/formats/src/pptx/object-3d.mbt)。
+对象直接 `scene3d/sp3d` 保留原生参数。已识别的正交、等轴、斜投影和透视相机采用仿射正面投影。显式 `rot` 覆盖相机预设角度。填充面可叠加有界挤出层、顶部斜面与侧面轮廓。正面无深度时沿平面绘制。形状命中应用同一投影，文字沿原排版平面。材质与灯光随源保留，绘制采用近似着色。对象查询的 `approximations` 报告 `3D projection approximated`，已知近似仍可导出 PDF。未知相机、属性或扩展继续保护。[3D 验证](../../../modules/formats/src/pptx/object-3d.mbt) · [3D 投影](../../../modules/formats/src/pptx/object-projection.mbt)
 
-`effectLst/innerShdw` 的导入元数据接受单个已支持颜色声明和 `blurRad/dist/dir`。前两项为 0–2147483647 EMU，方向为 0–21599999；缺省值为零，颜色和透明度复用现有校验。已验证元数据保留原始 XML，按 [ONLYOFFICE ReadEffectLst](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Shapes/Serialize.js#L5488-L5522)读取，绘制只采用 [getOuterShdw](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/GraphicObjectBase.js#L1111-L1141)取得的外阴影。内阴影本身不创建绘制资源。直接和主题效果沿既有读取链，正文及填充编辑保留元数据；对象复制在固化外阴影时保留直接内阴影节点。独立原生控制验证无填充和实色填充的 C13 对象都不因该元数据改变页面图像。未知属性/颜色、重复效果、错误命名空间、注释/处理指令和扩展节点继续保护，非法数值沿原输入错误拒绝。
+闭合轮廓的 `glow` 和 `innerShdw` 使用带颜色与透明度的遮罩。发光半径、内阴影距离和模糊半径最大 128 pt。`softEdge` 支持无描边实色形状，以及核心可解码、随形状旋转的拉伸 PNG、JPEG 和 TIFF。图片柔化保留已有裁剪、重着色和源像素 alpha。垂直 `reflection` 使用 16 个透明度渐变条带，图片跟随源裁剪，渐变形状使用首个色标颜色。发光和内阴影使用图片轮廓。映像模糊和非垂直镜像仍有限制。[图形效果](../../../modules/formats/src/pptx/graphic-effects.mbt)
 
-MoonBit 以 144 dpi 生成临时 PNG 遮罩，Canvas 和 PDF 复用既有图片通路。路径采用非零环绕填充，曲线有界细分；模糊使用可分离三角权重，参照 [LibreOffice 阴影模糊](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/drawinglayer/source/primitive2d/GlowSoftEgdeShadowTools.cxx#L32)及 [StackBlur](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/vcl/source/bitmap/BitmapFilterStackBlur.cxx)。固定 ONLYOFFICE 的上述形状阴影路径未执行 `blurRad`，因此没有据此授予模糊像素资格。遮罩按轮廓、颜色、模糊和有效透明度去重，按需生成；保存不新增图片部件，源效果保持。
+`editObjects({ action: "graphicEffect", kind, value })` 在本地闭合形状或图片的 `a:effectLst` 写入或移除 `glow`、`innerShdw`、`outerShdw`、`reflection` 或 `softEdge`。参数为磅、角度、六位 RGB 及 0–1 不透明度，`value: null` 移除对应本地效果。默认对象面板显示可编辑参数。带保护标记的效果集合保留源。[效果编辑](../../../modules/formats/src/pptx/graphic-effect-edit.mbt)
+
+横排形状文字读取渐变或拉伸图片填充、实色轮廓、发光和垂直映像。`editObjects({ action: "textFormat", format: { appearance } })` 在所选文字范围或对象的运行级属性写入线性/径向渐变、当前幻灯片已有的内部图片、实色描边或文字效果。部分文字范围只拆分边界 run，其他 run 保留原生属性。默认文字外观面板复用同一命令。选区及命中使用排版字形和字符来源范围，Canvas 和 PDF 读取同一轮廓。发光按带权重的有界字形采样近似模糊，叠加覆盖以源透明度为上限。字符级 `outerShdw` 采用 ONLYOFFICE 的校验和源保留行为。显示的外阴影来自形状及文字框的 `spPr/effectLst`。内阴影和柔化边缘按轮廓近似。单组字形轮廓最多 4096 条路径命令，每页效果展开最多 262144 条。超预算组沿普通文字输出并保留源效果。轮廓文字的 PDF 提取、表格和竖排文字效果仍有限制。[文字效果](../../../modules/formats/src/pptx/text-paint.mbt) · [文字写回](../../../modules/formats/src/pptx/text-appearance-edit.mbt)
+
+MoonBit 以最高 144 dpi 生成临时 RGBA 遮罩，Canvas 和 PDF 复用既有图片通路。路径采用非零环绕填充，曲线有界细分；模糊使用可分离三角权重，参照 [LibreOffice 阴影模糊](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/drawinglayer/source/primitive2d/GlowSoftEgdeShadowTools.cxx#L32)及 [StackBlur](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/vcl/source/bitmap/BitmapFilterStackBlur.cxx)。固定 ONLYOFFICE 的形状阴影路径未执行 `blurRad`。遮罩按轮廓、颜色、模糊和有效透明度去重，图片柔化的键还包括图像及裁剪。保存只写原生效果属性。
 
 形状的仅描边阴影复用共享[描边轮廓](../../../modules/layout/src/stroke-contour.mbt)。三次曲线按既有 1/32 pt 容差有界细分，保留回折超出端点的部分。平滑闭合凸曲线使用相反绕向的内外边界，保留透明孔洞；真实角点继续应用原端帽、连接与斜接上限。曲线最多细分 12 层、4096 点，最终轮廓最多 4096 段，超限拒绝。直线路径沿原算法生成，曲面图共用同一实现。
 
-当前接受 `sx=sy=100000`、`kx=ky=0`。单遮罩最多 4194304 像素，每轴最多 4096，模糊半径最多 128 pt；轮廓、扫描、卷积及编码继续受工作和图片预算限制。非均匀填充透明度、缩放或倾斜阴影、组合/表格/图表阴影和其他扩展效果仍保护。高倍率输出沿用 144 dpi 遮罩，整份 C13 的 Office 视觉对照尚未通过。实现归 [shadow.mbt](../../../modules/formats/src/pptx/shadow.mbt)和 [shadow-raster.mbt](../../../modules/formats/src/pptx/shadow-raster.mbt)，验证范围归[测试说明](../testing.md#当前兼容证据入口)。
+当前接受 `sx=sy=100000`、`kx=ky=0`。单遮罩最多 4194304 像素，每轴最多 4096，模糊半径最多 128 pt。轮廓、扫描、卷积及编码继续受工作和图片预算限制。非均匀填充透明度、缩放或倾斜阴影、组合/表格/图表阴影和其他扩展效果仍保护。高倍率输出沿用 144 dpi 遮罩。C13 文字效果原件的 48 页与固定 ONLYOFFICE 10.0.0.170 参考完成严格画布及 PDF 比对。 [阴影读取](../../../modules/formats/src/pptx/shadow.mbt) · [阴影遮罩](../../../modules/formats/src/pptx/shadow-raster.mbt) · [测试说明](../testing.md#当前兼容证据入口)
 
 ### 内嵌图片的 TIFF 编码
 
@@ -34,7 +38,7 @@ MoonBit 以 144 dpi 生成临时 PNG 遮罩，Canvas 和 PDF 复用既有图片�
 
 矩形 WMF 图片可读取并编辑 `a:srcRect`。核心把保留的源区域映射到原图框，沿图框裁剪 Canvas 和 PDF 的矢量内容。默认裁剪控件沿用原校验、锁定和精确历史。裁剪只写当前图片的源矩形，保留 WMF、双色效果和图框。
 
-共享路径样式直接携带奇偶填充规则。WMF 与 EMF 共用 Canvas 的填充规则及 PDF 的 `f*/B*` 运算，取消同一路径的裁剪再填充，避免边缘覆盖重复计算。其他路径显式保持非零填充。实现归 [metafile.mbt](../../../modules/layout/src/metafile.mbt)、[positioned.mbt](../../../modules/layout/src/positioned.mbt)与 [PDF 写出](../../../modules/formats/src/pdf/write.mbt)，既有 TypeScript 绘制字段保持。
+共享路径样式直接携带奇偶填充规则。WMF 与 EMF 共用 Canvas 的填充规则及 PDF 的 `f*/B*` 运算。其他路径显式保持非零填充。实现归 [metafile.mbt](../../../modules/layout/src/metafile.mbt)、[positioned.mbt](../../../modules/layout/src/positioned.mbt)与 [PDF 写出](../../../modules/formats/src/pdf/write.mbt)，既有 TypeScript 绘制字段保持。
 
 输入最多 4 MiB、8192 条记录、256 个对象句柄和 65536 个路径段。校验 placeable 校验和、文件与记录边界、对象状态及绘制坐标。未知记录、调色板、位图、文字及其他光栅运算继续保护。当前 WMF 图片的平铺、目标内缩、阴影和其他外观编辑仍保护；跨稿剪贴板复制也保持保护，避免遗漏原资源。整页资格见[测试说明](../testing.md#当前兼容证据入口)。
 
@@ -80,13 +84,17 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 ### PPTX 自定义路径
 
-原生 `custGeom` 复用已有路径、文字、填充、裁剪、命中与事务。对象查询的 `preset` 为 `custom`。当前接受单个路径的移动、直线、三次贝塞尔曲线、椭圆弧和闭合命令，保留 `fill=norm/none` 与独立 `stroke` 开关。公式支持 `val`、`*/`、`+-`、`?:`、`abs`、`min`、`pin` 和 `cos`；按声明顺序求值，未知或重复导引及其他命令继续保护。原生 XY 手柄元数据校验后保留，调节控件尚未实现。图形尺寸变化时重新计算路径、文字矩形和连接点，预览取消不改源。
+原生 `custGeom` 支持多条路径，每条路径可声明坐标框、填充模式及描边开关。命令包括移动、直线、二次和三次贝塞尔、椭圆弧及闭合。DrawingML 导引按源顺序求值，`gdLst` 中的后续同名条目更新值。结果用于轮廓、文字框、连接点和手柄。未知公式、重复调节值及不支持的路径继续保护。可编辑的 XY 和极坐标手柄以 `guide-N` 标识，拖动后向 `avLst` 写入整数调节值。预览取消保留原源。
 
 导引沿 ONLYOFFICE 的毫米单位求值，数值路径坐标按 EMU 或声明的路径框缩放；文字框和连接点使用导引空间。椭圆射线角与路径比例先转换为参数角，再按象限生成原生三次曲线。填充采用非零绕数，支持非单调曲线、孔洞和框外部分；描边复用既有曲线命中。图片、渐变和阴影沿真实路径边界，未填充折线的外阴影使用端帽、连接和斜接轮廓，再进入既有覆盖与模糊计算。曲线的纯描边阴影仍保护。
 
-每对象最多 128 个导引、256 个连接点及 4097 条展开路径命令；公式最多 256 字符，导引名最多 128 字符。常量采用有符号 32 位整数，除零、非有限值及超限值拒绝。每页路径继续受绘制、图片和阴影预算限制。连接点索引为 0–255，并按目标实际点数检查；无目标端点仍要求索引零。源导引、未改部件和组保护保持，移动、缩放、外观、复制与精确历史沿既有命令。实现归 [custom-geometry.mbt](../../../modules/formats/src/pptx/custom-geometry.mbt)、[custom-arc.mbt](../../../modules/formats/src/pptx/custom-arc.mbt)、[path-hit.mbt](../../../modules/formats/src/pptx/path-hit.mbt)和 [stroke-contour.mbt](../../../modules/layout/src/stroke-contour.mbt)。单位与公式依据 [ONLYOFFICE Geometry](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Geometry.js#L159-L285)、[路径缩放](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Path.js#L696-L842)和[圆弧转换](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/ArcTo.js#L43-L245)，未复制执行代码。
+每对象最多 512 个导引、256 个连接点及 4097 条展开路径命令；公式最多 256 字符，导引名最多 128 字符。常量采用有符号 32 位整数，除零、非有限值及超限值拒绝。每页路径继续受绘制、图片和阴影预算限制。连接点索引为 0–255，并按目标实际点数检查；无目标端点仍要求索引零。源导引、未改部件和组保护保持，移动、缩放、外观、复制与精确历史沿既有命令。实现归 [custom-geometry.mbt](../../../modules/formats/src/pptx/custom-geometry.mbt)、[custom-arc.mbt](../../../modules/formats/src/pptx/custom-arc.mbt)、[path-hit.mbt](../../../modules/formats/src/pptx/path-hit.mbt)和 [stroke-contour.mbt](../../../modules/layout/src/stroke-contour.mbt)。单位与公式依据 [ONLYOFFICE Geometry](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Geometry.js#L159-L285)、[路径缩放](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Path.js#L696-L842)和[圆弧转换](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/ArcTo.js#L43-L245)，未复制执行代码。
 
 ### 更改形状类型
+
+预设目录包含 187 个 DrawingML 定义。新增定义与自定义路径共用求值器，已有专用轮廓及调节控件沿原路径工作。新增数据取自固定 [LibreOffice 预设定义](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/oox/source/drawingml/customshapes/presetShapeDefinitions.xml)。
+
+`editObjects({ action: "mergeShapes", operation })` 支持 `union`、`combine`、`fragment`、`intersect` 和 `subtract`。同一父级的 2–32 个可编辑闭合形状进入运算。曲线按有界精度细分，结果以 `custGeom` 写入原生源。首个结果复用源形状身份、文本和样式，其他碎片分配新身份。被引用、锁定或含未知几何的输入受保护。超过边数、交点工作量或结果数预算时拒绝整项编辑。[几何运算](../../../modules/layout/src/path-boolean.mbt) · [形状事务](../../../modules/formats/src/pptx/shape-boolean.mbt)
 
 扇形 `pie` 已接通读取、插入、类型修改、填充、图片裁剪、阴影、复制、变换及精确历史。原生 `adj1/adj2` 保留以 1/60000 度计的起止角，默认 0/16200000，计算时限制为 0–21599999。轮廓按顺时针跨越零度，起止相同表示一周；非圆椭圆先把中心射线转换为椭圆参数，再按象限分段。填充按扇区命中，空白角区不命中；两条半径和曲线描边可选择。文字采用椭圆内接矩形，四个连接点依次为右、下、左、上。角度调节控件尚未实现，未知或重复导引继续保护，非法数字拒绝打开。实现归 [pie.mbt](../../../modules/formats/src/pptx/pie.mbt)，依据 [ONLYOFFICE 扇形预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6448-L6486)及[椭圆弧](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/ArcTo.js#L42-L245)，未复制上游执行代码。
 
@@ -148,13 +156,13 @@ DrawingML `cap=all/none` 沿字符属性继承，缺省为 `none`。共享 `Text
 
 `editObjects({ action: "shapeAdjustment", name, value })` 修改所选本地预设形状的一个调节值，包含组成员。圆角 `adj` 为短边的 0–0.5 倍；单向/双向实心箭头的 `adj1` 为箭身占横向宽度的 0–1 倍，`adj2` 为箭头长度占短边的倍数，单向箭头的上限是方向边长除以短边，双向箭头再除以 2。数值按十万分之一保存，沿现有公式整数范围限制在 0–21474.83647。null 只移除该调节值，恢复预设默认值；其他调节值和源内容保留。规则依据 [ONLYOFFICE 预设几何](https://github.com/ONLYOFFICE/sdkjs/blob/b2f0aa1d5ca8c82e827ff3af6577d8edf913a2e7/common/Drawings/Format/CreateGeometry.js#L6947-L6981)，实现归 [`shape-adjustment.mbt`](../../../modules/formats/src/pptx/shape-adjustment.mbt)。
 
-对象查询的 `shapeAdjustments` 返回 `preset`、`reason` 和 `values`；各值包含 `name/value/maximum`，使用与命令相同的比例。默认面板以百分比显示调节值。输入有效数值时，画布预览所选形状的轮廓；按 Enter、Tab 或移开焦点提交一次修改，按 Esc 恢复。多选且数值不同时显示混合状态，恢复预设值保留同一形状的其他调节项。 Worker 命令 `previewShapeAdjustmentPptx` 接收当前修订、幻灯片、字体映射、调节项名称和数值，返回 `PptxPrintLayout`。传入 null 可预览预设默认值。预览保留当前编辑布局及历史。任一对象锁定 `noAdjustHandles`、未知调节源、所选形状不支持该项或数值越过几何上限时，整项拒绝。无变化不新增历史。修改与派生的字体缩小或形状自动尺寸合为一项历史，保留文字、身份、选择及非目标部件；保存重开后可继续修改。继承对象和任意自定义几何编辑继续实施。
+对象查询的 `shapeAdjustments` 返回 `preset`、`reason` 和 `values`；各值包含 `name/value/maximum`，使用与命令相同的比例。默认面板以百分比显示调节值。输入有效数值时，画布预览所选形状的轮廓；按 Enter、Tab 或移开焦点提交一次修改，按 Esc 恢复。多选且数值不同时显示混合状态，恢复预设值保留同一形状的其他调节项。 Worker 命令 `previewShapeAdjustmentPptx` 接收当前修订、幻灯片、字体映射、调节项名称和数值，返回 `PptxPrintLayout`。传入 null 可预览预设默认值。预览保留当前编辑布局及历史。任一对象锁定 `noAdjustHandles`、未知调节源、所选形状不支持该项或数值越过几何上限时，整项拒绝。无变化不新增历史。修改与派生的字体缩小或形状自动尺寸合为一项历史，保留文字、身份、选择及非目标部件；保存重开后可继续修改。自定义几何使用原生手柄入口。继承对象仍受保护。
 
 缺口右箭头使用 `notchedRightArrow`，复用单向箭头的 `adj1/adj2`：默认均为 0.5，箭杆比例范围 0–1，箭头长度上限为宽度/短边。缺口横坐标为有效箭杆比例乘以有效箭头长度，原生轮廓共 8 个顶点；文字左右同时避开该长度，四个连接点依次位于上肩、缺口尖端、下肩和右尖端。箭杆手柄位于右边框，箭头长度手柄位于上肩。导入、默认插入、类型修改、数值与手柄编辑、命中、复制及 Canvas/PDF 共用现有事务与几何；越界编辑拒绝，未知公式继续保留源并诊断。规则依据 [ONLYOFFICE 缺口右箭头](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6316-L6350)，实现归 [preset-shapes.mbt](../../../modules/formats/src/pptx/preset-shapes.mbt)、[connection-sites.mbt](../../../modules/formats/src/pptx/connection-sites.mbt)及[adjustment-gesture.mbt](../../../modules/formats/src/pptx/adjustment-gesture.mbt)。
 
-单选可调本地形状时，`selectionPptx` 的 `adjustmentHandles` 返回最多三个 `{ name, x, y }` 页面坐标，顺序与 `shapeAdjustments.values` 一致。圆角矩形、单向/双向、三向/四向、左上双向及折弯向上箭头、三角形、平行四边形、梯形、六边形、八边形、十字、四角星、五角星、六角星、八角星、十角星、十二角星、燕尾形和五边形箭头使用标准 XY 调节位置；旋转、翻转及父容器缩放沿对象矩阵。受保护、多选、文字选择及无调节项时返回空数组。既有 `handles` 继续表示尺寸或连接线端点。
+单选可调本地形状时，`selectionPptx` 的 `adjustmentHandles` 返回 `{ name, x, y }` 页面坐标。专用预设手柄按 `shapeAdjustments.values` 排列。通用预设和自定义几何按 `ahLst` 排列，最多 128 个。圆角矩形、单向/双向、三向/四向、左上双向及折弯向上箭头、三角形、平行四边形、梯形、六边形、八边形、十字、四角星、五角星、六角星、八角星、十角星、十二角星、燕尾形和五边形箭头使用标准 XY 调节位置；旋转、翻转及父容器缩放沿对象矩阵。受保护、多选、文字选择及无调节项时返回空数组。既有 `handles` 继续表示尺寸或连接线端点。
 
-默认 Canvas 用黄色菱形绘制调节点。在指针周围 6 个 CSS 像素内选择中心最近的手柄。调节点和尺寸手柄距离相同时，优先选择调节点。参数面板提供键盘入口。`beginPptx` 使用 `kind="adjustment"`，后续 `dragPptx` 的 `handle=1/2` 对应该项顺序，`dx/dy` 是相对手势起始指针的页面位移。核心逆变换到局部轴，忽略垂直于该轴的位移，并限制在当前几何上限。候选显示预览，revision、已提交源及历史保持；回到起点无历史，松开将最终调节和必要文字适配合为一项历史，Escape、指针取消及丢失捕获使用现有取消路径。旧身份、锁定、无效手柄、字体/布局及资源失败保持最后有效候选和已提交源。位置与拖动规则参考 [ONLYOFFICE 预设 XY 调节](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6950-L6982)及[逆变换与上下限](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/AdjustmentTracks.js#L195-L252)，实现归 [`adjustment-gesture.mbt`](../../../modules/formats/src/pptx/adjustment-gesture.mbt)。
+默认 Canvas 用黄色菱形绘制调节点。在指针周围 6 个 CSS 像素内选择中心最近的手柄。调节点和尺寸手柄距离相同时，优先选择调节点。参数面板提供键盘入口。`beginPptx` 使用 `kind="adjustment"`，后续 `dragPptx` 的 从 1 开始的 `handle` 对应当前调节手柄顺序，`dx/dy` 是相对手势起始指针的页面位移。核心逆变换到局部轴，忽略垂直于该轴的位移，并限制在当前几何上限。候选显示预览，revision、已提交源及历史保持；回到起点无历史，松开将最终调节和必要文字适配合为一项历史，Escape、指针取消及丢失捕获使用现有取消路径。旧身份、锁定、无效手柄、字体/布局及资源失败保持最后有效候选和已提交源。位置与拖动规则参考 [ONLYOFFICE 预设 XY 调节](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L6950-L6982)及[逆变换与上下限](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/AdjustmentTracks.js#L195-L252)，实现归 [`adjustment-gesture.mbt`](../../../modules/formats/src/pptx/adjustment-gesture.mbt)。
 
 旋转使用 `{ action: "rotate", angle }`，绝对角度为 -360°–360°，核心舍入到 1/60000°。`{ action: "flip", axis: "horizontal" | "vertical" }` 切换局部水平/垂直翻转。`{ action: "layer", order: "front" | "back" | "forward" | "backward" }` 调整本地顶层对象或同组成员的源顺序。三者均支持同一父容器中的本地对象集合，组作为一个对象处理。各操作保留位置、尺寸、对象身份、文字、裁剪和关系；相同角度与层次边界不新增历史。旋转独立保持各对象自身中心点；翻转分别反转各对象的局部轴状态。文字、图形、图片、命中和选区消费同一矩阵。`geometry` 返回源有效 `rotation/flipX/flipY`，`rotateReason/arrangeReason` 返回对应保护原因。`noRot` 仅阻止旋转；继承、跨父组选择与原有变换锁继续保护。默认 UI 提供角度、翻转及四种层次操作。
 
@@ -237,6 +245,8 @@ PPTX 图片接受标准扩展 `{28A0092B-C50C-407E-A947-70E740481C1C}` 中的 `a
 核心先把有效源裁剪映射到目标矩形，再同时裁剪到该矩形与形状轮廓或页面。内缩留白不会露出被裁掉的源像素。目标矩形按[图片绘制方向](#平铺参数与图片绘制方向)建立，透明度乘源像素 alpha；Canvas、PNG/JPEG 和 PDF 复用同一图元。读取支持本地、版式、母版与主题来源；对象内缩编辑要求本地图片或填充。替换图片、透明度及同模式格式编辑保留目标矩形；不改变对象外框、文字、图片字节或现有关系。非目标源保持，同值不增加历史，混合输入和设置可精确撤销并保存重开。
 
 独立栅格图片先绘制裁剪后的图像，再沿形状轮廓绘制已解析的原生边框。边框保留线宽、颜色及受支持线型，使用共同的幻灯片绘制路径。
+
+`imageCropShape` 更新所选栅格图片的闭合预设，保留源裁剪 `srcRect`。`imageRecolor` 写入有序的 `grayscale`、`luminance`、`bilevel` 和 `duotone` 参数，最多八项，其中最多一项双色调。亮度与对比度按十万分之一传入，范围为 −100000–100000。颜色变换保留原像素 alpha，原图片部件及关系随保存保留，Canvas、缩略图和 PDF 使用相同变换。浏览器回退解码后也由核心变换像素。[图片编辑](../../../modules/formats/src/pptx/picture-appearance-edit.mbt) · [重着色](../../../modules/formats/src/pptx/picture-raster-effect.mbt)
 
 目标展开后的图片宽高与位置绝对值不超过 1e9 pt，并继续遵守图片、输出和历史预算。空矩形、未知源、保护及预算失败整体拒绝。实现归 [`image-insets.mbt`](../../../modules/formats/src/pptx/image-insets.mbt)，目标与源矩形的组合依据 [ONLYOFFICE drawBlipFillStretch](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/ShapeDrawer.js#L1778-L1834)，未复制上游源码。
 
@@ -431,6 +441,8 @@ P6 基础与检查边界归 [P6 结果](../../implemented/p6-pptx-editing.md)，
 
 ### 连接线
 
+插入、端点变动或同页障碍变化时，未锁定的折线和曲线连接符检查当前路线。障碍使用外扩的同页叶对象包围盒，包含组内对象并排除绑定端点。已有路线穿过障碍时，核心在原生三段和五段预设之间按长度与出射法线评分，再回写调节值与两端引用。`custGeom` 使用连接点角度，专用预设使用中心到连接点的方向。曲线按折线采样，搜索范围为端点矩形内最多 32 个相交障碍。无可表示路线、退化端点框或受保护几何保留现有路线。[绕障路径](../../../modules/formats/src/pptx/connector-routing.mbt)
+
 同一幻灯片上的连接线可以引用另一个组内的形状。读取时校验引用和连接点，并按文件保存的连接线几何绘制到画布和 PDF。跨父组的重连以及需要重新计算这些连接线的移动受编辑保护。
 
 `PresentationEditor.editObjects({ action: "insertConnector", kind, start, end })` 创建原生 `p:cxnSp`。必填 `kind` 与原生预设的对应关系见下表。`connectorEndpoints` 用相同的类型和两端参数修改唯一选中的连接线；显式切换类型与端点修改合为一项历史，新类型恢复默认调节点。MoonBit 使用 `InsertConnector(kind, start, end)` / `ConnectorEndpoints(kind, start, end)` 及 `ConnectorEnd`，Wasm/Web 导出 `PptxConnectorEnd`：`{ x, y, target, site }`。坐标使用磅；`target=""` 表示自由端点，`site` 必须为 0。创建时连接线及目标位于顶层。编辑时 `target` 须属于同一源部件、同一直接父容器；坐标由目标的原生连接点计算，输入坐标仍须有限且有界。自由端点与查询端点始终使用页面坐标。
@@ -451,9 +463,9 @@ P6 基础与检查边界归 [P6 结果](../../implemented/p6-pptx-editing.md)，
 
 `PptxObject.connector` 对连接线返回 `{ kind, start, end, reason }`，其他对象为 `null`。无法解析端点时，类型和两端均为 `null`，并返回保护原因。默认面板可创建或切换连接线类型，选择两端的对象和命名连接点，修改自由坐标或断开连接。线宽、颜色、虚线、装饰及 Canvas/PDF 路径复用既有直线实现。端点写入和目标联动各随本次编辑形成一项历史，保存重开后保留原生连接关系。
 
-双段直角折线在局部框内沿 `(0,0)`、`(w,0)`、`(w,h)` 绘制，不含调节导引。翻转、旋转和零尺寸轴沿既有矩阵，箭头取首末非零段方向。命中、Canvas/PDF、端点拖动、目标联动、类型切换、组合复制和精确历史共用既有路径；未知导引继续保护。固定转折不自动避障。几何依据 [ONLYOFFICE 直角折线预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L1214-L1221)，未复制执行代码。
+双段直角折线在局部框内沿 `(0,0)`、`(w,0)`、`(w,h)` 绘制，不含调节导引。翻转、旋转和零尺寸轴沿既有矩阵，箭头取首末非零段方向。命中、Canvas/PDF、端点拖动、目标联动、类型切换、组合复制和精确历史共用既有路径；未知导引继续保护。自动绕障可改用三段或五段预设。几何依据 [ONLYOFFICE 直角折线预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L1214-L1221)，未复制执行代码。
 
-三段折线的原生 `adj1` 指定转折横坐标，缺省为框宽的 50%；当前支持框内 0–100%，原生导入、现有形状调节面板及拖动手柄使用同一值，恢复时移除局部声明。主体沿起点、转折上端、转折下端、终点绘制；箭头取实际首末非零段方向，水平或垂直退化仍保持。命中、Canvas 与 PDF 共用该路径。目标联动、端点拖动及组合复制保留类型与调节点；显式切换类型受 `noChangeShapeType` 锁保护。框外调节点、未知或含注释的几何替换继续保护源，不自动规划避障路径。依据 [ONLYOFFICE 折线预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L1222-L1232)。
+三段折线的原生 `adj1` 指定转折横坐标，缺省为框宽的 50%；当前支持框内 0–100%，原生导入、现有形状调节面板及拖动手柄使用同一值，恢复时移除局部声明。主体沿起点、转折上端、转折下端、终点绘制；箭头取实际首末非零段方向，水平或垂直退化仍保持。命中、Canvas 与 PDF 共用该路径。目标联动、端点拖动及组合复制保留类型与调节点；显式切换类型受 `noChangeShapeType` 锁保护。框外调节点、未知或含注释的几何替换继续保护源，自动绕障适用上文的路线范围。依据 [ONLYOFFICE 折线预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L1222-L1232)。
 
 四段折线 `bentConnector4` 使用两个原生导引。`adj1` 指定转折横坐标，`adj2` 指定转折纵坐标，均缺省为 0.5，当前沿用框内 0–1 范围。路径为 `(0,0)`、`(w*adj1,0)`、`(w*adj1,h*adj2)`、`(w,h*adj2)`、`(w,h)`。水平手柄位于 `(w*adj1,h*adj2/2)`，垂直手柄位于 `(w*(1+adj1)/2,h*adj2)`；默认面板分别显示水平和垂直转折位置。修改一个导引保留另一个，恢复只移除所选局部声明。原生导入、两个控件、旋转/翻转后的拖动候选、端点联动、类型切换、组合复制、箭头、命中、Canvas/PDF、精确历史及重开共用已有事务。框外导引及未知几何继续保护。依据 [ONLYOFFICE 四段折线预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/CreateGeometry.js#L1234-L1252)，未复制执行代码。
 
@@ -475,7 +487,7 @@ P6 基础与检查边界归 [P6 结果](../../implemented/p6-pptx-editing.md)，
 
 核心按实际字体度量生成不换行、水平/垂直居中、随文字调整大小的框，再置于页面中央。全部文字成为活动选择，默认面板把焦点交还原生输入，首次键入可直接替换。输入、字号或框设置变化复用既有自动适配；首次插入和后续输入各自进入一项精确历史。保存重开、Canvas、PNG/JPEG 和静态 PDF 使用同一排版。其他对象、关系及未改部件保留。
 
-`text` 必须含非空白内容，沿现有对象文字规则接受有效 XML 字符、LF 段落、软换行和 Tab；最多 32767 个 UTF-16 单元、256 段，每段最多 4096 单元。旧 revision、活动候选、放映、保护、字体及尺寸/输出/历史预算失败原子拒绝。框尺寸沿既有 14400 pt 上限。文字描边、渐变、阴影、弯曲及三维艺术字继续实施，已有变形节点继续诊断并保护源。
+`text` 必须含非空白内容，沿现有对象文字规则接受有效 XML 字符、LF 段落、软换行和 Tab；最多 32767 个 UTF-16 单元、256 段，每段最多 4096 单元。旧 revision、活动候选、放映、保护、字体及尺寸/输出/历史预算失败原子拒绝。框尺寸沿既有 14400 pt 上限。横排艺术字复用上述文字外观。弯曲和三维文字沿既有诊断保留源。
 
 不换行只关闭自动断行；对齐、RTL、制表位和命中继续使用实际框宽。核心不再用极大虚拟宽度对齐，并在段落缓存中区分是否换行。实现归 [`word-art.mbt`](../../../modules/formats/src/pptx/word-art.mbt)、[`text-frame.mbt`](../../../modules/layout/src/text-frame.mbt)和默认 [`word-art.tsx`](../../../packages/ui/src/word-art.tsx)。文字框、无底色/边框、54 pt、居中与自动适配参考 [ONLYOFFICE createTextArt](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/CommonController.js#L8794-L8912)，插入历史和整段选择参考 [AddTextArt](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Presentation.js#L11071-L11103)。五种纯色配方按 GenOffice 功能清单选择；未复制上游执行代码。
 
@@ -496,6 +508,8 @@ P6 基础与检查边界归 [P6 结果](../../implemented/p6-pptx-editing.md)，
 单式沿 16 层、256 个结构节点和 4096 个文字单元的上限，PPTX 单式 XML 另限 2048 节点。文字框、页面字形、图元、资源和历史预算沿既有路径；未支持的数学源给出对象诊断并保护源，缺数学字体时输出明确失败。实现归 [PPTX 数学读取](../../../modules/formats/src/pptx/math-read.mbt)和[段落绘制](../../../modules/formats/src/pptx/layout.mbt)。DrawingML 数学字符属性依据 [ONLYOFFICE 数学内容](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/DocxFormat/Math/oMathContent.cpp#L2393-L2406)。
 
 ### PPTX 基础图表
+
+原生组合、ChartEx 瀑布、漏斗及内嵌单元格更新见[复合图表与内嵌工作簿](pptx-editing.md#复合图表与内嵌工作簿)。
 
 `editObjects({ action: "insertChart", kind, title, data, x, y, width, height })` 插入簇状柱形图 `column`、条形图 `bar`、堆积柱形图 `stackedColumn`、堆积条形图 `stackedBar`、百分比堆积柱形图 `percentStackedColumn`、百分比堆积条形图 `percentStackedBar`、带圆形数据点的折线图 `line`、堆积折线图 `stackedLine`、百分比堆积折线图 `percentStackedLine`、饼图 `pie`、面积图 `area`、堆积面积图 `stackedArea`、百分比堆积面积图 `percentStackedArea`、散点图 `scatter`、雷达图 `radar` 或圆环图 `doughnut`。选中单个本地图表后，`{ action: "chartData", kind, title, data }` 修改类型、标题和数据。对象查询的 `chart` 返回 `{ kind, title, data, legend }`，其他对象为 `null`。`chartDataReason` 返回当前对象数据修改的独立保护原因，空串表示可用；核心写入与默认面板使用相同原因。非图表对象返回具体原因，传输层拒绝缺失或非字符串字段。
 
@@ -547,9 +561,9 @@ MoonBit 生成原生 `graphicFrame`、`barChart`、`lineChart`、`pieChart`、`d
 
 原生 `graphicFrame` 的 diagram 通过内部 `diagramData` 关系读取数据模型，再解析数据模型记录的 `diagramDrawing` 关系。关系可归幻灯片或数据模型；外部、缺失和歧义目标不作为预览。缓存分支复用现有形状、图片、连接线、主题颜色与文字布局。读取视图只映射 DrawingML 容器命名空间，原 XML 和部件字节保持不变。
 
-当前支持根部无附加组变换的平面缓存、纯色背景及独立文字框。`txXfrm` 的偏移和尺寸按形状框归一化，文字布局与裁剪共用该矩形，再叠加正文边距。文字框优先于预设形状的内接文字区域，依据 [ONLYOFFICE getTextRect](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L2148-L2173)。文字与形状须使用相同旋转和翻转；不同方向、嵌套缓存组、未知对象或效果继续给出诊断。缓存和原生框均只读，不能通过形状编辑改写原生 SmartArt。空缓存或未提供缓存扩展时使用下述原生层级布局。共享对象、部件和文本预算继续生效。实现归 [`diagram-preview.mbt`](../../../modules/formats/src/pptx/diagram-preview.mbt)。
+当前支持根部无附加组变换的平面缓存、纯色背景及独立文字框。`txXfrm` 的偏移和尺寸按形状框归一化，文字布局与裁剪共用该矩形，再叠加正文边距。文字框优先于预设形状的内接文字区域，依据 [ONLYOFFICE getTextRect](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L2148-L2173)。文字与形状须使用相同旋转和翻转；不同方向、嵌套缓存组、未知对象或效果继续给出诊断。缓存形状沿派生对象的编辑保护。共享对象、部件和文本预算继续生效。实现归 [`diagram-preview.mbt`](../../../modules/formats/src/pptx/diagram-preview.mbt)。
 
-C0 原件的结构、源保留、背景编辑和保存重开已检查。Office 行框按 ONLYOFFICE 采用 OS/2 度量及负自动行间隙；PDF 源字体的度量保持。原件及背景编辑后的 Canvas、SDK PDF 和独立保存重开均匹配固定参考，沿用原容差。保留与 LibreOffice 的基线分歧。上述缓存资格独立保留；原生 SmartArt 编辑仍受保护，证据见[测试说明](../testing.md#当前兼容证据入口)。
+C0 原件的结构、源保留、背景编辑和保存重开已检查。Office 行框按 ONLYOFFICE 采用 OS/2 度量及负自动行间隙；PDF 源字体的度量保持。原件及背景编辑后的 Canvas、SDK PDF 和独立保存重开均匹配固定参考，沿用原容差。保留与 LibreOffice 的基线分歧。上述缓存资格独立保留，证据见[测试说明](../testing.md#当前兼容证据入口)。
 
 C13 第 7–14 页的九个缓存图现已读取，独立文字框不再阻断整图。正常 UI 的八页显示、PDF 导出、背景编辑、精确历史、非目标部件保留和新 Worker 重开通过。`hierarchy4` 缓存现按布局定义识别字号重算规则。核心沿 `presOf` 关系关联内容节点，在同组可容纳的 5–65 pt 整数字号中取共同值；`custT` 自定义文字保留原字号。占位文字受自己的容量限制，不压低已填写内容的字号。显式边距、原行距和段前间距保持，其余边距随字号缩放。字号适配复用共享段落的最小词宽和高度测量。依据 [ONLYOFFICE 同组与占位文字适配](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L4912-L5003)和[缓存层级分组](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Data.js#L8424-L8426)，实现归 [`diagram-cache-font.mbt`](../../../modules/formats/src/pptx/diagram-cache-font.mbt)及 [`diagram-font.mbt`](../../../modules/formats/src/pptx/diagram-font.mbt)。
 
@@ -557,7 +571,13 @@ C13 第 7–14 页的九个缓存图现已读取，独立文字框不再阻断�
 
 原生布局读取内部 `diagramLayout`、`diagramQuickStyle` 和 `diagramColors` 关系。当前接受默认方向的 `orgChart1`：顶层节点可有叶子子节点及一个助手。核心按各层占用范围排列，再居中缩放。尺寸、间距、字体范围及边距取自布局约束。主题填充和描边复用现有形状解析。字号在整张图内取共同可容纳的整数值。默认段落使用 0.9 倍自动行高及字号 0.42 倍的段后间距，与固定 ONLYOFFICE 行为核对。
 
-数据图限制 128 个内容节点、4096 个点、4096 条连接及 32 层验证。布局另限制为上述两层范围，文字总量不超过 32767。重复身份、断开图、循环或多个父节点拒绝。方向、分支、算法、非均匀尺寸/边距及未实现的直接样式覆盖保持诊断。原生数据、关系和 XML 字节保留，生成视图只读。原件及缓存回归的背景编辑、精确历史、源保留、SDK/外部保存重开和 PDF 输出通过。更深层、多个助手、挂起/反向分支及原生编辑继续实施。实现归 [`diagram-native.mbt`](../../../modules/formats/src/pptx/diagram-native.mbt)、[`diagram-native-layout.mbt`](../../../modules/formats/src/pptx/diagram-native-layout.mbt) 和 [`diagram-font.mbt`](../../../modules/formats/src/pptx/diagram-font.mbt)。
+数据图最多 128 个内容点（含文档根）、4096 个全部点、4096 条连接及 32 层。严格布局限上述两层范围，文字总量不超过 32767。重复身份、断开图、循环或多个父节点拒绝。严格布局遇到未覆盖的方向、算法、非均匀尺寸或边距以及直接样式覆盖时报告诊断。无编辑时保留原生数据、关系和 XML 字节。原件及缓存回归已覆盖背景编辑、精确历史、源保留、SDK 和外部保存重开、PDF 输出。实现归 [`diagram-native.mbt`](../../../modules/formats/src/pptx/diagram-native.mbt)、[`diagram-native-layout.mbt`](../../../modules/formats/src/pptx/diagram-native-layout.mbt) 和 [`diagram-font.mbt`](../../../modules/formats/src/pptx/diagram-font.mbt)。
+
+有可读取的非空缓存时优先绘制缓存。缓存缺失或为空时，核心尝试严格组织图布局，再为已识别的列表、流程、循环、层级、矩阵、关系或金字塔模板生成近似布局。只支持原生布局标识的已识别集合，其他布局的源数据和缓存继续保留。[模板映射](../../../modules/formats/src/pptx/diagram-template.mbt)
+
+组织图近似布局读取演示点 `presLayoutVars/hierBranch`。值 `l` 和 `r` 分别把直接下属从上往下放在左侧和右侧，`hang` 成对排列。反向布局先放右侧。助手占下属之前的独立一行。子树保留独立占位，节点和连接线缩放到图框内。标准分支使用多层树。连线使用直段，Office 的逐级约束、尺寸和局部样式仍存在差异。[悬挂布局](../../../modules/formats/src/pptx/diagram-org-chart.mbt)
+
+所选本地原生节点可调用 `diagramText` 更新标签。标签限单段、零或一个普通文本片段。现存缓存需能将该标签唯一关联到内容节点，且改动前模型和缓存文字一致。`diagramStructure` 接受 `addSibling`、`delete`、`moveEarlier`、`moveLater`，层级图另接受 `addChild`、`promote` 和 `demote`。操作移动或删除完整分支，图中须保留至少一个节点。升级后置于原父分支之后，降级后成为前一同级节点的子节点。结构编辑复用未删除内容节点身份，按支持的模板重新计算形状、模型关系和缓存。缓存缺失时创建 DrawingML 部件、内容类型和内部关系。模型和缓存共用一次历史事务。一对一演示点保留源属性；有分支变量的多重关联继续保护结构编辑。共享部件、未知布局、锁定编辑、含嵌套组或媒体的缓存和特殊文本关联也受保护。只更新现有模型和绘图部件时，未改动的独立形状可复用场景块。新建关系、图像或包级部件变化可使场景缓存失效。[标签编辑](../../../modules/formats/src/pptx/diagram-edit.mbt) · [结构编辑](../../../modules/formats/src/pptx/diagram-structure.mbt)
 
 ### 简化 SmartArt 图示
 
@@ -565,7 +585,7 @@ C13 第 7–14 页的九个缓存图现已读取，独立文字框不再阻断�
 
 MoonBit 使用 `InsertDiagram(DiagramSettings)` 计算布局，生成矩形、文字和带箭头的原生 `p:cxnSp` 直线连接线。连接线位于节点下方，端点引用原生连接点。形状、组及引用复用既有创建和子树复制的身份分配，保存为普通 `p:grpSp`，不创建原生 diagram 部件或模板元数据。插入后沿普通组/成员事务修改文字、格式、几何、复制及取消组合；连接点跟随目标变换，副本引用映射到副本节点。
 
-默认面板提供三种模板及逐行标签，位置和大小使用现有对象输入，并说明保存为可编辑形状和连接线。一次插入一项历史，成功后选中新组。文字放不进节点、缺字体、身份耗尽、资源或输出预算失败时整项拒绝，保留源和选择，不消耗身份。画布、重开及 PDF 共用已有图元。原生 SmartArt 导入及更广模板兼容归 P14。
+默认面板提供三种模板及逐行标签，位置和大小使用现有对象输入，并说明保存为可编辑形状和连接线。一次插入一项历史，成功后选中新组。文字放不进节点、缺字体、身份耗尽、资源或输出预算失败时整项拒绝，保留源和选择，不消耗身份。画布、重开及 PDF 共用已有图元。原生 SmartArt 读取和节点编辑归 [P19](../../implemented/p19-pptx-graphics-smartart-and-motion.md#p192-原生-smartart)。
 
 实现归 [`diagram.mbt`](../../../modules/formats/src/pptx/diagram.mbt)、[`object-markup.mbt`](../../../modules/formats/src/pptx/object-markup.mbt)及 [`pptx-diagram.tsx`](../../../packages/pptx/src/react/pptx-diagram.tsx)。模板布局是 SDK 的简化规则；底层对象参考 [ONLYOFFICE SmartArt 形状生成](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/SmartArts/SmartArtTree.js#L1838-L1864)，未复制其执行代码。连接点规则归[连接线](#连接线)。
 

@@ -1,4 +1,5 @@
 export type { DocumentSources } from "./document-sources.js";
+export type { DocxReviewView } from "../core/docx-command-review.js";
 export type {
   DocumentTableOfContents,
   DocumentIndexes,
@@ -8,6 +9,7 @@ export type {
 } from "./document-page.js";
 export type {
   DocumentComments,
+  DocumentContentControls,
   DocumentRevisions,
   DocumentNotes,
   DocumentNoteNumbering,

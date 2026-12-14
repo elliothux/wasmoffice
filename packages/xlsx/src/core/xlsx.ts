@@ -1,5 +1,13 @@
 export * from "./xlsx-subtotal.js";
 export * from "./xlsx-consolidate.js";
+export type {
+  XlsxPane,
+  XlsxSplitPane,
+  XlsxSplitEdit,
+  XlsxSplitScroll,
+  XlsxSplitViewport,
+} from "./xlsx-split.js";
+import type { XlsxSplitScroll } from "./xlsx-split.js";
 
 export * from "./xlsx-comments.js";
 export * from "./xlsx-shapes.js";
@@ -14,6 +22,12 @@ export {
 export * from "./xlsx-timeline.js";
 export type { XlsxSlicerView } from "./xlsx-slicer-view.js";
 export type { XlsxQuery } from "./xlsx-query.js";
+export type {
+  XlsxExternalWorkbook,
+  XlsxGoalSeekResult,
+  XlsxGoalSeekSettings,
+  XlsxIterationSettings,
+} from "./xlsx-what-if.js";
 export type { XlsxProtection } from "./xlsx-protection.js";
 export * from "./xlsx-clipboard.js";
 export {
@@ -135,6 +149,7 @@ export interface GridViewport {
   slicerHover?: { object: string; index: number };
   /** Hide the source text of this shape in the current viewport while editing. */
   editingShapeText?: string;
+  splitScroll?: XlsxSplitScroll;
 }
 
 export type CellValue =
@@ -148,6 +163,12 @@ export interface CellRange {
   left: number;
   bottom: number;
   right: number;
+}
+
+export interface XlsxSpill {
+  anchor: string;
+  range: CellRange;
+  shadow: boolean;
 }
 
 export interface XlsxCell {
@@ -164,6 +185,8 @@ export interface XlsxCell {
   calculationReason: string;
   display: string;
   readOnlyReason: string;
+  richText?: boolean;
+  spill: XlsxSpill | null;
 }
 
 export type XlsxClearMode = "contents" | "formats" | "all";
@@ -185,6 +208,7 @@ export interface XlsxInputLimits extends InputLimits {
   readonly imageBytes: number;
   readonly rgbaBytes: number;
   readonly delimitedBytes: number;
+  readonly externalWorkbookBytes: number;
 }
 
 /** Apply core input ceilings before encoding or Worker cloning. */
@@ -200,6 +224,11 @@ export function checkXlsxByteInput(
     return;
   }
   if (!("bytes" in command)) return;
+  if (command.operation === "bindExternalWorkbookXlsx") {
+    if (command.bytes !== null)
+      checkByteInput(command.bytes, limits.externalWorkbookBytes);
+    return;
+  }
   let ceiling = limits.imageBytes;
   if (command.operation === "imageXlsx") ceiling = limits.rgbaBytes;
   else if (command.operation === "openXlsx")

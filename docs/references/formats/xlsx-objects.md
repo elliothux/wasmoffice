@@ -2,13 +2,23 @@
 
 [格式合同目录](../formats.md)
 
+### 溢出轮廓
+
+当前查询和普通或紧凑视口的 `XlsxCell.spill` 为 `null` 或 `{ anchor, range, shadow }`。 `anchor` 是 A1 形式的公式地址，`range` 使用从 1 开始的工作表坐标。锚格公式可编辑，溢出格的公式栏显示只读结果及所属锚格。选中其中一格时，`XlsxSelectionGeometry.spillRects` 返回按滚动、隐藏轴和冻结窗格裁剪的矩形，画布以蓝色绘制完整范围。保存和打印沿各结果单元格的当前缓存和样式。
+
 ### 冻结窗格
 
 `editSheet({ action: "freeze", rows, columns })` 冻结起始的指定数量行列，`0, 0` 取消冻结。`rows` 为 0–1048575，`columns` 为 0–16383 的整数。`XlsxQuery.frozen` 返回数量和 `readOnlyReason`。在「视图 → 冻结窗格」菜单和工作表视图侧栏可冻结首行、首列、活动单元格之前的行列，或仅冻结到指定行或列。反向拖选时以起拖格为基准。选择单轴会取消另一轴冻结。两处共用可用状态，当前设置对应的命令会禁用。执行前先提交单元格草稿。RTL 视图的起始列位于右侧。
 
 核心修改主窗口 `sheetView` 的 pane 和 selection，保留视图属性、注释及其他窗口的源内容。冻结首行、首列或取消冻结时保留多个选区及活动单元格。一次操作进入既有历史，相同数量不增加历史；预算或保护失败保持原状态。操作不改变单元格、样式、公式缓存、calcChain 或打印。工作簿窗口保护和未知视图元数据阻止修改，未知公式继续遵循既有只读边界。
 
-网格读取普通 LTR/RTL 的 `frozen` / `frozenSplit` 视图；普通拆分窗格（含省略 state 的 pane）以单窗格显示，可编辑单元格，「详情」会解释显示方式。保存保留原生拆分设置。一个 R0 区域内最多绘制四个裁剪窗格，共享 4096 格和 262144 UTF-16 文字预算；核心负责命中、滚动定位及合并格跨边界。`XlsxViewport.cells[].clip` 给出所属窗格，合并格按地址去重。`XlsxSelectionGeometry` 保留锚点矩形并返回最多四个 `rects`；覆盖层绘制这些矩形，原生输入受所属窗格裁剪。
+网格读取普通 LTR/RTL 的 `frozen` / `frozenSplit` 视图。一个 R0 区域内最多绘制四个裁剪窗格，共享 4096 格和 262144 UTF-16 文字预算。核心负责命中、滚动定位和合并格跨边界。`XlsxViewport.cells[].clip` 给出裁剪区域。`XlsxSelectionGeometry` 返回锚点矩形及最多四个 `rects`，原生输入受活动窗格裁剪。
+
+### 拆分窗格
+
+`editSheet({ action: "splitPanes", xSplit, ySplit, topLeftCell?, activePane? })` 新建或移动普通分隔条。两轴以二十分之一磅计，零关闭对应轴。核心读取 `state="split"` 及省略 `state` 的原生窗格。`XlsxQuery.split` 返回两轴、主窗格首格 `primaryCell`、拆分侧首格 `topLeftCell` 及 `activePane`。
+
+`viewport` 的 `splitScroll` 指定 `rightScroll`、`bottomScroll` 和 `activePane`。左右、上下两侧可分别滚动。命中、键盘导航、选区与编辑映射到同一工作表。默认视图面板提供拆分开关，分隔条可拖动。修改视图生成一项历史，滚动只更新当前视口。保存保留主 `sheetView` 的原生 pane 和 selection。窗口保护和未知视图元数据继续阻止修改。实现归 [`split-pane.mbt`](../../../modules/formats/src/xlsx/split-pane.mbt)和 [`spreadsheet-split.ts`](../../../packages/xlsx/src/web/spreadsheet-split.ts)。
 
 ### 行列分组与折叠
 
@@ -41,7 +51,7 @@ RTL 改变列排列，不镜像字形，也不改变单元格值、格式、计�
 
 自动适配测量当前显示文字，并将物理宽度换回源字符宽度；后续原生输入沿既有自动尺寸事务更新。统计、筛选及 CSV/TSV 值输出继续使用实际计算值。公式显示不写公式结果缓存，也不移除 calcChain。受保护表的隐藏公式在公式视图中不显示，公式栏输入为空，查询 `formula` 为 `null`；隐藏标记读取本地及基础样式，显式保护覆盖沿 `applyProtection` 解释。源包保留，支持正常保存和计算。
 
-操作沿冻结窗格的普通视图和保护边界执行。窗口保护、未知视图元数据及既有未知公式只读边界仍会拒绝修改。拆分窗格的分隔条及各窗格独立滚动仍待实现。行为参考 [ONLYOFFICE 显示开关与方向事务](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L8020-L8094)、[公式视图文字](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L9493-L9674)、[编辑文字与保护](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L16152-L16252)和 [WorksheetView.checkRtl](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L27778-L27812)。
+操作沿冻结窗格的普通视图和保护边界执行。窗口保护、未知视图元数据及既有未知公式只读边界仍会拒绝修改。行为参考 [ONLYOFFICE 显示开关与方向事务](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L8020-L8094)、[公式视图文字](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L9493-L9674)、[编辑文字与保护](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L16152-L16252)和 [WorksheetView.checkRtl](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L27778-L27812)。
 
 ### 输入与保存
 
@@ -71,13 +81,15 @@ CSV 采用 CRLF 行尾，含逗号、引号、CR/LF 的字段加引号，内部�
 
 ### 结构化单元格剪贴板
 
+普通富文本格的 `CopiedCell.rich` 携带有序文字段及受支持的字体属性。`all` 保留这些段，`values` 和 `formulas` 传递文字值，`format` 保留目标文字段。保留 Excel 注音与未知文字段结构的格继续受保护。富文本编辑见[格内富文本](xlsx-editing.md#格内富文本)。
+
 `XlsxSession/Client.execute({ operation: "captureXlsxCells", revision })` 返回核心生成的 `CopiedCells`：源 `top/left`、`date1904`、矩形 `cells`、相对合并范围 `merges`、`conditional`、`validations`、`hyperlinks`、`notes` 和 `sparklines`。每格包含类型化 `value`、公式字符串或 `null` 和全部已支持格式属性。值是复制时的已计算结果；公式保留源表达式和位置。片段独立于之后的源编辑，不持有源会话句柄。
 
 `pasteCells(revision, copied, mode = "all", transpose = false, acceptWarnings = false)` 从当前选择的左上角写入一次片段大小的矩形，不平铺到更大的选择。`all` 写入值、相对平移公式、支持的格式/合并、两类规则、链接、便笺及迷你图；`values` 只写复制时的类型值与公式结果；`formulas` 写入平移公式及非公式常量；`format` 保留目标值、公式和数据验证，只写格式、合并及条件格式。`values/formulas` 保留目标格式和两类规则，目标须未合并。文字 `=literal` 仍是文字，不经输入解析变成公式。
 
 `transpose` 交换行列、合并范围和四边边框。公式先绕复制矩形原点交换引用坐标，再执行粘贴位移；绝对标记沿原引用保留，整行/列引用交换轴。引用越界按既有规则写为 `#REF!`。行为依据 [ONLYOFFICE 选择性粘贴模式](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/clipboard.js#L186-L247)、[转置后应用位移](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L29818-L29881)和[引用坐标翻转](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/FormulaObjects/parserFormula.js#L11010-L11034)。
 
-格式与新样式部件、内容、合并、依赖、缓存、验证、自动尺寸和选择共用一次候选事务。已有共享公式按必要范围展开；只贴格式保留目标文字源。失败保留文档与历史。支持完整包含的普通合并格；相交但不完整的目标合并拒绝。源与目标继续复用既有填充资源保护，富文本、原生表/透视和未知工作表扩展保持显式保护。便笺和迷你图随全部粘贴传递，其余模式保持目标便笺及迷你图。更广资源转移继续实施。不含规则/便笺，且单元格、链接与迷你图均相同的片段只更新选择；携带规则或便笺的粘贴可重建原生范围、优先级及身份。
+格式与新样式部件、内容、合并、依赖、缓存、验证、自动尺寸和选择共用一次候选事务。已有共享公式按必要范围展开；只贴格式保留目标文字源。失败保留文档与历史。支持完整包含的普通合并格；相交但不完整的目标合并拒绝。源与目标继续复用既有填充资源保护，原生表/透视和未知工作表扩展保持显式保护。便笺和迷你图随全部粘贴传递，其余模式保持目标便笺及迷你图。更广资源转移继续实施。不含规则/便笺，且单元格、链接与迷你图均相同的片段只更新选择；携带规则或便笺的粘贴可重建原生范围、优先级及身份。
 
 源与目标的 `date1904` 不同时，核心按源格式识别已支持的日期及日期时间数值，换算 1462 天并保留日内小数。纯时间、普通数字、文字及其他类型保持原值；`format` 不转换数值。`all/formulas` 保留公式，在目标日期系统重算；`values` 转换已计算的日期结果。公式内部的普通数字常量不改写。日期验证的数字字面边界同步换算，`DATE`、引用及其他表达式沿目标公式语义处理。源或目标日历无法表示的日期整项拒绝，保留文档与历史；两本工作簿的日期系统不变。
 

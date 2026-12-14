@@ -32,7 +32,10 @@ fn MediaPlaybackSettings::validate(
 }
 
 ///|
-fn animation_root(tree : Tree) -> @xml.Node? raise @failure.Failure {
+fn animation_root(
+  tree : Tree,
+  playback~ : Bool = false,
+) -> @xml.Node? raise @failure.Failure {
   guard tree.one(tree.root("sld").id, "timing", uri=presentation_uri)
     is Some(timing) else {
     return None
@@ -41,7 +44,17 @@ fn animation_root(tree : Tree) -> @xml.Node? raise @failure.Failure {
   guard !source.contains("<!--") && !source.contains("<?") else {
     @failure.reject("protected-content", "Opaque animation source is protected")
   }
-  animation_check(tree, timing, "timing", [], ["tnLst"])
+  animation_check(
+    tree,
+    timing,
+    "timing",
+    [],
+    if playback {
+      ["tnLst", "bldLst"]
+    } else {
+      ["tnLst"]
+    },
+  )
   let list = animation_child(tree, timing, "tnLst")
   animation_check(tree, list, "tnLst", [], ["par"])
   let par = animation_child(tree, list, "par")

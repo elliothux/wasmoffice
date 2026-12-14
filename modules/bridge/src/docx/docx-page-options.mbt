@@ -14,6 +14,64 @@ priv struct PageSetupInput {
 }
 
 ///|
+#derive(@json.FromJson)
+priv struct LineNumberingInput {
+  start : @common.RequestInt
+  countBy : @common.RequestInt
+  distance : @common.RequiredNullable[@common.RequestNumber]
+  restart : String
+}
+
+///|
+#derive(@json.FromJson)
+priv struct DocumentGridInput {
+  kind : String
+  linePitch : @common.RequiredNullable[@common.RequestInt]
+  charSpace : @common.RequiredNullable[@common.RequestInt]
+}
+
+///|
+fn page_line_numbering(
+  input : Json?,
+) -> @layout.LineNumbering?? raise @failure.Failure {
+  match input {
+    None => None
+    Some(Null) => Some(None)
+    Some(value) => {
+      let input : LineNumberingInput = @common.request(value)
+      Some(
+        Some({
+          start: input.start.value,
+          countBy: input.countBy.value,
+          distance: input.distance.value.map(v => v.value),
+          restart: input.restart,
+        }),
+      )
+    }
+  }
+}
+
+///|
+fn page_document_grid(
+  input : Json?,
+) -> @model.DocumentGrid?? raise @failure.Failure {
+  match input {
+    None => None
+    Some(Null) => Some(None)
+    Some(value) => {
+      let input : DocumentGridInput = @common.request(value)
+      Some(
+        Some({
+          kind: input.kind,
+          linePitch: input.linePitch.value.map(v => v.value),
+          charSpace: input.charSpace.value.map(v => v.value),
+        }),
+      )
+    }
+  }
+}
+
+///|
 fn check_page_setup_fields(value : Json) -> Unit raise @failure.Failure {
   guard value is Object(fields) &&
     fields
@@ -23,6 +81,9 @@ fn check_page_setup_fields(value : Json) -> Unit raise @failure.Failure {
         ("section" | "width" | "height" | "top" | "right" | "bottom" | "left", _
         ) => true
         ("orientation" | "startType" | "footnotesAt", String(_)) => true
+        ("lineNumbering" | "documentGrid", Null) => true
+        ("lineNumbering", Object(fields)) => fields.length() == 4
+        ("documentGrid", Object(fields)) => fields.length() == 3
         _ => false
       }
     }) else {

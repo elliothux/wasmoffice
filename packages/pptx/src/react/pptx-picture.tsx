@@ -1,4 +1,5 @@
 import { PptxCanvasCrop } from "./pptx-canvas-crop.js";
+import { PptxPictureAppearance } from "./pptx-picture-appearance.js";
 import { PptxTileSettings } from "./pptx-tile-settings.js";
 import { imageRectangleReason } from "../core/pptx-image-rectangle.js";
 import { pptxReason } from "../web/presentation-messages.js";
@@ -200,6 +201,16 @@ export function PptxPicture({
         {picture?.mode === "tile" && <p>{t.tileCropHint}</p>}
       </fieldset>
       {tileSettings}
+      {singleObject && object?.kind === "image" && (
+        <PptxPictureAppearance
+          key={JSON.stringify([object.id, picture?.recolor])}
+          controller={controller}
+          state={state}
+          editor={editor}
+          object={object}
+          disabled={modeBusy || !!query.readOnlyReason}
+        />
+      )}
       <PictureForms
         key={object?.id}
         controller={controller}

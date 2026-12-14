@@ -79,19 +79,25 @@ fn vertical_arrow_shape(preset : String) -> Bool {
 ///|
 fn line_shape(preset : String) -> Bool {
   [
-    "line", "bentConnector2", "bentConnector3", "bentConnector4", "bentConnector5",
+    "line", "lineInv", "straightConnector1", "bentConnector2", "bentConnector3",
+    "bentConnector4", "bentConnector5",
   ].contains(preset) ||
   curved_connector(preset)
 }
 
 ///|
 fn supported_shape(preset : String) -> Bool {
+  legacy_shape(preset) || preset_definition(preset) is Some(_)
+}
+
+///|
+fn legacy_shape(preset : String) -> Bool {
   [
     "rect", "ellipse", "donut", "heart", "pie", "chord", "uturnArrow", "wedgeRoundRectCallout",
   ].contains(preset) ||
   curved_arrow_shape(preset) ||
   rounded_shape(preset) ||
-  line_shape(preset) ||
+  (line_shape(preset) && preset != "lineInv" && preset != "straightConnector1") ||
   arrow_shape(preset) ||
   math_symbol_shape(preset) ||
   !symbol_defaults(preset).is_empty() ||
@@ -110,6 +116,7 @@ fn paired_corner_shape(preset : String) -> Bool {
 fn read_shape_adjustments(
   geometry : Ref?,
   preset : String,
+  allow_signed_bends~ : Bool = false,
 ) -> (Double, Double, Double) raise @failure.Failure {
   let symbol = symbol_defaults(preset)
   if !symbol.is_empty() {
@@ -306,11 +313,11 @@ fn read_shape_adjustments(
       let value = number(formula[4:].trim().to_owned(), -2147483648, 2147483647) /
         100000
       if [
-          "bentConnector3", "bentConnector4", "bentConnector5", "curvedConnector4",
-          "curvedConnector5",
+          "bentConnector3", "bentConnector4", "bentConnector5", "curvedConnector3",
+          "curvedConnector4", "curvedConnector5",
         ].contains(preset) {
         // shortcut: Out-of-frame bends need expanded object bounds before editing support.
-        guard value >= 0 && value <= 1 else {
+        guard allow_signed_bends || (value >= 0 && value <= 1) else {
           @failure.reject(
             "unsupported-geometry", "Connector bend lies outside its frame",
           )
@@ -484,7 +491,9 @@ fn Object::shape_body(
   let w = geometry.width
   let h = geometry.height
   // ONLYOFFICE CreateGeometry text rectangles precede DrawingML body insets.
-  let (left, top, right, bottom) = if self.text_rect is Some(rect) {
+  let (left, top, right, bottom) = if self.diagram_text_frame is Some(_) {
+    (0.0, 0.0, 0.0, 0.0)
+  } else if self.text_rect is Some(rect) {
     (w * rect.0, h * rect.1, w * (1 - rect.2), h * (1 - rect.3))
   } else if self.custom is Some(custom) {
     let rect = custom.resolve(w, h).rect

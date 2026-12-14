@@ -16,6 +16,7 @@ priv struct FormField {
   onState : String
   options : Array[(String, String)]
   exportStates : Map[Int32, String]
+  needAppearances : Bool
 }
 
 ///|
@@ -45,10 +46,10 @@ fn PdfSession::read_fields(
       }
     }
   }
+  let need_appearances = get(document, form, "NeedAppearances") ==
+    @syntax.PdfBoolean(true)
   let base_reason = if raw(form, "XFA") != @syntax.PdfNull {
     "XFA forms are protected"
-  } else if raw(form, "NeedAppearances") == @syntax.PdfBoolean(true) {
-    "NeedAppearances requires unsupported global appearance repair"
   } else if raw(form, "CO") != @syntax.PdfNull {
     "Calculated forms are protected"
   } else {
@@ -56,11 +57,13 @@ fn PdfSession::read_fields(
   }
   let fields : Array[FormField] = []
   let visited : Map[Int32, Bool] = Map([])
+  let widget_owners : Set[Int32] = Set([])
   fn walk(
     reference : @syntax.PdfObject,
     parent : Map[String, @syntax.PdfObject],
     prefix : String,
     depth : Int32,
+    parent_number : Int32,
   ) -> Unit raise @failure.Failure {
     guard depth < 64 &&
       reference is PdfIndirect(id) &&
@@ -72,6 +75,16 @@ fn PdfSession::read_fields(
     }
     visited[id] = true
     let object = resolve(document, reference)
+    let claimed_parent = raw(object, "Parent")
+    guard claimed_parent == @syntax.PdfNull ||
+      (
+        parent_number > 0 &&
+        claimed_parent == @syntax.PdfIndirect(parent_number)
+      ) else {
+      @failure.reject(
+        "invalid-pdf", "PDF field tree has an inconsistent parent",
+      )
+    }
     let attributes = parent.copy()
     for
       key in [
@@ -107,7 +120,7 @@ fn PdfSession::read_fields(
       })
     if !terminal {
       for child in kids {
-        walk(child, attributes, name, depth + 1)
+        walk(child, attributes, name, depth + 1, id)
       }
       return
     }
@@ -128,6 +141,17 @@ fn PdfSession::read_fields(
         reason = "Widget is not attached to a supported page"
       }
       let source = resolve(document, widget)
+      guard !widget_owners.contains(number) &&
+        (
+          number == id ||
+          raw(source, "Parent") == @syntax.PdfNull ||
+          raw(source, "Parent") == reference
+        ) else {
+        @failure.reject(
+          "invalid-pdf", "PDF widget has inconsistent or duplicate field ownership",
+        )
+      }
+      widget_owners.insert(number)
       try {
         let flags = get(document, source, "F")
         if flags != @syntax.PdfNull && (integer(flags) & (64 | 128 | 512)) != 0 {
@@ -195,43 +219,46 @@ fn PdfSession::read_fields(
     }
     if kind == "checkbox" || kind == "radio" {
       for (number, _) in widgets {
-        let normal = get(
-          document,
-          get(document, document.lookup_object_or_null(number), "AP"),
-          "N",
-        )
-        if normal is PdfDictionary(states) {
+        let widget = document.lookup_object_or_null(number)
+        let normal = widget_normal(document, widget)
+        let state = if normal is PdfDictionary(states) {
           let on = states.filter(pair => pair.0 != pdf_name("Off"))
           if on.length() != 1 || get(document, normal, "Off") == @syntax.PdfNull {
             reason = "Checkbox requires Off and one actual export state"
+            ""
+          } else if !(resolve(document, on[0].1) is PdfStreamObject(_)) ||
+            !(get(document, normal, "Off") is PdfStreamObject(_)) {
+            reason = "Checkbox normal appearances are unsupported"
+            ""
           } else {
-            let state = @utf8.decode_lossy(on[0].0.bytes())[1:].to_owned()
-            if kind == "checkbox" && !on_state.is_empty() && on_state != state {
-              reason = "Checkbox widgets have different export states"
-            }
-            on_state = state
-            exportStates[number] = state
-            if !options.any(option => option.0 == state) {
-              let tooltip = get(
-                document,
-                document.lookup_object_or_null(number),
-                "TU",
-              )
-              let label = if kind == "radio" && tooltip != @syntax.PdfNull {
-                pdf_text_string(tooltip)
-              } else {
-                state
-              }
-              check_pdf_text(label)
-              options.push((state, label))
-            }
-            if !(resolve(document, on[0].1) is PdfStreamObject(_)) ||
-              !(get(document, normal, "Off") is PdfStreamObject(_)) {
-              reason = "Checkbox normal appearances are unsupported"
-            }
+            @utf8.decode_lossy(on[0].0.bytes())[1:].to_owned()
           }
+        } else if need_appearances && normal == @syntax.PdfNull {
+          missing_button_export(document, widget, kind, source_value)
         } else {
           reason = "Checkbox has no state appearances"
+          ""
+        }
+        if state.is_empty() {
+          if reason.is_empty() {
+            reason = "Button export state cannot be determined"
+          }
+          continue
+        }
+        if kind == "checkbox" && !on_state.is_empty() && on_state != state {
+          reason = "Checkbox widgets have different export states"
+        }
+        on_state = state
+        exportStates[number] = state
+        if !options.any(option => option.0 == state) {
+          let tooltip = get(document, widget, "TU")
+          let label = if kind == "radio" && tooltip != @syntax.PdfNull {
+            pdf_text_string(tooltip)
+          } else {
+            state
+          }
+          check_pdf_text(label)
+          options.push((state, label))
         }
       }
     }
@@ -305,6 +332,7 @@ fn PdfSession::read_fields(
       onState: on_state,
       options,
       exportStates,
+      needAppearances: need_appearances,
     })
   }
   let inherited : Map[String, @syntax.PdfObject] = Map([])
@@ -315,7 +343,7 @@ fn PdfSession::read_fields(
     }
   }
   for reference in roots {
-    walk(reference, inherited, "", 0)
+    walk(reference, inherited, "", 0, 0)
   }
   fields
 }
@@ -467,9 +495,7 @@ pub fn PdfSession::set_field(
         .object(field.number)
         .with_entry(pdf_name("V"), tag(state))
       for (number, _) in field.widgets {
-        tx.objects[number] = tx
-          .object(number)
-          .with_entry(pdf_name("AS"), tag(state))
+        tx.set_button_appearance(field, number, state)
       }
     } else {
       guard value is String(text) else {
@@ -482,7 +508,13 @@ pub fn PdfSession::set_field(
           "invalid-text", "Text field exceeds MaxLen or single-line constraints",
         )
       }
-      if value == field.value {
+      if value == field.value &&
+        (
+          !field.needAppearances ||
+          field.widgets.all(widget => {
+            widget_normal(self.document, tx.object(widget.0)) != @syntax.PdfNull
+          })
+        ) {
         return self.query()
       }
       for (number, page) in field.widgets {

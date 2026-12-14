@@ -32,6 +32,11 @@ export interface CopiedCell {
   value: CellValue;
   formula: string | null;
   format: Required<XlsxCellFormat>;
+  rich?: CopiedRichRun[];
+}
+export interface CopiedRichRun {
+  text: string;
+  properties: Record<string, [string, string][]>;
 }
 export interface CopiedCells {
   top: number;
@@ -114,7 +119,7 @@ export function copiedCells(value: unknown): CopiedCells {
       const cell = record(source),
         content = record(cell.value);
       if (
-        Object.keys(cell).length !== 3 ||
+        Object.keys(cell).length !== ("rich" in cell ? 4 : 3) ||
         Object.keys(content).length !== 2 ||
         !["kind", "value"].every((key) => key in content) ||
         !(
@@ -149,6 +154,15 @@ export function copiedCells(value: unknown): CopiedCells {
       units +=
         String(content.value ?? "").length +
         (typeof cell.formula === "string" ? cell.formula.length : 0);
+      if ("rich" in cell) {
+        if (
+          content.kind !== "text" ||
+          typeof content.value !== "string" ||
+          cell.formula !== null
+        )
+          throw new Error("Copied rich runs require a plain text cell");
+        units += copiedRichUnits(cell.rich, content.value);
+      }
       if (units > xlsxCellFragmentTextUnits)
         throw new Error("Copied cell text exceeds budget");
       styles.push(cell.format);
@@ -346,4 +360,74 @@ export function copiedCells(value: unknown): CopiedCells {
     }
   }
   return value as CopiedCells;
+}
+
+const richProperties = new Set([
+  "rFont",
+  "charset",
+  "family",
+  "b",
+  "i",
+  "strike",
+  "outline",
+  "shadow",
+  "condense",
+  "extend",
+  "color",
+  "sz",
+  "u",
+  "vertAlign",
+  "scheme",
+]);
+
+function copiedRichUnits(source: unknown, value: string): number {
+  if (!Array.isArray(source) || !source.length || source.length > 4096)
+    throw new Error("Invalid copied rich runs");
+  let units = 0;
+  let offset = 0;
+  for (const item of source) {
+    const run = record(item);
+    const properties = record(run.properties);
+    if (
+      Object.keys(run).length !== 2 ||
+      typeof run.text !== "string" ||
+      run.text.length > value.length - offset ||
+      !value.startsWith(run.text, offset)
+    )
+      throw new Error("Copied rich runs must match the cell value");
+    offset += run.text.length;
+    units += run.text.length;
+    for (const [name, attributes] of Object.entries(properties)) {
+      const allowed =
+        name === "color"
+          ? ["rgb", "theme", "indexed", "tint", "auto"]
+          : ["val"];
+      if (
+        !richProperties.has(name) ||
+        !Array.isArray(attributes) ||
+        attributes.length > allowed.length
+      )
+        throw new Error("Invalid copied rich font property");
+      const seen = new Set<string>();
+      for (const pair of attributes) {
+        if (
+          !Array.isArray(pair) ||
+          pair.length !== 2 ||
+          typeof pair[0] !== "string" ||
+          !allowed.includes(pair[0]) ||
+          seen.has(pair[0]) ||
+          typeof pair[1] !== "string" ||
+          pair[1].length > xlsxCellTextUnits
+        )
+          throw new Error("Invalid copied rich font attribute");
+        seen.add(pair[0]);
+        units += pair[0].length + pair[1].length;
+      }
+    }
+    if (units > xlsxCellFragmentTextUnits)
+      throw new Error("Copied cell text exceeds budget");
+  }
+  if (offset !== value.length)
+    throw new Error("Copied rich runs must match the cell value");
+  return units;
 }

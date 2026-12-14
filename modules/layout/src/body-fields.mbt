@@ -15,6 +15,7 @@ fn Flow::body_fields(
   for paragraph in self.body_field_paragraphs() {
     for span in paragraph.spans {
       if !span.field.is_empty() &&
+        !span.field.has_prefix("TABLEFORMULA:") &&
         (
           !span.field.has_prefix("NOTE:") ||
           page_notes.contains((paragraph.id, span.node))
@@ -61,6 +62,7 @@ fn Flow::resolve_body_fields(
       ..paragraph,
       spans: paragraph.spans.map(span => {
         if span.field.is_empty() ||
+          span.field.has_prefix("TABLEFORMULA:") ||
           (
             span.field.has_prefix("NOTE:") &&
             !values.contains((paragraph.id, span.node))

@@ -12,6 +12,21 @@ fn hex(ch : UInt16) -> Int32 {
 }
 
 ///|
+fn part_iri_char(char : Char) -> Bool {
+  let value = char.to_int()
+  (value >= 0xa0 && value <= 0xd7ff) ||
+  (value >= 0xf900 && value <= 0xfdcf) ||
+  (value >= 0xfdf0 && value <= 0xffef) ||
+  (
+    (
+      (value >= 0x10000 && value <= 0xdfffd) ||
+      (value >= 0xe1000 && value <= 0xefffd)
+    ) &&
+    (value & 0xffff) <= 0xfffd
+  )
+}
+
+///|
 pub fn part_name(name : String) -> Unit raise @failure.Failure {
   guard !name.is_empty() && !name.has_prefix("/") && !name.has_suffix("/") else {
     @failure.reject("malformed-opc", "Invalid part name", part=name)
@@ -57,6 +72,14 @@ pub fn part_name(name : String) -> Unit raise @failure.Failure {
       }
       decoded.push(byte.to_byte())
       continue i + 3
+    }
+    if ch >= 0xa0 && name.get_char(i) is Some(char) && part_iri_char(char) {
+      // Producers can store a literal IRI in both the ZIP name and the target.
+      let end = i + (if char.to_int() > 0xffff { 2 } else { 1 })
+      for byte in @utf8.encode(name[i:end]) {
+        decoded.push(byte)
+      }
+      continue end
     }
     guard (ch >= 'a' && ch <= 'z') ||
       (ch >= 'A' && ch <= 'Z') ||

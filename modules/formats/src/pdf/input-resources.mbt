@@ -130,11 +130,15 @@ priv struct SourceFont {
   family : String
   font : @pdflite.PdfFont
   cff : @pdflite.SdkCffFont?
+  cff2 : @pdflite.SdkCff2Font?
   cffByGid : Bool
   type1 : @pdflite.SdkType1Font?
   index : Int32?
   gidMap : Bytes?
   cid : Bool
+  cmap : AdobeCMap?
+  cmapName : String
+  cidUnicode : AdobeCMap?
   substituted : Bool
   symbolic : Bool
   explicitUnicode : Bool
@@ -161,21 +165,27 @@ fn font_resource(
   guard object != @syntax.PdfNull else {
     @failure.reject("invalid-pdf", "Missing PDF font resource")
   }
-  if is_name(get(document, object, "Subtype"), "Type0") {
+  let (cmap_name, cmap) = if is_name(get(document, object, "Subtype"), "Type0") {
     let encoding = get(document, object, "Encoding")
-    guard is_name(encoding, "Identity-H") || is_name(encoding, "Identity-V") else {
+    guard encoding is PdfNameObject(name) else {
       @failure.reject(
-        "unsupported-pdf", "Only Identity-H and Identity-V composite font encodings are supported",
+        "unsupported-pdf", "PDF composite encoding requires a supported predefined CMap",
       )
     }
-    if is_name(encoding, "Identity-V") {
-      guard get(document, object, "DescendantFonts") is PdfArray([descendant]) &&
-        is_name(get(document, descendant, "Subtype"), "CIDFontType2") else {
+    let name = @utf8.decode_lossy(name.bytes())[1:].to_owned()
+    if name == "Identity-H" || name == "Identity-V" {
+      (name, None)
+    } else {
+      guard adobe_cmap(name) is Some(cmap) && !name.has_prefix("Adobe-") else {
         @failure.reject(
-          "unsupported-pdf", "Identity-V requires a TrueType descendant font",
+          "unsupported-pdf",
+          "Unknown predefined PDF CMap: " + name,
         )
       }
+      (name, Some(cmap))
     }
+  } else {
+    ("", None)
   }
   // Validate font streams before the dependency's font parser consumes them.
   let true_type_programs : Map[Int32, Bytes] = Map([])
@@ -222,14 +232,12 @@ fn font_resource(
   let cid = font is PdfFontCIDKeyed(_)
   let mut supported = is_name(get(document, object, "Subtype"), "TrueType")
   let mut gid_map : Bytes? = None
-  if cid {
-    supported = font.is_identity_h() || font.is_identity_v()
+  let cid_unicode = if font is PdfFontCIDKeyed(composite) {
     guard get(document, object, "DescendantFonts") is PdfArray([descendant]) else {
       @failure.reject("unsupported-pdf", "PDF requires one descendant font")
     }
     let descendant = resolve(document, descendant)
-    supported = supported &&
-      is_name(get(document, descendant, "Subtype"), "CIDFontType2")
+    supported = is_name(get(document, descendant, "Subtype"), "CIDFontType2")
     let mapping = get(document, descendant, "CIDToGIDMap")
     if mapping != @syntax.PdfNull && !is_name(mapping, "Identity") {
       gid_map = Some(stream_bytes(document, mapping))
@@ -237,15 +245,42 @@ fn font_resource(
         @failure.reject("invalid-pdf", "Invalid CIDToGIDMap length")
       }
     }
+    let system = composite.composite.cid_system_info
+    let registry = @utf8.decode_lossy(system.registry)
+    let ordering = @utf8.decode_lossy(system.ordering)
+    if registry == "Adobe" &&
+      ["GB1", "CNS1", "Japan1", "Korea1"].contains(ordering) {
+      adobe_cmap("Adobe-" + ordering + "-UCS2")
+    } else {
+      None
+    }
+  } else {
+    None
   }
   let program = match font.embedded_fontfile_number() {
     Some(id) => true_type_programs.get(id)
     None => None
   }
-  let (cff, cff_by_gid) = match program {
+  let (cff_program, cff_by_gid) = match program {
     Some(bytes) if supported && cid && bytes.has_prefix(b"OTTO") =>
-      (Some(@pdflite.SdkCffFont::new(bytes, true, false)), true)
-    _ => (embedded_cff(document, object, cid), false)
+      (Some(bytes), true)
+    _ => (embedded_cff_program(document, object, cid), false)
+  }
+  let cff2 = if cid && cff_program is Some(bytes) {
+    @pdflite.SdkCff2Font::open(bytes)
+  } else {
+    None
+  }
+  let cff = if cff2 is None && cff_program is Some(bytes) {
+    Some(
+      @pdflite.SdkCffFont::new(
+        bytes,
+        cid,
+        !cid && raw(object, "Encoding") == @syntax.PdfNull,
+      ),
+    )
+  } else {
+    None
   }
   let type1 = embedded_type1(document, object)
   let encoding = match cff {
@@ -287,7 +322,7 @@ fn font_resource(
       )
     }
     None
-  } else if cff is Some(_) || type1 is Some(_) {
+  } else if cff is Some(_) || cff2 is Some(_) || type1 is Some(_) {
     None
   } else if supported && font.embedded_fontfile_number() is Some(id) {
     let identity = "pdf-font-\{id}"
@@ -324,11 +359,15 @@ fn font_resource(
     family: base,
     font,
     cff,
+    cff2,
     cffByGid: cff_by_gid,
     type1: type1.map(pair => pair.0),
     index,
     gidMap: gid_map,
     cid,
+    cmap,
+    cmapName: cmap_name,
+    cidUnicode: cid_unicode,
     substituted,
     symbolic,
     explicitUnicode: unicode != @syntax.PdfNull,
@@ -339,6 +378,7 @@ fn font_resource(
 
 ///|
 fn SourceFont::cid_gid(self : SourceFont, code : Int32) -> Int32 {
+  let code = self.cid_code(code)
   match self.gidMap {
     None => code
     Some(bytes) if code >= 0 && code < bytes.length() / 2 =>
@@ -354,6 +394,15 @@ fn SourceFont::unicode(self : SourceFont, code : Int32) -> String? {
     None => {
       let value = if self.explicitUnicode {
         None
+      } else if self.cid {
+        let cid = self.cid_code(code)
+        if cid == 0 {
+          None
+        } else if cmap_direct_unicode(self.cmapName, code) is Some(text) {
+          Some(text)
+        } else {
+          self.cidUnicode.bind(cmap => cmap.text(cid.reinterpret_as_uint()))
+        }
       } else {
         source_unicode(self.font, code)
       }

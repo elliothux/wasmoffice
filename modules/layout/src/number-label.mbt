@@ -8,7 +8,7 @@ pub fn numbering_value(
     @failure.reject("invalid-numbering", "Negative numbering value")
   }
   match format {
-    "bullet" => ""
+    "bullet" | "none" => ""
     "decimal" => value.to_string()
     "decimalFullWidth" => {
       let out = StringBuilder()

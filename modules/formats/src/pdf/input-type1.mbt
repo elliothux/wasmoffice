@@ -154,19 +154,16 @@ fn embedded_type1(
     return None
   }
   let bytes = stream_bytes(document, stream)
-  let clear_length = integer(get(document, stream, "Length1"))
-  let private_length = integer(get(document, stream, "Length2"))
-  guard bytes.length() <= 33554432 &&
-    clear_length > 0 &&
-    clear_length <= bytes.length() &&
-    private_length >= 4 &&
-    private_length <= bytes.length() - clear_length else {
-    @failure.reject("invalid-pdf", "Invalid Type 1 font section lengths")
+  let (clear, encrypted) = if bytes.has_prefix(b"\x80\x01") {
+    type1_sections(bytes, 0, 0)
+  } else {
+    type1_sections(
+      bytes,
+      integer(get(document, stream, "Length1")),
+      integer(get(document, stream, "Length2")),
+    )
   }
-  let header : Type1Reader = {
-    bytes: bytes[:clear_length].to_owned(),
-    offset: 0,
-  }
+  let header : Type1Reader = { bytes: clear, offset: 0, }
   let transform = [0.001, 0.0, 0.0, 0.001, 0.0, 0.0]
   let encoding : Map[Int32, @pdfcore.PdfName] = Map([])
   let mut in_encoding = false
@@ -259,15 +256,6 @@ fn embedded_type1(
       "def" => in_encoding = false
       _ => ()
     }
-  }
-  let encrypted = bytes[clear_length:clear_length + private_length].to_owned()
-  // shortcut: FontFile requires binary eexec; add hex containers when a source requires them.
-  guard !encrypted[:4]
-    .iter()
-    .all(byte => @syntax.pdf_hex_value(byte.to_int()) is Some(_)) else {
-    @failure.reject(
-      "unsupported-pdf", "Hexadecimal Type 1 eexec is unsupported",
-    )
   }
   let reader : Type1Reader = {
     bytes: type1_decrypt(encrypted, 55665, 4),

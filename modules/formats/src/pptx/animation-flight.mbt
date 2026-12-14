@@ -128,6 +128,7 @@ fn read_flight_animation(
     duration,
     repeat: repeat / 1000,
     params: [direction.to_double()],
+    path: None,
   }
 }
 

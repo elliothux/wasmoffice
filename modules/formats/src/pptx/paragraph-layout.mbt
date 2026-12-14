@@ -25,6 +25,7 @@ fn Object::paragraph_flow(
   let spans : Array[@layout.Span] = []
   for run in paragraph.runs {
     for (style, text) in run.parts {
+      let style = paragraph.empty_line_style.unwrap_or(style)
       spans.push({
         node: run.source.map(item => item.node.id).unwrap_or(0),
         text: text.replace_all(old="\u2028", new="\n"),
@@ -94,10 +95,12 @@ fn Object::paragraph_flow(
     after: 0,
     line: spacing,
     lineGrid: None,
+    eastAsian: None,
     pageBreakBefore: false,
     keepLines: false,
     keepNext: false,
     widowControl: false,
+    suppressLineNumbers: false,
     rtl: paragraph.rtl,
     marker: if paragraph.bullet.is_empty() && paragraph.picture is None {
       None
@@ -144,15 +147,51 @@ fn presentation_run_metrics(
   // ONLYOFFICE excludes ordinary space runs from mixed lines, but treats NBSP as text.
   let spaces = "\n \u2002\u2003\u2005\u3000\uFEFF"
   let has_text = line.runs.any(run => !run.text.trim(chars=spaces).is_empty())
+  let authored_metrics : Map[Int32, (Double, Double)] = Map([])
   for run in line.runs {
     if has_text && run.text.trim(chars=spaces).is_empty() {
       continue
     }
+    let mut synthetic_ascent = 0.0
+    let mut synthetic_gap = 0.0
     for range in run.bidi {
-      let (a, d) = probe.presentation_metrics(range.font, run.nominalSize)
-      ascent = ascent.max(a)
+      let (a, d, gap) = probe.presentation_extents(range.font, run.nominalSize)
       descent = descent.max(d)
+      if run.sources.is_empty() {
+        synthetic_ascent = synthetic_ascent.max(a)
+        synthetic_gap = synthetic_gap.max(gap)
+        continue
+      }
+      // Shaping can split an authored run or coalesce adjacent runs of equal style.
+      let first = match
+        run.sources.binary_search_by(source => {
+          source.offset.compare(range.start)
+        }) {
+        Ok(index) => index
+        Err(index) => (index - 1).max(0)
+      }
+      for index in first..<run.sources.length() {
+        let source = run.sources[index]
+        if source.offset >= range.end {
+          break
+        }
+        if source.offset + source.end - source.start <= range.start {
+          continue
+        }
+        if source.node == 0 {
+          synthetic_ascent = synthetic_ascent.max(a)
+          synthetic_gap = synthetic_gap.max(gap)
+        } else {
+          let (previous_ascent, previous_gap) = authored_metrics
+            .get(source.node)
+            .unwrap_or((0, 0))
+          let extents = (previous_ascent.max(a), previous_gap.max(gap))
+          authored_metrics[source.node] = extents
+          ascent = ascent.max(extents.0 + extents.1)
+        }
+      }
     }
+    ascent = ascent.max(synthetic_ascent + synthetic_gap)
   }
   (ascent, descent)
 }

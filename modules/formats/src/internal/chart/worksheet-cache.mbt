@@ -4,12 +4,20 @@ fn worksheet_cache_points(
   values : Array[String],
   numeric : Bool,
   changes : Array[@xml.SourceChange],
+  extended~ : Bool = false,
 ) -> Unit raise @failure.Failure {
-  let count = chart_child(cache, "ptCount")
+  guard values.length() <= 256 else {
+    @failure.reject("limit-exceeded", "Chart cache exceeds 256 points")
+  }
+  let count = if extended { cache } else { chart_child(cache, "ptCount") }
   let attribute = count.node.attributes
     .iter()
-    .find_first(a => a.uri.is_empty() && a.name == "val")
-    .unwrap()
+    .find_first(a => {
+      a.uri.is_empty() && a.name == (if extended { "ptCount" } else { "val" })
+    })
+    .unwrap_or_else(() => {
+      @failure.reject("unsupported-chart", "Missing chart cache point count")
+    })
   if number(attribute.value, 0, 256) != values.length().to_double() {
     changes.push({
       node: count.node.id,
@@ -20,7 +28,12 @@ fn worksheet_cache_points(
   }
   let seen : Set[Int32] = Set([])
   let source = cache.tree.document.source()
-  for node in cache.tree.all(cache.node.id, "pt", uri=chart_uri) {
+  for
+    node in cache.tree.all(
+      cache.node.id,
+      "pt",
+      uri=if extended { ChartExUri } else { chart_uri },
+    ) {
     let index = number(node.attribute("idx").unwrap_or(""), 0, 255)
     guard index == index.floor() && !seen.contains(index.to_int()) else {
       @failure.reject("unsupported-chart", "Invalid chart cache point identity")
@@ -28,7 +41,7 @@ fn worksheet_cache_points(
     let index = index.to_int()
     seen.insert(index)
     let point : Ref = { tree: cache.tree, node, }
-    let value = chart_child(point, "v").node
+    let value = if extended { node } else { chart_child(point, "v").node }
     let next = values.get(index)
     if next is None || (numeric && next == Some("") && !value.text.is_empty()) {
       let fragment = source[node.start:node.end].to_owned()
@@ -56,27 +69,7 @@ fn worksheet_cache_points(
       ) {
       continue
     }
-    let escaped = @xml.escape_text(next)
-    if value.empty {
-      changes.push({
-        node: value.id,
-        offset: value.opening_end - value.start - 2,
-        length: 2,
-        xml: ">" + escaped + "</" + value.qualified + ">",
-      })
-    } else {
-      guard !source[value.opening_end:value.closing_start].contains("<") else {
-        @failure.reject(
-          "protected-content", "Annotated chart cache text requires preservation",
-        )
-      }
-      changes.push({
-        node: value.id,
-        offset: value.opening_end - value.start,
-        length: value.closing_start - value.opening_end,
-        xml: escaped,
-      })
-    }
+    changes.push(chart_cache_text(cache.tree, value, next))
   }
   let prefix = cache.node.qualified[:cache.node.qualified.length() -
   cache.node.name.length()].to_owned()
@@ -85,29 +78,62 @@ fn worksheet_cache_points(
     if seen.contains(i) || (numeric && value.is_empty()) {
       continue
     }
-    inserted.write_string(
-      "<" +
-      prefix +
-      "pt idx=\"" +
-      i.to_string() +
-      "\"><" +
-      prefix +
-      "v>" +
-      @xml.escape_text(value) +
-      "</" +
-      prefix +
-      "v></" +
-      prefix +
-      "pt>",
-    )
+    let value = @xml.escape_text(value)
+    let value = if extended {
+      value
+    } else {
+      "<\{prefix}v>\{value}</\{prefix}v>"
+    }
+    inserted.write_string("<\{prefix}pt idx=\"\{i}\">\{value}</\{prefix}pt>")
   }
   if !inserted.to_string().is_empty() {
-    changes.push({
-      node: cache.node.id,
-      offset: cache.node.closing_start - cache.node.start,
-      length: 0,
-      xml: inserted.to_string(),
-    })
+    let node = cache.node
+    if node.empty {
+      changes.push({
+        node: node.id,
+        offset: node.opening_end - node.start - 2,
+        length: 2,
+        xml: ">" + inserted.to_string() + "</" + node.qualified + ">",
+      })
+    } else {
+      changes.push({
+        node: node.id,
+        offset: node.closing_start - node.start,
+        length: 0,
+        xml: inserted.to_string(),
+      })
+    }
+  }
+}
+
+///|
+fn chart_cache_text(
+  tree : Tree,
+  node : @xml.Node,
+  next : String,
+) -> @xml.SourceChange raise @failure.Failure {
+  let escaped = @xml.escape_text(next)
+  if node.empty {
+    {
+      node: node.id,
+      offset: node.opening_end - node.start - 2,
+      length: 2,
+      xml: ">" + escaped + "</" + node.qualified + ">",
+    }
+  } else {
+    guard !tree.document.source()[node.opening_end:node.closing_start].contains(
+      "<",
+    ) else {
+      @failure.reject(
+        "protected-content", "Annotated chart cache text requires preservation",
+      )
+    }
+    {
+      node: node.id,
+      offset: node.opening_end - node.start,
+      length: node.closing_start - node.opening_end,
+      xml: escaped,
+    }
   }
 }
 

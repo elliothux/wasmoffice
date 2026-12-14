@@ -6,7 +6,7 @@ fn Session::check_drawing_text(
   remove~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   if tree.drawing_data(id).1.attribute("uri") == Some(word_shape_uri) {
-    ignore(self.editable_shape(tree, id))
+    ignore(self.editable_shape(tree, id, text_edit=!remove))
     if remove {
       guard !tree.shape_locked(id, "noDelete") else {
         @failure.reject("protected-content", "Shape deletion is locked")

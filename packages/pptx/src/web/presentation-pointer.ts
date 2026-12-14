@@ -49,6 +49,9 @@ export interface PresentationGesture {
   geometry?: PptxGeometry | undefined;
   lockAspect?: boolean;
   canSnap?: boolean;
+  pictureNode?: string | undefined;
+  groupRotation?: boolean;
+  translationNode?: string | undefined;
   dragging?: true;
   cursor?: string;
   baseObjects?: readonly string[];
@@ -67,7 +70,12 @@ interface GestureHost {
   enqueue(operation: () => Promise<void>): Promise<void>;
   setMarquee?(rect: MarqueeRect | undefined): void;
   setPreview(outline: GestureOutline | undefined): void;
-  paintNative(preview?: PptxPointerPreview): Promise<void>;
+  translateNode(id: string, offset: PptxPoint): boolean;
+  canPreviewGroupRotation(): boolean;
+  paintNative(
+    preview?: PptxPointerPreview,
+    pictureNode?: string,
+  ): Promise<void>;
   fail(error: unknown): void;
   publish(): void;
 }
@@ -84,8 +92,17 @@ export class PresentationGestures {
     this.nativePreview = new PresentationDragPreview(
       (command, signal) =>
         client.execute(command, { lane: "interactive", signal }),
-      (preview) => host.paintNative(preview),
-      (error) => host.fail(rejectedTransformError(error)),
+      (preview) => {
+        const gesture = this.gesture;
+        return host.paintNative(
+          preview,
+          gesture?.handle ? gesture.pictureNode : undefined,
+        );
+      },
+      (error) => {
+        this.reset();
+        host.fail(rejectedTransformError(error));
+      },
     );
   }
   get dragging(): boolean {
@@ -209,12 +226,14 @@ export class PresentationGestures {
     return this.enqueue(async () => {
       const state = this.host.state(),
         scale = this.host.scale(),
-        handle = presentationHandle(
-          this.displayedGeometry(state),
-          state,
-          point,
-          scale,
-        );
+        handle = text
+          ? 0
+          : presentationHandle(
+              this.displayedGeometry(state),
+              state,
+              point,
+              scale,
+            );
       const hit = handle
         ? undefined
         : await this.client.execute({
@@ -333,6 +352,21 @@ export class PresentationGestures {
         this.reset();
         return;
       }
+      const object =
+        kind === "transform" && selected.selection.objects.length === 1
+          ? selected.objects.find(
+              (object) =>
+                object.id === selected.selection.object && !object.parent,
+            )
+          : undefined;
+      const pictureNode = object?.kind === "image" ? object.id : undefined;
+      const standaloneShape =
+        object?.kind === "shape" &&
+        !selected.objects.some(
+          ({ connector }) =>
+            connector?.start?.target === object.id ||
+            connector?.end?.target === object.id,
+        );
       this.gesture = {
         start: point,
         kind,
@@ -356,6 +390,12 @@ export class PresentationGestures {
           (object) =>
             object.id === selected.selection.object && object.kind === "image",
         ),
+        pictureNode,
+        groupRotation:
+          object?.kind === "group" &&
+          handle === rotationHandle &&
+          this.host.canPreviewGroupRotation(),
+        translationNode: standaloneShape ? object.id : pictureNode,
       };
     });
   }
@@ -407,21 +447,32 @@ export class PresentationGestures {
     } else {
       const geometry = gesture.geometry;
       if (geometry) {
-        this.host.setPreview(
-          presentationGesturePreview(
-            geometry,
-            gesture.handle,
-            gesture.start,
-            point,
-            center,
-            shift ||
-              (gesture.handle !== rotationHandle && !!gesture.lockAspect),
-          ),
-        );
+        const translated =
+          !gesture.handle &&
+          gesture.translationNode &&
+          this.host.translateNode(`object:${gesture.translationNode}`, {
+            x: point.x - gesture.start.x,
+            y: point.y - gesture.start.y,
+          });
+        if (translated) this.host.publish();
+        else
+          this.host.setPreview(
+            presentationGesturePreview(
+              geometry,
+              gesture.handle,
+              gesture.start,
+              point,
+              center,
+              shift ||
+                (gesture.handle !== rotationHandle && !!gesture.lockAspect),
+            ),
+          );
         const kind = gesture.kind;
         if (
           kind === "adjustment" ||
           kind === "connector" ||
+          gesture.groupRotation ||
+          (gesture.pictureNode && gesture.handle !== 0) ||
           (gesture.canSnap && snap)
         ) {
           this.nativePreview.update({
@@ -435,6 +486,9 @@ export class PresentationGestures {
               kind === "adjustment"
                 ? gesture.handle - adjustmentHandleOffset
                 : gesture.handle,
+            ...(kind === "transform" && gesture.handle === rotationHandle
+              ? { start: gesture.start }
+              : {}),
             tolerance: snap ? Math.min(64, 6 / this.host.scale()) : 0,
             shift,
             center,

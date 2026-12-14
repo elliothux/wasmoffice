@@ -163,7 +163,7 @@ pub fn PdfSession::query(self : PdfSession) -> Json raise @failure.Failure {
       diagnostics: if self.readOnlyReason.is_empty() {
         []
       } else {
-        [self.readOnlyReason]
+        [self.readOnlyReason, ..self.recoveryDiagnostics]
       },
     }
     ToJson::to_json(state)

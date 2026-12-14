@@ -38,6 +38,7 @@ fn read_media_animation(
     duration: 1,
     repeat: 1,
     params: [],
+    path: None,
   }
 }
 

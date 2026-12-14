@@ -42,7 +42,7 @@ import {
 } from "./pptx-background.js";
 export { checkPptxBackgroundFill } from "./pptx-background.js";
 export interface PptxTransition {
-  kind: "none" | "fade" | "push";
+  kind: "none" | "fade" | "push" | "morph" | "morphWords" | "morphCharacters";
   duration: number;
   direction: "left" | "right" | "up" | "down";
 }
@@ -79,6 +79,7 @@ export interface PptxAnimation {
   duration: number;
   repeat: number;
   params: number[];
+  path?: string;
 }
 function pptxAnimations(value: unknown): void {
   if (!Array.isArray(value) || value.length > pptxSlideAnimationCount)
@@ -120,6 +121,10 @@ function pptxAnimations(value: unknown): void {
       )
         ? animation.duration !== 1 || animation.repeat !== 1
         : animation.duration < 100 || animation.duration > 60000) ||
+      (animation.path !== undefined &&
+        (animation.kind !== "move" ||
+          typeof animation.path !== "string" ||
+          animation.path.length > 8192)) ||
       !Array.isArray(animation.params) ||
       animation.params.length > 2 ||
       !animation.params.every(
@@ -140,12 +145,13 @@ function pptxAnimations(value: unknown): void {
             ? animation.params.length !== 1 ||
               ![1, 2, 3, 4, 6, 8, 9, 12].includes(animation.params[0])
             : animation.kind === "move"
-              ? animation.params.length !== 2 ||
-                !animation.params.every(
-                  (value: number) => Math.abs(value) <= 14400,
-                )
+              ? animation.path !== undefined
+                ? animation.params.length !== 0
+                : animation.params.length !== 2 ||
+                  !animation.params.every(
+                    (value: number) => Math.abs(value) <= 14400,
+                  )
               : animation.params.length !== 0) ||
-      Object.keys(animation).length !== 7 ||
       Object.keys(animation).some(
         (key) =>
           ![
@@ -156,6 +162,7 @@ function pptxAnimations(value: unknown): void {
             "duration",
             "repeat",
             "params",
+            "path",
           ].includes(key),
       )
     )
@@ -233,7 +240,14 @@ function pptxAdvance(value: unknown): void {
 export function pptxTransition(value: unknown): void {
   const effect = record(value);
   if (
-    !["none", "fade", "push"].includes(String(effect.kind)) ||
+    ![
+      "none",
+      "fade",
+      "push",
+      "morph",
+      "morphWords",
+      "morphCharacters",
+    ].includes(String(effect.kind)) ||
     !["left", "right", "up", "down"].includes(String(effect.direction)) ||
     typeof effect.duration !== "number" ||
     !Number.isInteger(effect.duration) ||

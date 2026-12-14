@@ -3,6 +3,16 @@ fn check_text_effect(
   theme : Theme,
   source : Ref,
 ) -> Unit raise @failure.Failure {
+  if source.node.name == "ln" {
+    ignore(read_text_outline(theme, source))
+    guard unpainted_text_outline(custom_geometry_children(source)) ||
+      editable_text_outline(source) else {
+      @failure.reject(
+        "unsupported-text", "Unsupported text effect: ln is protected",
+      )
+    }
+    return
+  }
   let tree = source.tree
   let nodes = tree.children.get(source.node.id).unwrap_or([])
   let xml = source_xml(source)
@@ -15,21 +25,6 @@ fn check_text_effect(
       "Unsupported text effect: " + source.node.name,
     )
   }
-  if source.node.name == "ln" {
-    // Empty and explicit no-fill outlines are invisible in ONLYOFFICE CLn.
-    guard nodes.is_empty() ||
-      (
-        nodes is [node] &&
-        node.uri == drawing_uri &&
-        node.name == "noFill" &&
-        node.attributes.is_empty() &&
-        node.text.trim().is_empty() &&
-        tree.children.get(node.id).unwrap_or([]).is_empty()
-      ) else {
-      @failure.reject("unsupported-text", "Unsupported text effect: ln")
-    }
-    return
-  }
   guard source.node.name == "effectLst" else {
     @failure.reject(
       "unsupported-text",
@@ -37,6 +32,9 @@ fn check_text_effect(
     )
   }
   for node in nodes {
+    if ["reflection", "softEdge"].contains(node.name) {
+      continue
+    }
     let colors = tree.children.get(node.id).unwrap_or([])
     guard colors is [color] &&
       color.uri == drawing_uri &&
@@ -50,8 +48,38 @@ fn check_text_effect(
       )
     }
   }
-  // RunProperties writes effect record 2; ONLYOFFICE ReadRunProperties skips it.
-  ignore(outer_shadow(theme, source, None, "text"))
+  // ONLYOFFICE ReadRunProperties skips run-level outer shadow paint.
+  ignore(outer_shadow(theme, source, None, "run"))
+}
+
+///|
+fn editable_text_outline(line : Ref) -> Bool {
+  guard line.node.attributes.length() == 1 &&
+    line.node.attribute("w") is Some(_) &&
+    custom_geometry_children(line) is [fill] &&
+    fill.node.uri == drawing_uri &&
+    fill.node.name == "solidFill" &&
+    fill.node.attributes.is_empty() &&
+    fill.node.text.trim().is_empty() &&
+    custom_geometry_children(fill) is [color] &&
+    color.node.uri == drawing_uri &&
+    color.node.name == "srgbClr" &&
+    color.node.text.trim().is_empty() &&
+    color.node.attributes.length() == 1 &&
+    color.node.attribute("val") is Some(_) else {
+    return false
+  }
+  match custom_geometry_children(color) {
+    [] => true
+    [alpha] =>
+      alpha.node.uri == drawing_uri &&
+      alpha.node.name == "alpha" &&
+      alpha.node.attributes.length() == 1 &&
+      alpha.node.attribute("val") is Some(_) &&
+      alpha.node.text.trim().is_empty() &&
+      custom_geometry_children(alpha).is_empty()
+    _ => false
+  }
 }
 
 ///|

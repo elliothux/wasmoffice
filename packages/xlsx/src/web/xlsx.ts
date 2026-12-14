@@ -191,6 +191,13 @@ export type {
   XlsxSelectionGeometry,
 } from "../core/xlsx.js";
 export type { XlsxInputLimits } from "../core/xlsx.js";
+export type {
+  XlsxExternalWorkbook,
+  XlsxGoalSeekResult,
+  XlsxGoalSeekSettings,
+  XlsxIterationSettings,
+  XlsxSpill,
+} from "../core/xlsx.js";
 import { XlsxWorkerSession } from "../headless.js";
 
 import { checkViewCommand } from "@wasmoffice/web-core/view-mode";

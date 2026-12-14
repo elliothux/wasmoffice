@@ -4,6 +4,7 @@ priv struct ShadowImage {
   path : Array[@layout.PathSegment]
   bounds : @layout.Border
   alpha : Double
+  mask : ShapeMask
 }
 
 ///|
@@ -58,8 +59,12 @@ fn outer_shadow(
     background_color_markup(reference)
     ignore(color_rgba(theme, reference, placeholder~))
   }
-  // ONLYOFFICE retains innerShdw, while getOuterShdw alone supplies painted shadow resources.
-  let nodes = nodes.filter(n => n.name != "innerShdw")
+  let extra = if scope == "text" {
+    ["innerShdw"]
+  } else {
+    ["innerShdw", "glow", "softEdge", "reflection"]
+  }
+  let nodes = nodes.filter(n => !extra.contains(n.name))
   if nodes.is_empty() {
     return None
   }
@@ -414,12 +419,30 @@ fn Object::with_shadow_image(self : Object) -> Object raise @failure.Failure {
       }
     })
   }
+  { ..self, shadow: Some(make_shadow_image(shadow, path, alpha, Outer)), }
+}
+
+///|
+fn make_shadow_image(
+  shadow : OuterShadow,
+  path : Array[@layout.PathSegment],
+  alpha : Double,
+  mask : ShapeMask,
+) -> OuterShadow raise @failure.Failure {
   let bounds = shadow_bounds(path, shadow.blur)
+  let mode : Json = match mask {
+    Outer => Json("outer")
+    Inner(x, y) => Json::array([Json("inner"), Json(x), Json(y)])
+    Soft => Json("soft")
+    SoftPicture(key, frame, clip) =>
+      Json::array([Json("soft-picture"), Json(key), Json(frame), Json(clip)])
+  }
   let source = Json::array([
     Json(path),
     Json(shadow.color),
     Json(shadow.blur),
     Json(alpha * shadow.alpha),
+    mode,
   ]).stringify()
   let key = StringBuilder()
   key.write_string("#shadow:")
@@ -427,24 +450,70 @@ fn Object::with_shadow_image(self : Object) -> Object raise @failure.Failure {
     key.write_string(b.to_int().to_string(radix=16).pad_start(2, '0'))
   }
   {
-    ..self,
-    shadow: Some({
-      ..shadow,
-      image: Some({
-        key: key.to_string(),
-        path,
-        bounds,
-        alpha: alpha * shadow.alpha,
-      }),
+    ..shadow,
+    image: Some({
+      key: key.to_string(),
+      path,
+      bounds,
+      alpha: alpha * shadow.alpha,
+      mask,
     }),
   }
 }
 
 ///|
-fn OuterShadow::png(self : OuterShadow) -> Bytes raise @failure.Failure {
+fn OuterShadow::raster(
+  self : OuterShadow,
+  session : Session,
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
   let image = self.image.unwrap()
-  let (width, height, rgba) = shadow_pixels(image, self)
+  let (width, height, mask) = shadow_pixels(image, self)
+  let rgba = if image.mask is SoftPicture(key, frame, clip) {
+    session.soft_picture_pixels(
+      key,
+      frame,
+      clip,
+      image.bounds,
+      width,
+      height,
+      mask,
+    )
+  } else {
+    mask
+  }
+  (width, height, rgba)
+}
+
+///|
+fn OuterShadow::png(
+  self : OuterShadow,
+  session : Session,
+) -> Bytes raise @failure.Failure {
+  let (width, height, rgba) = self.raster(session)
   @image.encode_png(width, height, rgba)
+}
+
+///|
+fn Session::find_shadow(
+  self : Session,
+  key : String,
+  preview : String?,
+) -> OuterShadow? raise @failure.Failure {
+  if !key.has_prefix("#shadow:") {
+    return None
+  }
+  if preview is Some(part) {
+    return self.source_slide(part).shadow(key)
+  }
+  if self.current().shadow(key) is Some(shadow) {
+    return Some(shadow)
+  }
+  for slide in self.slides {
+    if slide.shadow(key) is Some(shadow) {
+      return Some(shadow)
+    }
+  }
+  None
 }
 
 ///|
@@ -452,13 +521,8 @@ fn Session::shadow_png(
   self : Session,
   key : String,
 ) -> Bytes raise @failure.Failure {
-  if self.current().shadow(key) is Some(shadow) {
-    return shadow.png()
-  }
-  for slide in self.slides {
-    if slide.shadow(key) is Some(shadow) {
-      return shadow.png()
-    }
+  if self.find_shadow(key, None) is Some(shadow) {
+    return shadow.png(self)
   }
   @failure.reject("invalid-image", "Unknown outer shadow resource")
 }
@@ -467,7 +531,13 @@ fn Session::shadow_png(
 fn Slide::shadow(self : Slide, key : String) -> OuterShadow? {
   self.objects
   .iter()
-  .filter_map(o => o.shadow)
+  .flat_map(o => {
+    let primary = o.shadow.map(shadow => [shadow]).unwrap_or([])
+    if o.effects is Some(effects) {
+      primary.append(effects.masks())
+    }
+    primary.iter()
+  })
   .find_first(shadow => {
     shadow.image.map(image => image.key == key).unwrap_or(false)
   })
@@ -478,12 +548,19 @@ fn Object::shadow_primitive(
   self : Object,
   geometry : Geometry,
 ) -> @layout.PositionedPrimitive? raise @failure.Failure {
-  guard self.shadow is Some(shadow) && shadow.image is Some(image) else {
-    return None
-  }
+  self.shadow.bind(shadow => shadow.primitive(geometry))
+}
+
+///|
+fn OuterShadow::primitive(
+  shadow : OuterShadow,
+  geometry : Geometry,
+) -> @layout.PositionedPrimitive? raise @failure.Failure {
+  guard shadow.image is Some(image) else { return None }
   let angle = shadow.direction * @math.PI / 180
-  let dx = shadow.distance * @math.cos(angle)
-  let dy = shadow.distance * @math.sin(angle)
+  let distance = if image.mask is Inner(_, _) { 0.0 } else { shadow.distance }
+  let dx = distance * @math.cos(angle)
+  let dy = distance * @math.sin(angle)
   let (x, y) = if shadow.rotate {
     (dx, dy)
   } else {

@@ -15,7 +15,9 @@ pub fn TextProbe::prepare_screen_outlines(
   ] = Map([])
   for glyph in glyphs {
     let key = "\{glyph.outline}:screen:\{logical_size}"
-    if glyph.strokeWidth != 0 || self.outlines.contains(key) {
+    if glyph.outline.is_empty() ||
+      glyph.strokeWidth != 0 ||
+      self.outlines.contains(key) {
       continue
     }
     let prepared = match fonts.get(glyph.font) {
@@ -102,7 +104,9 @@ pub fn TextProbe::fit_screen_text(
     guard primitive is Text(text) else { continue }
     let runs = text.runs.map(run => {
       let glyphs = run.glyphs.map(glyph => {
-        guard glyph.strokeWidth == 0 && self.fonts.get(glyph.font) is Some(font) else {
+        guard !glyph.outline.is_empty() &&
+          glyph.strokeWidth == 0 &&
+          self.fonts.get(glyph.font) is Some(font) else {
           return glyph
         }
         let size = (glyph.scale * font.upem.to_double() * dpi * 64 / 72)

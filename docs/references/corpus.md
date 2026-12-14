@@ -36,7 +36,15 @@ P4 验证范围与证据入口见 [P4](../implemented/p4-docx-editing.md#验证�
 
 参考结果另记录引擎、OS、字体、profile 和诊断。SDK 输出是比较对象，不能直接提升为 golden。参考有差异时保留原始差异；只有独立依据支持的行为变更才能修改预期。
 
-从本地参考复用上游原件。共享 OOXML 容器及鲁棒性归 [P15](../p15-streaming-runtime-and-recovery.md)，公式和数据归 [P16](../p16-xlsx-calculation-and-data-parity.md)，DOCX 排版和控件归 [P17](../p17-docx-layout-cjk-and-controls.md)，PDF 专业输入归 [P18](../p18-pdf-rendering-editing-and-conversion.md)，PPTX 整稿归 [P19](../p19-pptx-graphics-smartart-and-motion.md)。各阶段按生产工具和特征覆盖分层取样，记录原件配额与独立预期。
+从本地参考复用上游原件。共享 OOXML 容器及鲁棒性归 [P15](../p15-streaming-runtime-and-recovery.md)，公式和数据归 [P16](../implemented/p16-xlsx-calculation-and-data-parity.md)，DOCX 排版和控件归 [P17](../implemented/p17-docx-layout-cjk-and-controls.md)，PDF 专业输入归 [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md)，PPTX 整稿归 [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md)。各阶段按生产工具和特征覆盖分层取样，记录原件配额与独立预期。
+
+P19 私有登记 `cases/p19-pptx-originals.json` 记录 360 份 SHA-256 去重原稿的修订、Git blob、生产工具、页面诊断和结果。资格要求无改动保存字节一致、整稿 PDF 结构与原页数一致、每页通过锁定字体双参考对照，以及五步编辑、精确历史、新 Worker 与 Impress 重开。双轴衍生控制用于编辑验证。配额只计上游原稿。[整稿验收](../implemented/p19-pptx-graphics-smartart-and-motion.md#整稿验收)
+
+### P17 DOCX 原件
+
+原件按 SHA-256 去重。冻结的 Writer `parseLayoutDump()` 断言登记在私有 `cases/p17-docx-layout-oracles.json`，包含源码位置、XPath、运算符和期望值。独立 Writer 物理页布局使用固定字体，比较页、段、行、表格与浮动对象。整稿 PDF 对照另核对字体与行框，记录原件及编辑件哈希。
+
+`cases/p17-docx-originals.json` 登记通过完整流程的 138 份原件及报告哈希。1,038 份全库扫描结果和逐项差异由私有 `tools/p17-docx-acceptance.mbtx` 汇总。生产工具身份以文件元数据及上游来源为依据。范围及保留差异见 [P17](../implemented/p17-docx-layout-cjk-and-controls.md#p175-多生产工具与-libreoffice-布局-dump-黄金集)。
 
 ## 增长策略
 

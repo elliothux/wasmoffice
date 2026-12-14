@@ -67,12 +67,16 @@ fn annotation_reason(
     return "Unsupported annotation reply type"
   }
   if drawing_annotation_kind(object) {
+    let line = is_name(raw(object, "Subtype"), "Line")
+    let free_text = is_name(raw(object, "Subtype"), "FreeText")
     for key in ["IC", "RD", "BE", "Measure", "CL", "Path"] {
+      if (key == "IC" && free_text) || (key == "Measure" && line) {
+        continue
+      }
       if raw(object, key) != @syntax.PdfNull {
         return "Drawing annotation property is protected: " + key
       }
     }
-    let line = is_name(raw(object, "Subtype"), "Line")
     for key in ["LL", "LLE", "LLO", "Cap"] {
       let value = raw(object, key)
       if value == @syntax.PdfNull {
@@ -91,11 +95,14 @@ fn annotation_reason(
         return "Drawing annotation property is protected: " + key
       }
     }
-    let endings = raw(object, "LE")
-    if endings != @syntax.PdfNull &&
-      endings != @syntax.PdfArray([tag("None"), tag("None")]) &&
-      endings != @syntax.PdfArray([tag("None"), tag("OpenArrow")]) {
+    let (start, end) = line_caps(object)
+    if start.is_empty() || end.is_empty() {
       return "Unsupported annotation line endings"
+    }
+    if line && raw(object, "Measure") != @syntax.PdfNull {
+      ignore(annotation_measure(document, object)) catch {
+        _ => return "Unsupported PDF measurement scale"
+      }
     }
   }
   if is_name(raw(object, "Subtype"), "Stamp") &&
@@ -203,7 +210,10 @@ fn annotation_appearance(
     return stamp_annotation_appearance(tx, object)
   }
   if drawing_annotation_kind(object) {
-    return drawing_annotation_appearance(tx, object)
+    return drawing_annotation_appearance(
+      tx,
+      extended_annotation(tx.session.document, object, None),
+    )
   }
   let (x, y, r, t) = rectangle(raw(object, "Rect"))
   let w = r - x
@@ -361,7 +371,8 @@ fn render_appearances(
         object = missing_line_appearance(document, object)
       }
       let ap = get(document, object, "AP")
-      if ap == @syntax.PdfNull && is_name(raw(object, "Subtype"), "Widget") {
+      let mut normal = get(document, ap, "N")
+      if normal == @syntax.PdfNull && is_name(raw(object, "Subtype"), "Widget") {
         if fields is None {
           fields = Some(context.session.fields())
         }
@@ -369,6 +380,7 @@ fn render_appearances(
           ignore(rectangle(get(document, object, "Rect")))
           continue
         }
+        normal = context.dynamic_widget(reference, object, fields.unwrap())
       }
       if is_name(raw(object, "Subtype"), "Link") && ap == @syntax.PdfNull {
         let width = get(document, get(document, object, "BS"), "W")
@@ -383,7 +395,6 @@ fn render_appearances(
           continue
         }
       }
-      let normal = get(document, ap, "N")
       let normal = if normal is PdfDictionary(_) {
         get(
           document,
@@ -546,6 +557,7 @@ fn annotation_draws(command : @layout.DrawCommand) -> Bool {
   match command {
     Transform(_)
     | ClipRect(_)
+    | ImageFrame(_)
     | GradientClipRect(_, _)
     | Style(_)
     | PixelCenters

@@ -178,6 +178,7 @@ pub(all) enum DrawCommand {
   TextRule(Array[PathSegment], String, Double)
   Transform(Matrix)
   ClipRect(Border)
+  ImageFrame(Border)
   GradientClipRect(Border, GradientClip)
   Style(DrawStyle)
   PixelCenters
@@ -186,7 +187,13 @@ pub(all) enum DrawCommand {
   GradientClipPath(Array[PathSegment], Bool, GradientClip)
   Restore
   Layer(Double, Array[DrawCommand])
-  Mask(Array[DrawCommand], Array[DrawCommand], luminosity~ : Bool)
+  Mask(
+    Array[DrawCommand],
+    Array[DrawCommand],
+    luminosity~ : Bool,
+    backdrop~ : String,
+    transfer~ : String,
+  )
   Tile(Double, Double, Int32, Int32, Matrix, Double, Double, Array[DrawCommand])
   CachedDrawing(String, Array[DrawCommand])
 }
@@ -277,6 +284,7 @@ pub impl ToJson for DrawCommand with fn to_json(self) {
       path_command_json(path, "", color, width, text_rule=true)
     Transform(matrix) => { "op": "transform", "matrix": matrix }
     ClipRect(rect) => { "op": "clipRect", "rect": rect }
+    ImageFrame(rect) => { "op": "clipRect", "rect": rect, "imageFrame": true }
     GradientClipRect(rect, shading) =>
       { "op": "clipRect", "rect": rect, "shading": shading }
     Style(style) => { "op": "style", "style": style }
@@ -288,12 +296,19 @@ pub impl ToJson for DrawCommand with fn to_json(self) {
     Restore => { "op": "restore" }
     Layer(opacity, commands) =>
       { "op": "layer", "opacity": opacity, "commands": commands }
-    Mask(mask, commands, luminosity~) =>
-      if luminosity {
-        { "op": "mask", "mask": mask, "commands": commands, "luminosity": true }
-      } else {
-        { "op": "mask", "mask": mask, "commands": commands }
+    Mask(mask, commands, luminosity~, backdrop~, transfer~) => {
+      let json : Json = { "op": "mask", "mask": mask, "commands": commands }
+      if json is Object(fields) {
+        if luminosity {
+          fields["luminosity"] = true
+          fields["backdrop"] = ToJson::to_json(backdrop)
+        }
+        if !transfer.is_empty() {
+          fields["transfer"] = ToJson::to_json(transfer)
+        }
       }
+      json
+    }
     Tile(width, height, columns, rows, matrix, x, y, commands) => {
       let tile : Json = {
         "op": "tile",
@@ -684,7 +699,7 @@ fn Line::same_semantic_text(before : Line, after : Line) -> Bool {
 
 ///|
 fn Line::semantic(line : Line) -> SemanticLine {
-  {
+  let semantic : SemanticLine = {
     paragraph: line.paragraph,
     container: line.container,
     baseLevel: line.baseLevel,
@@ -703,6 +718,22 @@ fn Line::semantic(line : Line) -> SemanticLine {
     width: line.width,
     height: line.height,
     readOnlyReason: line.readOnlyReason,
+  }
+  guard line.vertical is Some(matrix) else { return semantic }
+  let rect = matrix.rectangle({
+    x: line.x,
+    y: line.y,
+    width: line.width,
+    height: line.height,
+  })
+  {
+    ..semantic,
+    x: rect.x,
+    areaX: rect.x,
+    areaWidth: rect.width,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
   }
 }
 

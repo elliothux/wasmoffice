@@ -17,6 +17,10 @@
 | [P12 PPTX 核心功能](p12-pptx-core.md) | 五批最低范围：页面/对象、母版/文本、复合内容、放映媒体与输出 |
 | [P13 PDF 核心功能](p13-pdf-core.md) | 六批最低范围：创建/阅读、页面/内容、批注/表单、独立脱敏与输出转换 |
 | [P14 兼容与性能](p14-compatibility-performance.md) | 七个真实文件兼容批次、精确历史/保存输出，以及 DOCX 首次布局优化 |
+| [P16 XLSX 公式、动态数组与数据兼容](p16-xlsx-calculation-and-data-parity.md) | 动态数组、词法公式、可取消 Goal Seek、扩展格式与富文本、原生透视计算字段及拆分。188 份上游原件通过完整流程 |
+| [P17 DOCX 专业版式、CJK、表格绕排与内容控件](p17-docx-layout-cjk-and-controls.md) | CJK、浮动表、多边形绕排、链接文本框、控件、复杂域和修订投影。138 份上游原件完成生命周期 |
+| [P18 PDF 字体色彩、原位编辑与转换](p18-pdf-rendering-editing-and-conversion.md) | 专业字体、色彩与受保护恢复。原位多行编辑、FreeText、跨页表单、AESV2 另存及复杂版面转换。154 份新上游原件通过 |
+| [P19 PPTX 复合几何、SmartArt、特效与放映](p19-pptx-graphics-smartart-and-motion.md) | 复合图表、放映、讲义和整稿输出。129 份上游原件同时通过视觉和完整编辑链 |
 | [C0 真实文件可用性与兼容补齐](c0-real-file-compatibility.md) | 首批 51 份候选按登记范围通过打开、内容显示、编辑与保存重开，含 3 份拒绝控制 |
 | [R0 通用渲染架构与薄 Renderer](r0-renderer-foundation.md) | DOCX/XLSX/PPTX/PDF Web 接入；有序路径/矩阵/样式与核心指令、共用 Canvas 表面、独立覆盖层与资源身份；其他平台待需求 |
 | [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、共享加载与独立会话 |

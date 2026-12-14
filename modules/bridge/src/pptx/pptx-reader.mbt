@@ -18,6 +18,7 @@ priv struct PdfExportState {
   revision : Int32
   all : Bool
   hidden : Bool
+  paper : @model.PrintPaper?
   output_limit : Int32
   document : @layout.PositionedDocument
   image_keys : Array[(String, Bool)]
@@ -116,12 +117,14 @@ fn Context::export_pptx_pdf(
   output_limit : Int32,
 ) -> Bytes raise @failure.Failure {
   let revision = command.revision.value
+  let paper = command.print_paper()
   match self.ranged {
     Some(ranged) => {
       let state = match ranged.pdf_export {
         Some(state) if state.revision == revision &&
           state.all == command.all &&
           state.hidden == command.hidden &&
+          state.paper == paper &&
           state.output_limit == output_limit => state
         _ => {
           let document = session.print_layout(
@@ -130,11 +133,13 @@ fn Context::export_pptx_pdf(
             command.hidden,
             self.probe,
             command.profile.value,
+            paper?,
           )
           let state : PdfExportState = {
             revision,
             all: command.all,
             hidden: command.hidden,
+            paper,
             output_limit,
             document,
             image_keys: @pdf.collect_document_images(
@@ -171,11 +176,13 @@ fn Context::export_pptx_pdf(
         command.hidden,
         self.probe,
         command.profile.value,
+        paper?,
       )
       let state : PdfExportState = {
         revision,
         all: command.all,
         hidden: command.hidden,
+        paper,
         output_limit,
         document,
         image_keys: @pdf.collect_document_images(

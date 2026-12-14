@@ -6,6 +6,9 @@ import type {
   XlsxDuplicateSettings,
   XlsxTextColumnSettings,
   XlsxConsolidateSettings,
+  XlsxGoalSeekResult,
+  XlsxGoalSeekSettings,
+  XlsxIterationSettings,
 } from "../core/xlsx.js";
 
 export function createSpreadsheetData(
@@ -25,6 +28,46 @@ export function createSpreadsheetData(
           operation: "recalculateXlsx",
           date: spreadsheetDate(),
           revision: host.state().revision,
+        }),
+      );
+    },
+    async goalSeek(
+      settings: XlsxGoalSeekSettings,
+      signal?: AbortSignal,
+    ): Promise<XlsxGoalSeekResult> {
+      let result: XlsxGoalSeekResult | undefined;
+      await host.change(async () => {
+        const { revision, sheet } = host.state();
+        result = await client.execute(
+          { operation: "goalSeekXlsx", revision, sheet, ...settings },
+          signal ? { signal } : undefined,
+        );
+        return result.query;
+      }, false);
+      if (!result) throw new Error("Goal Seek did not run");
+      return result;
+    },
+    setIteration(settings: XlsxIterationSettings): Promise<void> {
+      return host.change(
+        () =>
+          client.execute({
+            operation: "setIterationXlsx",
+            revision: host.state().revision,
+            ...settings,
+          }),
+        false,
+      );
+    },
+    bindExternalWorkbook(
+      name: string,
+      bytes: Uint8Array | null,
+    ): Promise<void> {
+      return host.change(() =>
+        client.execute({
+          operation: "bindExternalWorkbookXlsx",
+          revision: host.state().revision,
+          name,
+          bytes,
         }),
       );
     },

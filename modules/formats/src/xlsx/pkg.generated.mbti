@@ -61,6 +61,8 @@ pub const DrawingNameUnits : Int32 = 255
 
 pub const DuplicateCells : Int32 = 4096
 
+pub const ExternalWorkbookBytes : Int32 = 4194304
+
 pub const FilterColumns : Int32 = 256
 
 pub const FilterEntries : Int32 = 4096
@@ -76,6 +78,8 @@ pub const HeaderFooterTextUnits : Int32 = 255
 pub const ImageInputBytes : Int32 = 67108864
 
 pub const NoteTextUnits : Int32 = 32767
+
+pub const PivotCacheFields : Int32 = 80
 
 pub const PivotDateUnits : Int32 = 4
 
@@ -312,7 +316,7 @@ pub(all) struct ContentCell {
   rowSpan : Int32
   columnSpan : Int32
   text : String
-  numeric : Bool
+  numberFormat : String?
   font : String
   size : Double
   color : String
@@ -326,12 +330,14 @@ pub(all) struct ContentSheet {
   widths : Array[Double]
   heights : Array[Double]
   cells : Array[ContentCell]
+  bordered : Bool
 }
 
 pub(all) struct CopiedCell {
   value : Value
   formula : String?
   format : CellFormat
+  rich : Array[CopiedRichRun]?
 }
 
 pub(all) struct CopiedCells {
@@ -367,6 +373,12 @@ pub(all) struct CopiedNotes {
   vml : String?
   threads : String?
   people : String?
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CopiedRichRun {
+  text : String
+  properties : Map[String, Array[(String, String)]]
 }
 
 pub(all) struct CopiedSparkline {
@@ -547,6 +559,14 @@ pub fn PivotBaseItem::not_equal(Self, Self) -> Bool
 pub fn PivotBaseItem::to_json(Self) -> @json.Json
 pub impl @json.ToJson for PivotBaseItem
 
+#derive(Eq, @json.ToJson)
+pub struct PivotCalculatedField {
+  field : Int32
+  name : String
+  formula : String
+}
+pub fn PivotCalculatedField::to_json(Self) -> @json.Json
+
 #derive(@json.ToJson)
 pub(all) struct PivotDateGroup {
   field : Int32
@@ -648,6 +668,7 @@ pub struct SelectionGeometry {
   width : Double
   height : Double
   rects : Array[@layout.Border]
+  spillRects : Array[@layout.Border]
 }
 pub fn SelectionGeometry::to_json(Self) -> @json.Json
 
@@ -666,9 +687,11 @@ pub struct Session {
 }
 pub fn Session::apply_format(Self, Int32, Array[Array[CellFormat]], Array[Range]) -> @json.Json raise @failure.Failure
 pub fn Session::auto_fit(Self, Int32, String, Int32, Int32, @layout.TextProbe, Map[String, String], rows~ : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::bind_external_workbook(Self, Int32, String, Bytes?) -> @json.Json raise @failure.Failure
 pub fn Session::capture_cells(Self, Int32) -> CopiedCells raise @failure.Failure
 pub fn Session::capture_drawing(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::capture_format(Self, Int32) -> @json.Json raise @failure.Failure
+pub fn Session::chart_cache_values(Self, String, Bool) -> Array[String] raise @failure.Failure
 pub fn Session::chart_series_at(Self, Int32, Int32, String, Double, Double) -> Int32? raise @failure.Failure
 pub fn Session::charts(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::clear(Self, Int32, mode? : String) -> @json.Json raise @failure.Failure
@@ -688,6 +711,7 @@ pub fn Session::delete_timeline(Self, Int32, String, String) -> @json.Json raise
 pub fn Session::drawing_fragment_image(Self, Int32, String) -> Bytes? raise @failure.Failure
 pub fn Session::drawing_gesture(Self, Int32, Int32, Int32, Double, Double, Bool, @layout.TextProbe, Map[String, String], images~ : @layout.Images, viewport? : DrawingViewport?, rotation? : Int32?, preview_object_id? : String?, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::duplicates(Self, Int32, String, DuplicateSettings) -> @json.Json raise @failure.Failure
+pub fn Session::edit_rich_text(Self, Int32, String, String, String, Int32, Int32, CellFormat?, accept_warnings? : Bool, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::edit_sheet(Self, Int32, String, SheetEdit, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::edit_thread(Self, Int32, String, ThreadEdit) -> @json.Json raise @failure.Failure
 pub fn Session::export_csv(Self, Int32, selection? : Bool) -> Bytes raise @failure.Failure
@@ -697,6 +721,7 @@ pub fn Session::filter_timeline(Self, Int32, String, String, (String, String)?) 
 pub fn Session::find(Self, Int32, String, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::format_cells(Self, Int32, CellFormat) -> @json.Json raise @failure.Failure
 pub fn Session::formula_assistance(Self, Int32, String, String, Int32, layout? : Int32) -> @json.Json raise @failure.Failure
+pub fn Session::goal_seek(Self, Int32, String, String, Double, String) -> @json.Json raise @failure.Failure
 pub fn Session::hit(Self, Int32, Double, Double) -> String raise @failure.Failure
 pub fn Session::import_delimited(Bytes, String, @archive.Budget, numbers? : Bool, dates? : Bool, formulas? : Bool, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
 pub fn Session::insert_chart(Self, Int32, String, SheetChartSettings, Double, Double, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
@@ -725,6 +750,7 @@ pub fn Session::recalculate(Self, Int32, date? : String?) -> @json.Json raise @f
 pub fn Session::refresh_pivot(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::register_picture_image(Self, Int32, String, Int32, Int32, Bytes, @layout.Images) -> Unit raise @failure.Failure
 pub fn Session::replace(Self, Int32, String, String, Array[Array[String]], literal? : Bool, accept_warnings? : Bool, date? : String?) -> @json.Json raise @failure.Failure
+pub fn Session::replace_chart_cells(Self, String, String, Array[Array[String]]) -> Unit raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, String, String, FindOptions, String, Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_picture(Self, Int32, String, String, Bytes, @layout.TextProbe, Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::save(Self) -> Bytes raise @failure.Failure
@@ -738,7 +764,9 @@ pub fn Session::set_chart(Self, Int32, String, String, SheetChartSettings, @layo
 pub fn Session::set_chart_color(Self, Int32, String, String, Int32, Int32?, String?, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::set_chart_frame(Self, Int32, String, String, String, @layout.Border, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::set_drawing_rotation(Self, Int32, String, String, Int32, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::set_iteration(Self, Int32, Bool, Int32, Double) -> @json.Json raise @failure.Failure
 pub fn Session::set_picture(Self, Int32, String, String, String, @layout.Border, String, String, @layout.TextProbe, Map[String, String], crop~ : Array[Double]) -> @json.Json raise @failure.Failure
+pub fn Session::set_pivot_calculated_field(Self, Int32, String, String, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::set_shape(Self, Int32, String, String, ShapeSettings, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::set_slicer_frame(Self, Int32, String, String, String, @layout.Border, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::set_timeline_endpoint(Self, Int32, String, String, Int32, Int32, Int32) -> @json.Json raise @failure.Failure
@@ -754,7 +782,7 @@ pub fn Session::timeline_gesture(Self, Int32, Int32, String, Int32, Int32, Int32
 pub fn Session::timelines(Self, Int32, String) -> @json.Json raise @failure.Failure
 pub fn Session::undo(Self, Int32, redo? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::update_pivot(Self, Int32, String, String, PivotSettings) -> @json.Json raise @failure.Failure
-pub fn Session::viewport(Self, String, Double, Double, Double, Double, @layout.TextProbe, Map[String, String], reveal? : Bool, images? : @layout.Images, slicer_hover? : (String, Int32)?, editing_shape_text? : String?, screen_scale? : Double?, save_scene? : (Bytes) -> Int32, compact_cells? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::viewport(Self, String, Double, Double, Double, Double, @layout.TextProbe, Map[String, String], reveal? : Bool, images? : @layout.Images, slicer_hover? : (String, Int32)?, editing_shape_text? : String?, screen_scale? : Double?, save_scene? : (Bytes) -> Int32, compact_cells? : Bool, split_scroll? : (Double, Double, String)?) -> @json.Json raise @failure.Failure
 
 pub(all) struct ShapeSettings {
   kind : String
@@ -837,6 +865,7 @@ pub(all) enum SheetEdit {
   Unmerge(String)
   MergeRanges(Array[String], Bool, Bool)
   Freeze(Int32, Int32)
+  SplitPanes(Double, Double, String?, String?)
   View(ViewSettings)
   SetName(NameSettings)
   DeleteName(String, String?)

@@ -239,6 +239,7 @@ fn Slide::connector_bounds(
       (
         old.preset != next.preset ||
         old.adjustments != next.adjustments ||
+        managed_adjustments_changed(old, next) ||
         connector_frame_changed(a, b)
       ) {
       for index in connectors {
@@ -246,37 +247,89 @@ fn Slide::connector_bounds(
       }
     }
   }
-  if affected.is_empty() {
+  let connectors = self.index_objects().connectors
+  if connectors.is_empty() {
     return self
   }
-  let indices = affected.to_array()
-  indices.sort()
+  let moved_obstacles = self.changed_connector_obstacles(before)
   let objects = self.objects.copy()
-  for index in indices {
-    let object = self.objects[index]
-    guard ["", "Group members are read-only"].contains(object.read_only) else {
+  let mut changed = false
+  for object in connectors {
+    guard object.source.tree.part == self.tree.part &&
+      self.index_objects().positions.get(object.id) is Some(index) else {
+      continue
+    }
+    let attached_changed = affected.contains(index)
+    let editable = ["", "Group members are read-only"].contains(
+      object.read_only,
+    )
+    guard !attached_changed || editable else {
       @failure.reject(
         "protected-content", "A protected connector prevents moving its target",
       )
     }
+    let old = before.find_object(object.id)
+    let route = editable &&
+      object.geometry is Some(_) &&
+      routed_connector(object.preset) &&
+      (
+        attached_changed ||
+        moved_obstacles ||
+        old
+        .map(item => {
+          item.preset != object.preset ||
+          item.geometry
+          .map(g => connector_frame_changed(g, object.geometry.unwrap()))
+          .unwrap_or(true)
+        })
+        .unwrap_or(true)
+      )
+    if !attached_changed && !route {
+      continue
+    }
     let (start, end) = object.connector_ends()
-    // Displayed member axes stay stable when a virtual parent box is bounded again.
-    let g = object.geometry.unwrap()
-    let parent = g.matrix.then(
-      object_matrix(g.x, g.y, g.width, g.height, g.rotation, g.flip_x, g.flip_y).inverse(),
-    )
-    objects[index] = {
-      ..object,
-      geometry: Some(
-        connector_geometry(
-          start.resolve_target(id => self.find_object(id)),
-          end.resolve_target(id => self.find_object(id)),
-          parent~,
+    let updated = if attached_changed {
+      // Displayed member axes stay stable when a virtual parent box is bounded again.
+      let g = object.geometry.unwrap()
+      let parent = g.matrix.then(
+        object_matrix(
+          g.x,
+          g.y,
+          g.width,
+          g.height,
+          g.rotation,
+          g.flip_x,
+          g.flip_y,
+        ).inverse(),
+      )
+      {
+        ..object,
+        geometry: Some(
+          connector_geometry(
+            start.resolve_target(id => self.find_object(id)),
+            end.resolve_target(id => self.find_object(id)),
+            parent~,
+          ),
         ),
-      ),
+      }
+    } else {
+      object
+    }
+    let routed = if route {
+      self.route_connector(updated, start, end)
+    } else {
+      updated
+    }
+    if routed.connector_route_change() is Some(_) || attached_changed {
+      objects[index] = routed
+      changed = true
     }
   }
-  { ..self, objects, object_index: None, }
+  if changed {
+    { ..self, objects, object_index: None, }
+  } else {
+    self
+  }
 }
 
 ///|
@@ -300,6 +353,16 @@ fn Session::normalize_connectors(
     return (slide, None)
   }
   let bounded = slide.connector_bounds(before)
+  let routes = bounded.objects.filter_map(object => {
+    if object.source.node.name == "cxnSp" &&
+      object.source.tree.part == slide.tree.part &&
+      routed_connector(object.preset) &&
+      ["", "Group members are read-only"].contains(object.read_only) {
+      object.connector_route_change()
+    } else {
+      None
+    }
+  })
   let changed = bounded.objects.filter_map(object => {
     if object.source.node.name != "cxnSp" ||
       object.source.tree.part != slide.tree.part ||
@@ -313,13 +376,14 @@ fn Session::normalize_connectors(
       None
     }
   })
-  if changed.is_empty() {
+  if changed.is_empty() && routes.is_empty() {
     return (slide, None)
   }
   let members = changed
     .filter(pair => !pair.0.parent.is_empty())
     .map(pair => pair.0.id)
   let changes = bounded.normalized_group_changes(members)
+  changes.append(routes)
   for (object, g) in changed {
     if object.parent.is_empty() {
       changes.append(connector_transform_changes(object, g))

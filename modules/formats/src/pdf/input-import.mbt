@@ -106,9 +106,7 @@ pub fn PdfSession::insert_pages(
   }
   let source = PdfSession::open(bytes, self.budget)
   defer source.close()
-  guard source.readOnlyReason.is_empty() else {
-    @failure.reject("protected-content", source.readOnlyReason)
-  }
+  source.check_source_write()
   let sourceReason = source.page_order_reason()
   guard sourceReason.is_empty() else {
     @failure.reject("protected-content", sourceReason)

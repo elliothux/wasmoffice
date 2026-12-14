@@ -74,6 +74,7 @@ fn Object::text_clip(
   self : Object,
   geometry : Geometry,
 ) -> (@layout.Matrix, @layout.Border) raise @failure.Failure {
+  let (geometry, relative) = self.text_frame(geometry)
   let rect : @layout.Border = match self.text_rect {
     Some((left, top, right, bottom)) =>
       {
@@ -85,7 +86,7 @@ fn Object::text_clip(
     None => { x: 0, y: 0, width: geometry.width, height: geometry.height, }
   }
   if !self.body.upright {
-    return (@layout.Matrix::identity(), rect)
+    return (relative, rect)
   }
   let (width, height) = if self.upright_swaps_axes(geometry) {
     (rect.height, rect.width)
@@ -97,8 +98,8 @@ fn Object::text_clip(
     rect.y + rect.height / 2,
   )
   (
-    geometry.matrix
-    .inverse()
+    relative
+    .then(geometry.matrix.inverse())
     .then({
       ..@layout.Matrix::identity(),
       e: cx - width / 2,

@@ -4,6 +4,7 @@ fn Line::shifted(self : Line, x : Double, y : Double) -> Line {
     ..self.copy_geometry(),
     x: self.x + x,
     y: self.y + y,
+    vertical: self.vertical.map(matrix => matrix.moved(x, y)),
     areaX: self.areaX + x,
     bars: self.bars.map(v => v + x),
     cellClip: self.cellClip.map(rect => {
@@ -51,6 +52,12 @@ fn Pagination::paragraph_frame(
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
+  if frame.dropCap is Some(cap) && blocks is [BodyParagraph(paragraph)] {
+    self.place_drop_cap(
+      frame, cap, paragraph, cache, probe, profile, images, additive,
+    )
+    return
+  }
   guard !blocks.is_empty() &&
     blocks.length() <= 32768 &&
     [frame.width, frame.height, frame.horizontalSpace, frame.verticalSpace].all(v => {
@@ -224,9 +231,6 @@ fn Pagination::paragraph_frame(
   target.append_decoration(clipped, x, y)
   self.paint_frame_borders(frame, blocks, content, x, y, width)
   let id = content.lines.get(0).map(l => l.paragraph).unwrap_or(-1)
-  let previous = self.wrapping.search_by(rect => {
-    rect.paragraph == id && rect.start == -1
-  })
   let rect : WrappingRect = {
     page: (self.pages.length() - 1) / self.columns.count,
     paragraph: id,
@@ -237,12 +241,10 @@ fn Pagination::paragraph_frame(
     bottom: y + (height - 0.1).max(0) + frame.verticalSpace,
     wrapping: "topBottom",
     side: "bothSides",
+    contour: [],
+    distance: { top: 0, right: 0, bottom: 0, left: 0, },
   }
-  if previous is Some(index) {
-    self.wrapping[index] = rect
-  } else {
-    self.wrapping.push(rect)
-  }
+  self.update_frame_wrap(rect)
 }
 
 ///|

@@ -21,6 +21,8 @@ const borderIcons = {
   left: "border-left",
   insideH: "border-inside-horizontal",
   insideV: "border-inside-vertical",
+  tl2br: "border-all",
+  tr2bl: "border-all",
 } as const satisfies Record<DocxBorderSide | "all", IconName>;
 
 export function DocxBorders({
@@ -64,10 +66,14 @@ export function DocxBorders({
     "right",
     "bottom",
     "left",
-    ...(scope === "tableBorders" ? (["insideH", "insideV"] as const) : []),
+    ...(scope === "tableBorders"
+      ? (["insideH", "insideV"] as const)
+      : (["tl2br", "tr2bl"] as const)),
   ];
   const selected =
-    side === "all" ? sides : sides.filter((value) => value === side);
+    side === "all"
+      ? sides.filter((value) => value !== "tl2br" && value !== "tr2bl")
+      : sides.filter((value) => value === side);
   const apply = (kind: "set" | "clear" | "inherit") => {
     const target = controller.commands.captureTarget();
     if (!target) return;
@@ -95,6 +101,8 @@ export function DocxBorders({
     left: t.leftCellBorder,
     insideH: t.insideHorizontalBorder,
     insideV: t.insideVerticalBorder,
+    tl2br: t.diagonalDownRightBorder,
+    tr2bl: t.diagonalDownLeftBorder,
   };
   return (
     <fieldset disabled={disabled}>

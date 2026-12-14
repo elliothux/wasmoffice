@@ -20,7 +20,9 @@ fn Session::chart_workbook(
   self : Session,
   chart : @chart.Resource,
 ) -> Bytes raise @failure.Failure {
-  guard chart.native_pie is None else {
+  guard chart.native_pie is None &&
+    chart.extended is None &&
+    chart.combination is None else {
     @failure.reject(
       "protected-content", "Native chart styling requires copying support",
     )

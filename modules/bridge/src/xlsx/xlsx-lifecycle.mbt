@@ -61,6 +61,7 @@ let lifecycle_handlers : Map[
       imageBytes: @model.ImageInputBytes,
       rgbaBytes: @layout.ImageBytes,
       delimitedBytes: @model.DelimitedInputBytes,
+      externalWorkbookBytes: @model.ExternalWorkbookBytes,
     }
     ToJson::to_json(limits)
   },

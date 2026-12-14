@@ -76,7 +76,12 @@ async function checkedDocxOutputState(
   const current = await client.execute({ operation: "editState" });
   assertOpen();
   if (current.revision !== revision)
-    throw new Error("Document changed outside this editor");
+    throw new DocumentError(
+      "revision-conflict",
+      "Document changed outside this editor",
+      "",
+      -1,
+    );
   if (current.compositionId !== null || current.drawingGestureId !== null)
     throw new DocumentError(
       "busy",

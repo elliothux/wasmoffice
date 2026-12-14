@@ -76,6 +76,7 @@ fn Expression::moved(
     Unary(operator, value) => Unary(operator, next(value))
     Binary(operator, a, b) => Binary(operator, next(a), next(b))
     Function(name, args) => Function(name, args.map(next))
+    Invocation(callee, args) => Invocation(next(callee), args.map(next))
     expression => expression
   }
 }

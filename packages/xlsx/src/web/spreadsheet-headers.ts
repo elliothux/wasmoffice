@@ -63,7 +63,7 @@ export class SpreadsheetHeaders {
   ) {
     this.layer.className = "wasmoffice-xlsx-axis-layer";
     this.menu.className = "wasmoffice-menu wasmoffice-xlsx-axis-menu";
-    this.menu.popover = "auto";
+    this.menu.popover = "manual";
     this.menu.tabIndex = -1;
     this.menu.setAttribute("role", "menu");
     this.dialog.className = "wasmoffice-xlsx-axis-dialog";
@@ -80,6 +80,20 @@ export class SpreadsheetHeaders {
     holder.append(this.layer, this.menu, this.dialog);
 
     const options = { signal };
+    const dismissOutside = (event: Event) => {
+      if (
+        this.menu.matches(":popover-open") &&
+        !event.composedPath().includes(this.menu)
+      )
+        this.dismiss();
+    };
+    // Right-click can dispatch contextmenu before pointerup. Opening an auto
+    // popover then lets the same click dismiss it before the user can act.
+    document.addEventListener("pointerdown", dismissOutside, {
+      ...options,
+      capture: true,
+    });
+    document.addEventListener("focusin", dismissOutside, options);
     window.addEventListener("scroll", () => this.positionMenu(), {
       ...options,
       capture: true,
@@ -115,16 +129,6 @@ export class SpreadsheetHeaders {
     this.dialog.addEventListener(
       "keydown",
       (event) => event.stopPropagation(),
-      options,
-    );
-    this.menu.addEventListener(
-      "toggle",
-      () => {
-        this.target?.button.setAttribute(
-          "aria-expanded",
-          String(this.menu.matches(":popover-open")),
-        );
-      },
       options,
     );
     this.cancelSize.addEventListener(
@@ -340,7 +344,9 @@ export class SpreadsheetHeaders {
     }
     this.menu.style.left = "0";
     this.menu.style.top = "0";
-    if (!this.menu.matches(":popover-open")) this.menu.showPopover();
+    if (!this.menu.matches(":popover-open"))
+      this.menu.showPopover({ source: target.button });
+    target.button.setAttribute("aria-expanded", "true");
     this.positionMenu();
     (items.find((item) => !item.disabled) ?? this.menu).focus({
       preventScroll: true,
@@ -401,6 +407,7 @@ export class SpreadsheetHeaders {
 
   private showSize(target: AxisTarget): void {
     this.menu.hidePopover();
+    target.button.setAttribute("aria-expanded", "false");
     const labels = this.labels(target);
     this.heading.textContent = labels.name;
     this.dialog.setAttribute("aria-label", labels.size);

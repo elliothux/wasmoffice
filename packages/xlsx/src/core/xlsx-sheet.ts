@@ -10,6 +10,7 @@ import {
   xlsxWorksheetRows,
 } from "@wasmoffice/wasm/engine-source";
 import { record, integer } from "@wasmoffice/wasm/abi/validation";
+import { checkXlsxSplit, type XlsxSplitEdit } from "./xlsx-split.js";
 import {
   checkXlsxSubtotalSettings,
   type XlsxSubtotalSettings,
@@ -157,6 +158,7 @@ export type XlsxSheetEdit =
   | ({ action: "printRange" } & XlsxPrintRange)
   | ({ action: "headerFooter" } & XlsxHeaderFooter)
   | { action: "freeze"; rows: number; columns: number }
+  | XlsxSplitEdit
   | {
       action: "view";
       gridLines: boolean;
@@ -313,9 +315,13 @@ export function checkXlsxSheetEdit(value: unknown): void {
     return;
   }
   if (
-    ["createPivot", "refreshPivot", "updatePivot", "deletePivot"].includes(
-      String(change.action),
-    )
+    [
+      "createPivot",
+      "refreshPivot",
+      "updatePivot",
+      "deletePivot",
+      "setPivotCalculatedField",
+    ].includes(String(change.action))
   ) {
     checkXlsxPivotEdit(value);
     return;
@@ -562,6 +568,10 @@ export function checkXlsxSheetEdit(value: unknown): void {
   }
   if (change.action === "pageSetup") {
     checkXlsxPrintSetup(change);
+    return;
+  }
+  if (change.action === "splitPanes") {
+    checkXlsxSplit(change);
     return;
   }
   if (

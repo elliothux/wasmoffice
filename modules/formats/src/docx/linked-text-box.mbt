@@ -18,6 +18,19 @@ fn linked_box_number(
 }
 
 ///|
+fn WordTree::index_linked_text_boxes(self : WordTree) -> Unit {
+  for id in self.order {
+    let node = self.nodes[id]
+    if node.uri == word_shape_uri &&
+      (node.name == "txbx" || node.name == "linkedTxbx") &&
+      node.attribute("id") is Some(_) {
+      let identity = linked_box_number(node, "id") catch { _ => continue }
+      self.linked_metadata.get_or_init(identity, () => []).push(id)
+    }
+  }
+}
+
+///|
 fn WordTree::linked_text_boxes(
   self : WordTree,
   shape : Int32,
@@ -40,29 +53,14 @@ fn WordTree::linked_text_boxes(
     return None
   }
   let identity = linked_box_number(self.nodes[metadata], "id")
-  let nodes = self.descendants(0)
-  if linked is None &&
-    !nodes.any(id => {
-      let node = self.nodes[id]
-      node.uri == word_shape_uri &&
-      node.name == "linkedTxbx" &&
-      node.attribute("id") is Some(_) &&
-      linked_box_number(node, "id") == identity
-    }) {
+  let nodes = self.linked_metadata.get(identity).unwrap_or([])
+  if linked is None && !nodes.any(id => self.nodes[id].name == "linkedTxbx") {
     return None
   }
   let members : Map[Int32, Int32] = Map([])
   let mut sequence = 0
   for id in nodes {
     let node = self.nodes[id]
-    if node.uri != word_shape_uri ||
-      !["txbx", "linkedTxbx"].contains(node.name) ||
-      node.attribute("id") is None {
-      continue
-    }
-    if linked_box_number(node, "id") != identity {
-      continue
-    }
     guard self.nodes[node.parent].uri == word_shape_uri &&
       self.nodes[node.parent].name == "wsp" else {
       @failure.reject(
@@ -129,7 +127,15 @@ fn Session::linked_shape_text(
   let origin = tree
     .drawing_child(members[0], "txbx", uri=word_shape_uri)
     .unwrap()
-  let text = self.shape_text(tree, members[0], origin, linked=true)
+  let text = match tree.linked_text.get(origin) {
+    Some((parts, text)) if physical_equal(parts, self.parts) => text
+    _ => {
+      let theme = self.shape_theme(tree, members[0])
+      let text = self.shape_text(tree, members[0], origin, linked=true, theme?)
+      tree.linked_text[origin] = (self.parts, text)
+      text
+    }
+  }
   guard tree.descendants(origin).all(id => tree.nodes[id].name != "pBdr") &&
     text.paragraphs().all(p => !p.keepLines && !p.keepNext) else {
     @failure.reject(
@@ -141,13 +147,7 @@ fn Session::linked_shape_text(
   let mut current : @layout.DrawingTextBoxProperties? = None
   for index in 0..<=sequence {
     let shape = members[index]
-    let mut drawing = shape
-    while drawing >= 0 &&
-          !(tree.nodes[drawing].uri == word_uri &&
-          tree.nodes[drawing].name == "drawing") {
-      drawing = tree.nodes[drawing].parent
-    }
-    guard drawing >= 0 else {
+    guard tree.linked_frame_drawing(shape) is Some(drawing) else {
       @failure.reject(
         "unsupported-layout", "Linked text box requires a drawing",
       )
@@ -158,12 +158,14 @@ fn Session::linked_shape_text(
         "unsupported-layout", "Linked text box must own its drawing",
       )
     }
-    let frame = tree.read_basic_shape(drawing, data.id)
+    let theme = self.shape_theme(tree, shape)
+    let frame = tree.read_basic_shape(drawing, data.id, theme?)
     let properties = tree.text_box_properties(shape)
     guard frame.content is @layout.Shape(shape_paint) &&
       shape_paint.preset == "rect" &&
       frame.anchor is Some({ wrapping: "none", .. }) &&
       properties.wrap &&
+      properties.direction is None &&
       properties.anchor == "t" else {
       @failure.reject(
         "unsupported-layout", "Linked text boxes require unwrapped horizontal top-aligned rectangles",
@@ -181,9 +183,7 @@ fn Session::linked_shape_text(
   @layout.TextBox(
     paint.unwrap(),
     @layout.DrawingTextBox::new(
-      text
-      .paragraphs()
-      .map(p => { ..p, readOnlyReason: "protected-content:linked-text-box", }),
+      text.paragraphs(),
       current.unwrap().insets,
       "t",
       true,
@@ -191,4 +191,15 @@ fn Session::linked_shape_text(
       flowFrames=areas,
     ),
   )
+}
+
+///|
+fn WordTree::linked_frame_drawing(self : WordTree, shape : Int32) -> Int32? {
+  for id = shape; id >= 0; id = self.nodes[id].parent {
+    let node = self.nodes[id]
+    if node.uri == word_uri && node.name == "drawing" {
+      return Some(id)
+    }
+  }
+  None
 }

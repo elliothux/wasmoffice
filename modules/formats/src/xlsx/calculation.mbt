@@ -27,7 +27,14 @@ fn Session::formula_work(
     date1904: self.date1904,
     calendar_date: self.calendar_date,
     origin,
-    names,
+    names: {
+      ..names,
+      scratch: FormulaScratch::new(
+        external_links=self.external_links,
+        external_bindings=self.external_bindings,
+        calendar_time=self.calendar_time,
+      ),
+    },
   }
 }
 
@@ -47,14 +54,22 @@ fn FormulaWork::spend(
 ///|
 priv struct Calculation {
   manual : Bool
+  iteration : IterationSettings
+  components : Map[(Int32, Address), Array[(Int32, Address)]]
+  circular_cells : Set[(Int32, Address)]
+  iteration_exhausted : Set[(Int32, Address)]
   calendar_date : (Int32, Int32, Int32)?
   graph_work : Int32
   names : NamedDefinitions
   sources : Map[(Int32, Address), String]
+  external_uses : Map[String, Array[(Int32, Address)]]
   expressions : Map[(Int32, Address), Expression]
   volatile_cells : Array[(Int32, Address)]
   dependencies : Map[(Int32, Address), Array[Dependency]]
+  spill_edges : Map[(Int32, Address), Array[Dependency]]
   point_dependents : PointDependents?
+  spills : SpillState
+  imported_spills : Map[(Int32, Address), Address]
   values : Map[(Int32, Address), Value]
   changed_values : Array[(Int32, Address)]
   hyperlinks : Map[(Int32, Address), String?]
@@ -97,6 +112,8 @@ fn Expression::dependencies(
     )
   }
   match self {
+    Named(None, name) if work.names.scratch.lexical.contains(lexical_name(name)) =>
+      ()
     Named(_, _) | Structured(_, _) =>
       self
       .resolve_names(sheets, current, work.origin, work)
@@ -109,7 +126,31 @@ fn Expression::dependencies(
         hyperlink~,
         uncomputed~,
       )
-    Constant(_) => ()
+    Constant(_) | Omitted | ArrayLiteral(_) => ()
+    External(qualifier, _) => {
+      let scratch = work.names.scratch
+      let key = qualifier.key(scratch.external_links)
+      guard !scratch.preserve_unlinked_cache ||
+        scratch.external_bindings.contains(key) ||
+        qualifier.cached(scratch.external_links) is Some(_) else {
+        @failure.reject(
+          "unsupported-formula", "External workbook reference has no link or binding",
+        )
+      }
+      scratch.external_used.insert(key)
+    }
+    Invocation(callee, args) =>
+      for arg in [callee, ..args] {
+        arg.dependencies(
+          sheets,
+          current,
+          work,
+          output,
+          depth + 1,
+          hyperlink~,
+          uncomputed~,
+        )
+      }
     Reference(name, first, last) => {
       let last = last.unwrap_or(first)
       output.push({
@@ -117,6 +158,18 @@ fn Expression::dependencies(
         range: first.range(last),
       })
     }
+    SheetSpan(first, last, reference) =>
+      for arg in sheet_span_references(first, last, reference, sheets, current) {
+        arg.dependencies(
+          sheets,
+          current,
+          work,
+          output,
+          depth + 1,
+          hyperlink~,
+          uncomputed~,
+        )
+      }
     Unary(_, value) =>
       value.dependencies(
         sheets,
@@ -148,15 +201,51 @@ fn Expression::dependencies(
       )
     }
     Function(name, args) => {
+      if name == "LET" || name == "LAMBDA" {
+        let outer = work.names.scratch.lexical
+        work.names.scratch.lexical = outer.copy()
+        defer {
+          work.names.scratch.lexical = outer
+        }
+        let last = args.length() - 1
+        let stride = if name == "LET" { 2 } else { 1 }
+        for i = 0; i < last; i = i + stride {
+          if name == "LET" {
+            args[i + 1].dependencies(
+              sheets,
+              current,
+              work,
+              output,
+              depth + 1,
+              hyperlink~,
+              uncomputed~,
+            )
+          }
+          if binding_name(args[i]) is Some(binding) {
+            work.names.scratch.lexical[binding] = MissingArgument
+          }
+        }
+        args[last].dependencies(
+          sheets,
+          current,
+          work,
+          output,
+          depth + 1,
+          hyperlink~,
+          uncomputed~,
+        )
+        return
+      }
       if name == "HYPERLINK" && hyperlink is Some(hyperlink) {
         hyperlink.val = true
       }
-      if name == "TODAY" && work.calendar_date is None {
+      if name is ("TODAY" | "NOW") && work.calendar_date is None {
         guard uncomputed is Some(reason) else {
           @failure.reject("unsupported-formula", today_date_required)
         }
         reason.val = Some(today_date_required)
       }
+      let defined = work.definition(current, name)
       if ![
           "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "IF", "AND", "OR", "XOR", "NOT",
           "IFERROR", "IFNA", "ISBLANK", "ISNUMBER", "ISTEXT", "ABS", "INT", "MOD",
@@ -175,8 +264,22 @@ fn Expression::dependencies(
           "CEILING.PRECISE", "FLOOR.PRECISE", "CEILING", "FLOOR", "TRUNC", "GCD",
           "LCM", "FACT", "FACTDOUBLE", "COMBIN", "COMBINA", "MROUND", "QUOTIENT",
           "MULTINOMIAL", "SERIESSUM", "SUMX2MY2", "SUMX2PY2", "SUMXMY2", "MDETERM",
-          "RAND", "TODAY",
-        ].contains(name) {
+          "RAND", "TODAY", "NOW", "FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE",
+          "LET", "LAMBDA", "ISOMITTED", "MAP", "REDUCE", "SCAN", "MAKEARRAY", "BYROW",
+          "BYCOL",
+        ].contains(name) &&
+        !information_formula(name) &&
+        !numeric_formula(name) &&
+        extended_text_arity(name) is None &&
+        array_shape_arity(name) is None &&
+        extended_date_arity(name) is None &&
+        financial_arity(name) is None &&
+        text_delimiter_arity(name) is None &&
+        extended_statistics_arity(name) is None &&
+        random_array_arity(name) is None &&
+        extended_lookup_arity(name) is None &&
+        defined is None &&
+        !work.names.scratch.lexical.contains(lexical_name(name)) {
         guard uncomputed is Some(reason) && isolated_math_function(name) else {
           @failure.reject(
             "unsupported-formula",
@@ -215,6 +318,21 @@ fn Expression::dependencies(
           uncomputed~,
         )
       }
+      let key = (current, name)
+      if defined is Some(body) &&
+        !work.names.scratch.active_callables.contains(key) {
+        work.names.scratch.active_callables.insert(key)
+        defer work.names.scratch.active_callables.remove(key)
+        body.dependencies(
+          sheets,
+          current,
+          work,
+          output,
+          depth + 1,
+          hyperlink~,
+          uncomputed~,
+        )
+      }
     }
   }
 }
@@ -241,7 +359,7 @@ fn Calculation::visit(
     _ => ()
   }
   marks[key] = 1
-  for dependency in self.dependencies[key] {
+  for dependency in self.graph_dependencies(key) {
     for address in dependency.formulas(formulas, work) {
       let candidate = (dependency.sheet, address)
       self.visit(candidate, formulas, marks, work, depth + 1)
@@ -262,7 +380,7 @@ fn Calculation::build(
   changed : Array[(Int32, Range)],
   workbook : @xml.Document,
   tables~ : Array[StructuredTable],
-  restored_volatile~ : Map[(Int32, Address), (Value, String?)] = Map([]),
+  restored_volatile~ : Map[(Int32, Address), VolatileResult] = Map([]),
   force~ : Bool = false,
   reuse_graph~ : Bool = false,
 ) -> Calculation raise @failure.Failure {
@@ -272,6 +390,7 @@ fn Calculation::build(
     .bind(node => node.attribute("calcMode")) ==
     Some("manual")
   let definitions = read_named_definitions(workbook, sheets.length())
+  let iteration = IterationSettings::read(workbook)
   for table in tables {
     guard !table.filtering || table.filter is Some(_) else {
       @failure.reject(
@@ -295,6 +414,7 @@ fn Calculation::build(
   if reuse_graph &&
     previous is Some(graph) &&
     graph.manual == manual &&
+    graph.iteration == iteration &&
     graph.calendar_date == work.calendar_date {
     work.spend(amount=cell_work + graph.graph_work)
     if !force &&
@@ -310,25 +430,36 @@ fn Calculation::build(
     let calculation = {
       ..graph,
       values: Map([]),
+      spills: SpillState::new(),
+      imported_spills: Map([]),
+      iteration_exhausted: Set([]),
       changed_values: [],
       hyperlinks: Map::from_array(
         graph.hyperlinks.keys().map(key => (key, None)).to_array(),
       ),
     }
-    return calculation.evaluate_changed(
+    return calculation.calculate_spills(
       sheets, previous, changed, work, restored_volatile, force,
     )
   }
   let calculation : Calculation = {
     manual,
+    iteration,
+    components: Map([]),
+    circular_cells: Set([]),
+    iteration_exhausted: Set([]),
     calendar_date: work.calendar_date,
     graph_work: 0,
     names,
     sources: Map([]),
+    external_uses: Map([]),
     expressions: Map([]),
     volatile_cells: [],
     dependencies: Map([]),
+    spill_edges: Map([]),
     point_dependents: None,
+    spills: SpillState::new(),
+    imported_spills: imported_spill_owners(sheets, work),
     values: Map([]),
     changed_values: [],
     hyperlinks: Map([]),
@@ -373,6 +504,9 @@ fn Calculation::build(
         let dependencies : Array[Dependency] = []
         let hyperlink = Ref(false)
         let uncomputed : Ref[String?] = Ref(None)
+        work.names.scratch.preserve_unlinked_cache = previous is None &&
+          cell.value != Blank &&
+          cell.value != Error("#REF!")
         expression.dependencies(
           sheets,
           index,
@@ -382,6 +516,15 @@ fn Calculation::build(
           hyperlink=Some(hyperlink),
           uncomputed=Some(uncomputed),
         )
+        work.names.scratch.preserve_unlinked_cache = false
+        for external in work.names.scratch.external_used {
+          if calculation.external_uses.get(external) is Some(cells) {
+            cells.push(key)
+          } else {
+            calculation.external_uses[external] = [key]
+          }
+        }
+        work.names.scratch.external_used.clear()
         if uncomputed.val is Some(reason) {
           calculation.uncomputed[key] = reason
         }
@@ -411,17 +554,13 @@ fn Calculation::build(
   for items in formulas.values() {
     items.sort_by((a, b) => (a.0.row, a.0.column).compare((b.0.row, b.0.column)))
   }
-  let marks : Map[(Int32, Address), Int32] = Map([])
-  for key in calculation.sources.keys() {
-    calculation.visit(key, formulas, marks, work, 0)
-  }
-  calculation.protect_dependencies(formulas, work)
+  calculation.order_for_spills(formulas, calculation.imported_spills, work)
   let calculation = {
     ..calculation,
     point_dependents: calculation.point_dependents(),
     graph_work: work_limit - work.remaining - cell_work - source_work,
   }
-  calculation.evaluate_changed(
+  calculation.calculate_spills(
     sheets, previous, changed, work, restored_volatile, force,
   )
 }
@@ -433,15 +572,30 @@ fn Calculation::evaluate_changed(
   previous : Calculation?,
   changed : Array[(Int32, Range)],
   work : FormulaWork,
-  restored_volatile : Map[(Int32, Address), (Value, String?)],
+  restored_volatile : Map[(Int32, Address), VolatileResult],
   force : Bool,
+  cached_spills~ : Map[(Int32, Address), Address] = calculation.spill_cache_owners(
+    previous, changed, work,
+  ),
 ) -> Calculation raise @failure.Failure {
   let manual = calculation.manual
   let missing_calendar = work.calendar_date is None &&
     calculation.uncomputed.values().any(reason => reason == today_date_required)
   let invalid = FormulaChanges::new(changed)
+  for key in cached_spills.keys() {
+    calculation.values[key] = Blank
+  }
   let mut link_units = 0
   for key in calculation.order {
+    if calculation.components.get(key) is Some(component) {
+      calculation.evaluate_component(
+        component, sheets, previous, invalid, work, force,
+      )
+      continue
+    }
+    if calculation.circular_cells.contains(key) {
+      continue
+    }
     let (sheet, address) = key
     work.origin = address
     let is_volatile = calculation.expressions[key].contains_volatile()
@@ -450,7 +604,13 @@ fn Calculation::evaluate_changed(
       is_volatile &&
       calculation.protects(sheet, address)
     let affected = ((!manual || force) && is_volatile && !frozen) ||
-      calculation.dependencies[key].any(dependency => {
+      previous
+      .bind(p => p.spills.watches.get(key))
+      .map(range => invalid.intersects(sheet, range, work))
+      .unwrap_or(false) ||
+      calculation
+      .graph_dependencies(key)
+      .any(dependency => {
         invalid.intersects(dependency.sheet, dependency.range, work)
       }) ||
       invalid.intersects(
@@ -478,17 +638,36 @@ fn Calculation::evaluate_changed(
       }
       continue
     }
-    let value = if restored_volatile.get(key) is Some((value, target)) &&
+    let reuse_spill = !force &&
+      !affected &&
+      previous is Some(before) &&
+      before.sources.get(key) == calculation.sources.get(key)
+    let hold_manual = manual &&
+      !force &&
+      previous
+      .map(p => p.sources.get(key) == calculation.sources.get(key))
+      .unwrap_or(true)
+    let value = if restored_volatile.get(key) is Some(restored) &&
       (manual || is_volatile) {
-      hyperlink.val = target
-      value
+      hyperlink.val = restored.hyperlink
+      if restored.array is Some(array) {
+        calculation.spills.place(
+          key,
+          array,
+          sheets,
+          calculation.values,
+          cached_spills,
+          work,
+        )
+      } else {
+        if restored.watch is Some(bounds) {
+          calculation.spills.watches[key] = bounds
+        }
+        restored.value
+      }
     } else if frozen {
       sheets[sheet].cells[address.name()].value
-    } else if manual &&
-      !force &&
-      !previous
-      .map(p => p.sources.get(key) != calculation.sources.get(key))
-      .unwrap_or(false) {
+    } else if hold_manual {
       // Manual workbooks retain cached results until calculation or formula entry.
       if calculation.hyperlinks.contains(key) && !is_volatile {
         ignore(
@@ -515,14 +694,88 @@ fn Calculation::evaluate_changed(
       hyperlink.val = previous.hyperlinks.get(key).bind(value => value)
       value
     } else {
-      calculation.expressions[key].evaluate(
-        sheets,
-        key.0,
-        calculation.values,
+      let expression = calculation.expressions[key]
+      if expression.potential_array() ||
+        sheets[sheet].cells[address.name()].legacy_array_range is Some(_) {
+        let result = expression.evaluate_value(
+          { sheets, sheet, values: calculation.values, work, },
+          0,
+          hyperlink=Some(hyperlink),
+        )
+        calculation.spills.place_result(
+          key,
+          result,
+          sheets,
+          calculation.values,
+          cached_spills,
+          work,
+        )
+      } else {
+        expression.evaluate(
+          sheets,
+          sheet,
+          calculation.values,
+          work,
+          0,
+          hyperlink=Some(hyperlink),
+        )
+      }
+    }
+    if (reuse_spill || hold_manual) &&
+      !restored_volatile.contains(key) &&
+      previous is Some(before) {
+      if before.spills.watches.get(key) is Some(range) {
+        calculation.spills.watches[key] = range
+      }
+      if before.spills.arrays.get(key) is Some(array) {
+        work.spend(amount=array.cells.length())
+        calculation.spills.install(key, array, calculation.values)
+      }
+    }
+    if hold_manual &&
+      !restored_volatile.contains(key) &&
+      previous is None &&
+      value != Error("#SPILL!") &&
+      value != Error("#CALC!") &&
+      sheets[sheet].cells[address.name()].array_range() is Some(range) {
+      let cached = FormulaArray::build(
+        range.bottom - range.top + 1,
+        range.right - range.left + 1,
         work,
-        0,
-        hyperlink=Some(hyperlink),
+        (r, c) => {
+          sheets[sheet].cells
+          .get(Address::{ row: range.top + r, column: range.left + c, }.name())
+          .map(cell => cell.value)
+          .unwrap_or(Blank)
+        },
       )
+      if cached is Matrix(array) {
+        calculation.spills.watches[key] = range
+        calculation.spills.install(key, array, calculation.values)
+      }
+    }
+    if calculation.spills.arrays.get(key) is Some(array) {
+      work.names.scratch.spills[key] = array
+    }
+    let old = previous.bind(p => p.spills.arrays.get(key))
+    let next = calculation.spills.arrays.get(key)
+    if old != next {
+      for array in [old, next] {
+        if array is Some(array) {
+          invalid.add_range(sheet, array.footprint(address))
+          for i in 1..<array.cells.length() {
+            calculation.changed_values.push(
+              (
+                sheet,
+                {
+                  row: address.row + i / array.columns,
+                  column: address.column + i % array.columns,
+                },
+              ),
+            )
+          }
+        }
+      }
     }
     let value = formula_result(value)
     calculation.values[key] = value
@@ -539,7 +792,7 @@ fn Calculation::evaluate_changed(
       }
       calculation.hyperlinks[key] = target
     }
-    if affected {
+    if affected || old != next {
       invalid.add_cell(sheet, address.row, address.column)
     }
   }

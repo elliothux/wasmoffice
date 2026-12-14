@@ -4,6 +4,8 @@ import type {
   PdfPlacement,
   PdfQuery,
   PdfTextSpec,
+  PdfLineCap,
+  PdfAnnotationAppearance,
 } from "../core/pdf.js";
 import type { PdfClient } from "./pdf.js";
 import { pdfTextRole } from "./pdf-draft.js";
@@ -244,6 +246,24 @@ export function pdfDraftExtras(
 ) {
   const { target, values } = draft;
   const { object, crop, widgets, ink } = values;
+  const cap = (value: string): PdfLineCap =>
+    value === "OpenArrow" || value === "ClosedArrow" ? value : "None";
+  let appearance: PdfAnnotationAppearance | undefined;
+  if (target.drawingKind === "FreeText")
+    appearance = { textSize: spec.size, fill: object.fill };
+  if (target.drawingKind === "Line")
+    appearance = {
+      startCap: cap(object.startCap),
+      endCap: cap(object.endCap),
+      ...(object.unit.trim()
+        ? {
+            measure: {
+              unit: object.unit.trim(),
+              unitsPerPoint: Number(object.scale),
+            },
+          }
+        : {}),
+    };
   const style = {
     placement: spec.placement,
     text: spec.text,
@@ -251,6 +271,7 @@ export function pdfDraftExtras(
     opacity: Number(object.opacity),
     border: Number(object.border),
     author: object.author,
+    ...(appearance ? { appearance } : {}),
   };
   return {
     crop: crop

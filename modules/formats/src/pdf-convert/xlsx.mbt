@@ -11,7 +11,7 @@ fn write_xlsx(
     guard !page.tables.is_empty() else {
       @failure.reject(
         "conversion-unavailable",
-        "Page \{pageIndex+1}: no table with explicit cell boundaries was found",
+        "Page \{pageIndex+1}: no ruled or aligned numeric table was found",
       )
     }
     for region, table in page.tables {
@@ -23,6 +23,10 @@ fn write_xlsx(
       })
       let cells = table.cells.map(cell => {
         let text = cell.lines.map(@pdf.read_line_text).join("\n")
+        let (text, numberFormat) = match table_number(text) {
+          Some((value, format)) => (value, Some(format))
+          None => (text, None)
+        }
         let style = cell.lines
           .iter()
           .filter_map(line => line.runs.get(0))
@@ -42,7 +46,7 @@ fn write_xlsx(
           rowSpan: cell.rowSpan,
           columnSpan: cell.columnSpan,
           text,
-          numeric: numeric_text(text),
+          numberFormat,
           font: style.font,
           size: style.size,
           color: style.color,
@@ -57,6 +61,7 @@ fn write_xlsx(
         widths,
         heights,
         cells,
+        bordered: !table.paths.is_empty(),
       })
       mapping.push({ source: page.source, target: sheets.length(), })
     }

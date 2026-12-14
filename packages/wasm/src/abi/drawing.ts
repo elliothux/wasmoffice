@@ -155,6 +155,8 @@ export type DrawCommand =
       mask: DrawCommand[];
       commands: DrawCommand[];
       luminosity?: true;
+      backdrop?: string;
+      transfer?: string;
     }
   | { op: "style"; style: DrawStyle }
   // Scoped by transform/clip restores; vector paths use device pixel centers.
@@ -223,7 +225,12 @@ export type DrawCommand =
       textRule?: true;
     }
   | { op: "transform"; matrix: DrawMatrix }
-  | { op: "clipRect"; rect: DrawRect; shading?: GradientClip }
+  | {
+      op: "clipRect";
+      rect: DrawRect;
+      shading?: GradientClip;
+      imageFrame?: true;
+    }
   | { op: "restore" };
 
 export interface DrawStyle {

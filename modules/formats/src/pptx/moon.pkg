@@ -9,6 +9,7 @@ import {
   "wasmoffice/core/failure",
   "wasmoffice/layout",
   "moonbitlang/core/string",
+  "moonbitlang/core/buffer",
   "moonbitlang/core/math",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/base64",

@@ -35,6 +35,7 @@ pub struct Session {
   priv mut drawing_gesture : DrawingGesture?
   priv mut drawing_gesture_id : Int32
   priv mut tracking_context : (String, String)?
+  priv mut review_mode : String
   priv mut closed : Bool
   priv diagnostics : Array[String]
 }
@@ -153,6 +154,7 @@ fn Session::from_package(opc : @opc.Package) -> Session raise @failure.Failure {
     drawing_gesture: None,
     drawing_gesture_id: 0,
     tracking_context: None,
+    review_mode: "allMarkup",
     closed: false,
     diagnostics,
   }

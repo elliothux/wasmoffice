@@ -58,11 +58,26 @@ fn Session::change_table_property(
   let document = self.document()
   let tree = WordTree::new(document)
   let row_format = whole_row || header_rows is Some(_)
-  let selected = self.table_cell_range(tree, selection, notes=true, review=true)
+  let diagonal_only = name == "tcBorders" &&
+    border_patch is Some(patch) &&
+    patch.keys().all(side => side == "tl2br" || side == "tr2bl")
+  let selected = self.table_cell_range(
+    tree,
+    selection,
+    notes=true,
+    review=true,
+    nested=diagonal_only,
+  )
   let grid = selected
     .map(range => range.grid)
     .unwrap_or_else(() => {
-      self.table_grid(tree, selection, notes=true, review=true)
+      self.table_grid(
+        tree,
+        selection,
+        notes=true,
+        review=true,
+        nested=diagonal_only,
+      )
     })
   if whole_row &&
     name == "cantSplit" &&
@@ -188,13 +203,17 @@ fn Session::change_table_property(
     },
   )
   let flow = view.flow_from(candidate)
-  let updated = flow.tables.iter().find_first(t => t.id == grid.table).unwrap()
+  guard find_flow_table(flow.tables, grid.table, nested=diagonal_only)
+    is Some(updated) else {
+    @failure.reject("protected-content", "Updated table layout is unavailable")
+  }
   if header_rows is Some(count) && updated.headerRows != count {
     @failure.reject(
       "invalid-operation", "Header boundary crosses a vertical merge",
     )
   }
-  if ["tcMar", "tblCellMar", "tcBorders", "tblBorders"].contains(name) {
+  if !diagonal_only &&
+    ["tcMar", "tblCellMar", "tcBorders", "tblBorders"].contains(name) {
     check_margin_layout(
       updated,
       page_area_for_position(flow, table_start_position(updated)).0,

@@ -13,6 +13,8 @@ priv struct Token {
   bottom : Double
   baseline : Double
   angle : Double
+  primitive : Int32
+  group : Int32
 }
 
 ///|
@@ -141,6 +143,8 @@ fn tokens(
       bottom,
       baseline: -sin * glyph.baseline[0] + cos * glyph.baseline[1],
       angle,
+      primitive: glyph.primitive,
+      group: glyph.group,
     })
   }
   result
@@ -200,6 +204,12 @@ fn finish_line(parts : Array[Token]) -> PdfReadLine {
     width: (right - first.x).max(0.1),
     height: (highY - lowY).max(first.size),
     rotation: first.angle * 180 / 3.141592653589793,
+    primitive: parts.fold(init=first.primitive, (i, part) => {
+      i.min(part.primitive)
+    }),
+    lastPrimitive: parts.fold(init=first.primitive, (i, part) => {
+      i.max(part.primitive)
+    }),
   }
 }
 
@@ -209,6 +219,7 @@ pub fn read_text_lines(
   families : Map[String, String],
   warnings : Array[String],
   page : Int32,
+  structuredGaps~ : Bool = false,
 ) -> Array[PdfReadLine] raise @failure.Failure {
   let groups : Map[String, Array[Token]] = Map([])
   let source = tokens(extraction, families, warnings, page)
@@ -226,10 +237,16 @@ pub fn read_text_lines(
     group.sort_by((a, b) => a.x.compare(b.x))
     let mut active : Array[Token] = []
     for token in group {
-      if !active.is_empty() &&
-        token.x - active[active.length() - 1].right > (token.size * 2).max(18) {
-        lines.push(finish_line(active))
-        active = []
+      if active.last() is Some(previous) {
+        let gap = if structuredGaps && previous.group != token.group {
+          (token.size * 0.5).max(4)
+        } else {
+          (token.size * 2).max(18)
+        }
+        if token.x - previous.right > gap {
+          lines.push(finish_line(active))
+          active = []
+        }
       }
       active.push(token)
     }

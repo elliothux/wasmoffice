@@ -19,6 +19,7 @@ fn Session::table_grid(
   math~ : Bool = false,
   notes~ : Bool = false,
   review~ : Bool = false,
+  nested~ : Bool = false,
 ) -> TableGrid raise @failure.Failure {
   let range = self.paragraph_range_in(
     self.document(),
@@ -45,7 +46,10 @@ fn Session::table_grid(
   let parent = tree.nodes[table].parent
   guard parent >= 0 &&
     tree.nodes[parent].uri == word_uri &&
-    tree.nodes[parent].name == "body" else {
+    (
+      tree.nodes[parent].name == "body" ||
+      (nested && tree.nodes[parent].name == "tc")
+    ) else {
     @failure.reject(
       "protected-content", "Nested table grid operations require nested-grid editing support",
     )
@@ -57,15 +61,43 @@ fn Session::table_grid(
       "protected-content", "Review table formatting before changing its grid or cell properties",
     )
   }
-  let model = self.flow_from(self.document()).tables
-    .iter()
-    .find_first(t => t.id == table)
-    .unwrap_or_else(() => {
-      @failure.reject("protected-content", "Table layout is unavailable")
-    })
+  guard find_flow_table(self.flow_from(self.document()).tables, table, nested~)
+    is Some(model) else {
+    @failure.reject("protected-content", "Table layout is unavailable")
+  }
   let r = tree.table_children(table, "tr").search(row).unwrap()
   let c = tree.table_children(row, "tc").search(cell).unwrap()
   read_table_grid(tree, model, r, c)
+}
+
+///|
+fn find_flow_table(
+  tables : Array[@layout.Table],
+  id : Int32,
+  nested~ : Bool,
+) -> @layout.Table? {
+  if tables.iter().find_first(table => table.id == id) is Some(table) {
+    return Some(table)
+  }
+  if nested {
+    fn visit(table : @layout.Table) -> @layout.Table? {
+      if table.id == id {
+        return Some(table)
+      }
+      for child in table.nestedTables {
+        if visit(child.table) is Some(found) {
+          return Some(found)
+        }
+      }
+      None
+    }
+    for table in tables {
+      if visit(table) is Some(found) {
+        return Some(found)
+      }
+    }
+  }
+  None
 }
 
 ///|

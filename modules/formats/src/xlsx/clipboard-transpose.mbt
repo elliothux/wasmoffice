@@ -71,8 +71,11 @@ fn Expression::transpose(
       Reference(sheet, a, b)
     }
     Unary(operator, value) => Unary(operator, next(value))
+    SheetSpan(first, last, reference) => SheetSpan(first, last, next(reference))
+    External(qualifier, reference) => External(qualifier, next(reference))
     Binary(operator, a, b) => Binary(operator, next(a), next(b))
     Function(name, args) => Function(name, args.map(next))
+    Invocation(callee, args) => Invocation(next(callee), args.map(next))
     expression => expression
   }
 }

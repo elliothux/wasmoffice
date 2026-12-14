@@ -22,8 +22,13 @@ fn read_geometric_animation(
     (effect.attribute("presetClass"), effect.attribute("presetID")) {
     (Some("emph"), Some("6")) => "scale"
     (Some("emph"), Some("8")) => "rotate"
-    (Some("path"), Some("0" | "35" | "42" | "49" | "56" | "63" | "64")) =>
-      "move"
+    (Some("path"), _) => "move"
+    (_, _) if tree.one(
+        animation_child(tree, effect, "childTnLst").id,
+        "animMotion",
+        uri=presentation_uri,
+      )
+      is Some(_) => "move"
     _ =>
       @failure.reject(
         "protected-content", "Unsupported geometric animation preset",
@@ -41,6 +46,7 @@ fn read_geometric_animation(
       "protected-content", "Extended geometric animation behavior",
     )
   }
+  let mut path = None
   let params = match kind {
     "scale" => {
       animation_check(tree, node, tag, [], ["cBhvr", "by"])
@@ -65,51 +71,57 @@ fn read_geometric_animation(
       ]
     }
     _ => {
-      animation_check(tree, node, tag, ["origin", "path", "pathEditMode"], [
-        "cBhvr",
-      ])
+      animation_check(
+        tree,
+        node,
+        tag,
+        ["origin", "path", "pathEditMode", "ptsTypes"],
+        ["cBhvr", "by"],
+      )
       animation_value(node, "origin", "layout")
       if node.attribute("pathEditMode") is Some(value) && value != "relative" {
         @failure.reject(
           "protected-content", "Absolute animation path is protected",
         )
       }
-      // shortcut: only a straight relative path is editable; extend with the curve playback implementation.
-      let path = node
+      let source = node
         .attribute("path")
-        .unwrap_or("")
-        .replace_all(old="\t", new=" ")
-        .replace_all(old="\n", new=" ")
-        .replace_all(old="\r", new=" ")
-        .split(" ")
-        .filter(v => !v.is_empty())
-        .map(v => v.to_owned())
-        .collect()
-      guard path is ["M", "0", "0", "L", x, y, "E"] else {
+        .unwrap_or_else(() => {
+          let by = animation_child(tree, node, "by")
+          animation_check(tree, by, "by", ["x", "y"], [])
+          let x = number(by.attribute("x").unwrap_or(""), -10000000, 10000000) /
+            100000
+          let y = number(by.attribute("y").unwrap_or(""), -10000000, 10000000) /
+            100000
+          "M 0 0 L \{x} \{y} E"
+        })
+      guard node.attribute("ptsTypes").unwrap_or("").is_empty() else {
         @failure.reject(
-          "protected-content", "Nonlinear animation path is protected",
+          "protected-content", "Motion path editing metadata is protected",
         )
       }
-      [x, y].mapi((index, text) => {
-        let value = @string.parse_double(text) catch {
-          _ =>
-            @failure.reject(
-              "malformed-pptx", "Invalid animation path coordinate",
-            )
-        }
-        guard !value.is_nan() && !value.is_inf() && value.abs() <= 1000000000 else {
-          @failure.reject(
-            "malformed-pptx", "Animation path coordinate exceeds budget",
-          )
-        }
-        animation_integer(value * (if index == 0 { width } else { height }))
-      })
+      let geometry = parse_motion_path(source, width, height)
+      let (x, y) = geometry.point(1)
+      let start = geometry.point(0)
+      let tokens = source.split(" ").filter(v => !v.is_empty()).collect()
+      if tokens is ["M", "0", "0", "L", _, _, "E"] &&
+        start == (0, 0) &&
+        x.abs() <= 14400 &&
+        y.abs() <= 14400 &&
+        (x - x.round()).abs() < 0.000001 &&
+        (y - y.round()).abs() < 0.000001 {
+        [x.round(), y.round()]
+      } else {
+        path = Some(source)
+        []
+      }
     }
   }
   let (object, duration) = animation_behavior(
     tree,
     animation_child(tree, node, "cBhvr"),
     None,
+    motion=kind == "move",
   )
   if effect.attribute("dur") is Some(value) &&
     number(value, 1, 60000).to_int() != duration {
@@ -128,6 +140,7 @@ fn read_geometric_animation(
     kind,
     trigger,
     params,
+    path,
     duration,
     repeat: repeat / 1000,
     delay: number(animation_delay(tree, effect), 0, 60000).to_int(),
@@ -148,7 +161,15 @@ fn geometric_animation_markup(
       "<od:animScale>\{behavior}<od:by x=\"\{(item.params[0]*1000).to_int()}\" y=\"\{(item.params[1]*1000).to_int()}\"/></od:animScale>"
     "rotate" =>
       "<od:animRot by=\"\{(item.params[0]*60000).to_int()}\">\{behavior}</od:animRot>"
-    _ =>
-      "<od:animMotion origin=\"layout\" path=\"M 0 0 L \{item.params[0]/width} \{item.params[1]/height} E\" pathEditMode=\"relative\">\{behavior}</od:animMotion>"
+    _ => {
+      let path = item.path.unwrap_or_else(() => {
+        "M 0 0 L \{item.params[0]/width} \{item.params[1]/height} E"
+      })
+      let path = path
+        .replace_all(old="\t", new="&#9;")
+        .replace_all(old="\n", new="&#10;")
+        .replace_all(old="\r", new="&#13;")
+      "<od:animMotion origin=\"layout\" path=\"\{path}\" pathEditMode=\"relative\">\{behavior}</od:animMotion>"
+    }
   }
 }

@@ -4,6 +4,7 @@ pub(all) struct Glyph {
   id : UInt32
   cluster : Int32
   font : Int32
+  // An empty key retains the glyph's position and text without painting ink.
   outline : String
   strokeWidth : Double
   x : Double
@@ -73,6 +74,49 @@ pub(all) struct GlyphDiagnostic {
 
 ///|
 pub extend GlyphDiagnostic with ToJson::{to_json}
+
+///|
+fn ShapeBatch::can_paint_missing_glyphs(self : ShapeBatch) -> Bool {
+  let mut missing_cluster = -1
+  for diagnostic in self.diagnostics {
+    match diagnostic.code {
+      "missing-glyph" => missing_cluster = diagnostic.cluster
+      "unsupported-emoji" if diagnostic.cluster == missing_cluster &&
+        @unicode.is_emoji_presentation(
+          diagnostic.codepoint.reinterpret_as_uint(),
+        ) => ()
+      _ => return false
+    }
+  }
+  true
+}
+
+///|
+fn ShapeBatch::preview_glyphs(
+  self : ShapeBatch,
+  glyphs : Array[Glyph],
+) -> Array[Glyph] {
+  if self.diagnostics.is_empty() {
+    return glyphs
+  }
+  let blank = Set([])
+  for diagnostic in self.diagnostics {
+    if diagnostic.code == "unsupported-emoji" &&
+      @unicode.is_emoji_presentation(diagnostic.codepoint.reinterpret_as_uint()) {
+      blank.insert(diagnostic.cluster)
+    }
+  }
+  if blank.is_empty() {
+    return glyphs
+  }
+  glyphs.map(glyph => {
+    if glyph.id == 0U && blank.contains(glyph.cluster) {
+      { ..glyph, outline: "", strokeWidth: 0, }
+    } else {
+      glyph
+    }
+  })
+}
 
 ///|
 #derive(ToJson)

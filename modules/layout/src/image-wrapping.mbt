@@ -1,5 +1,5 @@
 ///|
-#derive(ToJson)
+#derive(ToJson, Eq)
 priv struct WrappingRect {
   page : Int32
   paragraph : Int32
@@ -10,6 +10,68 @@ priv struct WrappingRect {
   bottom : Double
   wrapping : String
   side : String
+  contour : Array[(Double, Double)]
+  distance : CellMargins
+}
+
+///|
+fn Pagination::update_frame_wrap(
+  self : Pagination,
+  rect : WrappingRect,
+) -> Unit {
+  self.frameWrapping.push(rect)
+  if self.wrapping.search_by(prior => {
+      prior.page == rect.page &&
+      prior.paragraph == rect.paragraph &&
+      prior.start == rect.start
+    })
+    is Some(index) {
+    self.wrapping[index] = rect
+  } else {
+    self.wrapping.push(rect)
+  }
+}
+
+///|
+fn WrappingRect::new(
+  page : Int32,
+  paragraph : Int32,
+  image : PlacedDrawingFrame,
+  anchor : DrawingAnchor,
+) -> WrappingRect {
+  let contour = anchor.polygon.map(p => p.placed(image)).unwrap_or([])
+  let (left, top, right, bottom) = if contour.is_empty() {
+    let (left, top, right, bottom) = image.effectExtent
+    (
+      image.x - left,
+      image.y - top,
+      image.x + image.width + right,
+      image.y + image.height + bottom,
+    )
+  } else {
+    let (x, y) = contour[0]
+    contour.fold(init=(x, y, x, y), (bounds, point) => {
+      (
+        bounds.0.min(point.0),
+        bounds.1.min(point.1),
+        bounds.2.max(point.0),
+        bounds.3.max(point.1),
+      )
+    })
+  }
+  {
+    page,
+    paragraph,
+    start: image.start,
+    left: left - anchor.distance.left,
+    top: top - anchor.distance.top,
+    right: right + anchor.distance.right,
+    bottom: bottom + anchor.distance.bottom,
+    wrapping: anchor.wrapping,
+    side: anchor.wrapSide,
+    contour,
+    distance: anchor.distance,
+  }
 }
 
 ///|
@@ -22,17 +84,9 @@ fn wrapping_rects(
     for line in frame.lines {
       for image in line.drawings {
         if image.anchor is Some(anchor) && anchor.wrapping != "none" {
-          result.push({
-            page: page / columns,
-            paragraph: line.paragraph,
-            start: image.start,
-            left: image.x - anchor.distance.left,
-            top: image.y - anchor.distance.top,
-            right: image.x + image.width + anchor.distance.right,
-            bottom: image.y + image.height + anchor.distance.bottom,
-            wrapping: anchor.wrapping,
-            side: anchor.wrapSide,
-          })
+          result.push(
+            WrappingRect::new(page / columns, line.paragraph, image, anchor),
+          )
         }
       }
     }
@@ -62,9 +116,9 @@ fn Pagination::wrapping_floor(
   for _ in 0..<=self.wrapping.length() {
     let before = result
     for rect in self.wrapping {
-      if (square || rect.wrapping != "square") &&
+      if (square || !fragmented_wrap(rect.wrapping)) &&
         rect.page == page / self.columns.count &&
-        (if rect.wrapping == "square" {
+        (if fragmented_wrap(rect.wrapping) {
           // Match text wrapping: a boundary contact leaves no width to exclude.
           rect.left.max(frame.left) < rect.right.min(frame.width - frame.right)
         } else {
@@ -133,31 +187,6 @@ fn Pagination::detach_wrapping_images(
       images,
     )
     self.placedWrapping[identity] = ()
-    let placed = self.pages.last().unwrap().lines.last().unwrap().drawings[0]
-    let anchor = placed.anchor.unwrap()
-    let rect : WrappingRect = {
-      page: (self.pages.length() - 1) / self.columns.count,
-      paragraph: line.paragraph,
-      start: image.start,
-      left: placed.x - anchor.distance.left,
-      top: placed.y - anchor.distance.top,
-      right: placed.x + placed.width + anchor.distance.right,
-      bottom: placed.y + placed.height + anchor.distance.bottom,
-      wrapping: anchor.wrapping,
-      side: anchor.wrapSide,
-    }
-    let old = for index, value in self.wrapping {
-      if value.paragraph == rect.paragraph && value.start == rect.start {
-        break Some(index)
-      }
-    } nobreak {
-      None
-    }
-    if old is Some(index) {
-      self.wrapping[index] = rect
-    } else {
-      self.wrapping.push(rect)
-    }
   }
   {
     ..line,

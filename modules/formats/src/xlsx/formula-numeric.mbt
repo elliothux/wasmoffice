@@ -1,4 +1,22 @@
 ///|
+fn formula_power(base : Double, exponent : Double) -> Value {
+  if base == 0 && exponent < 0 {
+    return Error("#DIV/0!")
+  }
+  if base >= 0 || exponent.floor() == exponent {
+    return finite_result(@math.pow(base, exponent))
+  }
+  // ONLYOFFICE accepts a negative real root when its rounded inverse restores the base.
+  let root = -@math.pow(-base, exponent)
+  let inverse = @math.pow(root, 1 / exponent)
+  if !inverse.is_nan() && (inverse + 0.5).floor() == (base + 0.5).floor() {
+    finite_result(root)
+  } else {
+    Error("#NUM!")
+  }
+}
+
+///|
 fn rounded_decimal(value : Double, places : Double, mode : String) -> Value {
   if value == 0 || places >= 324 {
     return Number(value)
@@ -176,7 +194,22 @@ fn numeric_function(
       value => return value
     }
   }
+  numeric_calculation(name, numbers, work)
+}
+
+///|
+fn numeric_calculation(
+  name : String,
+  numbers : Array[Double],
+  work : FormulaWork,
+) -> Value raise @failure.Failure {
   match name {
+    "EVEN" | "ODD" => {
+      let value = numbers[0]
+      let offset = if name == "ODD" { 1.0 } else { 0.0 }
+      let rounded = ((value.abs() - offset) / 2).ceil() * 2 + offset
+      finite_result(if value < 0 { -rounded } else { rounded })
+    }
     "FACT" | "FACTDOUBLE" => {
       let number = numbers[0]
       let maximum = if name == "FACT" { 170 } else { 300 }
@@ -216,6 +249,19 @@ fn numeric_function(
           factorial_product(total - chosen, 1, work)
         ),
       )
+    }
+    "PERMUT" => {
+      let number = numbers[0].trunc()
+      let count = numbers[1].trunc()
+      guard number >= 0 && count >= 0 && count <= number && count <= 170 else {
+        return Error("#NUM!")
+      }
+      let mut result = 1.0
+      for i in 0..<count.to_int() {
+        work.spend()
+        result *= number - i.to_double()
+      }
+      finite_result(result)
     }
     "PI" => Number(@math.PI)
     "MROUND" => rounded_multiple(numbers[0], numbers[1])
@@ -299,7 +345,11 @@ fn numeric_function(
       let scale = @math.pow(10, digits)
       finite_result((numbers[0] * scale).trunc() / scale)
     }
-    "CEILING.MATH" | "CEILING.PRECISE" | "FLOOR.MATH" | "FLOOR.PRECISE" => {
+    "CEILING.MATH"
+    | "CEILING.PRECISE"
+    | "FLOOR.MATH"
+    | "FLOOR.PRECISE"
+    | "ISO.CEILING" => {
       let value = numbers[0]
       let step = numbers.get(1).unwrap_or(1).abs()
       if step == 0 || value == 0 {
@@ -309,7 +359,7 @@ fn numeric_function(
       if quotient.is_inf() || quotient.is_nan() {
         return Error("#NUM!")
       }
-      let up = name.has_prefix("CEILING")
+      let up = name.has_prefix("CEILING") || name == "ISO.CEILING"
       let up = if name.has_suffix(".MATH") &&
         value < 0 &&
         numbers.get(2).unwrap_or(0) != 0 {
@@ -323,24 +373,7 @@ fn numeric_function(
     }
     "INT" => Number(numbers[0].floor())
     "SQRT" => finite_result(numbers[0].sqrt())
-    "POWER" => {
-      let base = numbers[0]
-      let exponent = numbers[1]
-      if base == 0 && exponent < 0 {
-        return Error("#DIV/0!")
-      }
-      if base >= 0 || exponent.floor() == exponent {
-        return finite_result(@math.pow(base, exponent))
-      }
-      // ONLYOFFICE accepts a negative real root only when its rounded inverse restores the base.
-      let root = -@math.pow(-base, exponent)
-      let inverse = @math.pow(root, 1 / exponent)
-      if !inverse.is_nan() && (inverse + 0.5).floor() == (base + 0.5).floor() {
-        finite_result(root)
-      } else {
-        Error("#NUM!")
-      }
-    }
+    "POWER" => formula_power(numbers[0], numbers[1])
     "MOD" => {
       if numbers[1] == 0 {
         return Error("#DIV/0!")

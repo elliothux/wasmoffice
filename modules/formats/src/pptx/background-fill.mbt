@@ -105,12 +105,16 @@ fn background_color_markup(reference : Ref) -> Unit raise @failure.Failure {
   let children = reference.tree.children.get(reference.node.id).unwrap_or([])
   guard children is [color] &&
     color.uri == drawing_uri &&
-    ["srgbClr", "schemeClr", "sysClr", "prstClr"].contains(color.name) &&
-    color.text.trim().is_empty() &&
-    color.attribute("val") is Some(_) &&
-    color.attributes.all(a => {
-      a.uri.is_empty() &&
-      (a.name == "val" || (color.name == "sysClr" && a.name == "lastClr"))
+    (if color.name == "scrgbClr" {
+      linear_rgb_markup(color)
+    } else {
+      ["srgbClr", "schemeClr", "sysClr", "prstClr"].contains(color.name) &&
+      color.text.trim().is_empty() &&
+      color.attribute("val") is Some(_) &&
+      color.attributes.all(a => {
+        a.uri.is_empty() &&
+        (a.name == "val" || (color.name == "sysClr" && a.name == "lastClr"))
+      })
     }) else {
     @failure.reject("unsupported-style", "Unsupported gradient color")
   }
@@ -119,13 +123,17 @@ fn background_color_markup(reference : Ref) -> Unit raise @failure.Failure {
     .unwrap_or([])
     .all(node => {
       node.uri == drawing_uri &&
-      [
-        "tint", "shade", "lumMod", "lumOff", "hueOff", "satMod", "satOff", "alpha",
-        "alphaMod", "alphaOff",
-      ].contains(node.name) &&
+      (if ["gamma", "invGamma"].contains(node.name) {
+        node.attributes.is_empty()
+      } else {
+        [
+          "tint", "shade", "lumMod", "lumOff", "hueOff", "hueMod", "satMod", "satOff",
+          "alpha", "alphaMod", "alphaOff",
+        ].contains(node.name) &&
+        node.attributes.length() == 1 &&
+        node.attribute("val") is Some(_)
+      }) &&
       node.text.trim().is_empty() &&
-      node.attributes.length() == 1 &&
-      node.attribute("val") is Some(_) &&
       reference.tree.children.get(node.id).unwrap_or([]).is_empty()
     }) else {
     @failure.reject("unsupported-style", "Unsupported gradient color transform")
@@ -135,6 +143,7 @@ fn background_color_markup(reference : Ref) -> Unit raise @failure.Failure {
 ///|
 fn gradient_source(
   fill : Ref,
+  report? : (String) -> Unit,
 ) -> (Array[(Ref, Double)], Double, Bool, Bool) raise @failure.Failure {
   guard fill.node.text.trim().is_empty() &&
     fill.node.attributes.all(a => {
@@ -154,16 +163,24 @@ fn gradient_source(
     )
   }
   let children = fill.tree.children.get(fill.node.id).unwrap_or([])
-  guard children.length() >= 2 &&
-    children.length() <= 3 &&
-    children[0].name == "gsLst" &&
-    ["lin", "path"].contains(children[1].name) &&
+  guard children is [stops, ..] &&
+    stops.name == "gsLst" &&
     children.all(n => n.uri == drawing_uri && n.text.trim().is_empty()) else {
     @failure.reject(
       "unsupported-style", "Background requires supported gradient stops",
     )
   }
-  let stops = children[0]
+  let (direction, tile) = match children[1:] {
+    [] => (None, None)
+    [line] if ["lin", "path"].contains(line.name) => (Some(line), None)
+    [tile] if tile.name == "tileRect" => (None, Some(tile))
+    [line, tile] if ["lin", "path"].contains(line.name) &&
+      tile.name == "tileRect" => (Some(line), Some(tile))
+    _ =>
+      @failure.reject(
+        "unsupported-style", "Unsupported gradient background markup",
+      )
+  }
   let points = fill.tree.children.get(stops.id).unwrap_or([])
   guard stops.attributes.is_empty() &&
     points.length() >= 2 &&
@@ -196,29 +213,46 @@ fn gradient_source(
     }
     positions.insert(at, (reference, offset))
   }
-  let line = children[1]
-  let radial = line.name == "path"
-  if radial {
+  let radial = direction is Some({ name: "path", .. })
+  if direction is Some(line) && radial {
+    let path = line.attribute("path").unwrap_or("")
     guard line.attributes.length() == 1 &&
-      line.attribute("path") == Some("circle") else {
-      @failure.reject(
-        "unsupported-style", "Only circular radial gradients are supported",
-      )
+      ["circle", "rect", "shape"].contains(path) else {
+      @failure.reject("unsupported-style", "Unsupported gradient path")
     }
     let targets = fill.tree.children.get(line.id).unwrap_or([])
-    // ONLYOFFICE retains point/tile metadata but paints the circle in shape bounds.
-    if targets is [target] && target.name == "fillToRect" {
+    let has_area = if targets is [target] && target.name == "fillToRect" {
       guard gradient_rectangle(fill.tree, target, 0, 100000)
         is [left, top, right, bottom] else {
         abort("Gradient rectangle has four sides")
       }
-      guard left + right == 100000 && top + bottom == 100000 else {
+      let horizontal = left + right
+      let vertical = top + bottom
+      let point = horizontal == 100000 && vertical == 100000
+      guard point || (horizontal < 100000 && vertical < 100000) else {
         @failure.reject("unsupported-style", "Radial gradients require a point")
       }
+      !point
     } else if !targets.is_empty() {
       @failure.reject("unsupported-style", "Unsupported radial gradient target")
+    } else {
+      false
     }
-  } else {
+    // ONLYOFFICE paints path gradients in the shape bounds.
+    if path != "circle" || has_area {
+      guard report is Some(report) else {
+        @failure.reject(
+          "protected-content",
+          if path != "circle" {
+            "Non-circular path gradients are protected"
+          } else {
+            "Native radial gradient targets are protected"
+          },
+        )
+      }
+      report("Path gradient uses centered circular interpolation")
+    }
+  } else if direction is Some(line) {
     guard fill.tree.children.get(line.id).unwrap_or([]).is_empty() &&
       line.attributes.all(a => {
         a.uri.is_empty() && ["ang", "scaled"].contains(a.name)
@@ -229,12 +263,7 @@ fn gradient_source(
       @failure.reject("unsupported-style", "Unsupported gradient angle markup")
     }
   }
-  if children.get(2) is Some(tile) {
-    guard tile.name == "tileRect" else {
-      @failure.reject(
-        "unsupported-style", "Unsupported gradient tile rectangle",
-      )
-    }
+  if tile is Some(tile) {
     let sides = gradient_rectangle(fill.tree, tile, -2147483648, 2147483647)
     guard (if radial {
       sides[0] + sides[2] < 100000 && sides[1] + sides[3] < 100000
@@ -246,12 +275,16 @@ fn gradient_source(
       )
     }
   }
-  (
-    positions,
-    number(line.attribute("ang").unwrap_or("0"), 0, 21599999) / 60000,
-    flag(line, "scaled", default=true),
-    radial,
-  )
+  if direction is Some(line) {
+    (
+      positions,
+      number(line.attribute("ang").unwrap_or("0"), 0, 21599999) / 60000,
+      flag(line, "scaled", default=true),
+      radial,
+    )
+  } else {
+    (positions, 0, false, false)
+  }
 }
 
 ///|
@@ -312,7 +345,7 @@ fn read_background_fill(
     return Picture(key, crop, opacity, tile, insets)
   }
   if properties.node.name == "gradFill" {
-    let (points, angle, scaled, radial) = gradient_source(properties)
+    let (points, angle, scaled, radial) = gradient_source(properties, report~)
     let stops : Array[@layout.GradientStop] = points.map(point => {
       let (color, opacity) = color_rgba(theme, point.0, placeholder~)
       { position: point.1, color, opacity, }
@@ -399,6 +432,7 @@ fn BackgroundFill::paint(
   width : Double,
   height : Double,
   tile_sizes~ : Map[String, (Int32, Int32)] = Map([]),
+  world~ : @layout.Matrix? = None,
 ) -> Array[@layout.PositionedPrimitive] {
   if self is Radial(stops) {
     return [RadialGradientRectangle({ x: 0, y: 0, width, height, }, stops)]
@@ -423,11 +457,19 @@ fn BackgroundFill::paint(
   let quadrant = (angle / 90).floor().to_int()
   let delta = angle - quadrant.to_double() * 90
   let half = @math.PI / 2
+  let (frame_width, frame_height) = match world {
+    Some(m) =>
+      (
+        m.a.abs() * width + m.c.abs() * height,
+        m.b.abs() * width + m.d.abs() * height,
+      )
+    None => (width, height)
+  }
   let radians = if scaled {
     let bend = if quadrant % 2 == 0 {
-      @math.atan2(width, height)
+      @math.atan2(frame_width, frame_height)
     } else {
-      @math.atan2(height, width)
+      @math.atan2(frame_height, frame_width)
     }
     quadrant.to_double() * half +
     (if delta <= 45 {
@@ -437,6 +479,14 @@ fn BackgroundFill::paint(
     })
   } else {
     angle * @math.PI / 180
+  }
+  let radians = match world {
+    Some(m) => {
+      let x = @math.cos(radians)
+      let y = @math.sin(radians)
+      @math.atan2(m.c * x + m.d * y, m.a * x + m.b * y)
+    }
+    None => radians
   }
   let x = @math.cos(radians)
   let y = @math.sin(radians)

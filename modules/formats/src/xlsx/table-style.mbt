@@ -612,6 +612,25 @@ fn Session::font_keys(
       }
     }
   }
+  let conditional = self.differential_font_formats(parts)
+  guard conditional.length().to_int64() * keys.length().to_int64() <= 1048576L else {
+    @failure.reject(
+      "limit-exceeded", "Conditional font variants exceed work budget",
+    )
+  }
+  let base_fonts = keys.copy()
+  for format in conditional {
+    for key in base_fonts {
+      let next = format.applied({ ..default_style(), font: key, }).font
+      if !fonts.contains(next) {
+        fonts[next] = true
+        keys.push(next)
+        guard keys.length() <= 4096 else {
+          @failure.reject("limit-exceeded", "Workbook font keys exceed budget")
+        }
+      }
+    }
+  }
   for key in self.drawing_font_keys(parts) {
     if !keys.contains(key) {
       keys.push(key)

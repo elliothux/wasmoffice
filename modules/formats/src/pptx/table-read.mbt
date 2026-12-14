@@ -1,6 +1,7 @@
 ///|
 priv struct DrawingTable {
   rtl : Bool
+  grid_mismatch : Bool
   widths : Array[Double]
   rows : Array[DrawingRow]
   owners : Array[Array[(Int32, Int32)]]
@@ -128,7 +129,7 @@ fn read_drawing_table(
   let table = data.child("tbl").unwrap()
   table.table_children(["tblPr", "tblGrid", "tr"])
   if table.child("tblPr") is Some(properties) {
-    properties.table_children(["noFill", "solidFill", "tableStyleId"])
+    properties.table_children(["noFill", "solidFill", "tableStyleId", "extLst"])
     table_profile(
       properties.node.attributes.all(a => {
         a.uri.is_empty() &&
@@ -143,7 +144,11 @@ fn read_drawing_table(
   let book = theme.tables.unwrap()
   let rtl = table.child("tblPr").map(p => flag(p.node, "rtl")).unwrap_or(false)
   let settings = table_style_settings(table.child("tblPr"))
-  let style_parts = table_style_parts(book, settings.id)
+  let style_parts = table_style_parts(
+    book,
+    settings.id,
+    report=approximate_effect,
+  )
   let (background, background_alpha) = fill_rgba(
     theme,
     table.child("tblPr").map(p => [p]).unwrap_or([]),
@@ -175,11 +180,6 @@ fn read_drawing_table(
     TableCellCount.to_int64() else {
     @failure.reject("limit-exceeded", "Table dimensions exceed budget")
   }
-  table_profile(
-    (widths.fold(init=0.0, (sum, width) => sum + width) - geometry.width / sx).abs() <
-    0.01,
-    "Table grid and frame widths differ",
-  )
   let rows : Array[DrawingRow] = []
   let mut units = -1
   for row_index, node in row_nodes {
@@ -228,7 +228,10 @@ fn read_drawing_table(
         "Table span exceeds its grid",
       )
       cell.table_children(["txBody", "tcPr"])
-      table_profile(cell.child("txBody") is Some(_), "Missing table cell text")
+      let has_body = cell.child("txBody") is Some(_)
+      if !has_body {
+        approximate_effect("Table cells without text bodies are read-only")
+      }
       let layers = table_style_layers(
         settings,
         style_parts,
@@ -253,7 +256,7 @@ fn read_drawing_table(
       )
       table_profile(
         (reason.is_empty() || reason == math_text_reason) &&
-        !paragraphs.is_empty() &&
+        (!has_body || !paragraphs.is_empty()) &&
         body.fit == "none",
         if reason.is_empty() {
           "Empty table cell text body"
@@ -283,13 +286,21 @@ fn read_drawing_table(
         table_profile(
           properties.node.attributes.all(a => {
             a.uri.is_empty() &&
-            ["marL", "marT", "marR", "marB", "anchor", "vert"].contains(a.name)
+            (match a.name {
+              "marL" | "marT" | "marR" | "marB" | "anchor" | "vert" => true
+              "anchorCtr" => ["0", "false"].contains(a.value)
+              "horzOverflow" => ["clip", "overflow"].contains(a.value)
+              _ => false
+            })
           }),
           "Unknown table cell properties",
         )
       }
       let attribute = (name : String) => {
         properties.bind(p => p.node.attribute(name))
+      }
+      if attribute("horzOverflow") == Some("overflow") {
+        approximate_effect("Table text overflow is clipped to the cell")
       }
       let body = {
         ..body,
@@ -320,6 +331,7 @@ fn read_drawing_table(
       table_profile(
         h_merge ||
         v_merge ||
+        !has_body ||
         body.left + body.right <
         widths[column:column + column_span].fold(init=0.0, (sum, width) => {
           sum + width
@@ -374,7 +386,7 @@ fn read_drawing_table(
           color,
           edge.node
           .attribute("w")
-          .map(value => number(value, 1, 12700000) / 12700)
+          .map(value => number(value, 0, 20116800) / 12700)
           .unwrap_or(if inherited.1 > 0 { inherited.1 } else { 1.0 }),
           if dash is Some((_, dash)) {
             dash
@@ -403,13 +415,26 @@ fn read_drawing_table(
     }
     rows.push({ source: row, height, cells, })
   }
+  let grid_width = widths.fold(init=0.0, (sum, width) => sum + width)
+  let grid_height = rows.fold(init=0.0, (sum, row) => sum + row.height)
+  let width = grid_width * sx
+  let height = grid_height * sy
   table_profile(
-    (rows.fold(init=0.0, (sum, row) => sum + row.height) - geometry.height / sy).abs() <
-    0.01,
-    "Table row heights and frame differ",
+    [grid_width, grid_height, width, height].all(value => {
+      (value * 12700).round() <= 182880000
+    }),
+    "Table grid exceeds drawing bounds",
   )
+  let grid_mismatch = (width - geometry.width).abs() >= 0.01 ||
+    (height - geometry.height).abs() >= 0.01
+  if grid_mismatch {
+    approximate_effect(
+      "Native table grid determines bounds when the source frame differs",
+    )
+  }
   let table : DrawingTable = {
     rtl,
+    grid_mismatch,
     widths,
     rows,
     owners: table_owners(rows, widths.length()),
@@ -421,7 +446,7 @@ fn read_drawing_table(
   let table = if sx == 1 && sy == 1 {
     table
   } else {
-    table.resized(geometry.width, geometry.height) catch {
+    table.resized(width, height) catch {
       @failure.Failure(code="invalid-transform", message~, ..) =>
         @failure.reject("unsupported-table", message)
       error => raise error

@@ -4,6 +4,7 @@ priv struct FontBindings {
   slots : Map[String, (String, Bool)]
   hint : String
   language : String
+  breakLanguage : String
   complex : Bool
   rtl : Bool
   bold : Bool
@@ -45,13 +46,19 @@ fn font_bindings(
       @failure.reject("protected-content", "Invalid font slot flag")
     }
   }
+  let language = tree.child(parent, "lang").map(id => tree.nodes[id])
+  let east_asia = language.bind(node => node.attribute("eastAsia", uri=word_uri))
   {
     slots,
     hint,
-    language: tree
-    .child(parent, "lang")
-    .bind(id => tree.nodes[id].attribute("eastAsia", uri=word_uri))
-    .unwrap_or(base.language),
+    language: east_asia.unwrap_or(base.language),
+    breakLanguage: east_asia
+    .unwrap_or_else(() => {
+      language
+      .bind(node => node.attribute("val", uri=word_uri))
+      .unwrap_or(base.breakLanguage)
+    })
+    .to_lower(),
     complex: tree
     .value(parent, "cs")
     .map(v => !["0", "false", "off"].contains(v))

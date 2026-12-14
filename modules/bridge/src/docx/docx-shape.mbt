@@ -37,6 +37,7 @@ priv struct TextBoxRequest {
   anchor : String
   wrap : Bool
   clip : Bool
+  direction : String?
 }
 
 ///|
@@ -108,6 +109,7 @@ fn Context::edit_shape_command(
           anchor: text_box.anchor,
           wrap: text_box.wrap,
           clip: text_box.clip,
+          direction: text_box.direction,
         },
         probe=self.probe,
         profile=drawing_profile(command.profile),

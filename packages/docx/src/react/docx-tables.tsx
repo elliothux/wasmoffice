@@ -15,6 +15,7 @@ import { DocxBorders } from "./docx-borders.js";
 import { DocxCellFill } from "./docx-cell-fill.js";
 import { DocxCellSelection, DocxRowHeight } from "./docx-cell-selection.js";
 import { Icon } from "@wasmoffice/ui/icons";
+import { DocxTableFormula } from "./docx-table-formula.js";
 
 export function DocxTables({
   controller,
@@ -73,6 +74,14 @@ export function DocxTables({
           editor={editor}
           selected={selected}
           disabled={disabled}
+        />
+      )}
+      {size && (
+        <DocxTableFormula
+          controller={controller}
+          state={state}
+          editor={editor}
+          disabled={disabled || !cell}
         />
       )}
       {size && (

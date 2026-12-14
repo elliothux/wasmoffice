@@ -24,8 +24,11 @@ export async function recoverDocxState(
   const state = await cancelDocxDrawingGesture(client);
   assertOpen();
   if (history && state.revision !== revision)
-    throw new Error(
-      "Document changed outside the editor; resume before applying history",
+    throw new DocumentError(
+      "revision-conflict",
+      `Document changed outside the editor, resume before ${history}`,
+      "",
+      -1,
     );
   const result = history
     ? await client.execute({

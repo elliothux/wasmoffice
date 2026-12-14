@@ -4,7 +4,9 @@ priv struct PaintFragment {
   primitives : Array[@layout.PositionedPrimitive]
   texts : Array[TextGeometry]
   diagnostics : Array[String]
+  approximations : Array[String]
   units : Int32
+  effect_units : Int32
 }
 
 ///|
@@ -41,7 +43,8 @@ fn Object::cacheable_paint(self : Object) -> Bool {
   self.paragraphs.all(paragraph => {
     paragraph.runs.all(run => {
       !run.has_date_source() &&
-      !run.source.map(slide_number_field).unwrap_or(false)
+      !run.source.map(slide_number_field).unwrap_or(false) &&
+      !(run.paint.bind(paint => paint.fill) is Some(Picture(_, _, _, _, _)))
     })
   })
 }
@@ -59,6 +62,8 @@ fn PaintFragment::matches(
   source.node.id == old.node.id &&
   object.diagnostic == self.object.diagnostic &&
   object.geometry_missing == self.object.geometry_missing &&
+  object.adjustments == self.object.adjustments &&
+  !managed_adjustments_changed(self.object, object) &&
   !connector_frame_changed(self.object.geometry.unwrap(), geometry) &&
   (
     physical_equal(self.object, object) ||
@@ -81,6 +86,40 @@ fn paint_scope(
 }
 
 ///|
+fn same_paint_parts(
+  previous : Map[String, @xml.Document],
+  current : Map[String, @xml.Document],
+) -> Bool {
+  fn diagram_paint_part(part : String, document : @xml.Document) -> Bool {
+    let root = document.nodes()[0]
+    part.has_prefix("ppt/diagrams/") &&
+    (
+      (root.name == "dataModel" && root.uri == diagram_uri) ||
+      (root.name == "drawing" && root.uri == diagram_drawing_uri)
+    )
+  }
+  fn compatible(
+    before : Map[String, @xml.Document],
+    after : Map[String, @xml.Document],
+  ) -> Bool {
+    before
+    .iter()
+    .all(pair => {
+      match after.get(pair.0) {
+        Some(document) =>
+          physical_equal(document, pair.1) ||
+          (
+            diagram_paint_part(pair.0, pair.1) &&
+            diagram_paint_part(pair.0, document)
+          )
+        None => diagram_paint_part(pair.0, pair.1)
+      }
+    })
+  }
+  compatible(previous, current) && compatible(current, previous)
+}
+
+///|
 fn Session::paint_reuse(
   self : Session,
   slide : Slide,
@@ -92,7 +131,7 @@ fn Session::paint_reuse(
       physical_equal(cache.main, self.main) &&
       physical_equal(cache.probe, probe) &&
       cache.font_key == font_key &&
-      same_part_values(cache.parts, self.parts) &&
+      same_paint_parts(cache.parts, self.parts) &&
       same_part_values(cache.media, self.media) &&
       paint_scope(cache.slide.tree) == paint_scope(slide.tree) => Some(cache)
     _ => None

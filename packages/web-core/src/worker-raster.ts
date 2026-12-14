@@ -132,11 +132,8 @@ class WorkerRaster {
     target.save();
     try {
       target.resetTransform();
-      if (partial) {
-        const clip = new Path2D();
-        clip.rect(damage.x, damage.y, damage.width, damage.height);
-        target.clip(clip);
-      }
+      // The returned bitmap already crops damage. An outer clip changes Skia's
+      // antialiasing where transformed object clips intersect.
       target.clearRect(damage.x, damage.y, damage.width, damage.height);
       if (this.hasBase) {
         target.imageSmoothingEnabled = false;

@@ -2,6 +2,7 @@ import { EditorPanelHeading } from "@wasmoffice/ui/panel-heading";
 import { useState } from "react";
 import type { SpreadsheetEditor } from "../web/spreadsheet-editor.js";
 import type { EditorController, UiSnapshot } from "./context.js";
+import { preserveGridDraft } from "./context.js";
 import { messages } from "@wasmoffice/ui/messages";
 import {
   xlsxDefinedNameUnits,
@@ -74,6 +75,7 @@ export function XlsxNames({ controller, state, editor, disabled }: NameProps) {
       <button
         type="button"
         disabled={disabled || !selected}
+        onMouseDown={preserveGridDraft}
         onClick={() => {
           if (selected)
             controller.run(() =>

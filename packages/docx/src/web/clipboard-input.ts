@@ -14,6 +14,7 @@ export function createDocxClipboardInput(
     run(action: () => Promise<void>): Promise<void>;
     changed(state: EditState): Promise<void>;
     report(error: Error): void;
+    stop(error: Error): void;
   },
 ) {
   return {
@@ -26,7 +27,15 @@ export function createDocxClipboardInput(
           cut,
           host.assertOpen,
           mode,
-        );
+        ).catch((error: unknown) => {
+          if (
+            cut &&
+            error instanceof DOMException &&
+            error.name === "NotAllowedError"
+          )
+            host.stop(error);
+          throw error;
+        });
         if (state) await host.changed(state);
       });
     },

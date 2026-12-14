@@ -9,6 +9,7 @@ fn Table::measure_rows(
   profile : Map[String, String],
   additive : Bool,
   decorations~ : Map[(Int32, Int32), PageFrame] = Map([]),
+  nested~ : Map[(Int32, Int32), Array[NestedTableMeasure]] = Map([]),
 ) -> (Array[Double], Array[(Int32, Int32, Array[(Line, Double, Line)], Double)]) raise @failure.Failure {
   let heights = Array::makei(last_row - first_row + 1, i => {
     self.row_minimum_height(first_row + i)
@@ -17,6 +18,17 @@ fn Table::measure_rows(
   for row in first_row..<=last_row {
     for column, paragraphs in self.rows[row] {
       if self.rowSpans[row][column] == 0 {
+        continue
+      }
+      if self.vertical_cell(row, column) {
+        let (lines, height) = self.measure_vertical_cell(
+          cache, probe, page, profile, row, column, additive,
+        )
+        let span = self.rowSpans[row][column]
+        if span == 1 && !self.exactHeights[row] {
+          heights[row - first_row] = heights[row - first_row].max(height)
+        }
+        cells.push((row, column, lines, height))
         continue
       }
       let lines : Array[(Line, Double, Line)] = []
@@ -29,6 +41,7 @@ fn Table::measure_rows(
         child.row == row && child.column == column
       })
       let decoration = table_decoration(page.width, page.height)
+      let child_measures = []
       for paragraph_index in 0..<=paragraphs.length() {
         for child in children {
           if child.table.beforeParagraph != paragraph_index {
@@ -53,6 +66,14 @@ fn Table::measure_rows(
               "limit-exceeded", "Nested table line budget exceeded",
             )
           }
+          child_measures.push({
+            table: child.table,
+            width,
+            firstLine: lines.length(),
+            endLine: lines.length() + nested_lines.length(),
+            top: y,
+            height: nested_height,
+          })
           lines.append(nested_lines.map(item => (item.0, item.1 + y, item.2)))
           decoration.append_decoration(nested_decoration, 0, y)
           y += nested_height
@@ -99,6 +120,7 @@ fn Table::measure_rows(
       }
       if !children.is_empty() {
         decorations[(row, column)] = decoration
+        nested[(row, column)] = child_measures
       }
       let height = y + after + terminal_gap + margins.bottom
       if self.rowSpans[row][column] == 1 && !self.exactHeights[row] {

@@ -12,9 +12,15 @@
 
 缺少末节属性时在正文末尾创建，缺少页面属性时按 OOXML 顺序插入。修改保留其他节、段落、稳定节点身份、节元数据、其他部件、页眉/页脚距离和零装订线；清除与新尺寸不一致的旧打印机纸型代码。尺寸与边距合为一项有界历史，保留待输入格式，撤销/重做及保存重开恢复相同源参数。非法值、过期 revision、未知目标属性/注释或预算失败保留已提交包。默认 UI 提供节选择、读取、修改和方向选项；草稿保留目标节，文档改变后要求重新读取。已有分栏时，修改尺寸也须为每栏保留至少 12 pt 宽度，并校验各节页边框。其余多节编辑继续实施，分节导入和继承读取见[多节分页](#多节分页)。
 
-### 正文行网格
+### 正文行与字符网格
 
-导入按节读取 `w:docGrid`。`type` 缺省或为 `default` 时停用，`type="lines"` 使用正整数 `linePitch`（twip）。正文自动行距至少占一格，较高的行占用整倍数网格。最小行距仍可抬高行框，固定行距和继承或直接关闭的 `w:snapToGrid` 沿既有排版。页眉、页脚、注释及默认表格行距沿各自排版。字符网格、启用表格网格的兼容开关和不受支持的网格声明继续诊断。正文输入保留网格源节点，Canvas 与 PDF 共用行框。HTML 按内容重排。行框计算参考 [LibreOffice Writer](https://github.com/LibreOffice/core/blob/master/sw/source/core/text/itrform2.cxx#L2147-L2222)。
+导入按节读取 `w:docGrid`。`type` 缺省或为 `default` 时停用。`lines`、`linesAndChars` 和 `snapToChars` 使用正整数 `linePitch`（twip）。正文自动行距至少占一格，较高的行占用整倍数网格。最小行距仍可抬高行框。固定行距和继承或直接关闭的 `w:snapToGrid` 沿既有排版。字符步长由默认字号与原生 `charSpace` 决定，`linesAndChars` 应用于东亚字形，`snapToChars` 也应用于字母和数字。页眉、页脚、注释及默认表格行距沿各自排版。启用表格网格的兼容开关和无法解释的网格继续诊断。Canvas 与 PDF 共用正文行框。HTML 按内容重排。行框计算参考 [LibreOffice Writer](https://github.com/LibreOffice/core/blob/master/sw/source/core/text/itrform2.cxx#L2147-L2222)。
+
+`pageSetup().page.documentGrid` 返回 `{ kind, linePitch, charSpace }` 或 null。`charSpace` 使用源有符号整数。把该值随 `setPageSetup` 提交可设置或修改网格，省略保持源，null 移除。页面表单按 pt 显示行距，写回整数 twip。
+
+### 节级行号
+
+`pageSetup().page.lineNumbering` 返回 `{ start, countBy, restart, distance }` 或 null。`start` 加一后作为第一个行号，`countBy` 选择显示间隔，`restart` 为 `newPage/newSection/continuous`，`distance` 为 pt 或 null。`setPageSetup` 同时编辑同节行号和网格。正文实际排完后由核心编号，`suppressLineNumbers`、段落框、表格和页眉页脚不参与计数。Canvas 与 PDF 使用同一位置。
 
 ### 多节分页
 
@@ -181,6 +187,10 @@
 `DocumentEditor.pages.bodyPageField()` 返回附有 `documentId` 的 `DocumentBodyPageField`；`editBodyPageField(source, field)` 核对文档、revision 和选择后提交。默认页面面板提供读取、类型、编号格式和应用控件；切换选择后须重新读取。代码修改依据 [ONLYOFFICE ChangeInstruction](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph/ComplexField.js#L2074-L2095)，原生简单域结构沿用已有序列化。实现归[正文域代码事务](../../../modules/formats/src/docx/body-field-edit.mbt)，未移植上游执行代码。
 
 每段最多 64 个字段，正文布局最多 4096 个字段位置。重复表头中的 `PAGE`、不可定位的结果及未收敛结果给出布局诊断，阻止不确定的刷新或输出。其他域及完整字段创作继续实施。依据 [ONLYOFFICE 字段行所在页](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph/ComplexField.js#L918-L928)与[实际页总数](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph/ComplexField.js#L1312-L1315)。实现归[正文字段布局](../../../modules/layout/src/body-fields.mbt)和[缓存刷新事务](../../../modules/formats/src/docx/body-field-edit.mbt)。
+
+### 嵌套复杂域
+
+核心按正文、表格格、页眉页脚、便笺和文本框各自的内容顺序匹配复杂域的开始、分隔及结束标记。跨段域保留源范围，未知指令保留源和缓存。结构错误给出源位置诊断。已知嵌套域按依赖顺序求值，支持以内层 PAGE 或 NUMPAGES 结果计算受支持的 IF。刷新只写受支持结果，遇到超限或不可验证的组合保留原结构。范围编辑保护复杂域的配对边界。
 
 ### 原生目录字段读取
 

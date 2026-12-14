@@ -1,6 +1,7 @@
 import { useTargetDraftState } from "@wasmoffice/ui/target-draft";
 import { ParagraphField } from "./pptx-paragraph-field.js";
 import { TextField } from "./pptx-text-field.js";
+import { PptxTextAppearanceFields } from "./pptx-text-appearance.js";
 import { pptxReason } from "../web/presentation-messages.js";
 import { EditorCommandButton } from "@wasmoffice/ui";
 import { pptxParagraphTabCount } from "@wasmoffice/wasm/engine-source";
@@ -537,6 +538,13 @@ export function PptxFormat({
           <EditorCommandButton key={id} id={id} iconOnly />
         ))}
       </div>
+      <PptxTextAppearanceFields
+        key={target?.selection}
+        state={state}
+        pictures={format.pictures ?? []}
+        disabled={!target || disabled}
+        apply={(appearance) => apply({ appearance })}
+      />
       {(
         [
           ["left", t.alignLeft],

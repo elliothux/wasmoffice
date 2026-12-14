@@ -23,6 +23,8 @@ pub(all) enum ContentBlock {
   ParagraphBlock(Array[ContentRun], Bool)
   TableBlock(Array[Double], Int32, Array[ContentCell], Bool)
   PictureBlock(Bytes, Int32, Int32, Bytes, Double, Double, Bool)
+  ColumnBreak
+  SectionEnd(@layout.Columns)
 }
 
 ///|
@@ -163,6 +165,9 @@ pub fn Session::create_content(
   ignore(session.set_page_setup(0, 0, page))
   let output = StringBuilder()
   let pixels : Map[String, (Int32, Int32, Bytes)] = Map([])
+  let section_ends : Array[(Int32, @layout.Columns)] = []
+  let column_breaks : Array[Int32] = []
+  let mut body_count = 0
   output <+ "<w:body xmlns:w=\"\{word_uri}\">"
   for index, block in blocks {
     match block {
@@ -172,6 +177,7 @@ pub fn Session::create_content(
       TableBlock(widths, rows, cells, pageBreak) => {
         if pageBreak {
           output.write_string("<w:p><w:pPr><w:pageBreakBefore/></w:pPr></w:p>")
+          body_count += 1
         }
         output.write_string(content_table(widths, rows, cells))
       }
@@ -197,7 +203,20 @@ pub fn Session::create_content(
         output <+
           "<w:p>\{if pageBreak { "<w:pPr><w:pageBreakBefore/></w:pPr>" } else { "" }}<w:r>\{drawing}</w:r></w:p>"
       }
+      ColumnBreak => {
+        column_breaks.push(body_count)
+        output.write_string(
+          "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/></w:pPr></w:p>",
+        )
+      }
+      SectionEnd(columns) => {
+        section_ends.push((body_count, columns))
+        output.write_string(
+          "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/><w:rPr><w:sz w:val=\"2\"/></w:rPr></w:pPr></w:p>",
+        )
+      }
     }
+    body_count += 1
   }
   output.write_string("</w:body>")
   let paragraph = session.flow().paragraphs[0].id
@@ -234,6 +253,9 @@ pub fn Session::create_content(
       images=Some(images),
     ),
   )
+  if !section_ends.is_empty() || !column_breaks.is_empty() {
+    session.content_sections(section_ends, column_breaks, page, body_count)
+  }
   let flow = session.flow()
   let layout = @layout.paginate(probe, flow, profile, images)
   let pages = [1]

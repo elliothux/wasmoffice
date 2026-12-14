@@ -17,6 +17,10 @@
 | 私有 `bun run test:unit` | 单元检查；局部修复可用 Bun runner 选择具体文件/用例 |
 | 私有 `bun run test:corpus` | 输入与独立预期的完整性，不代表 SDK 支持 |
 | 私有 `bun run test:browser` | Playwright Chromium；按受影响用例选择，需可用的目标产物 |
+| 私有 `bun run test:p16-core` / `test:p16-pivot` | P16 Worker 命令与核心专项。透视命令接收固定 XLSX 候选清单 |
+| 私有 `bun run test:p16-golden` | 接收固定 XLSX 候选清单。默认检验首波，`--all` 严检全库，`--qualify` 按完整通过数量和来源验收 |
+| 私有 `bun run test:browser -- tests/browser/docx-p17-layout.spec.ts tests/browser/c0-docx-linked.spec.ts --reporter=list` | P17 CJK、分页表格、原生域、多边形绕排、锚点避让及真实链接文本框输入 |
+| 私有 `moon run tools/p17-docx-perf.mbtx -- /absolute/baseline/docx.wasm /absolute/current/docx.wasm` | 使用同一固定 1024 段文档，交错测量中段和末段编辑。比较保存字节、布局与缓存计数 |
 | 私有 `bun run browsers` | 仅安装锁定 Chromium；已有可用环境不重复安装 |
 
 测试还需 `unzip`、`xmllint`、Poppler 26.12.0、HarfBuzz 14.4.0 和 qpdf 12.4.1。运行完整测试前，将这些版本加入 `PATH`。`unzip -l` 支持月日年与 ISO 日期输出。ZIP 全语料检查使用 30 秒预算，保留逐成员和 CRC 校验。
@@ -24,6 +28,8 @@
 完整 loop 冻结源码、输入与预期，构建一次；MoonBit、安装后的 Node 包和生产 Worker 消费同次产物。`cases/suites.json` 管理必选用例与包内容。局部运行是对应范围的证据，不冒充完整运行。
 
 局部 Chromium 检查使用 `bun run test:browser -- <spec-file> --grep '<case-name>' --reporter=list`，按需增加 JSON 报告器。默认完整报告器核对全部必选清单，会拒绝局部选择；它用于完整 loop，规则保持。局部结果只报告实际执行的用例和环境。
+
+P17 原件专项使用 `tests/browser/docx-p17-originals.spec.ts`。用 `WASMOFFICE_P17_ORIGINALS` 指定按 SHA-256 命名的只读原件目录，然后用 `--reporter=list` 运行。该专项校验固定源身份、Word 原生属性、无关部件、精确历史及重开后 PDF。
 
 测试过程自动化使用 `.mbtx`，TypeScript 用例使用 Bun/Playwright。私有 `cases/` 清单登记来源、许可、固定输入 hash、操作、独立预期、支持范围与验证状态。路径从私有仓库根目录解析：
 

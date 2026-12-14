@@ -68,6 +68,14 @@ impl[T : ToJson] ToJson for QueryNullable[T] with fn to_json(self) {
 
 ///|
 #derive(ToJson)
+priv struct QuerySpill {
+  anchor : String
+  range : Range
+  shadow : Bool
+}
+
+///|
+#derive(ToJson)
 priv struct QueryCell {
   address : String
   row : Int32
@@ -82,6 +90,8 @@ priv struct QueryCell {
   calculationReason : String
   mut display : String
   readOnlyReason : String
+  richText : Bool
+  spill : QueryNullable[QuerySpill]
 }
 
 ///|
@@ -309,6 +319,8 @@ priv struct QueryState {
   sheetCopyReason : String
   sheetDeleteReason : String
   frozen : QueryFrozen
+  split : QueryNullable[SplitPane]
+  splitEditReason : String
   printSetup : QueryPrintSettings[PrintSetup]
   dataValidation : QueryValidation
   conditionalFormats : QueryConditionalFormats
@@ -320,4 +332,6 @@ priv struct QueryState {
   merging : QueryMerging
   diagnostics : Array[String]
   date1904 : Bool
+  iteration : IterationSettings
+  externalReferences : Array[ExternalLinkStatus]
 }

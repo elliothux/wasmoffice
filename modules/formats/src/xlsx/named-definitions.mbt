@@ -5,11 +5,46 @@ pub const DefinedNameUnits : Int32 = 255
 priv struct NamedDefinitions {
   sources : Map[(Int32, String), String]
   tables : Array[StructuredTable]
+  scratch : FormulaScratch
+}
+
+///|
+priv struct FormulaScratch {
+  mut lexical : Map[String, FormulaValue]
+  mut array_positions : Bool
+  spills : Map[(Int32, Address), FormulaArray]
+  callables : Map[(Int32, String), Expression]
+  active_callables : Set[(Int32, String)]
+  external_links : Array[ExternalLink]
+  external_bindings : Map[String, ExternalWorkbook]
+  external_used : Set[String]
+  mut preserve_unlinked_cache : Bool
+  calendar_time : Double
+}
+
+///|
+fn FormulaScratch::new(
+  external_links~ : Array[ExternalLink] = [],
+  external_bindings~ : Map[String, ExternalWorkbook] = Map([]),
+  calendar_time~ : Double = 0,
+) -> FormulaScratch {
+  {
+    lexical: Map([]),
+    array_positions: false,
+    spills: Map([]),
+    callables: Map([]),
+    active_callables: Set([]),
+    external_links,
+    external_bindings,
+    external_used: Set([]),
+    preserve_unlinked_cache: false,
+    calendar_time,
+  }
 }
 
 ///|
 fn NamedDefinitions::empty() -> NamedDefinitions {
-  { sources: Map([]), tables: [], }
+  { sources: Map([]), tables: [], scratch: FormulaScratch::new(), }
 }
 
 ///|
@@ -103,7 +138,11 @@ fn Expression::resolve_names(
     @failure.reject("limit-exceeded", "Defined name expression depth exceeded")
   }
   match self {
-    Constant(_) => self
+    Constant(_)
+    | Omitted
+    | ArrayLiteral(_)
+    | SheetSpan(_, _, _)
+    | External(_, _) => self
     Structured(name, selector) =>
       structured_reference(name, selector, sheets, sheet, origin, work)
     Reference(target, _, _) => {
@@ -196,6 +235,7 @@ fn Expression::resolve_names(
           depth=depth + 1,
         ),
       )
+    Function("LET" | "LAMBDA", _) => self
     Function(name, args) =>
       Function(
         name,
@@ -210,5 +250,11 @@ fn Expression::resolve_names(
           )
         }),
       )
+    Invocation(callee, args) => {
+      let resolve = (arg : Expression) => {
+        arg.resolve_names(sheets, sheet, origin, work, active~, depth=depth + 1)
+      }
+      Invocation(resolve(callee), args.map(resolve))
+    }
   }
 }

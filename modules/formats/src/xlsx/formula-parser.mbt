@@ -13,12 +13,17 @@ priv struct FormulaAddress {
 #derive(Eq)
 priv enum Expression {
   Constant(Value)
+  Omitted
+  ArrayLiteral(Array[Array[Value]])
   Reference(String?, FormulaAddress, FormulaAddress?)
+  SheetSpan(String, String, Expression)
+  External(ExternalQualifier, Expression)
   Named(String?, String)
   Structured(String?, String)
   Unary(String, Expression)
   Binary(String, Expression, Expression)
   Function(String, Array[Expression])
+  Invocation(Expression, Array[Expression])
 }
 
 ///|
@@ -68,14 +73,22 @@ fn formula_tokens(
     }
     if character == '#' {
       let errors = [
-        "#REF!", "#DIV/0!", "#VALUE!", "#N/A", "#NAME?", "#NUM!", "#NULL!",
+        "#REF!", "#DIV/0!", "#VALUE!", "#N/A", "#NAME?", "#NUM!", "#NULL!", "#SPILL!",
+        "#CALC!",
       ]
-      guard errors.iter().find_first(value => text[index:].has_prefix(value))
-        is Some(value) else {
-        @failure.reject("unsupported-formula", "Unknown formula error literal")
+      if errors.iter().find_first(value => text[index:].has_prefix(value))
+        is Some(value) {
+        index += value.length()
+        tokens.push(ErrorLiteral(value))
+      } else {
+        guard !(text.get_char(index + 1) is Some('A'..<='Z' | 'a'..<='z')) else {
+          @failure.reject(
+            "unsupported-formula", "Unknown formula error literal",
+          )
+        }
+        index += 1
+        tokens.push(Operator("#"))
       }
-      index += value.length()
-      tokens.push(ErrorLiteral(value))
       if spans is Some(spans) {
         spans.push((token_start, index))
       }
@@ -148,6 +161,7 @@ fn formula_tokens(
     let one = String::from_array([character])
     if [
         "+", "-", "*", "/", "&", "^", "%", "(", ")", ",", ":", "!", "=", "<", ">",
+        "{", "}", ";", "@",
       ].contains(one) {
       let mut operator = one
       index += 1
@@ -165,19 +179,11 @@ fn formula_tokens(
       }
       continue
     }
-    guard character != '[' &&
-      character != ']' &&
-      character != '{' &&
-      character != '}' &&
-      character != ';' &&
-      character != '#' else {
-      @failure.reject("unsupported-formula", "Unsupported formula syntax")
-    }
     let start = index
     while index < text.length() {
       let character = text.get_char(index).unwrap()
       if character.is_whitespace() ||
-        "+-*/(),:!=<>\"'[]{};%^&#".contains(String::from_array([character])) {
+        "+-*/(),:!=<>\"'[]{};%^&#@".contains(String::from_array([character])) {
         break
       }
       index += if character.to_int() > 0xffff { 2 } else { 1 }
@@ -319,27 +325,13 @@ fn FormulaAddress::range(self : FormulaAddress, last : FormulaAddress) -> Range 
 
 ///|
 fn formula_function_name(word : String) -> String {
-  match word.to_upper() {
-    "_XLFN.IFNA" => "IFNA"
-    "_XLFN.XOR" => "XOR"
-    "_XLFN.CONCAT" => "CONCAT"
-    "_XLFN.TEXTJOIN" => "TEXTJOIN"
-    "_XLFN.DAYS" => "DAYS"
-    "_XLFN.ISOWEEKNUM" => "ISOWEEKNUM"
-    "_XLFN.COMBINA" => "COMBINA"
-    "_XLFN.XLOOKUP" => "XLOOKUP"
-    "_XLFN.VAR.S" => "VAR.S"
-    "_XLFN.VAR.P" => "VAR.P"
-    "_XLFN.STDEV.S" => "STDEV.S"
-    "_XLFN.STDEV.P" => "STDEV.P"
-    "_XLFN.MODE.SNGL" => "MODE.SNGL"
-    "_XLFN.MINIFS" => "MINIFS"
-    "_XLFN.MAXIFS" => "MAXIFS"
-    "_XLFN.CEILING.MATH" => "CEILING.MATH"
-    "_XLFN.FLOOR.MATH" => "FLOOR.MATH"
-    "_XLFN.CEILING.PRECISE" => "CEILING.PRECISE"
-    "_XLFN.FLOOR.PRECISE" => "FLOOR.PRECISE"
-    name => name
+  let word = word.to_upper()
+  guard word.strip_prefix("_XLFN.") is Some(name) else { return word }
+  let name = name.strip_prefix("_XLWS.").unwrap_or(name).to_owned()
+  if formula_function_prefix(name) != "" || name is ("SINGLE" | "ANCHORARRAY") {
+    name
+  } else {
+    word
   }
 }
 
@@ -359,9 +351,25 @@ fn FormulaParser::atom(
         Constant(Number(value))
       }
     ErrorLiteral(value) => Constant(Error(value))
-    Brackets(selector) => Structured(None, selector)
+    Brackets(selector) =>
+      match self.external_reference(selector) {
+        Some(reference) => reference
+        None => Structured(None, selector)
+      }
     Quoted(value, false) => Constant(Text(value))
     Quoted(sheet, true) => {
+      if sheet.contains("[") &&
+        self.tokens.get(self.cursor) is Some(Operator("!")) {
+        guard self.external_reference(sheet) is Some(reference) else {
+          @failure.reject(
+            "formula-syntax", "Invalid external workbook reference",
+          )
+        }
+        return reference
+      }
+      if self.sheet_span(sheet) is Some(span) {
+        return span
+      }
       guard self.accept("!") else {
         @failure.reject("formula-syntax", "Expected quoted worksheet reference")
       }
@@ -369,6 +377,8 @@ fn FormulaParser::atom(
     }
     Operator("+") => Unary("+", self.atom(depth + 1))
     Operator("-") => Unary("-", self.atom(depth + 1))
+    Operator("@") => Unary("@", self.primary(depth + 1))
+    Operator("{") => self.array_literal()
     Operator("(") => {
       let value = self.expression(1, depth + 1)
       guard self.accept(")") else {
@@ -377,6 +387,9 @@ fn FormulaParser::atom(
       value
     }
     Word(word) => {
+      if self.sheet_span(word) is Some(span) {
+        return span
+      }
       if self.tokens[self.cursor] is Brackets(selector) {
         self.cursor += 1
         guard name_identifier(word) else {
@@ -389,45 +402,41 @@ fn FormulaParser::atom(
       }
       let name = formula_function_name(word)
       if self.accept("(") {
-        let args : Array[Expression] = []
-        if !self.accept(")") {
-          for ;; {
-            guard args.length() < 255 else {
-              @failure.reject(
-                "limit-exceeded", "Function argument budget exceeded",
-              )
-            }
-            args.push(
-              if self.tokens[self.cursor] is Operator(",") ||
-                self.tokens[self.cursor] is Operator(")") {
-                Constant(Blank)
-              } else {
-                self.expression(1, depth + 1)
-              },
-            )
-            if self.accept(")") {
-              break
-            }
-            guard self.accept(",") else {
-              @failure.reject("formula-syntax", "Expected argument separator")
-            }
-            continue
-          }
-        }
+        let args = self.arguments(depth)
         guard (match name {
+          "NA" | "TRUE" | "FALSE" => args.is_empty()
+          "ISNA"
+          | "ISERROR"
+          | "ISERR"
+          | "ISLOGICAL"
+          | "ISNONTEXT"
+          | "ISEVEN"
+          | "ISODD"
+          | "ISREF"
+          | "FORMULATEXT"
+          | "TYPE"
+          | "ERROR.TYPE"
+          | "ORG.OPENOFFICE.ERRORTYPE"
+          | "N"
+          | "T" => args.length() == 1
+          "IFS" =>
+            args.length() >= 2 && args.length() <= 254 && args.length() % 2 == 0
+          "SWITCH" => args.length() >= 3 && args.length() <= 254
+          "CHOOSE" => args.length() >= 2 && args.length() <= 255
           "IF" => args.length() == 2 || args.length() == 3
           "XOR" => !args.is_empty() && args.length() <= 254
           "HYPERLINK" | "LOG" | "WEEKDAY" | "WEEKNUM" | "TRUNC" =>
             args.length() == 1 || args.length() == 2
           "CEILING.MATH" | "FLOOR.MATH" =>
             args.length() >= 1 && args.length() <= 3
-          "CEILING.PRECISE" | "FLOOR.PRECISE" =>
+          "CEILING.PRECISE" | "FLOOR.PRECISE" | "ISO.CEILING" =>
             args.length() == 1 || args.length() == 2
           "IFERROR"
           | "IFNA"
           | "MOD"
           | "COMBIN"
           | "COMBINA"
+          | "PERMUT"
           | "MROUND"
           | "QUOTIENT"
           | "ROUND"
@@ -451,6 +460,8 @@ fn FormulaParser::atom(
           | "SQRT"
           | "FACT"
           | "FACTDOUBLE"
+          | "EVEN"
+          | "ODD"
           | "SIGN"
           | "MDETERM" => args.length() == 1
           "SIN"
@@ -470,7 +481,7 @@ fn FormulaParser::atom(
           | "LOG10"
           | "RADIANS"
           | "DEGREES" => args.length() == 1
-          "PI" | "RAND" | "TODAY" => args.is_empty()
+          "PI" | "RAND" | "TODAY" | "NOW" => args.is_empty()
           "LEN" | "LOWER" | "UPPER" | "TRIM" => args.length() == 1
           "YEAR"
           | "MONTH"
@@ -489,6 +500,16 @@ fn FormulaParser::atom(
           "INDEX" => args.length() >= 2 && args.length() <= 4
           "VLOOKUP" | "HLOOKUP" => args.length() == 3 || args.length() == 4
           "XLOOKUP" => args.length() >= 3 && args.length() <= 6
+          "FILTER" => args.length() == 2 || args.length() == 3
+          "SORT" | "SEQUENCE" => args.length() >= 1 && args.length() <= 4
+          "SORTBY" | "MAP" => args.length() >= 2
+          "UNIQUE" => args.length() >= 1 && args.length() <= 3
+          "LET" => args.length() >= 3 && args.length() % 2 == 1
+          "LAMBDA" => !args.is_empty()
+          "SINGLE" | "ANCHORARRAY" | "ISOMITTED" => args.length() == 1
+          "BYROW" | "BYCOL" => args.length() == 2
+          "REDUCE" | "SCAN" => args.length() == 2 || args.length() == 3
+          "MAKEARRAY" => args.length() == 3
           "COUNTBLANK" => args.length() == 1
           "SUBTOTAL" => args.length() >= 2 && args.length() <= 255
           "GCD" | "LCM" | "MULTINOMIAL" =>
@@ -505,11 +526,17 @@ fn FormulaParser::atom(
           "SUBSTITUTE" => args.length() == 3 || args.length() == 4
           "CONCAT" => !args.is_empty() && args.length() <= 253
           "TEXTJOIN" => args.length() >= 3 && args.length() <= 254
-          _ => !args.is_empty()
+          _ => extended_formula_arity_valid(name, args.length())
         }) else {
           @failure.reject("formula-syntax", "Invalid function argument count")
         }
-        Function(name, args)
+        match name {
+          "TRUE" => Constant(Boolean(true))
+          "FALSE" => Constant(Boolean(false))
+          "SINGLE" => Unary("@", args[0])
+          "ANCHORARRAY" => spill_expression(args[0])
+          _ => Function(name, args)
+        }
       } else {
         match name {
           "TRUE" => Constant(Boolean(true))
@@ -528,10 +555,18 @@ fn FormulaParser::primary(
   depth : Int32,
 ) -> Expression raise @failure.Failure {
   let mut value = self.atom(depth)
-  while self.accept("%") {
-    value = Unary("%", value)
+  for steps in 0..<65 {
+    if self.accept("%") {
+      value = Unary("%", value)
+    } else if self.accept("#") {
+      value = spill_expression(value)
+    } else if self.accept("(") {
+      value = Invocation(value, self.arguments(depth + steps + 1))
+    } else {
+      return value
+    }
   }
-  value
+  @failure.reject("limit-exceeded", "Formula postfix depth exceeded")
 }
 
 ///|

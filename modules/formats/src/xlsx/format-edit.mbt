@@ -31,10 +31,12 @@ fn Session::format_cell_reason(
   self : Session,
   sheet : Sheet,
   address : Address,
+  allow_rich~ : Bool = false,
 ) -> String {
   try {
     if sheet.cells.get(address.name()) is Some(cell) {
-      if !cell.read_only.is_empty() {
+      if !cell.read_only.is_empty() &&
+        !(allow_rich && cell.read_only == rich_cell_reason) {
         return cell.read_only
       }
       return self.styles[cell.style].diagnostic
@@ -50,6 +52,7 @@ fn Session::format_reason(
   self : Session,
   sheet : Sheet,
   range : Range,
+  allow_rich~ : Bool = false,
 ) -> String {
   let reason = self.format_area_reason(sheet, range)
   if !reason.is_empty() {
@@ -58,7 +61,7 @@ fn Session::format_reason(
   for row in range.top..<=range.bottom {
     for column in range.left..<=range.right {
       let address : Address = { row, column, }
-      let reason = self.format_cell_reason(sheet, address)
+      let reason = self.format_cell_reason(sheet, address, allow_rich~)
       if !reason.is_empty() {
         return reason
       }

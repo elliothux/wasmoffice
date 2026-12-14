@@ -16,25 +16,22 @@ fn custom_arc(
   }
   let a = angle(start)
   let b = angle(start + sweep)
-  let b = if sweep > 0 && b <= a {
+  let angle_epsilon = 1.0e-12
+  let full_turn = sweep.abs() == 21600000
+  if !full_turn && (b - a).abs() <= angle_epsilon {
+    return []
+  }
+  let b = if full_turn {
+    a + (if sweep > 0 { 2 * @math.PI } else { -2 * @math.PI })
+  } else if sweep > 0 && b < a {
     b + 2 * @math.PI
-  } else if sweep < 0 && b >= a {
+  } else if sweep < 0 && b > a {
     b - 2 * @math.PI
   } else {
     b
   }
   let cx = current.0 - rx * @math.cos(a)
   let cy = current.1 - ry * @math.sin(a)
-  if sweep.abs() == 21600000 {
-    let k = 0.552
-    return [
-      Move(cx - rx, cy),
-      Cubic(cx - rx, cy + k * ry, cx - k * rx, cy + ry, cx, cy + ry),
-      Cubic(cx + k * rx, cy + ry, cx + rx, cy + k * ry, cx + rx, cy),
-      Cubic(cx + rx, cy - k * ry, cx + k * rx, cy - ry, cx, cy - ry),
-      Cubic(cx - k * rx, cy - ry, cx - rx, cy - k * ry, cx - rx, cy),
-    ]
-  }
   let points = [a]
   let quarter = @math.PI / 2
   let step = if sweep > 0 { quarter } else { -quarter }
@@ -43,7 +40,11 @@ fn custom_arc(
   } else {
     (a / quarter).ceil() * quarter - quarter
   }
-  while (if sweep > 0 { next < b - 1.0e-12 } else { next > b + 1.0e-12 }) {
+  while (if sweep > 0 {
+          next < b - angle_epsilon
+        } else {
+          next > b + angle_epsilon
+        }) {
     points.push(next)
     next += step
   }
@@ -53,6 +54,9 @@ fn custom_arc(
     let a = points[index]
     let b = points[index + 1]
     let delta = b - a
+    if delta.abs() <= angle_epsilon {
+      continue
+    }
     let tangent = @math.tan(delta / 2)
     let k = @math.sin(delta) * ((4.0 + 3 * tangent * tangent).sqrt() - 1) / 3
     let ax = @math.cos(a)

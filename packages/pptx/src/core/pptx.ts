@@ -29,6 +29,10 @@ export type {
 } from "./pptx-math.js";
 export type { PptxChart } from "./pptx-chart.js";
 export { pptxInsertKinds } from "./pptx-object-edit.js";
+export type {
+  PptxDrawingPreset,
+  PptxPictureRecolor,
+} from "./pptx-picture-appearance.js";
 import type { PptxMediaPlayback } from "./pptx-media.js";
 export type {
   PptxMedia,
@@ -116,6 +120,12 @@ export type {
 } from "./pptx-theme.js";
 import type { PptxFormatting, PptxParagraphFormatting } from "./pptx-format.js";
 export type {
+  PptxEffectKind,
+  PptxEffectSettings,
+  PptxGraphicEffects,
+  PptxTextAppearance,
+} from "./pptx-effect.js";
+export type {
   PptxTextFormat,
   PptxFormatting,
   PptxTextSpacing,
@@ -136,6 +146,7 @@ import type {
 } from "@wasmoffice/wasm/abi/drawing";
 export type {
   PptxPrintLayout,
+  PptxPrintPaper,
   PptxLayout,
   PptxPointerPreview,
 } from "./pptx-output.js";
@@ -271,7 +282,7 @@ type Result<C extends PptxCommand> = C["operation"] extends "inspectPptxSlides"
                             reason: string;
                           }
                         : C["operation"] extends "imagePptx"
-                          ? { key: string }
+                          ? { key: string; recolored?: Uint8Array }
                           : C["operation"] extends "objectFragmentImagesPptx"
                             ? PreflightImage<C>[]
                             : C["operation"] extends "objectFragmentMediaPptx"
@@ -544,6 +555,14 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
     else if (command.operation === "prepareImagePptx") {
       const image = this.call<ImagePreparation<number>>(command);
       value = { ...image, bytes: this.outputBytes(image.bytes) };
+    } else if (command.operation === "imagePptx") {
+      const { key, recolored } = this.call<{ key: string; recolored?: number }>(
+        command,
+      );
+      value =
+        recolored === undefined
+          ? { key }
+          : { key, recolored: this.outputBytes(recolored) };
     } else if (command.operation === "inspectPptxSlides") {
       const info =
         this.call<PptxImportInfo<EncodedImage<number> | number, number>>(

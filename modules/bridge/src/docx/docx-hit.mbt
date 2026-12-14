@@ -12,6 +12,7 @@ priv struct HitResponse {
   x : Double
   y : Double
   height : Double
+  horizontal : Bool
 }
 
 ///|
@@ -20,6 +21,7 @@ fn Context::hit_result(
   session : @model.Session,
   hit : @layout.Hit,
 ) -> HitResponse raise @failure.Failure {
+  let hit = session.review_source_hit(hit)
   let position : @model.Position = {
     paragraph: hit.paragraph,
     offset: hit.offset,
@@ -76,5 +78,6 @@ fn Context::hit_result(
     x: hit.x,
     y: hit.y,
     height: hit.height,
+    horizontal: hit.horizontal,
   }
 }

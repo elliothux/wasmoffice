@@ -19,10 +19,13 @@ pub fn Session::delete(
   let focus = selection.focus
   self.check_position(focus)
   let document = self.document()
-  let text = self
-    .editable_texts(focus.paragraph, notes=true)
-    .map(node => inline_text(document.node(node.id)))
-    .join("")
+  let tree = self.tree_for(document)
+  let texts = if tree.control_paragraph(focus.paragraph) {
+    tree.paragraph_texts(focus.paragraph)
+  } else {
+    self.editable_texts(focus.paragraph, notes=true, tree~)
+  }
+  let text = texts.map(node => inline_text(document.node(node.id))).join("")
   if direction == "backward" &&
     focus.offset == 0 &&
     self.list_boundary_input(revision, selection, enter=false) is Some(result) {

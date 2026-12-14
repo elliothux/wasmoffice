@@ -6,6 +6,12 @@ import {
   type ImageSampleSlot,
 } from "./drawing-image-atlas.js";
 import { drawPatternImage } from "./drawing-tile.js";
+import {
+  imageClipCoverage,
+  imageCoverage,
+  imageDeviceEdges,
+  type ImageClip,
+} from "./image-clip.js";
 
 type ImageCommand = Extract<DrawCommand, { op: "image" }>;
 
@@ -309,6 +315,15 @@ function drawColorImage(
   return 0;
 }
 
+function imageClipSamples(pixel: number, start: number, end: number): number {
+  if (pixel >= end || pixel + 1 <= start) return 0;
+  return (
+    Math.min(3, Math.floor((end - pixel) * 4)) -
+    Math.max(0, Math.floor((start - pixel) * 4)) +
+    1
+  );
+}
+
 /** Downscaled images average complete source blocks before clipping. */
 // shortcut: mixed-axis reductions and rotations keep Canvas sampling; extend on a failing native case.
 function drawReducedImage(
@@ -318,6 +333,8 @@ function drawReducedImage(
   createTarget: (width: number, height: number) => Canvas2D,
   sourcePixels?: Uint8Array,
   readSource?: (bitmap: ImageBitmap) => Uint8Array,
+  sourceColor?: ImageBitmap,
+  clip?: NonNullable<ImageCommand["crop"]>["visible"],
 ): boolean {
   if (
     (image.interpolate !== false && !readSource) ||
@@ -347,13 +364,37 @@ function drawReducedImage(
     ) {
       const source = sourcePixels ?? readSource?.(bitmap);
       if (!source) return false;
-      if (source.length !== bitmap.width * bitmap.height * 4)
+      const colorPlane = sourceColor && readSource?.(sourceColor);
+      const colors = colorPlane ?? source;
+      const straightColor =
+        colorPlane !== undefined || sourcePixels !== undefined;
+      if (
+        source.length !== bitmap.width * bitmap.height * 4 ||
+        colors.length !== source.length
+      )
         throw new Error("Invalid source image pixels");
+      const clipBounds = clip && {
+        left: m.a * clip.x + m.e - left,
+        top: m.d * clip.y + m.f - top,
+        right: m.a * (clip.x + clip.width) + m.e - left,
+        bottom: m.d * (clip.y + clip.height) + m.f - top,
+      };
+      const horizontalSamples =
+        clipBounds &&
+        Uint8Array.from({ length: width }, (_, x) =>
+          imageClipSamples(x, clipBounds.left, clipBounds.right),
+        );
       const pixels = new ImageData(width, height);
       for (let y = 0; y < height; y++) {
+        const verticalSamples = clipBounds
+          ? imageClipSamples(y, clipBounds.top, clipBounds.bottom)
+          : 4;
+        if (!verticalSamples) continue;
         const firstY = Math.floor((y * bitmap.height) / height),
           lastY = Math.floor(((y + 1) * bitmap.height) / height);
         for (let x = 0; x < width; x++) {
+          const samples = verticalSamples * (horizontalSamples?.[x] ?? 4);
+          if (!samples) continue;
           const firstX = Math.floor((x * bitmap.width) / width),
             lastX = Math.floor(((x + 1) * bitmap.width) / width);
           let red = 0,
@@ -362,22 +403,24 @@ function drawReducedImage(
             alpha = 0;
           for (let py = firstY; py < lastY; py++)
             for (let px = firstX; px < lastX; px++) {
-              const at = (py * bitmap.width + px) * 4,
-                a = source[at + 3]!;
-              const weight = readSource ? a : 1;
-              red += source[at]! * weight;
-              green += source[at + 1]! * weight;
-              blue += source[at + 2]! * weight;
-              alpha += a;
+              const at = (py * bitmap.width + px) * 4;
+              const coverage = source[at + 3]!;
+              const weight = straightColor ? 1 : coverage;
+              red += colors[at]! * weight;
+              green += colors[at + 1]! * weight;
+              blue += colors[at + 2]! * weight;
+              alpha += coverage;
             }
           const at = (y * width + x) * 4;
           if (alpha) {
             const count = (lastX - firstX) * (lastY - firstY);
-            const divisor = readSource ? alpha : count;
+            const divisor = straightColor ? count : alpha;
             pixels.data[at] = Math.floor(red / divisor);
             pixels.data[at + 1] = Math.floor(green / divisor);
             pixels.data[at + 2] = Math.floor(blue / divisor);
-            pixels.data[at + 3] = Math.floor(alpha / count);
+            pixels.data[at + 3] = Math.round(
+              (Math.floor(alpha / count) * imageCoverage[samples]!) / 255,
+            );
           }
         }
       }
@@ -406,6 +449,7 @@ export function drawImage(
   sourcePixels?: Uint8Array,
   sourceColor?: ImageBitmap,
   run?: ImageRun,
+  pdfSampling = false,
 ): number {
   const consumed = drawColorImage(
     context,
@@ -418,9 +462,78 @@ export function drawImage(
   if (consumed) return consumed;
   if (drawReducedImage(context, bitmap, image, createTarget, sourcePixels))
     return 1;
-  if (nativePatternCell && drawPatternImage(context, bitmap, image)) return 1;
+  if (
+    (nativePatternCell || (pdfSampling && image.interpolate === true)) &&
+    drawPatternImage(
+      context,
+      bitmap,
+      image,
+      createTarget,
+      nativePatternCell,
+      sourcePixels,
+    )
+  )
+    return 1;
   context.drawImage(bitmap, image.x, image.y, image.width, image.height);
   return 1;
+}
+
+export function drawPathClippedImage(
+  context: Canvas2D,
+  command: ImageCommand,
+  clip: ImageClip,
+  bitmap: ImageBitmap,
+  opacity: number,
+  maxPixels: number,
+  createTarget: (width: number, height: number) => Canvas2D,
+  sourceColor?: ImageBitmap,
+): boolean {
+  const { image } = command;
+  const m = context.getTransform();
+  if (command.crop) return false;
+  const edges = imageDeviceEdges(m, image);
+  if (!edges) return false;
+  const [left, top, right, bottom] = edges;
+  if (m.a * image.width < bitmap.width || m.d * image.height < bitmap.height)
+    return false;
+  const x = Math.max(0, left);
+  const y = Math.max(0, top);
+  const width = Math.min(context.canvas.width, right) - x;
+  const height = Math.min(context.canvas.height, bottom) - y;
+  if (width <= 0 || height <= 0) return true;
+  if (width * height > maxPixels) return false;
+  const mask = imageClipCoverage(clip, m, { x, y, width, height });
+  if (!mask) return false;
+  const target = createTarget(width, height);
+  target.globalAlpha = 1;
+  target.globalCompositeOperation = "source-over";
+  target.imageSmoothingEnabled =
+    image.interpolate ??
+    (right - left < bitmap.width * 4 && bottom - top < bitmap.height * 4);
+  target.imageSmoothingQuality = "low";
+  const sample = (source: ImageBitmap) => {
+    target.clearRect(0, 0, width, height);
+    target.drawImage(source, left - x, top - y, right - left, bottom - top);
+    return target.getImageData(0, 0, width, height);
+  };
+  const alpha = sample(bitmap);
+  const pixels = sourceColor ? sample(sourceColor) : alpha;
+  for (let pixel = 0; pixel < mask.length; pixel++) {
+    const coverage = imageCoverage[mask[pixel]!]!;
+    const channel = pixel * 4 + 3;
+    pixels.data[channel] = Math.round((alpha.data[channel]! * coverage) / 255);
+  }
+  target.putImageData(pixels, 0, 0);
+  context.save();
+  try {
+    context.resetTransform();
+    context.globalAlpha = opacity;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(target.canvas, x, y);
+  } finally {
+    context.restore();
+  }
+  return true;
 }
 
 /** A source crop avoids applying clip-edge coverage twice to the bitmap boundary. */
@@ -515,6 +628,7 @@ export function drawImageCommand(
   ) => Canvas2D,
   run?: Pick<ImageRun, "length" | "at" | "charge" | "atlas">,
   officeSampling = false,
+  pdfSampling = false,
 ): number {
   const { image, crop } = command;
   const live = liveImages.get(command);
@@ -549,28 +663,32 @@ export function drawImageCommand(
       createTarget(width, height, readPixels);
     if (
       officeSampling &&
-      (!crop ||
-        (crop.visible.x === image.x &&
-          crop.visible.y === image.y &&
-          crop.visible.width === image.width &&
-          crop.visible.height === image.height)) &&
       !live &&
       image.interpolate === null &&
       bitmap instanceof ImageBitmap &&
       bitmap.width * bitmap.height <= 2_097_152 &&
-      drawReducedImage(context, bitmap, image, target, pixels, (source) => {
-        const readback = createTarget(source.width, source.height, true);
-        readback.globalAlpha = 1;
-        readback.globalCompositeOperation = "source-over";
-        readback.drawImage(source, 0, 0);
-        const { data } = readback.getImageData(
-          0,
-          0,
-          source.width,
-          source.height,
-        );
-        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-      })
+      drawReducedImage(
+        context,
+        bitmap,
+        image,
+        target,
+        pixels,
+        (source) => {
+          const readback = createTarget(source.width, source.height, true);
+          readback.globalAlpha = 1;
+          readback.globalCompositeOperation = "source-over";
+          readback.drawImage(source, 0, 0);
+          const { data } = readback.getImageData(
+            0,
+            0,
+            source.width,
+            source.height,
+          );
+          return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        },
+        colors,
+        crop?.visible,
+      )
     )
       return 1;
     if (crop && !live && poster) {
@@ -596,6 +714,7 @@ export function drawImageCommand(
       run && readPixels && context.imageSmoothingEnabled && !crop && !live
         ? { ...run, liveImages, preservePixels: command.preservePixels }
         : undefined,
+      pdfSampling && !live && opacity === 1,
     );
   } finally {
     if (crop) context.restore();

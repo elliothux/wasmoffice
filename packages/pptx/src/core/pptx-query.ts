@@ -1,3 +1,5 @@
+import type { PptxPictureRecolor } from "./pptx-picture-appearance.js";
+import type { PptxGraphicEffects } from "./pptx-effect.js";
 import { type PptxImageTile } from "./pptx-image-tile.js";
 import type { DrawRect, DrawMatrix } from "@wasmoffice/wasm/abi/drawing";
 import type {
@@ -28,6 +30,19 @@ export interface PptxObject {
   name: string;
   kind: string;
   chart: PptxChart | null;
+  effects: PptxGraphicEffects;
+  diagram: {
+    reason: string;
+    structureReason: string;
+    hierarchy: boolean;
+    nodes: {
+      id: string;
+      parent: string;
+      depth: number;
+      text: string;
+      reason: string;
+    }[];
+  } | null;
   text: string;
   readOnlyReason: string;
   textReadOnlyReason: string;
@@ -41,6 +56,7 @@ export interface PptxObject {
   chartFillReason: string;
   mediaFillReason: string;
   chartDataReason: string;
+  chartWorkbookReason: string;
   shapeTypeReason: string;
   placeholder: { value: PptxPlaceholder | null; reason: string };
   hyperlink: { value: PptxHyperlink | null; reason: string };
@@ -68,6 +84,7 @@ export interface PptxObject {
     bottom: number;
     replaceReason: string;
     cropReason: string;
+    recolor: PptxPictureRecolor[];
   };
   appearance: {
     imageFill: string | null;

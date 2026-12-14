@@ -24,11 +24,28 @@ let cell_handlers : Map[
   },
   "replaceXlsx": (_context, session, input) => {
     let command : ReplaceCellsRequest = @common.request(input)
+    let values = xlsx_replacement_values(command.values)
+    if command.rich is Some(rich) {
+      guard values is [[text]] else {
+        @failure.reject("invalid-operation", "Rich text requires one cell")
+      }
+      return session.edit_rich_text(
+        command.revision.value,
+        command.sheet,
+        command.range,
+        text,
+        rich.start.value,
+        rich.end.value,
+        rich.patch.map(xlsx_cell_format),
+        accept_warnings=command.acceptWarnings,
+        date=command.date,
+      )
+    }
     session.replace(
       command.revision.value,
       command.sheet,
       command.range,
-      xlsx_replacement_values(command.values),
+      values,
       literal=command.literal,
       accept_warnings=command.acceptWarnings,
       date=command.date,
@@ -98,6 +115,9 @@ let cell_handlers : Map[
       screen_scale=command.screenScale.map(value => value.value),
       save_scene=bytes => context.output.add(bytes),
       compact_cells=command.compactCells.unwrap_or(false),
+      split_scroll=command.splitScroll.map(split => {
+        (split.rightScroll.value, split.bottomScroll.value, split.activePane)
+      }),
     )
   },
   "hitXlsx": (_context, session, input) => {

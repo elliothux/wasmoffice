@@ -24,6 +24,7 @@ priv struct ConversionResponse {
   status : String
   reason : String
   warnings : Array[String]
+  diagnostics : Array[@convert.ConversionDiagnostic]
   pages : Array[ConvertedPage]
   bytes : Json
 }
@@ -57,6 +58,7 @@ let conversion_handlers : Map[
       status: result.status,
       reason: result.reason,
       warnings: result.warnings,
+      diagnostics: result.diagnostics,
       pages: result.pages.map(page => {
         source: page.source,
         target: page.target,

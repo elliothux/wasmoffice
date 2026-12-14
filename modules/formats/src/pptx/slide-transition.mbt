@@ -16,7 +16,10 @@ pub extend SlideTransition with ToJson::{to_json}
 fn SlideTransition::validate(
   self : SlideTransition,
 ) -> Unit raise @failure.Failure {
-  guard ["none", "fade", "push"].contains(self.kind) &&
+  guard (
+      ["none", "fade", "push"].contains(self.kind) ||
+      morph_option(self.kind) is Some(_)
+    ) &&
     ["left", "right", "up", "down"].contains(self.direction) &&
     (if self.kind == "none" {
       self.duration == 0
@@ -29,14 +32,94 @@ fn SlideTransition::validate(
 }
 
 ///|
+const MorphUri : String = "http://schemas.microsoft.com/office/powerpoint/2015/09/main"
+
+///|
+const TransitionMarkupUri : String = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+///|
+fn morph_option(kind : String) -> String? {
+  match kind {
+    "morph" => Some("byObject")
+    "morphWords" => Some("byWord")
+    "morphCharacters" => Some("byChar")
+    _ => None
+  }
+}
+
+///|
+priv struct TransitionSource {
+  wrapper : @xml.Node
+  primary : @xml.Node
+  fallback : @xml.Node?
+}
+
+///|
+fn transition_source(tree : Tree) -> TransitionSource? raise @failure.Failure {
+  let root = tree.root("sld")
+  let mut result = tree
+    .one(root.id, "transition", uri=presentation_uri)
+    .map(node => {
+      let source : TransitionSource = {
+        wrapper: node,
+        primary: node,
+        fallback: None,
+      }
+      source
+    })
+  for wrapper in tree.all(root.id, "AlternateContent", uri=TransitionMarkupUri) {
+    let branches = tree.children.get(wrapper.id).unwrap_or([])
+    let candidates = branches.filter(branch => {
+      branch.uri == TransitionMarkupUri &&
+      branch.name == "Choice" &&
+      tree
+      .all(branch.id, "transition", uri=presentation_uri)
+      .any(node => !tree.all(node.id, "morph", uri=MorphUri).is_empty())
+    })
+    if candidates.is_empty() {
+      continue
+    }
+    guard result is None &&
+      candidates is [choice] &&
+      branches is [first, fallback] &&
+      first.id == choice.id &&
+      choice.attributes is [{ uri: "", name: "Requires", value, .. }] &&
+      tree.namespace_uri(choice.id, value) == Some(MorphUri) &&
+      fallback.uri == TransitionMarkupUri &&
+      fallback.name == "Fallback" &&
+      fallback.attributes.is_empty() &&
+      wrapper.attributes.is_empty() &&
+      wrapper.text.trim().is_empty() &&
+      choice.text.trim().is_empty() &&
+      fallback.text.trim().is_empty() &&
+      tree.children.get(choice.id) is Some([primary]) &&
+      tree.children.get(fallback.id) is Some([secondary]) &&
+      primary.uri == presentation_uri &&
+      primary.name == "transition" &&
+      secondary.uri == presentation_uri &&
+      secondary.name == "transition" else {
+      @failure.reject(
+        "protected-content", "Unsupported Morph compatibility branches",
+      )
+    }
+    let xml = tree.document.source()[wrapper.start:wrapper.end]
+    guard !xml.contains("<!--") && !xml.contains("<?") else {
+      @failure.reject(
+        "protected-content", "Opaque Morph transition is protected",
+      )
+    }
+    result = Some({ wrapper, primary, fallback: Some(secondary), })
+  }
+  result
+}
+
+///|
 fn read_slide_transition(
   tree : Tree,
 ) -> SlideTransition? raise @failure.Failure {
   let p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main"
-  guard tree.one(tree.root("sld").id, "transition", uri=presentation_uri)
-    is Some(node) else {
-    return None
-  }
+  guard transition_source(tree) is Some(source) else { return None }
+  let node = source.primary
   let source = tree.document.source()[node.start:node.end]
   guard !source.contains("<!--") &&
     !source.contains("<?") &&
@@ -55,20 +138,41 @@ fn read_slide_transition(
     return None
   }
   guard children is [effect] &&
-    effect.uri == presentation_uri &&
-    ["cut", "fade", "push"].contains(effect.name) &&
     effect.text.trim().is_empty() &&
-    tree.children.get(effect.id).unwrap_or([]).is_empty() &&
-    effect.attributes.all(a => {
-      a.uri.is_empty() &&
-      (if effect.name == "push" {
-        a.name == "dir"
-      } else {
-        a.name == "thruBlk"
-      })
-    }) &&
-    (effect.name == "push" || !flag(effect, "thruBlk")) else {
+    tree.children.get(effect.id).unwrap_or([]).is_empty() else {
     @failure.reject("protected-content", "Unsupported slide transition effect")
+  }
+  let kind = if effect.uri == MorphUri && effect.name == "morph" {
+    guard effect.attributes is [{ uri: "", name: "option", value, .. }] else {
+      @failure.reject("protected-content", "Unsupported Morph attributes")
+    }
+    match value {
+      "byObject" => "morph"
+      "byWord" => "morphWords"
+      "byChar" => "morphCharacters"
+      _ => @failure.reject("protected-content", "Unsupported Morph option")
+    }
+  } else {
+    guard effect.uri == presentation_uri &&
+      ["cut", "fade", "push"].contains(effect.name) &&
+      effect.attributes.all(a => {
+        a.uri.is_empty() &&
+        (if effect.name == "push" {
+          a.name == "dir"
+        } else {
+          a.name == "thruBlk"
+        })
+      }) &&
+      (effect.name == "push" || !flag(effect, "thruBlk")) else {
+      @failure.reject(
+        "protected-content", "Unsupported slide transition effect",
+      )
+    }
+    if effect.name == "cut" {
+      "none"
+    } else {
+      effect.name
+    }
   }
   let speed = node.attribute("spd").unwrap_or("fast")
   guard ["fast", "med", "slow"].contains(speed) else {
@@ -83,11 +187,7 @@ fn read_slide_transition(
       @failure.reject("protected-content", "Unsupported transition direction")
   }
   let value : SlideTransition = {
-    kind: if effect.name == "cut" {
-      "none"
-    } else {
-      effect.name
-    },
+    kind,
     duration: if effect.name == "cut" {
       0
     } else {
@@ -182,6 +282,9 @@ fn Session::write_transition(
     advance.after.map(v => " advTm=\"\{v}\"").unwrap_or("")
   let markup = value
     .map(v => {
+      if morph_option(v.kind) is Some(option) {
+        return "<mc:AlternateContent xmlns:mc=\"\{TransitionMarkupUri}\" xmlns:p159=\"\{MorphUri}\" xmlns:od=\"\{presentation_uri}\" xmlns:p14=\"\{creation_uri}\"><mc:Choice Requires=\"p159\"><od:transition p14:dur=\"\{v.duration}\" \{timing}><p159:morph option=\"\{option}\"/></od:transition></mc:Choice><mc:Fallback><od:transition \{timing}><od:fade/></od:transition></mc:Fallback></mc:AlternateContent>"
+      }
       let effect = if v.kind == "push" {
         "<od:push dir=\"\{v.direction[:1]}\"/>"
       } else if v.kind == "fade" {
@@ -199,12 +302,8 @@ fn Session::write_transition(
       },
     )
   let root = tree.root("sld")
-  let change : @xml.SourceChange = if tree.one(
-      root.id,
-      "transition",
-      uri=presentation_uri,
-    )
-    is Some(node) {
+  let change : @xml.SourceChange = if transition_source(tree) is Some(source) {
+    let node = source.wrapper
     {
       node: root.id,
       offset: node.start - root.start,

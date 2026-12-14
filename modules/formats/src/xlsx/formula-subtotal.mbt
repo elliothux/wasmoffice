@@ -1,7 +1,9 @@
 ///|
 fn Expression::contains_subtotal(self : Expression) -> Bool {
   match self {
-    Function("SUBTOTAL", _) => true
+    Function("SUBTOTAL" | "AGGREGATE", _) => true
+    Invocation(callee, args) =>
+      callee.contains_subtotal() || args.any(Expression::contains_subtotal)
     Function(_, args) => args.any(arg => arg.contains_subtotal())
     Unary(_, value) => value.contains_subtotal()
     Binary(_, left, right) =>
@@ -79,11 +81,7 @@ fn subtotal_function(
         hidden[range.sheet] = subtotal_filtered(sheets[range.sheet], work)
       }
       for offset in aggregate_offsets([range], sheets, work) {
-        let width = (range.bounds.right - range.bounds.left + 1).to_int64()
-        let address : Address = {
-          row: range.bounds.top + (offset / width).to_int(),
-          column: range.bounds.left + (offset % width).to_int(),
-        }
+        let address = range.address_at(offset)
         if (
             exclude_manual &&
             sheets[range.sheet].dimensions.rows.size(address.row) == 0
@@ -147,6 +145,15 @@ fn subtotal_function(
   if kind == 3 {
     return Number(occupied.to_double())
   }
+  basic_statistic(kind, numbers, work)
+}
+
+///|
+fn basic_statistic(
+  kind : Int32,
+  numbers : Array[Double],
+  work : FormulaWork,
+) -> Value raise @failure.Failure {
   if kind == 2 {
     return Number(numbers.length().to_double())
   }

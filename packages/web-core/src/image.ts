@@ -69,6 +69,7 @@ export interface ImageSize {
 export interface ImageTarget extends ImageSize {
   maxPixels?: number;
   maxEdge?: number;
+  retainPixels?: true;
 }
 
 function exifOrientation(tiff: DataView): number {
@@ -279,6 +280,9 @@ export function imageTargets(
               previous?.height ?? 0,
               height * Math.hypot(matrix.c, matrix.d),
             ),
+            ...(previous?.retainPixels || command.image.interpolate === false
+              ? { retainPixels: true }
+              : {}),
           });
         }
       }

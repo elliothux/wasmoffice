@@ -1,16 +1,29 @@
 ///|
+fn Object::text_frame(
+  self : Object,
+  shape : Geometry,
+) -> (Geometry, @layout.Matrix) raise @failure.Failure {
+  match self.diagram_text_frame {
+    Some(frame) => (frame, shape.matrix.inverse().then(frame.matrix))
+    None => (shape, @layout.Matrix::identity())
+  }
+}
+
+///|
 fn Object::text_plane(
   self : Object,
   geometry : Geometry,
 ) -> (Body, Geometry, @layout.Matrix) raise @failure.Failure {
+  let (geometry, relative) = self.text_frame(geometry)
   let body = self.shape_body(geometry)
   let (body, geometry, upright) = if body.upright {
     self.upright_plane(body, geometry)
   } else {
     (body, geometry, @layout.Matrix::identity())
   }
+  let upright = relative.then(upright)
   match body.direction {
-    "vert" =>
+    "vert" | "eaVert" | "wordArtVert" =>
       (
         {
           ..body,
@@ -40,7 +53,7 @@ fn Object::text_plane(
 
 ///|
 fn Body::rotated_text(self : Body) -> Bool {
-  ["vert", "vert270"].contains(self.direction)
+  ["vert", "vert270", "eaVert", "wordArtVert"].contains(self.direction)
 }
 
 ///|

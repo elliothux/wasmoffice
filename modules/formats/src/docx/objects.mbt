@@ -24,6 +24,10 @@ fn Session::table(
   let mut default_fill = ""
   let style_margins : Array[(WordTree, Int32)] = []
   let inherited_diagnostics : Array[String] = []
+  let conditions = table_conditions(tree, styles, id, inherited_diagnostics)
+  let cell_layers : Map[Int32, Array[Int32]] = Map([])
+  let mut default_height = (0.0, false)
+  let mut default_header = false
   let mut default_margins = table_margin_defaults(
     tree, styles, id, inherited_diagnostics,
   )
@@ -34,10 +38,11 @@ fn Session::table(
       tree.diagnose_properties(item, self.main, inherited_diagnostics)
     }
   }
-  if tree.child(id, "tblPr").bind(props => tree.value(props, "tblStyle"))
-    is Some(key) &&
-    styles.tree is Some(source) {
+  if styles.table_key(tree, id) is Some(key) && styles.tree is Some(source) {
     for style in styles.chain(key, inherited_diagnostics) {
+      if source.child(style, "tblPr") is Some(properties) {
+        source.diagnose_properties(properties, self.main, inherited_diagnostics)
+      }
       if source
         .child(style, "tblPr")
         .bind(p => source.table_shading(p, Some(styles.themes)))
@@ -53,6 +58,11 @@ fn Session::table(
       if source.table_row_split(style) is Some(value) {
         default_split_row = value
       }
+      if source.child(style, "trPr").bind(p => source.child(p, "trHeight"))
+        is Some(_) {
+        default_height = source.table_row_height(style)
+      }
+      default_header = source.table_row_header(style).unwrap_or(default_header)
       if source.child(style, "tcPr").bind(p => source.child(p, "tcMar"))
         is Some(id) {
         style_margins.push((source, id))
@@ -122,6 +132,8 @@ fn Session::table(
   let split_rows : Array[Bool] = []
   let fills : Array[Array[String]] = []
   let vertical_aligns : Array[Array[String]] = []
+  let vertical_cells : Array[Array[Bool]] = []
+  let mut has_vertical = false
   let margins : Array[Array[@layout.CellMargins]] = []
   let column_spans : Array[Array[Int32]] = []
   let row_spans : Array[Array[Int32]] = []
@@ -130,51 +142,120 @@ fn Session::table(
     if tree.nodes[row].name != "tr" {
       continue
     }
-    if rows.length() == header_rows &&
-      tree.child(row, "trPr").bind(p => tree.child(p, "tblHeader"))
-      is Some(flag) {
-      guard tree.valid_on_off_property(flag) else {
-        @failure.reject("unsupported-layout", "Invalid table header property")
+    let direct_header = tree.table_row_header(row)
+    let mut header = default_header
+    let mut split = default_split_row
+    let mut height = default_height
+    let row_flags = conditions
+      .map(condition => {
+        condition.row_flags(
+          tree,
+          row,
+          rows.length(),
+          direct_header.unwrap_or(header),
+        )
+      })
+      .unwrap_or([])
+    if conditions is Some(condition) {
+      let source = condition.source
+      for layer in condition.active(row_flags) {
+        split = source.table_row_split(layer).unwrap_or(split)
+        header = source.table_row_header(layer).unwrap_or(header)
+        if source.child(layer, "trPr").bind(p => source.child(p, "trHeight"))
+          is Some(_) {
+          height = source.table_row_height(layer)
+        }
       }
-      if !["0", "false", "off"].contains(
-          tree.nodes[flag].attribute("val", uri=word_uri).unwrap_or("1"),
-        ) {
-        header_rows += 1
-      }
+    }
+    if rows.length() == header_rows && direct_header.unwrap_or(header) {
+      header_rows += 1
     }
     let cells : Array[Array[@layout.Paragraph]] = []
     let colors : Array[String] = []
     let alignments : Array[String] = []
+    let directions : Array[Bool] = []
     let cell_margins : Array[@layout.CellMargins] = []
     let cell_widths : Array[@layout.PreferredWidth] = []
     let spans : Array[Int32] = []
     let vertical : Array[Int32] = []
     let current : Map[(Int32, Int32), (Int32, Int32)] = Map([])
     let mut column = 0
-    let (height, exact) = tree.table_row_height(row)
+    let (height, exact) = if tree
+      .child(row, "trPr")
+      .bind(p => tree.child(p, "trHeight"))
+      is Some(_) {
+      tree.table_row_height(row)
+    } else {
+      height
+    }
     exact_heights.push(exact)
-    split_rows.push(tree.table_row_split(row).unwrap_or(default_split_row))
-    for cell in tree.children[row] {
-      if tree.nodes[cell].name != "tc" {
-        continue
-      }
+    split_rows.push(tree.table_row_split(row).unwrap_or(split))
+    let row_cells = tree.table_children(row, "tc")
+    for c, cell in row_cells {
       let props = tree.child(cell, "tcPr")
+      let direction = props
+        .bind(p => tree.value(p, "textDirection"))
+        .unwrap_or("lrTb")
+      let vertical_text = direction == "tbRl"
+      has_vertical = has_vertical || vertical_text
+      directions.push(vertical_text)
+      let mut margins = default_margins
+      let mut vertical_align = default_vertical_align
+      let mut fill = default_fill
+      let mut width = @layout.PreferredWidth::new()
+      let mut cell_styles = styles
+      let mut cell_flags = None
+      if conditions is Some(condition) {
+        let flags = condition.cell_flags(
+          tree,
+          row_flags,
+          cell,
+          rows.length(),
+          c,
+          c == row_cells.length() - 1,
+        )
+        let layers = condition.active(flags)
+        cell_flags = Some(flags)
+        cell_layers[cell] = layers
+        cell_styles = condition.text_styles(layers, styles)
+        let source = condition.source
+        for layer in layers {
+          if source.child(layer, "tblPr") is Some(p) {
+            fill = source.table_shading(p, Some(styles.themes)).unwrap_or(fill)
+            if source.child(p, "tblCellMar") is Some(id) {
+              margins = source.table_margins(id, margins)
+            }
+          }
+          if source.child(layer, "tcPr") is Some(p) {
+            fill = source.table_shading(p, Some(styles.themes)).unwrap_or(fill)
+            vertical_align = source
+              .cell_vertical_alignment(p)
+              .unwrap_or(vertical_align)
+            if source.child(p, "tcMar") is Some(id) {
+              margins = source.table_margins(id, margins)
+            }
+            if source.child(p, "tcW") is Some(id) {
+              width = source.preferred_table_width(id)
+            }
+          }
+        }
+      }
       cell_widths.push(
         props
         .bind(p => tree.child(p, "tcW"))
         .map(id => tree.preferred_table_width(id))
-        .unwrap_or(@layout.PreferredWidth::new()),
+        .unwrap_or(width),
       )
       let margin = if props.bind(p => tree.child(p, "tcMar")) is Some(id) {
-        tree.table_margins(id, default_margins)
+        tree.table_margins(id, margins)
       } else {
-        default_margins
+        margins
       }
       cell_margins.push(margin)
       alignments.push(
         props
         .bind(p => tree.cell_vertical_alignment(p))
-        .unwrap_or(default_vertical_align),
+        .unwrap_or(vertical_align),
       )
       let span = props.bind(p => tree.number(p, "gridSpan", "val")).unwrap_or(1)
       guard span >= 1 &&
@@ -216,15 +297,27 @@ fn Session::table(
       let paragraphs : Array[@layout.Paragraph] = []
       let color = props
         .bind(p => tree.table_shading(p, Some(styles.themes)))
-        .unwrap_or(default_fill)
+        .unwrap_or(fill)
       colors.push(color)
       for item in tree.children[cell] {
         match tree.nodes[item].name {
-          "p" =>
+          "p" => {
+            let mut paragraph_styles = cell_styles
+            if conditions is Some(condition) &&
+              cell_flags is Some(flags) &&
+              tree.child(item, "pPr").bind(p => tree.child(p, "cnfStyle"))
+              is Some(_) {
+              let flags = flags.copy()
+              tree.condition_flags(item, "pPr", flags)
+              paragraph_styles = condition.text_styles(
+                condition.active(flags),
+                styles,
+              )
+            }
             paragraphs.push(
               self.paragraph(
                 tree,
-                styles,
+                paragraph_styles,
                 item,
                 diagnostics,
                 background=if color.is_empty() { background } else { color },
@@ -232,6 +325,7 @@ fn Session::table(
                 note_refs~,
               ),
             )
+          }
           "tcPr" => ()
           "tbl" =>
             nested_tables.push({
@@ -239,7 +333,7 @@ fn Session::table(
               column: cells.length(),
               table: self.table(
                 tree,
-                styles,
+                cell_styles,
                 item,
                 paragraphs.length(),
                 diagnostics,
@@ -275,6 +369,7 @@ fn Session::table(
     heights.push(height)
     fills.push(colors)
     vertical_aligns.push(alignments)
+    vertical_cells.push(directions)
     margins.push(cell_margins)
     column_spans.push(spans)
     row_spans.push(vertical)
@@ -293,10 +388,11 @@ fn Session::table(
     row_spans,
     widths.length(),
     diagnostics,
+    conditions~,
+    cell_layers~,
   )
   let properties : Array[(WordTree, Int32)] = []
-  if props.bind(props => tree.value(props, "tblStyle")) is Some(key) &&
-    styles.tree is Some(style_tree) {
+  if styles.table_key(tree, id) is Some(key) && styles.tree is Some(style_tree) {
     for style in styles.chain(key, diagnostics) {
       if style_tree.child(style, "tblPr") is Some(p) {
         properties.push((style_tree, p))
@@ -306,7 +402,14 @@ fn Session::table(
   if props is Some(props) {
     properties.push((tree, props))
   }
+  let mut indent = 0.0
   for (source, p) in properties {
+    if source.child(p, "tblInd") is Some(property) {
+      indent = source.table_indent(property) catch {
+        @failure.Failure(code="unsupported-layout", ..) => indent
+        error => raise error
+      }
+    }
     if source.value(p, "jc") is Some(value) {
       align = match value {
         "start" => "left"
@@ -347,8 +450,9 @@ fn Session::table(
     }
     safe_header_rows = end + 1
   }
-  {
+  let table : @layout.Table = {
     id,
+    position: floating_table_position(properties, nesting, running),
     autoFit: auto_fit,
     preferredWidth: preferred_width,
     preferredWidths: preferred_widths,
@@ -361,6 +465,7 @@ fn Session::table(
     rowSpans: row_spans,
     widths,
     align,
+    indent,
     borders,
     margins,
     heights,
@@ -368,5 +473,11 @@ fn Session::table(
     splitRows: split_rows,
     fills,
     verticalAligns: vertical_aligns,
+    verticalCells: if has_vertical {
+      Some(vertical_cells)
+    } else {
+      None
+    },
   }
+  recalculate_table_formulas(table)
 }

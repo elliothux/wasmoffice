@@ -329,8 +329,9 @@ fn add_image(
     )
   }
   let gray = space.components() == 1
-  let cmyk = space is CmykColor
-  guard gray || cmyk || space is (RgbColor | IccColor(_)) else {
+  let tint = space is TintColor(_, _, _)
+  let cmyk = space is (CmykColor | IccCmykColor(_, _))
+  guard gray || cmyk || tint || space is (RgbColor | IccColor(_)) else {
     @failure.reject("unsupported-pdf", "PDF image color space is unsupported")
   }
   let profile = match space {
@@ -339,7 +340,7 @@ fn add_image(
   }
   let channels = space.components()
   let decode = image_decode(document, object, channels)
-  if preview_flate && !cmyk {
+  if preview_flate && !cmyk && !tint {
     let mask = if mask == @syntax.PdfNull {
       None
     } else {
@@ -359,7 +360,7 @@ fn add_image(
     context.imageKeys.push(key)
     return
   }
-  let flate_mask = if jpeg_flate_mask && !cmyk {
+  let flate_mask = if jpeg_flate_mask && !cmyk && !tint {
     Some(flate_image_mask(document, mask, width, height))
   } else {
     None
@@ -371,6 +372,11 @@ fn add_image(
   }
   let matte = image_matte(document, object, channels)
   if jpeg {
+    guard !tint else {
+      @failure.reject(
+        "unsupported-pdf", "JPEG tint sampling requires decoded source channels",
+      )
+    }
     guard bits == 8 else {
       @failure.reject("invalid-pdf", "JPEG requires 8-bit samples")
     }
@@ -381,7 +387,17 @@ fn add_image(
     let (transform, blocks, bytes) = check_jpeg(bytes, width, height, channels)
     if cmyk {
       cmyk_pixels(
-        context, key, bytes, width, height, transform, blocks, decode, alpha, matte,
+        context,
+        key,
+        bytes,
+        width,
+        height,
+        transform,
+        blocks,
+        decode,
+        alpha,
+        matte,
+        space~,
       )
     } else {
       @pdfcore.sdk_decoded(bytes.length())
@@ -441,7 +457,16 @@ fn add_image(
       let samples = Bytes::makei(pixels * 4, i => {
         sample(pixel_source(i / 4), i % 4)
       })
-      cmyk_rgba(samples, pixels, None, decode, alpha, matte)
+      cmyk_rgba(samples, pixels, None, decode, alpha, matte, space~)
+    } else if tint {
+      tint_rgba(
+        space,
+        pixels,
+        (i, c) => sample(pixel_source(i), c),
+        decode,
+        alpha,
+        matte,
+      )
     } else {
       let rgba = Bytes::makei(pixels * 4, i => {
         let pixel = i / 4

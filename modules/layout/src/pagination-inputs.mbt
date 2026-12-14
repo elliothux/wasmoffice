@@ -3,6 +3,7 @@ priv enum BodyBlock {
   BodyParagraph(Paragraph)
   FramedBlocks(ParagraphFrame, Array[BodyBlock])
   KeptParagraphs(Array[Paragraph], Table?)
+  FloatingTable(Table, TablePosition)
   TableStart(Table)
   TableRows(Table, Int32, Int32)
   TableEnd(Table)
@@ -30,6 +31,11 @@ fn Flow::body_blocks(self : Flow) -> Array[BodyBlock] raise @failure.Failure {
     } else {
       let item = self.tables[table]
       item.check_grid()
+      if item.position is Some(position) {
+        blocks.push(FloatingTable(item, position))
+        table += 1
+        continue
+      }
       blocks.push(TableStart(item))
       let mut row = 0
       while row < item.rows.length() {
@@ -50,6 +56,8 @@ fn Table::finite_geometry(self : Table) -> Bool {
     child.table.finite_geometry() &&
     child.table.paragraphs().all(p => p.finite_geometry())
   }) &&
+  !self.indent.is_nan() &&
+  !self.indent.is_inf() &&
   !self.widths.any(value => value.is_nan() || value.is_inf()) &&
   !self.preferredWidth.value.is_nan() &&
   !self.preferredWidth.value.is_inf() &&
@@ -95,7 +103,7 @@ fn table_row_keys(
 ///|
 fn BodyBlock::key(self : BodyBlock, cache : ParagraphCache) -> String? {
   let value : Json = match self {
-    FramedBlocks(_, _) => return None
+    FramedBlocks(_, _) | FloatingTable(_, _) => return None
     KeptParagraphs(paragraphs, table) => {
       guard paragraph_keys(cache, paragraphs[:]) is Some(keys) else {
         return None
@@ -129,6 +137,7 @@ fn BodyBlock::key(self : BodyBlock, cache : ParagraphCache) -> String? {
         "legacyCellAlignment": Json(table.legacyCellAlignment),
         "widths": Json(table.widths),
         "align": Json(table.align),
+        "indent": Json(table.indent),
         "borders": Json(table.borders),
       }
       if table.autoFit {
@@ -164,6 +173,9 @@ fn BodyBlock::key(self : BodyBlock, cache : ParagraphCache) -> String? {
           Json(table.margins[:table.headerRows].to_owned()),
           Json(table.fills[:table.headerRows].to_owned()),
           Json(table.verticalAligns[:table.headerRows].to_owned()),
+          Json(
+            table.verticalCells.map(cells => cells[:table.headerRows].to_owned()),
+          ),
           Json(table.columnSpans[:table.headerRows].to_owned()),
           Json(table.rowSpans[:table.headerRows].to_owned()),
         ])
@@ -179,6 +191,7 @@ fn BodyBlock::key(self : BodyBlock, cache : ParagraphCache) -> String? {
         ),
         Json(table.widths),
         Json(table.align),
+        Json(table.indent),
         Json(table.legacyCellAlignment),
         Json(table.borders),
         Json(table.headerRows),
@@ -190,6 +203,7 @@ fn BodyBlock::key(self : BodyBlock, cache : ParagraphCache) -> String? {
         Json(table.splitRows[row:end + 1].to_owned()),
         Json(table.fills[row:end + 1].to_owned()),
         Json(table.verticalAligns[row:end + 1].to_owned()),
+        Json(table.verticalCells.map(cells => cells[row:end + 1].to_owned())),
         Json(table.columnSpans[row:end + 1].to_owned()),
         Json(table.rowSpans[row:end + 1].to_owned()),
       ])
@@ -218,6 +232,10 @@ fn BodyBlock::place(
     KeptParagraphs(paragraphs, table) =>
       pagination.kept_paragraphs(
         cache, probe, paragraphs, table, profile, images, additive,
+      )
+    FloatingTable(table, position) =>
+      pagination.floating_table(
+        table, position, cache, probe, profile, images, additive,
       )
     BodyParagraph(paragraph) =>
       pagination.paragraph(cache, probe, paragraph, profile, images, additive)

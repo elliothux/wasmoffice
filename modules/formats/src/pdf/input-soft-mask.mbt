@@ -1,10 +1,11 @@
 ///|
 fn read_soft_mask(
-  document : @pdflite.PdfDocument,
+  context : ContentContext,
   object : @syntax.PdfObject,
   resources : @syntax.PdfObject,
   state : GraphicsState,
-) -> SoftMask? raise @failure.Failure {
+) -> SoftMask? raise {
+  let document = context.session.document
   if is_name(object, "None") {
     return None
   }
@@ -23,37 +24,67 @@ fn read_soft_mask(
     (luminosity || is_name(subtype, "Alpha")) else {
     @failure.reject("unsupported-pdf", "Unsupported PDF soft mask")
   }
-  let transfer = get(document, object, "TR")
-  guard transfer == @syntax.PdfNull ||
-    is_name(transfer, "Identity") ||
-    is_name(transfer, "Default") else {
-    @failure.reject(
-      "unsupported-pdf", "PDF soft mask transfer functions are unsupported",
-    )
-  }
-  let backdrop = get(document, object, "BC")
-  if backdrop != @syntax.PdfNull {
-    guard backdrop is PdfArray(values) &&
-      values.length() >= 1 &&
-      values.length() <= 4 else {
-      @failure.reject("invalid-pdf", "Invalid PDF mask backdrop")
-    }
-    for value in values {
-      ignore(number(resolve(document, value)))
-    }
-    guard !luminosity ||
-      (values.length() == 1 && number(resolve(document, values[0])) == 0) else {
-      @failure.reject(
-        "unsupported-pdf", "PDF luminosity mask requires a black gray backdrop",
-      )
-    }
-  }
   let group = raw(object, "G")
-  guard group is PdfIndirect(_) &&
-    resolve(document, group) is PdfStreamObject(_) else {
+  let form = resolve(document, group)
+  guard group is PdfIndirect(_) && form is PdfStreamObject(_) else {
     @failure.reject("invalid-pdf", "PDF soft mask requires a Form stream")
   }
-  Some({ group, resources, state: { ..state, softMask: None, }, luminosity, })
+  let transfer = get(document, object, "TR")
+  let transfer = if transfer == @syntax.PdfNull ||
+    is_name(transfer, "Identity") ||
+    is_name(transfer, "Default") {
+    ""
+  } else {
+    let function = pdf_input_function(document, transfer, 1, 1)
+    @pdfcore.sdk_decoded(512)
+    let samples = StringBuilder()
+    for byte in 0..<256 {
+      let value = function.eval([byte.to_double() / 255])[0]
+      samples.write_char(
+        (value.max(0).min(1) * 255).round().to_int().to_char().unwrap(),
+      )
+    }
+    samples.to_string()
+  }
+  let value = get(document, object, "BC")
+  let backdrop = if luminosity || value != @syntax.PdfNull {
+    let own = get(document, form, "Resources")
+    let space = get(document, get(document, form, "Group"), "CS")
+    let space = if space == @syntax.PdfNull {
+      GrayColor
+    } else {
+      context.color_space(
+        if own == @syntax.PdfNull {
+          resources
+        } else {
+          own
+        },
+        space,
+      )
+    }
+    if value == @syntax.PdfNull {
+      space.color(Array::make(space.components(), 0))
+    } else {
+      guard value is PdfArray(values) else {
+        @failure.reject("invalid-pdf", "Invalid PDF mask backdrop")
+      }
+      space.color(values.map(value => number(resolve(document, value))))
+    }
+  } else {
+    ""
+  }
+  Some({
+    group,
+    resources,
+    state: { ..state, softMask: None, },
+    luminosity,
+    backdrop: if luminosity {
+      backdrop
+    } else {
+      ""
+    },
+    transfer,
+  })
 }
 
 ///|
@@ -81,20 +112,10 @@ fn ContentContext::soft_mask_commands(
   }
   let own = get(document, object, "Resources")
   let resources = if own == @syntax.PdfNull { mask.resources } else { own }
-  let isolated = transparency_group(self, object, resources, alpha=true)
-  guard isolated is Some(_) else {
+  guard transparency_group(self, object, resources, alpha=true) is Some(_) else {
     @failure.reject(
       "invalid-pdf", "PDF soft mask requires a transparency group",
     )
-  }
-  if mask.luminosity {
-    let group = get(document, object, "Group")
-    guard isolated == Some(true) &&
-      self.color_space(resources, get(document, group, "CS")) is GrayColor else {
-      @failure.reject(
-        "unsupported-pdf", "PDF luminosity mask requires an isolated gray group",
-      )
-    }
   }
   let state = {
     ..mask.state,
@@ -175,6 +196,12 @@ fn ContentContext::apply_mask(
   self.commands.truncate(start)
   self.commands.push(@layout.Style(state.style))
   self.commands.push(
-    @layout.Mask(mask_commands, commands, luminosity=mask.luminosity),
+    @layout.Mask(
+      mask_commands,
+      commands,
+      luminosity=mask.luminosity,
+      backdrop=mask.backdrop,
+      transfer=mask.transfer,
+    ),
   )
 }

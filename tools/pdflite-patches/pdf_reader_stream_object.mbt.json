@@ -1,0 +1,22 @@
+{
+  "file": "pdf_reader_stream_object.mbt",
+  "originalSha256": "12abdc353b5ac6c4a9a10ed009c5c9305e32d3b7f4d0941ffb154b89493fd8ca",
+  "patchedSha256": "688f8e8e8b18f3fdcd5fdc58f733092fc45ca27a0ea3b78a8a6f1b0744edf2ba",
+  "lineEdits": [
+    [
+      34,
+      1,
+      [
+        "  if length < 0 || length > cursor.length() - cursor.absolute_position() {"
+      ]
+    ],
+    [
+      46,
+      1,
+      [
+        "    if @core.sdk_active() { raise ParseEndStreamExpected }",
+        "    cursor.seek_absolute(stream_keyword_position)"
+      ]
+    ]
+  ]
+}

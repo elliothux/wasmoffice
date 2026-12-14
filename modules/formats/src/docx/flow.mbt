@@ -32,7 +32,7 @@ pub fn Session::flow(
     flow
   } else {
     let (parts, _, _) = self.note_transition(document, self.parts)
-    { ..self, parts, }.flow_from(document, blocks=Some(blocks))
+    { ..self, parts, }.flow_from(document, blocks=Some(blocks), review=true)
   }
   self.flow_cache = Some({
     document,
@@ -49,7 +49,8 @@ fn Session::refresh_text_flow(
   self : Session,
   document : @xml.Document,
 ) -> @layout.Flow? raise @failure.Failure {
-  guard self.flow_cache is Some(cache) &&
+  guard self.review_mode == "allMarkup" &&
+    self.flow_cache is Some(cache) &&
     cache.flow.diagnostics.is_empty() &&
     physical_equal(cache.parts, self.parts) &&
     physical_equal(cache.media, self.media) &&
@@ -77,7 +78,16 @@ fn Session::refresh_text_flow(
         paragraph.readOnlyReason == old.readOnlyReason else {
         return None
       }
-      paragraphs[index] = { ..old, spans: paragraph.spans, }
+      paragraphs[index] = {
+        ..old,
+        spans: paragraph.spans,
+        eastAsian: old.eastAsian.map(typography => {
+          ..typography,
+          runLanguages: paragraph.eastAsian
+          .map(value => value.runLanguages)
+          .unwrap_or([]),
+        }),
+      }
       updated += 1
     }
   }
@@ -92,8 +102,10 @@ fn Session::flow_from(
   self : Session,
   document : @xml.Document,
   blocks~ : Ref[FlowBlocks?]? = None,
+  review~ : Bool = false,
 ) -> @layout.Flow raise @failure.Failure {
-  let tree = self.tree_for(document)
+  let self = if review { self } else { { ..self, review_mode: "allMarkup", } }
+  let tree = self.tree_for(document).review_projection(self.review_mode)
   let paragraphs : Array[@layout.Paragraph] = []
   let tables : Array[@layout.Table] = []
   let diagnostics : Array[String] = []
@@ -132,7 +144,7 @@ fn Session::flow_from(
     note_refs,
     blocks,
   )
-  for id in tree.children[body] {
+  for id in tree.body_flow_nodes(body) {
     let node = tree.nodes[id]
     if node.uri != word_uri {
       diagnostics.push("unsupported-layout:" + node.qualified)
@@ -223,11 +235,8 @@ fn Session::flow_from(
       section += 1
     }
     let paragraph = numbered[body_paragraph.id]
-    let pitch = grids[section]
-    if pitch > 0 &&
-      paragraph.lineGrid is Some(_) &&
-      paragraph.lineGrid != Some(pitch) {
-      numbered[paragraph.id] = { ..paragraph, lineGrid: Some(pitch), }
+    if grids[section].linePitch > 0 && paragraph.lineGrid is Some(_) {
+      numbered[paragraph.id] = grids[section].apply(paragraph)
     }
   }
   let outline_levels : Map[Int32, Int32] = Map([])
@@ -260,6 +269,7 @@ fn Session::flow_from(
     footnotesAt: first.footnotesAt,
     page: first.page,
     pageNumbering: first.pageNumbering,
+    lineNumbering: first.lineNumbering,
     outlineLevels: outline_levels,
     bookmarks: Map::from_array(
       tree
@@ -302,6 +312,7 @@ fn Session::flow_from(
       style_reason: styles.paragraph.readOnlyReason,
       note_refs,
       field_spans: tree.field_spans,
+      review_mode: self.review_mode,
       entries: reuse.next,
     })
   }
@@ -351,6 +362,11 @@ fn Session::paragraph(
       "unsupported-layout", "Named style references require a running area",
     )
   }
+  guard !has_fields ||
+    (!running && tree.nodes[tree.nodes[id].parent].name == "tc") ||
+    !fields.values().any(code => code.has_prefix("TABLEFORMULA:")) else {
+    @failure.reject("unsupported-layout", "Table formulas require a body cell")
+  }
   guard !running ||
     !fields
     .values()
@@ -371,13 +387,30 @@ fn Session::paragraph(
   let props = tree.child(id, "pPr")
   let mut paragraph = styles.paragraph_style(tree, id, diagnostics)
   let mut run_style = styles.character_style(tree, id, None, diagnostics)
-  let nominal_size = if props is Some(props) {
-    styles.run_character_style(tree, props, run_style, diagnostics).size
+  let mark_owner = tree.review_ends.get(id).unwrap_or(id)
+  let mark_base = if mark_owner == id {
+    run_style
   } else {
-    run_style.size
+    styles.character_style(tree, mark_owner, None, diagnostics)
+  }
+  let mark_props = tree.child(mark_owner, "pPr")
+  let nominal_size = if mark_props is Some(props) {
+    styles.run_character_style(tree, props, mark_base, diagnostics).size
+  } else {
+    mark_base.size
   }
   if props is Some(props) {
     paragraph = paragraph_properties(tree, props, paragraph)
+  }
+  let language = run_style.fonts.breakLanguage
+  let run_languages = []
+  let has_language_rules = paragraph.eastAsian
+    is Some({ before: Some(_), .. } | { after: Some(_), .. })
+  if paragraph.eastAsian is Some(typography) && has_language_rules {
+    paragraph = {
+      ..paragraph,
+      eastAsian: Some({ ..typography, language, runLanguages: run_languages, }),
+    }
   }
   let spans : Array[@layout.Span] = []
   for child in tree.children[id] {
@@ -405,9 +438,8 @@ fn Session::paragraph(
           diagnostics.push("unsupported-layout:" + message)
       }
     } else if node.uri == word_uri && node.name == "sdt" {
-      ignore(tree.citation_content(child)) catch {
-        @failure.Failure(message~, ..) =>
-          diagnostics.push("unsupported-layout:" + message)
+      if tree.inline_control_content(child) is None {
+        diagnostics.push("unsupported-layout:" + node.qualified)
       }
     } else if has_fields && node.uri == word_uri && node.name == "fldSimple" {
       ()
@@ -424,6 +456,7 @@ fn Session::paragraph(
       diagnostics.push("unsupported-layout:" + node.qualified)
     }
   }
+  let controlled = tree.control_paragraph(id)
   for
     run in tree.paragraph_runs(
       id,
@@ -464,7 +497,25 @@ fn Session::paragraph(
       }
       continue
     }
-    let base = styles.run_character_style(tree, run, run_style, diagnostics)
+    let inherited = match tree.review_run_origin(id, run) {
+      Some(origin) => styles.character_style(tree, origin, None, diagnostics)
+      None => run_style
+    }
+    let base = styles.run_character_style(tree, run, inherited, diagnostics)
+    let base = if controlled &&
+      tree.owning_control(run) is Some(control) &&
+      control.kind == "checkbox" &&
+      tree.control_checkbox_font(control, tree.control_checked(control))
+      is Some(font) {
+      let slots = Map::from_array(
+        [
+          for slot in checkbox_font_slots => (slot, (font, false))
+        ],
+      )
+      { ..base, family: font, fonts: { ..base.fonts, slots, }, }
+    } else {
+      base
+    }
     let row_mark = tree.nodes
       .get(tree.nodes[id].parent)
       .filter(node => node.uri == word_uri && node.name == "tc")
@@ -479,9 +530,13 @@ fn Session::paragraph(
       base
     }
     let review = tree.nodes[tree.nodes[run].parent]
-    let style = if review.uri == word_uri && review.name == "ins" {
+    let style = if self.review_mode == "allMarkup" &&
+      review.uri == word_uri &&
+      review.name == "ins" {
       { ..base, underline: true, }
-    } else if review.uri == word_uri && review.name == "del" {
+    } else if self.review_mode == "allMarkup" &&
+      review.uri == word_uri &&
+      review.name == "del" {
       { ..base, strike: true, }
     } else {
       base
@@ -491,7 +546,8 @@ fn Session::paragraph(
       if has_fields && ["fldChar", "instrText"].contains(item.name) {
         continue
       }
-      if fields.get(content) == Some("") {
+      if fields.get(content)
+        is Some("" | "TABLEFORMULA-RESULT" | "FIELD-INSTRUCTION-RESULT") {
         continue
       }
       if item.uri != word_uri {
@@ -543,6 +599,9 @@ fn Session::paragraph(
         .unwrap_or_else(() => fields.get(content).unwrap_or(""))
       // shortcut: Named running STYLEREF retains each cached run until field recalculation is implemented.
       let field = if field == "STYLEREF:stored" { "" } else { field }
+      if has_language_rules && style.fonts.breakLanguage != language {
+        run_languages.push((content, style.fonts.breakLanguage))
+      }
       let runs = if field.is_empty() {
         style.font_runs(text, styles.themes)
       } else {
@@ -710,7 +769,9 @@ fn Session::paragraph(
       } else if tree.field_spans.contains(id) {
         "Cross-paragraph field results require field editing"
       } else if tree.children[id].any(child => {
-          tree.nodes[child].uri == word_uri && tree.nodes[child].name == "sdt"
+          tree.nodes[child].uri == word_uri &&
+          tree.nodes[child].name == "sdt" &&
+          tree.content_control(child) is None
         }) {
         "Citation content controls require citation editing"
       } else if !running && has_fields {

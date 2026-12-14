@@ -1,0 +1,46 @@
+{
+  "file": "pdf_fun_calculator_eval.mbt",
+  "originalSha256": "b927d6bf036128b47dd973367cbe12f96c6466a3ab9199b31cdb21fef9faa032",
+  "patchedSha256": "63318623778047e750a7929acc4c365bad93829db88fcb3a7405c29973a8d6b1",
+  "lineEdits": [
+    [
+      56,
+      0,
+      [
+        "    if @core.sdk_active() {",
+        "      guard stack.length() < 256 else {",
+        "        raise BadFunctionEvaluation(\"calculator stack exceeds limit\")",
+        "      }",
+        "      @core.sdk_check(1 + (if operation is (PdfCalculatorCopy | PdfCalculatorRoll) { stack.length() } else { 0 }))",
+        "    }"
+      ]
+    ],
+    [
+      149,
+      0,
+      [
+        "        guard right != 0 else {",
+        "          raise BadFunctionEvaluation(\"calculator division by zero\")",
+        "        }"
+      ]
+    ],
+    [
+      182,
+      0,
+      [
+        "        guard right != 0 && !(left == pdf_fun_calculator_int_min() && right == -1) else {",
+        "          raise BadFunctionEvaluation(\"invalid calculator integer division\")",
+        "        }"
+      ]
+    ],
+    [
+      233,
+      0,
+      [
+        "        guard right != 0 else {",
+        "          raise BadFunctionEvaluation(\"calculator division by zero\")",
+        "        }"
+      ]
+    ]
+  ]
+}

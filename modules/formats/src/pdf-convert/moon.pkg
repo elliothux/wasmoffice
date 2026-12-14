@@ -8,5 +8,6 @@ import {
   "wasmoffice/core/failure",
   "wasmoffice/layout",
   "moonbitlang/core/math",
+  "moonbitlang/core/string",
   "moonbitlang/pdflite/core" @pdfcore,
 }

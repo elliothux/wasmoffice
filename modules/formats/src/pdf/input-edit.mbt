@@ -12,9 +12,7 @@ fn PdfSession::transaction(
   revision : Int32,
 ) -> PdfTransaction raise @failure.Failure {
   self.check(revision)
-  guard self.readOnlyReason.is_empty() else {
-    @failure.reject("protected-content", self.readOnlyReason)
-  }
+  self.check_source_write()
   {
     session: self,
     objects: Map([]),
@@ -310,6 +308,7 @@ pub fn PdfSession::undo_edit(
   if source.is_empty() {
     return self.query()
   }
+  self.check_source_write()
   let entry = source[source.length() - 1]
   let view = self.edit_view()
   let trailer = if redo { entry.afterTrailer } else { entry.beforeTrailer }
@@ -383,46 +382,64 @@ pub fn PdfSession::save(
   if self.stateId == 0 {
     return self.original
   }
-  guard self.readOnlyReason.is_empty() else {
-    @failure.reject("protected-content", self.readOnlyReason)
-  }
+  self.check_source_write()
   pdf_bound(self.budget, () => {
-    let document = document_view(self.document)
-    document.set_version(1, 7)
-    let trailer = document.trailer_dict().deep_copy()
-    let mut trailer = trailer
-    for
-      key in [
-        "Prev", "XRefStm", "W", "Index", "Type", "Length", "Filter", "DecodeParms",
-      ] {
-      trailer = trailer.remove_dict_entry(pdf_name(key))
-    }
-    document.set_trailer_dict(trailer)
-    for (id, generation, value) in document.parsed_object_entries() {
-      if raw(value, "Linearized") != @syntax.PdfNull {
-        document.add_object_given_number(
-          id,
-          value.deep_copy().remove_dict_entry(pdf_name("Linearized")),
-          generation~,
-        )
-      }
-    }
-    let mut estimate : Int64 = 1024 + (self.nextObject.to_int64() + 1) * 20
-    for (_, _, value) in document.parsed_object_entries() {
-      estimate += object_size(
-          value,
-          0,
-          self.budget.outputBytes.to_int64() - estimate,
-        ) +
-        128
-    }
-    guard estimate <= self.budget.outputBytes.to_int64() else {
-      @failure.reject("limit-exceeded", "PDF output exceeds budget")
-    }
-    let bytes = @pdflite.pdf_write_document(document)
-    guard bytes.length() <= self.budget.outputBytes else {
-      @failure.reject("limit-exceeded", "PDF output exceeds budget")
-    }
-    bytes
+    write_source_pdf(self.source_write_view(), self.budget, self.nextObject)
   })
+}
+
+///|
+fn PdfSession::source_write_view(
+  self : PdfSession,
+) -> @pdflite.PdfDocument raise {
+  let document = document_view(self.document)
+  document.set_version(1, 7)
+  let mut trailer = document.trailer_dict().deep_copy()
+  for
+    key in [
+      "Prev", "XRefStm", "W", "Index", "Type", "Length", "Filter", "DecodeParms",
+    ] {
+    trailer = trailer.remove_dict_entry(pdf_name(key))
+  }
+  document.set_trailer_dict(trailer)
+  for (id, generation, value) in document.parsed_object_entries() {
+    if raw(value, "Linearized") != @syntax.PdfNull {
+      document.add_object_given_number(
+        id,
+        value.deep_copy().remove_dict_entry(pdf_name("Linearized")),
+        generation~,
+      )
+    }
+  }
+  document
+}
+
+///|
+fn check_source_output_size(
+  document : @pdflite.PdfDocument,
+  budget : PdfBudget,
+  next_object : Int32,
+) -> Unit raise @failure.Failure {
+  let limit = budget.outputBytes.to_int64()
+  let mut estimate : Int64 = 1024 + (next_object.to_int64() + 1) * 20
+  for (_, _, value) in document.parsed_object_entries() {
+    estimate += object_size(value, 0, limit - estimate) + 128
+  }
+  guard estimate <= limit else {
+    @failure.reject("limit-exceeded", "PDF output exceeds budget")
+  }
+}
+
+///|
+fn write_source_pdf(
+  document : @pdflite.PdfDocument,
+  budget : PdfBudget,
+  next_object : Int32,
+) -> Bytes raise {
+  check_source_output_size(document, budget, next_object)
+  let bytes = @pdflite.pdf_write_document(document)
+  guard bytes.length() <= budget.outputBytes else {
+    @failure.reject("limit-exceeded", "PDF output exceeds budget")
+  }
+  bytes
 }

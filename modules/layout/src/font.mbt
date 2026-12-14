@@ -15,6 +15,7 @@ struct Font {
   descent : Int32
   line_ascent : Int32
   line_descent : Int32
+  presentation_gap : Int32
   word_ascent : Int32
   word_descent : Int32
   cell_ascent : Int32
@@ -100,6 +101,7 @@ pub struct TextProbe {
   mut pagination : PaginationCache?
   mut section_pagination : Map[Int32, PaginationCache]
   mut measured_shape : MeasuredShape?
+  priv linked_frames : Map[Int32, LinkedFrameLayout]
 }
 
 ///|
@@ -124,6 +126,7 @@ pub fn TextProbe::new(embedded_faces~ : Bool = false) -> TextProbe {
     pagination: None,
     section_pagination: Map([]),
     measured_shape: None,
+    linked_frames: Map([]),
   }
 }
 
@@ -142,6 +145,7 @@ pub fn TextProbe::fork_render_resources(self : TextProbe) -> TextProbe {
     pagination: None,
     section_pagination: Map([]),
     measured_shape: None,
+    linked_frames: Map([]),
   }
 }
 
@@ -180,6 +184,7 @@ fn TextProbe::admit_font(
 ) -> Unit raise @failure.Failure {
   self.check()
   self.measured_shape = None
+  self.linked_frames.clear()
   guard self.fonts.length() < self.face_limit &&
     length <= FontInputBytes - self.font_bytes else {
     @failure.reject("limit-exceeded", "Font budget exceeded")
@@ -280,7 +285,7 @@ fn parse_font(
     .map(bytes => (bytes[63].to_int() & 128) != 0)
     .unwrap_or(false)
   let (ascent, descent, line_gap) = font_line_extents(face, os2, typo)
-  let (line_ascent, line_descent) = match os2 {
+  let (line_ascent, line_descent, presentation_gap) = match os2 {
     Some(table) => {
       let line_descent = if typo { descent } else { table.win_descent }
       // ONLYOFFICE uses OS/2 extents while retaining a taller hhea line height.
@@ -289,9 +294,14 @@ fn parse_font(
       } else {
         (ascent + descent + line_gap).max(table.win_ascent + table.win_descent)
       }
-      (height - line_descent, line_descent)
+      let raw_ascent = if typo { ascent } else { table.win_ascent }
+      (
+        height - line_descent,
+        line_descent,
+        (height - raw_ascent - line_descent).max(0),
+      )
     }
-    None => (ascent + line_gap, descent)
+    None => (ascent + line_gap, descent, line_gap.max(0))
   }
   let bbox = [36, 38, 40, 42].map(offset => {
     let value = head_bytes[offset].to_int() * 256 +
@@ -335,6 +345,7 @@ fn parse_font(
     descent,
     line_ascent,
     line_descent,
+    presentation_gap,
     word_ascent,
     word_descent,
     cell_ascent: os2.map(table => table.win_ascent).unwrap_or(bbox[3].max(0)),
@@ -523,13 +534,24 @@ fn Font::cell_metrics(self : Font, size : Double) -> (Double, Double) {
 }
 
 ///|
-/// Returns unrounded presentation ascent and descent in points.
-/// For example, at 16pt the two extents sum to a 19.2pt native presentation line.
+/// Returns unrounded ascent including the line gap, and descent, in points.
 pub fn TextProbe::presentation_metrics(
   self : TextProbe,
   index : Int32,
   size : Double,
 ) -> (Double, Double) raise @failure.Failure {
+  let (ascent, descent, gap) = self.presentation_extents(index, size)
+  (ascent + gap, descent)
+}
+
+///|
+/// Returns unrounded presentation ascent, descent, and line gap in points.
+/// At 16pt the three metrics sum to a 19.2pt native presentation line.
+pub fn TextProbe::presentation_extents(
+  self : TextProbe,
+  index : Int32,
+  size : Double,
+) -> (Double, Double, Double) raise @failure.Failure {
   self.check()
   guard self.fonts.get(index) is Some(font) else {
     @failure.reject("missing-font", "Invalid presentation font index")
@@ -539,7 +561,11 @@ pub fn TextProbe::presentation_metrics(
   }
   // ONLYOFFICE DrawingDocument normalizes each font's extents to 120% of its size.
   let scale = size * 1.2 / (font.line_ascent + font.line_descent).to_double()
-  (font.line_ascent.to_double() * scale, font.line_descent.to_double() * scale)
+  (
+    (font.line_ascent - font.presentation_gap).to_double() * scale,
+    font.line_descent.to_double() * scale,
+    font.presentation_gap.to_double() * scale,
+  )
 }
 
 ///|

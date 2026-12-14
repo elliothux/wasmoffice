@@ -1,5 +1,7 @@
 import type { DocumentHost } from "./document-host.js";
 import type { FoundationClient } from "./foundation.js";
+import type { DocxContentControls } from "../core/docx-content-controls.js";
+import type { DocxReviewView } from "../core/docx-command-review.js";
 import {
   headingSelection,
   type DocumentOverview,
@@ -43,6 +45,9 @@ export interface DocumentNoteNumbering extends DocxNoteNumbering {
 export interface DocumentRevisions extends DocxRevisions {
   documentId: string;
 }
+export interface DocumentContentControls extends DocxContentControls {
+  documentId: string;
+}
 
 export function createDocumentReview(
   client: FoundationClient,
@@ -55,6 +60,30 @@ export function createDocumentReview(
   },
 ) {
   let commentFocus: Readonly<{ id: string }> | undefined;
+  function checkControlSource(source: DocumentContentControls): void {
+    const current = host.snapshot();
+    if (
+      source.documentId !== current.documentId ||
+      source.revision !== current.revision
+    )
+      throw new Error("Content controls belong to an older document state");
+  }
+  function setControlValue(
+    source: DocumentContentControls,
+    id: number,
+    value: string,
+    operation: "setContentControl" | "setBoundControlData",
+  ): Promise<void> {
+    return host.edit(() => {
+      checkControlSource(source);
+      return client.execute({
+        operation,
+        revision: source.revision,
+        id,
+        value,
+      });
+    }, false);
+  }
   function checkNoteSource(
     source: DocumentNotes,
     note: DocxNoteIdentity,
@@ -97,6 +126,25 @@ export function createDocumentReview(
       });
   }
   return {
+    view() {
+      return host.read(() =>
+        client.execute({
+          operation: "reviewView",
+          revision: host.snapshot().revision,
+        }),
+      );
+    },
+    setView(mode: DocxReviewView) {
+      return host.edit(
+        () =>
+          client.execute({
+            operation: "setReviewView",
+            revision: host.snapshot().revision,
+            mode,
+          }),
+        false,
+      );
+    },
     tracking() {
       return host.read(() =>
         client.execute({
@@ -322,6 +370,40 @@ export function createDocumentReview(
         .then((result) => {
           if (!result.ok) throw result.error;
         });
+    },
+    contentControls(): Promise<DocumentContentControls> {
+      return host.read(async () => {
+        const { documentId, revision } = host.snapshot();
+        const result = await client.execute({
+          operation: "contentControls",
+          revision,
+        });
+        return { documentId, ...result };
+      });
+    },
+    setContentControl(
+      source: DocumentContentControls,
+      id: number,
+      value: string,
+    ) {
+      return setControlValue(source, id, value, "setContentControl");
+    },
+    setBoundControlData(
+      source: DocumentContentControls,
+      id: number,
+      value: string,
+    ) {
+      return setControlValue(source, id, value, "setBoundControlData");
+    },
+    removeContentControl(source: DocumentContentControls, id: number) {
+      return host.edit(() => {
+        checkControlSource(source);
+        return client.execute({
+          operation: "removeContentControl",
+          revision: source.revision,
+          id,
+        });
+      }, false);
     },
     revisions(): Promise<DocumentRevisions> {
       return host.read(async () => ({

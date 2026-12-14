@@ -53,7 +53,10 @@ export function DocxPage({
     start: null,
     format: "decimal",
   });
-  const [color, setColor] = useState("#ffffff");
+  const [background, setBackground] = useState<{
+    value: string;
+    source: DocumentPageSettings;
+  }>();
   const [columns, setColumns] = useState<DocxColumns>({
     count: 1,
     gap: 36,
@@ -66,6 +69,13 @@ export function DocxPage({
     loaded?.value.revision === revision && loaded?.section === requestedSection
       ? loaded.value
       : undefined;
+  const staleBackground =
+    background !== undefined &&
+    (background.source.revision !== revision ||
+      background.source.documentId !== state.document?.documentId);
+  const color =
+    (!staleBackground && background?.value) ||
+    `#${settings?.background.color ?? "ffffff"}`;
 
   useEffect(() => {
     if (settings || revision === undefined) return;
@@ -101,8 +111,6 @@ export function DocxPage({
                 custom: [],
               },
             );
-          if (!previous || !sameSettings(previous.background, value.background))
-            setColor(`#${value.background.color ?? "ffffff"}`);
           if (index !== requestedSection) setSection(index);
         } else {
           setSection((selected) =>
@@ -602,9 +610,13 @@ export function DocxPage({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            controller.run(() =>
-              editor.pages.setPageBackground(color.slice(1)),
-            );
+            if (staleBackground) return;
+            controller.run(async () => {
+              await editor.pages.setPageBackground(color.slice(1), settings);
+              setBackground((draft) =>
+                draft === background ? undefined : draft,
+              );
+            });
           }}
         >
           <fieldset disabled={disabled || !!settings.background.reason}>
@@ -617,17 +629,27 @@ export function DocxPage({
               <input
                 type="color"
                 value={color}
-                onChange={(event) => setColor(event.currentTarget.value)}
+                onChange={(event) =>
+                  setBackground({
+                    value: event.currentTarget.value,
+                    source: settings,
+                  })
+                }
               />
             </label>
-            <button type="submit">
+            <button type="submit" disabled={staleBackground}>
               <Icon name="check" />
               {t.applyPageBackground}
             </button>
             <button
               type="button"
               onClick={() =>
-                controller.run(() => editor.pages.setPageBackground(null))
+                controller.run(async () => {
+                  await editor.pages.setPageBackground(null, settings);
+                  setBackground((draft) =>
+                    draft === background ? undefined : draft,
+                  );
+                })
               }
             >
               <Icon name="undo" />

@@ -111,7 +111,7 @@ fn scene_paint_bounds(
         scopes.push((matrix, clip, miter))
         matrix = matrix.then(transform)
       }
-      ClipRect(rect) | GradientClipRect(rect, _) => {
+      ClipRect(rect) | ImageFrame(rect) | GradientClipRect(rect, _) => {
         scopes.push((matrix, clip, miter))
         clip = clip.intersect(
           SceneBounds::rect(matrix, rect.x, rect.y, rect.width, rect.height),

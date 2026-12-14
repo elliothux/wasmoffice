@@ -6,6 +6,7 @@ fn Session::refresh_shared_pivot(
   sheet : String,
   part : String,
   replacement~ : PivotSettings? = None,
+  calculated_update~ : Array[PivotCalculatedField]? = None,
 ) -> Bool raise @failure.Failure {
   self.check_revision(revision)
   let known = self.pivot_locations()
@@ -19,6 +20,11 @@ fn Session::refresh_shared_pivot(
   }
   let pivots = known.filter(pivot => pivot.cache == target.cache)
   if !self.affected_timeline_caches(pivots).is_empty() {
+    guard calculated_update is None else {
+      @failure.reject(
+        "protected-content", "Calculated field changes require timeline cache support",
+      )
+    }
     self.refresh_timeline_pivots(
       revision,
       target,
@@ -49,6 +55,16 @@ fn Session::refresh_shared_pivot(
     .map(node => decode_text(node.attribute("name").unwrap_or("")))
   let source = self.pivot_source(contexts[0].0).0
   let previous_fields = fields[:source.right - source.left + 1].to_owned()
+  let original_calculated = pivot_calculated_fields(old)
+  let calculated = calculated_update.unwrap_or(original_calculated)
+  let discrete = pivot_discrete_groups(
+    old,
+    previous_fields.length(),
+    self.date1904,
+  )
+  let derived = Set::from_array(
+    calculated.map(field => field.field) + discrete.map(group => group.field),
+  )
   let headers = self.pivot_source_headers(
     replacement.unwrap_or(contexts[0].0),
     unique=true,
@@ -58,6 +74,18 @@ fn Session::refresh_shared_pivot(
   }
   if replacement is Some(next) {
     ignore(self.pivot_source(next).0)
+    guard derived.is_empty() || headers.length() == previous_fields.length() else {
+      @failure.reject(
+        "protected-content", "Derived pivot fields require source column mapping",
+      )
+    }
+    guard discrete.all(group => {
+      headers[group.base] == previous_fields[group.base]
+    }) else {
+      @failure.reject(
+        "protected-content", "Discrete pivot groups require a stable source field",
+      )
+    }
     let index = pivots.search_by(pivot => pivot.part == part).unwrap()
     let previous = contexts[index].0
     guard Json(next.numberGroups) ==
@@ -91,18 +119,20 @@ fn Session::refresh_shared_pivot(
         "protected-content", "Unused pivot member filters require a linked slicer",
       )
     }
-    for peer, context in contexts {
-      if peer == index {
-        continue
+    if calculated_update is None {
+      for peer, context in contexts {
+        if peer == index {
+          continue
+        }
+        contexts[peer] = (
+          {
+            ..context.0.remap_source_fields(previous_fields, headers, derived~),
+            sourceSheet: next.sourceSheet,
+            source: next.source,
+          },
+          context.1,
+        )
       }
-      contexts[peer] = (
-        {
-          ..context.0.remap_source_fields(previous_fields, headers),
-          sourceSheet: next.sourceSheet,
-          source: next.source,
-        },
-        context.1,
-      )
     }
     contexts[index] = (next, contexts[index].1)
   }
@@ -122,7 +152,14 @@ fn Session::refresh_shared_pivot(
   let data = self.pivot_cache(
     settings,
     peers=contexts[1:].map(context => context.0),
+    calculated~,
+    discrete~,
   )
+  let data = if original_calculated.is_empty() {
+    data
+  } else {
+    data.retain_cache_formats(old)
+  }
   guard replacement is Some(_) ||
     fields == data.headers ||
     self.pivot_headers_match(
@@ -184,6 +221,21 @@ fn Session::refresh_shared_pivot(
       (records, data.record_markup()),
     ] {
     let original = self.part_xml(path)
+    let markup = if calculated.is_empty() {
+      markup
+    } else {
+      let count = data.records.length().to_string()
+      if path == target.cache {
+        retain_native_pivot_source(
+          original,
+          markup,
+          [("recordCount", count), ("invalid", "0")],
+          ["extLst"],
+        )
+      } else {
+        retain_native_pivot_source(original, markup, [("count", count)], [])
+      }
+    }
     if original.source() != markup {
       let (document, edit) = pivot_root_edit(original, markup)
       candidate.parts[path] = document

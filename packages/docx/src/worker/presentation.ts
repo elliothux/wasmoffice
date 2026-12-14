@@ -101,7 +101,13 @@ export async function presentDocx(
                 image.height,
                 image.bytes,
               );
-        bitmaps.push({ key, bitmap });
+        bitmaps.push({
+          key,
+          bitmap,
+          ...(image.kind === "rgba" && targets?.get(key)?.retainPixels
+            ? { pixels: image.bytes }
+            : {}),
+        });
       } catch (error) {
         diagnostics.push(imageDiagnostic(signal, key, error));
       }

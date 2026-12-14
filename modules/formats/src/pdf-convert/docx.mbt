@@ -1,10 +1,14 @@
 ///|
-fn word_runs(lines : Array[@pdf.PdfReadLine]) -> Array[@docx.ContentRun] {
+fn word_runs(
+  lines : Array[@pdf.PdfReadLine],
+  separator~ : String = "\n",
+) -> Array[@docx.ContentRun] {
   let result : Array[@docx.ContentRun] = []
   for index, line in lines {
     for runIndex, run in line.runs {
       result.push({
-        text: (if index > 0 && runIndex == 0 { "\n" } else { "" }) + run.text,
+        text: (if index > 0 && runIndex == 0 { separator } else { "" }) +
+        run.text,
         font: run.font,
         size: run.size,
         color: run.color,
@@ -26,19 +30,41 @@ fn write_docx(
 ) -> (Bytes, Array[PageMap]) raise @failure.Failure {
   let blocks : Array[@docx.ContentBlock] = []
   for pageIndex, page in pages {
-    let ordered : Array[(Double, Int32, Int32)] = []
+    let ordered : Array[WordBlock] = []
     for index, line in page.lines {
-      ordered.push((line.y, 0, index))
+      ordered.push({
+        x: line.x,
+        y: line.y,
+        right: line.x + line.width,
+        bottom: line.y + line.height,
+        kind: 0,
+        index,
+      })
     }
     for index, table in page.tables {
-      ordered.push((table.ys[0], 1, index))
+      ordered.push({
+        x: table.xs[0],
+        y: table.ys[0],
+        right: table.xs.last().unwrap(),
+        bottom: table.ys.last().unwrap(),
+        kind: 1,
+        index,
+      })
     }
     for index, image in page.images {
-      ordered.push((@pdf.read_bounds(image.quad).1, 2, index))
+      let (x, y, right, bottom) = @pdf.read_bounds(image.quad)
+      ordered.push({ x, y, right, bottom, kind: 2, index, })
     }
-    ordered.sort_by((a, b) => a.0.compare(b.0))
+    ordered.sort_by((a, b) => {
+      if (a.y - b.y).abs() < 0.01 {
+        a.x.compare(b.x)
+      } else {
+        a.y.compare(b.y)
+      }
+    })
     let mut first = pageIndex > 0
-    for (_, kind, index) in ordered {
+    fn emit(item : WordBlock) -> Unit raise @failure.Failure {
+      let { kind, index, .. } = item
       if kind == 0 {
         let line = page.lines[index]
         if line.rotation.abs() > 0.01 {
@@ -95,6 +121,91 @@ fn write_docx(
         )
       }
       first = false
+    }
+    fn emit_column(items : Array[WordBlock]) -> Unit raise @failure.Failure {
+      for start = 0; start < items.length(); {
+        let item = items[start]
+        if item.kind != 0 || page.lines[item.index].rotation.abs() >= 0.01 {
+          emit(item)
+          continue start + 1
+        }
+        let line = page.lines[item.index]
+        let size = line.runs[0].size
+        let mut end = start + 1
+        while end < items.length() {
+          let previous = items[end - 1]
+          let next = items[end]
+          if next.kind != 0 ||
+            (next.x - item.x).abs() > size * 0.35 ||
+            next.y - previous.y < size * 0.6 ||
+            next.y - previous.bottom > size * 0.6 {
+            break
+          }
+          let next_line = page.lines[next.index]
+          if (next_line.runs[0].size - size).abs() > 0.25 ||
+            next_line.rotation.abs() >= 0.01 {
+            break
+          }
+          end += 1
+        }
+        blocks.push(
+          @docx.ParagraphBlock(
+            word_runs(
+              items[start:end]
+              .iter()
+              .map(item => page.lines[item.index])
+              .to_array(),
+              separator=" ",
+            ),
+            first,
+          ),
+        )
+        first = false
+        continue end
+      }
+    }
+    if word_columns(page) is Some(columns) {
+      let full = @layout.Columns::new()
+      let native = columns.layout(page, (pages[0].width * 20).round() / 20)
+      let mut last_full = blocks.length()
+      for start = 0; start < ordered.length(); {
+        if columns.side(ordered[start], page) < 0 {
+          emit(ordered[start])
+          continue start + 1
+        }
+        let mut end = start
+        let items : Array[Array[WordBlock]] = Array::makei(native.count, _ => [])
+        while end < ordered.length() {
+          let column = columns.side(ordered[end], page)
+          if column < 0 {
+            break
+          }
+          items[column].push(ordered[end])
+          end += 1
+        }
+        if items.iter().all(column => !column.is_empty()) {
+          if blocks.length() > last_full || (start == 0 && blocks.length() > 0) {
+            blocks.push(@docx.SectionEnd(full))
+          }
+          for index, column in items {
+            if index > 0 {
+              blocks.push(@docx.ColumnBreak)
+            }
+            emit_column(column)
+          }
+          blocks.push(@docx.SectionEnd(native))
+          last_full = blocks.length()
+        } else {
+          for item in ordered[start:end] {
+            emit(item)
+          }
+        }
+        continue end
+      }
+    } else {
+      for item in ordered {
+        emit(item)
+      }
     }
     if ordered.is_empty() {
       blocks.push(@docx.ParagraphBlock([], first))

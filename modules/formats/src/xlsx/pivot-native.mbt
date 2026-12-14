@@ -78,6 +78,168 @@ fn PivotSettings::native_single_row(self : PivotSettings) -> Bool {
 }
 
 ///|
+fn pivot_native_order(
+  tree : Tree,
+  cache : Tree,
+  date1904 : Bool,
+) -> Map[Int32, Map[String, Int32]] raise @failure.Failure {
+  let orders = Map([])
+  let fields = tree.all(tree.one(0, "pivotFields").unwrap().id, "pivotField")
+  for index, field in fields {
+    guard ["axisRow", "axisCol"].contains(field.attribute("axis").unwrap_or("")) &&
+      tree.one(field.id, "items") is Some(items) else {
+      continue
+    }
+    let members = pivot_field_items(cache, index, date1904~)
+    let order : Map[String, Int32] = Map([])
+    for at, item in tree.all(items.id, "item") {
+      if item.attribute("t") == Some("default") {
+        continue
+      }
+      let item_index = natural(
+        item.attribute("x").unwrap_or(""),
+        members.length() - 1,
+      )
+      let key = pivot_item_key(members[item_index])
+      guard !order.contains(key) else {
+        @failure.reject(
+          "protected-content", "Native pivot has duplicate axis members",
+        )
+      }
+      order[key] = at
+    }
+    orders[index] = order
+  }
+  orders
+}
+
+///|
+fn preserve_pivot_field_metadata(
+  source : Tree,
+  generated : String,
+  budget : @archive.Budget,
+) -> String raise @failure.Failure {
+  let output = @xml.Document::parse(
+    @utf8.encode(generated),
+    "",
+    budget.xml_depth,
+    budget.entry_bytes,
+  )
+  let tree = Tree::new(output)
+  let changes : Array[@xml.SourceChange] = []
+  for
+    (container, child, keys) in [
+      (
+        "pivotFields",
+        "pivotField",
+        ["numFmtId", "dragToRow", "dragToCol", "dragToPage"],
+      ),
+      ("dataFields", "dataField", ["numFmtId"]),
+    ] {
+    guard source.one(0, container) is Some(before) &&
+      tree.one(0, container) is Some(after) else {
+      continue
+    }
+    let original = source.all(before.id, child)
+    for index, node in tree.all(after.id, child) {
+      let matched = if container == "pivotFields" {
+        original.get(index)
+      } else {
+        original
+        .iter()
+        .find_first(field => {
+          field.attribute("name") == node.attribute("name") &&
+          field.attribute("fld") == node.attribute("fld")
+        })
+      }
+      if matched is Some(field) {
+        changes.append(
+          metadata_changes(
+            node,
+            keys.filter_map(key => {
+              field.attribute(key).map(value => (key, value))
+            }),
+          ),
+        )
+      }
+    }
+  }
+  if source.one(0, "location") is Some(before) &&
+    tree.one(0, "location") is Some(after) &&
+    source.one(0, "pageFields").map(node => node.attribute("count")) ==
+    tree.one(0, "pageFields").map(node => node.attribute("count")) {
+    changes.append(
+      metadata_changes(
+        after,
+        ["rowPageCount", "colPageCount"].filter_map(key => {
+          before.attribute(key).map(value => (key, value))
+        }),
+      ),
+    )
+  }
+  if changes.is_empty() {
+    generated
+  } else {
+    output.edit_source(changes).0.source()
+  }
+}
+
+///|
+fn PivotCache::retain_source_alias(
+  self : PivotCache,
+  source : Tree,
+  caption : String,
+) -> PivotCache raise @failure.Failure {
+  let fields = source.all(
+    source.one(0, "cacheFields").unwrap().id,
+    "cacheField",
+  )
+  let index = self.headers[:self.source_width]
+    .iter()
+    .find_first(header => header.to_upper() == caption.to_upper())
+  guard index is Some(header) &&
+    self.headers.search(header) is Some(at) &&
+    fields.get(at) is Some(field) else {
+    return self
+  }
+  let cached_name = decode_text(field.attribute("name").unwrap_or(""))
+  let used = self.headers.copy()
+  guard pivot_field_name(header, used) == cached_name else { return self }
+  let headers = self.headers.copy()
+  headers[at] = cached_name
+  { ..self, headers, }
+}
+
+///|
+fn PivotCache::retain_cache_formats(
+  self : PivotCache,
+  original : Tree,
+) -> PivotCache raise @failure.Failure {
+  let formats : Map[Int32, Int32] = Map([])
+  let dates : Array[Int32] = []
+  let fields = original.all(
+    original.one(0, "cacheFields").unwrap().id,
+    "cacheField",
+  )
+  for index, field in fields {
+    guard self.headers.get(index) ==
+      Some(decode_text(field.attribute("name").unwrap_or(""))) else {
+      continue
+    }
+    if field.attribute("numFmtId") is Some(format) {
+      formats[index] = natural(format, 65535)
+    }
+    if index < self.source_width &&
+      original.one(field.id, "sharedItems") is Some(items) &&
+      flag(items, "containsDate") &&
+      self.items[index].all(item => item is (Blank | Number(_))) {
+      dates.push(index)
+    }
+  }
+  { ..self, native_formats: formats, native_dates: dates, }
+}
+
+///|
 fn retain_native_pivot_source(
   document : @xml.Document,
   generated : String,

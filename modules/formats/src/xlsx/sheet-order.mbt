@@ -229,6 +229,8 @@ fn Session::edit_sheet_current(
     PrintRange(settings) => return self.set_print_range(sheet, settings)
     HeaderFooter(settings) => return self.set_header_footer(sheet, settings)
     Freeze(rows, columns) => return self.freeze(sheet, rows, columns)
+    SplitPanes(x, y, origin, active) =>
+      return self.split_view(sheet, x, y, origin, active)
     View(settings) => return self.set_view(sheet, settings)
     RenameTable(id, name) => return self.rename_table(sheet, id, name)
     CreateTable(range, name) => return self.create_table(sheet, range, name)
@@ -357,6 +359,7 @@ fn Session::edit_sheet_current(
     | Unmerge(_)
     | MergeRanges(_, _, _)
     | Freeze(_, _)
+    | SplitPanes(_, _, _, _)
     | View(_)
     | SetName(_)
     | RenameTable(_, _)
@@ -416,6 +419,7 @@ fn Session::edit_sheet_current(
           self.sheets[index].name,
           None,
           deleted_scope=Some(index),
+          order=self.sheets.map(item => item.name),
         ),
       )
       for position, sheet in sheets {
@@ -424,6 +428,7 @@ fn Session::edit_sheet_current(
           self.sheets[index].name,
           None,
           sparklines=true,
+          order=self.sheets.map(item => item.name),
         )
         if !updates.is_empty() {
           let (document, edit) = sheet.document.edit_source(updates)

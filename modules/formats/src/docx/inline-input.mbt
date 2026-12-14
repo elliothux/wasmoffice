@@ -101,6 +101,7 @@ fn Session::edit_inline_text(
   source~ : Array[@xml.SourceChange] = [],
   object_offsets~ : Map[Int32, Int32] = Map([]),
   notes~ : Bool = false,
+  control? : ContentControl,
   tree~ : WordTree = WordTree::new(document),
 ) -> (@xml.Document, @xml.Edit) raise @failure.Failure {
   let plain : Map[Int32, String] = Map([])
@@ -179,14 +180,17 @@ fn Session::edit_inline_text(
       plain[id] = text
       continue
     }
-    tree.check_editable_paragraph(
-      paragraph,
-      part=self.main,
-      pictures=true,
-      fields=true,
-      math=true,
-      notes~,
-    )
+    if !(control is Some(owner) &&
+      tree.owning_control(id).map(item => item.node) == Some(owner.node)) {
+      tree.check_editable_paragraph(
+        paragraph,
+        part=self.main,
+        pictures=true,
+        fields=true,
+        math=true,
+        notes~,
+      )
+    }
     self.check_native_drawings(tree, paragraph)
     guard node.attributes
       .iter()

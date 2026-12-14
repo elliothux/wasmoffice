@@ -11,12 +11,13 @@ fn line_cap_code(value : String) -> Int32 raise @failure.Failure {
 ///|
 fn pen_miter(value : String) -> Double raise @failure.Failure {
   let amount = number(value, 0, 2147483647) / 100000
-  guard amount >= 1 && amount <= 1000 else {
+  guard amount <= 1000 else {
     @failure.reject(
       "unsupported-style", "Border miter limit is outside the supported range",
     )
   }
-  amount
+  // A ratio below one bevels every corner. The paint API represents that at one.
+  amount.max(1)
 }
 
 ///|
@@ -88,6 +89,10 @@ fn Session::pen_reason(self : Session, object : Object) -> String {
         ignore(line_cap_code(cap))
       }
       if join_override(line) is Some(join) {
+        if join.node.attribute("lim") is Some(limit) &&
+          number(limit, 0, 2147483647) < 100000 {
+          return "Border miter limit is outside the editable range"
+        }
         let xml = source_xml(join)
         if xml.contains("<!--") || xml.contains("<?") {
           return "Retained border join markup is protected"

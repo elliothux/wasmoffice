@@ -12,6 +12,7 @@ fn read_paragraph_style(
   previous : Array[TextParagraph],
   parts : Map[String, @xml.Document],
   media : Map[String, Bytes],
+  empty_line_style? : @layout.TextStyle,
 ) -> (TextParagraph, String) raise @failure.Failure {
   let mut reason = ""
   let rtl = match attribute(styles, "rtl") {
@@ -64,6 +65,7 @@ fn read_paragraph_style(
   let paragraph : TextParagraph = {
     source,
     runs,
+    empty_line_style,
     align,
     rtl,
     bullet,

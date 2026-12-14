@@ -699,7 +699,7 @@ pub fn Session::image_bytes(
       @failure.reject("invalid-image", "Unknown slide preview image")
     }
     if slide.shadow(key) is Some(shadow) {
-      return shadow.png()
+      return shadow.png(self)
     }
     return self.image_content(key)
   }
@@ -722,6 +722,20 @@ pub fn Session::prepare_image(
   if preview is None && images.contains(key) && !images.get(key).rgba.is_empty() {
     return (b"", Some(images.get(key)))
   }
+  self.check()
+  if self.find_shadow(key, preview) is Some(shadow) {
+    let (width, height, rgba) = shadow.raster(self)
+    let image = self.register_image(
+      images,
+      key,
+      width,
+      height,
+      rgba,
+      preview=preview is Some(_),
+      batch?,
+    )
+    return (b"", Some(image))
+  }
   let source = self.image_bytes(key, preview?)
   let decoded = self.decode_native_image(key, source, () => {
     let count = match preview {
@@ -742,7 +756,7 @@ pub fn Session::prepare_image(
     key,
     width,
     height,
-    raster_duotone(key, pixels),
+    apply_raster_effects(key, pixels),
     preview=preview is Some(_),
     batch?,
   )

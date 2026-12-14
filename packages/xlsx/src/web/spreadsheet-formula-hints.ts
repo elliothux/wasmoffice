@@ -206,6 +206,7 @@ export class SpreadsheetFormulaHints {
           },
           () => {},
           () => {},
+          "viewport",
         )
         .then(
           (result) => {

@@ -110,9 +110,11 @@
 
 ### 页面切换
 
-`PresentationEditor.editSlides({ action: "transition", value }, slide?)` 设置目标页切换；null 移除本地切换效果，保留换页设置。`PptxTransition` 为 `{ kind, duration, direction }`，从 Wasm/Web PPTX 模块导出。kind 接受 none/fade/push。fade/push 的 duration 为 100–60000 的整数毫秒，none 只接受 0。push 的 direction 接受 left/right/up/down，表示页面移动方向；其他类型固定为 left。默认面板提供种类、时长、方向、应用与移除。`query.transition` 返回 value/advance/reason。
+`PresentationEditor.editSlides({ action: "transition", value }, slide?)` 设置目标页切换。null 移除本地切换效果并保留换页设置。`PptxTransition` 为 `{ kind, duration, direction }`，从 Wasm/Web PPTX 模块导出。kind 接受 none/fade/push/morph/morphWords/morphCharacters。效果时长为 100–60000 的整数毫秒，none 取 0。push 的 direction 接受 left/right/up/down，其他类型固定为 left。默认面板提供种类、时长、方向、应用与移除。`query.transition` 返回 value/advance/reason。
 
 标准 transition 的 cut/fade/push 及 p14:dur 已接通读写；缺少 dur 时，spd 的 fast/med/slow 分别取 500/750/1000 毫秒。读取不改源，相同设置不新增历史。修改保留页、选择、其他 XML 与资源，共用一次精确历史。声音、经黑场淡入和未知效果继续保护。未知源和非法参数不提交部分结果。播放采用整页隔离透明度或两页平移，保存/PDF 保持静态源布局。
+
+Morph 读写原生 `mc:AlternateContent` 的 `p159:morph` 和淡入淡出分支。核心在相邻页之间按 `!!` 名称、创建 ID 或同类对象及文字匹配。匹配对象插值位置、缩放、最短旋转和支持的同结构路径，其他图元以透明度过渡。后退可逆向播放 Morph。字词与字符模式保留源枚举，当前画面使用对象级插值。放映外的画布和静态输出使用源布局。
 
 `editSlides({ action: "advance", value }, slide?)` 设置换页。Wasm/Web 导出的 `PptxAdvance` 为 `{ click: boolean, after: number | null }`，查询位于 `query.transition.advance`。after 为 0–3600000 的整数毫秒，null 关闭自动换页。默认值为允许单击且不自动换页。默认面板分别应用效果和换页设置，每次应用各为一项历史；改变效果保留换页，改变换页保留效果。源采用 advClick/advTm，只有换页属性的 transition 也支持读取、保存与重开。
 
@@ -136,13 +138,15 @@ flyIn/flyOut 使用 `[方向]`，表示飞入的起侧或飞出的终侧：1 上
 
 click 开始一组；with 与当前组共享起点，各自保留延迟；after 等待当前组最长的效果（含延迟与重复）结束。首项为 with/after 时，从页面入场完成后自动开始。重复按周期重新执行，末次完成后保持终态。目标的首项可见性效果为进入时初始隐藏，为退出时初始可见；几何动画保留该可见性。未结束的页面切换先消耗一次 next/click；之后可完成运行中的组，或触发下一点击组，全部完成后才换页。禁止单击换页仍允许触发动画。暂停冻结逻辑时间；手动完成组不会使后续组跳到过期时间。`PptxShowState.step/steps` 表示已调度和总效果数，结束时均为 0。
 
-源采用标准主序列、clickEffect/withEffect/afterEffect、stCondLst 和 repeatCount。出现/消失使用 style.visibility 的 set；淡入淡出使用 style.opacity 的线性 anim，按 ONLYOFFICE 的透明度解释读写。缩放使用 emph/6 与 animScale/by，旋转使用 emph/8 与 animRot/by；位移写为 path/0 的 animMotion，origin=layout，路径坐标按页面宽高归一化。读取接受上述几何参数及从 `M 0 0` 到单个 `L x y E` 的直线；同样接受直线预设 35/42/49/56/63/64。读取校验组间延迟、时间 ID、开始条件、目标、完整次数及属性范围，接受独立前缀和时间 ID。常见 animEffect/filter 形式尚未读取，不据此宣称完整淡入淡出兼容。
+源采用标准主序列、clickEffect/withEffect/afterEffect、stCondLst 和 repeatCount。出现/消失使用 style.visibility 的 set；淡入淡出使用 style.opacity 的线性 anim，按 ONLYOFFICE 的透明度解释读写。缩放使用 emph/6 与 animScale/by，旋转使用 emph/8 与 animRot/by；位移写为 path/0 的 animMotion，origin=layout，路径坐标按页面宽高归一化。读取接受直线预设 35/42/49/56/63/64 及下文列出的路径命令。读取校验组间延迟、时间 ID、开始条件、目标、完整次数及属性范围，接受独立前缀和时间 ID。
 
 飞入/飞出使用 entr/exit 的 presetID=2 和上述方向 subtype。两轴各有一个线性数值 anim，tavLst 的时间点为 0 与 100000，属性为 ppt_x/ppt_y。飞入采用 `#ppt_x/#ppt_y` 和 `0-#ppt_w/2`、`1+#ppt_w/2` 等源坐标公式；飞出采用相应不带 `#` 的已有属性公式。可见性 set 在入场 0 毫秒或出场 duration−1 毫秒触发。读取只接受这些固定公式和时点，拒绝任意表达式、额外轴、混合目标和扩展关键帧。
 
 核心缓存完整对象图元，每帧只按逻辑时间合成既有 R0 矩阵和透明层；文字与形状重叠时整体应用一次透明度。页面裁剪保持在变换外，源对象的旋转、翻转、文字和图片裁剪继续保留。可见性与透明度分别保留，已消失对象不会被几何动画或后续退出透明度重新显示。页面切换保留离场时的透明度和变换；回退或跳转至其他页时从目标页初始状态开始。下一页预览保持静态源。自动换页等待所有动画及点击组完成，之后保留下一页自己的计时。保存、PDF 与图片输出使用完整静态源。
 
-当前读取范围为无构建列表的单主序列。缩放/旋转/路径接受不带 attrNameLst 的上述 by 或路径形式，参数精度按上述整数单位限制。分组或段落子目标、同一属性的时间重叠、曲线、交互触发、无限/分数重复及其他未知 timing 继续保护。查询给出原因，修改和开始播放时拒绝，保持源内容；不会把未知动画当作已播放。带 timing 引用的对象仍受原有删除/组合保护，可先移除其已支持的动画。页复制沿用现有目标 ID 重映射。
+曲线路径用 `kind: "move"`、`params: []` 和可选 `path`。它使用相对页面宽高的 DrawingML 坐标，接受绝对或相对的 M/L/C/Z/E 序列，最多 8192 个 UTF-16 单元和 128 条命令。核心按曲线行进距离采样，暂停时冻结进度。默认动画面板可输入路径，留空使用两轴直线位移。原生 `animEffect filter="fade"` 的兼容进入、退出形式也可读取。
+
+读取支持单主序列及有限原生 `interactiveSeq`。点击本页对象可分别启动带共同延迟的嵌套组，支持 always/whenNotActive/never 重启策略。对象触发优先于主序列和换页，链接仍优先。交互源时间树保留并保护重写。构建列表、分组或段落子目标、同一属性的重叠、无限和分数重复及未知 timing 继续保护，查询提供原因，开始相关播放时拒绝。页复制沿用既有目标 ID 重映射。
 
 语义参考 [ONLYOFFICE 点击组](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L9112-L9167)、[可见性行为](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L9931-L9953)及[初始隐藏对象](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L12121-L12155)。未复制上游源码。实现归 [`animation-read.mbt`](../../../modules/formats/src/pptx/animation-read.mbt)、[`animation-edit.mbt`](../../../modules/formats/src/pptx/animation-edit.mbt)、[`show-animation.mbt`](../../../modules/formats/src/pptx/show-animation.mbt)和 [`pptx-animations.tsx`](../../../packages/pptx/src/react/pptx-animations.tsx)。
 
@@ -151,6 +155,14 @@ click 开始一组；with 与当前组共享起点，各自保留延迟；after 
 几何语义参考 ONLYOFFICE 的[相对路径](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L7735-L7791)、[旋转](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L8209-L8238)、[缩放](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L8380-L8417)和[中心变换](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L13023-L13071)。实现归 [`animation-geometry.mbt`](../../../modules/formats/src/pptx/animation-geometry.mbt)。
 
 飞行公式参考 ONLYOFFICE 的[源坐标](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L1486-L1509)、[关键帧求值](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L4530-L4628)及[进入](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L14468-L14478)/[退出预设](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L14631-L14641)。实现归 [`animation-flight.mbt`](../../../modules/formats/src/pptx/animation-flight.mbt)。
+
+### 排练与打印 PDF
+
+`PresentationEditor.slideshow.start("rehearsal")` 从首张可见页开始排练。核心按稳定页身份记录进入后的停留时间，扣除暂停和切换。再次进入以最近一次停留为准，可清除当前页计时。保存将已记录的 `advTm`、Morph 兼容分支及适用的 `useTimings` 一次写入并结束放映。可精确撤销和重做。普通结束丢弃排练，最后一页可停留后显式提交。
+
+`PresentationEditor.exportPdf(all, hidden, outputBytes, paper)` 传入 `PptxPrintPaper` 时生成纸张布局。模式为 handout 或 notes，`perPage` 在讲义模式接受 1、2、3、4、6、9，备注为 1。`order` 为 horizontal 或 vertical，`orientation` 为 portrait 或 landscape。`width/height/margin` 使用 pt。三页讲义带书写线，备注过长可续页，隐藏页由 `hidden` 控制。默认放映设置面板提供 A4、Letter、方向、顺序、PDF 预览和下载。导出使用已提交静态内容及链接目标。
+
+讲义按输出页序重映射内部链接。独立 PDF 检查覆盖隐藏页、顺序、书写线及备注续页。[P19 验收](../../implemented/p19-pptx-graphics-smartart-and-motion.md#整稿验收)
 
 ### 当前页 PNG 输出
 

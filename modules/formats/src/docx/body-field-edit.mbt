@@ -302,9 +302,24 @@ pub fn Session::update_body_page_fields(
   let mut count = 0
   for paragraph in paragraphs {
     let cache : Map[Int32, String] = Map([])
-    for id, code in tree.running_fields(paragraph.id, cache~) {
-      if cache.contains(id) {
+    let dependencies : Map[Int32, (Int32, String)] = Map([])
+    for
+      id, code in tree.running_fields(
+        paragraph.id,
+        cache~,
+        dependencies~,
+        strictRefresh=true,
+      ) {
+      if cache.contains(id) ||
+        code == "TABLEFORMULA-RESULT" ||
+        code.has_prefix("TABLEFORMULA:") {
         continue
+      }
+      let (origin, code) = if code == "FIELD-INSTRUCTION-RESULT" {
+        guard dependencies.get(id) is Some(dependency) else { continue }
+        dependency
+      } else {
+        (id, code)
       }
       count += 1
       guard count <= 4096 else {
@@ -325,41 +340,17 @@ pub fn Session::update_body_page_fields(
       } else if code.is_empty() {
         ""
       } else {
-        guard pages.get((paragraph.id, id)) is Some(page) else {
+        guard pages.get((paragraph.id, origin)) is Some(page) else {
           @failure.reject(
             "unsupported-layout", "Body field position is unavailable",
           )
         }
         flow.pageNumbering.field_text(code, page, layout.pages.length())
       }
-      let node = tree.nodes[id]
-      if node.text == value {
+      guard field_result_change(original, tree.nodes[id], value) is Some(change) else {
         continue
       }
-      let source = original.source()[node.start:node.end]
-      guard !source.contains("<!--") && !source.contains("<?") else {
-        @failure.reject(
-          "protected-content", "Opaque field result source cannot be refreshed",
-        )
-      }
-      let text = @xml.escape_text(value)
-      changes.push(
-        if node.empty {
-          {
-            node: id,
-            offset: node.opening_end - node.start - 2,
-            length: 2,
-            xml: ">\{text}</\{node.qualified}>",
-          }
-        } else {
-          {
-            node: id,
-            offset: node.opening_end - node.start,
-            length: node.closing_start - node.opening_end,
-            xml: text,
-          }
-        },
-      )
+      changes.push(change)
       if !affected.contains(paragraph.id) {
         affected.push(paragraph.id)
       }

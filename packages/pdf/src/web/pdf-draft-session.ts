@@ -21,6 +21,11 @@ export interface PdfObjectDraft {
   border: string;
   author: string;
   points: string;
+  fill: string;
+  startCap: string;
+  endCap: string;
+  scale: string;
+  unit: string;
 }
 
 export interface PdfFieldDraft {
@@ -123,6 +128,11 @@ export function objectDraft(
     border: "2",
     author: "",
     points: "",
+    fill: "",
+    startCap: "None",
+    endCap: "None",
+    scale: "1",
+    unit: "",
   };
 }
 

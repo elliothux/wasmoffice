@@ -270,6 +270,8 @@ export interface ParagraphFormatPatch {
   keepLines?: boolean | null;
   keepNext?: boolean | null;
   widowControl?: boolean | null;
+  autoSpaceDE?: boolean | null;
+  autoSpaceDN?: boolean | null;
 }
 export interface DocxFormatting {
   revision: number;
@@ -331,6 +333,8 @@ export interface DocxFormatting {
     keepLines: FormatValue<boolean>;
     keepNext: FormatValue<boolean>;
     widowControl: FormatValue<boolean>;
+    autoSpaceDE: FormatValue<boolean>;
+    autoSpaceDN: FormatValue<boolean>;
   };
 }
 export function checkFormatPatch(
@@ -353,6 +357,8 @@ export function checkFormatPatch(
         keepLines: "boolean",
         keepNext: "boolean",
         widowControl: "boolean",
+        autoSpaceDE: "boolean",
+        autoSpaceDN: "boolean",
       }
     : {
         style: "string",

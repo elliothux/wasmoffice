@@ -48,6 +48,7 @@ pub(all) enum SheetEdit {
   Unmerge(String)
   MergeRanges(Array[String], Bool, Bool)
   Freeze(Int32, Int32)
+  SplitPanes(Double, Double, String?, String?)
   View(ViewSettings)
   SetName(NameSettings)
   DeleteName(String, String?)

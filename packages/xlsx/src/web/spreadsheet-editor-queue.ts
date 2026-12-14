@@ -105,7 +105,11 @@ export class SpreadsheetEditorQueue extends CommandQueue {
         try {
           return await action();
         } catch (error) {
-          if (!output) this.report(error);
+          if (
+            !output &&
+            !(error instanceof DOMException && error.name === "AbortError")
+          )
+            this.report(error);
           throw error;
         }
       },

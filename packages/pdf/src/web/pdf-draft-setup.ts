@@ -1,5 +1,5 @@
 import type {
-  PdfAnnotationStyle,
+  PdfAnnotationDetails,
   PdfDrawingAnnotation,
   PdfFieldDesign,
   PdfFieldWidgetDesign,
@@ -70,10 +70,11 @@ export function textDraft(
 
 export function drawingDraft(
   state: PdfQuery,
-  kind: PdfDrawingAnnotation["kind"],
+  tool: PdfDrawingAnnotation["kind"] | "Measure",
   arrow: boolean,
   rect?: { x: number; y: number; width: number; height: number },
 ) {
+  const kind = tool === "Measure" ? "Line" : tool;
   const page = currentPage(state);
   const x = rect?.x ?? Math.min(20, page.width / 10);
   const y = rect?.y ?? Math.min(20, page.height / 10);
@@ -90,6 +91,13 @@ export function drawingDraft(
     kind === "Line" || kind === "Ink"
       ? `${x + 2},${y + 2},${x + width - 2},${y + height - 2}`
       : "";
+  if (arrow) object.endCap = "OpenArrow";
+  if (tool === "Measure") {
+    object.startCap = "ClosedArrow";
+    object.endCap = "ClosedArrow";
+    object.scale = String(25.4 / 72);
+    object.unit = "mm";
+  }
   return draftState(
     { kind: "newDrawing", drawingKind: kind, arrow, page: page.id, id: "" },
     { object },
@@ -271,24 +279,36 @@ export function fieldDesignDraft(
 
 export function annotationStyleDraft(
   kind: "annotationStyle" | "annotationReply",
-  details: { annotation: string; page: string; style: PdfAnnotationStyle },
+  details: PdfAnnotationDetails,
 ) {
-  const { style, annotation, page } = details;
+  const { style, annotation, page, appearance } = details;
   return draftState(
-    { kind, id: annotation, page },
+    {
+      kind,
+      id: annotation,
+      page,
+      ...(details.kind === "FreeText" || details.kind === "Line"
+        ? { drawingKind: details.kind }
+        : {}),
+    },
     {
       value: kind === "annotationReply" ? "" : style.text,
       object: {
         ...objectDraft({
           placement: style.placement,
           font: "",
-          size: 14,
+          size: appearance?.textSize ?? 14,
           color: style.color,
           foreground: true,
         }),
         opacity: String(style.opacity),
         border: String(style.border),
         author: kind === "annotationReply" ? "" : style.author,
+        fill: appearance?.fill ?? "",
+        startCap: appearance?.startCap ?? "None",
+        endCap: appearance?.endCap ?? "None",
+        scale: String(appearance?.measure?.unitsPerPoint ?? 1),
+        unit: appearance?.measure?.unit ?? "",
       },
     },
   );

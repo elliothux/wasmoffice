@@ -42,8 +42,7 @@ fn table_sizing(
 ) -> (Bool, @layout.PreferredWidth) raise @failure.Failure {
   let props = tree.child(table, "tblPr")
   let properties : Array[(WordTree, Int32)] = []
-  if props.bind(p => tree.value(p, "tblStyle")) is Some(key) &&
-    styles.tree is Some(source) {
+  if styles.table_key(tree, table) is Some(key) && styles.tree is Some(source) {
     for style in styles.chain(key, diagnostics) {
       if source.child(style, "tblPr") is Some(p) {
         properties.push((source, p))

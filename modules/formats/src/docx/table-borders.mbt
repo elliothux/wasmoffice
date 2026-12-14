@@ -28,7 +28,10 @@ fn WordTree::read_borders(
         value => value
       }
       guard node.uri == word_uri &&
-        ["top", "left", "bottom", "right", "insideH", "insideV"].contains(key) &&
+        (
+          ["top", "left", "bottom", "right", "insideH", "insideV"].contains(key) ||
+          (name == "tcBorders" && ["tl2br", "tr2bl"].contains(key))
+        ) &&
         !result.contains(key) &&
         self.children[id].is_empty() &&
         node.text.trim().is_empty() &&
@@ -103,9 +106,7 @@ fn border_defaults(
   cells~ : Bool = false,
 ) -> Map[String, @layout.BorderStyle] raise @failure.Failure {
   let result : Map[String, @layout.BorderStyle] = Map([])
-  if tree.child(table, "tblPr").bind(p => tree.value(p, "tblStyle"))
-    is Some(key) &&
-    styles.tree is Some(source) {
+  if styles.table_key(tree, table) is Some(key) && styles.tree is Some(source) {
     for style in styles.chain(key, diagnostics) {
       if source.child(style, if cells { "tcPr" } else { "tblPr" })
         is Some(props) {
@@ -173,6 +174,8 @@ fn table_border_grid(
   row_spans : Array[Array[Int32]],
   columns : Int32,
   diagnostics : Array[String],
+  conditions~ : TableConditions? = None,
+  cell_layers~ : Map[Int32, Array[Int32]] = Map([]),
 ) -> @layout.TableBorders raise @failure.Failure {
   guard spans.length() <= TableGridRows && columns <= TableGridColumns else {
     @failure.reject(
@@ -196,10 +199,14 @@ fn table_border_grid(
     _ => Array::make(columns + 1, None),
   )
   let owners = Array::makei(spans.length(), _ => Array::make(columns, -1))
+  let diagonal : Array[Array[(@layout.BorderStyle?, @layout.BorderStyle?)]] = []
+  let mut has_diagonal = false
   let mut identity = 0
   for r, row in tree.table_children(table, "tr") {
+    let cells = tree.table_children(row, "tc")
+    let diagonal_row = []
     let mut column = 0
-    for c, cell in tree.table_children(row, "tc") {
+    for c, cell in cells {
       let span = spans[r][c]
       let count = row_spans[r][c]
       if count > 0 {
@@ -211,6 +218,53 @@ fn table_border_grid(
         identity += 1
       }
       let values = cell_defaults.copy()
+      if conditions is Some(condition) && cell_layers.get(cell) is Some(layers) {
+        let source = condition.source
+        for layer in layers {
+          if source.child(layer, "tblPr") is Some(props) {
+            let edges = source.read_borders(
+              props,
+              "tblBorders",
+              Some(styles.themes),
+            )
+            for
+              (side, key) in [
+                ("top", if r == 0 { "top" } else { "insideH" }),
+                (
+                  "bottom",
+                  if r + count.max(1) == spans.length() {
+                    "bottom"
+                  } else {
+                    "insideH"
+                  },
+                ),
+                ("left", if c == 0 { "left" } else { "insideV" }),
+                (
+                  "right",
+                  if c == cells.length() - 1 {
+                    "right"
+                  } else {
+                    "insideV"
+                  },
+                ),
+              ] {
+              if edges.get(key) is Some(value) {
+                values[side] = value
+              }
+            }
+          }
+          if source.child(layer, "tcPr") is Some(props) {
+            for
+              key, value in source.read_borders(
+                props,
+                "tcBorders",
+                Some(styles.themes),
+              ) {
+              values[key] = value
+            }
+          }
+        }
+      }
       if tree.child(cell, "tcPr") is Some(props) {
         for
           key, value in tree.read_borders(
@@ -221,6 +275,12 @@ fn table_border_grid(
           values[key] = value
         }
       }
+      let down_right = values.get("tl2br")
+      let down_left = values.get("tr2bl")
+      has_diagonal = has_diagonal ||
+        down_right is Some(_) ||
+        down_left is Some(_)
+      diagonal_row.push((down_right, down_left))
       for x in column..<(column + span) {
         horizontal[r][x] = border_conflict(horizontal[r][x], values.get("top"))
         let bottom = r + count.max(1)
@@ -241,8 +301,14 @@ fn table_border_grid(
       }
       column += span
     }
+    diagonal.push(diagonal_row)
   }
   {
+    diagonal: if has_diagonal {
+      Some(diagonal)
+    } else {
+      None
+    },
     horizontal: horizontal.mapi((r, row) => {
       row.mapi((c, edge) => {
         let above = if r > 0 { owners[r - 1][c] } else { -1 }

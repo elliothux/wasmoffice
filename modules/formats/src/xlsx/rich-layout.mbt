@@ -19,6 +19,50 @@ fn Sheet::rich_layout_sources(self : Sheet) -> Map[String, String] {
 }
 
 ///|
+fn Sheet::measure_plain_phonetic(
+  self : Sheet,
+  cell : Cell,
+  tree : Tree,
+  root : @xml.Node,
+  font_count : Int32,
+  work : FormulaWork,
+) -> Bool raise @failure.Failure {
+  let runs = tree.all(root.id, "rPh")
+  guard !runs.is_empty() &&
+    tree.all(root.id, "r").is_empty() &&
+    cell.value is Text(text) else {
+    return false
+  }
+  let source = self.document.node(cell.node)
+  let row = self.document.node(source.parent)
+  guard !flag(source, "ph") && !flag(row, "ph") else { return false }
+  conditional_node(tree, root, [], ["t", "rPh", "phoneticPr"])
+  guard root.text.trim().is_empty() &&
+    tree.one(root.id, "t") is Some(base) &&
+    tree.children.get(base.id).unwrap_or([]).is_empty() else {
+    return false
+  }
+  if tree.one(root.id, "phoneticPr") is Some(properties) {
+    if !valid_phonetic_properties(tree, properties, font_count) {
+      return false
+    }
+  }
+  for run in runs {
+    work.spend()
+    conditional_node(tree, run, ["sb", "eb"], ["t"])
+    let first = natural(run.attribute("sb").unwrap_or(""), text.length())
+    let last = natural(run.attribute("eb").unwrap_or(""), text.length())
+    guard first < last &&
+      run.text.trim().is_empty() &&
+      tree.one(run.id, "t") is Some(annotation) &&
+      tree.children.get(annotation.id).unwrap_or([]).is_empty() else {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn rich_layout_spans(
   tree : Tree,
   root : @xml.Node,

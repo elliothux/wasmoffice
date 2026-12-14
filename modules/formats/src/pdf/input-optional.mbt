@@ -230,6 +230,43 @@ fn ContentContext::visible(self : ContentContext) -> Bool {
 }
 
 ///|
+fn ContentContext::begin_marked_properties(
+  self : ContentContext,
+  resources : @syntax.PdfObject,
+  optional : Bool,
+  property : @syntax.PdfObject,
+) -> Unit raise {
+  let document = self.session.document
+  let properties = if property is PdfNameObject(name) {
+    raw(
+      get(document, resources, "Properties"),
+      @utf8.decode_lossy(name.bytes())[1:].to_owned(),
+    )
+  } else {
+    property
+  }
+  guard !optional || properties != @syntax.PdfNull else {
+    @failure.reject("invalid-pdf", "Missing optional content property")
+  }
+  let visible = self.optional_visible(
+    if optional {
+      properties
+    } else {
+      raw(resolve(document, properties), "OC")
+    },
+  )
+  let actual = get(document, properties, "ActualText")
+  self.begin_marked(
+    visible,
+    if actual == @syntax.PdfNull {
+      None
+    } else {
+      Some(pdf_text_string(actual))
+    },
+  )
+}
+
+///|
 fn ContentContext::begin_marked(
   self : ContentContext,
   visible : Bool,

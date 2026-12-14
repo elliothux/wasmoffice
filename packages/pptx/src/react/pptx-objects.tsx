@@ -9,7 +9,7 @@ import {
   pptxTextFrameUnits,
 } from "@wasmoffice/wasm/engine-source";
 import { PptxShapeOptions } from "./pptx-shape-options.js";
-import { PptxDiagram } from "./pptx-diagram.js";
+import { PptxDiagram, PptxDiagramLabels } from "./pptx-diagram.js";
 import { WordArt } from "@wasmoffice/ui/word-art";
 import { PptxMedia } from "./pptx-media.js";
 import { useState } from "react";
@@ -19,6 +19,7 @@ import { pptxInsertKinds } from "../web/pptx.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@wasmoffice/ui/messages";
 import { PptxPaint } from "./pptx-paint.js";
+import { PptxEffects } from "./pptx-effects.js";
 import { PptxCharts } from "./pptx-chart.js";
 import { PptxMath } from "./pptx-math.js";
 import { PlaceholderType, PptxPlaceholder } from "./pptx-placeholder.js";
@@ -99,6 +100,19 @@ export function PptxObjects({
   )?.shapeTypeReason;
   return (
     <section aria-label={task === "insert" ? t.insertObject : t.objectTools}>
+      {task === "object" &&
+        objectMode &&
+        selectedObjects.length === 1 &&
+        selected?.diagram && (
+          <PptxDiagramLabels
+            key={selected.id}
+            diagram={selected.diagram}
+            controller={controller}
+            state={state}
+            editor={editor}
+            disabled={disabled || !!query.readOnlyReason}
+          />
+        )}
       {task === "insert" && (
         <>
           <form
@@ -562,7 +576,7 @@ export function PptxObjects({
               <p>{pptxReason(state.locale, selected.duplicateReason)}</p>
             )}
           <PptxConnectors
-            key={selected.id}
+            key={`connector:${selected.id}`}
             controller={controller}
             state={state}
             editor={editor}
@@ -590,6 +604,18 @@ export function PptxObjects({
             editor={editor}
             disabled={disabled}
           />
+          {objectMode &&
+            selectedObjects.length === 1 &&
+            (selected.kind === "shape" || selected.kind === "image") && (
+              <PptxEffects
+                key={`effects:${selected.id}`}
+                effects={selected.effects}
+                controller={controller}
+                state={state}
+                editor={editor}
+                disabled={disabled || !!query.readOnlyReason}
+              />
+            )}
         </>
       )}
       {task === "insert" && (

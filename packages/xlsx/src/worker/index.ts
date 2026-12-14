@@ -1,4 +1,7 @@
-import { serveDocument } from "@wasmoffice/web-core/worker";
+import {
+  backgroundCheckpoint,
+  serveDocument,
+} from "@wasmoffice/web-core/worker";
 import type { OfficeCommand } from "@wasmoffice/web-core/protocol";
 import type { XlsxCommand } from "../core/xlsx-command.js";
 import { instantiateXlsx } from "../core/engine.js";
@@ -22,6 +25,8 @@ serveDocument(
       command.operation === "prepareXlsxUpload"
     )
       return prepareXlsxMedia(session, command, signal);
+    if (command.operation === "goalSeekXlsx")
+      return session.runGoalSeek(command, () => backgroundCheckpoint(signal));
     if (command.operation !== "dispatchFrame")
       return session.executeWire(command);
     const committed = session.execute(command.command);

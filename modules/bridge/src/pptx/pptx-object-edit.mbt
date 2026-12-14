@@ -45,10 +45,14 @@ fn pptx_object_edit(
     | "imageOpacity"
     | "replaceImage"
     | "imageCrop"
+    | "imageCropShape"
+    | "imageRecolor"
     | "insertImage" => pptx_image_edit(inputs, action, change)
     "insertMedia" | "fillMedia" => pptx_insert_media(inputs, action, change)
     "mediaPlayback" => pptx_media_playback(change)
-    "insertChart" | "chartData" | "fillChart" => pptx_chart_edit(action, change)
+    "graphicEffect" => pptx_graphic_effect(change)
+    "insertChart" | "chartData" | "fillChart" | "chartWorkbook" =>
+      pptx_chart_edit(action, change)
     "insert" | "insertPlaceholder" => pptx_insert_object(action, change)
     "placeholder" => pptx_placeholder(change)
     "visibility" => {
@@ -105,6 +109,34 @@ fn pptx_object_edit(
     "insertConnector" | "connectorEndpoints" =>
       pptx_connector_edit(action, change)
     "insertDiagram" => pptx_diagram_edit(change)
+    "diagramText" => {
+      guard change is { "node": String(node), "text": String(text), .. } &&
+        change is Object(fields) &&
+        fields.length() == 3 else {
+        @failure.reject("invalid-operation", "Invalid SmartArt label fields")
+      }
+      @model.DiagramText(node, text)
+    }
+    "diagramStructure" => {
+      guard change
+        is {
+          "node": String(node),
+          "operation": String(operation),
+          "text": String(text),
+          ..
+        } &&
+        change is Object(fields) &&
+        fields.length() == 4 &&
+        [
+          "addSibling", "addChild", "delete", "moveEarlier", "moveLater", "promote",
+          "demote",
+        ].contains(operation) else {
+        @failure.reject(
+          "invalid-operation", "Invalid SmartArt structure fields",
+        )
+      }
+      @model.DiagramStructure(node, operation, text)
+    }
     "insertWordArt" => pptx_word_art_edit(change)
     "insertMath" | "appendMath" | "updateMath" | "deleteMath" =>
       pptx_math_edit(action, change)
@@ -118,6 +150,26 @@ fn pptx_object_edit(
     "gradientFill" | "radialGradientFill" => pptx_gradient_edit(action, change)
     "group" => @model.Group
     "ungroup" => @model.Ungroup
+    "mergeShapes" => {
+      guard change is Object(fields) &&
+        fields.length() == 2 &&
+        fields.get("operation") is Some(String(operation)) else {
+        @failure.reject("invalid-operation", "Invalid shape merge request")
+      }
+      @model.MergeShapes(
+        match operation {
+          "union" => Union
+          "combine" => Combine
+          "fragment" => Fragment
+          "intersect" => Intersect
+          "subtract" => Subtract
+          _ =>
+            @failure.reject(
+              "invalid-operation", "Unknown shape merge operation",
+            )
+        },
+      )
+    }
     "duplicate" | "rotate" | "flip" | "layer" | "align" | "distribute" =>
       pptx_arrange(action, change)
     _ => @failure.reject("invalid-operation", "Unknown object edit")

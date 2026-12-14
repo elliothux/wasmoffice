@@ -10,6 +10,7 @@ pub(all) struct SectionBreak {
   page : PageSetup
   pageBorders : PageBorders
   pageNumbering : PageNumbering
+  lineNumbering : LineNumbering?
   columns : Columns
   headers : Map[String, RunningStory]
   headerDistance : Double
@@ -53,6 +54,7 @@ fn Flow::section_body(
         page: section.page,
         footnotesAt: section.footnotesAt,
         pageBorders: section.pageBorders,
+        lineNumbering: section.lineNumbering,
         columns: section.columns,
         headers: section.headers,
         headerDistance: section.headerDistance,

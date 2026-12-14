@@ -7,8 +7,13 @@ priv struct WordTree {
   children : Map[Int32, Array[Int32]]
   contents : Map[Int32, TableOfContents]
   field_spans : Set[Int32]
+  story_field_markers : Set[Int32]
   index_entries : Map[Int32, IndexEntry]
   index_markers : Set[Int32]
+  linked_metadata : Map[Int64, Array[Int32]]
+  linked_text : Map[Int32, (Map[String, @xml.Document], @layout.DrawingTextBox)]
+  review_run_origins : Map[Int32, Int32]
+  review_ends : Map[Int32, Int32]
   has_footnotes : Bool
   has_endnotes : Bool
   has_headers : Bool
@@ -80,6 +85,7 @@ fn WordTree::new(document : @xml.Document) -> WordTree {
   let mut has_comment_markers = false
   let mut has_bookmark_markers = false
   let mut has_alternate = false
+  let field_markers : Array[Int32] = []
   for node in document.nodes() {
     order.push(node.id)
     children[node.id] = []
@@ -91,6 +97,7 @@ fn WordTree::new(document : @xml.Document) -> WordTree {
         "commentRangeStart" | "commentRangeEnd" | "commentReference" =>
           has_comment_markers = true
         "bookmarkStart" | "bookmarkEnd" => has_bookmark_markers = true
+        "fldChar" | "instrText" => field_markers.push(node.id)
         _ => ()
       }
     } else if node.uri == compatibility_uri && node.name == "AlternateContent" {
@@ -111,8 +118,13 @@ fn WordTree::new(document : @xml.Document) -> WordTree {
     children,
     contents: Map([]),
     field_spans: Set([]),
+    story_field_markers: Set([]),
     index_entries: Map([]),
     index_markers: Set([]),
+    linked_metadata: Map([]),
+    linked_text: Map([]),
+    review_run_origins: Map([]),
+    review_ends: Map([]),
     has_footnotes,
     has_endnotes,
     has_headers,
@@ -122,9 +134,27 @@ fn WordTree::new(document : @xml.Document) -> WordTree {
     sections: None,
   }
   tree.select_alternate_content()
-  let (contents, field_spans) = tree.read_contents()
+  tree.index_linked_text_boxes()
+  let (contents, field_spans) : (Map[Int32, TableOfContents], Set[Int32]) = if field_markers.is_empty() {
+    (Map([]), Set([]))
+  } else {
+    tree.read_contents()
+  }
+  let (story_field_markers, story_spans) = tree.story_field_markers(
+    field_markers,
+  )
+  for id in story_spans {
+    field_spans.insert(id)
+  }
   let (index_entries, index_markers) = tree.read_index_entries()
-  { ..tree, contents, field_spans, index_entries, index_markers, }
+  {
+    ..tree,
+    contents,
+    field_spans,
+    story_field_markers,
+    index_entries,
+    index_markers,
+  }
 }
 
 ///|
@@ -377,6 +407,10 @@ fn paragraph_properties(
     .map(value => value / 20)
     .unwrap_or(base.after),
     line,
+    suppressLineNumbers: tree
+    .east_asian_toggle(id, "suppressLineNumbers")
+    .unwrap_or(base.suppressLineNumbers),
+    eastAsian: tree.east_asian_paragraph(id, base.eastAsian),
     lineGrid: if tree.child(id, "snapToGrid") is Some(item) &&
       tree.valid_on_off_property(item) {
       match tree.nodes[item].attribute("val", uri=word_uri) {
@@ -465,6 +499,7 @@ priv struct Styles {
   defaults : RunStyle
   paragraph : @layout.Paragraph
   default_paragraph : String?
+  default_table : String?
   themes : Map[String, String]
 }
 
@@ -480,6 +515,7 @@ fn Session::styles(
       slots: Map([]),
       hint: "default",
       language: "",
+      breakLanguage: "",
       complex: false,
       rtl: false,
       bold: false,
@@ -513,6 +549,7 @@ fn Session::styles(
     line: @layout.Auto(240),
     // Zero keeps inherited snapping enabled until the body section supplies a pitch.
     lineGrid: Some(0),
+    eastAsian: self.east_asian_settings(),
     left: 0,
     right: 0,
     first: 0,
@@ -521,6 +558,7 @@ fn Session::styles(
     keepLines: false,
     keepNext: false,
     widowControl: true,
+    suppressLineNumbers: false,
     rtl: false,
     marker: None,
     readOnlyReason: "",
@@ -542,6 +580,7 @@ fn Session::styles(
       defaults,
       paragraph,
       default_paragraph: None,
+      default_table: None,
       themes,
     }
   }
@@ -554,6 +593,7 @@ fn Session::styles(
   }
   let ids : Map[String, Int32] = Map([])
   let mut default_paragraph = None
+  let mut default_table = None
   for id in tree.children[0] {
     let node = tree.nodes[id]
     if node.uri == word_uri &&
@@ -563,9 +603,12 @@ fn Session::styles(
         @failure.reject("invalid-style", "Duplicate style ID")
       }
       ids[key] = id
-      if node.attribute("default", uri=word_uri) is Some("1" | "true") &&
-        node.attribute("type", uri=word_uri) == Some("paragraph") {
-        default_paragraph = Some(key)
+      if node.attribute("default", uri=word_uri) is Some("1" | "true" | "on") {
+        match node.attribute("type", uri=word_uri) {
+          Some("paragraph") => default_paragraph = Some(key)
+          Some("table") => default_table = Some(key)
+          _ => ()
+        }
       }
     }
   }
@@ -593,6 +636,7 @@ fn Session::styles(
       readOnlyReason: diagnostics.get(0).unwrap_or(""),
     },
     default_paragraph,
+    default_table,
     themes,
   }
 }
@@ -615,15 +659,6 @@ fn Styles::chain(
     result.push(id)
     for child in tree.children[id] {
       tree.diagnose_properties(child, self.part, diagnostics)
-      if tree.nodes[child].name == "tblStylePr" {
-        let message = "unsupported-layout:" +
-          self.part +
-          ":" +
-          tree.nodes[child].qualified
-        if !diagnostics.contains(message) {
-          diagnostics.push(message)
-        }
-      }
     }
     current = tree.value(id, "basedOn")
   }

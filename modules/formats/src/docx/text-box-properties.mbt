@@ -20,7 +20,8 @@ pub fn Session::edit_text_box(
       v >= 0 &&
       v <= TextBoxInsetPoints.to_double()
     }) &&
-    ["t", "ctr", "b"].contains(properties.anchor) else {
+    ["t", "ctr", "b"].contains(properties.anchor) &&
+    properties.direction is (None | Some("horz" | "vert" | "eaVert")) else {
     @failure.reject("invalid-operation", "Invalid text box properties")
   }
   let properties = {
@@ -36,6 +37,15 @@ pub fn Session::edit_text_box(
   guard !tree.shape_locked(id, "noTextEdit") &&
     !tree.shape_locked(id, "noSelect") else {
     @failure.reject("protected-content", "Text box text editing is locked")
+  }
+  let requested_direction = properties.direction
+  let properties = {
+    ..properties,
+    direction: match requested_direction {
+      Some("horz") => None
+      Some(_) => requested_direction
+      None => text.properties().direction
+    },
   }
   if Json(text.properties()) == Json(properties) {
     return self.edit_result([])
@@ -58,6 +68,9 @@ pub fn Session::edit_text_box(
     } else {
       "overflow"
     },
+  }
+  if requested_direction is Some(direction) {
+    values["vert"] = direction
   }
   for index, name in ["tIns", "rIns", "bIns", "lIns"] {
     values[name] = (properties.insets[index] * 12700)

@@ -5,7 +5,7 @@ pub(all) struct ContentCell {
   rowSpan : Int32
   columnSpan : Int32
   text : String
-  numeric : Bool
+  numberFormat : String?
   font : String
   size : Double
   color : String
@@ -20,6 +20,7 @@ pub(all) struct ContentSheet {
   widths : Array[Double]
   heights : Array[Double]
   cells : Array[ContentCell]
+  bordered : Bool
 }
 
 ///|
@@ -39,6 +40,7 @@ pub fn Session::create_content(
   errdefer session.close()
   let digit = session.digit_width(probe, profile)
   let edge : CellBorder = { style: "thin", color: "000000", }
+  let none : CellBorder = { style: "none", color: "000000", }
   for index, table in tables {
     let rows = table.heights.length()
     let columns = table.widths.length()
@@ -78,7 +80,7 @@ pub fn Session::create_content(
       if cell.rowSpan > 1 || cell.columnSpan > 1 {
         mergeCount += 1
       }
-      if cell.numeric {
+      if cell.numberFormat is Some(_) {
         let number = @string.parse_double(cell.text[:]) catch {
           _ =>
             @failure.reject(
@@ -93,11 +95,12 @@ pub fn Session::create_content(
       }
       values[cell.row][cell.column] = if cell.text.is_empty() {
         ""
-      } else if cell.numeric {
+      } else if cell.numberFormat is Some(_) {
         cell.text
       } else {
         "'" + cell.text
       }
+      let border = Some(if table.bordered { edge } else { none })
       let style = CellFormat::new(
         family=Some(cell.font),
         size=Some(cell.size),
@@ -116,11 +119,11 @@ pub fn Session::create_content(
         locked=Some(true),
         formulaHidden=Some(false),
         vertical=Some("top"),
-        numberFormat=Some(if cell.numeric { "General" } else { "@" }),
-        left=Some(edge),
-        right=Some(edge),
-        top=Some(edge),
-        bottom=Some(edge),
+        numberFormat=Some(cell.numberFormat.unwrap_or("@")),
+        left=border,
+        right=border,
+        top=border,
+        bottom=border,
       )
       for row in cell.row..<(cell.row + cell.rowSpan) {
         for column in cell.column..<(cell.column + cell.columnSpan) {

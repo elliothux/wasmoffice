@@ -21,6 +21,7 @@ priv struct QueryPicture {
   bottom : Double
   replaceReason : String
   cropReason : String
+  recolor : Array[PictureRecolor]
 }
 
 ///|
@@ -81,6 +82,8 @@ priv struct QueryObject {
   visibilityReason : String
   canvasSelectable : Bool
   chart : Json
+  diagram : Json
+  effects : Json
   media : Json
   text : String
   equations : Array[Json]
@@ -95,6 +98,7 @@ priv struct QueryObject {
   chartFillReason : String
   mediaFillReason : String
   chartDataReason : String
+  chartWorkbookReason : String
   hyperlink : Json
   shapeAdjustments : Json
   shapeTypeReason : String
@@ -221,6 +225,8 @@ fn Session::query_object(
     ),
     canvasSelectable: object.is_canvas_target(),
     chart: object.chart.map(chart => chart.data.query()).unwrap_or(Json::null()),
+    diagram: self.diagram_query(object, links),
+    effects: self.graphic_effect_query(object),
     media: object.media_query(),
     text: object.accessible_text(),
     equations: self.math_items(object),
@@ -244,6 +250,7 @@ fn Session::query_object(
     chartFillReason: self.chart_fill_reason(object),
     mediaFillReason: self.media_fill_reason(object),
     chartDataReason: self.chart_data_reason(object),
+    chartWorkbookReason: self.chart_workbook_reason(object),
     hyperlink: self.hyperlink_query(object, links),
     shapeAdjustments: self.shape_adjustments(object),
     shapeTypeReason: self.shape_type_reason(object),
@@ -275,6 +282,11 @@ fn Session::query_object(
       bottom: object.crop[3],
       replaceReason: self.image_replacement_reason(object),
       cropReason: self.image_reason(object, true),
+      recolor: if object.kind == "image" {
+        object.image.map(raster_effects).unwrap_or([])
+      } else {
+        []
+      },
     },
     appearance: {
       imageFill: { value: image, },

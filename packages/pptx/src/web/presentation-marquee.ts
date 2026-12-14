@@ -73,7 +73,6 @@ export function drawMarqueeRect(
 }
 
 import {
-  adjustmentHandleRadius,
   canTransformSelection,
   presentationRotationHandle,
 } from "./presentation-selection.js";
@@ -88,16 +87,6 @@ export function presentationHandle(
   scale: number,
 ): number {
   if (state.selection.mode !== "object" || !geometry) return 0;
-  // The topmost painted diamond owns its interior, including an underlying resize handle.
-  const knobs = geometry.adjustmentHandles;
-  for (let i = knobs.length - 1; i >= 0; i--) {
-    const knob = knobs[i]!;
-    if (
-      Math.abs(point.x - knob.x) + Math.abs(point.y - knob.y) <=
-      adjustmentHandleRadius / scale
-    )
-      return adjustmentHandleOffset + i + 1;
-  }
   let handle = 0;
   let distance = 6 / scale;
   const consider = (position: PptxPoint, id: number) => {

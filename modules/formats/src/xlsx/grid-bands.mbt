@@ -28,6 +28,7 @@ pub struct SelectionGeometry {
   width : Double
   height : Double
   rects : Array[@layout.Border]
+  spillRects : Array[@layout.Border]
 }
 
 ///|
@@ -93,7 +94,14 @@ fn Grid::range_geometry(
     }
   }
   let rect = self.range_rect(range, frozen)
-  { x: rect.x, y: rect.y, width: rect.width, height: rect.height, rects, }
+  {
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+    rects,
+    spillRects: [],
+  }
 }
 
 ///|
@@ -102,6 +110,20 @@ fn Grid::range_rect(
   range : Range,
   frozen : Frozen,
 ) -> @layout.Border {
+  let split_x = self.key.split.map(view => {
+    if view.activePane.has_suffix("Right") && self.columns.length() > 1 {
+      self.columns[1].scroll
+    } else {
+      self.scroll_x
+    }
+  })
+  let split_y = self.key.split.map(view => {
+    if view.activePane.has_prefix("bottom") && self.rows.length() > 1 {
+      self.rows[1].scroll
+    } else {
+      self.scroll_y
+    }
+  })
   grid_rect(
     {
       x: self.dimensions.columns.position(range.left) +
@@ -109,14 +131,14 @@ fn Grid::range_rect(
       (if range.left <= frozen.columns && self.columns.any(band => band.frozen) {
         0
       } else {
-        self.scroll_x
+        split_x.unwrap_or(self.scroll_x)
       }),
       y: self.dimensions.rows.position(range.top) +
       self.header_height -
       (if range.top <= frozen.rows && self.rows.any(band => band.frozen) {
         0
       } else {
-        self.scroll_y
+        split_y.unwrap_or(self.scroll_y)
       }),
       width: self.dimensions.columns.position(range.right + 1) -
       self.dimensions.columns.position(range.left),

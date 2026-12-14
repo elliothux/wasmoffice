@@ -194,18 +194,29 @@ export function drawTile<Commands extends { readonly length: number }>(
   }
 }
 
-/** Direct native pattern cells use complete device rows and columns for axis images. */
 export function drawPatternImage(
   context: Canvas2D,
   bitmap: CanvasImageSource,
   image: Extract<DrawCommand, { op: "image" }>["image"],
+  createTarget: (width: number, height: number) => Canvas2D,
+  nativeCell: boolean,
+  pixels?: Uint8Array,
 ): boolean {
   const m = context.getTransform();
-  if (m.b !== 0 || m.c !== 0 || m.a <= 0 || m.d <= 0) return false;
-  const left = Math.floor(m.a * image.x + m.e),
-    top = Math.floor(m.d * image.y + m.f),
-    right = Math.floor(m.a * (image.x + image.width) + m.e) + 1,
-    bottom = Math.floor(m.d * (image.y + image.height) + m.f) + 1;
+  const axisAligned = m.b === 0 && m.c === 0 && m.a > 0 && m.d > 0;
+  const quarterTurn = m.a === 0 && m.d === 0 && m.b !== 0 && m.c !== 0;
+  const interpolate =
+    image.interpolate === true && bitmap instanceof ImageBitmap;
+  if ((!axisAligned && !quarterTurn) || (!nativeCell && !interpolate))
+    return false;
+  const x0 = m.a * image.x + m.c * image.y + m.e;
+  const y0 = m.b * image.x + m.d * image.y + m.f;
+  const dx = quarterTurn ? m.c * image.height : m.a * image.width;
+  const dy = quarterTurn ? m.b * image.width : m.d * image.height;
+  const left = Math.floor(Math.min(x0, x0 + dx)),
+    top = Math.floor(Math.min(y0, y0 + dy)),
+    right = Math.floor(Math.max(x0, x0 + dx)) + 1,
+    bottom = Math.floor(Math.max(y0, y0 + dy)) + 1;
   if (
     ![left, top, right, bottom].every(Number.isSafeInteger) ||
     right <= left ||
@@ -215,9 +226,111 @@ export function drawPatternImage(
   context.save();
   try {
     context.resetTransform();
-    context.drawImage(bitmap, left, top, right - left, bottom - top);
+    const deviceWidth = right - left,
+      deviceHeight = bottom - top;
+    const width = quarterTurn ? deviceHeight : deviceWidth,
+      height = quarterTurn ? deviceWidth : deviceHeight;
+    if (
+      interpolate &&
+      width >= bitmap.width &&
+      height >= bitmap.height &&
+      width * height <= 4096
+    ) {
+      let data: Uint8Array | Uint8ClampedArray | undefined = pixels;
+      if (!data) {
+        const source = createTarget(bitmap.width, bitmap.height);
+        source.globalAlpha = 1;
+        source.globalCompositeOperation = "copy";
+        source.drawImage(bitmap, 0, 0);
+        data = source.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      }
+      if (
+        data.length === bitmap.width * bitmap.height * 4 &&
+        data.every((value, index) => index % 4 !== 3 || value === 255)
+      ) {
+        const sampled = samplePatternImage(
+          data,
+          bitmap.width,
+          bitmap.height,
+          width,
+          height,
+        );
+        const target = createTarget(deviceWidth, deviceHeight);
+        if (quarterTurn) {
+          // Map device pixel centers back to the scaled source along swapped axes.
+          const rotated = new ImageData(deviceWidth, deviceHeight);
+          for (let y = 0; y < deviceHeight; y++) {
+            const u = Math.max(
+              0,
+              Math.min(
+                width - 1,
+                Math.floor(((top + y + 0.5 - y0) * width) / dy),
+              ),
+            );
+            for (let x = 0; x < deviceWidth; x++) {
+              const v = Math.max(
+                0,
+                Math.min(
+                  height - 1,
+                  Math.floor(((left + x + 0.5 - x0) * height) / dx),
+                ),
+              );
+              const offset = (v * width + u) * 4;
+              const output = (y * deviceWidth + x) * 4;
+              for (let channel = 0; channel < 4; channel++)
+                rotated.data[output + channel] =
+                  sampled.data[offset + channel]!;
+            }
+          }
+          target.putImageData(rotated, 0, 0);
+        } else target.putImageData(sampled, 0, 0);
+        context.drawImage(target.canvas, left, top);
+        return true;
+      }
+    }
+    if (!axisAligned || !nativeCell) return false;
+    context.drawImage(bitmap, left, top, deviceWidth, deviceHeight);
   } finally {
     context.restore();
   }
   return true;
+}
+
+function samplePatternImage(
+  pixels: Uint8Array | Uint8ClampedArray,
+  sourceWidth: number,
+  sourceHeight: number,
+  width: number,
+  height: number,
+): ImageData {
+  const result = new ImageData(width, height);
+  // PDF cell samples start at the first texel and extend the final texel.
+  const stepX = sourceWidth / width,
+    stepY = sourceHeight / height;
+  for (let y = 0, sy = 0; y < height; y++, sy += stepY) {
+    const top = Math.floor(sy),
+      bottom = Math.min(sourceHeight - 1, top + 1),
+      fy = sy - top;
+    for (let x = 0, sx = 0; x < width; x++, sx += stepX) {
+      const left = Math.floor(sx),
+        right = Math.min(sourceWidth - 1, left + 1),
+        fx = sx - left;
+      const output = (y * width + x) * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const upper = Math.floor(
+          pixels[(top * sourceWidth + left) * 4 + channel]! * (1 - fx) +
+            pixels[(top * sourceWidth + right) * 4 + channel]! * fx,
+        );
+        const lower = Math.floor(
+          pixels[(bottom * sourceWidth + left) * 4 + channel]! * (1 - fx) +
+            pixels[(bottom * sourceWidth + right) * 4 + channel]! * fx,
+        );
+        result.data[output + channel] = Math.floor(
+          upper * (1 - fy) + lower * fy,
+        );
+      }
+      result.data[output + 3] = 255;
+    }
+  }
+  return result;
 }

@@ -7,6 +7,7 @@ fn pivot_cache_profile(
   pivot_plain_source(cache)
   let cache_tree = Tree::new(cache)
   let cache_root = cache_tree.root("pivotCacheDefinition")
+  let calculated = !pivot_calculated_fields(cache_tree).is_empty()
   guard cache_root.attribute(
       "id",
       uri=relationship_uri[:relationship_uri.length() - 1].to_owned(),
@@ -32,8 +33,9 @@ fn pivot_cache_profile(
       "cacheSource" => ["worksheetSource"]
       "cacheFields" => ["cacheField"]
       "cacheField" => ["sharedItems", "fieldGroup"]
-      "fieldGroup" => ["rangePr", "groupItems"]
-      "groupItems" => ["s"]
+      "fieldGroup" => ["rangePr", "discretePr", "groupItems"]
+      "groupItems" => ["s", "n", "b", "e", "m", "d"]
+      "discretePr" => ["x"]
       "sharedItems" => ["n", "s", "b", "e", "m", "d"]
       _ => []
     }
@@ -43,30 +45,43 @@ fn pivot_cache_profile(
         "worksheetSource" => ["ref", "sheet", "name"]
         "cacheFields" => ["count"]
         "cacheField" =>
-          ["name", "databaseField"] + (if native { ["numFmtId"] } else { [] })
+          ["name", "databaseField", "formula"] +
+          (if native || node.attribute("formula") is Some(_) {
+            ["numFmtId"]
+          } else {
+            []
+          })
         "fieldGroup" => ["base", "par"]
         "rangePr" =>
           [
             "autoStart", "autoEnd", "groupBy", "startNum", "endNum", "groupInterval",
             "startDate", "endDate",
           ]
-        "groupItems" => ["count"]
+        "groupItems" | "discretePr" => ["count"]
         "sharedItems" =>
           [
             "count", "containsNumber", "containsString", "containsBlank", "containsNonDate",
             "containsDate", "containsSemiMixedTypes", "containsMixedTypes", "containsInteger",
             "longText",
           ] +
-          (if native { ["minValue", "maxValue"] } else { [] })
-        "n" | "s" | "b" | "e" | "d" => ["v"]
+          (if native {
+            ["minValue", "maxValue", "minDate", "maxDate"]
+          } else {
+            []
+          })
+        "n" | "s" | "b" | "e" | "d" | "x" => ["v"]
         _ => []
       }
       conditional_node(cache_tree, node, attributes, children)
       if native && node.name == "cacheField" {
-        guard [None, Some("0")].contains(node.attribute("numFmtId")) else {
+        guard calculated ||
+          [None, Some("0")].contains(node.attribute("numFmtId")) else {
           @failure.reject(
             "protected-content", "Native pivot cache field number format requires support",
           )
+        }
+        if node.attribute("numFmtId") is Some(format) {
+          ignore(natural(format, 65535))
         }
       }
     }

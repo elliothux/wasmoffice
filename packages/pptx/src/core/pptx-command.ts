@@ -182,7 +182,7 @@ export type PptxCommand =
         | { candidateId: number; kind?: never }
         | { kind: "adjustment"; candidateId?: never }
       ))
-  | (Omit<DragCoordinates, "start"> & {
+  | (DragCoordinates & {
       operation: "previewPointerPptx";
       kind: "transform" | "adjustment" | "connector";
       layoutId: number;

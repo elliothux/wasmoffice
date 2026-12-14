@@ -13,6 +13,18 @@ pub(all) struct ParagraphFrame {
   horizontalSpace : Double
   verticalSpace : Double
   borders : Map[String, (Double, BorderStyle)]
+  dropCap : DropCap?
+}
+
+///|
+#derive(ToJson)
+pub(all) struct DropCap {
+  mode : String
+  lines : Int32
+  position : Double
+  bodyHeight : Double?
+  bodySize : Double?
+  bodyBefore : Double
 }
 
 ///|
@@ -56,7 +68,10 @@ fn framed_blocks(blocks : Array[BodyBlock]) -> Array[BodyBlock] {
           blocks[index].frame().map(f => f.group_key()) ==
           Some(frame.group_key()) {
       if !group.is_empty() &&
-        blocks[index] is BodyParagraph({ pageBreakBefore: true, .. }) {
+        (
+          frame.dropCap is Some(_) ||
+          blocks[index] is BodyParagraph({ pageBreakBefore: true, .. })
+        ) {
         break
       }
       let table = blocks[index] is TableStart(_)
@@ -72,6 +87,24 @@ fn framed_blocks(blocks : Array[BodyBlock]) -> Array[BodyBlock] {
           }
         }
       }
+    }
+    let frame = if frame.dropCap is Some(cap) &&
+      blocks.get(index) is Some(BodyParagraph(next)) {
+      let (height, _, _) = next.line.metrics(
+        next.nominalSize * 0.92,
+        next.nominalSize * 0.23,
+      )
+      {
+        ..frame,
+        dropCap: Some({
+          ..cap,
+          bodyHeight: Some(height),
+          bodySize: Some(next.nominalSize),
+          bodyBefore: next.before,
+        }),
+      }
+    } else {
+      frame
     }
     result.push(FramedBlocks(frame, group))
   }

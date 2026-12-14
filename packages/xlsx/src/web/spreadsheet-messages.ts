@@ -1,4 +1,11 @@
 const worksheetMessages: Readonly<Record<string, string>> = {
+  "Cell is part of a dynamic array spill": "此单元格属于动态数组溢出区域",
+  "Goal Seek did not converge": "单变量求解未收敛",
+  "Goal Seek input must be a number or blank": "可变单元格须为数字或空白",
+  "Goal Seek target formula must return a finite number":
+    "目标公式须返回有限数值",
+  "Goal Seek requires a formula cell and a separate editable input cell":
+    "请选择公式单元格及另一个可编辑的可变单元格",
   "Retained conditional rule markup is protected":
     "此规则包含需要保留的原始标记，无法修改",
   "Extended conditional rule markup is protected":

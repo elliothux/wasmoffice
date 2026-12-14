@@ -40,6 +40,7 @@ fn decode_plain_png(
   let mut palette_size = 0L
   let mut histogram = false
   let mut image_data = false
+  let mut physical_offset = false
   let mut exif : Int32? = None
   for offset = 8; offset <= bytes.length() - 12; {
     let size = image_uint(bytes, offset, 4)
@@ -58,6 +59,17 @@ fn decode_plain_png(
         guard size == 7 && png_chunk_crc_valid(bytes, offset, 7) else {
           return None
         }
+      }
+      b"oFFs" => {
+        // Office supplies the placement of the decoded pixel rectangle.
+        guard !image_data &&
+          !physical_offset &&
+          size == 9 &&
+          bytes[offset + 16] <= b'\x01' &&
+          png_chunk_crc_valid(bytes, offset, 9) else {
+          return None
+        }
+        physical_offset = true
       }
       b"bKGD" => {
         let length = match bytes[25] {

@@ -1,3 +1,4 @@
+import type { PptxPrintPaper } from "../core/pptx-output.js";
 import type { PptxQuery, PptxLayout } from "../core/pptx.js";
 import type {
   EditorOutput,
@@ -15,12 +16,17 @@ export function createPresentationOutputs(
     scale?: number,
     all?: boolean,
     hidden?: boolean,
+    paper?: PptxPrintPaper,
   ) => Promise<readonly EditorOutput[]>,
 ) {
   return {
     save: async () => (await run("pptx"))[0]!,
-    exportPdf: async (all = true, hidden = false, outputBytes?: number) =>
-      (await run("pdf", outputBytes, 1, all, hidden))[0]!,
+    exportPdf: async (
+      all = true,
+      hidden = false,
+      outputBytes?: number,
+      paper?: PptxPrintPaper,
+    ) => (await run("pdf", outputBytes, 1, all, hidden, paper))[0]!,
     exportPng: async (scale = 1, outputBytes?: number) =>
       (await run("png", outputBytes, scale))[0]!,
     exportJpeg: async (scale = 1, outputBytes?: number) =>
@@ -57,6 +63,7 @@ export async function presentationOutputs(
   scale: number,
   observable: EditorState<PptxQuery>,
   closed: () => boolean,
+  paper?: PptxPrintPaper,
 ): Promise<readonly EditorOutput[]> {
   const assertOpen = () => {
     if (closed()) throw new Error("Editor is disposed");
@@ -97,6 +104,7 @@ export async function presentationOutputs(
         all,
         hidden,
         outputBytes,
+        paper,
       ),
     ];
   else buffers = [await client.execute({ operation: "savePptx", revision })];

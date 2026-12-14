@@ -5,8 +5,18 @@ fn WordTree::number_level(
 ) -> (Int32, NumberLevel) raise @failure.Failure {
   self.numbering_shape(level, ["ilvl", "tplc", "tentative"], [
     "start", "numFmt", "lvlRestart", "lvlText", "lvlJc", "suff", "pStyle", "pPr",
-    "rPr",
+    "rPr", "isLgl",
   ])
+  let legal = if self.child(level, "isLgl") is Some(id) {
+    guard self.valid_on_off_property(id) else {
+      @failure.reject("unsupported-numbering", "Invalid legal numbering flag")
+    }
+    ["1", "true", "on"].contains(
+      self.nodes[id].attribute("val", uri=word_uri).unwrap_or("1"),
+    )
+  } else {
+    false
+  }
   if self.numbering_value(level, "pStyle") is Some(style) {
     guard !style.is_empty() && style.length() <= 253 else {
       @failure.reject(
@@ -23,9 +33,10 @@ fn WordTree::number_level(
       "decimal", "decimalZero", "decimalFullWidth", "decimalEnclosedCircle", "lowerLetter",
       "upperLetter", "lowerRoman", "upperRoman", "bullet", "ideographTraditional",
       "ideographZodiac", "ideographLegalTraditional", "taiwaneseCountingThousand",
+      "none",
     ].contains(format) &&
     self.numbering_value(level, "lvlText") is Some(pattern) &&
-    !pattern.is_empty() &&
+    (!pattern.is_empty() || format != "bullet") &&
     !pattern
     .iter()
     .any(ch => ch < ' ' || ch == '\u007f' || ch == '\u2028' || ch == '\u2029') &&
@@ -67,6 +78,7 @@ fn WordTree::number_level(
       pattern,
       align,
       suffix,
+      legal,
     },
   )
 }

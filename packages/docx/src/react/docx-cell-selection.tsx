@@ -29,10 +29,21 @@ export function DocxCellSelection({
     right: null,
     bottom: null,
     left: null,
+    tl2br: null,
+    tr2bl: null,
   };
   for (const side of ["top", "right", "bottom", "left"] as const) {
     const value = selected.margins[side];
     if (value.kind === "value") margins[side] = value.value;
+  }
+  for (const side of [
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "tl2br",
+    "tr2bl",
+  ] as const) {
     const border = selected.borders[side];
     if (border.kind === "value") borders[side] = border.value;
   }

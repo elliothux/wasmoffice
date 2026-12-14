@@ -1,6 +1,7 @@
 import { xlsxSheetCommands } from "./xlsx-command-sheet.js";
 import { xlsxDrawingCommands } from "./xlsx-command-drawing.js";
 import { xlsxCommentCommands } from "./xlsx-command-comment.js";
+import { xlsxWhatIfCommands } from "./xlsx-what-if.js";
 import {
   expandXlsxViewport,
   type CompactXlsxViewport,
@@ -11,6 +12,7 @@ export const xlsxCommands = {
   ...xlsxSheetCommands,
   ...xlsxDrawingCommands,
   ...xlsxCommentCommands,
+  ...xlsxWhatIfCommands,
 };
 
 export type XlsxCommand = {

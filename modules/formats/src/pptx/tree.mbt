@@ -34,6 +34,7 @@ priv struct Tree {
   document : @xml.Document
   nodes : TreeNodes
   children : TreeChildren
+  ambiguous_ids : Map[Int32, String]
   mut size_checked : Bool
   mut shape_references : Array[(@xml.Node, String)]?
 }
@@ -50,6 +51,7 @@ fn Tree::new(
     document,
     nodes,
     children: { nodes, cache: Map([]), },
+    ambiguous_ids: Map([]),
     size_checked: false,
     shape_references: None,
   }
@@ -307,18 +309,56 @@ fn load_tree(
     @failure.reject("limit-exceeded", "PPTX dependency count exceeds budget")
   }
   let tree = Tree::new(part, opc.xml(part))
-  let ids : Map[String, Bool] = Map([])
+  let ids : Map[String, Int32] = Map([])
+  let alternate_ids : Set[Int32] = Set([])
+  let slide_tree = tree.document
+    .nodes()
+    .get(0)
+    .map(root => {
+      root.uri == presentation_uri &&
+      ["sld", "sldLayout", "sldMaster"].contains(root.name)
+    })
+    .unwrap_or(false)
   for node in tree.document.nodes() {
-    if node.uri == presentation_uri && node.name == "cNvPr" {
-      let id = source_identity(node.attribute("id").unwrap_or(""))
-      guard !ids.contains(id) else {
-        @failure.reject("malformed-pptx", "Duplicate object identity", part~)
+    if node.uri == TransitionMarkupUri && node.name == "AlternateContent" {
+      let source : Ref = { tree, node, }
+      if source.chart_ex_alternate() is Some((_, fallback)) {
+        let identity = tree.required(
+          tree.required(fallback.id, "nvPicPr", uri=presentation_uri).id,
+          "cNvPr",
+          uri=presentation_uri,
+        )
+        alternate_ids.insert(identity.id)
       }
-      ids[id] = true
+    }
+    if node.uri == presentation_uri && node.name == "cNvPr" {
+      if alternate_ids.contains(node.id) {
+        continue
+      }
+      let id = source_identity(node.attribute("id").unwrap_or(""))
+      if ids.get(id) is Some(first) {
+        guard slide_tree else {
+          @failure.reject("malformed-pptx", "Duplicate object identity", part~)
+        }
+        tree.ambiguous_ids[first] = "\{id}~\{first}"
+        tree.ambiguous_ids[node.id] = "\{id}~\{node.id}"
+      } else {
+        ids[id] = node.id
+      }
     }
   }
   cache.trees[part] = tree
   tree
+}
+
+///|
+fn Tree::shape_identity(
+  self : Tree,
+  node : @xml.Node,
+) -> String raise @failure.Failure {
+  self.ambiguous_ids
+  .get(node.id)
+  .unwrap_or_else(() => source_identity(node.attribute("id").unwrap_or("")))
 }
 
 ///|

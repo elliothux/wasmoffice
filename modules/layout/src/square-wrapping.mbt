@@ -16,61 +16,38 @@ fn Pagination::square_regions(
   let right = frame.width - frame.right
   let mut regions = [(left, right)]
   for rect in self.wrapping {
-    if rect.wrapping != "square" ||
+    if !fragmented_wrap(rect.wrapping) ||
       rect.page != page / self.columns.count ||
       y + height <= rect.top + 0.0000001 ||
       y >= rect.bottom - 0.0000001 {
       continue
     }
-    let excluded = match rect.side {
-      "left" =>
-        if rect.left > left {
-          (rect.left, right)
-        } else {
-          (right, right)
-        }
-      "right" =>
-        if rect.right < right {
-          (left, rect.right)
-        } else {
-          (left, left)
-        }
-      "largest" =>
-        if right - rect.right > 0 && right - rect.right > rect.left - left {
-          (left, rect.right)
-        } else if rect.left - left > 0 && rect.left - left > right - rect.right {
-          (rect.left, right)
-        } else {
-          (left, left)
-        }
-      _ => (rect.left, rect.right)
-    }
-    let mut a = excluded.0
-    let mut b = excluded.1
-    if b <= a || b <= left || a >= right {
-      continue
-    }
-    // ONLYOFFICE absorbs square-wrap edge gaps smaller than 6.35 mm (18 pt).
-    if a < left + 18 {
-      a = left
-    }
-    if b > right - 18 {
-      b = right
-    }
-    let next = []
-    for (start, end) in regions {
-      if b <= start || a >= end {
-        next.push((start, end))
+    for (a, b) in rect.exclusions(y, height, left, right) {
+      if b <= a || b <= left || a >= right {
+        continue
+      }
+      // ONLYOFFICE absorbs square-wrap edge gaps smaller than 6.35 mm (18 pt).
+      let a = if rect.wrapping == "square" && a < left + 18 { left } else { a }
+      let b = if rect.wrapping == "square" && b > right - 18 {
+        right
       } else {
-        if a > start {
-          next.push((start, a.min(end)))
-        }
-        if b < end {
-          next.push((b.max(start), end))
+        b
+      }
+      let next = []
+      for (start, end) in regions {
+        if b <= start || a >= end {
+          next.push((start, end))
+        } else {
+          if a > start {
+            next.push((start, a.min(end)))
+          }
+          if b < end {
+            next.push((b.max(start), end))
+          }
         }
       }
+      regions = next
     }
-    regions = next
   }
   regions.map(region => (region.0 - left, region.1 - left))
 }
@@ -167,6 +144,7 @@ fn merged_fragments(
       drawings: images,
       carets,
       caretPortions: caret_portions,
+      vertical: None,
       bars,
     },
   }
@@ -295,7 +273,7 @@ fn Pagination::square_lines(
       let bottom = self.wrapping
         .filter(rect => {
           rect.page == page / self.columns.count &&
-          rect.wrapping == "square" &&
+          fragmented_wrap(rect.wrapping) &&
           rect.bottom > y &&
           rect.top < y + height &&
           rect.right > frame.left &&

@@ -53,6 +53,15 @@ priv struct PivotSettingsRequest {
 }
 
 ///|
+#derive(@json.FromJson)
+priv struct PivotCalculatedRequest {
+  part : String
+  name : String
+  formula : String
+  sourceRevision : @common.RequestInt
+}
+
+///|
 fn pivot_axis_field(
   field : @common.RequestInt,
   path : @json.JsonPath,
@@ -395,6 +404,24 @@ fn xlsx_pivot_edit(
           ),
         )
       }
+      session.query(sheet=Some(sheet))
+    }
+    "setPivotCalculatedField" if fields.length() == 5 => {
+      let input : PivotCalculatedRequest = @common.request(change)
+      guard input.sourceRevision.value == revision else {
+        @failure.reject(
+          "stale-revision", "Reload the current pivot before changing a calculated field",
+        )
+      }
+      ignore(
+        session.set_pivot_calculated_field(
+          revision,
+          sheet,
+          input.part,
+          input.name,
+          input.formula,
+        ),
+      )
       session.query(sheet=Some(sheet))
     }
     "deletePivot" | "refreshPivot" if fields.length() == 2 => {

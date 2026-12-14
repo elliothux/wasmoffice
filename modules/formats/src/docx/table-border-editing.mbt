@@ -21,7 +21,9 @@ fn Session::set_table_borders(
   }
   for side, border in value {
     guard ["top", "left", "bottom", "right"].contains(side) ||
-      (whole_table && ["insideH", "insideV"].contains(side)) else {
+      (if whole_table { ["insideH", "insideV"] } else { ["tl2br", "tr2bl"] }).contains(
+        side,
+      ) else {
       @failure.reject("invalid-operation", "Unknown border side")
     }
     if border is Some(border) {
@@ -130,7 +132,10 @@ fn WordTree::border_markup(
       .unwrap_or("")
   }
   let out = StringBuilder()
-  for side in ["top", "left", "bottom", "right", "insideH", "insideV"] {
+  for
+    side in [
+      "top", "left", "bottom", "right", "insideH", "insideV", "tl2br", "tr2bl",
+    ] {
     if patch.get(side) is Some(value) {
       if value is Some(value) {
         out.write_string(
@@ -199,6 +204,7 @@ fn cell_border_query(
   let start = table.columnSpans[row][:cell].fold(init=0, (sum, n) => sum + n)
   let end = start + table.columnSpans[row][cell]
   let mut first = row
+  let mut owner = cell
   let mut count = table.rowSpans[row][cell]
   for r = row; r >= 0 && count == 0; r = r - 1 {
     let mut column = 0
@@ -207,6 +213,7 @@ fn cell_border_query(
         column + span == end &&
         table.rowSpans[r][c] > row - r {
         first = r
+        owner = c
         count = table.rowSpans[r][c]
         break
       }
@@ -214,6 +221,9 @@ fn cell_border_query(
     }
   }
   let last = first + count
+  let (down_right, down_left) = table.borders.diagonal
+    .map(diagonal => diagonal[first][owner])
+    .unwrap_or((None, None))
   fn common(values : Array[@layout.BorderStyle]) -> Json {
     if values.all(v => v == values[0]) {
       Json(values[0])
@@ -228,5 +238,7 @@ fn cell_border_query(
       table.borders.vertical[first:last].map(edges => edges[start]),
     ),
     "right": common(table.borders.vertical[first:last].map(edges => edges[end])),
+    "tl2br": Json(down_right.unwrap_or(empty_border())),
+    "tr2bl": Json(down_left.unwrap_or(empty_border())),
   }
 }

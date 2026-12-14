@@ -9,10 +9,40 @@ priv struct ChartEditRequest {
 }
 
 ///|
+#derive(@json.FromJson)
+priv struct ChartWorkbookRequest {
+  sheet : String
+  range : String
+  values : Array[Array[String]]
+}
+
+///|
 fn pptx_chart_edit(
   action : String,
   change : Json,
 ) -> @model.ObjectEdit raise @failure.Failure {
+  if action == "chartWorkbook" {
+    guard change is Object(fields) && fields.length() == 4 else {
+      @failure.reject("invalid-operation", "Invalid chart workbook edit fields")
+    }
+    let request : ChartWorkbookRequest = @common.request(change)
+    guard request.sheet.length() > 0 &&
+      request.sheet.length() <= 31 &&
+      request.range.length() > 0 &&
+      request.range.length() <= 32 &&
+      request.values.length() > 0 &&
+      request.values.length() <= 256 &&
+      request.values.all(row => row.length() > 0 && row.length() <= 32) &&
+      request.values.fold(init=0, (total, row) => {
+        row.fold(init=total, (sum, value) => sum + value.length())
+      }) <=
+      65536 else {
+      @failure.reject(
+        "limit-exceeded", "Chart workbook edit exceeds supported bounds",
+      )
+    }
+    return @model.ChartWorkbook(request.sheet, request.range, request.values)
+  }
   let insert = action == "insertChart"
   let keys = if insert {
     ["action", "kind", "title", "data", "x", "y", "width", "height"]

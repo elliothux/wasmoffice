@@ -34,6 +34,7 @@ priv struct FlowBlocks {
   style_reason : String
   note_refs : Map[Int32, (String, String)]
   field_spans : Set[Int32]
+  review_mode : String
   entries : Map[Int32, FlowBlockEntry]
 }
 
@@ -62,7 +63,9 @@ fn Session::flow_block_reuse(
   note_refs : Map[Int32, (String, String)],
   blocks : Ref[FlowBlocks?]?,
 ) -> FlowBlockReuse {
-  let enabled = blocks is Some(_) && tree.index_markers.is_empty()
+  let enabled = blocks is Some(_) &&
+    tree.index_markers.is_empty() &&
+    tree.review_ends.is_empty()
   let previous = if enabled && blocks is Some(blocks) {
     blocks.val.filter(cache => {
       cache.namespaces == flow_block_namespaces(tree, body) &&
@@ -71,6 +74,7 @@ fn Session::flow_block_reuse(
       cache.background == background &&
       cache.style_reason == style_reason &&
       cache.note_refs == note_refs &&
+      cache.review_mode == self.review_mode &&
       cache.field_spans.length() == tree.field_spans.length() &&
       cache.field_spans.iter().all(id => tree.field_spans.contains(id))
     })
@@ -158,7 +162,8 @@ fn Session::append_flow_block(
       .get(id)
       .filter(entry => {
         previous.source[entry.start:entry.end] ==
-        tree.source[node.start:node.end]
+        tree.source[node.start:node.end] &&
+        !entry.parsed.contains_linked_text_box()
       })
     })
     let ids = if reuse.previous is Some(previous) &&
@@ -208,6 +213,20 @@ fn Session::append_flow_block(
           { ..table, beforeParagraph: paragraphs.length(), }
         },
       )
+  }
+}
+
+///|
+fn ParsedFlowBlock::contains_linked_text_box(self : ParsedFlowBlock) -> Bool {
+  match self {
+    Paragraph(paragraph) =>
+      paragraph.spans.any(span => {
+        match span.drawing {
+          Some({ content: @layout.TextBox(_, text), .. }) => text.linked()
+          _ => false
+        }
+      })
+    _ => false
   }
 }
 

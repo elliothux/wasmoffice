@@ -403,6 +403,17 @@ pub fn PdfSession::replace_source_text(
         "protected-content", "Source text keeps its original paint order",
       )
     }
+    if target.textRun is Some(run) && run.lineCount > 1 {
+      if spec.text == source_text(display, target) &&
+        spec.placement == source_placement(self, target) &&
+        spec.font == target.font &&
+        spec.size == source_font_size(self, target) &&
+        spec.color == target.color {
+        return self.query()
+      }
+      tx.reflow_source_text(page, target, run, spec, display.probe)
+      return tx.commit(self.current)
+    }
     let profile = profile.copy()
     let source_fonts = display.probe.font_info()
     if supplied.font_info().any(info => info.identity == spec.font) ||
@@ -552,6 +563,12 @@ pub fn PdfSession::change_source_object(
     )
     defer display.probe.close()
     let target = source_checked_target(self, display, id)
+    guard !(target.textRun is Some({ lineCount, .. }) && lineCount > 1) ||
+      placement is None else {
+      @failure.reject(
+        "protected-content", "The position of a source text block is fixed",
+      )
+    }
     let (ops, resources) = if placement is Some(placement) {
       let form = tx.original_source_form(display, target)
       tx.source_form_ops(target, form, placement)

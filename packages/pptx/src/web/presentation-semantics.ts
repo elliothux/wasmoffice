@@ -1,6 +1,6 @@
 import type { PresentationEditor } from "./presentation-editor.js";
 import { pptxReason } from "./presentation-messages.js";
-import type { PptxObject, PptxQuery } from "../core/pptx.js";
+import type { PptxObject, PptxPoint, PptxQuery } from "../core/pptx.js";
 import { viewOnlyReason } from "@wasmoffice/web-core/view-mode";
 import { focusedElement } from "@wasmoffice/web-core/editor-state";
 import { ThumbnailRevisions } from "@wasmoffice/web-core/thumbnail-revisions";
@@ -44,7 +44,9 @@ export function presentationSnapshot(
   locale = "en-US",
   diagnostics: readonly string[] = [],
   error = "",
+  pictureOffset?: PptxPoint,
 ) {
+  const frame = state.transformFrame;
   return {
     revision: state.revision,
     contentRevision: state.contentRevision,
@@ -59,7 +61,17 @@ export function presentationSnapshot(
       locale === "zh-CN"
         ? diagnostics.map((reason) => pptxReason(locale, reason))
         : diagnostics,
-    data: state,
+    data:
+      pictureOffset && frame
+        ? {
+            ...state,
+            transformFrame: {
+              ...frame,
+              x: frame.x + pictureOffset.x,
+              y: frame.y + pictureOffset.y,
+            },
+          }
+        : state,
   };
 }
 

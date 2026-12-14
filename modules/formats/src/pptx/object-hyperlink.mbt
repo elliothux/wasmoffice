@@ -56,9 +56,42 @@ fn hyperlink_properties(object : Object) -> Ref raise @failure.Failure {
 }
 
 ///|
+fn hyperlink_color_metadata(
+  source : Ref,
+  children : Array[@xml.Node],
+) -> String? {
+  let tree = source.tree
+  guard children is [list] &&
+    list.uri == drawing_uri &&
+    list.name == "extLst" &&
+    list.attributes.is_empty() &&
+    list.text.trim().is_empty() &&
+    tree.children.get(list.id).unwrap_or([]) is [extension] &&
+    extension.uri == drawing_uri &&
+    extension.name == "ext" &&
+    extension.text.trim().is_empty() &&
+    extension.attributes.length() == 1 &&
+    extension.attribute("uri") == Some("{A12FA001-AC4F-418D-AE19-62706E023703}") &&
+    tree.children.get(extension.id).unwrap_or([]) is [color] else {
+    return None
+  }
+  guard color.uri ==
+    "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor" &&
+    color.name == "hlinkClr" &&
+    color.attributes.length() == 1 &&
+    color.attribute("val") is Some("tx" | "hlink") &&
+    color.text.trim().is_empty() &&
+    tree.children.get(color.id).unwrap_or([]).is_empty() else {
+    return None
+  }
+  color.attribute("val")
+}
+
+///|
 fn hyperlink_node(
   properties : Ref,
   hover~ : Bool = false,
+  read_color_metadata~ : Bool = false,
 ) -> @xml.Node? raise @failure.Failure {
   let node = properties.child(
     if hover {
@@ -69,6 +102,7 @@ fn hyperlink_node(
   )
   guard node is Some(source) else { return None }
   let raw = source.tree.document.source()[source.node.start:source.node.end]
+  let children = source.tree.children.get(source.node.id).unwrap_or([])
   guard source.node.attributes.all(a => {
       (a.uri == relationship_uri && a.name == "id") ||
       (
@@ -78,7 +112,13 @@ fn hyperlink_node(
         )
       )
     }) &&
-    source.tree.children.get(source.node.id).unwrap_or([]).is_empty() &&
+    (
+      children.is_empty() ||
+      (
+        read_color_metadata &&
+        hyperlink_color_metadata(source, children) is Some(_)
+      )
+    ) &&
     source.node.text.is_empty() &&
     !raw.contains("<!--") &&
     !raw.contains("<?") else {
@@ -106,19 +146,26 @@ fn Session::read_hyperlink(
 }
 
 ///|
+const UnresolvedStaticHyperlink : String = "Unresolved hyperlink relationship"
+
+///|
 fn Session::read_hyperlink_at(
   self : Session,
   properties : Ref?,
   owner : String,
   links : ReadOnlyArray[@opc.Relationship],
   hover~ : Bool = false,
+  read_color_metadata~ : Bool = false,
 ) -> (String, String)? raise @failure.Failure {
   guard properties is Some(properties) &&
-    hyperlink_node(properties, hover~) is Some(node) else {
+    hyperlink_node(properties, hover~, read_color_metadata~) is Some(node) else {
     return None
   }
   let id = node.attribute("id", uri=relationship_uri).unwrap_or("")
   let action = node.attribute("action").unwrap_or("")
+  if id.is_empty() && action == "ppaction://noaction" {
+    return None
+  }
   if action.has_prefix("ppaction://hlinkshowjump?jump=") {
     let target = action["ppaction://hlinkshowjump?jump=".length():].to_owned()
     guard navigation_action(target) else {
@@ -128,7 +175,12 @@ fn Session::read_hyperlink_at(
   }
   guard links.iter().find_first(link => link.owner == owner && link.id == id)
     is Some(link) else {
-    @failure.reject("protected-content", "Unresolved hyperlink relationship")
+    let reason = if action.is_empty() || action == "ppaction://hlinksldjump" {
+      UnresolvedStaticHyperlink
+    } else {
+      "Unsupported hyperlink target or action"
+    }
+    @failure.reject("protected-content", reason)
   }
   if link.external &&
     link.kind == relationship_uri + "/hyperlink" &&

@@ -1,4 +1,26 @@
 ///|
+fn pdf_object_matrix(
+  object : @syntax.PdfObject,
+) -> @layout.Matrix raise @failure.Failure {
+  if object == @syntax.PdfNull {
+    return @layout.Matrix::identity()
+  }
+  guard object is PdfArray([a, b, c, d, e, f]) else {
+    @failure.reject("invalid-pdf", "Invalid PDF matrix")
+  }
+  let result : @layout.Matrix = {
+    a: number(a),
+    b: number(b),
+    c: number(c),
+    d: number(d),
+    e: number(e),
+    f: number(f),
+  }
+  ignore(result.inverse())
+  result
+}
+
+///|
 fn pdf_rectangle(
   x : Double,
   y : Double,

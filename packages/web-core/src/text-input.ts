@@ -29,6 +29,7 @@ export interface NativeInputHost<State extends { revision: number }> {
   ): Promise<void>;
   changed(state: State, relayout?: boolean, reveal?: boolean): Promise<void>;
   history(redo: boolean): Promise<void>;
+  report(error: Error): void;
   stop(error: Error): void;
 }
 
@@ -231,7 +232,8 @@ export class TextEditSession<State extends { revision: number }> {
     )
       return;
     this.input.value = "";
-    this.host.stop(
+    this.endGroup();
+    this.host.report(
       new Error("Unsupported native input was not applied to the document"),
     );
   };

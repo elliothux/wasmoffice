@@ -68,7 +68,21 @@ fn Session::prepare_fitted(
     }
     if target.body.fit == "resize" {
       let geometry = resize_text_frame(target, probe, profile)
-      for change in resized_frame_changes(original.object(id), geometry) {
+      let before = original.object(id)
+      let requested = resized_frame_changes(before, target.geometry.unwrap())
+      for index = changes.length() - 1; index >= 0; index = index - 1 {
+        let change = changes[index]
+        if requested.any(item => {
+            item.node == change.node &&
+            item.offset == change.offset &&
+            item.length == change.length &&
+            item.xml == change.xml
+          }) {
+          ignore(changes.remove(index))
+          refit = true
+        }
+      }
+      for change in resized_frame_changes(before, geometry) {
         refit = true
         let existing = changes.search_by(item => {
           item.node == change.node &&
@@ -137,7 +151,13 @@ fn normal_fit_changes(
       changes[1].length == 0 {
       return [{ ..changes[0], xml: changes[0].xml + changes[1].xml, }]
     }
-  } else {
+  } else if (object.body.fontScale.unwrap_or(1) * 100000)
+    .round()
+    .to_int()
+    .to_string() !=
+    value ||
+    (object.body.lineSpaceReduction * 100000).round().to_int().to_string() !=
+    reduction {
     let xml = "<a:normAutofit xmlns:a=\"\{drawing_uri}\" fontScale=\"\{value}\" lnSpcReduction=\"\{reduction}\"/>"
     if properties is Some(properties) {
       changes.push(insertion(properties.node, xml))

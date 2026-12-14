@@ -356,5 +356,7 @@ pub fn read_native_pie(
     workbook,
     data,
     native_pie: Some({ colors, explosions, first_angle, }),
+    extended: None,
+    combination: None,
   }
 }

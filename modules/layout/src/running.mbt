@@ -148,10 +148,7 @@ fn running_lines(
         {
           ..area.pages[0],
           lines,
-          borders: area.pages[0].borders.map(b => {
-            ..b,
-            rect: { ..b.rect, y: b.rect.y + offset, },
-          }),
+          borders: area.pages[0].borders.map(border => border.shifted(0, offset)),
           fills: area.pages[0].fills.map(f => { ..f, y: f.y + offset, }),
           cellAreas: [],
         },

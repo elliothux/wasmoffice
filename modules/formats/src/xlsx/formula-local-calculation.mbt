@@ -7,7 +7,8 @@ priv struct PointDependents {
 ///|
 fn Expression::supports_point_recalculation(self : Expression) -> Bool {
   match self {
-    Constant(_) | Reference(_, _, _) => true
+    Constant(_) | Reference(_, _, None) => true
+    Unary("#", _) => false
     Unary(_, value) => value.supports_point_recalculation()
     Binary(_, left, right) =>
       left.supports_point_recalculation() &&
@@ -28,6 +29,7 @@ fn Range::point(self : Range) -> Address? {
 ///|
 fn Calculation::point_dependents(self : Calculation) -> PointDependents? {
   guard !self.manual &&
+    self.circular_cells.is_empty() &&
     self.uncomputed.is_empty() &&
     self.hyperlinks.is_empty() &&
     self.expressions

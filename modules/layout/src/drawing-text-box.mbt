@@ -1,10 +1,24 @@
 ///|
-#derive(ToJson)
 pub(all) struct DrawingTextBoxProperties {
   insets : Array[Double]
   anchor : String
   wrap : Bool
   clip : Bool
+  direction : String?
+}
+
+///|
+pub impl ToJson for DrawingTextBoxProperties with fn to_json(self) {
+  let fields : Map[String, Json] = {
+    "insets": Json(self.insets),
+    "anchor": Json(self.anchor),
+    "wrap": Json(self.wrap),
+    "clip": Json(self.clip),
+  }
+  if self.direction is Some(direction) {
+    fields["direction"] = Json(direction)
+  }
+  Json::object(fields)
 }
 
 ///|
@@ -21,6 +35,7 @@ pub struct DrawingTextBox {
   bottomBorders : Map[Int32, (Double, BorderStyle)]
   borders : Array[TableStroke]
   flowFrames : Array[(Double, Double)]
+  direction : String?
 }
 
 ///|
@@ -35,6 +50,7 @@ pub fn DrawingTextBox::new(
   clip : Bool,
   bottomBorders~ : Map[Int32, (Double, BorderStyle)] = Map([]),
   flowFrames~ : Array[(Double, Double)] = [],
+  direction? : String,
 ) -> DrawingTextBox {
   {
     paragraphs,
@@ -46,12 +62,18 @@ pub fn DrawingTextBox::new(
     bottomBorders,
     borders: [],
     flowFrames,
+    direction,
   }
 }
 
 ///|
 pub fn DrawingTextBox::paragraphs(self : DrawingTextBox) -> Array[Paragraph] {
   self.paragraphs
+}
+
+///|
+pub fn DrawingTextBox::linked(self : DrawingTextBox) -> Bool {
+  !self.flowFrames.is_empty()
 }
 
 ///|
@@ -64,20 +86,25 @@ pub fn DrawingTextBox::properties(
     anchor: self.anchor,
     wrap: self.wrap,
     clip: self.clip,
+    direction: self.direction,
   }
 }
 
 ///|
 pub impl ToJson for DrawingTextBox with fn to_json(self) {
-  {
-    "paragraphs": self.paragraphs,
-    "insets": self.insets,
-    "anchor": self.anchor,
-    "wrap": self.wrap,
-    "clip": self.clip,
-    "bottomBorders": self.bottomBorders,
-    "flowFrames": self.flowFrames,
+  let fields : Map[String, Json] = {
+    "paragraphs": Json(self.paragraphs),
+    "insets": Json(self.insets),
+    "anchor": Json(self.anchor),
+    "wrap": Json(self.wrap),
+    "clip": Json(self.clip),
+    "bottomBorders": Json(self.bottomBorders),
+    "flowFrames": Json(self.flowFrames),
   }
+  if self.direction is Some(direction) {
+    fields["direction"] = Json(direction)
+  }
+  Json::object(fields)
 }
 
 ///|
@@ -95,6 +122,7 @@ fn DrawingTextBox::validate(
   guard self.insets.length() == 4 &&
     self.insets.all(v => !v.is_nan() && !v.is_inf() && v >= 0 && v <= 14400) &&
     ["t", "ctr", "b"].contains(self.anchor) &&
+    self.direction is (None | Some("vert" | "eaVert")) &&
     self.paragraphs.length() > 0 &&
     self.paragraphs.length() <= 256 else {
     @failure.reject("invalid-drawing", "Invalid text box body")
@@ -159,6 +187,7 @@ fn DrawingFrame::prepare_text(
   self : DrawingFrame,
   probe : TextProbe,
   profile : Map[String, String],
+  linked_limit~ : Double? = None,
 ) -> DrawingFrame raise @failure.Failure {
   if self.content is Math(formula) {
     return formula.prepare(probe, profile)
@@ -173,10 +202,17 @@ fn DrawingFrame::prepare_text(
   if !text.flowFrames.is_empty() {
     return self.prepare_linked_text(probe, profile)
   }
-  let area = self.text_box_rect(shape, text)
+  let physical = self.text_box_rect(shape, text)
+  let vertical = text.direction.map(_ => {
+    vertical_text_matrix(physical.x + physical.width, physical.y)
+  })
+  let area : Border = if vertical is Some(_) {
+    { x: 0, y: 0, width: physical.height, height: physical.width, }
+  } else {
+    physical
+  }
   let left = area.x
   let top = area.y
-  let bottom = self.height - area.y - area.height
   let width = area.width
   let lines : Array[Line] = []
   let borders : Array[TableStroke] = []
@@ -185,12 +221,17 @@ fn DrawingFrame::prepare_text(
   let mut after = 0.0
   let mut gap = 0.0
   let mut terminal = 0.0
+  let mut full = false
   for paragraph in text.paragraphs {
     paragraph.validate_spacing(14400)
     let measured = cache.lines(probe, paragraph, profile, width, wrap=text.wrap)
     y += after.max(paragraph.before) + gap
     for index, item in measured {
       let line = item.spaced(paragraph.line, index == 0)
+      if linked_limit is Some(limit) && y + line.height > limit + 0.000001 {
+        full = true
+        break
+      }
       lines.push({
         ..line,
         x: line.x + left,
@@ -212,6 +253,9 @@ fn DrawingFrame::prepare_text(
       y += line.height
       gap = paragraph.line.gap(item.textHeight)
     }
+    if full {
+      break
+    }
     if text.bottomBorders.get(paragraph.id) is Some((space, edge)) {
       // ONLYOFFICE Paragraph.drawBorders extends horizontal edges by 0.5 mm.
       let extension = 36.0 / 25.4
@@ -224,6 +268,7 @@ fn DrawingFrame::prepare_text(
         },
         color: edge.color,
         width: edge.width,
+        diagonal: None,
       })
       y += space + edge.width
     }
@@ -231,7 +276,7 @@ fn DrawingFrame::prepare_text(
     terminal = paragraph.line.terminal_gap(paragraph.nominalSize)
   }
   y += after + terminal
-  let spare = (self.height - bottom - y).max(0)
+  let spare = (area.y + area.height - y).max(0)
   let offset = if text.anchor == "b" {
     spare
   } else if text.anchor == "ctr" {
@@ -245,11 +290,15 @@ fn DrawingFrame::prepare_text(
       ..text,
       borders: borders.map(border => {
         ..border,
-        rect: { ..border.rect, y: border.rect.y + offset, },
+        rect: {
+          let rect = { ..border.rect, y: border.rect.y + offset, }
+          vertical.map(matrix => matrix.rectangle(rect)).unwrap_or(rect)
+        },
       }),
       lines: lines.map(line => {
         ..line,
         y: line.y + offset,
+        vertical,
         runs: line.runs.map(run => { ..run, baseline: run.baseline + offset, }),
       }),
     }),

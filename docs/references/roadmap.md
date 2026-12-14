@@ -48,24 +48,24 @@
 | [C0 真实文件可用性与兼容补齐](../implemented/c0-real-file-compatibility.md) | 首批 51 份候选文件能打开、主要内容可见，已支持操作可安全保存 | P0 / P1 | `implemented`；48 份正向与 3 份控制符合预期，128 条登记浏览器流程通过 |
 | [R3 保留场景渲染、按需媒体恢复与差分质量门禁](../implemented/r3-retained-scene-and-quality-gates.md) | 四格式增量编辑与保留场景、媒体按需采样与恢复、大型 PPTX 区间替图、同字体对照与独立质量门禁 | P0 / P1 | `implemented` |
 | [P15 单格式引擎、区间流式读写与崩溃重放](../p15-streaming-runtime-and-recovery.md) | 按格式加载，大文件可按需读写，Worker 丢失后恢复编辑 | P0 / P1 | P15.1 `implemented`，P15.2–P15.5 `planned`。沿用 R3 区间读取与降级基线 |
-| [P16 XLSX 公式、动态数组与数据兼容](../p16-xlsx-calculation-and-data-parity.md) | 复杂公式、数组溢出、数据分析、区域显示可靠重算并保存 | P0 / P1 | `planned`。保留原四项探针结果，独立验证 100 份以上上游原件 |
-| [P17 DOCX 专业版式、CJK、表格绕排与内容控件](../p17-docx-layout-cjk-and-controls.md) | 编辑专业版式与模板，跨页保留布局和源结构 | P0 / P1 | `planned`。以 100 份以上 DOCX 的独立布局断言验收 |
-| [P18 PDF 字体色彩、原位编辑与转换](../p18-pdf-rendering-editing-and-conversion.md) | 阅读、编辑和转换专业 PDF，安全处理受保护结构 | P0 / P1 | `planned`。独立验证 100 份以上上游原件 |
-| [P19 PPTX 复合几何、SmartArt、特效与放映](../p19-pptx-graphics-smartart-and-motion.md) | 编辑复合图稿、播放动画、输出整稿和讲义 | P0 / P1 | `planned`。100 份以上上游原件通过锁字体视觉与整稿 PDF 门禁 |
+| [P16 XLSX 公式、动态数组与数据兼容](../implemented/p16-xlsx-calculation-and-data-parity.md) | 复杂公式、数组溢出、数据分析、区域显示可靠重算并保存 | P0 / P1 | `implemented`。814 份原件中 188 份通过完整流程，保留四项原探针的兼容差异 |
+| [P17 DOCX 专业版式、CJK、表格绕排与内容控件](../implemented/p17-docx-layout-cjk-and-controls.md) | 编辑专业版式与模板，跨页保留布局和源结构 | P0 / P1 | `implemented`。147 份 DOCX 通过独立布局核对，138 份完成生命周期 |
+| [P18 PDF 字体色彩、原位编辑与转换](../implemented/p18-pdf-rendering-editing-and-conversion.md) | 阅读、编辑和转换专业 PDF，安全处理受保护结构 | P0 / P1 | `implemented`。154 份新上游原件通过独立验证 |
+| [P19 PPTX 复合几何、SmartArt、特效与放映](../implemented/p19-pptx-graphics-smartart-and-motion.md) | 编辑复合图稿、播放动画、输出整稿和讲义 | P0 / P1 | `implemented`。129 份上游 PPTX 通过视觉和完整编辑链 |
 | [P20 次要与外围能力](../p20-peripheral-capabilities.md) | Diff、AI 命令、OCR/校对、签名与协作 | P2 | `planned`。基于 P15–P19 的核心能力及 P21.1 已验证入口 |
-| [P21 跨宿主与非浏览器运行时](../p21-cross-host-runtime.md) | CLI 和一个明确的非浏览器宿主复用核心 | P2 | P21.1 探针已通过。P21.2–P21.3 `planned`，在 P20 后推进 |
+| [P21 跨宿主与非浏览器运行时](../p21-cross-host-runtime.md) | CLI 和一个明确的非浏览器宿主复用核心，以及可分发 SDK | P2 | P21.1 探针已通过。P21.2–P21.3 `planned`，在 P20 后推进；P21.4 发布与分发 `planned`，无 P20 依赖，可并行 |
 
 ### 分步推进顺序
 
 R2、R3 和 C0 已交付增量传输、核心缓存、对象级降级和首批真实文件验收。统一账本按文件及操作登记后续资格。[兼容性矩阵](compatibility.md#当前证据账本)
 
 1. **P15** 收口单格式引擎，继续四格式区间读写、崩溃重放和 OOXML 容器验收。
-2. **P16** 补齐 XLSX 公式、数据兼容与工作簿独立重算对照。
-3. **P17** 补齐 DOCX 专业布局、控件与 LibreOffice 布局对照。
-4. **P18** 补齐 PDF 专业阅读、原位编辑、表单与转换。
-5. **P19** 补齐 PPTX 复杂图稿、整稿输出和放映。
+2. **P16（已完成）** 交付 XLSX 公式、数据兼容与工作簿独立重算对照。
+3. **P17（已完成）** 交付 DOCX 专业布局、控件与 LibreOffice 独立验收。
+4. **P18（已完成）** 交付 PDF 专业阅读、原位编辑、表单、加密另存及复杂转换。
+5. **P19（已完成）** 交付 PPTX 复合图稿、整稿输出、动画放映和讲义。
 6. **P20** 在核心功能与独立性探针基础上接入外围能力。
-7. **P21** 复用 P21.1 探针验证的入口，交付 CLI 与非浏览器宿主。
+7. **P21** 复用 P21.1 探针验证的入口，交付 CLI、非浏览器宿主与发布分发。
 
 四格式各有独立前端入口和 Wasm，公共 Loader 负责共享编译。R1 完成领域拆包，R2 开始分发单格式 Wasm，P15.1 完成分发收口。[开发说明](development.md#公开入口与共享加载)
 
@@ -87,7 +87,7 @@ R2、R3 和 C0 已交付增量传输、核心缓存、对象级降级和首批�
 
 交付结果归 [P13](../implemented/p13-pdf-core.md)。创建/阅读、页面整理、正文/叠加、批注/表单、真实脱敏、输出/转换六批最低范围已交付。基于 R1 的领域包与共享 Wasm，扩展现有源对象事务和多页资源；PDF → Office 在 MoonBit 中复用 P10–P12 的创建与保存。真实脱敏使用独立清理输出，普通删除和裁剪不承担脱敏语义。
 
-当前 API 与保护边界归[格式合同](formats/pdf.md#pdf-输入与文档操作)，定向证据归[测试说明](testing.md)。P14 已覆盖选定文件，更广 PDF 兼容归 [P18](../p18-pdf-rendering-editing-and-conversion.md)。OCR 和证书签名归 [P20](../p20-peripheral-capabilities.md)。已有签名、资源和完整性保护随核心功能保留。
+当前 API 与保护边界归[格式合同](formats/pdf.md#pdf-输入与文档操作)，定向证据归[测试说明](testing.md)。P14 已覆盖选定文件，更广 PDF 兼容归 [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md)。OCR 和证书签名归 [P20](../p20-peripheral-capabilities.md)。已有签名、资源和完整性保护随核心功能保留。
 
 ### P14 兼容与性能（已完成）
 

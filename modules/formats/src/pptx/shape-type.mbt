@@ -6,7 +6,7 @@ fn Session::shape_type_reason(self : Session, object : Object) -> String {
   }
   try {
     guard object.source.node.name == "sp" &&
-      supported_shape(object.preset) &&
+      (supported_shape(object.preset) || object.custom is Some(_)) &&
       !line_shape(object.preset) &&
       object.geometry is Some(_) else {
       return "Shape type editing requires a supported closed shape"
@@ -89,7 +89,9 @@ fn Session::shape_type_changes(
     changes.push(
       paint_child_change(
         properties,
-        properties.child("prstGeom").map(value => value.node),
+        properties
+        .child(if object.preset == "custom" { "custGeom" } else { "prstGeom" })
+        .map(value => value.node),
         "<a:prstGeom xmlns:a=\"\{drawing_uri}\" prst=\"\{preset}\"><a:avLst/></a:prstGeom>",
         properties.tree.children
         .get(properties.node.id)
@@ -101,6 +103,11 @@ fn Session::shape_type_changes(
     updated[id] = {
       ..object,
       preset,
+      custom: if legacy_shape(preset) {
+        None
+      } else {
+        read_data_preset(preset, None)
+      },
       adjustments: read_shape_adjustments(None, preset),
       uturn_turn: (0.4375, 0.75),
     }

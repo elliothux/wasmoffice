@@ -60,6 +60,7 @@ fn table_style_query(table : DrawingTable, reason : String) -> TableStyleQuery {
 fn Session::set_table_style(
   self : Session,
   settings : TableStyleSettings,
+  preserve_direct_formatting : Bool,
   probe : @layout.TextProbe,
   profile : Map[String, String],
 ) -> Json raise @failure.Failure {
@@ -127,11 +128,13 @@ fn Session::set_table_style(
       ),
     )
   }
-  for row in table.rows {
-    for cell in row.cells {
-      if cell.source.child("tcPr") is Some(properties) &&
-        cleared_table_cell(properties) is Some(markup) {
-        changes.push(table_source_change(properties, markup))
+  if !preserve_direct_formatting || settings.id != table.style.id {
+    for row in table.rows {
+      for cell in row.cells {
+        if cell.source.child("tcPr") is Some(properties) &&
+          cleared_table_cell(properties) is Some(markup) {
+          changes.push(table_source_change(properties, markup))
+        }
       }
     }
   }

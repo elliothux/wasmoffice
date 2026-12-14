@@ -266,6 +266,21 @@ let gesture_handlers : Map[
     let command : DragRequest = @common.request(input)
     let profile : GestureProfile = @common.request(input)
     let revision = command.revision.value
+    if (command.candidateId, command.kind) is (None, Some(kind)) {
+      return session.commit_pointer_drag(
+        revision,
+        kind,
+        command.dx.value,
+        command.dy.value,
+        command.handle.value,
+        command.tolerance.map(value => value.value).unwrap_or(0),
+        command.shift.unwrap_or(false),
+        command.center.unwrap_or(false),
+        command.start.map(point => (point.x.value, point.y.value)),
+        context.probe,
+        profile.profile.value,
+      )
+    }
     errdefer (if command.candidateId is Some(id) {
       discard_candidate(session, revision, id.value)
     })
@@ -335,6 +350,7 @@ let gesture_handlers : Map[
       context.probe,
       target.profile.value,
       context.images,
+      start?=command.start.map(point => (point.x.value, point.y.value)),
       save_scene=bytes => context.output.add(bytes),
     )
   },

@@ -70,17 +70,10 @@ fn widget_color(
 }
 
 ///|
-fn field_appearance(
-  tx : PdfTransaction,
-  field : FormField,
-  widget_id : Int32,
-  page : SourcePage,
-  text : String,
-  supplied : @layout.TextProbe,
-  profile : Map[String, String],
-) -> @syntax.PdfObject raise {
-  let document = tx.session.document
-  let widget = tx.object(widget_id)
+fn widget_appearance_box(
+  document : @pdflite.PdfDocument,
+  widget : @syntax.PdfObject,
+) -> (Double, Double, Double, String, String) raise {
   let (x, y, r, t) = rectangle(get(document, widget, "Rect"))
   let width = r - x
   let height = t - y
@@ -152,10 +145,13 @@ fn field_appearance(
       "protected-content", "Dashed text widget border is unsupported",
     )
   }
-  let padding = border + 2
-  guard width > padding * 2 && height > padding * 2 else {
-    @failure.reject("invalid-text", "PDF field has no available text area")
-  }
+  (width, height, border, background, border_color)
+}
+
+///|
+fn field_default_appearance(
+  field : FormField,
+) -> (@pdfcore.PdfName, Double, String, Int32) raise {
   guard field.attributes.get("DA") is Some(PdfString(da)) else {
     @failure.reject(
       "protected-content", "Text field requires a default appearance",
@@ -188,6 +184,61 @@ fn field_appearance(
   guard [0, 1, 2].contains(alignment) else {
     @failure.reject("protected-content", "Unsupported text field alignment")
   }
+  (font_name, size, color, alignment)
+}
+
+///|
+fn field_resources(
+  document : @pdflite.PdfDocument,
+  page : SourcePage,
+) -> @syntax.PdfObject raise @failure.Failure {
+  let catalog = resolve(document, @syntax.PdfIndirect(document.root()))
+  let form = get(document, catalog, "AcroForm")
+  let resources = get(document, form, "DR")
+  if resources == @syntax.PdfNull {
+    page.resources
+  } else {
+    resources
+  }
+}
+
+///|
+fn field_appearance(
+  tx : PdfTransaction,
+  field : FormField,
+  widget_id : Int32,
+  page : SourcePage,
+  text : String,
+  supplied : @layout.TextProbe,
+  profile : Map[String, String],
+) -> @syntax.PdfObject raise {
+  let document = tx.session.document
+  let widget = tx.object(widget_id)
+  if field.needAppearances && widget_normal(document, widget) == @syntax.PdfNull {
+    let probe = @layout.TextProbe::new(embedded_faces=true)
+    defer probe.close()
+    return tx.add(
+      dynamic_variable_appearance(
+        document,
+        field,
+        widget,
+        page,
+        text,
+        probe,
+        supplied,
+        profile,
+        strict=true,
+      ),
+    )
+  }
+  let (width, height, border, background, border_color) = widget_appearance_box(
+    document, widget,
+  )
+  let padding = border + 2
+  guard width > padding * 2 && height > padding * 2 else {
+    @failure.reject("invalid-text", "PDF field has no available text area")
+  }
+  let (font_name, size, color, alignment) = field_default_appearance(field)
   let explicit = match @layout.font_profile_identity(profile, "form") {
     Some(identity) => Some(identity)
     None =>
@@ -210,14 +261,7 @@ fn field_appearance(
     for index, info in supplied.font_info() {
       ignore(probe.add_font(supplied.font_bytes(index), info.identity))
     }
-    let catalog = resolve(document, @syntax.PdfIndirect(document.root()))
-    let form = get(document, catalog, "AcroForm")
-    let resources = get(document, form, "DR")
-    let resources = if resources == @syntax.PdfNull {
-      page.resources
-    } else {
-      resources
-    }
+    let resources = field_resources(document, page)
     let font = font_resource(
       document,
       resources,

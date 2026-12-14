@@ -13,4 +13,12 @@ export interface ParagraphFrame {
   horizontalSpace: number;
   verticalSpace: number;
   borders: Record<string, [number, DocxBorderStyle]>;
+  dropCap?: {
+    mode: "drop" | "margin";
+    lines: number;
+    position: number;
+    bodyHeight?: number;
+    bodySize?: number;
+    bodyBefore: number;
+  };
 }

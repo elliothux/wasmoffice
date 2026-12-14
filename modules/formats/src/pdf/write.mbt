@@ -316,7 +316,7 @@ pub fn write(
               }),
             )
           }
-          Clip(clip) => {
+          Clip(clip) | ImageFrame(clip) => {
             matrices.push(world)
             ops.push(@content.Op_q)
             scopes += 1
@@ -562,8 +562,11 @@ pub fn write(
                     glyph.id.reinterpret_as_int(),
                     glyph_text(run, index),
                   )]
-                if glyph.strokeWidth > 0 {
+                let invisible = glyph.outline.is_empty()
+                if glyph.strokeWidth > 0 || invisible {
                   ops.push(@content.Op_q)
+                }
+                if glyph.strokeWidth > 0 {
                   ops.push(@content.Op_w(glyph.strokeWidth * glyph.scale))
                   ops.push(
                     @content.Op_RG(
@@ -574,7 +577,9 @@ pub fn write(
                   )
                 }
                 ops.push(@content.Op_BT)
-                if glyph.strokeWidth > 0 {
+                if invisible {
+                  ops.push(@content.Op_Tr(3))
+                } else if glyph.strokeWidth > 0 {
                   ops.push(@content.Op_Tr(2))
                 }
                 ops.push(
@@ -602,7 +607,7 @@ pub fn write(
                   ),
                 )
                 ops.push(@content.Op_ET)
-                if glyph.strokeWidth > 0 {
+                if glyph.strokeWidth > 0 || invisible {
                   ops.push(@content.Op_Q)
                 }
               }

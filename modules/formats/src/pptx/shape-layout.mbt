@@ -18,8 +18,15 @@ fn Object::path_style(
 }
 
 ///|
-fn path_shade(color : String) -> String raise @failure.Failure {
-  rgb_hex(hex_color(color).map(channel => channel * 0.8))
+fn path_shade(color : String, mode : String) -> String raise @failure.Failure {
+  let (factor, shift) = match mode {
+    "darken" => (0.6, 0.0)
+    "darkenLess" => (0.8, 0.0)
+    "lighten" => (0.6, 0.4)
+    "lightenLess" => (0.8, 0.2)
+    _ => return color
+  }
+  rgb_hex(hex_color(color).map(channel => channel * factor + shift))
 }
 
 ///|
@@ -32,7 +39,7 @@ fn Object::paint_shape_path(
   style : @layout.PathStyle,
   fill~ : Bool,
   stroke~ : String,
-  darken_less~ : Bool = false,
+  shade~ : String = "norm",
 ) -> Unit raise @failure.Failure {
   if fill && geometry.width > 0 && geometry.height > 0 {
     if self.image is Some(_) {
@@ -47,7 +54,13 @@ fn Object::paint_shape_path(
           Transform({ ..@layout.Matrix::identity(), e: bounds.x, f: bounds.y, }),
         )
       }
-      primitives.append(gradient.paint(bounds.width, bounds.height))
+      primitives.append(
+        gradient.paint(
+          bounds.width,
+          bounds.height,
+          world=if self.gradient_fixed { Some(geometry.matrix) } else { None },
+        ),
+      )
       if bounds.x != 0 || bounds.y != 0 {
         primitives.push(Restore)
       }
@@ -57,10 +70,35 @@ fn Object::paint_shape_path(
   // As in ONLYOFFICE ShapeDrawer, path shading changes a solid brush only.
   let color = if !fill || self.fill.is_empty() {
     ""
-  } else if darken_less {
-    path_shade(self.fill)
   } else {
-    self.fill
+    path_shade(self.fill, shade)
   }
   primitives.push(Path(path, color, stroke, self.line_width, style))
+}
+
+///|
+fn Object::paint_custom_paths(
+  self : Object,
+  geometry : Geometry,
+  paths : Array[CustomPath],
+  tile_sizes : Map[String, (Int32, Int32)],
+  primitives : Array[@layout.PositionedPrimitive],
+) -> Unit raise @failure.Failure {
+  let style = self.path_style()
+  for path in paths {
+    let fill = path.fill != "none" && self.has_fill()
+    let stroke = if path.stroke { self.stroke } else { "" }
+    if fill || !stroke.is_empty() {
+      self.paint_shape_path(
+        geometry,
+        path.segments,
+        tile_sizes,
+        primitives,
+        style,
+        fill~,
+        stroke~,
+        shade=path.fill,
+      )
+    }
+  }
 }

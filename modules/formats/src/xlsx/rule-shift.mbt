@@ -29,12 +29,32 @@ fn shift_rule_expression(text : String) -> Expression? raise @failure.Failure {
     return None
   }
   let body = text.strip_prefix("=").unwrap_or(text[:]).to_owned()
-  Some(parse_formula(body)) catch {
+  let expression = parse_formula(body) catch {
     @failure.Failure(code~, ..) if code != "limit-exceeded" =>
       @failure.reject(
         "protected-content", "Rule formula requires supported reference syntax",
       )
     error => raise error
+  }
+  guard !expression.has_spill_reference() else {
+    @failure.reject(
+      "protected-content", "Rule ranges require fixed reference geometry",
+    )
+  }
+  Some(expression)
+}
+
+///|
+fn Expression::has_spill_reference(self : Expression) -> Bool {
+  match self {
+    Unary("#", _) => true
+    Unary(_, operand) => operand.has_spill_reference()
+    Binary(_, left, right) =>
+      left.has_spill_reference() || right.has_spill_reference()
+    Function(_, args) => args.any(Expression::has_spill_reference)
+    Invocation(callee, args) =>
+      callee.has_spill_reference() || args.any(Expression::has_spill_reference)
+    _ => false
   }
 }
 
@@ -56,6 +76,19 @@ fn Expression::rule_key(
   anchor : Address,
 ) -> Json raise @failure.Failure {
   match self {
+    External(qualifier, reference) =>
+      Json::array([
+        Json("external"),
+        Json(qualifier.source()),
+        reference.rule_key(anchor),
+      ])
+    SheetSpan(first, last, reference) =>
+      Json::array([
+        Json("sheet-span"),
+        Json(first),
+        Json(last),
+        reference.rule_key(anchor),
+      ])
     Structured(name, selector) =>
       Json::array([
         Json("table"),
@@ -64,7 +97,8 @@ fn Expression::rule_key(
       ])
     Named(sheet, name) =>
       Json::array([Json("name"), Json(sheet), Json(name.to_upper())])
-    Constant(_) => Json::array([Json("constant"), Json(self.source())])
+    Constant(_) | Omitted | ArrayLiteral(_) =>
+      Json::array([Json("constant"), Json(self.source())])
     Reference(sheet, first, last) =>
       Json::array([
         Json("reference"),
@@ -77,15 +111,23 @@ fn Expression::rule_key(
       Json::array([Json(op), left.rule_key(anchor), right.rule_key(anchor)])
     Function(name, args) =>
       Json::array([Json(name), Json(args.map(v => v.rule_key(anchor)))])
+    Invocation(callee, args) =>
+      Json::array([
+        Json("call"),
+        callee.rule_key(anchor),
+        Json(args.map(v => v.rule_key(anchor))),
+      ])
   }
 }
 
 ///|
 fn Expression::relative_rule(self : Expression) -> Bool {
   match self {
+    External(_, reference) => reference.relative_rule()
+    SheetSpan(_, _, reference) => reference.relative_rule()
     Structured(_, _) => true
     Named(_, _) => false
-    Constant(_) => false
+    Constant(_) | Omitted | ArrayLiteral(_) => false
     Reference(_, first, last) =>
       !first.fixed_row ||
       !first.fixed_column ||
@@ -93,6 +135,8 @@ fn Expression::relative_rule(self : Expression) -> Bool {
     Unary(_, value) => value.relative_rule()
     Binary(_, left, right) => left.relative_rule() || right.relative_rule()
     Function(_, args) => args.any(Expression::relative_rule)
+    Invocation(callee, args) =>
+      callee.relative_rule() || args.any(Expression::relative_rule)
   }
 }
 

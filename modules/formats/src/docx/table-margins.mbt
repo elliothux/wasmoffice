@@ -101,9 +101,7 @@ fn table_margin_defaults(
     bottom: 0,
     left: 5.4,
   }
-  if tree.child(table, "tblPr").bind(p => tree.value(p, "tblStyle"))
-    is Some(key) &&
-    styles.tree is Some(source) {
+  if styles.table_key(tree, table) is Some(key) && styles.tree is Some(source) {
     for style in styles.chain(key, diagnostics) {
       if source.child(style, "tblPr").bind(p => source.child(p, "tblCellMar"))
         is Some(id) {

@@ -76,6 +76,7 @@ fn TextProbe::shape_paragraph(
   geometry~ : Bool,
   caret_units? : Double,
   spacing~ : Map[Int32, Double] = Map([]),
+  typography? : EastAsianTypography,
   advances? : (Array[(Double, Double)], Int32),
   context? : (Array[Char], Int32),
   tracking~ : Double = 0,
@@ -88,6 +89,10 @@ fn TextProbe::shape_paragraph(
   // Spreadsheet fragments omit optional typography while retaining required script shaping.
   let kerning = if cell { "none" } else { kerning }
   let ligatures = ligatures && !cell
+  let compression = typography
+    .map(t => t.compression)
+    .unwrap_or("doNotCompress")
+  let grid = typography.bind(t => t.characterGrid)
   let measured = self.measured_shape
   self.measured_shape = None
   let inserted : Array[String] = []
@@ -379,8 +384,11 @@ fn TextProbe::shape_paragraph(
       trailing_space[offsets[run.end]] = gap
     }
     // The MoonBit shaper returns logical order; emit horizontal RTL in visual order.
+    let compress = compression == "compressPunctuation" ||
+      compression == "compressPunctuationAndJapaneseKana"
+    let adjusted = tracking != 0 || cell || compress || grid is Some(_)
     let cluster_widths : Map[Int32, Double] = Map([])
-    if tracking != 0 || cell {
+    if adjusted {
       for i in 0..<buffer.len() {
         let cluster = buffer.infos()[i].cluster
         cluster_widths[cluster] = cluster_widths.get(cluster).unwrap_or(0) +
@@ -406,7 +414,7 @@ fn TextProbe::shape_paragraph(
         position.x_advance.to_double() * ratio
       }
       let next = if run.level % 2 == 1 { i - 1 } else { i + 1 }
-      let extra = if (tracking != 0 || cell) &&
+      let extra = if adjusted &&
         !control &&
         (
           next < 0 ||
@@ -416,7 +424,25 @@ fn TextProbe::shape_paragraph(
         let width = cluster_widths.get(info.cluster).unwrap_or(0)
         // Spreadsheet shaping rounds each complete cluster's advance at 96 dpi.
         let rounded = if cell { (width / 0.75).round() * 0.75 } else { width }
-        let extra = (rounded + tracking).max(0) - width
+        let fitted = match text.get_char(info.cluster) {
+          Some(character) => {
+            let shrink = if compress && width >= size * 0.75 {
+              width *
+              east_asian_compression(
+                character,
+                compression == "compressPunctuationAndJapaneseKana",
+              )
+            } else {
+              0
+            }
+            match grid {
+              Some(grid) => grid.advance(character, (rounded - shrink).max(0))
+              None => rounded - shrink
+            }
+          }
+          None => rounded
+        }
+        let extra = (fitted + tracking).max(0) - width
         tracked[info.cluster] = extra
         extra
       } else {

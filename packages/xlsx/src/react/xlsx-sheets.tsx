@@ -560,7 +560,7 @@ export function freezeActions({
   disabled,
 }: SheetProps): RibbonAction[] {
   const t = messages(state.locale);
-  const { selection, sheet, frozen } = editor.currentState;
+  const { selection, sheet, frozen, split } = editor.currentState;
   const blocked =
     disabled ||
     state.mode !== "edit" ||
@@ -614,6 +614,41 @@ export function freezeActions({
       ),
     );
   actions.push(command(t.unfreezePanes, 0, 0));
+  const splitLabel =
+    state.locale === "zh-CN"
+      ? split
+        ? "取消拆分"
+        : "拆分窗格"
+      : split
+        ? "Remove split"
+        : "Split panes";
+  actions.push({
+    label: splitLabel,
+    icon: "grid",
+    disabled:
+      disabled ||
+      state.mode !== "edit" ||
+      !!state.document?.recoveryNeeded ||
+      !!editor.currentState.splitEditReason,
+    run: () =>
+      controller.run(() => {
+        const layout = editor.currentLayout;
+        const cell = layout?.cells.find(
+          (item) => item.cell.address === selection.anchor,
+        );
+        const x = cell ? cell.rect.x - (layout?.headerWidth ?? 0) : 0;
+        const y = cell ? cell.rect.y - (layout?.headerHeight ?? 0) : 0;
+        return editor.objects.editSheet(
+          {
+            action: "splitPanes",
+            xSplit: split ? 0 : Math.round(Math.max(0, x) * 20),
+            ySplit: split ? 0 : Math.round((y > 0 ? y : x > 0 ? 0 : 120) * 20),
+            ...(split ? {} : { topLeftCell: selection.anchor }),
+          },
+          sheet,
+        );
+      }),
+  });
   return actions;
 }
 
@@ -622,7 +657,7 @@ export function XlsxFrozen(props: SheetProps) {
   const t = messages(state.locale);
   const { selection, frozen } = editor.currentState;
   return (
-    <fieldset disabled={props.disabled || !!frozen.readOnlyReason}>
+    <fieldset disabled={props.disabled}>
       <legend>
         <Icon name="grid" />
         {t.freezePanes}

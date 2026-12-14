@@ -294,19 +294,23 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         part=name,
       )
     }
-    if zip64_extra(
-        source.read(extra_start, local_extra),
-        0,
-        local_extra,
-        base=extra_start,
-      )
-      is Some(sizes) {
-      // Some writers repeat ZIP32 sizes in a local ZIP64 extra field.
+    let local_sizes = zip64_extra(
+      source.read(extra_start, local_extra),
+      0,
+      local_extra,
+      base=extra_start,
+    )
+    let compressed32 = compressed.reinterpret_as_uint()
+    let decoded32 = decoded.reinterpret_as_uint()
+    if local_sizes is Some(sizes) {
+      // Some ZIP32 writers reserve the local ZIP64 fields and leave them zero.
       guard sizes.length() == 16 &&
-        u32(sizes, 0) == decoded.reinterpret_as_uint() &&
         u32(sizes, 4) == 0U &&
-        u32(sizes, 8) == compressed.reinterpret_as_uint() &&
-        u32(sizes, 12) == 0U else {
+        u32(sizes, 12) == 0U &&
+        (
+          (u32(sizes, 0) == decoded32 && u32(sizes, 8) == compressed32) ||
+          (u32(sizes, 0) == 0U && u32(sizes, 8) == 0U)
+        ) else {
         @failure.reject(
           "malformed-package",
           "Local ZIP64 sizes differ from the directory",
@@ -328,15 +332,12 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         )
       }
     } else {
+      let wide = local_sizes is Some(_)
+      let wide_required = wide &&
+        (u32(header, 18) == 0xffffffffU || u32(header, 22) == 0xffffffffU)
       guard (u32(header, 14) == 0U || u32(header, 14) == crc) &&
-        (
-          u32(header, 18) == 0U ||
-          size32(header, 18, base=local_start) == compressed
-        ) &&
-        (
-          u32(header, 22) == 0U ||
-          size32(header, 22, base=local_start) == decoded
-        ) else {
+        stream_size(header, 18, compressed, wide, local_start) &&
+        stream_size(header, 22, decoded, wide, local_start) else {
         @failure.reject(
           "malformed-package",
           "Conflicting descriptor metadata",
@@ -352,32 +353,19 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
       }
       let descriptor = source.read(
         local_end,
-        (central_start - local_end).min(16),
+        (central_start - local_end).min(if wide { 24 } else { 16 }),
       )
-      let start = if u32(descriptor, 0) == crc &&
-        u32(descriptor, 4) == compressed.reinterpret_as_uint() &&
-        u32(descriptor, 8) == decoded.reinterpret_as_uint() {
-        0
-      } else {
-        guard descriptor.length() == 16 && u32(descriptor, 0) == 0x08074b50U else {
-          @failure.reject(
-            "malformed-package",
-            "Invalid data descriptor",
-            part=name,
-          )
-        }
-        4
-      }
-      guard u32(descriptor, start) == crc &&
-        u32(descriptor, start + 4) == compressed.reinterpret_as_uint() &&
-        u32(descriptor, start + 8) == decoded.reinterpret_as_uint() else {
+      guard descriptor_size(
+          descriptor, crc, compressed32, decoded32, wide, wide_required,
+        )
+        is Some(size) else {
         @failure.reject(
           "malformed-package",
           "Invalid data descriptor",
           part=name,
         )
       }
-      local_end += start + 12
+      local_end += size
     }
     ranges.push((local_start, local_end))
     index[name] = {
@@ -420,6 +408,50 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
     inflated: 0,
     closed: false,
   }
+}
+
+///|
+fn stream_size(
+  header : BytesView,
+  offset : Int32,
+  expected : Int32,
+  local_zip64 : Bool,
+  base : Int32,
+) -> Bool raise @failure.Failure {
+  let value = u32(header, offset)
+  value == 0U ||
+  (local_zip64 && value == 0xffffffffU) ||
+  size32(header, offset, base~) == expected
+}
+
+///|
+fn descriptor_size(
+  bytes : BytesView,
+  crc : UInt32,
+  compressed : UInt32,
+  decoded : UInt32,
+  wide : Bool,
+  wide_required : Bool,
+) -> Int32? raise @failure.Failure {
+  for start in [0, 4] {
+    if bytes.length() < start + 12 ||
+      (start == 4 && u32(bytes, 0) != 0x08074b50U) ||
+      u32(bytes, start) != crc ||
+      u32(bytes, start + 4) != compressed {
+      continue
+    }
+    if wide &&
+      bytes.length() >= start + 20 &&
+      u32(bytes, start + 8) == 0U &&
+      u32(bytes, start + 12) == decoded &&
+      u32(bytes, start + 16) == 0U {
+      return Some(start + 20)
+    }
+    if !wide_required && u32(bytes, start + 8) == decoded {
+      return Some(start + 12)
+    }
+  }
+  None
 }
 
 ///|

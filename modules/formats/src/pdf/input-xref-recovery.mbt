@@ -1,4 +1,10 @@
 ///|
+const PdfRecoveredXrefReason : String = "Recovered PDF cross-reference offset; editing is protected"
+
+///|
+const PdfRecoveredSourceReason : String = "Recovered PDF structure; editing is protected"
+
+///|
 fn recover_classic_xref(
   bytes : BytesView,
 ) -> @pdflite.PdfDocument? raise @pdfcore.PdfError {
@@ -23,7 +29,8 @@ fn recover_classic_xref(
     offset.iter().all(byte => @pdfcore.pdf_is_digit_byte(byte.to_int())) else {
     return None
   }
-  let floor = (marker - 65536).max(1)
+  let floor = (bytes.length() - PdfRecoveryTail).max(1)
+  @pdfcore.sdk_check(marker - floor)
   let xref = for index = marker - 5; index >= floor; index = index - 1 {
     if (bytes[index - 1] == b'\n' || bytes[index - 1] == b'\r') &&
       bytes[index:index + 4] == b"xref" &&

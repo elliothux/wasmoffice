@@ -64,15 +64,36 @@ fn Session::selected_image(
 }
 
 ///|
-fn read_image_crop(rect : Ref) -> Array[Double] raise @failure.Failure {
+fn read_image_crop(
+  rect : Ref,
+  allow_empty~ : Bool = false,
+) -> Array[Double] raise @failure.Failure {
   // DrawingML source rectangles use signed offsets from the image edges.
   let crop = ["l", "t", "r", "b"].map(key => {
-    number(rect.node.attribute(key).unwrap_or("0"), -2147483648, 99999) / 100000
+    number(
+      rect.node.attribute(key).unwrap_or("0"),
+      -2147483648,
+      if allow_empty {
+        100000
+      } else {
+        99999
+      },
+    )
   })
-  guard crop[0] + crop[2] < 1 && crop[1] + crop[3] < 1 else {
+  let horizontal = crop[0] + crop[2]
+  let vertical = crop[1] + crop[3]
+  guard horizontal <= 100000 &&
+    vertical <= 100000 &&
+    (allow_empty || (horizontal < 100000 && vertical < 100000)) else {
     @failure.reject("malformed-pptx", "Invalid image crop")
   }
-  crop
+  crop.map(value => value / 100000)
+}
+
+///|
+fn empty_image_crop(crop : Array[Double]) -> Bool {
+  (crop[0] * 100000).round() + (crop[2] * 100000).round() == 100000 ||
+  (crop[1] * 100000).round() + (crop[3] * 100000).round() == 100000
 }
 
 ///|

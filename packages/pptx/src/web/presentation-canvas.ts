@@ -1,3 +1,4 @@
+import type { PptxPrintPaper } from "../core/pptx-output.js";
 import { fitPageZoom } from "@wasmoffice/web-core/viewport-zoom";
 import type {
   PptxGeometry,
@@ -27,6 +28,19 @@ import {
   rethrowRejectedEdit,
 } from "./presentation-input-error.js";
 
+function outlineMatrix(points: readonly PptxPoint[]) {
+  const [origin, right, , bottom] = points;
+  if (!origin || !right || !bottom) return;
+  return new DOMMatrix([
+    right.x - origin.x,
+    right.y - origin.y,
+    bottom.x - origin.x,
+    bottom.y - origin.y,
+    origin.x,
+    origin.y,
+  ]);
+}
+
 export interface PreviewTarget {
   slide: string;
   revision: number;
@@ -36,6 +50,14 @@ export interface PreviewTarget {
 export class PresentationCanvas extends CanvasSurface {
   private gestureOverlay: GestureOverlay | undefined;
   private pointerPreview: PptxPointerPreview | undefined;
+  private nodeDrag:
+    | {
+        id: string;
+        offset: PptxPoint | undefined;
+        move: (transform: DOMMatrixReadOnly) => boolean;
+        restore: () => void;
+      }
+    | undefined;
   exportDiagnostics: readonly string[] = [];
 
   constructor(editing = false) {
@@ -192,7 +214,9 @@ export class PresentationCanvas extends CanvasSurface {
       })
       .catch((error: unknown) => rethrowRejectedEdit("visibility", error));
     try {
-      await this.prepareKeys(client, keys);
+      const diagnostics = await this.prepareKeys(client, keys);
+      if (diagnostics.length)
+        throw new PresentationInputError(diagnostics.join("\n"));
     } catch (error) {
       // Discard any newly decoded siblings and keep the current slide usable.
       await this.prepare(client);
@@ -200,6 +224,7 @@ export class PresentationCanvas extends CanvasSurface {
         throw new PresentationInputError(
           "The object's image could not be decoded",
         );
+      if (error instanceof PresentationInputError) throw error;
       throw new PresentationInputError(
         error instanceof Error ? error.message : String(error),
       );
@@ -301,6 +326,7 @@ export class PresentationCanvas extends CanvasSurface {
     );
   }
   override showUnavailable(): void {
+    this.restoreNode();
     this.scene = undefined;
     super.showUnavailable();
   }
@@ -310,17 +336,103 @@ export class PresentationCanvas extends CanvasSurface {
   get scale() {
     return this.scene?.scale ?? 96 / 72;
   }
+  get dragOffset(): PptxPoint | undefined {
+    return this.nodeDrag?.offset;
+  }
+  canPreviewGroupRotation(): boolean {
+    const region = this.scene?.layout.regions[0];
+    // Native group rotation paints the entire replacement scene per reply.
+    return !!region && this.canReplayInteractiveRegion(region);
+  }
+  translateNode(id: string, offset: PptxPoint): boolean {
+    const scene = this.scene;
+    if (!scene || this.pointerPreview) return false;
+    const { layout, geometry, scale, input, guides } = scene;
+    const transform = new DOMMatrix([1, 0, 0, 1, offset.x, offset.y]);
+    if (!this.placeNode(id, transform, offset)) return false;
+    this.gestureOverlay?.paint(undefined, scale);
+    const move = ({ x, y }: PptxPoint) => ({
+      x: x + offset.x,
+      y: y + offset.y,
+    });
+    this.drawSelection(
+      {
+        ...geometry,
+        outline: geometry.outline.map(move),
+        outlines: geometry.outlines.map((outline) => outline.map(move)),
+        handles: geometry.handles.map(move),
+        adjustmentHandles: geometry.adjustmentHandles.map((handle) => ({
+          ...handle,
+          ...move(handle),
+        })),
+      },
+      scale,
+      input,
+      guides,
+      layout.regions[0]!,
+    );
+    return true;
+  }
+  private placeNode(
+    id: string,
+    transform: DOMMatrixReadOnly,
+    offset?: PptxPoint,
+  ): boolean {
+    if (!this.scene) return false;
+    if (this.nodeDrag && this.nodeDrag.id !== id) this.restoreNode();
+    const drag =
+      this.nodeDrag ?? this.beginRetainedTransform(this.scene.layout, id);
+    if (!drag) return false;
+    if (!drag.move(transform)) {
+      this.restoreNode();
+      return false;
+    }
+    this.nodeDrag = { id, offset, move: drag.move, restore: drag.restore };
+    return true;
+  }
+  private restoreNode(): void {
+    const drag = this.nodeDrag;
+    const scene = this.scene;
+    this.nodeDrag = undefined;
+    drag?.restore();
+    if (!drag || !scene) return;
+    const { layout, geometry, scale, input, guides } = scene;
+    this.drawSelection(geometry, scale, input, guides, layout.regions[0]!);
+  }
   setGesturePreview(outline: GestureOutline | undefined): void {
+    if (!outline) this.restoreNode();
     if (outline) this.gestureOverlay ??= new GestureOverlay(this.canvas);
     this.gestureOverlay?.paint(outline, this.scale);
   }
-  async paintPointerPreview(client: PptxClient, preview?: PptxPointerPreview) {
+  async paintPointerPreview(
+    client: PptxClient,
+    preview?: PptxPointerPreview,
+    pictureNode?: string,
+  ) {
     const scene = this.scene;
     if (!scene || (!preview && !this.pointerPreview)) return;
     const { layout, geometry, scale, input, guides } = scene;
     if (preview && preview.geometry.layoutId !== layout.id) return;
     const repaint = preview?.regions || this.pointerPreview?.regions;
     this.pointerPreview = preview;
+    if (preview && pictureNode && !repaint) {
+      const original = outlineMatrix(geometry.outline);
+      const candidate = outlineMatrix(preview.geometry.outline);
+      const transform = original && candidate?.multiply(original.inverse());
+      if (
+        !transform ||
+        ![
+          transform.a,
+          transform.b,
+          transform.c,
+          transform.d,
+          transform.e,
+          transform.f,
+        ].every(Number.isFinite) ||
+        !this.placeNode(`object:${pictureNode}`, transform)
+      )
+        this.restoreNode();
+    } else this.restoreNode();
     if (repaint)
       await this.drawRetained(
         client,
@@ -329,7 +441,7 @@ export class PresentationCanvas extends CanvasSurface {
         scale * 0.75,
       );
     if (this.scene === scene && this.pointerPreview === preview) {
-      if (preview) this.setGesturePreview(undefined);
+      if (preview) this.gestureOverlay?.paint(undefined, scale);
       this.drawSelection(
         preview ? { ...preview.geometry, grid: geometry.grid } : geometry,
         scale,
@@ -375,6 +487,7 @@ export class PresentationCanvas extends CanvasSurface {
     currentDrawing: () => PptxPrintLayout | undefined,
     existing?: PptxGeometry,
   ) {
+    this.restoreNode();
     const recoverDrawing = this.pointerPreview?.regions !== undefined;
     this.pointerPreview = undefined;
     const zoom = redraw
@@ -552,6 +665,7 @@ export class PresentationCanvas extends CanvasSurface {
     all: boolean,
     hidden: boolean,
     outputBytes: number,
+    paper?: PptxPrintPaper,
   ): Promise<Uint8Array> {
     return client.execute({
       operation: "exportPptxPdf",
@@ -560,6 +674,7 @@ export class PresentationCanvas extends CanvasSurface {
       hidden,
       outputBytes,
       profile,
+      ...(paper === undefined ? {} : { paper }),
     });
   }
 }

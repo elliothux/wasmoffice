@@ -108,7 +108,11 @@ fn Session::cached_pivot(
       if node.name == "x" {
         natural(node.attribute("v").unwrap_or(""), items[field].length() - 1)
       } else {
-        let value = pivot_cache_value(node)
+        let value = if node.name == "d" {
+          pivot_date_cache_value(node, self.date1904)
+        } else {
+          pivot_cache_value(node)
+        }
         let key = pivot_item_key(value)
         match maps[field].get(key) {
           Some(at) => at
@@ -129,11 +133,13 @@ fn Session::cached_pivot(
       }
     })
   })
+  let discrete = pivot_discrete_groups(tree, width, self.date1904)
   let (_, _, axes) = pivot_read_groups(
     tree,
     self.date1904,
     width,
     settings.values.map(value => value.name),
+    discrete~,
   )
   let groups : Map[Int32, PivotGroupItems] = Map([])
   for group in settings.numberGroups {
@@ -149,6 +155,14 @@ fn Session::cached_pivot(
       )
     }
   }
+  for group in discrete {
+    groups[group.field] = group.build(items[group.base])
+  }
+  let axes = pivot_discrete_axes(
+    Tree::new(self.part_xml(pivot.part)),
+    discrete,
+    axes,
+  )
   let cache : PivotCache = {
     source_table,
     source_filters: [],
@@ -159,6 +173,8 @@ fn Session::cached_pivot(
     groups,
     axes,
     source_width: width,
+    calculated: pivot_calculated_fields(tree),
+    native_formats: Map([]),
     date1904: self.date1904,
     native_dates: fields
     .mapi((field, node) => {

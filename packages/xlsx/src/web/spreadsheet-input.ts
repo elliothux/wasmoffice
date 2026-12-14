@@ -1,5 +1,6 @@
 import type {
   XlsxCell,
+  XlsxCellFormat,
   XlsxQuery,
   XlsxViewport,
   XlsxSelectionGeometry,
@@ -12,6 +13,7 @@ import type { CellReplace } from "../core/xlsx-frame.js";
 import type { CellFormulaSession } from "@wasmoffice/web-core/cell-formula-session";
 import type { SpreadsheetEditorQueue } from "./spreadsheet-editor-queue.js";
 import { focusedElement } from "@wasmoffice/web-core/editor-state";
+import { bindSpreadsheetClipboard } from "./spreadsheet-clipboard.js";
 
 export function queueCellDraft(
   queue: SpreadsheetEditorQueue,
@@ -62,11 +64,63 @@ export function moveGridSelection(
   });
 }
 
+export type RichDraftSelection = {
+  draft: CellDraft;
+  input: string;
+  text: string;
+  start: number;
+  end: number;
+  patch?: XlsxCellFormat;
+};
+
+export function richDraftSelection(
+  session: CellFormulaSession<CellDraft>,
+  element: HTMLTextAreaElement,
+  patch?: XlsxCellFormat,
+): RichDraftSelection | undefined {
+  const { draft, input } = session;
+  if (!draft || session.composing || (!draft.rich && input.startsWith("=")))
+    return undefined;
+  const fontFields = [
+    "family",
+    "size",
+    "bold",
+    "italic",
+    "underline",
+    "strike",
+    "script",
+    "color",
+  ];
+  if (patch && !Object.keys(patch).every((field) => fontFields.includes(field)))
+    return undefined;
+  const prefix = !draft.rich && input.startsWith("'") ? 1 : 0;
+  const start = Math.max(0, element.selectionStart - prefix);
+  const end = element.selectionEnd - prefix;
+  if (start >= end) return undefined;
+  return {
+    draft,
+    input,
+    text: input.slice(prefix),
+    start,
+    end,
+    ...(patch ? { patch } : {}),
+  };
+}
+
+export function requireRichDraft(
+  session: CellFormulaSession<CellDraft>,
+  selection: RichDraftSelection,
+): void {
+  if (session.draft !== selection.draft || session.input !== selection.input)
+    throw new Error("Cell draft changed");
+}
+
 export interface CellDraft {
   sheet: string;
   address: string;
   revision: number;
   originalInput?: string | undefined;
+  rich?: boolean;
 }
 
 export async function commitCellDraft(
@@ -107,6 +161,7 @@ export function replaceCellDraft(
     values: [[text]],
     literal: false,
     acceptWarnings,
+    ...(draft.rich ? { rich: { start: 0, end: 0 } } : {}),
   };
 }
 
@@ -127,14 +182,18 @@ export function beginCellDraft(
   retainValue: boolean,
 ): void {
   if (!cell) throw new Error("Select a visible cell first");
-  if (cell.readOnlyReason) throw new Error(cell.readOnlyReason);
-  const text = retainValue ? undefined : replace ? "" : cell.input;
+  if (cell.readOnlyReason && !cell.richText)
+    throw new Error(cell.readOnlyReason);
+  const original =
+    cell.richText && cell.value.kind === "text" ? cell.value.value : cell.input;
+  const text = retainValue ? undefined : replace ? "" : original;
   session.begin(
     {
       sheet,
       revision,
       address: cell.address,
-      originalInput: replace ? undefined : cell.input,
+      originalInput: replace ? undefined : original,
+      ...(cell.richText ? { rich: true } : {}),
     },
     text ?? input.value,
   );
@@ -217,6 +276,27 @@ export function bindCellDraft(
   );
 }
 
+export function bindGridCellInput(
+  input: HTMLTextAreaElement,
+  signal: AbortSignal,
+  session: CellFormulaSession<CellDraft>,
+  clipboard: Parameters<typeof bindSpreadsheetClipboard>[2],
+  host: Parameters<typeof bindCellDraft>[3] & {
+    handle: Parameters<typeof bindSpreadsheetClipboard>[5];
+  },
+): void {
+  bindCellDraft(input, signal, session, host);
+  bindSpreadsheetClipboard(
+    input,
+    signal,
+    clipboard,
+    () => session.composing,
+    () => session.active,
+    host.handle,
+    host.reject,
+  );
+}
+
 export function prepareGridInput(input: HTMLTextAreaElement): void {
   Object.assign(input.style, {
     position: "fixed",
@@ -253,6 +333,9 @@ export function paintGridSelection(
   context.lineWidth = 1.5;
   for (const piece of rect.rects) {
     context.fillRect(piece.x, piece.y, piece.width, piece.height);
+    context.strokeRect(piece.x, piece.y, piece.width, piece.height);
+  }
+  for (const piece of rect.spillRects) {
     context.strokeRect(piece.x, piece.y, piece.width, piece.height);
   }
   context.restore();
@@ -334,6 +417,7 @@ interface SpreadsheetKeyHost {
   redo(): Promise<void>;
   edit(): Promise<void>;
   clear(): Promise<void>;
+  formatSelection?(format: "bold" | "italic" | "underline"): boolean;
 }
 
 /** Native cell drafts keep their text shortcuts; grid keys use the editor's queue. */
@@ -356,6 +440,26 @@ export function spreadsheetKey(
   const fromButton =
     event.target instanceof Element && event.target.closest("button") !== null;
   if (host.draft) {
+    const key = event.key.toLowerCase();
+    const format =
+      key === "b"
+        ? "bold"
+        : key === "i"
+          ? "italic"
+          : key === "u"
+            ? "underline"
+            : undefined;
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !host.readOnly &&
+      format &&
+      host.formatSelection?.(format)
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (
       event.key === "Enter" &&
       event.altKey &&

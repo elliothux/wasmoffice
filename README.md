@@ -11,6 +11,7 @@ The goal is an embeddable SDK covering GenOffice's document, spreadsheet, presen
 - [Documentation index](docs/README.md)
 - [Goals and core/host contract](docs/references/sdk.md)
 - [Product roadmap](docs/references/roadmap.md)
+- [PPTX graphics and slideshow validation](docs/implemented/p19-pptx-graphics-smartart-and-motion.md)
 - [Documentation structure and numbering](docs/references/README.md)
 - [Development guidelines](AGENTS.md)
 

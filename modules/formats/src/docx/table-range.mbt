@@ -39,6 +39,7 @@ fn Session::table_cell_range(
   math~ : Bool = false,
   notes~ : Bool = false,
   review~ : Bool = false,
+  nested~ : Bool = false,
 ) -> TableCellRange? raise @failure.Failure {
   if selection.anchor.paragraph == selection.focus.paragraph {
     return None
@@ -63,6 +64,7 @@ fn Session::table_cell_range(
     math~,
     notes~,
     review~,
+    nested~,
   )
   guard grid.owners.get(last) is Some((end_row, end_column)) else {
     @failure.reject(
@@ -199,7 +201,7 @@ fn Session::table_cell_selection(
       verticalAlign: format_summary(alignments, ""),
       borders: Json::object(
         Map::from_array(
-          ["top", "right", "bottom", "left"].map(side => {
+          ["top", "right", "bottom", "left", "tl2br", "tr2bl"].map(side => {
             let values = borders.map(border => border[side])
             (
               side,
@@ -334,8 +336,8 @@ pub fn Session::selection_rects(
     }
   }
   if selected is None {
-    let anchor = selection.anchor
-    let focus = selection.focus
+    let anchor = self.review_view_position(selection.anchor)
+    let focus = self.review_view_position(selection.focus)
     return layout.selection_rects(
       (anchor.paragraph, anchor.offset, anchor.affinity),
       (focus.paragraph, focus.offset, focus.affinity),

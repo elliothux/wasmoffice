@@ -85,8 +85,19 @@ fn PivotSettings::remap_source_fields(
   self : PivotSettings,
   previous : Array[String],
   headers : Array[String],
+  derived~ : Set[Int32] = Set([]),
 ) -> PivotSettings raise @failure.Failure {
-  let field = (index : Int32) => pivot_source_field(headers, previous[index])
+  let field = (index : Int32) => {
+    if derived.contains(index) {
+      index
+    } else if previous.get(index) is Some(name) {
+      pivot_source_field(headers, name)
+    } else {
+      @failure.reject(
+        "protected-content", "Linked pivot field has no source mapping",
+      )
+    }
+  }
   {
     ..self,
     rows: self.rows.map(field),
@@ -149,5 +160,11 @@ fn Session::pivot_headers_match(
   for cache in self.affected_timeline_caches(pivots) {
     fields.insert(pivot_source_field(previous, cache.source))
   }
-  fields.iter().all(field => field < width && previous[field] == headers[field])
+  fields
+  .iter()
+  .all(field => {
+    field < previous.length() &&
+    field < headers.length() &&
+    previous[field] == headers[field]
+  })
 }

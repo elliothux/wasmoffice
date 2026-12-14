@@ -71,7 +71,7 @@ fn Session::prepare_axes(
       "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData",
       "mergeCells", "sheetProtection", "pageMargins", "pageSetup", "printOptions",
       "headerFooter", "sortState", "conditionalFormatting", "dataValidations", "hyperlinks",
-      "legacyDrawing", "extLst", "autoFilter", "tableParts", "drawing",
+      "legacyDrawing", "extLst", "autoFilter", "tableParts", "drawing", "phoneticPr",
     ].contains(node.name) else {
       @failure.reject(
         "protected-content", "Worksheet metadata requires structural range support",
@@ -113,6 +113,22 @@ fn Session::prepare_axes(
   for i, original in sheets {
     let updates : Map[String, CellContent] = Map([])
     let source = Tree::new(original.document)
+    if original.id == id && self.calculation is Some(calculation) {
+      for (position, address), anchor in calculation.spills.owners {
+        if position == i &&
+          address != anchor &&
+          original.cells
+          .get(anchor.name())
+          .bind(cell => cell.legacy_array_range)
+          is None {
+          updates[address.name()] = {
+            value: Blank,
+            formula: None,
+            keep_shared: false,
+          }
+        }
+      }
+    }
     for name, cell in original.cells {
       if cell.formula is Some(formula) {
         let text = axis_formula(
@@ -123,7 +139,18 @@ fn Session::prepare_axes(
         )
         let moved = original.id == id &&
           change.address(cell.address) != Some(cell.address)
-        if text != formula || (moved && cell.group is Some(_)) {
+        if cell.legacy_array_range is Some(range) {
+          let end = Address::{ row: range.bottom, column: range.right, }
+          guard text == formula &&
+            !(original.id == id && (moved || change.address(end) != Some(end))) else {
+            @failure.reject(
+              "protected-content", "Structural edit changes a fixed array formula",
+            )
+          }
+        }
+        if text != formula ||
+          (moved && cell.group is Some(_)) ||
+          (original.id == id && cell.dynamic_range is Some(_)) {
           updates[name] = {
             value: cell.value,
             formula: Some(text),
@@ -136,7 +163,10 @@ fn Session::prepare_axes(
     if !updates.is_empty() {
       original.expand_shared_updates(updates)
       for name in updates.keys() {
-        let node = source.one(original.cells[name].node, "f").unwrap()
+        guard original.cells.get(name).bind(cell => source.one(cell.node, "f"))
+          is Some(node) else {
+          continue
+        }
         guard source.children.get(node.id).unwrap_or([]).is_empty() &&
           node.attributes.all(a => {
             a.uri.is_empty() && ["t", "ref", "si"].contains(a.name)

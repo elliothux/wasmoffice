@@ -2,11 +2,11 @@
 let chart_uri = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 
 ///|
-fn Session::read_chart(
+fn Session::chart_part(
   self : Session,
   tree : WordTree,
   id : Int32,
-) -> @chart.Resource raise @failure.Failure {
+) -> String raise @failure.Failure {
   let (_, data) = tree.drawing_data(id)
   guard data.attribute("uri") == Some(chart_uri) &&
     tree.children[data.id] is [child] else {
@@ -21,8 +21,69 @@ fn Session::read_chart(
     node.attribute("id", uri=rel_uri) is Some(link) else {
     @failure.reject("unsupported-chart", "Unsupported chart frame reference")
   }
-  let part = @chart.link(self.opc, self.main, link, "chart", self.parts)
-  @chart.read(self.opc, part, self.parts)
+  @chart.link(self.opc, tree.part, link, "chart", self.parts)
+}
+
+///|
+fn Session::read_chart(
+  self : Session,
+  tree : WordTree,
+  id : Int32,
+) -> @chart.Resource raise @failure.Failure {
+  @chart.read(self.opc, self.chart_part(tree, id), self.parts)
+}
+
+///|
+fn Session::chart_for_layout(
+  self : Session,
+  tree : WordTree,
+  id : Int32,
+) -> @layout.ChartFrame raise @failure.Failure {
+  let part = self.chart_part(tree, id)
+  let source = self.part_xml(part)
+  try @chart.read(self.opc, part, self.parts) catch {
+    @failure.Failure(code="unsupported-chart", ..) =>
+      self.native_chart_frame(source, part)
+    error => raise error
+  } noraise {
+    chart => @layout.ChartFrame::new(chart.data)
+  }
+}
+
+///|
+fn Session::native_chart_frame(
+  self : Session,
+  source : @xml.Document,
+  part : String,
+) -> @layout.ChartFrame raise @failure.Failure {
+  let chart = @chart.read_worksheet(part, source)
+  let scheme = self.theme_values()
+  let colors = [
+    ("lt1", "ffffff"),
+    ("dk1", "000000"),
+    ("lt2", "e7e6e6"),
+    ("dk2", "44546a"),
+    ("accent1", "4472c4"),
+    ("accent2", "ed7d31"),
+    ("accent3", "a5a5a5"),
+    ("accent4", "ffc000"),
+    ("accent5", "5b9bd5"),
+    ("accent6", "70ad47"),
+    ("hlink", "0563c1"),
+    ("folHlink", "954f72"),
+  ].map(slot => scheme.get(slot.0).unwrap_or(slot.1))
+  let chart = chart.with_native_theme(colors, 0.75)
+  let identity = @crypto.sha256(source.bytes())
+    .iter()
+    .map(byte => byte.to_int().to_string(radix=16).pad_start(2, '0'))
+    .join("") +
+    colors.join("")
+  @layout.ChartFrame::native(chart.data, identity, (
+    width,
+    height,
+    probe,
+    profile,
+  ) => chart.paint(width, height, probe, profile))
 }
 
 ///|

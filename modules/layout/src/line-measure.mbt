@@ -1,4 +1,24 @@
 ///|
+priv struct MeasuredSpan {
+  span : Span
+  start : Int32
+  end : Int32
+  font : Int32
+}
+
+///|
+priv struct LineGroup {
+  start : Int32
+  end : Int32
+  font : Int32
+  style : TextStyle
+  level : Int32
+  drawing : DrawingFrame?
+  field : (Int32, String)?
+  tab : Bool
+}
+
+///|
 fn line_content_end(text : String) -> Int32 {
   let mut end = text.length()
   while end > 0 && text[end - 1] == 32 {
@@ -54,9 +74,11 @@ fn measure_line(
   boundaries : Array[Int32],
   spaces : Map[Int32, Double],
   geometry~ : Bool,
+  typography? : EastAsianTypography,
   ligatures~ : Bool = true,
   cell~ : Bool = false,
   writer_twips~ : Bool = true,
+  missing_glyphs~ : Bool = false,
   trailing~ : Double = 0,
   advances? : Array[(Double, Double)],
   tabs~ : TabLayout? = None,
@@ -178,10 +200,12 @@ fn measure_line(
             start + segment_end,
             boundaries,
             spaces,
+            typography?,
             geometry=rtl && stop.next(width).align == "decimal",
             ligatures~,
             cell~,
             writer_twips~,
+            missing_glyphs~,
           )
         }
         let following = measured.0
@@ -205,10 +229,12 @@ fn measure_line(
             start + point,
             boundaries,
             spaces,
+            typography?,
             geometry=false,
             ligatures~,
             cell~,
             writer_twips~,
+            missing_glyphs~,
           ).0
         }
         (following, decimal)
@@ -324,6 +350,7 @@ fn measure_line(
         group_chars.get(index + 1).unwrap_or(bidi.chars.length()),
       ),
       geometry~,
+      typography?,
       caret_units=120,
       spacing~,
       advances?,
@@ -334,7 +361,8 @@ fn measure_line(
       caps=group.style.caps,
       cell~,
     )
-    guard batch.diagnostics.is_empty() else {
+    guard batch.diagnostics.is_empty() ||
+      (missing_glyphs && batch.can_paint_missing_glyphs()) else {
       @failure.reject(
         "missing-glyph", "Preview requires every glyph; unsupported or missing glyph in paragraph",
       )
@@ -388,7 +416,9 @@ fn measure_line(
         end=decoration_end,
       ),
       text: group.style.display_text(fragment),
-      glyphs: probe.bold_glyphs(batch.glyphs, group.style.font),
+      glyphs: batch.preview_glyphs(
+        probe.bold_glyphs(batch.glyphs, group.style.font),
+      ),
       bidi: batch.runs,
       x: if rtl {
         -width - portion_width

@@ -37,6 +37,7 @@ struct ParagraphCacheKey {
   ligatures : Bool
   cell : Bool
   writerTwips : Bool
+  missingGlyphs : Bool
 }
 
 ///|
@@ -255,6 +256,7 @@ fn ParagraphCache::key(
   ligatures~ : Bool = true,
   cell~ : Bool = false,
   writer_twips~ : Bool = true,
+  missing_glyphs~ : Bool = false,
 ) -> ParagraphCacheKey raise @failure.Failure {
   if !version.map(version => version.checked).unwrap_or(false) {
     for span in paragraph.spans {
@@ -280,6 +282,7 @@ fn ParagraphCache::key(
     ligatures,
     cell,
     writerTwips: writer_twips,
+    missingGlyphs: missing_glyphs,
   }
 }
 
@@ -326,6 +329,7 @@ fn ParagraphCache::lines(
   ligatures~ : Bool = true,
   cell~ : Bool = false,
   writer_twips~ : Bool = true,
+  missing_glyphs~ : Bool = false,
 ) -> Array[MeasuredLine] raise @failure.Failure {
   probe.check()
   // Keep non-finite geometry out of retained entries.
@@ -345,6 +349,7 @@ fn ParagraphCache::lines(
       ligatures~,
       cell~,
       writer_twips~,
+      missing_glyphs~,
     )
     self.shaped += 1
     return lines
@@ -360,6 +365,7 @@ fn ParagraphCache::lines(
     ligatures~,
     cell~,
     writer_twips~,
+    missing_glyphs~,
   )
   if self.current.get(key) is Some(entry) {
     self.reused += 1
@@ -382,6 +388,7 @@ fn ParagraphCache::lines(
     ligatures~,
     cell~,
     writer_twips~,
+    missing_glyphs~,
   )
   self.shaped += 1
   if self.current.length() < 1024 {

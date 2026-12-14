@@ -483,14 +483,24 @@ export function createDocumentPages(
         !source,
       );
     },
-    setPageBackground(color: string | null): Promise<void> {
-      return host.edit(() =>
-        client.execute({
+    setPageBackground(
+      color: string | null,
+      source?: DocumentPageSettings,
+    ): Promise<void> {
+      return host.edit(() => {
+        const current = host.snapshot();
+        if (
+          source &&
+          (source.documentId !== current.documentId ||
+            source.revision !== current.revision)
+        )
+          throw new Error("Page background settings have changed");
+        return client.execute({
           operation: "setPageBackground",
-          revision: host.snapshot().revision,
+          revision: current.revision,
           color: color,
-        }),
-      );
+        });
+      });
     },
     watermark(section: number) {
       return host.read(async () => {

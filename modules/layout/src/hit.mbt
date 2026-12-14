@@ -12,6 +12,7 @@ pub(all) struct Hit {
   x : Double
   y : Double
   height : Double
+  horizontal : Bool
   reason : String
 }
 
@@ -25,12 +26,28 @@ fn Layout::caret_geometry(self : Layout, hit : Hit) -> Hit {
     return { ..visual, offset: hit.offset, frameStart: hit.frameStart, }
   }
   let line = self.pages[hit.page].lines[hit.line]
-  self.clip_cell_hit(self.portion_caret_geometry(hit), line)
+  let hit = self.portion_caret_geometry(hit)
+  let hit = if line.vertical is Some(matrix) {
+    let (x, y) = matrix.point(hit.x, hit.y + hit.height)
+    { ..hit, x, y, horizontal: true, }
+  } else {
+    hit
+  }
+  self.clip_cell_hit(hit, line)
 }
 
 ///|
 fn Layout::clip_cell_hit(_self : Layout, hit : Hit, line : Line) -> Hit {
   guard line.cellClip is Some(rect) else { return hit }
+  if hit.horizontal {
+    let x = hit.x.max(rect.x).min(rect.x + rect.width)
+    return {
+      ..hit,
+      x,
+      y: hit.y.max(rect.y).min(rect.y + rect.height),
+      height: ((hit.x + hit.height).min(rect.x + rect.width) - x).max(0),
+    }
+  }
   let y = hit.y.max(rect.y).min(rect.y + rect.height)
   {
     ..hit,
@@ -196,6 +213,7 @@ fn line_hit(
     },
     y: line.y,
     height: line.height,
+    horizontal: false,
     reason: line.readOnlyReason,
   }
 }
@@ -240,7 +258,7 @@ pub fn Layout::hit_test(
   let mut vertical = frame.height + 1
   let mut horizontal = frame.width + 1
   let cell = frame.cellAreas
-    .iter()
+    .rev_iter()
     .find_first(area => {
       x >= area.x &&
       x < area.x + area.width &&
@@ -252,10 +270,19 @@ pub fn Layout::hit_test(
       (cell is Some(area) && !area.paragraphs.contains(line.paragraph)) {
       continue
     }
+    let line_bounds : Border = {
+      x: line.x,
+      y: line.y,
+      width: line.width,
+      height: line.height,
+    }
+    let physical = line.vertical
+      .map(matrix => matrix.rectangle(line_bounds))
+      .unwrap_or(line_bounds)
     if line.cellClip is Some(rect) &&
       (
-        line.y >= rect.y + rect.height ||
-        line.y + line.height <= rect.y ||
+        physical.y >= rect.y + rect.height ||
+        physical.y + physical.height <= rect.y ||
         x < rect.x ||
         x > rect.x + rect.width ||
         y < rect.y ||
@@ -281,8 +308,9 @@ pub fn Layout::hit_test(
     if line.carets.is_empty() {
       continue
     }
-    let dy = (line.y - y).max(0) + (y - line.y - line.height).max(0)
-    let dx = (line.x - x).max(0) + (x - line.x - line.width).max(0)
+    let (inline, block) = line.logical_point(x, y)
+    let dy = (line.y - block).max(0) + (block - line.y - line.height).max(0)
+    let dx = (line.x - inline).max(0) + (inline - line.x - line.width).max(0)
     if dy < vertical || (dy == vertical && dx < horizontal) {
       chosen = index
       vertical = dy
@@ -319,7 +347,8 @@ pub fn Layout::hit_test(
     }
     @failure.reject("invalid-position", "Page has no text position")
   }
-  let hit = nearest_caret(frame.lines[chosen], page, chosen, x)
+  let line = frame.lines[chosen]
+  let hit = nearest_caret(line, page, chosen, line.logical_point(x, y).0)
   if frame.lines[chosen].repeated {
     self.caret(hit.paragraph, hit.offset, hit.affinity)
   } else {

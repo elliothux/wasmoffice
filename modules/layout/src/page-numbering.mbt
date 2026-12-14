@@ -61,6 +61,9 @@ pub fn PageNumbering::field_text(
   page : Int32,
   total : Int32,
 ) -> String raise @failure.Failure {
+  if field.has_prefix("IF:") {
+    return self.conditional_text(field, page, total, 0)
+  }
   self.validate()
   let parts = field.split(":").to_array()
   guard parts.length() >= 1 &&

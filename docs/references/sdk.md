@@ -6,6 +6,8 @@
 
 [P5 XLSX](../implemented/p5-xlsx-editing.md)已交付限定网格、值/公式编辑、保存与基础打印。XLSX 沿用本合同与 [R0](../implemented/r0-renderer-foundation.md) 的核心/Renderer 分工，支持边界归格式合同。
 
+P16 的计算、透视和视图状态由 XLSX 核心管理。Web 宿主传递拆分窗格输入和富文本范围。Goal Seek 通过 Worker 执行，宿主可以用 `AbortSignal` 取消未提交的试算。 [P16 交付范围](../implemented/p16-xlsx-calculation-and-data-parity.md)
+
 [P6 PPTX](../implemented/p6-pptx-editing.md)已交付限定图文、单对象/文本框编辑、保真保存和静态 PDF。MoonBit 拥有主题继承、对象、文本、变换与命中；三种格式共用有序绘制与 PDF 底层。
 
 [P7 PDF 输入](../implemented/p7-pdf-input.md)与 [P8 PDF 文档操作](../implemented/p8-pdf-operations.md)已交付限定读取、源图文、文字查询、页面整理、批注/普通字段和保存。PDF 解析、原始坐标解释、文字查询、对象修改和保存归 MoonBit；Web 复用通用 Renderer 和原生草稿输入，不另建 PDF 引擎。

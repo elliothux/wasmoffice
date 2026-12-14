@@ -12,6 +12,52 @@ priv struct PrintRequest {
   all : Bool
   hidden : Bool
   profile : @common.RequestProfile
+  paper : PrintPaperRequest?
+}
+
+///|
+#derive(@json.FromJson)
+priv struct PrintPaperRequest {
+  mode : String
+  perPage : @common.RequestInt
+  order : String
+  orientation : String
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  margin : @common.RequestNumber
+}
+
+///|
+fn PrintRequest::print_paper(
+  self : PrintRequest,
+) -> @model.PrintPaper? raise @failure.Failure {
+  self.paper.map(paper => {
+    guard ["horizontal", "vertical"].contains(paper.order) &&
+      ["landscape", "portrait"].contains(paper.orientation) else {
+      @failure.reject(
+        "invalid-operation", "Invalid presentation paper orientation or order",
+      )
+    }
+    let narrow = paper.width.value.min(paper.height.value)
+    let wide = paper.width.value.max(paper.height.value)
+    let landscape = paper.orientation == "landscape"
+    {
+      mode: paper.mode,
+      per_page: paper.perPage.value,
+      vertical_order: paper.order == "vertical",
+      width: if landscape {
+        wide
+      } else {
+        narrow
+      },
+      height: if landscape {
+        narrow
+      } else {
+        wide
+      },
+      margin: paper.margin.value,
+    }
+  })
 }
 
 ///|
@@ -149,12 +195,11 @@ fn add_pptx_image_source(
   key : String,
   source : Bytes,
 ) -> @layout.ImageResource? raise @failure.Failure {
-  let variant = if key.has_prefix("#duotone:") {
-    key[:22].to_owned()
+  if key.has_prefix("#recolor:") {
+    None
   } else {
-    ""
+    images.add_source(key, source)
   }
-  images.add_source(key, source, variant~)
 }
 
 ///|
@@ -229,6 +274,7 @@ let view_handlers : Map[
       context.probe,
       command.profile.value,
       context.images,
+      paper?=command.print_paper(),
       save_scene=bytes => context.output.add(bytes),
     )
   },
@@ -317,8 +363,13 @@ let view_handlers : Map[
       context.inputs.read(command.bytes, @layout.ImageBytes),
       preview=preview is Some(_),
       batch?=if preview is Some(_) { None } else { context.image_batch },
+      host_decoded=true,
     )
-    { "key": image.identity }
+    if command.key.has_prefix("#recolor:") {
+      { "key": image.identity, "recolored": context.output.add(image.rgba) }
+    } else {
+      { "key": image.identity }
+    }
   },
   "previewKeysPptx": (context, session, input) => {
     let target : PreviewTargetRequest = @common.request(input)

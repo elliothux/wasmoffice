@@ -18,7 +18,8 @@ fn image_opacity(
       node.uri != drawing_uri ||
       (
         node.name != "extLst" &&
-        !((duotone || report is Some(_)) && node.name == "duotone")
+        !(duotone && node.name == "duotone") &&
+        !(report is Some(_) && picture_recolor_name(node.name))
       )
     })
   if effects.is_empty() {

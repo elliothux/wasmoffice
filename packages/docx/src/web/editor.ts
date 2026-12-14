@@ -1,3 +1,4 @@
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import {
   assertDocumentEnqueueable,
   createDocumentState,
@@ -72,7 +73,7 @@ export class DocumentEditor {
   private readonly listeners = new AbortController();
   private readonly queue = new CommandQueue(64, () => {
     const error = new Error("Input queue is full");
-    this.report(error);
+    this.stop(error);
     return error;
   });
   private blocked: Error | undefined;
@@ -121,6 +122,7 @@ export class DocumentEditor {
       run: (action) => this.enqueue(action),
       changed: (state) => this.changed(state),
       report: (error) => this.report(error),
+      stop: (error) => this.stop(error, true),
     },
   );
   readonly copy = this.clipboardInput.copy;
@@ -334,7 +336,8 @@ export class DocumentEditor {
           ),
         changed: this.changed.bind(this),
         history: (redo) => this.history(redo),
-        stop: (error) => this.report(error),
+        report: (error) => this.report(error),
+        stop: (error) => this.stop(error, true),
       },
     );
     root.append(this.container);
@@ -364,12 +367,8 @@ export class DocumentEditor {
       signal?.throwIfAborted();
       return editor;
     } catch (error) {
-      if (signal?.aborted) {
-        await editor.dispose();
-        throw error;
-      }
-      editor.viewFailed(error);
-      return editor;
+      await editor.dispose().catch(() => {});
+      throw error;
     }
   }
   get layout(): PageLayout {
@@ -505,8 +504,15 @@ export class DocumentEditor {
             this.observable.update({ error: error.message });
             await this.flushDeferredLayout();
           } else if (
-            !output &&
-            needsEditorRecovery(error) &&
+            (!output ||
+              (error instanceof DocumentError &&
+                error.code === "revision-conflict")) &&
+            !(error instanceof ViewFailure) &&
+            (composition === true ||
+              needsEditorRecovery(error) ||
+              (pointer &&
+                error instanceof DocumentError &&
+                error.code === "protected-content")) &&
             generation === this.queue.generation
           )
             this.stop(
@@ -614,13 +620,13 @@ export class DocumentEditor {
     );
   }
   private async relayoutSelection(next: EditState) {
-    this.layoutDirty = false;
     const { selectionView, ...layout } = await this.surface.layout(
       this.profile,
       docxSelectionRequest(next),
       this.page,
     );
     this.currentLayout = layout;
+    this.layoutDirty = false;
     return selectionView;
   }
   private async flushDeferredLayout(): Promise<void> {
@@ -674,6 +680,7 @@ export class DocumentEditor {
   ): Promise<void> {
     try {
       this.assertOpen();
+      if (this.layoutDirty) existing = await this.relayoutSelection(this.state);
       const view = await loadDocxSelectionView(
         this.client,
         this.state,
@@ -695,13 +702,13 @@ export class DocumentEditor {
         view,
       );
       this.input.setAttribute("aria-description", this.selectionDescription);
-      await this.paint(true);
+      await this.paint();
       await this.pointerSelection.drawSelection(view, reveal);
     } catch (error) {
       throw this.viewFailed(error);
     }
   }
-  private async paint(retained = false): Promise<void> {
+  private async paint(): Promise<void> {
     const current = this.currentLayout;
     this.page = Math.min(this.page, current.regions.length - 1);
     const { width } = current.regions[this.page]!;
@@ -710,11 +717,11 @@ export class DocumentEditor {
     const layout = await this.surface.preparePage(current, this.page, zoom);
     this.assertOpen();
     this.currentLayout = layout;
-    this.cssScale = await this.surface.drawPage(
+    this.cssScale = await this.surface.drawRetained(
+      this.client,
       layout,
       this.page,
       zoom,
-      retained,
     );
     this.shownRevision = undefined;
     this.surface.setComments(layout.comments, this.page, this.cssScale);
@@ -746,7 +753,7 @@ export class DocumentEditor {
     try {
       if (this.layoutDirty && !this.blocked)
         await this.relayoutSelection(this.state);
-      await this.paint(true);
+      await this.paint();
       scrollDocxPageEdge(this.viewport, edge);
       await this.pointerSelection.drawSelection();
     } catch (error) {

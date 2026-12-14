@@ -193,6 +193,7 @@ async fn main {
     ("formats/src/xlsx", "ValidationTitleUnits", "xlsxValidationTitleUnits"),
     ("formats/src/xlsx", "ValidationMessageUnits", "xlsxValidationMessageUnits"),
     ("formats/src/xlsx", "PivotSourceColumns", "xlsxPivotSourceColumns"),
+    ("formats/src/xlsx", "PivotCacheFields", "xlsxPivotCacheFields"),
     ("formats/src/xlsx", "PivotSourceCells", "xlsxPivotSourceCells"),
     ("formats/src/xlsx", "PivotFieldsPerRole", "xlsxPivotFieldsPerRole"),
     ("formats/src/xlsx", "PivotSubtotalFields", "xlsxPivotSubtotalFields"),
@@ -262,6 +263,11 @@ async fn main {
   for name, wasm in artifacts {
     @fs.write_file("packages/wasm/dist/" + name + ".wasm", wasm)
   }
+  @shell.Cmd("cp", [
+    "modules/formats/src/pdf/adobe-cmaps.LICENSE", "packages/wasm/dist/adobe-cmaps.LICENSE",
+  ])
+  .output()
+  .check()
   @fs.write_file(
     "packages/wasm/dist/engine-source.js",
     "export const engineBuildIds = Object.freeze(" +

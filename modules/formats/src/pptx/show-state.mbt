@@ -12,10 +12,16 @@ priv struct ShowState {
   time : Double
   elapsed : Double
   paused : Bool
+  rehearsal : Rehearsal?
   advance : SlideAdvance
   settled : Double
   animations : Array[SlideAnimation]
+  main_count : Int32
+  interactive : Array[InteractiveSequence]
+  interactive_starts : Map[Int32, Double]
   flights : Array[(Double, Double)]
+  motions : Array[MotionPath?]
+  morph_pairs : Map[String, Object]
   starts : Array[Double]
   finished : Int32
   step : Int32
@@ -105,6 +111,8 @@ priv struct ShowQuery {
   count : Int32
   text : String
   paused : Bool
+  rehearsing : Bool
+  rehearsalMs : Int32
   media : Array[ShowMediaQuery]
   step : Int32
   steps : Int32
@@ -141,9 +149,11 @@ fn Session::show_state(
       count: self.slides.length(),
       text,
       paused: show.paused,
+      rehearsing: show.rehearsal is Some(_),
+      rehearsalMs: show.rehearsal.map(v => v.duration(show)).unwrap_or(0),
       media: self.show_media_query(show),
       step: show.step,
-      steps: show.animations.length(),
+      steps: show.main_count,
       ink: {
         strokes: show.ink.get(show.index).unwrap_or([]).length(),
         points: show.ink
@@ -173,6 +183,8 @@ fn Session::show_state(
       count: self.slides.length(),
       text: "",
       paused: false,
+      rehearsing: false,
+      rehearsalMs: 0,
       media: [],
       step: 0,
       steps: 0,
@@ -195,21 +207,35 @@ fn Session::show_scene(
   animated : Bool,
   leaving~ : Map[String, ShowObject] = Map([]),
   last_view~ : (Array[Int32], Int32, String?)? = None,
+  rehearse~ : Bool = false,
+  reverse~ : Bool = false,
 ) -> ShowState raise @failure.Failure {
   let index = route[position]
   let transition = if animated {
     read_slide_transition(self.slides[index].tree)
+  } else if reverse && from is Some(previous) {
+    read_slide_transition(self.slides[previous].tree).filter(value => {
+      morph_option(value.kind) is Some(_)
+    })
   } else {
     None
   }
   let effect = match transition {
-    Some(value) if value.kind != "none" => Some(value)
+    Some(value) if value.kind != "none" &&
+      (morph_option(value.kind) is None || from is Some(_)) => Some(value)
     _ => None
   }
   let advance = read_slide_advance(self.slides[index].tree)
   let settings = self.read_show_settings()
+  let rehearsal = self.rehearsal_for_scene(rehearse, time)
   let animations = if settings.animations {
-    self.read_animations(self.slides[index])
+    self.read_animations(self.slides[index], playback=true)
+  } else {
+    []
+  }
+  let main_count = animations.length()
+  let interactive = if settings.animations {
+    self.read_show_interactions(self.slides[index], animations)
   } else {
     []
   }
@@ -230,14 +256,27 @@ fn Session::show_scene(
     time,
     elapsed: 0,
     paused: false,
-    advance: if settings.timings {
+    rehearsal,
+    advance: if settings.timings && rehearsal is None {
       advance
     } else {
       { ..advance, after: None, }
     },
     settled: effect.map(v => v.duration.to_double()).unwrap_or(0),
     animations,
+    main_count,
+    interactive,
+    interactive_starts: Map([]),
     flights: self.flight_offsets(self.slides[index], animations),
+    motions: animations.map(item => {
+      item.path.map(path => parse_motion_path(path, self.width, self.height))
+    }),
+    morph_pairs: if from is Some(from) &&
+      effect.bind(v => morph_option(v.kind)) is Some(_) {
+      morph_match(self.slides[from], self.slides[index])
+    } else {
+      Map([])
+    },
     starts: [],
     finished: 0,
     step: 0,
@@ -254,7 +293,7 @@ fn Session::show_scene(
     media: Map([]),
     media_cues: Map([]),
   }
-  if show.animations.get(0) is Some(item) && item.trigger != "click" {
+  if main_count > 0 && show.animations[0].trigger != "click" {
     show.schedule_animations(show.settled)
   } else {
     show

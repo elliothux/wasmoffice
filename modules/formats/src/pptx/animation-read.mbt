@@ -2,7 +2,7 @@
 pub const SlideAnimationCount : Int32 = 128
 
 ///|
-#derive(Eq, ToJson)
+#derive(Eq)
 pub(all) struct SlideAnimation {
   object : String
   kind : String
@@ -11,13 +11,28 @@ pub(all) struct SlideAnimation {
   duration : Int32
   repeat : Int32
   params : Array[Double]
+  path : String?
 }
 
 ///|
 pub extend SlideAnimation with Eq::{equal, not_equal}
 
 ///|
-pub extend SlideAnimation with ToJson::{to_json}
+pub impl ToJson for SlideAnimation with fn to_json(self) {
+  let value : Map[String, Json] = {
+    "object": Json(self.object),
+    "kind": Json(self.kind),
+    "trigger": Json(self.trigger),
+    "delay": Json(self.delay),
+    "duration": Json(self.duration),
+    "repeat": Json(self.repeat),
+    "params": Json::array(self.params.map(v => Json(v))),
+  }
+  if self.path is Some(path) {
+    value["path"] = Json(path)
+  }
+  Json::object(value)
+}
 
 ///|
 fn animation_check(
@@ -70,6 +85,14 @@ fn validate_animations(
     @failure.reject("limit-exceeded", "Slide animations exceed 128")
   }
   for item in items {
+    if item.path is Some(path) {
+      guard item.kind == "move" else {
+        @failure.reject(
+          "invalid-operation", "Only motion effects accept a path",
+        )
+      }
+      ignore(parse_motion_path(path, 1, 1))
+    }
     guard [
         "appear", "disappear", "fadeIn", "fadeOut", "scale", "rotate", "move", "flyIn",
         "flyOut", "mediaPlay", "mediaPause", "mediaStop",
@@ -96,7 +119,11 @@ fn validate_animations(
           item.params.length() == 2 && item.params.all(v => v >= 1 && v <= 1000)
         "rotate" => item.params.length() == 1 && item.params[0].abs() <= 3600
         "move" =>
-          item.params.length() == 2 && item.params.all(v => v.abs() <= 14400)
+          if item.path is Some(_) {
+            item.params.is_empty()
+          } else {
+            item.params.length() == 2 && item.params.all(v => v.abs() <= 14400)
+          }
         "flyIn" | "flyOut" =>
           item.params.length() == 1 &&
           [1.0, 2, 3, 4, 6, 8, 9, 12].contains(item.params[0])
@@ -166,9 +193,10 @@ fn validate_animations(
 fn Session::read_animations(
   self : Session,
   slide : Slide,
+  playback~ : Bool = false,
 ) -> Array[SlideAnimation] raise @failure.Failure {
   let tree = slide.tree
-  guard animation_root(tree) is Some(children) else { return [] }
+  guard animation_root(tree, playback~) is Some(children) else { return [] }
   let media = read_media_nodes(tree)
   for id, (kind, _) in media {
     guard slide.objects
@@ -183,9 +211,21 @@ fn Session::read_animations(
       )
     }
   }
-  guard tree.one(children.id, "seq", uri=presentation_uri) is Some(seq) else {
-    return []
+  let sequences = tree.all(children.id, "seq", uri=presentation_uri)
+  let main = if playback {
+    sequences.filter(sequence => {
+      animation_child(tree, sequence, "cTn").attribute("nodeType") !=
+      Some("interactiveSeq")
+    })
+  } else {
+    sequences
   }
+  guard main.length() <= 1 else {
+    @failure.reject(
+      "protected-content", "Multiple animation timelines require playback support",
+    )
+  }
+  guard main is [seq] else { return [] }
   animation_check(tree, seq, "seq", ["concurrent", "nextAc"], [
     "cTn", "prevCondLst", "nextCondLst",
   ])

@@ -41,18 +41,25 @@ export function spreadsheetDate(value?: string): string {
       "-" +
       String(now.getMonth() + 1).padStart(2, "0") +
       "-" +
-      String(now.getDate()).padStart(2, "0");
+      String(now.getDate()).padStart(2, "0") +
+      "T" +
+      String(now.getHours()).padStart(2, "0") +
+      ":" +
+      String(now.getMinutes()).padStart(2, "0") +
+      ":" +
+      String(now.getSeconds()).padStart(2, "0");
   }
   if (
     typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2})?$/.test(value) ||
     value.startsWith("0000")
   )
     throw new Error("Invalid current calendar date");
-  const parsed = new Date(value + "T00:00:00Z");
+  const timestamp = value.length === 10 ? value + "T00:00:00" : value;
+  const parsed = new Date(timestamp + "Z");
   if (
     !Number.isFinite(parsed.getTime()) ||
-    parsed.toISOString().slice(0, 10) !== value
+    parsed.toISOString().slice(0, 19) !== timestamp
   )
     throw new Error("Invalid current calendar date");
   return value;

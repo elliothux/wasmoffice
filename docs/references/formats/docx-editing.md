@@ -60,7 +60,7 @@ CJK 字体的左到右 DOCX 文字采用固定 ONLYOFFICE 10 的 Word 光标度�
 
 `DocumentEditor` 已提供有限浏览器输入宿主，与只读 `DocumentPreview` 共用页面绘制、图片预算和释放。调用者独占交付已打开的 client，宿主不维护文档树。点击、拖选、基本键盘输入、选区、删除及 DOCX/PDF 输出经最多 64 项意图队列发送；只移动光标不重建文档布局。默认 UI 的标尺、目录和批注在已接受输入排空后刷新最新状态，过期请求退出，避免自动查询挤占输入队列。输出携带确切 revision，PDF 绑定已完成的 layout ID，当前 revision 与最近输出 revision 分开显示。Tab 可首次进入当前页的可编辑位置，光标滚动可见。主指针拖选通过核心命中/选区 API，两轴边缘滚动按原页序跨页；空白页保留真实端点，末次坐标先于输入与输出，取消/失焦/捕获丢失停止滚动。同段内相邻显式分页符合并为一次布局分页，跨 run 也适用，保存仍保留每个原始分页符；正文、普通换行或独立段落分隔的分页不合并。这是维护者选择的固定 LibreOffice 行为，不授予 Microsoft Word 兼容性。失败需显式恢复，销毁保留原宿主 DOM 和调用者 client；不保证取消已在途核心事务。实际支持与暂未接收的输入见[开发说明](../development.md)。
 
-节的 `w:cols` 与 `w:docGrid` 分别见[分栏](docx-pages.md#分栏)和[正文行网格](docx-pages.md#正文行网格)。段落 `w:adjustRightInd` 在无字符网格时不改变右缩进，保留合法开关。节 `w:noEndnote` 在没有尾注引用或显式关闭时保留，实际尾注抑制仍诊断。开关校验值、属性、子节点和重复声明。插入尾注若使抑制生效，现有候选布局检查原子拒绝，保留文档和历史。
+节的 `w:cols` 与 `w:docGrid` 分别见[分栏](docx-pages.md#分栏)和[正文行与字符网格](docx-pages.md#正文行与字符网格)。段落 `w:adjustRightInd` 在无字符网格时不改变右缩进，保留合法开关。节 `w:noEndnote` 在没有尾注引用或显式关闭时保留，实际尾注抑制仍诊断。开关校验值、属性、子节点和重复声明。插入尾注若使抑制生效，现有候选布局检查原子拒绝，保留文档和历史。
 
 `w:proofErr` 的四种拼写/语法范围标记不绘制正文。读取和普通文字修改保留标记，校验其空内容、单个 `w:type` 属性及合法枚举。额外属性、文字和子节点继续保护。没有结果区、按 `begin/end` 完整闭合的 `BIDIOUTLINE` 可原样读取，接受缺省或 `\* MERGEFORMAT`；它不产生可见结果。其他指令、开关及有结果区的变体仍须实现对应字段语义。实现归 [proofing.mbt](../../../modules/formats/src/docx/proofing.mbt)及 [running-fields.mbt](../../../modules/formats/src/docx/running-fields.mbt)。
 
@@ -73,6 +73,10 @@ CJK 字体的左到右 DOCX 文字采用固定 ONLYOFFICE 10 的 Word 光标度�
 `FoundationSession/Client.execute({ operation: "queryFormatting", revision, selection })` 返回字符与段落属性。每项使用 `{ kind: "value", value }`、`{ kind: "mixed" }` 或 `{ kind: "unavailable", reason }`，同时返回 revision 和限制原因。`EditState.formatting` 包含当前选区的同一查询；没有选区或组合进行中为 null。查询只读取目标段落与继承样式，不要求解析无关图片。
 
 `setCharacterFormat(revision, selection, format)` 支持 `family`、`size`、`spacing`、`color`、`bold`、`italic`、`underline`、`strike`、`highlight` 和 `vertAlign`。字号为 0.5–1024 pt 的半点增量；颜色为六位 RGB 或 `"auto"`。`underline/strike` 为布尔值，写单下划线与单删除线；`vertAlign` 为 `"baseline" | "superscript" | "subscript"`。`highlight` 使用 OOXML 的 `none` 和十六种命名颜色，Wasm/Web 的 `HighlightColor` 与 `highlightColors` 提供类型和完整选项；`none` 关闭高亮，null 恢复继承。
+
+简体中文默认工具栏的字号输入接受初号至八号及小号名称，例如小四为 12 pt，五号为 10.5 pt。源 `w:sz` 和 `w:szCs` 使用整数半点。SDK 继续使用 pt。
+
+`setParagraphFormat` 可独立设置 `autoSpaceDE` 和 `autoSpaceDN`，分别控制东亚文字与字母、东亚文字与数字之间的自动间距。布尔值写入直接属性，null 移除该属性并恢复继承。核心按文档默认、段落样式及直接格式计算有效值。
 
 导入的 `w:caps` 沿样式和直接字符属性继承。共享 `TextStyle.caps` 控制大写字形度量、绘制和缓存；源文本、UTF-16 位置与选区保持原义。大小写复用已固定的 Unicode 数据；扩张映射按 [ONLYOFFICE TextShaper](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph/TextShaper.js#L80-L90)取首个大写字符，例如 `ß` 显示为 `S`。共享布局的语义文字与 PDF `ActualText` 使用显示大小写，保留字段和行内对象的替代文字。现有格式操作保留该属性，尚无独立编辑控件或格式补丁。
 

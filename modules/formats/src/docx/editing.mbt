@@ -91,6 +91,7 @@ fn Session::editable_texts(
   self : Session,
   paragraph : Int32,
   notes~ : Bool = false,
+  inlineControls~ : Bool = false,
   tree~ : WordTree = self.tree_for(self.document()),
 ) -> Array[TextNode] raise @failure.Failure {
   if tree.has_review_markup(paragraph) {
@@ -103,6 +104,7 @@ fn Session::editable_texts(
       fields=true,
       math=true,
       notes~,
+      inlineControls~,
     )
   }
   self.check_native_drawings(tree, paragraph)
@@ -309,6 +311,9 @@ fn Session::check_position_in(
   let tree = self.tree_for(document)
   if tree.has_review_markup(position.paragraph) {
     ignore(tree.review_text_parts(position.paragraph))
+  } else if tree.control_paragraph(position.paragraph) {
+    // Selection is allowed even when the control locks its contents.
+    ()
   } else if tree.nodes.contains(position.paragraph) &&
     tree.nodes[position.paragraph].name == "p" &&
     tree
@@ -387,6 +392,19 @@ fn Session::prepare_range(
   check_graphemes~ : Bool = true,
 ) -> PreparedEdit? raise @failure.Failure {
   let tree = self.tree_for(self.document())
+  if tree.selected_control_range(selection) is Some(range) {
+    self.check_control_typing(tree, range)
+    return Some(
+      self.prepare_control_input(
+        tree,
+        range,
+        selection.anchor.offset.min(selection.focus.offset),
+        selection.anchor.offset.max(selection.focus.offset),
+        text,
+        native=true,
+      ),
+    )
+  }
   if self.tracking_context is Some(_) ||
     tree.has_review_markup(selection.anchor.paragraph) ||
     tree.has_review_markup(selection.focus.paragraph) {
@@ -461,6 +479,7 @@ fn Session::prepare_text(
   source~ : Array[@xml.SourceChange] = [],
   object_offsets~ : Map[Int32, Int32] = Map([]),
   notes~ : Bool = false,
+  control? : ContentControl,
   tree? : WordTree,
 ) -> PreparedEdit raise @failure.Failure {
   let document = self.document()
@@ -470,6 +489,7 @@ fn Session::prepare_text(
     source~,
     object_offsets~,
     notes~,
+    control?,
     tree=tree.unwrap_or_else(() => self.tree_for(document)),
   )
   {
@@ -513,6 +533,15 @@ fn Session::commit_edit(
   }
   if !protection_edit {
     self.check_document_protection()
+  }
+  let (edit, candidate, parts) = self.sync_control_bindings(
+    edit, candidate, parts,
+  )
+  let (candidate, formula_edit) = self.table_formula_caches(candidate)
+  let edit = if formula_edit is Some(step) {
+    { ..edit, xml: [..edit.xml, step], bytes: edit.bytes + edit_bytes(step), }
+  } else {
+    edit
   }
   let (parts, note_edits, note_bytes) = self.note_transition(candidate, parts)
   guard note_bytes <= history_byte_limit - edit.bytes else {

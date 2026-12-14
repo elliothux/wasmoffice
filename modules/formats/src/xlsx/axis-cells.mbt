@@ -145,9 +145,13 @@ fn Sheet::axis_cells(
         if self.rows.get(change.first - 1) is Some(id) {
           for attribute in tree.nodes[id].attributes {
             if !["r", "spans", "hidden"].contains(attribute.name) {
-              xml.write_string(
-                " \{attribute.name}=\"\{escaped_attribute(attribute.value)}\"",
-              )
+              let name = if attribute.uri.is_empty() {
+                attribute.name
+              } else {
+                xml <+ " xmlns:x14ac=\"\{attribute.uri}\""
+                "x14ac:" + attribute.name
+              }
+              xml <+ " \{name}=\"\{escaped_attribute(attribute.value)}\""
             }
           }
         }

@@ -20,36 +20,6 @@ import type { PptxResult } from "../core/pptx.js";
 
 type Dispatch = <C extends PptxCommand>(command: C) => Promise<PptxResult<C>>;
 
-async function materializePptxImage(
-  key: string,
-  image: Parameters<typeof materializeImage>[0],
-  signal: AbortSignal,
-  target?: ImageTarget,
-) {
-  const { bitmap, rgba } = await materializeImage(image, signal, target);
-  if (image.kind !== "encoded" || !key.startsWith("#duotone:"))
-    return { bitmap, rgba };
-  const ramp = new Uint8Array(256 * 3);
-  for (let channel = 0; channel < 3; channel++) {
-    const start = 9 + channel * 2;
-    const dark = Number.parseInt(key.slice(start, start + 2), 16);
-    const light = Number.parseInt(key.slice(start + 6, start + 8), 16);
-    for (let y = 0; y < 256; y++)
-      ramp[y * 3 + channel] =
-        Math.floor((dark * (255 - y)) / 255) + Math.floor((light * y) / 255);
-  }
-  const { width, height } = bitmap;
-  bitmap.close();
-  for (let i = 0; i < rgba.length; i += 4) {
-    const y = (76 * rgba[i]! + 151 * rgba[i + 1]! + 29 * rgba[i + 2]!) >> 8;
-    rgba[i] = ramp[y * 3]!;
-    rgba[i + 1] = ramp[y * 3 + 1]!;
-    rgba[i + 2] = ramp[y * 3 + 2]!;
-  }
-  signal.throwIfAborted();
-  return { bitmap: await imageBitmapFromPixels(width, height, rgba), rgba };
-}
-
 export async function preparePptxBitmaps(
   dispatch: Dispatch,
   keys: string[],
@@ -76,8 +46,7 @@ export async function preparePptxBitmaps(
           result.identities.push([key, image.key]);
           continue;
         }
-        const { bitmap, rgba } = await materializePptxImage(
-          key,
+        let { bitmap, rgba } = await materializeImage(
           image,
           signal,
           preview === undefined
@@ -90,18 +59,24 @@ export async function preparePptxBitmaps(
               },
         );
         try {
-          const identity =
-            image.key ??
-            (
-              await dispatch({
-                operation: "imagePptx",
-                key,
-                ...target,
-                width: bitmap.width,
-                height: bitmap.height,
-                bytes: rgba,
-              })
-            ).key;
+          let identity = image.key;
+          if (!identity) {
+            const { width, height } = bitmap;
+            const registered = await dispatch({
+              operation: "imagePptx",
+              key,
+              ...target,
+              width,
+              height,
+              bytes: rgba,
+            });
+            identity = registered.key;
+            if (registered.recolored) {
+              bitmap.close();
+              rgba = registered.recolored;
+              bitmap = await imageBitmapFromPixels(width, height, rgba);
+            }
+          }
           result.identities.push([key, identity]);
           if (known.has(identity)) {
             bitmap.close();
@@ -166,7 +141,13 @@ export async function presentPptx(
         // Retain the source grid for modest reductions under the shared budget.
         layout && imageTargets(layout, imageScale * 2),
       );
-      layout ??= await dispatch(layoutCommand);
+      if (
+        !layout ||
+        resources.identities.some(([key]) =>
+          layout?.images.includes(`unavailable:${key}`),
+        )
+      )
+        layout = await dispatch(layoutCommand);
     }
     const selection = await dispatch({
       operation: "selectionPptx",
@@ -205,7 +186,7 @@ export async function exportPptxPdf(
       prepared.add(key);
       const image = await dispatch({ operation: "prepareImagePptx", key });
       if (image.kind === "rgba") continue;
-      const { bitmap, rgba } = await materializePptxImage(key, image, signal);
+      const { bitmap, rgba } = await materializeImage(image, signal);
       try {
         await dispatch({
           operation: "imagePptx",
@@ -246,5 +227,8 @@ export async function previewPptx(
       throw error;
     }
   })();
-  return rasterThumbnail(layout, resources.bitmaps, signal, "medium");
+  return rasterThumbnail(layout, resources.bitmaps, signal, {
+    smoothing: "medium",
+    proportionalStrokes: true,
+  });
 }

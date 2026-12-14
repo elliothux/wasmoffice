@@ -63,6 +63,11 @@ const objectLabels: Record<keyof PdfObjectDraft, Labels> = {
   border: ["Annotation border width", "批注边框宽度"],
   author: ["Annotation author", "批注作者"],
   points: ["Stroke points (x,y pairs)", "笔迹坐标（x,y 成对）"],
+  fill: ["Fill color (hex)", "填充色（十六进制）"],
+  startCap: ["Start cap", "起点端帽"],
+  endCap: ["End cap", "终点端帽"],
+  scale: ["Measurement units per point", "每点对应的测量单位数"],
+  unit: ["Measurement unit", "测量单位"],
 };
 const fieldLabels: Record<Exclude<keyof PdfFieldDraft, "kind">, Labels> = {
   name: ["Field name", "字段名称"],
@@ -227,6 +232,12 @@ export function pdfDraftControls(
                   "border",
                   "author",
                   ...(kind === "newDrawing" ? (["points"] as const) : []),
+                  ...(target.drawingKind === "FreeText"
+                    ? (["size", "fill"] as const)
+                    : []),
+                  ...(target.drawingKind === "Line"
+                    ? (["startCap", "endCap", "scale", "unit"] as const)
+                    : []),
                 ]
               : kind === "objectGeometry"
                 ? ["x", "y", "width", "height", "rotation"]
@@ -255,9 +266,23 @@ export function pdfDraftControls(
           disabled: target.id.includes("/source/"),
           change: (value) => ({ object: { foreground: value } }),
         };
+      if (key === "startCap" || key === "endCap")
+        return {
+          ...base,
+          kind: "select",
+          value: values.object[key],
+          options: [
+            { value: "None", label: text(["None", "无"]) },
+            { value: "OpenArrow", label: text(["Open arrow", "开口箭头"]) },
+            { value: "ClosedArrow", label: text(["Closed arrow", "闭口箭头"]) },
+          ],
+          change: (value) => ({ object: { [key]: value } }),
+        };
       return {
         ...base,
-        kind: ["font", "color", "author", "points"].includes(key)
+        kind: ["font", "color", "author", "points", "fill", "unit"].includes(
+          key,
+        )
           ? "text"
           : "number",
         value: values.object[key],

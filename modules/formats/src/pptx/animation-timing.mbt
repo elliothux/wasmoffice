@@ -13,7 +13,7 @@ fn animation_container(
     if effect {
       [
         "id", "fill", "presetID", "presetClass", "presetSubtype", "nodeType", "dur",
-        "grpId", "repeatCount",
+        "grpId", "repeatCount", "accel", "decel",
       ]
     } else {
       ["id", "fill"]
@@ -21,6 +21,14 @@ fn animation_container(
     ["stCondLst", "childTnLst"],
   )
   animation_value(ctn, "fill", "hold")
+  if effect &&
+    ["accel", "decel"].any(name => {
+      ![None, Some("0")].contains(ctn.attribute(name))
+    }) {
+    @failure.reject(
+      "protected-content", "Eased animation timing requires support",
+    )
+  }
   let children = animation_child(tree, ctn, "childTnLst")
   animation_check(
     tree,
@@ -28,7 +36,7 @@ fn animation_container(
     "childTnLst",
     [],
     if effect {
-      ["set", "anim", "animScale", "animRot", "animMotion", "cmd"]
+      ["set", "anim", "animScale", "animRot", "animMotion", "animEffect", "cmd"]
     } else {
       ["par"]
     },
@@ -87,6 +95,7 @@ fn animation_behavior(
   behavior : @xml.Node,
   property : String?,
   delay~ : Int32 = 0,
+  motion~ : Bool = false,
 ) -> (String, Int32) raise @failure.Failure {
   animation_check(tree, behavior, "cBhvr", ["override"], [
     "cTn", "tgtEl", "attrNameLst",
@@ -118,6 +127,21 @@ fn animation_behavior(
       attribute.attributes.is_empty() &&
       tree.children.get(attribute.id).unwrap_or([]).is_empty() else {
       @failure.reject("protected-content", "Unsupported animated property")
+    }
+  } else if motion &&
+    tree.one(behavior.id, "attrNameLst", uri=presentation_uri)
+    is Some(attributes) {
+    animation_check(tree, attributes, "attrNameLst", [], ["attrName"])
+    guard tree.all(attributes.id, "attrName", uri=presentation_uri) is [x, y] &&
+      x.text.trim() == "ppt_x" &&
+      y.text.trim() == "ppt_y" &&
+      [x, y].all(node => {
+        node.attributes.is_empty() &&
+        tree.children.get(node.id).unwrap_or([]).is_empty()
+      }) else {
+      @failure.reject(
+        "protected-content", "Unsupported motion animation properties",
+      )
     }
   } else {
     guard tree.one(behavior.id, "attrNameLst", uri=presentation_uri) is None else {
@@ -176,6 +200,9 @@ fn read_animation_effect(
     return read_flight_animation(tree, effect, trigger)
   }
   for (key, expected) in [("presetSubtype", "0"), ("grpId", "0")] {
+    if key == "presetSubtype" && effect.attribute("presetClass") == Some("path") {
+      continue
+    }
     if effect.attribute(key) is Some(value) && value != expected {
       @failure.reject("protected-content", "Extended animation preset")
     }
@@ -192,6 +219,9 @@ fn read_animation_effect(
     _ => @failure.reject("protected-content", "Unsupported animation class")
   }
   let children = animation_child(tree, effect, "childTnLst")
+  if tree.one(children.id, "animEffect", uri=presentation_uri) is Some(anim) {
+    return read_native_fade(tree, effect, children, anim, trigger, entrance)
+  }
   let fade = effect.attribute("presetID") == Some("10")
   let (target, duration) = if fade {
     let anim = animation_child(tree, children, "anim")
@@ -276,5 +306,6 @@ fn read_animation_effect(
     duration,
     repeat: repeat / 1000,
     params: [],
+    path: None,
   }
 }

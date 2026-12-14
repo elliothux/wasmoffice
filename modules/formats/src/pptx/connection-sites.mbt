@@ -1,12 +1,16 @@
 ///|
 fn Object::local_connection_sites(
   self : Object,
+  native_pose~ : Bool = false,
 ) -> Array[(Double, Double)] raise @failure.Failure {
   guard self.geometry is Some(g) &&
     (supported_shape(self.preset) || self.custom is Some(_)) &&
     !line_shape(self.preset) &&
     ["sp", "pic"].contains(self.source.node.name) &&
-    self.diagnostic.is_empty() else {
+    (
+      self.diagnostic.is_empty() ||
+      (native_pose && self.approximate && !self.missing_drawable())
+    ) else {
     return []
   }
   let w = g.width

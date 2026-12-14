@@ -123,7 +123,7 @@ fn parse_range_xref(
       stream_object_offset: None,
     }
   }
-  let (parsed, start) = range_object_prefix(data)
+  let (parsed, start, _) = range_object_prefix(data)
   guard start is Some(start) &&
     @pdfreader.pdf_reader_xref_stream_type_ok(parsed.object) &&
     raw(parsed.object, "Length") is @syntax.PdfInteger(length) &&

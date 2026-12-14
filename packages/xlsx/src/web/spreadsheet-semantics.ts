@@ -44,6 +44,7 @@ export function publishSpreadsheetState(
     zoom: number;
     activeAddress: string;
     activeReadOnly: string;
+    formulaDiagnostic: string | undefined;
     composition: boolean;
     dragging: boolean;
     draft: boolean;
@@ -56,6 +57,10 @@ export function publishSpreadsheetState(
   },
 ): void {
   const { state, layout, printView } = params;
+  const diagnostics =
+    layout?.sheet === state.sheet && layout.revision === state.revision
+      ? layout.diagnostics
+      : state.diagnostics;
   const data = spreadsheetSnapshotData(
     state,
     printView,
@@ -78,9 +83,10 @@ export function publishSpreadsheetState(
     error: params.error,
     readOnlyReason: state.readOnlyReason || params.activeReadOnly || "",
     diagnostics:
-      layout?.sheet === state.sheet && layout.revision === state.revision
-        ? layout.diagnostics
-        : state.diagnostics,
+      params.formulaDiagnostic &&
+      !diagnostics.includes(params.formulaDiagnostic)
+        ? [...diagnostics, params.formulaDiagnostic]
+        : diagnostics,
     data,
   });
 }
@@ -199,7 +205,8 @@ export class SpreadsheetSemantics {
     const rows = new Map<number, SemanticRow>();
     const document = this.root.ownerDocument;
     for (const item of cells) {
-      const { address, row, column, readOnlyReason } = item.cell;
+      const { address, row, column } = item.cell;
+      const readOnlyReason = item.cell.richText ? "" : item.cell.readOnlyReason;
       const previous = previousRows.get(row);
       let target = rows.get(row);
       if (!target) {

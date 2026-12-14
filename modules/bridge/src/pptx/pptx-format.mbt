@@ -23,6 +23,7 @@ priv struct TextFormatRequest {
   highlight : String?
   script : String?
   spacing : @common.RequestNumber?
+  appearance : Json?
 }
 
 ///|
@@ -91,13 +92,17 @@ impl @json.FromJson for TextFormatInput with fn from_json(value, path) {
     .all(pair => {
       [
         "font", "size", "bold", "italic", "color", "underline", "strike", "highlight",
-        "script", "spacing",
+        "script", "spacing", "appearance",
       ].contains(pair.0) &&
       !(pair.1 is Null)
     }) else {
     raise @json.JsonDecodeError((path, "Invalid text format fields"))
   }
   let request : TextFormatRequest = @json.from_json(value, path~)
+  let appearance = request.appearance.map(pptx_text_appearance) catch {
+    @failure.Failure(message~, ..) =>
+      raise @json.JsonDecodeError((path.add_key("appearance"), message))
+  }
   {
     value: @model.TextFormat::new(
       font?=request.font,
@@ -110,6 +115,7 @@ impl @json.FromJson for TextFormatInput with fn from_json(value, path) {
       strike?=request.strike,
       highlight?=request.highlight,
       script?=request.script,
+      appearance?,
     ),
   }
 }

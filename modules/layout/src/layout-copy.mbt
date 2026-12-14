@@ -25,6 +25,7 @@ fn Line::copy_geometry(
     ..self,
     runs: self.runs.map(run => run.copy_geometry(outlines~)),
     marker: self.marker.map(run => run.copy_geometry(outlines~)),
+    lineNumber: self.lineNumber.map(run => run.copy_geometry(outlines~)),
     carets: self.carets.copy(),
     caretPortions: self.caretPortions.copy(),
     bars: self.bars.copy(),

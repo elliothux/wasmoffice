@@ -552,7 +552,8 @@ fn PdfSession::encode_display(
     Some(encode) => encode(outlines)
     None => outlines.stringify()
   }
-  "{\"id\":\{id},\"reused\":\{reused},\"sceneSlot\":\{scene_slot},\"outlines\":" +
+  let read_only = Json(self.readOnlyReason).stringify()
+  "{\"id\":\{id},\"reused\":\{reused},\"sceneSlot\":\{scene_slot},\"readOnlyReason\":\{read_only},\"outlines\":" +
   outlines +
   "," +
   body

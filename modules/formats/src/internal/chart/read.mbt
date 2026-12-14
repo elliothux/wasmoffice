@@ -20,13 +20,24 @@ pub fn link(
   kind : String,
   parts : Map[String, @xml.Document],
 ) -> String raise @failure.Failure {
+  link_type(opc, owner, id, relationship_uri + "/" + kind, parts)
+}
+
+///|
+pub fn link_type(
+  opc : @opc.Package,
+  owner : String,
+  id : String,
+  relationship : String,
+  parts : Map[String, @xml.Document],
+) -> String raise @failure.Failure {
   if parts.get(relationship_part(owner)) is Some(document) {
     let root = document.nodes()[0]
     let links = document
       .nodes()
       .filter(n => n.parent == root.id && n.attribute("Id") == Some(id))
     guard links is [link] &&
-      link.attribute("Type") == Some(relationship_uri + "/" + kind) &&
+      link.attribute("Type") == Some(relationship) &&
       [None, Some("Internal")].contains(link.attribute("TargetMode")) else {
       @failure.reject(
         "unsupported-chart", "Chart requires a known internal relationship",
@@ -37,9 +48,7 @@ pub fn link(
   let links = opc
     .relationships()
     .filter(link => link.owner == owner && link.id == id)
-  guard links is [link] &&
-    link.kind == relationship_uri + "/" + kind &&
-    !link.external else {
+  guard links is [link] && link.kind == relationship && !link.external else {
     @failure.reject(
       "unsupported-chart", "Chart requires a known internal relationship",
     )
@@ -51,6 +60,7 @@ pub fn link(
 fn chart_points(
   cache : Ref,
   numeric : Bool,
+  allow_sparse~ : Bool = false,
 ) -> Array[String] raise @failure.Failure {
   let count = number(
     chart_child(cache, "ptCount").node.attribute("val").unwrap_or(""),
@@ -71,7 +81,7 @@ fn chart_points(
     seen[index] = true
     values[index] = chart_child({ tree: cache.tree, node, }, "v").node.text
   }
-  guard numeric || seen.length() == count else {
+  guard numeric || allow_sparse || seen.length() == count else {
     @failure.reject(
       "unsupported-chart", "Chart category cache must be complete",
     )
@@ -474,7 +484,7 @@ pub fn read(
   let document = parts.get(part).unwrap_or_else(() => opc.xml(part))
   let (data, workbook_link) = read_data(part, document)
   let workbook = link(opc, part, workbook_link, "package", parts)
-  { part, workbook, data, native_pie: None, }
+  { part, workbook, data, native_pie: None, extended: None, combination: None, }
 }
 
 ///|

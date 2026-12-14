@@ -69,9 +69,14 @@ export function CommitNumberInput({
       onDraftChange?.(null);
       return;
     }
+    const command: { pending?: Promise<void> } = {};
     draft.commit(String(next), () => {
-      const write = apply(next);
-      if (pendingCommands === undefined || !write) return write;
+      const pending = apply(next);
+      if (pending) command.pending = pending;
+      return pending;
+    });
+    // React can defer transition state until the Worker reply settles.
+    if (pendingCommands !== undefined && command.pending) {
       const submission = { target: targetIdentity, value: next };
       submitted.current = submission;
       setWrites((pending) => [...pending, submission]);
@@ -79,9 +84,8 @@ export function CommitNumberInput({
         if (submitted.current === submission) submitted.current = undefined;
         setWrites((pending) => pending.filter((item) => item !== submission));
       };
-      void write.then(settled, settled);
-      return write;
-    });
+      void command.pending.then(settled, settled);
+    }
   };
   return (
     <input

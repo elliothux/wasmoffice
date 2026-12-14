@@ -56,6 +56,7 @@ fn prepare_pages(
   probe : @layout.TextProbe,
   targetProfile : Map[String, String],
   warnings : Array[String],
+  diagnostics : Array[ConversionDiagnostic],
 ) -> Array[Page] raise @failure.Failure {
   let families : Map[String, String] = Map([])
   let registered : Map[String, Bool] = Map([])
@@ -77,6 +78,7 @@ fn prepare_pages(
       supplied,
       profile,
       decoded~,
+      allowEffects=format == "pptx",
     )
     defer extracted.close()
     guard extracted.textComplete else {
@@ -109,6 +111,7 @@ fn prepare_pages(
       families,
       warnings,
       pageIndex + 1,
+      structuredGaps=true,
     )
     let visible = lines.map(@pdf.read_line_text).join("").trim().to_owned()
     if visible.is_empty() &&
@@ -128,16 +131,39 @@ fn prepare_pages(
         "Page \{pageIndex+1}: recognized table borders were normalized to solid black native grid lines",
       )
     }
+    if format == "xlsx" {
+      let aligned = aligned_tables(
+        lines.filter(line => {
+          !tables.any(table => @pdf.read_line_in_table(line, table))
+        }),
+      )
+      if !aligned.is_empty() {
+        @pdf.read_warning(
+          warnings,
+          "Page \{pageIndex+1}: borderless numeric table cells were inferred from recurring row and column alignment",
+        )
+        tables.append(aligned)
+      }
+    }
     let outside = lines.filter(line => {
       !tables.any(table => @pdf.read_line_in_table(line, table))
     })
     let images : Array[@pdf.PdfExtractedImage] = []
     for image in extracted.images {
-      if image.clipped {
+      if image.clipped && (format != "pptx" || image.crop is None) {
         @pdf.read_warning(
           warnings,
           "Page \{pageIndex+1}: clipped image was omitted",
         )
+        if format == "pptx" {
+          diagnostics.push({
+            page: id,
+            kind: "image",
+            code: "image-clip",
+            sourceOrder: image.primitive,
+            message: "Image clip cannot be represented as a rectangular crop",
+          })
+        }
         continue
       }
       let reason = try {
@@ -159,6 +185,15 @@ fn prepare_pages(
         continue
       }
       images.push(image)
+      if format == "pptx" && image.cleanReason.contains("blend") {
+        diagnostics.push({
+          page: id,
+          kind: "image",
+          code: "image-blend",
+          sourceOrder: image.primitive,
+          message: "Image blend was normalized",
+        })
+      }
       if image.annotation {
         @pdf.read_warning(
           warnings,
@@ -170,7 +205,7 @@ fn prepare_pages(
       guard !tables.is_empty() else {
         @failure.reject(
           "conversion-unavailable",
-          "Page \{pageIndex+1}: no table with explicit cell boundaries was found",
+          "Page \{pageIndex+1}: no ruled or aligned numeric table was found",
         )
       }
       if !outside.is_empty() || !images.is_empty() {
@@ -211,16 +246,6 @@ fn prepare_pages(
           "Page \{pageIndex+1}: no editable text, table or picture could be reconstructed",
         )
       }
-      for index, line in outside {
-        for other in outside[index + 1:] {
-          if (line.y - other.y).abs() < line.height * 0.5 {
-            @failure.reject(
-              "conversion-unavailable",
-              "Page \{pageIndex+1}: multiple text columns cannot be reliably reconstructed as single-column Word paragraphs",
-            )
-          }
-        }
-      }
     }
     if pageIndex > 0 &&
       (extracted.width != pages[0].width || extracted.height != pages[0].height) {
@@ -239,19 +264,58 @@ fn prepare_pages(
       paths: extracted.paths.copy(),
     }
     if format == "pptx" {
-      ignore(presentation_shapes(page, 1, 0, 0, warnings, pageIndex + 1))
+      for index, path in page.paths {
+        let code = path_loss(path)
+        if code != "" && !tables.any(table => table.paths.contains(index)) {
+          diagnostics.push({
+            page: id,
+            kind: "path",
+            code,
+            sourceOrder: path.primitive,
+            message: "Path uses an unsupported DrawingML effect",
+          })
+        }
+      }
+      for (order, code) in extracted.unsupportedEffects {
+        diagnostics.push({
+          page: id,
+          kind: "effect",
+          code,
+          sourceOrder: order,
+          message: "Drawing effect was omitted from the presentation",
+        })
+      }
       if lines.any(line => line.runs.length() > 1) {
         @pdf.read_warning(
           warnings,
           "Page \{pageIndex+1}: styling within a line was normalized to its first run",
         )
       }
-      if !images.is_empty() &&
-        (!lines.is_empty() || !extracted.paths.is_empty()) {
-        @pdf.read_warning(
-          warnings,
-          "Page \{pageIndex+1}: objects were grouped by content type; overlapping content may have a different drawing order",
-        )
+      for line in outside {
+        if images.any(image => {
+            image.primitive > line.primitive &&
+            image.primitive < line.lastPrimitive
+          }) ||
+          page.paths.any(path => {
+            path.primitive > line.primitive &&
+            path.primitive < line.lastPrimitive
+          }) {
+          diagnostics.push({
+            page: id,
+            kind: "text",
+            code: "interleaved-text",
+            sourceOrder: line.primitive,
+            message: "Interleaved glyphs were grouped into one editable text object",
+          })
+        }
+      }
+      for item in diagnostics {
+        if item.page == id {
+          @pdf.read_warning(
+            warnings,
+            "Page \{pageIndex+1}: \{item.message} (\{item.code})",
+          )
+        }
       }
     }
     for line in lines {
@@ -311,12 +375,13 @@ pub fn convert(
   let probe = @layout.TextProbe::new()
   defer probe.close()
   let warnings : Array[String] = []
+  let diagnostics : Array[ConversionDiagnostic] = []
   let mapping : Array[PageMap] = []
   let result = conversion_budget(source.budget, () => {
     let targetProfile = profile.copy()
     let pages = prepare_pages(
       source, revision, ids, format, supplied, profile, decoded, probe, targetProfile,
-      warnings,
+      warnings, diagnostics,
     )
     @pdf.read_warning(
       warnings, "Source font families were retained; PDF fonts are not embedded in the Office output and may be substituted when opened",
@@ -338,6 +403,7 @@ pub fn convert(
         status: "needs-acceptance",
         reason: "Review the page-specific losses before exporting",
         warnings,
+        diagnostics,
         pages: Array::makei(ids.length(), index => {
           source: ids[index],
           target: index + 1,
@@ -352,7 +418,7 @@ pub fn convert(
     let (bytes, targets) = match format {
       "docx" => write_docx(pages, budget, probe, targetProfile, warnings)
       "xlsx" => write_xlsx(pages, budget, probe, targetProfile)
-      _ => write_pptx(pages, budget, probe, targetProfile, warnings)
+      _ => write_pptx(pages, budget, probe, targetProfile)
     }
     guard bytes.length() <= cap else {
       @failure.reject(
@@ -370,6 +436,7 @@ pub fn convert(
       },
       reason: "",
       warnings,
+      diagnostics,
       pages: targets,
       bytes: Some(bytes),
     }
@@ -381,6 +448,7 @@ pub fn convert(
         status: "failed",
         reason: message,
         warnings,
+        diagnostics,
         pages: mapping,
         bytes: None,
       }

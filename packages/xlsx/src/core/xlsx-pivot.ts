@@ -4,6 +4,8 @@ import { xlsxBounds } from "./xlsx-geometry.js";
 import { integer, record } from "@wasmoffice/wasm/abi/validation";
 import {
   xlsxDefinedNameUnits,
+  xlsxFormulaSourceUnits,
+  xlsxPivotCacheFields,
   xlsxPivotDateUnitCount,
   xlsxPivotFieldsPerRole,
   xlsxPivotFilterUnits,
@@ -128,7 +130,19 @@ export type XlsxPivotEdit =
       settings: XlsxPivotSettings;
       sourceRevision: number;
     }
-  | { action: "refreshPivot" | "deletePivot"; part: string };
+  | { action: "refreshPivot" | "deletePivot"; part: string }
+  | {
+      action: "setPivotCalculatedField";
+      part: string;
+      name: string;
+      formula: string;
+      sourceRevision: number;
+    };
+export interface XlsxPivotCalculatedField {
+  field: number;
+  name: string;
+  formula: string;
+}
 export interface XlsxPivotPreview {
   revision: number;
   settings: XlsxPivotSettings;
@@ -166,6 +180,7 @@ export interface XlsxPivots {
     source: string | null;
     stale: boolean;
     settings: XlsxPivotSettings | null;
+    calculatedFields: XlsxPivotCalculatedField[];
     recovery?: Omit<XlsxPivotSettings, "sourceSheet">;
     reason: string;
   }[];
@@ -392,7 +407,7 @@ function checkPivotSettings(value: unknown, sourceWidth?: number): void {
         "baseField",
         "baseItem",
       ]) ||
-      !integer(value.field, 0, width - 1) ||
+      !integer(value.field, 0, xlsxPivotCacheFields - 1) ||
       !xlsxPivotAggregates.some((kind) => kind === value.aggregate) ||
       !xlsxPivotValueModes.some((mode) => mode === value.showDataAs) ||
       (xlsxPivotBaseModes.some((mode) => mode === value.showDataAs)
@@ -414,6 +429,17 @@ function checkPivotSettings(value: unknown, sourceWidth?: number): void {
 }
 export function checkXlsxPivotEdit(value: unknown): void {
   const edit = record(value);
+  if (edit.action === "setPivotCalculatedField") {
+    if (
+      !fields(edit, ["action", "part", "name", "formula", "sourceRevision"]) ||
+      !text(edit.part, 1024) ||
+      !text(edit.name, xlsxPivotValueNameUnits) ||
+      !text(edit.formula, xlsxFormulaSourceUnits) ||
+      !integer(edit.sourceRevision, 0, 2147483647)
+    )
+      throw new Error("Invalid calculated pivot field");
+    return;
+  }
   if (edit.action === "refreshPivot" || edit.action === "deletePivot") {
     if (!fields(edit, ["action", "part"]) || !text(edit.part, 1024))
       throw new Error("Invalid pivot refresh");

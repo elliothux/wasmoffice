@@ -15,6 +15,11 @@ import type {
 import type { XlsxFormatting } from "./xlsx-format.js";
 import type { CellRange, XlsxCell } from "./xlsx.js";
 import type { XlsxProtection } from "./xlsx-protection.js";
+import type { XlsxSplitPane } from "./xlsx-split.js";
+import type {
+  XlsxExternalWorkbook,
+  XlsxIterationSettings,
+} from "./xlsx-what-if.js";
 
 export interface XlsxQuery {
   sparklines: XlsxSparklines;
@@ -80,6 +85,8 @@ export interface XlsxQuery {
     readOnlyReason: string;
   };
   frozen: { rows: number; columns: number; readOnlyReason: string };
+  split: XlsxSplitPane | null;
+  splitEditReason: string;
   view: {
     gridLines: boolean;
     headings: boolean;
@@ -91,4 +98,6 @@ export interface XlsxQuery {
   formatting: XlsxFormatting;
   diagnostics: string[];
   date1904: boolean;
+  iteration: XlsxIterationSettings;
+  externalReferences: XlsxExternalWorkbook[];
 }

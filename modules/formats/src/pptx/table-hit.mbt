@@ -1,4 +1,14 @@
 ///|
+fn Object::displayed_table(self : Object, view : View) -> Object {
+  guard self.table is Some(table) && table.grid_mismatch else { return self }
+  match view.texts.iter().find_first(text => text.object == self.id) {
+    Some({ table_preview: Some((table, bounds)), .. }) =>
+      { ..self, table: Some(table), geometry: Some(bounds), }
+    _ => self
+  }
+}
+
+///|
 fn Object::table_hit_offset(
   self : Object,
   text : TextGeometry,

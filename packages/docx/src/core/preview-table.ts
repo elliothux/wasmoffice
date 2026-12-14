@@ -12,12 +12,17 @@ export interface DocxFlowTable {
   rows: DocxFlow["paragraphs"][][];
   widths: number[];
   align: string;
-  borders: { horizontal: DocxBorderStyle[][]; vertical: DocxBorderStyle[][] };
+  borders: {
+    horizontal: DocxBorderStyle[][];
+    vertical: DocxBorderStyle[][];
+    diagonal?: [DocxBorderStyle | null, DocxBorderStyle | null][][];
+  };
   margins: DocxCellMargins[][];
   heights: number[];
   exactHeights: boolean[];
   splitRows: boolean[];
   fills: string[][];
   verticalAligns: ("top" | "center" | "bottom")[][];
+  verticalCells?: boolean[][];
   headerRows: number;
 }

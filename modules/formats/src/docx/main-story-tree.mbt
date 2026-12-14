@@ -3,6 +3,8 @@ priv struct MainStoryTree {
   document : @xml.Document
   tree : WordTree
   plain : Bool
+  has_formulas : Bool
+  has_bindings : Bool
   text_edit : (@xml.Document, Set[Int32])?
 }
 
@@ -19,6 +21,7 @@ fn MainStoryTree::read(document : @xml.Document) -> MainStoryTree {
       | "p"
       | "pPr"
       | "pageBreakBefore"
+      | "spacing"
       | "r"
       | "rPr"
       | "rFonts"
@@ -31,7 +34,17 @@ fn MainStoryTree::read(document : @xml.Document) -> MainStoryTree {
       | "cols"
       | "docGrid")
     })
-  { document, tree: WordTree::new(document), plain, text_edit: None, }
+  {
+    document,
+    tree: WordTree::new(document),
+    plain,
+    has_formulas: !plain && document.nodes().any(formula_instruction_node),
+    has_bindings: !plain &&
+    document
+    .nodes()
+    .any(node => node.uri == word_uri && node.name == "dataBinding"),
+    text_edit: None,
+  }
 }
 
 ///|
@@ -108,6 +121,8 @@ fn MainStoryTree::rebase_text(
       source: { document, },
     },
     plain: true,
+    has_formulas: false,
+    has_bindings: false,
     text_edit: if attach {
       Some((self.document, paragraphs))
     } else {

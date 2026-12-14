@@ -116,6 +116,7 @@ fn validate_value(
   has_number : (Int32) -> Bool,
   value : @syntax.PdfObject,
   depth : Int32,
+  optional_missing~ : ((String, Int32) -> Bool)? = None,
 ) -> Unit raise {
   @pdfcore.sdk_depth(depth)
   match value {
@@ -126,11 +127,18 @@ fn validate_value(
     }
     PdfArray(items) =>
       for item in items {
-        validate_value(has_number, item, depth + 1)
+        validate_value(has_number, item, depth + 1, optional_missing~)
       }
     PdfDictionary(entries) =>
-      for (_, item) in entries {
-        validate_value(has_number, item, depth + 1)
+      for (name, item) in entries {
+        if optional_missing is Some(report) &&
+          item is PdfIndirect(id) &&
+          !has_number(id) &&
+          pdf_optional_reference(name) &&
+          report(@utf8.decode_lossy(name.bytes())[1:].to_owned(), id) {
+          continue
+        }
+        validate_value(has_number, item, depth + 1, optional_missing~)
       }
     PdfStreamObject(stream) => {
       guard raw(stream.dictionary, "F") == @syntax.PdfNull else {
@@ -138,11 +146,28 @@ fn validate_value(
           "unsupported-pdf", "External PDF streams are unsupported",
         )
       }
-      validate_value(has_number, stream.dictionary, depth + 1)
+      validate_value(
+        has_number,
+        stream.dictionary,
+        depth + 1,
+        optional_missing~,
+      )
     }
     PdfReal(_) | PdfExactReal(_) => ignore(number(value))
     _ => ()
   }
+}
+
+///|
+fn pdf_optional_reference(name : @pdfcore.PdfName) -> Bool {
+  let bytes = name.bytes()
+  bytes == b"/Metadata" ||
+  bytes == b"/Thumb" ||
+  bytes == b"/PieceInfo" ||
+  bytes == b"/LastModified" ||
+  bytes == b"/Annots" ||
+  bytes == b"/Dests" ||
+  bytes == b"/Info"
 }
 
 ///|
@@ -338,28 +363,15 @@ pub fn PdfSession::open(
       encoded
     })
     let user_password = user_password.map(bytes => bytes[:])
-    let (document, recovered) = (
-      @pdflite.pdf_read_classic_document_from_view(bytes, user_password~),
-      false,
-    ) catch {
-      @pdfcore.PdfError::CryptoKeyExpected =>
-        @failure.reject(
-          "pdf-password-required", "PDF password is required or incorrect",
-        )
-      @pdfcore.PdfError::EncryptionMethodExpected =>
-        @failure.reject("unsupported-pdf", "Unsupported PDF encryption method")
-      @pdfcore.PdfError::XRefExpected
-      | @pdfcore.PdfError::InvalidCursorPosition(_)
-      | @pdfcore.PdfError::ParseIndirectObjectExpected as error => {
-        guard recover_classic_xref(bytes[:]) is Some(document) else {
-          raise error
-        }
-        (document, true)
-      }
-      error => raise error
-    }
-    let encrypted = document.is_encrypted()
-    let document = if encrypted {
+    let recovery : Array[String] = []
+    let (document, owner_authenticated) = open_pdf_read_source(
+      bytes[:],
+      budget,
+      user_password,
+      recovery,
+    )
+    let encrypted = owner_authenticated || document.is_encrypted()
+    let document = if !owner_authenticated && encrypted {
       guard document.decrypt_with_passwords(user_password~) is Some(decrypted) else {
         @failure.reject(
           "pdf-password-required", "PDF password is required or incorrect",
@@ -374,25 +386,11 @@ pub fn PdfSession::open(
     guard header_v2 || (major == 1 && minor >= 0 && minor <= 7) else {
       @failure.reject("unsupported-pdf", "Unsupported PDF header version")
     }
-    if header_v2 {
-      // The pinned reader also returns 2.0 when it finds no header.
-      let header = @pdfcore.byte_cursor_of_view(bytes)
-      ignore(@pdfreader.pdf_read_header_from_cursor(header))
-      guard header.absolute_position() > 0 else {
-        @failure.reject("invalid-pdf", "Missing PDF header")
-      }
-    }
     guard document.object_count() <= budget.objects else {
       @failure.reject("limit-exceeded", "PDF object budget exceeded")
     }
     let generations : Map[Int32, Int32] = Map([])
-    let mut reason = if recovered {
-      "Recovered PDF cross-reference offset; editing is protected"
-    } else if encrypted {
-      "Encrypted PDF is read-only"
-    } else {
-      ""
-    }
+    let mut reason = if encrypted { "Encrypted PDF is read-only" } else { "" }
     let mut maximum = 0
     for (id, generation, value) in document.parsed_object_entries() {
       guard id > 0 && id <= budget.objectNumber else {
@@ -409,8 +407,22 @@ pub fn PdfSession::open(
         reason = "Signed PDF: signatures have not been verified; editing is protected"
       }
     }
-    for (_, _, value) in document.parsed_object_entries() {
-      validate_value(number => generations.contains(number), value, 0)
+    for (id, _, value) in document.parsed_object_entries() {
+      validate_value(
+        number => generations.contains(number),
+        value,
+        0,
+        optional_missing=Some((key, number) => {
+          if encrypted {
+            false
+          } else {
+            recovery.push(
+              "PDF object \{id} /\{key} refers to missing object \{number}",
+            )
+            true
+          }
+        }),
+      )
     }
     let catalog = resolve(document, @syntax.PdfIndirect(document.root()))
     let catalog_version = get(document, catalog, "Version")
@@ -445,7 +457,14 @@ pub fn PdfSession::open(
       generations,
       pages,
       maximum + 1,
-      reason,
+      if recovery.is_empty() {
+        reason
+      } else if recovery.length() == 1 && recovery[0] == PdfRecoveredXrefReason {
+        PdfRecoveredXrefReason
+      } else {
+        PdfRecoveredSourceReason
+      },
+      recovery~,
       page_dependencies~,
     )
   })
@@ -462,6 +481,7 @@ fn PdfSession::from_source(
   reason : String,
   ranged~ : PdfRangeDocument? = None,
   page_dependencies~ : PageTreeDependencies = PageTreeDependencies::new(),
+  recovery~ : Array[String] = [],
 ) -> PdfSession {
   {
     document,
@@ -490,6 +510,8 @@ fn PdfSession::from_source(
     redo: [],
     historyBytes: 0,
     readOnlyReason: reason,
+    recoveryDiagnostics: recovery,
+    sourceWritesChecked: false,
     closed: false,
   }
 }

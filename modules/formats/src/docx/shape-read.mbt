@@ -75,6 +75,7 @@ fn WordTree::read_basic_shape(
   self : WordTree,
   drawing : Int32,
   data : Int32,
+  theme? : ShapeThemeStyle,
 ) -> @layout.DrawingFrame raise @failure.Failure {
   guard self.nodes[data].attributes.all(a => a.uri.is_empty() && a.name == "uri") &&
     self.children[data] is [shape] &&
@@ -87,9 +88,15 @@ fn WordTree::read_basic_shape(
   }
   self.shape_children(
     shape,
-    ["cNvPr", "cNvSpPr", "spPr", "bodyPr", "txbx", "linkedTxbx"],
+    ["cNvPr", "cNvSpPr", "spPr", "bodyPr", "txbx", "linkedTxbx", "style"],
     uri=word_shape_uri,
   )
+  guard self.drawing_child(shape, "style", uri=word_shape_uri) is None ||
+    theme is Some(_) else {
+    @failure.reject(
+      "protected-content", "Shape theme is specific to its document",
+    )
+  }
   let frame = self.drawing_data(drawing).0
   let identity = self.nodes[self.anchor_child(frame.id, "docPr")]
   guard !["1", "true"].contains(identity.attribute("hidden").unwrap_or("0")) else {
@@ -199,7 +206,10 @@ fn WordTree::read_basic_shape(
     guard node.attributes.all(a => {
       a.uri.is_empty() &&
       (
-        (a.name == "rot" && a.value == "0") ||
+        (
+          a.name == "rot" &&
+          (a.value == "0" || anchor.bind(a => a.polygon) is Some(_))
+        ) ||
         (
           ["flipH", "flipV"].contains(a.name) &&
           ["0", "false"].contains(a.value)
@@ -258,17 +268,21 @@ fn WordTree::read_basic_shape(
         )
       }
     }
-    let stroke = self.shape_rgb(id, alpha=preset == "polyline")
+    let stroke = if self.has_shape_fill(id) {
+      self.shape_rgb(id, alpha=preset == "polyline")
+    } else {
+      theme.map(value => value.stroke).unwrap_or("")
+    }
     (
       stroke,
       if node.attribute("w") is Some(_) {
         drawing_number(node, "w")
       } else {
-        0
+        theme.map(value => value.lineWidth).unwrap_or(0)
       },
     )
   } else {
-    ("", 0.0)
+    theme.map(value => (value.stroke, value.lineWidth)).unwrap_or(("", 0))
   }
   guard line_width <= ShapeStrokePoints.to_double() &&
     (stroke.is_empty() || line_width > 0) else {
@@ -292,7 +306,11 @@ fn WordTree::read_basic_shape(
     anchor,
     content: @layout.Shape({
       preset,
-      fill: self.shape_rgb(properties),
+      fill: if self.has_shape_fill(properties) {
+        self.shape_rgb(properties)
+      } else {
+        theme.map(value => value.fill).unwrap_or("")
+      },
       stroke,
       lineWidth: line_width,
       points,

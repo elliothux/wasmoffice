@@ -16,6 +16,7 @@ fn TextProbe::paragraph_marker(
   paragraph : Paragraph,
   profile : Map[String, String],
   available : Double,
+  missing_glyphs~ : Bool = false,
 ) -> MeasuredMarker? raise @failure.Failure {
   guard paragraph.marker is Some(marker) else { return None }
   let style = marker.style
@@ -96,7 +97,12 @@ fn TextProbe::paragraph_marker(
       kerning=style.kerning,
     )
   })
-  guard batch.map(b => b.diagnostics.is_empty()).unwrap_or(true) else {
+  guard batch
+    .map(b => {
+      b.diagnostics.is_empty() ||
+      (missing_glyphs && b.can_paint_missing_glyphs())
+    })
+    .unwrap_or(true) else {
     @failure.reject("missing-glyph", "Paragraph marker requires every glyph")
   }
   let width = marker.image
@@ -174,7 +180,7 @@ fn TextProbe::paragraph_marker(
       size: style.render_size(),
       text: style.display_text(marker.text),
       glyphs: batch
-      .map(b => self.bold_glyphs(b.glyphs, style.font))
+      .map(b => b.preview_glyphs(self.bold_glyphs(b.glyphs, style.font)))
       .unwrap_or([]),
       bidi: batch.map(b => b.runs).unwrap_or([]),
       x: 0,
@@ -209,6 +215,62 @@ fn TextProbe::paragraph_marker(
       })
     },
   })
+}
+
+///|
+fn MeasuredMarker::place(
+  marker : MeasuredMarker,
+  measured : MeasuredLine,
+  paragraph : Paragraph,
+) -> MeasuredLine {
+  let line = measured.line
+  let baseline = line.runs
+    .get(0)
+    .map(run => run.baseline + run.rise)
+    .unwrap_or(
+      if measured.grid {
+        measured.baseline
+      } else {
+        paragraph.line.metrics(marker.ascent, marker.descent).1
+      },
+    )
+  {
+    ..measured,
+    line: {
+      ..line,
+      markerText: marker.text,
+      caretOnly: false,
+      repeated: false,
+      markerImage: marker.image.map(image => {
+        ..image,
+        x: if paragraph.rtl {
+          line.width - marker.delta - marker.width
+        } else {
+          marker.delta
+        },
+        y: baseline - image.height,
+      }),
+      marker: if marker.image is Some(_) {
+        []
+      } else {
+        [
+          {
+            ..marker.run,
+            x: if paragraph.rtl {
+              if paragraph.marker is Some({ suffix: "presentation-rtl", .. }) {
+                line.width + paragraph.left.max(marker.width) / 2
+              } else {
+                line.width - marker.delta - marker.width
+              }
+            } else {
+              marker.delta
+            },
+            baseline: baseline - marker.run.rise,
+          },
+        ]
+      },
+    },
+  }
 }
 
 ///|

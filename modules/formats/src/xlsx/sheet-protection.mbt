@@ -74,5 +74,11 @@ fn Session::cell_edit_reason(
     calculation.protects(self.sheet_index(sheet.id), address) {
     return "Cell affects an uncalculated formula"
   }
+  if self.calculation is Some(calculation) &&
+    calculation.spills.owners.get((self.sheet_index(sheet.id), address))
+    is Some(anchor) &&
+    address != anchor {
+    return "Cell is part of a dynamic array spill"
+  }
   sheet.cells.get(address.name()).map(cell => cell.read_only).unwrap_or("")
 }

@@ -122,17 +122,10 @@ fn Object::connector_ends(
 }
 
 ///|
-fn ConnectorEnd::resolved(
-  self : ConnectorEnd,
-  objects : Array[Object],
-) -> ConnectorEnd raise @failure.Failure {
-  self.resolve_target(id => objects.iter().find_first(o => o.id == id))
-}
-
-///|
 fn ConnectorEnd::resolve_target(
   self : ConnectorEnd,
   find : (String) -> Object?,
+  native_pose~ : Bool = false,
 ) -> ConnectorEnd raise @failure.Failure {
   guard [self.x, self.y].all(v => !v.is_nan() && !v.is_inf() && v.abs() <= 14400) &&
     self.site >= 0 &&
@@ -151,7 +144,7 @@ fn ConnectorEnd::resolve_target(
       "protected-content", "Connection requires a supported local shape or picture",
     )
   }
-  let (x, y) = target.connection_point(self.site)
+  let (x, y) = target.connection_point(self.site, native_pose~)
   { ..self, x, y, }
 }
 
@@ -164,8 +157,9 @@ fn Object::connection_site_count(self : Object) -> Int32 raise @failure.Failure 
 fn Object::connection_point(
   self : Object,
   site : Int32,
+  native_pose~ : Bool = false,
 ) -> (Double, Double) raise @failure.Failure {
-  let positions = self.local_connection_sites()
+  let positions = self.local_connection_sites(native_pose~)
   guard site >= 0 && site < positions.length() else {
     @failure.reject("protected-content", "Unsupported shape connection site")
   }
@@ -207,6 +201,9 @@ fn connector_geometry(
 const ConnectorOwnerReason = "Connections must share their coordinate owner"
 
 ///|
+const ConnectorPaintTargetReason = "Connector target appearance is read-only"
+
+///|
 fn connector_problem(
   object : Object,
   objects : Array[Object],
@@ -214,26 +211,34 @@ fn connector_problem(
   try {
     let (start, end) = object.connector_ends()
     let mut different_owner = false
+    let mut retained_target = false
     for point in [start, end] {
       if !point.target.is_empty() &&
         !point.target.has_prefix(object.source.tree.part + "#") {
         return ("Connections must stay in the same source part", false)
       }
-      ignore(point.resolved(objects))
-      if !point.target.is_empty() {
-        let target = objects
-          .iter()
-          .find_first(o => o.id == point.target)
-          .unwrap()
+      let target = objects.iter().find_first(o => o.id == point.target)
+      let resolved = point.resolve_target(_ => target, native_pose=true)
+      if target is Some(target) && !point.target.is_empty() {
         if target.source.tree.part != object.source.tree.part {
           return ("Connections must stay in the same source part", false)
         }
         different_owner = different_owner || target.parent != object.parent
+        if !target.diagnostic.is_empty() {
+          // Keep the imported curve only when its stored endpoint agrees with the site.
+          guard (resolved.x - point.x).abs() <= 6.0 / 12700 &&
+            (resolved.y - point.y).abs() <= 6.0 / 12700 else {
+            return ("Unsupported shape connection site", false)
+          }
+          retained_target = true
+        }
       }
     }
     if different_owner {
       // Existing, fully resolved links can paint their native pose without reconnecting.
       (ConnectorOwnerReason, true)
+    } else if retained_target {
+      (ConnectorPaintTargetReason, true)
     } else {
       ("", false)
     }

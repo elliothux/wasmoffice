@@ -357,7 +357,7 @@ fn Session::fragment_cell(
   }
   output.write_string("<od:tcBorders>")
   let borders = cell_border_query(grid.model, row, column)
-  for side in ["top", "left", "bottom", "right"] {
+  for side in ["top", "left", "bottom", "right", "tl2br", "tr2bl"] {
     guard borders[side]
       is {
         "style": String(style),
@@ -368,6 +368,9 @@ fn Session::fragment_cell(
       @failure.reject(
         "protected-content", "Rich cell fragments require uniform merged-cell edges",
       )
+    }
+    if width == 0 && ["tl2br", "tr2bl"].contains(side) {
+      continue
     }
     output.write_string(
       "<od:\{side} od:val=\"\{if width==0 {"nil"}else{style}}\" od:sz=\"\{(width*8).round().to_int()}\" od:color=\"\{color}\"/>",

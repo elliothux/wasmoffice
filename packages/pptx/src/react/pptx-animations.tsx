@@ -140,6 +140,7 @@ export function PptxAnimations({
         key={editing ?? "add"}
         query={query}
         t={t}
+        chinese={state.locale === "zh-CN"}
         editing={editing}
         apply={apply}
         cancel={() => setEdited(undefined)}
@@ -152,12 +153,14 @@ export function PptxAnimations({
 function AnimationForm({
   query,
   t,
+  chinese,
   editing,
   apply,
   cancel,
 }: {
   query: PresentationEditor["query"];
   t: ReturnType<typeof messages>;
+  chinese: boolean;
   editing: number | undefined;
   apply(items: PptxAnimation[]): void;
   cancel(): void;
@@ -201,8 +204,10 @@ function AnimationForm({
   );
   const [params, setParams] = useTargetDraftState<number[]>(
     identity,
-    initial?.params ?? [],
+    initial?.path ? [100, 0] : (initial?.params ?? []),
   );
+  const [path, setPath] = useTargetDraftState(identity, initial?.path ?? "");
+  const motionPath = kind === "move" ? path.trim() : "";
   const media = kind.startsWith("media");
   const timed = kind !== "appear" && kind !== "disappear" && !media;
   const flight = kind === "flyIn" || kind === "flyOut";
@@ -217,7 +222,8 @@ function AnimationForm({
           delay,
           duration: timed ? duration : 1,
           repeat: timed ? repeat : 1,
-          params,
+          params: motionPath ? [] : params,
+          ...(motionPath ? { path: motionPath } : {}),
         };
         apply(
           editing === undefined
@@ -292,7 +298,19 @@ function AnimationForm({
           <option value="mediaStop">{t.animationMediaStop}</option>
         </select>
       </label>
-      {flight ? (
+      {kind === "move" && (
+        <label>
+          {chinese ? "运动路径" : "Motion path"}
+          <input
+            type="text"
+            maxLength={8192}
+            value={path}
+            placeholder="M 0 0 C 0 0.2 0.2 0.2 0.2 0 E"
+            onChange={(event) => setPath(event.currentTarget.value)}
+          />
+        </label>
+      )}
+      {motionPath ? null : flight ? (
         <label>
           {t.animationDirection}
           <select

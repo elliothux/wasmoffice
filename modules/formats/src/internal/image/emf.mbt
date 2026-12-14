@@ -174,6 +174,11 @@ fn emf_bitmap(
 }
 
 ///|
+pub fn has_emf_signature(bytes : Bytes) -> Bool {
+  bytes.length() >= 44 && bytes[40:44] == b" EMF"
+}
+
+///|
 // ONLYOFFICE CEmfParserBase::HANDLE_EMR_HEADER derives logical bounds from the physical frame.
 // shortcut: Native EMF accepts solid GDI paths, horizontal text and RGB alpha bitmaps; extend unsupported drawing records when required.
 pub fn read_emf(bytes : Bytes) -> @layout.Metafile raise @failure.Failure {
@@ -182,7 +187,7 @@ pub fn read_emf(bytes : Bytes) -> @layout.Metafile raise @failure.Failure {
   }
   guard bytes.length() >= 88 &&
     emf_uint(bytes, 0, 4) == 1 &&
-    emf_uint(bytes, 40, 4) == 0x464d4520 &&
+    has_emf_signature(bytes) &&
     emf_uint(bytes, 44, 4) == 0x10000 &&
     emf_uint(bytes, 48, 4) == bytes.length() else {
     @failure.reject("invalid-image", "Invalid EMF header")

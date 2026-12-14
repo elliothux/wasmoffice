@@ -15,6 +15,7 @@ import { messages } from "@wasmoffice/ui/messages";
 import { Icon } from "@wasmoffice/ui/icons";
 import type { PanelProps } from "./context.js";
 import { PptxShowSettings } from "./pptx-show-settings.js";
+import { PptxPrintOptions } from "./pptx-print.js";
 
 function showLabels(
   t: ReturnType<typeof messages>,
@@ -127,6 +128,17 @@ export function PptxShow({
         <Icon name="play" />
         {t.showFromCurrent}
       </button>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() =>
+          controller.run(() => editor.slideshow.start("rehearsal", labels))
+        }
+      >
+        {state.locale === "zh-CN"
+          ? "\u6392\u7EC3\u8BA1\u65F6"
+          : "Rehearse timings"}
+      </button>
       <CustomShows
         key={slide}
         editor={editor}
@@ -134,6 +146,12 @@ export function PptxShow({
         state={state}
         disabled={disabled}
         labels={labels}
+      />
+      <PptxPrintOptions
+        editor={editor}
+        controller={controller}
+        state={state}
+        disabled={disabled}
       />
     </div>
   );
@@ -160,10 +178,18 @@ function CustomShows({
     current.items[0]?.id ?? "",
   );
   const item = current.items.find((item) => item.id === id);
-  const [name, setName] = useTargetDraftState(id, item?.name ?? "");
-  const [slides, setSlides] = useTargetDraftState<string[]>(id, [
-    ...(item?.slides ?? [query.slide]),
-  ]);
+  const empty = { name: "", slides: [query.slide] };
+  const [newDraft, setNewDraft] = useTargetDraftState(
+    JSON.stringify([query.slide, current.items.length]),
+    empty,
+  );
+  const [editDraft, setEditDraft] = useTargetDraftState(
+    id,
+    item ? { name: item.name, slides: [...item.slides] } : empty,
+  );
+  const draft = item ? editDraft : newDraft;
+  const setDraft = item ? setEditDraft : setNewDraft;
+  const { name, slides } = draft;
   const [target, setTarget] = useState(query.slide);
   const apply = (items: typeof current.items) =>
     controller.run(() =>
@@ -173,7 +199,7 @@ function CustomShows({
     const next = [...slides],
       value = next.splice(index, 1)[0]!;
     next.splice(index + offset, 0, value);
-    setSlides(next);
+    setDraft({ ...draft, slides: next });
   };
   return (
     <fieldset disabled={disabled}>
@@ -191,8 +217,7 @@ function CustomShows({
               (item) => item.id === event.currentTarget.value,
             );
             setId(selected?.id ?? "");
-            setName(selected?.name ?? "");
-            setSlides([...(selected?.slides ?? [query.slide])]);
+            if (!selected) setNewDraft(empty);
           }}
         >
           <option value="">{t.customShowNew}</option>
@@ -221,7 +246,9 @@ function CustomShows({
               required
               maxLength={pptxCustomShowNameUnits}
               value={name}
-              onChange={(event) => setName(event.currentTarget.value)}
+              onChange={(event) =>
+                setDraft({ ...draft, name: event.currentTarget.value })
+              }
             />
           </label>
           <ol>
@@ -250,7 +277,10 @@ function CustomShows({
                 <button
                   type="button"
                   onClick={() =>
-                    setSlides(slides.filter((_, i) => i !== index))
+                    setDraft({
+                      ...draft,
+                      slides: slides.filter((_, i) => i !== index),
+                    })
                   }
                 >
                   <Icon name="trash" />
@@ -276,7 +306,7 @@ function CustomShows({
           <button
             type="button"
             disabled={slides.length >= pptxCustomShowSlides}
-            onClick={() => setSlides([...slides, target])}
+            onClick={() => setDraft({ ...draft, slides: [...slides, target] })}
           >
             <Icon name="plus" />
             {t.customShowAddSlide}
@@ -297,7 +327,7 @@ function CustomShows({
           disabled={!item || current.items.length >= pptxCustomShowCount}
           onClick={() => {
             setId("");
-            setName(name + " (2)");
+            setNewDraft({ name: name + " (2)", slides });
           }}
         >
           <Icon name="copy" />

@@ -5,6 +5,7 @@ fn Session::shape_text(
   shape : Int32,
   text : Int32,
   linked~ : Bool = false,
+  theme? : ShapeThemeStyle,
 ) -> @layout.DrawingTextBox raise @failure.Failure {
   let box = tree.nodes[text]
   guard box.text.trim().is_empty() &&
@@ -24,7 +25,13 @@ fn Session::shape_text(
       "unsupported-layout", "Text box requires ordinary Word paragraphs",
     )
   }
-  self.text_box_content(tree, content, tree.text_box_properties(shape), linked~)
+  self.text_box_content(
+    tree,
+    content,
+    tree.text_box_properties(shape),
+    linked~,
+    theme?,
+  )
 }
 
 ///|
@@ -36,6 +43,7 @@ fn WordTree::text_box_properties(
   let mut anchor = "t"
   let mut wrap = true
   let mut clip = false
+  let mut direction = None
   if tree.drawing_child(shape, "bodyPr", uri=word_shape_uri) is Some(body) {
     let node = tree.nodes[body]
     guard node.attributes.all(a => {
@@ -47,7 +55,7 @@ fn WordTree::text_box_properties(
           "horzOverflow" | "vertOverflow" =>
             ["overflow", "clip"].contains(a.value)
           "rot" | "spcCol" => a.value == "0"
-          "vert" => a.value == "horz"
+          "vert" => ["horz", "vert", "eaVert"].contains(a.value)
           "numCol" => a.value == "1"
           "anchorCtr"
           | "rtlCol"
@@ -55,6 +63,7 @@ fn WordTree::text_box_properties(
           | "forceAA"
           | "spcFirstLastPara" => ["0", "false"].contains(a.value)
           "upright" => ["0", "1", "false", "true"].contains(a.value)
+          "compatLnSpc" => ["0", "1", "false", "true"].contains(a.value)
           _ => false
         })
       }) &&
@@ -85,6 +94,7 @@ fn WordTree::text_box_properties(
       )
     }
     clip = vertical == "clip"
+    direction = node.attribute("vert").filter(value => value != "horz")
   }
-  { insets, anchor, wrap, clip, }
+  { insets, anchor, wrap, clip, direction, }
 }

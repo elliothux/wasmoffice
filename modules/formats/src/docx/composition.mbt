@@ -72,7 +72,13 @@ pub fn Session::begin_composition(
     @failure.reject("invalid-operation", "Composition requires a selection")
   }
   let tree = WordTree::new(self.document())
-  if selection.anchor.paragraph == selection.focus.paragraph &&
+  if tree.selected_control_range(selection) is Some(range) {
+    self.check_control_typing(tree, range)
+    self.check_position(selection.anchor)
+    self.check_position(selection.focus)
+  } else if tree.control_paragraph(selection.anchor.paragraph) {
+    self.check_adjacent_control_input(tree, selection)
+  } else if selection.anchor.paragraph == selection.focus.paragraph &&
     tree.has_review_markup(selection.anchor.paragraph) {
     self.check_position(selection.anchor)
     self.check_position(selection.focus)
@@ -124,25 +130,42 @@ pub fn Session::update_composition(
   text : String,
 ) -> Json raise @failure.Failure {
   let composition = self.check_composition(revision, id)
-  let prepared = self.prepare_composition(composition, text)
-  if prepared is Some(candidate) {
-    let (parts, _, bytes) = self.note_transition(candidate.document, self.parts)
-    guard bytes <= history_byte_limit - candidate.edit.bytes else {
-      @failure.reject(
-        "limit-exceeded", "Note composition exceeds history budget",
+  let prepared = self
+    .prepare_composition(composition, text)
+    .map(candidate => {
+      let (edit, document, parts) = self.sync_control_bindings(
+        candidate.edit,
+        candidate.document,
+        self.parts,
       )
-    }
-    self.opc.validate_part_updates(
-      self.part_updates(candidate.document, parts, self.media),
-    )
-    if candidate.document
-      .nodes()
-      .any(node => node.uri == word_shape_uri && node.name == "txbx") {
-      ignore(self.flow_from(candidate.document))
+      let (parts, _, bytes) = self.note_transition(document, parts)
+      guard bytes <= history_byte_limit - edit.bytes else {
+        @failure.reject(
+          "limit-exceeded", "Note composition exceeds history budget",
+        )
+      }
+      self.opc.validate_part_updates(
+        self.part_updates(document, parts, self.media),
+      )
+      if document
+        .nodes()
+        .any(node => node.uri == word_shape_uri && node.name == "txbx") {
+        ignore(self.flow_from(document))
+      }
+      { ..candidate, edit, document, }
+    })
+  let affected = composition.prepared
+    .map(edit => edit.edit.paragraphs.copy())
+    .unwrap_or([])
+  if prepared is Some(candidate) {
+    for paragraph in candidate.edit.paragraphs {
+      if !affected.contains(paragraph) {
+        affected.push(paragraph)
+      }
     }
   }
   self.composition = Some({ ..composition, prepared, })
-  self.edit_result(prepared.map(edit => edit.edit.paragraphs).unwrap_or([]))
+  self.edit_result(affected)
 }
 
 ///|
@@ -155,6 +178,9 @@ pub fn Session::commit_composition(
 ) -> Json raise @failure.Failure {
   let composition = self.check_composition(revision, id)
   let prepared = self.prepare_composition(composition, text)
+  let affected = composition.prepared
+    .map(edit => edit.edit.paragraphs.copy())
+    .unwrap_or([])
   if prepared is Some(prepared) {
     if prepared.edit.bytes == 0 {
       self.composition = None
@@ -162,9 +188,14 @@ pub fn Session::commit_composition(
     }
     self.commit_edit(prepared.edit, prepared.document, tracking_edit=true)
     self.typing_text = prepared.typing_text
+    for paragraph in self.history.last().unwrap().edit.paragraphs {
+      if !affected.contains(paragraph) {
+        affected.push(paragraph)
+      }
+    }
   }
   self.composition = None
-  self.edit_result(prepared.map(edit => edit.edit.paragraphs).unwrap_or([]))
+  self.edit_result(affected)
 }
 
 ///|

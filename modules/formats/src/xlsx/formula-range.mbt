@@ -79,11 +79,16 @@ fn FormulaRange::value(
   work : FormulaWork,
 ) -> Value raise @failure.Failure {
   work.spend()
+  calculated_cell(sheets, calculated, self.sheet, self.address_at(offset))
+}
+
+///|
+fn FormulaRange::address_at(self : FormulaRange, offset : Int64) -> Address {
   let width = (self.bounds.right - self.bounds.left + 1).to_int64()
-  calculated_cell(sheets, calculated, self.sheet, {
+  {
     row: self.bounds.top + (offset / width).to_int(),
     column: self.bounds.left + (offset % width).to_int(),
-  })
+  }
 }
 
 ///|
@@ -98,6 +103,28 @@ fn aggregate_offsets(
       work.spend()
       if range.bounds.contains(cell.address) {
         offsets[range.offset(cell.address)] = true
+      }
+    }
+    for (sheet, anchor), array in work.names.scratch.spills {
+      if sheet != range.sheet {
+        continue
+      }
+      let bounds = array.footprint(anchor)
+      work.spend()
+      if !bounds.intersects(range.bounds) {
+        continue
+      }
+      for
+        row in bounds.top.max(range.bounds.top)..<=bounds.bottom.min(
+          range.bounds.bottom,
+        ) {
+        for
+          column in bounds.left.max(range.bounds.left)..<=bounds.right.min(
+            range.bounds.right,
+          ) {
+          work.spend()
+          offsets[range.offset({ row, column, })] = true
+        }
       }
     }
   }

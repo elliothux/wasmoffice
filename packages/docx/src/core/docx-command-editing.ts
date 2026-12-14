@@ -157,6 +157,23 @@ export const docxEditingCommands = {
       profile,
     });
   },
+  tableFormula(session: DocxRuntime, { revision }: { revision: number }) {
+    return session.call<{
+      revision: number;
+      instruction: string | null;
+      reason: string;
+    }>({ operation: "docxTableFormula", revision });
+  },
+  setTableFormula(
+    session: DocxRuntime,
+    { revision, instruction }: { revision: number; instruction: string },
+  ): EditState {
+    return session.call<EditState>({
+      operation: "setDocxTableFormula",
+      revision,
+      instruction,
+    });
+  },
   tabDocx(
     session: DocxRuntime,
     {

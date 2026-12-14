@@ -11,7 +11,7 @@ fn show_text(
   guard state.font is Some(font) else {
     @failure.reject("unsupported-pdf", "PDF text has no font resource")
   }
-  if font.cid {
+  if font.cid && font.cmap is None {
     let strings = match op {
       Op_Tj(bytes) | Op_quote(bytes) | Op_double_quote(_, _, bytes) => [bytes]
       Op_TJ(PdfArray(items)) =>
@@ -37,11 +37,7 @@ fn show_text(
       "unsupported-pdf", "PDF text clipping, rendering mode, or size is unsupported",
     )
   }
-  let result = state.text.content_apply_text_op(
-    font.font,
-    geometry_matrix(state.matrix),
-    op,
-  )
+  let result = font.text_op(state.text, geometry_matrix(state.matrix), op)
   // Hidden optional text still advances the text matrix (ISO 32000-1, 8.11.3.1).
   if !context.visible() {
     return { ..state, text: result.text_state, }
@@ -74,6 +70,11 @@ fn show_text(
     let actual = context.marked.any(mark => mark.replacement is Some(_))
     let value = mapped.unwrap_or("\u{fffc}")
     if !actual && mapped is None {
+      if context.textComplete {
+        context.diagnostics.push(
+          "PDF source Unicode mapping is incomplete: " + font.family,
+        )
+      }
       context.textComplete = false
     }
     if !actual {
@@ -141,22 +142,35 @@ fn show_text(
         depth,
         uncolored,
       )
-    } else if font.cff is Some(cff) {
+    } else if font.cff is Some(_) || font.cff2 is Some(_) {
+      let code = font.cid_code(glyph.charcode)
+      let offset : @layout.Matrix = {
+        a: 1,
+        b: 0,
+        c: 0,
+        d: 1,
+        e: glyph.pvx,
+        f: -glyph.pvy,
+      }
+      let name = font.font.sdk_glyph_name(glyph.charcode)
+      let gid = if font.cff2 is Some(_) || font.cffByGid {
+        Some(font.cid_gid(glyph.charcode))
+      } else {
+        None
+      }
+      let outline = if font.cff2 is Some(cff) {
+        cff.outline(gid.unwrap())
+      } else {
+        font.cff.unwrap().outline(code, name, glyph?=gid)
+      }
+      let glyph_key = gid.unwrap_or(-1)
       draw_font_outline(
         context,
-        "pdf-native:\{font.font.embedded_fontfile_number().unwrap()}:\{glyph.charcode}:\{font.font.sdk_glyph_name(glyph.charcode)}",
-        cff.outline(
-          glyph.charcode,
-          font.font.sdk_glyph_name(glyph.charcode),
-          glyph?=if font.cffByGid {
-            Some(font.cid_gid(glyph.charcode))
-          } else {
-            None
-          },
-        ),
+        "pdf-native:\{font.font.embedded_fontfile_number().unwrap()}:\{code}:\{name}:\{glyph_key}",
+        outline,
         glyph.width,
-        transform,
-        text_matrix.then(font_matrix),
+        transform.then(offset),
+        text_matrix.then(font_matrix).then(offset),
         state,
         value,
       )
@@ -172,51 +186,14 @@ fn show_text(
         value,
       )
     } else if font.index is Some(font_index) {
-      let id = if font.cid && !font.substituted {
-        font.cid_gid(glyph.charcode)
-      } else {
-        -1
-      }
-      let encoded = source_unicode(encoded_font(font.font), glyph.charcode)
-      let encoded = if font.substituted {
-        if font.cid {
-          mapped
-        } else if encoded is Some(_) {
-          encoded
-        } else {
-          mapped
-        }
-      } else {
-        encoded
-      }
-      let point = encoded
-        .filter(text => text.iter().count() == 1)
-        .map(text => text.iter().next().unwrap().to_int())
-        .unwrap_or(
-          if font.symbolic && !font.substituted {
-            glyph.charcode
-          } else {
-            -1
-          },
-        )
       let outline = match font.glyphs.get(glyph.charcode) {
         Some(Some(outline)) => outline
         Some(None) => {
           context.displayComplete = false
           continue
         }
-        None => {
-          let outline = context.probe.source_glyph(
-            font_index,
-            id,
-            if font.cid {
-              ""
-            } else {
-              font.font.sdk_glyph_name(glyph.charcode)
-            },
-            point,
-            font.symbolic && !font.substituted,
-          ) catch {
+        None =>
+          font.source_glyph(context.probe, font_index, glyph.charcode) catch {
             @failure.Failure(
               code="missing-glyph"
               | "unsupported-font",
@@ -230,9 +207,6 @@ fn show_text(
             }
             error => raise error
           }
-          font.glyphs[glyph.charcode] = Some(outline)
-          outline
-        }
       }
       let ink = glyph_ink_quad(
         context.probe,

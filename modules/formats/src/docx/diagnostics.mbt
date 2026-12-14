@@ -14,28 +14,34 @@ fn WordTree::diagnose_properties(
         "pStyle", "rPr", "spacing", "ind", "jc", "pageBreakBefore", "autoSpaceDE",
         "autoSpaceDN", "tabs", "bidi", "numPr", "outlineLvl", "keepLines", "keepNext",
         "widowControl", "contextualSpacing", "sectPr", "pBdr", "suppressAutoHyphens",
-        "framePr", "adjustRightInd", "snapToGrid",
+        "framePr", "adjustRightInd", "snapToGrid", "kinsoku", "suppressLineNumbers",
+        "textAlignment", "cnfStyle",
       ]
     "rPr" =>
       [
         "rStyle", "rFonts", "sz", "color", "b", "i", "lang", "bCs", "iCs", "szCs",
         "u", "strike", "highlight", "vertAlign", "cs", "rtl", "spacing", "kern",
-        "noProof", "caps",
+        "noProof", "caps", "position",
       ]
     "sectPr" =>
       [
         "pgSz", "pgMar", "pgBorders", "headerReference", "footerReference", "titlePg",
         "cols", "docGrid", "pgNumType", "footnotePr", "endnotePr", "type", "formProt",
-        "textDirection", "noEndnote",
+        "textDirection", "noEndnote", "lnNumType",
       ]
     "tcPr" =>
-      ["tcW", "shd", "gridSpan", "vMerge", "vAlign", "tcMar", "tcBorders"]
+      [
+        "tcW", "shd", "gridSpan", "vMerge", "vAlign", "tcMar", "tcBorders", "cnfStyle",
+        "textDirection",
+      ]
     "tblPr" =>
       [
         "tblStyle", "tblW", "jc", "tblBorders", "tblCellMar", "tblLook", "tblInd",
-        "tblLayout", "shd",
+        "tblLayout", "shd", "tblStyleRowBandSize", "tblStyleColBandSize", "tblpPr",
+        "tblOverlap",
       ]
-    "trPr" => ["gridAfter", "trHeight", "tblHeader", "cantSplit", "jc"]
+    "trPr" =>
+      ["gridAfter", "trHeight", "tblHeader", "cantSplit", "jc", "cnfStyle"]
     _ => return
   }
   fn report(
@@ -158,6 +164,8 @@ fn WordTree::diagnose_properties(
       | "suppressAutoHyphens"
       | "formProt"
       | "snapToGrid"
+      | "kinsoku"
+      | "suppressLineNumbers"
       | "adjustRightInd" => self.valid_on_off_property(child)
       // Suppression cannot affect layout until an endnote reference exists.
       "noEndnote" =>
@@ -172,11 +180,23 @@ fn WordTree::diagnose_properties(
         self.children[child].is_empty() &&
         feature.text.trim().is_empty() &&
         feature.attributes.all(a => a.uri == word_uri && a.name == "val") &&
-        feature.attribute("val", uri=word_uri) == Some("lrTb")
+        (
+          feature.attribute("val", uri=word_uri) == Some("lrTb") ||
+          (
+            self.nodes[id].name == "tcPr" &&
+            feature.attribute("val", uri=word_uri) == Some("tbRl")
+          )
+        )
       "framePr" =>
         try (self.paragraph_frame(self.nodes[id].parent) is Some(_)) catch {
           @failure.Failure(..) => false
         }
+      "position" => self.drop_cap_property(child)
+      "textAlignment" =>
+        self.children[child].is_empty() &&
+        feature.text.trim().is_empty() &&
+        feature.attributes.all(a => a.uri == word_uri && a.name == "val") &&
+        feature.attribute("val", uri=word_uri) == Some("baseline")
       "pBdr" =>
         try
           self.text_box_bottom_border(child) is Some(_) ||
@@ -192,7 +212,6 @@ fn WordTree::diagnose_properties(
         } catch {
           @failure.Failure(..) => false
         }
-      // The fixed Writer DOCX importer preserves these flags without applying them.
       "autoSpaceDE" | "autoSpaceDN" => self.valid_on_off_property(child)
       "u" =>
         self.children[child].is_empty() &&
@@ -204,23 +223,12 @@ fn WordTree::diagnose_properties(
         .iter()
         .all(attribute => attribute.uri == word_uri && attribute.name == "val")
       "tblInd" =>
-        self.children[child].is_empty() &&
-        feature.text.is_empty() &&
-        feature.attribute("type", uri=word_uri) == Some("dxa") &&
-        (match feature.attribute("w", uri=word_uri) {
-          Some(value) =>
-            match value[:] {
-              ['+' | '-', .. digits] =>
-                !digits.is_empty() && digits.iter().all(c => c == '0')
-              digits => !digits.is_empty() && digits.iter().all(c => c == '0')
-            }
-          None => false
-        }) &&
-        feature.attributes
-        .iter()
-        .all(attribute => {
-          attribute.uri == word_uri && ["w", "type"].contains(attribute.name)
-        })
+        try {
+          ignore(self.table_indent(child))
+          true
+        } catch {
+          @failure.Failure(..) => false
+        }
       "cols" =>
         try {
           ignore(self.page_columns(Some(id)))
@@ -229,28 +237,9 @@ fn WordTree::diagnose_properties(
           @failure.Failure(..) => false
         }
       "docGrid" =>
-        self.children[child].is_empty() &&
-        feature.attributes
-        .iter()
-        .all(attribute => {
-          attribute.uri == word_uri &&
-          ["type", "linePitch", "charSpace"].contains(attribute.name)
-        }) &&
-        (
-          feature.attribute("type", uri=word_uri).unwrap_or("default") ==
-          "default" ||
-          (
-            self.line_grid_pitch(child) > 0 &&
-            self.children[id]
-            .iter()
-            .filter(item => {
-              let node = self.nodes[item]
-              node.uri == word_uri && node.name == "docGrid"
-            })
-            .count() ==
-            1
-          )
-        )
+        self.section_grid(child, 12) is Some(_) &&
+        self.table_children(id, "docGrid").length() == 1
+      "lnNumType" => self.section_line_numbering(Some(id)) is Some(_)
       _ => true
     }
     if feature.uri != word_uri || !supported.contains(feature.name) || !inactive {

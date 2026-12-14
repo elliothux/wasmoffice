@@ -1,5 +1,6 @@
 ///|
 pub(all) struct ContentText {
+  order : Int32
   text : String
   font : String
   size : Double
@@ -15,17 +16,19 @@ pub(all) struct ContentText {
 
 ///|
 pub(all) struct ContentPicture {
+  order : Int32
   bytes : Bytes
   x : Double
   y : Double
   width : Double
   height : Double
   rotation : Double
+  crop : (Double, Double, Double, Double)?
 }
 
 ///|
 pub(all) struct ContentShape {
-  kind : String
+  order : Int32
   x : Double
   y : Double
   width : Double
@@ -33,6 +36,8 @@ pub(all) struct ContentShape {
   fill : String
   stroke : String
   thickness : Double
+  path : Array[@layout.PathSegment]
+  style : @layout.DrawStyle
 }
 
 ///|
@@ -52,6 +57,7 @@ pub(all) struct ContentTableCell {
 
 ///|
 pub(all) struct ContentTable {
+  order : Int32
   x : Double
   y : Double
   widths : Array[Double]
@@ -216,6 +222,7 @@ fn content_slide_fragment(
   source <+
     "<p:spTree xmlns:p=\"\{presentation_uri}\" xmlns:a=\"\{drawing_uri}\" xmlns:r=\"\{relationship_uri}\">"
   let selected : Array[String] = []
+  let ordered : Array[(Int32, String)] = []
   let resources : Array[Json] = []
   if !slide.tables.is_empty() {
     resources.push({
@@ -247,10 +254,13 @@ fn content_slide_fragment(
       text.height,
       text.text,
     ).replace_all(old=originalBody, new=body)
-    source.write_string(
-      markup.replace_all(
-        old="<a:xfrm>",
-        new="<a:xfrm rot=\"\{(text.rotation * 60000).round().to_int64()}\">",
+    ordered.push(
+      (
+        text.order,
+        markup.replace_all(
+          old="<a:xfrm>",
+          new="<a:xfrm rot=\"\{(text.rotation * 60000).round().to_int64()}\">",
+        ),
       ),
     )
   }
@@ -272,8 +282,17 @@ fn content_slide_fragment(
       "kind": "image",
       "value": @base64.encode(picture.bytes),
     })
-    source <+
-      "<p:pic><p:nvPicPr><p:cNvPr id=\"\{id}\" name=\"Picture \{id}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"\{link}\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm rot=\"\{(picture.rotation * 60000).round().to_int64()}\"><a:off x=\"\{(picture.x * 12700).round().to_int64()}\" y=\"\{(picture.y * 12700).round().to_int64()}\"/><a:ext cx=\"\{(picture.width * 12700).round().to_int64()}\" cy=\"\{(picture.height * 12700).round().to_int64()}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>"
+    let crop = match picture.crop {
+      Some((l, t, r, b)) =>
+        "<a:srcRect l=\"\{(l * 100000).round().to_int()}\" t=\"\{(t * 100000).round().to_int()}\" r=\"\{(r * 100000).round().to_int()}\" b=\"\{(b * 100000).round().to_int()}\"/>"
+      None => ""
+    }
+    ordered.push(
+      (
+        picture.order,
+        "<p:pic><p:nvPicPr><p:cNvPr id=\"\{id}\" name=\"Picture \{id}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"\{link}\"/>\{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm rot=\"\{(picture.rotation * 60000).round().to_int64()}\"><a:off x=\"\{(picture.x * 12700).round().to_int64()}\" y=\"\{(picture.y * 12700).round().to_int64()}\"/><a:ext cx=\"\{(picture.width * 12700).round().to_int64()}\" cy=\"\{(picture.height * 12700).round().to_int64()}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
+      ),
+    )
   }
   for shape in slide.shapes {
     let id = sequence.to_string()
@@ -281,23 +300,15 @@ fn content_slide_fragment(
     selected.push(id)
     let original = object_markup(
       id,
-      shape.kind,
+      "rect",
       shape.x,
       shape.y,
       shape.width,
       shape.height,
       "",
     )
-    let fill = if shape.fill.is_empty() {
-      "<a:noFill/>"
-    } else {
-      "<a:solidFill><a:srgbClr val=\"\{xml_attribute(shape.fill)}\"/></a:solidFill>"
-    }
-    let stroke = if shape.stroke.is_empty() {
-      "<a:noFill/>"
-    } else {
-      "<a:solidFill><a:srgbClr val=\"\{xml_attribute(shape.stroke)}\"/></a:solidFill>"
-    }
+    let fill = content_path_color(shape.fill, shape.style.fillAlpha)
+    let stroke = content_path_color(shape.stroke, shape.style.strokeAlpha)
     let document = @xml.Document::parse(
       @utf8.encode(original),
       "content-shape",
@@ -312,7 +323,7 @@ fn content_slide_fragment(
       .filter(node => {
         node.parent == properties.id &&
         node.uri == drawing_uri &&
-        (node.name == "solidFill" || node.name == "noFill" || node.name == "ln")
+        ["solidFill", "noFill", "ln", "prstGeom"].contains(node.name)
       })
     let changes : Array[@xml.SourceChange] = children
       .iter()
@@ -321,22 +332,26 @@ fn content_slide_fragment(
           node: properties.id,
           offset: node.start - properties.start,
           length: node.end - node.start,
-          xml: if node.name == "ln" {
-            "<a:ln w=\"\{(shape.thickness * 12700).round().to_int64().max(1L)}\">\{stroke}</a:ln>"
-          } else {
-            fill
+          xml: match node.name {
+            "ln" => content_path_stroke(shape, stroke)
+            "prstGeom" => content_path_geometry(shape)
+            _ => fill
           },
         }
         change
       })
       .collect()
-    source.write_string(document.edit_source(changes).0.source())
+    ordered.push((shape.order, document.edit_source(changes).0.source()))
   }
   for table in slide.tables {
     let id = sequence.to_string()
     sequence += 1
     selected.push(id)
-    source.write_string(content_presentation_table(id, table))
+    ordered.push((table.order, content_presentation_table(id, table)))
+  }
+  ordered.sort_by((a, b) => a.0.compare(b.0))
+  for (_, markup) in ordered {
+    source.write_string(markup)
   }
   source.write_string("</p:spTree>")
   let data : Json = {

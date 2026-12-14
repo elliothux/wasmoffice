@@ -386,6 +386,8 @@ fn Session::markup_table(
     ";margin-left:auto;margin-right:auto"
   } else if table.align == "right" {
     ";margin-left:auto"
+  } else if table.indent != 0 {
+    ";margin-left:" + table.indent.to_string() + "pt"
   } else {
     ""
   }

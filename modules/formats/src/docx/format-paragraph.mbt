@@ -15,6 +15,8 @@ pub(all) struct ParagraphFormat {
   keepLines : FormatChange[Bool]
   keepNext : FormatChange[Bool]
   widowControl : FormatChange[Bool]
+  autoSpaceDE : FormatChange[Bool]
+  autoSpaceDN : FormatChange[Bool]
 }
 
 ///|
@@ -33,6 +35,8 @@ pub fn ParagraphFormat::new(
   keepLines~ : FormatChange[Bool] = Keep,
   keepNext~ : FormatChange[Bool] = Keep,
   widowControl~ : FormatChange[Bool] = Keep,
+  autoSpaceDE~ : FormatChange[Bool] = Keep,
+  autoSpaceDN~ : FormatChange[Bool] = Keep,
 ) -> ParagraphFormat {
   {
     style,
@@ -49,6 +53,8 @@ pub fn ParagraphFormat::new(
     keepLines,
     keepNext,
     widowControl,
+    autoSpaceDE,
+    autoSpaceDN,
   }
 }
 
@@ -138,6 +144,8 @@ fn ParagraphFormat::properties(
       ("keepLines", self.keepLines),
       ("keepNext", self.keepNext),
       ("widowControl", self.widowControl),
+      ("autoSpaceDE", self.autoSpaceDE),
+      ("autoSpaceDN", self.autoSpaceDN),
     ] {
     match change {
       Keep => ()

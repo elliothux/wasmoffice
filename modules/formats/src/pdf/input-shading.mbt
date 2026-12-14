@@ -294,7 +294,7 @@ fn shading_function_points(
 }
 
 ///|
-fn ContentContext::axial_shading(
+fn ContentContext::draw_shading(
   self : ContentContext,
   resources : @syntax.PdfObject,
   name : @pdfcore.PdfName,
@@ -307,14 +307,24 @@ fn ContentContext::axial_shading(
     @utf8.decode_lossy(name.bytes())[1:].to_owned(),
   )
   let kind = integer(get(document, object, "ShadingType"))
-  guard object is PdfDictionary(_) && (kind == 2 || kind == 3) else {
+  guard object is (PdfDictionary(_) | PdfStreamObject(_)) &&
+    kind >= 1 &&
+    kind <= 7 else {
     @failure.reject("unsupported-pdf", "Unsupported PDF shading type")
   }
   let space = self.color_space(resources, get(document, object, "ColorSpace"))
-  guard space is (GrayColor | RgbColor | IccColor(_)) else {
+  guard !(space is (PatternColor(_) | IndexedColor(_))) else {
     @failure.reject(
-      "unsupported-pdf", "PDF shading requires RGB or gray interpolation",
+      "unsupported-pdf", "PDF shading requires a continuous color space",
     )
+  }
+  if kind == 1 {
+    self.function_shading(object, space, state)
+    return
+  }
+  if kind >= 4 {
+    self.mesh_shading(object, kind, space, state)
+    return
   }
   let domain = match get(document, object, "Domain") {
     PdfNull => (0.0, 1.0)
@@ -341,15 +351,26 @@ fn ContentContext::axial_shading(
     }
     (3, PdfArray([x0, y0, r0, x1, y1, r1])) => {
       let (x, y, r) = (number(x0), number(y0), number(r1))
-      guard x == number(x1) &&
-        y == number(y1) &&
-        number(r0) == 0 &&
-        r > 0 &&
-        extend_first &&
-        extend_last else {
-        @failure.reject(
-          "unsupported-pdf", "PDF radial shading requires extended concentric circles starting at zero radius",
+      let (x1, y1, r0) = (number(x1), number(y1), number(r0))
+      guard r0 >= 0 && r >= 0 else {
+        @failure.reject("invalid-pdf", "PDF radial shading radius is negative")
+      }
+      if x != x1 ||
+        y != y1 ||
+        r0 != 0 ||
+        r == 0 ||
+        !extend_first ||
+        !extend_last {
+        self.general_radial_shading(
+          object,
+          space,
+          state,
+          [x, y, r0, x1, y1, r],
+          domain,
+          extend_first,
+          extend_last,
         )
+        return
       }
       state.matrix.then({ a: r, b: 0, c: 0, d: r, e: x, f: y, })
     }
@@ -360,23 +381,7 @@ fn ContentContext::axial_shading(
   ) else {
     @failure.reject("invalid-pdf", "Invalid PDF shading antialias flag")
   }
-  let source = get(document, object, "Function")
-  let source = match source {
-    PdfArray([single]) => single
-    PdfArray(_) =>
-      @failure.reject(
-        "unsupported-pdf", "Separate PDF shading component functions are unsupported",
-      )
-    _ => source
-  }
-  let (_, prepared) = shading_function_work(document, source, 0)
-  let function = document.parse_function(prepared)
-  let knots = shading_function_points(function, space.components())
-  let points = [
-    (domain.0, function.eval([domain.0])),
-    ..knots.filter(p => p.0 >= domain.0 && p.0 <= domain.1),
-    (domain.1, function.eval([domain.1])),
-  ]
+  let points = pdf_shading_color_stops(document, object, domain, space)
   let bbox = match get(document, object, "BBox") {
     PdfNull => None
     value => Some(rectangle(value))
@@ -404,7 +409,7 @@ fn ContentContext::axial_shading(
   }
   let stops : Array[@layout.GradientStop] = []
   let (first, last) = if kind == 3 { (0.0, 1.0) } else { (left, right) }
-  for point in shading_color_points(points, space) {
+  for point in points {
     let position = ((point.0 - domain.0) / (domain.1 - domain.0) - first) /
       (last - first)
     let stop : @layout.GradientStop = { position, color: point.1, opacity: 1, }

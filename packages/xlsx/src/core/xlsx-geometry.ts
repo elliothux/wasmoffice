@@ -39,4 +39,5 @@ export function xlsxBounds(
 
 export interface XlsxSelectionGeometry extends DrawRect {
   rects: DrawRect[];
+  spillRects: DrawRect[];
 }

@@ -2,6 +2,7 @@
 package "wasmoffice/formats/pdf-convert"
 
 import {
+  "moonbitlang/core/json",
   "wasmoffice/core/archive",
   "wasmoffice/core/failure",
   "wasmoffice/formats/pdf",
@@ -14,12 +15,22 @@ pub fn convert(@pdf.PdfSession, Int32, Array[String], String, Bool, @archive.Bud
 // Errors
 
 // Types and methods
+#derive(@json.ToJson)
+pub(all) struct ConversionDiagnostic {
+  page : String
+  kind : String
+  code : String
+  sourceOrder : Int32
+  message : String
+}
+
 pub(all) struct ConversionResult {
   revision : Int32
   format : String
   status : String
   reason : String
   warnings : Array[String]
+  diagnostics : Array[ConversionDiagnostic]
   pages : Array[PageMap]
   bytes : Bytes?
 }

@@ -11,6 +11,7 @@ priv struct PagePosition {
   gap : Double
   table : Int32?
   tableWidths : Array[Double]
+  anchors : Int32
 }
 
 ///|
@@ -23,6 +24,7 @@ struct PaginationCache {
   geometry : Array[PageGeometryCost]
   outlines : Map[String, (String, Int32)]
   outline_units : Int32
+  anchors : Array[AnchorPlacement]
 }
 
 ///|
@@ -52,6 +54,7 @@ fn Pagination::position(self : Pagination) -> PagePosition {
     after: self.after,
     gap: self.gap,
     table: self.active_table,
+    anchors: self.anchorPlacements.length(),
     tableWidths: self.active_table
     .bind(id => self.tables.get(id))
     .map(table => table.widths)
@@ -116,6 +119,9 @@ fn Pagination::restore(
     }
   }
   self.page = self.page_at(position.page)
+  for placement in old.anchors[:position.anchors] {
+    self.restore_anchor(placement)
+  }
   self.y = position.y
   self.after = position.after
   self.gap = position.gap
@@ -175,6 +181,9 @@ fn Pagination::append_tail(
   self.gap = end.gap
   self.count = count
   self.active_table = end.table
+  for index in position.anchors..<old.anchors.length() {
+    self.restore_anchor(old.anchors[index])
+  }
 }
 
 ///|
@@ -187,6 +196,11 @@ fn PageGeometryCost::new(page : PageFrame) -> PageGeometryCost {
       count_outlines=false,
     ) +
     page.borders.length() * 6
+  for stroke in page.borders {
+    if stroke.diagonal is Some((_, dash, _)) {
+      units += 5 + dash.length()
+    }
+  }
   for fill in page.fills {
     units += 4 + fill.color.length()
   }
@@ -240,12 +254,22 @@ fn PaginationCache::capture(
   keys : Array[String],
   positions : Array[PagePosition],
   pages : Array[PageFrame],
+  anchors : Array[AnchorPlacement],
   reuse : PaginationReuse?,
   share_geometry : Bool,
 ) -> PaginationCache? {
   let mut units = context.length() +
     positions.length() * 11 +
-    pages.length() * 2
+    pages.length() * 2 +
+    anchors.length() * 16
+  for anchor in anchors {
+    if anchor.wrap is Some(rect) {
+      units += rect.contour.length() * 2
+    }
+    if anchor.overflow is Some(line) {
+      units += paragraph_cache_units(0, [line])
+    }
+  }
   for position in positions {
     units += position.tableWidths.length()
   }
@@ -300,6 +324,7 @@ fn PaginationCache::capture(
     geometry,
     outlines,
     outline_units,
+    anchors: anchors.copy(),
   })
 }
 

@@ -106,9 +106,18 @@ pub fn Layout::move_caret(
       frame_start?,
     )
   }
-  self.caret_geometry(
-    self.navigate(position, direction, goal_x?, bidi_level?, frame_start?),
+  let hit = self.navigate(
+    position,
+    direction,
+    goal_x?,
+    bidi_level?,
+    frame_start?,
   )
+  if hit.horizontal {
+    hit
+  } else {
+    self.caret_geometry(hit)
+  }
 }
 
 ///|
@@ -202,6 +211,22 @@ fn Layout::navigate(
     frame_start?,
   )
   let line = self.pages[origin.page].lines[origin.line]
+  let direction = if line.vertical is Some(_) {
+    match direction {
+      "left" | "right" =>
+        return self.vertical_column_step(
+          origin,
+          line,
+          direction == "left",
+          goal_x,
+        )
+      "up" => "left"
+      "down" => "right"
+      _ => direction
+    }
+  } else {
+    direction
+  }
   if direction == "home" || direction == "end" {
     let start = direction == "home"
     let hit = line_hit(
@@ -367,4 +392,36 @@ fn Layout::navigate(
       None => origin
     }
   }
+}
+
+///|
+fn Layout::vertical_column_step(
+  self : Layout,
+  origin : Hit,
+  line : Line,
+  forward : Bool,
+  goal : Double?,
+) -> Hit {
+  let page = self.pages[origin.page]
+  let inline = goal.unwrap_or(origin.y)
+  let mut selected = None
+  let mut best = 1.0 / 0.0
+  for index, candidate in page.lines {
+    guard index != origin.line &&
+      !candidate.repeated &&
+      candidate.container == line.container &&
+      !candidate.carets.is_empty() &&
+      candidate.vertical is Some(matrix) else {
+      continue
+    }
+    let (left, _) = matrix.point(candidate.x, candidate.y + candidate.height)
+    let distance = if forward { origin.x - left } else { left - origin.x }
+    if distance > 0 && distance < best {
+      best = distance
+      selected = Some(
+        nearest_caret(candidate, origin.page, index, inline - matrix.f),
+      )
+    }
+  }
+  selected.unwrap_or(origin)
 }

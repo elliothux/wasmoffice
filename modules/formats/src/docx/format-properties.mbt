@@ -141,8 +141,8 @@ fn format_property_order(kind : String) -> Array[String] {
   } else {
     [
       "pStyle", "keepNext", "keepLines", "pageBreakBefore", "widowControl", "numPr",
-      "tabs", "bidi", "spacing", "ind", "contextualSpacing", "jc", "autoSpaceDE",
-      "autoSpaceDN", "outlineLvl", "rPr", "sectPr", "pPrChange",
+      "kinsoku", "tabs", "snapToGrid", "spacing", "ind", "contextualSpacing", "bidi",
+      "jc", "autoSpaceDE", "autoSpaceDN", "outlineLvl", "rPr", "sectPr", "pPrChange",
     ]
   }
 }

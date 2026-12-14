@@ -40,8 +40,11 @@ fn Session::print_link_target(
   self : Session,
   slide : Slide,
   link : ShowLink,
-  destinations : Map[String, Int32],
+  destinations : Map[String, @layout.LinkTarget],
 ) -> @layout.LinkTarget? raise @failure.Failure {
+  if link.reason == UnresolvedStaticHyperlink {
+    return None
+  }
   guard link.reason.is_empty() else {
     @failure.reject("unsupported-pdf", link.reason, part=slide.tree.part)
   }
@@ -66,9 +69,7 @@ fn Session::print_link_target(
   } else {
     None
   }
-  target
-  .bind(target => destinations.get(target))
-  .map(page => @layout.Internal(page, 0, 0))
+  target.bind(target => destinations.get(target))
 }
 
 ///|
@@ -78,14 +79,14 @@ fn Session::print_links(
   texts : Array[TextGeometry],
   fonts : Array[@layout.FontInfo],
   page : Int32,
-  destinations : Map[String, Int32],
+  destinations : Map[String, @layout.LinkTarget],
   relationships : ReadOnlyArray[@opc.Relationship],
   remaining : Int32,
 ) -> (Array[@layout.PageLink], Int32) raise @failure.Failure {
   let links : Array[@layout.PageLink] = []
   let geometry = Map::from_array(texts.map(text => (text.object, text)))
   let mut work = 0
-  for link in self.show_links(slide, relationships) {
+  for link in self.show_links(slide, relationships, for_print=true) {
     if link.kind == "media" {
       continue
     }

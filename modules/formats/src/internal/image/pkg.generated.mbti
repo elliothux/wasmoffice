@@ -15,6 +15,8 @@ pub fn decode_tiff_rgb(Bytes, max_pixels? : Int32) -> (Int32, Int32, Bytes)?
 
 pub fn encode_png(Int32, Int32, Bytes) -> Bytes raise @failure.Failure
 
+pub fn has_emf_signature(Bytes) -> Bool
+
 pub fn read_emf(Bytes) -> @layout.Metafile raise @failure.Failure
 
 pub fn read_wmf(Bytes) -> @layout.Metafile raise @failure.Failure

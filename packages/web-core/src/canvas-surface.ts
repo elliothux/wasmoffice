@@ -13,6 +13,10 @@ import { documentFailure } from "./connection.js";
 import { closeSurfaceBitmaps, type SurfaceBitmap } from "./image.js";
 import { sceneRasterSource } from "@wasmoffice/wasm/abi/flat-scene";
 import type { SceneRasterClient } from "./raster-frame.js";
+import {
+  beginNodeTransform,
+  maxInteractiveReplayCommands,
+} from "./retained-node-transform.js";
 import type {
   DrawingBatch,
   DrawingRegion,
@@ -71,7 +75,7 @@ export class CanvasSurface {
   protected readonly imageKeys = new Map<string, string>();
   private key: string | undefined;
   private painted: PaintedRegion | undefined;
-  private baseCanvas: OffscreenCanvas | undefined;
+  private baseCanvas: HTMLCanvasElement | OffscreenCanvas | undefined;
   private raster: SceneRasterClient | undefined;
   private rasterImages = new Map<string, ImageBitmap>();
   private frame = 0;
@@ -267,6 +271,44 @@ export class CanvasSurface {
     );
   }
 
+  protected canReplayInteractiveRegion(region: DrawingRegion): boolean {
+    let commands = 0;
+    if (!region.nodes)
+      return region.commands.length <= maxInteractiveReplayCommands;
+    for (const node of region.nodes) {
+      commands += node.commandCount;
+      if (commands > maxInteractiveReplayCommands) return false;
+    }
+    return true;
+  }
+
+  protected beginRetainedTransform(layout: DrawingBatch, id: string) {
+    const painted = this.painted;
+    const region = layout.regions[0];
+    const nodes = region?.nodes;
+    if (!painted || painted.region !== region || !nodes || !painted.uniqueNodes)
+      return;
+    const index = nodes.findIndex((node) => node.nodeId === id);
+    const object = nodes[index];
+    if (!object?.commandCount) return;
+    const context = this.canvas.getContext("2d");
+    if (!context) throw new Error("Canvas is unavailable");
+    const drag = beginNodeTransform(
+      context,
+      this.renderer,
+      layout,
+      nodes,
+      index,
+      painted.scale,
+      this.images,
+    );
+    return {
+      move: (transform: DOMMatrixReadOnly) =>
+        this.painted === painted && drag.move(transform),
+      restore: () => drag.finish(this.painted === painted),
+    };
+  }
+
   private drawFrame(
     layout: DrawingBatch & { id?: number },
     index: number,
@@ -327,8 +369,11 @@ export class CanvasSurface {
         : undefined;
     const worker = source !== undefined;
     const key = `${layout.id}:${index}:${zoom}:${dpr}:${pixelLimit}:${page.glyphRaster ?? "integer"}:${worker}`;
-    if (layout.id !== undefined && this.key === key && !liveImages?.size)
+    if (layout.id !== undefined && this.key === key && !liveImages?.size) {
+      if (this.painted && this.painted.region !== page)
+        this.painted = { ...this.painted, region: page };
       return cssScale;
+    }
     const previous = this.painted;
     this.invalidatePaint();
     const request = this.frame;
@@ -337,13 +382,15 @@ export class CanvasSurface {
     const canvases = this.overlayCanvas
       ? [this.canvas, this.overlayCanvas]
       : [this.canvas];
-    for (const canvas of canvases) {
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      canvas.style.width = `${page.width * cssScale}px`;
-      canvas.style.height = `${page.height * cssScale}px`;
-    }
-    this.rasterDpr = scale / cssScale;
+    const resize = () => {
+      for (const canvas of canvases) {
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        canvas.style.width = `${page.width * cssScale}px`;
+        canvas.style.height = `${page.height * cssScale}px`;
+      }
+      this.rasterDpr = scale / cssScale;
+    };
     try {
       const context = this.canvas.getContext("2d");
       if (!context) throw new Error("Canvas is unavailable");
@@ -430,7 +477,10 @@ export class CanvasSurface {
           damage && 2 * damage.width * damage.height < width * height
             ? damage
             : { x: 0, y: 0, width, height };
-        if (!patch.width || !patch.height) return finish();
+        if (!patch.width || !patch.height) {
+          resize();
+          return finish();
+        }
         const raster = (this.raster ??= client.createSceneRaster());
         const images = compatible ? previous.images : new Map(this.images);
         const bitmaps: SurfaceBitmap[] = [];
@@ -464,6 +514,9 @@ export class CanvasSurface {
           .then((bitmap) => {
             try {
               if (this.closed || this.frame !== request) return cssScale;
+              // Resizing clears the current bitmap. Keep it visible until the
+              // replacement arrives, including during a follow-up viewport paint.
+              resize();
               context.save();
               try {
                 context.resetTransform();
@@ -484,8 +537,21 @@ export class CanvasSurface {
             throw documentFailure("draw", error);
           });
       }
+      resize();
       if (base.length && baseChanged) {
-        const canvas = (this.baseCanvas ??= new OffscreenCanvas(width, height));
+        const deviceClips = page.deviceClips === true;
+        if (
+          this.baseCanvas &&
+          this.baseCanvas instanceof HTMLCanvasElement !== deviceClips
+        ) {
+          this.baseCanvas.width = this.baseCanvas.height = 0;
+          this.baseCanvas = undefined;
+        }
+        // OffscreenCanvas snaps fractional clip edges in Chromium. Match the
+        // visible canvas for print fragments that require device coverage.
+        const canvas = (this.baseCanvas ??= deviceClips
+          ? this.canvas.ownerDocument.createElement("canvas")
+          : new OffscreenCanvas(width, height));
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
         const target = canvas.getContext("2d");

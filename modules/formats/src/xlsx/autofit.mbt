@@ -396,7 +396,17 @@ fn Session::fit_sizes(
     } else {
       text
     }
-    let spans = if rich.get(cell.address.name()) is Some((tree, root)) {
+    let spans = if rich.get(cell.address.name()) is Some((tree, root)) &&
+      (
+        reading ||
+        !current.measure_plain_phonetic(
+          cell,
+          tree,
+          root,
+          self.original_font_count,
+          work.formulas,
+        )
+      ) {
       let spans = rich_layout_spans(
         tree,
         root,

@@ -42,10 +42,10 @@ fn Session::sheet_edit_reason(
         }
         let tokens = formula_tokens(name.text)
         for index, token in tokens {
-          if token is Operator("!") && index > 0 {
-            if (tokens[index - 1] is Quoted(value, true) && value.contains(":")) ||
-              (index > 1 && tokens[index - 2] is Operator(":")) {
-              return "Three-dimensional name references require sheet structure support"
+          if token is Operator("!") && span_tokens(tokens, index) is Some(_) {
+            let end = deleted_reference_end(tokens, index)
+            if tokens[end] is Operator("#") {
+              return "Worksheet spans cannot refer to spill ranges"
             }
           }
         }
@@ -62,16 +62,34 @@ fn sheet_reference_formula(
   text : String,
   old : String,
   name : String?,
+  order~ : Array[String] = [],
 ) -> String raise @failure.Failure {
   let spans : Array[(Int32, Int32)] = []
   let tokens = formula_tokens(text, spans~)
   let quoted = name
     .map(name => "'" + name.replace_all(old="'", new="''") + "'")
     .unwrap_or("#REF!")
-  let ranges : Array[(Int32, Int32)] = []
+  let ranges : Array[(Int32, Int32, String)] = []
   let mut units = text.length()
   for index, token in tokens {
     if token is Operator("!") && index > 0 {
+      if span_tokens(tokens, index) is Some((start, first, last)) {
+        if replace_span_endpoint(first, last, old, name, order)
+          is Some(replacement) {
+          let end = if replacement == "#REF!" {
+            deleted_reference_end(tokens, index)
+          } else {
+            index - 1
+          }
+          let (start, end) = (spans[start].0, spans[end].1)
+          units += replacement.length() - (end - start)
+          ranges.push((start, end, replacement))
+        }
+        continue
+      }
+      if index >= 2 && tokens[index - 2] is Brackets(_) {
+        continue
+      }
       let value = match tokens[index - 1] {
         Word(value) | Quoted(value, true) => value
         _ => continue
@@ -80,25 +98,11 @@ fn sheet_reference_formula(
         let range = if name is Some(_) {
           spans[index - 1]
         } else {
-          guard index + 1 < tokens.length() &&
-            (tokens[index + 1] is Word(_) || tokens[index + 1] is Numeric(_, _)) else {
-            @failure.reject(
-              "protected-content", "Unsupported deleted worksheet reference",
-            )
-          }
-          let mut last = index + 1
-          if tokens.get(last + 1) is Some(Operator(":")) {
-            guard tokens.get(last + 2) is Some(Word(_) | Numeric(_, _)) else {
-              @failure.reject(
-                "protected-content", "Unsupported deleted worksheet range",
-              )
-            }
-            last += 2
-          }
+          let last = deleted_reference_end(tokens, index)
           (spans[index - 1].0, spans[last].1)
         }
         units += quoted.length() - (range.1 - range.0)
-        ranges.push(range)
+        ranges.push((range.0, range.1, quoted))
       }
     }
   }
@@ -110,13 +114,38 @@ fn sheet_reference_formula(
   }
   let out = StringBuilder()
   let mut cursor = 0
-  for (start, end) in ranges {
+  for (start, end, replacement) in ranges {
     out.write_view(text[cursor:start])
-    out.write_string(quoted)
+    out.write_string(replacement)
     cursor = end
   }
   out.write_view(text[cursor:])
   out.to_string()
+}
+
+///|
+fn deleted_reference_end(
+  tokens : Array[Token],
+  bang : Int32,
+) -> Int32 raise @failure.Failure {
+  guard tokens.get(bang + 1) is Some(Word(_) | Numeric(_, _)) else {
+    @failure.reject(
+      "protected-content", "Unsupported deleted worksheet reference",
+    )
+  }
+  let mut last = bang + 1
+  if tokens.get(last + 1) is Some(Operator(":")) {
+    guard tokens.get(last + 2) is Some(Word(_) | Numeric(_, _)) else {
+      @failure.reject(
+        "protected-content", "Unsupported deleted worksheet range",
+      )
+    }
+    last += 2
+  }
+  if tokens.get(last + 1) is Some(Operator("#")) {
+    last += 1
+  }
+  last
 }
 
 ///|
@@ -130,7 +159,11 @@ fn Tree::reference_problem(self : Tree, node : @xml.Node) -> String? {
   }
   if node.name == "f" {
     let kind = node.attribute("t").unwrap_or("normal")
-    if kind != "normal" && kind != "shared" {
+    let array_metadata = kind == "array" &&
+      ((self.document.node(node.parent).attribute("cm") is Some(_)) catch {
+        _ => false
+      })
+    if kind != "normal" && kind != "shared" && !array_metadata {
       return Some("Formula groups require renaming support")
     }
   }
@@ -183,9 +216,10 @@ fn Session::sheet_rename_reason(
       if rel.owner == self.main &&
         !(threads && rel.kind == thread_relationship_uri + "person") &&
         !(pivots && rel.kind == relationship_uri + "pivotCacheDefinition") &&
-        !["worksheet", "styles", "sharedStrings", "theme", "calcChain"].any(kind => {
-          rel.kind == relationship_uri + kind
-        }) {
+        ![
+          "worksheet", "styles", "sharedStrings", "theme", "calcChain", "sheetMetadata",
+          "externalLink",
+        ].any(kind => rel.kind == relationship_uri + kind) {
         return "Workbook resource references require renaming support"
       }
       if self.sheets.any(sheet => sheet.id == rel.owner) &&
@@ -247,6 +281,9 @@ fn Session::sheet_rename_reason(
         None
       }
       for node in tree.children.get(root.id).unwrap_or([]) {
+        if phonetic_defaults(tree, node, self.original_font_count) {
+          continue
+        }
         if node.uri != spreadsheet_uri ||
           (
             !(tables && node.name == "tableParts") &&
@@ -298,6 +335,7 @@ fn sheet_reference_changes(
   old : String,
   name : String?,
   deleted_scope~ : Int32? = None,
+  order~ : Array[String] = [],
   sparklines~ : Bool = false,
   charts~ : Bool = false,
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
@@ -327,7 +365,7 @@ fn sheet_reference_changes(
         .unwrap_or(false) {
         continue
       }
-      let text = sheet_reference_formula(node.text, old, name)
+      let text = sheet_reference_formula(node.text, old, name, order~)
       if text != node.text {
         if chart {
           let source = document.source()[node.opening_end:node.closing_start]
@@ -355,7 +393,7 @@ fn sheet_reference_changes(
       )
       is None &&
       node.attribute("location") is Some(location) {
-      let text = sheet_reference_formula(location, old, name)
+      let text = sheet_reference_formula(location, old, name, order~)
       let updates = if name is None && text != location {
         [sheet_node_removal(Tree::new(document), node)]
       } else {

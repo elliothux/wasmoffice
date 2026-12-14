@@ -7,6 +7,7 @@ priv struct AnnotationStyleRequest {
   border : @common.RequestNumber
   author : String
   text : String
+  appearance : @model.PdfAnnotationAppearance?
 }
 
 ///|
@@ -143,6 +144,7 @@ priv struct DrawingAnnotationSpec {
   author : String
   text : String
   arrow : Bool
+  appearance : @model.PdfAnnotationAppearance?
 }
 
 ///|
@@ -192,6 +194,7 @@ let annotation_handlers : Map[
       command.page,
       command.annotation,
       command.style.style(),
+      appearance?=command.style.appearance,
     )
     .stringify()
   },
@@ -282,17 +285,22 @@ let annotation_handlers : Map[
     let command : DrawingAnnotationRequest = @common.request(input)
     let spec = command.spec
     session
-    .add_drawing_annotation(command.revision.value, command.page, {
-      kind: spec.kind,
-      placement: spec.placement.placement(),
-      points: spec.points.value,
-      color: spec.color,
-      opacity: spec.opacity.value,
-      border: spec.border.value,
-      author: spec.author,
-      text: spec.text,
-      arrow: spec.arrow,
-    })
+    .add_drawing_annotation(
+      command.revision.value,
+      command.page,
+      {
+        kind: spec.kind,
+        placement: spec.placement.placement(),
+        points: spec.points.value,
+        color: spec.color,
+        opacity: spec.opacity.value,
+        border: spec.border.value,
+        author: spec.author,
+        text: spec.text,
+        arrow: spec.arrow,
+      },
+      appearance?=spec.appearance,
+    )
     .stringify()
   },
   "markPdfText": (_context, session, input) => {

@@ -19,31 +19,34 @@ import {
 } from "@wasmoffice/wasm/abi/flat-scene";
 import { StrokeMaskCache } from "./stroke-mask.js";
 import { ChartBitmaps } from "./drawing-chart.js";
-import {
-  clipDeviceRectangle,
-  pixelRectangleFill,
-  pixelRectangleStroke,
-  type ClipBounds,
-} from "./pdf-pixels.js";
+import { clipDeviceRectangle, type ClipBounds } from "./pdf-pixels.js";
 import {
   compileGlyphPath,
   drawGlyphs,
+  GlyphFillTile,
+  translateGlyphOrigin,
   type GlyphPath,
 } from "./drawing-glyphs.js";
 import { drawBitmapPattern, drawTile } from "./drawing-tile.js";
-import { canvasForLayer, drawImageCommand } from "./drawing-image.js";
+import {
+  canvasForLayer,
+  drawImageCommand,
+  drawPathClippedImage,
+} from "./drawing-image.js";
+import type { ImageClip } from "./image-clip.js";
 import { ImageSampleAtlas } from "./drawing-image-atlas.js";
 import {
   compositeLayer,
   drawingBackingClip,
-  useMaskLuminosity,
+  applyMaskTransfer,
+  type MaskOptions,
 } from "./drawing-layer.js";
-import { pdfHairline } from "./pdf-hairline.js";
-import { pdfPathStroke, pdfStroke } from "./pdf-stroke.js";
 import {
+  alignImageFrame,
   applyDrawingClip,
   applyDrawingStyle,
-  drawingPath,
+  paintDrawingPath,
+  fillDrawingRectangle,
   strokeRectangle,
 } from "./drawing-path.js";
 export type CanvasRasterMode = "integer" | "fractional" | "pdf";
@@ -51,6 +54,7 @@ export type CanvasRasterMode = "integer" | "fractional" | "pdf";
 /** One renderer per core session. Platform resources never cross sessions. */
 export class CanvasRenderer {
   private readonly glyphMasks = new StrokeMaskCache();
+  private readonly glyphFillTile = new GlyphFillTile();
   private readonly paths = new Map<string, GlyphPath>();
   private readonly chartBitmaps = new ChartBitmaps();
   private readonly imageAtlas = new ImageSampleAtlas();
@@ -64,6 +68,7 @@ export class CanvasRenderer {
     private glyphRasterMode?: CanvasRasterMode,
     private readonly imagePixels: ReadonlyMap<string, Uint8Array> = new Map(),
     private readonly imageColors: ReadonlyMap<string, ImageBitmap> = new Map(),
+    private readonly strokeGridScale = 1,
   ) {}
   setGlyphRasterMode(mode: CanvasRasterMode): boolean {
     if (this.closed) throw new Error("Renderer is disposed");
@@ -170,9 +175,9 @@ export class CanvasRenderer {
     replay?.rewind();
     const coverageImages = raster.imageSampling === "coverage";
     const coverageStroke = raster.strokeRaster === "coverage";
-    const fractionalStroke = raster.strokeRaster === "fractional";
     let clips = 0;
     let clipBounds: ClipBounds | undefined;
+    let imageClip: ImageClip | undefined;
     let paintClipped = false;
     let pixelCenters = false;
     const defaultGlyphMode = this.regionGlyphMode(raster);
@@ -217,6 +222,11 @@ export class CanvasRenderer {
       for (let index = 0; ; index++) {
         const command = replay ? replay.next() : commands?.[index];
         if (!command) break;
+        if (imageClip && command.op !== "image" && command.op !== "style") {
+          if (command.op !== "restore")
+            applyDrawingClip(context, imageClip, false, clipBounds);
+          imageClip = undefined;
+        }
         if (
           clipBounds &&
           command.op !== "style" &&
@@ -325,21 +335,19 @@ export class CanvasRenderer {
               liveImages,
               raster,
               command.mask,
-              command.luminosity,
+              command,
             );
             break;
-          case "fillRect": {
-            context.globalAlpha = style.fillAlpha;
-            const rect = command.rect;
-            context.fillStyle = `#${rect.color}`;
-            if (
-              pixelCenters ||
-              command.screenFractional ||
-              !pixelRectangleFill(context, rect)
-            )
-              context.fillRect(rect.x, rect.y, rect.width, rect.height);
+          case "fillRect":
+            fillDrawingRectangle(
+              context,
+              command,
+              style.fillAlpha,
+              pixelCenters,
+              raster,
+              clips === 1 ? backingClip : undefined,
+            );
             break;
-          }
           case "patternRect":
             context.globalAlpha = style.fillAlpha;
             drawBitmapPattern(
@@ -433,26 +441,36 @@ export class CanvasRenderer {
                 command.runs,
                 pixelCenters ? "fractional" : glyphRasterMode,
                 pixelCenters,
-                {
-                  a: sourceMatrix.a,
-                  b: sourceMatrix.b,
-                  c: sourceMatrix.c,
-                  d: sourceMatrix.d,
-                  e:
-                    sourceMatrix.a * command.x +
-                    sourceMatrix.c * command.y +
-                    sourceMatrix.e,
-                  f:
-                    sourceMatrix.b * command.x +
-                    sourceMatrix.d * command.y +
-                    sourceMatrix.f,
-                },
+                translateGlyphOrigin(sourceMatrix, command.x, command.y),
+                // Scene nodes can move between the main canvas and a Worker raster.
+                raster.nodes !== undefined,
               );
             } finally {
               context.restore();
             }
             break;
           case "image": {
+            if (imageClip) {
+              const bitmap = images.get(command.image.key);
+              const drawn =
+                bitmap &&
+                !replay?.canBatchImages &&
+                commands?.[index + 1]?.op !== "image" &&
+                drawPathClippedImage(
+                  context,
+                  command,
+                  imageClip,
+                  bitmap,
+                  style.fillAlpha,
+                  this.clipRasterBudget(),
+                  (width, height) =>
+                    this.imageTarget(context, depth, width, height, true),
+                  this.imageColors.get(command.image.key),
+                );
+              applyDrawingClip(context, imageClip, false, clipBounds);
+              imageClip = undefined;
+              if (drawn) break;
+            }
             const batch =
               !clipBounds &&
               (replay?.canBatchImages || commands?.[index + 1]?.op === "image");
@@ -487,6 +505,7 @@ export class CanvasRenderer {
                   depth === 0 &&
                   this.basePixels <= 14680064 &&
                   this.imageWork < 33554432,
+                coverageImages && this.imageWork < 33554432,
               ) - 1;
             replay?.consumeImages(consumed);
             index += consumed;
@@ -502,86 +521,19 @@ export class CanvasRenderer {
           case "integerScreenGlyphs":
             glyphRasterMode = "integer";
             break;
-          case "path": {
-            let path: Path2D | undefined;
-            const curves = command.strokeGeometry === "curve";
-            if (pixelCenters) {
-              const m = context.getTransform();
-              context.save();
-              // VCL centers antialiased vector paths on device pixels at every zoom.
-              context.setTransform(m.a, m.b, m.c, m.d, m.e + 0.5, m.f + 0.5);
-            }
-            try {
-              if (command.fill) {
-                context.globalAlpha = style.fillAlpha;
-                context.fillStyle = `#${command.fill}`;
-                path = drawingPath(command.path);
-                context.fill(path, style.evenOdd ? "evenodd" : "nonzero");
-              }
-              if (command.stroke) {
-                context.globalAlpha = style.strokeAlpha;
-                context.strokeStyle = `#${command.stroke}`;
-                const hairline = command.lineWidth === 0;
-                const m = command.lineWidth
-                  ? undefined
-                  : context.getTransform();
-                // shortcut: nonuniform hairlines use the largest scale; use device paths if required.
-                context.lineWidth = m
-                  ? 1 / Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d))
-                  : command.lineWidth;
-                if (
-                  !(
-                    !pixelCenters &&
-                    ((hairline &&
-                      m &&
-                      !curves &&
-                      !fractionalStroke &&
-                      pdfHairline(context, command.path, m)) ||
-                      pixelRectangleStroke(
-                        context,
-                        command,
-                        coverageStroke,
-                        false,
-                        command.rectangleDashes,
-                      ))
-                  ) &&
-                  !(
-                    !pixelCenters &&
-                    (!fractionalStroke || command.textRule) &&
-                    pdfStroke(context, command, fractionalStroke)
-                  ) &&
-                  !(
-                    !pixelCenters &&
-                    !fractionalStroke &&
-                    pdfPathStroke(
-                      context,
-                      command.path,
-                      command.strokeGeometry,
-                      coverageStroke || (Boolean(command.fill) && !curves),
-                      Boolean(command.fill),
-                      16777216 - this.basePixels - this.layerPixels,
-                      hairline,
-                      command.strokeOutline,
-                      command.strokeDashes,
-                      command.strokeBounds,
-                      command.strokeDashesAxisAligned,
-                      command.strokeNonRectangular,
-                      damage,
-                      pathCache,
-                    )
-                  )
-                )
-                  context.stroke(
-                    pixelCenters && hairline
-                      ? drawingPath(command.path, m)
-                      : (path ?? drawingPath(command.path)),
-                  );
-              }
-            } finally {
-              if (pixelCenters) context.restore();
-            }
+          case "path":
+            paintDrawingPath(
+              context,
+              command,
+              style,
+              pixelCenters,
+              raster.strokeRaster,
+              this.strokeGridScale,
+              16777216 - this.basePixels - this.layerPixels,
+              damage,
+              pathCache,
+            );
             break;
-          }
           case "transform": {
             const m = command.matrix;
             saveScope(chartRoot ? "transform" : undefined);
@@ -603,6 +555,26 @@ export class CanvasRenderer {
                 ? { ...command.rect }
                 : undefined,
             );
+            if (
+              raster.imageSampling === "office" &&
+              depth === 0 &&
+              !liveImages.size &&
+              !clipBounds &&
+              command.op === "clipPath" &&
+              !("rectangle" in command) &&
+              !command.shading &&
+              command.path.length <= 128 &&
+              command.path.some((segment) => segment.op === "cubic")
+            ) {
+              imageClip = { ...command };
+              break;
+            }
+            if (
+              raster.imageSampling === "office" &&
+              command.op === "clipRect" &&
+              command.imageFrame
+            )
+              alignImageFrame(context, command.rect);
             clipBounds = applyDrawingClip(
               context,
               command,
@@ -648,19 +620,16 @@ export class CanvasRenderer {
     liveImages: ReadonlyMap<DrawCommand, CanvasImageSource>,
     raster: DrawingRegion,
     mask: SceneCommandSource | null,
-    luminosity = false,
+    maskOptions?: MaskOptions,
   ): void {
     const target = this.layerContext(context, depth);
     this.drawCommands(target, commands, images, depth + 1, liveImages, raster);
     if (mask !== null) {
       const alpha = this.layerContext(context, depth + 1);
       this.drawCommands(alpha, mask, images, depth + 2, liveImages, raster);
-      if (luminosity) {
-        const { width, height } = alpha.canvas;
-        this.imageWork += width * height * 2;
-        if (this.imageWork > 67108864)
-          throw new Error("Luminosity mask exceeds pixel work budget");
-        useMaskLuminosity(alpha);
+      if (maskOptions?.luminosity || maskOptions?.transfer) {
+        this.chargeImageWork(alpha.canvas.width, alpha.canvas.height);
+        applyMaskTransfer(alpha, maskOptions);
       }
       compositeLayer(target, alpha.canvas, 1, "destination-in");
     }
@@ -693,6 +662,13 @@ export class CanvasRenderer {
     this.imageWork += width * height * 2;
     if (this.imageWork > 67108864)
       throw new Error("Image sampling exceeds pixel work budget");
+  }
+  private clipRasterBudget(): number {
+    return Math.min(
+      2097152,
+      16777216 - this.basePixels,
+      (67108864 - this.imageWork) / 2,
+    );
   }
   private layerContext(
     context: Canvas2D,
@@ -767,6 +743,7 @@ export class CanvasRenderer {
     mode: CanvasRasterMode = this.glyphRasterMode ?? "integer",
     pixelSize = false,
     sourceMatrix?: DrawMatrix,
+    replayable = false,
   ): void {
     this.glyphWork += drawGlyphs(
       context,
@@ -778,6 +755,8 @@ export class CanvasRenderer {
       16777216 - this.basePixels - this.layerPixels,
       67108864 - this.glyphWork,
       this.glyphMasks,
+      this.glyphFillTile,
+      replayable,
     );
   }
 
@@ -788,6 +767,7 @@ export class CanvasRenderer {
   dispose(): void {
     this.releaseImageSamples();
     this.glyphMasks.clear();
+    this.glyphFillTile.clear();
     this.chartBitmaps.clear();
     for (const canvas of this.layers) {
       canvas.width = 0;

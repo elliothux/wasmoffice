@@ -39,14 +39,19 @@ fn curved_connector(preset : String) -> Bool {
 const ConnectorBendReason : String = "Connector bend lies outside its editable frame"
 
 ///|
-fn signed_bend_within_bounds(geometry : Geometry, bend : Double) -> Bool {
-  let left = bend.min(0) * geometry.width
-  let right = bend.max(1) * geometry.width
+fn signed_bend_within_bounds(
+  geometry : Geometry,
+  bends : (Double, Double, Double),
+) -> Bool {
+  let left = bends.0.min(bends.2).min(0) * geometry.width
+  let right = bends.0.max(bends.2).max(1) * geometry.width
+  let top = bends.1.min(0) * geometry.height
+  let bottom = bends.1.max(1) * geometry.height
   [left, right].all(x => {
     x.abs() <= 1000000000 &&
-    [0.0, geometry.height].all(y => {
+    [top, bottom].all(y => {
       let (px, py) = geometry.matrix.point(x, y)
-      px.abs() <= 1000000000 && py.abs() <= 1000000000
+      y.abs() <= 1000000000 && px.abs() <= 1000000000 && py.abs() <= 1000000000
     })
   })
 }

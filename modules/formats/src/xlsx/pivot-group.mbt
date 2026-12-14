@@ -30,6 +30,7 @@ priv struct PivotGroupItems {
 priv enum PivotGrouping {
   Numeric(PivotNumberGroup, start~ : Double, end~ : Double)
   DateBuckets(PivotDateGroup, unit~ : String, start~ : Double, end~ : Double)
+  Discrete(Int32)
 }
 
 ///|
@@ -37,6 +38,7 @@ fn PivotGroupItems::base(self : PivotGroupItems) -> Int32 {
   match self.settings {
     Numeric(group, ..) => group.field
     DateBuckets(group, ..) => group.field
+    Discrete(base) => base
   }
 }
 
@@ -271,6 +273,14 @@ fn PivotGroupItems::markup(
     DateBuckets(group, unit~, start~, end~) =>
       out <+
         "<fieldGroup base=\"\{group.field}\"\{parent.map(value=>" par=\""+value.to_string()+"\"").unwrap_or("")}><rangePr autoStart=\"1\" autoEnd=\"1\" groupBy=\"\{unit}\" startDate=\"\{pivot_date_text(start,date1904)}\" endDate=\"\{pivot_date_text(end,date1904)}\" groupInterval=\"1\"/>"
+    Discrete(base) => {
+      out <+
+        "<fieldGroup base=\"\{base}\"><discretePr count=\"\{self.indices.length()}\">"
+      for index in self.indices {
+        out <+ "<x v=\"\{index}\"/>"
+      }
+      out <+ "</discretePr>"
+    }
   }
   out <+ "<groupItems count=\"\{self.items.length()}\">"
   for value in self.items {

@@ -8,6 +8,28 @@ import {
 } from "../core/xlsx.js";
 import type { XlsxClient } from "./xlsx.js";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import type { SheetEdit } from "./spreadsheet-host.js";
+
+export function createSpreadsheetFormatting(host: {
+  client(): XlsxClient;
+  state(): XlsxQuery;
+  profile(): Record<string, string>;
+  read<T>(action: () => Promise<T>): Promise<T>;
+  change(action: SheetEdit): Promise<void>;
+}) {
+  const { client, state, profile, read, change } = host;
+  return {
+    autoFit: (axis: "rows" | "columns") =>
+      change(() => autoFitGrid(client(), state(), axis, profile())),
+    capture: () => read(() => captureGridFormat(client(), state().revision)),
+    apply: (format: CopiedCellFormat) =>
+      change(() => applyCopiedGridFormat(client(), state(), format, profile())),
+    format: (patch: XlsxCellFormat, verify?: () => void) =>
+      change(() => formatGrid(client(), state(), patch, profile(), verify)),
+    clear: (mode: XlsxClearMode = "contents") =>
+      change(() => clearGrid(client(), state(), profile(), mode)),
+  };
+}
 
 export function captureGridFormat(
   client: XlsxClient,

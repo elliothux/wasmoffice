@@ -258,7 +258,15 @@ fn pivot_read_filters(
       })
     let items = tree
       .one(field.id, "items")
-      .map(node => tree.all(node.id, "item"))
+      .map(node => {
+        let items = tree.all(node.id, "item")
+        if items.last().map(item => item.attribute("t")) ==
+          Some(Some("default")) {
+          items[:items.length() - 1].to_owned()
+        } else {
+          items
+        }
+      })
       .unwrap_or([])
     guard values.length() <= 4096 && items.length() == values.length() else {
       @failure.reject(

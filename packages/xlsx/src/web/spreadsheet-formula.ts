@@ -44,13 +44,26 @@ export class SpreadsheetFormula {
     this.element.addEventListener(
       "pointerdown",
       (event) => {
-        if (this.active || event.button !== 0 || this.mirror.disabled) return;
+        if (
+          this.active ||
+          event.button !== 0 ||
+          this.mirror.disabled ||
+          this.cell?.spill?.shadow ||
+          this.cell?.richText
+        )
+          return;
         event.preventDefault();
         edit();
       },
       { signal },
     );
-    this.mirror.addEventListener("focus", edit, { signal });
+    this.mirror.addEventListener(
+      "focus",
+      () => {
+        if (!this.cell?.spill?.shadow && !this.cell?.richText) edit();
+      },
+      { signal },
+    );
   }
 
   setLocale(locale: string, label?: string): void {
@@ -81,7 +94,11 @@ export class SpreadsheetFormula {
         zh ? `单元格${address} 输入` : `Cell${address} input`,
       );
       this.mirror.setAttribute("aria-label", this.label);
-      this.mirror.setAttribute("aria-description", reason);
+      const spill = this.cell?.spill;
+      this.mirror.setAttribute(
+        "aria-description",
+        spill?.shadow ? `${reason} (${spill.anchor})` : reason,
+      );
     }
   }
 
@@ -159,12 +176,14 @@ export class SpreadsheetFormula {
     unavailableEditor: boolean,
   ): void {
     const bar = this.active ? this.input : this.mirror;
-    const unavailable = unavailableEditor || !cell || !!cell.readOnlyReason;
+    const unavailable =
+      unavailableEditor || !cell || (!!cell.readOnlyReason && !cell.richText);
     this.cell = cell;
     this.updateLabels();
     this.mirror.hidden = this.active && !draft;
     this.mirror.value = draft ? this.input.value : (cell?.input ?? "");
-    this.mirror.disabled = !this.active && unavailable;
+    const spill = cell?.spill;
+    this.mirror.disabled = !this.active && unavailable && !spill?.shadow;
     this.mirror.tabIndex = this.active ? -1 : 0;
     this.mirror.setAttribute("aria-hidden", String(this.active));
     if (this.active) {

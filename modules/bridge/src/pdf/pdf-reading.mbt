@@ -73,6 +73,16 @@ priv struct HighlightRequest {
 }
 
 ///|
+#derive(@json.FromJson)
+priv struct SaveEncryptedPdfRequest {
+  revision : @common.RequestInt
+  userPassword : String
+  ownerPassword : String
+  restrictions : Array[@model.PdfSaveRestriction]
+  bytes : @common.RequestInt
+}
+
+///|
 let reading_handlers : Map[
   String,
   (Context, @model.PdfSession, Json) -> String raise @failure.Failure,
@@ -170,6 +180,23 @@ let reading_handlers : Map[
     let result : PdfBytesOutput = {
       revision,
       bytes: context.output.add(session.save(revision)),
+    }
+    ToJson::to_json(result).stringify()
+  },
+  "saveEncryptedPdf": (context, session, input) => {
+    let command : SaveEncryptedPdfRequest = @common.request(input)
+    let revision = command.revision.value
+    let result : PdfBytesOutput = {
+      revision,
+      bytes: context.output.add(
+        session.save_encrypted(
+          revision,
+          command.userPassword,
+          command.ownerPassword,
+          command.restrictions,
+          context.inputs.read(command.bytes, @model.PdfEncryptionEntropyBytes),
+        ),
+      ),
     }
     ToJson::to_json(result).stringify()
   },

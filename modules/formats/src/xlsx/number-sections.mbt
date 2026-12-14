@@ -14,6 +14,7 @@ priv enum NumberPart {
 priv struct NumberSection {
   parts : Array[NumberPart]
   color : String?
+  condition : NumberCondition?
   percent : Int32
   scale : Int32
 }
@@ -23,29 +24,48 @@ fn number_section(source : String) -> NumberSection? {
   let chars = source.iter().to_array()
   let parts : Array[NumberPart] = []
   let mut color = None
+  let mut condition = None
   let mut numeric = false
   let mut text = false
   let mut percent = 0
   let mut scale = 0
   let mut i = 0
-  if chars.get(0) == Some('[') {
-    let end = source.find("]").unwrap_or(0)
-    guard end > 1 && end <= 8 else { return None }
-    color = match source[1:end].to_owned().to_lower() {
-      "black" => Some("000000")
-      "blue" => Some("0000ff")
-      "cyan" => Some("00ffff")
-      "green" => Some("00ff00")
-      "magenta" => Some("ff00ff")
-      "red" => Some("ff0000")
-      "white" => Some("ffffff")
-      "yellow" => Some("ffff00")
-      _ => return None
+  while chars.get(i) == Some('[') {
+    let start = i + 1
+    i = start
+    while i < chars.length() && chars[i] != ']' {
+      i += 1
     }
-    i = end + 1
+    guard i < chars.length() else { return None }
+    let code = chars[start:i].iter().map(Char::to_string).join("")
+    if number_color(code.to_lower()) is Some(next) && color is None {
+      color = Some(next)
+    } else if number_condition(code) is Some(next) && condition is None {
+      condition = Some(next)
+    } else {
+      i = start - 1
+      break
+    }
+    i += 1
   }
   while i < chars.length() {
     match chars[i] {
+      '[' => {
+        let start = i + 1
+        i = start
+        while i < chars.length() && chars[i] != ']' {
+          i += 1
+        }
+        guard i < chars.length() else { return None }
+        let code = chars[start:i].iter().map(Char::to_string).join("")
+        guard number_locale_marker(code) is Some((symbol, _)) else {
+          return None
+        }
+        if !symbol.is_empty() {
+          parts.push(Visible(symbol))
+        }
+        i += 1
+      }
       '\\' | '_' | '*' as kind => {
         guard i + 1 < chars.length() else { return None }
         let value = chars[i + 1].to_string()
@@ -149,7 +169,7 @@ fn number_section(source : String) -> NumberSection? {
     }
     unique.push(part)
   }
-  Some({ parts: unique, color, percent, scale, })
+  Some({ parts: unique, color, condition, percent, scale, })
 }
 
 ///|

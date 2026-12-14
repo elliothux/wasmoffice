@@ -6,6 +6,7 @@ import type { DocumentEditor } from "../web/editor.js";
 import type { EditorController } from "./context.js";
 import type { messages } from "@wasmoffice/ui/messages";
 import { Icon } from "@wasmoffice/ui/icons";
+import { DocxPageTypography } from "./docx-page-typography.js";
 
 type Direction = NonNullable<DocxPageSetup["orientation"]>;
 const direction = (page: DocxPageSetup): Direction =>
@@ -240,6 +241,12 @@ export function DocxPageSetupForm({
             />
           </label>
         ))}
+        <DocxPageTypography
+          page={draft}
+          onChange={setDraft}
+          disabled={updating}
+          t={t}
+        />
         <button type="submit" disabled={!canApply}>
           <Icon name="check" />
           {t.applyPageSetup}

@@ -10,7 +10,11 @@ fn Session::pivot_settings(
   pivot_plain_source(document)
   let tree = Tree::new(document)
   let root = tree.root("pivotTableDefinition")
-  let native = native && flag(root, "outline") && flag(root, "outlineData")
+  let cache_tree = Tree::new(self.part_xml(pivot.cache))
+  let calculated = pivot_calculated_fields(cache_tree)
+  let native_calculated = !calculated.is_empty()
+  let native = native_calculated ||
+    (native && flag(root, "outline") && flag(root, "outlineData"))
   let attributes = [
     "name", "cacheId", "dataCaption", "rowGrandTotals", "colGrandTotals", "compact",
     "compactData", "outline", "outlineData", "gridDropZones", "createdVersion", "updatedVersion",
@@ -24,6 +28,7 @@ fn Session::pivot_settings(
     let flags = [
       "applyNumberFormats", "applyBorderFormats", "applyFontFormats", "applyPatternFormats",
       "applyAlignmentFormats", "applyWidthHeightFormats", "useAutoFormatting", "itemPrintTitles",
+      "showDrill",
     ]
     guard native_pivot_default_namespace(root) &&
       root.attributes.all(attribute => {
@@ -37,6 +42,10 @@ fn Session::pivot_settings(
               ["0", "1", "false", "true"].contains(attribute.value)
             ) ||
             (attribute.name == "indent" && attribute.value == "0") ||
+            (
+              attribute.name == "dataOnRows" &&
+              ["0", "false"].contains(attribute.value)
+            ) ||
             (
               attribute.name == "multipleFieldFilters" &&
               ["0", "false"].contains(attribute.value)
@@ -77,7 +86,8 @@ fn Session::pivot_settings(
     conditional_node(
       tree,
       location,
-      ["ref", "firstHeaderRow", "firstDataRow", "firstDataCol"],
+      ["ref", "firstHeaderRow", "firstDataRow", "firstDataCol"] +
+      (if native_calculated { ["rowPageCount", "colPageCount"] } else { [] }),
       [],
     )
   }
@@ -118,9 +128,17 @@ fn Session::pivot_settings(
       tree
       .all(node.id, "dataField")
       .map(field => {
-        let mode = pivot_read_value_mode(tree, field, native~)
+        let mode = pivot_read_value_mode(
+          tree,
+          field,
+          native~,
+          preserve_format=native_calculated,
+        )
         PivotValue::{
-          field: natural(field.attribute("fld").unwrap_or(""), 63),
+          field: natural(
+            field.attribute("fld").unwrap_or(""),
+            PivotCacheFields - 1,
+          ),
           aggregate: field.attribute("subtotal").unwrap_or("sum"),
           showDataAs: mode,
           baseField: if pivot_base_mode(mode) {
@@ -150,6 +168,11 @@ fn Session::pivot_settings(
     .filter(node => node.attribute("x") != Some("-2"))
     .map(node => natural(node.attribute("x").unwrap_or(""), 79))
   let width = source.right - source.left + 1
+  let discrete = if native_calculated {
+    pivot_discrete_groups(cache_tree, width, self.date1904)
+  } else {
+    []
+  }
   let filters = pivot_read_filters(
       tree,
       Tree::new(self.part_xml(pivot.cache)),
@@ -166,10 +189,24 @@ fn Session::pivot_settings(
     self.date1904,
     width,
     values.map(value => value.name),
+    discrete~,
   )
+  let axes = pivot_discrete_axes(tree, discrete, axes)
   let rows = pivot_source_axis(native_rows, axes, width)
   let columns = pivot_source_axis(native_columns, axes, width)
-  let native_subtotals = if native {
+  let native_subtotals = if native_calculated {
+    let fields = tree.all(
+      tree.one(root.id, "pivotFields").unwrap().id,
+      "pivotField",
+    )
+    (native_rows[:(native_rows.length() - 1).max(0)].to_owned() +
+    native_columns[:(native_columns.length() - 1).max(0)].to_owned()).filter(index => {
+      fields
+      .get(index)
+      .map(field => flag(field, "defaultSubtotal", fallback=true))
+      .unwrap_or(false)
+    })
+  } else if native {
     []
   } else {
     tree
@@ -181,7 +218,13 @@ fn Session::pivot_settings(
     .map(field => field.0)
   }
   let subtotals : Array[Int32] = []
+  let discrete_subtotals = native_subtotals.filter(index => {
+    discrete.any(group => group.field == index)
+  })
   for field in native_subtotals {
+    if discrete_subtotals.contains(field) {
+      continue
+    }
     let base = if field < width {
       field
     } else {
@@ -212,7 +255,7 @@ fn Session::pivot_settings(
     values,
   }
   ignore(settings.validate(source=Some(source)))
-  guard !native || settings.native_single_row() else {
+  guard !native || native_calculated || settings.native_single_row() else {
     @failure.reject(
       "protected-content", "Native pivot layout requires one row field and one value",
     )
@@ -221,6 +264,7 @@ fn Session::pivot_settings(
     self.pivot_locations().filter(peer => peer.cache == pivot.cache),
   )
   guard !native ||
+    native_calculated ||
     (timelines.is_empty() && self.affected_slicer_caches([pivot]).is_empty()) else {
     @failure.reject(
       "protected-content", "Native pivot connections require coordinated refresh",
@@ -245,18 +289,44 @@ fn Session::pivot_settings(
     }
   }
   let expanded = pivot_expand_settings(settings, axes)
-  guard expanded.subtotals.length() == native_subtotals.length() &&
-    expanded.subtotals.all(field => native_subtotals.contains(field)) else {
+  guard values.all(value => {
+    value.field < width ||
+    calculated.any(field => field.field == value.field) ||
+    discrete.any(group => group.field == value.field)
+  }) else {
+    @failure.reject(
+      "protected-content", "Pivot values refer to unavailable cache fields",
+    )
+  }
+  let expanded_subtotals = expanded.subtotals + discrete_subtotals
+  guard expanded_subtotals.length() == native_subtotals.length() &&
+    expanded_subtotals.all(field => native_subtotals.contains(field)) else {
     @failure.reject(
       "protected-content", "Partial calendar subtotals require support",
     )
   }
   guard tree.one(root.id, "location") is Some(location) &&
-    location.attribute("firstHeaderRow") ==
-    Some(if columns.is_empty() && !native { "0" } else { "1" }) &&
-    location.attribute("firstDataRow") ==
-    Some(expanded.header_rows().to_string()) &&
-    location.attribute("firstDataCol") == Some(native_rows.length().to_string()) &&
+    (if native_calculated {
+      ["0", "1"].contains(location.attribute("firstHeaderRow").unwrap_or("")) &&
+      [expanded.header_rows(), expanded.header_rows() + 1].any(rows => {
+        location.attribute("firstDataRow") == Some(rows.to_string())
+      })
+    } else {
+      location.attribute("firstHeaderRow") ==
+      Some(if columns.is_empty() && !native { "0" } else { "1" }) &&
+      location.attribute("firstDataRow") ==
+      Some(expanded.header_rows().to_string())
+    }) &&
+    (
+      location.attribute("firstDataCol") ==
+      Some(native_rows.length().to_string()) ||
+      (
+        native_calculated &&
+        flag(root, "compact", fallback=true) &&
+        !native_rows.is_empty() &&
+        location.attribute("firstDataCol") == Some("1")
+      )
+    ) &&
     (
       native ||
       flag(root, "colGrandTotals", fallback=true) == !columns.is_empty()
@@ -278,7 +348,9 @@ fn Session::pivot_settings(
   let field_nodes = tree.all(fields.id, "pivotField")
   guard field_nodes.length() ==
     width +
-    date_groups.fold(init=0, (sum, group) => sum + group.units.length() - 1) else {
+    date_groups.fold(init=0, (sum, group) => sum + group.units.length() - 1) +
+    calculated.length() +
+    discrete.length() else {
     @failure.reject(
       "protected-content", "Pivot field count disagrees with source",
     )
@@ -290,7 +362,12 @@ fn Session::pivot_settings(
       [
         "axis", "dataField", "defaultSubtotal", "showAll", "compact", "outline",
         "multipleItemSelectionAllowed", "subtotalTop",
-      ],
+      ] +
+      (if native_calculated {
+        ["dragToRow", "dragToCol", "dragToPage", "numFmtId"]
+      } else {
+        []
+      }),
       ["items"],
     )
     guard field.attribute("axis") ==
@@ -305,6 +382,7 @@ fn Session::pivot_settings(
       }) &&
       flag(field, "dataField") == values.any(value => value.field == index) &&
       (
+        native_calculated ||
         !native_subtotals.contains(index) ||
         !flag(field, "subtotalTop", fallback=true)
       ) &&
@@ -333,7 +411,7 @@ fn Session::pivot_settings(
             native_subtotals.contains(index) ||
             (
               native &&
-              native_rows.contains(index) &&
+              (native_calculated || native_rows.contains(index)) &&
               flag(field, "defaultSubtotal", fallback=true)
             )
           ) &&
@@ -342,7 +420,7 @@ fn Session::pivot_settings(
           continue
         }
         conditional_node(tree, item, ["x", "h"], [])
-        guard item.attribute("x") == Some(at.to_string()) else {
+        guard native_calculated || item.attribute("x") == Some(at.to_string()) else {
           @failure.reject(
             "protected-content", "Manual pivot item order requires refresh support",
           )
@@ -423,7 +501,7 @@ fn Session::pivot_settings(
   })
   let known = self.pivot_locations()
   guard !owners.is_empty() &&
-    ((shared && !native) || owners.length() == 1) &&
+    ((shared && (!native || native_calculated)) || owners.length() == 1) &&
     owners.all(owner => {
       !owner.external &&
       known.any(other => other.part == owner.owner && other.cache == pivot.cache)
@@ -531,7 +609,8 @@ fn Session::pivot_settings(
       if node.name == "pivotCacheRecords" {
         ["r"]
       } else if node.name == "r" {
-        ["x", "n", "s", "b", "e", "m"]
+        ["x", "n", "s", "b", "e", "m"] +
+        (if native_calculated { ["d"] } else { [] })
       } else {
         []
       },

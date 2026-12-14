@@ -10,6 +10,9 @@ priv struct PivotLayout {
   total : Array[Value]
   parents : Map[String, Array[Value]]
   filtered_count : Int32
+  extra_header : Int32
+  compact_rows : Bool
+  first_subtotals : Set[Int32]
 }
 
 ///|
@@ -33,14 +36,25 @@ fn PivotSettings::data_width(self : PivotSettings, columns : Int32) -> Int32 {
 }
 
 ///|
-fn pivot_member_order(a : Array[Int32], b : Array[Int32]) -> Int32 {
+fn pivot_member_order(
+  a : Array[Int32],
+  b : Array[Int32],
+  ranks : Array[Array[Int32]],
+  first_subtotals : Set[Int32],
+  fields : Array[Int32],
+) -> Int32 {
   for index in 0..<a.length().min(b.length()) {
-    let order = a[index].compare(b[index])
+    let order = ranks[index][a[index]].compare(ranks[index][b[index]])
     if order != 0 {
       return order
     }
   }
-  b.length().compare(a.length())
+  let shared = a.length().min(b.length())
+  if shared > 0 && first_subtotals.contains(fields[shared - 1]) {
+    a.length().compare(b.length())
+  } else {
+    b.length().compare(a.length())
+  }
 }
 
 ///|
@@ -69,8 +83,28 @@ fn PivotCache::axis_members(
 fn PivotCache::layout(
   self : PivotCache,
   settings : PivotSettings,
+  extra_header~ : Int32 = 0,
+  order~ : Map[Int32, Map[String, Int32]] = Map([]),
+  axes~ : Map[Int32, Array[Int32]] = self.axes,
+  compact_rows~ : Bool = false,
+  first_subtotals~ : Set[Int32] = Set([]),
+  native_subtotals~ : Array[Int32] = [],
 ) -> PivotLayout raise @failure.Failure {
-  let settings = pivot_expand_settings(settings, self.axes)
+  let settings = pivot_expand_settings(settings, axes)
+  let settings = {
+    ..settings,
+    subtotals: settings.subtotals +
+    native_subtotals.filter(field => {
+      !settings.subtotals.contains(field) &&
+      (
+        settings.rows[:(settings.rows.length() - 1).max(0)].contains(field) ||
+        settings.columns[:(settings.columns.length() - 1).max(0)].contains(
+          field,
+        )
+      )
+    }),
+  }
+  let measures = self.measures(settings)
   let rows : Map[String, (Array[Int32], Array[PivotStatistic])] = Map([])
   let columns : Map[String, (Array[Int32], Array[PivotStatistic])] = Map([])
   let cells : Map[String, Array[PivotStatistic]] = Map([])
@@ -95,7 +129,7 @@ fn PivotCache::layout(
       )
     }),
   )
-  let total = settings.values.map(_ => PivotStatistic::new())
+  let total = measures.statistics()
   let selected_parent = settings.values.any(value => {
     value.showDataAs == "percentOfParent"
   })
@@ -116,13 +150,14 @@ fn PivotCache::layout(
         column_members.length() +
         1
       ) *
-      settings.values.length()
+      measures.fields.length()
     guard work <= 1048576 else {
       @failure.reject("limit-exceeded", "Pivot aggregation work exceeds budget")
     }
     if directions.0 || directions.1 || selected_parent {
       work = self.add_parent_values(
-        settings, record, row_members, column_members, parents, directions, work,
+        settings, measures, record, row_members, column_members, parents, directions,
+        work,
       )
     }
     for
@@ -142,14 +177,15 @@ fn PivotCache::layout(
           guard units <= 1048576 else {
             @failure.reject("limit-exceeded", "Pivot axis text exceeds budget")
           }
-          groups[key] = (
-            members,
-            settings.values.map(_ => PivotStatistic::new()),
-          )
+          groups[key] = (members, measures.statistics())
         }
       }
     }
-    guard (rows.length() + settings.page_rows() + settings.header_rows() + 1).to_int64() *
+    guard (rows.length() +
+      settings.page_rows() +
+      settings.header_rows() +
+      extra_header +
+      1).to_int64() *
       (settings.rows.length() + settings.data_width(columns.length())).to_int64() <=
       32768 else {
       @failure.reject("limit-exceeded", "Pivot output exceeds budget")
@@ -160,37 +196,55 @@ fn PivotCache::layout(
         let statistics = match cells.get(key) {
           Some(value) => value
           None => {
-            let value = settings.values.map(_ => PivotStatistic::new())
+            let value = measures.statistics()
             cells[key] = value
             value
           }
         }
-        for at, field in settings.values {
-          let value = self.items[field.field][record[field.field]]
-          statistics[at].add(value)
-        }
+        measures.add_record(self, statistics, record)
       }
     }
-    for at, field in settings.values {
-      let value = self.items[field.field][record[field.field]]
-      for row in row_members {
-        rows[Json(row).stringify()].1[at].add(value)
-      }
-      for column in column_members {
-        columns[Json(column).stringify()].1[at].add(value)
-      }
-      total[at].add(value)
+    for row in row_members {
+      measures.add_record(self, rows[Json(row).stringify()].1, record)
     }
+    for column in column_members {
+      measures.add_record(self, columns[Json(column).stringify()].1, record)
+    }
+    measures.add_record(self, total, record)
   }
   if columns.is_empty() && settings.columns.is_empty() {
-    columns["[]"] = ([], settings.values.map(_ => PivotStatistic::new()))
+    columns["[]"] = ([], measures.statistics())
   }
   let row_groups = rows.values().to_array()
   let column_groups = columns.values().to_array()
-  row_groups.sort_by((a, b) => pivot_member_order(a.0, b.0))
-  column_groups.sort_by((a, b) => pivot_member_order(a.0, b.0))
+  let ranks = (fields : Array[Int32]) => {
+    fields.map(field => {
+      let items = self.axis_items(field)
+      match order.get(field) {
+        Some(rank) =>
+          items.mapi((index, value) => {
+            rank.get(pivot_item_key(value)).unwrap_or(index + 4096)
+          })
+        None => Array::makei(items.length(), index => index)
+      }
+    })
+  }
+  let row_ranks = ranks(settings.rows)
+  let column_ranks = ranks(settings.columns)
+  row_groups.sort_by((a, b) => {
+    pivot_member_order(a.0, b.0, row_ranks, first_subtotals, settings.rows)
+  })
+  column_groups.sort_by((a, b) => {
+    pivot_member_order(
+      a.0,
+      b.0,
+      column_ranks,
+      first_subtotals,
+      settings.columns,
+    )
+  })
   let values = fn(statistics : Array[PivotStatistic]) {
-    statistics.mapi((at, value) => value.value(settings.values[at].aggregate))
+    measures.finish(statistics)
   }
   PivotLayout::{
     cache: self,
@@ -212,6 +266,9 @@ fn PivotCache::layout(
     total: values(total),
     parents: parents.map((_, statistics) => values(statistics)),
     filtered_count,
+    extra_header,
+    compact_rows,
+    first_subtotals,
   }.value_modes()
 }
 
@@ -226,15 +283,29 @@ fn PivotLayout::bounds(
     left: address.column,
     bottom: address.row +
     settings.page_rows() +
-    settings.header_rows() +
+    self.header_rows() +
     self.members.length(),
     right: address.column +
-    settings.rows.length() +
+    self.row_columns() +
     settings.data_width(self.columns.length()) -
     1,
   }
   ignore(Range::parse(range.name()))
   range
+}
+
+///|
+fn PivotLayout::header_rows(self : PivotLayout) -> Int32 {
+  self.settings.header_rows() + self.extra_header
+}
+
+///|
+fn PivotLayout::row_columns(self : PivotLayout) -> Int32 {
+  if self.compact_rows {
+    self.settings.rows.length().min(1)
+  } else {
+    self.settings.rows.length()
+  }
 }
 
 ///|
@@ -274,8 +345,8 @@ fn PivotLayout::cells(
   for row in range.top..<=range.bottom {
     for column in range.left..<=range.right {
       let offset = column - range.left
-      let data = row - body.top - header
-      let value_column = offset - settings.rows.length()
+      let data = row - body.top - self.header_rows()
+      let value_column = offset - self.row_columns()
       let key = Address::{ row, column, }.name()
       let mut style : Int32? = None
       let value = if row < body.top {
@@ -298,8 +369,10 @@ fn PivotLayout::cells(
           Blank
         }
       } else if data < 0 {
-        let level = row - body.top
-        if offset < settings.rows.length() {
+        let level = row - body.top - self.extra_header
+        if level < 0 {
+          Blank
+        } else if offset < self.row_columns() {
           if level == header - 1 {
             Text(self.cache.headers[settings.rows[offset]])
           } else if level == 0 && offset == 0 && values == 1 {
@@ -342,7 +415,7 @@ fn PivotLayout::cells(
         } else {
           Blank
         }
-      } else if offset < settings.rows.length() {
+      } else if offset < self.row_columns() {
         if row == range.bottom {
           if offset == 0 {
             Text("Grand Total")
@@ -351,6 +424,11 @@ fn PivotLayout::cells(
           }
         } else {
           let members = self.members[data]
+          let offset = if self.compact_rows {
+            members.length() - 1
+          } else {
+            offset
+          }
           if offset >= members.length() {
             Blank
           } else {
@@ -360,7 +438,8 @@ fn PivotLayout::cells(
             pivot_member_value(
               self.cache.axis_items(field)[item],
               offset == members.length() - 1 &&
-              members.length() < settings.rows.length(),
+              members.length() < settings.rows.length() &&
+              !(self.compact_rows && self.first_subtotals.contains(field)),
               cell_styles[self.cache.axis_style(field, item)].format,
               date1904,
             )

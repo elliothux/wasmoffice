@@ -24,7 +24,10 @@ fn read_objects(
   guard depth <= 16 else {
     @failure.reject("limit-exceeded", "Group depth exceeds 16")
   }
-  for node in tree.children.get(parent_node).unwrap_or([]) {
+  for wrapper in tree.children.get(parent_node).unwrap_or([]) {
+    let compatibility : Ref = { tree, node: wrapper, }
+    let alternate = compatibility.chart_ex_alternate()
+    let node = alternate.map(item => item.0).unwrap_or(wrapper)
     if ["nvGrpSpPr", "grpSpPr", "extLst"].contains(node.name) {
       continue
     }
@@ -50,7 +53,8 @@ fn read_objects(
     }
     let chain = [source]
     if ph is Some(ph) {
-      if layout is Some(layout) && matching(layout, ph, false) is Some(item) {
+      if layout is Some(layout) &&
+        matching(layout, ph, false, allow_cross_type=true) is Some(item) {
         chain.push(item)
       }
       if tree.part != master.part &&
@@ -75,7 +79,29 @@ fn read_objects(
       ancestor_hidden~,
       may_have_placeholder=ph is Some(_),
     )
-    let object = read_ole_preview(opc, object, parts) catch {
+    let object = if alternate is Some((_, fallback)) && object.chart is None {
+      let preview = read_object(
+        opc,
+        cache,
+        theme,
+        [{ tree, node: fallback, }],
+        master,
+        defaults,
+        parent,
+        "Extended chart fallback is read-only",
+        parts,
+        page_number,
+        date_time,
+        media,
+        metafiles~,
+        ancestor_hidden~,
+        may_have_placeholder=false,
+      )
+      { ..preview, approximate: true, diagnostic: object.diagnostic, }
+    } else {
+      object
+    }
+    let object = read_ole_preview(opc, cache, object, parts, media) catch {
       @failure.Failure(code~, message~, ..) if [
           "unsupported-image", "unsupported-style",
         ].contains(code) =>
@@ -184,7 +210,9 @@ fn read_objects(
         ..object,
         read_only: blocked,
         diagnostic: problem,
-        approximate: problem == GroupGradientReason,
+        approximate: [GroupGradientReason, GroupEmptyEffectsReason].contains(
+          problem,
+        ),
         text_reason: "Groups do not have a text frame",
       })
     } else {

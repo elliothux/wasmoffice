@@ -58,6 +58,7 @@ fn line_scale(
   data : @layout.ChartData,
   radar~ : Bool = false,
   scatter~ : Bool = false,
+  major_unit? : Double,
 ) -> (Double, Double, Double) raise @failure.Failure {
   let values = data.series
     .map(series => series.values.filter_map(value => value))
@@ -122,7 +123,8 @@ fn line_scale(
     }
   }
   let ratio = rough / unit
-  let step = unit *
+  let step = major_unit.unwrap_or(
+    unit *
     (if ratio <= 1 {
       1.0
     } else if ratio <= 2 {
@@ -131,7 +133,8 @@ fn line_scale(
       5.0
     } else {
       10.0
-    })
+    }),
+  )
   if radar {
     // Radar keeps the ordinary interval, but removes the 5% range padding.
     low = if values.all(v => v >= 0) {

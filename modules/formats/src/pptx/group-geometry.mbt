@@ -5,9 +5,7 @@ fn Ref::parent_group(self : Ref) -> String raise @failure.Failure {
     parent.name == "grpSp" {
     let nv = self.tree.required(parent.id, "nvGrpSpPr", uri=presentation_uri)
     let identity = self.tree.required(nv.id, "cNvPr", uri=presentation_uri)
-    self.tree.part +
-    "#" +
-    source_identity(identity.attribute("id").unwrap_or(""))
+    self.tree.part + "#" + self.tree.shape_identity(identity)
   } else {
     ""
   }
@@ -43,30 +41,47 @@ fn Ref::inherited_group_fill(self : Ref) -> Ref? raise @failure.Failure {
 }
 
 ///|
-fn Ref::group_creation_extension(self : Ref, list : @xml.Node) -> Bool {
+fn Tree::object_identity_extensions(self : Tree, list : @xml.Node) -> Bool {
   guard list.uri == drawing_uri &&
     list.name == "extLst" &&
     list.attributes.is_empty() &&
-    list.text.trim().is_empty() &&
-    self.tree.children.get(list.id).unwrap_or([]) is [extension] &&
-    extension.uri == drawing_uri &&
+    list.text.trim().is_empty() else {
+    return false
+  }
+  let extensions = self.children.get(list.id).unwrap_or([])
+  let names : Set[String] = Set([])
+  !extensions.is_empty() &&
+  extensions.all(extension => {
+    guard self.object_identity_extension(extension) else { return false }
+    let name = extension.attribute("uri").unwrap()
+    guard !names.contains(name) else { return false }
+    names.insert(name)
+    true
+  })
+}
+
+///|
+fn Tree::object_identity_extension(self : Tree, extension : @xml.Node) -> Bool {
+  guard extension.uri == drawing_uri &&
     extension.name == "ext" &&
-    extension.attributes
-    is [
-      {
-        uri: "",
-        name: "uri",
-        value: "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}",
-        ..
-      },
-    ] &&
+    extension.attributes is [{ uri: "", name: "uri", value: uri, .. }] &&
     extension.text.trim().is_empty() &&
-    self.tree.children.get(extension.id).unwrap_or([]) is [identity] &&
-    identity.uri == "http://schemas.microsoft.com/office/drawing/2014/main" &&
-    identity.name == "creationId" &&
-    identity.text.trim().is_empty() &&
-    identity.attributes is [{ uri: "", name: "id", value, .. }] &&
-    self.tree.children.get(identity.id).unwrap_or([]).is_empty() &&
+    self.children.get(extension.id).unwrap_or([]) is [child] &&
+    child.text.trim().is_empty() &&
+    self.children.get(child.id).unwrap_or([]).is_empty() else {
+    return false
+  }
+  if uri == "{C183D7F6-B498-43B3-948B-1728B52AA6E4}" {
+    return child.uri ==
+      "http://schemas.microsoft.com/office/drawing/2017/decorative" &&
+      child.name == "decorative" &&
+      child.attributes
+      is [{ uri: "", name: "val", value: "0" | "1" | "false" | "true", .. }]
+  }
+  guard uri == "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}" &&
+    child.uri == shape_creation_uri &&
+    child.name == "creationId" &&
+    child.attributes is [{ uri: "", name: "id", value, .. }] &&
     value.length() == 38 &&
     value[0] == 123 &&
     value[37] == 125 else {
@@ -91,11 +106,15 @@ fn Ref::group_creation_extension(self : Ref, list : @xml.Node) -> Bool {
 const GroupGradientReason : String = "Group gradient fill is read-only"
 
 ///|
+const GroupEmptyEffectsReason : String = "Group effect declarations require editing support"
+
+///|
 fn Ref::group_problem(self : Ref) -> String {
   if !self.node.attributes.is_empty() {
     return "Unsupported group attributes"
   }
   let mut gradient = false
+  let mut empty_effects = false
   for node in self.tree.children.get(self.node.id).unwrap_or([]) {
     if node.uri != presentation_uri ||
       !["nvGrpSpPr", "grpSpPr", "sp", "pic", "grpSp", "cxnSp", "graphicFrame"].contains(
@@ -110,10 +129,18 @@ fn Ref::group_problem(self : Ref) -> String {
         .get(node.id)
         .unwrap_or([])
         .any(child => {
-          child.uri != drawing_uri ||
-          !["xfrm", "noFill", "solidFill", "grpFill", "gradFill"].contains(
-            child.name,
-          )
+          if child.uri != drawing_uri {
+            true
+          } else if child.name == "effectLst" {
+            empty_effects = true
+            !child.attributes.is_empty() ||
+            !child.text.trim().is_empty() ||
+            !self.tree.children.get(child.id).unwrap_or([]).is_empty()
+          } else {
+            !["xfrm", "noFill", "solidFill", "grpFill", "gradFill"].contains(
+              child.name,
+            )
+          }
         }) {
         return "Group paint and effects require editing support"
       }
@@ -138,7 +165,7 @@ fn Ref::group_problem(self : Ref) -> String {
               node.uri == drawing_uri &&
               ["hlinkClick", "hlinkMouseOver"].contains(node.name)
             ) ||
-            self.group_creation_extension(node))
+            self.tree.object_identity_extensions(node))
           }) {
           return "Group metadata requires editing support"
         }
@@ -147,6 +174,8 @@ fn Ref::group_problem(self : Ref) -> String {
   }
   if gradient {
     GroupGradientReason
+  } else if empty_effects {
+    GroupEmptyEffectsReason
   } else {
     ""
   }
@@ -246,7 +275,7 @@ fn Slide::group_preview(
       if physical_equal(object, self.objects[index]) {
         object
       } else {
-        object.with_shadow_image()
+        object.with_effect_images()
       }
     }),
   }

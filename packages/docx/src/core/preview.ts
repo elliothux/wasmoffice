@@ -26,6 +26,12 @@ export interface DocxFlow {
   footnotesAt: "pageBottom" | "beneathText";
   columns: DocxColumns;
   pageNumbering: { start: number; format: string };
+  lineNumbering?: {
+    start: number;
+    countBy: number;
+    distance: number | null;
+    restart: "newPage" | "newSection" | "continuous";
+  };
   bookmarks: Record<string, [number, number, number, number]>;
   outlineLevels: Record<string, number>;
   pageBorders: DocxPageBorders;
@@ -49,6 +55,20 @@ export interface DocxFlow {
     tabs: TabStop[];
     decimalSymbol: string;
     expandSoftBreak: boolean;
+    lineGrid?: number;
+    eastAsian?: {
+      kinsoku?: boolean;
+      spaceLetters?: boolean;
+      spaceNumbers?: boolean;
+      compression:
+        | "doNotCompress"
+        | "compressPunctuation"
+        | "compressPunctuationAndJapaneseKana";
+      language: string;
+      before?: [string, string];
+      after?: [string, string];
+      characterGrid?: { pitch: number; allScripts: boolean };
+    };
     spans: {
       node: number;
       text: string;
@@ -63,6 +83,7 @@ export interface DocxFlow {
         | `NOTEREF:${string}`
         | `SEQ:${string}`
         | `CITATION:${string}`
+        | `TABLEFORMULA:${string}`
         | `NOTE:${"footnote" | "endnote"}:${string}`
         | `${"PAGE" | "NUMPAGES"}:${"decimal" | "decimalZero" | "lowerLetter" | "upperLetter" | "lowerRoman" | "upperRoman"}`;
     }[];
@@ -85,6 +106,7 @@ export interface DocxFlow {
     keepLines: boolean;
     keepNext: boolean;
     widowControl: boolean;
+    suppressLineNumbers: boolean;
     readOnlyReason: string;
   }[];
   diagnostics: string[];
@@ -122,6 +144,7 @@ export interface DrawingFrame {
           anchor: "t" | "ctr" | "b";
           wrap: boolean;
           clip: boolean;
+          direction?: "vert" | "eaVert";
           flowFrames: [number, number][];
         };
       };
@@ -134,19 +157,30 @@ export interface DrawingAnchor {
   horizontal: DrawingAxis;
   vertical: DrawingAxis;
   behind: boolean;
+  allowOverlap?: boolean;
   order: number;
-  wrapping: "none" | "topBottom" | "square";
+  wrapping: "none" | "topBottom" | "square" | "tight" | "through";
   wrapSide: "bothSides" | "left" | "right" | "largest";
   distance: DocxCellMargins;
+  /** Points are normalized to the drawing extent. Angle reflects the drawing transform. */
+  polygon?: { points: [number, number][]; angle: number; edited: boolean };
 }
 
 export function checkDrawingAnchor(value: unknown): void {
   if (value === null) return;
   const anchor = record(value);
   if (
+    anchor.allowOverlap !== undefined &&
+    typeof anchor.allowOverlap !== "boolean"
+  )
+    throw new Error("Invalid floating image overlap flag");
+  const polygonWrap =
+    anchor.wrapping === "tight" || anchor.wrapping === "through";
+  if (
     anchor.wrapping !== "none" &&
     anchor.wrapping !== "topBottom" &&
-    anchor.wrapping !== "square"
+    anchor.wrapping !== "square" &&
+    !polygonWrap
   )
     throw new Error("Invalid floating image wrapping");
   if (
@@ -154,8 +188,35 @@ export function checkDrawingAnchor(value: unknown): void {
     !["bothSides", "left", "right", "largest"].includes(anchor.wrapSide)
   )
     throw new Error("Invalid floating image wrap side");
-  if (anchor.wrapping !== "square" && anchor.wrapSide !== "bothSides")
-    throw new Error("Wrap side requires square wrapping");
+  if (
+    anchor.wrapping !== "square" &&
+    !polygonWrap &&
+    anchor.wrapSide !== "bothSides"
+  )
+    throw new Error("Wrap side requires wrapping beside the object");
+  if (polygonWrap) {
+    const polygon = record(anchor.polygon);
+    const within = (coordinate: unknown, limit: number) =>
+      typeof coordinate === "number" &&
+      Number.isFinite(coordinate) &&
+      Math.abs(coordinate) <= limit;
+    if (
+      typeof polygon.edited !== "boolean" ||
+      !within(polygon.angle, 360) ||
+      !Array.isArray(polygon.points) ||
+      polygon.points.length < 3 ||
+      polygon.points.length > 256 ||
+      !polygon.points.every(
+        (point) =>
+          Array.isArray(point) &&
+          point.length === 2 &&
+          point.every((coordinate) => within(coordinate, 32)),
+      )
+    )
+      throw new Error("Invalid floating image wrap polygon");
+  } else if ("polygon" in anchor) {
+    throw new Error("Unexpected floating image wrap polygon");
+  }
   const distance = record(anchor.distance);
   if (
     !["top", "right", "bottom", "left"].every(

@@ -10,6 +10,17 @@ pub fn read_wmf(bytes : Bytes) -> @layout.Metafile raise @failure.Failure {
   guard bytes.length() <= 4194304 else {
     @failure.reject("limit-exceeded", "WMF input exceeds budget")
   }
+  if bytes.length() >= 24 &&
+    [1, 2].contains(emf_uint(bytes, 0, 2)) &&
+    emf_uint(bytes, 2, 2) == 9 &&
+    [0x100, 0x300].contains(emf_uint(bytes, 4, 2)) &&
+    bytes.length() % 2 == 0 &&
+    emf_uint(bytes, 6, 4) == bytes.length() / 2 &&
+    emf_uint(bytes, 16, 2) == 0 {
+    @failure.reject(
+      "unsupported-image", "Standard WMF previews require support",
+    )
+  }
   guard bytes.length() >= 46 &&
     emf_uint(bytes, 0, 4) == -1698247209 &&
     emf_uint(bytes, 4, 2) == 0 &&

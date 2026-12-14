@@ -222,7 +222,7 @@ export class PdfEditor {
           this.getSnapshot().busy ||
           this.propertyReason ||
           !draft ||
-          !["textObject", "objectGeometry"].includes(draft.kind)
+          !this.movableDraft
         )
           return false;
         if (draft.kind === "textObject") {
@@ -531,7 +531,7 @@ export class PdfEditor {
     }
   }
   beginDrawing(
-    kind: PdfDrawingAnnotation["kind"],
+    kind: PdfDrawingAnnotation["kind"] | "Measure",
     arrow = false,
     rect?: { x: number; y: number; width: number; height: number },
   ): Promise<void> {
@@ -602,6 +602,16 @@ export class PdfEditor {
     this.showDraft();
     this.view.publish();
   }
+  private get movableDraft() {
+    const draft = this.draft;
+    if (
+      draft?.kind === "textObject" ||
+      draft?.kind === "objectGeometry" ||
+      (draft?.kind === "annotationStyle" && draft.drawingKind !== undefined)
+    )
+      return draft;
+    return undefined;
+  }
   private showDraft(): void {
     const draft = this.draft;
     const field =
@@ -620,14 +630,10 @@ export class PdfEditor {
       draft?.reason ||
       "";
     const movable =
-      !this.view.paused &&
-      !this.applying &&
-      !this.propertyReason &&
-      (draft?.kind === "textObject" || draft?.kind === "objectGeometry");
-    this.objectDrag.show(
-      movable ? draft.page : undefined,
-      movable ? draft.id : undefined,
-    );
+      this.view.paused || this.applying || this.propertyReason
+        ? undefined
+        : this.movableDraft;
+    this.objectDrag.show(movable?.page, movable?.id);
     this.view.publish();
   }
   private async chooseNow(value: string): Promise<void> {

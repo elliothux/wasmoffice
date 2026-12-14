@@ -9,6 +9,16 @@ priv struct Cell {
   shared : Int32?
   read_only : String
   calculation_supported : Bool
+  dynamic_range : Range?
+  legacy_array_range : Range?
+}
+
+///|
+fn Cell::array_range(self : Cell) -> Range? {
+  match self.dynamic_range {
+    Some(_) as range => range
+    None => self.legacy_array_range
+  }
 }
 
 ///|
@@ -42,17 +52,26 @@ priv struct Sheet {
 ///|
 fn phonetic_defaults(tree : Tree, node : @xml.Node, font_count : Int32) -> Bool {
   // Worksheet defaults alone do not create phonetic text or affect printed cell geometry.
+  node.name == "phoneticPr" &&
+  tree.all(tree.document.nodes()[0].id, "phoneticPr").length() == 1 &&
+  valid_phonetic_properties(tree, node, font_count)
+}
+
+///|
+fn valid_phonetic_properties(
+  tree : Tree,
+  node : @xml.Node,
+  font_count : Int32,
+) -> Bool {
   guard node.uri == tree.spreadsheet &&
-    node.name == "phoneticPr" &&
-    tree.all(tree.document.nodes()[0].id, "phoneticPr").length() == 1 &&
     tree.children.get(node.id).unwrap_or([]).is_empty() &&
     node.text.trim().is_empty() &&
     node.attributes.all(a => {
       a.uri.is_empty() && ["fontId", "type", "alignment"].contains(a.name)
     }) &&
-    ["noConversion", "halfwidthKatakana", "fullwidthKatakana", "hiragana"].contains(
-      node.attribute("type").unwrap_or("fullwidthKatakana"),
-    ) &&
+    [
+      "noConversion", "halfwidthKatakana", "fullwidthKatakana", "hiragana", "Hiragana",
+    ].contains(node.attribute("type").unwrap_or("fullwidthKatakana")) &&
     ["noControl", "left", "center", "distributed"].contains(
       node.attribute("alignment").unwrap_or("left"),
     ) &&
@@ -77,6 +96,7 @@ fn Sheet::read(
   strings : Array[(String, Bool)],
   style_count : Int32,
   tree~ : Tree = Tree::new(document),
+  dynamic_indices~ : Set[String]? = None,
 ) -> Sheet raise @failure.Failure {
   if tree.sheet_root().name == "chartsheet" {
     return read_chart_sheet(id, name, state, tree)
@@ -183,7 +203,14 @@ fn Sheet::read(
           .get(row_index)
           .unwrap_or(column_style(column_styles, address.column))
         })
-      let cell = tree.read_cell(id, node, address, style, strings)
+      let cell = tree.read_cell(
+        id,
+        node,
+        address,
+        style,
+        strings,
+        dynamic_indices~,
+      )
       text_units += cell.text_units()
       highest_cell_style = highest_cell_style.max(style)
       cells[key] = cell
@@ -273,6 +300,7 @@ fn Tree::read_cell(
   address : Address,
   style : Int32,
   strings : Array[(String, Bool)],
+  dynamic_indices~ : Set[String]? = None,
 ) -> Cell raise @failure.Failure {
   let kind = node.attribute("t").unwrap_or("n")
   let raw = tree.one(node.id, "v").map(node => node.text)
@@ -290,21 +318,23 @@ fn Tree::read_cell(
       guard raw is Some(error) &&
         [
           "#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA",
+          "#SPILL!", "#CALC!",
         ].contains(error) else {
         @failure.reject("malformed-xlsx", "Invalid cell error", part=id)
       }
       Error(error)
     }
-    "s" => {
-      guard raw is Some(index) else {
-        @failure.reject("malformed-xlsx", "Missing string index", part=id)
+    "s" =>
+      match raw {
+        None | Some("") => Blank
+        Some(index) => {
+          let index = natural(index, strings.length() - 1)
+          shared = Some(index)
+          let (text, is_rich) = strings[index]
+          rich = is_rich
+          Text(text)
+        }
       }
-      let index = natural(index, strings.length() - 1)
-      shared = Some(index)
-      let (text, is_rich) = strings[index]
-      rich = is_rich
-      Text(text)
-    }
     "inlineStr" => {
       let inline = tree
         .one(node.id, "is")
@@ -325,6 +355,40 @@ fn Tree::read_cell(
   }
   let formula_node = tree.one(node.id, "f")
   let formula = formula_node.map(node => node.text)
+  let dynamic = node
+    .attribute("cm")
+    .map(index => {
+      dynamic_indices.map(indices => indices.contains(index)).unwrap_or(true)
+    })
+    .unwrap_or(false)
+  let legacy = node.attribute("cm") is None &&
+    formula_node
+    .map(f => {
+      f.attributes.all(attr => {
+        attr.uri == "" &&
+        (
+          ["t", "ref"].contains(attr.name) ||
+          (
+            ["aca", "ca"].contains(attr.name) &&
+            ["0", "1", "false", "true"].contains(attr.value)
+          )
+        )
+      })
+    })
+    .unwrap_or(false)
+  let array_range = if (dynamic || legacy) &&
+    formula_node is Some(f) &&
+    f.attribute("t") == Some("array") {
+    let range = Range::parse(f.attribute("ref").unwrap_or(""))
+    guard (range.top, range.left) == (address.row, address.column) else {
+      @failure.reject("malformed-xlsx", "Invalid array formula anchor", part=id)
+    }
+    Some(range)
+  } else {
+    None
+  }
+  let dynamic_range = if dynamic { array_range } else { None }
+  let legacy_array_range = if legacy { array_range } else { None }
   let group = if formula_node is Some(node) &&
     node.attribute("t") == Some("shared") {
     Some(natural(node.attribute("si").unwrap_or(""), 2147483647))
@@ -341,15 +405,22 @@ fn Tree::read_cell(
     node.attributes
     .iter()
     .any(attribute => {
-      attribute.uri != "" || !["r", "s", "t"].contains(attribute.name)
+      attribute.uri != "" ||
+      (
+        !["r", "s", "t"].contains(attribute.name) &&
+        !(attribute.name == "cm" && dynamic_range is Some(_))
+      )
     })
   let read_only = if rich {
-    "Rich text cell is read-only"
-  } else if unknown || !["n", "b", "e", "s", "inlineStr", "str"].contains(kind) {
-    "Unsupported cell editing semantics"
+    rich_cell_reason
+  } else if legacy_array_range is Some(_) {
+    "Fixed array formula cell is read-only"
   } else if formula_node is Some(node) &&
+    dynamic_range is None &&
     !["normal", "shared"].contains(node.attribute("t").unwrap_or("normal")) {
     "Unsupported formula group"
+  } else if unknown || !["n", "b", "e", "s", "inlineStr", "str"].contains(kind) {
+    "Unsupported cell editing semantics"
   } else {
     ""
   }
@@ -362,6 +433,8 @@ fn Tree::read_cell(
     group,
     shared,
     read_only,
+    dynamic_range,
+    legacy_array_range,
     calculation_supported: ["n", "b", "e", "s", "inlineStr", "str"].contains(
       kind,
     ),
@@ -384,6 +457,7 @@ fn Sheet::query_cell(
   calculated : Value?,
   calculation_reason~ : String,
   hide_formula~ : Bool,
+  spill? : QuerySpill,
 ) -> QueryCell raise @failure.Failure {
   let key = address.name()
   let cell = self.cells.get(key)
@@ -397,7 +471,9 @@ fn Sheet::query_cell(
     column: address.column,
     style: self.style_at(address),
     value,
-    input: if hide_formula {
+    input: if spill is Some({ shadow: true, .. }) {
+      calculated.unwrap_or(value).display()
+    } else if hide_formula {
       ""
     } else {
       formula
@@ -438,5 +514,7 @@ fn Sheet::query_cell(
     } else {
       cell_reason
     },
+    richText: reason == rich_cell_reason && cell_reason == rich_cell_reason,
+    spill: { value: spill, },
   }
 }

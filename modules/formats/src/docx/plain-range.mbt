@@ -73,7 +73,16 @@ fn Session::prepare_plain_range(
     )
   }
   let nodes = tree.nodes
-  let texts = self.editable_texts(anchor.paragraph, notes~, tree~)
+  let inlineControls = tree.control_paragraph(anchor.paragraph)
+  if inlineControls {
+    self.check_adjacent_control_input(tree, selection)
+  }
+  let texts = self.editable_texts(
+    anchor.paragraph,
+    notes~,
+    inlineControls~,
+    tree~,
+  )
   if notes && texts.any(item => note_reference(nodes[item.id])) {
     ignore(
       self.paragraph_range(
@@ -122,6 +131,13 @@ fn Session::prepare_plain_range(
     continue offset + length
   } nobreak {
     texts.last().unwrap().id
+  }
+  guard text.is_empty() ||
+    !inlineControls ||
+    tree.owning_control(insertion) is None else {
+    @failure.reject(
+      "protected-content", "Insertion requires a caret outside the content control",
+    )
   }
   let changes : Map[Int32, String] = Map([])
   let object_offsets : Map[Int32, Int32] = Map([])

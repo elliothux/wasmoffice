@@ -7,6 +7,7 @@ priv struct NumberLevel {
   pattern : String
   align : String
   suffix : String
+  legal : Bool
 }
 
 ///|
@@ -51,8 +52,26 @@ fn WordTree::numbering_shape(
     node.text.trim().is_empty() &&
     node.attributes
     .iter()
-    .all(a => a.uri == word_uri && attributes.contains(a.name)) else {
-    @failure.reject("unsupported-numbering", "Unsupported numbering properties")
+    .all(a => {
+      (a.uri == word_uri && attributes.contains(a.name)) ||
+      (
+        node.name == "abstractNum" &&
+        a.uri == "http://schemas.microsoft.com/office/word/2012/wordml" &&
+        a.name == "restartNumberingAfterBreak" &&
+        ["0", "false", "off"].contains(a.value)
+      ) ||
+      (
+        node.name == "num" &&
+        a.uri == "http://schemas.microsoft.com/office/word/2016/wordml/cid" &&
+        a.name == "durableId"
+      )
+    }) else {
+    @failure.reject(
+      "unsupported-numbering",
+      "Unsupported numbering properties: " + node.qualified,
+      part=self.part,
+      offset=node.start,
+    )
   }
   let names : Map[String, Bool] = Map([])
   for child in self.children[id] {
@@ -321,8 +340,12 @@ fn Session::apply_numbering(
       }
     }
     counter.advance(definition, instance, index)
-    let text = numbering_label(definition.levels, counter.values, index)
     let paragraph = context.properties(tree, paragraphs[id], instance, index)
+    if level.format == "none" || level.pattern.is_empty() {
+      paragraphs[id] = { ..paragraph, marker: None, }
+      continue
+    }
+    let text = numbering_label(definition.levels, counter.values, index)
     let mut character = styles.character_style(tree, id, None, [])
     if tree.child(id, "pPr") is Some(p) {
       let underline = character.underline

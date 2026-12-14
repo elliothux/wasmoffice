@@ -199,6 +199,12 @@ fn pptx_slide_edit(
             duration: animation.duration.value,
             repeat: animation.repeat.value,
             params: animation.params.map(value => value.value),
+            path: match item {
+              { "path": String(path), .. } => Some(path)
+              { "path": _, .. } =>
+                @failure.reject("invalid-operation", "Motion path must be text")
+              _ => None
+            },
           }
         }),
       )

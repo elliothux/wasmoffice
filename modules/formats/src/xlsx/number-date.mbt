@@ -18,6 +18,11 @@ let date_chinese_months : ReadOnlyArray[String] = [
 ]
 
 ///|
+fn date_east_asian(locale : Int32) -> Bool {
+  locale < 0xf000 && [4, 0x11, 0x12].contains(locale & 0x3ff)
+}
+
+///|
 fn date_local_month(locale : Int32, month : Int32, length : Int32) -> String {
   let number = month.to_string()
   let name = if (locale & 0x3ff) == 4 &&
@@ -67,35 +72,37 @@ fn date_format(format : String) -> Array[DateFormatToken]? {
     return None
   }
   let tokens : Array[DateFormatToken] = []
-  let mut localized = false
+  let mut east_asian = false
   let mut elapsed = false
   let mut i = 0
-  if format.has_prefix("[$-") {
-    let mut end = 3
+  if format.has_prefix("[$") {
+    let mut end = 2
     while end < chars.length() && chars[end] != ']' {
       end += 1
     }
-    guard end >= 4 && end <= 7 else { return None }
-    let code = chars[3:end].iter().map(c => c.to_string()).join("")
-    guard code.iter().all(c => "0123456789abcdefABCDEF".contains(c.to_string())) else {
+    guard end < chars.length() else { return None }
+    let code = chars[1:end].iter().map(Char::to_string).join("")
+    guard number_locale_marker(code) is Some((symbol, locale)) else {
       return None
     }
-    let locale = @string.parse_int(code[:], radix=16) catch { _ => return None }
-    localized = [
-      0x404, 0x804, 0xc04, 0x1004, 0x1404, 0x7804, 0x7c04, 0x11, 0x411, 0x12, 0x412,
-    ].contains(locale)
-    // shortcut: other mapped cultures need independent date baselines.
-    guard localized ||
-      (locale != 0xf800 && ((locale & 0x3ff) == 9 || locale >= 0xf000)) else {
-      return None
-    }
-    if localized {
+    east_asian = date_east_asian(locale)
+    if locale != 0 {
       tokens.push(Locale(locale))
-      if format.has_suffix(";@") {
-        chars.truncate(chars.length() - 2)
-      }
+    }
+    if !symbol.is_empty() {
+      tokens.push(Literal(symbol))
     }
     i = end + 1
+    if i == chars.length() {
+      return match locale {
+        0xf800 => date_format("dddd, mmmm d, yyyy")
+        0xf400 => date_format("h:mm:ss AM/PM")
+        _ => None
+      }
+    }
+  }
+  if format.has_suffix(";@") {
+    chars.truncate(chars.length() - 2)
   }
   while i < chars.length() {
     let c = chars[i]
@@ -148,22 +155,22 @@ fn date_format(format : String) -> Array[DateFormatToken]? {
     } else {
       let field = c.to_string().to_lower()
       if ["y", "m", "d", "h", "s"].contains(field) ||
-        (localized && field == "a") {
+        (east_asian && field == "a") {
         let start = i
         while i < chars.length() && chars[i].to_string().to_lower() == field {
           i += 1
         }
         let length = i - start
         guard (if field == "y" {
-          length == 2 || length == 4
-        } else if field == "m" {
           length <= 5
+        } else if field == "m" {
+          length <= 6
         } else if field == "d" {
           length <= 4
         } else if field == "a" {
           length == 3 || length == 4
         } else {
-          length <= 2
+          length <= 3
         }) else {
           return None
         }
@@ -290,6 +297,9 @@ fn date_number(
     Some(Locale(locale)) => locale
     _ => 0
   }
+  let language = if locale == 0 { None } else { date_language(locale) }
+  let east_asian = date_east_asian(locale)
+  let day_of_month = tokens.any(token => token is Field("d", 1 | 2))
   let output = StringBuilder()
   for token in tokens {
     let text = match token {
@@ -307,14 +317,29 @@ fn date_number(
       }
       Field(field, length) =>
         match field {
-          "y" => padded(if length == 2 { year % 100 } else { year }, length)
+          "y" =>
+            padded(if length <= 2 { year % 100 } else { year }, length.min(4))
           "m" =>
-            if locale != 0 && length >= 3 {
+            if length <= 2 {
+              padded(month, length)
+            } else if east_asian {
               date_local_month(locale, month, length)
+            } else if language is Some(language) {
+              match length {
+                3 if day_of_month && (locale & 0x3ff) == 0x19 && month == 5 =>
+                  "мая"
+                3 => language.short_months[month - 1]
+                5 => language.months[month - 1].get_char(0).unwrap().to_string()
+                _ if day_of_month =>
+                  date_genitive_month(locale, month).unwrap_or(
+                    language.months[month - 1],
+                  )
+                _ => language.months[month - 1]
+              }
             } else {
               match length {
                 3 => date_month_names[month - 1]
-                4 =>
+                4 | 6 =>
                   [
                     "January", "February", "March", "April", "May", "June", "July",
                     "August", "September", "October", "November", "December",
@@ -326,8 +351,15 @@ fn date_number(
           "d" =>
             if length <= 2 {
               padded(date, length)
-            } else if locale != 0 {
+            } else if east_asian {
               date_local_weekday(locale, date_weekday(day, date1904), length)
+            } else if language is Some(language) {
+              let index = date_weekday(day, date1904)
+              if length == 3 {
+                language.short_weekdays[index]
+              } else {
+                language.weekdays[index]
+              }
             } else {
               let name = date_weekday_names[date_weekday(day, date1904)]
               if length == 3 {
@@ -366,7 +398,16 @@ fn date_number(
               4 => if hour < 12 { "上午" } else { "下午" }
               0x11 => if hour < 12 { "午前" } else { "午後" }
               0x12 => if hour < 12 { "오전" } else { "오후" }
-              _ => if hour < 12 { "AM" } else { "PM" }
+              _ =>
+                match language {
+                  Some(language) =>
+                    if hour < 12 {
+                      language.am
+                    } else {
+                      language.pm
+                    }
+                  None => if hour < 12 { "AM" } else { "PM" }
+                }
             }
         }
     }

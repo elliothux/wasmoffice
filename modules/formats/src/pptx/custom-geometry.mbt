@@ -1,157 +1,100 @@
 ///|
 priv struct CustomGeometry {
   source : Ref
+  standard : Bool
+  overrides : Map[String, Double]
   fill : Bool
+  stroke : Bool
+  guide_count : Int32
+  edit_reason : String
+  mut cached : (Double, Double, CustomFrame)?
+}
+
+///|
+priv struct CustomPath {
+  segments : Array[@layout.PathSegment]
+  fill : String
   stroke : Bool
 }
 
 ///|
+priv struct CustomHandleAxis {
+  guide : String
+  min : Double
+  max : Double
+}
+
+///|
+priv struct CustomHandle {
+  x : Double
+  y : Double
+  polar : Bool
+  first : CustomHandleAxis?
+  second : CustomHandleAxis?
+}
+
+///|
 priv struct CustomFrame {
-  path : Array[@layout.PathSegment]
+  paths : Array[CustomPath]
   rect : (Double, Double, Double, Double)
   sites : Array[(Double, Double)]
+  site_angles : Array[Double]
+  handles : Array[CustomHandle]
+  adjustments : Map[String, Double]
 }
 
 ///|
-fn custom_value(
-  value : String,
-  guides : Map[String, Double],
-) -> Double raise @failure.Failure {
-  if guides.get(value) is Some(value) {
-    return value
+fn managed_adjustments_changed(before : Object, after : Object) -> Bool {
+  match (before.custom, after.custom) {
+    (None, None) => false
+    (Some(a), Some(b)) =>
+      a.overrides.length() != b.overrides.length() ||
+      a.overrides.iter().any(pair => b.overrides.get(pair.0) != Some(pair.1)) ||
+      (!a.standard && source_xml(a.source) != source_xml(b.source))
+    _ => true
   }
-  guard !value.is_empty() &&
-    value.iter().all(c => c == '-' || c == '+' || (c >= '0' && c <= '9')) else {
-    @failure.reject("unsupported-geometry", "Unknown custom geometry guide")
-  }
-  number(value, -2147483648, 2147483647)
 }
 
 ///|
-fn custom_guides(
+fn custom_geometry_children(source : Ref) -> Array[Ref] {
+  source.tree.children
+  .get(source.node.id)
+  .unwrap_or([])
+  .map(node => { tree: source.tree, node, })
+}
+
+///|
+fn custom_guide_literal(term : StringView) -> Int64? {
+  Some(@string.parse_int64(term)) catch {
+    _ => None
+  }
+}
+
+///|
+fn read_custom_geometry(
   source : Ref,
-  width : Double,
-  height : Double,
-) -> Map[String, Double] raise @failure.Failure {
-  // ONLYOFFICE evaluates geometry in millimetres; literal path coordinates use EMU.
-  let w = width * 12700 / 36000
-  let h = height * 12700 / 36000
-  let guides : Map[String, Double] = {
-    "w": w,
-    "h": h,
-    "l": 0,
-    "t": 0,
-    "r": w,
-    "b": h,
-    "hc": w / 2,
-    "vc": h / 2,
-    "ss": w.min(h),
-    "ls": w.max(h),
-    "cd2": 10800000,
-    "cd4": 5400000,
-    "cd8": 2700000,
-    "3cd4": 16200000,
-    "3cd8": 8100000,
-    "5cd8": 13500000,
-    "7cd8": 18900000,
-  }
-  for divisor in [2, 3, 4, 5, 6, 8, 10, 12, 16, 32] {
-    guides["wd\{divisor}"] = w / divisor.to_double()
-    guides["hd\{divisor}"] = h / divisor.to_double()
-    guides["ssd\{divisor}"] = w.min(h) / divisor.to_double()
-  }
-  let mut count = 0
-  for name in ["avLst", "gdLst"] {
-    if source.child(name) is Some(list) {
-      for node in list.tree.children.get(list.node.id).unwrap_or([]) {
-        count += 1
-        guard count <= 128 else {
-          @failure.reject(
-            "limit-exceeded", "Custom geometry guide count exceeds budget",
-          )
-        }
-        let name = node.attribute("name").unwrap_or("")
-        let formula = node.attribute("fmla").unwrap_or("")
-        guard !name.is_empty() &&
-          name.length() <= 128 &&
-          !guides.contains(name) &&
-          formula.length() <= 256 else {
-          @failure.reject(
-            "unsupported-geometry", "Duplicate or invalid custom guide",
-          )
-        }
-        let args = formula
-          .split(" ")
-          .filter(s => !s.is_empty())
-          .map(s => s.to_owned())
-          .to_array()
-        let value = match args {
-          ["val", x] => custom_value(x, guides)
-          ["abs", x] => custom_value(x, guides).abs()
-          ["min", x, y] => custom_value(x, guides).min(custom_value(y, guides))
-          ["cos", x, y] =>
-            custom_value(x, guides) *
-            @math.cos(custom_value(y, guides) * @math.PI / 10800000)
-          ["+-", x, y, z] =>
-            custom_value(x, guides) +
-            custom_value(y, guides) -
-            custom_value(z, guides)
-          ["*/", x, y, z] => {
-            let denominator = custom_value(z, guides)
-            guard denominator != 0 else {
-              @failure.reject("malformed-pptx", "Custom guide divides by zero")
-            }
-            custom_value(x, guides) * custom_value(y, guides) / denominator
-          }
-          ["?:", x, y, z] => {
-            let condition = custom_value(x, guides)
-            let yes = custom_value(y, guides)
-            let no = custom_value(z, guides)
-            if condition > 0 {
-              yes
-            } else {
-              no
-            }
-          }
-          ["pin", x, y, z] => {
-            let low = custom_value(x, guides)
-            let value = custom_value(y, guides)
-            let high = custom_value(z, guides)
-            if value < low {
-              low
-            } else if value > high {
-              high
-            } else {
-              value
-            }
-          }
-          _ =>
-            @failure.reject(
-              "unsupported-geometry", "Unsupported custom guide formula",
-            )
-        }
-        guard !value.is_nan() && value.abs() <= 1.0e15 else {
-          @failure.reject("limit-exceeded", "Custom guide value exceeds budget")
-        }
-        guides[name] = value
-      }
+  standard~ : Bool = false,
+  overrides~ : Map[String, Double] = Map([]),
+) -> CustomGeometry raise @failure.Failure {
+  let pending = [source]
+  if !standard {
+    let xml = source_xml(source)
+    guard !xml.contains("<!--") && !xml.contains("<?") else {
+      @failure.reject(
+        "unsupported-geometry", "Extended custom geometry is protected",
+      )
     }
   }
-  guides
-}
-
-///|
-fn read_custom_geometry(source : Ref) -> CustomGeometry raise @failure.Failure {
-  let tree = source.tree
-  let pending = [source.node]
-  guard !source_xml(source).contains("<!--") &&
-    !source_xml(source).contains("<?") else {
-    @failure.reject(
-      "unsupported-geometry", "Extended custom geometry is protected",
-    )
-  }
-  while pending.pop() is Some(node) {
-    let children = tree.children.get(node.id).unwrap_or([])
+  let mut count = 0
+  while pending.pop() is Some(ref_node) {
+    count += 1
+    guard count <= 20000 else {
+      @failure.reject(
+        "limit-exceeded", "Custom geometry exceeds element budget",
+      )
+    }
+    let node = ref_node.node
+    let children = custom_geometry_children(ref_node)
     pending.append(children)
     let keys = match node.name {
       "custGeom"
@@ -162,6 +105,7 @@ fn read_custom_geometry(source : Ref) -> CustomGeometry raise @failure.Failure {
       | "pathLst"
       | "moveTo"
       | "lnTo"
+      | "quadBezTo"
       | "cubicBezTo"
       | "close" => []
       "gd" => ["name", "fmla"]
@@ -171,9 +115,11 @@ fn read_custom_geometry(source : Ref) -> CustomGeometry raise @failure.Failure {
       "arcTo" => ["wR", "hR", "stAng", "swAng"]
       "cxn" => ["ang"]
       "ahXY" => ["gdRefX", "gdRefY", "minX", "maxX", "minY", "maxY"]
+      "ahPolar" => ["gdRefR", "gdRefAng", "minR", "maxR", "minAng", "maxAng"]
       _ =>
         @failure.reject(
-          "unsupported-geometry", "Unsupported custom geometry command",
+          "unsupported-geometry",
+          "Unsupported geometry element: " + node.name,
         )
     }
     guard node.uri == drawing_uri &&
@@ -186,71 +132,245 @@ fn read_custom_geometry(source : Ref) -> CustomGeometry raise @failure.Failure {
     let valid = match node.name {
       "custGeom" => {
         let seen : Set[String] = Set([])
-        children.all(n => {
-          if !["avLst", "gdLst", "ahLst", "cxnLst", "rect", "pathLst"].contains(
-              n.name,
-            ) ||
-            seen.contains(n.name) {
+        children.all(child => {
+          let name = child.node.name
+          if seen.contains(name) ||
+            !["avLst", "gdLst", "ahLst", "cxnLst", "rect", "pathLst"].contains(
+              name,
+            ) {
             false
           } else {
-            seen.insert(n.name)
+            seen.insert(name)
             true
           }
         })
       }
-      "avLst" | "gdLst" => children.all(n => n.name == "gd")
-      "ahLst" => children.length() <= 128 && children.all(n => n.name == "ahXY")
-      "cxnLst" => children.length() <= 256 && children.all(n => n.name == "cxn")
-      "cxn" | "ahXY" => children is [{ name: "pos", .. }]
-      "pathLst" => children is [{ name: "path", .. }]
+      "avLst" | "gdLst" => children.all(n => n.node.name == "gd")
+      "ahLst" =>
+        children.length() <= 128 &&
+        children.all(n => n.node.name is ("ahXY" | "ahPolar"))
+      "cxnLst" =>
+        children.length() <= 256 && children.all(n => n.node.name == "cxn")
+      "cxn" | "ahXY" | "ahPolar" =>
+        children is [{ node: { name: "pos", .. }, .. }]
+      "pathLst" =>
+        !children.is_empty() &&
+        children.length() <= 256 &&
+        children.all(n => n.node.name == "path")
       "path" =>
-        children.length() >= 2 &&
+        children is [{ node: { name: "moveTo", .. }, .. }, ..] &&
         children.all(n => {
-          ["moveTo", "lnTo", "cubicBezTo", "arcTo", "close"].contains(n.name)
+          n.node.name
+          is ("moveTo"
+          | "lnTo"
+          | "quadBezTo"
+          | "cubicBezTo"
+          | "arcTo"
+          | "close")
         })
-      "moveTo" | "lnTo" => children is [{ name: "pt", .. }]
+      "moveTo" | "lnTo" => children is [{ node: { name: "pt", .. }, .. }]
+      "quadBezTo" =>
+        children.length() == 2 && children.all(n => n.node.name == "pt")
       "cubicBezTo" =>
-        children.length() == 3 && children.all(n => n.name == "pt")
+        children.length() == 3 && children.all(n => n.node.name == "pt")
       _ => children.is_empty()
     }
     guard valid else {
       @failure.reject(
-        "unsupported-geometry", "Unsupported custom geometry structure",
+        "unsupported-geometry",
+        "Invalid geometry structure: " + node.name,
       )
     }
   }
-  guard source.child("pathLst").bind(l => l.child("path")) is Some(path) else {
-    @failure.reject("unsupported-geometry", "Custom geometry requires one path")
+  guard source.child("pathLst") is Some(list) else {
+    @failure.reject(
+      "unsupported-geometry", "Custom geometry requires a path list",
+    )
   }
-  let fill = path.node.attribute("fill").unwrap_or("norm")
-  guard ["none", "norm"].contains(fill) else {
-    @failure.reject("unsupported-geometry", "Unsupported custom path fill mode")
+  let mut fill = false
+  let mut stroke = false
+  let mut edit_reason = ""
+  for path in custom_geometry_children(list) {
+    let mode = path.node.attribute("fill").unwrap_or("norm")
+    guard mode
+      is ("none" | "norm" | "lighten" | "lightenLess" | "darken" | "darkenLess") else {
+      @failure.reject(
+        "unsupported-geometry", "Unsupported custom path fill mode",
+      )
+    }
+    ignore(flag(path.node, "extrusionOk", default=true))
+    let outline = flag(path.node, "stroke", default=true)
+    fill = fill || mode != "none"
+    stroke = stroke || outline
+    if !standard && mode != "norm" && mode != "none" {
+      edit_reason = "Imported custom shading uses a read-only preview"
+    }
   }
-  if path.node.attribute("extrusionOk") is Some(_) {
-    ignore(flag(path.node, "extrusionOk"))
+  let mut guide_count = 0
+  if !standard {
+    let names = @layout.drawingml_geometry_variables(0, 0)
+    for list_name in ["avLst", "gdLst"] {
+      for
+        guide in source
+        .child(list_name)
+        .map(custom_geometry_children)
+        .unwrap_or([]) {
+        guide_count += 1
+        guard guide_count <= 2048 else {
+          @failure.reject(
+            "limit-exceeded", "Custom geometry guide count exceeds budget",
+          )
+        }
+        let name = guide.node.attribute("name").unwrap_or("")
+        if names.contains(name) {
+          edit_reason = "Imported custom guides shadow a geometry variable"
+        }
+        names[name] = 0
+        let formula = guide.node.attribute("fmla").unwrap_or("")
+        let terms = formula
+          .replace_all(old="\t", new=" ")
+          .split(" ")
+          .filter(term => !term.is_empty())
+          .to_array()
+        if terms is ["sqrt", argument] && custom_guide_literal(argument) is None {
+          edit_reason = "Imported custom square root depends on an adjustable guide"
+        }
+        for term in terms[1:] {
+          if custom_guide_literal(term) is Some(value) &&
+            (value < -2147483648L || value > 2147483647L) {
+            @failure.reject(
+              "malformed-pptx", "Custom guide literal exceeds the signed 32-bit range",
+            )
+          }
+        }
+        if terms is ["*/" | "+/", _, _, denominator] &&
+          custom_guide_literal(denominator) is Some(0L) {
+          @failure.reject(
+            "malformed-pptx", "Custom guide divides by a literal zero",
+          )
+        }
+      }
+    }
   }
   {
     source,
-    fill: fill != "none",
-    stroke: flag(path.node, "stroke", default=true),
+    standard,
+    overrides,
+    fill,
+    stroke,
+    guide_count,
+    edit_reason,
+    cached: None,
   }
 }
 
 ///|
-fn custom_coordinate(
-  text : String,
-  guides : Map[String, Double],
-  scale : Double?,
-) -> Double raise @failure.Failure {
-  let value = match (guides.get(text), scale) {
-    (Some(value), scale) => value * scale.unwrap_or(1)
-    (None, scale) => custom_value(text, guides) * scale.unwrap_or(1.0 / 36000)
+fn CustomGeometry::guides(
+  self : CustomGeometry,
+  width : Double,
+  height : Double,
+) -> (Map[String, Double], Map[String, Double]) raise @failure.Failure {
+  // Geometry.js evaluates symbolic coordinates in millimetres and literal path coordinates in EMU.
+  let guides = @layout.drawingml_geometry_variables(
+    width * 12700 / 36000,
+    height * 12700 / 36000,
+  )
+  let adjustments : Map[String, Double] = Map([])
+  let mut count = 0
+  for list_name in ["avLst", "gdLst"] {
+    if self.source.child(list_name) is Some(list) {
+      for ref_node in custom_geometry_children(list) {
+        count += 1
+        guard count <= 2048 else {
+          @failure.reject(
+            "limit-exceeded", "Custom geometry guide count exceeds budget",
+          )
+        }
+        let node = ref_node.node
+        let name = node.attribute("name").unwrap_or("")
+        let formula = node
+          .attribute("fmla")
+          .unwrap_or("")
+          .replace_all(old="\t", new=" ")
+        guard !name.is_empty() &&
+          name.length() <= 128 &&
+          formula.length() <= 256 &&
+          (self.standard || list_name == "gdLst" || !guides.contains(name)) else {
+          @failure.reject(
+            "unsupported-geometry",
+            "Duplicate or invalid geometry guide: " + name,
+          )
+        }
+        let value = if list_name == "avLst" &&
+          self.overrides.get(name) is Some(adjusted) {
+          adjusted
+        } else {
+          @layout.drawingml_guide_formula(formula, guides, preset=self.standard)
+        }
+        if list_name == "avLst" {
+          adjustments[name] = value
+        }
+        guides[name] = value
+      }
+    }
   }
-  let value = value * 36000 / 12700
+  (guides, adjustments)
+}
+
+///|
+fn custom_position(
+  node : @xml.Node,
+  key : String,
+  guides : Map[String, Double],
+) -> Double raise @failure.Failure {
+  let value = @layout.drawingml_guide_value(
+      node.attribute(key).unwrap_or(""),
+      guides,
+    ) *
+    36000 /
+    12700
   guard !value.is_nan() && value.abs() <= 1.0e9 else {
-    @failure.reject("limit-exceeded", "Custom path coordinate exceeds budget")
+    @failure.reject("limit-exceeded", "Custom geometry position exceeds budget")
   }
   value
+}
+
+///|
+fn custom_handles(
+  source : Ref,
+  guides : Map[String, Double],
+  adjustments : Map[String, Double],
+) -> Array[CustomHandle] raise @failure.Failure {
+  guard source.child("ahLst") is Some(list) else { return [] }
+  let axis = fn(node : @xml.Node, key : String) raise @failure.Failure {
+    guard node.attribute("gdRef" + key) is Some(guide) else { return None }
+    guard adjustments.contains(guide) else {
+      @failure.reject(
+        "unsupported-geometry",
+        "Handle must reference an adjustment: " + guide,
+      )
+    }
+    let min = @layout.drawingml_guide_value(
+      node.attribute("min" + key).unwrap_or("-2147483648"),
+      guides,
+    )
+    let max = @layout.drawingml_guide_value(
+      node.attribute("max" + key).unwrap_or("2147483647"),
+      guides,
+    )
+    Some({ guide, min: min.min(max), max: min.max(max), })
+  }
+  custom_geometry_children(list).map(handle => {
+    let polar = handle.node.name == "ahPolar"
+    let position = handle.child("pos").unwrap().node
+    {
+      x: custom_position(position, "x", guides),
+      y: custom_position(position, "y", guides),
+      polar,
+      first: axis(handle.node, if polar { "R" } else { "X" }),
+      second: axis(handle.node, if polar { "Ang" } else { "Y" }),
+    }
+  })
 }
 
 ///|
@@ -259,156 +379,62 @@ fn CustomGeometry::resolve(
   width : Double,
   height : Double,
 ) -> CustomFrame raise @failure.Failure {
+  if self.cached is Some((w, h, frame)) && w == width && h == height {
+    return frame
+  }
   let source = self.source
-  let guides = custom_guides(source, width, height)
-  let path = source.child("pathLst").unwrap().child("path").unwrap()
-  let scale = fn(key : String, dimension : Double) raise @failure.Failure {
-    path.node
-    .attribute(key)
-    .map(text => dimension * 12700 / 36000 / number(text, 1, 2147483647))
-  }
-  let sx = scale("w", width)
-  let sy = scale("h", height)
-  let point = fn(node : @xml.Node) raise @failure.Failure {
-    (
-      custom_coordinate(node.attribute("x").unwrap_or(""), guides, sx),
-      custom_coordinate(node.attribute("y").unwrap_or(""), guides, sy),
-    )
-  }
-  let commands = source.tree.children.get(path.node.id).unwrap_or([])
-  guard commands.length() <= 4097 else {
-    @failure.reject(
-      "limit-exceeded", "Custom path command count exceeds budget",
-    )
-  }
-  let result : Array[@layout.PathSegment] = []
-  let mut current = (0.0, 0.0)
-  let mut first = current
-  for index, command in commands {
-    guard index != 0 || command.name == "moveTo" else {
-      @failure.reject(
-        "unsupported-geometry", "Custom path must start with a move",
-      )
-    }
-    let children = source.tree.children.get(command.id).unwrap_or([])
-    match command.name {
-      "moveTo" | "lnTo" => {
-        current = point(children[0])
-        if command.name == "moveTo" {
-          first = current
-          result.push(Move(current.0, current.1))
-        } else {
-          result.push(Line(current.0, current.1))
-        }
-      }
-      "cubicBezTo" => {
-        let a = point(children[0])
-        let b = point(children[1])
-        current = point(children[2])
-        result.push(Cubic(a.0, a.1, b.0, b.1, current.0, current.1))
-      }
-      "arcTo" => {
-        let rx = custom_coordinate(
-          command.attribute("wR").unwrap_or(""),
-          guides,
-          sx,
-        )
-        let ry = custom_coordinate(
-          command.attribute("hR").unwrap_or(""),
-          guides,
-          sy,
-        )
-        let start = custom_value(
-          command.attribute("stAng").unwrap_or(""),
-          guides,
-        )
-        let sweep = custom_value(
-          command.attribute("swAng").unwrap_or(""),
-          guides,
-        )
-        guard start.abs() <= 2147483648 && sweep.abs() <= 21600000 else {
-          @failure.reject("limit-exceeded", "Custom arc angle exceeds budget")
-        }
-        let arc = custom_arc(
-          current,
-          rx,
-          ry,
-          start,
-          sweep,
-          sx.unwrap_or(1),
-          sy.unwrap_or(1),
-        )
-        result.append(arc)
-        if arc.get(0) is Some(Move(x, y)) {
-          first = (x, y)
-        }
-        if arc.last() is Some(Cubic(_, _, _, _, x, y)) {
-          current = (x, y)
-        }
-      }
-      "close" => {
-        result.push(Close)
-        current = first
-      }
-      _ =>
-        @failure.reject(
-          "unsupported-geometry", "Unsupported custom path command",
-        )
-    }
-    guard result.length() <= 4097 else {
+  let (guides, adjustments) = self.guides(width, height)
+  let mut units = 0
+  let paths = custom_geometry_children(source.child("pathLst").unwrap()).map(path => {
+    let segments = custom_path_segments(path, width, height, guides)
+    units += segments.length()
+    guard units <= 4097 else {
       @failure.reject("limit-exceeded", "Expanded custom path exceeds budget")
     }
-  }
-  let text_coordinate = fn(
-    node : @xml.Node,
-    key : String,
-  ) raise @failure.Failure {
-    let value = custom_value(node.attribute(key).unwrap_or(""), guides) *
-      36000 /
-      12700
-    guard !value.is_nan() && value.abs() <= 1.0e9 else {
-      @failure.reject(
-        "limit-exceeded", "Custom geometry position exceeds budget",
-      )
+    {
+      segments,
+      fill: path.node.attribute("fill").unwrap_or("norm"),
+      stroke: flag(path.node, "stroke", default=true),
     }
-    value
-  }
+  })
   let rect = if source.child("rect") is Some(rect) {
     (
-      text_coordinate(rect.node, "l"),
-      text_coordinate(rect.node, "t"),
-      text_coordinate(rect.node, "r"),
-      text_coordinate(rect.node, "b"),
+      custom_position(rect.node, "l", guides),
+      custom_position(rect.node, "t", guides),
+      custom_position(rect.node, "r", guides),
+      custom_position(rect.node, "b", guides),
     )
   } else {
     (0.0, 0.0, width, height)
   }
-  guard [rect.0, rect.1, rect.2, rect.3].all(v => {
-    !v.is_nan() && v.abs() <= 1.0e9
-  }) else {
-    @failure.reject("limit-exceeded", "Custom text rectangle exceeds budget")
-  }
   let sites : Array[(Double, Double)] = []
+  let site_angles : Array[Double] = []
   if source.child("cxnLst") is Some(list) {
-    for node in source.tree.children.get(list.node.id).unwrap_or([]) {
-      ignore(custom_value(node.attribute("ang").unwrap_or(""), guides))
-      let position = source.tree.children.get(node.id).unwrap()[0]
-      sites.push(
-        (text_coordinate(position, "x"), text_coordinate(position, "y")),
+    for site in custom_geometry_children(list) {
+      let angle = @layout.drawingml_guide_value(
+        site.node.attribute("ang").unwrap_or(""),
+        guides,
       )
+      let position = site.child("pos").unwrap().node
+      sites.push(
+        (
+          custom_position(position, "x", guides),
+          custom_position(position, "y", guides),
+        ),
+      )
+      site_angles.push(angle)
     }
   }
-  if source.child("ahLst") is Some(list) {
-    for node in source.tree.children.get(list.node.id).unwrap_or([]) {
-      for attr in node.attributes {
-        ignore(custom_value(attr.value, guides))
-      }
-      let position = source.tree.children.get(node.id).unwrap()[0]
-      ignore(text_coordinate(position, "x"))
-      ignore(text_coordinate(position, "y"))
-    }
+  let frame = {
+    paths,
+    rect,
+    sites,
+    site_angles,
+    handles: custom_handles(source, guides, adjustments),
+    adjustments,
   }
-  { path: result, rect, sites, }
+  self.cached = Some((width, height, frame))
+  frame
 }
 
 ///|
@@ -418,7 +444,21 @@ fn Object::shape_path(
   stroke~ : Bool = false,
 ) -> Array[@layout.PathSegment] raise @failure.Failure {
   if self.custom is Some(custom) {
-    custom.resolve(geometry.width, geometry.height).path
+    let paths = custom.resolve(geometry.width, geometry.height).paths
+    let selected = paths.filter(path => {
+      if stroke {
+        path.stroke
+      } else {
+        path.fill != "none"
+      }
+    })
+    (if selected.is_empty() && !stroke { paths } else { selected }).fold(
+      init=[],
+      (segments, path) => {
+        segments.append(path.segments)
+        segments
+      },
+    )
   } else if self.preset == "uturnArrow" {
     uturn_path(
       geometry.width,

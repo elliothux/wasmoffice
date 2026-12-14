@@ -26,6 +26,8 @@ Its QuickCheck dependency is test-only and is not part of the SDK runtime.
 pdflite/subsetter ports Typst subsetter 0.2.6, available under MIT OR Apache-2.0.
 unicode_linebreak ports unicode-linebreak tables and swash Unicode 13.0.0 data.
 Unicode data terms are reproduced in UNICODE-LICENSE.
+The PDF engine includes Adobe CMaps from pdfjs-dist 6.4.299.
+The CMap license is reproduced in dist/adobe-cmaps.LICENSE.
 
 Copyright 2026 International Digital Economy Academy
 

@@ -216,6 +216,8 @@ fn Session::vml_frame(
     order,
     wrapping: "none",
     wrapSide: "bothSides",
+    polygon: None,
+    allowOverlap: true,
     distance: { top: 0, right: 0, bottom: 0, left: 0, },
   }
   anchor.validate()

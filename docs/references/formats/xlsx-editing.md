@@ -2,6 +2,22 @@
 
 [格式合同目录](../formats.md)
 
+### 单变量求解
+
+默认编辑器在「数据 → 数据验证」侧栏提供单变量求解。输入当前表的目标公式格、目标数值和可变格。可变格须可编辑、没有公式，内容为空白或数值。求解使用有限试算次数，并拒绝非数值或非有限的目标结果。
+
+`XlsxClient`、`XlsxSession` 和 Worker 会话接受 `{ operation: "goalSeekXlsx", revision, sheet, targetCell, targetValue, variableCell }`，返回 `{ solution, reached, iterations, query }`。`SpreadsheetEditor.data.goalSeek` 使用当前工作表和修订。求解成功后一次提交可变格和相关缓存，撤销可恢复原值和公式结果。目标已满足时返回零次试算。未收敛返回 `goal-seek-no-solution` 并保留工作簿、选区、修订和历史。
+
+Worker 会话的 `execute` 接受第二个参数 `{ signal }`，`SpreadsheetEditor.data.goalSeek` 接受第二个参数 `AbortSignal`。编辑器在试算期间提供「取消求解」。已确认的取消保留原工作簿、选区、修订和历史。如果提交先于取消请求抵达 Worker，返回成功结果并保留该项历史。
+
+### 格内富文本
+
+`replaceXlsx` 单格输入可携带 `rich: { start, end, patch? }`。起止按新文字的 UTF-16 边界计，格式修改要求非空选择。`patch` 接受字体名、字号、文字色、粗体、斜体和下划线。普通文字编辑保留未改部分的格式，插入文字继承相邻段。核心合并相邻同样式段，保留显式空白，并将已修改的单格写为原生内联富文本。其他格仍可引用原共享字符串条目。
+
+`t="s"` 的单元格缺少 `<v>` 或含空 `<v>` 时读为空白值。已有索引仍须引用有效的共享条目。两种空源写法都可保留。 [Calamine 原件断言](https://github.com/tafia/calamine/blob/0af05f4f6030351e3b8a999ea0810c8618368776/tests/test.rs#L2937-L2958)
+
+格内和公式栏共用原生草稿。编辑时可选择文字，应用字体工具或使用粗体、斜体、下划线快捷键。输入法确认后随草稿提交，文字和格式进入同一撤销项。未知文字段属性、注音以及受保护格仍按原源保存。实现归 [`rich-edit.mbt`](../../../modules/formats/src/xlsx/rich-edit.mbt)。
+
 ## P5 XLSX 合同
 
 `XlsxSession.inputLimits()`、`XlsxClient.inputLimits()` 与 `SpreadsheetEditor.inputLimits` 提供核心字节限额，字段与累计预算的区别归[共享合同](shared.md#输入字节限额)。
@@ -413,7 +429,7 @@ Wasm/Web 导出 `XlsxColorFilter`，使用 `{ kind: "color", column, cellColor, 
 
 核心比较直接、表样式及条件格式叠加后的当前有效颜色，包含有格式的空白格。手动隐藏、SUBTOTAL、重新应用、结构变换、源历史与输出预算复用既有筛选事务；修改颜色后须显式重新应用。标准 `colorFilter` 保存 `dxfId/cellColor`；比较色沿共享差异样式池写入填充字段，字体模式也如此。导入的字体字段可读取；相同颜色重新设置保留已有样式引用和主题关联。未知样式和超限输入原子拒绝。图标与高级条件仍待实现。
 
-普通行内及共享富文本按任一文字段的颜色匹配，字体色排序使用同一规则。显式 RGB、主题/索引色、明暗变换及自动黑色沿既有解析；缺省颜色继承当前单元格的有效字体色，包含条件格式。共享字符串的比较色集合按身份复用，继承色仍逐格求值，不能固化为第一个引用格的颜色。排序保留文字段及共享字符串源，富文本的文字修改继续只读；相邻普通格仍可原生输入。
+普通行内及共享富文本按任一文字段的颜色匹配，字体色排序使用同一规则。显式 RGB、主题/索引色、明暗变换及自动黑色沿既有解析；缺省颜色继承当前单元格的有效字体色，包含条件格式。共享字符串的比较色集合按身份复用，继承色仍逐格求值，不能固化为第一个引用格的颜色。排序保留文字段及共享字符串源，普通富文本支持[格内编辑](#格内富文本)；相邻普通格仍可原生输入。
 
 基本文字段的字体、字号、粗斜体、颜色、单下划线、删除线和上下标已进入共同排版，预览、静态 PDF、自动行高及列宽使用相同文字段。空文字段的大字号也参与行高；同文异字号的格重排后，自动尺寸随文字段源重新测量。字体资源由原有 `probe/profile` 提供，重开后沿既有规则重新绑定。文字块保留完整绘制指令，页眉页脚和 PDF 表单沿相同坐标变换消费。双线及会计下划线、未知文字段或注音保留源并给出诊断，受影响的自动测量及输出继续保护。颜色归 [`rich-colors.mbt`](../../../modules/formats/src/xlsx/rich-colors.mbt)，文字段归 [`rich-layout.mbt`](../../../modules/formats/src/xlsx/rich-layout.mbt)，共同块排版归 [`positioned.mbt`](../../../modules/layout/src/positioned.mbt)。任一文字段匹配参考 [ONLYOFFICE ColorFilter.isHideValue](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L12110-L12185)与 [colorFillCmp](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L21522-L21538)；未复制上游可执行代码。
 

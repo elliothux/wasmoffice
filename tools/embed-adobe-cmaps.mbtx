@@ -1,0 +1,80 @@
+----
+import {
+  "moonbitlang/x/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/base64",
+}
+----
+
+///|
+fn japanese_or_korean(name : String) -> Bool {
+  !(name.has_prefix("Adobe-GB1") ||
+  name.has_prefix("Adobe-CNS1") ||
+  name.has_prefix("UniGB") ||
+  name.has_prefix("UniCNS") ||
+  name.has_prefix("GB") ||
+  name.has_prefix("CNS") ||
+  name.has_prefix("B5") ||
+  name.has_prefix("HK") ||
+  name.has_prefix("ET"))
+}
+
+///|
+fn write_cmaps(
+  source : String,
+  target : String,
+  names : Array[String],
+  locale : String,
+) -> Unit raise {
+  let output = StringBuilder()
+  output.write_string(
+    "// Generated from pdfjs-dist 6.4.299 CMaps. See adobe-cmaps.LICENSE.\n",
+  )
+  output.write_string(
+    "\n///|\nfn adobe_cmap_encoded_\{locale}(name : String) -> String {\n  match name {\n",
+  )
+  for file in names {
+    let name = file[:file.length() - 6].to_owned()
+    let data = @fs.read_file_to_bytes(source + "/" + file)
+    let encoded = @base64.encode(data)
+    output.write_string("    \"\{name}\" => {\n      let encoded =\n")
+    for start = 0; start < encoded.length(); start = start + 4000 {
+      output.write_string(
+        "        #|" +
+        encoded[start:(start + 4000).min(encoded.length())].to_owned() +
+        "\n",
+      )
+    }
+    output.write_string("      encoded\n    }\n")
+  }
+  output.write_string("    _ => \"\"\n  }\n}\n")
+  @fs.write_string_to_file(
+    target + "/input-cmap-data-\{locale.replace_all(old="_", new="-")}.mbt",
+    output.to_string(),
+  )
+}
+
+///|
+/// Convert the pinned pdfjs-dist 6.4.299 cmaps directory into offline SDK data.
+fn main raise {
+  let args = @env.args()
+  let source = args[1]
+  let target = args[2]
+  let names = @fs.read_dir(source)
+    .to_owned()
+    .filter(name => name.has_suffix(".bcmap"))
+  names.sort()
+  write_cmaps(source, target, names.filter(japanese_or_korean), "ja_ko")
+  write_cmaps(
+    source,
+    target,
+    names.filter(name => !japanese_or_korean(name)),
+    "zh",
+  )
+  let license = @fs.read_file_to_string(source + "/LICENSE")
+    .split("\n")
+    .map(line => line.trim_end(chars=" \t").to_owned())
+    .collect()
+    .join("\n")
+  @fs.write_string_to_file(target + "/adobe-cmaps.LICENSE", license)
+}

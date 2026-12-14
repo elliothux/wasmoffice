@@ -48,7 +48,7 @@ fn conditional_style(
   let mut result = CellFormat::new()
   if tree.one(node.id, "font") is Some(font) {
     conditional_node(tree, font, [], [
-      "name", "sz", "b", "i", "color", "u", "strike", "vertAlign",
+      "name", "family", "sz", "b", "i", "color", "u", "strike", "vertAlign",
     ])
     let effects = font_decorations(tree, font)
     result = {
@@ -72,6 +72,10 @@ fn conditional_style(
         continue
       }
       conditional_node(tree, child, ["val"], [])
+      if child.name == "family" {
+        ignore(natural(child.attribute("val").unwrap_or(""), 5))
+        continue
+      }
       result = match child.name {
         "name" =>
           { ..result, family: Some(child.attribute("val").unwrap_or("")), }

@@ -31,7 +31,8 @@ fn ContentContext::extracted_glyph(
   let (x, y) = transform.point(px, -py)
   let reason = if encoded is None {
     "Source Unicode mapping is unknown"
-  } else if font.font.is_identity_v() {
+  } else if font.font.is_identity_v() ||
+    font.cmap is Some({ vertical: true, .. }) {
     "Vertical source text cannot be reconstructed"
   } else if invisible {
     "Invisible source text is not emitted as visible content"
@@ -258,6 +259,11 @@ fn ContentContext::extracted_image(
       },
       formDepth: depth,
       clipped,
+      crop: if clipped {
+        self.extraction_image_crop(transform)
+      } else {
+        None
+      },
       simpleForm: data.formScopes.all(simple => simple),
       annotation: !self.collectSource,
       cleanReason: if clipped {

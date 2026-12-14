@@ -15,7 +15,18 @@ export interface PptxLayout extends DrawingBatch {
   revision: number;
   slide: string;
   diagnostics: string[];
+  approximations: string[];
   reusedObjects: number;
+}
+
+export interface PptxPrintPaper {
+  mode: "handout" | "notes";
+  perPage: 1 | 2 | 3 | 4 | 6 | 9;
+  order: "horizontal" | "vertical";
+  orientation: "portrait" | "landscape";
+  width: number;
+  height: number;
+  margin: number;
 }
 
 export type PptxOutputCommand =
@@ -76,6 +87,7 @@ export type PptxOutputCommand =
       revision: number;
       all: boolean;
       hidden: boolean;
+      paper?: PptxPrintPaper;
       profile: Record<string, string>;
     }
   | {
@@ -83,6 +95,7 @@ export type PptxOutputCommand =
       revision: number;
       all: boolean;
       hidden: boolean;
+      paper?: PptxPrintPaper;
       profile: Record<string, string>;
       outputBytes: number;
     };

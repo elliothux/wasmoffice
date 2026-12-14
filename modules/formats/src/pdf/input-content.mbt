@@ -14,11 +14,12 @@ fn interpret(
     @failure.reject("limit-exceeded", "PDF Form depth exceeds budget")
   }
   let document = context.session.document
-  let (ops, ranges) = if context.collectSource && origin is Some(_) {
+  let (ops, initial_ranges) = if context.collectSource && origin is Some(_) {
     @pdflite.pdf_parse_content_ops_with_ranges(bytes)
   } else {
     (@pdflite.pdf_parse_content_ops_from_view(bytes), None)
   }
+  let mut ranges = initial_ranges
   let glyph_uncolored = if type3 {
     guard ops.get(0) is Some(Op_d0(_, _) | Op_d1(_, _, _, _, _, _)) else {
       @failure.reject(
@@ -265,7 +266,7 @@ fn interpret(
         )
         state = { ..state, stroke: color, }
       }
-      Op_gs(name) => state = ext_state(document, resources, name, state)
+      Op_gs(name) => state = ext_state(context, resources, name, state)
       Op_Tf(name, _) => {
         let fonts = get(document, resources, "Font")
         let value = raw(fonts, @utf8.decode_lossy(name.bytes())[1:].to_owned())
@@ -327,7 +328,7 @@ fn interpret(
             None => None
           }
           let font = previous.font.map(font => font.family).unwrap_or("")
-          context.sources.push({
+          let target : PdfSourceObject = {
             id: source_identity(
               context.page.id,
               context.session.revision,
@@ -365,7 +366,14 @@ fn interpret(
               ""
             },
             op,
-          })
+            textRun: previous.font.map(font => {
+              font,
+              lastOperator: op_index,
+              lineCount: 1,
+              lineStep: 0,
+            }),
+          }
+          context.add_source_text(target, ops.get(op_index - 1))
         }
       }
       Op_BT
@@ -387,9 +395,9 @@ fn interpret(
             "invalid-pdf", "Uncolored Type 3 glyph cannot use shading",
           )
         }
-        if context.visible() {
+        if context.visible() && !context.searchOnly {
           let command_start = context.commands.length()
-          context.axial_shading(resources, name, state)
+          context.draw_shading(resources, name, state)
           context.apply_mask(state, command_start, depth)
         }
       }
@@ -499,6 +507,7 @@ fn interpret(
                 ""
               },
               op,
+              textRun: None,
             })
           }
           context.apply_mask(state, command_start, depth)
@@ -605,7 +614,7 @@ fn interpret(
           }
           let spanStart = context.spans.length()
           let collect = context.collectSource
-          context.collectSource = collect && group is None
+          context.collectSource = collect && group is None && state.clips == 0
           errdefer {
             context.collectSource = collect
           }
@@ -702,6 +711,7 @@ fn interpret(
                 ""
               },
               op,
+              textRun: None,
             })
           }
         }
@@ -714,35 +724,12 @@ fn interpret(
         }
         context.begin_marked(true, None)
       }
-      Op_BDC(tag, properties) => {
-        let properties = if properties is PdfNameObject(name) {
-          raw(
-            get(document, resources, "Properties"),
-            @utf8.decode_lossy(name.bytes())[1:].to_owned(),
-          )
-        } else {
-          properties
-        }
-        guard tag != pdf_name("OC") || properties != @syntax.PdfNull else {
-          @failure.reject("invalid-pdf", "Missing optional content property")
-        }
-        let visible = context.optional_visible(
-          if tag == pdf_name("OC") {
-            properties
-          } else {
-            raw(resolve(document, properties), "OC")
-          },
+      Op_BDC(tag, properties) =>
+        context.begin_marked_properties(
+          resources,
+          tag == pdf_name("OC"),
+          properties,
         )
-        let actual = get(document, properties, "ActualText")
-        context.begin_marked(
-          visible,
-          if actual == @syntax.PdfNull {
-            None
-          } else {
-            Some(pdf_text_string(actual))
-          },
-        )
-      }
       Op_EMC => {
         guard context.marked.length() > marked_start else {
           @failure.reject("invalid-pdf", "PDF marked content stack underflow")
@@ -765,6 +752,22 @@ fn interpret(
         compatibility -= 1
       }
       Op_Unknown(_) if compatibility > 0 => ()
+      Op_Unknown(_) if context.extraction is None &&
+        origin is Some(_) &&
+        clip is None &&
+        !type3 &&
+        !uncolored => {
+        if ranges is None {
+          let (_, recovered_ranges) = @pdflite.pdf_parse_content_ops_with_ranges(
+            bytes,
+          )
+          ranges = recovered_ranges
+        }
+        context.recover_content(
+          pdf_skipped_operator(context, origin, ranges, op_index, resources),
+          paint_preserved=false,
+        )
+      }
       _ =>
         @failure.reject("unsupported-pdf", "Unsupported PDF content operator")
     }
@@ -772,60 +775,11 @@ fn interpret(
   guard compatibility == 0 else {
     @failure.reject("invalid-pdf", "Unclosed PDF compatibility section")
   }
-  let unclosed_marks = context.marked.length() > marked_start
-  if !stack.is_empty() || unclosed_marks {
-    guard context.extraction is None &&
-      context.marked[marked_start:]
-      .iter()
-      .all(mark => mark.visible && mark.replacement is None) else {
-      @failure.reject("invalid-pdf", "Unbalanced PDF content state")
-    }
-    for index in source_start..<context.sources.length() {
-      let source = context.sources[index]
-      if source.reason.is_empty() {
-        context.sources[index] = {
-          ..source,
-          reason: "Source PDF content required state recovery",
-        }
-      }
-    }
-    if unclosed_marks {
-      context.diagnostics.push("Recovered unclosed PDF marked content")
-      context.marked.truncate(marked_start)
-    }
-    if !stack.is_empty() {
-      context.diagnostics.push("Recovered unclosed PDF graphics state")
-      while stack.pop() is Some(saved) {
-        for _ in 0..<(state.clips - saved.clips + 1) {
-          context.restore()
-        }
-        state = saved
-      }
-    }
-  }
-  for _ in initial.clips..<state.clips {
-    context.restore()
-  }
-}
-
-///|
-fn pdf_object_matrix(
-  object : @syntax.PdfObject,
-) -> @layout.Matrix raise @failure.Failure {
-  if object == @syntax.PdfNull {
-    return @layout.Matrix::identity()
-  }
-  guard object is PdfArray([a, b, c, d, e, f]) else {
-    @failure.reject("invalid-pdf", "Invalid PDF matrix")
-  }
-  let result : @layout.Matrix = {
-    a: number(a),
-    b: number(b),
-    c: number(c),
-    d: number(d),
-    e: number(e),
-    f: number(f),
-  }
-  ignore(result.inverse())
-  result
+  context.finish_content_scope(
+    state,
+    initial.clips,
+    stack,
+    marked_start,
+    source_start,
+  )
 }

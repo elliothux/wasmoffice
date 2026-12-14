@@ -19,12 +19,8 @@ fn SlideAdvance::validate(self : SlideAdvance) -> Unit raise @failure.Failure {
 
 ///|
 fn read_slide_advance(tree : Tree) -> SlideAdvance raise @failure.Failure {
-  let value : SlideAdvance = if tree.one(
-      tree.root("sld").id,
-      "transition",
-      uri=presentation_uri,
-    )
-    is Some(node) {
+  let value : SlideAdvance = if transition_source(tree) is Some(source) {
+    let node = source.primary
     {
       click: flag(node, "advClick", default=true),
       after: node
@@ -71,7 +67,8 @@ fn Session::show_tick(
   for _ in 0..<current.route.length() {
     guard !current.paused &&
       !current.animations_running() &&
-      current.step == current.animations.length() &&
+      !current.interaction_running() &&
+      current.step == current.main_count &&
       current.advance.after is Some(after) else {
       return Some(current)
     }

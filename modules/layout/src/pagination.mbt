@@ -15,7 +15,13 @@ priv struct Pagination {
   mut after : Double
   mut gap : Double
   wrapping : Array[WrappingRect]
+  frameWrapping : Array[WrappingRect]
+  floatingTablePages : Map[Int32, Array[PageFrame]]
   placedWrapping : Map[(Int32, Int32), Unit]
+  avoidAnchorOverlap : Bool
+  anchoredDrawings : Map[Int32, Array[AnchorObstacle]]
+  anchorPlacements : Array[AnchorPlacement]
+  overflowDrawings : Map[Int32, Array[Line]]
   noteReferences : Map[(Int32, Int32), Array[NoteLine]]
   noteReflow : ((Array[NoteLine], PageSetup) -> Array[NoteLine] raise @failure.Failure)?
   noteUsed : Set[(Int32, Int32)]
@@ -38,6 +44,7 @@ fn Pagination::new(
   balance~ : (Int32, Double)? = None,
   anchorPage~ : PageSetup? = None,
   wrapping~ : Array[WrappingRect] = [],
+  avoidAnchorOverlap~ : Bool = false,
   noteReferences~ : Map[(Int32, Int32), Array[NoteLine]] = Map([]),
   noteReflow~ : ((Array[NoteLine], PageSetup) -> Array[NoteLine] raise @failure.Failure)? = None,
   pendingNotes~ : Array[NoteLine] = [],
@@ -71,7 +78,13 @@ fn Pagination::new(
     after: continuation.map(state => state.after).unwrap_or(0),
     gap: continuation.map(state => state.gap).unwrap_or(0),
     wrapping,
+    frameWrapping: [],
+    floatingTablePages: Map([]),
     placedWrapping: Map([]),
+    avoidAnchorOverlap,
+    anchoredDrawings: Map([]),
+    anchorPlacements: [],
+    overflowDrawings: Map([]),
     noteReferences,
     noteReflow,
     noteUsed: Set([]),
@@ -104,6 +117,19 @@ fn Pagination::new(
     if state.empty {
       result.after = 0
       result.gap = 0
+    } else if avoidAnchorOverlap {
+      for line in frame.lines {
+        for image in line.drawings {
+          if image.anchor is Some(anchor) {
+            result.anchoredDrawings
+            .get_or_init(0, () => [])
+            .push({
+              bounds: image.obstacle(anchor),
+              allowOverlap: anchor.allowOverlap,
+            })
+          }
+        }
+      }
     }
   }
   if !pendingNotes.is_empty() {
@@ -257,10 +283,11 @@ fn Pagination::place(
     self.anchorPage
   }
   let frame = self.page_at(target)
-  placed.lines.push({
+  let position : Line = {
     ..line,
     x,
     y,
+    vertical: line.vertical.map(matrix => matrix.moved(left, top - line.y)),
     areaX: left + line.areaX,
     bars: line.bars.map(position => left + position),
     marker: line.marker.map(run => {
@@ -283,28 +310,36 @@ fn Pagination::place(
       x: x + run.x,
       baseline: top + run.baseline,
     }),
-    drawings: line.drawings.map(image => {
-      if image.anchor is Some(anchor) {
-        {
-          ..image,
-          x: anchor.horizontal.position(
-            (0, frame.width),
-            (physical.left, physical.width - physical.left - physical.right),
-            (frame.left, frame.width - frame.left - frame.right),
-            image.width,
-          ),
-          y: anchor.vertical.position(
-            (0, frame.height),
-            (physical.top, physical.height - physical.top - physical.bottom),
-            (paragraph_top, 0),
-            image.height,
-          ),
-        }
-      } else {
-        { ..image, x: x + image.x, y: top + image.y, }
+    drawings: [],
+  }
+  for image in line.drawings {
+    if image.anchor is Some(anchor) {
+      let image = {
+        ..image,
+        x: anchor.horizontal.position(
+          (0, frame.width),
+          (physical.left, physical.width - physical.left - physical.right),
+          (frame.left, frame.width - frame.left - frame.right),
+          image.width,
+        ),
+        y: anchor.vertical.position(
+          (0, frame.height),
+          (physical.top, physical.height - physical.top - physical.bottom),
+          (paragraph_top, 0),
+          image.height,
+        ),
       }
-    }),
-  })
+      self.place_anchor(position, target, image, anchor)
+    } else {
+      position.drawings.push({ ..image, x: x + image.x, y: top + image.y, })
+    }
+  }
+  if !position.caretOnly ||
+    !position.drawings.is_empty() ||
+    line.drawings.is_empty() ||
+    (self.avoidAnchorOverlap && !position.carets.is_empty()) {
+    placed.lines.push(position)
+  }
 }
 
 ///|
@@ -375,11 +410,11 @@ fn Pagination::paragraph(
       ignore(self.detach_wrapping_images(measured.line, images))
     }
     let origin = (self.pages.length() - 1, self.y)
-    let plan = if self.wrapping.any(rect => rect.wrapping == "square") ||
+    let plan = if self.wrapping.any(rect => fragmented_wrap(rect.wrapping)) ||
       paragraph.spans.any(span => {
         span.drawing
         .bind(image => image.anchor)
-        .map(anchor => anchor.wrapping == "square")
+        .map(anchor => fragmented_wrap(anchor.wrapping))
         .unwrap_or(false)
       }) {
       Some(self.square_lines(probe, paragraph, profile, start_offset, first))
@@ -564,11 +599,12 @@ fn Table::left(
         0.0
       })
     _ =>
-      if table.legacyCellAlignment {
+      table.indent +
+      (if table.legacyCellAlignment {
         -table.cell_insets(0, 0).left
       } else {
         0.0
-      }
+      })
   })
 }
 
@@ -584,6 +620,7 @@ pub fn paginate(
   share_geometry~ : Bool = false,
 ) -> Layout raise @failure.Failure {
   probe.check()
+  probe.linked_frames.clear()
   flow.page.validate()
   flow.pageBorders.validate()
   flow.validate_sections()
@@ -620,6 +657,7 @@ pub fn paginate(
       reused,
       next,
     ) = paginate_sections(probe, flow, cache, profile, images)
+    let pages = flow.number_lines(probe, pages)
     cache.commit(probe)
     probe.pagination = None
     probe.section_pagination = next
@@ -656,6 +694,19 @@ pub fn paginate(
       "limit-exceeded", "Repeated header and footer line budget exceeded",
     )
   }
+  let pages = if flow.pageBorders.sides.is_empty() {
+    pagination.pages
+  } else {
+    pagination.pages.mapi((index, page) => {
+      let borders = flow.pageBorders.fills(flow.page, index)
+      if flow.pageBorders.zOrder == "front" {
+        { ..page, pageBorders: borders, }
+      } else {
+        { ..page, fills: borders + page.fills, }
+      }
+    })
+  }
+  let pages = flow.number_lines(probe, pages)
   let result : Layout = {
     sectionNumbering: [flow.pageNumbering],
     pageSections: pagination.pages.mapi((index, _) => Some((0, index))),
@@ -667,18 +718,7 @@ pub fn paginate(
     reusedPages: reused,
     profile: profile.copy(),
     running,
-    pages: if flow.pageBorders.sides.is_empty() {
-      pagination.pages
-    } else {
-      pagination.pages.mapi((index, page) => {
-        let borders = flow.pageBorders.fills(flow.page, index)
-        if flow.pageBorders.zOrder == "front" {
-          { ..page, pageBorders: borders, }
-        } else {
-          { ..page, fills: borders + page.fills, }
-        }
-      })
-    },
+    pages,
     diagnostics: flow.diagnostics + diagnostics,
     outlines: probe.outline_resources(),
     fonts: probe.font_info(),

@@ -74,12 +74,15 @@ fn PdfTransaction::fill_option_field(
           "protected-content", "Radio widget export state is unavailable",
         )
       }
-      self.objects[number] = self
-        .object(number)
-        .with_entry(
-          pdf_name("AS"),
-          tag(if state == chosen { state } else { "Off" }),
-        )
+      self.set_button_appearance(
+        field,
+        number,
+        if state == chosen {
+          state
+        } else {
+          "Off"
+        },
+      )
     }
   } else {
     let selected = field.options.filter(option => option.0 == chosen)

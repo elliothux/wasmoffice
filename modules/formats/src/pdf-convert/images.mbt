@@ -50,3 +50,17 @@ fn image_bytes(image : @pdf.PdfExtractedImage) -> Bytes raise @failure.Failure {
     )
   }
 }
+
+///|
+fn cropped_image_box(
+  image : @pdf.PdfExtractedImage,
+) -> (Double, Double, Double, Double, Double) raise @failure.Failure {
+  let (x, y, width, height, rotation) = image_box(image)
+  guard image.crop is Some((l, t, r, b)) else {
+    return (x, y, width, height, rotation)
+  }
+  let (cx, cy) = image.transform.point((1 + l - r) / 2, (1 + t - b) / 2)
+  let width = width * (1 - l - r)
+  let height = height * (1 - t - b)
+  (cx - width / 2, cy - height / 2, width, height, rotation)
+}

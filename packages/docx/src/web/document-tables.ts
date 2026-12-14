@@ -9,6 +9,24 @@ export function createDocumentTables(
   host: DocumentHost,
 ) {
   return {
+    tableFormula() {
+      return host.read(() =>
+        client.execute({
+          operation: "tableFormula",
+          revision: host.snapshot().revision,
+        }),
+      );
+    },
+    setTableFormula(instruction: string, verifyTarget?: () => void) {
+      return host.edit(() => {
+        verifyTarget?.();
+        return client.execute({
+          operation: "setTableFormula",
+          revision: host.snapshot().revision,
+          instruction,
+        });
+      });
+    },
     insertTable(
       rows: number,
       cols: number,

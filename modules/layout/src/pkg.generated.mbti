@@ -51,6 +51,12 @@ pub fn chart_color(Int32) -> String
 
 pub fn circular_sector(Double, Double, Double, Double, Double, inner? : Double, office? : Bool) -> Array[PathSegment] raise @failure.Failure
 
+pub fn drawingml_geometry_variables(Double, Double) -> Map[String, Double]
+
+pub fn drawingml_guide_formula(String, Map[String, Double], preset? : Bool) -> Double raise @failure.Failure
+
+pub fn drawingml_guide_value(String, Map[String, Double]) -> Double raise @failure.Failure
+
 pub fn flat_scene(Array[DrawingRegion], wide? : Bool, grid? : (Array[Border], Array[Border])?) -> Bytes
 
 pub fn flat_scene_blocks(Array[DrawingRegion], Array[Array[PositionedPrimitive]], previous? : SceneBlockCache) -> (Bytes, SceneBlockCache)
@@ -66,6 +72,8 @@ pub fn line_chart(String) -> Bool
 pub fn numbering_value(String, Int32) -> String raise @failure.Failure
 
 pub fn paginate(TextProbe, Flow, Map[String, String], Images, source_versions? : Bool, share_geometry? : Bool) -> Layout raise @failure.Failure
+
+pub fn path_boolean(Array[Array[PathSegment]], PathBoolean) -> Array[Array[PathSegment]] raise @failure.Failure
 
 pub fn percent_stacked_chart(String) -> Bool
 
@@ -178,6 +186,13 @@ pub fn CellMargins::equal(Self, Self) -> Bool
 pub fn CellMargins::not_equal(Self, Self) -> Bool
 pub fn CellMargins::to_json(Self) -> @json.Json
 
+#derive(@json.ToJson)
+pub(all) struct CharacterGrid {
+  pitch : Double
+  allScripts : Bool
+}
+pub fn CharacterGrid::to_json(Self) -> @json.Json
+
 #derive(Eq)
 pub(all) struct ChartData {
   kind : String
@@ -207,7 +222,9 @@ pub fn ChartData::validate_sources(Self) -> Unit raise @failure.Failure
 pub struct ChartFrame {
   data : ChartData
   primitives : Array[PositionedPrimitive]
+  // private fields
 }
+pub fn ChartFrame::native(ChartData, String, (Double, Double, TextProbe, Map[String, String]) -> Array[PositionedPrimitive] raise @failure.Failure) -> Self
 pub fn ChartFrame::new(ChartData) -> Self
 pub fn ChartFrame::to_json(Self) -> @json.Json
 pub impl @json.ToJson for ChartFrame
@@ -276,6 +293,7 @@ pub(all) enum DrawCommand {
   TextRule(Array[PathSegment], String, Double)
   Transform(Matrix)
   ClipRect(Border)
+  ImageFrame(Border)
   GradientClipRect(Border, GradientClip)
   Style(DrawStyle)
   PixelCenters
@@ -284,7 +302,7 @@ pub(all) enum DrawCommand {
   GradientClipPath(Array[PathSegment], Bool, GradientClip)
   Restore
   Layer(Double, Array[DrawCommand])
-  Mask(Array[DrawCommand], Array[DrawCommand], luminosity~ : Bool)
+  Mask(Array[DrawCommand], Array[DrawCommand], luminosity~ : Bool, backdrop~ : String, transfer~ : String)
   Tile(Double, Double, Int32, Int32, Matrix, Double, Double, Array[DrawCommand])
   CachedDrawing(String, Array[DrawCommand])
 }
@@ -325,10 +343,12 @@ pub(all) struct DrawingAnchor {
   horizontal : DrawingAxis
   vertical : DrawingAxis
   behind : Bool
+  allowOverlap : Bool
   order : Int64
   wrapping : String
   wrapSide : String
   distance : CellMargins
+  polygon : WrapPolygon?
 }
 pub fn DrawingAnchor::to_json(Self) -> @json.Json
 pub fn DrawingAnchor::validate(Self) -> Unit raise @failure.Failure
@@ -387,21 +407,49 @@ pub struct DrawingTextBox {
   bottomBorders : Map[Int32, (Double, BorderStyle)]
   borders : Array[TableStroke]
   flowFrames : Array[(Double, Double)]
+  direction : String?
 }
-pub fn DrawingTextBox::new(Array[Paragraph], Array[Double], String, Bool, Bool, bottomBorders? : Map[Int32, (Double, BorderStyle)], flowFrames? : Array[(Double, Double)]) -> Self
+pub fn DrawingTextBox::linked(Self) -> Bool
+pub fn DrawingTextBox::new(Array[Paragraph], Array[Double], String, Bool, Bool, bottomBorders? : Map[Int32, (Double, BorderStyle)], flowFrames? : Array[(Double, Double)], direction? : String) -> Self
 pub fn DrawingTextBox::paragraphs(Self) -> Array[Paragraph]
 pub fn DrawingTextBox::properties(Self) -> DrawingTextBoxProperties
 pub fn DrawingTextBox::to_json(Self) -> @json.Json
 pub impl @json.ToJson for DrawingTextBox
 
-#derive(@json.ToJson)
 pub(all) struct DrawingTextBoxProperties {
   insets : Array[Double]
   anchor : String
   wrap : Bool
   clip : Bool
+  direction : String?
 }
 pub fn DrawingTextBoxProperties::to_json(Self) -> @json.Json
+pub impl @json.ToJson for DrawingTextBoxProperties
+
+#derive(@json.ToJson)
+pub(all) struct DropCap {
+  mode : String
+  lines : Int32
+  position : Double
+  bodyHeight : Double?
+  bodySize : Double?
+  bodyBefore : Double
+}
+
+#derive(@json.ToJson)
+pub(all) struct EastAsianTypography {
+  kinsoku : Bool?
+  spaceLetters : Bool?
+  spaceNumbers : Bool?
+  compression : String
+  language : String
+  runLanguages : Array[(Int32, String)]
+  before : (String, String)?
+  after : (String, String)?
+  characterGrid : CharacterGrid?
+}
+pub fn EastAsianTypography::new() -> Self
+pub fn EastAsianTypography::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub(all) struct Fill {
@@ -423,6 +471,7 @@ pub(all) struct Flow {
   pageBorders : PageBorders
   page : PageSetup
   pageNumbering : PageNumbering
+  lineNumbering : LineNumbering?
   bookmarks : Map[String, (Int32, Int32, Int32, Int32)]
   outlineLevels : Map[Int32, Int32]
   columns : Columns
@@ -531,6 +580,7 @@ pub(all) struct Hit {
   x : Double
   y : Double
   height : Double
+  horizontal : Bool
   reason : String
 }
 pub fn Hit::to_json(Self) -> @json.Json
@@ -616,16 +666,29 @@ pub(all) struct Line {
   marker : Array[PlacedRun]
   markerImage : PlacedImage?
   markerText : String
+  lineNumber : PlacedRun?
   runs : Array[PlacedRun]
   drawings : Array[PlacedDrawingFrame]
   carets : Array[Caret]
   caretPortions : Array[CaretPortion]
+  vertical : Matrix?
   readOnlyReason : String
 }
 pub fn Line::content_width(Self) -> Double
 pub fn Line::link_rects(Self, Int32, Int32) -> Array[Border]
 pub fn Line::positioned(Self, Array[FontInfo], Double, underline_descent? : Double, align_text_rules? : Bool) -> Array[PositionedPrimitive]
 pub fn Line::to_json(Self) -> @json.Json
+
+#derive(Eq)
+pub(all) struct LineNumbering {
+  start : Int32
+  countBy : Int32
+  distance : Double?
+  restart : String
+}
+pub fn LineNumbering::to_json(Self) -> @json.Json
+pub fn LineNumbering::valid(Self) -> Bool
+pub impl @json.ToJson for LineNumbering
 
 pub(all) enum LineSpacing {
   Auto(Double)
@@ -853,6 +916,7 @@ pub(all) struct Paragraph {
   after : Double
   line : LineSpacing
   lineGrid : Double?
+  eastAsian : EastAsianTypography?
   left : Double
   right : Double
   first : Double
@@ -863,6 +927,7 @@ pub(all) struct Paragraph {
   keepLines : Bool
   keepNext : Bool
   widowControl : Bool
+  suppressLineNumbers : Bool
   readOnlyReason : String
 }
 pub fn Paragraph::content_widths(Self, TextProbe, Map[String, String], ligatures? : Bool) -> (Double, Double, Double) raise @failure.Failure
@@ -889,6 +954,7 @@ pub(all) struct ParagraphFrame {
   horizontalSpace : Double
   verticalSpace : Double
   borders : Map[String, (Double, BorderStyle)]
+  dropCap : DropCap?
 }
 pub fn ParagraphFrame::to_json(Self) -> @json.Json
 
@@ -920,6 +986,14 @@ pub fn ParagraphNumbering::to_json(Self) -> @json.Json
 pub impl @json.ToJson for ParagraphNumbering
 
 type ParagraphVersion
+
+pub(all) enum PathBoolean {
+  Union
+  Combine
+  Fragment
+  Intersect
+  Subtract
+}
 
 pub(all) enum PathSegment {
   Move(Double, Double)
@@ -1013,6 +1087,7 @@ pub(all) enum PositionedPrimitive {
   Transform(Matrix)
   Clip(Border)
   ClipPath(Array[PathSegment], Bool)
+  ImageFrame(Border)
   PixelCenters
   IntegerScreenGlyphs
   CachedDrawing(String, Array[DrawCommand])
@@ -1076,6 +1151,7 @@ pub(all) struct SectionBreak {
   page : PageSetup
   pageBorders : PageBorders
   pageNumbering : PageNumbering
+  lineNumbering : LineNumbering?
   columns : Columns
   headers : Map[String, RunningStory]
   headerDistance : Double
@@ -1186,6 +1262,7 @@ pub fn TabStop::to_json(Self) -> @json.Json
 #derive(@json.ToJson)
 pub(all) struct Table {
   id : Int32
+  position : TablePosition?
   autoFit : Bool
   preferredWidth : PreferredWidth
   preferredWidths : Array[Array[PreferredWidth]]
@@ -1198,6 +1275,7 @@ pub(all) struct Table {
   rowSpans : Array[Array[Int32]]
   widths : Array[Double]
   align : String
+  indent : Double
   borders : TableBorders
   margins : Array[Array[CellMargins]]
   heights : Array[Double]
@@ -1205,6 +1283,7 @@ pub(all) struct Table {
   splitRows : Array[Bool]
   fills : Array[Array[String]]
   verticalAligns : Array[Array[String]]
+  verticalCells : Array[Array[Bool]]?
 }
 pub fn Table::border_width(Self, Int32) -> Double
 pub fn Table::cell_insets(Self, Int32, Int32) -> CellMargins
@@ -1218,14 +1297,25 @@ pub fn Table::to_json(Self) -> @json.Json
 pub(all) struct TableBorders {
   horizontal : Array[Array[BorderStyle]]
   vertical : Array[Array[BorderStyle]]
+  diagonal : Array[Array[(BorderStyle?, BorderStyle?)]]?
 }
 pub fn TableBorders::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct TablePosition {
+  horizontal : DrawingAxis
+  vertical : DrawingAxis
+  distance : CellMargins
+  allowOverlap : Bool
+}
+pub fn TablePosition::validate(Self) -> Unit raise @failure.Failure
 
 #derive(@json.ToJson)
 pub(all) struct TableStroke {
   rect : Border
   color : String
   width : Double
+  diagonal : (Bool, Array[Double], Border)?
 }
 pub fn TableStroke::to_json(Self) -> @json.Json
 
@@ -1260,6 +1350,7 @@ pub struct TextProbe {
   mut pagination : PaginationCache?
   mut section_pagination : Map[Int32, PaginationCache]
   mut measured_shape : MeasuredShape?
+  // private fields
 }
 pub fn TextProbe::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
 pub fn TextProbe::add_source_font(Self, Bytes, String) -> Int32 raise @failure.Failure
@@ -1276,8 +1367,9 @@ pub fn TextProbe::fork_render_resources(Self) -> Self
 pub fn TextProbe::glyph_width(Self, Int32, UInt32) -> Double raise @failure.Failure
 pub fn TextProbe::new(embedded_faces? : Bool) -> Self
 pub fn TextProbe::outline_resources(Self) -> Array[Outline] raise @failure.Failure
-pub fn TextProbe::paragraph_lines(Self, Paragraph, Map[String, String], Double, Bool, baseLevel? : Int32, ligatures? : Bool) -> Array[Line] raise @failure.Failure
+pub fn TextProbe::paragraph_lines(Self, Paragraph, Map[String, String], Double, Bool, baseLevel? : Int32, ligatures? : Bool, missingGlyphs? : Bool) -> Array[Line] raise @failure.Failure
 pub fn TextProbe::prepare_screen_outlines(Self, Array[Glyph], Int32) -> Unit
+pub fn TextProbe::presentation_extents(Self, Int32, Double) -> (Double, Double, Double) raise @failure.Failure
 pub fn TextProbe::presentation_metrics(Self, Int32, Double) -> (Double, Double) raise @failure.Failure
 pub fn TextProbe::shape(Self, String, Double, String, primary? : Int32, base? : Int32, kerning? : String) -> ShapeBatch raise @failure.Failure
 pub fn TextProbe::source_glyph(Self, Int32, Int32, String, Int32, Bool) -> (String, Int32, UInt32) raise @failure.Failure
@@ -1317,6 +1409,14 @@ pub fn TextStyle::hash_combine(Self, Hasher) -> Unit
 pub fn TextStyle::new(String, Double, String) -> Self
 pub fn TextStyle::not_equal(Self, Self) -> Bool
 pub fn TextStyle::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct WrapPolygon {
+  points : Array[(Double, Double)]
+  angle : Double
+  edited : Bool
+}
+pub fn WrapPolygon::to_json(Self) -> @json.Json
 
 // Type aliases
 

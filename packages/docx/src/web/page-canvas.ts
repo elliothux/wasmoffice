@@ -90,7 +90,12 @@ export class PageCanvas extends CanvasSurface {
     }
     if (caret) {
       context.fillStyle = "#174ca0";
-      context.fillRect(caret.x, caret.y, 1 / scale, caret.height);
+      context.fillRect(
+        caret.x,
+        caret.y,
+        caret.horizontal ? caret.height : 1 / scale,
+        caret.horizontal ? 1 / scale : caret.height,
+      );
     }
   }
   drawRevision(

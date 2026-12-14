@@ -374,6 +374,17 @@ pub fn Session::edit_objects(
   guard original.read_only.is_empty() else {
     @failure.reject("protected-content", original.read_only)
   }
+  if change is DiagramText(node, text) {
+    return self.edit_diagram_text(original, node, text, probe, profile)
+  }
+  if change is GraphicEffect(kind, value) {
+    return self.edit_graphic_effect(kind, value)
+  }
+  if change is DiagramStructure(node, action, text) {
+    return self.edit_diagram_structure(
+      original, node, action, text, probe, profile,
+    )
+  }
   if change
     is InsertChart(kind, title, data, x, y, width, height, hole_size, legend) {
     return self.write_chart(
@@ -399,6 +410,9 @@ pub fn Session::edit_objects(
       legend~,
     )
   }
+  if change is ChartWorkbook(sheet, range, values) {
+    return self.edit_chart_workbook(sheet, range, values, probe, profile)
+  }
   if change is FillChart(kind, title, data, hole_size, legend) {
     return self.write_chart(
       kind,
@@ -417,6 +431,9 @@ pub fn Session::edit_objects(
   }
   if change is InsertDiagram(settings) {
     return self.insert_diagram(settings, probe, profile)
+  }
+  if change is MergeShapes(operation) {
+    return self.merge_shapes(operation, probe, profile)
   }
   if change is InsertWordArt(preset, text) {
     return self.insert_word_art(preset, text, probe, profile)
@@ -502,8 +519,12 @@ pub fn Session::edit_objects(
   if change is TableDirection(rtl) {
     return self.set_table_direction(rtl, probe, profile)
   }
-  if change is TableStyle(settings) {
-    return self.set_table_style(settings, probe, profile)
+  match change {
+    TableStyle(settings) =>
+      return self.set_table_style(settings, false, probe, profile)
+    TableStyleFlags(settings) =>
+      return self.set_table_style(settings, true, probe, profile)
+    _ => ()
   }
   if change is ImageFillMode(mode) {
     return self.set_image_fill_mode(mode)
@@ -533,6 +554,12 @@ pub fn Session::edit_objects(
   }
   if change is ImageCrop(left, top, right, bottom) {
     return self.crop_image([left, top, right, bottom])
+  }
+  if change is ImageCropShape(preset) {
+    return self.image_crop_shape(preset)
+  }
+  if change is ImageRecolor(effects) {
+    return self.recolor_picture(effects)
   }
   if change is ImageFrameCrop(crop) {
     return self.crop_image(crop, resize_frame=true)
@@ -574,6 +601,12 @@ pub fn Session::edit_objects(
     | DeleteMath(_)
     | InsertWordArt(_, _)
     | InsertDiagram(_)
+    | DiagramText(_, _)
+    | DiagramStructure(_, _, _)
+    | GraphicEffect(_, _)
+    | MergeShapes(_)
+    | ImageCropShape(_)
+    | ImageRecolor(_)
     | Visibility(_, _, _)
     | InsertConnector(_, _, _)
     | ConnectorEndpoints(_, _, _)
@@ -584,6 +617,7 @@ pub fn Session::edit_objects(
     | InsertTable(_, _, _, _, _, _)
     | InsertChart(_, _, _, _, _, _, _, _, _)
     | ChartData(_, _, _, _, _)
+    | ChartWorkbook(_, _, _)
     | FillChart(_, _, _, _, _)
     | Duplicate(_, _)
     | FillTable(_, _)
@@ -592,6 +626,7 @@ pub fn Session::edit_objects(
     | TableRowHeight(_)
     | TableColumnWidth(_)
     | TableStyle(_)
+    | TableStyleFlags(_)
     | TableDirection(_)
     | ReplaceImage(_, _)
     | ImageFill(_, _, _)

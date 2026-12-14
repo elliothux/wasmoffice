@@ -31,6 +31,46 @@ export function DocxDrawingPosition({
     wrapSide: "bothSides",
     distance: { top: 0, right: 0, bottom: 0, left: 0 },
   };
+  const placement =
+    anchor === null
+      ? "inline"
+      : anchor.wrapping !== "none"
+        ? anchor.wrapping
+        : anchor.behind
+          ? "behind"
+          : "front";
+  const changePlacement = (value: string) => {
+    if (value === "inline") {
+      setAnchor(null);
+      return;
+    }
+    const { polygon, ...current } = anchor ?? defaults;
+    const polygonWrap = value === "tight" || value === "through";
+    setAnchor({
+      ...current,
+      behind: value === "behind",
+      wrapping:
+        polygonWrap || value === "topBottom" || value === "square"
+          ? value
+          : "none",
+      wrapSide:
+        polygonWrap || value === "square" ? current.wrapSide : "bothSides",
+      ...(polygonWrap
+        ? {
+            polygon: polygon ?? {
+              points: [
+                [0, 0],
+                [1, 0],
+                [1, 1],
+                [0, 1],
+              ],
+              angle: 0,
+              edited: false,
+            },
+          }
+        : {}),
+    });
+  };
   return (
     <form
       onSubmit={(event) => {
@@ -47,49 +87,36 @@ export function DocxDrawingPosition({
           {t.drawingPlacement}
           <select
             aria-label={t.drawingPlacement}
-            value={
-              anchor === null
-                ? "inline"
-                : anchor.wrapping === "topBottom"
-                  ? "topBottom"
-                  : anchor.wrapping === "square"
-                    ? "square"
-                    : anchor.behind
-                      ? "behind"
-                      : "front"
-            }
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setAnchor(
-                value === "inline"
-                  ? null
-                  : {
-                      ...(anchor ?? defaults),
-                      behind: value === "behind",
-                      wrapping:
-                        value === "topBottom"
-                          ? "topBottom"
-                          : value === "square"
-                            ? "square"
-                            : "none",
-                      wrapSide:
-                        value === "square"
-                          ? (anchor?.wrapSide ?? "bothSides")
-                          : "bothSides",
-                    },
-              );
-            }}
+            value={placement}
+            onChange={(event) => changePlacement(event.currentTarget.value)}
           >
             <option value="inline">{t.drawingInline}</option>
             <option value="front">{t.drawingInFront}</option>
             <option value="behind">{t.drawingBehind}</option>
             <option value="topBottom">{t.drawingTopBottom}</option>
             <option value="square">{t.drawingSquare}</option>
+            <option value="tight">{t.drawingTight}</option>
+            <option value="through">{t.drawingThrough}</option>
           </select>
         </label>
         {anchor && (
           <>
-            {anchor.wrapping === "square" && (
+            <label>
+              <input
+                type="checkbox"
+                checked={anchor.allowOverlap ?? true}
+                onChange={(event) =>
+                  setAnchor({
+                    ...anchor,
+                    allowOverlap: event.currentTarget.checked,
+                  })
+                }
+              />
+              {t.drawingAllowOverlap}
+            </label>
+            {(anchor.wrapping === "square" ||
+              anchor.wrapping === "tight" ||
+              anchor.wrapping === "through") && (
               <label>
                 {t.drawingWrapSide}
                 <select

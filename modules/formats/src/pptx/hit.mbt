@@ -33,7 +33,10 @@ fn object_hit(
       return true
     }
   }
-  let (x, y) = geometry.matrix.inverse().point(x, y)
+  let hit_matrix = object.projection
+    .map(scene => geometry.matrix.then(scene.matrix(geometry)))
+    .unwrap_or(geometry.matrix)
+  let (x, y) = hit_matrix.inverse().point(x, y)
   let width = geometry.width
   let height = geometry.height
   let margin = tolerance + object.line_width / 2
@@ -55,7 +58,7 @@ fn object_hit(
     return false
   }
   if object.missing_drawable() ||
-    object.kind == "image" ||
+    (object.kind == "image" && object.custom is None) ||
     object.kind == "chart" ||
     object.kind == "ole" ||
     object.kind == "group" ||
@@ -70,14 +73,17 @@ fn object_hit(
     return object.curve_hit(geometry, x, y, margin)
   }
   if object.custom is Some(custom) {
-    return path_hit(
-      object.shape_path(geometry),
-      custom.fill && object.has_fill(),
-      custom.stroke && !object.stroke.is_empty(),
-      x,
-      y,
-      margin,
-    )
+    let frame = custom.resolve(width, height)
+    return frame.paths.any(path => {
+      path_hit(
+        path.segments,
+        path.fill != "none" && object.has_fill(),
+        path.stroke && !object.stroke.is_empty(),
+        x,
+        y,
+        margin,
+      )
+    })
   }
   if !object.polyline.is_empty() {
     return object.polyline_hit(geometry, x, y, margin)
@@ -272,7 +278,7 @@ pub fn Session::hit(
     @failure.reject("protected-content", slide.read_only)
   }
   for top in slide.objects.rev() {
-    let mut object = top
+    let mut object = top.displayed_table(view)
     if !object.parent.is_empty() || !object.is_canvas_target() {
       continue
     }
@@ -286,6 +292,7 @@ pub fn Session::hit(
     } else if object.kind == "group" && object.diagnostic.is_empty() {
       let mut found = false
       for child in slide.objects.rev() {
+        let child = child.displayed_table(view)
         if !child.hidden &&
           child.kind != "group" &&
           child.source.tree.part == object.source.tree.part &&
@@ -392,7 +399,7 @@ pub fn Session::selection_geometry(
   let active = if selection.object.is_empty() {
     None
   } else {
-    let object = slide.object(selection.object)
+    let object = slide.object(selection.object).displayed_table(view)
     if object.is_canvas_target() {
       Some(object)
     } else {
@@ -406,7 +413,7 @@ pub fn Session::selection_geometry(
   let rects : Array[Array[Json]] = []
   let mut caret : Json = Json::null()
   for id in selection.objects {
-    let object = slide.object(id)
+    let object = slide.object(id).displayed_table(view)
     if !object.is_canvas_target() {
       can_show_handles = false
       continue

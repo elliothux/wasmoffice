@@ -10,15 +10,15 @@
 
 经典 xref 表中的固定宽度记录若把偏移量 `0` 标为 `n`，按空槽处理，与空白分隔记录的规则一致。非零偏移的对象号和代数仍须与实际对象匹配。[xref 读取补丁](../../../tools/pdflite-patches/reader-pdf_reader_xref_classic.mbt.json)
 
-独立 TrueType 接收 `0x00010000` 和 Apple `true` 标识，复用同一目录与轮廓校验。普通 TrueType 源字形先按编码对应的 cmap 查找，再回退到字形名；Unicode 提取与显示字形分别保留。此规则修正重编码子集的 `S` 被同名字形错误替换的问题，不改变 CID 显式 GID 或符号字体路径。xref 分流允许指针位置的合法前置空白，仍拒绝非空白错误前缀，不做任意位置重建。
+独立 TrueType 接收 `0x00010000` 和 Apple `true` 标识，复用同一目录与轮廓校验。普通 TrueType 源字形先按编码对应的 cmap 查找，再回退到字形名；Unicode 提取与显示字形分别保留。此规则修正重编码子集的 `S` 被同名字形错误替换的问题，不改变 CID 显式 GID 或符号字体路径。xref 分流允许指针位置的合法前置空白。损坏文件按下文的有界整文件恢复处理。
 
 标准 14 字体同样读取 ToUnicode。局部 CMap 后定义覆盖早定义，局部映射优先于 UseCMap 继承；无效 UTF-16 或缺失条目保持未知。显式替代简单字体时，优先按原编码选择显示字形，编码缺项才采用可信 Unicode；CID 替代仍按 Unicode 选择。无嵌入 Type1 仍要求显式替代。`nonembedded_type1_tounicode.pdf` 在 SDK 和 Poppler 使用同一 Arimo 的条件下通过定向视觉、文字、页面旋转及源保存检查。
 
-TrueType CID 字体支持 `Identity-V`。两字节字形使用 `W2` 或 `DW2` 定位和竖向推进，`TJ` 沿竖向调整。缺少可信 Unicode 的字形可显示，提取标为不完整。竖排源正文改写和脱敏仍受保护。[PDF 1.7 §9.7.4.3](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
+TrueType 和 CFF CID 字体支持 `Identity-V` 及 Adobe 预定义竖排 CMap。字形使用 `W2` 或 `DW2` 定位和推进，`TJ` 沿竖向调整。Adobe GB1、CNS1、Japan1、Korea1 预定义映射按码空间分割 1–4 字节字符，先映射到 CID，再按字体的 GID 映射或 CFF 字符集选择字形。Unicode 优先使用显式 ToUnicode，缺省时可用 Unicode 编码或 Adobe 字符集映射。缺值保留 U+FFFC，诊断报告提取不完整。竖排源正文改写和脱敏受保护。[PDF 1.7 §9.7.4.3](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
 
-CFF1 字形读取复用 pdflite 内部解析器，支持 `Type1C`、`CIDFontType0C` 裸流和 `OpenType` 容器中的 CFF 表。简单字体按显式字形名或字体程序的隐式编码选择，CID 按字符集映射。字符集查找限制在声明的字形数量内，避免误读后续数据。执行必须处于 SDK 预算内，指令、路径缓存及绘制分配扣除预算；截断、越界与预算耗尽拒绝。两份 CFF 表单和 `cid_cff.pdf` 原件定向视觉通过；后者也通过文字完整性、页面旋转及源保存检查。CFF2、字体集合及竖排未补齐。CFF 源文字重构、原生转换和脱敏仍受保护。
+CFF1 字形读取复用 pdflite 内部解析器，支持 `Type1C`、`CIDFontType0C` 裸流和 `OpenType` 容器中的 CFF 表。简单字体按显式字形名或字体程序的隐式编码选择，CID 按字符集映射。字符集查找限制在声明的字形数量内，避免误读后续数据。执行必须处于 SDK 预算内，指令、路径缓存及绘制分配扣除预算；截断、越界与预算耗尽拒绝。两份 CFF 表单和 `cid_cff.pdf` 原件定向视觉通过；后者也通过文字完整性、页面旋转及源保存检查。OpenType CFF2 可绘制默认实例。CFF2 轮廓求值可接收最多 32 个归一化坐标，PDF 阅读入口使用默认实例。字体集合仍受保护。CFF 源文字重构、原生转换和脱敏仍受保护。
 
-嵌入 Type1 的 `FontFile` 读取二进制 eexec、lenIV、Subrs、CharStrings、FontMatrix 及 StandardEncoding/字面编码表，复用同一 charstring 引擎。仅读取有界字体数据，不执行通用 PostScript。字体程序最多 32 MiB，单个字符串 1 MiB，字形和子程序各最多 65535 个，字符串和过程嵌套最多 64 层。已知 flex/hint replacement OtherSubr 沿既有求值器处理，未知调用拒绝。十六进制 eexec、PFB 容器、多主字体、描边字体和竖排仍保护。Type1/CFF 轮廓归一到 em 坐标，复用现有 `glyphs` 命令、轮廓缓存和 PDF 设备像素定位；合计轮廓仍限 8 MiB。阅读不开放源文字重构、转换或脱敏。`circlecopyrt` 按固定字形表提取为 ©；显式空 ToUnicode 保持 U+FFFC 与 `textComplete=false`，不猜测重编码字符。
+嵌入 Type1 的 `FontFile` 读二进制或十六进制 eexec、PFB 分段、lenIV、Subrs、CharStrings、FontMatrix 及 StandardEncoding/字面编码表，复用同一 charstring 引擎。仅读取有界字体数据，不执行通用 PostScript。字体程序最多 32 MiB，单个字符串 1 MiB，字形和子程序各最多 65535 个，字符串和过程嵌套最多 64 层。已知 flex/hint replacement OtherSubr 沿既有求值器处理，未知调用拒绝。多主字体实例和竖排 Type1 仍受保护。Type1/CFF 轮廓归一到 em 坐标，复用现有 `glyphs` 命令、轮廓缓存和 PDF 设备像素定位；合计轮廓仍限 8 MiB。阅读不开放源文字重构、转换或脱敏。`circlecopyrt` 按固定字形表提取为 ©；显式空 ToUnicode 保持 U+FFFC 与 `textComplete=false`，不猜测重编码字符。
 
 Type3 字形程序复用内容解释器，支持 `d0/d1` 和水平 FontMatrix（`b=e=0`）。缺省资源沿用调用环境；字形内的图形状态与文字提取单独隔离。`d1` 禁止设置颜色，递归和内容执行沿用现有预算。未支持的图像遮罩等仍返回不完整诊断。没有可信 Unicode 时保留 U+FFFC 和 `textComplete=false`，不从字符编号猜正文。阅读支持不开放源字体重构、格式转换或脱敏。
 
@@ -26,7 +26,7 @@ Type3 字形程序复用内容解释器，支持 `d0/d1` 和水平 FontMatrix（
 
 Indexed 图像支持 1、2、4、8 位索引，按行读取填充前的样本。在 `Decode` 后取整并限制到调色板。调色板最多 256 项，接受字符串或流，基色使用 DeviceGray、DeviceRGB、DeviceCMYK 或已支持的 ICC 配置。转换调色板后复用图像尺寸、解码预算和软遮罩检查。原格式保存保留源流。 [ONLYOFFICE 索引色](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/GfxState.cc#L1885-L2035)
 
-DeviceRGB/DeviceGray 的绘制分量先截为 16.16 定点值，再舍入到 RGB 字节，依据 [ONLYOFFICE 颜色转换](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/GfxState.h#L75-L99)。核心读取 ICC v2/v4 的 RGB 色度矩阵和 Gray 曲线，支持 XYZ 矩阵、单调采样曲线、gamma、type 0 幂函数和 type 3/4 分段参数曲线，再转换到 sRGB。Gray 的相对色度使用 PCS D50 轴，保留并验证源白点。命名 ColorSpace、DefaultRGB 及标准分量范围沿同一路径解析。配置最多 1 MiB、128 个标签、每曲线 4096 个样本，每页最多 256 份。截断、越界、循环别名、查找表配置和其他参数曲线拒绝。受支持 ICC 图像在 Decode、SMask 和 Matte 后由核心转换。每张图像缓存最先遇到的 256 种颜色及最多 4096 个近期 RGB 颜色。RGB 表复用每通道的 8 位曲线结果和 sRGB 舍入阈值，临界值按原始计算顺序求值。表、像素和颜色转换均扣预算，alpha 保持。 [ICC.1:2022](https://www.color.org/specifications/ICC.1-2022-05.pdf) · [W3C CSS Color 4](https://www.w3.org/TR/css-color-4/#color-conversion-code)
+DeviceRGB/DeviceGray 的绘制分量先截为 16.16 定点值，再舍入到 RGB 字节，依据 [ONLYOFFICE 颜色转换](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/GfxState.h#L75-L99)。核心读取 ICC v2/v4 的 RGB 色度矩阵和 Gray 曲线，支持 XYZ 矩阵、单调采样曲线、gamma、type 0 幂函数和 type 1–4 参数曲线，再转换到 sRGB。Gray 的相对色度使用 PCS D50 轴，保留并验证源白点。命名 ColorSpace、DefaultRGB 及标准分量范围沿同一路径解析。RGB/Gray 配置最多 1 MiB，CMYK 配置最多 2 MiB。每份最多 128 个标签，每曲线最多 4096 个样本，每页最多 256 份。CMYK 读取 ICC v2/v4 的 A2B0 LUT8、LUT16、mAB，再经 Lab 或 XYZ PCS 转 sRGB。CMYK 颜色查找表最多 1 MiB。无法使用的 CMYK ICC 沿 Alternate 或 DeviceCMYK 显示并报告诊断。受支持 ICC 图像在 Decode、SMask 和 Matte 后由核心转换。每张图像缓存最先遇到的 256 种颜色及最多 4096 个近期 RGB 颜色。RGB 表复用每通道的 8 位曲线结果和 sRGB 舍入阈值，临界值按原始计算顺序求值。表、像素和颜色转换均扣预算，alpha 保持。 [ICC.1:2022](https://www.color.org/specifications/ICC.1-2022-05.pdf) · [W3C CSS Color 4](https://www.w3.org/TR/css-color-4/#color-conversion-code)
 
 `Tr` 模式 1 和 2 分别绘制描边与填充加描边。TrueType、CFF 和 Type1 的轮廓先转到 PDF 用户坐标，页面变换再统一作用于轮廓和线宽。描边使用源颜色、线型及透明度。文字仍可搜索和选择，源对象重构受保护。文字裁剪模式保留明确诊断。 [ONLYOFFICE 文字渲染](https://github.com/ONLYOFFICE/core/blob/b18715ae811aaa5cd9dae2dd9a4b9412d38b8b7b/PdfFile/lib/xpdf/SplashOutputDev.cc#L2216-L2280)
 
@@ -42,7 +42,7 @@ JPXDecode 由 MoonBit 有界解码 JP2 容器和裸 J2K，读取 1–16 位有�
 
 原始压缩流保持，完整显示的普通源图像沿既有裁剪合同编辑；裁剪保留隐藏像素，不是脱敏。C024 的裁剪、精确历史和保存重开已验证；其他源图像变体不自动授予资格。实现归 [`input-jpx.mbt`](../../../modules/formats/src/pdf/input-jpx.mbt)、[包读取](../../../modules/formats/src/pdf/input-jpx-packets.mbt)、[块解码](../../../modules/formats/src/pdf/input-jpx-codeblock.mbt)、[逆小波](../../../modules/formats/src/pdf/input-jpx-wavelet.mbt)及[图像接入](../../../modules/formats/src/pdf/input-jpx-images.mbt)。算法依据固定 ONLYOFFICE 随附 OpenJPEG 的 [Tier1 上下文表](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/DesktopEditor/raster/Jp2/openjpeg/openjpeg-2.4.0/src/lib/openjp2/t1_generate_luts.c)和[逆小波](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/DesktopEditor/raster/Jp2/openjpeg/openjpeg-2.4.0/src/lib/openjp2/dwt.c)独立实现，未复制上游执行代码。固定独立渲染及 Poppler 分量差异归[测试说明](../testing.md#当前兼容证据入口)。
 
-DeviceCMYK 支持 `k/K`、命名资源、DefaultCMYK 和初始黑色。1 位打包与 8 位样本沿既有流读取，baseline 四分量 JPEG 在 MoonBit 解码，保留 Adobe CMYK/YCCK 样本语义；Decode、软遮罩和 Matte 在 CMYK 分量上处理，再转成 RGB。转换使用[依赖记录](../dependencies.md#jpeg-解码)中的固定 PDFium 样本表和插值。JPEG 先验证尺寸、精度、组件与 MCU 数量。符合解码和预算条件的 RGB/Gray JPEG 由核心按需解码，其余使用现有宿主路径。渐进式 CMYK、CMYK ICC、DCT DecodeParms 和真实叠印仍未支持。
+DeviceCMYK 支持 `k/K`、命名资源、DefaultCMYK 和初始黑色。1 位打包与 8 位样本沿既有流读取，baseline 四分量 JPEG 在 MoonBit 解码，保留 Adobe CMYK/YCCK 样本语义；Decode、软遮罩和 Matte 在 CMYK 分量上处理，再转成 RGB。转换使用[依赖记录](../dependencies.md#jpeg-解码)中的固定 PDFium 样本表和插值。JPEG 先验证尺寸、精度、组件与 MCU 数量。符合解码和预算条件的 RGB/Gray JPEG 由核心按需解码，其余使用现有宿主路径。渐进式 CMYK、DCT DecodeParms 和真实叠印仍受保护。Separation 与 DeviceN 使用 Alternate 和共享着色函数，接入路径、Shading 和原始样本图像。函数支持 Type 0/2/3/4，最多八个输入和输出、八层嵌套及 262,144 个采样值。计算器流最多 4096 字节。
 
 DCT 图像按 PDF 声明的色彩空间转换。送给解码器的 JPEG 会移除首个扫描段前的内嵌 ICC 标记，保存时保留原始压缩流。 [PDF.js JPEG 标记解析](https://github.com/mozilla/pdf.js/blob/24de17e81b3357b30ffd710ec080be00d65ac98d/src/core/jpg.js#L913)
 
@@ -58,7 +58,7 @@ RGB/Gray JPEG 源尺寸以 JPEG 帧和 PDF 字典一致为准。核心按图像�
 
 有界几何检查只有在能证明全部描边与填充落在 Form BBox 内时，才省去重复的边界裁剪，避免贴边描边再乘一次抗锯齿覆盖。检查控制点包围盒、仿射变换、描边半径、平滑闭合曲线、斜接和方帽余量、内部裁剪及作用域。突出边界、尖角、细线、无界渐变或不能证明的命令保留原裁剪；几何遍历扣除工作预算。源对象与重构保护不变。实现归 [`input-groups.mbt`](../../../modules/formats/src/pdf/input-groups.mbt)及 [`input-form-clip.mbt`](../../../modules/formats/src/pdf/input-form-clip.mbt)。
 
-ExtGState `/SMask` 支持 `None`、Form 透明组 `S=Alpha`，以及黑色背景上的隔离 DeviceGray 组 `S=Luminosity`。遮罩保存设置时的矩阵和资源，应用自身 Matrix/BBox。Alpha 使用组覆盖率，Luminosity 使用组在黑色背景上的亮度。转移函数接受缺省、Identity 或 Default。遮罩组独立解释，资源、递归、临时层及亮度读取像素量受预算约束。路径、文字、图片、着色及隔离 Form 复用遮罩命令。Type3 在字形程序内部应用一次。同一路径的填充与描边分别遮罩。普通保存与页面旋转保留源对象和压缩流。 [实现](../../../modules/formats/src/pdf/input-soft-mask.mbt) · [ONLYOFFICE 绘制顺序](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/Gfx.cc#L1856-L1930) · [PDFium 亮度遮罩](https://pdfium.googlesource.com/pdfium/+/a84323421e94f484faca52dd9d027934eba42ab8/core/fpdfapi/render/cpdf_renderstatus.cpp#1438)
+ExtGState `/SMask` 支持 `None`、Form 透明组 `S=Alpha`，及 `S=Luminosity`。遮罩保存设置时的矩阵和资源，应用自身 Matrix/BBox、嵌套 Form 变换和裁剪。Alpha 使用组覆盖率，Luminosity 按组色彩空间转换 BC 后合成亮度。TR 接受默认恒等映射或有界 PDF 函数，函数取 256 个单通道样本传给 Canvas。遮罩组独立解释，资源、递归、临时层及亮度读取像素量受预算约束。路径、文字、图片、着色及隔离 Form 复用遮罩命令。Type3 在字形程序内部应用一次。同一路径的填充与描边分别遮罩。普通保存与页面旋转保留源对象和压缩流。 [实现](../../../modules/formats/src/pdf/input-soft-mask.mbt) · [ONLYOFFICE 绘制顺序](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/Gfx.cc#L1856-L1930) · [PDFium 亮度遮罩](https://pdfium.googlesource.com/pdfium/+/a84323421e94f484faca52dd9d027934eba42ab8/core/fpdfapi/render/cpdf_renderstatus.cpp#1438)
 
 绘制遮罩时先画内容，再复用空闲表面画遮罩。Wasm 和 Canvas 共用最多八层的上限，主画布与活跃层合计最多 16,777,216 像素。
 
@@ -68,9 +68,9 @@ ExtGState `/SMask` 支持 `None`、Form 透明组 `S=Alpha`，以及黑色背景
 
 轴向 `sh` 支持 RGB/Gray/已支持 ICC 的 Type 2 指数函数、Type 3 拼接和一维 Type 0 采样，保留反向 Encode 和硬颜色边界。指数函数先验证有限、有效域和颜色分量；在每段四分之一、二分之一、四分之三处检查线性误差，超过 1/4096 时继续细分，最多 24 层及 4096 点。非法幂、超限或有效 Range 截断保持保护。工作和临时样本扣除预算。
 
-径向 `sh` 支持从零半径开始、两端延伸的同心圆渐变。色彩和函数共用轴向处理。Form 的宽整数 BBox 在应用绘制变换前与页面可见范围相交，绘制坐标继续受预算约束。
+径向 `sh` 保留同心圆快速路径。一般双圆使用二次方程求取有效参数，分别处理起止端 Extend。Form 的宽整数 BBox 在应用绘制变换前与页面可见范围相交，绘制坐标继续受预算约束。
 
-Type 0 仍限 order=1、2–4096 个样本、1/2/4/8/12/16 位和一或三分量，解码长度必须匹配。函数流只解码一次，准备对象不修改源流。函数域、BBox、裁剪、Extend、alpha 和受支持混合进入既有图元。复用固定 pdflite 读取器，函数深度最多 8、函数 32 个、参数数组 64 项。ICC 按分量间隔至多 1/256 采样颜色，最多 8192 点，再压缩为最多 128 个停点，保留采样点的通道误差不超过 1。计算器函数、分量函数数组、其他渐变色彩空间和网格着色继续诊断。普通保存保留源函数和操作符。 [着色实现](../../../modules/formats/src/pdf/input-shading.mbt) · [ONLYOFFICE Gfx](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/Gfx.cc#L2369-L2445)
+Type 0 仍限 order=1、2–4096 个样本、1/2/4/8/12/16 位和一或三分量，解码长度必须匹配。函数流只解码一次，准备对象不修改源流。函数域、BBox、裁剪、Extend、alpha 和受支持混合进入既有图元。复用固定 pdflite 读取器，函数深度最多 8、函数 32 个、参数数组 64 项。ICC 按分量间隔至多 1/256 采样颜色，最多 8192 点，再压缩为最多 128 个停点，保留采样点的通道误差不超过 1。Type 1 函数着色、一般径向和 Type 4–7 三角形、Coons 和张量网格走有界光栅路径，使用共享函数和颜色转换。网格使用一致的细分级别处理共享边。普通保存保留源函数和操作符。 [着色实现](../../../modules/formats/src/pdf/input-shading.mbt) · [ONLYOFFICE Gfx](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/Gfx.cc#L2369-L2445)
 
 Pattern 色彩空间支持着色与带 Gray/RGB/CMYK/已支持 ICC 基色的无着色 Type 1 平铺填充。选择图案时验证 PaintType、TilingType、资源、BBox、有限非零步长和可逆 Matrix；切换普通颜色或色彩空间清除当前填充图案，q/Q 保留状态。图案跟随页面/Form 的基准矩阵，不随后续 cm 重新锚定。每格按 BBox 裁剪，保留间隔、重叠、外层裁剪、alpha、Multiply 和软遮罩；内部文字不进入页面语义。单次路径最多 4096 格，按路径控制点包围框与页面框保守估算，并沿既有递归、工作及绘制预算。实现归 [`input-pattern.mbt`](../../../modules/formats/src/pdf/input-pattern.mbt)与[`input-path.mbt`](../../../modules/formats/src/pdf/input-path.mbt)，语义依据 [ONLYOFFICE 平铺与基准矩阵](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/lib/xpdf/Gfx.cc#L2046-L2269)。
 
@@ -95,15 +95,15 @@ TilingType 1/3 在 BBox 等于步长且内外样式均为 alpha=1 的 Normal 时
 
 `PdfClient.defaultBudget()` 包装 `defaultPdfBudget`；同步 session 为 `defaultPdfBudget()`。page/field/annotation 身份绑定对象号和代数，页序单独返回。revision 单调递增，失败不提交。保留视图在同 revision 内可跨页共存；编辑、字体变化、换文档或显式释放使相应 layoutId 失效。`PdfQuery` 返回 pages、annotations、fields、当前 page、历史、modified、diagnostics 及 readOnlyReason/pageOrderReason；对象、字段和批注分别提供保护原因。
 
-核心严格读取未加密 PDF 1.0–1.7，并支持 PDF 2.0 的只读查看。显示支持源坐标 TrueType、上述 CFF1/Type3 范围、基础路径/裁剪、RGB/Gray/DeviceCMYK、常量 alpha/Multiply、限定图片/Form 和 normal appearance。空白、无边框和外观样式的只读文本框或组合框可无 AP；有值、列表内容、选择索引、富文本、样式或非法几何仍保留不完整诊断。ActualText/ToUnicode/可信编码独立生成语义；未知 Unicode 使用 U+FFFC，不匹配未知范围，含未知范围的复制失败。显示与提取完整性分别返回。
+核心严格读取未加密 PDF 1.0–1.7，并支持 PDF 2.0 的只读查看。显示支持源坐标字形、路径和裁剪、上述色彩与合成范围、限定图片/Form 和批注外观。适用的无外观流控件按[表单规则](#表单与批注)显示。ActualText、ToUnicode 和可信编码生成正文语义。未知 Unicode 使用 U+FFFC，搜索跳过未知范围，包含未知范围的复制失败。显示与提取完整性分别返回。
 
-当末尾 `startxref` 的数字偏移错误时，核心可从末尾 64 KiB 内的完整经典交叉引用表恢复只读查看。恢复需要同一文件尾的完整 trailer 和 `%%EOF`。核心核对对象编号和偏移，再沿严格路径读取页面。带旧修订链接、混合引用或加密的文件沿既有规则处理。保存返回输入原字节，源改写和提取成新 PDF 受保护。[ISO 32000-1 §7.5.4–7.5.5](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
+整文件先按尾部 `startxref`、交叉引用和对象边界严格读取。恢复允许 1024 字节内的头部和 64 KiB 尾部窗口。经典引用损坏时，可从至多 8 MiB 的输入、65,536 个间接对象重建单修订索引。扫描跳过已识别的流，并要求唯一 Catalog 与有效页树。长度修复查找声明边界前后 64 KiB，所有流的搜索合计最多 1 MiB。缺失的元数据、缩略图、批注集合和命名目的地等附属引用按空值处理，并记录对象编号。页面树、绘制资源和其他关键引用仍须完整。对象、扫描和解码量仍扣 `PdfBudget`。恢复后的会话保存原字节，源改写、提取成新 PDF 和物理脱敏受保护。[ISO 32000-1 §7.5.4–7.5.5](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
 
 文件头或目录 `/Version` 声明 2.0 时，核心沿用现有读取和显示范围，并逐字节保存原件。旋转、改写及提取成新 PDF 受保护。无文件头或未知版本会拒绝。2.0 专用的图形、编码及其他扩展仍按各功能范围处理。[ISO 32000-2 §7.5.2、§7.7.2](https://developer.adobe.com/document-services/docs/assets/5b15559b96303194340b99820d3a70fa/PDF_ISO_32000-2.pdf)
 
 当源文字靠字形位移留出词间距时，核心结合前一字形的水平 em 和包围盒推断空格。该规则只改变提取的文字与选区偏移，绘制和源字节保持。
 
-加密 PDF 的只读范围为 Standard Security Handler V4/R4、128 位 RC4 或 AESV2。字符串和流使用 `StdCF`，AESV2 在打开时验证密码。文档须允许复制和打印。可提供 PDFDocEncoding 用户密码。未提供密码时先尝试空密码；`pdf-password-required` 允许重试。默认编辑器保留密码空白并支持取消。保存返回原加密字节，编辑和提取为新 PDF 受保护。其他加密方式和受限权限继续拒绝。[ISO 32000-1 §7.6](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
+加密 PDF 的只读范围为 Standard Security Handler V4/R4、128 位 RC4 或 AESV2。字符串和流使用 `StdCF`。打开时验证 PDFDocEncoding 用户密码或所有者密码，并要求文档允许复制和打印。未提供密码时先尝试空密码。遇到 `pdf-password-required` 可重试。默认编辑器的密码框初始为空，允许取消。保存返回原加密字节，编辑和提取为新 PDF 受保护。其他加密方式和受限权限继续拒绝。[ISO 32000-1 §7.6](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
 
 解压后没有任何内容的透明 Form 不参与合成。包含绘制操作的挖空组仍报告未支持。
 
@@ -113,7 +113,7 @@ TilingType 1/3 在 BBox 等于步长且内外样式均为 alpha=1 的 Normal 时
 
 普通编辑在原对象图上构造局部候选，检查后原子提交。普通保存保留非目标字典及 stream 压缩 payload，重建 xref/trailer 并去掉旧增量/线性化声明。无编辑或全部撤销返回原字节。保存不替换基线、不清空历史；输出失败不改源。未引用对象仍保留，普通删除、裁剪、覆盖和保存不提供安全擦除；真正脱敏使用下述独立清理输出。
 
-内容流末尾遗漏 `Q` 或可见的普通标记内容结束符时，预览在流边界恢复图形栈与标记状态，并报告诊断。作用域下溢、未结束的替代文字和可选内容仍保持保护。恢复后的源对象重构与提取受保护。
+预览可跳过孤立未知操作符，并报告页、流对象号及解码后偏移。内容末尾遗漏 `Q` 或可见的普通标记结束符时，在流边界关闭作用域。作用域下溢、未结束的替代文字和可选内容拒绝继续解释。首次源编辑先检查页面和 Form 内容，提前发现需恢复的流。
 
 ### 文字、图片和页面编排
 
@@ -133,6 +133,8 @@ TilingType 1/3 在 BBox 等于步长且内外样式均为 alpha=1 的 Normal 时
 | `splitPdfPage` / `splitPdfPageGrid` / `nupPdfPages` | 按 regions 或 rows/columns 拆页；N-up 把指定 pages 排入给定宽高的网格 |
 
 placement 使用页面显示方向的左上角 point 坐标及 rotation。新增文字由宿主供应的字体塑形，作为独立 Form 写入；角色支持正文、水印、页眉、页脚和页码，foreground 控制前景或背景。源正文继续保留原 PDF 字距。对象查询既识别 SDK 对象，也识别可安全隔离的源文字展示操作和图片调用。替换使用明确文字框和字体，不能把任意扫描页当作可编辑段落。不能安全隔离的共享或复杂 Form、未知映射、隐形文字、Tagged PDF、无法分离的源操作、倾斜/镜像及复杂裁剪按对象返回原因或拒绝操作。
+
+相邻、同字体与规则基线的横排文字可查询为一个源对象，最多 64 行。用 `replacePdfText` 保持位置、字号、字体与颜色时，核心以原始 code/CID 和字形推进量在原行框内折行。核心校验候选墨迹、裁剪和后续文字矩阵，并为共享 Form 的所选调用复制写入。缺字、映射不唯一、越界或不能隔离时拒绝整个事务。该操作复用源资源和精确历史。
 
 Web 上传图片和图章时，使用同一个 Blob 读取图片。压缩源在 16 MiB 的单次传输预算内时，Worker 接收完整图片并尝试核心解码。较大的源按 64 KiB 的窗口读头，JPEG 的下一段起点由核心给出。核心未返回像素时，浏览器解码并核对尺寸。两条路径共用像素上限和编辑事务。
 
@@ -154,11 +156,13 @@ PDF 核心只为当前开放子路径输出一次闭合。显式 `h`、矩形 `r
 | `setPdfFieldValue` | field、value、profile；文本/单选用 string，checkbox 用 boolean，list 用 string[]，同步所有 widget |
 | `renamePdfField` / `duplicatePdfField` / `deletePdfField` | 修改同组内字段名；按 name/dx/dy 复制独立字段，或移除字段及 widget |
 | `addPdfNote` / `markPdfText` | 便笺；对 layoutId 的核心选区写 Highlight/Underline/StrikeOut，`highlightPdfText` 为高亮入口 |
-| `addPdfDrawingAnnotation` / `addPdfInkAnnotation` / `addPdfStampAnnotation` | Square/Circle/Line/Ink；分笔画墨迹或 RGBA 印章；可标为可视签名 |
-| `pdfAnnotation` / `editPdfAnnotation` / `updatePdfAnnotation` / `deletePdfAnnotation` | 查询并修改支持的 geometry/color/opacity/border/author/text，或仅修改 text、删除批注 |
+| `addPdfDrawingAnnotation` / `addPdfInkAnnotation` / `addPdfStampAnnotation` | Square、Circle、Line、FreeText、Ink；分笔画墨迹或 RGBA 印章；可标为可视签名 |
+| `pdfAnnotation` / `editPdfAnnotation` / `updatePdfAnnotation` / `deletePdfAnnotation` | 查询并修改受支持的几何、文字和样式。FreeText 和 Line 返回适用的 `appearance` 属性 |
 | `pdfAnnotationThread` / `replyPdfAnnotation` / `deletePdfAnnotationThread` | 查询回复关系、追加文字回复或删除整个线程 |
 
 字段支持 text、checkbox、radio、choice 和 list。设计包含名称、提示、当前/默认值、只读/必填、多行/多选、最大长度、选项及字体/颜色/边框；更新保持字段类型并提交全部现有 widget，不能用设计更新隐式增加或遗漏成员。新字段和更新外观使用明确供应的可嵌入字体；`profile.form` 可指定表单默认字体。选项 export value 与显示 label 分开；不接受未知值或重复选择。
+
+当 `NeedAppearances` 为真且受支持的 widget 缺少 `/AP/N`，核心按字段值、`/DA`、资源字体或显式字体回退派生显示外观。填写提交原子更新父字段 `/V`、适用的选中状态及所有关联页的外观。无法确定选项导出值、控件几何或字体时报告诊断并保留保护。
 
 在编辑模式下，可以直接点击页面上的可填写字段。单行文本按 Enter 或移出焦点提交，按 Escape 放弃当前输入。复选框、单选按钮、下拉框和列表在选择后提交。保存会提交仍有焦点的文本。跨页的同一字段共享值，每次提交都可以撤销。单页、连续和双页视图按实际渲染的页面定位控件。只读模式、受保护的字段和隐藏的 widget 不提供页内输入。
 
@@ -170,7 +174,9 @@ PDF 核心只为当前开放子路径输出一次闭合。显式 `h`、矩形 `r
 
 读取 AcroForm 后备字段时，列表的空字符串值表示空选区，包括从父字段继承的值。字段查询优先报告整份表单的修改保护原因，再报告单个控件的原因。C31、C32 可查询后备值并显示已有外观，修改请求报告 XFA 保护。实现归 [input-fields.mbt](../../../modules/formats/src/pdf/input-fields.mbt)。
 
-基础线批注使用 `BS/W` 或旧式 `Border` 读取实线宽度。显示和编辑都接受长度为零的引线及关闭的标题。样式编辑保留未移动的端点，写入覆盖完整笔画的普通线外观。非零引线和启用的标题继续受保护。[ISO 32000-1 第 12.5.6.7 节](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
+FreeText 同步写入 `/Contents`、`/DA`、`/DR` 和 `/AP/N`。默认界面可拖动位置、调整框及编辑文字、字号、颜色、填充与边框。文字采用标准 Helvetica WinAnsi 编码。
+
+线批注使用 `BS/W` 或旧式 `Border` 读取实线宽度。起止端帽支持 `None`、`OpenArrow` 和 `ClosedArrow`。测量以 `/Measure /Subtype /RL` 保存比例和单位。端点或比例变化时重算距离标签，并更新含端帽、引出标记和文字的 `/AP/N`。原件中的复杂引线、标题或不支持的比例结构继续受保护。[ISO 32000-1 第 12.5.6.7 节](https://developer.adobe.com/document-services/docs/assets/35e4369068f86065372c18787171a17e/PDF_ISO_32000-1.pdf)
 
 ### 真正脱敏与格式转换
 
@@ -180,11 +186,13 @@ PDF 核心只为当前开放子路径输出一次闭合。显式 `h`、矩形 `r
 
 清理副本移除批注、交互字段、链接、元数据、附件及旧修订，自动丢弃隐形文字；不复制原内容流和整份原字体。幸存字形重建为无源提示程序、无自定义字形名和源身份的独立字体，保留必要授权记录；未知嵌入许可拒绝。无法精确重建的字体轮廓也拒绝。输出重新打开核对幸存语义和图片；普通黑框覆盖、删除对象及源保存仍不能代替此入口。
 
-`defaultPdfOfficeBudget` / `convertPdfOffice` 使用目标 Office 包预算。请求指定 revision、pages、docx/xlsx/pptx、profile 和 acceptLoss；返回 status、warnings、reason、源页到目标页映射及可选 bytes。status 为 `success`、`completed-with-loss`、`needs-acceptance` 或 `failed`。默认不接受损失；需接受时不给输出字节，调用方查看逐页警告后显式重试。
+`defaultPdfOfficeBudget` / `convertPdfOffice` 使用目标 Office 包预算。请求指定 revision、pages、docx/xlsx/pptx、profile 和 acceptLoss。结果提供 status、warnings、reason、diagnostics、源页到目标页映射及可选 bytes。诊断含页、对象类别、代码、源层序和说明。status 为 `success`、`completed-with-loss`、`needs-acceptance` 或 `failed`。有损转换须在查看诊断后显式重试并设置 `acceptLoss` 才提供输出字节。
 
-DOCX 转为单栏原生段落、明确线框表格及图片，多栏结构拒绝。XLSX 识别具有明确边界的表格，保留合并单元格及严格数值；前导零保留字符串，公式不从 PDF 恢复，表外内容报告损失。PPTX 每源页生成一张幻灯片，使用原生文本框、图片、简单线形/矩形及表格。字体不嵌入目标 Office，边框归一化、混合行样式及绘制顺序变化明确报告损失。转换使用有界源提取，未知 Unicode 和解释失败拒绝；纯扫描页返回需要 OCR 的原因。当前不提供 OCR、原 Office 文件恢复或通用跨格式文档模型。
+DOCX 以原生段落、双栏或三栏分节、线框表格和图片重建按栏阅读顺序。通栏标题及脚注保留为流式段落，版面和阅读顺序带近似诊断。XLSX 保留有边框表格的跨行或跨列合并，也识别稳定对齐的无边框数值表。货币和百分比保留数值与格式，前导零及公式形状文本保留原字符串。表外内容和不确定区域报告损失。PPTX 每源页生成一张幻灯片，按源层序写入可编辑文本框、路径、旋转或裁剪图片及表格。复杂着色、透明、混合行样式和其他近似项给出诊断。字体不嵌入目标包。转换拒绝未知 Unicode 或无法安全解释的输入。纯扫描页需要独立 OCR。
 
 ### PDF 派生输出
+
+`saveEncryptedPdf` / `PdfEditor.operations.saveEncryptedPdf` 返回 V4/R4 AESV2 派生 PDF。指定不同的 `userPassword` 和 `ownerPassword`，每个密码为 1–32 字节 PDFDocEncoding。可限制 `Edit`、`Annotate`、`FillForms` 和 `Assemble`。宿主提供密码学随机字节。密码只随加密请求传递，快照及历史中不含密码。签名、已加密、结构恢复与其他受保护源拒绝改写。此输出不改变源 revision 或保存基线。
 
 `PdfEditor.operations.exportPageImages(format, pages?, scale?, outputBytes?)` 返回逐页 `EditorOutput[]`，format 为 png/jpeg；使用同一 PDF 绘制路径逐页生成。绘制不完整时拒绝。输出页须非空且去重，累积字节受明确预算约束；后台视图按需复用并释放，不切换活动页。PNG/JPEG 是平台栅格结果，文本、字段和批注不再可交互。
 

@@ -17,6 +17,8 @@ pub(all) struct PdfReadLine {
   width : Double
   height : Double
   rotation : Double
+  primitive : Int32
+  lastPrimitive : Int32
 }
 
 ///|

@@ -1,0 +1,44 @@
+{
+  "file": "pdf_crypt_encrypt_r4.mbt",
+  "originalSha256": "1778abd4ed95729d1aea54c1821bb52564c91ee710d349ed689aa437ccf9010a",
+  "patchedSha256": "e94513501edaa017c800eb804d53fcf131f0fe93dbc753443d1fa98b284b19b9",
+  "lineEdits": [
+    [
+      78,
+      2,
+      [
+        "  let (document, id) = self.with_file_id(file_id~)",
+        "  document.encrypt_aesv2_given_id(user_password, owner_password, denied_permissions, iv_provider, encrypt_metadata, id)",
+        "}",
+        "",
+        "///|",
+        "/// Encrypt an SDK-derived document with a fresh, explicit 16-byte file ID.",
+        "pub fn PdfDocument::sdk_encrypt_128bit_aesv2(",
+        "  self : PdfDocument,",
+        "  user_password : BytesView,",
+        "  owner_password : BytesView,",
+        "  denied_permissions : ArrayView[@crypt_core.PdfPermission],",
+        "  iv_provider : (Int, Int, Int) -> @core.PdfBytes raise @core.PdfError,",
+        "  file_id~ : BytesView,",
+        ") -> PdfDocument raise @core.PdfError {",
+        "  guard file_id.length() == 16 else { raise @core.PdfError::SoftError(\"AESV2 requires a fresh 16-byte file ID\") }",
+        "  let document = self.copy()",
+        "  document.set_trailer_dict(document.trailer_dict().add_dict_entry(pdf_crypt_id_name, pdf_crypt_file_id_object(file_id)))",
+        "  document.encrypt_aesv2_given_id(user_password, owner_password, denied_permissions, iv_provider, true, file_id)",
+        "}",
+        "",
+        "///|",
+        "fn PdfDocument::encrypt_aesv2_given_id(",
+        "  document : PdfDocument,",
+        "  user_password : BytesView,",
+        "  owner_password : BytesView,",
+        "  denied_permissions : ArrayView[@crypt_core.PdfPermission],",
+        "  iv_provider : (Int, Int, Int) -> @core.PdfBytes raise @core.PdfError,",
+        "  encrypt_metadata : Bool,",
+        "  id : BytesView,",
+        ") -> PdfDocument raise @core.PdfError {",
+        "  let no_encrypt_metadata = !encrypt_metadata"
+      ]
+    ]
+  ]
+}

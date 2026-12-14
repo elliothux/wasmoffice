@@ -126,14 +126,16 @@ fn Session::adjustment_reason(self : Session, object : Object) -> String {
   if !reason.is_empty() {
     return reason
   }
-  if object.adjustment_values().is_empty() {
+  if object.custom is None && object.adjustment_values().is_empty() {
     return "This shape has no supported adjustments"
   }
   try {
-    guard object.source.child("spPr", uri=presentation_uri) is Some(properties) &&
-      properties.child("prstGeom") is Some(geometry) &&
-      geometry.node.attribute("prst") == Some(object.preset) else {
-      return "Adjustments require local preset geometry"
+    guard object.managed_adjustment_source() is Some(geometry) else {
+      return "Adjustments require local shape geometry"
+    }
+    if object.custom is Some(_) &&
+      object.managed_adjustment_handles().is_empty() {
+      return "This shape has no supported adjustments"
     }
     let nodes = object.source.tree.document.nodes()
     for node in nodes {
@@ -241,6 +243,11 @@ fn Session::adjust_shape(
   let changes = []
   for id in self.selection.objects {
     let object = self.current().object(id)
+    guard object.custom is None else {
+      @failure.reject(
+        "invalid-operation", "Drag the native geometry adjustment handle",
+      )
+    }
     let reason = self.adjustment_reason(object)
     guard reason.is_empty() else {
       @failure.reject("protected-content", reason)

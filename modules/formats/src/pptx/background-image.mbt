@@ -125,11 +125,24 @@ fn Slide::image_keys(
       if paragraph.picture is Some((key, _)) && !keys.contains(key) {
         keys.push(key)
       }
+      for run in paragraph.runs {
+        if run.paint.bind(paint => paint.fill) is Some(Picture(key, _, _, _, _)) &&
+          !keys.contains(key) {
+          keys.push(key)
+        }
+      }
     }
     if object.shadow is Some(shadow) &&
       shadow.image is Some(image) &&
       !keys.contains(image.key) {
       keys.push(image.key)
+    }
+    if object.effects is Some(effects) {
+      for effect in effects.masks() {
+        if effect.image is Some(image) && !keys.contains(image.key) {
+          keys.push(image.key)
+        }
+      }
     }
     if object.image is Some(key) && !keys.contains(key) {
       keys.push(key)

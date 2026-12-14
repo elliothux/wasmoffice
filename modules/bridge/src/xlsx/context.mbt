@@ -7,6 +7,7 @@ priv struct XlsxInputLimits {
   imageBytes : Int32
   rgbaBytes : Int32
   delimitedBytes : Int32
+  externalWorkbookBytes : Int32
 }
 
 ///|
@@ -35,6 +36,7 @@ pub struct Context {
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
   mut xlsx : @model.Session?
+  mut goal_search : @model.GoalSearch?
   mut closed : Bool
   images : @layout.Images
   mut layout_id : Int32
@@ -51,6 +53,7 @@ pub fn new_context() -> Context {
     outlines: @common.OutlineDelta::new(),
     domains: @common.DomainDelta::new(),
     xlsx: None,
+    goal_search: None,
     closed: false,
     images: @layout.Images::new(),
     layout_id: 0,
@@ -138,6 +141,7 @@ pub fn close(context : Context) -> Unit {
     session.close()
   }
   context.xlsx = None
+  context.goal_search = None
   context.xlsx_print = None
   context.images.clear()
 }

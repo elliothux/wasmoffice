@@ -18,6 +18,7 @@ fn Pagination::split_table_row(
     bottom
   let indices = Array::make(cells.length(), 0)
   let origins = Array::make(cells.length(), 0.0)
+  let mut diagonal_start = 0.0
   // cantSplit moves the row first, but oversized rows must still make progress.
   if self.y > self.page.top &&
     (!table.splitRows[row] || minimum + bottom > limit - self.y) {
@@ -150,9 +151,31 @@ fn Pagination::split_table_row(
       }
       x += width
     }
-    table.paint_borders(self.pages.last().unwrap(), row, row, left, self.y, [
-      height,
-    ])
+    let frame = self.pages.last().unwrap()
+    table.paint_borders(
+      frame,
+      row,
+      row,
+      left,
+      self.y,
+      [height],
+      diagonals=false,
+    )
+    let diagonal_end = if pending || minimum > available {
+      (diagonal_start + height / (whole - bottom).max(height)).min(0.999999)
+    } else {
+      1.0
+    }
+    table.paint_row_diagonals(
+      frame,
+      row,
+      left,
+      self.y,
+      [height][:],
+      diagonal_start,
+      diagonal_end,
+    )
+    diagonal_start = diagonal_end
     minimum = (minimum - height).max(0)
     self.y += height
     if pending || minimum > 0 {

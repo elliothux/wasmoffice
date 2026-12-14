@@ -2,6 +2,7 @@
 package "wasmoffice/formats/internal/chart"
 
 import {
+  "moonbitlang/core/set",
   "wasmoffice/core/failure",
   "wasmoffice/core/opc",
   "wasmoffice/core/xml",
@@ -9,19 +10,33 @@ import {
 }
 
 // Values
+pub const ChartExRelationship : String = "http://schemas.microsoft.com/office/2014/relationships/chartEx"
+
+pub const ChartExUri : String = "http://schemas.microsoft.com/office/drawing/2014/chartex"
+
 pub fn is_bar_point_chart(String) -> Bool
 
 pub fn link(@opc.Package, String, String, String, Map[String, @xml.Document]) -> String raise @failure.Failure
+
+pub fn link_type(@opc.Package, String, String, String, Map[String, @xml.Document]) -> String raise @failure.Failure
 
 pub fn markup(@layout.ChartData, String) -> String raise @failure.Failure
 
 pub fn read(@opc.Package, String, Map[String, @xml.Document]) -> Resource raise @failure.Failure
 
+pub fn read_combination(@opc.Package, String, Map[String, @xml.Document], Array[String], (Int32) -> (String, Double) raise @failure.Failure) -> Resource raise @failure.Failure
+
 pub fn read_data(String, @xml.Document) -> (@layout.ChartData, String) raise @failure.Failure
+
+pub fn read_extended(@opc.Package, String, Map[String, @xml.Document], Array[String]) -> Resource raise @failure.Failure
+
+pub fn read_native_cartesian_preview(@opc.Package, String, Map[String, @xml.Document], Array[String], (Int32) -> (String, Double) raise @failure.Failure) -> Resource raise @failure.Failure
 
 pub fn read_native_pie(@opc.Package, String, Map[String, @xml.Document], (Int32) -> (String, Double) raise @failure.Failure) -> Resource raise @failure.Failure
 
 pub fn read_worksheet(String, @xml.Document) -> WorksheetChart raise @failure.Failure
+
+pub fn refresh_presentation_cache(String, @xml.Document, (String, Bool) -> Array[String] raise @failure.Failure) -> (@xml.Document, @xml.Edit) raise @failure.Failure
 
 pub fn worksheet_color_valid(String) -> Bool
 
@@ -31,6 +46,18 @@ pub fn worksheet_color_valid(String) -> Bool
 type CircularFill
 
 type CircularSeries
+
+pub struct CombinationChart {
+  // private fields
+}
+
+pub struct ExtendedChart {
+  kind : String
+  subtotals : @set.Set[Int32]
+  colors : Array[String]
+  gap : Double
+  labels : Bool
+}
 
 pub struct NativeArea {
   frame_fill : String
@@ -193,8 +220,11 @@ pub(all) struct Resource {
   workbook : String
   data : @layout.ChartData
   native_pie : NativePie?
+  extended : ExtendedChart?
+  combination : CombinationChart?
 }
 pub fn Resource::paint(Self, Double, Double, @layout.TextProbe, Map[String, String]) -> Array[@layout.PositionedPrimitive] raise @failure.Failure
+pub fn Resource::uses_cartesian_preview(Self) -> Bool
 
 pub(all) struct WorksheetChart {
   data : @layout.ChartData

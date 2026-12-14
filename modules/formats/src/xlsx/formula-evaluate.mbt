@@ -93,11 +93,39 @@ fn Expression::evaluate(
     @failure.reject("limit-exceeded", "Formula evaluation depth exceeded")
   }
   match self {
+    Omitted => Blank
+    ArrayLiteral(_)
+    | Invocation(_, _)
+    | External(_, _)
+    | Unary("@" | "#", _)
+    | Function(
+      "FILTER"
+      | "SORT"
+      | "SORTBY"
+      | "UNIQUE"
+      | "SEQUENCE"
+      | "LET"
+      | "LAMBDA"
+      | "ISOMITTED"
+      | "MAP"
+      | "REDUCE"
+      | "SCAN"
+      | "MAKEARRAY"
+      | "BYROW"
+      | "BYCOL",
+      _,
+    ) =>
+      self
+      .evaluate_value({ sheets, sheet, values, work, }, depth, hyperlink~)
+      .cell()
+    Named(None, name) if work.names.scratch.lexical.get(lexical_name(name))
+      is Some(value) => value.cell()
     Named(_, _) | Structured(_, _) =>
       self
       .resolve_names(sheets, sheet, work.origin, work)
       .evaluate(sheets, sheet, values, work, depth + 1, hyperlink~)
     Constant(value) => value
+    SheetSpan(_, _, _) => Error("#VALUE!")
     Reference(name, first, last) => {
       if last is Some(last) && last.address != first.address {
         return Error("#VALUE!")
@@ -184,20 +212,68 @@ fn Expression::evaluate(
         _ => Error("#VALUE!")
       }
     }
-    Function("TODAY", _) => {
+    Function(name, args) if supports_sheet_span(name) &&
+      args.any(arg => arg is SheetSpan(_, _, _)) => {
+      let expanded = []
+      for arg in args {
+        if arg is SheetSpan(first, last, reference) {
+          expanded.append(
+            sheet_span_references(first, last, reference, sheets, sheet),
+          )
+        } else {
+          expanded.push(arg)
+        }
+      }
+      Expression::Function(name, expanded).evaluate(
+        sheets,
+        sheet,
+        values,
+        work,
+        depth + 1,
+        hyperlink~,
+      )
+    }
+    Function(name, args) if information_formula(name) =>
+      information_function(name, args, { sheets, sheet, values, work, }, depth).cell()
+    Function(name, args) if extended_text_arity(name) is Some(_) =>
+      extended_text_function(
+        name,
+        args,
+        { sheets, sheet, values, work, },
+        depth,
+      )
+    Function(name, args) if array_shape_arity(name) is Some(_) =>
+      array_shape_function(name, args, { sheets, sheet, values, work, }, depth).cell()
+    Function(name, args) if extended_date_arity(name) is Some(_) =>
+      extended_date_function(
+        name,
+        args,
+        { sheets, sheet, values, work, },
+        depth,
+      )
+    Function(name, args) if financial_arity(name) is Some(_) =>
+      financial_function(name, args, { sheets, sheet, values, work, }, depth)
+    Function(name, args) if text_delimiter_arity(name) is Some(_) =>
+      delimiter_function(name, args, { sheets, sheet, values, work, }, depth).cell()
+    Function(name, args) if extended_statistics_arity(name) is Some(_) =>
+      extended_statistics(name, args, { sheets, sheet, values, work, }, depth).cell()
+    Function(name, args) if extended_lookup_arity(name) is Some(_) =>
+      extended_lookup(name, args, { sheets, sheet, values, work, }, depth)
+    Function("TODAY" | "NOW" as name, _) => {
       guard work.calendar_date is Some((year, month, day)) else {
         @failure.reject("unsupported-formula", today_date_required)
       }
-      Number(date_serial(year, month, day, work.date1904).to_double())
+      let serial = date_serial(year, month, day, work.date1904).to_double()
+      Number(
+        if name == "NOW" {
+          serial + work.names.scratch.calendar_time
+        } else {
+          serial
+        },
+      )
     }
-    Function("RAND", _) => {
-      guard work.random is Some(random) else {
-        @failure.reject(
-          "unsupported-formula", "RAND requires platform entropy and cell calculation",
-        )
-      }
-      Number(random.double())
-    }
+    Function("RAND" | "RANDARRAY" | "RANDBETWEEN" as name, args) =>
+      random_formula(name, args, { sheets, sheet, values, work, }, depth).cell()
     Function("IF", args) =>
       match
         logical_value(args[0].evaluate(sheets, sheet, values, work, depth + 1)) {
@@ -262,14 +338,7 @@ fn Expression::evaluate(
         "WEEKDAY", "WEEKNUM", "ISOWEEKNUM",
       ].contains(name) =>
       date_function(name, args, sheets, sheet, values, work, depth)
-    Function(name, args) if [
-        "ABS", "INT", "MOD", "ROUND", "ROUNDUP", "ROUNDDOWN", "SQRT", "POWER", "PI",
-        "SIN", "COS", "TAN", "ACOS", "ASIN", "ATAN", "ATAN2", "EXP", "LN", "LOG",
-        "LOG10", "RADIANS", "DEGREES", "SINH", "COSH", "TANH", "ACOSH", "ASINH",
-        "ATANH", "SIGN", "CEILING.MATH", "FLOOR.MATH", "CEILING.PRECISE", "FLOOR.PRECISE",
-        "CEILING", "FLOOR", "TRUNC", "FACT", "FACTDOUBLE", "COMBIN", "COMBINA", "MROUND",
-        "QUOTIENT",
-      ].contains(name) =>
+    Function(name, args) if numeric_formula(name) =>
       numeric_function(name, args, sheets, sheet, values, work, depth)
     Function(name, args) if [
         "LEN", "LEFT", "RIGHT", "MID", "TRIM", "UPPER", "LOWER", "CONCAT", "CONCATENATE",
@@ -326,25 +395,21 @@ fn Expression::evaluate(
         "MAXIFS",
       ].contains(name) =>
       conditional_function(name, args, sheets, sheet, values, work, depth)
+    Function(name, _) if work.names.scratch.lexical.contains(lexical_name(name)) ||
+      formula_definition(work.names, sheet, name) is Some(_) =>
+      self
+      .evaluate_value({ sheets, sheet, values, work, }, depth, hyperlink~)
+      .cell()
     Function(name, args) => {
       let numbers : Array[Double] = []
       for arg in args {
         if arg is Reference(target, first, last) {
-          let target = referenced_sheet(sheets, sheet, target)
-          let last = last.unwrap_or(first)
-          let range = first.range(last)
-          for key, cell in sheets[target].cells {
-            work.spend()
-            if !range.contains(cell.address) {
-              continue
-            }
-            guard cell.calculation_supported else {
-              @failure.reject(
-                "unsupported-formula",
-                "Formula range contains an unsupported cell value: " + key,
-              )
-            }
-            let value = values.get((target, cell.address)).unwrap_or(cell.value)
+          let range = FormulaRange::{
+            sheet: referenced_sheet(sheets, sheet, target),
+            bounds: first.range(last.unwrap_or(first)),
+          }
+          for offset in aggregate_offsets([range], sheets, work) {
+            let value = range.value(offset, sheets, values, work)
             match value {
               Number(value) => numbers.push(value)
               Error(error) if name != "COUNT" => return Error(error)
@@ -352,11 +417,26 @@ fn Expression::evaluate(
             }
           }
         } else {
-          let value = arg.evaluate(sheets, sheet, values, work, depth + 1)
-          match numeric_value(value) {
-            Number(number) => numbers.push(number)
-            Error(error) if name != "COUNT" => return Error(error)
-            _ => ()
+          let result = arg.evaluate_value(
+            { sheets, sheet, values, work, },
+            depth + 1,
+          )
+          match result {
+            Matrix(array) =>
+              for value in array.cells {
+                work.spend()
+                match value {
+                  Number(number) => numbers.push(number)
+                  Error(error) if name != "COUNT" => return Error(error)
+                  _ => ()
+                }
+              }
+            value =>
+              match numeric_value(value.cell()) {
+                Number(number) => numbers.push(number)
+                Error(error) if name != "COUNT" => return Error(error)
+                _ => ()
+              }
           }
         }
       }

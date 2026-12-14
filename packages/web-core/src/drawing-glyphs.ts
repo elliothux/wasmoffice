@@ -1,4 +1,4 @@
-import type { Canvas2D } from "./canvas-context.js";
+import { hasCoarseCanvasCoverage, type Canvas2D } from "./canvas-context.js";
 import type {
   DrawGlyphRun,
   DrawMatrix,
@@ -13,9 +13,84 @@ type GlyphSegment = { op: string; values: number[] };
 
 export interface GlyphPath {
   path: Path2D;
-  bounds: Point[] | null;
+  bounds: [Point, Point] | null;
   empty?: true;
   segments?: GlyphSegment[] | undefined;
+}
+
+export class GlyphFillTile {
+  private sample: OffscreenCanvasRenderingContext2D | undefined;
+
+  paint(
+    context: Canvas2D,
+    path: Path2D,
+    [min, max]: readonly [Point, Point],
+    pixelBudget: number,
+    replayable: boolean,
+  ): number {
+    const color = context.fillStyle;
+    if (
+      typeof color !== "string" ||
+      context.globalCompositeOperation !== "source-over" ||
+      (!replayable && !hasCoarseCanvasCoverage())
+    )
+      return 0;
+    const { a, b, c, d, e, f } = context.getTransform();
+    // Each device axis can use a different source corner at its extrema.
+    const xFromX0 = a * min.x,
+      xFromX1 = a * max.x,
+      xFromY0 = c * min.y,
+      xFromY1 = c * max.y;
+    const yFromX0 = b * min.x,
+      yFromX1 = b * max.x,
+      yFromY0 = d * min.y,
+      yFromY1 = d * max.y;
+    const left =
+      Math.floor(Math.min(xFromX0, xFromX1) + Math.min(xFromY0, xFromY1) + e) -
+      1;
+    const top =
+      Math.floor(Math.min(yFromX0, yFromX1) + Math.min(yFromY0, yFromY1) + f) -
+      1;
+    const right = Math.max(xFromX0, xFromX1) + Math.max(xFromY0, xFromY1) + e;
+    const bottom = Math.max(yFromX0, yFromX1) + Math.max(yFromY0, yFromY1) + f;
+    const width = Math.ceil(right) - left + 1;
+    const height = Math.ceil(bottom) - top + 1;
+    const area = width * height;
+    if (!(width > 0 && height > 0 && area <= Math.min(32768, pixelBudget)))
+      return 0;
+    const sample = (this.sample ??=
+      new OffscreenCanvas(width, height).getContext("2d", {
+        willReadFrequently: true,
+      }) ?? undefined);
+    if (!sample) return 0;
+    const tile = sample.canvas;
+    // Shrink before growing so intermediate dimensions stay within the pixel cap.
+    if (tile.width > width) tile.width = width;
+    if (tile.height !== height) tile.height = height;
+    if (tile.width < width) tile.width = width;
+    sample.resetTransform();
+    sample.clearRect(0, 0, width, height);
+    sample.fillStyle = color;
+    sample.setTransform(a, b, c, d, e - left, f - top);
+    sample.fill(path);
+    context.resetTransform();
+    context.drawImage(tile, left, top);
+    return area;
+  }
+
+  clear(): void {
+    if (this.sample) this.sample.canvas.width = this.sample.canvas.height = 0;
+    this.sample = undefined;
+  }
+}
+
+export function translateGlyphOrigin(
+  matrix: DrawMatrix,
+  x: number,
+  y: number,
+): DrawMatrix {
+  const { a, b, c, d, e, f } = matrix;
+  return { a, b, c, d, e: a * x + c * y + e, f: b * x + d * y + f };
 }
 
 export function compileGlyphPath(source: string): GlyphPath {
@@ -189,6 +264,8 @@ export function drawGlyphs(
   availablePixels: number,
   remainingWork: number,
   glyphMasks?: StrokeMaskCache,
+  fillTile?: GlyphFillTile,
+  replayable = false,
 ): number {
   let work = 0;
   const matrix = pixelSize ? context.getTransform() : undefined;
@@ -307,8 +384,21 @@ export function drawGlyphs(
                   : Math.floor(m.f),
           );
         }
-        context.fill(path);
-        if (strokeWidth > 0) {
+        if (strokeWidth === 0) {
+          const pixels =
+            rasterMode === "fractional" && !pixelSize && outline.bounds
+              ? (fillTile?.paint(
+                  context,
+                  path,
+                  outline.bounds,
+                  Math.min(availablePixels, remainingWork - work),
+                  replayable,
+                ) ?? 0)
+              : 0;
+          if (!pixels) context.fill(path);
+          work += pixels;
+        } else {
+          context.fill(path);
           context.strokeStyle = context.fillStyle;
           context.lineWidth = strokeWidth;
           context.lineJoin = "miter";
@@ -341,7 +431,7 @@ export function drawGlyphs(
             )
           )
             context.stroke(path);
-          else work += before - budget.samples;
+          work += before - budget.samples;
         }
       } finally {
         context.restore();

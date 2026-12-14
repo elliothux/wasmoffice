@@ -85,7 +85,7 @@ fn Pagination::widow_breaks(
     let next_width = next.width - next.left - next.right
     if next_width != page.width - page.left - page.right {
       let next_lines = fn(offset : Int32) raise @failure.Failure {
-        let lines = if self.wrapping.any(rect => rect.wrapping == "square") {
+        let lines = if self.wrapping.any(rect => fragmented_wrap(rect.wrapping)) {
           self.square_lines(
             probe,
             paragraph,

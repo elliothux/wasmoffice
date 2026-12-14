@@ -27,7 +27,7 @@ fn read_object(
   let nv = source.child(nv_name, uri=presentation_uri)
   let identity = nv.bind(item => item.child("cNvPr", uri=presentation_uri))
   let id = if identity is Some(item) {
-    source_identity(item.node.attribute("id").unwrap_or(""))
+    source.tree.shape_identity(item.node)
   } else if ["sp", "pic", "grpSp", "graphicFrame", "cxnSp"].contains(
       source.node.name,
     ) {
@@ -121,7 +121,12 @@ fn read_object(
     "graphicFrame" if source
       .child("graphic")
       .bind(item => item.child("graphicData"))
-      .bind(item => item.child("chart", uri=chart_uri))
+      .bind(item => {
+        match item.child("chart", uri=chart_uri) {
+          Some(_) as chart => chart
+          None => item.child("chart", uri=@chart.ChartExUri)
+        }
+      })
       is Some(_) => "chart"
     _ => "unsupported"
   }
@@ -140,7 +145,14 @@ fn read_object(
     if preset == "uturnArrow" {
       uturn_adjustments(guides)
     } else {
-      (read_shape_adjustments(guides, preset), (0.4375, 0.75))
+      (
+        read_shape_adjustments(
+          guides,
+          preset,
+          allow_signed_bends=source.node.name == "cxnSp",
+        ),
+        (0.4375, 0.75),
+      )
     }
   } catch {
     @failure.Failure(code="unsupported-geometry", message~, ..) => {
@@ -150,17 +162,32 @@ fn read_object(
     error => raise error
   }
   let polyline = preset_polyline(preset, adjustments)
-  let custom_geometry = custom.map(source => {
-    let value = read_custom_geometry(source)
-    ignore(
-      value.resolve(
-        geometry.map(g => g.width).unwrap_or(0),
-        geometry.map(g => g.height).unwrap_or(0),
-      ),
-    )
-    value
-  }) catch {
+  let managed = try {
+    match custom {
+      Some(source) => Some(read_custom_geometry(source))
+      None if !legacy_shape(preset) => read_data_preset(preset, guides)
+      None => None
+    }
+  } catch {
     @failure.Failure(code="unsupported-geometry", message~, ..) => {
+      diagnostic = message
+      None
+    }
+    error => raise error
+  }
+  let custom_geometry = try {
+    if managed is Some(value) && geometry is Some(g) {
+      ignore(value.resolve(g.width, g.height))
+    }
+    managed
+  } catch {
+    @failure.Failure(code="unsupported-geometry", message~, ..) => {
+      // Only resolvable geometry can use the expanded guide budget.
+      if managed is Some(value) && value.guide_count > 128 {
+        @failure.reject(
+          "limit-exceeded", "Unresolved custom geometry exceeds the guide budget",
+        )
+      }
       diagnostic = message
       None
     }
@@ -170,22 +197,48 @@ fn read_object(
     (!supported_shape(preset) && polyline.is_empty() && custom_geometry is None) ||
     (
       custom is Some(_) &&
-      (source.node.name != "sp" || !children(properties, "prstGeom").is_empty())
+      (
+        !["sp", "pic", "cxnSp"].contains(source.node.name) ||
+        !children(properties, "prstGeom").is_empty()
+      )
     ) {
-    diagnostic = "Unsupported object geometry: " +
-      source.node.name +
-      "/" +
-      preset
+    if diagnostic.is_empty() {
+      diagnostic = "Unsupported object geometry: " +
+        source.node.name +
+        "/" +
+        preset
+    }
   }
-  let mut approximation = ""
-  if preset == "curvedConnector3" && (adjustments.0 < 0 || adjustments.0 > 1) {
+  let mut approximation = custom_geometry
+    .map(value => value.edit_reason)
+    .unwrap_or("")
+  if (curved_connector(preset) || !polyline.is_empty()) &&
+    [adjustments.0, adjustments.1, adjustments.2].any(v => v < 0 || v > 1) {
     read_only = ConnectorBendReason
-    if geometry is Some(g) && !signed_bend_within_bounds(g, adjustments.0) {
+    if geometry is Some(g) && !signed_bend_within_bounds(g, adjustments) {
       diagnostic = "Connector bend exceeds drawing bounds"
+    } else {
+      approximation = ConnectorBendReason
     }
   }
   let geometry_missing = !diagnostic.is_empty()
   let shadow = read_outer_shadow(theme, source, chain, properties) catch {
+    @failure.Failure(code="unsupported-style", message~, ..) => {
+      approximation = message
+      None
+    }
+    error => raise error
+  }
+  let effects = read_graphic_effects(theme, chain, properties) catch {
+    @failure.Failure(code="unsupported-style", message~, ..) => {
+      approximation = message
+      None
+    }
+    error => raise error
+  }
+  let projection = read_shape_projection(theme, properties, report=message => {
+    approximation = message
+  }) catch {
     @failure.Failure(code="unsupported-style", message~, ..) => {
       approximation = message
       None
@@ -212,6 +265,7 @@ fn read_object(
         })
       })
     let mut gradient = None
+    let mut gradient_fixed = false
     let mut image_fill = None
     let (shape_fill, fill_source) = if first_fill is Some(first) {
       if kind == "shape" &&
@@ -230,8 +284,17 @@ fn read_object(
           _ => (("", 1.0), None)
         }
       } else if first.child("gradFill") is Some(fill) {
-        ignore(paint_fill(first))
-        gradient = Some(shape_gradient(fill, theme, None))
+        ignore(
+          paint_fill(
+            first,
+            check_fixed_gradient=false,
+            report_path_gradient=approximate_effect,
+          ),
+        )
+        gradient = Some(
+          shape_gradient(fill, theme, None, report=approximate_effect),
+        )
+        gradient_fixed = !flag(fill.node, "rotWithShape", default=true)
         (("", 1.0), None)
       } else if first.child("blipFill") is Some(fill) {
         ignore(paint_fill(first, check_image=false))
@@ -260,7 +323,10 @@ fn read_object(
             Some((item, Some(ph))),
           )
         "gradFill" => {
-          gradient = Some(shape_gradient(item, theme, Some(ph)))
+          gradient = Some(
+            shape_gradient(item, theme, Some(ph), report=approximate_effect),
+          )
+          gradient_fixed = !flag(item.node, "rotWithShape", default=true)
           (("", 1.0), None)
         }
         "blipFill" => {
@@ -295,14 +361,25 @@ fn read_object(
     } else {
       None
     }
-    let stroke = fill_rgba(theme, lines, placeholder~)
+    let stroke = fill_rgba(theme, lines, placeholder~, gradient=fill => {
+      match outline_gradient_color(fill, theme, placeholder, lines) {
+        Some(color) => {
+          approximate_effect("Gradient outline uses the first stop color")
+          (color, 1.0)
+        }
+        None => {
+          approximate_effect("Gradient outline is preserved without paint")
+          ("", 1.0)
+        }
+      }
+    })
     let (join, miter) = line_join(lines)
     let cap = attribute(lines, "cap").unwrap_or("flat")
     ignore(line_cap_code(cap))
     (
       shape_fill.0,
       stroke.0,
-      number(attribute(lines, "w").unwrap_or("12700"), 1, 12700000) / 12700,
+      number(attribute(lines, "w").unwrap_or("12700"), 0, 20116800) / 12700,
       line_dash(lines),
       cap,
       join,
@@ -314,6 +391,7 @@ fn read_object(
       gradient,
       (line_end(lines, "headEnd"), line_end(lines, "tailEnd")),
       image_fill,
+      gradient_fixed,
     )
   })() catch {
     @failure.Failure(code~, message~, ..) if code == "unsupported-style" ||
@@ -334,9 +412,18 @@ fn read_object(
         None,
         (no_line_end(), no_line_end()),
         None,
+        false,
       )
     }
     error => raise error
+  }
+  if paint.14 {
+    approximate_effect(FixedShapeGradientReason)
+  }
+  if effects.bind(effect => effect.glow) is Some(_) &&
+    !paint.1.is_empty() &&
+    paint.8 > 0 {
+    approximate_effect("Shape glow preview omits the line stroke")
   }
   let (plain_paragraphs, body, limitation) = read_text(
     opc,
@@ -398,6 +485,15 @@ fn read_object(
   } else {
     None
   }
+  let geometry = match (geometry, table) {
+    (Some(bounds), Some(table)) =>
+      Some({
+        ..bounds,
+        width: table.widths.fold(init=0.0, (sum, width) => sum + width),
+        height: table.rows.fold(init=0.0, (sum, row) => sum + row.height),
+      })
+    _ => geometry
+  }
   let chart = if kind == "chart" {
     Some(read_chart(opc, source, parts, theme)) catch {
       @failure.Failure(message~, ..) => {
@@ -410,6 +506,8 @@ fn read_object(
   }
   if chart.map(c => c.native_pie is Some(_)).unwrap_or(false) {
     read_only = "Native circular chart appearance is read-only"
+  } else if chart.map(c => c.uses_cartesian_preview()).unwrap_or(false) {
+    approximate_effect("Native Cartesian chart uses a read-only cache preview")
   }
   let paragraphs = table
     .map(table => {
@@ -462,7 +560,7 @@ fn read_object(
       if target is Some(target) {
         let reason = cache.embedded_raster_reason(opc, target, parts, media)
         if reason.is_empty() {
-          image = Some(raster_duotone_key(target, theme, blip, report_effect))
+          image = Some(raster_effect_key(target, theme, blip, report_effect))
         } else {
           diagnostic = reason
         }
@@ -474,9 +572,12 @@ fn read_object(
       diagnostic = "Missing embedded image"
     }
     if blip_fill.child("srcRect") is Some(rect) {
-      crop = read_image_crop(rect)
+      crop = read_image_crop(rect, allow_empty=true)
+      if empty_image_crop(crop) && read_only.is_empty() {
+        read_only = "Picture has an empty source rectangle"
+      }
     }
-    if blip_fill.child("tile") is Some(_) {
+    if blip_fill.child("tile") is Some(_) && !empty_image_crop(crop) {
       try {
         let (key, source_crop, source_opacity, source_tile, source_insets) = read_shape_image(
           opc,
@@ -503,6 +604,7 @@ fn read_object(
   }
   if image is Some(_) &&
     tile is None &&
+    !empty_image_crop(crop) &&
     geometry is Some(g) &&
     ![Some("0"), Some("false")].contains(
       effective_image_rotation_attribute(source, kind, paint.9),
@@ -565,6 +667,7 @@ fn read_object(
     default_placeholder_bounds,
     may_have_placeholder,
     text_rect: None,
+    diagram_text_frame: None,
     preset,
     custom: custom_geometry,
     polyline,
@@ -573,6 +676,7 @@ fn read_object(
     uturn_turn,
     fill: paint.0,
     gradient: paint.11,
+    gradient_fixed: paint.14,
     stroke: paint.1,
     line_width: paint.2,
     dash: paint.3,
@@ -595,6 +699,8 @@ fn read_object(
     chart,
     metafile: None,
     shadow,
+    effects,
+    projection,
     body,
     read_only,
     text_reason,
@@ -616,9 +722,9 @@ fn read_object(
       }
     error => raise error
   }
-  let resolved = resolved.with_shadow_image() catch {
+  let resolved = resolved.with_effect_images() catch {
     @failure.Failure(code="unsupported-style", message~, ..) => {
-      let resolved = { ..resolved, shadow: None, }
+      let resolved = { ..resolved, shadow: None, effects: None, }
       if resolved.diagnostic.is_empty() {
         {
           ..resolved,
@@ -640,7 +746,8 @@ fn read_object(
     ) else {
     return resolved
   }
-  let protection = if !reason.is_empty() {
+  let protection = if !reason.is_empty() &&
+    reason != "Group members are read-only" {
     reason
   } else if move_locked || size_locked {
     if resolved.kind == "image" &&
@@ -655,6 +762,10 @@ fn read_object(
     } else {
       "Object transform is locked"
     }
+  } else if resolved.chart is Some({ extended: Some(_), .. }) {
+    "Extended chart source is read-only"
+  } else if resolved.chart is Some({ combination: Some(_), .. }) {
+    "Combination chart source is read-only"
   } else if !resolved.parent.is_empty() {
     "Group members are read-only"
   } else {

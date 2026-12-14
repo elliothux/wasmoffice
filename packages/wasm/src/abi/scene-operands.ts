@@ -81,6 +81,11 @@ export class SceneOperands<Body> {
     op: "clipRect",
     rect: rect(),
   };
+  private readonly imageFrame: Command<"clipRect"> = {
+    op: "clipRect",
+    rect: rect(),
+    imageFrame: true,
+  };
   private readonly clipPath: Extract<Command<"clipPath">, { path: unknown }> = {
     op: "clipPath",
     path: [],
@@ -203,6 +208,9 @@ export class SceneOperands<Body> {
         else delete command.shading;
         return command;
       }
+      case 25:
+        cursor.rect(this.imageFrame.rect);
+        return this.imageFrame;
       case 10:
         this.style.style = cursor.style();
         return this.style;
@@ -235,6 +243,8 @@ export class SceneOperands<Body> {
       case 17:
         if (cursor.bool()) this.mask.luminosity = true;
         else delete this.mask.luminosity;
+        this.mask.backdrop = cursor.string();
+        this.mask.transfer = cursor.string();
         this.mask.mask = nested(cursor.nested());
         this.mask.commands = nested(cursor.nested());
         return this.mask;

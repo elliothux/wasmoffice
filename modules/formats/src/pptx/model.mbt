@@ -18,6 +18,7 @@ priv struct TextRun {
   math : @layout.MathFormula?
   text : String
   parts : Array[(@layout.TextStyle, String)]
+  paint : TextPaint?
 }
 
 ///|
@@ -47,6 +48,7 @@ fn TextRun::display_size(
 priv struct TextParagraph {
   source : Ref
   runs : Array[TextRun]
+  empty_line_style : @layout.TextStyle?
   before : ParagraphGap
   after : ParagraphGap
   spacing : @layout.LineSpacing
@@ -123,6 +125,7 @@ priv struct Object {
   may_have_placeholder : Bool
   // Cached SmartArt text-frame edges, normalized to the shape frame.
   text_rect : (Double, Double, Double, Double)?
+  diagram_text_frame : Geometry?
   preset : String
   custom : CustomGeometry?
   polyline : Array[(Double, Double)]
@@ -131,6 +134,7 @@ priv struct Object {
   uturn_turn : (Double, Double)
   fill : String
   gradient : BackgroundFill?
+  gradient_fixed : Bool
   stroke : String
   fill_alpha : Double
   stroke_alpha : Double
@@ -153,6 +157,8 @@ priv struct Object {
   chart : @chart.Resource?
   metafile : @layout.Metafile?
   shadow : OuterShadow?
+  effects : GraphicEffects?
+  projection : ShapeProjection?
   body : Body
   read_only : String
   text_reason : String
@@ -175,7 +181,7 @@ fn Object::missing_drawable(self : Object) -> Bool {
     "image" => self.image is None && self.metafile is None
     "chart" => self.chart is None
     "table" => self.table is None
-    "group" => false
+    "group" | "diagram" => false
     _ =>
       !self.has_fill() && self.stroke.is_empty() && self.paragraphs.is_empty()
   }
@@ -252,6 +258,7 @@ priv struct History {
   mut created : Array[(Slide, @xml.Document)]
   created_parts : Map[String, @xml.Document]
   created_media : Map[String, Bytes]
+  changed_workbooks : Map[String, (Bytes?, Bytes)]
   mut deleted : Array[Slide]
   removed : Map[String, @xml.Document]
   before : Selection
@@ -281,6 +288,7 @@ priv struct TextGeometry {
   matrix : @layout.Matrix
   lines : Array[@layout.Line]
   transforms : Map[Int32, @layout.Matrix]
+  table_preview : (DrawingTable, Geometry)?
 }
 
 ///|

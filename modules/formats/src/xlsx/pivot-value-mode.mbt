@@ -177,8 +177,8 @@ fn Session::pivot_formats(
 ) -> StyleEdit? raise @failure.Failure {
   let originals : Map[String, (Int32, Int32)] = Map([])
   let body = layout.settings.body(range)
-  let start = range.left + layout.settings.rows.length()
-  for row in (body.top + layout.settings.header_rows())..<=range.bottom {
+  let start = range.left + layout.row_columns()
+  for row in (body.top + layout.header_rows())..<=range.bottom {
     for column in start..<=range.right {
       let address : Address = { row, column, }
       let key = address.name()

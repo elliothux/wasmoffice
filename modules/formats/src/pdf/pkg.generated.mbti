@@ -20,6 +20,8 @@ pub const InkStrokeCount : Int32 = 4096
 
 pub const PageOperationCount : Int32 = 1024
 
+pub const PdfEncryptionEntropyBytes : Int32 = 48
+
 pub const PdfRangeFileBytes : Int32 = 536870912
 
 pub const RedactionRegionCount : Int32 = 4096
@@ -42,7 +44,7 @@ pub fn read_line_text(PdfReadLine) -> String
 
 pub fn read_tables(Array[PdfExtractedPath], Array[PdfReadLine]) -> Array[PdfReadTable] raise @failure.Failure
 
-pub fn read_text_lines(PdfExtraction, Map[String, String], Array[String], Int32) -> Array[PdfReadLine] raise @failure.Failure
+pub fn read_text_lines(PdfExtraction, Map[String, String], Array[String], Int32, structuredGaps? : Bool) -> Array[PdfReadLine] raise @failure.Failure
 
 pub fn read_warning(Array[String], String) -> Unit
 
@@ -52,6 +54,15 @@ pub fn write(@layout.PositionedDocument, @layout.TextProbe, @layout.Images, Int3
 
 // Types and methods
 type PageDisplay
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct PdfAnnotationAppearance {
+  textSize : Double?
+  fill : String?
+  startCap : String?
+  endCap : String?
+  measure : PdfMeasureScale?
+}
 
 #derive(@json.ToJson)
 pub struct PdfAnnotationDetails {
@@ -63,6 +74,7 @@ pub struct PdfAnnotationDetails {
   points : Array[Double]
   strokes : Array[Array[Double]]
   arrow : Bool
+  appearance : PdfAnnotationAppearance?
   replyTo : String
   signature : Bool
 }
@@ -171,6 +183,7 @@ pub(all) struct PdfExtractedImage {
   formDepth : Int32
   clipped : Bool
   simpleForm : Bool
+  crop : (Double, Double, Double, Double)?
   annotation : Bool
   cleanReason : String
 }
@@ -197,6 +210,7 @@ pub(all) struct PdfExtraction {
   textComplete : Bool
   displayComplete : Bool
   diagnostics : Array[String]
+  unsupportedEffects : Array[(Int32, String)]
   glyphs : Array[PdfExtractedGlyph]
   images : Array[PdfExtractedImage]
   paths : Array[PdfExtractedPath]
@@ -272,6 +286,12 @@ pub(all) struct PdfImageCrop {
   y : Double
   width : Double
   height : Double
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct PdfMeasureScale {
+  unitsPerPoint : Double
+  unit : String
 }
 
 #derive(@json.ToJson)
@@ -397,6 +417,8 @@ pub(all) struct PdfReadLine {
   width : Double
   height : Double
   rotation : Double
+  primitive : Int32
+  lastPrimitive : Int32
 }
 
 pub(all) struct PdfReadRun {
@@ -447,6 +469,14 @@ pub(all) struct PdfRedactionRegion {
 }
 pub fn PdfRedactionRegion::to_json(Self) -> @json.Json
 
+#derive(@json.FromJson)
+pub(all) enum PdfSaveRestriction {
+  Edit
+  Annotate
+  FillForms
+  Assemble
+}
+
 #derive(@json.ToJson)
 pub struct PdfSearch {
   page : String
@@ -495,11 +525,11 @@ pub struct PdfSession {
   undo : Array[PdfHistory]
   redo : Array[PdfHistory]
   mut historyBytes : Int32
-  readOnlyReason : String
+  mut readOnlyReason : String
   mut closed : Bool
   // private fields
 }
-pub fn PdfSession::add_drawing_annotation(Self, Int32, String, PdfDrawingAnnotation, strokes? : Array[Array[Double]], signature? : Bool) -> @json.Json raise @failure.Failure
+pub fn PdfSession::add_drawing_annotation(Self, Int32, String, PdfDrawingAnnotation, strokes? : Array[Array[Double]], signature? : Bool, appearance? : PdfAnnotationAppearance) -> @json.Json raise @failure.Failure
 pub fn PdfSession::add_highlight(Self, Int32, Int32, kind? : String) -> @json.Json raise @failure.Failure
 pub fn PdfSession::add_image(Self, Int32, String, PdfPlacement, Int32, Int32, Bytes, @layout.TextProbe, Map[String, String], replace? : String) -> @json.Json raise @failure.Failure
 pub fn PdfSession::add_note(Self, Int32, String, Double, Double, String) -> @json.Json raise @failure.Failure
@@ -521,11 +551,11 @@ pub fn PdfSession::delete_field(Self, Int32, String) -> @json.Json raise @failur
 pub fn PdfSession::delete_object(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::delete_pages(Self, Int32, Array[String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::duplicate_field(Self, Int32, String, String, Double, Double) -> @json.Json raise @failure.Failure
-pub fn PdfSession::edit_annotation(Self, Int32, String, String, PdfAnnotationStyle) -> @json.Json raise @failure.Failure
+pub fn PdfSession::edit_annotation(Self, Int32, String, String, PdfAnnotationStyle, appearance? : PdfAnnotationAppearance) -> @json.Json raise @failure.Failure
 pub fn PdfSession::export_redaction(Self, Int32, Array[PdfRedactionRegion], @layout.TextProbe, Map[String, String], decoded? : @layout.Images) -> (Bytes, Array[String]) raise @failure.Failure
 pub fn PdfSession::export_text(Self, Int32, Array[String], String, @layout.TextProbe, Map[String, String], decoded? : @layout.Images) -> (Bytes, Array[String]) raise @failure.Failure
 pub fn PdfSession::extract(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> PdfText raise @failure.Failure
-pub fn PdfSession::extract_page(Self, Int32, String, @layout.TextProbe, Map[String, String], decoded? : @layout.Images) -> PdfExtraction raise @failure.Failure
+pub fn PdfSession::extract_page(Self, Int32, String, @layout.TextProbe, Map[String, String], decoded? : @layout.Images, allowEffects? : Bool) -> PdfExtraction raise @failure.Failure
 pub fn PdfSession::extract_pages(Self, Int32, Array[String]) -> Bytes raise @failure.Failure
 pub fn PdfSession::field_design(Self, Int32, String) -> PdfFieldDesignQuery raise @failure.Failure
 pub fn PdfSession::hit(Self, Int32, Double, Double) -> PdfHit raise @failure.Failure
@@ -551,6 +581,7 @@ pub fn PdfSession::reply_annotation(Self, Int32, String, String, String, String)
 pub fn PdfSession::resize_page(Self, Int32, String, Double, Double, Bool, String) -> @json.Json raise @failure.Failure
 pub fn PdfSession::rotate_pages(Self, Int32, Array[String], Int32) -> @json.Json raise @failure.Failure
 pub fn PdfSession::save(Self, Int32) -> Bytes raise @failure.Failure
+pub fn PdfSession::save_encrypted(Self, Int32, String, String, Array[PdfSaveRestriction], Bytes) -> Bytes raise @failure.Failure
 pub fn PdfSession::search(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> PdfSearch raise @failure.Failure
 pub fn PdfSession::select_range(Self, Int32, String, Int32, String, Int32, @layout.TextProbe, Map[String, String]) -> PdfRangeSelection raise @failure.Failure
 pub fn PdfSession::select_text(Self, Int32, Int32, Int32) -> PdfSelection raise @failure.Failure

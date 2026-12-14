@@ -1,4 +1,5 @@
 import type { DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
+import { hasCoarseCanvasCoverage } from "./canvas-context.js";
 import { CanvasRenderer } from "./drawing.js";
 import { closeSurfaceBitmaps, type SurfaceBitmap } from "./image.js";
 
@@ -7,18 +8,21 @@ export function rasterThumbnail(
   layout: DrawingBatch,
   bitmaps: readonly SurfaceBitmap[],
   signal: AbortSignal,
-  smoothing?: ImageSmoothingQuality,
+  options?: {
+    smoothing?: ImageSmoothingQuality;
+    proportionalStrokes?: boolean;
+  },
 ): ImageBitmap {
   try {
     signal.throwIfAborted();
     const page = layout.regions[0];
     if (!page || !(page.width > 0 && page.height > 0))
       throw new Error("Invalid thumbnail region");
-    const scale = Math.min(1 / 3, 256 / Math.max(page.width, page.height));
-    const canvas = new OffscreenCanvas(
-      Math.ceil(page.width * scale),
-      Math.ceil(page.height * scale),
-    );
+    const edge = Math.max(page.width, page.height);
+    const scale = Math.min(1 / 3, 256 / edge);
+    const width = Math.ceil(page.width * scale);
+    const height = Math.ceil(page.height * scale);
+    const canvas = new OffscreenCanvas(width, height);
     const renderer = new CanvasRenderer(
       undefined,
       new Map(
@@ -27,15 +31,24 @@ export function rasterThumbnail(
       new Map(
         bitmaps.flatMap(({ key, colors }) => (colors ? [[key, colors]] : [])),
       ),
+      options?.proportionalStrokes ? Math.min(1.5, 1024 / edge) / scale : 1,
     );
     try {
-      const context = canvas.getContext("2d");
+      // Coarse coverage can turn subpixel connector strokes into visible bands.
+      const context = canvas.getContext(
+        "2d",
+        options?.proportionalStrokes && hasCoarseCanvasCoverage()
+          ? { willReadFrequently: true }
+          : undefined,
+      );
       if (!context) throw new Error("Thumbnail canvas is unavailable");
-      if (smoothing) context.imageSmoothingQuality = smoothing;
+      if (options?.smoothing) context.imageSmoothingQuality = options.smoothing;
       context.setTransform(scale, 0, 0, scale, 0, 0);
       renderer.drawRegion(
         context,
-        layout,
+        options?.proportionalStrokes
+          ? { ...layout, regions: [{ ...page, strokeRaster: "fractional" }] }
+          : layout,
         0,
         new Map(bitmaps.map(({ key, bitmap }) => [key, bitmap])),
       );

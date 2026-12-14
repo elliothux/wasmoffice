@@ -255,7 +255,9 @@ fn read_slide(
           child.source.node.end < object.source.node.end &&
           (
             (!child.hidden && !child.diagnostic.is_empty()) ||
-            child.read_only == ConnectorOwnerReason
+            [ConnectorOwnerReason, ConnectorPaintTargetReason].contains(
+              child.read_only,
+            )
           )
         })
       if issue is Some(issue) {
@@ -274,6 +276,9 @@ fn read_slide(
     if object.hidden {
       continue
     }
+    if object.projection is Some(_) {
+      approximations.insert(object.id + ":3D projection approximated")
+    }
     if !object.diagnostic.is_empty() {
       let warning = object.id + ":" + object.diagnostic
       diagnostics.push(warning)
@@ -284,10 +289,18 @@ fn read_slide(
     if object.paragraphs.any(p => {
         p.runs.any(run => run.has_date_source() && run.date_field is None)
       }) {
-      diagnostics.push(
-        object.id +
-        ":Date fields require a supported format, language and explicit time",
-      )
+      let warning = object.id +
+        ":Date fields require a supported format, language and explicit time"
+      diagnostics.push(warning)
+      if object.paragraphs.all(p => {
+          p.runs.all(run => {
+            !run.has_date_source() ||
+            run.date_field is Some(_) ||
+            !run.text.is_empty()
+          })
+        }) {
+        approximations.insert(warning)
+      }
     } else if object.kind != "group" &&
       object.kind != "chart" &&
       object.source.node.name != "cxnSp" &&
@@ -297,7 +310,11 @@ fn read_slide(
       object.read_only.is_empty() {
       let warning = object.id + ":" + object.text_reason
       diagnostics.push(warning)
-      if object.text_reason == TransparentTextWarning {
+      if [
+          TransparentTextWarning,
+          ImportedVerticalWarning,
+          GroupEmptyEffectsReason,
+        ].contains(object.text_reason) {
         approximations.insert(warning)
       }
     }
@@ -306,6 +323,12 @@ fn read_slide(
     }
   }
   mark_visible_group_members(objects)
+  if !tree.ambiguous_ids.is_empty() {
+    let warning = "Duplicate native object IDs prevent editing ambiguous references"
+    read_only = warning
+    diagnostics.push(warning)
+    approximations.insert(warning)
+  }
   {
     tree,
     date_time: date_time.map(time => time.value),

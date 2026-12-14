@@ -164,6 +164,7 @@ pub(all) struct Paragraph {
   after : Double
   line : LineSpacing
   lineGrid : Double?
+  eastAsian : EastAsianTypography?
   left : Double
   right : Double
   first : Double
@@ -174,6 +175,7 @@ pub(all) struct Paragraph {
   keepLines : Bool
   keepNext : Bool
   widowControl : Bool
+  suppressLineNumbers : Bool
   readOnlyReason : String
 }
 
@@ -252,6 +254,7 @@ pub(all) struct Flow {
   pageBorders : PageBorders
   page : PageSetup
   pageNumbering : PageNumbering
+  lineNumbering : LineNumbering?
   bookmarks : Map[String, (Int32, Int32, Int32, Int32)]
   outlineLevels : Map[Int32, Int32]
   columns : Columns
@@ -340,10 +343,12 @@ pub(all) struct Line {
   marker : Array[PlacedRun]
   markerImage : PlacedImage?
   markerText : String
+  lineNumber : PlacedRun?
   runs : Array[PlacedRun]
   drawings : Array[PlacedDrawingFrame]
   carets : Array[Caret]
   caretPortions : Array[CaretPortion]
+  vertical : Matrix?
   readOnlyReason : String
 }
 
@@ -511,6 +516,7 @@ pub extend BorderStyle with Debug::{to_repr}
 pub(all) struct TableBorders {
   horizontal : Array[Array[BorderStyle]]
   vertical : Array[Array[BorderStyle]]
+  diagonal : Array[Array[(BorderStyle?, BorderStyle?)]]?
 }
 
 ///|
@@ -522,6 +528,7 @@ pub(all) struct TableStroke {
   rect : Border
   color : String
   width : Double
+  diagonal : (Bool, Array[Double], Border)?
 }
 
 ///|
@@ -542,6 +549,7 @@ pub extend NestedTable with ToJson::{to_json}
 #derive(ToJson)
 pub(all) struct Table {
   id : Int32
+  position : TablePosition?
   autoFit : Bool
   preferredWidth : PreferredWidth
   preferredWidths : Array[Array[PreferredWidth]]
@@ -554,6 +562,7 @@ pub(all) struct Table {
   rowSpans : Array[Array[Int32]]
   widths : Array[Double]
   align : String
+  indent : Double
   borders : TableBorders
   margins : Array[Array[CellMargins]]
   heights : Array[Double]
@@ -561,6 +570,7 @@ pub(all) struct Table {
   splitRows : Array[Bool]
   fills : Array[Array[String]]
   verticalAligns : Array[Array[String]]
+  verticalCells : Array[Array[Bool]]?
 }
 
 ///|

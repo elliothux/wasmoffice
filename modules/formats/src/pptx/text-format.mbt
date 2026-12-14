@@ -152,6 +152,7 @@ fn Session::formatting_query(self : Session) -> Json {
     ("script", Json::null()),
     ("alignment", Json::null()),
     ("reason", Json("Select an editable text frame")),
+    ("pictures", Json::array([])),
   ])
   let selection = self.candidate.map(c => c.selection).unwrap_or(self.selection)
   if selection.objects.is_empty() {
@@ -180,6 +181,7 @@ fn Session::formatting_query(self : Session) -> Json {
       }
     }
     result["reason"] = Json("")
+    result["pictures"] = Json(self.text_pictures().map(link => link.1))
     if styles is [first, ..] {
       let values = fn(style : @layout.TextStyle) -> Array[Json] {
         let parts = style.font.split("|").to_array()
@@ -374,7 +376,15 @@ fn Session::format_objects(
     @failure.reject("invalid-operation", "Select editable text first")
   }
   let format = match change {
-    TextFormat(value) => Some(value.normalized())
+    TextFormat(value) => {
+      let value = value.normalized()
+      Some({
+        ..value,
+        appearance: value.appearance.map(item => {
+          self.resolve_text_appearance(item)
+        }),
+      })
+    }
     _ => None
   }
   let alignment = match change {

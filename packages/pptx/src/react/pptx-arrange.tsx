@@ -217,6 +217,26 @@ export function PptxArrange({ controller, state, editor, disabled }: Props) {
     query.selection.mode !== "object" ||
     !!transformReason ||
     objects.some((item) => item.parent !== object.parent);
+  const mergeActions =
+    state.locale === "zh-CN"
+      ? ([
+          ["union", "联合"],
+          ["combine", "组合"],
+          ["fragment", "拆分"],
+          ["intersect", "相交"],
+          ["subtract", "剪除"],
+        ] as const)
+      : ([
+          ["union", "Union"],
+          ["combine", "Combine"],
+          ["fragment", "Fragment"],
+          ["intersect", "Intersect"],
+          ["subtract", "Subtract"],
+        ] as const);
+  const canMerge =
+    objects.length >= 2 &&
+    objects.length <= 32 &&
+    objects.every((item) => item.kind === "shape" && !item.readOnlyReason);
   return (
     <fieldset disabled={unavailable}>
       <EditorPanelHeading as="legend">
@@ -250,6 +270,35 @@ export function PptxArrange({ controller, state, editor, disabled }: Props) {
           </button>
         ))}
       </div>
+      {canMerge && (
+        <fieldset disabled={disabled}>
+          <legend>
+            {state.locale === "zh-CN" ? "合并形状" : "Merge shapes"}
+          </legend>
+          <div className="wasmoffice-pptx-arrange-actions">
+            {mergeActions.map(([operation, label]) => (
+              <button
+                key={operation}
+                type="button"
+                onClick={() =>
+                  controller.run(() =>
+                    editor.editObjects(
+                      { action: "mergeShapes", operation },
+                      () =>
+                        assertPresentationSelection(
+                          query.selection,
+                          editor.getSnapshot().data.selection,
+                        ),
+                    ),
+                  )
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       {reason && <p>{pptxReason(state.locale, reason)}</p>}
       <label>
         {t.objectAngle}

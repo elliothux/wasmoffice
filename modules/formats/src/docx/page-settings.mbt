@@ -253,6 +253,14 @@ pub fn Session::page_setup(
       "section": index,
       "startType": tree.section_start_type(section),
       "footnotesAt": self.section_footnotes_at(tree, section),
+      "lineNumbering": tree
+      .section_line_numbering(section)
+      .map(value => value.to_json())
+      .unwrap_or(Json::null()),
+      "documentGrid": tree
+      .page_document_grid(section)
+      .map(value => value.to_json())
+      .unwrap_or(Json::null()),
       "width": page.width,
       "height": page.height,
       "top": page.top,
@@ -301,8 +309,16 @@ pub fn Session::set_page_setup(
   orientation~ : String? = None,
   startType~ : String? = None,
   footnotesAt~ : String? = None,
+  lineNumbering? : @layout.LineNumbering?,
+  documentGrid? : DocumentGrid?,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
+  if lineNumbering is Some(Some(value)) && !value.valid() {
+    @failure.reject("invalid-operation", "Invalid section line numbering")
+  }
+  if documentGrid is Some(Some(value)) && !value.valid() {
+    @failure.reject("invalid-operation", "Invalid document grid")
+  }
   if footnotesAt is Some(position) {
     guard ["pageBottom", "beneathText"].contains(position) else {
       @failure.reject("invalid-operation", "Invalid footnote placement")
@@ -372,7 +388,18 @@ pub fn Session::set_page_setup(
     Some(position) => position != self.section_footnotes_at(tree, section)
     None => false
   }
-  if !page_changed && !orientation_changed && !start_changed && !notes_changed {
+  let line_numbering = lineNumbering.filter(value => {
+    value != tree.section_line_numbering(section)
+  })
+  let document_grid = documentGrid.filter(value => {
+    value != tree.page_document_grid(section)
+  })
+  if !page_changed &&
+    !orientation_changed &&
+    !start_changed &&
+    !notes_changed &&
+    line_numbering is None &&
+    document_grid is None {
     return self.edit_state()
   }
   let (initial, edits, section) = page_section(original, tree, section)
@@ -485,6 +512,21 @@ pub fn Session::set_page_setup(
   if notes_changed && footnotesAt is Some(position) {
     let tree = WordTree::new(candidate)
     if tree.footnotes_at_change(candidate, section, position) is Some(change) {
+      let (updated, edit) = candidate.edit_source([change])
+      candidate = updated
+      edits.push(edit)
+    }
+  }
+  for
+    (name, patch) in [
+      (
+        "lnNumType",
+        line_numbering.map(value => value.map(section_line_number_markup)),
+      ),
+      ("docGrid", document_grid.map(value => value.map(document_grid_markup))),
+    ] {
+    if patch is Some(patch) &&
+      section_typography_change(candidate, section, name, patch) is Some(change) {
       let (updated, edit) = candidate.edit_source([change])
       candidate = updated
       edits.push(edit)

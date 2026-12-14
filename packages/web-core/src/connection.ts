@@ -207,7 +207,12 @@ export class Connection<
 
   request(
     operation: Operation | WorkerInitialization | RasterCommand,
-    { lane = "interactive", coalesce, signal }: RequestOptions = {},
+    {
+      lane = "interactive",
+      coalesce,
+      signal,
+      awaitCancellation,
+    }: RequestOptions = {},
     transfer: Transferable[] = [],
   ): Promise<unknown> {
     if (this.closed)
@@ -229,8 +234,10 @@ export class Connection<
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const abort = () => {
-        pending.aborted = true;
-        reject(signal?.reason);
+        if (!awaitCancellation) {
+          pending.aborted = true;
+          reject(signal?.reason);
+        }
         try {
           this.worker.postMessage({ operation: "cancel", targetId: id });
         } catch (cause) {

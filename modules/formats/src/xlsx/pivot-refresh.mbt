@@ -81,6 +81,7 @@ fn Session::prepare_pivot(
   part : String,
   replacement : PivotSettings?,
   cached~ : PivotCache? = None,
+  calculated~ : Array[PivotCalculatedField]? = None,
 ) -> (CellEditPlan, Range)? raise @failure.Failure {
   self.check_revision(revision)
   let index = self.sheet_index(sheet)
@@ -117,17 +118,103 @@ fn Session::prepare_pivot(
   let settings = replacement.unwrap_or(original_settings)
   let pivot_source = self.part_xml(part)
   let pivot_root = pivot_source.nodes()[0]
-  let native = flag(pivot_root, "outline") && flag(pivot_root, "outlineData")
-  guard !native || settings.native_single_row() else {
+  let cache_tree = Tree::new(self.part_xml(pivot.cache))
+  let original_calculated = pivot_calculated_fields(cache_tree)
+  let native_calculated = !original_calculated.is_empty()
+  let discrete = if native_calculated {
+    let source = pivot.source.unwrap()
+    pivot_discrete_groups(
+      cache_tree,
+      source.right - source.left + 1,
+      self.date1904,
+    )
+  } else {
+    []
+  }
+  let native = native_calculated ||
+    (flag(pivot_root, "outline") && flag(pivot_root, "outlineData"))
+  guard !native || native_calculated || settings.native_single_row() else {
     @failure.reject(
       "protected-content", "Native pivot layout requires one row field and one value",
     )
   }
   let cache = match cached {
     Some(cache) => cache
-    None => self.pivot_cache(settings)
+    None => {
+      let cache = self.pivot_cache(
+        settings,
+        calculated=calculated.unwrap_or(original_calculated),
+        discrete~,
+      )
+      if native_calculated {
+        cache
+        .retain_source_alias(
+          cache_tree,
+          pivot_root.attribute("dataCaption").unwrap_or(""),
+        )
+        .retain_cache_formats(cache_tree)
+      } else {
+        cache
+      }
+    }
   }
-  let layout = cache.layout(settings)
+  let old_tree = Tree::new(pivot_source)
+  let axes = pivot_discrete_axes(old_tree, discrete, cache.axes)
+  let location = old_tree.one(0, "location").unwrap()
+  let old_body = Range::parse(location.attribute("ref").unwrap())
+  let original_layout = pivot_expand_settings(original_settings, axes)
+  let compact_rows = native_calculated &&
+    original_layout.rows.length() > 1 &&
+    flag(pivot_root, "compact", fallback=true) &&
+    location.attribute("firstDataCol") == Some("1")
+  let (native_subtotals, first_subtotals) = if native_calculated {
+    let fields = old_tree.all(
+      old_tree.one(0, "pivotFields").unwrap().id,
+      "pivotField",
+    )
+    let group_subtotals = discrete
+      .map(group => group.field)
+      .filter(index => {
+        fields
+        .get(index)
+        .map(field => flag(field, "defaultSubtotal", fallback=true))
+        .unwrap_or(false)
+      })
+    (
+      group_subtotals,
+      Set::from_array(
+        (original_layout.subtotals + group_subtotals).filter(index => {
+          fields
+          .get(index)
+          .map(field => flag(field, "subtotalTop", fallback=true))
+          .unwrap_or(false)
+        }),
+      ),
+    )
+  } else {
+    ([], Set([]))
+  }
+  let extra_header = if native_calculated {
+    let header = natural(location.attribute("firstDataRow").unwrap(), 16)
+    let original = original_layout.header_rows()
+    (header - original).clamp(min=0, max=1)
+  } else {
+    0
+  }
+  let order = if native_calculated {
+    pivot_native_order(old_tree, cache_tree, self.date1904)
+  } else {
+    Map([])
+  }
+  let layout = cache.layout(
+    settings,
+    extra_header~,
+    order~,
+    axes~,
+    compact_rows~,
+    first_subtotals~,
+    native_subtotals~,
+  )
   let range = layout.bounds({ row: pivot.range.top, column: pivot.range.left, })
   guard !(settings.sourceSheet == sheet &&
     (
@@ -147,7 +234,7 @@ fn Session::prepare_pivot(
       "protected-content", "Pivot expansion overlaps source or a structured range",
     )
   }
-  let tree = Tree::new(self.part_xml(pivot.cache))
+  let tree = cache_tree
   let original_fields = tree
     .one(0, "cacheFields")
     .map(node => {
@@ -217,8 +304,17 @@ fn Session::prepare_pivot(
     cache_id,
     range,
     data_caption=pivot_root.attribute("dataCaption").unwrap_or("Values"),
-    native_header=native,
+    first_header?=if native {
+      Some(natural(location.attribute("firstHeaderRow").unwrap(), 1))
+    } else {
+      None
+    },
   )
+  let definition = if native_calculated {
+    preserve_pivot_field_metadata(old_tree, definition, self.budget)
+  } else {
+    definition
+  }
   let sources = [
     (
       part,
@@ -276,7 +372,10 @@ fn Session::prepare_pivot(
     data_caption=pivot_root.attribute("dataCaption").unwrap_or("Values"),
   )
   if native && flag(pivot_root, "compact", fallback=true) {
-    let label = Address::{ row: range.top, column: range.left, }.name()
+    let label = Address::{
+      row: settings.body(range).top + extra_header,
+      column: range.left,
+    }.name()
     let value = match current.cells.get(label) {
       Some({ value: Text(caption), .. }) => Text(caption)
       _ => Text("Row Labels")
@@ -304,7 +403,10 @@ fn Session::prepare_pivot(
     for key in updates.keys().to_array() {
       if current.cells.get(key) is Some(cell) &&
         pivot.range.contains(cell.address) &&
-        cell.value == updates[key].value &&
+        (
+          cell.value == updates[key].value ||
+          (extra_header > 0 && cell.address.row == old_body.top)
+        ) &&
         cell.formula is None {
         ignore(updates.remove(key))
       }
@@ -327,9 +429,6 @@ fn Session::prepare_pivot(
   if unchanged {
     return None
   }
-  let old_tree = Tree::new(self.part_xml(part))
-  let location = old_tree.one(0, "location").unwrap()
-  let old_body = Range::parse(location.attribute("ref").unwrap())
   let formatting = self.pivot_formats(
     layout,
     range,

@@ -146,27 +146,25 @@ export function presentationGesturePreview(
         ? 1
         : 0;
   const multiplier = symmetric ? 2 : 1;
-  let sx = Math.max(
-    0.001,
-    1 + (multiplier * horizontal * (by * dx - bx * dy)) / determinant,
-  );
-  let sy = Math.max(
-    0.001,
-    1 + (multiplier * vertical * (ax * dy - ay * dx)) / determinant,
-  );
-  if (lockAspect) {
-    const factor = Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy;
-    sx = sy = factor;
-  }
+  const sx = 1 + (multiplier * horizontal * (by * dx - bx * dy)) / determinant;
+  const sy = 1 + (multiplier * vertical * (ax * dy - ay * dx)) / determinant;
+  const proportional = lockAspect && handle <= 4;
+  const magnitude = Math.max(0.001, Math.abs(sx), Math.abs(sy));
+  const xScale =
+    (sx < 0 ? -1 : 1) *
+    (proportional ? magnitude : Math.max(0.001, Math.abs(sx)));
+  const yScale =
+    (sy < 0 ? -1 : 1) *
+    (proportional ? magnitude : Math.max(0.001, Math.abs(sy)));
   const u0 = symmetric || !horizontal ? 0.5 : horizontal < 0 ? 1 : 0;
   const v0 = symmetric || !vertical ? 0.5 : vertical < 0 ? 1 : 0;
   return map(({ x, y }) => {
     const u =
       u0 +
-      sx * ((by * (x - origin.x) - bx * (y - origin.y)) / determinant - u0);
+      xScale * ((by * (x - origin.x) - bx * (y - origin.y)) / determinant - u0);
     const v =
       v0 +
-      sy * ((ax * (y - origin.y) - ay * (x - origin.x)) / determinant - v0);
+      yScale * ((ax * (y - origin.y) - ay * (x - origin.x)) / determinant - v0);
     return { x: origin.x + ax * u + bx * v, y: origin.y + ay * u + by * v };
   });
 }

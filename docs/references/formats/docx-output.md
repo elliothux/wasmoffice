@@ -48,7 +48,9 @@ Markdown 中含公式的段落或整个列表使用 HTML 块，避免数学文�
 
 DOCX 的 PDF 图片和 Alpha 遮罩写入 `/Interpolate false`，沿 [ONLYOFFICE 图片写入](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/PdfFile/SrcWriter/Image.cpp)省略该项时的原生默认行为。Canvas 保留平台平滑缩放，参照 [ONLYOFFICE drawImage2](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Drawing/Graphics.js#L570-L643)。两种输出的图片采样可以不同；文字、图形和图片位置继续共享核心布局。
 
-`DrawingFrame.effectExtent` is a required `[left, top, right, bottom]` tuple in points. Width and height describe the drawing ink; inline layout reserves the extents around it. Ordinary frames without extents use four zeros. Extents must be finite and nonnegative, and the total dimensions must stay within 14,400 pt. Floating drawings and math require zero effect extents.
+`DrawingFrame.effectExtent` 为必需的 `[left, top, right, bottom]`，单位为 pt。宽高描述图形名义范围，行内占位及支持的浮动绕排使用效果距离。未声明时四边均为零。距离必须非负有限且总尺寸不超过 14,400 pt。数学对象要求零效果距离。
+
+原生 PDF 保留已排版字形坐标和链接。行尾普通空格不延长提取文字的边界，没有前导符的制表位在实际文字位置分段输出。Canvas、DOCX 源和光标仍使用完整的空白位置。
 
 行内图片的非零 `wp:effectExtent` 参与换行和行高，不拉伸图片。裁剪与名义图片范围共用既有屏幕/PDF 布局、缓存和命中。实际阴影等图片效果仍拒绝，源 XML 与非目标部件照常保留。共用 Canvas 把单张静态图片的矩形裁剪直接交给 `drawImage` 的源区域参数，保留外层裁剪、透明度和变换；动态资源沿用普通命令执行。该路径消除额外矩形 clip 引入的边缘混色，没有增加绘制协议。
 
@@ -62,7 +64,9 @@ DOCX 的显式页面宽、高按源整数 twip 精确保留，不再吸附到邻
 
 DOCX 与 PPTX 的自然行度量使用字体原始 ascent、descent 和行隙，保留浮点 point 精度；例如固定 Noto Sans 的 11 pt 自然高度为 14.982 pt。低层 TextStyle 的 fontLeading=false 路径保留原有 LibreOffice MSO1 参考设备取整：每 pt 120 单位，ascent/descent 先取整，再换算为整数 twip。旧捕获与字体二进制分别核对，两种度量不混用；源字号、字形 advance、轮廓和 API 单位保持。
 
-字体自然高度优先使用有效 USE_TYPO_METRICS，随后是有效 hhea，最后回退到已验证的 Win 度量；缺失或截断 hhea 原子拒绝。`FontInfo` 的 ascent/descent 随此选择，CJK 与 Arabic 的预定变化已由固定字体二进制独立核对。光标在单文字区段复用行框，多区段按前侧文字区段取自然高度并裁剪到当前页段落底部；`caret`、`hitTest`、导航共用计算。原 CJK 与六组垂直控制已匹配固定参考。十二组独立原生对照另验证中西文自动间距、不同字号和窄行，以及 Arabic/Asian 进入和退出区段的差别；测宽、字形和光标共用间距，行尾仅在宽度允许时保留。有效 autoSpaceDE/DN 源属性按固定 LibreOffice 25.8.2.2 导入行为保留但不应用，非法或重复声明继续保护。两份 Arabic/Asian 原件已验证折叠 Left/Right 的 after/before 坐标及高度、70 个独立鼠标位置和 36 个默认逻辑按键位置；真实编辑器按键在 Chromium 验证。所有脚本分类、嵌套 BiDi、小字号间距命中及其他导航配置仍未全面验收；证据与范围见 [P4](../../implemented/p4-docx-editing.md#验证依据与边界)。
+字体自然高度优先使用有效 USE_TYPO_METRICS，随后是有效 hhea，最后回退到已验证的 Win 度量。缺失或截断 hhea 原子拒绝。`FontInfo` 的 ascent/descent 随此选择。`caret`、`hitTest` 和导航共用最终度量。测宽、字形和光标使用同一中西文间距。`autoSpaceDE` 和 `autoSpaceDN` 按独立有效值生效，非法或重复声明继续保护。固定字体的原有脚本、BiDi 和光标对照见 [P4](../../implemented/p4-docx-editing.md#验证依据与边界)。
+
+共享断行读取段落继承的 `kinsoku` 及文档设置中对应语言的 `noLineBreaksBefore/After`。`characterSpacingControl` 读取 `doNotCompress`、`compressPunctuation` 或 `compressPunctuationAndJapaneseKana`，相应压缩应用于行宽、字形及光标。节级网格与行号见[页面合同](docx-pages.md#正文行与字符网格)。竖排、首字下沉和绕排沿同一 Canvas/PDF 几何，编辑器文字偏移保持源顺序。
 
 P4 自动行距曾通过完整运行 `1791779829628`。当前保留其中的段距与分页规则：按固定 LibreOffice 的[导入取整](https://github.com/LibreOffice/core/blob/libreoffice-25.8.2.2/sw/source/writerfilter/dmapper/DomainMapper_Impl.cxx#L5303)，先将 auto 值换成整数百分比；0 按 100%，非零最小为 50%。[首行与后续行](https://github.com/LibreOffice/core/blob/libreoffice-25.8.2.2/sw/source/core/text/itrform2.cxx#L2335-L2422)分别处理正间隙与收缩，[段间间隙](https://github.com/LibreOffice/core/blob/libreoffice-25.8.2.2/sw/source/core/layout/flowfrm.cxx#L1644-L1743)归属前段，换页清除。单元格和空页眉末段按[专用路径](https://github.com/LibreOffice/core/blob/libreoffice-25.8.2.2/sw/source/core/layout/flowfrm.cxx#L1934-L1942)及[名义字号的 1.15 系数](https://github.com/LibreOffice/core/blob/libreoffice-25.8.2.2/sw/source/core/layout/frmtool.cxx#L2674-L2683)留出底部间隙。ONLYOFFICE sdkjs 的[比例间隙](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph_Recalculate.js#L2988-L2996)另有浮点路径；当前沿用已冻结 LibreOffice profile 的间距规则。P14 将字体贡献改为原始度量，并读取显式段落标记字号；23 组参考保留原生捕获，按固定字体度量换算后严格检查字高、基线、分页和段距。安装 Node 与生产 Worker 还核对源保存和历史状态。磁盘及后续失败记录保留。图片自动行距及原生 caret/选区仍未获得本批几何验收，证据见[测试记录](../testing.md)。
 
@@ -80,7 +84,7 @@ P4 自动行距曾通过完整运行 `1791779829628`。当前保留其中的段�
 
 支持 docDefaults、段落/字符样式 basedOn、主题 Latin 字体、直接格式、字号/颜色/粗斜体、段前段后、缩进、左/中/右对齐、auto/exact/atLeast 行距、空段落及显式分页。正文、表格和页眉页脚共用段落间距校验，负间距/最小行距/单元格 padding 明确失败。页面按[多节分页](docx-pages.md#多节分页)读取独立节配置，指定节页面几何与多节原生输入已接通，其余分节编辑继续实施。分页的断行使用固定 Unicode 数据、上述 Office 单词规则与基本 BiDi；同样式跨文本节点一起塑形并保留源映射。`unicode_linebreak` 的 Unicode 15 测试向量按上游规则排除 30.22/999.0 做依赖回归，其字符表源自 Unicode 13；不宣称完整 UAX #14 符合性。当前 fallback 仍按码点选择，复杂 script、彩色字形和任意字体质量不在承诺范围。
 
-基础表格使用固定列宽、当前支持的线型/无边框、RGB 单色填充、四边 cell margin 和最小/精确行高；普通行[逐格跨页](docx-tables.md#表格行跨页)，纵向合并行组整体换页。边框编辑与冲突规则归[表格边框](docx-tables.md#表格边框)。相邻行共享边框只占一次高度，表尾另留底边，分页判断包含当前页底边空间。自然字高使用上述字体原始度量；固定 Noto 表格的旧原生取整差异单独核对，共享边按实际解析结果只绘制一次。不扩大为所有应用或水平几何一致。嵌套读取与文字编辑沿[当前合同](docx-tables.md#嵌套表格读取与文字编辑)，更广结构编辑保持保护；精确行高沿[裁剪规则](docx-tables.md#表格尺寸)。不绘制浮动、旋转或翻转图片；页眉页脚已接通[文字、实际避让与逐页输出](docx-pages.md#页眉页脚)。已识别但未实现的正文属性给诊断，原包仍由 P2 保存；不是完整属性/schema 检查器，主题颜色、条件表格样式与复杂页眉页脚不在支持面。图片仅支持包内内联 extent；宿主解码已授权资源为 RGBA，外链图片明确拒绝、不自动下载。
+表格列宽、条件样式、颜色和边框按[表格合同](docx-tables.md)求值。普通行[逐格跨页](docx-tables.md#表格行跨页)，纵向合并行组整体换页。相邻行共享边框只占一次高度，分页预留表尾底边空间。自然字高使用上述字体原始度量。嵌套表格续排与编辑沿[当前合同](docx-tables.md#嵌套表格读取与文字编辑)，精确行高沿[裁剪规则](docx-tables.md#表格尺寸)。[正文浮动图片](docx-content.md#图片定位)和[页眉页脚](docx-pages.md#页眉页脚)沿各自布局合同输出。宿主将已授权的包内图片解码为 RGBA。外链图片明确拒绝。已识别但未实现的布局属性给出诊断，原包仍可保存。
 
 表格左/中/右对齐按基础样式、派生样式、直接属性依次覆盖，start/end 沿用 left/right 归一化；未知有效值报 `unsupported-layout`。明确零 dxa 缩进仅在可选符号后全零数字、已知属性且无子节点/文本时视为无位移；非零、非法或未知声明仍诊断/保护。此规则不增加非零缩进、RTL 表格语义或复杂表格支持。Word compatibilityMode 对表格外侧边距和定位的版本差异尚未实现，零缩进声明可读不等于版本布局已经一致；固定网格超过正文可用宽度仍明确拒绝，不通过缩小原件或统一左移获得通过。原 POI 表格的显式 `w:kern` 阈值已支持，`w14:ligatures` 等未知扩展仍诊断和保护；普通核心源事务可用不等于可视编辑可用。
 

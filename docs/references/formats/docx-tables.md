@@ -6,7 +6,19 @@
 
 DOCX Flow 保留内外表层级。`Table.rows` 只含单元格的直属段落；`nestedTables` 记录 `{ row, column, table }`，子表的 `beforeParagraph` 表示它在该单元格直属段落中的位置。按此顺序递归测量、绘制边框及底色，保留实际段落和单元格身份。字体、编号、字段、图片、搜索、光标和标尺读取内层内容；内层普通文字支持原生输入、精确撤销/重做及保存重开。
 
-当前支持最多八层嵌套，以及能完整放入一页的包含嵌套表的行组。固定行高同时裁剪文字、内表底色与边框；超深、无效网格或需要跨页续排的嵌套行拒绝。内表网格修改、跨层范围、整表片段及 HTML/Markdown 输出继续保护，避免丢失内层源。已有普通表格结构操作沿下文合同。实现归 [`table-content.mbt`](../../../modules/layout/src/table-content.mbt)、[`table-nested.mbt`](../../../modules/layout/src/table-nested.mbt) 和 [DOCX 表格读取](../../../modules/formats/src/docx/objects.mbt)。
+最多支持八层嵌套。需要续排时，内表在外格可用区域按原行顺序分页，沿用重复表头、纵向合并和 `cantSplit` 的分页规则。固定行高裁剪可见内容。外格后续段落排在内表之后。内表网格修改、跨层范围、整表片段及 HTML/Markdown 输出继续保护。实现归 [`table-nested.mbt`](../../../modules/layout/src/table-nested.mbt)、[`table-nested-continuation.mbt`](../../../modules/layout/src/table-nested-continuation.mbt) 和 [DOCX 表格读取](../../../modules/formats/src/docx/objects.mbt)。
+
+### 条件表格样式与单元格公式
+
+核心读取显式或默认表格样式、`basedOn`、`tblLook`、行列带大小及行、格、段 `cnfStyle`。有效样式依整表、横带、竖带、首末列、首末行、角格及直接属性的优先级求值。文字编辑保留 `tblStylePr` 和条件标志。`tl2br`、`tr2bl` 斜线随格边框编辑，可并存。普通表格可查询斜线。嵌套格使用只含斜线的 `cellBorders` 补丁，保留父格和子表网格。Canvas 与 PDF 按格及续页片段裁剪描边。
+
+单元格中的简单域和同段复杂域支持 `SUM/AVERAGE/COUNT/MIN/MAX`。参数可为 `ABOVE/BELOW/LEFT/RIGHT`、A1 地址或矩形范围。引用按逻辑主格去重。递归深度和每表读取量有上限，超过上限显示 `#NUM!`。布局显示计算值或错误，源编辑同时刷新受影响的字段缓存。撤销、重做恢复对应源和缓存。原生 PDF 使用计算后的文字。
+
+默认表格面板可在普通单元格插入和修改受支持的简单公式域。命令写入原生 `fldSimple`，缓存结果、内容和选择随同一历史提交。复杂域保留其源指令和结构。
+
+### 浮动表格
+
+读取直接或继承的 `w:tblpPr` 两轴基准、对齐和偏移、四边文字距离及 `tblOverlap`。共享布局用第一页片段定位表格，通过矩形区域让正文绕排，并保留重复表头及实际跨页片段。Canvas、命中、语义和 PDF 使用同一几何。普通格内编辑、精确撤销/重做和保存重开保留位置属性及其余源部件。嵌套浮动表、页眉页脚浮动表及与部分受保护内容的组合返回诊断。
 
 ### 表格创建
 
@@ -262,19 +274,19 @@ HTML 输入支持 `table`、`caption`、`thead/tbody/tfoot` 行组、`tr`、`td/
 
 `editTable({ action: "cellFill", value, themeColor? })` 修改当前格或所选完整单元格的底色。`value` 为不带 `#` 的六位 RGB；省略或清空 themeColor 时写固定 RGB，并解除原 `themeFill` 及明暗变换。指定主题槽时按当前主题取色，输入 RGB 仍校验，原生缓存使用实际色表。主题槽与[页边框](docx-pages.md#页面边框)相同；null value 删除直接底色并恢复表样式继承，不能同时指定主题槽。MoonBit `TableEdit.CellFill` 接收 RGB 和主题两个可空参数。纵向合并起始与延续节点一起修改，保留跨度、文字身份和其他属性。默认单格及跨格表单共用主题/固定颜色控件。
 
-原生纯色底色读取表样式 `tcPr/shd` 的继承及单格覆盖，支持 `themeFill`、`themeFillTint`、`themeFillShade`、原生槽映射和 clear/nil。有效 RGB 驱动自动文字/列表求色、共同/混合查询、片段及 Canvas/PDF，清除后按继承或页面背景求色。修改主题保留缓存和绑定源；重复应用同一局部绑定保留原明暗变换与缓存，不增加历史。改绑清除旧变换，首次绑定所需主题、关系和内容类型与底色合为一次可恢复事务。固定颜色选择解除绑定，片段使用实际固定颜色。未知源、图案、主题锁、注释与预算失败保持保护。实现归 [table-shading.mbt](../../../modules/formats/src/docx/table-shading.mbt)及[既有属性事务](../../../modules/formats/src/docx/table-properties.mbt)，原生字段依据 [ONLYOFFICE CShading](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/Common/ComplexTypes.cpp#L417-L526)。条件样式、图案和新明暗变换创作继续实施。
+原生纯色底色读取表样式 `tcPr/shd` 的继承及单格覆盖，支持 `themeFill`、`themeFillTint`、`themeFillShade`、原生槽映射和 clear/nil。有效 RGB 驱动自动文字/列表求色、共同/混合查询、片段及 Canvas/PDF，清除后按继承或页面背景求色。修改主题保留缓存和绑定源；重复应用同一局部绑定保留原明暗变换与缓存，不增加历史。改绑清除旧变换，首次绑定所需主题、关系和内容类型与底色合为一次可恢复事务。固定颜色选择解除绑定，片段使用实际固定颜色。未知源、图案、主题锁、注释与预算失败保持保护。实现归 [table-shading.mbt](../../../modules/formats/src/docx/table-shading.mbt)及[既有属性事务](../../../modules/formats/src/docx/table-properties.mbt)，原生字段依据 [ONLYOFFICE CShading](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/Common/ComplexTypes.cpp#L417-L526)。导入的条件样式参与求值。图案和新明暗变换创作继续实施。
 
 单格及跨格底色应用规则参考 [ONLYOFFICE CellsBackground](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table.js#L1989-L2100)。
 
 ### 单元格垂直对齐
 
-`editTable({ action: "cellVerticalAlign", value })` 为当前逻辑格设置 `top`、`center` 或 `bottom`，写入直接 `vAlign`；null 删除直接属性，恢复表格样式继承，无继承值时为顶部。基础表格样式沿 `basedOn` 链求值，条件表格样式仍受既有保护。纵向合并起始与延续节点一起修改；底色、网格、文字身份和其他部件保留。修改复用底色的单格事务，保留逻辑选区、待输入格式和精确历史。无源变化不增加历史，未知属性/标记与预算失败原子拒绝。
+`editTable({ action: "cellVerticalAlign", value })` 为当前逻辑格设置 `top`、`center` 或 `bottom`，写入直接 `vAlign`；null 删除直接属性，恢复表格样式继承，无继承值时为顶部。基础表格样式沿 `basedOn` 链求值，并叠加当前格适用的条件样式。纵向合并起始与延续节点一起修改；底色、网格、文字身份和其他部件保留。修改复用底色的单格事务，保留逻辑选区、待输入格式和精确历史。无源变化不增加历史，未知属性/标记与预算失败原子拒绝。
 
 核心先排完格内内容并计算整组合并行高，再按剩余高度平移全部文字和内联对象：居中取一半，底部取全部。边距、边框、段落间距及多行内容参与内容高度；内容撑满时不产生负位移。跨页普通格仅在首个含文字的片段应用垂直对齐，后续文字从顶部继续。命中先确定所属单元格，再选其文字位置，格内空白也不会落入邻格。位移与单元格区域参与缓存，光标、选区、预览和 PDF 共用同一几何。默认 UI 提供三种对齐按钮。跨页合并延续归[表格行跨页](#表格行跨页)，更广属性兼容归 [P14](../roadmap.md#p14-兼容与性能已完成)。行为依据 [ONLYOFFICE 垂直对齐](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table/TableRecalculate.js#L3426-L3495)。
 
 ### 单元格边距
 
-`editTable({ action: "cellMargins", value })` 为当前逻辑格设置四边独立边距。`value` 使用 `DocxCellMargins` 的 `{ top, right, bottom, left }`，四项均为有限、非负、不超过 14400 pt 的整数 twip 值；null 删除直接 `tcMar`，恢复逐边继承。纵向合并起始与延续格同步修改，属性按 OOXML 顺序插入；底色、垂直对齐、网格、文字身份和其他部件保留。继承先求基础表格样式与当前表的 `tblCellMar`，再叠加样式及当前格的 `tcMar`。未提供的边继续继承，最终默认左右各 5.4 pt、上下为 0。当前从左到右表格中，`start/end` 优先于同层 `left/right`，`nil` 为零；相对宽度、条件表格样式和未知扩展继续保护。
+`editTable({ action: "cellMargins", value })` 为当前逻辑格设置四边独立边距。`value` 使用 `DocxCellMargins` 的 `{ top, right, bottom, left }`，四项均为有限、非负、不超过 14400 pt 的整数 twip 值；null 删除直接 `tcMar`，恢复逐边继承。纵向合并起始与延续格同步修改，属性按 OOXML 顺序插入；底色、垂直对齐、网格、文字身份和其他部件保留。继承先求基础表格样式与当前表的 `tblCellMar`，再叠加样式及当前格的 `tcMar`。未提供的边继续继承，最终默认左右各 5.4 pt、上下为 0。当前从左到右表格中，`start/end` 优先于同层 `left/right`，`nil` 为零；相对宽度和未知扩展继续保护。
 
 核心 `Table` 与 `DocxFlow.tables` 使用必需的逐格 `margins` 数组。排版从格宽扣除左右边距，采用本行最大的顶部边距与当前格的底部边距计算内容高度，再执行垂直对齐。该规则参考 [ONLYOFFICE 边距继承及同行顶部边距](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table/TableCell.js#L1389-L1425) 和[同行顶部边距求值](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table/TableCell.js#L2765-L2784)。改变边距会更新塑形宽度、行组页缓存、光标/选区、预览和 PDF。修改不能挤掉文字宽度，显式行高与边距的合并行组下限须小于一页可用高度；实际文字仍受既有分页约束。插列、缩表及其他事务也核对有效格内宽度，失败时保留原包和历史。
 

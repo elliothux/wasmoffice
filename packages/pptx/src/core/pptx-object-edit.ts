@@ -22,63 +22,28 @@ import type { PptxConnectorEnd } from "./pptx-connectors.js";
 import type { PptxMediaPlayback } from "./pptx-media.js";
 import type { PptxChart } from "./pptx-chart.js";
 import type { PptxMathEdit } from "./pptx-math.js";
-export const pptxInsertKinds = [
-  "text",
-  "rect",
-  "roundRect",
-  "flowChartAlternateProcess",
-  "wedgeRoundRectCallout",
-  "round1Rect",
-  "round2SameRect",
-  "round2DiagRect",
-  "snipRoundRect",
-  "snip1Rect",
-  "snip2SameRect",
-  "snip2DiagRect",
-  "ellipse",
-  "donut",
-  "pie",
-  "heart",
-  "lightningBolt",
-  "triangle",
-  "rtTriangle",
-  "diamond",
-  "parallelogram",
-  "trapezoid",
-  "pentagon",
-  "hexagon",
-  "heptagon",
-  "octagon",
-  "decagon",
-  "dodecagon",
-  "plus",
-  "mathPlus",
-  "mathEqual",
-  "star4",
-  "star5",
-  "star6",
-  "star8",
-  "star10",
-  "star12",
-  "star7",
-  "star16",
-  "star24",
-  "star32",
-  "chevron",
-  "homePlate",
-  "line",
-  "leftArrow",
-  "rightArrow",
-  "curvedRightArrow",
-  "notchedRightArrow",
-  "upArrow",
-  "downArrow",
-  "leftRightArrow",
-  "upDownArrow",
-  "quadArrow",
-  "leftRightUpArrow",
-  "leftUpArrow",
-  "bentUpArrow",
+import { pptxDrawingPresets } from "./pptx-drawing-presets.js";
+import type { PptxEffectKind, PptxEffectSettings } from "./pptx-effect.js";
+import type {
+  PptxDrawingPreset,
+  PptxPictureRecolor,
+} from "./pptx-picture-appearance.js";
+
+export function isPptxLinePreset(preset: string): boolean {
+  return (
+    preset === "line" ||
+    preset === "lineInv" ||
+    (preset.includes("Connector") && !preset.startsWith("flowChart"))
+  );
+}
+export const pptxInsertKinds = ["text", ...pptxDrawingPresets] as const;
+
+export const pptxShapeMergeOperations = [
+  "union",
+  "combine",
+  "fragment",
+  "intersect",
+  "subtract",
 ] as const;
 
 export function validPptxShapeAdjustment(
@@ -101,7 +66,8 @@ export function checkPptxShapeEdit(change: Record<string, unknown>): void {
       Object.keys(change).length !== 2 ||
       Object.keys(change).some((key) => !["action", "preset"].includes(key)) ||
       !pptxInsertKinds.some(
-        (kind) => kind !== "text" && kind !== "line" && kind === change.preset,
+        (kind) =>
+          kind !== "text" && !isPptxLinePreset(kind) && kind === change.preset,
       )
     )
       throw new Error("Invalid PPTX shape type");
@@ -199,6 +165,12 @@ export type PptxObjectEdit =
     } & PptxChart)
   | ({ action: "chartData" | "fillChart" } & PptxChart)
   | {
+      action: "chartWorkbook";
+      sheet: string;
+      range: string;
+      values: string[][];
+    }
+  | {
       action: "insertWordArt";
       preset: "blue" | "gold" | "red" | "purple" | "green-italic";
       text: string;
@@ -231,6 +203,25 @@ export type PptxObjectEdit =
       width: number;
       height: number;
     }
+  | { action: "diagramText"; node: string; text: string }
+  | {
+      action: "graphicEffect";
+      kind: PptxEffectKind;
+      value: PptxEffectSettings | null;
+    }
+  | {
+      action: "diagramStructure";
+      node: string;
+      operation:
+        | "addSibling"
+        | "addChild"
+        | "delete"
+        | "moveEarlier"
+        | "moveLater"
+        | "promote"
+        | "demote";
+      text: string;
+    }
   | {
       action: "insertConnector" | "connectorEndpoints";
       kind:
@@ -259,7 +250,11 @@ export type PptxObjectEdit =
       height: number;
       text: string;
     }
-  | { action: "tableStyle"; style: PptxTableStyle }
+  | {
+      action: "tableStyle";
+      style: PptxTableStyle;
+      preserveDirectFormatting?: boolean;
+    }
   | { action: "tableDirection"; rtl: boolean }
   | { action: "tableRowHeight" | "tableColumnWidth"; value: number }
   | { action: "splitTableCell"; rows: number; columns: number }
@@ -363,6 +358,12 @@ export type PptxObjectEdit =
   | { action: "textRotation"; angle: number }
   | { action: "textUpright"; upright: boolean }
   | { action: "group" | "ungroup" }
+  | { action: "imageCropShape"; preset: PptxDrawingPreset }
+  | { action: "imageRecolor"; effects: PptxPictureRecolor[] }
+  | {
+      action: "mergeShapes";
+      operation: (typeof pptxShapeMergeOperations)[number];
+    }
   | { action: "duplicate"; dx: number; dy: number }
   | { action: "rotate"; angle: number }
   | { action: "flip"; axis: "horizontal" | "vertical" }

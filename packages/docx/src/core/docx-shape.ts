@@ -19,6 +19,7 @@ import {
 export type DocxShapePreset = "rect" | "ellipse" | "line";
 
 export interface DocxTextBoxProperties {
+  direction?: "horz" | "vert" | "eaVert";
   /** Top, right, bottom and left text margins, in points. */
   insets: [number, number, number, number];
   anchor: "t" | "ctr" | "b";
@@ -167,7 +168,11 @@ function checkTextBoxProperties(value: unknown): void {
     ) ||
     (body.anchor !== "t" && body.anchor !== "ctr" && body.anchor !== "b") ||
     typeof body.wrap !== "boolean" ||
-    typeof body.clip !== "boolean"
+    typeof body.clip !== "boolean" ||
+    (body.direction !== undefined &&
+      body.direction !== "horz" &&
+      body.direction !== "vert" &&
+      body.direction !== "eaVert")
   )
     throw new Error("Invalid DOCX text box properties");
 }

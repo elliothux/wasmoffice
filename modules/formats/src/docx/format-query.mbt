@@ -394,6 +394,21 @@ pub fn Session::formatting_query(
     },
     inputReason: if reason.is_empty() {
       ""
+    } else if tree.selected_control_range(selection) is Some(range) {
+      try {
+        self.check_document_protection()
+        self.check_control_typing(tree, range)
+        ""
+      } catch {
+        @failure.Failure(message~, ..) => message
+      }
+    } else if tree.control_paragraph(selection.anchor.paragraph) {
+      try {
+        self.check_adjacent_control_input(tree, selection)
+        ""
+      } catch {
+        @failure.Failure(message~, ..) => message
+      }
     } else if selection.anchor.paragraph == selection.focus.paragraph &&
       tree.has_review_markup(selection.anchor.paragraph) {
       try {
@@ -512,6 +527,18 @@ pub fn Session::formatting_query(
       ),
       "keepLines": format_summary(paragraphs.map(p => p.keepLines), reason),
       "keepNext": format_summary(paragraphs.map(p => p.keepNext), reason),
+      "autoSpaceDE": format_summary(
+        paragraphs.map(p => {
+          p.eastAsian.bind(t => t.spaceLetters).unwrap_or(true)
+        }),
+        reason,
+      ),
+      "autoSpaceDN": format_summary(
+        paragraphs.map(p => {
+          p.eastAsian.bind(t => t.spaceNumbers).unwrap_or(true)
+        }),
+        reason,
+      ),
       "widowControl": format_summary(
         paragraphs.map(p => p.widowControl),
         reason,

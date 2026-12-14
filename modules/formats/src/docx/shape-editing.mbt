@@ -3,6 +3,7 @@ fn Session::editable_shape(
   self : Session,
   tree : WordTree,
   id : Int32,
+  text_edit~ : Bool = false,
 ) -> (Int32, @layout.DrawingFrame, Int32) raise @failure.Failure {
   let paragraph = self.drawing_paragraph(tree, id)
   let (_, data) = tree.drawing_data(id)
@@ -52,8 +53,10 @@ fn Session::editable_shape(
     }
   }
   let shape = tree.children[data.id][0]
-  guard tree.linked_text_boxes(shape) is None else {
-    @failure.reject("protected-content", "Linked text boxes are read-only")
+  guard text_edit || tree.linked_text_boxes(shape) is None else {
+    @failure.reject(
+      "protected-content", "Linked text box frame properties are protected",
+    )
   }
   let properties = tree
     .drawing_child(shape, "spPr", uri=word_shape_uri)
@@ -165,11 +168,11 @@ pub fn Session::shapes(
         @layout.TextBox(_, text) => Json(text.properties())
         _ => Json::null()
       },
-      textReason: if tree.shape_locked(id, "noTextEdit") ||
-        tree.shape_locked(id, "noSelect") {
-        "Text box text editing is locked"
-      } else {
-        reason
+      textReason: try {
+        self.check_text_box_drawing(tree, id)
+        ""
+      } catch {
+        @failure.Failure(message~, ..) => message
       },
       anchor: frame.anchor.map(value => value.to_json()).unwrap_or(Json::null()),
       positionReason: try {

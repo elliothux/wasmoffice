@@ -1,66 +1,98 @@
 import type { Messages } from "@wasmoffice/ui/messages-en";
+import { pptxDrawingPresets } from "../core/pptx-drawing-presets.js";
+import { isPptxLinePreset } from "../core/pptx-object-edit.js";
 
-export function PptxShapeOptions({ t }: { t: Messages }) {
+const labels = {
+  text: "textBox",
+  rect: "rectangle",
+  roundRect: "roundRectangle",
+  flowChartAlternateProcess: "flowChartAlternateProcess",
+  wedgeRoundRectCallout: "roundRectCallout",
+  round1Rect: "round1Rect",
+  round2SameRect: "round2SameRect",
+  round2DiagRect: "round2DiagRect",
+  snipRoundRect: "snipRoundRect",
+  ellipse: "ellipse",
+  donut: "donut",
+  pie: "pieShape",
+  heart: "heart",
+  lightningBolt: "lightningBolt",
+  triangle: "triangle",
+  rtTriangle: "rightTriangle",
+  diamond: "diamond",
+  parallelogram: "parallelogram",
+  trapezoid: "trapezoid",
+  pentagon: "pentagon",
+  hexagon: "hexagon",
+  snip1Rect: "snip1Rect",
+  snip2SameRect: "snip2SameRect",
+  snip2DiagRect: "snip2DiagRect",
+  heptagon: "heptagon",
+  octagon: "octagon",
+  decagon: "decagon",
+  dodecagon: "dodecagon",
+  plus: "plusShape",
+  mathPlus: "mathPlusShape",
+  mathEqual: "mathEqualShape",
+  star4: "star4",
+  star5: "star5",
+  star6: "star6",
+  star8: "star8",
+  star10: "star10",
+  star12: "star12",
+  star7: "star7",
+  star16: "star16",
+  star24: "star24",
+  star32: "star32",
+  chevron: "chevron",
+  homePlate: "homePlate",
+  line: "lineShape",
+  leftArrow: "leftArrow",
+  rightArrow: "rightArrow",
+  curvedRightArrow: "curvedRightArrow",
+  notchedRightArrow: "notchedRightArrow",
+  upArrow: "upArrow",
+  downArrow: "downArrow",
+  leftRightArrow: "leftRightArrow",
+  upDownArrow: "upDownArrow",
+  quadArrow: "quadArrow",
+  leftRightUpArrow: "leftRightUpArrow",
+  leftUpArrow: "leftUpArrow",
+  bentUpArrow: "bentUpArrow",
+} satisfies Partial<
+  Record<"text" | (typeof pptxDrawingPresets)[number], keyof Messages>
+>;
+
+export function PptxShapeOptions({
+  t,
+  closed = false,
+}: {
+  t: Messages;
+  closed?: boolean;
+}) {
+  const names = new Set<string>(Object.keys(labels));
   return (
     <>
-      <option value="text">{t.textBox}</option>
-      <option value="rect">{t.rectangle}</option>
-      <option value="roundRect">{t.roundRectangle}</option>
-      <option value="flowChartAlternateProcess">
-        {t.flowChartAlternateProcess}
-      </option>
-      <option value="wedgeRoundRectCallout">{t.roundRectCallout}</option>
-      <option value="round1Rect">{t.round1Rect}</option>
-      <option value="round2SameRect">{t.round2SameRect}</option>
-      <option value="round2DiagRect">{t.round2DiagRect}</option>
-      <option value="snipRoundRect">{t.snipRoundRect}</option>
-      <option value="ellipse">{t.ellipse}</option>
-      <option value="donut">{t.donut}</option>
-      <option value="pie">{t.pieShape}</option>
-      <option value="heart">{t.heart}</option>
-      <option value="lightningBolt">{t.lightningBolt}</option>
-      <option value="triangle">{t.triangle}</option>
-      <option value="rtTriangle">{t.rightTriangle}</option>
-      <option value="diamond">{t.diamond}</option>
-      <option value="parallelogram">{t.parallelogram}</option>
-      <option value="trapezoid">{t.trapezoid}</option>
-      <option value="pentagon">{t.pentagon}</option>
-      <option value="hexagon">{t.hexagon}</option>
-      <option value="snip1Rect">{t.snip1Rect}</option>
-      <option value="snip2SameRect">{t.snip2SameRect}</option>
-      <option value="snip2DiagRect">{t.snip2DiagRect}</option>
-      <option value="heptagon">{t.heptagon}</option>
-      <option value="octagon">{t.octagon}</option>
-      <option value="decagon">{t.decagon}</option>
-      <option value="dodecagon">{t.dodecagon}</option>
-      <option value="plus">{t.plusShape}</option>
-      <option value="mathPlus">{t.mathPlusShape}</option>
-      <option value="mathEqual">{t.mathEqualShape}</option>
-      <option value="star4">{t.star4}</option>
-      <option value="star5">{t.star5}</option>
-      <option value="star6">{t.star6}</option>
-      <option value="star8">{t.star8}</option>
-      <option value="star10">{t.star10}</option>
-      <option value="star12">{t.star12}</option>
-      <option value="star7">{t.star7}</option>
-      <option value="star16">{t.star16}</option>
-      <option value="star24">{t.star24}</option>
-      <option value="star32">{t.star32}</option>
-      <option value="chevron">{t.chevron}</option>
-      <option value="homePlate">{t.homePlate}</option>
-      <option value="line">{t.lineShape}</option>
-      <option value="leftArrow">{t.leftArrow}</option>
-      <option value="rightArrow">{t.rightArrow}</option>
-      <option value="curvedRightArrow">{t.curvedRightArrow}</option>
-      <option value="notchedRightArrow">{t.notchedRightArrow}</option>
-      <option value="upArrow">{t.upArrow}</option>
-      <option value="downArrow">{t.downArrow}</option>
-      <option value="leftRightArrow">{t.leftRightArrow}</option>
-      <option value="upDownArrow">{t.upDownArrow}</option>
-      <option value="quadArrow">{t.quadArrow}</option>
-      <option value="leftRightUpArrow">{t.leftRightUpArrow}</option>
-      <option value="leftUpArrow">{t.leftUpArrow}</option>
-      <option value="bentUpArrow">{t.bentUpArrow}</option>
+      {Object.entries(labels)
+        .filter(
+          ([name]) => !closed || (name !== "text" && !isPptxLinePreset(name)),
+        )
+        .map(([name, message]) => (
+          <option key={name} value={name}>
+            {t[message]}
+          </option>
+        ))}
+      {pptxDrawingPresets
+        .filter(
+          (name) => !names.has(name) && (!closed || !isPptxLinePreset(name)),
+        )
+        .map((name) => (
+          <option key={name} value={name}>
+            {name
+              .replace(/([a-z])([A-Z0-9])/g, "$1 $2")
+              .replace(/^./, (first) => first.toUpperCase())}
+          </option>
+        ))}
     </>
   );
 }

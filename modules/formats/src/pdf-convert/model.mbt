@@ -11,8 +11,19 @@ pub(all) struct ConversionResult {
   status : String
   reason : String
   warnings : Array[String]
+  diagnostics : Array[ConversionDiagnostic]
   pages : Array[PageMap]
   bytes : Bytes?
+}
+
+///|
+#derive(ToJson)
+pub(all) struct ConversionDiagnostic {
+  page : String
+  kind : String
+  code : String
+  sourceOrder : Int32
+  message : String
 }
 
 ///|

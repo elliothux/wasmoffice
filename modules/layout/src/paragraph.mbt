@@ -6,26 +6,6 @@ pub const CellTextUnits : Int32 = 32767
 const ParagraphTextUnits : Int32 = 4096
 
 ///|
-priv struct MeasuredSpan {
-  span : Span
-  start : Int32
-  end : Int32
-  font : Int32
-}
-
-///|
-priv struct LineGroup {
-  start : Int32
-  end : Int32
-  font : Int32
-  style : TextStyle
-  level : Int32
-  drawing : DrawingFrame?
-  field : (Int32, String)?
-  tab : Bool
-}
-
-///|
 priv struct ParagraphSource {
   text : String
   line : (Int32, Double, Double) -> MeasuredLine raise @failure.Failure
@@ -44,13 +24,14 @@ fn prepare_paragraph(
   ligatures~ : Bool = true,
   cell~ : Bool = false,
   writer_twips~ : Bool = true,
+  missing_glyphs~ : Bool = false,
 ) -> ParagraphSource raise @failure.Failure {
   guard paragraph.defaultTab >= 0 && paragraph.defaultTab <= 1584 else {
     @failure.reject("invalid-style", "Invalid default tab interval")
   }
   validate_tabs(paragraph.tabs)
   let marker = if startOffset == 0 {
-    probe.paragraph_marker(paragraph, profile, available)
+    probe.paragraph_marker(paragraph, profile, available, missing_glyphs~)
   } else {
     None
   }
@@ -161,8 +142,14 @@ fn prepare_paragraph(
       descent = descent.max(d)
     }
   }
-  let spaces = script_spaces(spans, text, bidi, native~)
-  // Empty lines with floating anchors or region breaks use the paragraph mark metrics.
+  let spaces = script_spaces(
+    spans,
+    text,
+    bidi,
+    native~,
+    typography?=paragraph.eastAsian,
+  )
+  let typography = paragraph.eastAsian
   if spans.any(item => {
       item.span.text.contains("\u000b") ||
       item.span.text.contains("\u000c") ||
@@ -223,9 +210,10 @@ fn prepare_paragraph(
         stop.position
       }
     })
-  let breaks = @linebreak.linebreaks(text)
   let graphemes = @linebreak.grapheme_indices_uax29(text)
   let boundaries = [0, ..graphemes.map(range => range.1)]
+  let forbidden = paragraph.kinsoku_boundaries(spans)
+  let breaks = paragraph.east_asian_breaks(text, boundaries, forbidden)
   let legal : Map[Int32, Bool] = Map([])
   let legal_offsets : Array[Int32] = []
   let advances = Array::make(text.length() + 1, (0.0, 0.0))
@@ -272,11 +260,13 @@ fn prepare_paragraph(
           visible,
           boundaries,
           spaces,
+          typography?,
           geometry=false,
           ligatures~,
           advances~,
           cell~,
           writer_twips~,
+          missing_glyphs~,
           rtl=paragraph.rtl,
           tabs=Some({
             interval: paragraph.defaultTab,
@@ -303,11 +293,13 @@ fn prepare_paragraph(
         text.length(),
         boundaries,
         spaces,
+        typography?,
         geometry=false,
         ligatures~,
         advances~,
         cell~,
         writer_twips~,
+        missing_glyphs~,
         rtl=paragraph.rtl,
         tabs=Some({
           interval: paragraph.defaultTab,
@@ -400,6 +392,7 @@ fn prepare_paragraph(
         if !forced && ordinary > start {
           end = ordinary
         }
+        end = kinsoku_retreat(forbidden, boundaries, start, end, forced)
         if end == start && start < text.length() {
           end = graphemes[first_grapheme].1
         }
@@ -423,10 +416,12 @@ fn prepare_paragraph(
               visible,
               boundaries,
               spaces,
+              typography?,
               geometry=false,
               ligatures~,
               cell~,
               writer_twips~,
+              missing_glyphs~,
               rtl=paragraph.rtl,
               tabs=Some({
                 interval: paragraph.defaultTab,
@@ -457,6 +452,13 @@ fn prepare_paragraph(
             .get(latest)
             .filter(point => point > start)
             .unwrap_or(previous)
+          end = kinsoku_retreat(
+            forbidden,
+            boundaries,
+            start,
+            end,
+            legal.get(end) == Some(true),
+          )
           forced = legal.get(end) == Some(true)
         }
         let column_break = end > start && text[end - 1] == 11
@@ -477,6 +479,7 @@ fn prepare_paragraph(
           visible_end,
           boundaries,
           spaces,
+          typography?,
           trailing=if spaces.get(visible_end) is Some(gap) {
             if !wrap || fitted_width + gap <= limit {
               gap
@@ -490,6 +493,7 @@ fn prepare_paragraph(
           ligatures~,
           cell~,
           writer_twips~,
+          missing_glyphs~,
           rtl=paragraph.rtl,
           tabs=Some({
             interval: paragraph.defaultTab,
@@ -617,6 +621,7 @@ fn prepare_paragraph(
             marker: [],
             markerImage: None,
             markerText: "",
+            lineNumber: None,
             bars: bars.filter(position => position >= left && position <= right),
             runs: runs.map(run => {
               ..run,
@@ -653,6 +658,7 @@ fn prepare_paragraph(
               baseline,
               native~,
             ),
+            vertical: None,
             readOnlyReason: paragraph.readOnlyReason,
           },
         })
@@ -724,6 +730,7 @@ fn prepare_paragraph(
             marker: [],
             markerImage: None,
             markerText: "",
+            lineNumber: None,
             bars: bars.filter(position => position >= left && position <= right),
             runs: [],
             drawings: [],
@@ -736,60 +743,13 @@ fn prepare_paragraph(
               line_height * 0.8,
               native~,
             ),
+            vertical: None,
             readOnlyReason: paragraph.readOnlyReason,
           },
         })
       }
       if start == 0 && marker is Some(marker) {
-        let line = lines[0].line
-        let baseline = line.runs
-          .get(0)
-          .map(run => run.baseline + run.rise)
-          .unwrap_or(
-            if lines[0].grid {
-              lines[0].baseline
-            } else {
-              paragraph.line.metrics(marker.ascent, marker.descent).1
-            },
-          )
-        lines[0] = {
-          ..lines[0],
-          line: {
-            ..line,
-            markerText: marker.text,
-            caretOnly: false,
-            repeated: false,
-            markerImage: marker.image.map(image => {
-              ..image,
-              x: if paragraph.rtl {
-                line.width - marker.delta - marker.width
-              } else {
-                marker.delta
-              },
-              y: baseline - image.height,
-            }),
-            marker: if marker.image is Some(_) {
-              []
-            } else {
-              [
-                {
-                  ..marker.run,
-                  x: if paragraph.rtl {
-                    if paragraph.marker
-                      is Some({ suffix: "presentation-rtl", .. }) {
-                      line.width + paragraph.left.max(marker.width) / 2
-                    } else {
-                      line.width - marker.delta - marker.width
-                    }
-                  } else {
-                    marker.delta
-                  },
-                  baseline: baseline - marker.run.rise,
-                },
-              ]
-            },
-          },
-        }
+        lines[0] = marker.place(lines[0], paragraph)
       }
       lines.last().unwrap()
     },

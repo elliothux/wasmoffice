@@ -16,9 +16,9 @@ fn check_object_3d(theme : Theme, source : Ref) -> Unit raise @failure.Failure {
       camera.name == "camera" &&
       camera.uri == drawing_uri &&
       camera.text.trim().is_empty() &&
-      camera.attribute("prst") == Some("orthographicFront") &&
+      camera.attribute("prst").bind(camera_angles) is Some(_) &&
       camera.attributes.all(a => {
-        a.uri.is_empty() && ["prst", "fov"].contains(a.name)
+        a.uri.is_empty() && ["prst", "fov", "zoom"].contains(a.name)
       }) &&
       light.name == "lightRig" &&
       light.uri == drawing_uri &&
@@ -38,11 +38,14 @@ fn check_object_3d(theme : Theme, source : Ref) -> Unit raise @failure.Failure {
         light.attribute("dir").unwrap_or(""),
       ) else {
       @failure.reject(
-        "unsupported-style", "Nonfront or extended object scene is protected",
+        "unsupported-style", "Unknown object camera or extended scene is protected",
       )
     }
     if camera.attribute("fov") is Some(value) {
       ignore(number(value, 0, 10800000))
+    }
+    if camera.attribute("zoom") is Some(value) {
+      ignore(number(value, 1000, 200000))
     }
     for item in [camera, light] {
       let rotations = tree.children.get(item.id).unwrap_or([])
@@ -64,12 +67,7 @@ fn check_object_3d(theme : Theme, source : Ref) -> Unit raise @failure.Failure {
       }
       if rotations.get(0) is Some(rotation) {
         for name in ["lat", "lon", "rev"] {
-          let angle = number(rotation.attribute(name).unwrap(), 0, 21599999)
-          guard item.name != "camera" || angle == 0 else {
-            @failure.reject(
-              "unsupported-style", "Nonfront object camera is protected",
-            )
-          }
+          ignore(number(rotation.attribute(name).unwrap(), 0, 21599999))
         }
       }
     }
@@ -77,7 +75,7 @@ fn check_object_3d(theme : Theme, source : Ref) -> Unit raise @failure.Failure {
     guard source.node.name == "sp3d" &&
       source.node.attributes.all(a => {
         a.uri.is_empty() &&
-        ["extrusionH", "contourW", "prstMaterial"].contains(a.name)
+        ["z", "extrusionH", "contourW", "prstMaterial"].contains(a.name)
       }) &&
       [
         "clear", "dkEdge", "flat", "legacyMatte", "legacyMetal", "legacyPlastic",
@@ -93,16 +91,19 @@ fn check_object_3d(theme : Theme, source : Ref) -> Unit raise @failure.Failure {
         ignore(number(value, 0, 2147483647))
       }
     }
+    if source.node.attribute("z") is Some(value) {
+      ignore(number(value, -2147483648, 2147483647))
+    }
     for node in nodes {
       guard node.uri == drawing_uri &&
         node.text.trim().is_empty() &&
-        ["bevelT", "bevelB", "contourClr"].contains(node.name) &&
+        ["bevelT", "bevelB", "contourClr", "extrusionClr"].contains(node.name) &&
         nodes.filter(n => n.name == node.name).length() == 1 else {
         @failure.reject(
           "unsupported-style", "Extended object bevel or contour is protected",
         )
       }
-      if node.name == "contourClr" {
+      if node.name == "contourClr" || node.name == "extrusionClr" {
         guard node.attributes.is_empty() else {
           @failure.reject(
             "unsupported-style", "Extended object contour color is protected",

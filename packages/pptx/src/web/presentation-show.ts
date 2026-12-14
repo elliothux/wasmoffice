@@ -9,57 +9,14 @@ import type {
 } from "../core/pptx.js";
 import type { PptxClient } from "./pptx.js";
 import { PresentationCanvas } from "./presentation-canvas.js";
+import { PresentationShowInk } from "./presentation-show-ink.js";
+import { PresentationShowMedia } from "./presentation-show-media.js";
 import {
-  PresentationShowInk,
-  type PresentationInkLabels,
-} from "./presentation-show-ink.js";
-import {
-  PresentationShowMedia,
-  type PresentationMediaLabels,
-} from "./presentation-show-media.js";
+  english,
+  type PresentationShowLabels,
+} from "./presentation-show-labels.js";
 
-export interface PresentationShowLabels
-  extends PresentationInkLabels, PresentationMediaLabels {
-  title: string;
-  current: string;
-  next: string;
-  previous: string;
-  first: string;
-  last: string;
-  end: string;
-  saveInk: string;
-  fullscreen: string;
-  presenter: string;
-  notes: string;
-  elapsed: string;
-  jump: string;
-  pause: string;
-  resume: string;
-}
-const english: PresentationShowLabels = {
-  title: "Slideshow",
-  current: "Current slide",
-  next: "Next slide",
-  previous: "Previous slide",
-  first: "First slide",
-  last: "Last slide",
-  end: "End slideshow",
-  saveInk: "Save ink and end",
-  fullscreen: "Fullscreen",
-  presenter: "Presenter view",
-  notes: "Speaker notes",
-  elapsed: "Elapsed time",
-  jump: "Go to slide",
-  pause: "Pause",
-  resume: "Resume",
-  pen: "Pen",
-  penColor: "Pen color",
-  clearInk: "Clear slide ink",
-  mediaTitle: "Media",
-  mediaPlay: "Play media",
-  mediaPause: "Pause media",
-  mediaStop: "Stop media",
-};
+export type { PresentationShowLabels } from "./presentation-show-labels.js";
 
 /** Core navigation and drawing remain bound to the editor's committed revision. */
 export class PresentationShow {
@@ -117,7 +74,12 @@ export class PresentationShow {
     if (this.drawing && this.links) this.updateLinks();
   }
   start(
-    from: "settings" | "first" | "current" | { show: string } = "settings",
+    from:
+      | "settings"
+      | "first"
+      | "current"
+      | "rehearsal"
+      | { show: string } = "settings",
     labels: PresentationShowLabels = english,
   ): Promise<void> {
     if (this.closed || this.active || !this.canStart())
@@ -128,6 +90,7 @@ export class PresentationShow {
       from !== "settings" &&
       from !== "first" &&
       from !== "current" &&
+      from !== "rehearsal" &&
       (typeof from !== "object" ||
         from === null ||
         Object.keys(from).length !== 1 ||
@@ -144,7 +107,12 @@ export class PresentationShow {
           operation: "controlShowPptx",
           time: this.time(),
           revision: this.revision,
-          action: from === "settings" ? "startSettings" : "start",
+          action:
+            from === "rehearsal"
+              ? "rehearseStart"
+              : from === "settings"
+                ? "startSettings"
+                : "start",
           slide: from === "current" ? query.slide : "",
           ...(typeof from === "object" ? { custom: from.show } : {}),
         });
@@ -168,7 +136,10 @@ export class PresentationShow {
     });
   }
   navigate(
-    action: Exclude<PptxShowAction, "start" | "startSettings" | "followLink">,
+    action: Exclude<
+      PptxShowAction,
+      "start" | "startSettings" | "rehearseStart" | "followLink"
+    >,
     slide = "",
   ): Promise<void> {
     return this.control(action, slide);
@@ -220,7 +191,10 @@ export class PresentationShow {
     });
   }
   private control(
-    action: Exclude<PptxShowAction, "start" | "startSettings">,
+    action: Exclude<
+      PptxShowAction,
+      "start" | "startSettings" | "rehearseStart"
+    >,
     slide: string,
     point?: { x: number; y: number },
   ): Promise<void> {
@@ -376,16 +350,58 @@ export class PresentationShow {
     this.pause = button(labels.pause, () =>
       this.navigate(this.current?.paused ? "resume" : "pause"),
     );
-    button(labels.end, () => this.end(), true);
-    button(labels.saveInk, () => this.saveInk());
+    const rehearsing = this.current?.rehearsing === true;
+    const chinese = labels.locale === "zh-CN";
+    if (rehearsing) {
+      button(
+        chinese ? "\u91CD\u5F55\u5F53\u524D\u9875" : "Rerecord this slide",
+        () => this.navigate("rehearseClear"),
+      );
+      button(
+        chinese
+          ? "\u4FDD\u5B58\u6392\u7EC3\u8BA1\u65F6"
+          : "Save rehearsed timings",
+        () => this.navigate("rehearseSave"),
+      );
+      button(
+        chinese
+          ? "\u653E\u5F03\u6392\u7EC3\u8BA1\u65F6"
+          : "Discard rehearsed timings",
+        () => this.end(),
+        true,
+      );
+    } else {
+      button(labels.end, () => this.end(), true);
+      button(labels.saveInk, () => this.saveInk());
+    }
     const elapsed = document.createElement("p"),
       started = performance.now();
     const tick = () => {
-      const seconds = Math.floor((performance.now() - started) / 1000);
+      const seconds = Math.floor(
+        (rehearsing
+          ? (this.current?.rehearsalMs ?? 0)
+          : performance.now() - started) / 1000,
+      );
       elapsed.textContent = `${labels.elapsed}: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     };
     tick();
-    this.timer = window.setInterval(tick, 1000);
+    this.timer = window.setInterval(() => {
+      if (
+        !rehearsing ||
+        this.navigation ||
+        this.framePending ||
+        this.drawing?.animating ||
+        this.current?.paused
+      ) {
+        tick();
+        return;
+      }
+      void this.run(async () => {
+        if (this.closed || this.navigation || !this.current?.active) return;
+        this.current = await this.tick();
+        tick();
+      }).catch(this.report);
+    }, 1000);
     const pages = document.createElement("div");
     Object.assign(pages.style, {
       display: "flex",
@@ -444,7 +460,10 @@ export class PresentationShow {
         const actions: Partial<
           Record<
             string,
-            Exclude<PptxShowAction, "start" | "startSettings" | "followLink">
+            Exclude<
+              PptxShowAction,
+              "start" | "startSettings" | "rehearseStart" | "followLink"
+            >
           >
         > = {
           ArrowRight: "next",
@@ -537,14 +556,17 @@ export class PresentationShow {
   private time(): number {
     return Math.min(1000000000, Math.max(0, performance.now() - this.started));
   }
-  private async paintFrame(): Promise<void> {
-    const state = await this.client.execute({
+  private tick(): Promise<PptxShowState> {
+    return this.client.execute({
       operation: "controlShowPptx",
       time: this.time(),
       revision: this.revision,
       action: "tick",
       slide: "",
     });
+  }
+  private async paintFrame(): Promise<void> {
+    const state = await this.tick();
     const changed = state.slide !== this.current?.slide;
     this.current = state;
     this.inkInput?.update(state);

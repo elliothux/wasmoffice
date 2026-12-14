@@ -65,8 +65,8 @@ fn WordTree::revision_next_paragraph(
   paragraph : Int32,
 ) -> Int32 raise @failure.Failure {
   let siblings = self.children[self.nodes[paragraph].parent]
-  let index = siblings.search(paragraph).unwrap()
-  guard siblings.get(index + 1) is Some(next) &&
+  guard siblings.search(paragraph) is Some(index) &&
+    siblings.get(index + 1) is Some(next) &&
     self.nodes[next].uri == word_uri &&
     self.nodes[next].name == "p" else {
     @failure.reject(

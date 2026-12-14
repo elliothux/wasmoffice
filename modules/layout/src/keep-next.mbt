@@ -174,7 +174,7 @@ fn Pagination::kept_paragraphs(
     index : Int32,
     y : Double,
   ) raise @failure.Failure {
-    let square = self.wrapping.any(rect => rect.wrapping == "square")
+    let square = self.wrapping.any(rect => fragmented_wrap(rect.wrapping))
     let start = if square { index } else { 0 }
     let key = Json::array([
       Json(page.width - page.left - page.right),

@@ -2,6 +2,7 @@
 fn PivotCache::add_parent_values(
   self : PivotCache,
   settings : PivotSettings,
+  measures : PivotMeasures,
   record : Array[Int32],
   rows : Array[Array[Int32]],
   columns : Array[Array[Int32]],
@@ -47,7 +48,7 @@ fn PivotCache::add_parent_values(
     }
   }
   for key in keys.keys() {
-    work += settings.values.length()
+    work += measures.fields.length()
     guard work <= 1048576 else {
       @failure.reject(
         "limit-exceeded", "Pivot parent aggregation exceeds work budget",
@@ -56,19 +57,17 @@ fn PivotCache::add_parent_values(
     let statistics = match parents.get(key) {
       Some(statistics) => statistics
       None => {
-        guard (parents.length() + 1) * settings.values.length() <= 32768 else {
+        guard (parents.length() + 1) * measures.fields.length() <= 32768 else {
           @failure.reject(
             "limit-exceeded", "Pivot parent aggregates exceed value budget",
           )
         }
-        let statistics = settings.values.map(_ => PivotStatistic::new())
+        let statistics = measures.statistics()
         parents[key] = statistics
         statistics
       }
     }
-    for at, field in settings.values {
-      statistics[at].add(self.items[field.field][record[field.field]])
-    }
+    measures.add_record(self, statistics, record)
   }
   work
 }

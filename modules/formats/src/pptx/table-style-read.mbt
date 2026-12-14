@@ -156,6 +156,7 @@ fn table_style_settings(
 fn table_style_parts(
   book : TableStyleBook,
   id : String,
+  report? : (String) -> Unit,
 ) -> Map[String, TableStylePart] raise @failure.Failure {
   table_profile(book.reason.is_empty(), book.reason)
   let parts : Map[String, TableStylePart] = Map([])
@@ -171,7 +172,15 @@ fn table_style_parts(
     }),
     "Unknown table style attributes",
   )
-  style.table_children(table_style_regions)
+  style.table_children(table_style_regions + ["tblBg"])
+  if style.child("tblBg") is Some(background) {
+    background.table_children([])
+    table_profile(
+      background.node.attributes.is_empty() &&
+      background.node.text.trim().is_empty(),
+      "Unsupported table style background",
+    )
+  }
   for name in table_style_regions {
     if style.child(name) is Some(region) {
       table_profile(
@@ -189,8 +198,17 @@ fn table_style_parts(
           !(cell.child("fill") is Some(_) && cell.child("fillRef") is Some(_)),
           "Combined table style fills",
         )
-        if name != "wholeTbl" && cell.child("tcBdr") is Some(edges) {
-          edges.table_children(["left", "top", "right", "bottom"])
+        if name != "wholeTbl" &&
+          cell.child("tcBdr") is Some(edges) &&
+          (
+            edges.child("insideH") is Some(_) ||
+            edges.child("insideV") is Some(_)
+          ) {
+          let reason = "Regional inside table borders are protected"
+          guard report is Some(report) else {
+            @failure.reject("unsupported-table", reason)
+          }
+          report(reason)
         }
       }
       let text = table_style_text(region)

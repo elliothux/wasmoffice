@@ -16,6 +16,7 @@ fn Session::record_history(
   let input_group = if entry.created.is_empty() &&
     entry.created_parts.is_empty() &&
     entry.created_media.is_empty() &&
+    entry.changed_workbooks.is_empty() &&
     entry.deleted.is_empty() &&
     entry.removed.is_empty() {
     input_group

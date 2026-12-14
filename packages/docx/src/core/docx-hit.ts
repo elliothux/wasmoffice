@@ -25,6 +25,7 @@ export interface DocxHit {
   x: number;
   y: number;
   height: number;
+  horizontal?: boolean;
 }
 
 export interface DocxSelectionGeometry {

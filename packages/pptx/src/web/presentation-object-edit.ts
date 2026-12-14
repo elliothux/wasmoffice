@@ -70,7 +70,11 @@ export function createPresentationObjectEdits(
           const style = { ...settings, [change.key]: change.value };
           if (!table.style.choices.some((choice) => choice.id === style.id))
             throw new PresentationInputError("Unknown table style identity");
-          await apply({ action: "tableStyle", style });
+          await apply({
+            action: "tableStyle",
+            style,
+            preserveDirectFormatting: true,
+          });
         }, "input");
       }
       const target =

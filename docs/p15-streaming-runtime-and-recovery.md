@@ -75,4 +75,4 @@ MoonBit 的 `modules/core` 管理档案区间、缓存预算与流式写出。`m
    - 入口：`references/office_oxide/tests/`（`test_robustness_and_safety.rs`、`test_allocation_budget.rs`、`test_docx_ir_fidelity.rs`、`test_pptx_package_fidelity.rs`）与 `references/anydoc/tests/robustness.rs`。
    - 方法：复用其畸形 ZIP/XML 构造模式与保存重开幂等性（Idempotence）断言，验证预算拒绝与错误恢复。
 
-Calamine 中的公式与单元格语义另归 [P16](p16-xlsx-calculation-and-data-parity.md)。对上述输入验证有界打开、结构提取、损坏隔离、修改后的独立重开和反复保存的幂等性。输入超出预算时检查拒绝位置、旧会话完整性和资源释放。所有原件按内容和生产工具登记，衍生输入与源原件关联。[语料管理](references/corpus.md)
+Calamine 中的公式与单元格语义另归 [P16](implemented/p16-xlsx-calculation-and-data-parity.md)。对上述输入验证有界打开、结构提取、损坏隔离、修改后的独立重开和反复保存的幂等性。输入超出预算时检查拒绝位置、旧会话完整性和资源释放。所有原件按内容和生产工具登记，衍生输入与源原件关联。[语料管理](references/corpus.md)

@@ -1,6 +1,7 @@
 import { prepareGridInput } from "./spreadsheet-input.js";
 import type { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
 import type { XlsxViewport } from "../core/xlsx.js";
+import { bindSplitPanes } from "./spreadsheet-split.js";
 
 export function observeGridViewport(
   viewport: HTMLElement,
@@ -117,6 +118,8 @@ export function createGridElements(
   root: HTMLElement,
   surface: CanvasSurface,
   printView: { element: HTMLElement },
+  signal: AbortSignal,
+  split: Parameters<typeof bindSplitPanes>[3],
 ) {
   const container = document.createElement("div");
   const viewport = document.createElement("div");
@@ -171,6 +174,7 @@ export function createGridElements(
   });
   semantics.setAttribute("role", "rowgroup");
   holder.append(surface.canvas, surface.overlay, input);
+  bindSplitPanes(viewport, holder, signal, split);
   viewport.append(holder, spacer, semantics);
   container.append(viewport, printView.element);
   root.append(container);

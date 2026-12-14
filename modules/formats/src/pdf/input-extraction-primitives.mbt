@@ -2,6 +2,7 @@
 fn extracted_primitives(
   display : PageDisplay,
   data : PdfExtractionData,
+  effects : Array[(Int32, String)]?,
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   guard data.glyphs.all(glyph => glyph.fontIndex >= 0) else {
     @failure.reject("protected-content", "Extracted glyph has no source font")
@@ -16,7 +17,7 @@ fn extracted_primitives(
         styles.push(style)
         primitives.push(@layout.Transform(value))
       }
-      ClipRect(value) | GradientClipRect(value, _) => {
+      ClipRect(value) | ImageFrame(value) | GradientClipRect(value, _) => {
         styles.push(style)
         primitives.push(@layout.Clip(value))
       }
@@ -117,10 +118,19 @@ fn extracted_primitives(
         )
         primitives.push(@layout.Restore)
       }
-      _ =>
-        @failure.reject(
-          "protected-content", "Drawing command cannot be reconstructed by the native PDF writer",
-        )
+      command =>
+        if effects is Some(list) {
+          let code = match command {
+            GradientRect(_, _) | RadialGradientRect(_, _, ..) => "shading"
+            PatternRect(_, _, _, _, _, ..) => "pattern"
+            _ => "drawing-effect"
+          }
+          list.push((index, code))
+        } else {
+          @failure.reject(
+            "protected-content", "Drawing command cannot be reconstructed by the native PDF writer",
+          )
+        }
     }
   }
   guard styles.is_empty() else {
@@ -142,6 +152,7 @@ pub fn PdfSession::extract_page(
   supplied : @layout.TextProbe,
   profile : Map[String, String],
   decoded? : @layout.Images,
+  allowEffects~ : Bool = false,
 ) -> PdfExtraction raise @failure.Failure {
   self.check(revision)
   let resources = @layout.Images::new()
@@ -189,7 +200,16 @@ pub fn PdfSession::extract_page(
         }
       }
     }
-    let primitives = extracted_primitives(display, data)
+    let unsupportedEffects = []
+    let primitives = extracted_primitives(
+      display,
+      data,
+      if allowEffects {
+        Some(unsupportedEffects)
+      } else {
+        None
+      },
+    )
     {
       page: id,
       revision,
@@ -199,6 +219,7 @@ pub fn PdfSession::extract_page(
       textComplete: display.textComplete,
       displayComplete: display.displayComplete,
       diagnostics: display.diagnostics.copy(),
+      unsupportedEffects,
       glyphs: data.glyphs,
       images: data.images,
       paths: data.paths,

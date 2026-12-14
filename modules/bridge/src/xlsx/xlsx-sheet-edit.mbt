@@ -47,6 +47,15 @@ priv struct FreezeRequest {
 
 ///|
 #derive(@json.FromJson)
+priv struct SplitPaneRequest {
+  xSplit : @common.RequestNumber
+  ySplit : @common.RequestNumber
+  topLeftCell : String?
+  activePane : String?
+}
+
+///|
+#derive(@json.FromJson)
 priv struct RangeDirectionRequest {
   range : String
   direction : String
@@ -197,6 +206,7 @@ fn xlsx_sheet_edit(
     | "refreshPivot"
     | "updatePivot"
     | "deletePivot"
+    | "setPivotCalculatedField"
     | "filterSlicer"
     | "selectSlicer"
     | "scrollSlicer"
@@ -427,6 +437,15 @@ fn xlsx_sheet_edit(
     "freeze" => {
       let request : FreezeRequest = @common.request(change)
       @model.Freeze(request.rows.value, request.columns.value)
+    }
+    "splitPanes" => {
+      let request : SplitPaneRequest = @common.request(change)
+      @model.SplitPanes(
+        request.xSplit.value,
+        request.ySplit.value,
+        request.topLeftCell,
+        request.activePane,
+      )
     }
     "pageSetup" => @model.PageSetup(xlsx_sheet_page_setup(change))
     "printRange" => @model.PrintRange(xlsx_sheet_print_range(change))

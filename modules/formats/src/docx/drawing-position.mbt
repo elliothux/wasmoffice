@@ -109,10 +109,28 @@ fn Session::prepare_drawing_placement(
   if anchor is Some(anchor) {
     anchor.validate()
   }
-  let anchor = anchor.map(rounded_drawing_anchor)
   let document = self.document()
   let tree = WordTree::new(document)
   let (image, paragraph) = self.editable_drawing_position(tree, id)
+  let anchor = anchor.map(value => {
+    let value = rounded_drawing_anchor(value)
+    let polygon = value.polygon.map(polygon => {
+      let (_, data) = tree.drawing_data(id)
+      guard tree.children[data.id] is [payload] else {
+        @failure.reject(
+          "protected-content", "Drawing requires one graphic payload",
+        )
+      }
+      {
+        ..polygon,
+        angle: tree.drawing_rotation(payload),
+        points: polygon.points.map(point => {
+          ((point.0 * 21600).round() / 21600, (point.1 * 21600).round() / 21600)
+        }),
+      }
+    })
+    { ..value, polygon, }
+  })
   if Json(image.anchor.map(value => value.to_json())) ==
     Json(anchor.map(value => value.to_json())) {
     return None
@@ -154,8 +172,15 @@ fn Session::prepare_drawing_placement(
   }
   tree.anchor_children(frame, [
     "simplePos", "positionH", "positionV", "extent", "effectExtent", "docPr", "cNvGraphicFramePr",
-    "wrapNone", "wrapTopAndBottom", "wrapSquare", "graphic",
+    "wrapNone", "wrapTopAndBottom", "wrapSquare", "wrapTight", "wrapThrough", "graphic",
   ])
+  let wrap_unchanged = anchor is Some(after) &&
+    image.anchor is Some(before) &&
+    after.wrapping == before.wrapping &&
+    after.wrapSide == before.wrapSide &&
+    after.distance.to_json() == before.distance.to_json() &&
+    after.polygon.map(value => value.to_json()) ==
+    before.polygon.map(value => value.to_json())
   let changes : Array[@xml.SourceChange] = []
   let source = document.source()
   let name = if anchor is Some(_) { "anchor" } else { "inline" }
@@ -231,7 +256,7 @@ fn Session::prepare_drawing_placement(
           )
         }
       }
-      " simplePos=\"0\" relativeHeight=\"\{value.order}\" behindDoc=\"\{if value.behind { "1" } else { "0" }}\" locked=\"\{node.attribute("locked").unwrap_or("0")}\" layoutInCell=\"\{node.attribute("layoutInCell").unwrap_or("1")}\" allowOverlap=\"1\"" +
+      " simplePos=\"0\" relativeHeight=\"\{value.order}\" behindDoc=\"\{if value.behind { "1" } else { "0" }}\" locked=\"\{node.attribute("locked").unwrap_or("0")}\" layoutInCell=\"\{node.attribute("layoutInCell").unwrap_or("1")}\" allowOverlap=\"\{if value.allowOverlap { "1" } else { "0" }}\"" +
       distances.to_string()
     })
     .unwrap_or("")
@@ -243,9 +268,13 @@ fn Session::prepare_drawing_placement(
   })
   for child in tree.children[frame] {
     let current = tree.nodes[child]
-    if [
-        "simplePos", "positionH", "positionV", "wrapNone", "wrapTopAndBottom", "wrapSquare",
-      ].contains(current.name) {
+    if ["simplePos", "positionH", "positionV"].contains(current.name) ||
+      (
+        !wrap_unchanged &&
+        [
+          "wrapNone", "wrapTopAndBottom", "wrapSquare", "wrapTight", "wrapThrough",
+        ].contains(current.name)
+      ) {
       let raw = source[current.start:current.end]
       guard !raw.contains("<!--") && !raw.contains("<?") else {
         @failure.reject(
@@ -270,17 +299,15 @@ fn Session::prepare_drawing_placement(
       drawing_axis_markup(anchor.horizontal, "positionH") +
       drawing_axis_markup(anchor.vertical, "positionV"),
     })
-    let props = tree.nodes[tree.anchor_child(frame, "docPr")]
-    changes.push({
-      node: frame,
-      offset: props.start - node.start,
-      length: 0,
-      xml: if anchor.wrapping == "square" {
-        "<wp:wrapSquare xmlns:wp=\"\{picture_inline_uri}\" wrapText=\"\{anchor.wrapSide}\"/>"
-      } else {
-        "<wp:\{if anchor.wrapping == "none" { "wrapNone" } else { "wrapTopAndBottom" }} xmlns:wp=\"\{picture_inline_uri}\"/>"
-      },
-    })
+    if !wrap_unchanged {
+      let props = tree.nodes[tree.anchor_child(frame, "docPr")]
+      changes.push({
+        node: frame,
+        offset: props.start - node.start,
+        length: 0,
+        xml: drawing_wrap_markup(anchor),
+      })
+    }
   }
   let (candidate, xml) = document.edit_source(changes)
   ignore(self.drawing_frame(WordTree::new(candidate), id))

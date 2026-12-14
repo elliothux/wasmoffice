@@ -6,7 +6,7 @@ pub const InkStrokeCount : Int32 = 4096
 
 ///|
 fn drawing_annotation_kind(object : @syntax.PdfObject) -> Bool {
-  ["Square", "Circle", "Line", "Ink"].any(kind => {
+  ["Square", "Circle", "Line", "Ink", "FreeText"].any(kind => {
     is_name(raw(object, "Subtype"), kind)
   })
 }
@@ -19,11 +19,23 @@ fn drawing_annotation_appearance(
   let document = tx.session.document
   let mut object = source
   if is_name(raw(object, "Subtype"), "Line") &&
-    raw(object, "LE") != @syntax.PdfArray([tag("None"), tag("OpenArrow")]) &&
+    (
+      raw(object, "LE") != @syntax.PdfArray([tag("None"), tag("OpenArrow")]) ||
+      raw(object, "Measure") != @syntax.PdfNull
+    ) &&
     raw(object, "L") is PdfArray([a, b, c, d]) {
     let (x, y, r, t) = rectangle(raw(object, "Rect"))
     let (a, b, c, d) = (number(a), number(b), number(c), number(d))
-    let pad = drawing_annotation_border(document, object) / 2
+    let border = drawing_annotation_border(document, object)
+    let (start, end) = line_caps(object)
+    let measured = annotation_measure(document, object) is Some(_)
+    let pad = if measured {
+      20.0.max(border * 4)
+    } else if start != "None" || end != "None" {
+      (border * 4).max(6)
+    } else {
+      border / 2
+    }
     // Imported line rectangles can end at the endpoints and clip the stroke.
     object = object.with_entry(
       pdf_name("Rect"),
@@ -71,10 +83,14 @@ fn drawing_annotation_stream(
     @content.Op_RG(number(red), number(green), number(blue)),
     @content.Op_w(border),
   ]
+  let free_text = is_name(raw(object, "Subtype"), "FreeText")
+  let measurement = annotation_measure(document, object)
   if is_name(raw(object, "Subtype"), "Ink") {
     ops.append([@content.Op_J(1), @content.Op_j(1)])
   }
-  if is_name(raw(object, "Subtype"), "Square") {
+  if free_text {
+    append_free_text(object, ops, w, h, border)
+  } else if is_name(raw(object, "Subtype"), "Square") {
     ops.push(
       @content.Op_re(
         border / 2,
@@ -121,23 +137,42 @@ fn drawing_annotation_stream(
           @content.Op_l(number(points[i]) - x, number(points[i + 1]) - y),
         )
       }
-      if is_name(raw(object, "Subtype"), "Line") &&
-        raw(object, "LE") == @syntax.PdfArray([tag("None"), tag("OpenArrow")]) {
+      if is_name(raw(object, "Subtype"), "Line") {
+        let bx = number(points[0]) - x
+        let by = number(points[1]) - y
         let ax = number(points[points.length() - 2]) - x
         let ay = number(points[points.length() - 1]) - y
-        let angle = @math.atan2(
-          ay - (number(points[1]) - y),
-          ax - (number(points[0]) - x),
-        )
+        let angle = @math.atan2(ay - by, ax - bx)
         let length = (border * 4).max(6).min(w.min(h) / 2)
-        for turn in [-0.45, 0.45] {
-          ops.push(
-            @content.Op_m(
-              ax - @math.cos(angle + turn) * length,
-              ay - @math.sin(angle + turn) * length,
-            ),
-          )
-          ops.push(@content.Op_l(ax, ay))
+        let (start, end) = line_caps(object)
+        append_line_cap(ops, start, bx, by, angle + 3.141592653589793, length)
+        append_line_cap(ops, end, ax, ay, angle, length)
+        if measurement is Some(_) {
+          let ox = -@math.sin(angle) * 5
+          let oy = @math.cos(angle) * 5
+          for (px, py) in [(ax, ay), (bx, by)] {
+            ops.append([
+              @content.Op_m(px - ox, py - oy),
+              @content.Op_l(px + ox, py + oy),
+            ])
+          }
+          ops.push(@content.Op_S)
+          let label = pdf_text_string(raw(object, "Contents"))
+          let glyphs = annotation_standard_text(label, 9)
+          let width = glyphs.fold(init=0.0, (width, glyph) => {
+            width + glyph.advance
+          })
+          let lines = source_wrapped_lines(glyphs, w - 4, 1)
+          let tx = ((ax + bx) / 2 - width / 2).max(2).min(w - width - 2)
+          let ty = ((ay + by) / 2 + 6).max(2).min(h - 10)
+          ops.append([
+            @content.Op_rg(number(red), number(green), number(blue)),
+            @content.Op_BT,
+            @content.Op_Tf(pdf_name("Helv"), 9),
+            @content.Op_Td(tx, ty),
+            @content.Op_Tj(lines[0]),
+            @content.Op_ET,
+          ])
         }
       }
     }
@@ -151,12 +186,16 @@ fn drawing_annotation_stream(
     fillAlpha: alpha,
     strokeAlpha: alpha,
   }
-  appearance_stream(
-    @pdflite.pdf_content_bytes_of_ops(ops),
-    w,
-    h,
-    appearance_style(style),
-  )
+  let resources = appearance_style(style)
+  let resources = if free_text || measurement is Some(_) {
+    resources.with_entry(
+      pdf_name("Font"),
+      raw(annotation_font_resources(), "Font"),
+    )
+  } else {
+    resources
+  }
+  appearance_stream(@pdflite.pdf_content_bytes_of_ops(ops), w, h, resources)
 }
 
 ///|
@@ -250,13 +289,14 @@ pub fn PdfSession::add_drawing_annotation(
   spec : PdfDrawingAnnotation,
   strokes~ : Array[Array[Double]] = [],
   signature~ : Bool = false,
+  appearance? : PdfAnnotationAppearance,
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   let page = self.page(id)
   check_pdf_placement(spec.placement)
   check_pdf_text(spec.author)
   check_pdf_text(spec.text)
-  guard ["Square", "Circle", "Line", "Ink"].contains(spec.kind) &&
+  guard ["Square", "Circle", "Line", "Ink", "FreeText"].contains(spec.kind) &&
     (!signature || spec.kind == "Ink") &&
     spec.placement.rotation == 0 &&
     spec.placement.x >= 0 &&
@@ -353,6 +393,7 @@ pub fn PdfSession::add_drawing_annotation(
         object.with_entry(pdf_name("InkList"), @syntax.PdfArray(output))
       }
     }
+    let object = extended_annotation(self.document, object, appearance)
     let reference = tx.add(drawing_annotation_appearance(tx, object))
     let refs = annotation_refs(self.document, tx.object(page.number))
     guard refs.length() < PageAnnotationCount else {

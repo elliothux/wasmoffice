@@ -126,10 +126,20 @@ pub fn Session::decode_image_for_export(
   self : Session,
   key : String,
 ) -> @layout.ImageResource? raise @failure.Failure {
+  self.check()
+  if self.find_shadow(key, None) is Some(shadow) {
+    let (width, height, rgba) = shadow.raster(self)
+    return Some({ identity: key, width, height, rgba, })
+  }
   let source = self.image_bytes(key)
   match self.decode_native_image(key, source, () => @layout.ImageBytes / 4) {
     Some((width, height, rgba)) =>
-      Some({ identity: key, width, height, rgba: raster_duotone(key, rgba), })
+      Some({
+        identity: key,
+        width,
+        height,
+        rgba: apply_raster_effects(key, rgba),
+      })
     None => None
   }
 }
@@ -144,7 +154,16 @@ pub fn Session::register_image(
   pixels : Bytes,
   preview~ : Bool,
   batch? : Array[String],
+  host_decoded~ : Bool = false,
 ) -> @layout.ImageResource raise @failure.Failure {
+  guard pixels.length() % 4 == 0 else {
+    @failure.reject("invalid-image", "Invalid RGBA byte length")
+  }
+  let pixels = if host_decoded {
+    apply_raster_effects(key, pixels)
+  } else {
+    pixels
+  }
   let affects_view = !preview &&
     self.view is Some(_) &&
     self.current().image_keys(visible_only=true).contains(key)

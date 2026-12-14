@@ -1,9 +1,9 @@
 ///|
-fn embedded_cff(
+fn embedded_cff_program(
   document : @pdflite.PdfDocument,
   object : @syntax.PdfObject,
   cid : Bool,
-) -> @pdflite.SdkCffFont? raise {
+) -> Bytes? raise {
   let target = if cid {
     guard get(document, object, "DescendantFonts") is PdfArray([target]) else {
       @failure.reject("invalid-pdf", "PDF requires one descendant font")
@@ -30,13 +30,7 @@ fn embedded_cff(
     !is_name(stream_subtype, if cid { "CIDFontType0C" } else { "Type1C" }) {
     return None
   }
-  Some(
-    @pdflite.SdkCffFont::new(
-      stream_bytes(document, stream),
-      cid,
-      !cid && raw(object, "Encoding") == @syntax.PdfNull,
-    ),
-  )
+  Some(stream_bytes(document, stream))
 }
 
 ///|

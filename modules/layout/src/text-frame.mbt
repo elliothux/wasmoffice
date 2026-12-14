@@ -2,6 +2,7 @@
 /// Shape one bounded paragraph without document pagination or platform measurement.
 /// `baseLevel` fixes the bidi base to 0 (LTR) or 1 (RTL); omitted uses paragraph rules.
 /// `ligatures=false` disables optional ligatures while preserving required script shaping.
+/// `missingGlyphs=true` retains .notdef advances. Missing presentation emoji reserve space without paint.
 pub fn TextProbe::paragraph_lines(
   self : TextProbe,
   paragraph : Paragraph,
@@ -10,6 +11,7 @@ pub fn TextProbe::paragraph_lines(
   wrap : Bool,
   baseLevel? : Int32,
   ligatures~ : Bool = true,
+  missingGlyphs~ : Bool = false,
 ) -> Array[Line] raise @failure.Failure {
   self.check()
   guard paragraph.spans.all(span => {
@@ -35,6 +37,7 @@ pub fn TextProbe::paragraph_lines(
     wrap~,
     ligatures~,
     writer_twips=false,
+    missing_glyphs=missingGlyphs,
   )
   self.retain_text_cache(cache)
   lines.map(item => item.line.copy_geometry())
@@ -53,6 +56,7 @@ fn paragraph_lines(
   ligatures~ : Bool = true,
   cell~ : Bool = false,
   writer_twips~ : Bool = true,
+  missing_glyphs~ : Bool = false,
 ) -> Array[MeasuredLine] raise @failure.Failure {
   let source = prepare_paragraph(
     probe,
@@ -66,6 +70,7 @@ fn paragraph_lines(
     ligatures~,
     cell~,
     writer_twips~,
+    missing_glyphs~,
   )
   let lines = []
   let mut start = startOffset

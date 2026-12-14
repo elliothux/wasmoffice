@@ -1,3 +1,4 @@
+import type { PptxPrintPaper } from "../core/pptx-output.js";
 import { PresentationAppearancePreview } from "./presentation-appearance-preview.js";
 import { CommandQueue } from "@wasmoffice/web-core/command-queue";
 import { frameScene, needsEditorRecovery } from "@wasmoffice/web-core/frame";
@@ -196,6 +197,7 @@ export class PresentationEditor {
         changed: (state, relayout) =>
           this.changed(trackSlideEdit(this, this.state, state), relayout),
         history: (redo) => (redo ? this.redo() : this.undo()),
+        report: this.fail,
         stop: (error) => this.fail(error),
       },
       () => this.layout.id,
@@ -257,8 +259,10 @@ export class PresentationEditor {
       publish: () => this.publish(),
       setMarquee: (rect) => this.surface.setMarquee(rect),
       setPreview: (outline) => this.surface.setGesturePreview(outline),
-      paintNative: (preview) =>
-        this.surface.paintPointerPreview(client, preview),
+      translateNode: (id, offset) => this.surface.translateNode(id, offset),
+      canPreviewGroupRotation: () => this.surface.canPreviewGroupRotation(),
+      paintNative: (preview, pictureNode) =>
+        this.surface.paintPointerPreview(client, preview, pictureNode),
       fail: this.fail,
     });
     const zoom = {
@@ -399,6 +403,7 @@ export class PresentationEditor {
             ]
           : (this.drawing?.diagnostics ?? this.state.diagnostics),
         this.errorMessage,
+        this.surface.dragOffset,
       ),
       zoom: this.surface.scale * 0.75,
       autoZoom: this.surface.autoZoom,
@@ -655,6 +660,7 @@ export class PresentationEditor {
     scale = 1,
     all = true,
     hidden = false,
+    paper?: PptxPrintPaper,
   ): Promise<readonly EditorOutput[]> {
     return this.enqueue(
       () =>
@@ -671,6 +677,7 @@ export class PresentationEditor {
           scale,
           this.observable,
           () => this.closed || this.closing,
+          paper,
         ),
       false,
       false,

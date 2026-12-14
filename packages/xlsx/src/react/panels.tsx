@@ -180,7 +180,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
             minSize={1}
             maxSize={409}
             sizeStep="any"
-            disabled={unavailable}
+            disabled={unavailable && !editor.hasTextSelection}
             apply={(change, target) =>
               controller.run(() =>
                 editor.formatCells(change, () =>
@@ -189,7 +189,18 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
               )
             }
           />
-          <div className="wasmoffice-xlsx-font-toggles">
+          <div
+            className="wasmoffice-xlsx-font-toggles"
+            onMouseDown={(event) => {
+              if (
+                event.button === 0 &&
+                editor.hasTextSelection &&
+                event.target instanceof Element &&
+                event.target.closest("button")
+              )
+                event.preventDefault();
+            }}
+          >
             {(["bold", "italic", "underline", "strike"] as const).map((id) => (
               <EditorCommandButton key={id} id={id} iconOnly />
             ))}
@@ -326,7 +337,8 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
               disabled={
                 disabled ||
                 !!state.document?.recoveryNeeded ||
-                !!editor.currentState.frozen.readOnlyReason
+                (!!editor.currentState.frozen.readOnlyReason &&
+                  !!editor.currentState.splitEditReason)
               }
             >
               <Icon name="grid" />

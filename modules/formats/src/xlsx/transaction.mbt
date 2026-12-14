@@ -19,6 +19,8 @@ fn Session::commit(
   pivot_edits~ : Array[String] = [],
   pivot_moves~ : Map[String, Range] = Map([]),
   recalculate~ : Bool = false,
+  external_bindings~ : Map[String, ExternalWorkbook] = self.external_bindings,
+  external_history_bytes~ : Int64 = 0L,
   chart_inputs_changed~ : Bool = true,
   cell_changes~ : Array[(Int32, Range)]? = None,
   font_context~ : (@layout.TextProbe, Map[String, String])? = self.font_context,
@@ -173,7 +175,8 @@ fn Session::commit(
     .values()
     .fold(init=0L, (sum, bytes) => sum + bytes.length().to_int64())
   let history_limit = 4194304 + ImageInputBytes
-  guard payload + media_bytes <= history_limit.to_int64() else {
+  let retained = payload + media_bytes + external_history_bytes
+  guard retained <= history_limit.to_int64() else {
     @failure.reject("limit-exceeded", "Edit exceeds media history budget")
   }
   self.check_partial_calculation(sheets, calculation)
@@ -187,33 +190,27 @@ fn Session::commit(
   } else {
     None
   }
-  for item in self.redo {
-    self.history_bytes -= item.bytes
-  }
-  self.redo.clear()
   let entry : History = {
     before_content_revision: self.content_revision,
     after_content_revision: self.revision + 1,
+    view_only: false,
     before_volatile,
     after_volatile,
+    before_external: self.external_bindings,
+    after_external: external_bindings,
     edits,
     created,
     created_parts,
     deleted,
     removed,
     added_media,
-    bytes: (payload + media_bytes).to_int(),
+    bytes: retained.to_int(),
     before: before_selection,
     after: after_selection,
     before_picture: self.drawing_selection,
     after_picture: drawing_selection,
   }
-  while self.history.length() >= 100 ||
-        entry.bytes > history_limit - self.history_bytes {
-    self.history_bytes -= self.history.remove(0).bytes
-  }
-  self.history.push(entry)
-  self.history_bytes += entry.bytes
+  self.record_history(entry)
   self.workbook = workbook
   self.parts = parts
   self.media = media
@@ -221,6 +218,7 @@ fn Session::commit(
   self.sheets = sheets
   self.styles = styles
   self.calculation = Some(calculation)
+  self.external_bindings = external_bindings
   self.measured_rows = measured_rows
   self.chart_bindings = chart_bindings
   self.font_context = font_context
@@ -232,6 +230,20 @@ fn Session::commit(
   if previous_reads is Some(previous) {
     self.retain_cell_read_cache(previous)
   }
+}
+
+///|
+fn Session::record_history(self : Session, entry : History) -> Unit {
+  for item in self.redo {
+    self.history_bytes -= item.bytes
+  }
+  self.redo.clear()
+  let limit = 4194304 + ImageInputBytes
+  while self.history.length() >= 100 || entry.bytes > limit - self.history_bytes {
+    self.history_bytes -= self.history.remove(0).bytes
+  }
+  self.history.push(entry)
+  self.history_bytes += entry.bytes
 }
 
 ///|

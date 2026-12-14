@@ -16,6 +16,8 @@ fn Object::paint_table(
   probe : @layout.TextProbe,
   profile : Map[String, String],
   transforms~ : Map[Int32, @layout.Matrix] = Map([]),
+  missing_glyphs~ : Bool = false,
+  render_approximations? : Set[String],
 ) -> (
   Array[@layout.PositionedPrimitive],
   Array[@layout.Line],
@@ -93,9 +95,24 @@ fn Object::paint_table(
         geometry,
         probe,
         profile,
+        missing_glyphs~,
       )
       if !diagnostic.is_empty() {
-        diagnostics.push(self.id + ":" + diagnostic)
+        let message = self.id + ":" + diagnostic
+        diagnostics.push(message)
+        if diagnostic == FixedFrameOverflow &&
+          !measured.is_empty() &&
+          render_approximations is Some(messages) {
+          messages.insert(message)
+        }
+      }
+      if missing_glyphs {
+        report_missing_glyphs(
+          self.id,
+          measured,
+          diagnostics,
+          render_approximations,
+        )
       }
       output.push(Clip({ x, y, width, height, }))
       let matrix = { ..@layout.Matrix::identity(), e: x, f: y, }
@@ -176,16 +193,14 @@ fn Object::paint_table(
 }
 
 ///|
-fn Object::table_fit_changes(
+fn Object::table_minimum_heights(
   self : Object,
   probe : @layout.TextProbe,
   profile : Map[String, String],
-) -> Array[@xml.SourceChange] raise @failure.Failure {
+  missing_glyphs~ : Bool = false,
+) -> Array[Double] raise @failure.Failure {
   let table = self.table.unwrap()
-  let changes : Array[@xml.SourceChange] = []
   let heights = table.rows.map(row => row.height)
-  let parent = self.source.parent_matrix()
-  let sy = (parent.c * parent.c + parent.d * parent.d).sqrt()
   for r, row in table.rows {
     for column, cell in row.cells {
       if !cell.owner() {
@@ -209,7 +224,14 @@ fn Object::table_fit_changes(
         @layout.Matrix::identity(),
       )
       let target = self.table_cell(cell)
-      let (_, measured) = measure_text(target, geometry, probe, profile, 1) catch {
+      let (_, measured) = measure_text(
+        target,
+        geometry,
+        probe,
+        profile,
+        1,
+        missing_glyphs~,
+      ) catch {
         @failure.Failure(code="layout-overflow", ..) =>
           measure_text(
             { ..target, body: { ..target.body, wrap: false, }, },
@@ -217,6 +239,7 @@ fn Object::table_fit_changes(
             probe,
             profile,
             1,
+            missing_glyphs~,
           )
         error => raise error
       }
@@ -226,6 +249,37 @@ fn Object::table_fit_changes(
       }
     }
   }
+  heights
+}
+
+///|
+fn Object::table_preview(
+  self : Object,
+  geometry : Geometry,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+  missing_glyphs~ : Bool,
+) -> (DrawingTable, Geometry)? raise @failure.Failure {
+  guard self.table is Some(table) && table.grid_mismatch else { return None }
+  // When the native frame disagrees with the grid, text can also set a row minimum.
+  let heights = self.table_minimum_heights(probe, profile, missing_glyphs~)
+  let height = heights.fold(init=0.0, (sum, value) => sum + value)
+  guard height > geometry.height && height <= 14400 else { return None }
+  let rows = table.rows.mapi((r, row) => { ..row, height: heights[r], })
+  Some(({ ..table, rows, }, { ..geometry, height, }))
+}
+
+///|
+fn Object::table_fit_changes(
+  self : Object,
+  probe : @layout.TextProbe,
+  profile : Map[String, String],
+) -> Array[@xml.SourceChange] raise @failure.Failure {
+  let table = self.table.unwrap()
+  let heights = self.table_minimum_heights(probe, profile)
+  let changes : Array[@xml.SourceChange] = []
+  let parent = self.source.parent_matrix()
+  let sy = (parent.c * parent.c + parent.d * parent.d).sqrt()
   let mut total = 0.0
   // Sum the rounded native rows so group scaling cannot separate the grid and frame.
   let mut native_total = 0L

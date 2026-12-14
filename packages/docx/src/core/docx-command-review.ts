@@ -35,7 +35,33 @@ import {
 } from "./docx-revisions.js";
 import type { DocxRuntime } from "./docx-session.js";
 import { checkDocxRevisionIdentity } from "./docx-revisions.js";
+import type { DocxContentControls } from "./docx-content-controls.js";
+
+export const docxReviewViews = [
+  "allMarkup",
+  "simpleMarkup",
+  "noMarkup",
+  "original",
+] as const;
+export type DocxReviewView = (typeof docxReviewViews)[number];
+
 export const docxReviewCommands = {
+  reviewView(session: DocxRuntime, { revision }: { revision: number }) {
+    return session.call<DocxReviewView>({
+      operation: "docxReviewView",
+      revision,
+    });
+  },
+  setReviewView(
+    session: DocxRuntime,
+    { revision, mode }: { revision: number; mode: DocxReviewView },
+  ): EditState {
+    return session.call<EditState>({
+      operation: "setDocxReviewView",
+      revision,
+      mode,
+    });
+  },
   tracking(session: DocxRuntime, { revision }: { revision: number }) {
     const state = session.call<DocxTracking>({
       operation: "docxTracking",
@@ -254,6 +280,47 @@ export const docxReviewCommands = {
     return session.call<DocxRevisions>({
       operation: "docxRevisions",
       revision,
+    });
+  },
+  contentControls(
+    session: DocxRuntime,
+    { revision }: { revision: number },
+  ): DocxContentControls {
+    return session.call<DocxContentControls>({
+      operation: "docxContentControls",
+      revision,
+    });
+  },
+  setContentControl(
+    session: DocxRuntime,
+    { revision, id, value }: { revision: number; id: number; value: string },
+  ): EditState {
+    return session.call<EditState>({
+      operation: "setDocxContentControl",
+      revision,
+      id,
+      value,
+    });
+  },
+  setBoundControlData(
+    session: DocxRuntime,
+    { revision, id, value }: { revision: number; id: number; value: string },
+  ): EditState {
+    return session.call<EditState>({
+      operation: "setDocxBoundControlData",
+      revision,
+      id,
+      value,
+    });
+  },
+  removeContentControl(
+    session: DocxRuntime,
+    { revision, id }: { revision: number; id: number },
+  ): EditState {
+    return session.call<EditState>({
+      operation: "removeDocxContentControl",
+      revision,
+      id,
     });
   },
   resolveRevisions(

@@ -119,7 +119,9 @@ Web 编辑宿主按相同坐标绘制独立覆盖层。点击高亮沿既有指�
 
 `DocumentEditor.review.resolveRevisions(catalog, { action: "accept" | "reject", ids })` 显式处理目录内的一项或一批修订。Wasm/Worker 使用 `docxRevisions` 和 `resolveDocxRevisions`，携带 revision；同步会话提供对应方法。旧目录或其他文档的目录被拒绝。核心预检整批后提交一次源历史：接受插入或拒绝删除保留普通 run，接受删除或拒绝插入移除包装及内容。拒绝删除把 `delText` 恢复为 `t`，保留样式、命名空间、空白、Tab 和软换行；其他源内容及部件保持。撤销/重做恢复精确源，处理后的普通段落可继续输入。
 
-受支持的待处理文字修订参与正文和普通单元格的同一份布局。插入文字加下划线，删除文字加删除线，保留原字体、颜色及其他字符属性；属性修订显示当前格式。语义文本、Canvas、页面图片和 PDF 共用这些标记，处理修订后恢复普通输出。默认面板明确说明导出页面也会包含待处理标记。仅含已知普通文字或属性修订的段落支持光标输入、删除和格式修改；未知内容继续保护。
+默认的全部标记视图在正文和普通单元格显示受支持的修订。插入文字加下划线，删除文字加删除线，属性修订显示当前格式。仅含已知普通文字或属性修订的段落支持光标输入、删除和格式修改；未知内容继续保护。
+
+`DocumentEditor.review.view()` 读取当前视图，`setView(mode)` 切换 `allMarkup`、`simpleMarkup`、`noMarkup` 或 `original`。简单标记显示最终文字并在受影响段落旁画线。无标记显示最终文字和格式。原始视图恢复支持的删文、段落边界、表行及字符、段落、表格格式。各模式重新分页，Canvas、语义与 PDF 使用当前模式。命中和选择映射到源位置，视图切换不新增源历史。
 
 `DocumentEditor.review.tracking()` 查询 `{ revision, enabled, author, reason }`，`setTracking(author: string | null)` 启用指定作者的记录或关闭。同步 `FoundationSession` 与 Worker `FoundationClient` 使用相同方法并显式携带 revision。默认审阅面板提供作者输入和开始/停止按钮。模式属于当前会话，切换不修改源或历史；保存保留原生修订，重开默认关闭记录。宿主明确提供作者，平台为各记录事务提供 UTC 时间。
 
@@ -313,13 +315,23 @@ DOCX 导入识别 `pPr/framePr` 的 `notBeside` 框架。相邻同参数的段�
 
 当前支持同一物理页内的框架和一致边框组。跨页框架、环绕排版、框内锚定绘图、脚注及混合段落边框继续拒绝；原件与历史保留。原生规则依据 [ONLYOFFICE 框架分组](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/DocumentContentBase.js#L2586-L2610)、[框架测量、定位及避让](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Document.js#L4527-L4869)、[裁剪](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Document.js#L5434-L5454)和[表格框架属性](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Table.js#L3956-L3970)，未复制上游执行代码。实现归 [`paragraph-frame.mbt`](../../../modules/formats/src/docx/paragraph-frame.mbt) 与 [`frame-placement.mbt`](../../../modules/layout/src/frame-placement.mbt)。
 
+正文 `w:framePr` 的 `dropCap="drop"` 或 `"margin"` 使用原生段落存储下沉文字。共享布局按相邻正文行高、`lines` 和 `hSpace` 计算下沉范围和绕排。选区与文字编辑继续指向源段落，Canvas 与 PDF 共享字形。
+
+### DOCX 内容控件
+
+`DocumentEditor.review.contentControls()` 返回绑定文档和 revision 的控件目录。支持常用行内和块级纯文本、可换行文本、富文本、下拉、组合框、日期及复选框。默认控件面板按类型提供填写操作。纯文本和富文本沿原生光标与组合输入提交，复选框沿原生已选或未选状态的字符和字体显示。四种锁分别限制内容编辑及控件移除。
+
+`setContentControl(source, id, value)` 更新控件，`removeContentControl(source, id)` 移除允许解包的控件并保留内容。首次填写移除占位标记。单段落文本控件可通过存储项 GUID、XPath 及前缀映射绑定 customXml 文本叶子。`setBoundControlData(source, id, value)` 从绑定数据更新支持的控件，共享绑定值的控件在同一事务同步。绑定值、控件内容和占位标记共用精确历史，保存重开后可继续修改。未知源部件与关系保留，不可验证的绑定和控件返回保护原因。
+
 ### DOCX 文本框
 
 普通 `wps:txbx/w:txbxContent` 已接通核心读取、富文本排版与 Canvas/PDF。内容使用原生 Word 段落、样式和字体整形，保留字符装饰、对齐、缩进、段距及行距。矩形与椭圆复用绘图框；椭圆先取内接文字区域，再应用四边边距。文字不转成图片。可访问页面文字包含框内各行。正文逻辑位置仍只计一个对象，框内文字使用自身的段落身份和偏移。
 
-Flow 的文本框内容为 `{ kind: "textBox", shape, text }`。`shape` 包含原图形的 `preset/fill/stroke/lineWidth`，`text` 为 `{ paragraphs, insets, anchor, wrap, clip, flowFrames }`。`paragraphs` 使用原段落结构；`insets` 按上、右、下、左排列，单位为 pt，默认分别为 3.6、7.2、3.6、7.2。`anchor` 支持 `t/ctr/b`，`wrap` 对应 `square/none`。默认文字可溢出；两轴都声明 `clip` 时裁剪到框边界。普通框的 `flowFrames` 为空；链接框保存前序框及本框的可用宽高，单位为 pt。核心缓存包含文字、样式、框尺寸和链接文字区域，缩放后重新断行。
+Flow 的文本框内容为 `{ kind: "textBox", shape, text }`。`shape` 包含原图形的 `preset/fill/stroke/lineWidth`，`text` 包含 `paragraphs/insets/anchor/wrap/clip/flowFrames` 和可选的 `direction`。`paragraphs` 使用原段落结构；`insets` 按上、右、下、左排列，单位为 pt，默认分别为 3.6、7.2、3.6、7.2。`anchor` 支持 `t/ctr/b`，`wrap` 对应 `square/none`。默认文字可溢出；两轴都声明 `clip` 时裁剪到框边界。普通框的 `flowFrames` 为空；链接框保存前序框及本框的可用宽高，单位为 pt。核心缓存包含文字、样式、框尺寸和链接文字区域。
 
-正文中的原生 `wps:txbx/wps:linkedTxbx` 链接框复用普通段落排版。核心按 `id/seq` 验证唯一起点和连续顺序，再把完整行送入各框；不同宽度重新断行，保留源偏移。XML 顺序不决定链顺序，绘制层保持原序，可访问文字按链顺序排列。当前支持最多 64 个水平、顶部对齐、无自动适配的矩形浮动框，文字按各框高度裁剪。框、框内文字、移动和删除均只读，保存保留原始链和内容。缺失起点、重复或跳号、错误属性、页边链、段落边框及 keepLines/keepNext 继续拒绝。实现归 [linked-text-box.mbt](../../../modules/formats/src/docx/linked-text-box.mbt)和[链接框排版](../../../modules/layout/src/linked-text-box.mbt)，源结构参考 [ONLYOFFICE LinkedTxbx](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Shape.cpp#L144-L168)。
+正文中的原生 `wps:txbx/wps:linkedTxbx` 链接框复用普通段落排版。核心按 `id/seq` 验证唯一起点和连续顺序，再把完整行送入各框。不同宽度独立断行，逻辑偏移仍指向同一份文字源。最多支持 64 个水平、顶部对齐、无自动适配的矩形浮动框，各框按高度裁剪。命中和选区按链顺序映射，文字编辑写回起点的 `txbxContent`。框属性、移动和删除受保护。缺失起点、重复或跳号、错误属性、页边链、段落边框及 keepLines/keepNext 继续拒绝。实现归 [linked-text-box.mbt](../../../modules/formats/src/docx/linked-text-box.mbt)和[链接框排版](../../../modules/layout/src/linked-text-box.mbt)，源结构参考 [ONLYOFFICE LinkedTxbx](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Shape.cpp#L144-L168)。
+
+`wps:bodyPr@vert` 支持 `eaVert` 和 `vert`，普通单元格支持 `w:textDirection@w:val="tbRl"`。竖排从上到下推进字形，从右到左推进列。CJK 字形保持直立，西文字形随文字轴旋转。核心使用逆变换解析鼠标和光标位置，选择仍使用源逻辑偏移。普通文本框的 `textBox` 属性命令接受可选 `direction`，可设 `horz/eaVert/vert`。Canvas 和 PDF 复用竖排变换。
 
 浮动框允许通过严格校验的零相对宽高、`bwMode=auto` 和标准 hiddenFill/hiddenLine 备份。零百分比不改变绝对尺寸，隐藏画笔不覆盖活动画笔；正百分比、未知扩展和活动黑白变换仍保护。几何依据 [ONLYOFFICE 相对尺寸](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph/ParaDrawing.js#L421-L449)。
 
@@ -333,15 +345,15 @@ Flow 的文本框内容为 `{ kind: "textBox", shape, text }`。`shape` 包含�
 
 已有文本框可通过 `shapes()`、`editShape` 和默认图形面板修改尺寸、画笔及定位，也可使用原绘图手势。事务保留 `txbxContent` 原文、样式与非目标部件，复用独立锁、单项历史和保存重开。创建与读取共用预设文字区域及边距校验，无可用区域时直接拒绝。提供字体 probe 时，框创建或修改同时预检内部文字排版；字体、尺寸或布局失败保留源与历史。
 
-`editShape(revision, { action: "textBox", id, properties: { insets, anchor, wrap, clip } })` 修改已有文本框的文字区域。`DocxTextBoxProperties.insets` 为上、右、下、左四边距，单位为 pt，各值范围 0–14400，核心舍入到整数 EMU；预设文字区域扣除边距后必须仍有可用宽高。`anchor` 支持 `t/ctr/b`，`wrap` 控制框内换行，`clip` 同时控制两轴是否裁剪到框边界。默认面板提供对应控件与“应用文本框排版”。
+`editShape(revision, { action: "textBox", id, properties: { insets, anchor, wrap, clip, direction } })` 修改已有文本框的文字区域。`DocxTextBoxProperties.insets` 为上、右、下、左四边距，单位为 pt，各值范围 0–14400，核心舍入到整数 EMU；预设文字区域扣除边距后必须仍有可用宽高。`anchor` 支持 `t/ctr/b`，`wrap` 控制框内换行，`clip` 同时控制两轴是否裁剪到框边界。省略 `direction` 保留已有书写方向。默认面板提供文字区域控件与“应用文本框排版”。
 
-命令只更新原生 `bodyPr` 对应属性，保留其他声明、子节点、注释、框内文字、绘图身份、框尺寸、锚点和选择。缺失 `bodyPr` 时创建普通无自动适配的声明；有效属性相同时不写源、不增加修订或历史。一次实际修改只记一项精确历史，保存重开后保留属性和框内输入能力。`noTextEdit`、`noSelect` 及文档保护阻止该命令；尺寸、移动和删除锁继续各自作用于框操作。提供字体 probe 时沿原布局预检；无效属性、无可用文字区域、缺字体或布局预算失败保留源、选择与历史。实现归 [text-box-properties.mbt](../../../modules/formats/src/docx/text-box-properties.mbt)及[默认控件](../../../packages/docx/src/react/docx-text-box-properties.tsx)，语义参考 [ONLYOFFICE 垂直对齐](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L1942-L1968)与[边距修改](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L2037-L2083)。自动适配、多栏、竖排及独立两轴溢出继续实施。
+命令只更新原生 `bodyPr` 对应属性，保留其他声明、子节点、注释、框内文字、绘图身份、框尺寸、锚点和选择。缺失 `bodyPr` 时创建普通无自动适配的声明；有效属性相同时不写源、不增加修订或历史。一次实际修改只记一项精确历史，保存重开后保留属性和框内输入能力。`noTextEdit`、`noSelect` 及文档保护阻止该命令；尺寸、移动和删除锁继续各自作用于框操作。提供字体 probe 时沿原布局预检；无效属性、无可用文字区域、缺字体或布局预算失败保留源、选择与历史。实现归 [text-box-properties.mbt](../../../modules/formats/src/docx/text-box-properties.mbt)及[默认控件](../../../packages/docx/src/react/docx-text-box-properties.tsx)，语义参考 [ONLYOFFICE 垂直对齐](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L1942-L1968)与[边距修改](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L2037-L2083)。自动适配、多栏及独立两轴溢出继续实施。
 
-单击文本框内侧进入文字选择，边框仍用于选择整个对象。框内命中、光标、扩选、方向键与 Home/End 使用最终行几何；标尺使用框内可用文字区域。现有原生输入、组合候选/取消/最终提交、字符/段落格式及拆段合段复用同一源事务和精确历史。保存重开后仍可继续输入。查询中的文本节点带独立段落身份；正文与文本框、不同文本框之间的文字范围保持保护，不能把框内偏移当成正文偏移。查找按内容区域分组，框内段落不打断相邻正文段落。
+单击文本框内侧进入文字选择，边框仍用于选择整个对象。框内命中、光标、扩选、方向键与 Home/End 使用最终行几何；标尺使用框内可用文字区域。现有原生输入、组合候选/取消/最终提交、字符/段落格式及拆段合段复用同一源事务和精确历史。保存重开后仍可继续输入。查询中的文本节点带独立段落身份；正文与文本框、不同文字源的文本框之间的文字范围保持保护，不能把框内偏移当成正文偏移。查找按内容区域分组，框内段落不打断相邻正文段落。
 
 框内普通文字超链接复用[已有文字链接](#docx-外部超链接)的读取、设置、移除、混合查询及显式打开。支持 HTTP、HTTPS、mailto 和指向可用正文/单元格书签的内部目标。原生输入、拆合段、格式和精确历史保留链接；整框及框内范围的富文本复制使用同一目标转移协议，避免携带失效关系身份。PDF 复用[文字链接输出](#docx-pdf-文字链接)，保留实际文字边界和源文件。行为参考 [ONLYOFFICE 文字链接与父框坐标](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph.js#L2886-L3000)。
 
-当前每框限 256 段、32767 个 UTF-16 单元，单段沿既有 4096 单元上限。普通运行文字、Tab 和软换行可编辑。`noTextEdit` 和 `noSelect` 阻止框内文字编辑，沿既有文档保护检查；帧属性仍遵循各自的锁。候选和提交前校验段落结构及内容上限，失败保留最后有效候选或原文档。表格、列表、正文框内字段、嵌套绘图、多栏、竖排、旋转、自动适配及独立两轴溢出设置继续拒绝输出，保留源与历史。页眉页脚的普通框允许原生 PAGE/NUMPAGES，并随实际页号求值；其他字段仍保护。更多兼容继续实施；不支持的剪切仍受保护，避免把对象降成占位字符后删除原内容。
+当前每框限 256 段、32767 个 UTF-16 单元，单段沿既有 4096 单元上限。普通运行文字、Tab 和软换行可编辑。`noTextEdit` 和 `noSelect` 阻止框内文字编辑，沿既有文档保护检查；帧属性仍遵循各自的锁。候选和提交前校验段落结构及内容上限，失败保留最后有效候选或原文档。表格、列表、正文框内字段、嵌套绘图、多栏、旋转、自动适配及独立两轴溢出设置继续拒绝输出，保留源与历史。页眉页脚的普通框允许原生 PAGE/NUMPAGES，并随实际页号求值；其他字段仍保护。更多兼容继续实施；不支持的剪切仍受保护，避免把对象降成占位字符后删除原内容。
 
 实现归 [shape-text.mbt](../../../modules/formats/src/docx/shape-text.mbt)、[drawing-text-box.mbt](../../../modules/layout/src/drawing-text-box.mbt)、[文字区域交互](../../../modules/layout/src/text-box-interaction.mbt)及[框内编辑保护](../../../modules/formats/src/docx/text-box-editing.mbt)。原生内容与 `bodyPr` 参考 [ONLYOFFICE Shape 读取](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Shape.cpp#L111-L168)，默认边距与文字区域参考 [Shape.js](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L1571-L1625)，默认 bodyPr 参考 [Format.js](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Format.js#L11945-L11964)，文字命中与选区坐标转换参考 [selectionSetStart/End](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/Format/Shape.js#L5372-L5415)。当前范围归 [P10](../../implemented/p10-docx-core.md)。
 
@@ -391,17 +403,21 @@ Flow 的文本框内容为 `{ kind: "textBox", shape, text }`。`shape` 包含�
 
 ### 图片定位
 
-`editPicture(revision, { action: "position", id, anchor })` 在正文行内图片、前置/后置的无环绕浮动图片、上下型及方形环绕之间切换，也可修改既有锚点。默认图片面板提供相同操作。`anchor: null` 表示行内；浮动值为 `{ horizontal, vertical, behind, order, wrapping, wrapSide, distance }`。两轴使用 `{ relativeTo, offset, align }`：偏移为 point 数值并令 `align: null`；对齐则令 `offset: null`。水平基准支持 `page/margin/column`，对齐支持 `left/center/right`；垂直基准支持 `page/margin/paragraph`，对齐支持 `top/center/bottom`。段落对齐沿 ONLYOFFICE 规则落在段首，数值偏移相对段首计算。
+`wrapping` 也接受 `tight` 与 `through`。`polygon` 包含 `{ points, angle, edited }`，点坐标按对象宽高归一化，保存时换算到原生 21600 单位。旋转读取原生绘图变换。核心按文字行带求交，并应用四边间距。`tight` 排除包络，`through` 可在轮廓内部的可用区间排入文字。定位等效时保留原轮廓 XML。
+
+`allowOverlap` 默认允许重叠。设为 false 后，正文锚点按可用空间依次向下、跨栏和跨页避让。交叠判定使用绘图有效范围，派生位置参与分页缓存和 PDF。原生偏移、参考系和锚段身份保留。
+
+`editPicture(revision, { action: "position", id, anchor })` 修改正文图片的行内或浮动位置及环绕模式，也可修改既有锚点。默认图片面板提供相同操作。`anchor: null` 表示行内；浮动值包含 `horizontal/vertical/behind/order/wrapping/wrapSide/distance` 及可选的 `allowOverlap/polygon`。两轴使用 `{ relativeTo, offset, align }`：偏移为 point 数值并令 `align: null`；对齐则令 `offset: null`。水平基准支持 `page/margin/column`，对齐支持 `left/center/right`；垂直基准支持 `page/margin/paragraph`，对齐支持 `top/center/bottom`。段落对齐沿 ONLYOFFICE 规则落在段首，数值偏移相对段首计算。
 
 定位命令可带 `target: DocxPosition`，把既有浮动图片迁移到普通正文段落的指定字符边界。目标偏移按迁移前文档计算；同段迁移时核心扣除被移走的图片字符。`anchor` 同时给出相对目标参考系的位置。源锚点、定位和新图片选区共用一项历史。图片保留原生身份、运行格式、资源和关系。命名空间随源运行保留，目标文字的格式保持。绘图节点 ID 可能变化，下一项命令重新查询图片列表。移到自身前后边界只修改定位，相同有效值不新增历史。
 
 跨段迁移遵循 `wp:anchor locked`；独立的 `noDelete` 不阻止移动。未知运行元数据、字段/超链接内部、表格或受保护目标、非字符边界和超限输出原子拒绝。该能力已接通核心 `set_drawing_anchor(..., target?)`、同步 Wasm、Worker 和宿主定位命令。默认指针跨段迁移也使用同一源事务。依据为 [ONLYOFFICE 跨段移动及原运行格式](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/GraphicObjects/DrawingStates.js#L1845-L1895)。
 
-偏移为有限的 ±14400 pt，按整数 EMU 舍入。`behind` 为布尔值；`order` 为 0–4294967295 的整数，传输为 JSON 数字。图片目录的 `anchor` 与 Flow 的 `DrawingFrame.anchor` 显式返回浮动值或 null。`positionReason` 独立于尺寸/裁剪锁，`noMove/noChangeWrap` 和文档保护继续拒绝定位。未知位置元数据或被覆盖的位置节点中的注释/处理指令保留源并拒绝覆盖；把含扩展身份的锚点改为行内也继续保护。表格、页眉页脚、简单定位、禁止重叠、效果和其他参考系仍不支持浮动编辑。
+偏移为有限的 ±14400 pt，按整数 EMU 舍入。`behind` 为布尔值；`order` 为 0–4294967295 的整数，传输为 JSON 数字。图片目录的 `anchor` 与 Flow 的 `DrawingFrame.anchor` 显式返回浮动值或 null。`positionReason` 独立于尺寸/裁剪锁，`noMove/noChangeWrap` 和文档保护继续拒绝定位。未知位置元数据或被覆盖的位置节点中的注释/处理指令保留源并拒绝覆盖；把含扩展身份的锚点改为行内也继续保护。表格、页眉页脚、简单定位、效果和其他参考系仍不支持浮动编辑。
 
 核心先按纸张、源页边距、当前栏或锚点段落放置图片；页眉页脚让出的正文空间不改变源页边距基准。浮动图片不增加文字行宽与行高，仍占一个逻辑单元。后置图片先于文字绘制，前置图片后于文字绘制；同层按顺序及源位置排列。前置图片优先命中；后置图片在文字区域外可选，方形环绕的空隙也可选择图片。浮动选区按完整图片框计算，沿同一 Canvas/PDF 输出。
 
-`wrapping` 为 `none`、`topBottom` 或 `square`。`wrapSide` 为 `bothSides/left/right/largest`，非方形模式使用 `bothSides`。方形环绕按图片及间距切出可用文字区域，两侧文字按段落方向连续排入同一行，共用基线、行距、光标、选区和分页。段落测量结果在各片段间复用，保留 Unicode 连接上下文和原制表位基准；段落保留、孤行及与下段/表格同页使用实际环绕行。小于 18 pt 的页边空隙沿 ONLYOFFICE 并入排除区。当前表格整体或续页片段在相交图片下方排放。
+`wrapping` 为 `none/topBottom/square/tight/through`。`wrapSide` 为 `bothSides/left/right/largest`，`none` 和 `topBottom` 使用 `bothSides`。侧向环绕切出可用文字区域，文字按段落方向连续排入同一行，共用基线、行距、光标、选区和分页。段落测量结果在各片段间复用，保留 Unicode 连接上下文和原制表位基准；段落保留、孤行及与下段/表格同页使用实际环绕行。小于 18 pt 的页边空隙沿 ONLYOFFICE 并入排除区。当前表格整体或续页片段在相交图片下方排放。
 
 `distance` 为 `{ top, right, bottom, left }`，各值为 0–14400 pt，按整数 EMU 舍入。上下型环绕在水平相交的栏中排除图片及间距覆盖的纵向区域；文字行、表格和续页避让同一区域。源锚点与文字行分离，整页图片留在原页，后续文字进入下一页。排除区域变化会使相关分页失效，稳定输入可复用缓存。核心锚点布局及方形行高度各最多迭代八次；循环依赖或超限明确失败。方形环绕仅排除与正文宽度实际相交的区域；仅接触边界不推移表格，四边间距仍参与交集。上下型环绕保留原边界规则。表格后锚点的边界振荡已修复，原始输入和缓存检查归 `wrappingEdgeCheckpoint`。
 

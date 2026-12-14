@@ -10,6 +10,7 @@ import type {
   PdfRedactionRegion,
   PdfRedactionPreview,
   PdfAnnotationStyle,
+  PdfEncryptionOptions,
 } from "../core/pdf.js";
 import type {
   EditorOutput,
@@ -66,6 +67,18 @@ export function createPdfOperations(
   host: PdfOperationHost,
 ) {
   return {
+    saveEncryptedPdf(options: PdfEncryptionOptions): Promise<EditorOutput> {
+      host.checkDraft();
+      return host.enqueue(async () => {
+        const result = await client.execute({
+          ...options,
+          operation: "saveEncryptedPdf",
+          revision: host.state().revision,
+        });
+        return host.output(result.revision, "pdf", result.bytes);
+      }, true);
+    },
+
     clearRedactionPreview(): void {
       const view = host.view();
       if (!view.closed && !view.closing) view.surface.clearOverlay(view.scale);

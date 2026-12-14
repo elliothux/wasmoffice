@@ -23,6 +23,7 @@ pub struct PdfAnnotationDetails {
   points : Array[Double]
   strokes : Array[Array[Double]]
   arrow : Bool
+  appearance : PdfAnnotationAppearance?
   replyTo : String
   signature : Bool
 }
@@ -193,6 +194,7 @@ pub fn PdfSession::annotation_details(
       strokes,
       arrow: raw(object, "LE") ==
       @syntax.PdfArray([tag("None"), tag("OpenArrow")]),
+      appearance: annotation_appearance_options(self.document, object),
       replyTo: match parent {
         PdfIndirect(number) =>
           "\{number}:\{self.generations.get(number).unwrap_or(0)}"
@@ -210,6 +212,7 @@ pub fn PdfSession::edit_annotation(
   id : String,
   annotation : String,
   style : PdfAnnotationStyle,
+  appearance? : PdfAnnotationAppearance,
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   let page = self.page(id)
@@ -274,6 +277,11 @@ pub fn PdfSession::edit_annotation(
       .with_entry(pdf_name("Contents"), pdf_string(style.text))
     tx.objects[number] = if is_name(raw(object, "Subtype"), "Stamp") {
       stamp_annotation_appearance(tx, object)
+    } else if drawing_annotation_kind(object) {
+      drawing_annotation_appearance(
+        tx,
+        extended_annotation(self.document, object, appearance),
+      )
     } else {
       annotation_appearance(tx, object)
     }

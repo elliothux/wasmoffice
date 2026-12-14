@@ -101,6 +101,7 @@ pub fn DrawingFrame::validate(
     self.width + left + right <= 14400 &&
     self.height + top + bottom <= 14400 &&
     (
+      self.content is (Shape(_) | TextBox(_, _)) ||
       self.anchor.map(anchor => anchor.wrapping == "none").unwrap_or(true) ||
       self.effectExtent == (0, 0, 0, 0)
     ) else {
@@ -118,14 +119,22 @@ pub fn DrawingFrame::validate(
       }
       file.validate()
     }
-    Chart(chart) => {
-      guard self.width >= 180 && self.height >= 150 else {
-        @failure.reject(
-          "invalid-chart", "Chart frame requires at least 180 x 150 points",
-        )
+    Chart(chart) =>
+      if chart.native is Some(_) {
+        guard self.width > 0 && self.height > 0 else {
+          @failure.reject(
+            "invalid-chart", "Native chart frame requires positive dimensions",
+          )
+        }
+        chart.data.validate_sources()
+      } else {
+        guard self.width >= 180 && self.height >= 150 else {
+          @failure.reject(
+            "invalid-chart", "Chart frame requires at least 180 x 150 points",
+          )
+        }
+        chart.data.validate()
       }
-      chart.data.validate()
-    }
     Math(formula) => {
       guard self.anchor is None && self.effectExtent == (0, 0, 0, 0) else {
         @failure.reject(

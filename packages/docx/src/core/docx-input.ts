@@ -174,6 +174,15 @@ export function checkDocxInput(
       checkDocxTableEdit(change, inputLimits);
       break;
     }
+    case "setTableFormula": {
+      if (
+        typeof command.instruction !== "string" ||
+        command.instruction.length > 256 ||
+        !command.instruction.trim().startsWith("=")
+      )
+        throw new Error("Invalid table formula instruction");
+      break;
+    }
     case "applyFormat": {
       const { format } = command;
 
@@ -480,6 +489,21 @@ export function checkDocxInput(
       const { change } = command;
 
       checkDocxRevisionEdit(change, inputLimits().revisionEntries);
+      break;
+    }
+    case "removeContentControl":
+      if (!Number.isSafeInteger(command.id) || command.id < 0)
+        throw new Error("Invalid content control identity");
+      break;
+    case "setContentControl":
+    case "setBoundControlData": {
+      if (
+        !Number.isSafeInteger(command.id) ||
+        command.id < 0 ||
+        typeof command.value !== "string" ||
+        command.value.length > inputLimits().textCommandUnits
+      )
+        throw new Error("Invalid content control value");
       break;
     }
     case "navigateComment": {

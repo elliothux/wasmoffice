@@ -76,6 +76,12 @@ fn matching(
   if ph.0 == "body" && bodies is [item] {
     return Some(item.0)
   }
+  if !master &&
+    allow_cross_type &&
+    ph.1 != "0" &&
+    candidates.filter(item => item.1.1 == ph.1) is [item] {
+    return Some(item.0)
+  }
   if master && allow_cross_type {
     // The master can supply a differently typed placeholder at the same index,
     // or its only body when no indexed source exists.

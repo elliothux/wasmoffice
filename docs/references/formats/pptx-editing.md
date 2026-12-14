@@ -4,6 +4,12 @@
 
 ## PPTX
 
+### 复合图表与内嵌工作簿
+
+`PresentationEditor.editObjects({ action: "chartWorkbook", sheet, range, values })` 修改所选图表的本地内嵌 XLSX。`sheet` 用工作表名称，`range` 用 A1 单元格或矩形范围，`values` 是等尺寸字符串矩阵。公式随工作簿重算，文字值和空单元格沿 XLSX 规则处理。原图表缓存和 XLSX 源字节合为一次有界历史。共享资源、编辑锁、无法解析的缓存引用和超出预算的操作返回原因。`query.objects[].chartWorkbookReason` 为空时可用。默认图表面板提供单元格编辑。
+
+原生柱/面积/折线组合图可读取独立数值轴、显式范围与刻度，并绘制簇状、堆积及百分比堆积。ChartEx 支持有界的单可见系列瀑布与漏斗。两类图表保留样式/颜色关系，使用当前支持的几何和颜色规则绘制。未知外链、组合、轴格式或布局保留源并降级。ChartEx 的兼容图片随原包保留。内嵌数据编辑会刷新原生缓存，使用兼容图片的宿主可能继续显示旧数据。[基础图表](pptx-objects.md#pptx-基础图表) · [验收范围](../../implemented/p19-pptx-graphics-smartart-and-motion.md#p194-复合图表与工作簿联动)
+
 查询中的 `revision` 和 `contentRevision` 遵循[共享保存状态合同](shared.md#默认-ui-与编辑宿主)。
 
 从本地文件打开演示文稿后，首次切换到未缓存的母版、跟随内部幻灯片链接或查看下一页备注时，编辑器会按需补读源文件。复制或删除一张幻灯片各生成一条历史记录。删除后读取新活动页的备注可继续补读，撤销一次即可恢复被删页。
