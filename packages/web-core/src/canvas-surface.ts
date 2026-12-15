@@ -66,7 +66,7 @@ function uniqueNodeIds(nodes: readonly SceneNode[]): boolean {
 
 /** Canvas size, DPR, overlays and renderer resources shared by format hosts. */
 export class CanvasSurface {
-  readonly canvas = document.createElement("canvas");
+  readonly canvas: HTMLCanvasElement;
   private overlayCanvas: HTMLCanvasElement | undefined;
   private readonly renderer: CanvasRenderer;
   protected readonly images = new Map<string, ImageBitmap>();
@@ -89,14 +89,23 @@ export class CanvasSurface {
       cachePathMasks?: boolean;
       officeImageSampling?: boolean;
     } = {},
+    private readonly imageSource?: CanvasSurface,
+    document: Document = window.document,
   ) {
-    this.renderer = new CanvasRenderer(
-      undefined,
-      this.imagePixels,
-      this.imageColors,
-    );
+    this.canvas = document.createElement("canvas");
+    const { imagePixels, imageColors } = imageSource ?? this;
+    this.renderer = new CanvasRenderer(undefined, imagePixels, imageColors);
     this.canvas.setAttribute("aria-hidden", "true");
     this.canvas.style.display = "block";
+  }
+
+  /** Draws another region with the source surface's bitmaps and its own canvas. */
+  createImageView(document = this.canvas.ownerDocument): CanvasSurface {
+    return new CanvasSurface(this.options, this.imageSource ?? this, document);
+  }
+
+  private get drawingImages(): ReadonlyMap<string, ImageBitmap> {
+    return (this.imageSource ?? this).images;
   }
 
   protected invalidatePaint(): void {
@@ -231,7 +240,7 @@ export class CanvasSurface {
   get overlay(): HTMLCanvasElement {
     if (this.closed) throw new Error("Canvas surface is disposed");
     if (this.overlayCanvas) return this.overlayCanvas;
-    const overlay = document.createElement("canvas");
+    const overlay = this.canvas.ownerDocument.createElement("canvas");
     overlay.setAttribute("aria-hidden", "true");
     Object.assign(overlay.style, {
       position: "absolute",
@@ -300,7 +309,7 @@ export class CanvasSurface {
       nodes,
       index,
       painted.scale,
-      this.images,
+      this.drawingImages,
     );
     return {
       move: (transform: DOMMatrixReadOnly) =>
@@ -332,13 +341,15 @@ export class CanvasSurface {
     rasterPixelLimit: number,
     client?: { createSceneRaster(): SceneRasterClient },
   ): number | Promise<number> {
-    if (this.closed) throw new Error("Canvas surface is disposed");
+    if (this.closed || this.imageSource?.closed)
+      throw new Error("Canvas surface is disposed");
+    const images = this.drawingImages;
     const page = layout.regions[index];
     if (!page) throw new Error("Unknown page");
     if (!Number.isFinite(zoom) || zoom <= 0 || zoom > 4)
       throw new Error("Invalid zoom");
     const cssScale = (zoom * 96) / 72;
-    const dpr = window.devicePixelRatio;
+    const dpr = this.canvas.ownerDocument.defaultView?.devicePixelRatio ?? 1;
     if (!Number.isFinite(dpr) || dpr <= 0) throw new Error("Invalid DPR");
     let scale = cssScale * dpr;
     let width = Math.ceil(page.width * scale);
@@ -405,8 +416,8 @@ export class CanvasSurface {
           const old = previous.outlines.get(key);
           return old === undefined || old === path;
         }) &&
-        previous.images.size === this.images.size &&
-        [...this.images].every(
+        previous.images.size === images.size &&
+        [...images].every(
           ([key, bitmap]) => previous.images.get(key) === bitmap,
         );
       const nodes = page.nodes;
@@ -455,7 +466,7 @@ export class CanvasSurface {
           this.painted = {
             region: page,
             outlines: outlinePaths(layout.outlines, previous?.outlines),
-            images: compatible ? previous.images : new Map(this.images),
+            images: compatible ? previous.images : new Map(images),
             scale,
             base,
             baseIds,
@@ -482,12 +493,13 @@ export class CanvasSurface {
           return finish();
         }
         const raster = (this.raster ??= client.createSceneRaster());
-        const images = compatible ? previous.images : new Map(this.images);
+        const frameImages = compatible ? previous.images : new Map(images);
+        const { imagePixels, imageColors } = this.imageSource ?? this;
         const bitmaps: SurfaceBitmap[] = [];
-        for (const [key, bitmap] of images) {
+        for (const [key, bitmap] of frameImages) {
           if (this.rasterImages.get(key) === bitmap) continue;
-          const pixels = this.imagePixels.get(key);
-          const colors = this.imageColors.get(key);
+          const pixels = imagePixels.get(key);
+          const colors = imageColors.get(key);
           bitmaps.push({
             key,
             bitmap,
@@ -506,7 +518,7 @@ export class CanvasSurface {
             outlines: layout.outlines,
             baseIds: [...baseIds],
             refreshBase: baseChanged,
-            images: [...images.keys()],
+            images: [...frameImages.keys()],
             cacheImageSamples,
             cachePathMasks: this.options.cachePathMasks === true,
             officeImageSampling: this.options.officeImageSampling === true,
@@ -526,7 +538,7 @@ export class CanvasSurface {
               } finally {
                 context.restore();
               }
-              this.rasterImages = images;
+              this.rasterImages = frameImages;
               return finish();
             } finally {
               bitmap.close();
@@ -563,7 +575,7 @@ export class CanvasSurface {
           target,
           layout,
           index,
-          this.images,
+          images,
           undefined,
           false,
           cacheImageSamples,
@@ -604,7 +616,7 @@ export class CanvasSurface {
             context,
             layout,
             index,
-            this.images,
+            images,
             liveImages,
             true,
             cacheImageSamples,
@@ -632,7 +644,11 @@ export class CanvasSurface {
     if (!context) throw new Error("Canvas is unavailable");
     context.resetTransform();
     context.clearRect(0, 0, this.overlay.width, this.overlay.height);
-    const scale = cssScale * (this.rasterDpr ?? window.devicePixelRatio);
+    const scale =
+      cssScale *
+      (this.rasterDpr ??
+        this.canvas.ownerDocument.defaultView?.devicePixelRatio ??
+        1);
     context.setTransform(scale, 0, 0, scale, 0, 0);
     return context;
   }
@@ -642,7 +658,7 @@ export class CanvasSurface {
       this.clearOverlay(cssScale),
       layout,
       0,
-      this.images,
+      this.drawingImages,
     );
   }
 
@@ -720,7 +736,7 @@ export class CanvasSurface {
         context.fillRect(0, 0, width, height);
       }
       context.setTransform(scale, 0, 0, scale, 0, 0);
-      this.renderer.drawRegion(context, layout, index, this.images);
+      this.renderer.drawRegion(context, layout, index, this.drawingImages);
       const blob = await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(
           (value) => {

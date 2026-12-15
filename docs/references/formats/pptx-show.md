@@ -26,11 +26,38 @@
 
 核心保留编辑页及文字/对象选择，以已提交 revision 管理独立播放位置。普通及自定义导航均跳过隐藏页；当前页开始与显式跳页可到达隐藏页。普通 goto 在自定义放映中限于该序列；源链接的跨序列规则归[放映链接](#放映链接)。没有可见页时开始拒绝。切换尚未结束时，next 先完成当前切换；再次前进才换页或退出末页。后退直接显示目标条目，条目改变后重置入场、动画与计时，包括连续重复同一页。首屏从黑底进入。`index/count` 表示源页序和源页总数，包含隐藏页；`order` 为播放条目的页身份数组，`position` 为当前条目序号，`custom` 为自定义放映 ID 或 null。条目与计数保留隐藏页，默认导航跳过它们。`nextSlide` 是序列中的下一可见页或 null。结束状态的 order 为空、position 为 −1、custom 为 null。候选须先完成或取消；放映期间核心拒绝文档、选择和历史修改。保存及静态输出读取已提交的编辑布局，不改变播放位置或源内容。
 
-低层 controlShowPptx 携带 revision、action、slide 和必需的 time；start 可额外提供 custom ID，此时 slide 为空。startSettings 使用文稿默认选择，不接受 slide 或 custom。layoutShowPptx 携带 revision/profile/time，返回一至两个 R0 页面及 animating。time 为 0–1000000000 的有限单调毫秒，倒退请求拒绝且保留状态。核心扣除暂停间隔后计算进度，不调用宿主时钟。Web 每帧先用 tick 更新播放位置，再准备相邻资源和布局；animating 在切换或等待自动换页时为 true。每次最多处理一项帧工作，忙时只保留最新时间。核心缓存包含播放序列与条目位置，重复页也会更新下一页预览；每帧只重组位置及透明度。结束放映清除播放缓存。imageKeysShowPptx 返回当前、切换前及下一页资源。缓存同时保留编辑页，优先淘汰未在用的位图。各张输出纹理每边最多 4096 像素、RGBA 最多 16 MiB。
+低层 controlShowPptx 携带 revision、action、slide 和必需的 time；start 可额外提供 custom ID，此时 slide 为空。startSettings 使用文稿默认选择，不接受 slide 或 custom。layoutShowPptx 携带 revision/profile/time，返回一至两个 R0 页面及 animating。time 为 0–1000000000 的有限单调毫秒，倒退请求拒绝且保留状态。核心扣除暂停间隔后计算进度，不调用宿主时钟。Web 每帧用 tick 更新播放位置；自动换页时在布局前准备新位置的资源。animating 在切换或等待自动换页时为 true。每次最多处理一项帧工作，忙时只保留最新时间。核心缓存包含播放序列与条目位置，重复页也会更新下一页预览；每帧只重组位置及透明度。
 
-模态视图位于所属编辑器内，容器全屏兼容 Shadow DOM。支持方向键、PageUp/PageDown、Home/End、页面点击、显式条目跳转和 Escape；原生选择及颜色控件保留自身按键。演讲者开关显示下一页与普通备注；演讲已用时间继续累计，pause/resume 冻结/继续切换及自动换页计时。退出恢复原生焦点和选择；文件替换、宿主 setPaused(true) 和释放结束放映，清理画布、帧请求、监听器和计时器。对象与文字点击链接已有核心命中和键盘入口，范围归[放映链接](#放映链接)。临时画笔及手动媒体归下文；独立窗口仍待实现，源元数据保留。
+imageKeysShowPptx 返回当前页、切换前一页及下一页的资源。放映画布和演讲者下一页画布共用同一组位图，按活动资源优先保留，退出时释放。核心缓存同时保留编辑页资源，优先淘汰未在用的位图。各张输出纹理每边最多 4096 像素、RGBA 最多 16 MiB。
 
-页序规则参考 [ONLYOFFICE 可见页导航](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Drawing/Transitions.js#L4641-L4742)和[显式跳页](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Drawing/Transitions.js#L4978-L5003)。实现归 [`slideshow.mbt`](../../../modules/formats/src/pptx/slideshow.mbt)、[`show-state.mbt`](../../../modules/formats/src/pptx/show-state.mbt)及 [`presentation-show.ts`](../../../packages/pptx/src/web/presentation-show.ts)。
+放映从所属页面的视口开始，画面按原比例居中，随可用区域调整。指针、触摸或键盘显示一行浮动工具栏，提供前后页、页码/总数、画笔、全屏、更多操作和结束。空闲时收起，画面尺寸保持稳定。点击页码、右键单击幻灯片，或按 `Shift+F10` 打开条目列表，可按标题和序号选页或跳到首尾。首次点击面板外的画面只关闭面板。更多操作提供暂停和续播、演讲者视图、墨迹选色和清除、链接、媒体及排练操作。放映通知短暂显示，并通过状态或警报区域提供给辅助技术。
+
+演讲者视图在同一窗口显示本页、当前条目序号、下一张可播放的幻灯片、可滚动备注和演讲计时。切换前后都会提示备注显示在当前屏幕上。点击“返回投影”恢复全幅画面，并清除备注区正文。窄窗口把本页移到预览和备注上方。pause/resume 同时暂停和继续演讲计时、切换及自动换页。
+
+点击“全屏”直接向所属页面的浏览器申请全屏。嵌入宿主可通过 iframe 的 `allow="fullscreen"` 和上层权限策略授权。浏览器拒绝时，放映继续并显示提示。点击“退出全屏”回到窗口内放映。浏览器主动退出全屏时，单窗口放映结束，双窗口放映继续。支持方向键、PageUp/PageDown、Home/End、空格、Enter、页面点击和条目跳转。窗口内的 Escape 依次处理已打开的面板、启用的画笔和放映。颜色及可滚动备注保留自身按键。
+
+放映层留在编辑器的 DOM 内，支持 Shadow DOM。模态期间锁定背景交互与滚动，Tab 在可用控件间循环。结束时恢复编辑焦点和已有选择。文件替换、宿主 `setPaused(true)` 和释放会结束放映，并清理全屏、画布、帧请求、监听器和计时器。对象与文字链接归[放映链接](#放映链接)，临时画笔及手动媒体归下文。
+
+页序规则参考 [ONLYOFFICE 可见页导航](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Drawing/Transitions.js#L4641-L4742)和[显式跳页](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Drawing/Transitions.js#L4978-L5003)。核心实现归 [`slideshow.mbt`](../../../modules/formats/src/pptx/slideshow.mbt)及 [`show-state.mbt`](../../../modules/formats/src/pptx/show-state.mbt)。宿主与渲染由 [`presentation-show.ts`](../../../packages/pptx/src/web/presentation-show.ts)、[`presentation-show-host.ts`](../../../packages/pptx/src/web/presentation-show-host.ts)和 [`presentation-show-view.ts`](../../../packages/pptx/src/web/presentation-show-view.ts)负责。
+
+### 双屏放映
+
+在默认界面的「放映设置」点「双屏放映」，从当前页开始并打开双屏控制。已开始的普通、自定义或排练放映也可从「更多放映操作」进入。SDK 可传 `slideshow.start(from, labels, { dualScreen: true })` 打开同一控制区。
+
+1. 在 Chrome 中点「选择显示器」，按浏览器提示允许站点读取扩展屏幕。选择观众显示器，点「打开观众窗口」。
+2. 观众在自己的窗口看当前画面。演讲者在原窗口查看当前页、下一页、备注和计时。备注可滚动并调整字号。观众窗口点「全屏」或按 `F`，退出全屏后继续放映。
+3. 要对调两块显示器，在主窗口点「交换显示器」。放映先遮黑并隐藏备注。如果浏览器未能将主窗口移到目标屏幕，按提示拖动主窗口，再确认位置。位置核对通过后恢复画面。观众可再次进入全屏。
+4. 观众窗口关闭后，主窗口回到投影并可重新连接。结束放映会关闭观众窗口，并恢复原编辑界面。
+
+浏览器没有屏幕授权、拒绝授权或只有一块屏幕时，仍可使用单屏放映，也可手动打开、拖动及全屏观众窗口。把两个窗口分别放置，再在主窗口确认位置。获得显示器信息时，两个窗口须完整位于不同显示器。手动确认依赖用户核对实际屏幕，并持续监测窗口位置。检测到已确认位置变化、显示器断开或交换失败时，保留遮黑并清除演讲者区域的备注和预览，等待重新确认。可用「恢复观众画面」在保持备注隐藏时继续。网页按浏览器报告的位置和拓扑处理，系统拖动和显示事件可以有通知延迟。通过系统镜像或共享整个桌面时，也会共享该桌面上的演讲者窗口。
+
+嵌入者按来源授权 `window-management` 和 `fullscreen`，例如同源 iframe 的 `allow="window-management; fullscreen"`。受沙箱限制的 iframe 还需允许弹窗且保留脚本所需的来源权限。屏幕选择要求安全上下文，打开弹窗及全屏分别由当前控件的用户操作触发。浏览器或嵌入策略拒绝时，界面显示可用的替代操作。
+
+两处共用一份文稿、一个 Worker 和一个 MoonBit 放映序列。观众窗口使用独立的空白文档，解除 opener 引用。主窗口持有本次会话的窗口引用，并验证目标文档和来自该窗口的可信输入。主窗口把当前页画入该窗口的 Canvas，沿用位图和视频解码器。Canvas 使用观众窗口的视口与 DPR。双屏中的演讲者预览每幅最多绘制 1,048,576 个像素，保留原有显示尺寸。观众窗口没有 Worker、文档源、备注、下一页或第二个媒体元素。
+
+两个窗口的方向键、PageUp/PageDown、Home/End 和画面点击使用同一播放位置。主窗口可跳页、暂停、续播及操作媒体。按 `B` 遮黑或恢复投影。观众窗口遮黑时，画面、按钮与提示一同隐藏，演讲者仍可使用控件。观众控件在闲置后收起。窗口模式移动鼠标唤回，全屏时移到屏幕底部唤回，也可按 `Tab`。主窗口的画笔预览和已完成墨迹同步显示。在主窗口选择「激光笔」或按 `L` 后，两处的指针移动均可显示激光点。主窗口被隐藏时，仍显示的观众窗口驱动帧请求，时间取自主窗口的单调时钟。两处都被隐藏时受浏览器后台限速，恢复可见后按经过时间更新。
+
+屏幕定位和全屏遵循 [Window Management](https://w3c.github.io/window-management/) 和 [Fullscreen](https://fullscreen.spec.whatwg.org/)。窗口角色与关闭行为参考 GenOffice 的演讲者会话。实现归 [`presentation-show-display.ts`](../../../packages/pptx/src/web/presentation-show-display.ts) 和 [`presentation-show-audience.ts`](../../../packages/pptx/src/web/presentation-show-audience.ts)。
 
 ### 媒体播放属性
 
@@ -66,7 +93,7 @@
 
 原生路径读取当前只支持单个、无填充、启用描边的 moveTo/lnTo 路径、常量坐标及空引导列表，每个形状最多 4097 点。路径坐标随对象框缩放，命中按各线段距离计算。零高/宽笔迹使用最小 0.1 pt 框保持既有缩放手柄，单点保留 0.01 pt 线段以显示圆点。曲线、关闭路径、多路径、公式引导和压感数据仍诊断并保护源，不以默认矩形覆盖原源。原有对象、XML、历史及 R0 绘制预算继续适用。
 
-每笔最多 4096 点，整次放映最多 256 笔、32768 点。正在输入的草稿计入点数检查。每批最多 64 点，宽度为 0.5–24 pt，坐标须为页内有限值。Web 以核心的单笔上限限制待发送样本。超限时取消当前草稿并显示错误，已完成笔迹保留。橡皮擦、激光笔、曲线平滑及压感继续实施。
+每笔最多 4096 点，整次放映最多 256 笔、32768 点。正在输入的草稿计入点数检查。每批最多 64 点，宽度为 0.5–24 pt，坐标须为页内有限值。Web 以核心的单笔上限限制待发送样本。超限时取消当前草稿并显示错误，已完成笔迹保留。激光笔见[双屏放映](#双屏放映)。橡皮擦、曲线平滑及压感继续实施。
 
 实现归 [`show-ink.mbt`](../../../modules/formats/src/pptx/show-ink.mbt)、[`show-ink-save.mbt`](../../../modules/formats/src/pptx/show-ink-save.mbt)、[`polyline.mbt`](../../../modules/formats/src/pptx/polyline.mbt)及 [`presentation-show-ink.ts`](../../../packages/pptx/src/web/presentation-show-ink.ts)。开放无填充路径和边界参考 [ONLYOFFICE PolyLine](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/common/Drawings/TrackObjects/PolyLine.js#L180-L262)，当前保留采样折线，不引入曲线拟合。临时页级笔迹、取消和显式写入源的分离参考 [ONLYOFFICE SlideShowAnnotations](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/SlideShowAnnotations.js#L53-L193)。未复制上游执行代码。
 
@@ -146,7 +173,9 @@ click 开始一组；with 与当前组共享起点，各自保留延迟；after 
 
 曲线路径用 `kind: "move"`、`params: []` 和可选 `path`。它使用相对页面宽高的 DrawingML 坐标，接受绝对或相对的 M/L/C/Z/E 序列，最多 8192 个 UTF-16 单元和 128 条命令。核心按曲线行进距离采样，暂停时冻结进度。默认动画面板可输入路径，留空使用两轴直线位移。原生 `animEffect filter="fade"` 的兼容进入、退出形式也可读取。
 
-读取支持单主序列及有限原生 `interactiveSeq`。点击本页对象可分别启动带共同延迟的嵌套组，支持 always/whenNotActive/never 重启策略。对象触发优先于主序列和换页，链接仍优先。交互源时间树保留并保护重写。构建列表、分组或段落子目标、同一属性的重叠、无限和分数重复及未知 timing 继续保护，查询提供原因，开始相关播放时拒绝。页复制沿用既有目标 ID 重映射。
+读取支持单主序列及有限原生 `interactiveSeq`。点击本页对象可分别启动带共同延迟的嵌套组，支持 always/whenNotActive/never 重启策略。对象触发优先于主序列和换页，链接仍优先。交互源时间树保留并保护重写。构建列表、分组或段落子目标、同一属性的重叠、无限和分数重复及未知 timing 继续保护修改，查询提供原因。页复制沿用既有目标 ID 重映射。
+
+默认放映把无子计时列表的空根视为静态页。主序列的立即开始条件接受指向本序列的 `begin/onBegin`，并识别原生组标记。原生旋转可指定 `r`，原生淡入可用同目标的持有式可见性设置。播放遇到受保护的对象计时分支时跳过该分支，保留静态内容、导航及独立可播放的效果。后续效果若依赖无法确定的前序时间，也会跳过。`PptxShowState.animationsSkipped` 标记受影响的当前页，默认界面提供本地化状态提示。文稿、保存设置和历史保持；结构损坏、资源超限以及媒体校验失败仍返回错误。计时语义依据 [ONLYOFFICE 条件求值](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L6118-L6163)及[可选子计时列表](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Timing/CTn.cpp#L146-L163)。播放回退归 [`animation-playback.mbt`](../../../modules/formats/src/pptx/animation-playback.mbt)。
 
 语义参考 [ONLYOFFICE 点击组](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L9112-L9167)、[可见性行为](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L9931-L9953)及[初始隐藏对象](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/slide/Editor/Format/Timing.js#L12121-L12155)。未复制上游源码。实现归 [`animation-read.mbt`](../../../modules/formats/src/pptx/animation-read.mbt)、[`animation-edit.mbt`](../../../modules/formats/src/pptx/animation-edit.mbt)、[`show-animation.mbt`](../../../modules/formats/src/pptx/show-animation.mbt)和 [`pptx-animations.tsx`](../../../packages/pptx/src/react/pptx-animations.tsx)。
 

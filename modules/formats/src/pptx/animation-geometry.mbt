@@ -17,6 +17,7 @@ fn read_geometric_animation(
   trigger : String,
   width : Double,
   height : Double,
+  playback~ : Bool,
 ) -> SlideAnimation raise @failure.Failure {
   let kind = match
     (effect.attribute("presetClass"), effect.attribute("presetID")) {
@@ -117,10 +118,18 @@ fn read_geometric_animation(
       }
     }
   }
+  let behavior = animation_child(tree, node, "cBhvr")
+  let property = if playback &&
+    kind == "rotate" &&
+    tree.one(behavior.id, "attrNameLst", uri=presentation_uri) is Some(_) {
+    Some("r")
+  } else {
+    None
+  }
   let (object, duration) = animation_behavior(
     tree,
-    animation_child(tree, node, "cBhvr"),
-    None,
+    behavior,
+    property,
     motion=kind == "move",
   )
   if effect.attribute("dur") is Some(value) &&

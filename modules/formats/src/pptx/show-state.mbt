@@ -16,6 +16,7 @@ priv struct ShowState {
   advance : SlideAdvance
   settled : Double
   animations : Array[SlideAnimation]
+  animations_skipped : Bool
   main_count : Int32
   interactive : Array[InteractiveSequence]
   interactive_starts : Map[Int32, Double]
@@ -116,6 +117,7 @@ priv struct ShowQuery {
   media : Array[ShowMediaQuery]
   step : Int32
   steps : Int32
+  animationsSkipped : Bool
   ink : ShowInkQuery
   nextSlide : Json
   notes : NotesQuery
@@ -154,6 +156,7 @@ fn Session::show_state(
       media: self.show_media_query(show),
       step: show.step,
       steps: show.main_count,
+      animationsSkipped: show.animations_skipped,
       ink: {
         strokes: show.ink.get(show.index).unwrap_or([]).length(),
         points: show.ink
@@ -188,6 +191,7 @@ fn Session::show_state(
       media: [],
       step: 0,
       steps: 0,
+      animationsSkipped: false,
       ink: { strokes: 0, points: 0, drawing: false, },
       nextSlide: Json::null(),
       notes: { text: "", reason: "", },
@@ -228,16 +232,10 @@ fn Session::show_scene(
   let advance = read_slide_advance(self.slides[index].tree)
   let settings = self.read_show_settings()
   let rehearsal = self.rehearsal_for_scene(rehearse, time)
-  let animations = if settings.animations {
-    self.read_animations(self.slides[index], playback=true)
+  let (animations, main_count, interactive, animations_skipped) = if settings.animations {
+    self.read_animation_playback(self.slides[index])
   } else {
-    []
-  }
-  let main_count = animations.length()
-  let interactive = if settings.animations {
-    self.read_show_interactions(self.slides[index], animations)
-  } else {
-    []
+    ([], 0, [], false)
   }
   let show : ShowState = {
     scene: time,
@@ -264,6 +262,7 @@ fn Session::show_scene(
     },
     settled: effect.map(v => v.duration.to_double()).unwrap_or(0),
     animations,
+    animations_skipped,
     main_count,
     interactive,
     interactive_starts: Map([]),

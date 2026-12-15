@@ -43,6 +43,7 @@ export interface PptxShowState {
   rehearsalMs: number;
   step: number;
   steps: number;
+  animationsSkipped: boolean;
   revision: number;
   slide: string | null;
   index: number;

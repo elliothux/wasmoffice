@@ -29,11 +29,11 @@ export class PresentationShowInk {
   private readonly overlay: InkStrokeOverlay;
   private pending: Promise<void> | undefined;
   private suppressClick = false;
-  private readonly pen: HTMLButtonElement;
   private readonly clear: HTMLButtonElement;
   enabled = false;
   constructor(
     private readonly canvas: HTMLCanvasElement,
+    private readonly pen: HTMLButtonElement,
     controls: HTMLElement,
     dialog: HTMLElement,
     signal: AbortSignal,
@@ -44,6 +44,11 @@ export class PresentationShowInk {
       layoutId?: number,
     ) => Promise<void>,
     private readonly report: (error: unknown) => void,
+    private readonly mirror: (preview?: {
+      points: readonly { x: number; y: number }[];
+      width: number;
+      color: string;
+    }) => void,
   ) {
     this.overlay = new InkStrokeOverlay(canvas);
     this.samples = new MarqueeAndInkSession(
@@ -58,22 +63,26 @@ export class PresentationShowInk {
           `#${gesture.color}`,
           2.25,
         );
+        this.mirror({
+          points,
+          width: gesture.frame.width,
+          color: `#${gesture.color}`,
+        });
       },
     );
-    const pen = document.createElement("button"),
-      clear = document.createElement("button"),
-      color = document.createElement("input");
-    this.pen = pen;
+    const document = controls.ownerDocument;
+    const clear = document.createElement("button"),
+      color = document.createElement("input"),
+      colorLabel = document.createElement("label");
     this.clear = clear;
-    pen.type = clear.type = "button";
-    pen.textContent = labels.pen;
+    clear.type = "button";
     pen.setAttribute("aria-pressed", "false");
     clear.textContent = labels.clearInk;
     clear.disabled = true;
     color.type = "color";
     color.value = "#ff0000";
-    color.setAttribute("aria-label", labels.penColor);
-    controls.append(pen, color, clear);
+    colorLabel.append(labels.penColor, color);
+    controls.append(colorLabel, clear);
     const options = { signal };
     pen.addEventListener(
       "click",
@@ -96,7 +105,8 @@ export class PresentationShowInk {
     dialog.addEventListener(
       "keydown",
       (event) => {
-        if (event.key !== "Escape" || !this.enabled) return;
+        if (event.defaultPrevented || event.key !== "Escape" || !this.enabled)
+          return;
         event.preventDefault();
         this.suppressClick = true;
         event.stopImmediatePropagation();
@@ -163,6 +173,11 @@ export class PresentationShowInk {
     this.canvas.style.cursor = value ? "crosshair" : "";
     this.canvas.style.touchAction = value ? "none" : "";
   }
+  disable(): void {
+    if (!this.enabled) return;
+    this.enable(false);
+    this.reset();
+  }
   update(state: PptxShowState): void {
     this.clear.disabled = state.ink.points === 0;
     if (this.gesture && this.gesture.frame.slide !== state.slide) this.reset();
@@ -177,6 +192,7 @@ export class PresentationShowInk {
     this.gesture = undefined;
     this.samples.finish();
     this.overlay.clear();
+    this.mirror();
     if (gesture && this.canvas.hasPointerCapture(gesture.pointer))
       this.canvas.releasePointerCapture(gesture.pointer);
   }

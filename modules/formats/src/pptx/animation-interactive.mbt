@@ -16,6 +16,7 @@ fn read_native_fade(
   anim : @xml.Node,
   trigger : String,
   entrance : Bool,
+  playback~ : Bool,
 ) -> SlideAnimation raise @failure.Failure {
   animation_check(tree, anim, "animEffect", ["transition", "filter"], ["cBhvr"])
   animation_value(anim, "filter", "fade")
@@ -32,7 +33,14 @@ fn read_native_fade(
     @failure.reject("protected-content", "Extended native fade behavior")
   }
   if tree.one(children.id, "set", uri=presentation_uri) is Some(set) {
-    guard entrance && animation_visibility(tree, set, true) == target else {
+    guard entrance &&
+      animation_visibility(
+        tree,
+        set,
+        true,
+        duration_limit=if playback { duration } else { 1 },
+      ) ==
+      target else {
       @failure.reject("protected-content", "Mixed native fade targets")
     }
   }
@@ -191,7 +199,13 @@ fn Session::interactive_effects(
       guard effects.length() < SlideAnimationCount else {
         @failure.reject("limit-exceeded", "Slide animations exceed 128")
       }
-      let item = read_animation_effect(tree, node, self.width, self.height)
+      let item = read_animation_effect(
+        tree,
+        node,
+        self.width,
+        self.height,
+        playback=true,
+      )
       let at = offset + item.delay.to_double()
       effects.push(item)
       offsets.push(at)
@@ -213,22 +227,4 @@ fn Session::interactive_effects(
     }
   }
   end
-}
-
-///|
-fn Session::read_show_interactions(
-  self : Session,
-  slide : Slide,
-  items : Array[SlideAnimation],
-) -> Array[InteractiveSequence] raise @failure.Failure {
-  let tree = slide.tree
-  guard animation_root(tree, playback=true) is Some(root) else { return [] }
-  let result : Array[InteractiveSequence] = []
-  for sequence in tree.all(root.id, "seq", uri=presentation_uri) {
-    let clock = animation_child(tree, sequence, "cTn")
-    if clock.attribute("nodeType") == Some("interactiveSeq") {
-      result.push(self.read_interactive_sequence(slide, sequence, clock, items))
-    }
-  }
-  result
 }

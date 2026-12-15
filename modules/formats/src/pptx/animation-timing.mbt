@@ -3,6 +3,7 @@ fn animation_container(
   tree : Tree,
   par : @xml.Node,
   effect~ : Bool = false,
+  marker~ : String? = None,
 ) -> @xml.Node raise @failure.Failure {
   animation_check(tree, par, "par", [], ["cTn"])
   let ctn = animation_child(tree, par, "cTn")
@@ -15,12 +16,19 @@ fn animation_container(
         "id", "fill", "presetID", "presetClass", "presetSubtype", "nodeType", "dur",
         "grpId", "repeatCount", "accel", "decel",
       ]
+    } else if marker is Some(_) {
+      ["id", "fill", "nodeType"]
     } else {
       ["id", "fill"]
     },
     ["stCondLst", "childTnLst"],
   )
   animation_value(ctn, "fill", "hold")
+  if ctn.attribute("nodeType") is Some(value) &&
+    !effect &&
+    marker != Some(value) {
+    @failure.reject("protected-content", "Unsupported animation group type")
+  }
   if effect &&
     ["accel", "decel"].any(name => {
       ![None, Some("0")].contains(ctn.attribute(name))
@@ -29,7 +37,10 @@ fn animation_container(
       "protected-content", "Eased animation timing requires support",
     )
   }
-  let children = animation_child(tree, ctn, "childTnLst")
+  guard animation_list(tree, ctn, "childTnLst", playback=marker is Some(_))
+    is Some(children) else {
+    return ctn
+  }
   animation_check(
     tree,
     children,
@@ -61,6 +72,7 @@ fn animation_automatic(
   tree : Tree,
   ctn : @xml.Node,
   main : @xml.Node,
+  playback~ : Bool,
 ) -> Bool raise @failure.Failure {
   let conditions = animation_child(tree, ctn, "stCondLst")
   animation_check(tree, conditions, "stCondLst", [], ["cond"])
@@ -79,7 +91,9 @@ fn animation_automatic(
   animation_check(tree, wait, "cond", ["delay"], [])
   animation_value(wait, "delay", "indefinite")
   animation_check(tree, begin, "cond", ["evt", "delay"], ["tn"])
-  animation_value(begin, "evt", "onBegin")
+  if !playback || begin.attribute("evt") != Some("begin") {
+    animation_value(begin, "evt", "onBegin")
+  }
   animation_value(begin, "delay", "0")
   let reference = animation_child(tree, begin, "tn")
   animation_check(tree, reference, "tn", ["val"], [])
@@ -162,15 +176,21 @@ fn animation_visibility(
   set : @xml.Node,
   visible : Bool,
   delay~ : Int32 = 0,
+  duration_limit~ : Int32 = 1,
 ) -> String raise @failure.Failure {
   animation_check(tree, set, "set", [], ["cBhvr", "to"])
+  let behavior = animation_child(tree, set, "cBhvr")
   let (target, duration) = animation_behavior(
     tree,
-    animation_child(tree, set, "cBhvr"),
+    behavior,
     Some("style.visibility"),
     delay~,
   )
-  guard duration == 1 else {
+  guard duration <= duration_limit &&
+    (
+      duration == 1 ||
+      animation_child(tree, behavior, "cTn").attribute("fill") == Some("hold")
+    ) else {
     @failure.reject("protected-content", "Extended visibility duration")
   }
   let to = animation_child(tree, set, "to")
@@ -187,6 +207,7 @@ fn read_animation_effect(
   par : @xml.Node,
   width : Double,
   height : Double,
+  playback~ : Bool = false,
 ) -> SlideAnimation raise @failure.Failure {
   let effect = animation_container(tree, par, effect=true)
   let trigger = match effect.attribute("nodeType") {
@@ -208,7 +229,14 @@ fn read_animation_effect(
     }
   }
   if [Some("emph"), Some("path")].contains(effect.attribute("presetClass")) {
-    return read_geometric_animation(tree, effect, trigger, width, height)
+    return read_geometric_animation(
+      tree,
+      effect,
+      trigger,
+      width,
+      height,
+      playback~,
+    )
   }
   if effect.attribute("presetClass") == Some("mediacall") {
     return read_media_animation(tree, effect, trigger)
@@ -220,7 +248,15 @@ fn read_animation_effect(
   }
   let children = animation_child(tree, effect, "childTnLst")
   if tree.one(children.id, "animEffect", uri=presentation_uri) is Some(anim) {
-    return read_native_fade(tree, effect, children, anim, trigger, entrance)
+    return read_native_fade(
+      tree,
+      effect,
+      children,
+      anim,
+      trigger,
+      entrance,
+      playback~,
+    )
   }
   let fade = effect.attribute("presetID") == Some("10")
   let (target, duration) = if fade {

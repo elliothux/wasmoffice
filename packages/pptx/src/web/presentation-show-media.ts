@@ -58,10 +58,10 @@ export class PresentationShowMedia {
     private readonly redraw: () => void,
   ) {
     this.panel.setAttribute("aria-label", labels.mediaTitle);
-    Object.assign(this.panel.style, {
-      height: "min(160px, 22vh)",
-      overflow: "auto",
-    });
+    this.panel.hidden = true;
+    const heading = controls.ownerDocument.createElement("h2");
+    heading.textContent = labels.mediaTitle;
+    this.panel.append(heading);
     controls.append(this.panel);
     signal.addEventListener("abort", () => this.dispose(), { once: true });
   }

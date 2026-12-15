@@ -40,6 +40,7 @@ fn animation_root(
     is Some(timing) else {
     return None
   }
+  validate_animation_clocks(tree, timing, playback~)
   let source = tree.document.source()[timing.start:timing.end]
   guard !source.contains("<!--") && !source.contains("<?") else {
     @failure.reject("protected-content", "Opaque animation source is protected")
@@ -55,7 +56,9 @@ fn animation_root(
       ["tnLst"]
     },
   )
-  let list = animation_child(tree, timing, "tnLst")
+  guard animation_list(tree, timing, "tnLst", playback~) is Some(list) else {
+    return None
+  }
   animation_check(tree, list, "tnLst", [], ["par"])
   let par = animation_child(tree, list, "par")
   animation_check(tree, par, "par", [], ["cTn"])
@@ -66,9 +69,21 @@ fn animation_root(
   animation_value(root, "dur", "indefinite")
   animation_value(root, "restart", "never")
   animation_value(root, "nodeType", "tmRoot")
-  let children = animation_child(tree, root, "childTnLst")
+  guard animation_list(tree, root, "childTnLst", playback~) is Some(children) else {
+    return None
+  }
   animation_check(tree, children, "childTnLst", [], ["seq", "video", "audio"])
+  Some(children)
+}
+
+///|
+fn validate_animation_clocks(
+  tree : Tree,
+  timing : @xml.Node,
+  playback~ : Bool,
+) -> Unit raise @failure.Failure {
   let ids : Map[String, Bool] = Map([])
+  let mut effects = 0
   for node in tree.document.nodes() {
     if node.start >= timing.start &&
       node.end <= timing.end &&
@@ -80,9 +95,14 @@ fn animation_root(
         @failure.reject("malformed-pptx", "Duplicate animation time identity")
       }
       ids[id] = true
+      if playback && node.attribute("presetClass") is Some(_) {
+        effects += 1
+        guard effects <= SlideAnimationCount else {
+          @failure.reject("limit-exceeded", "Slide animations exceed 128")
+        }
+      }
     }
   }
-  Some(children)
 }
 
 ///|

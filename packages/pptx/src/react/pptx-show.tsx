@@ -32,8 +32,14 @@ function showLabels(
     end: t.showEnd,
     saveInk: t.showSaveInk,
     fullscreen: t.showFullscreen,
+    exitFullscreen: t.showExitFullscreen,
+    fullscreenUnavailable: t.showFullscreenUnavailable,
+    animationsSkipped: t.showAnimationsSkipped,
     presenter: t.showPresenter,
+    presenterVisibility: t.showPresenterVisibility,
     notes: t.speakerNotes,
+    noNotes: t.showNoNotes,
+    noNext: t.showNoNext,
     elapsed: t.showElapsed,
     jump: t.showJump,
     pause: t.showPause,
@@ -127,6 +133,17 @@ export function PptxShow({
       >
         <Icon name="play" />
         {t.showFromCurrent}
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() =>
+          controller.run(() =>
+            editor.slideshow.start("current", labels, { dualScreen: true }),
+          )
+        }
+      >
+        {state.locale === "zh-CN" ? "双屏放映" : "Dual-screen slideshow"}
       </button>
       <button
         type="button"
