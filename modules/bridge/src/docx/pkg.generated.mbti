@@ -49,6 +49,7 @@ pub struct Context {
   mut layout_id : Int32
   mut layout : @layout.Layout?
   mut semantic_pages : (Array[@layout.PageFrame], Array[@layout.PageFrame], Array[@json.Json])?
+  // private fields
 }
 
 // Type aliases

@@ -23,6 +23,19 @@ pub fn Budget::default() -> Budget {
 }
 
 ///|
+/// Range-open ceiling already used by PPTX. Offsets at this boundary stay
+/// within ZIP32; the streaming sink still addresses them as 64-bit values.
+pub fn Budget::range_file() -> Budget {
+  {
+    ..Budget::default(),
+    file_bytes: 256 * 1024 * 1024,
+    entry_bytes: 64 * 1024 * 1024,
+    total_bytes: 512 * 1024 * 1024,
+    output_bytes: 256 * 1024 * 1024,
+  }
+}
+
+///|
 struct Entry {
   compression : Int32
   crc : UInt32
@@ -558,6 +571,24 @@ fn Source::read_checked(
 pub fn Package::decoded_bytes(self : Package) -> Int32 raise @failure.Failure {
   self.check()
   self.inflated
+}
+
+///|
+/// Drops one decoded entry so a later range read can reuse the decode budget.
+pub fn Package::release_cached(
+  self : Package,
+  name : String,
+) -> Int32 raise @failure.Failure {
+  self.check()
+  match self.cache.get(name) {
+    Some(bytes) => {
+      let size = bytes.length()
+      self.cache.remove(name)
+      self.inflated -= size
+      size
+    }
+    None => 0
+  }
 }
 
 ///|

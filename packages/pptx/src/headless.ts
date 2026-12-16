@@ -19,6 +19,7 @@ import type {
   PptxViewRequest,
 } from "./core/pptx-frame.js";
 import type { PptxFileCommand } from "./worker/file.js";
+import type { RangeReadStats } from "@wasmoffice/wasm/range-session";
 import type { PptxQuery } from "./core/pptx.js";
 import { type PptxCommand, type PptxResult } from "./core/pptx.js";
 import {
@@ -77,6 +78,12 @@ export class PptxWorkerSession {
     return (await this.connection.request({
       operation: "fileBudgetPptx",
     })) as Budget;
+  }
+
+  async rangeStats(): Promise<RangeReadStats | null> {
+    return (await this.connection.request({
+      operation: "rangeStatsPptx",
+    })) as RangeReadStats | null;
   }
 
   async openFile(

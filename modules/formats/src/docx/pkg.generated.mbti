@@ -6,6 +6,7 @@ import {
   "moonbitlang/core/set",
   "wasmoffice/core/archive",
   "wasmoffice/core/failure",
+  "wasmoffice/core/opc",
   "wasmoffice/layout",
 }
 
@@ -417,6 +418,8 @@ pub fn Session::navigate_comment(Self, Int32, String) -> @json.Json raise @failu
 pub fn Session::note_numbering(Self, Int32, String, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::notes(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, password? : String) -> Self raise @failure.Failure
+pub fn Session::open_package(@opc.Package) -> Self raise @failure.Failure
+pub fn Session::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, @archive.Budget, password? : String) -> Self raise @failure.Failure
 pub fn Session::overview(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::page_links(Self, @layout.Layout) -> Array[@layout.PageLink] raise @failure.Failure
 pub fn Session::page_positioned(Self, @layout.Layout, @layout.TextProbe, window? : @set.Set[Int32]?) -> @layout.PositionedDocument raise @failure.Failure
@@ -481,6 +484,7 @@ pub fn Session::set_theme_color(Self, Int32, String, String) -> @json.Json raise
 pub fn Session::set_theme_fonts(Self, Int32, Array[ThemeFontEdit], @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::set_watermark(Self, Int32, Int32, Watermark?, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::shapes(Self, Int32) -> @json.Json raise @failure.Failure
+pub fn Session::start_stream_save(Self) -> @archive.StreamWriter raise @failure.Failure
 pub fn Session::style_catalog(Self, Int32, String) -> @json.Json raise @failure.Failure
 pub fn Session::tab(Self, Int32, Bool) -> @json.Json raise @failure.Failure
 pub fn Session::table_clipboard(Self, Int32, Selection, cut? : Bool, layout? : @layout.Layout) -> @json.Json raise @failure.Failure

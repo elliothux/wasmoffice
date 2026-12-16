@@ -11,15 +11,50 @@ import type { CompactXlsxViewport } from "../core/xlsx-grid.js";
 import type { XlsxMediaRequest } from "../core/xlsx-media.js";
 import { prepareXlsxMedia } from "./media.js";
 import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
+import { readDocumentRanges } from "@wasmoffice/wasm/range-session";
+import {
+  openedXlsx,
+  openXlsxFile,
+  saveXlsxStream,
+  xlsxRangeStats,
+  type XlsxFileCommand,
+} from "./file.js";
 
 serveDocument(
   instantiateXlsx,
   async (
     session,
-    command: OfficeCommand<XlsxCommand> | XlsxFrameRequest | XlsxMediaRequest,
+    command:
+      | OfficeCommand<XlsxCommand | XlsxFileCommand>
+      | XlsxFrameRequest
+      | XlsxMediaRequest,
     signal,
   ) => {
     if (command.operation === "budget") return session.defaultBudget();
+    if (command.operation === "fileBudgetXlsx") return session.fileBudget();
+    if (command.operation === "rangeStatsXlsx") return xlsxRangeStats(session);
+    if (command.operation === "openXlsxFile") {
+      return openXlsxFile(
+        session,
+        command.file,
+        command.budget,
+        command.date,
+        command.row,
+      );
+    }
+    if (command.operation === "saveXlsx")
+      return saveXlsxStream(session, signal);
+    const supply = (bytes: Uint8Array) => session.supplyRange(bytes);
+    const execute = <C extends XlsxCommand>(next: C) => {
+      const open = openedXlsx(session);
+      const run = () => session.execute(next);
+      return open ? readDocumentRanges(open.source, run, supply) : run();
+    };
+    const executeWire = <C extends XlsxCommand>(next: C) => {
+      const open = openedXlsx(session);
+      const run = () => session.executeWire(next);
+      return open ? readDocumentRanges(open.source, run, supply) : run();
+    };
     if (
       command.operation === "prepareXlsxPictures" ||
       command.operation === "prepareXlsxUpload"
@@ -27,13 +62,12 @@ serveDocument(
       return prepareXlsxMedia(session, command, signal);
     if (command.operation === "goalSeekXlsx")
       return session.runGoalSeek(command, () => backgroundCheckpoint(signal));
-    if (command.operation !== "dispatchFrame")
-      return session.executeWire(command);
-    const committed = session.execute(command.command);
+    if (command.operation !== "dispatchFrame") return executeWire(command);
+    const committed = await execute(command.command);
     let state = committed;
     const presentation = await completeFrame(committed, async () => {
       if (command.present.movement)
-        state = session.execute({
+        state = await execute({
           operation: "navigateXlsx",
           revision: committed.revision,
           ...command.present.movement,
@@ -61,8 +95,8 @@ serveDocument(
           )
         : { identities: [], bitmaps: [] };
       try {
-        const layout = session.executeWire(viewport) as CompactXlsxViewport;
-        const selection = session.execute({
+        const layout = (await executeWire(viewport)) as CompactXlsxViewport;
+        const selection = await execute({
           operation: "selectionXlsx",
           layoutId: layout.id,
         });

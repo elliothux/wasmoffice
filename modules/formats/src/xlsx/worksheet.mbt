@@ -47,6 +47,7 @@ priv struct Sheet {
   view : ViewSettings
   zoom_scale : Int32
   sparklines : Sparklines
+  deferred : Bool
 }
 
 ///|
@@ -289,6 +290,7 @@ fn Sheet::read(
     view,
     zoom_scale,
     sparklines,
+    deferred: false,
   }
 }
 

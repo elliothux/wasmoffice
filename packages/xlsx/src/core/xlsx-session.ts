@@ -1,4 +1,9 @@
-import { OfficeSession, DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  OfficeSession,
+  DocumentError,
+  type Budget,
+} from "@wasmoffice/wasm/abi/session";
+import type { StreamChunk } from "@wasmoffice/wasm/range-session";
 import type { XlsxGoalSeekResult } from "./xlsx-what-if.js";
 import { checkXlsxByteInput, type XlsxInputLimits } from "./xlsx.js";
 import {
@@ -24,6 +29,70 @@ export class XlsxSession extends OfficeSession<XlsxInputLimits> {
 
   constructor(exports: WebAssembly.Exports, handle: unknown) {
     super(exports, handle, "xlsx");
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  fileBudget(): Budget {
+    return this.call({ operation: "fileBudgetXlsx" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  startReader(size: number, budget: Budget, date?: string): void {
+    this.call({
+      operation: "startXlsxReader",
+      size,
+      budget,
+      ...(date === undefined ? {} : { date }),
+      randomSeed: crypto.getRandomValues(new Uint8Array(32)),
+    });
+  }
+
+  /** @internal Workbook structure is ready before the target row is inflated. */
+  indexReader(): {
+    readiness: "index";
+    indexedRows: number;
+    complete: boolean;
+  } {
+    return this.call({ operation: "indexXlsxReader" });
+  }
+
+  /** @internal Target-ready returns the workbook query for the requested row. */
+  targetReader(row?: number): unknown {
+    return this.call({
+      operation: "targetXlsxReader",
+      ...(row === undefined ? {} : { row }),
+    });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  cancelRange(): void {
+    this.call({ operation: "cancelXlsxRange" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  supplyRange(bytes: Uint8Array): void {
+    this.call({ operation: "supplyXlsxRange", bytes });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  beginStream(): void {
+    this.call({ operation: "beginXlsxStream" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  pullStream(): StreamChunk {
+    const chunk = this.call<{
+      offset: string;
+      bytes: number;
+      more: boolean;
+      validated: boolean;
+    }>({ operation: "pullXlsxStream" });
+    return { ...chunk, bytes: this.outputBytes(chunk.bytes) };
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  cancelStream(): void {
+    this.call({ operation: "cancelXlsxStream" });
   }
 
   execute<C extends XlsxCommand>(command: C): XlsxResult<C> {

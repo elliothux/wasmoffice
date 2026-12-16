@@ -83,6 +83,65 @@ fn Context::docx_image_keys(
 }
 
 ///|
+fn push_image_key(keys : Array[String], key : String) -> Unit {
+  if !keys.contains(key) {
+    keys.push(key)
+  }
+}
+
+///|
+fn Context::retain_visible_images(
+  self : Context,
+  session : @model.Session,
+  flow : @layout.Flow,
+  layout : @layout.Layout,
+  window : Set[Int32],
+) -> Unit raise @failure.Failure {
+  let pages : Set[Int32] = Set([])
+  let last = layout.pages.length() - 1
+  for page in window {
+    if last >= 0 {
+      pages.insert((page - 1).max(0))
+      pages.insert(page.min(last))
+      pages.insert((page + 1).min(last))
+    }
+  }
+  let keys : Array[String] = []
+  for index, page in layout.pages {
+    if !pages.contains(index) {
+      continue
+    }
+    for line in page.lines {
+      for drawing in line.drawings {
+        match drawing.content {
+          @layout.Picture(key, _) => push_image_key(keys, key)
+          @layout.Metafile(file) =>
+            for key in file.image_keys() {
+              push_image_key(keys, key)
+            }
+          _ => ()
+        }
+      }
+    }
+  }
+  for
+    header in flow.headers.values().to_array() +
+    flow.footers.values().to_array() {
+    for paragraph in header.all_paragraphs() {
+      for span in paragraph.spans {
+        if span.drawing is Some({ content: @layout.Picture(key, _), .. }) {
+          push_image_key(keys, key)
+        }
+      }
+    }
+  }
+  for key in session.watermark_images() {
+    push_image_key(keys, key)
+  }
+  self.images.retain(keys)
+}
+
+///|
 #derive(@json.FromJson)
 priv struct DrawingGestureBeginRequest {
   drawing : @common.RequestInt

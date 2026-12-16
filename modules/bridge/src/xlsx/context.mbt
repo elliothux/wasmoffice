@@ -36,6 +36,8 @@ pub struct Context {
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
   mut xlsx : @model.Session?
+  priv mut ranged : XlsxRange?
+  priv mut stream : @archive.StreamWriter?
   mut goal_search : @model.GoalSearch?
   mut closed : Bool
   images : @layout.Images
@@ -53,6 +55,8 @@ pub fn new_context() -> Context {
     outlines: @common.OutlineDelta::new(),
     domains: @common.DomainDelta::new(),
     xlsx: None,
+    ranged: None,
+    stream: None,
     goal_search: None,
     closed: false,
     images: @layout.Images::new(),
@@ -95,9 +99,18 @@ pub fn call(
       @failure.reject("session-required", "Open an XLSX workbook first")
     }
     if session_handlers.get(operation) is Some(handler) {
-      return context.domains.workbook(
-        context.outlines.drawing(handler(context, session, request)),
-      )
+      let value = handler(context, session, request) catch {
+        @failure.Failure(..) as error => {
+          if context.ranged is Some(ranged) {
+            ranged.ranges.require_ranges()
+          }
+          raise error
+        }
+      }
+      if context.ranged is Some(ranged) {
+        ranged.ranges.clear()
+      }
+      return context.domains.workbook(context.outlines.drawing(value))
     }
     @failure.reject("invalid-operation", "Unknown XLSX operation")
   })
@@ -141,6 +154,14 @@ pub fn close(context : Context) -> Unit {
     session.close()
   }
   context.xlsx = None
+  if context.ranged is Some(ranged) {
+    ranged.close()
+  }
+  context.ranged = None
+  if context.stream is Some(writer) {
+    writer.cancel()
+  }
+  context.stream = None
   context.goal_search = None
   context.xlsx_print = None
   context.images.clear()

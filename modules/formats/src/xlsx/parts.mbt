@@ -44,6 +44,9 @@ fn Session::part_updates(
     replacements[self.main] = XmlPart(workbook)
   }
   for sheet in sheets {
+    if sheet.deferred || self.sheet_blocks_partial(sheet.id) {
+      continue
+    }
     if !sheet.document.is_original() ||
       !self.opc.names.contains(sheet.id.to_lower()) {
       replacements[sheet.id] = XmlPart(sheet.document)

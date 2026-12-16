@@ -21,8 +21,14 @@ pub(all) struct Budget {
   output_bytes : Int32
 }
 pub fn Budget::default() -> Self
+pub fn Budget::range_file() -> Self
 
 type Entry
+
+pub struct EntryStream {
+  // private fields
+}
+pub fn EntryStream::pull(Self) -> (Bytes, Bool) raise @failure.Failure
 
 pub struct Package {
   mut source : Source
@@ -39,11 +45,14 @@ pub fn Package::create(Map[String, Bytes], Budget) -> Self raise @failure.Failur
 pub fn Package::decoded_bytes(Self) -> Int32 raise @failure.Failure
 pub fn Package::names(Self) -> Array[String] raise @failure.Failure
 pub fn Package::open(Bytes, Budget) -> Self raise @failure.Failure
+pub fn Package::open_entry_stream(Self, String) -> EntryStream raise @failure.Failure
 pub fn Package::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
 pub fn Package::part_probe(Self, String) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
+pub fn Package::release_cached(Self, String) -> Int32 raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> Writer raise @failure.Failure
+pub fn Package::start_stream(Self, Map[String, Bytes], removed? : Array[String]) -> StreamWriter raise @failure.Failure
 pub fn Package::validate_change_sizes(Self, Map[String, Int64], removed? : Array[String]) -> Int32 raise @failure.Failure
 pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String]) -> Int32 raise @failure.Failure
 
@@ -54,6 +63,13 @@ pub fn Reader::finish(Self) -> Package raise @failure.Failure
 pub fn Reader::open(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
 
 type Source
+
+pub struct StreamWriter {
+  // private fields
+}
+pub fn StreamWriter::cancel(Self) -> Unit
+pub fn StreamWriter::is_validated(Self) -> Bool
+pub fn StreamWriter::write_next(Self, (Int64, BytesView) -> Unit raise @failure.Failure) -> Bool raise @failure.Failure
 
 pub struct Writer {
   // private fields

@@ -207,6 +207,51 @@ fn Context::export_pptx_pdf(
 }
 
 ///|
+fn Context::begin_pptx_stream(
+  self : Context,
+  input : Json,
+) -> Json raise @failure.Failure {
+  guard self.pptx is Some(session) else {
+    @failure.reject("session-required", "Open a PPTX presentation first")
+  }
+  let revision = @common.request_revision(input)
+  if self.stream is Some(writer) {
+    writer.cancel()
+    self.stream = None
+  }
+  self.stream = Some(session.start_stream_save(revision))
+  { "started": true }
+}
+
+///|
+fn Context::pull_pptx_stream(self : Context) -> Json raise @failure.Failure {
+  guard self.stream is Some(writer) else {
+    @failure.reject("invalid-operation", "No streaming PPTX save")
+  }
+  let chunk = @common.pull_stream_chunk(self.output, writer) catch {
+    @failure.Failure(..) as error => {
+      if self.ranged is Some(ranged) {
+        ranged.ranges.require_ranges()
+      }
+      raise error
+    }
+  }
+  if !chunk.more {
+    self.stream = None
+  }
+  ToJson::to_json(chunk)
+}
+
+///|
+fn Context::cancel_pptx_stream(self : Context) -> Json {
+  if self.stream is Some(writer) {
+    writer.cancel()
+  }
+  self.stream = None
+  Json::null()
+}
+
+///|
 fn RangeInput::save(
   self : RangeInput,
   session : @model.Session,

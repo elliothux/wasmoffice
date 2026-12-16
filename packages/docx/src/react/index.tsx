@@ -43,6 +43,8 @@ function product(
     ],
     prepare: (document, parent, signal, locale) =>
       prepareFile({ ...options, locale }, document, parent, signal),
+    prepareFile: (file, parent, signal, locale) =>
+      prepareFile({ ...options, locale }, file, parent, signal),
     commands({ file, state, disabled }) {
       const t = messages(state.locale);
       const formatting = file.editor.getSnapshot().data.formatting;

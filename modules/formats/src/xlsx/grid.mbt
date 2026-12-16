@@ -179,6 +179,8 @@ fn Session::build_viewport(
   measured~ : Dimensions? = None,
   split_scroll~ : (Double, Double, String)? = None,
 ) -> Json raise @failure.Failure {
+  let row = (scroll_y / 20.0).to_int().max(0) + (height / 20.0).to_int().max(1)
+  self.pump_rows(Some(row))
   let index = self.sheet_index(sheet)
   if slicer_hover is Some((object, member_index)) {
     guard !object.is_empty() &&

@@ -538,6 +538,32 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
     this.call({ operation: "supplyPptxRange", bytes });
   }
 
+  /** @internal Used by the file-owning Worker. */
+  beginStream(revision: number): void {
+    this.call({ operation: "beginPptxStream", revision });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  pullStream(): {
+    offset: string;
+    bytes: Uint8Array;
+    more: boolean;
+    validated: boolean;
+  } {
+    const chunk = this.call<{
+      offset: string;
+      bytes: number;
+      more: boolean;
+      validated: boolean;
+    }>({ operation: "pullPptxStream" });
+    return { ...chunk, bytes: this.outputBytes(chunk.bytes) };
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  cancelStream(): void {
+    this.call({ operation: "cancelPptxStream" });
+  }
+
   execute<C extends PptxCommand>(command: C): PptxResult<C> {
     checkPptxInput(command, this.inputLimits());
     let value: unknown;

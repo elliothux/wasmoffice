@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/json",
   "wasmoffice/core/archive",
   "wasmoffice/core/failure",
+  "wasmoffice/core/opc",
   "wasmoffice/layout",
 }
 
@@ -661,6 +662,8 @@ pub fn Range::not_equal(Self, Self) -> Bool
 pub fn Range::parse(String) -> Self raise @failure.Failure
 pub fn Range::to_json(Self) -> @json.Json
 
+type RowBlocks
+
 #derive(@json.ToJson)
 pub struct SelectionGeometry {
   x : Double
@@ -719,11 +722,13 @@ pub fn Session::fill_preview(Self, Int32, FillTarget, ctrl? : Bool) -> FillPrevi
 pub fn Session::filter_slicer(Self, Int32, String, String, Array[Int32]) -> @json.Json raise @failure.Failure
 pub fn Session::filter_timeline(Self, Int32, String, String, (String, String)?) -> @json.Json raise @failure.Failure
 pub fn Session::find(Self, Int32, String, String, FindOptions) -> @json.Json raise @failure.Failure
+pub fn Session::finish_row_blocks(Self) -> Unit raise @failure.Failure
 pub fn Session::format_cells(Self, Int32, CellFormat) -> @json.Json raise @failure.Failure
 pub fn Session::formula_assistance(Self, Int32, String, String, Int32, layout? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::goal_seek(Self, Int32, String, String, Double, String) -> @json.Json raise @failure.Failure
 pub fn Session::hit(Self, Int32, Double, Double) -> String raise @failure.Failure
 pub fn Session::import_delimited(Bytes, String, @archive.Budget, numbers? : Bool, dates? : Bool, formulas? : Bool, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
+pub fn Session::indexed_row_count(Self) -> Int32
 pub fn Session::insert_chart(Self, Int32, String, SheetChartSettings, Double, Double, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::insert_chart_range(Self, Int32, String, String, String, String, Double, Double, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::insert_picture(Self, Int32, String, Double, Double, Bytes, @layout.TextProbe, Map[String, String], name? : String, description? : String, images? : @layout.Images) -> @json.Json raise @failure.Failure
@@ -734,6 +739,7 @@ pub fn Session::invalidate_geometry(Self) -> Unit
 pub fn Session::navigate(Self, Int32, String, Bool) -> @json.Json raise @failure.Failure
 pub fn Session::number_format_samples(Self, Array[String]) -> Array[String] raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
+pub fn Session::open_indexed(@opc.Package, @archive.Budget, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
 pub fn Session::paste(Self, Int32, String, accept_warnings? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::paste_cells(Self, Int32, CopiedCells, String, transpose? : Bool, accept_warnings? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::paste_drawing(Self, Int32, String, String, @layout.TextProbe, Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
@@ -745,6 +751,7 @@ pub fn Session::pivot_preview(Self, Int32, PivotSettings, part? : String?) -> @j
 pub fn Session::pivots(Self, Int32, String) -> @json.Json raise @failure.Failure
 pub fn Session::prepare_picture_image(Self, Int32, String, @layout.Images) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
 pub fn Session::print_layout(Self, Int32, String, String?, @layout.TextProbe, Map[String, String], setup? : @layout.PageSetup, sheets? : PrintSheets) -> @layout.PositionedDocument raise @failure.Failure
+pub fn Session::pump_rows(Self, Int32?) -> Unit raise @failure.Failure
 pub fn Session::query(Self, sheet? : String?, range? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::recalculate(Self, Int32, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::refresh_pivot(Self, Int32, String, String) -> @json.Json raise @failure.Failure
@@ -753,6 +760,7 @@ pub fn Session::replace(Self, Int32, String, String, Array[Array[String]], liter
 pub fn Session::replace_chart_cells(Self, String, String, Array[Array[String]]) -> Unit raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, String, String, FindOptions, String, Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_picture(Self, Int32, String, String, Bytes, @layout.TextProbe, Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::row_blocks_complete(Self) -> Bool
 pub fn Session::save(Self) -> Bytes raise @failure.Failure
 pub fn Session::scroll_slicer(Self, Int32, String, Int32, String, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::scroll_timeline(Self, Int32, String, String, Int32, Int32) -> @json.Json raise @failure.Failure
@@ -775,6 +783,7 @@ pub fn Session::set_timeline_level(Self, Int32, String, String, Int32) -> @json.
 pub fn Session::shapes(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::slicer_gesture(Self, Int32, Int32, String, Int32, Int32, Double, Double, Bool, Bool, @layout.TextProbe, Map[String, String], images~ : @layout.Images, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::slicers(Self, Int32, String) -> @json.Json raise @failure.Failure
+pub fn Session::start_stream_save(Self) -> @archive.StreamWriter raise @failure.Failure
 pub fn Session::subtotals(Self, Int32, String, SubtotalSettings) -> @json.Json raise @failure.Failure
 pub fn Session::text_columns(Self, Int32, String, TextColumnSettings) -> @json.Json raise @failure.Failure
 pub fn Session::threads(Self, Int32, String, String) -> @json.Json raise @failure.Failure

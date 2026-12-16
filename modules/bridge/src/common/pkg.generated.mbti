@@ -43,6 +43,8 @@ pub fn office_upload_header(InputBytes, @json.Json, Int32, (Bytes) -> Bool) -> @
 
 pub fn parse_request(String) -> @json.Json raise @failure.Failure
 
+pub fn pull_stream_chunk(OutputBytes, @archive.StreamWriter) -> StreamChunk raise @failure.Failure
+
 pub fn[T : @json.FromJson] request(@json.Json) -> T raise @failure.Failure
 
 pub fn request_revision(@json.Json) -> Int32 raise @failure.Failure
@@ -150,6 +152,14 @@ pub struct RequiredNullable[T] {
 }
 pub fn[T : @json.FromJson] RequiredNullable::from_json(@json.Json, @json.DecodeContext) -> Self[T] raise @json.JsonDecodeError
 pub impl[T : @json.FromJson] @json.FromJson for RequiredNullable[T]
+
+#derive(@json.ToJson)
+pub struct StreamChunk {
+  offset : String
+  bytes : Int32
+  more : Bool
+  validated : Bool
+}
 
 // Type aliases
 

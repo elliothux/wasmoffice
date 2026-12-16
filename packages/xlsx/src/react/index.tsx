@@ -41,6 +41,8 @@ function product(
     ],
     prepare: (document, parent, signal, locale) =>
       prepareFile({ ...options, locale }, document, parent, signal),
+    prepareFile: (file, parent, signal, locale) =>
+      prepareFile({ ...options, locale }, file, parent, signal),
     selectionKey: (editor) => JSON.stringify(editor.currentState.selection),
     tabs: () => xlsxTabs,
     contextActions: xlsxContextActions,

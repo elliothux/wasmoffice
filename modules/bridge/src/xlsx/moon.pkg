@@ -1,6 +1,7 @@
 import {
   "wasmoffice/core/failure",
   "wasmoffice/core/archive",
+  "wasmoffice/core/opc",
   "wasmoffice/formats/xlsx" @model,
   "wasmoffice/layout",
   "wasmoffice/bridge/common",

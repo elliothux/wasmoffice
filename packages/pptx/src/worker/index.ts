@@ -7,7 +7,14 @@ import type { PptxCommand } from "../core/pptx-command.js";
 import { instantiatePptx } from "../core/engine.js";
 import type { PptxSession } from "../core/pptx.js";
 import type { PptxQuery, PptxResult } from "../core/pptx.js";
-import { readPptxFile, type PptxFileCommand } from "./file.js";
+import { streamSave } from "@wasmoffice/wasm/range-session";
+import {
+  openedPptx,
+  pptxRangeStats,
+  readPptxFile,
+  rememberPptxFile,
+  type PptxFileCommand,
+} from "./file.js";
 import type {
   PptxBitmapRequest,
   PptxFrameRequest,
@@ -22,28 +29,46 @@ import {
   previewPptx,
 } from "./presentation.js";
 
-const files = new WeakMap<PptxSession, Blob>();
-
 type PptxOperation = OfficeCommand<PptxCommand | PptxFileCommand>;
 
 async function execute(
   session: PptxSession,
   command: PptxOperation,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   if (command.operation === "budget") return session.defaultBudget();
   if (command.operation === "fileBudgetPptx") return session.fileBudget();
+  if (command.operation === "rangeStatsPptx") return pptxRangeStats(session);
   if (command.operation === "openPptxFile") {
     const { file, dateTime } = command;
     if (!(file instanceof Blob)) throw new TypeError("Expected a PPTX file");
     const budget = command.budget ?? session.fileBudget();
+    const read = rememberPptxFile(session, file);
+    const started = performance.now();
     session.startReader(file.size, budget, dateTime);
-    const result = await readPptxFile(session, file, () =>
-      session.openReader(),
-    );
-    files.set(session, file);
-    return result;
+    try {
+      const result = await readPptxFile(session, () => session.openReader());
+      read.stats.targetMs = performance.now() - started;
+      return result;
+    } catch (error) {
+      read.invalidate();
+      throw error;
+    }
   }
-  const file = files.get(session);
+  if (command.operation === "savePptx") {
+    const source = openedPptx(session)?.source;
+    return streamSave(
+      {
+        beginStream: () => session.beginStream(command.revision),
+        pullStream: () => session.pullStream(),
+        cancelStream: () => session.cancelStream(),
+        supplyRange: (bytes) => session.supplyRange(bytes),
+      },
+      source,
+      signal,
+    );
+  }
+  const file = openedPptx(session);
   if (!file) return session.execute(command);
   if (
     command.operation === "editPptxSlides" ||
@@ -54,9 +79,9 @@ async function execute(
   ) {
     // The model stops for missing ranges before it publishes an edit or history step.
     const commit = { ...command, deferQuery: true };
-    await readPptxFile(session, file, () => session.execute(commit));
+    await readPptxFile(session, () => session.execute(commit));
     // The new selection can reference cold parts. Read them without replaying the edit.
-    return readPptxFile(session, file, () =>
+    return readPptxFile(session, () =>
       session.execute({ operation: "queryPptx" }),
     );
   }
@@ -83,10 +108,9 @@ async function execute(
     command.operation === "controlShowPptx" ||
     command.operation === "layoutShowPptx" ||
     command.operation === "inkShowPptx" ||
-    command.operation === "mediaShowPptx" ||
-    command.operation === "savePptx"
+    command.operation === "mediaShowPptx"
   )
-    return readPptxFile(session, file, () => session.execute(command));
+    return readPptxFile(session, () => session.execute(command));
   try {
     return session.execute(command);
   } catch (error) {
@@ -147,7 +171,7 @@ serveDocument(
       case "exportPptxPdf":
         return exportPptxPdf(dispatch, command, signal);
       default:
-        return execute(session, command);
+        return execute(session, command, signal);
     }
   },
 );

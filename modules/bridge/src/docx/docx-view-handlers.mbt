@@ -177,6 +177,9 @@ fn Context::layout_document(
   })
   let positioned = session.page_positioned(result, self.probe, window~)
   self.layout = Some(result)
+  if window is Some(window) {
+    self.retain_visible_images(session, flow, result, window)
+  }
   if command.reuseLayoutId is None {
     self.layout_id += 1
   }

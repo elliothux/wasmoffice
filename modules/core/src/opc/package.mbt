@@ -155,6 +155,15 @@ pub fn Package::content_type(
 }
 
 ///|
+pub fn Package::open_entry_stream(
+  self : Package,
+  name : String,
+) -> @archive.EntryStream raise @failure.Failure {
+  self.check()
+  self.archive.open_entry_stream(name)
+}
+
+///|
 pub fn Package::read(
   self : Package,
   name : String,
@@ -213,6 +222,16 @@ pub fn Package::start_save(
 ) -> @archive.Writer raise @failure.Failure {
   self.validate_changes(replacements, removed~)
   self.archive.start_save(replacements, removed~)
+}
+
+///|
+pub fn Package::start_stream(
+  self : Package,
+  replacements : Map[String, Bytes],
+  removed~ : Array[String] = [],
+) -> @archive.StreamWriter raise @failure.Failure {
+  self.validate_changes(replacements, removed~)
+  self.archive.start_stream(replacements, removed~)
 }
 
 ///|

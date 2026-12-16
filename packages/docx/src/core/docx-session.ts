@@ -1,4 +1,9 @@
-import { OfficeSession, DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  OfficeSession,
+  DocumentError,
+  type Budget,
+} from "@wasmoffice/wasm/abi/session";
+import type { StreamChunk } from "@wasmoffice/wasm/range-session";
 import { checkDocxByteInput, type DocxInputLimits } from "./docx-input.js";
 import {
   docxCommands,
@@ -37,6 +42,61 @@ export class FoundationSession extends OfficeSession<DocxInputLimits> {
         ? { ...request, trackingDate: new Date().toISOString() }
         : request,
     );
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  fileBudget(): Budget {
+    return this.call({ operation: "fileBudgetDocx" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  startReader(size: number, budget: Budget): void {
+    this.call({ operation: "startDocxReader", size, budget });
+  }
+
+  /** @internal Index is ready when the body and its pagination dependencies are open. */
+  indexReader(): {
+    readiness: "index";
+    indexedRows: number;
+    complete: boolean;
+  } {
+    return this.call({ operation: "indexDocxReader" });
+  }
+
+  /** @internal Target-ready returns the normal document query. */
+  targetReader(): unknown {
+    return this.call({ operation: "targetDocxReader" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  cancelRange(): void {
+    this.call({ operation: "cancelDocxRange" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  supplyRange(bytes: Uint8Array): void {
+    this.call({ operation: "supplyDocxRange", bytes });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  beginStream(): void {
+    this.call({ operation: "beginDocxStream" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  pullStream(): StreamChunk {
+    const chunk = this.call<{
+      offset: string;
+      bytes: number;
+      more: boolean;
+      validated: boolean;
+    }>({ operation: "pullDocxStream" });
+    return { ...chunk, bytes: this.outputBytes(chunk.bytes) };
+  }
+
+  /** @internal Used by the file-owning Worker. */
+  cancelStream(): void {
+    this.call({ operation: "cancelDocxStream" });
   }
 
   execute<C extends DocxCommand>(command: C): DocxResult<C> {

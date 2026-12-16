@@ -66,6 +66,34 @@ let lifecycle_handlers : Map[
     ToJson::to_json(limits)
   },
   "budget": (_context, _input) => archive_budget(),
+  "fileBudgetXlsx": (_context, _input) => {
+    archive_budget(budget=@archive.Budget::range_file())
+  },
+  "startXlsxReader": (context, input) => context.start_xlsx_reader(input),
+  "indexXlsxReader": (context, _input) => context.index_xlsx_reader(),
+  "targetXlsxReader": (context, input) => context.target_xlsx_reader(input),
+  "cancelXlsxRange": (context, _input) => {
+    if context.ranged is Some(ranged) {
+      if context.xlsx is None {
+        ranged.close()
+        context.ranged = None
+      } else {
+        ranged.ranges.clear()
+      }
+    }
+    Json::null()
+  },
+  "supplyXlsxRange": (context, input) => {
+    guard context.ranged is Some(ranged) else {
+      @failure.reject("invalid-operation", "XLSX source reader is unavailable")
+    }
+    let command : @common.BytesRequest = @common.request(input)
+    ranged.ranges.supply(context.inputs, command.bytes)
+    Json::null()
+  },
+  "beginXlsxStream": (context, _input) => context.begin_xlsx_stream(),
+  "pullXlsxStream": (context, _input) => context.pull_xlsx_stream(),
+  "cancelXlsxStream": (context, _input) => context.cancel_xlsx_stream(),
   "createXlsx": (context, input) => {
     xlsx_open_request(context, input)
     let command : OpenRequest = @common.request(input)

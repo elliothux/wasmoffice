@@ -190,7 +190,13 @@ pub fn Session::select(
   extend_selection~ : Bool = false,
   append_selection~ : Bool = false,
 ) -> Json raise @failure.Failure {
-  self.check_revision(revision)
+  self.check()
+  guard revision == self.revision else {
+    @failure.reject("revision-conflict", "Workbook revision changed")
+  }
+  let parsed = Range::parse(range)
+  self.pump_rows(Some(parsed.bottom))
+  self.check_revision(revision, complete=false)
   let index = self.sheet_index(sheet)
   guard self.sheets[index].state == "visible" else {
     @failure.reject(

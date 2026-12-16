@@ -38,6 +38,8 @@ pub struct Context {
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
   mut docx : @model.Session?
+  priv mut ranged : DocxRange?
+  priv mut stream : @archive.StreamWriter?
   mut closed : Bool
   images : @layout.Images
   mut layout_id : Int32
@@ -59,6 +61,8 @@ pub fn new_context() -> Context {
     outlines: @common.OutlineDelta::new(),
     domains: @common.DomainDelta::new(),
     docx: None,
+    ranged: None,
+    stream: None,
     closed: false,
     images: @layout.Images::new(),
     layout_id: 0,
@@ -126,6 +130,14 @@ pub fn close(context : Context) -> Unit {
     session.close()
   }
   context.docx = None
+  if context.ranged is Some(ranged) {
+    ranged.close()
+  }
+  context.ranged = None
+  if context.stream is Some(writer) {
+    writer.cancel()
+  }
+  context.stream = None
   context.layout = None
   context.semantic_pages = None
   context.images.clear()

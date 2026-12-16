@@ -18,6 +18,8 @@ import type {
 } from "./core/docx-frame.js";
 import type { EditState } from "./core/foundation.js";
 import { type DocxCommand, type DocxResult } from "./core/docx-command.js";
+import type { DocxFileCommand } from "./worker/file.js";
+import type { RangeReadStats } from "@wasmoffice/wasm/range-session";
 import {
   checkDocxInput,
   checkDocxByteInput,
@@ -26,7 +28,9 @@ import {
 export type { DocxCommand, DocxResult } from "./core/docx-command.js";
 
 type DocxOperation = WorkerOperation<
-  OfficeCommand<DocxCommand | DocxFrameRequest | DocxPresentationRequest>
+  OfficeCommand<
+    DocxCommand | DocxFileCommand | DocxFrameRequest | DocxPresentationRequest
+  >
 >;
 
 /** An asynchronous Docx session. File I/O and platform resources belong to the caller. */
@@ -61,6 +65,26 @@ export class DocxWorkerSession {
 
   async defaultBudget(): Promise<Budget> {
     return (await this.connection.request({ operation: "budget" })) as Budget;
+  }
+
+  async defaultFileBudget(): Promise<Budget> {
+    return (await this.connection.request({
+      operation: "fileBudgetDocx",
+    })) as Budget;
+  }
+
+  async openFile(file: Blob, budget?: Budget): Promise<EditState> {
+    return (await this.connection.request({
+      operation: "openDocxFile",
+      file,
+      ...(budget === undefined ? {} : { budget }),
+    })) as EditState;
+  }
+
+  async rangeStats(): Promise<RangeReadStats | null> {
+    return (await this.connection.request({
+      operation: "rangeStatsDocx",
+    })) as RangeReadStats | null;
   }
 
   async addFont(bytes: Uint8Array, identity: string): Promise<void> {

@@ -17,6 +17,19 @@ pub struct PresentationWriter {
 }
 
 ///|
+pub fn Session::start_stream_save(
+  self : Session,
+  revision : Int32,
+) -> @archive.StreamWriter raise @failure.Failure {
+  self.check_revision(revision)
+  self.check_candidate_idle()
+  let replacements = self.replacements(self.main, self.slides, self.parts)
+  let writer = self.opc.start_stream(replacements, removed=self.removed)
+  self.input_group = None
+  writer
+}
+
+///|
 pub fn Session::start_save(
   self : Session,
   revision : Int32,

@@ -78,5 +78,6 @@ fn read_chart_sheet(
     view: { grid_lines: false, headings: false, rtl: false, formulas: false, },
     zoom_scale: 100,
     sparklines: { items: [], reason: "", },
+    deferred: false,
   }
 }

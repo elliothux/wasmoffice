@@ -1,8 +1,10 @@
 import type { Budget } from "@wasmoffice/wasm/abi/session";
 import {
-  blobRangeSource,
-  readSourceRanges,
-} from "@wasmoffice/wasm/range-source";
+  coalescedRangeSource,
+  readDocumentRanges,
+  type CoalescedRead,
+  type RangeReadStats,
+} from "@wasmoffice/wasm/range-session";
 import type { PptxSession } from "../core/pptx.js";
 
 export type PptxFileCommand =
@@ -12,16 +14,37 @@ export type PptxFileCommand =
       file: Blob;
       budget?: Budget;
       dateTime?: string;
-    };
+    }
+  | { operation: "rangeStatsPptx" };
+
+const opened = new WeakMap<PptxSession, CoalescedRead>();
+
+export function pptxRangeStats(session: PptxSession): RangeReadStats | null {
+  return opened.get(session)?.stats ?? null;
+}
+
+export function rememberPptxFile(
+  session: PptxSession,
+  file: Blob,
+): CoalescedRead {
+  const read = coalescedRangeSource(file, session);
+  opened.set(session, read);
+  return read;
+}
+
+export function openedPptx(session: PptxSession): CoalescedRead | undefined {
+  return opened.get(session);
+}
 
 /** Fill each exact range requested by the engine before resuming it. */
 export async function readPptxFile<T>(
   session: PptxSession,
-  file: Blob,
   run: () => T,
 ): Promise<T> {
+  const read = opened.get(session);
+  if (!read) throw new Error("PPTX file is not open");
   try {
-    return await readSourceRanges(blobRangeSource(file), run, (bytes) =>
+    return await readDocumentRanges(read.source, run, (bytes) =>
       session.supplyRange(bytes),
     );
   } catch (error) {

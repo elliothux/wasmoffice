@@ -321,6 +321,42 @@ pub fn Session::replace(
 }
 
 ///|
+pub fn Session::open_package(
+  opc : @opc.Package,
+) -> Session raise @failure.Failure {
+  Session::from_package(opc)
+}
+
+///|
+pub fn Session::open_reader(
+  size : Int32,
+  read_at : (Int32, Int32) -> BytesView raise @failure.Failure,
+  budget : @archive.Budget,
+  password? : String,
+) -> Session raise @failure.Failure {
+  guard password is None else {
+    @failure.reject(
+      "unsupported-package", "Encrypted DOCX range open is unsupported. Open the byte copy instead.",
+    )
+  }
+  Session::from_package(@opc.Package::open_reader(size, read_at, budget))
+}
+
+///|
+pub fn Session::start_stream_save(
+  self : Session,
+) -> @archive.StreamWriter raise @failure.Failure {
+  self.check_idle()
+  guard self.encrypted_source is None else {
+    @failure.reject(
+      "unsupported-package", "Encrypted DOCX save uses the byte entry",
+    )
+  }
+  let document = self.document()
+  self.opc.start_stream(self.replacements(document, self.parts))
+}
+
+///|
 pub fn Session::save(self : Session) -> Bytes raise @failure.Failure {
   self.check_idle()
   let document = self.document()

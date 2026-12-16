@@ -48,6 +48,7 @@ pub struct Context {
   images : @layout.Images
   mut layout_id : Int32
   mut xlsx_print : (@layout.PositionedDocument, Int32, Int32)?
+  // private fields
 }
 
 // Type aliases

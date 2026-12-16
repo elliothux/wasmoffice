@@ -3,6 +3,7 @@ import { XlsxClient, SpreadsheetEditor } from "../web/index.js";
 import type { EditorOptions } from "./types.js";
 import type { OwnedFile } from "./context.js";
 import type { OfficeDocument } from "@wasmoffice/ui/types";
+import { readFile } from "@wasmoffice/ui/file";
 import {
   documentFailure,
   registerFonts,
@@ -10,12 +11,17 @@ import {
 import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
 export async function prepareFile(
   options: EditorOptions,
-  document: OfficeDocument,
+  document: OfficeDocument | File,
   parent: HTMLElement,
   signal: AbortSignal,
 ): Promise<OwnedFile> {
   signal.throwIfAborted();
-  if (document.delimited !== undefined && !/\.(csv|tsv)$/i.test(document.name))
+  const fromFile = document instanceof File;
+  if (
+    !fromFile &&
+    document.delimited !== undefined &&
+    !/\.(csv|tsv)$/i.test(document.name)
+  )
     throw new Error("Import options require CSV/TSV input in an XLSX editor");
   const surface = parent.ownerDocument.createElement("div");
   surface.className = "wasmoffice-surface";
@@ -41,14 +47,20 @@ export async function prepareFile(
       signal,
     ));
     const budget = options.budget ?? (await connection.defaultBudget());
+    const fileBudget = options.budget ?? (await connection.defaultFileBudget());
     stage = "input";
     inputLimit = Math.min(budget.fileBytes, budget.retainedBytes);
-    if ((document.bytes?.length ?? 0) > inputLimit)
+    if (
+      (fromFile ? document.size : (document.bytes?.length ?? 0)) >
+      (fromFile ? fileBudget.fileBytes : inputLimit)
+    )
       throw new Error("Document input exceeds budget");
     stage = "open";
-    if (document.blank)
+    if (fromFile && document.size > inputLimit)
+      await connection.openFile(document, fileBudget);
+    else if (!fromFile && document.blank)
       await connection.execute({ operation: "createXlsx", budget });
-    else if (/\.(csv|tsv)$/i.test(document.name))
+    else if (!fromFile && /\.(csv|tsv)$/i.test(document.name))
       await connection.execute({
         operation: "importXlsxDelimited",
         bytes: document.bytes,
@@ -59,7 +71,7 @@ export async function prepareFile(
     else
       await connection.execute({
         operation: "openXlsx",
-        bytes: document.bytes,
+        bytes: fromFile ? await readFile(document, signal) : document.bytes,
         budget,
       });
     stage = "font";
@@ -87,6 +99,7 @@ export async function prepareFile(
       clipboard: () => clipboard(opened.editor),
       surface,
       inputLimit,
+      fileInputLimit: fileBudget.fileBytes,
       delimitedInputLimit: Math.min(
         inputLimit,
         opened.editor.inputLimits.delimitedBytes,

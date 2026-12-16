@@ -38,6 +38,7 @@ pub struct Context {
   domains : @common.DomainDelta
   mut pptx : @model.Session?
   priv mut ranged : RangeInput?
+  priv mut stream : @archive.StreamWriter?
   mut closed : Bool
   images : @layout.Images
   preview_images : @layout.Images
@@ -55,6 +56,7 @@ pub fn new_context() -> Context {
     domains: @common.DomainDelta::new(),
     pptx: None,
     ranged: None,
+    stream: None,
     closed: false,
     images: @layout.Images::new(cache_bytes=67_108_864),
     preview_images: @layout.Images::new(),
@@ -170,6 +172,10 @@ pub fn close(context : Context) -> Unit {
     ranged.close()
   }
   context.ranged = None
+  if context.stream is Some(writer) {
+    writer.cancel()
+  }
+  context.stream = None
   context.images.clear()
   context.preview_images.clear()
   context.image_batch = None

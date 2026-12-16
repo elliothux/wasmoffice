@@ -51,13 +51,7 @@ let lifecycle_handlers : Map[
   },
   "budget": (_context, _input) => archive_budget(),
   "fileBudgetPptx": (_context, _input) => {
-    archive_budget(budget={
-      ..@archive.Budget::default(),
-      file_bytes: 256 * 1024 * 1024,
-      entry_bytes: 64 * 1024 * 1024,
-      total_bytes: 512 * 1024 * 1024,
-      output_bytes: 256 * 1024 * 1024,
-    })
+    archive_budget(budget=@archive.Budget::range_file())
   },
   "startPptxReader": (context, input) => context.start_reader(input),
   "openPptxReader": (context, _input) => context.open_reader(),
@@ -72,6 +66,9 @@ let lifecycle_handlers : Map[
     }
     Json::null()
   },
+  "beginPptxStream": (context, input) => context.begin_pptx_stream(input),
+  "pullPptxStream": (context, _input) => context.pull_pptx_stream(),
+  "cancelPptxStream": (context, _input) => context.cancel_pptx_stream(),
   "supplyPptxRange": (context, input) => {
     guard context.ranged is Some(ranged) else {
       @failure.reject("invalid-operation", "PPTX source reader is unavailable")

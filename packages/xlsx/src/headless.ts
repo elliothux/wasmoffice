@@ -19,6 +19,8 @@ import type { FrameCommit } from "@wasmoffice/web-core/frame";
 import type { XlsxQuery } from "./core/xlsx.js";
 import type { XlsxFrameRequest, XlsxPresentation } from "./core/xlsx-frame.js";
 import type { XlsxBitmaps, XlsxMediaRequest } from "./core/xlsx-media.js";
+import type { XlsxFileCommand } from "./worker/file.js";
+import type { RangeReadStats } from "@wasmoffice/wasm/range-session";
 export type { XlsxCommand, XlsxResult } from "./core/xlsx-command.js";
 export type {
   XlsxExternalWorkbook,
@@ -29,7 +31,9 @@ export type {
 } from "./core/xlsx.js";
 
 type XlsxOperation = WorkerOperation<
-  OfficeCommand<XlsxCommand> | XlsxFrameRequest | XlsxMediaRequest
+  | OfficeCommand<XlsxCommand | XlsxFileCommand>
+  | XlsxFrameRequest
+  | XlsxMediaRequest
 >;
 
 /** An asynchronous Xlsx session. File I/O and platform resources belong to the caller. */
@@ -64,6 +68,33 @@ export class XlsxWorkerSession {
 
   async defaultBudget(): Promise<Budget> {
     return (await this.connection.request({ operation: "budget" })) as Budget;
+  }
+
+  async defaultFileBudget(): Promise<Budget> {
+    return (await this.connection.request({
+      operation: "fileBudgetXlsx",
+    })) as Budget;
+  }
+
+  async openFile(
+    file: Blob,
+    budget?: Budget,
+    date?: string,
+    row?: number,
+  ): Promise<XlsxQuery> {
+    return (await this.connection.request({
+      operation: "openXlsxFile",
+      file,
+      ...(budget === undefined ? {} : { budget }),
+      ...(date === undefined ? {} : { date }),
+      ...(row === undefined ? {} : { row }),
+    })) as XlsxQuery;
+  }
+
+  async rangeStats(): Promise<RangeReadStats | null> {
+    return (await this.connection.request({
+      operation: "rangeStatsXlsx",
+    })) as RangeReadStats | null;
   }
 
   async addFont(bytes: Uint8Array, identity: string): Promise<void> {

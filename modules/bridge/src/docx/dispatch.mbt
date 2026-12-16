@@ -19,7 +19,18 @@ fn Context::dispatch(
     guard self.docx is Some(session) else {
       @failure.reject("invalid-operation", "Open a DOCX session first")
     }
-    return handler(self, session, request)
+    let value = handler(self, session, request) catch {
+      @failure.Failure(..) as error => {
+        if self.ranged is Some(ranged) {
+          ranged.ranges.require_ranges()
+        }
+        raise error
+      }
+    }
+    if self.ranged is Some(ranged) {
+      ranged.ranges.clear()
+    }
+    return value
   }
   @failure.reject("invalid-operation", "Unknown foundation operation")
 }
