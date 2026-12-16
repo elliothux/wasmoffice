@@ -64,12 +64,12 @@ form.addEventListener("submit", async (event) => {
     mounted = await mountEditor(document.querySelector("#editor"), {
       format,
       document:
-        format === "pptx" || format === "pdf"
-          ? file
-          : {
+        extension === "csv" || extension === "tsv"
+          ? {
               name: file.name,
               bytes: new Uint8Array(await file.arrayBuffer()),
-            },
+            }
+          : file,
       resources: { ...assets, fonts, profile },
       ...(styleNonce ? { styleNonce } : {}),
       locale: "en-US",

@@ -10,6 +10,7 @@ struct RowBlocks {
   part : String
   mut stream : @archive.EntryStream?
   mut carry : Bytes
+  mut carry_at : Int32
   mut prefix : Bytes
   mut prefix_done : Bool
   mut data_closed : Bool
@@ -37,6 +38,7 @@ fn Session::open_row_blocks(
     part,
     stream: Some(self.opc.open_entry_stream(part)),
     carry: b"",
+    carry_at: 0,
     prefix: b"",
     prefix_done: false,
     data_closed: false,
@@ -79,20 +81,23 @@ pub fn Session::pump_rows(
   self : Session,
   target : Int32?,
 ) -> Unit raise @failure.Failure {
-  guard self.row_blocks is Some(blocks) && !blocks.complete else { return }
+  guard self.row_blocks is Some(blocks) else { return }
   let goal = target.unwrap_or(2147483647)
   blocks.focus = goal
   if blocks.indexed_rows >= goal &&
     goal > 0 &&
     !row_is_resident(blocks, goal.min(blocks.indexed_rows)) {
     self.rewind_rows(blocks, goal)
+  } else if blocks.complete {
+    return
   }
   let mut steps = 0
   while !blocks.complete && blocks.indexed_rows < goal && steps < 8 {
     blocks.pull()
     steps += 1
   }
-  if blocks.indexed_rows > 0 || blocks.complete {
+  if (blocks.complete || blocks.indexed_rows >= goal) &&
+    (blocks.indexed_rows > 0 || blocks.complete) {
     self.install_row_window(full=false)
   }
   if !blocks.complete && blocks.indexed_rows < goal {
@@ -135,6 +140,7 @@ pub fn Session::finish_row_blocks(
   blocks.complete = true
   blocks.stream = None
   blocks.carry = b""
+  blocks.carry_at = 0
   for block in blocks.blocks {
     block.xml = None
   }
@@ -148,16 +154,38 @@ fn RowBlocks::pull(self : RowBlocks) -> Unit raise @failure.Failure {
     return
   }
   let (chunk, done) = stream.pull()
-  self.carry = self.carry + chunk
+  self.append_chunk(chunk)
   self.scan()
   if done {
     if !self.data_closed {
-      self.suffix = self.suffix + self.carry
-      self.carry = b""
+      self.keep_suffix()
     }
     self.complete = true
     self.stream = None
   }
+}
+
+///|
+fn RowBlocks::append_chunk(self : RowBlocks, chunk : Bytes) -> Unit {
+  if chunk.length() == 0 {
+    return
+  }
+  if self.carry_at == 0 {
+    self.carry = self.carry + chunk
+  } else {
+    let rest = self.carry[self.carry_at:].to_owned()
+    self.carry = rest + chunk
+    self.carry_at = 0
+  }
+}
+
+///|
+fn RowBlocks::keep_suffix(self : RowBlocks) -> Unit {
+  if self.carry_at < self.carry.length() {
+    self.suffix = self.suffix + self.carry[self.carry_at:].to_owned()
+  }
+  self.carry = b""
+  self.carry_at = 0
 }
 
 ///|
@@ -166,8 +194,7 @@ fn RowBlocks::scan(self : RowBlocks) -> Unit {
     if !self.prefix_done {
       guard self.take_prefix() else { break }
     } else if self.data_closed {
-      self.suffix = self.suffix + self.carry
-      self.carry = b""
+      self.keep_suffix()
       break
     } else {
       guard self.take_row() else { break }
@@ -177,7 +204,7 @@ fn RowBlocks::scan(self : RowBlocks) -> Unit {
 
 ///|
 fn RowBlocks::take_prefix(self : RowBlocks) -> Bool {
-  guard find_from(self.carry, b"<sheetData", 0) is Some(at) else {
+  guard find_from(self.carry, b"<sheetData", self.carry_at) is Some(at) else {
     self.keep_tail(b"<sheetData".length())
     false
   }
@@ -194,9 +221,9 @@ fn RowBlocks::take_prefix(self : RowBlocks) -> Bool {
     self.data_close = "</" + prefix + ":sheetData>"
     self.sheet_close = "</" + prefix + ":worksheet>"
   }
-  self.prefix = self.prefix + self.carry[:end].to_owned()
-  let closed = self.carry[end - 2] == b'/'
-  self.carry = self.carry[end:].to_owned()
+  self.prefix = self.prefix + self.carry[self.carry_at:end].to_owned()
+  let closed = end >= 2 && self.carry[end - 2] == b'/'
+  self.carry_at = end
   self.prefix_done = true
   if closed {
     self.data_closed = true
@@ -206,49 +233,51 @@ fn RowBlocks::take_prefix(self : RowBlocks) -> Bool {
 
 ///|
 fn RowBlocks::keep_tail(self : RowBlocks, width : Int32) -> Unit {
-  if self.carry.length() <= width {
+  let available = self.carry.length() - self.carry_at
+  if available <= width {
     return
   }
   let cut = self.carry.length() - width
-  self.prefix = self.prefix + self.carry[:cut].to_owned()
-  self.carry = self.carry[cut:].to_owned()
+  self.prefix = self.prefix + self.carry[self.carry_at:cut].to_owned()
+  self.carry_at = cut
 }
 
 ///|
 fn RowBlocks::take_row(self : RowBlocks) -> Bool {
-  let mut cursor = 0
+  let mut cursor = self.carry_at
   while cursor < self.carry.length() {
     guard find_from(self.carry, b"<", cursor) is Some(at) else {
-      self.carry = b""
+      self.carry_at = self.carry.length()
       return false
     }
     if self.carry.length() - at < 2 {
-      self.carry = self.carry[at:].to_owned()
+      self.carry_at = at
       return false
     }
     if is_sheet_data_end(self.carry, at) {
       guard tag_end(self.carry, at) is Some(_) else {
-        self.carry = self.carry[at:].to_owned()
+        self.carry_at = at
         return false
       }
       self.suffix = self.carry[at:].to_owned()
       self.carry = b""
+      self.carry_at = 0
       self.data_closed = true
       return true
     }
     if is_row_start(self.carry, at) {
       guard row_element_end(self.carry, at) is Some(end) else {
-        self.carry = self.carry[at:].to_owned()
+        self.carry_at = at
         return false
       }
       let row = self.carry[at:end].to_owned()
-      self.carry = self.carry[end:].to_owned()
+      self.carry_at = end
       self.push_row(row)
       return true
     }
     cursor = at + 1
   }
-  self.carry = b""
+  self.carry_at = self.carry.length()
   false
 }
 
@@ -375,6 +404,7 @@ fn Session::rewind_rows(
 ) -> Unit raise @failure.Failure {
   blocks.stream = Some(self.opc.open_entry_stream(blocks.part))
   blocks.carry = b""
+  blocks.carry_at = 0
   blocks.prefix = b""
   blocks.prefix_done = false
   blocks.data_closed = false
@@ -546,18 +576,46 @@ fn tag_token(data : Bytes, at : Int32) -> String {
 }
 
 ///|
+fn starts_with(data : Bytes, at : Int32, needle : Bytes) -> Bool {
+  if at < 0 || needle.length() > data.length() - at {
+    return false
+  }
+  for i in 0..<needle.length() {
+    if data[at + i] != needle[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn is_sheet_data_end(data : Bytes, at : Int32) -> Bool {
-  find_from(data, b"</sheetData", at) == Some(at) ||
-  ({
-    let token = tag_token(data, at)
-    token.has_prefix("/") && token.has_suffix(":sheetData")
-  })
+  if starts_with(data, at, b"</sheetData") {
+    return true
+  }
+  if !starts_with(data, at, b"</") {
+    return false
+  }
+  tag_token(data, at).has_suffix(":sheetData")
+}
+
+///|
+fn is_plain_row(data : Bytes, at : Int32) -> Bool {
+  starts_with(data, at, b"<row>") ||
+  starts_with(data, at, b"<row ") ||
+  starts_with(data, at, b"<row/")
 }
 
 ///|
 fn is_row_start(data : Bytes, at : Int32) -> Bool {
+  if is_plain_row(data, at) {
+    return true
+  }
+  if !starts_with(data, at, b"<") || starts_with(data, at, b"</") {
+    return false
+  }
   let token = tag_token(data, at)
-  (token == "row" || token.has_suffix(":row")) && !token.has_prefix("/")
+  token.has_suffix(":row") && !token.has_prefix("/")
 }
 
 ///|
@@ -565,6 +623,12 @@ fn row_element_end(data : Bytes, at : Int32) -> Int32? {
   guard tag_end(data, at) is Some(start_end) else { return None }
   if start_end >= 2 && data[start_end - 2] == b'/' {
     return Some(start_end)
+  }
+  if is_plain_row(data, at) {
+    guard find_from(data, b"</row>", start_end) is Some(found) else {
+      return None
+    }
+    return Some(found + 6)
   }
   let token = tag_token(data, at)
   let close = @utf8.encode("</" + token + ">")

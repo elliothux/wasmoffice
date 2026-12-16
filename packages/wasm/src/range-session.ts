@@ -20,7 +20,76 @@ export interface CoalescedRead {
 
 const generations = new WeakMap<object, number>();
 
-/** Merge adjacent range requests into one slice and drop that cache for a new session. */
+interface FetchedSpan {
+  offset: number;
+  bytes: Uint8Array;
+}
+
+function covered(
+  spans: readonly FetchedSpan[],
+  offset: number,
+  length: number,
+): Uint8Array | null {
+  for (const span of spans) {
+    const start = offset - span.offset;
+    if (start >= 0 && length <= span.bytes.byteLength - start) {
+      return span.bytes.subarray(start, start + length);
+    }
+  }
+  let at = 0;
+  while (at < length) {
+    const pos = offset + at;
+    const span = spans.find(
+      (item) => pos >= item.offset && pos < item.offset + item.bytes.byteLength,
+    );
+    if (!span) return null;
+    at += Math.min(length - at, span.bytes.byteLength - (pos - span.offset));
+  }
+  const out = new Uint8Array(length);
+  at = 0;
+  while (at < length) {
+    const pos = offset + at;
+    const span = spans.find(
+      (item) => pos >= item.offset && pos < item.offset + item.bytes.byteLength,
+    );
+    if (!span) return null;
+    const start = pos - span.offset;
+    const count = Math.min(length - at, span.bytes.byteLength - start);
+    out.set(span.bytes.subarray(start, start + count), at);
+    at += count;
+  }
+  return out;
+}
+
+function remember(
+  spans: FetchedSpan[],
+  offset: number,
+  bytes: Uint8Array,
+): void {
+  let start = offset;
+  let merged = bytes;
+  const kept: FetchedSpan[] = [];
+  for (const span of spans) {
+    const spanEnd = span.offset + span.bytes.byteLength;
+    const mergedEnd = start + merged.byteLength;
+    if (spanEnd < start || span.offset > mergedEnd) {
+      kept.push(span);
+      continue;
+    }
+    const nextStart = Math.min(start, span.offset);
+    const nextEnd = Math.max(mergedEnd, spanEnd);
+    const combined = new Uint8Array(nextEnd - nextStart);
+    combined.set(span.bytes, span.offset - nextStart);
+    combined.set(merged, start - nextStart);
+    start = nextStart;
+    merged = combined;
+  }
+  kept.push({ offset: start, bytes: merged });
+  kept.sort((left, right) => left.offset - right.offset);
+  spans.splice(0, spans.length, ...kept);
+}
+
+/** Merge adjacent range requests and never fetch a file byte twice. */
 export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
   const generation = (generations.get(owner) ?? 0) + 1;
   generations.set(owner, generation);
@@ -33,73 +102,77 @@ export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
     indexedRows: 0,
     indexComplete: false,
   };
-  let cachedOffset = 0;
-  let cached: Uint8Array | null = null;
+  const spans: FetchedSpan[] = [];
   const windowLimit = 1024 * 1024;
+  const stale = (offset: number): DocumentError => {
+    spans.splice(0, spans.length);
+    return new DocumentError(
+      "invalid-operation",
+      "Stale source range",
+      "",
+      offset,
+    );
+  };
   const source: RangeSource = {
     size: file.size,
     async read(offset, length) {
-      if ((generations.get(owner) ?? 0) !== generation) {
-        cached = null;
-        throw new DocumentError(
-          "invalid-operation",
-          "Stale source range",
-          "",
-          offset,
+      if ((generations.get(owner) ?? 0) !== generation) throw stale(offset);
+      for (let attempt = 0; attempt < 64; attempt += 1) {
+        const hit = covered(spans, offset, length);
+        if (hit) return hit;
+        let fetchAt = offset;
+        let moved = true;
+        while (moved) {
+          moved = false;
+          for (const span of spans) {
+            const spanEnd = span.offset + span.bytes.byteLength;
+            if (fetchAt >= span.offset && fetchAt < spanEnd) {
+              fetchAt = spanEnd;
+              moved = true;
+            }
+          }
+        }
+        let fetchEnd = Math.min(
+          file.size,
+          Math.max(offset + length, fetchAt + 256 * 1024),
+          fetchAt + windowLimit,
         );
-      }
-      if (
-        cached &&
-        offset >= cachedOffset &&
-        offset + length <= cachedOffset + cached.byteLength
-      ) {
-        return cached.subarray(
-          offset - cachedOffset,
-          offset - cachedOffset + length,
+        for (const span of spans) {
+          if (span.offset > fetchAt && span.offset < fetchEnd) {
+            fetchEnd = span.offset;
+          }
+        }
+        const window = fetchEnd - fetchAt;
+        if (!Number.isSafeInteger(window) || window <= 0) break;
+        const bytes = new Uint8Array(
+          await file.slice(fetchAt, fetchEnd).arrayBuffer(),
         );
+        if ((generations.get(owner) ?? 0) !== generation) throw stale(offset);
+        if (bytes.byteLength !== window) {
+          throw new DocumentError(
+            "truncated-source",
+            "Incomplete source range",
+            "",
+            offset,
+          );
+        }
+        stats.bytesRead += bytes.byteLength;
+        stats.rangeReads += 1;
+        remember(spans, fetchAt, bytes);
       }
-      const room = file.size - offset;
-      const window = Math.min(windowLimit, room, Math.max(length, 256 * 1024));
-      if (!Number.isSafeInteger(window) || window < length) {
-        throw new DocumentError(
-          "invalid-source",
-          "Invalid source range",
-          "",
-          offset,
-        );
-      }
-      const bytes = new Uint8Array(
-        await file.slice(offset, offset + window).arrayBuffer(),
+      throw new DocumentError(
+        "invalid-source",
+        "Invalid source range",
+        "",
+        offset,
       );
-      if ((generations.get(owner) ?? 0) !== generation) {
-        cached = null;
-        throw new DocumentError(
-          "invalid-operation",
-          "Stale source range",
-          "",
-          offset,
-        );
-      }
-      if (bytes.byteLength !== window) {
-        throw new DocumentError(
-          "truncated-source",
-          "Incomplete source range",
-          "",
-          offset,
-        );
-      }
-      stats.bytesRead += bytes.byteLength;
-      stats.rangeReads += 1;
-      cachedOffset = offset;
-      cached = bytes;
-      return bytes.subarray(0, length);
     },
   };
   return {
     source,
     stats,
     invalidate() {
-      cached = null;
+      spans.splice(0, spans.length);
       if ((generations.get(owner) ?? 0) === generation) {
         generations.set(owner, generation + 1);
       }

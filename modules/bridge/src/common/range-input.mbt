@@ -57,7 +57,19 @@ pub fn RangeInput::supply(
   guard self.needed is Some((offset, length)) else {
     @failure.reject("invalid-operation", "No pending source range")
   }
-  guard length <= 64 * 1024 * 1024 - self.retained else {
+  // A save verifies an entry and later copies it. The cap bounds resident
+  // ranges; bytes already consumed can be read from the host again.
+  while self.retained + length > 64 * 1024 * 1024 {
+    let mut oldest : (Int32, Int32)? = None
+    for key, _bytes in self.ranges {
+      oldest = Some(key)
+      break
+    }
+    guard oldest is Some(key) else { break }
+    self.retained -= self.ranges[key].length()
+    self.ranges.remove(key)
+  }
+  guard self.retained + length <= 64 * 1024 * 1024 else {
     @failure.reject("limit-exceeded", "Source range budget exceeded", offset~)
   }
   let bytes = inputs.read(slot, length)
