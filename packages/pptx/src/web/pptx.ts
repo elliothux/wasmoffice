@@ -177,12 +177,14 @@ export class PptxClient extends PptxWorkerSession {
   }
 
   private readonly events = new AbortController();
+  private initialBytes = 0;
   private openedBytes = 0;
   private externalBytes = 0;
   private forceHostSave = false;
   private pendingHandle: Promise<FileSystemFileHandle> | undefined;
 
   private resetPackage(bytes: number): void {
+    this.initialBytes = bytes;
     this.openedBytes = bytes;
     this.externalBytes = 0;
     this.forceHostSave = false;
@@ -190,10 +192,13 @@ export class PptxClient extends PptxWorkerSession {
 
   /** A package above 32 MiB, or one with a file-backed clip, cannot be a byte array. */
   wantsHostSave(): boolean {
+    const recovered = this.recoveryResourceBytes();
     return (
       this.forceHostSave ||
-      this.openedBytes > 32 * 1024 * 1024 ||
-      this.externalBytes > 0
+      Math.max(this.openedBytes, this.initialBytes + recovered.embedded) >
+        32 * 1024 * 1024 ||
+      this.externalBytes > 0 ||
+      recovered.external > 0
     );
   }
 

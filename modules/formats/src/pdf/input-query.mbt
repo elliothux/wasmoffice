@@ -121,6 +121,14 @@ fn PdfSession::annotation_summary(
 }
 
 ///|
+pub fn PdfSession::current_revision(
+  self : PdfSession,
+) -> Int32 raise @failure.Failure {
+  self.check(self.revision)
+  self.revision
+}
+
+///|
 pub fn PdfSession::query(self : PdfSession) -> Json raise @failure.Failure {
   self.check(self.revision)
   pdf_bound(self.budget, () => {

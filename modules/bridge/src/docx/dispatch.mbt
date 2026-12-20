@@ -8,6 +8,17 @@ fn Context::dispatch(
   }
   let command : @common.OperationRequest = @common.request(request)
   let operation = command.operation
+  if @common.is_recovery_step(operation) {
+    guard self.docx is Some(session) else {
+      @failure.reject("session-required", "Open a document before recovery")
+    }
+    let point = self.recovery.step(
+      operation,
+      request,
+      session.current_revision(),
+    )
+    return point
+  }
   if self.docx is Some(session) &&
     request is { "trackingDate": String(date), .. } {
     session.tracking_clock(date)

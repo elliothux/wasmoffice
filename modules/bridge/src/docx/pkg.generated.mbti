@@ -38,6 +38,7 @@ pub fn take_output(Context, Int32) -> Bytes?
 
 // Types and methods
 pub struct Context {
+  recovery : @common.RecoveryCursor
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes

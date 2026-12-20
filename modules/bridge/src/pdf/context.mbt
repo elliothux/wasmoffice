@@ -30,6 +30,7 @@ let operation_handlers : Map[
 
 ///|
 pub struct Context {
+  recovery : @common.RecoveryCursor
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
@@ -47,6 +48,7 @@ pub struct Context {
 #export_name("pdf_new")
 pub fn new_context() -> Context {
   {
+    recovery: @common.RecoveryCursor::new(),
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
     inputs: @common.abi_new_inputs(),
@@ -83,6 +85,17 @@ pub fn call(
     let request = parse_request(input)
     let command : @common.OperationRequest = @common.request(request)
     let operation = command.operation
+    if @common.is_recovery_step(operation) {
+      guard context.pdf is Some(session) else {
+        @failure.reject("session-required", "Open a document before recovery")
+      }
+      let point = context.recovery.step(
+        operation,
+        request,
+        session.current_revision(),
+      )
+      return point.stringify()
+    }
     if lifecycle_handlers.get(operation) is Some(handler) {
       return handler(context, request)
     }

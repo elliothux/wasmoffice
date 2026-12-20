@@ -434,6 +434,14 @@ priv struct QueryState {
 }
 
 ///|
+pub fn Session::current_revision(
+  self : Session,
+) -> Int32 raise @failure.Failure {
+  self.check()
+  self.revision
+}
+
+///|
 pub fn Session::query(self : Session) -> Json raise @failure.Failure {
   if self.defer_query {
     Json::null()

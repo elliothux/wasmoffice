@@ -39,16 +39,18 @@ export function rememberExternalMedia(
 
 export async function describeExternalMedia(
   file: Blob,
+  revision: number,
   signal?: AbortSignal,
 ): Promise<{ header: Uint8Array; size: number; crc: number; token: string }> {
   if (!file.size || file.size > 2147483648)
     throw new Error("Media input must contain 1 to 2147483648 bytes");
   const header = new Uint8Array(await file.slice(0, 64).arrayBuffer());
   if (header.byteLength < 4) throw new Error("Invalid PPTX media input");
+  const crc = await crc32Blob(file, signal);
   return {
     header,
     size: file.size,
-    crc: await crc32Blob(file, signal),
-    token: `m${crypto.randomUUID().replaceAll("-", "")}`,
+    crc,
+    token: `m${revision.toString(36)}-${file.size.toString(36)}-${crc.toString(36)}`,
   };
 }

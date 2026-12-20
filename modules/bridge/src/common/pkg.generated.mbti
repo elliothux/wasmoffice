@@ -39,6 +39,8 @@ pub fn image_header_window(Bytes, Int64, Int64, office? : Bool, verify? : (Bytes
 
 pub fn image_response(OutputBytes, Bytes, @layout.ImageResource?, verify? : (Bytes) -> Bool, identity? : String) -> @json.Json
 
+pub fn is_recovery_step(String) -> Bool
+
 pub fn office_upload_header(InputBytes, @json.Json, Int32, (Bytes) -> Bool) -> @json.Json raise @failure.Failure
 
 pub fn parse_request(String) -> @json.Json raise @failure.Failure
@@ -122,6 +124,12 @@ pub fn RangeInput::new() -> Self
 pub fn RangeInput::read(Self, Int64, Int32) -> BytesView raise @failure.Failure
 pub fn RangeInput::require_ranges(Self) -> Unit raise @failure.Failure
 pub fn RangeInput::supply(Self, InputBytes, RequestInt) -> Unit raise @failure.Failure
+
+pub struct RecoveryCursor {
+  // private fields
+}
+pub fn RecoveryCursor::new() -> Self
+pub fn RecoveryCursor::step(Self, String, @json.Json, Int32) -> @json.Json raise @failure.Failure
 
 pub struct RequestArchiveBudget {
   value : @archive.Budget

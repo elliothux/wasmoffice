@@ -76,6 +76,14 @@ export async function prepareFile(
       });
     stage = "font";
     await registerFonts(connection, options.resources.fonts, signal);
+    await connection.enableRecovery({
+      format: "xlsx",
+      name: document.name,
+      source: fromFile ? document : document.bytes,
+      profile,
+      scope: options.recovery,
+      signal,
+    });
     stage = "layout";
     file = {
       format: "xlsx",
@@ -94,7 +102,13 @@ export async function prepareFile(
       navigate: (index) => {
         return opened.editor.showPrintPage(index);
       },
-      recover: () => opened.editor.refresh(),
+      recover: async () => {
+        await connection.recoverWorker();
+        await opened.editor.refresh();
+      },
+      recoveryStatus: () => connection.recoveryStatus(),
+      subscribeRecovery: (listener) => connection.subscribeRecovery(listener),
+      confirmSave: (...args) => connection.confirmRecoverySave(...args),
       output: (kind) => output(opened.editor, kind),
       clipboard: () => clipboard(opened.editor),
       surface,

@@ -72,6 +72,14 @@ export async function prepareFile(
       );
     stage = "font";
     await registerFonts(connection, options.resources.fonts, signal);
+    await connection.enableRecovery({
+      format: "docx",
+      name: document.name,
+      source: fromFile ? document : document.bytes,
+      profile,
+      scope: options.recovery,
+      signal,
+    });
     stage = "layout";
     file = {
       format: "docx",
@@ -89,7 +97,13 @@ export async function prepareFile(
       navigate: (index) => {
         return opened.editor.goToPage(index);
       },
-      recover: () => opened.editor.resume(),
+      recover: async () => {
+        await connection.recoverWorker();
+        await opened.editor.resume();
+      },
+      recoveryStatus: () => connection.recoveryStatus(),
+      subscribeRecovery: (listener) => connection.subscribeRecovery(listener),
+      confirmSave: (...args) => connection.confirmRecoverySave(...args),
       output: (kind) => output(opened.editor, kind),
       clipboard: () => clipboard(opened.editor),
       pageImages: () => opened.editor.exportPageImages(),

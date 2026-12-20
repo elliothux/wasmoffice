@@ -14,6 +14,7 @@ export interface EngineHandle {
 }
 
 const modules = new WeakMap<EngineHandle, WebAssembly.Module>();
+const builds = new WeakMap<EngineHandle, string>();
 const instances = new WeakMap<WebAssembly.Module, WebAssembly.Instance>();
 const preparations = new WeakMap<WebAssembly.Module, Promise<void>>();
 const engines = new Map<string, Promise<EngineHandle>>();
@@ -33,7 +34,7 @@ export function loadEngine(
     );
   if (source instanceof Uint8Array)
     return waitForEngine(
-      compileBytes(source).catch((cause: unknown) => {
+      compileBytes(source, true).catch((cause: unknown) => {
         throw engineFailure(cause);
       }),
       signal,
@@ -79,7 +80,9 @@ async function compile(source: EngineSource): Promise<EngineHandle> {
   try {
     const response = await fetch(source.url, { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await compileBytes(await response.arrayBuffer());
+    const handle = await compileBytes(await response.arrayBuffer());
+    builds.set(handle, source.build);
+    return handle;
   } catch (cause) {
     throw engineFailure(cause, source.url.href);
   }
@@ -99,15 +102,30 @@ function engineFailure(cause: unknown, resource?: string): DocumentError {
 
 async function compileBytes(
   bytes: ArrayBuffer | Uint8Array,
+  identify = false,
 ): Promise<EngineHandle> {
   const input = bytes instanceof Uint8Array ? new Uint8Array(bytes) : bytes;
-  return engineHandle(
+  const handle = await engineHandle(
     await WebAssembly.compile(input, {
       builtins: ["js-string"],
       importedStringConstants: "",
     }),
     input.byteLength,
   );
+  if (identify && globalThis.crypto?.subtle)
+    builds.set(
+      handle,
+      Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", input)),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join(""),
+    );
+  return handle;
+}
+
+/** @internal Raw compiled modules have no persistent build identity. */
+export function engineBuild(handle: EngineHandle): string | undefined {
+  return builds.get(handle);
 }
 
 async function engineHandle(

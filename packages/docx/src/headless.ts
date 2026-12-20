@@ -1,6 +1,8 @@
 import type { EngineHandle } from "@wasmoffice/wasm";
-import { engineModule } from "@wasmoffice/wasm/loader";
-import type { Connection } from "@wasmoffice/web-core/connection";
+import type {
+  RecoverableConnection,
+  RecoveryOptions,
+} from "@wasmoffice/web-core/recoverable-connection";
 import { openWorkerConnection } from "@wasmoffice/web-core/worker-connection";
 import type {
   OfficeCommand,
@@ -36,8 +38,31 @@ type DocxOperation = WorkerOperation<
 /** An asynchronous Docx session. File I/O and platform resources belong to the caller. */
 export class DocxWorkerSession {
   protected constructor(
-    private readonly connection: Connection<DocxOperation, DocxInputLimits>,
+    private readonly connection: RecoverableConnection<
+      DocxOperation,
+      DocxInputLimits
+    >,
   ) {}
+
+  enableRecovery(options: RecoveryOptions) {
+    return this.connection.enableRecovery(options);
+  }
+
+  recoverWorker() {
+    return this.connection.recoverWorker();
+  }
+
+  recoveryStatus() {
+    return this.connection.recoveryStatus;
+  }
+
+  subscribeRecovery(listener: () => void) {
+    return this.connection.subscribeRecovery(listener);
+  }
+
+  confirmRecoverySave(...args: Parameters<typeof this.connection.confirmSave>) {
+    return this.connection.confirmSave(...args);
+  }
 
   createSceneRaster() {
     return this.connection.createSceneRaster();
@@ -57,7 +82,7 @@ export class DocxWorkerSession {
     signal?: AbortSignal,
   ) {
     return openWorkerConnection<DocxOperation, DocxInputLimits>(
-      engineModule(engine),
+      engine,
       workerUrl,
       signal,
     );

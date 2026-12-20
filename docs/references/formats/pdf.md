@@ -2,6 +2,8 @@
 
 [格式合同目录](../formats.md)
 
+默认编辑器按 [Worker 恢复合同](../sdk.md#worker-丢失与跨会话恢复) 重放已确认的 PDF 编辑。区间源仍按文件读取，流式保存中断时保留此前的保存修订。
+
 ## PDF 输入与文档操作
 
 `PdfSession.inputLimits()`、`PdfClient.inputLimits()` 与 `PdfEditor.inputLimits` 提供核心字节限额，字段与累计预算的区别归[共享合同](shared.md#输入字节限额)。页面导入、RGBA 注册、图片与印章输入沿相同限额检查，打开文件保留显式 `PdfBudget`。

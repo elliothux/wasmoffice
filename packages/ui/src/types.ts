@@ -9,6 +9,10 @@ import type { EditorController, UiSnapshot } from "./controller.js";
 import type { MessageKey } from "./messages.js";
 import type { RibbonAction } from "./ribbon.js";
 import type { CommandDefinition, EditorCommandApi } from "./commands.js";
+import type {
+  RecoveryScope,
+  RecoveryStatus,
+} from "@wasmoffice/web-core/recoverable-connection";
 
 export type Locale = "en-US" | "zh-CN";
 export type Theme = "light" | "dark";
@@ -62,6 +66,8 @@ export interface SavedDocument extends EditorOutput {
 }
 export interface CommonOptions {
   readonly resources: EditorResources;
+  /** A stable document key, optional tighter limits, or false for memory-only recovery. */
+  readonly recovery?: RecoveryScope;
   readonly theme?: Theme;
   readonly locale?: Locale;
   readonly mode?: EditorMode;
@@ -83,6 +89,8 @@ export interface EditorOptions extends CommonOptions {
   readonly document: OfficeDocument | File;
 }
 export type MountedSnapshot = EditorSnapshot & {
+  readonly unconfirmedEdit: boolean;
+  readonly recoveryBlocked: boolean;
   readonly name: string;
   readonly saving: boolean;
   readonly loading: boolean;
@@ -129,6 +137,7 @@ export interface EditorHost {
   ): Promise<void> | undefined;
   focus(): void;
   markSaved(output: EditorOutput): void;
+  restoreSavedRevision?(revision: number, contentRevision: number): void;
   markDownloaded(output: EditorOutput): void;
   dispose(): Promise<void>;
 }
@@ -158,6 +167,13 @@ export interface OwnedFile<E extends EditorHost = EditorHost> {
   cancelDraft?(): void;
   navigate(index: number): Promise<void> | undefined;
   recover(): Promise<void>;
+  recoveryStatus?(): RecoveryStatus;
+  subscribeRecovery?(listener: () => void): () => void;
+  confirmSave?(
+    revision: number,
+    contentRevision: number,
+    copy?: { source: Blob; name: string },
+  ): Promise<void>;
   output(kind: string): Promise<EditorOutput>;
   /** Start a large-save file dialog in the click turn. Omit when the save stays in memory. */
   armHostSave?(name: string): Promise<FileSystemFileHandle> | undefined;

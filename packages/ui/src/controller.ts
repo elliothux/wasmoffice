@@ -125,7 +125,10 @@ export class EditorController<E extends EditorHost = EditorHost> {
 
   readonly getUiSnapshot = (): UiSnapshot<E> => this.value;
   readonly recover = (): Promise<void> =>
-    this.run(() => this.value.file?.recover());
+    this.run(async () => {
+      await this.value.file?.recover();
+      this.publish();
+    });
   readonly showTask = (
     id?: string,
     selection?: Promise<unknown>,
@@ -189,8 +192,12 @@ export class EditorController<E extends EditorHost = EditorHost> {
       value.message = feedbackMessage(value.locale, value.feedback);
     if (value.file) {
       const snapshot = value.file.editor.getSnapshot();
+      const recovery = value.file.recoveryStatus?.();
       const next = {
         ...snapshot,
+        recoveryNeeded: snapshot.recoveryNeeded || !!recovery?.interrupted,
+        unconfirmedEdit: !!recovery?.unconfirmed,
+        recoveryBlocked: !!recovery?.blocked,
         newDocument: snapshot.documentId === this.newDocumentId,
         modified:
           snapshot.modified || snapshot.documentId === this.newDocumentId,
@@ -327,13 +334,24 @@ export class EditorController<E extends EditorHost = EditorHost> {
     this.prepared = undefined;
     this.unsubscribe?.();
     file.editor.setLocale?.(this.value.locale);
-    file.editor.setReadOnly(this.value.mode === "view");
+    const recovery = file.recoveryStatus?.();
+    if (recovery)
+      file.editor.restoreSavedRevision?.(
+        recovery.savedRevision,
+        recovery.savedContentRevision,
+      );
+    file.editor.setReadOnly(this.value.mode === "view" || !!recovery?.blocked);
     Object.assign(file.surface.style, {
       position: "relative",
       visibility: "visible",
       pointerEvents: "auto",
     });
-    this.unsubscribe = file.editor.subscribe(() => this.publish());
+    const stopEditor = file.editor.subscribe(() => this.publish());
+    const stopRecovery = file.subscribeRecovery?.(() => this.publish());
+    this.unsubscribe = () => {
+      stopEditor();
+      stopRecovery?.();
+    };
     this.publish({
       file,
       name: file.originalName,
@@ -483,16 +501,27 @@ export class EditorController<E extends EditorHost = EditorHost> {
     this.assertOpen();
     const result = Object.freeze({ ...output, name });
     const delivered = await deliverPackage(result, mime[output.format], onSave);
-    if (delivered.file && kind === "original")
-      this.confirmed.remember({ ...output, blob: delivered.file }, name);
-    else if (!output.stream && kind === "original")
-      this.confirmed.remember(output, name);
     if (this.disposed || this.value.file !== file) return result;
+    const source =
+      kind === "original"
+        ? (delivered.file ??
+          output.blob ??
+          (output.stream
+            ? undefined
+            : new Blob([new Uint8Array(output.bytes)])))
+        : undefined;
     if (kind === "original" && (onSave || output.stream)) {
+      await file.confirmSave?.(
+        output.revision,
+        output.contentRevision ?? output.revision,
+        source ? { source, name } : undefined,
+      );
+      if (this.disposed || this.value.file !== file) return result;
       file.editor.markSaved(output);
       this.newDocumentId = undefined;
     } else if (!onSave && kind !== "confirmed")
       file.editor.markDownloaded(output);
+    if (source) this.confirmed.remember({ ...output, blob: source }, name);
     this.publish({
       name: kind === "original" ? name : this.value.name,
       feedback: { kind: "output", destination: delivered.destination, pages },
@@ -704,7 +733,9 @@ export class EditorController<E extends EditorHost = EditorHost> {
       (active?.draft || active?.composition || active?.dragging || active?.busy)
     )
       throw new Error(messages(this.value.locale).finishEditBeforeMode);
-    this.value.file?.editor.setReadOnly(mode === "view");
+    this.value.file?.editor.setReadOnly(
+      mode === "view" || !!this.value.file.recoveryStatus?.().blocked,
+    );
     this.publish({ mode });
   }
   report(error: unknown): void {

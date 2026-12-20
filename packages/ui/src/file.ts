@@ -9,6 +9,19 @@ export class ConfirmedFile {
 
   open(file: OwnedFile, document: OfficeDocument | File): void {
     this.clear();
+    const copy = file.recoveryStatus?.().copy;
+    if (copy) {
+      this.checkpoint = {
+        source: copy.source,
+        identity: {
+          documentId: file.editor.getSnapshot().documentId,
+          revision: copy.revision,
+          format: file.format,
+          name: copy.name,
+        },
+      };
+      return;
+    }
     if (file.imported || ("blank" in document && document.blank)) return;
     const { documentId, revision } = file.editor.getSnapshot();
     const source =
@@ -46,9 +59,14 @@ export class ConfirmedFile {
     if (!this.checkpoint)
       throw new Error("No confirmed native snapshot is available");
     const { source, identity } = this.checkpoint;
-    if (source.size > 0x7fffffff)
-      throw new Error("Confirmed snapshot exceeds the in-memory save");
     const name = identity.name.replace(/(\.[^.]+)?$/, "-recovery$1");
+    if (source.size > 32 * 1024 * 1024)
+      return Object.freeze({
+        ...identity,
+        name,
+        bytes: new Uint8Array(),
+        blob: source,
+      });
     return Object.freeze({
       ...identity,
       name,

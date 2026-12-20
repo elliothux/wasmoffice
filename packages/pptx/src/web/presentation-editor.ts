@@ -353,6 +353,10 @@ export class PresentationEditor {
   readonly getSnapshot = () => this.observable.getSnapshot();
   readonly subscribe = (listener: () => void): (() => void) =>
     this.observable.subscribe(listener);
+  restoreSavedRevision(revision: number, contentRevision: number): void {
+    this.observable.restoreSavedRevision(revision, contentRevision);
+  }
+
   markSaved(output: EditorOutput): void {
     this.observable.markSaved(output);
   }
@@ -726,6 +730,7 @@ export class PresentationEditor {
   private recover(redo?: boolean): Promise<void> {
     return this.enqueue(
       async () => {
+        this.state = await this.client.execute({ operation: "queryPptx" });
         await this.cancelNow();
         if (redo !== undefined) {
           await this.notes.flush();

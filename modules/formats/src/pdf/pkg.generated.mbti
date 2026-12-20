@@ -552,6 +552,7 @@ pub fn PdfSession::create(Double, Double, PdfBudget) -> Self raise @failure.Fail
 pub fn PdfSession::create_field(Self, Int32, String, PdfFieldDesign, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::crop_image(Self, Int32, String, String, PdfImageCrop, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::crop_page(Self, Int32, String, Double, Double, Double, Double) -> @json.Json raise @failure.Failure
+pub fn PdfSession::current_revision(Self) -> Int32 raise @failure.Failure
 pub fn PdfSession::decoded_image(Self, Int32, String, Int32, Int32, Bytes, @layout.Images) -> Unit raise @failure.Failure
 pub fn PdfSession::delete_annotation_thread(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn PdfSession::delete_field(Self, Int32, String) -> @json.Json raise @failure.Failure

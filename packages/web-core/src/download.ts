@@ -14,7 +14,7 @@ export async function deliverPackage<
   if (output.stream) {
     try {
       if (onSave) {
-        await onSave(output);
+        await deliverHostStream(output, output.stream, onSave);
         return { destination: "host" };
       }
       if (!output.fileHandle)
@@ -34,6 +34,36 @@ export async function deliverPackage<
   }
   downloadBytes(output.blob ?? output.bytes, type, output.name);
   return { destination: "download" };
+}
+
+async function deliverHostStream<T>(
+  output: T,
+  source: ReadableStream<Uint8Array>,
+  onSave: (output: T) => Promise<void> | void,
+): Promise<void> {
+  const reader = source.getReader();
+  let complete = false;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        const next = await reader.read();
+        if (next.done) {
+          complete = true;
+          controller.close();
+        } else controller.enqueue(next.value);
+      },
+      cancel: (reason: unknown) => reader.cancel(reason),
+    },
+    { highWaterMark: 0 },
+  );
+  try {
+    await onSave({ ...output, stream });
+    if (!complete)
+      throw new Error("The host did not finish reading the save stream");
+  } finally {
+    if (!complete) await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 }
 
 /** Write a chunked package to a file chosen by the user. The handle is not seeked as a blob. */

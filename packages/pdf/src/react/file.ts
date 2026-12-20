@@ -85,6 +85,14 @@ export async function prepareFile(
     }
     stage = "font";
     await registerFonts(connection, options.resources.fonts, signal);
+    await connection.enableRecovery({
+      format: "pdf",
+      name: document.name,
+      source: fromFile ? document : document.bytes,
+      profile,
+      scope: options.recovery,
+      signal,
+    });
     stage = "layout";
     file = {
       format: "pdf",
@@ -106,7 +114,13 @@ export async function prepareFile(
         const target = opened.editor.snapshot.pages[index];
         if (target) return opened.editor.goToPage(target.id);
       },
-      recover: () => opened.editor.refresh(),
+      recover: async () => {
+        await connection.recoverWorker();
+        await opened.editor.refresh();
+      },
+      recoveryStatus: () => connection.recoveryStatus(),
+      subscribeRecovery: (listener) => connection.subscribeRecovery(listener),
+      confirmSave: (...args) => connection.confirmRecoverySave(...args),
       output: (kind) => output(opened.editor, kind),
       armHostSave: (name: string) =>
         connection.armHostSave(name, options.onSave !== undefined),

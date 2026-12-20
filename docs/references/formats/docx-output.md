@@ -2,6 +2,8 @@
 
 [格式合同目录](../formats.md)
 
+默认编辑器将已确认的文本、对象和审阅编辑纳入 [Worker 恢复](../sdk.md#worker-丢失与跨会话恢复)。重放审阅编辑沿用原提交时间。输入法取消释放候选文本。
+
 ### DOCX 页面 PNG
 
 Web 宿主 `DocumentEditor.exportPng(scale = 1, outputBytes = 67108864)` 返回当前页的 PNG `EditorOutput`。先调用 `goToPage(index)` 可逐页获取，index 从 0 开始。`scale` 是每 point 的像素数，允许 0.25–4；默认 1 对应 72 DPI。图片尺寸为页宽高乘 scale 后向上取整，不跟随预览 zoom 或设备 DPR。默认文件菜单提供“当前页 PNG”，沿既有 `onSave` 或下载路径输出原文件基名的 `.png`，不清除 DOCX 修改状态。

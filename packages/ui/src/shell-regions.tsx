@@ -332,6 +332,8 @@ export function Notices<E extends EditorHost>({
   );
   const [
     recoveryNeeded,
+    recoveryBlocked,
+    unconfirmedEdit,
     viewDegraded,
     viewError,
     attempt,
@@ -344,6 +346,8 @@ export function Notices<E extends EditorHost>({
     (status) =>
       [
         status.recoveryNeeded,
+        status.recoveryBlocked,
+        status.unconfirmedEdit,
         status.viewDegraded,
         status.viewError,
         status.recoveryAttempt,
@@ -382,14 +386,23 @@ export function Notices<E extends EditorHost>({
     );
   return (
     <>
-      {(damaged || message || recoveryText) && (
-        <div className="wasmoffice-message" data-error={!!recoveryNeeded}>
+      {(damaged ||
+        recoveryBlocked ||
+        unconfirmedEdit ||
+        message ||
+        recoveryText) && (
+        <div
+          className="wasmoffice-message"
+          data-error={!!(recoveryNeeded || recoveryBlocked)}
+        >
           <span
-            role={recoveryNeeded ? "alert" : "status"}
+            role={recoveryNeeded || recoveryBlocked ? "alert" : "status"}
             data-recovery-attempt={attempt}
           >
             {[
               recoveryText,
+              unconfirmedEdit ? t.recoveryUnconfirmed : "",
+              recoveryBlocked ? t.recoveryOriginal : "",
               recoveryNeeded
                 ? (error && controller.errorMessage(error)) || t.stopped
                 : viewDegraded
@@ -409,15 +422,16 @@ export function Notices<E extends EditorHost>({
               {t.recover}
             </button>
           )}
-          {recoveryNeeded && controller.confirmed.available && (
-            <button
-              type="button"
-              disabled={loading || saving}
-              onClick={controller.saveConfirmed}
-            >
-              {t.saveConfirmed}
-            </button>
-          )}
+          {(recoveryNeeded || recoveryBlocked) &&
+            controller.confirmed.available && (
+              <button
+                type="button"
+                disabled={loading || saving}
+                onClick={controller.saveConfirmed}
+              >
+                {t.saveConfirmed}
+              </button>
+            )}
         </div>
       )}
       {warning && (

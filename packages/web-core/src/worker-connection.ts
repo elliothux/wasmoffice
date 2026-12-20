@@ -1,6 +1,12 @@
 import { Connection, documentFailure } from "./connection.js";
 import type { InputLimits } from "@wasmoffice/wasm/abi/session";
 import type { Response } from "./protocol.js";
+import {
+  engineBuild,
+  engineModule,
+  type EngineHandle,
+} from "@wasmoffice/wasm/loader";
+import { RecoverableConnection } from "./recoverable-connection.js";
 
 type IdleWorker = {
   url: string;
@@ -64,6 +70,24 @@ function releaseWorker(
 }
 
 export async function openWorkerConnection<
+  Operation extends { operation: string },
+  Limits extends InputLimits,
+>(
+  engine: EngineHandle,
+  url: URL,
+  signal?: AbortSignal,
+): Promise<RecoverableConnection<Operation, Limits>> {
+  const module = engineModule(engine);
+  const connect = (signal?: AbortSignal) =>
+    connectWorker<Operation, Limits>(module, url, signal);
+  return new RecoverableConnection(
+    await connect(signal),
+    connect,
+    engineBuild(engine),
+  );
+}
+
+async function connectWorker<
   Operation extends { operation: string },
   Limits extends InputLimits,
 >(

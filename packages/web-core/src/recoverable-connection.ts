@@ -1,0 +1,710 @@
+import { DocumentError, type InputLimits } from "@wasmoffice/wasm/abi/session";
+import type { Connection } from "./connection.js";
+import type {
+  RequestOptions,
+  RecoveryPoint,
+  WorkerControl,
+} from "./protocol.js";
+import type { SceneRasterClient } from "./raster-frame.js";
+import { isSource, readJournal, recoveryMode } from "./recovery-journal.js";
+import {
+  checkpointInterval,
+  packCheckpoint,
+  type RecoveryCheckpoint,
+} from "./recovery-checkpoint.js";
+import {
+  fingerprint,
+  journalBytes,
+  journalEntries,
+  readRecoveryCopy,
+  recoveryError,
+  retainedJournalBytes,
+  samePoint,
+  validPoint,
+  RecoveryStorage,
+  type JournalEntry,
+  type JournalHead,
+  type RecoveryCopy,
+  type RecoveryOperation,
+} from "./recovery-storage.js";
+
+export type RecoveryScope =
+  | string
+  | false
+  | {
+      readonly key: string;
+      readonly maxTransactions?: number;
+      readonly maxBytes?: number;
+    };
+
+export interface RecoveryOptions {
+  format: "docx" | "xlsx" | "pptx" | "pdf";
+  name: string;
+  source?: Blob | Uint8Array | undefined;
+  profile: Readonly<Record<string, string>>;
+  scope?: RecoveryScope | undefined;
+  signal: AbortSignal;
+}
+
+export interface RecoveryStatus {
+  readonly unconfirmed: boolean;
+  readonly savedRevision: number;
+  readonly savedContentRevision: number;
+  readonly blocked: boolean;
+  readonly interrupted: boolean;
+  readonly copy?: RecoveryCopy;
+}
+
+type Font = Extract<WorkerControl, { operation: "font" }>;
+type Journal = { head: JournalHead; entries: JournalEntry[] };
+
+export class RecoverableConnection<
+  Operation extends RecoveryOperation,
+  Limits extends InputLimits,
+> {
+  private source: Operation | undefined;
+  private fonts: Font[] = [];
+  private storage: RecoveryStorage | undefined;
+  private stored: JournalHead | undefined;
+  private journal: Journal | undefined;
+  private point: RecoveryPoint | undefined;
+  private staged: JournalEntry[] = [];
+  private stagedBytes = 0;
+  private pending: Promise<unknown> = Promise.resolve();
+  private disposed = false;
+  private unsafe = false;
+  private fallback = false;
+  private copy: RecoveryCopy | undefined;
+  private identify: (() => Promise<string>) | undefined;
+  private readonly listeners = new Set<() => void>();
+  private readonly limits: Limits;
+  private transactionLimit = journalEntries;
+  private byteLimit = journalBytes;
+
+  constructor(
+    private connection: Connection<Operation, Limits>,
+    private readonly connect: (
+      signal?: AbortSignal,
+    ) => Promise<Connection<Operation, Limits>>,
+    private readonly build: string | undefined,
+  ) {
+    this.limits = connection.inputLimits();
+  }
+
+  inputLimits(): Limits {
+    return this.limits;
+  }
+
+  get recoveryStatus(): RecoveryStatus {
+    return {
+      unconfirmed: this.journal?.head.pending ?? false,
+      savedRevision: this.journal?.head.savedRevision ?? 0,
+      savedContentRevision: this.journal?.head.savedContentRevision ?? 0,
+      blocked: this.fallback,
+      interrupted:
+        !this.disposed &&
+        !!this.journal &&
+        (this.connection.lost || this.unsafe),
+      ...(this.copy ? { copy: this.copy } : {}),
+    };
+  }
+
+  subscribeRecovery(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  recoveryResourceBytes(): { external: number; embedded: number } {
+    let external = 0;
+    let embedded = 0;
+    for (const entry of this.journal?.entries ?? []) {
+      const request = entry.command;
+      const command =
+        request.operation === "dispatchFrame" && "command" in request
+          ? request.command
+          : request;
+      if (!command || typeof command !== "object" || !("change" in command))
+        continue;
+      const { change } = command;
+      if (!change || typeof change !== "object") continue;
+      if ("file" in change && change.file instanceof Blob)
+        external += change.file.size;
+      if ("bytes" in change && change.bytes instanceof Uint8Array)
+        embedded += change.bytes.byteLength;
+    }
+    return { external, embedded };
+  }
+
+  private readonly notify = () => {
+    for (const listener of this.listeners) listener();
+  };
+
+  async enableRecovery(options: RecoveryOptions): Promise<RecoveryStatus> {
+    if (!this.source || this.journal)
+      throw recoveryError("Recovery requires one open source");
+    const origin = await this.readPoint(this.connection);
+    const { scope, source, format, name, signal } = options;
+    const key = typeof scope === "object" ? scope.key : scope;
+    if (typeof scope === "object") {
+      this.transactionLimit = recoveryLimit(
+        scope.maxTransactions,
+        journalEntries,
+      );
+      this.byteLimit = recoveryLimit(scope.maxBytes, journalBytes);
+    }
+    const fields: Record<string, unknown> = Object.fromEntries(
+      Object.entries(this.source),
+    );
+    const {
+      password: _password,
+      bytes: _bytes,
+      file: _file,
+      date: _date,
+      dateTime: _dateTime,
+      ...setup
+    } = fields;
+    const original =
+      _file instanceof Blob
+        ? _file.slice()
+        : _bytes instanceof Uint8Array
+          ? _bytes
+          : source;
+    this.identify = async () => {
+      const sourceIdentity = (await fingerprint(original, signal)).digest;
+      return (
+        await fingerprint(
+          {
+            build: this.build,
+            sourceIdentity,
+            setup,
+            fonts: this.fonts,
+            profile: options.profile,
+          },
+          signal,
+        )
+      ).digest;
+    };
+    this.assertActive();
+    if (key !== false && this.build && (source || typeof key === "string")) {
+      const storageKey = (
+        await fingerprint(
+          [
+            format,
+            key ?? [
+              name,
+              source instanceof Blob ? source.size : source?.byteLength,
+            ],
+          ],
+          signal,
+        )
+      ).digest;
+      try {
+        this.storage = await RecoveryStorage.open(storageKey);
+        if (this.disposed) this.storage.close();
+        this.assertActive();
+        const raw = await this.storage.read();
+        let stored: Journal | undefined;
+        if (raw.head !== undefined || raw.entries.length) {
+          const binding = await this.identify();
+          this.copy = await readRecoveryCopy(raw.head, raw.copy, binding).catch(
+            () => undefined,
+          );
+          stored = await readJournal(raw, binding);
+        }
+        signal.throwIfAborted();
+        if (stored) {
+          await this.replace(stored, signal);
+          this.stored = stored.head;
+          this.journal = stored;
+          this.identify = undefined;
+          return this.recoveryStatus;
+        }
+      } catch {
+        signal.throwIfAborted();
+        this.fallback = true;
+        return this.recoveryStatus;
+      }
+    }
+    this.point = origin;
+    this.connection.watch(this.notify);
+    this.journal = {
+      head: {
+        binding: "",
+        origin,
+        tail: origin,
+        pending: false,
+        savedRevision: origin.revision,
+        savedContentRevision: origin.revision,
+        savedSequence: origin.sequence,
+        version: 0,
+        bytes: 0,
+        ...(typeof _date === "string"
+          ? { sourceTime: _date }
+          : typeof _dateTime === "string"
+            ? { sourceTime: _dateTime }
+            : {}),
+      },
+      entries: [],
+    };
+    return this.recoveryStatus;
+  }
+
+  request(
+    command: Operation,
+    options?: RequestOptions,
+    transfer: Transferable[] = [],
+  ): Promise<unknown> {
+    const mode = recoveryMode(command);
+    if (this.fallback) {
+      if (mode === "edit" || isSource(command) || command.operation === "font")
+        return Promise.reject(
+          recoveryError(
+            "Editing is disabled because recovery validation failed",
+          ),
+        );
+      return this.connection.request(command, options, transfer);
+    }
+    if (!this.journal) return this.bootstrap(command, options, transfer);
+    if (mode === "skip" && options?.lane && options.lane !== "interactive")
+      return this.connection.request(command, options, transfer);
+    return this.enqueue(async () => {
+      this.assertActive();
+      if (this.connection.lost || this.unsafe)
+        throw recoveryError(
+          "Worker stopped. Resume editing to recover confirmed changes.",
+        );
+      if (isSource(command) || command.operation === "font")
+        throw recoveryError(
+          "Recovery source and fonts are fixed for the open session",
+        );
+      if (mode === "skip")
+        return this.connection.request(command, options, transfer);
+      return this.track(command, mode, options, transfer);
+    });
+  }
+
+  private async bootstrap(
+    command: Operation,
+    options?: RequestOptions,
+    transfer?: Transferable[],
+  ) {
+    const value = await this.connection.request(command, options, transfer);
+    if (isSource(command)) this.source = structuredClone(command);
+    if (
+      command.operation === "font" &&
+      "bytes" in command &&
+      "identity" in command &&
+      command.bytes instanceof Uint8Array &&
+      typeof command.identity === "string"
+    )
+      this.fonts.push({
+        operation: "font",
+        bytes: new Uint8Array(command.bytes),
+        identity: command.identity,
+      });
+    return value;
+  }
+
+  private async track(
+    command: Operation,
+    mode: "context" | "edit",
+    options: RequestOptions | undefined,
+    transfer: Transferable[],
+  ): Promise<unknown> {
+    const journal = this.journal;
+    const before = this.point;
+    if (!journal || !before || transfer.length)
+      throw recoveryError("The command is unavailable during recovery");
+    options?.signal?.throwIfAborted();
+    const clock = new Date().toISOString();
+    const owned = structuredClone(command);
+    const size = (await fingerprint(owned, options?.signal)).bytes;
+    if (mode === "edit") {
+      this.checkJournalBudget(
+        journal.head,
+        before.sequence + 1,
+        this.stagedBytes + size + 256,
+      );
+    } else if (
+      this.staged.length >= journalEntries ||
+      this.stagedBytes + size + 256 > journalBytes
+    ) {
+      throw journalFull();
+    }
+    const wasPending = journal.head.pending;
+    if (mode === "edit" && !wasPending) await this.update({ pending: true });
+    let acknowledgement: Promise<void> | undefined;
+    try {
+      return await this.connection.request(
+        command,
+        { ...options, awaitCancellation: true },
+        transfer,
+        { before, clock },
+        (after) => {
+          acknowledgement = this.confirm(
+            before,
+            after,
+            clock,
+            owned,
+            wasPending,
+          );
+          return acknowledgement;
+        },
+      );
+    } catch (error) {
+      if (acknowledgement)
+        await acknowledgement.catch(() => {
+          this.unsafe = true;
+        });
+      const lost =
+        this.connection.lost ||
+        this.unsafe ||
+        (error instanceof DocumentError && error.code === "worker");
+      if (lost) {
+        this.unsafe = true;
+        this.notify();
+        throw recoveryError(
+          this.recoveryStatus.unconfirmed
+            ? "Worker stopped. The last edit is unconfirmed. Resume editing to check the recovery journal."
+            : "Worker stopped. Resume editing to recover confirmed changes.",
+        );
+      }
+      if (!acknowledgement && mode === "edit" && !wasPending)
+        await this.update({ pending: false });
+      throw error;
+    }
+  }
+
+  private async confirm(
+    before: RecoveryPoint,
+    after: RecoveryPoint,
+    clock: string,
+    command: Operation,
+    wasPending: boolean,
+  ): Promise<void> {
+    const journal = this.journal!;
+    if (
+      !validPoint(after) ||
+      after.sequence !== before.sequence + 1 ||
+      after.revision < before.revision
+    )
+      throw recoveryError("Worker returned an invalid recovery receipt");
+    const data = { before, after, clock, command };
+    const identity = await fingerprint(data);
+    this.staged.push({ ...data, ...identity });
+    this.stagedBytes += identity.bytes;
+    if (before.revision !== after.revision) {
+      this.checkJournalBudget(journal.head, after.sequence, this.stagedBytes);
+      await this.update(
+        {
+          tail: after,
+          pending: false,
+          bytes: journal.head.bytes + this.stagedBytes,
+        },
+        this.staged,
+      );
+      this.staged = [];
+      this.stagedBytes = 0;
+    } else if (!wasPending && journal.head.pending)
+      await this.update({ pending: false });
+    this.point = after;
+  }
+
+  recoverWorker(): Promise<RecoveryStatus> {
+    return this.enqueue(async () => {
+      this.assertActive();
+      const journal = this.journal;
+      if (!journal || (!this.connection.lost && !this.unsafe))
+        return this.recoveryStatus;
+      if (this.storage) {
+        const stored = await readJournal(
+          await this.storage.read(),
+          journal.head.binding,
+        );
+        if (
+          (this.stored && !stored) ||
+          (stored &&
+            (stored.head.version !== this.stored?.version ||
+              !samePoint(stored.head.tail, journal.head.tail)))
+        )
+          throw recoveryError(
+            "Recovery checkpoint changed; the recovery material was preserved",
+          );
+        if (stored) this.journal = stored;
+      }
+      await this.replace(this.journal ?? journal);
+      return this.recoveryStatus;
+    });
+  }
+
+  confirmSave(
+    revision: number,
+    contentRevision: number,
+    copy?: Pick<RecoveryCopy, "source" | "name">,
+  ): Promise<void> {
+    return this.enqueue(async () => {
+      const journal = this.journal;
+      if (
+        !journal ||
+        revision < journal.head.savedRevision ||
+        (revision === journal.head.savedRevision &&
+          (!copy || this.copy?.revision === revision))
+      )
+        return;
+      const checkpoint = journal.entries.find(
+        (entry) =>
+          entry.after.revision === revision && entry.before.revision < revision,
+      );
+      if (!checkpoint && revision !== journal.head.origin.revision)
+        throw recoveryError("Saved revision exceeds the recovery checkpoint");
+      const savedCopy = copy
+        ? { digest: (await fingerprint(copy)).digest, revision }
+        : undefined;
+      const savedSequence =
+        checkpoint?.after.sequence ?? journal.head.origin.sequence;
+      let packed: RecoveryCheckpoint | undefined;
+      let packedHead: JournalHead["checkpoint"];
+      let retained: JournalEntry[] | undefined;
+      const prefix =
+        this.storage &&
+        checkpoint &&
+        savedSequence - (journal.head.checkpoint?.sequence ?? 0) >=
+          checkpointInterval
+          ? journal.entries.slice(0, savedSequence)
+          : undefined;
+      const result = prefix ? await packCheckpoint(prefix) : undefined;
+      const commandBytes =
+        prefix?.reduce((total, entry) => total + entry.bytes, 0) ?? 0;
+      if (
+        result &&
+        checkpoint &&
+        result.bytes + journal.head.bytes - commandBytes <= this.byteLimit
+      ) {
+        packed = result.checkpoint;
+        packedHead = {
+          sequence: savedSequence,
+          digest: result.digest,
+          encodedBytes: result.bytes,
+          commandBytes,
+        };
+        const validated = await readJournal(
+          {
+            head: {
+              ...journal.head,
+              checkpoint: packedHead,
+              tail: checkpoint.after,
+              savedRevision: revision,
+              savedContentRevision: contentRevision,
+              savedSequence,
+              bytes: packedHead.commandBytes,
+            },
+            entries: [],
+            checkpoint: packed,
+          },
+          journal.head.binding,
+        );
+        if (!validated)
+          throw recoveryError("Recovery checkpoint could not be verified");
+        const candidate = await this.replayCandidate(validated);
+        candidate.dispose(false);
+        retained = validated.entries;
+      }
+      await this.update(
+        {
+          savedRevision: revision,
+          savedContentRevision: contentRevision,
+          savedSequence,
+          ...(savedCopy ? { savedCopy } : {}),
+          ...(packedHead ? { checkpoint: packedHead } : {}),
+        },
+        [],
+        copy,
+        packed,
+      );
+      if (retained)
+        journal.entries = [
+          ...retained,
+          ...journal.entries.slice(savedSequence),
+        ];
+      if (copy) this.copy = { ...copy, revision };
+    });
+  }
+
+  private async update(
+    changes: Partial<JournalHead>,
+    entries: readonly JournalEntry[] = [],
+    copy?: Pick<RecoveryCopy, "source" | "name">,
+    checkpoint?: RecoveryCheckpoint,
+  ): Promise<void> {
+    const journal = this.journal!;
+    const binding =
+      this.storage && this.identify
+        ? await this.identify()
+        : journal.head.binding;
+    const next = {
+      ...journal.head,
+      ...changes,
+      binding,
+      version: journal.head.version + 1,
+    };
+    if (this.storage) {
+      await this.storage.update(this.stored, next, entries, copy, checkpoint);
+      this.stored = next;
+      this.identify = undefined;
+    }
+    journal.head = next;
+    journal.entries.push(...entries);
+  }
+
+  private async replace(journal: Journal, signal?: AbortSignal): Promise<void> {
+    const candidate = await this.replayCandidate(journal, signal);
+    this.connection.dispose(false);
+    this.connection = candidate;
+    candidate.watch(this.notify);
+    this.point = journal.head.tail;
+    this.staged = [];
+    this.stagedBytes = 0;
+    this.unsafe = false;
+  }
+
+  private async replayCandidate(
+    journal: Journal,
+    signal?: AbortSignal,
+  ): Promise<Connection<Operation, Limits>> {
+    const candidate = await this.connect(signal);
+    try {
+      this.assertActive();
+      if (!this.source) throw recoveryError("Recovery source is unavailable");
+      const command = this.source;
+      await candidate.request(
+        sourceAtClock(command, journal.head.sourceTime),
+        signal ? { signal } : undefined,
+      );
+      for (const font of this.fonts)
+        await candidate.request(font, signal ? { signal } : undefined);
+      const origin = await this.readPoint(candidate);
+      if (!samePoint(origin, journal.head.origin))
+        throw recoveryError(
+          "Original document revision does not match the recovery checkpoint",
+        );
+      for (const { before, after, clock, command: edit } of journal.entries) {
+        signal?.throwIfAborted();
+        const point = await candidate.request(
+          edit as Operation,
+          signal ? { signal } : undefined,
+          [],
+          { before, expected: after, clock },
+        );
+        if (!validPoint(point) || !samePoint(point, after))
+          throw recoveryError(
+            "Replayed command did not match its recovery receipt",
+          );
+      }
+      if (!samePoint(await this.readPoint(candidate), journal.head.tail))
+        throw recoveryError(
+          "Candidate did not reach the confirmed recovery checkpoint",
+        );
+      this.assertActive();
+      return candidate;
+    } catch {
+      candidate.dispose(false);
+      signal?.throwIfAborted();
+      throw recoveryError(
+        "Recovery validation failed. The original and recovery material were preserved.",
+      );
+    }
+  }
+
+  createSceneRaster(): SceneRasterClient {
+    let owner = this.connection;
+    let raster = owner.createSceneRaster();
+    return {
+      paint: (frame) => {
+        if (owner !== this.connection) {
+          raster.dispose();
+          owner = this.connection;
+          raster = owner.createSceneRaster();
+        }
+        return raster.paint(frame);
+      },
+      dispose: () => raster.dispose(),
+    };
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.source = undefined;
+    this.fonts = [];
+    this.identify = undefined;
+    this.copy = undefined;
+    this.connection.dispose();
+    this.listeners.clear();
+    void this.pending.finally(() => this.storage?.close());
+  }
+
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const task = this.pending.then(work);
+    this.pending = task.catch(() => {});
+    return task;
+  }
+
+  private async readPoint(
+    connection: Connection<Operation, Limits>,
+  ): Promise<RecoveryPoint> {
+    const value = await connection.request({ operation: "recoveryPoint" });
+    if (!validPoint(value))
+      throw recoveryError("Worker returned an invalid recovery checkpoint");
+    return value;
+  }
+
+  private assertActive(): void {
+    if (this.disposed) throw recoveryError("Editor is closed");
+  }
+
+  private checkJournalBudget(
+    head: JournalHead,
+    sequence: number,
+    bytes: number,
+  ): void {
+    if (
+      sequence > this.transactionLimit ||
+      retainedJournalBytes(head) + bytes > this.byteLimit
+    )
+      throw journalFull();
+  }
+}
+
+function journalFull(): DocumentError {
+  return new DocumentError(
+    "limit-exceeded",
+    "Recovery journal is full. Save a copy and reopen it to continue.",
+    "",
+    -1,
+  );
+}
+
+function recoveryLimit(value: number | undefined, maximum: number): number {
+  if (value === undefined) return maximum;
+  if (!Number.isSafeInteger(value) || value < 1 || value > maximum)
+    throw new DocumentError(
+      "invalid-operation",
+      "Invalid recovery journal budget",
+      "",
+      -1,
+    );
+  return value;
+}
+
+function sourceAtClock<T extends RecoveryOperation>(
+  source: T,
+  clock: string | undefined,
+): T {
+  if (clock === undefined) return source;
+  if ("date" in source && typeof source.date === "string")
+    return { ...source, date: clock };
+  if ("dateTime" in source && typeof source.dateTime === "string")
+    return { ...source, dateTime: clock };
+  return source;
+}

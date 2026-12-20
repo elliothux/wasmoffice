@@ -79,7 +79,7 @@ export const docxReviewCommands = {
       operation: "setDocxTracking",
       revision,
       author,
-      date: new Date().toISOString(),
+      date: session.trackingTime(),
     });
     session.setRecording(state.enabled);
     return state;

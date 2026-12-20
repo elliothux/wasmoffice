@@ -634,6 +634,10 @@ export const en = {
   saveConfirmed: "Save last confirmed copy",
   recoveryDegraded: "The page could not be displayed.",
   recoveryRestored: "Document recovered.",
+  recoveryUnconfirmed:
+    "The last edit is unconfirmed. Check the recovered document before retrying.",
+  recoveryOriginal:
+    "Recovery could not be verified. The original is open read-only and recovery data was kept.",
   saved: "Saved",
   modified: "Unsaved changes",
   ready: "Ready",

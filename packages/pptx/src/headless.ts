@@ -1,6 +1,8 @@
 import type { EngineHandle } from "@wasmoffice/wasm";
-import { engineModule } from "@wasmoffice/wasm/loader";
-import type { Connection } from "@wasmoffice/web-core/connection";
+import type {
+  RecoverableConnection,
+  RecoveryOptions,
+} from "@wasmoffice/web-core/recoverable-connection";
 import { openWorkerConnection } from "@wasmoffice/web-core/worker-connection";
 import type {
   OfficeCommand,
@@ -22,6 +24,7 @@ import type { PptxFileCommand } from "./worker/file.js";
 import type { RangeReadStats } from "@wasmoffice/wasm/range-session";
 import type { PptxQuery } from "./core/pptx.js";
 import { type PptxCommand, type PptxResult } from "./core/pptx.js";
+import { presentationDateTime } from "./core/pptx-clock.js";
 import {
   checkPptxInput,
   preparePptxSearch,
@@ -43,8 +46,35 @@ type Operation = WorkerOperation<
 /** An asynchronous presentation session with bytes and Blob input. */
 export class PptxWorkerSession {
   protected constructor(
-    private readonly connection: Connection<Operation, PptxInputLimits>,
+    private readonly connection: RecoverableConnection<
+      Operation,
+      PptxInputLimits
+    >,
   ) {}
+
+  enableRecovery(options: RecoveryOptions) {
+    return this.connection.enableRecovery(options);
+  }
+
+  recoverWorker() {
+    return this.connection.recoverWorker();
+  }
+
+  recoveryStatus() {
+    return this.connection.recoveryStatus;
+  }
+
+  protected recoveryResourceBytes() {
+    return this.connection.recoveryResourceBytes();
+  }
+
+  subscribeRecovery(listener: () => void) {
+    return this.connection.subscribeRecovery(listener);
+  }
+
+  confirmRecoverySave(...args: Parameters<typeof this.connection.confirmSave>) {
+    return this.connection.confirmSave(...args);
+  }
 
   createSceneRaster() {
     return this.connection.createSceneRaster();
@@ -64,7 +94,7 @@ export class PptxWorkerSession {
     signal?: AbortSignal,
   ) {
     return openWorkerConnection<Operation, PptxInputLimits>(
-      engineModule(engine),
+      engine,
       workerUrl,
       signal,
     );
@@ -95,7 +125,7 @@ export class PptxWorkerSession {
       operation: "openPptxFile",
       file,
       ...(budget === undefined ? {} : { budget }),
-      ...(dateTime === undefined ? {} : { dateTime }),
+      dateTime: presentationDateTime(dateTime),
     })) as PptxQuery;
   }
 
@@ -168,7 +198,11 @@ export class PptxWorkerSession {
       command.operation === "findPptx" ||
       command.operation === "replacePptxMatches"
         ? preparePptxSearch(command)
-        : command;
+        : command.operation === "openPptx" ||
+            command.operation === "createPptx" ||
+            command.operation === "dateTimePptx"
+          ? { ...command, dateTime: presentationDateTime(command.dateTime) }
+          : command;
     return (await this.connection.request(request, options)) as PptxResult<C>;
   }
 

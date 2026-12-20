@@ -366,6 +366,10 @@ export class SpreadsheetEditor {
   readonly getSnapshot = () => this.observable.getSnapshot();
   readonly subscribe = (listener: () => void): (() => void) =>
     this.observable.subscribe(listener);
+  restoreSavedRevision(revision: number, contentRevision: number): void {
+    this.observable.restoreSavedRevision(revision, contentRevision);
+  }
+
   readonly markSaved = (output: EditorOutput) =>
     this.observable.markSaved(output);
   readonly markDownloaded = (output: EditorOutput) =>

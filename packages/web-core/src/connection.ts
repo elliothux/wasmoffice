@@ -3,6 +3,11 @@ import type {
   RequestOptions,
   Response,
   WorkerInitialization,
+  WorkerControl,
+  RecoveryReceipt,
+  RecoveryPoint,
+  RecoveryRequest,
+  WorkerHeartbeat,
 } from "./protocol.js";
 export type { WorkerInitialization } from "./protocol.js";
 import { DocumentError, checkFontInput } from "@wasmoffice/wasm/abi/session";
@@ -80,6 +85,8 @@ interface PendingRequest {
   reject: (reason: unknown) => void;
   detach: () => void;
   aborted: boolean;
+  confirm?: (point: RecoveryPoint) => Promise<void>;
+  confirmation?: Promise<void>;
 }
 
 /** One Worker owner routes each reply to its request. */
@@ -91,6 +98,9 @@ export class Connection<
   private rasterId = 0;
   private closed = false;
   private reusable = false;
+  private heartbeat: ReturnType<typeof setInterval> | undefined;
+  private lastMessage = 0;
+  private onLoss: (() => void) | undefined;
   private limits: Limits | undefined;
   private readonly outlines = new OutlineDelta("worker");
   private readonly domains = new DomainDelta();
@@ -106,12 +116,30 @@ export class Connection<
     private readonly worker: Worker,
     private readonly release?: (worker: Worker, id: number) => void,
   ) {
-    worker.onmessage = (event: MessageEvent<Response>) => {
+    worker.onmessage = (
+      event: MessageEvent<Response | RecoveryReceipt | WorkerHeartbeat>,
+    ) => {
       const response = event.data;
-      const pending = this.pending.get(response.id);
+      this.lastMessage = performance.now();
+      if ("operation" in response) return;
+      const pending = this.pending.get(
+        "recovery" in response ? response.targetId : response.id,
+      );
       if (!pending) {
-        if (response.ok)
+        if ("ok" in response && response.ok)
           visitBitmaps(response.value, (bitmap) => bitmap.close());
+        return;
+      }
+      if ("recovery" in response) {
+        if (!pending.confirm || pending.confirmation) {
+          this.fail(new Error("Unexpected Worker recovery receipt"));
+          return;
+        }
+        pending.confirmation = pending.confirm({
+          sequence: response.sequence,
+          revision: response.revision,
+        });
+        void pending.confirmation.catch(() => {});
         return;
       }
       this.pending.delete(response.id);
@@ -149,7 +177,18 @@ export class Connection<
           });
           const value = this.domains.decode(decoded);
           if (pending.aborted) visitBitmaps(value, (bitmap) => bitmap.close());
-          else pending.resolve(value);
+          else if (pending.confirm && !pending.confirmation) {
+            visitBitmaps(value, (bitmap) => bitmap.close());
+            throw new Error("Missing Worker recovery receipt");
+          } else if (pending.confirmation) {
+            void pending.confirmation.then(
+              () => pending.resolve(value),
+              (error: unknown) => {
+                visitBitmaps(value, (bitmap) => bitmap.close());
+                pending.reject(error);
+              },
+            );
+          } else pending.resolve(value);
         } catch (error) {
           visitBitmaps(response.value, (bitmap) => bitmap.close());
           const failure = new DocumentError(
@@ -187,8 +226,10 @@ export class Connection<
   }
 
   private fail(error: Error): void {
+    if (this.closed) return;
     this.rejectPending(new DocumentError("worker", error.message, "", -1));
     this.dispose(false);
+    this.onLoss?.();
   }
 
   private rejectPending(reason: unknown): void {
@@ -206,7 +247,7 @@ export class Connection<
   }
 
   request(
-    operation: Operation | WorkerInitialization | RasterCommand,
+    operation: Operation | WorkerControl | RasterCommand,
     {
       lane = "interactive",
       coalesce,
@@ -214,6 +255,8 @@ export class Connection<
       awaitCancellation,
     }: RequestOptions = {},
     transfer: Transferable[] = [],
+    recovery?: RecoveryRequest,
+    confirm?: (point: RecoveryPoint) => Promise<void>,
   ): Promise<unknown> {
     if (this.closed)
       return Promise.reject(
@@ -249,15 +292,16 @@ export class Connection<
         reject,
         detach: () => signal?.removeEventListener("abort", abort),
         aborted: false,
+        ...(confirm ? { confirm } : {}),
       };
       this.pending.set(id, pending);
-      const request: Request<Operation | WorkerInitialization | RasterCommand> =
-        {
-          id,
-          command: operation,
-          lane,
-          ...(coalesce === undefined ? {} : { coalesce }),
-        };
+      const request: Request<Operation | WorkerControl | RasterCommand> = {
+        id,
+        command: operation,
+        lane,
+        ...(coalesce === undefined ? {} : { coalesce }),
+        ...(recovery === undefined ? {} : { recovery }),
+      };
       try {
         if (transfer.length) this.worker.postMessage(request, transfer);
         else this.worker.postMessage(request);
@@ -266,10 +310,33 @@ export class Connection<
       } catch (error) {
         this.pending.delete(id);
         pending.detach();
-        this.dispose(false);
+        this.fail(new Error("Could not send Worker request", { cause: error }));
         reject(error);
       }
     });
+  }
+
+  get lost(): boolean {
+    return this.closed;
+  }
+
+  watch(onLoss: () => void): void {
+    if (this.heartbeat || this.closed) return;
+    this.onLoss = onLoss;
+    this.lastMessage = performance.now();
+    this.heartbeat = setInterval(() => {
+      if (performance.now() - this.lastMessage > 60_000) {
+        this.fail(new Error("Worker stopped responding"));
+        return;
+      }
+      try {
+        this.worker.postMessage({
+          operation: "heartbeat",
+        } satisfies WorkerHeartbeat);
+      } catch {
+        this.fail(new Error("Cannot reach Worker"));
+      }
+    }, 5_000);
   }
 
   createSceneRaster(): SceneRasterClient {
@@ -373,6 +440,7 @@ export class Connection<
   dispose(recycle = true): void {
     if (this.closed) return;
     this.closed = true;
+    clearInterval(this.heartbeat);
     const idle = this.pending.size === 0;
     this.rejectPending(new Error("Client is closed"));
     this.outlines.clear();

@@ -1,6 +1,8 @@
 import type { EngineHandle } from "@wasmoffice/wasm";
-import { engineModule } from "@wasmoffice/wasm/loader";
-import type { Connection } from "@wasmoffice/web-core/connection";
+import type {
+  RecoverableConnection,
+  RecoveryOptions,
+} from "@wasmoffice/web-core/recoverable-connection";
 import { openWorkerConnection } from "@wasmoffice/web-core/worker-connection";
 import type {
   OfficeCommand,
@@ -39,8 +41,31 @@ type XlsxOperation = WorkerOperation<
 /** An asynchronous Xlsx session. File I/O and platform resources belong to the caller. */
 export class XlsxWorkerSession {
   protected constructor(
-    private readonly connection: Connection<XlsxOperation, XlsxInputLimits>,
+    private readonly connection: RecoverableConnection<
+      XlsxOperation,
+      XlsxInputLimits
+    >,
   ) {}
+
+  enableRecovery(options: RecoveryOptions) {
+    return this.connection.enableRecovery(options);
+  }
+
+  recoverWorker() {
+    return this.connection.recoverWorker();
+  }
+
+  recoveryStatus() {
+    return this.connection.recoveryStatus;
+  }
+
+  subscribeRecovery(listener: () => void) {
+    return this.connection.subscribeRecovery(listener);
+  }
+
+  confirmRecoverySave(...args: Parameters<typeof this.connection.confirmSave>) {
+    return this.connection.confirmSave(...args);
+  }
 
   createSceneRaster() {
     return this.connection.createSceneRaster();
@@ -60,7 +85,7 @@ export class XlsxWorkerSession {
     signal?: AbortSignal,
   ) {
     return openWorkerConnection<XlsxOperation, XlsxInputLimits>(
-      engineModule(engine),
+      engine,
       workerUrl,
       signal,
     );
@@ -86,7 +111,7 @@ export class XlsxWorkerSession {
       operation: "openXlsxFile",
       file,
       ...(budget === undefined ? {} : { budget }),
-      ...(date === undefined ? {} : { date }),
+      date: spreadsheetDate(date),
       ...(row === undefined ? {} : { row }),
     })) as XlsxQuery;
   }

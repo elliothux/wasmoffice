@@ -65,6 +65,8 @@ export class PdfEditor {
   readonly subscribe = (...args: Parameters<PdfViewer["subscribe"]>) =>
     this.view.subscribe(...args);
   readonly markSaved = (output: EditorOutput) => this.view.markSaved(output);
+  readonly restoreSavedRevision = (revision: number, contentRevision: number) =>
+    this.view.restoreSavedRevision(revision, contentRevision);
   readonly markDownloaded = (output: EditorOutput) =>
     this.view.markDownloaded(output);
   readonly focus = () => this.view.focus();

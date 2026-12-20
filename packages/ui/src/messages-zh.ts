@@ -630,6 +630,8 @@ export const zh: Messages = {
   saveConfirmed: "保存上次确认的副本",
   recoveryDegraded: "无法显示此页。",
   recoveryRestored: "文档已恢复。",
+  recoveryUnconfirmed: "上次编辑未确认。请检查恢复结果后再重试。",
+  recoveryOriginal: "无法验证恢复结果。已只读打开原件，并保留恢复数据。",
   saved: "已保存",
   modified: "未保存修改",
   ready: "就绪",

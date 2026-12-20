@@ -17,6 +17,7 @@ export interface DocxRuntime {
   bytes(request: Record<string, unknown>): Uint8Array;
   outputBytes(slot: number): Uint8Array;
   setRecording(enabled: boolean): void;
+  trackingTime(): string;
 }
 
 /** One document owns its core state and tracking clock. Handlers have no state. */
@@ -27,6 +28,7 @@ export class FoundationSession extends OfficeSession<DocxInputLimits> {
     call: <T>(request: object) => this.call<T>(request),
     bytes: (request) => this.bytes(request),
     outputBytes: (slot) => this.outputBytes(slot),
+    trackingTime: () => this.recoveryClock ?? new Date().toISOString(),
     setRecording: (enabled) => {
       this.recording = enabled;
     },
@@ -39,7 +41,7 @@ export class FoundationSession extends OfficeSession<DocxInputLimits> {
   protected override call<T = unknown>(request: object): T {
     return super.call<T>(
       this.recording
-        ? { ...request, trackingDate: new Date().toISOString() }
+        ? { ...request, trackingDate: this.runtime.trackingTime() }
         : request,
     );
   }

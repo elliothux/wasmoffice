@@ -83,6 +83,17 @@ export function checkFontInput(
 }
 
 export class WasmSession<Limits extends InputLimits = InputLimits> {
+  /** @internal The Worker supplies the same clock during execution and replay. */
+  recoveryClock: string | undefined;
+
+  /** @internal Read or advance the core's replay cursor without querying layout. */
+  recoveryStep(
+    operation: "recoveryPoint" | "recoveryCheck" | "recoveryAdvance",
+    point?: { revision: number; sequence: number },
+  ): { revision: number; sequence: number } {
+    return this.call({ operation, ...point });
+  }
+
   private closed = false;
   private workerScenes = false;
   private limits: Limits | undefined;

@@ -5,6 +5,7 @@ export type WorkerInitialization = {
 
 export type WorkerControl =
   | WorkerInitialization
+  | { operation: "recoveryPoint" }
   | { operation: "font"; bytes: Uint8Array; identity: string };
 
 export type WorkerOperation<Command> = WorkerControl | Command;
@@ -25,10 +26,31 @@ export interface Request<Operation> {
   lane: WorkerLane;
   coalesce?: string;
   command: Operation;
+  recovery?: RecoveryRequest;
 }
 
+export interface RecoveryPoint {
+  revision: number;
+  sequence: number;
+}
+
+export interface RecoveryRequest {
+  before: RecoveryPoint;
+  clock: string;
+  expected?: RecoveryPoint;
+}
+
+export type RecoveryReceipt = RecoveryPoint & {
+  targetId: number;
+  recovery: "committed";
+};
+
 export type WorkerMessage<Operation> =
-  Request<Operation> | { operation: "cancel"; targetId: number };
+  | Request<Operation>
+  | { operation: "cancel"; targetId: number }
+  | { operation: "heartbeat" };
+
+export type WorkerHeartbeat = { operation: "heartbeat" };
 
 export type Response =
   | { id: number; ok: true; value: unknown; reusable?: true }

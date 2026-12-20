@@ -32,6 +32,7 @@ let session_handlers : Map[
 
 ///|
 pub struct Context {
+  recovery : @common.RecoveryCursor
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
@@ -55,6 +56,7 @@ pub struct Context {
 #export_name("docx_new")
 pub fn new_context() -> Context {
   {
+    recovery: @common.RecoveryCursor::new(),
     probe: @layout.TextProbe::new(),
     output: @common.OutputBytes::new(),
     inputs: @common.abi_new_inputs(),

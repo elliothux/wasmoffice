@@ -1,7 +1,9 @@
 import { openSaveStream } from "@wasmoffice/web-core/save-stream";
 import type { EngineHandle } from "@wasmoffice/wasm";
-import { engineModule } from "@wasmoffice/wasm/loader";
-import type { Connection } from "@wasmoffice/web-core/connection";
+import type {
+  RecoverableConnection,
+  RecoveryOptions,
+} from "@wasmoffice/web-core/recoverable-connection";
 import { openWorkerConnection } from "@wasmoffice/web-core/worker-connection";
 import type {
   RequestOptions,
@@ -59,8 +61,31 @@ export class PdfWorkerSession {
   }
 
   protected constructor(
-    private readonly connection: Connection<Operation, PdfInputLimits>,
+    private readonly connection: RecoverableConnection<
+      Operation,
+      PdfInputLimits
+    >,
   ) {}
+
+  enableRecovery(options: RecoveryOptions) {
+    return this.connection.enableRecovery(options);
+  }
+
+  recoverWorker() {
+    return this.connection.recoverWorker();
+  }
+
+  recoveryStatus() {
+    return this.connection.recoveryStatus;
+  }
+
+  subscribeRecovery(listener: () => void) {
+    return this.connection.subscribeRecovery(listener);
+  }
+
+  confirmRecoverySave(...args: Parameters<typeof this.connection.confirmSave>) {
+    return this.connection.confirmSave(...args);
+  }
 
   createSceneRaster() {
     return this.connection.createSceneRaster();
@@ -80,7 +105,7 @@ export class PdfWorkerSession {
     signal?: AbortSignal,
   ) {
     return openWorkerConnection<Operation, PdfInputLimits>(
-      engineModule(engine),
+      engine,
       workerUrl,
       signal,
     );

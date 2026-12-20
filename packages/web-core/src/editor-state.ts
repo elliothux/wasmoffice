@@ -5,6 +5,7 @@ export type EditorFormat = "docx" | "xlsx" | "pptx" | "pdf";
 export interface EditorOutput {
   readonly documentId: string;
   readonly revision: number;
+  readonly contentRevision?: number;
   readonly format: EditorFormat | "csv" | "png" | "jpeg" | "html" | "markdown";
   readonly bytes: Uint8Array;
   /** Disk-backed package. Present when `bytes` would be too large to hold. */
@@ -175,6 +176,7 @@ export class EditorState<T> {
       revision,
       format,
       bytes,
+      ...(canConfirmSave ? { contentRevision } : {}),
       ...(blob ? { blob } : {}),
       ...(delivery?.stream ? { stream: delivery.stream } : {}),
       ...(delivery?.fileHandle ? { fileHandle: delivery.fileHandle } : {}),
@@ -193,11 +195,16 @@ export class EditorState<T> {
     const contentRevision = this.saveOutputs.get(output);
     if (output.format !== this.format || contentRevision === undefined)
       throw new Error("Only original-format output can confirm a save");
-    if (output.revision < this.value.savedRevision) return;
+    this.restoreSavedRevision(output.revision, contentRevision);
+  }
+
+  restoreSavedRevision(revision: number, contentRevision: number): void {
+    if (revision < this.value.savedRevision || revision > this.value.revision)
+      return;
     this.savedContentRevision = contentRevision;
     this.publish({
       ...this.value,
-      savedRevision: output.revision,
+      savedRevision: revision,
       modified:
         (this.value.contentRevision ?? this.value.revision) !== contentRevision,
     });

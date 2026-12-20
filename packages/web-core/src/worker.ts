@@ -5,7 +5,11 @@ import {
   type WorkerControl,
   type WorkerMessage,
   type WorkerOperation,
+  type RecoveryPoint,
+  type RecoveryRequest,
+  type RecoveryReceipt,
 } from "./protocol.js";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import { WorkerQueue, workerYield } from "./worker-queue.js";
 import { OutlineDelta } from "@wasmoffice/wasm/abi/outline-delta";
 import { SceneStrings, visitScenes } from "@wasmoffice/wasm/abi/flat-scene";
@@ -29,6 +33,11 @@ type SessionLifecycle = {
   inputLimits(): unknown;
   addFont(bytes: Uint8Array, identity: string): void;
   close(): void;
+  recoveryClock: string | undefined;
+  recoveryStep(
+    operation: "recoveryPoint" | "recoveryCheck" | "recoveryAdvance",
+    point?: RecoveryPoint,
+  ): RecoveryPoint;
 };
 
 export class WorkerDocument<
@@ -64,7 +73,11 @@ export class WorkerDocument<
 function isWorkerControl<Command extends { operation: string }>(
   request: WorkerOperation<Command>,
 ): request is WorkerControl {
-  return request.operation === "initialize" || request.operation === "font";
+  return (
+    request.operation === "initialize" ||
+    request.operation === "font" ||
+    request.operation === "recoveryPoint"
+  );
 }
 
 export function serveDocument<
@@ -76,14 +89,55 @@ export function serveDocument<
 ): void {
   const document = new WorkerDocument(instantiate);
   serveWorker<WorkerOperation<Command>>(
-    async (request, signal) => {
+    async (request, signal, recovery, confirm) => {
       if (isWorkerControl(request)) {
         if (request.operation === "initialize")
           return document.initialize(request.module);
+        if (request.operation === "recoveryPoint")
+          return document.session().recoveryStep("recoveryPoint");
         document.session().addFont(request.bytes, request.identity);
         return null;
       }
-      return execute(document.session(), request, signal);
+      const session = document.session();
+      if (!recovery) return execute(session, request, signal);
+      const { before, expected, clock } = recovery;
+      const next = { sequence: before.sequence + 1, revision: before.revision };
+      session.recoveryStep("recoveryCheck", next);
+      session.recoveryClock = clock;
+      try {
+        const value = await execute(session, request, signal);
+        const { revision } = session.recoveryStep("recoveryPoint");
+        if (
+          expected &&
+          (expected.sequence !== next.sequence ||
+            expected.revision !== revision)
+        ) {
+          visitBitmaps(value, (bitmap) => bitmap.close());
+          throw new DocumentError("worker", "Recovery result diverged", "", -1);
+        }
+        const point = session.recoveryStep("recoveryAdvance", {
+          ...next,
+          revision,
+        });
+        if (expected) {
+          visitBitmaps(value, (bitmap) => bitmap.close());
+          return point;
+        }
+        confirm?.(point);
+        return value;
+      } catch (error) {
+        const current = session.recoveryStep("recoveryPoint");
+        if (current.revision !== before.revision)
+          throw new DocumentError(
+            "worker",
+            "Worker did not confirm the edit",
+            "",
+            -1,
+          );
+        throw error;
+      } finally {
+        session.recoveryClock = undefined;
+      }
     },
     () => document.release(),
   );
@@ -137,7 +191,12 @@ function fileBuffers(value: unknown): ArrayBuffer[] {
 
 /** Prioritize input and retain document ownership in one Worker. */
 export function serveWorker<Operation extends { operation: string }>(
-  dispatch: (request: Operation, signal: AbortSignal) => Promise<unknown>,
+  dispatch: (
+    request: Operation,
+    signal: AbortSignal,
+    recovery?: RecoveryRequest,
+    confirm?: (point: RecoveryPoint) => void,
+  ) => Promise<unknown>,
   release?: () => void,
 ): void {
   const outlines = new OutlineDelta("worker");
@@ -192,6 +251,7 @@ export function serveWorker<Operation extends { operation: string }>(
           globalThis.postMessage(response, { transfer });
         });
       let value: unknown;
+      let committed = false;
       try {
         if (release && request.command.operation === "release") {
           release();
@@ -203,8 +263,21 @@ export function serveWorker<Operation extends { operation: string }>(
         } else {
           value = isRasterCommand(request.command)
             ? await rasters.execute(request.command)
-            : await dispatch(request.command, signal);
-          signal.throwIfAborted();
+            : await dispatch(
+                request.command,
+                signal,
+                request.recovery,
+                (point) => {
+                  const receipt: RecoveryReceipt = {
+                    targetId: request.id,
+                    recovery: "committed",
+                    ...point,
+                  };
+                  globalThis.postMessage(receipt);
+                  committed = true;
+                },
+              );
+          if (!committed) signal.throwIfAborted();
           visitScenes(value, ({ flatScene, outlines }) => {
             if (
               !(flatScene instanceof ArrayBuffer) ||
@@ -226,7 +299,7 @@ export function serveWorker<Operation extends { operation: string }>(
         visitBitmaps(value, (bitmap) => bitmap.close());
         if (signal.reason === workerYield) return;
         globalThis.postMessage(
-          signal.aborted
+          signal.aborted && !committed
             ? cancelledResponse(request.id)
             : errorResponse(request.id, error),
         );
@@ -239,6 +312,7 @@ export function serveWorker<Operation extends { operation: string }>(
   ) => {
     const message = event.data;
     if ("command" in message) queue.push(message);
+    else if (message.operation === "heartbeat") globalThis.postMessage(message);
     else queue.cancel(message.targetId);
   };
 }

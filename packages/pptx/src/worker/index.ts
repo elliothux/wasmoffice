@@ -131,7 +131,11 @@ async function execute(
     command.change.file instanceof Blob
   ) {
     const file = command.change.file;
-    const described = await describeExternalMedia(file, signal);
+    const described = await describeExternalMedia(
+      file,
+      command.revision,
+      signal,
+    );
     const { file: _ignored, ...change } = command.change;
     const prepared = {
       ...command,

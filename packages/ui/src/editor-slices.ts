@@ -84,6 +84,7 @@ export function interactionLock(state: UiSnapshot) {
     editDisabled:
       disabled ||
       state.mode === "view" ||
+      !!state.file?.recoveryStatus?.().blocked ||
       !!document?.recoveryNeeded ||
       !!document?.readOnlyReason,
     recoveryNeeded: !!document?.recoveryNeeded,
@@ -95,7 +96,7 @@ export function editorSlices<E extends EditorHost>(
   options: EditorOptions,
   product: Product<E>,
 ) {
-  const { document } = state;
+  const { document, file } = state;
   const outputMessage =
     state.feedback?.kind === "output" ? state.message : undefined;
   return {
@@ -115,6 +116,8 @@ export function editorSlices<E extends EditorHost>(
       commentAuthor: options.commentAuthor,
     },
     status: {
+      recoveryBlocked: !!file?.recoveryStatus?.().blocked,
+      unconfirmedEdit: !!file?.recoveryStatus?.().unconfirmed,
       page: document?.page,
       pageCount: document?.pageCount,
       zoom: document?.zoom,
