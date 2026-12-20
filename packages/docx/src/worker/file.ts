@@ -1,4 +1,5 @@
 import { DocumentError, type Budget } from "@wasmoffice/wasm/abi/session";
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import {
   coalescedRangeSource,
   readDocumentRanges,
@@ -12,7 +13,7 @@ export type DocxFileCommand =
   | { operation: "fileBudgetDocx" }
   | {
       operation: "openDocxFile";
-      file: Blob;
+      file: Blob | HttpRangeFile;
       budget?: Budget;
     }
   | { operation: "rangeStatsDocx" };
@@ -22,15 +23,16 @@ const opened = new WeakMap<FoundationSession, CoalescedRead>();
 export function docxRangeStats(
   session: FoundationSession,
 ): RangeReadStats | null {
-  return opened.get(session)?.stats ?? null;
+  const read = opened.get(session);
+  return read ? { ...read.stats, ...session.readerMetrics() } : null;
 }
 
 export async function openDocxFile(
   session: FoundationSession,
-  file: Blob,
+  file: Blob | HttpRangeFile,
   budget?: Budget,
+  signal?: AbortSignal,
 ): Promise<unknown> {
-  if (!(file instanceof Blob)) throw new TypeError("Expected a DOCX file");
   const read = coalescedRangeSource(file, session);
   opened.set(session, read);
   const chosen = budget ?? session.fileBudget();
@@ -41,6 +43,7 @@ export async function openDocxFile(
       read.source,
       () => session.indexReader(),
       (bytes) => session.supplyRange(bytes),
+      signal,
     );
     read.stats.indexMs = performance.now() - indexStarted;
     read.stats.indexedRows = index.indexedRows;
@@ -50,6 +53,7 @@ export async function openDocxFile(
       read.source,
       () => session.targetReader(),
       (bytes) => session.supplyRange(bytes),
+      signal,
     );
     read.stats.targetMs = performance.now() - targetStarted;
     return query;
@@ -88,8 +92,22 @@ export async function saveDocxStream(
   }
 }
 
-export function openedDocx(
+export async function readDocxFile<T>(
   session: FoundationSession,
-): CoalescedRead | undefined {
-  return opened.get(session);
+  run: () => T,
+  signal: AbortSignal,
+): Promise<T> {
+  const read = opened.get(session);
+  if (!read) return run();
+  try {
+    return await readDocumentRanges(
+      read.source,
+      run,
+      (bytes) => session.supplyRange(bytes),
+      signal,
+    );
+  } catch (error) {
+    session.cancelRange();
+    throw error;
+  }
 }

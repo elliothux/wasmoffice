@@ -2,16 +2,19 @@
 export async function writeSavePort(
   port: MessagePort,
   signal: AbortSignal | undefined,
-  write: (emit: (chunk: Uint8Array) => Promise<void>) => Promise<void>,
+  write: (
+    emit: (chunk: Uint8Array) => Promise<void>,
+    signal: AbortSignal,
+  ) => Promise<void>,
 ): Promise<void> {
   let pending: (() => void) | undefined;
-  let cancelled = signal?.aborted ?? false;
+  const controller = new AbortController();
   const wake = () => {
     pending?.();
     pending = undefined;
   };
   const abort = () => {
-    cancelled = true;
+    controller.abort(signal?.reason);
     wake();
   };
   const onMessage = (event: MessageEvent<unknown>) => {
@@ -22,27 +25,27 @@ export async function writeSavePort(
       "cancel" in data &&
       data.cancel
     )
-      cancelled = true;
+      abort();
     wake();
   };
   signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
   port.addEventListener("message", onMessage);
   port.start();
   const ack = () =>
     new Promise<void>((resolve) => {
-      if (cancelled) resolve();
+      if (controller.signal.aborted) resolve();
       else pending = resolve;
     });
   try {
     await write(async (chunk) => {
-      if (cancelled || signal?.aborted)
-        throw new DOMException("Save was cancelled", "AbortError");
+      controller.signal.throwIfAborted();
       const copy = chunk.slice();
       port.postMessage(copy, [copy.buffer]);
       await ack();
-      if (cancelled || signal?.aborted)
-        throw new DOMException("Save was cancelled", "AbortError");
-    });
+      controller.signal.throwIfAborted();
+    }, controller.signal);
+    controller.signal.throwIfAborted();
     port.postMessage({ done: true });
   } catch (error) {
     port.postMessage({

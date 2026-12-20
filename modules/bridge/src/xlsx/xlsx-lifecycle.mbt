@@ -69,7 +69,22 @@ let lifecycle_handlers : Map[
   "fileBudgetXlsx": (_context, _input) => {
     archive_budget(budget=@archive.Budget::range_file())
   },
-  "startXlsxReader": (context, input) => context.start_xlsx_reader(input),
+  "startXlsxReader": (context, input) => {
+    @archive.start_reader_metrics()
+    context.start_xlsx_reader(input)
+  },
+  "readerMetricsXlsx": (context, _input) => {
+    let (cache, inflate) = @archive.reader_metrics()
+    let ranges = match context.ranged {
+      Some(ranged) => ranged.ranges.peak_bytes()
+      None => 0
+    }
+    {
+      "peakRangeBytes": ToJson::to_json(ranges),
+      "peakEntryCacheBytes": ToJson::to_json(cache),
+      "peakInflateBufferBytes": ToJson::to_json(inflate),
+    }
+  },
   "indexXlsxReader": (context, _input) => context.index_xlsx_reader(),
   "targetXlsxReader": (context, input) => context.target_xlsx_reader(input),
   "cancelXlsxRange": (context, _input) => {

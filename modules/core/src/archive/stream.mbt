@@ -587,7 +587,13 @@ pub fn EntryStream::pull(
   if finished {
     self.finish_crc(entry)
   }
-  (join_bytes(parts), self.done)
+  let output = join_bytes(parts)
+  if self.inflater is Some(inflater) {
+    measure_reader_payload(
+      inflate=2 * output.length() + inflater.scratch.length(),
+    )
+  }
+  (output, self.done)
 }
 
 ///|

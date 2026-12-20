@@ -47,7 +47,7 @@
 | [R2 架构精简、核心下沉与性能重构](../implemented/r2-architecture-and-performance.md) | 消除核心重算并缓存解析结果，统一命令协议与校验瘦身，渲染与图像逻辑下沉 MoonBit，响应合并与增量传输，排版/计算热点，单格式 Wasm 拆分与文档瘦身 | P0 / P1 | `implemented`。七个批次及登记兼容性复核已完成 |
 | [C0 真实文件可用性与兼容补齐](../implemented/c0-real-file-compatibility.md) | 首批 51 份候选文件能打开、主要内容可见，已支持操作可安全保存 | P0 / P1 | `implemented`；48 份正向与 3 份控制符合预期，128 条登记浏览器流程通过 |
 | [R3 保留场景渲染、按需媒体恢复与差分质量门禁](../implemented/r3-retained-scene-and-quality-gates.md) | 四格式增量编辑与保留场景、媒体按需采样与恢复、大型 PPTX 区间替图、同字体对照与独立质量门禁 | P0 / P1 | `implemented` |
-| [P15 单格式引擎、区间流式读写与崩溃重放](../p15-streaming-runtime-and-recovery.md) | 按格式加载，大文件可按需读写，Worker 丢失后恢复编辑 | P0 / P1 | P15.1–P15.4 已交付本地路径，P15.5 已验收。HTTP 区间和首屏观测待补 |
+| [P15 单格式引擎、区间流式读写与崩溃重放](../implemented/p15-streaming-runtime-and-recovery.md) | 按格式加载，大文件可按需读写，Worker 丢失后恢复编辑 | P0 / P1 | `implemented`。四格式本地及 HTTP 区间、首屏计量、恢复重放和首批容器验收 |
 | [P16 XLSX 公式、动态数组与数据兼容](../implemented/p16-xlsx-calculation-and-data-parity.md) | 复杂公式、数组溢出、数据分析、区域显示可靠重算并保存 | P0 / P1 | `implemented`。814 份原件中 188 份通过完整流程，保留四项原探针的兼容差异 |
 | [P17 DOCX 专业版式、CJK、表格绕排与内容控件](../implemented/p17-docx-layout-cjk-and-controls.md) | 编辑专业版式与模板，跨页保留布局和源结构 | P0 / P1 | `implemented`。147 份 DOCX 通过独立布局核对，138 份完成生命周期 |
 | [P18 PDF 字体色彩、原位编辑与转换](../implemented/p18-pdf-rendering-editing-and-conversion.md) | 阅读、编辑和转换专业 PDF，安全处理受保护结构 | P0 / P1 | `implemented`。154 份新上游原件通过独立验证 |
@@ -59,7 +59,7 @@
 
 R2、R3 和 C0 已交付增量传输、核心缓存、对象级降级和首批真实文件验收。统一账本按文件及操作登记后续资格。[兼容性矩阵](compatibility.md#当前证据账本)
 
-1. **P15** 收口单格式引擎，继续四格式区间读写、崩溃重放和 OOXML 容器验收。
+1. **P15（已完成）** 收口单格式引擎，交付四格式区间读写、崩溃重放和 OOXML 容器验收。
 2. **P16（已完成）** 交付 XLSX 公式、数据兼容与工作簿独立重算对照。
 3. **P17（已完成）** 交付 DOCX 专业布局、控件与 LibreOffice 独立验收。
 4. **P18（已完成）** 交付 PDF 专业阅读、原位编辑、表单、加密另存及复杂转换。

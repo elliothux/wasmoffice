@@ -1,3 +1,4 @@
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
   RecoverableConnection,
@@ -117,16 +118,20 @@ export class PptxWorkerSession {
   }
 
   async openFile(
-    file: Blob,
+    file: Blob | HttpRangeFile,
     budget?: Budget,
     dateTime?: string,
+    signal?: AbortSignal,
   ): Promise<PptxQuery> {
-    return (await this.connection.request({
-      operation: "openPptxFile",
-      file,
-      ...(budget === undefined ? {} : { budget }),
-      dateTime: presentationDateTime(dateTime),
-    })) as PptxQuery;
+    return (await this.connection.request(
+      {
+        operation: "openPptxFile",
+        file,
+        ...(budget === undefined ? {} : { budget }),
+        dateTime: presentationDateTime(dateTime),
+      },
+      signal ? { signal } : undefined,
+    )) as PptxQuery;
   }
 
   async addFont(bytes: Uint8Array, identity: string): Promise<void> {

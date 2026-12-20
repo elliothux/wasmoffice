@@ -498,6 +498,7 @@ pub fn Package::read(
   )
   let decoded = self.source.read_checked(entry, ceiling, name)
   self.inflated += decoded.length()
+  measure_reader_payload(cache=self.inflated)
   self.cache[name] = decoded
   decoded
 }

@@ -1,6 +1,5 @@
 import { writeSavePort } from "@wasmoffice/web-core/save-port";
 import { writeStreamSave } from "@wasmoffice/wasm/range-session";
-import { blobRangeSource } from "@wasmoffice/wasm/range-source";
 import type { PptxSession } from "../core/pptx.js";
 import { openedPptx } from "./file.js";
 import { readExternalMedia } from "./external-media.js";
@@ -16,8 +15,7 @@ function saveSource(session: PptxSession, revision: number) {
       cancelStream: () => session.cancelStream(),
       supplyRange: (bytes: Uint8Array) => session.supplyRange(bytes),
     },
-    // The coalesced reader retains every byte. A save must not keep the package.
-    source: opened ? blobRangeSource(opened.file) : undefined,
+    source: opened?.raw,
   };
 }
 
@@ -59,7 +57,7 @@ export async function savePptxToPort(
   signal?: AbortSignal,
 ): Promise<void> {
   const { stream, source } = saveSource(session, revision);
-  await writeSavePort(port, signal, (emit) =>
-    writeStreamSave(stream, source, emit, signal, readExternalMedia),
+  await writeSavePort(port, signal, (emit, saveSignal) =>
+    writeStreamSave(stream, source, emit, saveSignal, readExternalMedia),
   );
 }

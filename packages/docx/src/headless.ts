@@ -1,3 +1,4 @@
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
   RecoverableConnection,
@@ -98,12 +99,19 @@ export class DocxWorkerSession {
     })) as Budget;
   }
 
-  async openFile(file: Blob, budget?: Budget): Promise<EditState> {
-    return (await this.connection.request({
-      operation: "openDocxFile",
-      file,
-      ...(budget === undefined ? {} : { budget }),
-    })) as EditState;
+  async openFile(
+    file: Blob | HttpRangeFile,
+    budget?: Budget,
+    signal?: AbortSignal,
+  ): Promise<EditState> {
+    return (await this.connection.request(
+      {
+        operation: "openDocxFile",
+        file,
+        ...(budget === undefined ? {} : { budget }),
+      },
+      signal ? { signal } : undefined,
+    )) as EditState;
   }
 
   async rangeStats(): Promise<RangeReadStats | null> {

@@ -9,8 +9,10 @@ import type { PptxSession } from "../core/pptx.js";
 import type { PptxQuery, PptxResult } from "../core/pptx.js";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import {
+  forgetPptxFile,
   openedPptx,
   pptxRangeStats,
+  readPptxAsset,
   readPptxFile,
   rememberPptxFile,
   type PptxFileCommand,
@@ -51,23 +53,28 @@ async function execute(
     command.operation === "openPptxFile" ||
     command.operation === "openPptx" ||
     command.operation === "createPptx"
-  )
+  ) {
     clearExternalMedia();
+    forgetPptxFile(session);
+  }
   if (command.operation === "savePptxStream")
     return savePptxToPort(session, command.revision, command.port, signal);
   if (command.operation === "openPptxFile") {
     const { file, dateTime } = command;
-    if (!(file instanceof Blob)) throw new TypeError("Expected a PPTX file");
     const budget = command.budget ?? session.fileBudget();
     const read = rememberPptxFile(session, file);
     const started = performance.now();
     session.startReader(file.size, budget, dateTime);
     try {
-      const result = await readPptxFile(session, () => session.openReader());
+      const result = await readPptxFile(
+        session,
+        () => session.openReader(),
+        signal,
+      );
       read.stats.targetMs = performance.now() - started;
       return result;
     } catch (error) {
-      read.invalidate();
+      forgetPptxFile(session);
       throw error;
     }
   }
@@ -77,10 +84,12 @@ async function execute(
     const opened = openedPptx(session);
     if (opened) {
       try {
-        const span = await readPptxFile(session, () =>
-          session.mediaSpan(command.key),
+        const span = await readPptxFile(
+          session,
+          () => session.mediaSpan(command.key),
+          signal,
         );
-        return opened.file.slice(span.offset, span.offset + span.length);
+        return await readPptxAsset(opened, span, signal);
       } catch (error) {
         if (
           !(error instanceof DocumentError) ||
@@ -97,15 +106,19 @@ async function execute(
     const opened = openedPptx(session);
     if (opened) {
       try {
-        const span = await readPptxFile(session, () =>
-          session.imageSpan(command.key),
+        const span = await readPptxFile(
+          session,
+          () => session.imageSpan(command.key),
+          signal,
         );
-        const header = await readPptxFile(session, () =>
-          session.imageHeader(command.key),
+        const header = await readPptxFile(
+          session,
+          () => session.imageHeader(command.key),
+          signal,
         );
         return {
           kind: "encoded",
-          bytes: opened.file.slice(span.offset, span.offset + span.length),
+          bytes: await readPptxAsset(opened, span, signal),
           header: {
             width: header.width,
             height: header.height,
@@ -144,7 +157,7 @@ async function execute(
     };
     const run = <T>(operation: () => T) =>
       openedPptx(session)
-        ? readPptxFile(session, operation)
+        ? readPptxFile(session, operation, signal)
         : Promise.resolve(operation());
     const before = await run(() => session.execute({ operation: "queryPptx" }));
     const previous = new Set(mediaKeys(before));
@@ -167,10 +180,12 @@ async function execute(
   ) {
     // The model stops for missing ranges before it publishes an edit or history step.
     const commit = { ...command, deferQuery: true };
-    await readPptxFile(session, () => session.execute(commit));
+    await readPptxFile(session, () => session.execute(commit), signal);
     // The new selection can reference cold parts. Read them without replaying the edit.
-    return readPptxFile(session, () =>
-      session.execute({ operation: "queryPptx" }),
+    return readPptxFile(
+      session,
+      () => session.execute({ operation: "queryPptx" }),
+      signal,
     );
   }
   if (
@@ -198,7 +213,7 @@ async function execute(
     command.operation === "inkShowPptx" ||
     command.operation === "mediaShowPptx"
   )
-    return readPptxFile(session, () => session.execute(command));
+    return readPptxFile(session, () => session.execute(command), signal);
   try {
     return session.execute(command);
   } catch (error) {

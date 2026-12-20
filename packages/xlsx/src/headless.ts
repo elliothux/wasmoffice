@@ -1,3 +1,4 @@
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
   RecoverableConnection,
@@ -102,18 +103,22 @@ export class XlsxWorkerSession {
   }
 
   async openFile(
-    file: Blob,
+    file: Blob | HttpRangeFile,
     budget?: Budget,
     date?: string,
     row?: number,
+    signal?: AbortSignal,
   ): Promise<XlsxQuery> {
-    return (await this.connection.request({
-      operation: "openXlsxFile",
-      file,
-      ...(budget === undefined ? {} : { budget }),
-      date: spreadsheetDate(date),
-      ...(row === undefined ? {} : { row }),
-    })) as XlsxQuery;
+    return (await this.connection.request(
+      {
+        operation: "openXlsxFile",
+        file,
+        ...(budget === undefined ? {} : { budget }),
+        date: spreadsheetDate(date),
+        ...(row === undefined ? {} : { row }),
+      },
+      signal ? { signal } : undefined,
+    )) as XlsxQuery;
   }
 
   async rangeStats(): Promise<RangeReadStats | null> {

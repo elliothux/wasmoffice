@@ -1,5 +1,10 @@
 import { DocumentError } from "./abi/session.js";
-import { readSourceRanges, type RangeSource } from "./range-source.js";
+import {
+  fileRangeSource,
+  readSourceRanges,
+  type HttpRangeFile,
+  type RangeSource,
+} from "./range-source.js";
 
 /** Bytes the host actually fetched, separate from the engine's index progress. */
 export interface RangeReadStats {
@@ -10,11 +15,16 @@ export interface RangeReadStats {
   targetMs: number;
   indexedRows: number;
   indexComplete: boolean;
+  peakCacheBytes: number;
+  peakRangeBytes?: number;
+  peakEntryCacheBytes?: number;
+  peakInflateBufferBytes?: number;
 }
 
 export interface CoalescedRead {
   source: RangeSource;
-  file: Blob;
+  file: Blob | HttpRangeFile;
+  raw: RangeSource;
   stats: RangeReadStats;
   invalidate(): void;
 }
@@ -62,36 +72,11 @@ function covered(
   return out;
 }
 
-function remember(
-  spans: FetchedSpan[],
-  offset: number,
-  bytes: Uint8Array,
-): void {
-  let start = offset;
-  let merged = bytes;
-  const kept: FetchedSpan[] = [];
-  for (const span of spans) {
-    const spanEnd = span.offset + span.bytes.byteLength;
-    const mergedEnd = start + merged.byteLength;
-    if (spanEnd < start || span.offset > mergedEnd) {
-      kept.push(span);
-      continue;
-    }
-    const nextStart = Math.min(start, span.offset);
-    const nextEnd = Math.max(mergedEnd, spanEnd);
-    const combined = new Uint8Array(nextEnd - nextStart);
-    combined.set(span.bytes, span.offset - nextStart);
-    combined.set(merged, start - nextStart);
-    start = nextStart;
-    merged = combined;
-  }
-  kept.push({ offset: start, bytes: merged });
-  kept.sort((left, right) => left.offset - right.offset);
-  spans.splice(0, spans.length, ...kept);
-}
-
-/** Merge adjacent range requests and never fetch a file byte twice. */
-export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
+/** Merge adjacent range requests within a bounded cache. */
+export function coalescedRangeSource(
+  file: Blob | HttpRangeFile,
+  owner: object,
+): CoalescedRead {
   const generation = (generations.get(owner) ?? 0) + 1;
   generations.set(owner, generation);
   const stats: RangeReadStats = {
@@ -102,9 +87,12 @@ export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
     targetMs: 0,
     indexedRows: 0,
     indexComplete: false,
+    peakCacheBytes: 0,
   };
   const spans: FetchedSpan[] = [];
   const windowLimit = 1024 * 1024;
+  const cacheLimit = 32 * windowLimit;
+  const input = fileRangeSource(file);
   const stale = (offset: number): DocumentError => {
     spans.splice(0, spans.length);
     return new DocumentError(
@@ -114,10 +102,32 @@ export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
       offset,
     );
   };
+  const raw: RangeSource = {
+    size: file.size,
+    async read(offset, length, signal) {
+      signal?.throwIfAborted();
+      if ((generations.get(owner) ?? 0) !== generation) throw stale(offset);
+      const bytes = await input.read(offset, length, signal);
+      signal?.throwIfAborted();
+      if ((generations.get(owner) ?? 0) !== generation) throw stale(offset);
+      if (bytes.byteLength !== length)
+        throw new DocumentError(
+          "truncated-source",
+          "Incomplete source range",
+          "",
+          offset,
+        );
+      stats.bytesRead += bytes.byteLength;
+      stats.rangeReads += 1;
+      return bytes;
+    },
+  };
   const source: RangeSource = {
     size: file.size,
-    async read(offset, length) {
+    async read(offset, length, signal) {
+      signal?.throwIfAborted();
       if ((generations.get(owner) ?? 0) !== generation) throw stale(offset);
+      if (length > windowLimit) return raw.read(offset, length, signal);
       for (let attempt = 0; attempt < 64; attempt += 1) {
         const hit = covered(spans, offset, length);
         if (hit) return hit;
@@ -145,21 +155,25 @@ export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
         }
         const window = fetchEnd - fetchAt;
         if (!Number.isSafeInteger(window) || window <= 0) break;
-        const bytes = new Uint8Array(
-          await file.slice(fetchAt, fetchEnd).arrayBuffer(),
+        let retained = spans.reduce(
+          (total, span) => total + span.bytes.length,
+          0,
         );
-        if ((generations.get(owner) ?? 0) !== generation) throw stale(offset);
-        if (bytes.byteLength !== window) {
-          throw new DocumentError(
-            "truncated-source",
-            "Incomplete source range",
-            "",
-            offset,
+        while (retained + window > cacheLimit) {
+          const index = spans.findIndex(
+            (span) =>
+              span.offset >= offset + length ||
+              span.offset + span.bytes.length <= offset,
           );
+          if (index < 0) return raw.read(offset, length, signal);
+          retained -= spans.splice(index, 1)[0]!.bytes.length;
         }
-        stats.bytesRead += bytes.byteLength;
-        stats.rangeReads += 1;
-        remember(spans, fetchAt, bytes);
+        const bytes = await raw.read(fetchAt, window, signal);
+        spans.push({ offset: fetchAt, bytes });
+        stats.peakCacheBytes = Math.max(
+          stats.peakCacheBytes,
+          retained + window,
+        );
       }
       throw new DocumentError(
         "invalid-source",
@@ -172,6 +186,7 @@ export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
   return {
     source,
     file,
+    raw,
     stats,
     invalidate() {
       spans.splice(0, spans.length);
@@ -187,11 +202,12 @@ export async function readDocumentRanges<T>(
   source: RangeSource,
   run: () => T,
   supply: (bytes: Uint8Array) => void,
+  signal?: AbortSignal,
 ): Promise<T> {
   let previous = "";
   for (;;) {
     try {
-      return await readSourceRanges(source, run, supply);
+      return await readSourceRanges(source, run, supply, signal);
     } catch (error) {
       if (
         !(error instanceof DocumentError) ||
@@ -233,20 +249,16 @@ export async function writeStreamSave(
   signal?: AbortSignal,
   readHost?: (part: string, at: number, length: number) => Promise<Uint8Array>,
 ): Promise<void> {
-  const begin = () => session.beginStream();
-  if (source) {
-    await readDocumentRanges(source, begin, (bytes) =>
-      session.supplyRange(bytes),
-    );
-  } else begin();
   try {
+    const supply = (bytes: Uint8Array) => session.supplyRange(bytes);
+    const begin = () => session.beginStream();
+    if (source) await readDocumentRanges(source, begin, supply, signal);
+    else begin();
     for (;;) {
       signal?.throwIfAborted();
       const pull = () => session.pullStream();
       const piece = source
-        ? await readDocumentRanges(source, pull, (bytes) =>
-            session.supplyRange(bytes),
-          )
+        ? await readDocumentRanges(source, pull, supply, signal)
         : pull();
       if (piece.host) {
         if (!readHost) throw new Error("Save is missing external media");

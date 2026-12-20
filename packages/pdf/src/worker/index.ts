@@ -50,6 +50,7 @@ async function readFile<T>(
             signal.throwIfAborted();
             session.supplyRange(bytes);
           },
+          signal,
         );
       } catch (error) {
         if (
@@ -77,7 +78,7 @@ async function execute(
   if (command.operation === "savePdfStream") {
     const file = files.get(session);
     if (!file) throw new Error("PDF is not range-backed");
-    await writeSavePort(command.port, signal, (emit) =>
+    await writeSavePort(command.port, signal, (emit, saveSignal) =>
       writeStreamSave(
         {
           beginStream: () => session.beginStream(command.revision),
@@ -87,14 +88,13 @@ async function execute(
         },
         file,
         emit,
-        signal,
+        saveSignal,
       ),
     );
     return null;
   }
   if (command.operation === "openPdfFile") {
     const { file } = command;
-    if (!(file instanceof Blob)) throw new TypeError("Expected a PDF file");
     session.startReader(
       file.size,
       command.budget ?? session.defaultFileBudget(),
@@ -116,7 +116,7 @@ async function execute(
         file.size > 8 * 1024 * 1024
       )
         throw error;
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      const bytes = await source.read(0, file.size, signal);
       signal.throwIfAborted();
       const bounded = session.defaultPdfBudget();
       const budget = command.budget ?? session.defaultFileBudget();

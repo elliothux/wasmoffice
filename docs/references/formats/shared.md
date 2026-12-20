@@ -245,7 +245,11 @@ MoonBit 的 archive、OPC 和 PPTX 提供 `open_reader(size, read_at, budget)`�
 
 读取条目时，核心每次最多取 256 KiB 的压缩数据，校验解压长度和 CRC 后缓存条目。保存按段校验未缓存的原始条目，保留解压器状态和 CRC。校验完成后分段复制未改动条目的原始记录，再写中央目录。核心在各段完成时记录进度，Worker 可释放已处理的源字节。保存接口返回完整 ZIP 字节，调用方须为输出预留内存。
 
-浏览器 PPTX、DOCX 和 XLSX Worker 的 `openFile(blob, budget?)` 按 Wasm 请求的偏移和长度调用 `Blob.slice()`。相邻请求合并到最多 1 MiB，且不超过 64 MiB 的单次上限。新的打开会使上一次会话的区间缓存失效。Wasm 保留 ZIP 索引和已解析的文档，在缺少字节的位置继续读取。DOCX 与 XLSX 先返回索引就绪，再返回目标页或目标行的普通查询。XLSX 远处行用 `row-index-required` 报告已索引行数，不把进度当成最终失败。图片、嵌入对象和播放媒体按需取源字节。DOCX 与 XLSX 的默认源文件及输出各限 256 MiB，单条目 64 MiB，累计解压 512 MiB。PPTX 区间文件和流式输出各限 8 GiB，单条目 2 GiB，累计 8 GiB，内存解压条目限 256 MiB。默认中央目录仍受 32 MiB `retainedBytes` 限制。三个编辑器都对超过内存输入预算的本地文件使用此入口。
+浏览器 DOCX、XLSX 和 PPTX Worker 的 `openFile(source, budget?)` 接受本地 Blob 或 [SDK 固定版本的 HTTP 区间源](../sdk.md#remote-documents-over-http)。Worker 合并请求时最多预读 1 MiB，较大的精确请求绕过预读缓存，单次仍受 64 MiB 上限。Worker 保留至多 32 MiB 的源区间，Wasm 桥保留至多 64 MiB 的补读区间。新的候选独立读源，打开成功才替换当前会话。
+
+DOCX 与 XLSX 先完成包索引，再返回目标页或目标行。XLSX 通过 `row-index-required` 继续索引远处行。本地文件超过整文件预算时自动进入区间路径。DOCX 的 OLE 加密包仍需整文件字节路径。图片、嵌入对象和媒体按需读取。PPTX 的远程已存储图片或媒体预览最多组装 256 MiB，保存可分段复制更大的条目。本地大媒体继续使用 Blob 切片。默认中央目录仍受 32 MiB `retainedBytes` 限制。默认区间归档预算见 `Budget::range_file()`。宿主可收紧预算。
+
+`rangeStats()` 返回 Worker 实际读取量、读取次数、索引进度及峰值。`peakCacheBytes` 计 Worker 保留的源区间，`peakRangeBytes` 计 Wasm 桥保留的补读区间，`peakEntryCacheBytes` 计单个归档的解码后条目缓存。`peakInflateBufferBytes` 计整条目解压的输出缓冲区和暂存区，或流式解压单次输出、片段和暂存区。各峰值单独记录，不包含模型、画布、浏览器网络缓冲区或解压器内部状态。
 
 `begin*Stream`、`pull*Stream` 和 `cancel*Stream` 每次写出至多 256 KiB，偏移使用十进制文本。改写的条目尺寸和本地头偏移须小于 ZIP32 保留值 `0xFFFFFFFF`。中央目录达到 ZIP32 计数、大小或偏移保留值时使用 ZIP64 尾记录。宿主只在 `validated` 为真后提交输出。取消和失败保留当前编辑与保存修订。未改包按原始字节复制。PPTX 区间会话支持替图与历史操作。Worker 在核心提交前补齐所需区间，提交后的状态查询可以独立补读。
 

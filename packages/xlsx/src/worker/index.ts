@@ -40,6 +40,7 @@ serveDocument(
         command.budget,
         command.date,
         command.row,
+        signal,
       );
     }
     if (command.operation === "saveXlsx")
@@ -48,12 +49,16 @@ serveDocument(
     const execute = <C extends XlsxCommand>(next: C) => {
       const open = openedXlsx(session);
       const run = () => session.execute(next);
-      return open ? readDocumentRanges(open.source, run, supply) : run();
+      return open
+        ? readDocumentRanges(open.source, run, supply, signal)
+        : run();
     };
     const executeWire = <C extends XlsxCommand>(next: C) => {
       const open = openedXlsx(session);
       const run = () => session.executeWire(next);
-      return open ? readDocumentRanges(open.source, run, supply) : run();
+      return open
+        ? readDocumentRanges(open.source, run, supply, signal)
+        : run();
     };
     if (
       command.operation === "prepareXlsxPictures" ||

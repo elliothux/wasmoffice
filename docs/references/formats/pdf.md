@@ -245,7 +245,7 @@ MoonBit 的 `PdfRangeReader::new(size, read_at, budget)` 接收长度固定的�
 
 区间内容解析每轮最多处理 8192 个词法单元。续跑保留游标、操作数和已解析指令，余下工作及解码预算沿用同一内容流的额度。操作完成或取消后释放临时对象和解析状态。页面、目录及元数据共用同一源。
 
-`PdfWorkerSession.openFile(blob, budget?, signal?)` 打开区间源。`rangeStats()` 返回 Worker 实际请求的 Blob 字节数和次数。Worker 使用 `Blob.slice()`，短读取使用最多 4 MiB 的 1 KiB 块缓存。React 在本地 `File` 超过默认 64 MiB 整文件预算时自动使用区间入口。区间文件和流式输出默认各 512 MiB，宿主可以收紧 `fileBudget`。未加密文件支持翻页、文字选择和页面图像输出。损坏索引可在 8 MiB 内转入既有安全恢复，恢复会话保护编辑。
+`PdfWorkerSession.openFile(source, budget?, signal?)` 接受本地 Blob 或 [SDK 固定版本的 HTTP 区间源](../sdk.md#remote-documents-over-http)。`rangeStats()` 返回 Worker 实际读取的源字节和次数。短读取使用最多 4 MiB 的 1 KiB 块缓存。React 在本地 `File` 超过默认 64 MiB 整文件预算时自动使用区间入口。区间文件和流式输出默认各 512 MiB，宿主可以收紧 `fileBudget`。未加密文件支持翻页、文字选择和页面图像输出。损坏索引可在 8 MiB 内转入既有安全恢复，恢复会话保护编辑。HTTP 源补读、索引恢复和流式保存均校验同一版本。
 
 区间会话支持使用 `rotatePdfPages` 旋转已有页面，并沿用修订、撤销和重做。首次旋转先分批核对完整活动对象图、页面归属、签名、权限、内容流及可写版本。受保护输入返回 `protected-content`。区间会话保留普通历史版本、非零代数及其他编辑的保护。查询的 `rangeBacked` 标明区间会话，`canRotatePages` 标明当前旋转资格。脱敏只走具备完整语义与清理校验的独立入口，区间会话对此保持保护。
 

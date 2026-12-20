@@ -10,6 +10,10 @@ pub fn encrypted_office_streams(Bytes, Budget) -> (Bytes, Bytes)? raise @failure
 
 pub fn fit_budget_i32(Int64) -> Int32
 
+pub fn reader_metrics() -> (Int32, Int32)
+
+pub fn start_reader_metrics() -> Unit
+
 // Errors
 
 // Types and methods

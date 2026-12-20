@@ -41,6 +41,7 @@
 | P12 | [PPTX 核心功能](implemented/p12-pptx-core.md) | `implemented`：五批最低交付范围、对象/母版/复合内容、放映媒体及输出；复杂效果按 P14 扩展 |
 | P13 | [PDF 核心功能](implemented/p13-pdf-core.md) | `implemented`：六批最低范围、源对象编辑/页面关系、批注/表单、独立脱敏及原生 Office/结构化输出；复杂兼容按 P14 扩展 |
 | P14 | [兼容与性能](implemented/p14-compatibility-performance.md) | `implemented`：七个兼容批次、真实文件编辑与输出，以及 DOCX 首次布局优化 |
+| P15 | [单格式引擎、区间流式读写与崩溃重放](implemented/p15-streaming-runtime-and-recovery.md) | `implemented`。四格式本地及 HTTP 区间、恢复重放、首屏计量和首批 OOXML 容器验收 |
 | P16 | [XLSX 公式、动态数组与数据兼容](implemented/p16-xlsx-calculation-and-data-parity.md) | `implemented`：公式、富文本、透视、拆分视图及 188 份完整通过的上游原件 |
 | P17 | [DOCX 专业版式、CJK、表格绕排与内容控件](implemented/p17-docx-layout-cjk-and-controls.md) | `implemented`。147 份上游原件通过独立布局核对，138 份完成生命周期 |
 | P18 | [PDF 字体色彩、原位编辑与转换](implemented/p18-pdf-rendering-editing-and-conversion.md) | `implemented`。154 份新上游 PDF 原件通过独立验证 |
@@ -52,7 +53,6 @@
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P15 | [单格式引擎、区间流式读写与崩溃重放](p15-streaming-runtime-and-recovery.md) | P15.1–P15.4 已交付本地路径，P15.5 已验收。HTTP 区间和首屏观测待补 |
 | P20 | [次要与外围能力接入](p20-peripheral-capabilities.md) | `planned` |
 | P21 | [跨宿主与非浏览器运行时](p21-cross-host-runtime.md) | P21.1 无浏览器探针已通过，P21.2–P21.4 `planned` |
 

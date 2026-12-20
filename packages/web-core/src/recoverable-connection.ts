@@ -1,4 +1,5 @@
 import { DocumentError, type InputLimits } from "@wasmoffice/wasm/abi/session";
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type { Connection } from "./connection.js";
 import type {
   RequestOptions,
@@ -40,7 +41,7 @@ export type RecoveryScope =
 export interface RecoveryOptions {
   format: "docx" | "xlsx" | "pptx" | "pdf";
   name: string;
-  source?: Blob | Uint8Array | undefined;
+  source?: Blob | Uint8Array | HttpRangeFile | undefined;
   profile: Readonly<Record<string, string>>;
   scope?: RecoveryScope | undefined;
   signal: AbortSignal;
@@ -194,7 +195,11 @@ export class RecoverableConnection<
             format,
             key ?? [
               name,
-              source instanceof Blob ? source.size : source?.byteLength,
+              source instanceof Uint8Array
+                ? source.byteLength
+                : source instanceof Blob
+                  ? source.size
+                  : source,
             ],
           ],
           signal,

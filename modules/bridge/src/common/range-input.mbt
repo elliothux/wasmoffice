@@ -2,12 +2,18 @@
 pub struct RangeInput {
   priv ranges : Map[(Int64, Int32), Bytes]
   priv mut retained : Int32
+  priv mut peak : Int32
   priv mut needed : (Int64, Int32)?
 }
 
 ///|
 pub fn RangeInput::new() -> RangeInput {
-  { ranges: Map([]), retained: 0, needed: None, }
+  { ranges: Map([]), retained: 0, peak: 0, needed: None, }
+}
+
+///|
+pub fn RangeInput::peak_bytes(self : RangeInput) -> Int32 {
+  self.peak
 }
 
 ///|
@@ -90,6 +96,7 @@ pub fn RangeInput::supply(
   }
   self.ranges[(offset, length)] = bytes
   self.retained += length
+  self.peak = self.peak.max(self.retained)
   self.needed = None
 }
 

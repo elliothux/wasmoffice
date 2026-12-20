@@ -71,6 +71,15 @@ export class FoundationSession extends OfficeSession<DocxInputLimits> {
   }
 
   /** @internal Used by the file-owning Worker. */
+  readerMetrics(): {
+    peakRangeBytes: number;
+    peakEntryCacheBytes: number;
+    peakInflateBufferBytes: number;
+  } {
+    return this.call({ operation: "readerMetricsDocx" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
   cancelRange(): void {
     this.call({ operation: "cancelDocxRange" });
   }

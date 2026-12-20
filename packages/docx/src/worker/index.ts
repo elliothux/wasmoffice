@@ -10,11 +10,10 @@ import {
 } from "../core/docx-frame.js";
 import { exportDocxPdf, presentDocx } from "./presentation.js";
 import { prepareDocxPaste } from "./document-fragment-images.js";
-import { readDocumentRanges } from "@wasmoffice/wasm/range-session";
 import {
   docxRangeStats,
   openDocxFile,
-  openedDocx,
+  readDocxFile,
   saveDocxStream,
   type DocxFileCommand,
 } from "./file.js";
@@ -36,7 +35,7 @@ serveDocument(
       case "rangeStatsDocx":
         return docxRangeStats(session);
       case "openDocxFile":
-        return openDocxFile(session, command.file, command.budget);
+        return openDocxFile(session, command.file, command.budget, signal);
       case "saveDocx":
         return saveDocxStream(session, signal);
       case "presentDocx":
@@ -45,26 +44,26 @@ serveDocument(
         return exportDocxPdf(session, command, signal);
       case "dispatchFrame":
         await prepareDocxPaste(session, command.command);
-        return completeFrame(session.execute(command.command), (state) =>
-          presentDocx(
+        return completeFrame(
+          await readDocxFile(
             session,
-            {
-              operation: "presentDocx",
-              ...command.present,
-              selectionView: docxSelectionRequest(state),
-            },
+            () => session.execute(command.command),
             signal,
           ),
+          (state) =>
+            presentDocx(
+              session,
+              {
+                operation: "presentDocx",
+                ...command.present,
+                selectionView: docxSelectionRequest(state),
+              },
+              signal,
+            ),
         );
       default: {
         await prepareDocxPaste(session, command);
-        const open = openedDocx(session);
-        if (!open) return session.execute(command);
-        return readDocumentRanges(
-          open.source,
-          () => session.execute(command),
-          (bytes) => session.supplyRange(bytes),
-        );
+        return readDocxFile(session, () => session.execute(command), signal);
       }
     }
   },

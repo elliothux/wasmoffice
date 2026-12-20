@@ -144,7 +144,7 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 
 [R0 通用渲染架构](../implemented/r0-renderer-foundation.md)细化本节的绘制职责，统一各格式核心与平台 Renderer 的数据、资源和更新设计。DOCX、XLSX、PPTX 与 PDF 已接入 Web，后续格式与宿主沿用同一合同。
 
-[R1 领域拆包与共享 Wasm 加载](../implemented/r1-domain-packages-shared-wasm.md)提供四格式的 `core`、`web`、`react`、`worker` 入口。宿主按文档格式加载对应的 Wasm 和 Worker，使用 `engineBuildIds` 识别产物。[单格式引擎分发](../p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)公共 Loader 按绝对 URL 与构建身份复用编译结果。同一运行环境中使用同一模块的文档可在同一 Wasm 实例中创建各自的上下文，复用已解析字体和基础字形轮廓。活动编辑器各自独占 Worker。后续编辑器可以接用已释放旧文档上下文的空闲 Worker。公共前端层由各格式导入，React 入口由宿主按需加载。接入方式见[开发说明](development.md)。
+[R1 领域拆包与共享 Wasm 加载](../implemented/r1-domain-packages-shared-wasm.md)提供四格式的 `core`、`web`、`react`、`worker` 入口。宿主按文档格式加载对应的 Wasm 和 Worker，使用 `engineBuildIds` 识别产物。[单格式引擎分发](../implemented/p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)公共 Loader 按绝对 URL 与构建身份复用编译结果。同一运行环境中使用同一模块的文档可在同一 Wasm 实例中创建各自的上下文，复用已解析字体和基础字形轮廓。活动编辑器各自独占 Worker。后续编辑器可以接用已释放旧文档上下文的空闲 Worker。公共前端层由各格式导入，React 入口由宿主按需加载。接入方式见[开发说明](development.md)。
 
 ### 调用边界
 
@@ -172,9 +172,19 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 
 刷新或恢复先查询核心状态，再重绘当前页。每次接受恢复请求递增 `recoveryAttempt`。执行时 `recoveryResult` 为 `running`，结束后为 `restored`、`degraded` 或 `failed`，分别表示恢复了视图、确认了文档状态但视图仍降级、或查不到可信状态。
 
+### Remote documents over HTTP
+
+The DOCX, XLSX, PPTX and PDF React components and `mountEditor` accept `{ name, url }` as `document`. The mounted editor accepts the same input through `open({ name, url })`. Use the native file extension in `name`. Relative HTTP(S) URLs resolve against the host page. The SDK rejects URL credentials and redirects.
+
+The SDK probes with `Range: bytes=0-0`. A `206` must provide that exact interval, a known positive total size within the file budget, a strong `ETag` and one byte of body. Each Worker read sends `Range` and `If-Match`. The SDK checks the returned interval, total size, ETag and body length before supplying bytes to the engine. The server must serve an identity-encoded representation. Cross-origin servers must allow the host origin and `Range`/`If-Match` through CORS and expose `Content-Range`, `ETag` and `Content-Encoding`. Same-origin requests use the browser’s same-origin credentials policy.
+
+An initial `200` uses the ordinary byte-open path when `Content-Length` is known and fits both the file and byte-open budgets. Later `200` responses fail. Cancelling a candidate aborts its outstanding reads. A failed or cancelled replacement keeps the current document and its unsaved edits. The server must keep the pinned representation available for future reads, saves and recovery. Native saves produce new bytes or a stream for the host’s existing save destination.
+
 ### Worker 丢失与跨会话恢复
 
 四格式 React 编辑器默认在同源 IndexedDB 保存确认日志。宿主可通过 `recovery` 提供稳定的文档键。同一个键应只用于同一原始输入。省略时使用格式、文件名和字节数定位日志，再核对源字节、引擎构建、打开参数、字体和 profile。设为 `false` 时使用当前会话内存恢复。从裸 `WebAssembly.Module` 加载的引擎只支持当前会话恢复。
+
+HTTP 区间输入使用绝对 URL、强 ETag 和源长度绑定恢复日志。Worker 丢失时按同一版本补读，跨会话重开时也须匹配该版本。原版本不可用时，界面保护编辑，并在已有确认副本时提供恢复下载。初始 `200` 的整文件快照也可作为原件下载。
 
 宿主可用 `recovery: { key, maxTransactions, maxBytes }` 收紧日志预算。默认上限为 16,384 个重放事务和 4 GiB 日志有效载荷。事务数包含检查点和尾日志。检查点解压后的命令元数据最多 32 MiB。确认副本另受格式输出预算和浏览器配额限制。
 

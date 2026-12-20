@@ -2,7 +2,7 @@
 
 状态：`implemented`。交付日期：2026-10-28。格式功能与限制归[格式合同](../references/formats.md)，接入方式与构建命令归[开发说明](../references/development.md)。
 
-R1 的记录保留当时的聚合分发形态。当前发布入口见 [P15.1](../p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底) 与[开发说明](../references/development.md#公开入口与共享加载)。
+R1 的记录保留当时的聚合分发形态。当前发布入口见 [P15.1](p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底) 与[开发说明](../references/development.md#公开入口与共享加载)。
 
 ## 交付结果
 

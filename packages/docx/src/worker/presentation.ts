@@ -14,6 +14,7 @@ import type {
   DocxPresentation,
 } from "../core/docx-frame.js";
 import type { FoundationSession } from "../core/docx-session.js";
+import { readDocxFile } from "./file.js";
 
 export async function presentDocx(
   session: FoundationSession,
@@ -34,7 +35,9 @@ export async function presentDocx(
     viewPage,
     reuseLayoutId,
   } as const;
-  const initial = session.execute({
+  const execute = <C extends DocxCommand>(command: C) =>
+    readDocxFile(session, () => session.execute(command), signal);
+  const initial = await execute({
     ...request,
     prepareImages: true,
     encodedImages: true,
@@ -48,11 +51,11 @@ export async function presentDocx(
       for (const key of initial.missingImages) {
         try {
           const { bitmap, rgba } = await materializeImage(
-            session.execute({ operation: "imageSource", key }),
+            await execute({ operation: "imageSource", key }),
             signal,
           );
           try {
-            const identity = session.execute({
+            const identity = await execute({
               operation: "addImage",
               key,
               width: bitmap.width,
@@ -70,6 +73,8 @@ export async function presentDocx(
             throw error;
           }
         } catch (error) {
+          if (error instanceof DocumentError && error.code === "invalid-source")
+            throw error;
           diagnostics.push(imageDiagnostic(signal, key, error));
           unavailableImages.push(key);
         }
@@ -77,7 +82,7 @@ export async function presentDocx(
     }
     const layout =
       "missingImages" in initial
-        ? session.execute({ ...request, unavailableImages })
+        ? await execute({ ...request, unavailableImages })
         : initial;
     const targets = layout.images.length
       ? imageTargets(layout, imageScale)
@@ -86,7 +91,7 @@ export async function presentDocx(
       signal.throwIfAborted();
       if (known.has(key)) continue;
       try {
-        const image = session.execute({ operation: "drawingImage", key });
+        const image = await execute({ operation: "drawingImage", key });
         const bitmap =
           image.kind === "encoded"
             ? await decodeBitmap(
@@ -109,6 +114,8 @@ export async function presentDocx(
             : {}),
         });
       } catch (error) {
+        if (error instanceof DocumentError && error.code === "invalid-source")
+          throw error;
         diagnostics.push(imageDiagnostic(signal, key, error));
       }
     }
@@ -130,7 +137,11 @@ export async function exportDocxPdf(
   for (;;) {
     signal.throwIfAborted();
     try {
-      return session.execute(request);
+      return await readDocxFile(
+        session,
+        () => session.execute(request),
+        signal,
+      );
     } catch (error) {
       if (
         !(error instanceof DocumentError) ||
@@ -142,7 +153,11 @@ export async function exportDocxPdf(
       const key = error.part;
       prepared.add(key);
       const { bitmap, rgba } = await materializeImage(
-        session.execute({ operation: "imageSource", key }),
+        await readDocxFile(
+          session,
+          () => session.execute({ operation: "imageSource", key }),
+          signal,
+        ),
         signal,
       );
       try {

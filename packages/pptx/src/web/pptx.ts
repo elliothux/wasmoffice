@@ -1,3 +1,4 @@
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import {
   presentsPptx,
   type PptxPresentation,
@@ -247,12 +248,13 @@ export class PptxClient extends PptxWorkerSession {
   }
 
   override async openFile(
-    file: Blob,
+    file: Blob | HttpRangeFile,
     budget?: Parameters<PptxWorkerSession["openFile"]>[1],
     dateTime?: string,
+    signal?: AbortSignal,
   ): Promise<PptxQuery> {
     this.resetPackage(file.size);
-    return super.openFile(file, budget, dateTime);
+    return super.openFile(file, budget, dateTime, signal);
   }
   static override async open(
     engine: EngineHandle,

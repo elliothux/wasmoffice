@@ -1,3 +1,4 @@
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type { Budget } from "@wasmoffice/wasm/abi/session";
 import {
   coalescedRangeSource,
@@ -12,7 +13,7 @@ export type XlsxFileCommand =
   | { operation: "fileBudgetXlsx" }
   | {
       operation: "openXlsxFile";
-      file: Blob;
+      file: Blob | HttpRangeFile;
       budget?: Budget;
       date?: string;
       row?: number;
@@ -22,17 +23,18 @@ export type XlsxFileCommand =
 const opened = new WeakMap<XlsxSession, CoalescedRead>();
 
 export function xlsxRangeStats(session: XlsxSession): RangeReadStats | null {
-  return opened.get(session)?.stats ?? null;
+  const read = opened.get(session);
+  return read ? { ...read.stats, ...session.readerMetrics() } : null;
 }
 
 export async function openXlsxFile(
   session: XlsxSession,
-  file: Blob,
+  file: Blob | HttpRangeFile,
   budget?: Budget,
   date?: string,
   row?: number,
+  signal?: AbortSignal,
 ): Promise<unknown> {
-  if (!(file instanceof Blob)) throw new TypeError("Expected an XLSX file");
   const read = coalescedRangeSource(file, session);
   opened.set(session, read);
   const chosen = budget ?? session.fileBudget();
@@ -43,6 +45,7 @@ export async function openXlsxFile(
       read.source,
       () => session.indexReader(),
       (bytes) => session.supplyRange(bytes),
+      signal,
     );
     read.stats.indexMs = performance.now() - indexStarted;
     read.stats.indexedRows = index.indexedRows;
@@ -52,6 +55,7 @@ export async function openXlsxFile(
       read.source,
       () => session.targetReader(row),
       (bytes) => session.supplyRange(bytes),
+      signal,
     );
     read.stats.targetMs = performance.now() - targetStarted;
     return query;

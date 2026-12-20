@@ -17,6 +17,7 @@
 | [P12 PPTX 核心功能](p12-pptx-core.md) | 五批最低范围：页面/对象、母版/文本、复合内容、放映媒体与输出 |
 | [P13 PDF 核心功能](p13-pdf-core.md) | 六批最低范围：创建/阅读、页面/内容、批注/表单、独立脱敏与输出转换 |
 | [P14 兼容与性能](p14-compatibility-performance.md) | 七个真实文件兼容批次、精确历史/保存输出，以及 DOCX 首次布局优化 |
+| [P15 单格式引擎、区间流式读写与崩溃重放](p15-streaming-runtime-and-recovery.md) | 四格式本地及 HTTP 区间、恢复重放、首屏计量和首批 OOXML 容器验收 |
 | [P16 XLSX 公式、动态数组与数据兼容](p16-xlsx-calculation-and-data-parity.md) | 动态数组、词法公式、可取消 Goal Seek、扩展格式与富文本、原生透视计算字段及拆分。188 份上游原件通过完整流程 |
 | [P17 DOCX 专业版式、CJK、表格绕排与内容控件](p17-docx-layout-cjk-and-controls.md) | CJK、浮动表、多边形绕排、链接文本框、控件、复杂域和修订投影。138 份上游原件完成生命周期 |
 | [P18 PDF 字体色彩、原位编辑与转换](p18-pdf-rendering-editing-and-conversion.md) | 专业字体、色彩与受保护恢复。原位多行编辑、FreeText、跨页表单、AESV2 另存及复杂版面转换。154 份新上游原件通过 |

@@ -41,6 +41,7 @@ export interface DelimitedOptions {
 export interface EditorDocument {
   readonly name: string;
   readonly bytes: Uint8Array;
+  readonly url?: never;
   readonly blank?: never;
   readonly delimited?: DelimitedOptions;
 }
@@ -48,8 +49,16 @@ export type OfficeDocument =
   | EditorDocument
   | {
       readonly name: string;
+      readonly url: string;
+      readonly bytes?: never;
+      readonly blank?: never;
+      readonly delimited?: never;
+    }
+  | {
+      readonly name: string;
       readonly blank: true;
       readonly bytes?: never;
+      readonly url?: never;
       readonly delimited?: never;
     };
 export interface EditorResources {
@@ -162,6 +171,7 @@ export interface OwnedFile<E extends EditorHost = EditorHost> {
   readonly fileInputLimit?: number;
   readonly delimitedInputLimit?: number;
   readonly originalName: string;
+  readonly originalBytes?: Uint8Array;
   readonly imported: boolean;
   readonly draftCanSave: boolean;
   cancelDraft?(): void;

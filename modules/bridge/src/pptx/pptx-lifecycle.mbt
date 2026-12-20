@@ -60,7 +60,22 @@ let lifecycle_handlers : Map[
   "fileBudgetPptx": (_context, _input) => {
     archive_budget(budget=@archive.Budget::range_file())
   },
-  "startPptxReader": (context, input) => context.start_reader(input),
+  "startPptxReader": (context, input) => {
+    @archive.start_reader_metrics()
+    context.start_reader(input)
+  },
+  "readerMetricsPptx": (context, _input) => {
+    let (cache, inflate) = @archive.reader_metrics()
+    let ranges = match context.ranged {
+      Some(ranged) => ranged.ranges.peak_bytes()
+      None => 0
+    }
+    {
+      "peakRangeBytes": ToJson::to_json(ranges),
+      "peakEntryCacheBytes": ToJson::to_json(cache),
+      "peakInflateBufferBytes": ToJson::to_json(inflate),
+    }
+  },
   "openPptxReader": (context, _input) => context.open_reader(),
   "cancelPptxRange": (context, _input) => {
     if context.ranged is Some(ranged) {

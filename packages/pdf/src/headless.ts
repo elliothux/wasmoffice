@@ -1,3 +1,4 @@
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import { openSaveStream } from "@wasmoffice/web-core/save-stream";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
@@ -31,7 +32,11 @@ export type PdfFileCommand =
   | { operation: "pdfFileBudget" }
   | { operation: "pdfRangeStats" }
   | { operation: "savePdfStream"; revision: number; port: MessagePort }
-  | { operation: "openPdfFile"; file: Blob; budget?: PdfBudget };
+  | {
+      operation: "openPdfFile";
+      file: Blob | HttpRangeFile;
+      budget?: PdfBudget;
+    };
 
 export type PdfDecodeRequest = {
   operation: "decodePdfRaster";
@@ -123,7 +128,7 @@ export class PdfWorkerSession {
 
   /** Open a PDF by requesting only the required file ranges. */
   async openFile(
-    file: Blob,
+    file: Blob | HttpRangeFile,
     budget?: PdfBudget,
     signal?: AbortSignal,
   ): Promise<PdfQuery> {

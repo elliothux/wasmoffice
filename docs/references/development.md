@@ -1,6 +1,6 @@
 # 开发与模块边界
 
-当前功能与格式限制归[格式合同](formats.md)，核心/宿主职责归 [SDK 合同](sdk.md)。四格式的领域拆包和共享加载见 [R1](../implemented/r1-domain-packages-shared-wasm.md)，单格式分发见 [P15.1](../p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)。
+当前功能与格式限制归[格式合同](formats.md)，核心/宿主职责归 [SDK 合同](sdk.md)。四格式的领域拆包和共享加载见 [R1](../implemented/r1-domain-packages-shared-wasm.md)，单格式分发见 [P15.1](../implemented/p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)。
 
 ## Workspace
 

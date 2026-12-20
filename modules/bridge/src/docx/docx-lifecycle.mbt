@@ -48,7 +48,22 @@ let lifecycle_handlers : Map[
   "fileBudgetDocx": (_context, _input) => {
     archive_budget(budget=@archive.Budget::range_file())
   },
-  "startDocxReader": (context, input) => context.start_docx_reader(input),
+  "startDocxReader": (context, input) => {
+    @archive.start_reader_metrics()
+    context.start_docx_reader(input)
+  },
+  "readerMetricsDocx": (context, _input) => {
+    let (cache, inflate) = @archive.reader_metrics()
+    let ranges = match context.ranged {
+      Some(ranged) => ranged.ranges.peak_bytes()
+      None => 0
+    }
+    {
+      "peakRangeBytes": ToJson::to_json(ranges),
+      "peakEntryCacheBytes": ToJson::to_json(cache),
+      "peakInflateBufferBytes": ToJson::to_json(inflate),
+    }
+  },
   "indexDocxReader": (context, _input) => context.index_docx_reader(),
   "targetDocxReader": (context, _input) => context.target_docx_reader(),
   "cancelDocxRange": (context, _input) => {

@@ -65,6 +65,15 @@ export class XlsxSession extends OfficeSession<XlsxInputLimits> {
   }
 
   /** @internal Used by the file-owning Worker. */
+  readerMetrics(): {
+    peakRangeBytes: number;
+    peakEntryCacheBytes: number;
+    peakInflateBufferBytes: number;
+  } {
+    return this.call({ operation: "readerMetricsXlsx" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
   cancelRange(): void {
     this.call({ operation: "cancelXlsxRange" });
   }

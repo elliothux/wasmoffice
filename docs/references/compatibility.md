@@ -8,7 +8,7 @@ C0 首批 51 份候选已完成登记范围。48 份正向输入通过，3 份�
 
 统一账本按内容哈希合并各阶段清单，登记 635 个唯一输入。P16 的 814 份去重 XLSX 原件中，188 份通过打开、输入、四种行列操作、清缓存重算、精确历史及保存重开。85 份完整通过的原件有可比公式缓存。全库失败、原探针差异及 Calc 转换件分别记录。 [P16](../implemented/p16-xlsx-calculation-and-data-parity.md) · [测试说明](testing.md#当前兼容证据入口)
 
-[R3](../implemented/r3-retained-scene-and-quality-gates.md) 已交付四格式分级降级、对象级只读保护、恢复基线、PPTX 区间替图和同字体差分门禁。[P15](../p15-streaming-runtime-and-recovery.md) 承接四格式的区间读写与容器验收，[P17](../implemented/p17-docx-layout-cjk-and-controls.md)、[P18](../implemented/p18-pdf-rendering-editing-and-conversion.md) 和 [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md) 覆盖各格式的专业布局和多生产工具原件。三阶段均有独立原件验收。
+[R3](../implemented/r3-retained-scene-and-quality-gates.md) 已交付四格式分级降级、对象级只读保护、恢复基线、PPTX 区间替图和同字体差分门禁。[P15](../implemented/p15-streaming-runtime-and-recovery.md) 承接四格式的区间读写与容器验收，[P17](../implemented/p17-docx-layout-cjk-and-controls.md)、[P18](../implemented/p18-pdf-rendering-editing-and-conversion.md) 和 [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md) 覆盖各格式的专业布局和多生产工具原件。三阶段均有独立原件验收。
 
 P19 已接通有界复合图表工作簿、对象 Morph、曲线路径、点击触发、排练和讲义。360 份上游原件中，129 份通过锁定字体视觉和完整编辑链，265 份整稿 PDF 通过结构检查。[整稿验收](../implemented/p19-pptx-graphics-smartart-and-motion.md#整稿验收)
 
@@ -108,15 +108,15 @@ P14 的 13 份文件实际为 **12 份上游原件 + 1 份派生 PDF**。2749 �
 
 | 格式 / 输入族 | 打开、显示与语义 | 编辑、保存与输出 | 证据及主要缺口 | 后续 |
 | --- | --- | --- | --- | --- |
-| 共同：Transitional OOXML / 合法 PDF | 有界解析、Worker、Canvas 已接通 | 原子事务、历史和源保留已实现 | C0 首批打开已记录。缺整份复杂文档的系统抽样；解析、字体和首屏失败未分层统计 | [R3](../implemented/r3-retained-scene-and-quality-gates.md) / [P15](../p15-streaming-runtime-and-recovery.md) |
+| 共同：Transitional OOXML / 合法 PDF | 有界解析、Worker、Canvas 已接通 | 原子事务、历史和源保留已实现 | C0 首批打开已记录。缺整份复杂文档的系统抽样；解析、字体和首屏失败未分层统计 | [R3](../implemented/r3-retained-scene-and-quality-gates.md) / [P15](../implemented/p15-streaming-runtime-and-recovery.md) |
 | 共同：字体与脚本 | TrueType、显式回退、BiDi/塑形有限实现 | 输出受嵌入许可与子集能力约束 | CFF/TTC、完整字形回退、彩色 emoji 等不足；CJK/RTL 组合缺广泛原件证据 | [P17](../implemented/p17-docx-layout-cjk-and-controls.md) / [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md) / [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md) |
 | DOCX：正文、样式、节、页眉页脚、字段 | P10 分页和语义。P17 扩展嵌套域与四种修订视图 | 支持已列编辑及同布局 PDF | C0 裁剪和双栏原件通过。P17 逐件核对混合节、字段和页眉页脚，复杂组合仍有差异 | [P17](../implemented/p17-docx-layout-cjk-and-controls.md) |
 | DOCX：浮动、嵌套表、文本框、绕排 | 支持多边形绕排、浮动表、嵌套续页及限定链接框 | 支持原生输入、精确历史和同布局 PDF。框链结构命令受保护 | 18 份完整生命周期核对表格几何，含 1 份浮动表。`tdf138782.docx` 的三枚浮动图形通过原件和改件的物理几何检查 | [P17](../implemented/p17-docx-layout-cjk-and-controls.md) |
-| DOCX：图表、数学、审阅与嵌入对象 | 已列原生能力和受限预览 | 不是任意 OLE、公式对象或修订结构编辑 | 新建/小型用例不能证明外部文件的混合对象布局 | [P15](../p15-streaming-runtime-and-recovery.md) / [P17](../implemented/p17-docx-layout-cjk-and-controls.md) |
+| DOCX：图表、数学、审阅与嵌入对象 | 已列原生能力和受限预览 | 不是任意 OLE、公式对象或修订结构编辑 | 新建/小型用例不能证明外部文件的混合对象布局 | [P15](../implemented/p15-streaming-runtime-and-recovery.md) / [P17](../implemented/p17-docx-layout-cjk-and-controls.md) |
 | XLSX：数值、样式、公式、引用 | 常用函数、依赖和已列规则 | P11 编辑/计算；P14 共享公式、删行更新 | C41 上游八次赋值、二十个依赖值、默认输入、精确历史、源保留和新 Worker 重开通过。缓存自动行已按五份独立原生对照重测；原件与修改后全部六页 Canvas/PDF 均为 0/0，固定 Noto 替代、页序、源保存及新 Worker 重开通过。函数族、外部引用及其他格式组合继续补齐 | [P16](../implemented/p16-xlsx-calculation-and-data-parity.md) |
 | XLSX：图表、透视、规则、绘图与打印 | C43 十九张图表均已接通读取与缓存数据更新。显示沿选定 ONLYOFFICE 外观，复合饼图显示为普通饼图，保留拆分数据及属性。自动深度轴标题不可见，保留源文字、显式位置和布局留量。C44 原生条件格式与单元格度量已读取 | 跨表输入、精确历史、源保留与新 Worker 重开通过。已计算绑定数据可更新缓存；原生图表配置改写与未知扩展继续保护。C43 原件手工缓存、默认输入、显式重算及三轮缓存历史通过，104 个非随机结果匹配独立原生输出 | C43 按 100% 预览及导出 15 页。完整工作表 15 页 Canvas/PDF 均为 0/0，共 30/30，冻结参考保持。主折线、双轴折线、百分比及三维堆积面积、两张雷达、散点、圆形及普通饼图外观的复合饼图已有完整独立对照。三张曲面图与堆积条图的完整 Canvas/PDF 均为 0/0；透视柱图 Canvas/PDF 均为 0/0。气泡组件的完整工作区、原样重开及 62%/65% 整页打印对照通过。混合图修改控制、原生保存及独立重开通过，重算后全部可见页的 32 组完整 Canvas/PDF 均为 0/0。C44 原件/改后双表 PDF、四处 Canvas 单元格内部和独立重开共十组均为 0/0；整视口及其他文件未授予资格。[证据与边界](testing.md#当前兼容证据入口) | [P16](../implemented/p16-xlsx-calculation-and-data-parity.md) |
-| XLSX：原生大纲透视表 | C45 的报表和字段可读取，网格显示灰底、粗体和边线 | 单行字段和单值刷新保留紧凑行标题、样式和已识别的扩展 | 汇总值独立核对。工作簿 100% 比例下，原件和刷新版各三页，12 组整页为 0/0。转换器自动适页参考单列 | [P15](../p15-streaming-runtime-and-recovery.md) / [P16](../implemented/p16-xlsx-calculation-and-data-parity.md) |
-| XLSX：重合绘图锚点 | C46 的五个对象已读取，重合锚点图片保持隐藏 | 单元格输入与首列前插列通过。打印区域和五个锚点同步移动，Mac 元数据、精确历史及新 Worker 重开通过 | 相同字体及源 80% 缩放下，原件、单元格改后和插列后各两页，12 组整页 Canvas/PDF 对照均为 0/0 | [P15](../p15-streaming-runtime-and-recovery.md) / [P16](../implemented/p16-xlsx-calculation-and-data-parity.md) |
+| XLSX：原生大纲透视表 | C45 的报表和字段可读取，网格显示灰底、粗体和边线 | 单行字段和单值刷新保留紧凑行标题、样式和已识别的扩展 | 汇总值独立核对。工作簿 100% 比例下，原件和刷新版各三页，12 组整页为 0/0。转换器自动适页参考单列 | [P15](../implemented/p15-streaming-runtime-and-recovery.md) / [P16](../implemented/p16-xlsx-calculation-and-data-parity.md) |
+| XLSX：重合绘图锚点 | C46 的五个对象已读取，重合锚点图片保持隐藏 | 单元格输入与首列前插列通过。打印区域和五个锚点同步移动，Mac 元数据、精确历史及新 Worker 重开通过 | 相同字体及源 80% 缩放下，原件、单元格改后和插列后各两页，12 组整页 Canvas/PDF 对照均为 0/0 | [P15](../implemented/p15-streaming-runtime-and-recovery.md) / [P16](../implemented/p16-xlsx-calculation-and-data-parity.md) |
 | PPTX：母版、版式、主题、占位符 | 有限继承、图文布局；C12 显示版式共享文字和源页脚，隐藏母版占位提示 | C12 副标题输入、精确历史及 SDK、LibreOffice 重开通过 | C12 两页原件和改后 Canvas/PDF 共八组整页均为 0/0，覆盖继承样式和上标；多母版/多版式整稿仍缺证据 | [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md) |
 | PPTX：文字、RTL、自动适配 | P14 适配、行距、字偶距已记录。C08 支持符号字体与 RTL 悬挂列表的正文和标记对齐 | C08 原生输入、精确历史、保存及 SDK、LibreOffice 重开通过。C11 首屏副标题编辑、精确历史和源保留通过 | C08 原件和改后 Canvas/PDF 四组整页均为 0/0。C11 两页原件和改后 Canvas、PDF 和外部重开十组均为 0/0。主题字体、嵌入字体、竖排、混合脚本与长文本组合待测 | [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md) |
 | PPTX：组、裁剪、自定义几何、填充/效果 | 已列形状、变换、渐变及有限 WMF 多边形/双色实现 | 已识别对象可编辑、静态输出。C13 的矩形 WMF 裁剪保留媒体及双色效果，精确历史和重开通过 | 独立 WMF 裁剪控制的 Canvas/PDF 均为 0/0。长尾记录和原色边缘，以及复杂组、图片填充、EMF、阴影等需按原件对照 | [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md) |
@@ -130,7 +130,7 @@ P14 的 13 份文件实际为 **12 份上游原件 + 1 份派生 PDF**。2749 �
 | PDF：表单、批注与外观 | 支持已有 normal appearance、受支持的 NeedAppearances 控件及 FreeText、箭头和线性测量 | 同父跨页字段共享值并同步 AP 与选中状态。支持受保护关系之外的批注移动及样式编辑 | PDF.js 带值缺 AP 控件和双页字段控制通过填值、独立结构及重开检查。XFA、动作、复杂外观等继续保护 | C0.3 / [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md) |
 | PDF：源正文编辑、脱敏、转换 | 保持原字体资源的有界横排重排，双栏和三栏 DOCX、合并和对齐数值表 XLSX、源几何与层序 PPTX | 可隔离对象原子变更。派生 AESV2 另存及物理脱敏使用独立输出 | 154 份新上游原件通过分层验收，其中 60 份物理脱敏。不可隔离的资源与复杂关系继续保护。扫描页另需 OCR | C0.3 / [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md) |
 | 扩展格式：`.doc/.xls/.ppt`、Strict、加密、宏 | Strict XLSX 基础工作表、指定 Standard/Agile 配置的加密 DOCX 和已支持的密码加密 PDF 可只读显示及原样保存 | 混合关系命名空间拒绝；签名按现有合同拒绝或只读 | C47、C49、C50 及 Word 2010、2013 Agile 原件可只读查看。旧版 PPT 和损坏 PDF 仍拒绝。换文件失败后保留原文档 | C0.5 |
-| 大文档、密集图片、超长表格 | 有预算与有限缓存 | 失败需保留会话和可恢复操作 | Node 局部提速不能证明浏览器启动、滚动或内存可用 | C0.5 / [P15](../p15-streaming-runtime-and-recovery.md) |
+| 大文档、密集图片、超长表格 | 有预算与有限缓存 | 失败需保留会话和可恢复操作 | Node 局部提速不能证明浏览器启动、滚动或内存可用 | C0.5 / [P15](../implemented/p15-streaming-runtime-and-recovery.md) |
 
 PDF 尾部的错误 `startxref` 偏移可用同一文件尾的完整经典交叉引用表恢复。C22 派生对照通过只读显示、原样保存与新 Worker 重开。C51 的文件头和 trailer 损坏，按预期拒绝。[测试说明](testing.md#当前兼容证据入口)
 
@@ -167,10 +167,10 @@ Chrome 开发示例打开当前语料的 4 份 PPTX，均可从首张跳到末�
 | [Collabora Cypress](https://github.com/CollaboraOnline/online.mirror/blob/033854ea356ba65dae6618297257366cddb05bdf/cypress_test/README) | `cypress_test/`、`test/`：DOCX 8、XLSX 5、PPTX 2、PDF 4，另有旧格式与大量 ODF | 文件打开后的输入、选择、剪贴板、保存与浏览器状态；本项目只取 Chromium 桌面所需流程 |
 | [GenOffice PPTX fixtures](https://github.com/genspark-ai/genoffice/blob/5eab98adc8d0ebf6ecea687e42400a791ef58d64/packages/pptx-engine/tests/fixtures/README.md) | 全树 DOCX 39、XLSX 1、PPTX 3、PDF 3；PPTX 包中的两个示例由 python-pptx 生成，PDF 文件集中于 shell 错误/密码场景 | 功能与交互参考；不能把生成的小例子、测试名称或计划中的 golden 当成成熟跨格式兼容矩阵 |
 | `references/IronCalc`（MIT / Apache-2.0） | `xlsx/tests/calc_tests/`（8 大函数目录 + 综合表）与 `xlsx/tests/*.xlsx` 共 50+ 份；`base/src/test/` 156 份测试 | 表格公式求值、错误传播、动态数组、定义名称与条件格式；可直接提取 `<v>` 缓存作为公式黄金预期（[P16](../implemented/p16-xlsx-calculation-and-data-parity.md#黄金向量来源)） |
-| `references/calamine`（MIT） | `tests/` 下 70+ 份真实 issue 样本（含 XLSX、XLSM、XLSB、XLS、ODS） | 怪异 OOXML 容器、内联字符串/CDATA、非标命名空间前缀、绝对路径关系、多轴共享公式与 OOM 边界（[P15](../p15-streaming-runtime-and-recovery.md#p155-ooxml-容器与鲁棒性验收)、[P16](../implemented/p16-xlsx-calculation-and-data-parity.md)） |
-| `references/Open-XML-SDK`（MIT） | `test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/` 下 70+ 份官方测试资产 | Office 2010–2016 复杂特性、Markup Compatibility（`mcdoc`/`mcppt`）、缺失 `calcChain`、SVG 与 1.5 MB 性能基准（[P15](../p15-streaming-runtime-and-recovery.md#p155-ooxml-容器与鲁棒性验收)） |
+| `references/calamine`（MIT） | `tests/` 下 70+ 份真实 issue 样本（含 XLSX、XLSM、XLSB、XLS、ODS） | 怪异 OOXML 容器、内联字符串/CDATA、非标命名空间前缀、绝对路径关系、多轴共享公式与 OOM 边界（[P15](../implemented/p15-streaming-runtime-and-recovery.md#p155-ooxml-容器与鲁棒性验收)、[P16](../implemented/p16-xlsx-calculation-and-data-parity.md)） |
+| `references/Open-XML-SDK`（MIT） | `test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/` 下 70+ 份官方测试资产 | Office 2010–2016 复杂特性、Markup Compatibility（`mcdoc`/`mcppt`）、缺失 `calcChain`、SVG 与 1.5 MB 性能基准（[P15](../implemented/p15-streaming-runtime-and-recovery.md#p155-ooxml-容器与鲁棒性验收)） |
 | `references/excelize`（BSD-3-Clause） | `numfmt_test.go`（443 KB）、`calc_test.go`（348 KB）、`adjust_test.go` 与 `test/*.xlsx` | 数字格式掩码表驱动向量、公式计算与行列增删引用平移断言（[P16](../implemented/p16-xlsx-calculation-and-data-parity.md#黄金向量来源)） |
-| `references/office_oxide` & `references/anydoc`（MIT / Apache-2.0） | `office_oxide/tests/`（31 份集成/保真/预算测试）与 `anydoc/tests/` | 包完整性、分配预算拒绝、往返幂等性（Idempotence）与畸形输入恢复（[P15](../p15-streaming-runtime-and-recovery.md#p155-ooxml-容器与鲁棒性验收)） |
+| `references/office_oxide` & `references/anydoc`（MIT / Apache-2.0） | `office_oxide/tests/`（31 份集成/保真/预算测试）与 `anydoc/tests/` | 包完整性、分配预算拒绝、往返幂等性（Idempotence）与畸形输入恢复（[P15](../implemented/p15-streaming-runtime-and-recovery.md#p155-ooxml-容器与鲁棒性验收)） |
 | `references/apache-tika`（Apache-2.0） | 本地 `.git` 对象库中的 `test-documents` 多生产工具样本 | 按生产工具（WPS、Google、Apple、POI 等）抽样验证容器与结构兼容（[P16](../implemented/p16-xlsx-calculation-and-data-parity.md)、[P17](../implemented/p17-docx-layout-cjk-and-controls.md)、[P18](../implemented/p18-pdf-rendering-editing-and-conversion.md)、[P19](../implemented/p19-pptx-graphics-smartart-and-motion.md)） |
 
 本地 Univer 的两个 XLSX 位于剪贴板测试资产目录，主要服务粘贴行为，不是 Office 解析/导出的完整文件语料。BetterOffice 的文档所列本地目录在本次环境中不存在，未将其记为已审计输入来源；现有语料已足够启动修复。

@@ -9,6 +9,7 @@ import {
   registerFonts,
 } from "@wasmoffice/web-core/connection";
 import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
+import { openHttpRange } from "@wasmoffice/wasm/range-source";
 export async function prepareFile(
   options: EditorOptions,
   document: OfficeDocument | File,
@@ -52,11 +53,31 @@ export async function prepareFile(
     )
       throw new Error("Document input exceeds budget");
     stage = "open";
-    if (fromFile && document.size > inputLimit)
+    const remote =
+      !fromFile && document.url !== undefined
+        ? await openHttpRange(
+            document.url,
+            fileBudget.fileBytes,
+            inputLimit,
+            signal,
+          )
+        : undefined;
+    const ranged =
+      remote && !(remote instanceof Uint8Array) ? remote : undefined;
+    const bytesInput =
+      remote instanceof Uint8Array
+        ? remote
+        : !fromFile
+          ? document.bytes
+          : undefined;
+    if (ranged) await connection.openFile(ranged, fileBudget, signal);
+    else if (fromFile && document.size > inputLimit)
       await connection.openFile(document, fileBudget);
     else if (!fromFile && document.blank)
       await connection.execute({ operation: "createDocx", budget: budget });
-    else
+    else {
+      const bytes = fromFile ? await readFile(document, signal) : bytesInput;
+      if (!bytes) throw new Error("Document input bytes are required");
       await openWithPassword(
         parent,
         "DOCX",
@@ -65,17 +86,18 @@ export async function prepareFile(
         async (password) =>
           connection.execute({
             operation: "openDocx",
-            bytes: fromFile ? await readFile(document, signal) : document.bytes,
+            bytes,
             budget: budget,
             password: password,
           }),
       );
+    }
     stage = "font";
     await registerFonts(connection, options.resources.fonts, signal);
     await connection.enableRecovery({
       format: "docx",
       name: document.name,
-      source: fromFile ? document : document.bytes,
+      source: fromFile ? document : (remote ?? document.bytes),
       profile,
       scope: options.recovery,
       signal,
@@ -91,6 +113,7 @@ export async function prepareFile(
     const opened = file;
     return {
       ...opened,
+      ...(remote instanceof Uint8Array ? { originalBytes: remote } : {}),
       originalName: document.name,
       imported: false,
       draftCanSave: false,

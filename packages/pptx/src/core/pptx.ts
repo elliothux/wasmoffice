@@ -537,6 +537,15 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
   }
 
   /** @internal Used by the file-owning Worker. */
+  readerMetrics(): {
+    peakRangeBytes: number;
+    peakEntryCacheBytes: number;
+    peakInflateBufferBytes: number;
+  } {
+    return this.call({ operation: "readerMetricsPptx" });
+  }
+
+  /** @internal Used by the file-owning Worker. */
   cancelRange(): void {
     this.call({ operation: "cancelPptxRange" });
   }

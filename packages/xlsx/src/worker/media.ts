@@ -1,4 +1,7 @@
 import type { ImagePreparation } from "@wasmoffice/wasm/abi/drawing";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import { readDocumentRanges } from "@wasmoffice/wasm/range-session";
+import { openedXlsx } from "./file.js";
 import {
   closeSurfaceBitmaps,
   decodeBitmap,
@@ -16,6 +19,16 @@ export async function prepareXlsxMedia(
   signal: AbortSignal,
 ): Promise<XlsxBitmaps> {
   const { revision } = command;
+  const source = openedXlsx(session)?.source;
+  const read = <T>(run: () => T) =>
+    source
+      ? readDocumentRanges(
+          source,
+          run,
+          (bytes) => session.supplyRange(bytes),
+          signal,
+        )
+      : run();
   const result: XlsxBitmaps = { identities: [], bitmaps: [] };
   const add = async (
     key: string,
@@ -98,12 +111,14 @@ export async function prepareXlsxMedia(
       const targets = new Map<string, ImageTarget>();
       const scale = command.imageScale ?? 96 / 72;
       for (const sheet of command.sheets) {
-        const pictures = session.execute({
-          operation: "picturesXlsx",
-          revision,
-          sheet,
-          profile: command.profile,
-        });
+        const pictures = await read(() =>
+          session.execute({
+            operation: "picturesXlsx",
+            revision,
+            sheet,
+            profile: command.profile,
+          }),
+        );
         for (const { key, width, height, crop } of pictures.items) {
           const previous = targets.get(key);
           targets.set(key, {
@@ -125,12 +140,14 @@ export async function prepareXlsxMedia(
         if (identity !== undefined) result.identities.push([key, identity]);
         else {
           try {
-            const image = session.execute({
-              operation: "prepareImageXlsx",
-              revision,
-              key,
-              encodedImages: !command.print,
-            });
+            const image = await read(() =>
+              session.execute({
+                operation: "prepareImageXlsx",
+                revision,
+                key,
+                encodedImages: !command.print,
+              }),
+            );
             await add(
               key,
               image,
@@ -139,7 +156,12 @@ export async function prepareXlsxMedia(
               command.print ? undefined : { ...target, maxPixels },
             );
           } catch (error) {
-            if (command.print) throw error;
+            if (
+              command.print ||
+              (error instanceof DocumentError &&
+                error.code === "invalid-source")
+            )
+              throw error;
             (result.diagnostics ??= []).push(
               imageDiagnostic(signal, key, error),
             );

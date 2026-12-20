@@ -121,6 +121,7 @@ pub struct RangeInput {
 }
 pub fn RangeInput::clear(Self) -> Unit
 pub fn RangeInput::new() -> Self
+pub fn RangeInput::peak_bytes(Self) -> Int32
 pub fn RangeInput::read(Self, Int64, Int32) -> BytesView raise @failure.Failure
 pub fn RangeInput::require_ranges(Self) -> Unit raise @failure.Failure
 pub fn RangeInput::supply(Self, InputBytes, RequestInt) -> Unit raise @failure.Failure

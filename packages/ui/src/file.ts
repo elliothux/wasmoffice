@@ -22,10 +22,19 @@ export class ConfirmedFile {
       };
       return;
     }
-    if (file.imported || ("blank" in document && document.blank)) return;
-    const { documentId, revision } = file.editor.getSnapshot();
+    if (file.imported) return;
+    const bytes =
+      document instanceof File
+        ? undefined
+        : (document.bytes ?? file.originalBytes);
     const source =
-      document instanceof File ? document : nativeBlob(document.bytes);
+      document instanceof File
+        ? document
+        : bytes
+          ? nativeBlob(bytes)
+          : undefined;
+    if (!source) return;
+    const { documentId, revision } = file.editor.getSnapshot();
     this.checkpoint = {
       source,
       identity: {

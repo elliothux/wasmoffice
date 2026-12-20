@@ -107,6 +107,7 @@ fn Source::decode_entry(
   }
   let output = FixedArray::make(decoded, b'\x00')
   let inflater = EntryInflater::new(decoded)
+  measure_reader_payload(inflate=decoded + inflater.scratch.length())
   for offset = 0L {
     let length = (entry.compressed - offset)
       .min(EntryChunkBytes.to_int64())
