@@ -7,7 +7,7 @@ import type { PptxCommand } from "../core/pptx-command.js";
 import { instantiatePptx } from "../core/engine.js";
 import type { PptxSession } from "../core/pptx.js";
 import type { PptxQuery, PptxResult } from "../core/pptx.js";
-import { streamSave } from "@wasmoffice/wasm/range-session";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import {
   openedPptx,
   pptxRangeStats,
@@ -15,6 +15,14 @@ import {
   rememberPptxFile,
   type PptxFileCommand,
 } from "./file.js";
+import {
+  clearExternalMedia,
+  describeExternalMedia,
+  externalMediaFile,
+  mediaKeys,
+  rememberExternalMedia,
+} from "./external-media.js";
+import { savePptxBytes, savePptxToPort } from "./save-file.js";
 import type {
   PptxBitmapRequest,
   PptxFrameRequest,
@@ -39,6 +47,14 @@ async function execute(
   if (command.operation === "budget") return session.defaultBudget();
   if (command.operation === "fileBudgetPptx") return session.fileBudget();
   if (command.operation === "rangeStatsPptx") return pptxRangeStats(session);
+  if (
+    command.operation === "openPptxFile" ||
+    command.operation === "openPptx" ||
+    command.operation === "createPptx"
+  )
+    clearExternalMedia();
+  if (command.operation === "savePptxStream")
+    return savePptxToPort(session, command.revision, command.port, signal);
   if (command.operation === "openPptxFile") {
     const { file, dateTime } = command;
     if (!(file instanceof Blob)) throw new TypeError("Expected a PPTX file");
@@ -55,18 +71,86 @@ async function execute(
       throw error;
     }
   }
-  if (command.operation === "savePptx") {
-    const source = openedPptx(session)?.source;
-    return streamSave(
-      {
-        beginStream: () => session.beginStream(command.revision),
-        pullStream: () => session.pullStream(),
-        cancelStream: () => session.cancelStream(),
-        supplyRange: (bytes) => session.supplyRange(bytes),
-      },
-      source,
-      signal,
+  if (command.operation === "mediaBytesPptx") {
+    const external = externalMediaFile(command.key);
+    if (external) return external;
+    const opened = openedPptx(session);
+    if (opened) {
+      try {
+        const span = await readPptxFile(session, () =>
+          session.mediaSpan(command.key),
+        );
+        return opened.file.slice(span.offset, span.offset + span.length);
+      } catch (error) {
+        if (
+          !(error instanceof DocumentError) ||
+          error.code !== "unsupported-package"
+        )
+          throw error;
+      }
+    }
+  }
+  if (
+    command.operation === "prepareImagePptx" &&
+    command.encodedImages === true
+  ) {
+    const opened = openedPptx(session);
+    if (opened) {
+      try {
+        const span = await readPptxFile(session, () =>
+          session.imageSpan(command.key),
+        );
+        const header = await readPptxFile(session, () =>
+          session.imageHeader(command.key),
+        );
+        return {
+          kind: "encoded",
+          bytes: opened.file.slice(span.offset, span.offset + span.length),
+          header: {
+            width: header.width,
+            height: header.height,
+            allowTranspose: true,
+          },
+        };
+      } catch (error) {
+        if (
+          !(error instanceof DocumentError) ||
+          (error.code !== "unsupported-package" &&
+            error.code !== "invalid-image")
+        )
+          throw error;
+      }
+    }
+  }
+  if (command.operation === "savePptx")
+    return savePptxBytes(session, command.revision, signal);
+  if (
+    command.operation === "editPptxObjects" &&
+    (command.change.action === "insertExternalMedia" ||
+      command.change.action === "fillExternalMedia") &&
+    command.change.file instanceof Blob
+  ) {
+    const file = command.change.file;
+    const described = await describeExternalMedia(file, signal);
+    const { file: _ignored, ...change } = command.change;
+    const prepared = {
+      ...command,
+      change: { ...change, ...described },
+      deferQuery: true,
+    };
+    const run = <T>(operation: () => T) =>
+      openedPptx(session)
+        ? readPptxFile(session, operation)
+        : Promise.resolve(operation());
+    const before = await run(() => session.execute({ operation: "queryPptx" }));
+    const previous = new Set(mediaKeys(before));
+    await run(() => session.execute(prepared));
+    const query = await run(() => session.execute({ operation: "queryPptx" }));
+    rememberExternalMedia(
+      mediaKeys(query).filter((key) => !previous.has(key)),
+      file,
     );
+    return query;
   }
   const file = openedPptx(session);
   if (!file) return session.execute(command);

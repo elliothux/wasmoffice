@@ -5,6 +5,10 @@ pub struct StreamChunk {
   bytes : Int32
   more : Bool
   validated : Bool
+  host : Bool
+  host_part : String
+  host_at : String
+  host_bytes : Int32
 }
 
 ///|
@@ -19,10 +23,26 @@ pub fn pull_stream_chunk(
     at = offset
     chunk = bytes.to_owned()
   })
+  if writer.take_host() is Some(span) {
+    return {
+      offset: span.offset.to_string(),
+      bytes: output.add(b""),
+      more: true,
+      validated: false,
+      host: true,
+      host_part: span.part,
+      host_at: span.at.to_string(),
+      host_bytes: span.length,
+    }
+  }
   {
     offset: at.to_string(),
     bytes: output.add(chunk),
     more,
     validated: writer.is_validated(),
+    host: false,
+    host_part: "",
+    host_at: "0",
+    host_bytes: 0,
   }
 }

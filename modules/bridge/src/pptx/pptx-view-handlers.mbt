@@ -229,6 +229,11 @@ let view_handlers : Map[
       ignore(context.retain_image_keys(session, keys))
       for key in keys {
         if !context.images.contains(key) {
+          // A range-opened picture is decoded by the host from a file slice.
+          if context.ranged is Some(_) {
+            context.images.add_unavailable(key)
+            continue
+          }
           try {
             if add_pptx_image_source(
                 context.images,
@@ -317,6 +322,21 @@ let view_handlers : Map[
     let command : ResourceKeyRequest = @common.request(input)
     { "bytes": context.output.add(session.media_bytes(command.key)) }
   },
+  "mediaSpanPptx": (_context, session, input) => {
+    let command : ResourceKeyRequest = @common.request(input)
+    let (offset, length) = session.media_span(command.key)
+    { "offset": offset.to_string(), "length": length.to_string() }
+  },
+  "imageSpanPptx": (_context, session, input) => {
+    let command : ResourceKeyRequest = @common.request(input)
+    let (offset, length) = session.image_span(command.key)
+    { "offset": offset.to_string(), "length": length.to_string() }
+  },
+  "imageHeaderPptx": (_context, session, input) => {
+    let command : ResourceKeyRequest = @common.request(input)
+    let (width, height) = session.stored_image_header(command.key)
+    { "width": width, "height": height }
+  },
   "prepareImagePptx": (context, session, input) => {
     let command : ResourceKeyRequest = @common.request(input)
     let preview = command.preview
@@ -354,7 +374,12 @@ let view_handlers : Map[
     } else {
       context.images
     }
-    ignore(session.image_bytes(command.key, preview?))
+    if context.ranged is Some(_) && preview is None {
+      // The host already decoded a file slice. Do not copy the payload.
+      ignore(session.image_span(command.key))
+    } else {
+      ignore(session.image_bytes(command.key, preview?))
+    }
     let image = session.register_image(
       images,
       command.key,

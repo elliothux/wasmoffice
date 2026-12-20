@@ -320,8 +320,7 @@ fn Session::ink_markup(
   let position = drawing_axis_markup(anchor.horizontal, "positionH") +
     drawing_axis_markup(anchor.vertical, "positionV")
   let markup = "<od:drawing xmlns:od=\"\{word_uri}\" xmlns:wp=\"\{picture_inline_uri}\" xmlns:a=\"\{picture_drawing_uri}\" xmlns:wps=\"\{word_shape_uri}\"><wp:anchor simplePos=\"0\" relativeHeight=\"\{anchor.order}\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos x=\"0\" y=\"0\"/>\{position}<wp:extent cx=\"\{cx}\" cy=\"\{cy}\"/><wp:wrapNone/><wp:docPr id=\"\{identity}\" name=\"Ink \{identity}\"/><a:graphic><a:graphicData uri=\"\{word_shape_uri}\"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"\{cx}\" cy=\"\{cy}\"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"\{cx}\" h=\"\{cy}\" fill=\"none\">\{path.to_string()}</a:path></a:pathLst></a:custGeom><a:noFill/><a:ln w=\"\{weight}\" cap=\"rnd\">\{line}<a:round/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></od:drawing>"
-  guard markup.length() <=
-    self.opc.budget.entry_bytes.min(history_byte_limit / 2) else {
+  guard markup.length() <= self.opc.budget.entry_limit(history_byte_limit / 2) else {
     @failure.reject("limit-exceeded", "Ink source exceeds the drawing budget")
   }
   markup

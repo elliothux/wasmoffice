@@ -44,7 +44,7 @@ fn EntryInflater::consume(
         part=name,
       )
     }
-    guard produced <= entry.decoded - self.written else {
+    guard produced.to_int64() <= entry.decoded - self.written.to_int64() else {
       @failure.reject(
         "malformed-package",
         "Entry size or CRC mismatch",
@@ -55,7 +55,7 @@ fn EntryInflater::consume(
     self.written += produced
     match status {
       @flate.Done => {
-        guard self.written == entry.decoded else {
+        guard self.written.to_int64() == entry.decoded else {
           @failure.reject(
             "malformed-package",
             "Entry size or CRC mismatch",
@@ -74,34 +74,45 @@ fn EntryInflater::consume(
 fn Source::decode_entry(
   self : Source,
   entry : Entry,
-  ceiling : Int32,
+  ceiling : Int64,
   name : String,
 ) -> Bytes raise @failure.Failure {
+  guard entry.decoded <= 268435456L else {
+    @failure.reject(
+      "limit-exceeded",
+      "Entry is larger than the in-memory read; use a range",
+      part=name,
+    )
+  }
+  let decoded = entry.decoded.to_int()
+  let ceiling = ceiling.min(entry.decoded).to_int()
   if entry.compression == 0 {
-    if entry.decoded <= EntryChunkBytes {
-      return self.read(entry.payload, entry.decoded).to_owned()
+    if decoded <= EntryChunkBytes {
+      return self.read(entry.payload, decoded).to_owned()
     }
     // A ranged source may suspend on any chunk and retry this read from the
     // beginning. Assemble the entry only after every immutable view is ready.
-    let chunks = Array::makei((entry.decoded - 1) / EntryChunkBytes + 1, i => {
+    let chunks = Array::makei((decoded - 1) / EntryChunkBytes + 1, i => {
       let offset = i * EntryChunkBytes
       self.read(
-        entry.payload + offset,
-        (entry.decoded - offset).min(EntryChunkBytes),
+        entry.payload + offset.to_int64(),
+        (decoded - offset).min(EntryChunkBytes),
       )
     })
-    let output = FixedArray::make(entry.decoded, b'\x00')
+    let output = FixedArray::make(decoded, b'\x00')
     for i, chunk in chunks {
       output.blit_from_bytesview(i * EntryChunkBytes, chunk)
     }
     return output.unsafe_reinterpret_as_bytes()
   }
-  let output = FixedArray::make(entry.decoded, b'\x00')
-  let inflater = EntryInflater::new(entry.decoded)
-  for offset = 0 {
-    let length = (entry.compressed - offset).min(EntryChunkBytes)
+  let output = FixedArray::make(decoded, b'\x00')
+  let inflater = EntryInflater::new(decoded)
+  for offset = 0L {
+    let length = (entry.compressed - offset)
+      .min(EntryChunkBytes.to_int64())
+      .to_int()
     let input = self.read(entry.payload + offset, length)
-    let final_chunk = offset + length == entry.compressed
+    let final_chunk = offset + length.to_int64() == entry.compressed
     if inflater.consume(input, final_chunk, entry, ceiling, name, (
         scratch,
         written,
@@ -109,7 +120,7 @@ fn Source::decode_entry(
       ) => scratch.blit_to(output, len=produced, dst_offset=written)) {
       return Bytes::from_array(output)
     }
-    continue offset + length
+    continue offset + length.to_int64()
   }
 }
 
@@ -117,7 +128,7 @@ fn Source::decode_entry(
 priv struct EntryVerifier {
   crc : @checksum.Crc32
   inflater : EntryInflater?
-  mut offset : Int32
+  mut offset : Int64
 }
 
 ///|
@@ -140,18 +151,24 @@ fn Writer::verify(
       )
     }
     let verifier = self.verifier.unwrap_or_else(() => {
-      let verifier = {
-        crc: @checksum.Crc32(),
-        inflater: if entry.compression == 0 {
-          None
-        } else {
-          Some(EntryInflater::new(entry.decoded))
-        },
-        offset: 0,
+      let inflater = if entry.compression == 0 {
+        None
+      } else if entry.decoded <= 268435456L {
+        Some(EntryInflater::new(entry.decoded.to_int()))
+      } else {
+        None
       }
+      let verifier = { crc: @checksum.Crc32(), inflater, offset: 0L, }
       self.verifier = Some(verifier)
       verifier
     })
+    if entry.compression != 0 && entry.decoded > 268435456L {
+      @failure.reject(
+        "limit-exceeded",
+        "Deflated entry exceeds the in-memory inflate budget",
+        part=name,
+      )
+    }
     verifier.finish(archive.source, entry, ceiling, name, checkpoint)
     self.verified += entry.decoded
     self.verify_index += 1
@@ -164,17 +181,20 @@ fn EntryVerifier::finish(
   self : EntryVerifier,
   source : Source,
   entry : Entry,
-  ceiling : Int32,
+  ceiling : Int64,
   name : String,
   checkpoint : () -> Unit,
 ) -> Unit raise @failure.Failure {
+  let inflate_ceiling = ceiling.min(268435456L).to_int()
   for ;; {
-    let length = (entry.compressed - self.offset).min(EntryChunkBytes)
+    let length = (entry.compressed - self.offset)
+      .min(EntryChunkBytes.to_int64())
+      .to_int()
     let input = source.read(entry.payload + self.offset, length)
-    let final_chunk = self.offset + length == entry.compressed
+    let final_chunk = self.offset + length.to_int64() == entry.compressed
     let done = match self.inflater {
       Some(inflater) =>
-        inflater.consume(input, final_chunk, entry, ceiling, name, (
+        inflater.consume(input, final_chunk, entry, inflate_ceiling, name, (
           scratch,
           _,
           produced,
@@ -184,7 +204,7 @@ fn EntryVerifier::finish(
         final_chunk
       }
     }
-    self.offset += length
+    self.offset += length.to_int64()
     checkpoint()
     if done {
       break

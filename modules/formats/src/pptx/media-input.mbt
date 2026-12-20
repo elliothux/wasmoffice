@@ -1,5 +1,9 @@
 ///|
-pub const MediaInputBytes : Int32 = 16777216
+pub const MediaInputBytes : Int32 = 268435456
+
+///|
+/// One stored video may occupy 2 GiB. Bytes cannot represent that length.
+pub const MediaStoredBytes : Int64 = 2147483648L
 
 ///|
 fn check_media_input(
@@ -9,7 +13,7 @@ fn check_media_input(
 ) -> String raise @failure.Failure {
   guard bytes.length() > 0 && bytes.length() <= MediaInputBytes else {
     @failure.reject(
-      "limit-exceeded", "Media input must contain 1 to 16777216 bytes",
+      "limit-exceeded", "Media input must contain 1 to 268435456 bytes",
     )
   }
   guard media_extension_for(kind, content_type) is Some(extension) else {

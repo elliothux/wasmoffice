@@ -12,8 +12,15 @@ import {
 } from "./presentation-input-error.js";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import { verifyEncodedImage } from "@wasmoffice/web-core/image";
-import { verifyPresentationMedia } from "./presentation-media.js";
-export { preparePresentationMedia } from "./presentation-media.js";
+import {
+  verifyPresentationFile,
+  verifyPresentationMedia,
+} from "./presentation-media.js";
+export {
+  preparePresentationFile,
+  preparePresentationMedia,
+} from "./presentation-media.js";
+import { openSaveStream } from "./save-stream.js";
 import type { PptxCommand, PptxQuery, PptxResult } from "../core/pptx.js";
 export type {
   PptxInputLimits,
@@ -170,6 +177,78 @@ export class PptxClient extends PptxWorkerSession {
   }
 
   private readonly events = new AbortController();
+  private openedBytes = 0;
+  private externalBytes = 0;
+  private forceHostSave = false;
+  private pendingHandle: Promise<FileSystemFileHandle> | undefined;
+
+  private resetPackage(bytes: number): void {
+    this.openedBytes = bytes;
+    this.externalBytes = 0;
+    this.forceHostSave = false;
+  }
+
+  /** A package above 32 MiB, or one with a file-backed clip, cannot be a byte array. */
+  wantsHostSave(): boolean {
+    return (
+      this.forceHostSave ||
+      this.openedBytes > 32 * 1024 * 1024 ||
+      this.externalBytes > 0
+    );
+  }
+
+  /** Call during the Save click, before any await, so the file dialog keeps the gesture. */
+  armHostSave(
+    name: string,
+    hostCallback: boolean,
+  ): Promise<FileSystemFileHandle> | undefined {
+    if (!this.wantsHostSave() || hostCallback) return undefined;
+    const choose = (
+      globalThis as typeof globalThis & {
+        showSaveFilePicker?: (options: {
+          suggestedName: string;
+          types: {
+            description: string;
+            accept: Record<string, readonly string[]>;
+          }[];
+        }) => Promise<FileSystemFileHandle>;
+      }
+    ).showSaveFilePicker;
+    if (!choose) throw new Error("This browser cannot save to a chosen file");
+    const pending = choose({
+      suggestedName: name,
+      types: [
+        {
+          description: "PowerPoint",
+          accept: {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+              [".pptx"],
+          },
+        },
+      ],
+    });
+    this.pendingHandle = pending;
+    return pending;
+  }
+
+  takeHostSave(): Promise<FileSystemFileHandle> | undefined {
+    const pending = this.pendingHandle;
+    this.pendingHandle = undefined;
+    return pending;
+  }
+
+  streamSave(revision: number): ReadableStream<Uint8Array> {
+    return openSaveStream((port) => this.postSaveStream(revision, port));
+  }
+
+  override async openFile(
+    file: Blob,
+    budget?: Parameters<PptxWorkerSession["openFile"]>[1],
+    dateTime?: string,
+  ): Promise<PptxQuery> {
+    this.resetPackage(file.size);
+    return super.openFile(file, budget, dateTime);
+  }
   static override async open(
     engine: EngineHandle,
     workerUrl: URL,
@@ -182,6 +261,9 @@ export class PptxClient extends PptxWorkerSession {
     options?: RequestOptions,
   ): Promise<PptxResult<C>> {
     this.checkCommand(command);
+    if (command.operation === "openPptx")
+      this.resetPackage(command.bytes.byteLength);
+    if (command.operation === "createPptx") this.resetPackage(0);
     if (
       command.operation === "inspectPptxSlides" ||
       command.operation === "importPptxSlides"
@@ -247,6 +329,23 @@ export class PptxClient extends PptxWorkerSession {
       }
       command = { ...command, change: { ...command.change, poster } };
     }
+    if (
+      command.operation === "editPptxObjects" &&
+      (command.change.action === "insertExternalMedia" ||
+        command.change.action === "fillExternalMedia") &&
+      command.change.file instanceof Blob
+    ) {
+      const file = command.change.file;
+      const poster = new Uint8Array(command.change.poster);
+      await verifyPresentationFile(
+        file,
+        command.change.kind,
+        command.change.contentType,
+        this.events.signal,
+      );
+      await this.verifyRaster(poster);
+      command = { ...command, change: { ...command.change, file, poster } };
+    }
     if (command.operation === "pastePptxObjects") {
       const before = await this.execute({ operation: "queryPptx" });
       const { images, media } = await this.execute({
@@ -284,13 +383,32 @@ export class PptxClient extends PptxWorkerSession {
       await this.verifyRaster(bytes);
       command = { ...command, change: { ...command.change, bytes } };
     }
-    const result =
+    const externalFile =
+      command.operation === "editPptxObjects" &&
+      (command.change.action === "insertExternalMedia" ||
+        command.change.action === "fillExternalMedia") &&
+      command.change.file instanceof Blob
+        ? command.change.file
+        : undefined;
+    const grown =
+      !externalFile &&
+      "change" in command &&
+      "bytes" in command.change &&
+      command.change.bytes instanceof Uint8Array
+        ? command.change.bytes.byteLength
+        : 0;
+    const result = (
       this.presentation && presentsPptx(command)
         ? this.dispatchFrame(command, this.presentation()).then((frame) => {
             this.frames.set(frame.state, frame.presentation);
             return frame.state as PptxResult<C>;
           })
-        : super.execute(command, options);
+        : super.execute(command, options)
+    ).then((value) => {
+      if (externalFile) this.externalBytes += externalFile.size;
+      else if (grown > 0) this.openedBytes += grown;
+      return value;
+    });
     if (command.operation === "inspectPptxSlides")
       return result.catch(rethrowImportInspectionError);
     if (
@@ -302,6 +420,15 @@ export class PptxClient extends PptxWorkerSession {
         rethrowRejectedEdit(action, error),
       );
     }
+    if (command.operation === "savePptx")
+      return result.catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          error.message.includes("exceeds the in-memory save")
+        )
+          this.forceHostSave = true;
+        throw error;
+      });
     return result;
   }
   private async verifyRaster(bytes: Uint8Array): Promise<void> {

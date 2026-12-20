@@ -1,5 +1,5 @@
 ///|
-pub const InputBytes : Int32 = 67108864
+pub const InputBytes : Int32 = 268435456
 
 ///|
 fn image_uint(bytes : Bytes, offset : Int32, length : Int32) -> Int64 {

@@ -329,8 +329,8 @@ pub fn Session::open_package(
 
 ///|
 pub fn Session::open_reader(
-  size : Int32,
-  read_at : (Int32, Int32) -> BytesView raise @failure.Failure,
+  size : Int64,
+  read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
   budget : @archive.Budget,
   password? : String,
 ) -> Session raise @failure.Failure {
@@ -361,7 +361,7 @@ pub fn Session::save(self : Session) -> Bytes raise @failure.Failure {
   self.check_idle()
   let document = self.document()
   if self.encrypted_source is Some(bytes) {
-    guard bytes.length() <= self.opc.budget.output_bytes else {
+    guard bytes.length().to_int64() <= self.opc.budget.output_bytes else {
       @failure.reject("limit-exceeded", "Encrypted DOCX output exceeds budget")
     }
     for _, name in self.opc.names {

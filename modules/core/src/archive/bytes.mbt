@@ -29,28 +29,11 @@ fn u32(data : BytesView, offset : Int32) -> UInt32 raise @failure.Failure {
 }
 
 ///|
-fn size32(
-  data : BytesView,
-  offset : Int32,
-  base~ : Int32 = 0,
-) -> Int32 raise @failure.Failure {
-  let value = u32(data, offset)
-  guard value <= 0x7fffffffU else {
-    @failure.reject(
-      "unsupported-package",
-      "ZIP64 or size outside i32 range",
-      offset=base + offset,
-    )
-  }
-  value.reinterpret_as_int()
-}
-
-///|
 fn zip64_extra(
   data : BytesView,
   offset : Int32,
   size : Int32,
-  base~ : Int32 = 0,
+  base~ : Int64 = 0L,
 ) -> BytesView? raise @failure.Failure {
   ignore(span(data, offset, size))
   let end = offset + size
@@ -60,7 +43,7 @@ fn zip64_extra(
       @failure.reject(
         "malformed-package",
         "Truncated ZIP extra field",
-        offset=base + cursor,
+        offset=fit_offset(base + cursor.to_int64()),
       )
     }
     let length = u16(data, cursor + 2)
@@ -68,7 +51,7 @@ fn zip64_extra(
       @failure.reject(
         "malformed-package",
         "Invalid ZIP extra field length",
-        offset=base + cursor,
+        offset=fit_offset(base + cursor.to_int64()),
       )
     }
     if u16(data, cursor) == 1 {
@@ -76,7 +59,7 @@ fn zip64_extra(
         @failure.reject(
           "malformed-package",
           "Duplicate ZIP64 extra field",
-          offset=base + cursor,
+          offset=fit_offset(base + cursor.to_int64()),
         )
       }
       zip64 = Some(data[cursor + 4:cursor + 4 + length])

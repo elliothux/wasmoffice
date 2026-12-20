@@ -24,7 +24,11 @@ import {
 } from "./pptx-object-edit.js";
 import { checkPptxChartEdit } from "./pptx-chart.js";
 import { checkPptxMathEdit } from "./pptx-math.js";
-import { checkPptxMediaInput, checkMediaPlayback } from "./pptx-media.js";
+import {
+  checkPptxMediaInput,
+  checkPptxExternalMedia,
+  checkMediaPlayback,
+} from "./pptx-media.js";
 import { pptxPlaceholder, pptxPlaceholderTypes } from "./pptx-placeholder.js";
 import type { PptxGuide, PptxSpacing, PptxSizeMatch } from "./pptx-view.js";
 import {
@@ -260,6 +264,13 @@ export function checkPptxObjectEdit(value: unknown): void {
   }
   if (change.action === "insertMedia" || change.action === "fillMedia") {
     checkPptxMediaInput(value);
+    return;
+  }
+  if (
+    change.action === "insertExternalMedia" ||
+    change.action === "fillExternalMedia"
+  ) {
+    checkPptxExternalMedia(value);
     return;
   }
   if (change.action === "diagramText" || change.action === "diagramStructure") {

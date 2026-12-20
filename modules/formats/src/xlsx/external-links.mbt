@@ -329,9 +329,9 @@ pub fn Session::bind_external_workbook(
     }
     let source = Session::open(bytes, {
       ..self.budget,
-      entry_bytes: self.budget.entry_bytes.min(ExternalWorkbookBytes),
+      entry_bytes: self.budget.entry_bytes.min(ExternalWorkbookBytes.to_int64()),
       retained_bytes: self.budget.retained_bytes.min(ExternalWorkbookBytes),
-      total_bytes: self.budget.total_bytes.min(ExternalWorkbookBytes),
+      total_bytes: self.budget.total_bytes.min(ExternalWorkbookBytes.to_int64()),
     })
     defer source.close()
     guard source.read_only.is_empty() &&

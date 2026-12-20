@@ -107,7 +107,46 @@ export async function presentationOutputs(
         paper,
       ),
     ];
-  else buffers = [await client.execute({ operation: "savePptx", revision })];
+  else if (client.wantsHostSave()) {
+    const fileHandle = client.takeHostSave();
+    const stream = client.streamSave(revision);
+    assertOpen();
+    return Object.freeze([
+      observable.output(
+        revision,
+        format,
+        new Uint8Array(),
+        true,
+        state.contentRevision,
+        undefined,
+        {
+          stream,
+          ...(fileHandle ? { fileHandle } : {}),
+        },
+      ),
+    ]);
+  } else {
+    const saved: unknown = await client.execute({
+      operation: "savePptx",
+      revision,
+    });
+    if (saved instanceof Blob) {
+      assertOpen();
+      return Object.freeze([
+        observable.output(
+          revision,
+          format,
+          new Uint8Array(),
+          true,
+          state.contentRevision,
+          saved,
+        ),
+      ]);
+    }
+    if (!(saved instanceof Uint8Array))
+      throw new Error("Presentation save is not bytes");
+    buffers = [saved];
+  }
   if (collection) assertOpen();
   return Object.freeze(
     buffers.map((bytes) =>

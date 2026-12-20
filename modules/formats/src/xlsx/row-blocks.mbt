@@ -508,7 +508,7 @@ fn placeholder_sheet(
   strings : Array[(String, Bool)],
   style_count : Int32,
   depth : Int32,
-  limit : Int32,
+  limit : Int64,
 ) -> Sheet raise @failure.Failure {
   let document = @xml.Document::parse(
     @utf8.encode(

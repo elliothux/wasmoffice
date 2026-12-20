@@ -81,7 +81,7 @@ fn Session::prepare_table_split(
       }
     }
   }
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let changes : TableChanges = { items: [], bytes: 0, limit, }
   let opening = StringBuilder()
   opening.write_string("</\{table.qualified}><od:p xmlns:od=\"\{word_uri}\"/>")

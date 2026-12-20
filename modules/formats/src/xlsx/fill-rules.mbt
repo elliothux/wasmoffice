@@ -16,7 +16,7 @@ fn Session::prepare_fill_rules(
     units: 0,
     fragments: 0,
     source: 0,
-    limit: self.budget.entry_bytes.min(4194304),
+    limit: self.budget.entry_limit(4194304),
   }
   let vertical = source.left == target.left && source.right == target.right
   let stride = if vertical {

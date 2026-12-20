@@ -448,7 +448,7 @@ fn Document::prepare_edit(
           @utf8.encode(replacement.source()),
           self.part,
           self.depth_limit,
-          self.byte_limit,
+          self.byte_limit.to_int64(),
         ),
         None,
       )

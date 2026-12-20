@@ -64,6 +64,7 @@ fn Session::ordered_slides(
     relation in self.opc.relationships(
       replacements=self.replacements(main, available, parts, media~),
       removed~,
+      declared=self.external_media.keys().to_array(),
     ) {
     if relation.owner == main.part &&
       relation.kind == relationship_uri + "/slide" {

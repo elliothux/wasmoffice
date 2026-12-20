@@ -1,6 +1,6 @@
 ///|
 priv struct XlsxRange {
-  size : Int32
+  size : Int64
   budget : @archive.Budget
   date : String?
   seed : Bytes
@@ -13,7 +13,7 @@ priv struct XlsxRange {
 
 ///|
 fn XlsxRange::new(
-  size : Int32,
+  size : Int64,
   budget : @archive.Budget,
   date : String?,
   seed : Bytes,
@@ -101,7 +101,7 @@ fn XlsxRange::index(self : XlsxRange) -> @model.Session raise @failure.Failure {
 ///|
 #derive(@json.FromJson)
 priv struct XlsxReaderRequest {
-  size : @common.RequestInt
+  size : @common.RequestInt64
 }
 
 ///|

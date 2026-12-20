@@ -9,6 +9,7 @@ pub struct Session {
   priv mut main : Tree
   priv mut parts : Map[String, @xml.Document]
   priv mut media : Map[String, Bytes]
+  priv external_media : Map[String, ExternalMedia]
   priv mut removed : Array[String]
   priv mut slide_sequence : Int64
   priv mut layout_sequence : Int64
@@ -55,8 +56,8 @@ pub fn Session::open(
 ///|
 /// Opens a presentation from a stable byte source that supports exact ranges.
 pub fn Session::open_reader(
-  size : Int32,
-  read_at : (Int32, Int32) -> BytesView raise @failure.Failure,
+  size : Int64,
+  read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
   budget : @archive.Budget,
   date_time? : String,
 ) -> Session raise @failure.Failure {
@@ -235,6 +236,7 @@ pub fn PresentationReader::finish(
     main,
     parts: Map([]),
     media: Map([]),
+    external_media: Map([]),
     removed: [],
     slide_sequence: 256L,
     layout_sequence: 2147483648L,
@@ -764,12 +766,6 @@ pub fn Session::prepare_image(
 }
 
 ///|
-pub fn Session::invalidate_geometry(self : Session) -> Unit {
-  self.view = None
-  self.show_drawing = None
-}
-
-///|
 pub fn Session::close(self : Session) -> Unit {
   self.closed = true
   self.relationship_snapshot = None
@@ -786,6 +782,7 @@ pub fn Session::close(self : Session) -> Unit {
   self.cache.tiff_sizes.clear()
   self.parts.clear()
   self.media.clear()
+  self.external_media.clear()
   self.removed.clear()
   self.candidate = None
   self.source_view = None

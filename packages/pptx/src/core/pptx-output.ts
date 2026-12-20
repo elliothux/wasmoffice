@@ -37,6 +37,7 @@ export type PptxOutputCommand =
       encodedImages?: boolean;
     }
   | { operation: "mediaBytesPptx"; key: string }
+  | { operation: "mediaSpanPptx"; key: string }
   | {
       operation: "imageKeysPptx";
       all: boolean;

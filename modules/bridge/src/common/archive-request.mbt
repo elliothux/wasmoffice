@@ -1,13 +1,13 @@
 ///|
 #derive(@json.FromJson)
 priv struct ArchiveBudgetFields {
-  fileBytes : RequestInt
-  entryBytes : RequestInt
-  totalBytes : RequestInt
+  fileBytes : RequestInt64
+  entryBytes : RequestInt64
+  totalBytes : RequestInt64
   retainedBytes : RequestInt
   entries : RequestInt
   xmlDepth : RequestInt
-  outputBytes : RequestInt
+  outputBytes : RequestInt64
 }
 
 ///|

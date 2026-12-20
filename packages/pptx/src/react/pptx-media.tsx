@@ -1,6 +1,10 @@
 import { pptxReason } from "../web/presentation-messages.js";
 import type { PresentationEditor } from "../web/presentation-editor.js";
-import { preparePresentationMedia } from "../web/pptx.js";
+import {
+  preparePresentationFile,
+  preparePresentationMedia,
+} from "../web/pptx.js";
+import { memoryMediaBytes, storedMediaBytes } from "../core/pptx-media.js";
 import type { EditorController, UiSnapshot } from "./context.js";
 import { messages } from "@wasmoffice/ui/messages";
 import { pptxMediaVolumeMax } from "@wasmoffice/wasm/engine-source";
@@ -76,24 +80,52 @@ export function PptxMedia({
               selection = JSON.stringify(editor.query.selection),
               signal = events.current?.signal;
             controller.run(async () => {
-              if (!file.size || file.size > editor.inputLimits.mediaBytes)
-                throw new Error(t.mediaInputLimit);
-              const bytes = new Uint8Array(await file.arrayBuffer());
-              const prepared = await preparePresentationMedia(
-                bytes,
-                editor.inputLimits,
-                signal,
+              const memory = Math.min(
+                editor.inputLimits.mediaBytes,
+                memoryMediaBytes,
               );
+              if (!file.size || file.size > storedMediaBytes)
+                throw new Error(t.mediaInputLimit);
+              if (file.size > memory && file.size <= memoryMediaBytes)
+                throw new Error(t.mediaInputLimit);
+              const external = file.size > memoryMediaBytes;
+              const bytes = external
+                ? undefined
+                : new Uint8Array(await file.arrayBuffer());
+              const prepared = bytes
+                ? await preparePresentationMedia(
+                    bytes,
+                    editor.inputLimits,
+                    signal,
+                  )
+                : await preparePresentationFile(
+                    file,
+                    editor.inputLimits,
+                    signal,
+                  );
               if (
                 editor.query.revision !== revision ||
                 editor.query.slide !== slide ||
                 (fill && JSON.stringify(editor.query.selection) !== selection)
               )
                 throw new Error(t.mediaTargetChanged);
+              if (bytes) {
+                await editor.editObjects(
+                  fill
+                    ? { action: "fillMedia", bytes, ...prepared }
+                    : { action: "insertMedia", bytes, ...prepared, ...box },
+                );
+                return;
+              }
               await editor.editObjects(
                 fill
-                  ? { action: "fillMedia", bytes, ...prepared }
-                  : { action: "insertMedia", bytes, ...prepared, ...box },
+                  ? { action: "fillExternalMedia", file, ...prepared }
+                  : {
+                      action: "insertExternalMedia",
+                      file,
+                      ...prepared,
+                      ...box,
+                    },
               );
             });
           }}

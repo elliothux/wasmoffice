@@ -475,6 +475,9 @@ pub fn Session::edit_objects(
   if change is MediaPlayback(value) {
     return self.set_media_playback(value)
   }
+  if self.external_edit(change) is Some(edited) {
+    return edited
+  }
   if change is InsertImage(bytes, x, y, width, height) {
     return self.write_image(bytes, Some((x, y, width, height)))
   }
@@ -613,6 +616,8 @@ pub fn Session::edit_objects(
     | InsertImage(_, _, _, _, _)
     | InsertMedia(_, _, _, _, _, _, _, _)
     | FillMedia(_, _, _, _)
+    | InsertExternalMedia(_, _, _, _, _, _, _, _, _, _, _)
+    | FillExternalMedia(_, _, _, _, _, _, _)
     | MediaPlayback(_)
     | InsertTable(_, _, _, _, _, _)
     | InsertChart(_, _, _, _, _, _, _, _, _)

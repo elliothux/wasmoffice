@@ -82,8 +82,8 @@ PPTX 混排行的文字升降部由可见文字和不换行空格参与计算。
 
 | 格式 | 类型 | 字段与上限 |
 | --- | --- | --- |
-| DOCX | `DocxInputLimits` | `imageBytes`：64 MiB；`rgbaBytes`：16 MiB |
-| XLSX | `XlsxInputLimits` | `imageBytes`：64 MiB；`rgbaBytes`：16 MiB；`delimitedBytes`：4 MiB |
+| DOCX | `DocxInputLimits` | `imageBytes`：256 MiB；`rgbaBytes`：16 MiB |
+| XLSX | `XlsxInputLimits` | `imageBytes`：256 MiB；`rgbaBytes`：16 MiB；`delimitedBytes`：4 MiB |
 | PDF | `PdfInputLimits` | `rgbaBytes`：16 MiB；`importBytes`：64 MiB |
 
 `imageBytes` 限制编码图片，`rgbaBytes` 限制一次解码像素注册，`delimitedBytes` 限制 CSV/TSV 输入，`importBytes` 限制 PDF 页面导入。打开文件仍使用命令显式传入的预算，Office 同时检查 `fileBytes/retainedBytes`；CSV/TSV 还取这两者与 `delimitedBytes` 的最小值。PDF 打开使用 `PdfBudget.fileBytes`。

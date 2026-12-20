@@ -1,8 +1,8 @@
 ///|
 pub struct RangeInput {
-  priv ranges : Map[(Int32, Int32), Bytes]
+  priv ranges : Map[(Int64, Int32), Bytes]
   priv mut retained : Int32
-  priv mut needed : (Int32, Int32)?
+  priv mut needed : (Int64, Int32)?
 }
 
 ///|
@@ -13,7 +13,7 @@ pub fn RangeInput::new() -> RangeInput {
 ///|
 pub fn RangeInput::read(
   self : RangeInput,
-  offset : Int32,
+  offset : Int64,
   length : Int32,
 ) -> BytesView raise @failure.Failure {
   if self.ranges.get((offset, length)) is Some(bytes) {
@@ -23,7 +23,11 @@ pub fn RangeInput::read(
     self.needed = Some((offset, length))
   }
   self.require_ranges()
-  @failure.reject("truncated-source", "Source range is unavailable", offset~)
+  @failure.reject(
+    "truncated-source",
+    "Source range is unavailable",
+    offset=reported_offset(offset),
+  )
 }
 
 ///|
@@ -35,8 +39,8 @@ pub fn RangeInput::require_ranges(
     @failure.reject(
       "source-range-required",
       "Source range required",
-      part=length.to_string(),
-      offset~,
+      part=range_part(offset, length),
+      offset=reported_offset(offset),
     )
   }
 }
@@ -60,7 +64,7 @@ pub fn RangeInput::supply(
   // A save verifies an entry and later copies it. The cap bounds resident
   // ranges; bytes already consumed can be read from the host again.
   while self.retained + length > 64 * 1024 * 1024 {
-    let mut oldest : (Int32, Int32)? = None
+    let mut oldest : (Int64, Int32)? = None
     for key, _bytes in self.ranges {
       oldest = Some(key)
       break
@@ -70,13 +74,40 @@ pub fn RangeInput::supply(
     self.ranges.remove(key)
   }
   guard self.retained + length <= 64 * 1024 * 1024 else {
-    @failure.reject("limit-exceeded", "Source range budget exceeded", offset~)
+    @failure.reject(
+      "limit-exceeded",
+      "Source range budget exceeded",
+      offset=reported_offset(offset),
+    )
   }
   let bytes = inputs.read(slot, length)
   guard bytes.length() == length else {
-    @failure.reject("truncated-source", "Incomplete source range", offset~)
+    @failure.reject(
+      "truncated-source",
+      "Incomplete source range",
+      offset=reported_offset(offset),
+    )
   }
   self.ranges[(offset, length)] = bytes
   self.retained += length
   self.needed = None
+}
+
+///|
+fn reported_offset(offset : Int64) -> Int32 {
+  if offset >= 0L && offset <= 2147483647L {
+    offset.to_int()
+  } else {
+    -1
+  }
+}
+
+///|
+/// Offsets that fit in i32 keep the length-only part used by existing hosts.
+fn range_part(offset : Int64, length : Int32) -> String {
+  if offset >= 0L && offset <= 2147483647L {
+    length.to_string()
+  } else {
+    "\{offset}:\{length}"
+  }
 }

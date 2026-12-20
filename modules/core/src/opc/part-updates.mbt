@@ -43,7 +43,7 @@ pub fn Package::validate_part_updates(
       let key = name.to_lower()
       metadata_part(key) || self.names.get(key) != Some(name)
     }) {
-    let names = self.replacement_names(replacements.keys(), removed)
+    let names = self.replacement_names(replacements.keys(), removed, [])
     ignore(self.archive.validate_change_sizes(sizes, removed~))
     let metadata : Map[String, Bytes] = Map([])
     for name, part in replacements {

@@ -15,7 +15,8 @@ export type PptxFileCommand =
       budget?: Budget;
       dateTime?: string;
     }
-  | { operation: "rangeStatsPptx" };
+  | { operation: "rangeStatsPptx" }
+  | { operation: "savePptxStream"; revision: number; port: MessagePort };
 
 const opened = new WeakMap<PptxSession, CoalescedRead>();
 

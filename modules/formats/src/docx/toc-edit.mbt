@@ -258,8 +258,7 @@ fn Session::edit_generated_index(
     }) {
     markup = "<od:p xmlns:od=\"\{word_uri}\"/>"
   }
-  guard markup.length() <=
-    self.opc.budget.entry_bytes.min(history_byte_limit / 2) else {
+  guard markup.length() <= self.opc.budget.entry_limit(history_byte_limit / 2) else {
     @failure.reject("limit-exceeded", "Table of contents source exceeds budget")
   }
   source_changes.push({
@@ -360,7 +359,7 @@ fn Session::edit_generated_index(
           sequence~,
         )
         guard markup.length() <=
-          self.opc.budget.entry_bytes.min(history_byte_limit / 2) else {
+          self.opc.budget.entry_limit(history_byte_limit / 2) else {
           @failure.reject(
             "limit-exceeded", "Table of contents source exceeds budget",
           )

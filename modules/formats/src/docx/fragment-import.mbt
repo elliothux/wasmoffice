@@ -11,7 +11,7 @@ fn Session::read_body_fragment(
   media : Map[String, Bytes],
   added : Map[String, Bytes],
 ) -> @xml.Document raise @failure.Failure {
-  let limit = self.opc.budget.entry_bytes.min(ClipboardFragmentUnits)
+  let limit = self.opc.budget.entry_limit(ClipboardFragmentUnits)
   guard !xml.is_empty() && xml.length() <= limit else {
     @failure.reject(
       "limit-exceeded", "Rich document fragment exceeds source budget",

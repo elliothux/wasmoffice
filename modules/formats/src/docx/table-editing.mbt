@@ -168,7 +168,7 @@ pub fn Session::insert_table(
     markup.write_string("<od:gridCol od:w=\"\{width}\"/>")
   }
   markup.write_string("</od:tblGrid>")
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let cell = "<od:p>\{paragraph}<od:r>\{run}<od:t/></od:r></od:p>"
   guard cell.length().to_int64() * rows.to_int64() * columns.to_int64() <=
     limit.to_int64() else {

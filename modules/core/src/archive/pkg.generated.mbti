@@ -8,19 +8,22 @@ import {
 // Values
 pub fn encrypted_office_streams(Bytes, Budget) -> (Bytes, Bytes)? raise @failure.Failure
 
+pub fn fit_budget_i32(Int64) -> Int32
+
 // Errors
 
 // Types and methods
 pub(all) struct Budget {
-  file_bytes : Int32
-  entry_bytes : Int32
-  total_bytes : Int32
+  file_bytes : Int64
+  entry_bytes : Int64
+  total_bytes : Int64
   retained_bytes : Int32
   entries : Int32
   xml_depth : Int32
-  output_bytes : Int32
+  output_bytes : Int64
 }
 pub fn Budget::default() -> Self
+pub fn Budget::entry_limit(Self, Int32) -> Int32
 pub fn Budget::range_file() -> Self
 
 type Entry
@@ -29,6 +32,13 @@ pub struct EntryStream {
   // private fields
 }
 pub fn EntryStream::pull(Self) -> (Bytes, Bool) raise @failure.Failure
+
+pub(all) struct HostSpan {
+  offset : Int64
+  at : Int64
+  length : Int32
+  part : String
+}
 
 pub struct Package {
   mut source : Source
@@ -43,24 +53,26 @@ pub struct Package {
 pub fn Package::close(Self) -> Unit
 pub fn Package::create(Map[String, Bytes], Budget) -> Self raise @failure.Failure
 pub fn Package::decoded_bytes(Self) -> Int32 raise @failure.Failure
+pub fn Package::entry_size(Self, String) -> Int64 raise @failure.Failure
 pub fn Package::names(Self) -> Array[String] raise @failure.Failure
 pub fn Package::open(Bytes, Budget) -> Self raise @failure.Failure
 pub fn Package::open_entry_stream(Self, String) -> EntryStream raise @failure.Failure
-pub fn Package::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
-pub fn Package::part_probe(Self, String) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
+pub fn Package::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
+pub fn Package::part_probe(Self, String) -> (Int64, (Int64, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
 pub fn Package::release_cached(Self, String) -> Int32 raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> Writer raise @failure.Failure
-pub fn Package::start_stream(Self, Map[String, Bytes], removed? : Array[String]) -> StreamWriter raise @failure.Failure
-pub fn Package::validate_change_sizes(Self, Map[String, Int64], removed? : Array[String]) -> Int32 raise @failure.Failure
-pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String]) -> Int32 raise @failure.Failure
+pub fn Package::start_stream(Self, Map[String, Bytes], removed? : Array[String], external? : Map[String, (Int64, UInt32)]) -> StreamWriter raise @failure.Failure
+pub fn Package::stored_span(Self, String) -> (Int64, Int64) raise @failure.Failure
+pub fn Package::validate_change_sizes(Self, Map[String, Int64], removed? : Array[String]) -> Int64 raise @failure.Failure
+pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String]) -> Int64 raise @failure.Failure
 
 pub struct Reader {
   // private fields
 }
 pub fn Reader::finish(Self) -> Package raise @failure.Failure
-pub fn Reader::open(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
+pub fn Reader::open(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
 
 type Source
 
@@ -69,6 +81,7 @@ pub struct StreamWriter {
 }
 pub fn StreamWriter::cancel(Self) -> Unit
 pub fn StreamWriter::is_validated(Self) -> Bool
+pub fn StreamWriter::take_host(Self) -> HostSpan?
 pub fn StreamWriter::write_next(Self, (Int64, BytesView) -> Unit raise @failure.Failure) -> Bool raise @failure.Failure
 
 pub struct Writer {

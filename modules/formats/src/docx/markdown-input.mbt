@@ -382,7 +382,7 @@ fn Session::markdown_fragment(
   }
   let doc = @cmark.Doc::from_string(markdown, strict=true)
   let input = MarkupInput::new(
-    self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    self.opc.budget.entry_limit(history_byte_limit / 2),
     defs=doc.defs,
     mode~,
     available~,

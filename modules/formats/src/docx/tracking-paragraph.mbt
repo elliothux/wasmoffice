@@ -69,7 +69,7 @@ fn Session::split_review_paragraph(
   let before = StringBuilder()
   let after = StringBuilder()
   let mut units = 0
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let mut inherited : Int32? = None
   for part in parts; cursor = 0 {
     let length = part.text.length()

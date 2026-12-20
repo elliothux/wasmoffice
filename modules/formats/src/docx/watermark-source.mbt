@@ -280,7 +280,7 @@ fn WordTree::watermark_source(
       @utf8.encode(watermark_markup(value, identity, width, height)),
       "watermark",
       64,
-      history_byte_limit,
+      history_byte_limit.to_int64(),
     ),
   )
   let source = self.source[self.nodes[id].start:self.nodes[id].end]

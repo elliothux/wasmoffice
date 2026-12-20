@@ -549,8 +549,7 @@ fn Session::prepare_review_text(
       added
     }) +
     suffix.to_string()
-  guard markup.length() <=
-    self.opc.budget.entry_bytes.min(history_byte_limit / 2) else {
+  guard markup.length() <= self.opc.budget.entry_limit(history_byte_limit / 2) else {
     @failure.reject("limit-exceeded", "Tracked source exceeds paragraph budget")
   }
   let node = tree.nodes[paragraph]

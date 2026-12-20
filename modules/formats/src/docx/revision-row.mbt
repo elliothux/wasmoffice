@@ -217,7 +217,7 @@ fn Session::resolve_row_revisions(
     let changes : TableChanges = {
       items: [],
       bytes: 0,
-      limit: self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+      limit: self.opc.budget.entry_limit(history_byte_limit / 2),
     }
     let marks = entries.filter(entry => {
       tree.nodes[tree.nodes[tree.nodes[entry.node].parent].parent].parent ==

@@ -332,7 +332,7 @@ fn Session::html_fragment(
     @failure.reject("limit-exceeded", "HTML exceeds node budget")
   }
   let output = MarkupInput::new(
-    self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    self.opc.budget.entry_limit(history_byte_limit / 2),
     mode~,
     available~,
   )

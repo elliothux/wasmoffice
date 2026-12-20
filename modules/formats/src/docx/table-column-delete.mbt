@@ -86,7 +86,7 @@ fn Session::delete_table_column(
   let changes : TableChanges = {
     items: [],
     bytes: 0,
-    limit: self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    limit: self.opc.budget.entry_limit(history_byte_limit / 2),
   }
   if rows.is_empty() {
     tree.remove_body_table(grid.table, changes)

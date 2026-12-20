@@ -25,7 +25,7 @@ pub const CoverTitleUnits : Int32 = 256
 
 pub const HyperlinkTargetUnits : Int32 = 2048
 
-pub const ImageInputBytes : Int32 = 67108864
+pub const ImageInputBytes : Int32 = 268435456
 
 pub const IndexLabelUnits : Int32 = 255
 
@@ -419,7 +419,7 @@ pub fn Session::note_numbering(Self, Int32, String, Int32) -> @json.Json raise @
 pub fn Session::notes(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, password? : String) -> Self raise @failure.Failure
 pub fn Session::open_package(@opc.Package) -> Self raise @failure.Failure
-pub fn Session::open_reader(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, @archive.Budget, password? : String) -> Self raise @failure.Failure
+pub fn Session::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, @archive.Budget, password? : String) -> Self raise @failure.Failure
 pub fn Session::overview(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::page_links(Self, @layout.Layout) -> Array[@layout.PageLink] raise @failure.Failure
 pub fn Session::page_positioned(Self, @layout.Layout, @layout.TextProbe, window? : @set.Set[Int32]?) -> @layout.PositionedDocument raise @failure.Failure

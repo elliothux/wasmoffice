@@ -71,7 +71,7 @@ fn Session::prepare_empty(
   let t = if text.contains("\u2028") ||
     text.contains("\t") ||
     has_region_break(text) {
-    inline_markup(text, self.opc.budget.entry_bytes.min(history_byte_limit / 2))
+    inline_markup(text, self.opc.budget.entry_limit(history_byte_limit / 2))
   } else {
     let escaped = @xml.escape_text(text)
     "<\{prefix}t xml:space=\"preserve\">\{escaped}</\{prefix}t>"

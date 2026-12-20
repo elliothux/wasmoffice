@@ -342,7 +342,7 @@ fn revision_retained_text(
     ),
     "revision-result",
     128,
-    limit,
+    limit.to_int64(),
   )
   let changes : Array[@xml.SourceChange] = []
   for node in fragment.nodes() {
@@ -409,7 +409,7 @@ pub fn Session::resolve_revisions(
   let mark_ids = Set::from_array(paragraph_marks.map(entry => entry.node))
   let row_marks = entries.filter(entry => tree.is_row_revision(entry.node))
   let row_ids = Set::from_array(row_marks.map(entry => entry.node))
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let mut units = 0
   for entry in entries {
     guard entry.reason.is_empty() && entry.paragraph is Some(paragraph) else {

@@ -7,6 +7,12 @@ export interface EditorOutput {
   readonly revision: number;
   readonly format: EditorFormat | "csv" | "png" | "jpeg" | "html" | "markdown";
   readonly bytes: Uint8Array;
+  /** Disk-backed package. Present when `bytes` would be too large to hold. */
+  readonly blob?: Blob;
+  /** Chunked package. Present when the save is too large to return as bytes. */
+  readonly stream?: ReadableStream<Uint8Array>;
+  /** Destination chosen during the Save click. Absent when a host callback writes the stream. */
+  readonly fileHandle?: Promise<FileSystemFileHandle>;
 }
 
 export interface EditorFields<T> {
@@ -158,12 +164,20 @@ export class EditorState<T> {
     bytes: Uint8Array,
     canConfirmSave = true,
     contentRevision = revision,
+    blob?: Blob,
+    delivery?: {
+      stream?: ReadableStream<Uint8Array>;
+      fileHandle?: Promise<FileSystemFileHandle>;
+    },
   ): EditorOutput {
     const output = Object.freeze({
       documentId: this.documentId,
       revision,
       format,
       bytes,
+      ...(blob ? { blob } : {}),
+      ...(delivery?.stream ? { stream: delivery.stream } : {}),
+      ...(delivery?.fileHandle ? { fileHandle: delivery.fileHandle } : {}),
     });
     this.outputs.add(output);
     if (canConfirmSave) this.saveOutputs.set(output, contentRevision);

@@ -90,6 +90,8 @@ export async function prepareFile(
       },
       recover: () => opened.editor.refresh(),
       output: (kind) => output(opened.editor, kind),
+      armHostSave: (name: string) =>
+        connection.armHostSave(name, options.onSave !== undefined),
       clipboard: () => clipboard(opened.editor),
       pageImages: (format) =>
         opened.editor.exportPageImages(1, undefined, false, format),

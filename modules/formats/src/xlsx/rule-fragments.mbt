@@ -29,7 +29,7 @@ fn transform_conditional_rules(
       ),
       "cell-rule-fragment",
       128,
-      work.limit,
+      work.limit.to_int64(),
     )
     let fragment = Tree::new(wrapper)
     let (changes, fragments) = transform_rule_changes(

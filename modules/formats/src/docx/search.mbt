@@ -189,7 +189,7 @@ fn Session::search_groups(
     paragraphs.push(id)
     content.write_string(text)
     length += text.length()
-    guard length <= self.opc.budget.entry_bytes else {
+    guard length.to_int64() <= self.opc.budget.entry_bytes else {
       @failure.reject("limit-exceeded", "Search text exceeds budget")
     }
     parent = node.parent

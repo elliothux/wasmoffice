@@ -8,7 +8,7 @@ fn Session::read_table_fragment(
   media : Map[String, Bytes],
   added_media : Map[String, Bytes],
 ) -> (@xml.Document, TableGrid) raise @failure.Failure {
-  let limit = self.opc.budget.entry_bytes.min(ClipboardFragmentUnits)
+  let limit = self.opc.budget.entry_limit(ClipboardFragmentUnits)
   guard !xml.is_empty() && xml.length() <= limit else {
     @failure.reject(
       "limit-exceeded", "Rich table fragment exceeds source budget",

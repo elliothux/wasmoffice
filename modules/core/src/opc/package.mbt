@@ -45,8 +45,8 @@ pub fn Package::open(
 ///|
 /// Opens OPC metadata from a stable random-access ZIP source.
 pub fn Package::open_reader(
-  size : Int32,
-  read_at : (Int32, Int32) -> BytesView raise @failure.Failure,
+  size : Int64,
+  read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
   budget : @archive.Budget,
 ) -> Package raise @failure.Failure {
   let archive = @archive.Package::open_reader(size, read_at, budget)
@@ -112,11 +112,13 @@ pub fn Package::relationships(
   self : Package,
   replacements~ : Map[String, Bytes] = Map([]),
   removed~ : Array[String] = [],
+  declared~ : Array[String] = [],
 ) -> ReadOnlyArray[Relationship] raise @failure.Failure {
   self.check()
   if !removed.is_empty() ||
+    !declared.is_empty() ||
     replacements.keys().any(name => self.changes_metadata(name)) {
-    return self.checked_metadata(replacements, removed).1
+    return self.checked_metadata(replacements, removed, declared).1
   }
   self.relationships
 }
@@ -164,6 +166,30 @@ pub fn Package::open_entry_stream(
 }
 
 ///|
+pub fn Package::entry_size(
+  self : Package,
+  name : String,
+) -> Int64 raise @failure.Failure {
+  self.check()
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  self.archive.entry_size(actual)
+}
+
+///|
+pub fn Package::stored_span(
+  self : Package,
+  name : String,
+) -> (Int64, Int64) raise @failure.Failure {
+  self.check()
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  self.archive.stored_span(actual)
+}
+
+///|
 pub fn Package::read(
   self : Package,
   name : String,
@@ -180,7 +206,7 @@ pub fn Package::read(
 pub fn Package::part_probe(
   self : Package,
   name : String,
-) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure {
+) -> (Int64, (Int64, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure {
   self.check()
   guard self.names.get(name.to_lower()) is Some(actual) else {
     @failure.reject("missing-part", "Part does not exist", part=name)
@@ -229,9 +255,16 @@ pub fn Package::start_stream(
   self : Package,
   replacements : Map[String, Bytes],
   removed~ : Array[String] = [],
+  external~ : Map[String, (Int64, UInt32)] = Map([]),
 ) -> @archive.StreamWriter raise @failure.Failure {
-  self.validate_changes(replacements, removed~)
-  self.archive.start_stream(replacements, removed~)
+  // External payloads are not replacement bytes. Their names still have to
+  // resolve content-type overrides and relationships before the host copy.
+  self.validate_changes(
+    replacements,
+    removed~,
+    declared=external.keys().to_array(),
+  )
+  self.archive.start_stream(replacements, removed~, external~)
 }
 
 ///|
@@ -245,7 +278,7 @@ pub fn Package::verify_output(
   let candidate = Package::open(output, {
     ..self.budget,
     file_bytes: self.budget.output_bytes,
-    retained_bytes: self.budget.output_bytes,
+    retained_bytes: @archive.fit_budget_i32(self.budget.output_bytes),
   })
   defer candidate.close()
   candidate.validate_xml(replacements)
@@ -257,8 +290,9 @@ pub fn Package::validate_changes(
   replacements : Map[String, Bytes],
   removed~ : Array[String] = [],
   validated_xml~ : Set[String] = Set([]),
+  declared~ : Array[String] = [],
 ) -> Unit raise @failure.Failure {
-  let (types, _) = self.checked_metadata(replacements, removed)
+  let (types, _) = self.checked_metadata(replacements, removed, declared)
   for name, bytes in replacements {
     if validated_xml.contains(name) {
       continue
@@ -298,6 +332,7 @@ fn Package::replacement_names(
   self : Package,
   replacements : Iter[String],
   removed : Array[String],
+  declared : Array[String],
 ) -> Map[String, String] raise @failure.Failure {
   self.check()
   guard !self.signed else {
@@ -325,6 +360,22 @@ fn Package::replacement_names(
     }
     names[key] = name
   }
+  // Declared parts have no bytes in this map. Metadata still has to see them.
+  for name in declared {
+    if removed.contains(name) {
+      continue
+    }
+    part_name(name)
+    let key = name.to_lower()
+    guard !names.contains(key) || names.get(key) == Some(name) else {
+      @failure.reject(
+        "malformed-opc",
+        "Part names collide ignoring case",
+        part=name,
+      )
+    }
+    names[key] = name
+  }
   names
 }
 
@@ -333,10 +384,12 @@ fn Package::checked_metadata(
   self : Package,
   replacements : Map[String, Bytes],
   removed : Array[String],
+  declared : Array[String],
 ) -> (Map[String, String], ReadOnlyArray[Relationship]) raise @failure.Failure {
-  let names = self.replacement_names(replacements.keys(), removed)
+  let names = self.replacement_names(replacements.keys(), removed, declared)
   ignore(self.archive.validate_changes(replacements, removed~))
   if !removed.is_empty() ||
+    !declared.is_empty() ||
     replacements.keys().any(name => self.changes_metadata(name)) {
     self.replacement_metadata(names, replacements)
   } else {

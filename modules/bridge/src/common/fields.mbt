@@ -100,13 +100,28 @@ pub fn parse_request(input : String) -> Json raise @failure.Failure {
 ///|
 #derive(ToJson)
 priv struct ArchiveBudgetResponse {
-  fileBytes : Int32
-  entryBytes : Int32
-  totalBytes : Int32
+  fileBytes : Double
+  entryBytes : Double
+  totalBytes : Double
   retainedBytes : Int32
   entries : Int32
   xmlDepth : Int32
-  outputBytes : Int32
+  outputBytes : Double
+}
+
+///|
+/// JSON numbers are exact only through 2^53 - 1. Budgets stay inside that range.
+fn assert_budget(value : Int64) -> Unit raise {
+  let number = value.to_double()
+  guard value >= 0L && number.to_int64() == value else {
+    fail("Budget does not fit a JSON integer")
+  }
+}
+
+///|
+fn budget_number(value : Int64) -> Double {
+  try! assert_budget(value)
+  value.to_double()
 }
 
 ///|
@@ -114,13 +129,13 @@ pub fn archive_budget(
   budget~ : @archive.Budget = @archive.Budget::default(),
 ) -> Json {
   let result : ArchiveBudgetResponse = {
-    fileBytes: budget.file_bytes,
-    entryBytes: budget.entry_bytes,
-    totalBytes: budget.total_bytes,
+    fileBytes: budget_number(budget.file_bytes),
+    entryBytes: budget_number(budget.entry_bytes),
+    totalBytes: budget_number(budget.total_bytes),
     retainedBytes: budget.retained_bytes,
     entries: budget.entries,
     xmlDepth: budget.xml_depth,
-    outputBytes: budget.output_bytes,
+    outputBytes: budget_number(budget.output_bytes),
   }
   ToJson::to_json(result)
 }

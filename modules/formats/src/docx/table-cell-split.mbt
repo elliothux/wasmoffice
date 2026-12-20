@@ -184,7 +184,7 @@ fn Session::split_table_cell(
   let changes : TableChanges = {
     items: [],
     bytes: 0,
-    limit: self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    limit: self.opc.budget.entry_limit(history_byte_limit / 2),
   }
   if tree.fitted_grid_change(document, grid.table, widths) is Some(change) {
     changes.push(change)

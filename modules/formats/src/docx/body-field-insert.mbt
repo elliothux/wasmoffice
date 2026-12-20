@@ -60,7 +60,7 @@ fn Session::paragraph_inline_source(
   }
   let field = markup(properties)
   let paragraph = tree.nodes[position.paragraph]
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let change : @xml.SourceChange = if target is Some((id, offset)) {
     let node = tree.nodes[id]
     if ["fldSimple", "oMath", "oMathPara"].contains(node.name) {

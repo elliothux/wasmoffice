@@ -19,6 +19,26 @@ pub impl @json.FromJson for RequestInt with fn from_json(input, path) {
 }
 
 ///|
+/// A nonnegative integer that JSON can represent exactly, up to 2^53 - 1.
+pub struct RequestInt64 {
+  value : Int64
+}
+
+///|
+pub extend RequestInt64 with @json.FromJson::{from_json}
+
+///|
+pub impl @json.FromJson for RequestInt64 with fn from_json(input, path) {
+  guard input is Number(value, ..) &&
+    value >= 0.0 &&
+    value <= 9007199254740991.0 &&
+    value == value.to_int64().to_double() else {
+    raise @json.JsonDecodeError((path, "Expected a nonnegative safe integer"))
+  }
+  { value: value.to_int64(), }
+}
+
+///|
 /// A finite JSON number; textual NaN/Infinity are never numeric input.
 pub struct RequestNumber {
   value : Double

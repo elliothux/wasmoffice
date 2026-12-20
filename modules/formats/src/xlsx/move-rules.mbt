@@ -44,7 +44,7 @@ fn moved_rule_fragment(
     ),
     "moved-cell-rule",
     128,
-    work.limit,
+    work.limit.to_int64(),
   )
   let fragment_tree = Tree::new(wrapper)
   let root = fragment_tree.root("worksheet")

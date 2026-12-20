@@ -16,6 +16,20 @@ pub(all) enum ObjectEdit {
   InsertImage(Bytes, Double, Double, Double, Double)
   InsertMedia(String, String, Bytes, Bytes, Double, Double, Double, Double)
   FillMedia(String, String, Bytes, Bytes)
+  InsertExternalMedia(
+    String,
+    String,
+    Int64,
+    UInt32,
+    String,
+    Bytes,
+    Bytes,
+    Double,
+    Double,
+    Double,
+    Double,
+  )
+  FillExternalMedia(String, String, Int64, UInt32, String, Bytes, Bytes)
   MediaPlayback(MediaPlaybackSettings)
   InsertTable(Int32, Int32, Double, Double, Double, Double)
   InsertChart(

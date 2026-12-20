@@ -24,7 +24,11 @@ pub fn Session::start_stream_save(
   self.check_revision(revision)
   self.check_candidate_idle()
   let replacements = self.replacements(self.main, self.slides, self.parts)
-  let writer = self.opc.start_stream(replacements, removed=self.removed)
+  let writer = self.opc.start_stream(
+    replacements,
+    removed=self.removed,
+    external=self.external_parts(),
+  )
   self.input_group = None
   writer
 }
@@ -36,6 +40,11 @@ pub fn Session::start_save(
 ) -> PresentationWriter raise @failure.Failure {
   self.check_revision(revision)
   self.check_candidate_idle()
+  guard self.external_media.length() == 0 else {
+    @failure.reject(
+      "limit-exceeded", "In-memory save cannot hold this package; use streaming save",
+    )
+  }
   let replacements = self.replacements(self.main, self.slides, self.parts)
   let archive = self.opc.start_save(replacements, removed=self.removed)
   self.input_group = None

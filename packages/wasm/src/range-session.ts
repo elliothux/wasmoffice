@@ -14,6 +14,7 @@ export interface RangeReadStats {
 
 export interface CoalescedRead {
   source: RangeSource;
+  file: Blob;
   stats: RangeReadStats;
   invalidate(): void;
 }
@@ -170,6 +171,7 @@ export function coalescedRangeSource(file: Blob, owner: object): CoalescedRead {
   };
   return {
     source,
+    file,
     stats,
     invalidate() {
       spans.splice(0, spans.length);
@@ -209,6 +211,11 @@ export interface StreamChunk {
   bytes: Uint8Array;
   more: boolean;
   validated: boolean;
+  /** When set, `bytes` is empty and the host copies this slice of an external file. */
+  host?: boolean;
+  hostPart?: string;
+  hostAt?: string;
+  hostBytes?: number;
 }
 
 export interface StreamSaveSession {
@@ -219,18 +226,19 @@ export interface StreamSaveSession {
 }
 
 /** Keep output uncommitted until the writer reports that the package was validated. */
-export async function streamSave(
+export async function writeStreamSave(
   session: StreamSaveSession,
   source: RangeSource | undefined,
+  write: (bytes: Uint8Array) => void | Promise<void>,
   signal?: AbortSignal,
-): Promise<Uint8Array> {
+  readHost?: (part: string, at: number, length: number) => Promise<Uint8Array>,
+): Promise<void> {
   const begin = () => session.beginStream();
   if (source) {
     await readDocumentRanges(source, begin, (bytes) =>
       session.supplyRange(bytes),
     );
   } else begin();
-  const chunks: Uint8Array[] = [];
   try {
     for (;;) {
       signal?.throwIfAborted();
@@ -240,7 +248,23 @@ export async function streamSave(
             session.supplyRange(bytes),
           )
         : pull();
-      if (piece.bytes.byteLength > 0) chunks.push(piece.bytes.slice());
+      if (piece.host) {
+        if (!readHost) throw new Error("Save is missing external media");
+        const at = Number(piece.hostAt);
+        const length = piece.hostBytes ?? 0;
+        if (
+          !piece.hostPart ||
+          !Number.isSafeInteger(at) ||
+          !Number.isSafeInteger(length) ||
+          at < 0 ||
+          length < 0
+        )
+          throw new Error("Invalid external media span");
+        const bytes = await readHost(piece.hostPart, at, length);
+        if (bytes.byteLength !== length)
+          throw new Error("External media read was short");
+        if (length > 0) await write(bytes);
+      } else if (piece.bytes.byteLength > 0) await write(piece.bytes);
       if (!piece.more) {
         if (!piece.validated) {
           throw new DocumentError(
@@ -250,7 +274,7 @@ export async function streamSave(
             -1,
           );
         }
-        break;
+        return;
       }
     }
   } catch (error) {
@@ -261,6 +285,23 @@ export async function streamSave(
     }
     throw error;
   }
+}
+
+/** Keep output uncommitted until the writer reports that the package was validated. */
+export async function streamSave(
+  session: StreamSaveSession,
+  source: RangeSource | undefined,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  await writeStreamSave(
+    session,
+    source,
+    (chunk) => {
+      chunks.push(chunk.slice());
+    },
+    signal,
+  );
   let size = 0;
   for (const chunk of chunks) size += chunk.byteLength;
   const output = new Uint8Array(size);

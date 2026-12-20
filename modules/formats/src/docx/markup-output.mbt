@@ -506,7 +506,9 @@ pub fn Session::export_markup(
   }
   let output : MarkupOutput = {
     builder: StringBuilder(),
-    limit: output_bytes.min(self.opc.budget.output_bytes),
+    limit: output_bytes.min(
+      @archive.fit_budget_i32(self.opc.budget.output_bytes),
+    ),
     units: 0,
     markdown: format == "markdown",
     text_box: false,

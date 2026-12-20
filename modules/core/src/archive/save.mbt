@@ -4,7 +4,7 @@ pub fn Package::validate_changes(
   self : Package,
   replacements : Map[String, Bytes],
   removed~ : Array[String] = [],
-) -> Int32 raise @failure.Failure {
+) -> Int64 raise @failure.Failure {
   self.validate_change_sizes(
     Map::from_iter(
       replacements.iter().map(pair => (pair.0, pair.1.length().to_int64())),
@@ -19,7 +19,7 @@ pub fn Package::validate_change_sizes(
   self : Package,
   replacements : Map[String, Int64],
   removed~ : Array[String] = [],
-) -> Int32 raise @failure.Failure {
+) -> Int64 raise @failure.Failure {
   self.check()
   if replacements.is_empty() && removed.is_empty() {
     guard self.source.size <= self.budget.output_bytes else {
@@ -53,7 +53,7 @@ pub fn Package::validate_change_sizes(
       @utf8.encode(name).length() <= 65535 else {
       @failure.reject("malformed-package", "Invalid entry name", part=name)
     }
-    guard size >= 0L && size <= self.budget.entry_bytes.to_int64() else {
+    guard size >= 0L && size <= self.budget.entry_bytes else {
       @failure.reject(
         "limit-exceeded",
         "Replacement entry exceeds budget",
@@ -72,17 +72,17 @@ pub fn Package::validate_change_sizes(
     entries.length() - removed.length() < 65535 else {
     @failure.reject("limit-exceeded", "Saved entry count budget exceeded")
   }
-  let mut size = 22
-  let mut total = 0
+  let mut size = 22L
+  let mut total = 0L
   for name in entries {
     if names.contains(name) {
       continue
     }
     let entry = self.index.get(name)
-    let replacement = replacements.get(name).map(size => size.to_int())
+    let replacement = replacements.get(name)
     let local_size = match replacement {
       Some(bytes) => {
-        let header = 30 + @utf8.encode(name).length()
+        let header = 30L + @utf8.encode(name).length().to_int64()
         guard bytes <= self.budget.output_bytes - header else {
           @failure.reject(
             "limit-exceeded",
@@ -110,8 +110,8 @@ pub fn Package::validate_change_sizes(
     }
     total += decoded
     let central_size = match entry {
-      Some(entry) => entry.central_size
-      None => 46 + @utf8.encode(name).length()
+      Some(entry) => entry.central_size.to_int64()
+      None => 46L + @utf8.encode(name).length().to_int64()
     }
     guard local_size <= self.budget.output_bytes - size &&
       central_size <= self.budget.output_bytes - size - local_size else {
@@ -129,7 +129,7 @@ pub fn Package::validate_change_sizes(
 fn Package::replacement_size(
   self : Package,
   replacements : Map[String, Int64],
-) -> Int32? {
+) -> Int64? {
   guard self.index.length() <= self.budget.entries &&
     self.index.length() < 65535 else {
     return None
@@ -140,20 +140,19 @@ fn Package::replacement_size(
     guard self.index.get(name) is Some(entry) &&
       !name.contains("\u0000") &&
       size >= 0L &&
-      size <= self.budget.entry_bytes.to_int64() else {
+      size <= self.budget.entry_bytes else {
       return None
     }
     output += 30L +
       @utf8.encode(name).length().to_int64() +
       size -
-      (entry.local_end - entry.local_start).to_int64()
-    decoded += size - entry.decoded.to_int64()
+      (entry.local_end - entry.local_start)
+    decoded += size - entry.decoded
   }
-  guard output <= self.budget.output_bytes.to_int64() &&
-    decoded <= self.budget.total_bytes.to_int64() else {
+  guard output <= self.budget.output_bytes && decoded <= self.budget.total_bytes else {
     return None
   }
-  Some(output.to_int())
+  Some(output)
 }
 
 ///|
@@ -173,6 +172,11 @@ pub fn Package::start_save(
   removed~ : Array[String] = [],
 ) -> Writer raise @failure.Failure {
   let size = self.validate_changes(replacements, removed~)
+  guard size <= 2147483647L else {
+    @failure.reject(
+      "limit-exceeded", "In-memory save cannot hold this package; use streaming save",
+    )
+  }
   let preserve_source = replacements.is_empty() && removed.is_empty()
   let entries = if preserve_source { [] } else { self.names() }
   for name, _ in replacements {
@@ -186,10 +190,10 @@ pub fn Package::start_save(
     originals: self.names().filter(name => !self.cache.contains(name)),
     entries: entries.filter(name => !removed.contains(name)),
     replacements: replacements.copy(),
-    verified: self.inflated,
+    verified: self.inflated.to_int64(),
     verify_index: 0,
     verifier: None,
-    out: FixedArray::make(size, b'\x00'),
+    out: FixedArray::make(size.to_int(), b'\x00'),
     offsets: FixedArray::make(entries.length() - removed.length(), 0),
     cursor: 0,
     local_index: 0,
@@ -207,7 +211,7 @@ pub struct Writer {
   priv originals : Array[String]
   priv entries : Array[String]
   priv replacements : Map[String, Bytes]
-  priv mut verified : Int32
+  priv mut verified : Int64
   priv mut verify_index : Int32
   priv mut verifier : EntryVerifier?
   priv out : FixedArray[Byte]
@@ -237,7 +241,7 @@ pub fn Writer::finish(
       let length = (self.out.length() - self.cursor).min(EntryChunkBytes)
       self.out.blit_from_bytesview(
         self.cursor,
-        self.archive.source.read(self.cursor, length),
+        self.archive.source.read(self.cursor.to_int64(), length),
       )
       self.cursor += length
       checkpoint()
@@ -283,7 +287,7 @@ fn Writer::write_local(
   if self.replacements.get(name) is Some(bytes) {
     let encoded = @utf8.encode(name)
     let timestamp = match entry {
-      Some(entry) => archive.source.read(entry.central + 12, 4)
+      Some(entry) => archive.source.read(entry.central + 12L, 4)
       None => b"\x00\x00\x21\x00"[:]
     }
     put32(out, cursor, 0x04034b50U)
@@ -299,13 +303,16 @@ fn Writer::write_local(
     self.cursor += 30 + encoded.length() + bytes.length()
   } else {
     let entry = entry.unwrap()
-    for offset = entry.local_start + self.local_offset; offset < entry.local_end; {
-      let length = (entry.local_end - offset).min(EntryChunkBytes)
+    for offset = entry.local_start + self.local_offset.to_int64(); offset <
+       entry.local_end; {
+      let length = (entry.local_end - offset)
+        .min(EntryChunkBytes.to_int64())
+        .to_int()
       out.blit_from_bytesview(self.cursor, archive.source.read(offset, length))
       self.cursor += length
       self.local_offset += length
       checkpoint()
-      continue offset + length
+      continue offset + length.to_int64()
     }
   }
 }

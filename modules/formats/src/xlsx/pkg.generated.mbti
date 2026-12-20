@@ -76,7 +76,7 @@ pub const FormulaSourceUnits : Int32 = 8192
 
 pub const HeaderFooterTextUnits : Int32 = 255
 
-pub const ImageInputBytes : Int32 = 67108864
+pub const ImageInputBytes : Int32 = 268435456
 
 pub const NoteTextUnits : Int32 = 32767
 

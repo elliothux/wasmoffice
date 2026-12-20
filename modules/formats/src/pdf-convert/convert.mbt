@@ -412,9 +412,9 @@ pub fn convert(
       }
     }
     let cap = source.budget.outputBytes
-      .min(budget.output_bytes)
+      .min(@archive.fit_budget_i32(budget.output_bytes))
       .min(@layout.ExportBytes)
-    let budget = { ..budget, output_bytes: cap, }
+    let budget = { ..budget, output_bytes: cap.to_int64(), }
     let (bytes, targets) = match format {
       "docx" => write_docx(pages, budget, probe, targetProfile, warnings)
       "xlsx" => write_xlsx(pages, budget, probe, targetProfile)

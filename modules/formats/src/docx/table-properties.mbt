@@ -110,7 +110,7 @@ fn Session::change_table_property(
   let changes : TableChanges = {
     items: [],
     bytes: 0,
-    limit: self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    limit: self.opc.budget.entry_limit(history_byte_limit / 2),
   }
   let targets = if header_rows is Some(_) {
     grid.rows

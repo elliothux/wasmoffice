@@ -51,10 +51,7 @@ fn Session::prepare_shape_insertion(
       guard preset != "line" else {
         @failure.reject("invalid-operation", "Line shapes cannot contain text")
       }
-      text_box_markup(
-        text,
-        self.opc.budget.entry_bytes.min(history_byte_limit / 2),
-      )
+      text_box_markup(text, self.opc.budget.entry_limit(history_byte_limit / 2))
     }
     None => ""
   }

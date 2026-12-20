@@ -255,6 +255,7 @@ fn Session::commit_page(
   media~ : Map[String, Bytes] = self.media,
   created_parts~ : Map[String, @xml.Document] = Map([]),
   created_media~ : Map[String, Bytes] = Map([]),
+  created_external~ : Map[String, ExternalMedia] = Map([]),
   probe? : @layout.TextProbe,
   profile~ : Map[String, String] = Map([]),
   input_group~ : Int32? = None,
@@ -263,6 +264,7 @@ fn Session::commit_page(
     physical_equal(media, self.media) &&
     created_parts.is_empty() &&
     created_media.is_empty() &&
+    created_external.is_empty() &&
     edits.all(entry => entry.0 == slide.tree.part) &&
     self.slides.any(item => item.tree.part == slide.tree.part) {
     Some(slide.tree.part)
@@ -332,6 +334,7 @@ fn Session::commit_page(
     media~,
     created_parts~,
     created_media~,
+    created_external~,
     input_group~,
     local_page~,
   )

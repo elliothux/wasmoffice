@@ -116,7 +116,9 @@ let lifecycle_handlers : Map[
       @model.Session::open(
         context.inputs.read(
           source.bytes,
-          budget.file_bytes.min(budget.retained_bytes),
+          @archive.fit_budget_i32(
+            budget.file_bytes.min(budget.retained_bytes.to_int64()),
+          ),
         ),
         budget,
         date=command.date,
@@ -134,9 +136,11 @@ let lifecycle_handlers : Map[
       @model.Session::import_delimited(
         context.inputs.read(
           source.bytes,
-          budget.file_bytes
-          .min(budget.retained_bytes)
-          .min(@model.DelimitedInputBytes),
+          @archive.fit_budget_i32(
+            budget.file_bytes
+            .min(budget.retained_bytes.to_int64())
+            .min(@model.DelimitedInputBytes.to_int64()),
+          ),
         ),
         command.delimiter,
         budget,

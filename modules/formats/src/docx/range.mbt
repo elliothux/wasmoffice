@@ -140,7 +140,7 @@ fn Session::prepare_structural_range_in(
         parts,
         tail,
         merge=first.id != last.id,
-        source_limit=self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+        source_limit=self.opc.budget.entry_limit(history_byte_limit / 2),
       ),
     )
   }
@@ -149,7 +149,7 @@ fn Session::prepare_structural_range_in(
     !text.is_empty() {
     let content = inline_markup(
       text,
-      self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+      self.opc.budget.entry_limit(history_byte_limit / 2),
     )
     if tree.child(first.id, "r") is Some(run) {
       let run = tree.nodes[run]

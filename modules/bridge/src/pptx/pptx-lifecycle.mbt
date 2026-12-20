@@ -49,7 +49,14 @@ let lifecycle_handlers : Map[
     }
     ToJson::to_json(limits)
   },
-  "budget": (_context, _input) => archive_budget(),
+  "budget": (_context, _input) => {
+    let input = @archive.Budget::default()
+    archive_budget(budget={
+      ..@archive.Budget::range_file(),
+      file_bytes: input.file_bytes,
+      retained_bytes: input.retained_bytes,
+    })
+  },
   "fileBudgetPptx": (_context, _input) => {
     archive_budget(budget=@archive.Budget::range_file())
   },
@@ -100,7 +107,9 @@ let lifecycle_handlers : Map[
     let source : @common.BytesRequest = @common.request(input)
     let bytes = context.inputs.read(
       source.bytes,
-      budget.file_bytes.min(budget.retained_bytes),
+      @archive.fit_budget_i32(
+        budget.file_bytes.min(budget.retained_bytes.to_int64()),
+      ),
     )
     let session = match command.dateTime {
       Some(date_time) => @model.Session::open(bytes, budget, date_time~)

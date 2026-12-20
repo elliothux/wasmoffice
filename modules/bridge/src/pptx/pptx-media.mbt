@@ -47,6 +47,55 @@ fn pptx_insert_media(
 }
 
 ///|
+#derive(@json.FromJson)
+priv struct ExternalMediaRequest {
+  kind : String
+  contentType : String
+  size : @common.RequestInt64
+  crc : @common.RequestInt64
+  token : String
+  header : @common.RequestInt
+  poster : @common.RequestInt
+}
+
+///|
+fn pptx_insert_external_media(
+  inputs : @common.InputBytes,
+  action : String,
+  change : Json,
+) -> @model.ObjectEdit raise @failure.Failure {
+  let request : ExternalMediaRequest = @common.request(change)
+  let header = inputs.read(request.header, 64)
+  let poster = inputs.read(request.poster, @model.ImageInputBytes)
+  let crc = @model.media_checksum(request.crc.value)
+  if action == "fillExternalMedia" {
+    return @model.FillExternalMedia(
+      request.kind,
+      request.contentType,
+      request.size.value,
+      crc,
+      request.token,
+      header,
+      poster,
+    )
+  }
+  let frame : ObjectFrameRequest = @common.request(change)
+  @model.InsertExternalMedia(
+    request.kind,
+    request.contentType,
+    request.size.value,
+    crc,
+    request.token,
+    header,
+    poster,
+    frame.x.value,
+    frame.y.value,
+    frame.width.value,
+    frame.height.value,
+  )
+}
+
+///|
 fn pptx_media_playback(
   change : Json,
 ) -> @model.ObjectEdit raise @failure.Failure {

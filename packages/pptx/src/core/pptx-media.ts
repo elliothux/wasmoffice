@@ -41,6 +41,71 @@ function mediaTypes(kind: "audio" | "video"): readonly string[] {
     : ["video/mp4", "video/webm"];
 }
 
+export const memoryMediaBytes = 268435456;
+export const storedMediaBytes = 2147483648;
+
+function externalGeometry(
+  value: Record<string, unknown>,
+  placement: boolean,
+): void {
+  if (!placement) return;
+  for (const key of ["x", "y", "width", "height"])
+    if (
+      typeof value[key] !== "number" ||
+      !Number.isFinite(value[key]) ||
+      (value[key] as number) > 14400 ||
+      (value[key] as number) < (key === "x" || key === "y" ? -14400 : 0.1)
+    )
+      throw new Error("Invalid PPTX media placement");
+}
+
+/** A file larger than the in-memory media budget stays a Blob. The header form is the worker's. */
+export function checkPptxExternalMedia(value: unknown): void {
+  const change = record(value);
+  const placement = change.action === "insertExternalMedia";
+  const kind =
+    change.kind === "audio" || change.kind === "video"
+      ? change.kind
+      : undefined;
+  if (
+    (!placement && change.action !== "fillExternalMedia") ||
+    !kind ||
+    typeof change.contentType !== "string" ||
+    !mediaTypes(kind).includes(change.contentType) ||
+    !(change.poster instanceof Uint8Array) ||
+    !change.poster.length
+  )
+    throw new Error("Invalid PPTX media input");
+  externalGeometry(change, placement);
+  const file = change.file;
+  const header = change.header;
+  if (file instanceof Blob) {
+    if (file.size <= memoryMediaBytes || file.size > storedMediaBytes)
+      throw new Error(
+        file.size > storedMediaBytes || !file.size
+          ? "Media input must contain 1 to 2147483648 bytes"
+          : "Media that fits in memory must use the byte insert",
+      );
+    return;
+  }
+  if (
+    !(header instanceof Uint8Array) ||
+    header.length < 4 ||
+    header.length > 64 ||
+    typeof change.size !== "number" ||
+    !Number.isSafeInteger(change.size) ||
+    change.size <= 268435456 ||
+    change.size > storedMediaBytes ||
+    typeof change.crc !== "number" ||
+    !Number.isSafeInteger(change.crc) ||
+    change.crc < 0 ||
+    change.crc > 4294967295 ||
+    typeof change.token !== "string" ||
+    !/^[A-Za-z0-9_-]{1,80}$/.test(change.token)
+  )
+    throw new Error("Invalid PPTX media input");
+}
+
 export function checkPptxMediaInput(value: unknown): void {
   const change = record(value);
   const placement = change.action === "insertMedia";

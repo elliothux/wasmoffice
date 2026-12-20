@@ -3,7 +3,12 @@ fn fragment_numbering_document(
   source : String,
   limit : Int32,
 ) -> @xml.Document raise @failure.Failure {
-  @xml.Document::parse(@utf8.encode(source), "table-numbering", 128, limit)
+  @xml.Document::parse(
+    @utf8.encode(source),
+    "table-numbering",
+    128,
+    limit.to_int64(),
+  )
 }
 
 ///|
@@ -339,7 +344,7 @@ fn Session::import_fragment_numbering(
     @failure.reject("protected-content", "Invalid copied numbering owner")
   }
   let root = tree.children[wrapper.id][0]
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let incoming = fragment_numbering_document(
     tree.standalone_markup(document, root),
     limit,

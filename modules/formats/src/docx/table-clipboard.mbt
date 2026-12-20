@@ -122,7 +122,7 @@ pub fn Session::table_clipboard(
       self.capture_table_fragment(
         tree, grid, top, bottom, left, right, owners, values,
       ),
-      self.opc.budget.entry_bytes.min(ClipboardFragmentUnits),
+      self.opc.budget.entry_limit(ClipboardFragmentUnits),
     ),
   ) catch {
     @failure.Failure(code="protected-content", message~, ..) => {

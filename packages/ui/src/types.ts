@@ -159,6 +159,8 @@ export interface OwnedFile<E extends EditorHost = EditorHost> {
   navigate(index: number): Promise<void> | undefined;
   recover(): Promise<void>;
   output(kind: string): Promise<EditorOutput>;
+  /** Start a large-save file dialog in the click turn. Omit when the save stays in memory. */
+  armHostSave?(name: string): Promise<FileSystemFileHandle> | undefined;
   pageImages?(format: "png" | "jpeg"): Promise<readonly EditorOutput[]>;
   clipboard(): ClipboardActions;
   dispose(): Promise<void>;

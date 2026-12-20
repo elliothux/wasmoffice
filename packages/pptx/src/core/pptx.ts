@@ -488,6 +488,14 @@ export function checkPptxInput(
     check(command.change.bytes, limits.mediaBytes);
     check(command.change.poster, limits.imageBytes);
   } else if (
+    command.operation === "editPptxObjects" &&
+    (command.change.action === "insertExternalMedia" ||
+      command.change.action === "fillExternalMedia")
+  ) {
+    if (command.change.header instanceof Uint8Array)
+      check(command.change.header, 64);
+    check(command.change.poster, limits.imageBytes);
+  } else if (
     (command.operation === "editPptxObjects" &&
       (command.change.action === "insertImage" ||
         command.change.action === "imageFill" ||
@@ -538,6 +546,52 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
     this.call({ operation: "supplyPptxRange", bytes });
   }
 
+  /** @internal File offset of one stored picture. */
+  imageSpan(key: string): { offset: number; length: number } {
+    return this.storedSpan("imageSpanPptx", key);
+  }
+
+  /** @internal Header dimensions of one stored picture. */
+  imageHeader(key: string): { width: number; height: number } {
+    const header = this.call<{ width: number; height: number }>({
+      operation: "imageHeaderPptx",
+      key,
+    });
+    if (
+      !Number.isSafeInteger(header.width) ||
+      !Number.isSafeInteger(header.height) ||
+      header.width < 1 ||
+      header.height < 1
+    )
+      throw new Error("Invalid stored image header");
+    return header;
+  }
+
+  /** @internal File offset of one stored media part. */
+  mediaSpan(key: string): { offset: number; length: number } {
+    return this.storedSpan("mediaSpanPptx", key);
+  }
+
+  private storedSpan(
+    operation: "imageSpanPptx" | "mediaSpanPptx",
+    key: string,
+  ): { offset: number; length: number } {
+    const span = this.call<{ offset: string; length: string }>({
+      operation,
+      key,
+    });
+    const offset = Number(span.offset);
+    const length = Number(span.length);
+    if (
+      !Number.isSafeInteger(offset) ||
+      !Number.isSafeInteger(length) ||
+      offset < 0 ||
+      length < 0
+    )
+      throw new Error("Invalid stored media span");
+    return { offset, length };
+  }
+
   /** @internal Used by the file-owning Worker. */
   beginStream(revision: number): void {
     this.call({ operation: "beginPptxStream", revision });
@@ -549,14 +603,35 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
     bytes: Uint8Array;
     more: boolean;
     validated: boolean;
+    host?: boolean;
+    hostPart?: string;
+    hostAt?: string;
+    hostBytes?: number;
   } {
     const chunk = this.call<{
       offset: string;
       bytes: number;
       more: boolean;
       validated: boolean;
+      host?: boolean;
+      host_part?: string;
+      host_at?: string;
+      host_bytes?: number;
     }>({ operation: "pullPptxStream" });
-    return { ...chunk, bytes: this.outputBytes(chunk.bytes) };
+    return {
+      offset: chunk.offset,
+      bytes: this.outputBytes(chunk.bytes),
+      more: chunk.more,
+      validated: chunk.validated,
+      ...(chunk.host
+        ? {
+            host: true,
+            hostPart: chunk.host_part,
+            hostAt: chunk.host_at,
+            hostBytes: chunk.host_bytes,
+          }
+        : {}),
+    };
   }
 
   /** @internal Used by the file-owning Worker. */

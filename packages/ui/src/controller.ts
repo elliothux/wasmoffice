@@ -1,4 +1,4 @@
-import { downloadBytes } from "@wasmoffice/web-core/download";
+import { deliverPackage } from "@wasmoffice/web-core/download";
 import { documentFailure } from "@wasmoffice/web-core/connection";
 import type { DelimitedOptions, EditorHost, Product } from "./types.js";
 import {
@@ -411,6 +411,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       kind === "original"
         ? targetName
         : exportedFileName(this.value.name, kind);
+    if (kind === "original") file.armHostSave?.(name);
     const operation = async (): Promise<SavedDocument> => {
       if (kind === "confirmed") {
         const confirmed = await this.confirmed.read();
@@ -480,28 +481,22 @@ export class EditorController<E extends EditorHost = EditorHost> {
     pages?: OutputProgress,
   ): Promise<SavedDocument> {
     this.assertOpen();
-    if (kind === "original") this.confirmed.remember(output, name);
     const result = Object.freeze({ ...output, name });
-    if (onSave) {
-      await onSave(result);
-      if (!this.disposed && this.value.file === file) {
-        if (kind === "original") {
-          file.editor.markSaved(output);
-          this.newDocumentId = undefined;
-        }
-        this.publish({
-          name: kind === "original" ? name : this.value.name,
-          feedback: { kind: "output", destination: "host", pages },
-        });
-      }
-    } else {
-      downloadBytes(output.bytes, mime[output.format], name);
-      if (kind !== "confirmed") file.editor.markDownloaded(output);
-      this.publish({
-        name: kind === "original" ? name : this.value.name,
-        feedback: { kind: "output", destination: "download", pages },
-      });
-    }
+    const delivered = await deliverPackage(result, mime[output.format], onSave);
+    if (delivered.file && kind === "original")
+      this.confirmed.remember({ ...output, blob: delivered.file }, name);
+    else if (!output.stream && kind === "original")
+      this.confirmed.remember(output, name);
+    if (this.disposed || this.value.file !== file) return result;
+    if (kind === "original" && (onSave || output.stream)) {
+      file.editor.markSaved(output);
+      this.newDocumentId = undefined;
+    } else if (!onSave && kind !== "confirmed")
+      file.editor.markDownloaded(output);
+    this.publish({
+      name: kind === "original" ? name : this.value.name,
+      feedback: { kind: "output", destination: delivered.destination, pages },
+    });
     return result;
   }
 

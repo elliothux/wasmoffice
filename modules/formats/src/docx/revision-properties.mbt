@@ -148,7 +148,12 @@ fn WordTree::check_current_review_properties(
   opening.write_string("</" + properties.qualified + ">")
   let bytes = @utf8.encode(opening.to_string())
   let current = WordTree::new(
-    @xml.Document::parse(bytes, "revision-properties", 128, bytes.length()),
+    @xml.Document::parse(
+      bytes,
+      "revision-properties",
+      128,
+      bytes.length().to_int64(),
+    ),
   )
   current.check_structure_properties(0)
 }

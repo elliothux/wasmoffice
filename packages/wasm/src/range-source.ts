@@ -32,8 +32,8 @@ export async function readSourceRanges<T>(
         error.code !== "source-range-required"
       )
         throw error;
-      const { offset } = error;
-      const length = Number(error.part);
+      const requested = requestedRange(error);
+      const { offset, length } = requested;
       if (
         !Number.isSafeInteger(offset) ||
         !Number.isSafeInteger(length) ||
@@ -59,4 +59,18 @@ export async function readSourceRanges<T>(
       supply(bytes);
     }
   }
+}
+
+function requestedRange(error: DocumentError): {
+  offset: number;
+  length: number;
+} {
+  const marker = error.part.indexOf(":");
+  if (marker > 0) {
+    return {
+      offset: Number(error.part.slice(0, marker)),
+      length: Number(error.part.slice(marker + 1)),
+    };
+  }
+  return { offset: error.offset, length: Number(error.part) };
 }

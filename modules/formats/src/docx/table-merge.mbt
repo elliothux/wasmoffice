@@ -381,7 +381,7 @@ fn Session::merge_table_cells(
     }
     selected.push(indices)
   }
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let changes : TableChanges = { items: [], bytes: 0, limit, }
   let content = StringBuilder()
   let mut units = 0
@@ -482,7 +482,7 @@ fn Session::unmerge_table_cells(
   let changes : TableChanges = {
     items: [],
     bytes: 0,
-    limit: self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    limit: self.opc.budget.entry_limit(history_byte_limit / 2),
   }
   for owner in owners {
     let (r, c) = grid.owners[owner]

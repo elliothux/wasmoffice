@@ -20,7 +20,7 @@ fn Context::start_pdf_reader(
   let ranges = @common.RangeInput::new()
   let reader = @model.PdfRangeReader::new(
     command.size.value,
-    (offset, length) => ranges.read(offset, length),
+    (offset, length) => ranges.read(offset.to_int64(), length),
     command.budget.budget(),
   )
   self.source_candidate = Some({ reader, ranges, })

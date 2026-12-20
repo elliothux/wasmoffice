@@ -141,7 +141,7 @@ fn Document::subtree_parse(
     @utf8.encode(wrapper.to_string()),
     self.part,
     self.depth_limit - ancestors.length() + 2,
-    self.byte_limit,
+    self.byte_limit.to_int64(),
   ) catch {
     // The full parser owns error ordering and source offsets.
     _ => return None

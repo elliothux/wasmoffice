@@ -42,7 +42,7 @@ fn Session::format_character_document(
   let changes : Array[@xml.SourceChange] = []
   let ids = tree.review_format_ids()
   let properties = patch.properties()
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let mut units = 0
   for paragraph in range.paragraphs {
     let texts = docx_texts(tree).filter(item => item.paragraph == paragraph)

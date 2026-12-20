@@ -402,7 +402,7 @@ fn Session::size_table(
   let changes : TableChanges = {
     items: [],
     bytes: 0,
-    limit: self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    limit: self.opc.budget.entry_limit(history_byte_limit / 2),
   }
   let twips = (value * 20).to_int()
   if width {

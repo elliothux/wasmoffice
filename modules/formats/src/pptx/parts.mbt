@@ -179,6 +179,7 @@ fn Session::relationship_source(
   let links = self.opc.relationships(
     replacements=self.replacements(self.main, self.slides, parts),
     removed=self.removed,
+    declared=self.external_media.keys().to_array(),
   )
   let snapshot : RelationshipSnapshot = {
     main: self.main,

@@ -9,6 +9,7 @@ fn Session::write_image(
   background_format~ : (Array[Double], Double)? = None,
   background_insets~ : Array[Double]? = None,
   clip~ : (String, String, Bytes)? = None,
+  external~ : (Int64, UInt32, String)? = None,
 ) -> Json raise @failure.Failure {
   let original = background
     .map(part => self.source_slide(part))
@@ -145,7 +146,7 @@ fn Session::write_image(
   if reuse is None {
     media[path] = bytes
   }
-  if clip is Some((_, _, payload)) {
+  if external is None && clip is Some((_, _, payload)) {
     media[clip_path] = payload
   }
   let created_parts : Map[String, @xml.Document] = Map([])
@@ -408,12 +409,18 @@ fn Session::write_image(
     parts~,
     media~,
     created_parts~,
-    created_media=if clip is Some((_, _, payload)) {
+    created_media=if external is Some(_) && reuse is None {
+      Map([(path, bytes)])
+    } else if clip is Some((_, _, payload)) {
       Map([(path, bytes), (clip_path, payload)])
     } else if reuse is None {
       Map([(path, bytes)])
     } else {
       Map([])
+    },
+    created_external=match external {
+      Some((size, crc, _)) => Map([(clip_path, { size, crc, })])
+      None => Map([])
     },
   )
   if target is None && !fill && background is None {

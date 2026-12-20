@@ -1,37 +1,38 @@
 ///|
 pub(all) struct Budget {
-  file_bytes : Int32
-  entry_bytes : Int32
-  total_bytes : Int32
+  file_bytes : Int64
+  entry_bytes : Int64
+  total_bytes : Int64
   retained_bytes : Int32
   entries : Int32
   xml_depth : Int32
-  output_bytes : Int32
+  output_bytes : Int64
 }
 
 ///|
 pub fn Budget::default() -> Budget {
   {
-    file_bytes: 33554432,
-    entry_bytes: 16777216,
-    total_bytes: 134217728,
+    file_bytes: 33554432L,
+    entry_bytes: 16777216L,
+    total_bytes: 134217728L,
     retained_bytes: 33554432,
     entries: 4096,
     xml_depth: 128,
-    output_bytes: 67108864,
+    output_bytes: 67108864L,
   }
 }
 
 ///|
-/// Range-open ceiling already used by PPTX. Offsets at this boundary stay
-/// within ZIP32; the streaming sink still addresses them as 64-bit values.
+/// Range-open ceiling for one 256 MiB image or one 2 GiB stored video.
+/// The streaming sink addresses offsets as 64-bit values and writes ZIP64
+/// when a field does not fit in an unsigned 32-bit ZIP32 slot.
 pub fn Budget::range_file() -> Budget {
   {
     ..Budget::default(),
-    file_bytes: 256 * 1024 * 1024,
-    entry_bytes: 64 * 1024 * 1024,
-    total_bytes: 512 * 1024 * 1024,
-    output_bytes: 256 * 1024 * 1024,
+    file_bytes: 8L * 1024 * 1024 * 1024,
+    entry_bytes: 2L * 1024 * 1024 * 1024,
+    total_bytes: 8L * 1024 * 1024 * 1024,
+    output_bytes: 8L * 1024 * 1024 * 1024,
   }
 }
 
@@ -39,12 +40,12 @@ pub fn Budget::range_file() -> Budget {
 struct Entry {
   compression : Int32
   crc : UInt32
-  compressed : Int32
-  decoded : Int32
-  local_start : Int32
-  local_end : Int32
-  payload : Int32
-  central : Int32
+  compressed : Int64
+  decoded : Int64
+  local_start : Int64
+  local_end : Int64
+  payload : Int64
+  central : Int64
   central_size : Int32
 }
 
@@ -67,7 +68,7 @@ pub fn Package::open(
 ) -> Package raise @failure.Failure {
   let source = Source::memory(source)
   validate_budget(source.size, budget)
-  guard source.size <= budget.retained_bytes else {
+  guard source.size <= budget.retained_bytes.to_int64() else {
     @failure.reject("limit-exceeded", "Retained source budget exceeded")
   }
   Reader::begin(source, budget).finish()
@@ -78,8 +79,8 @@ pub fn Package::open(
 /// zero-based byte offsets and must return exactly the requested length.
 /// The caller must keep the source available and unchanged until close.
 pub fn Package::open_reader(
-  size : Int32,
-  read_at : (Int32, Int32) -> BytesView raise @failure.Failure,
+  size : Int64,
+  read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
   budget : Budget,
 ) -> Package raise @failure.Failure {
   Reader::open(size, read_at, budget).finish()
@@ -87,24 +88,19 @@ pub fn Package::open_reader(
 
 ///|
 fn validate_budget(
-  size : Int32,
+  size : Int64,
   budget : Budget,
 ) -> Unit raise @failure.Failure {
-  for
-    limit in [
-      budget.file_bytes,
-      budget.entry_bytes,
-      budget.total_bytes,
-      budget.retained_bytes,
-      budget.entries,
-      budget.xml_depth,
-      budget.output_bytes,
-    ] {
-    guard limit >= 0 else {
-      @failure.reject("invalid-budget", "Budgets must be nonnegative")
-    }
+  guard budget.file_bytes >= 0L &&
+    budget.entry_bytes >= 0L &&
+    budget.total_bytes >= 0L &&
+    budget.output_bytes >= 0L &&
+    budget.retained_bytes >= 0 &&
+    budget.entries >= 0 &&
+    budget.xml_depth >= 0 else {
+    @failure.reject("invalid-budget", "Budgets must be nonnegative")
   }
-  guard size >= 0 else {
+  guard size >= 0L else {
     @failure.reject("invalid-source", "Source size must be nonnegative")
   }
   guard size <= budget.file_bytes else {
@@ -116,11 +112,11 @@ fn validate_budget(
 pub struct Reader {
   priv source : Source
   priv budget : Budget
-  priv central_start : Int32
+  priv central_start : Int64
   priv central : BytesView
   priv count : Int32
   priv index : Map[String, Entry]
-  priv ranges : Array[(Int32, Int32)]
+  priv ranges : Array[(Int64, Int64)]
   priv mut cursor : Int32
   priv mut finished : Bool
 }
@@ -129,8 +125,8 @@ pub struct Reader {
 /// Reads the ZIP directory. The caller can resume local record checks with
 /// `finish` if the byte source needs time to fetch a range.
 pub fn Reader::open(
-  size : Int32,
-  read_at : (Int32, Int32) -> BytesView raise @failure.Failure,
+  size : Int64,
+  read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
   budget : Budget,
 ) -> Reader raise @failure.Failure {
   validate_budget(size, budget)
@@ -151,37 +147,33 @@ fn Reader::begin(
     )
   }
   let (end, end_record) = source.end_record()
-  guard u16(end_record, 4) == 0 &&
-    u16(end_record, 6) == 0 &&
-    u16(end_record, 8) == u16(end_record, 10) else {
-    @failure.reject(
-      "unsupported-package",
-      "Multi-disk ZIP is unsupported",
-      offset=end,
-    )
-  }
-  let count = u16(end_record, 10)
-  guard count != 65535 else {
-    @failure.reject("unsupported-package", "ZIP64 is unsupported")
-  }
-  guard count <= budget.entries else {
+  let directory = source.zip_directory(end, end_record)
+  guard directory.count <= budget.entries.to_int64() else {
     @failure.reject("limit-exceeded", "Entry count budget exceeded")
   }
-  let central_size = size32(end_record, 12, base=end)
-  let central_start = size32(end_record, 16, base=end)
-  guard central_start <= end && central_size == end - central_start else {
+  guard directory.central_start >= 0L &&
+    directory.central_size >= 0L &&
+    directory.central_start <= end &&
+    (
+      directory.central_size == end - directory.central_start ||
+      directory.central_start + directory.central_size < end
+    ) else {
     @failure.reject("malformed-package", "Invalid central directory range")
   }
-  guard central_size <= budget.retained_bytes else {
+  guard directory.central_size <= budget.retained_bytes.to_int64() &&
+    directory.central_size <= 2147483647L else {
     @failure.reject("limit-exceeded", "Central directory budget exceeded")
   }
-  let central = source.read(central_start, central_size)
+  let central = source.read(
+    directory.central_start,
+    directory.central_size.to_int(),
+  )
   {
     source,
     budget,
-    central_start,
+    central_start: directory.central_start,
     central,
-    count,
+    count: directory.count.to_int(),
     index: Map([]),
     ranges: [],
     cursor: 0,
@@ -200,12 +192,12 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
   let central_size = central.length()
   while index.length() < count {
     let cursor = self.cursor
-    let record_start = central_start + cursor
+    let record_start = central_start + cursor.to_int64()
     guard central_size - cursor >= 46 && u32(central, cursor) == 0x02014b50U else {
       @failure.reject(
         "malformed-package",
         "Invalid central record",
-        offset=record_start,
+        offset=fit_offset(record_start),
       )
     }
     let flags = u16(central, cursor + 8)
@@ -216,17 +208,31 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
       @failure.reject(
         "unsupported-package",
         "Encrypted ZIP, compression or flags unsupported",
-        offset=record_start,
+        offset=fit_offset(record_start),
       )
     }
     let crc = u32(central, cursor + 16)
-    let compressed = size32(central, cursor + 20, base=central_start)
-    let decoded = size32(central, cursor + 24, base=central_start)
+    let extra_at = cursor + 46 + u16(central, cursor + 28)
+    let central_extra = zip64_extra(
+      central,
+      extra_at,
+      u16(central, cursor + 30),
+      base=central_start,
+    )
+    let sizes = zip64_values(
+      u32(central, cursor + 20),
+      u32(central, cursor + 24),
+      u32(central, cursor + 42),
+      central_extra,
+      record_start,
+    )
+    let compressed = sizes.compressed
+    let decoded = sizes.decoded
     guard compression != 0 || compressed == decoded else {
       @failure.reject(
         "malformed-package",
         "Stored entry sizes differ",
-        offset=record_start,
+        offset=fit_offset(record_start),
       )
     }
     let name_size = u16(central, cursor + 28)
@@ -236,7 +242,7 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
       @failure.reject(
         "malformed-package",
         "Central record exceeds directory",
-        offset=record_start,
+        offset=fit_offset(record_start),
       )
     }
     let encoded_name = span(central, cursor + 46, name_size)
@@ -245,7 +251,7 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         @failure.reject(
           "malformed-package",
           "Invalid UTF-8 entry name",
-          offset=record_start,
+          offset=fit_offset(record_start),
         )
     }
     guard !name.is_empty() && !index.contains(name) else {
@@ -255,26 +261,14 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         part=name,
       )
     }
-    if zip64_extra(
-        central,
-        cursor + 46 + name_size,
-        extra_size,
-        base=central_start,
-      )
-      is Some(_) {
-      @failure.reject(
-        "unsupported-package",
-        "ZIP64 is unsupported",
-        offset=record_start,
-      )
-    }
-    let local_start = size32(central, cursor + 42, base=central_start)
-    guard local_start <= central_start - 30 - name_size else {
+    let local_start = sizes.offset
+    guard local_start >= 0L &&
+      local_start <= central_start - 30L - name_size.to_int64() else {
       @failure.reject(
         "malformed-package",
         "Local header overlaps directory",
         part=name,
-        offset=local_start,
+        offset=fit_offset(local_start),
       )
     }
     let header = source.read(local_start, 30 + name_size)
@@ -285,7 +279,7 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         "malformed-package",
         "Local/central metadata mismatch",
         part=name,
-        offset=local_start,
+        offset=fit_offset(local_start),
       )
     }
     let local_name_size = u16(header, 26)
@@ -294,50 +288,42 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         "malformed-package",
         "Local/central name mismatch",
         part=name,
-        offset=local_start,
+        offset=fit_offset(local_start),
       )
     }
     let local_extra = u16(header, 28)
-    let extra_start = local_start + 30 + name_size
-    guard local_extra <= central_start - extra_start &&
-      compressed <= central_start - extra_start - local_extra else {
+    let extra_start = local_start + 30L + name_size.to_int64()
+    guard local_extra.to_int64() <= central_start - extra_start &&
+      compressed <= central_start - extra_start - local_extra.to_int64() else {
       @failure.reject(
         "malformed-package",
         "Entry overlaps directory",
         part=name,
       )
     }
-    let local_sizes = zip64_extra(
-      source.read(extra_start, local_extra),
-      0,
-      local_extra,
-      base=extra_start,
-    )
-    let compressed32 = compressed.reinterpret_as_uint()
-    let decoded32 = decoded.reinterpret_as_uint()
-    if local_sizes is Some(sizes) {
-      // Some ZIP32 writers reserve the local ZIP64 fields and leave them zero.
-      guard sizes.length() == 16 &&
-        u32(sizes, 4) == 0U &&
-        u32(sizes, 12) == 0U &&
-        (
-          (u32(sizes, 0) == decoded32 && u32(sizes, 8) == compressed32) ||
-          (u32(sizes, 0) == 0U && u32(sizes, 8) == 0U)
-        ) else {
-        @failure.reject(
-          "malformed-package",
-          "Local ZIP64 sizes differ from the directory",
-          part=name,
-          offset=extra_start,
-        )
-      }
+    let local_extra_bytes = if local_extra == 0 {
+      None
+    } else {
+      zip64_extra(
+        source.read(extra_start, local_extra),
+        0,
+        local_extra,
+        base=extra_start,
+      )
     }
-    let payload = extra_start + local_extra
+    let payload = extra_start + local_extra.to_int64()
     let mut local_end = payload + compressed
     if (flags & 8) == 0 {
+      let local_sizes = zip64_values(
+        u32(header, 18),
+        u32(header, 22),
+        0U,
+        local_extra_bytes,
+        extra_start,
+      )
       guard u32(header, 14) == crc &&
-        size32(header, 18, base=local_start) == compressed &&
-        size32(header, 22, base=local_start) == decoded else {
+        local_sizes.compressed == compressed &&
+        local_sizes.decoded == decoded else {
         @failure.reject(
           "malformed-package",
           "Local/central sizes or CRC differ",
@@ -345,10 +331,12 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         )
       }
     } else {
-      let wide = local_sizes is Some(_)
+      let wide = local_extra_bytes is Some(_)
       let wide_required = wide &&
         (u32(header, 18) == 0xffffffffU || u32(header, 22) == 0xffffffffU)
-      guard (u32(header, 14) == 0U || u32(header, 14) == crc) &&
+      guard compressed <= 0xffffffffL &&
+        decoded <= 0xffffffffL &&
+        (u32(header, 14) == 0U || u32(header, 14) == crc) &&
         stream_size(header, 18, compressed, wide, local_start) &&
         stream_size(header, 22, decoded, wide, local_start) else {
         @failure.reject(
@@ -357,19 +345,28 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
           part=name,
         )
       }
-      guard local_end <= central_start - 12 else {
+      guard local_end <= central_start - 12L else {
         @failure.reject(
           "malformed-package",
           "Truncated data descriptor",
           part=name,
         )
       }
-      let descriptor = source.read(
-        local_end,
-        (central_start - local_end).min(if wide { 24 } else { 16 }),
+      let descriptor_length = (central_start - local_end).min(
+        if wide {
+          24L
+        } else {
+          16L
+        },
       )
+      let descriptor = source.read(local_end, descriptor_length.to_int())
       guard descriptor_size(
-          descriptor, crc, compressed32, decoded32, wide, wide_required,
+          descriptor,
+          crc,
+          compressed.to_uint(),
+          decoded.to_uint(),
+          wide,
+          wide_required,
         )
         is Some(size) else {
         @failure.reject(
@@ -378,7 +375,7 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
           part=name,
         )
       }
-      local_end += size
+      local_end += size.to_int64()
     }
     ranges.push((local_start, local_end))
     index[name] = {
@@ -407,9 +404,10 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
   let mut rewrite_size = 22L
   let mut decoded_size = 0L
   for _, entry in index {
-    rewrite_size += (entry.local_end - entry.local_start).to_int64() +
+    rewrite_size += entry.local_end -
+      entry.local_start +
       entry.central_size.to_int64()
-    decoded_size += entry.decoded.to_int64()
+    decoded_size += entry.decoded
   }
   {
     source,
@@ -427,14 +425,14 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
 fn stream_size(
   header : BytesView,
   offset : Int32,
-  expected : Int32,
+  expected : Int64,
   local_zip64 : Bool,
-  base : Int32,
+  _base : Int64,
 ) -> Bool raise @failure.Failure {
   let value = u32(header, offset)
   value == 0U ||
   (local_zip64 && value == 0xffffffffU) ||
-  size32(header, offset, base~) == expected
+  (value != 0xffffffffU && value.to_int64() == expected)
 }
 
 ///|
@@ -493,7 +491,7 @@ pub fn Package::read(
     @failure.reject("missing-part", "Entry does not exist", part=name)
   }
   let ceiling = self.budget.entry_bytes.min(
-    self.budget.total_bytes - self.inflated,
+    self.budget.total_bytes - self.inflated.to_int64(),
   )
   let decoded = self.source.read_checked(entry, ceiling, name)
   self.inflated += decoded.length()
@@ -502,12 +500,47 @@ pub fn Package::read(
 }
 
 ///|
+/// File offset and length of one stored entry. The bytes are not copied.
+pub fn Package::entry_size(
+  self : Package,
+  name : String,
+) -> Int64 raise @failure.Failure {
+  self.check()
+  guard self.index.get(name) is Some(entry) else {
+    @failure.reject("missing-part", "Entry does not exist", part=name)
+  }
+  entry.decoded
+}
+
+///|
+pub fn Package::stored_span(
+  self : Package,
+  name : String,
+) -> (Int64, Int64) raise @failure.Failure {
+  self.check()
+  guard self.index.get(name) is Some(entry) else {
+    @failure.reject("missing-part", "Entry does not exist", part=name)
+  }
+  guard entry.compression == 0 && entry.compressed == entry.decoded else {
+    @failure.reject(
+      "unsupported-package",
+      "Only a stored entry can be served by range",
+      part=name,
+    )
+  }
+  guard entry.decoded <= self.budget.entry_bytes else {
+    @failure.reject("limit-exceeded", "Entry decode budget exceeded", part=name)
+  }
+  (entry.payload, entry.decoded)
+}
+
+///|
 /// Returns the decoded length and a reader valid until this package closes.
 /// Uncached stored ranges bypass decoding and CRC checks. Deflated ranges use `read`.
 pub fn Package::part_probe(
   self : Package,
   name : String,
-) -> (Int32, (Int32, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure {
+) -> (Int64, (Int64, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure {
   self.check()
   guard self.index.get(name) is Some(entry) else {
     @failure.reject("missing-part", "Entry does not exist", part=name)
@@ -518,26 +551,32 @@ pub fn Package::part_probe(
   }
   let read_at = (offset, length) => {
     self.check()
-    guard offset >= 0 &&
+    guard offset >= 0L &&
       length >= 0 &&
       offset <= size &&
-      length <= size - offset else {
+      length.to_int64() <= size - offset else {
       @failure.reject(
         "malformed-package",
         "Truncated byte range",
         part=name,
-        offset~,
+        offset=fit_offset(offset),
       )
     }
     if self.cache.get(name) is Some(bytes) {
-      return bytes[offset:offset + length]
+      guard offset <= 2147483647L else {
+        @failure.reject("malformed-package", "Truncated byte range", part=name)
+      }
+      return bytes[offset.to_int():offset.to_int() + length]
     }
     if entry.compression == 0 {
       // The index has bounded the entire stored payload within the source.
       return self.source.read(entry.payload + offset, length)
     }
     let bytes = self.read(name)
-    bytes[offset:offset + length]
+    guard offset <= 2147483647L else {
+      @failure.reject("malformed-package", "Truncated byte range", part=name)
+    }
+    bytes[offset.to_int():offset.to_int() + length]
   }
   (size, read_at)
 }
@@ -546,7 +585,7 @@ pub fn Package::part_probe(
 fn Source::read_checked(
   self : Source,
   entry : Entry,
-  ceiling : Int32,
+  ceiling : Int64,
   name : String,
 ) -> Bytes raise @failure.Failure {
   guard entry.decoded <= ceiling else {

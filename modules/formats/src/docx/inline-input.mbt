@@ -106,7 +106,7 @@ fn Session::edit_inline_text(
 ) -> (@xml.Document, @xml.Edit) raise @failure.Failure {
   let plain : Map[Int32, String] = Map([])
   let changes = source.copy()
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let mut units = 0
   for id, text in replacements {
     let node = document.node(id)

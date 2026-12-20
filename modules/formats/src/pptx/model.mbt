@@ -258,6 +258,7 @@ priv struct History {
   mut created : Array[(Slide, @xml.Document)]
   created_parts : Map[String, @xml.Document]
   created_media : Map[String, Bytes]
+  created_external : Map[String, ExternalMedia]
   changed_workbooks : Map[String, (Bytes?, Bytes)]
   mut deleted : Array[Slide]
   removed : Map[String, @xml.Document]

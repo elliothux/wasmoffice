@@ -47,9 +47,9 @@ pub fn Document::parse(
   bytes : Bytes,
   part : String,
   depth_limit : Int32,
-  byte_limit : Int32,
+  byte_limit : Int64,
 ) -> Document raise @failure.Failure {
-  guard bytes.length() <= byte_limit && depth_limit >= 0 else {
+  guard bytes.length().to_int64() <= byte_limit && depth_limit >= 0 else {
     @failure.reject("limit-exceeded", "XML budget exceeded", part~)
   }
   let encoding = if bytes.length() >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe {
@@ -205,7 +205,13 @@ pub fn Document::parse(
     declaration,
     part,
     depth_limit,
-    byte_limit,
+    byte_limit: if byte_limit > 2147483647L {
+      2147483647
+    } else if byte_limit < 0L {
+      0
+    } else {
+      byte_limit.to_int()
+    },
     origin: if declaration_end > 0 && source[:declaration_end] != declaration {
       declaration + source[declaration_end:].to_owned()
     } else {

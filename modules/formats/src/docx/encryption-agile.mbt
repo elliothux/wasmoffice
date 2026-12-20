@@ -136,7 +136,7 @@ fn decrypt_agile_office(
     @failure.reject("malformed-package", "Invalid Agile encryption header")
   }
   let size = encrypted_office_size(payload, maximum)
-  let xml_limit = budget.entry_bytes.min(16384)
+  let xml_limit = budget.entry_limit(16384)
   guard info.length() - 8 <= xml_limit else {
     @failure.reject("limit-exceeded", "Agile encryption XML budget exceeded")
   }
@@ -144,7 +144,7 @@ fn decrypt_agile_office(
     info[8:].to_owned(),
     "EncryptionInfo",
     budget.xml_depth.min(8),
-    xml_limit,
+    xml_limit.to_int64(),
   ).nodes()
   let uri = "http://schemas.microsoft.com/office/2006/encryption"
   let password_uri = "http://schemas.microsoft.com/office/2006/keyEncryptor/password"

@@ -22,7 +22,10 @@ fn SourceCache::embedded_tiff_size(
   guard opc.names.contains(key.to_lower()) else { return None }
   let size = try {
     let (length, read_at) = opc.part_probe(key)
-    @image.tiff_rgb_dimensions_at(length, read_at)
+    guard length <= 2147483647L else { return None }
+    @image.tiff_rgb_dimensions_at(length.to_int(), (offset, size) => {
+      read_at(offset.to_int64(), size)
+    })
   } catch {
     @failure.Failure(code="source-range-required", ..) as error => {
       self.pending_tiff = Some(key)

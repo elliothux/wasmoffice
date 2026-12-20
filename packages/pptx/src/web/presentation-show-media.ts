@@ -291,11 +291,15 @@ export class PresentationShowMedia {
     );
     await this.client
       .execute({ operation: "mediaBytesPptx", key: media.key })
-      .then((bytes) => {
+      .then((payload) => {
         if (!this.alive(media.object, player)) return;
+        const bytes: unknown = payload;
+        if (!(bytes instanceof Blob) && !(bytes instanceof Uint8Array))
+          throw new Error("Slideshow media response is not bytes");
+        const resident = bytes instanceof Blob ? 0 : bytes.length;
         if (
           this.players.size > 16 ||
-          bytes.length +
+          resident +
             Array.from(this.players.values()).reduce(
               (sum, item) => sum + item.bytes,
               0,
@@ -305,9 +309,12 @@ export class PresentationShowMedia {
           throw new Error("Slideshow decoded media input exceeds budget");
         if (!video.canPlayType(media.contentType))
           throw new Error(`This browser cannot decode ${media.contentType}`);
-        player.bytes = bytes.length;
+        // A file slice stays on disk. Counting its length would refuse a 2 GiB video.
+        player.bytes = resident;
         player.url = URL.createObjectURL(
-          new Blob([new Uint8Array(bytes).buffer], { type: media.contentType }),
+          bytes instanceof Blob
+            ? bytes
+            : new Blob([new Uint8Array(bytes)], { type: media.contentType }),
         );
         video.src = player.url;
         video.load();

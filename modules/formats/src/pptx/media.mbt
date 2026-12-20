@@ -186,6 +186,12 @@ fn Object::media_query(self : Object) -> Json {
 }
 
 ///|
+pub fn Session::invalidate_geometry(self : Session) -> Unit {
+  self.view = None
+  self.show_drawing = None
+}
+
+///|
 /// Reads an embedded media resource declared by an object; external URLs are never fetched.
 pub fn Session::media_bytes(
   self : Session,
@@ -202,7 +208,36 @@ pub fn Session::media_bytes(
     )
   }
   self.check_media_budget(self.relationships(), self.media)
+  let size = match self.media.get(key) {
+    Some(bytes) => bytes.length().to_int64()
+    None => self.opc.entry_size(key)
+  }
+  guard size <= MediaInputBytes.to_int64() else {
+    @failure.reject(
+      "limit-exceeded", "Media input must contain 1 to 268435456 bytes",
+    )
+  }
   self.image_content(key)
+}
+
+///|
+/// File offset and length of one stored media part. The host slices it.
+pub fn Session::media_span(
+  self : Session,
+  key : String,
+) -> (Int64, Int64) raise @failure.Failure {
+  self.check()
+  guard self.slides.any(slide => {
+    slide.objects.any(object => {
+      object.media is Some(media) && media.key == key && media.reason.is_empty()
+    })
+  }) else {
+    @failure.reject(
+      "invalid-operation", "Unknown or protected presentation media",
+    )
+  }
+  self.check_media_budget(self.relationships(), self.media)
+  self.opc.stored_span(key)
 }
 
 ///|
@@ -224,16 +259,21 @@ fn Session::check_media_budget(
       continue
     }
     keys[link.target] = true
-    let bytes = media
-      .get(link.target)
-      .unwrap_or_else(() => self.opc.read(link.target))
-    total += bytes.length().to_int64()
-    guard bytes.length() <= MediaInputBytes &&
-      total <= 67108864L &&
+    let size = match media.get(link.target) {
+      Some(bytes) => bytes.length().to_int64()
+      None =>
+        match self.external_media.get(link.target) {
+          Some(item) => item.size
+          None => self.opc.entry_size(link.target)
+        }
+    }
+    guard size <= MediaStoredBytes &&
+      total + size <= MediaStoredBytes &&
       keys.length() <= 64 else {
       @failure.reject(
-        "limit-exceeded", "Presentation media exceeds 16 MiB per resource, 64 resources or 64 MiB total",
+        "limit-exceeded", "Presentation media exceeds 2 GiB per resource, 64 resources or 2 GiB total",
       )
     }
+    total += size
   }
 }

@@ -104,8 +104,10 @@ pub fn Session::import_delimited(
       "invalid-operation", "CSV/TSV delimiter must be a comma or tab",
     )
   }
-  guard bytes.length() <=
-    budget.file_bytes.min(budget.retained_bytes).min(DelimitedInputBytes) else {
+  guard bytes.length().to_int64() <=
+    budget.file_bytes
+    .min(budget.retained_bytes.to_int64())
+    .min(DelimitedInputBytes.to_int64()) else {
     @failure.reject("limit-exceeded", "Delimited file exceeds input budget")
   }
   let source = @utf8.decode(bytes[:], ignore_bom=true) catch {
@@ -174,7 +176,7 @@ pub fn Session::import_delimited(
       xml.write_string(markup)
     }
     xml.write_string("</row>")
-    guard xml_bytes <= budget.entry_bytes else {
+    guard xml_bytes.to_int64() <= budget.entry_bytes else {
       @failure.reject(
         "limit-exceeded", "Imported worksheet exceeds entry budget",
       )
@@ -284,7 +286,7 @@ pub fn Session::export_csv(
     output.write_string(fields.join(",") + "\r\n")
   }
   let bytes = @utf8.encode(output.to_string())
-  guard bytes.length() <= self.budget.output_bytes else {
+  guard bytes.length().to_int64() <= self.budget.output_bytes else {
     @failure.reject("limit-exceeded", "CSV output exceeds byte budget")
   }
   bytes

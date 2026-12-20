@@ -104,7 +104,7 @@ fn Session::prepare_drawing_insertion(
     .last()
     .map(item => (item.id, inline_text(tree.nodes[item.id]).length()))
   }
-  let limit = self.opc.budget.entry_bytes.min(history_byte_limit / 2)
+  let limit = self.opc.budget.entry_limit(history_byte_limit / 2)
   let change : @xml.SourceChange = if target is Some((id, _)) &&
     ["fldSimple", "oMath", "oMathPara"].contains(tree.nodes[id].name) {
     self.paragraph_inline_source(document, position, properties => {

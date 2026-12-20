@@ -146,7 +146,7 @@ pub fn chart_workbook(
     .replace(old="ref=\"A1\"", new="ref=\"\{range.name()}\"")
     .replace(old="<sheetData/>", new="<sheetData>\{rows}</sheetData>")
   let bytes = @utf8.encode(worksheet)
-  guard bytes.length() <= budget.entry_bytes else {
+  guard bytes.length().to_int64() <= budget.entry_bytes else {
     @failure.reject(
       "limit-exceeded", "Chart snapshot worksheet exceeds entry budget",
     )

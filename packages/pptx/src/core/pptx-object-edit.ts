@@ -195,6 +195,32 @@ export type PptxObjectEdit =
       height: number;
     }
   | {
+      action: "fillExternalMedia";
+      kind: "audio" | "video";
+      contentType: string;
+      poster: Uint8Array;
+      file?: Blob;
+      header?: Uint8Array;
+      size?: number;
+      crc?: number;
+      token?: string;
+    }
+  | {
+      action: "insertExternalMedia";
+      kind: "audio" | "video";
+      contentType: string;
+      poster: Uint8Array;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      file?: Blob;
+      header?: Uint8Array;
+      size?: number;
+      crc?: number;
+      token?: string;
+    }
+  | {
       action: "insertDiagram";
       template: "process" | "hierarchy" | "cycle";
       items: string[];

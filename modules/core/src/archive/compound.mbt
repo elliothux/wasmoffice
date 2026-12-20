@@ -155,7 +155,7 @@ pub fn encrypted_office_streams(
   if data.length() < 8 || data[:8] != b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" {
     return None
   }
-  guard data.length() <= budget.file_bytes &&
+  guard data.length().to_int64() <= budget.file_bytes &&
     data.length() <= budget.retained_bytes else {
     @failure.reject(
       "limit-exceeded", "Package or retained source budget exceeded",

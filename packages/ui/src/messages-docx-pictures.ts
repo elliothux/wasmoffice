@@ -86,7 +86,7 @@ export const docxPicturesEn = {
   insertPictureWidth: "Inserted picture width (pt)",
   insertPictureHeight: "Inserted picture height (pt)",
   pictureFile: "Picture file (PNG, JPEG)",
-  imageInputLimit: "Choose a nonempty picture up to 4 MiB.",
+  imageInputLimit: "Choose a nonempty picture up to 256 MiB.",
 };
 export const docxPicturesZh = {
   docxInk: "墨迹",
@@ -176,5 +176,5 @@ export const docxPicturesZh = {
   insertPictureWidth: "插入图片宽度（pt）",
   insertPictureHeight: "插入图片高度（pt）",
   pictureFile: "图片文件（PNG、JPEG）",
-  imageInputLimit: "请选择不超过 4 MiB 的非空图片。",
+  imageInputLimit: "请选择不超过 256 MiB 的非空图片。",
 };

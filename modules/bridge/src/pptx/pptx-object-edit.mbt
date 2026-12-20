@@ -49,6 +49,8 @@ fn pptx_object_edit(
     | "imageRecolor"
     | "insertImage" => pptx_image_edit(inputs, action, change)
     "insertMedia" | "fillMedia" => pptx_insert_media(inputs, action, change)
+    "insertExternalMedia" | "fillExternalMedia" =>
+      pptx_insert_external_media(inputs, action, change)
     "mediaPlayback" => pptx_media_playback(change)
     "graphicEffect" => pptx_graphic_effect(change)
     "insertChart" | "chartData" | "fillChart" | "chartWorkbook" =>

@@ -1,20 +1,84 @@
-/** Download one completed output and release its platform URL on every path. */
+export async function deliverPackage<
+  T extends {
+    name: string;
+    bytes: Uint8Array;
+    blob?: Blob;
+    stream?: ReadableStream<Uint8Array>;
+    fileHandle?: Promise<FileSystemFileHandle>;
+  },
+>(
+  output: T,
+  type: string,
+  onSave?: (output: T) => Promise<void> | void,
+): Promise<{ destination: "host" | "download"; file?: File }> {
+  if (output.stream) {
+    try {
+      if (onSave) {
+        await onSave(output);
+        return { destination: "host" };
+      }
+      if (!output.fileHandle)
+        throw new Error("Large presentation saves need a destination file");
+      return {
+        destination: "host",
+        file: await writeStreamToFile(await output.fileHandle, output.stream),
+      };
+    } catch (error) {
+      await output.stream.cancel(error).catch(() => undefined);
+      throw error;
+    }
+  }
+  if (onSave) {
+    await onSave(output);
+    return { destination: "host" };
+  }
+  downloadBytes(output.blob ?? output.bytes, type, output.name);
+  return { destination: "download" };
+}
+
+/** Write a chunked package to a file chosen by the user. The handle is not seeked as a blob. */
+export async function writeStreamToFile(
+  handle: FileSystemFileHandle,
+  stream: ReadableStream<Uint8Array>,
+): Promise<File> {
+  const writable = await handle.createWritable();
+  const reader = stream.getReader();
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      await writable.write(next.value.slice());
+    }
+    await writable.close();
+    return await handle.getFile();
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    await writable.abort().catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Download one completed output and release its platform URL. */
 export function downloadBytes(
-  bytes: Uint8Array,
+  bytes: Uint8Array | Blob,
   type: string,
   filename: string,
 ): void {
-  const url = URL.createObjectURL(
-    new Blob([new Uint8Array(bytes).buffer], { type }),
-  );
+  const body =
+    bytes instanceof Blob
+      ? bytes.type === type
+        ? bytes
+        : new Blob([bytes], { type })
+      : new Blob([new Uint8Array(bytes).buffer], { type });
+  const url = URL.createObjectURL(body);
   const link = document.createElement("a");
-  try {
-    link.href = url;
-    link.download = filename;
-    link.click();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  link.href = url;
+  link.download = filename;
+  link.click();
+  const release = () => URL.revokeObjectURL(url);
+  // Revoking a large file-backed blob in this turn cancels the download.
+  if (body.size > 32 * 1024 * 1024) setTimeout(release, 120_000);
+  else release();
 }
 export const docxContentType =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

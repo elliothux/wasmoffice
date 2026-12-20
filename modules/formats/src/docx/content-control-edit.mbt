@@ -281,7 +281,7 @@ fn Session::prepare_control_input(
     }
     let markup = "<od:r xmlns:od=\"\{word_uri}\">" +
       properties +
-      inline_markup(text, self.opc.budget.entry_bytes) +
+      inline_markup(text, @archive.fit_budget_i32(self.opc.budget.entry_bytes)) +
       "</od:r>"
     source.push(
       if target.empty {

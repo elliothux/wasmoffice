@@ -99,7 +99,7 @@ fn Session::prepare_drawing_anchor(
     removed,
     target,
     moved,
-    self.opc.budget.entry_bytes.min(history_byte_limit / 2),
+    self.opc.budget.entry_limit(history_byte_limit / 2),
   )
   let (candidate, addition) = removed.edit_source([insertion])
   let placed = for

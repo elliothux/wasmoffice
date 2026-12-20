@@ -1,6 +1,6 @@
 ///|
 priv struct RangeInput {
-  size : Int32
+  size : Int64
   budget : @archive.Budget
   date_time : String?
   ranges : @common.RangeInput
@@ -29,7 +29,7 @@ priv struct PdfExportState {
 
 ///|
 fn RangeInput::new(
-  size : Int32,
+  size : Int64,
   budget : @archive.Budget,
   date_time : String?,
 ) -> RangeInput {
@@ -279,7 +279,7 @@ fn RangeInput::save(
 ///|
 #derive(@json.FromJson)
 priv struct PptxReaderRequest {
-  size : @common.RequestInt
+  size : @common.RequestInt64
 }
 
 ///|

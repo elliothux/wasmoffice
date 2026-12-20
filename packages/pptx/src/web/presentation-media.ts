@@ -1,21 +1,27 @@
 import type { PptxInputLimits } from "../core/pptx.js";
+import { memoryMediaBytes, storedMediaBytes } from "../core/pptx-media.js";
 
-/** Decode explicit local bytes. No source URL from a document enters this path. */
+/** Decode local bytes or a file. No source URL from a document enters this path. */
 async function decodeMedia<T>(
-  bytes: Uint8Array,
+  source: Uint8Array | Blob,
   contentType: string,
   byteLimit: number,
   signal: AbortSignal | undefined,
   use: (video: HTMLVideoElement) => T | Promise<T>,
 ): Promise<T> {
   signal?.throwIfAborted();
-  if (!bytes.length || bytes.length > byteLimit)
+  const size = source instanceof Blob ? source.size : source.byteLength;
+  if (!size || size > byteLimit)
     throw new Error(`Media input must contain 1 to ${byteLimit} bytes`);
   const video = document.createElement("video");
   if (!video.canPlayType(contentType))
     throw new Error(`This browser cannot decode ${contentType}`);
   const url = URL.createObjectURL(
-    new Blob([new Uint8Array(bytes).buffer], { type: contentType }),
+    source instanceof Blob
+      ? source.type === contentType
+        ? source
+        : new Blob([source], { type: contentType })
+      : new Blob([new Uint8Array(source).buffer], { type: contentType }),
   );
   video.preload = "auto";
   video.muted = true;
@@ -77,6 +83,23 @@ async function decodeMedia<T>(
   }
 }
 
+function mediaContainer(bytes: Uint8Array): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return bytes.length >= 16 && view.getUint32(4) === 0x66747970
+    ? "video/mp4"
+    : bytes.length >= 8 && view.getUint32(0) === 0x1a45dfa3
+      ? "video/webm"
+      : bytes.length >= 44 &&
+          view.getUint32(0) === 0x52494646 &&
+          view.getUint32(8) === 0x57415645
+        ? "audio/wav"
+        : bytes.length >= 4 &&
+            (view.getUint32(0) >>> 8 === 0x494433 ||
+              (view.getUint16(0) & 0xffe0) === 0xffe0)
+          ? "audio/mpeg"
+          : "";
+}
+
 export function verifyPresentationMedia(
   bytes: Uint8Array,
   kind: "audio" | "video",
@@ -90,33 +113,18 @@ export function verifyPresentationMedia(
   });
 }
 
-/** Generate the static poster from the first decoded frame, or an audio play symbol. */
-export async function preparePresentationMedia(
-  bytes: Uint8Array,
+async function presentationPoster(
+  source: Uint8Array | Blob,
+  type: string,
+  limit: number,
   limits: PptxInputLimits,
-  signal?: AbortSignal,
+  signal: AbortSignal | undefined,
 ): Promise<{
   kind: "audio" | "video";
   contentType: string;
   poster: Uint8Array;
 }> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const type =
-    bytes.length >= 16 && view.getUint32(4) === 0x66747970
-      ? "video/mp4"
-      : bytes.length >= 8 && view.getUint32(0) === 0x1a45dfa3
-        ? "video/webm"
-        : bytes.length >= 44 &&
-            view.getUint32(0) === 0x52494646 &&
-            view.getUint32(8) === 0x57415645
-          ? "audio/wav"
-          : bytes.length >= 4 &&
-              (view.getUint32(0) >>> 8 === 0x494433 ||
-                (view.getUint16(0) & 0xffe0) === 0xffe0)
-            ? "audio/mpeg"
-            : "";
-  if (!type) throw new Error("Unsupported media container");
-  return decodeMedia(bytes, type, limits.mediaBytes, signal, async (video) => {
+  return decodeMedia(source, type, limit, signal, async (video) => {
     const kind = video.videoWidth ? "video" : "audio";
     const contentType =
       kind === "audio" ? type.replace("video/", "audio/") : type;
@@ -166,5 +174,50 @@ export async function preparePresentationMedia(
     } finally {
       canvas.width = canvas.height = 0;
     }
+  });
+}
+
+/** Generate the static poster from the first decoded frame, or an audio play symbol. */
+export async function preparePresentationMedia(
+  bytes: Uint8Array,
+  limits: PptxInputLimits,
+  signal?: AbortSignal,
+): Promise<{
+  kind: "audio" | "video";
+  contentType: string;
+  poster: Uint8Array;
+}> {
+  const type = mediaContainer(bytes);
+  if (!type) throw new Error("Unsupported media container");
+  return presentationPoster(bytes, type, limits.mediaBytes, limits, signal);
+}
+
+/** Poster and kind for a clip that stays a file. The file itself is not copied. */
+export async function preparePresentationFile(
+  file: Blob,
+  limits: PptxInputLimits,
+  signal?: AbortSignal,
+): Promise<{
+  kind: "audio" | "video";
+  contentType: string;
+  poster: Uint8Array;
+}> {
+  if (file.size <= memoryMediaBytes)
+    throw new Error("Media that fits in memory must use the byte insert");
+  const header = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  const type = mediaContainer(header);
+  if (!type) throw new Error("Unsupported media container");
+  return presentationPoster(file, type, storedMediaBytes, limits, signal);
+}
+
+export function verifyPresentationFile(
+  file: Blob,
+  kind: "audio" | "video",
+  contentType: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  return decodeMedia(file, contentType, storedMediaBytes, signal, (video) => {
+    if (video.videoWidth > 0 !== (kind === "video"))
+      throw new Error("Decoded media kind differs from the declared kind");
   });
 }

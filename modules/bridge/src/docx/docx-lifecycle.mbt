@@ -116,7 +116,9 @@ let lifecycle_handlers : Map[
       @model.Session::open(
         context.inputs.read(
           command.bytes,
-          budget.file_bytes.min(budget.retained_bytes),
+          @archive.fit_budget_i32(
+            budget.file_bytes.min(budget.retained_bytes.to_int64()),
+          ),
         ),
         budget,
         password?=command.password,

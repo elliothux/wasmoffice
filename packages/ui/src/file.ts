@@ -25,9 +25,15 @@ export class ConfirmedFile {
   }
 
   remember(output: EditorOutput, name: string): void {
-    const { bytes, ...identity } = output;
+    const {
+      bytes,
+      blob,
+      stream: _stream,
+      fileHandle: _handle,
+      ...identity
+    } = output;
     this.checkpoint = {
-      source: nativeBlob(bytes),
+      source: blob ?? nativeBlob(bytes),
       identity: { ...identity, name },
     };
   }
@@ -40,6 +46,8 @@ export class ConfirmedFile {
     if (!this.checkpoint)
       throw new Error("No confirmed native snapshot is available");
     const { source, identity } = this.checkpoint;
+    if (source.size > 0x7fffffff)
+      throw new Error("Confirmed snapshot exceeds the in-memory save");
     const name = identity.name.replace(/(\.[^.]+)?$/, "-recovery$1");
     return Object.freeze({
       ...identity,

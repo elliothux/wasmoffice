@@ -81,7 +81,14 @@ form.addEventListener("submit", async (event) => {
               });
               const stream = await handle.createWritable();
               try {
-                await stream.write(output.bytes);
+                if (output.stream) {
+                  const reader = output.stream.getReader();
+                  for (;;) {
+                    const next = await reader.read();
+                    if (next.done) break;
+                    await stream.write(next.value);
+                  }
+                } else await stream.write(output.blob ?? output.bytes);
                 await stream.close();
               } catch (error) {
                 await stream.abort().catch(() => {});

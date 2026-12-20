@@ -304,8 +304,8 @@ export const objectReasons: Readonly<Record<string, string>> = {
     "演示文稿导出为 PDF 时，链接几何信息超出限制",
   "Presentation PDF link rectangles exceed budget":
     "演示文稿导出为 PDF 时，链接矩形区域超出限制",
-  "Presentation media exceeds 16 MiB per resource, 64 resources or 64 MiB total":
-    "演示文稿媒体超出限制：每个资源最多 16 MiB，最多 64 个资源，总大小最多 64 MiB",
+  "Presentation media exceeds 2 GiB per resource, 64 resources or 2 GiB total":
+    "演示文稿媒体超出限制：每个资源最多 2 GiB，最多 64 个资源，总大小最多 2 GiB",
   "Presentation objects exceed 16384": "演示文稿对象超过 16384 个",
   "Presentation objects or text exceed budget": "演示文稿对象或文本超出限制",
   "Presentation reader already finished": "演示文稿读取器已结束读取",

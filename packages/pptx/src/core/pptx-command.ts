@@ -255,6 +255,7 @@ const names: ReadonlySet<string> = new Set([
   "cancelPptx",
   "prepareImagePptx",
   "mediaBytesPptx",
+  "mediaSpanPptx",
   "imagePptx",
   "imageKeysPptx",
   "exportPptxPdf",

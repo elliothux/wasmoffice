@@ -73,11 +73,12 @@ fn Session::validate_slides(
       )
     } else {
       let replacements = self.replacements(main, slides, parts, media~)
+      let declared = self.external_media.keys().to_array()
       self.check_media_budget(
-        self.opc.relationships(replacements~, removed~),
+        self.opc.relationships(replacements~, removed~, declared~),
         media,
       )
-      self.opc.validate_changes(replacements, removed~)
+      self.validate_package_changes(replacements, removed)
     }
   }
   self.slide_stats = stats
@@ -115,6 +116,7 @@ fn Session::commit_slides(
   created_parts~ : Map[String, @xml.Document] = Map([]),
   media~ : Map[String, Bytes] = self.media,
   created_media~ : Map[String, Bytes] = Map([]),
+  created_external~ : Map[String, ExternalMedia] = Map([]),
   changed_workbooks~ : Map[String, (Bytes?, Bytes)] = Map([]),
   deleted~ : Array[Slide] = [],
   removed~ : Map[String, @xml.Document] = Map([]),
@@ -223,33 +225,42 @@ fn Session::commit_slides(
       removed_parts.push(name)
     }
   }
-  self.validate_slides(
-    main,
-    slides,
-    parts~,
-    media~,
-    removed=removed_parts,
-    payload_only=local_page is Some(_),
-  )
-  (self.source_checkpoint)()
-  self.record_history(
-    {
-      before_content_revision: self.content_revision,
-      after_content_revision: self.revision + 1,
-      edits,
-      created,
-      created_parts,
-      created_media,
-      changed_workbooks,
-      deleted,
-      removed,
-      before: self.selection,
-      after,
-      bytes: payload.to_int(),
-      media_bytes: media_payload.to_int(),
-    },
-    input_group,
-  )
+  self.add_external(created_external)
+  try {
+    self.validate_slides(
+      main,
+      slides,
+      parts~,
+      media~,
+      removed=removed_parts,
+      payload_only=local_page is Some(_),
+    )
+    (self.source_checkpoint)()
+    self.record_history(
+      {
+        before_content_revision: self.content_revision,
+        after_content_revision: self.revision + 1,
+        edits,
+        created,
+        created_parts,
+        created_media,
+        created_external,
+        changed_workbooks,
+        deleted,
+        removed,
+        before: self.selection,
+        after,
+        bytes: payload.to_int(),
+        media_bytes: media_payload.to_int(),
+      },
+      input_group,
+    )
+  } catch {
+    @failure.Failure(_) as error => {
+      self.drop_external(created_external)
+      raise error
+    }
+  }
   self.main = main
   self.width = width
   self.height = height
@@ -329,6 +340,9 @@ pub fn Session::undo(
       for name, bytes in entry.created_media {
         media[name] = bytes
       }
+      for name, item in entry.created_external {
+        self.external_media[name] = item
+      }
     }
     if !redo && (!entry.deleted.is_empty() || !entry.removed.is_empty()) {
       slides.append(entry.deleted)
@@ -405,6 +419,14 @@ pub fn Session::undo(
           )
         }
         media.remove(name)
+      }
+      for name, _ in entry.created_external {
+        guard self.external_media.contains(name) else {
+          @failure.reject(
+            "invalid-operation", "Created media history has changed",
+          )
+        }
+        self.external_media.remove(name)
       }
     }
     if redo && (!entry.deleted.is_empty() || !entry.removed.is_empty()) {

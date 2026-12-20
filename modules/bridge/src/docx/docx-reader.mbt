@@ -1,6 +1,6 @@
 ///|
 priv struct DocxRange {
-  size : Int32
+  size : Int64
   budget : @archive.Budget
   ranges : @common.RangeInput
   mut reader : @archive.Reader?
@@ -10,7 +10,7 @@ priv struct DocxRange {
 }
 
 ///|
-fn DocxRange::new(size : Int32, budget : @archive.Budget) -> DocxRange {
+fn DocxRange::new(size : Int64, budget : @archive.Budget) -> DocxRange {
   {
     size,
     budget,
@@ -87,7 +87,7 @@ fn DocxRange::index(self : DocxRange) -> @model.Session raise @failure.Failure {
 ///|
 #derive(@json.FromJson)
 priv struct DocxReaderRequest {
-  size : @common.RequestInt
+  size : @common.RequestInt64
   budget : @common.RequestArchiveBudget
 }
 

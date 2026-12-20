@@ -151,6 +151,14 @@ export class PptxWorkerSession {
     )) as ImageBitmap;
   }
 
+  postSaveStream(revision: number, port: MessagePort): Promise<unknown> {
+    return this.connection.request(
+      { operation: "savePptxStream", revision, port },
+      {},
+      [port],
+    );
+  }
+
   async execute<C extends PptxCommand>(
     command: C,
     options?: RequestOptions,
