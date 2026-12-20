@@ -2,7 +2,7 @@
 
 项目未发布，当前有 0 个用户。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P14 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P19 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -51,10 +51,33 @@
 
 ## 待实现产品阶段
 
+从 [P20.1 公开调用方式](p20-sdk-package-boundaries.md#p201-从调用方确定接口) 开始。先调整结构与类型，再做 Node.js 和 React SDK。首个可独立安装的交付点见 [P24](p24-sdk-local-delivery.md)。依赖与后续顺序见[路线图](references/roadmap.md#分步推进顺序)。
+
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P20 | [次要与外围能力接入](p20-peripheral-capabilities.md) | `planned` |
-| P21 | [跨宿主与非浏览器运行时](p21-cross-host-runtime.md) | P21.1 无浏览器探针已通过，P21.2–P21.4 `planned` |
+| P20 | [SDK 目录、包边界与公开接口](p20-sdk-package-boundaries.md) | `planned` |
+| P21 | [MoonBit 命令合同与类型生成](p21-typed-command-protocol.md) | `planned` |
+| P22 | [Node.js SDK](p22-node-sdk.md) | `planned` |
+| P23 | [Web 命令与 React SDK](p23-web-commands-and-react.md) | `planned` |
+| P24 | [Node.js 与 React SDK 本地交付](p24-sdk-local-delivery.md) | `planned` |
+| P25 | [XLSX 大表回访、局部编辑与流式保存](p25-xlsx-sparse-streaming.md) | `planned` |
+| P26 | [Markdown 与 HTML 文件导入](p26-markup-import.md) | `planned` |
+| P27 | [文档比较与差异定位](p27-document-diff.md) | `planned` |
+| P28 | [原子批量编辑与宿主插件](p28-atomic-batches-and-plugins.md) | `planned` |
+| P29 | [本地审计与 AI 修改审阅](p29-reviewable-ai-edits.md) | `planned` |
+| P30 | [OCR、校对与引文服务](p30-host-providers.md) | `planned` |
+| P31 | [PDF 验签与增量签署](p31-pdf-signatures.md) | `planned` |
+| P32 | [事务同步、冲突与断线恢复](p32-transaction-sync.md) | `planned` |
+| P33 | [原生字节接口与 CLI](p33-native-cli.md) | `planned` |
+| P34 | [Rust 宿主与非浏览器绘制](p34-native-raster.md) | `planned` |
+| P35 | [正式发布、托管资产与其他分发渠道](p35-sdk-distribution.md) | `planned` |
+| P36 | [分页复用、视口资源与交互](p36-viewport-interaction.md) | `planned` |
+| P37 | [按需导入器与外部格式](p37-external-importers.md) | `planned` |
+| P38 | [自定义函数与嵌入对象](p38-functions-and-objects.md) | `planned` |
+| P39 | [Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | `planned` |
+| P40 | [多语言 SDK 绑定](p40-language-bindings.md) | `planned` |
+| P41 | [多框架与原生客户端适配](p41-client-adapters.md) | `research` |
+| P42 | [多人并发合并与个人撤销](p42-concurrent-merge.md) | `research` |
 
 ## 兼容性专项
 
@@ -79,7 +102,7 @@
 | --- | --- | --- |
 | G2 | [测试流水线与 Agent 改进闭环](implemented/g2-test-pipeline.md) | `implemented`：授权的本地 A–F、双路径报告、受控恢复、性能及 Docker 验收；不包含远端启用或盲测 |
 
-[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作；[P21 跨宿主](p21-cross-host-runtime.md)的 CLI 和非浏览器宿主仍按路线图延后。测试实现、数据与详细证据在私有 `test-lab/`。
+[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作。CLI 与非浏览器绘制分别见 [P33](p33-native-cli.md) 和 [P34](p34-native-raster.md)。测试实现、数据与详细证据在私有 `test-lab/`。
 
 索引只维护入口与状态；产品合同归所属方案，文档规则归维护规范。历史测试结果不代表当前工作树已经验收。
 

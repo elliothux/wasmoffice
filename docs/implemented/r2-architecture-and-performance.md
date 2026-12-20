@@ -36,4 +36,12 @@ R2 历史构建 `37258651…` 的五份 Wasm 均低于 8 MiB。全格式为 8,20
 
 复核发现局部裁剪误收设备像素对齐标记。核心将标记限定于首个裁剪覆盖整页的区域。修复后，PDF 原件和三种 XLSX 面积图打印的独立像素差异均为 0/0。XLSX 切片器用例首次未观察到第二次选择提交，原用例重跑通过，首轮记录已保留。
 
-详细证据归私有 `cases/r2-architecture.json` 和 `cases/r2-performance.json`。四格式的无浏览器核心闭环见 [P21.1](../p21-cross-host-runtime.md#p211-无浏览器核心独立性闭环)。分级降级基线随 [R3](r3-retained-scene-and-quality-gates.md) 交付。新增语料与多生产工具覆盖归 [P15–P19](../references/roadmap.md#后续阶段与顺序)。支持范围以[兼容性矩阵](../references/compatibility.md)为准。
+详细证据归私有 `cases/r2-architecture.json` 和 `cases/r2-performance.json`。分级降级基线随 [R3](r3-retained-scene-and-quality-gates.md) 交付。新增语料与多生产工具覆盖归 [P15–P19](../references/roadmap.md#后续阶段与顺序)。支持范围以[兼容性矩阵](../references/compatibility.md)为准。
+
+## 无浏览器核心验证
+
+R2.3 的无浏览器核心探针在 Node 和 `moonrun` 中通过。Node 检查 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 和 `pdf.wasm` 的导入表，使用 `js-string` 内建选项，四份均无需宿主导入。两种运行时都用同一批输入验证四格式编辑、保存重开和原样保存。三种 Office 文档同时含 PNG 和原生图表，导出的 PDF 能读回图表标题和嵌入图片。XLSX 验证重算后的图表数据，PDF 验证旋转及提取后的渐进 JPEG 像素。
+
+构建包后，在 `test-lab/` 运行 `bun run test:p16-core`。Node 通过构建后的单格式入口执行，`moonrun` 通过 MoonBit 核心测试执行。探针显式注入常规和粗体字体。输入和日志归私有测试记录。
+
+这些记录仅证明当时的核心读写和输出。原生接口与 CLI 见 [P33](../p33-native-cli.md)，非浏览器绘制见 [P34](../p34-native-raster.md)。

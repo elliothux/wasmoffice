@@ -20,6 +20,6 @@
 - **公开包**。从仓库根运行 `bun run check`。导出或生成接口改变时运行 `bun run api`，分发产物或生产 Worker 改变时运行 `bun run build`，再核对实际包入口及消费方式。
 - **私有单元和浏览器**。在 `test-lab/` 运行 `bun run test:unit`，或用 `bun test <test-file>` 选择具体文件。浏览器使用 `bun run test:browser -- <spec-file> --grep '<case-name>' --reporter=list`，以真实操作验证受影响流程。
 - **独立质量门禁**。根目录构建完成后，在 `test-lab/` 根据风险运行 `test:visual-diff`、`test:chaos-edit` 或 `test:perf-gate`，本机语料调查用 `audit:corpus`。记录实际用例、退出码和参考分歧。[命令与报告](testing.md#独立执行档)
-- **无浏览器核心**。根目录构建完成后，在 `test-lab/` 运行 `bun run test:p16-core`。Node 和 `moonrun` 验证各单格式引擎的导入表及四格式读写与输出；浏览器交互由定向 Chromium 用例覆盖。[P21.1](../p21-cross-host-runtime.md#p211-无浏览器核心独立性闭环)
+- **无浏览器核心**。根目录构建完成后，在 `test-lab/` 运行 `bun run test:p16-core`。Node 和 `moonrun` 验证各单格式引擎的导入表及四格式读写与输出；浏览器交互由定向 Chromium 用例覆盖。[R2.3](../implemented/r2-architecture-and-performance.md#无浏览器核心验证)
 
 历史批次、逐项结果和原有限制归私有 `cases/history/*.json`。当前结论以执行过的输入、操作、构建和环境为准。

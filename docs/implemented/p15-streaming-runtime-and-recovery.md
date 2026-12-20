@@ -38,7 +38,7 @@ MoonBit 的 `modules/core` 管理档案区间、缓存预算与流式写出。`m
 
 已移除四合一 `engine.wasm` 与 `modules/bridge/src/all`。公开分发 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 和 `pdf.wasm`，并使用 `engineBuildIds` 标识各格式产物。公开示例和开发预览按格式加载同一构建的 Wasm 和 Worker。[开发说明](../references/development.md#公开入口与共享加载)
 
-构建在任一单格式产物超过 `16 MiB`（`16,777,216 B`）时失败。核心功能收口后再安排体积专项。验证构建、各单格式导入表、包消费和各格式间的缓存隔离。[无浏览器探针](../p21-cross-host-runtime.md#p211-无浏览器核心独立性闭环)
+构建在任一单格式产物超过 `16 MiB`（`16,777,216 B`）时失败。核心功能收口后再安排体积专项。验证构建、各单格式导入表、包消费和各格式间的缓存隔离。[无浏览器探针](r2-architecture-and-performance.md#无浏览器核心验证)
 
 ## P15.2 DOCX 与 XLSX 按需读取和 OOXML 流式保存
 

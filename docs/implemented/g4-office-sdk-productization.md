@@ -20,7 +20,7 @@
 
 目标交付应同时包含三种入口：纯逻辑会话、浏览器无 UI 会话、带默认 UI 或自定义 UI 的编辑组件。它们共享一个文档状态和同一组领域命令。无 UI 运行不能要求创建隐藏编辑器。
 
-当前核心独立性已有证据。[P21.1](../p21-cross-host-runtime.md#p211-无浏览器核心独立性闭环)记录了 Node 与 moonrun 中的四格式含图闭环。本轮需要补齐的是可供普通开发者使用的入口、资源配置和示例。不能把已通过的内部探针等同于已发布的跨宿主 SDK。
+当前核心独立性已有证据。[R2.3](r2-architecture-and-performance.md#无浏览器核心验证)记录了 Node 与 moonrun 中的四格式含图闭环。本轮需要补齐的是可供普通开发者使用的入口、资源配置和示例。不能把已通过的内部探针等同于已发布的跨宿主 SDK。
 
 ## 2. 证据范围
 
@@ -69,7 +69,7 @@
 | 维度 | Univer | GenOffice | BetterOffice | wasmoffice 当前 |
 | --- | --- | --- | --- | --- |
 | 主要交付 | Web SDK、Facade、预设和插件 | 桌面 Office 应用及其引擎代码 | 分格式无框架核心、React 编辑器、其他语言入口 | 四格式 `core/web/react/worker`、默认 UI、普通 JS 示例 |
-| 无 UI | JS/TS 内容模型和已注册能力；可在 Node 或浏览器运行 | DOCX headless 导出使用隐藏 Electron renderer | Rust 核心、Wasm 与原生绑定；具体入口各有边界 | 纯核心会话和 Worker 客户端；P21.1 已有无 DOM 证据 |
+| 无 UI | JS/TS 内容模型和已注册能力；可在 Node 或浏览器运行 | DOCX headless 导出使用隐藏 Electron renderer | Rust 核心、Wasm 与原生绑定；具体入口各有边界 | 纯核心会话和 Worker 客户端；R2.3 已有无 DOM 证据 |
 | 文件边界 | 当前官方 Office 导入导出指南使用独立 Server SDK；snapshot 保存不等于 Office 文件保存 | 应用负责本地文件与转换流程 | React 编辑器直接接收文件字节；字体另行配置 | 原生格式字节与输出已接通；资源配置较底层 |
 | UI 组合 | Facade 菜单、组件与 UI 区域注册 | 丰富应用 UI；耦合各编辑引擎及应用状态 | 公开 React 编辑器；DOCX 工具栏组件和命令 store | 主 `react` 入口是 `mountEditor`；内部组件依赖内部 controller |
 | 格式范围 | 当前文档已有 Sheets、Docs、Slides、PDFs 等；各能力及授权分别核实 | 四格式功能目标 | 本轮文档与 demo 核对 DOCX/XLSX/PPTX；不能把 PDF 导出当作 PDF 编辑器 | DOCX/XLSX/PPTX/PDF 均有领域包与默认 UI |
@@ -239,7 +239,7 @@ flowchart BT
 
 清单不能自动引入远程字体、遥测或转换服务。若宿主选择 CDN，来源由宿主明确配置。打包示例说明 MIME、CSP、Worker URL、资源路径与离线缓存要求。纯逻辑入口导入时不能触发浏览器资源获取。
 
-WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他运行时继续按 [P21](../p21-cross-host-runtime.md) 验证，不泛称“任意 WASM runtime 可运行”。
+WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他运行时继续按 [P33](../p33-native-cli.md) 验证，不泛称“任意 WASM runtime 可运行”。
 
 ### 6.3 一份命令状态服务所有 UI
 
@@ -324,13 +324,13 @@ PPTX 排列面板用带标签的图标展示六种对齐、两种分布和四种
 | 判据 | 已核对范围 |
 | --- | --- |
 | 公开包可独立消费 | 在独立目录使用七个打包归档。Chrome 按需加载四格式，Node 26 运行 DOCX 核心示例。 |
-| 核心和 Worker 可无 UI 运行 | 复用 P21.1 无浏览器全局对象的结果。新增入口在 Chrome Worker 对四格式含图样本完成编辑、保存和重开。 |
+| 核心和 Worker 可无 UI 运行 | 复用 R2.3 无浏览器全局对象的结果。新增入口在 Chrome Worker 对四格式含图样本完成编辑、保存和重开。 |
 | 默认 UI 与宿主命令共享状态 | Chromium 核对混合格式、双实例、查看模式、过期目标、宿主保存回执和失败恢复。 |
 | 960px 下常用任务可达 | 人工查看四格式的真实 Chrome 界面。用定向用例核对窄屏菜单、键盘导航及编辑输出。 |
 | 原生输入、历史及输出保持一致 | DOCX 组合输入、XLSX 草稿和计算、PPTX 对象和页面、PDF 字段和页面都用受影响任务核对。保存重开及精确撤销按各格式条目记录。 |
 | 公开 API 明确支持面 | [开发说明](../references/development.md)给出入口和资源配置。[格式合同](../references/formats.md)记录读取、显示、编辑、保真、保存和转换的边界。 |
 
-范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [P15–P19](../references/roadmap.md#后续阶段与顺序)，CLI 和其他宿主归 [P21](../p21-cross-host-runtime.md)。
+范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [P15–P19](../references/roadmap.md#后续阶段与顺序)，CLI 与原生宿主分别见 [P33](../p33-native-cli.md) 和 [P34](../p34-native-raster.md)。
 
 ## 8. 界面观察与复查路径
 
