@@ -224,6 +224,7 @@ export async function readDocumentRanges<T>(
 
 export interface StreamChunk {
   offset: string;
+  /** Owned output that stays valid after the next pull. */
   bytes: Uint8Array;
   more: boolean;
   validated: boolean;
@@ -241,13 +242,19 @@ export interface StreamSaveSession {
   supplyRange(bytes: Uint8Array): void;
 }
 
+type ReadHostSpan = (
+  part: string,
+  at: number,
+  length: number,
+) => Promise<Uint8Array>;
+
 /** Keep output uncommitted until the writer reports that the package was validated. */
 export async function writeStreamSave(
   session: StreamSaveSession,
   source: RangeSource | undefined,
   write: (bytes: Uint8Array) => void | Promise<void>,
   signal?: AbortSignal,
-  readHost?: (part: string, at: number, length: number) => Promise<Uint8Array>,
+  readHost?: ReadHostSpan,
 ): Promise<void> {
   try {
     const supply = (bytes: Uint8Array) => session.supplyRange(bytes);
@@ -299,23 +306,32 @@ export async function writeStreamSave(
   }
 }
 
-/** Keep output uncommitted until the writer reports that the package was validated. */
 export async function streamSave(
   session: StreamSaveSession,
   source: RangeSource | undefined,
   signal?: AbortSignal,
+  {
+    maxBytes = Infinity,
+    readHost,
+  }: {
+    maxBytes?: number;
+    readHost?: ReadHostSpan;
+  } = {},
 ): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
+  let size = 0;
   await writeStreamSave(
     session,
     source,
     (chunk) => {
-      chunks.push(chunk.slice());
+      size += chunk.byteLength;
+      if (size > maxBytes)
+        throw new Error("Package exceeds the in-memory save");
+      chunks.push(chunk);
     },
     signal,
+    readHost,
   );
-  let size = 0;
-  for (const chunk of chunks) size += chunk.byteLength;
   const output = new Uint8Array(size);
   let at = 0;
   for (const chunk of chunks) {

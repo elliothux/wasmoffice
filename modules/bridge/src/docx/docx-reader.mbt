@@ -5,7 +5,6 @@ priv struct DocxRange {
   ranges : @common.RangeInput
   mut reader : @archive.Reader?
   mut archive : @archive.Package?
-  mut opc : @opc.Package?
   mut session : @model.Session?
 }
 
@@ -17,7 +16,6 @@ fn DocxRange::new(size : Int64, budget : @archive.Budget) -> DocxRange {
     ranges: @common.RangeInput::new(),
     reader: None,
     archive: None,
-    opc: None,
     session: None,
   }
 }
@@ -26,22 +24,19 @@ fn DocxRange::new(size : Int64, budget : @archive.Budget) -> DocxRange {
 fn DocxRange::close(self : DocxRange) -> Unit {
   if self.session is Some(session) {
     session.close()
-  } else if self.opc is Some(opc) {
-    opc.close()
   } else if self.archive is Some(archive) {
     archive.close()
   }
   self.reader = None
   self.archive = None
-  self.opc = None
   self.session = None
   self.ranges.clear()
 }
 
 ///|
-fn DocxRange::open_opc(self : DocxRange) -> @opc.Package raise @failure.Failure {
-  if self.opc is Some(opc) {
-    return opc
+fn DocxRange::index(self : DocxRange) -> @model.Session raise @failure.Failure {
+  if self.session is Some(session) {
+    return session
   }
   let archive = if self.archive is Some(archive) {
     archive
@@ -62,23 +57,7 @@ fn DocxRange::open_opc(self : DocxRange) -> @opc.Package raise @failure.Failure 
   }
   let opc = @opc.Package::open_archive(archive, self.budget)
   self.archive = None
-  self.opc = Some(opc)
-  opc
-}
-
-///|
-fn DocxRange::index(self : DocxRange) -> @model.Session raise @failure.Failure {
-  if self.session is Some(session) {
-    return session
-  }
-  let opc = self.open_opc()
-  self.opc = None
-  let session = @model.Session::open_package(opc) catch {
-    @failure.Failure(..) as error => {
-      self.ranges.require_ranges()
-      raise error
-    }
-  }
+  let session = @model.Session::open_package(opc)
   self.session = Some(session)
   self.ranges.clear()
   session

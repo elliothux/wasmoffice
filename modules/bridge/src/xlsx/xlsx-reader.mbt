@@ -7,7 +7,6 @@ priv struct XlsxRange {
   ranges : @common.RangeInput
   mut reader : @archive.Reader?
   mut archive : @archive.Package?
-  mut opc : @opc.Package?
   mut session : @model.Session?
 }
 
@@ -26,7 +25,6 @@ fn XlsxRange::new(
     ranges: @common.RangeInput::new(),
     reader: None,
     archive: None,
-    opc: None,
     session: None,
   }
 }
@@ -35,22 +33,19 @@ fn XlsxRange::new(
 fn XlsxRange::close(self : XlsxRange) -> Unit {
   if self.session is Some(session) {
     session.close()
-  } else if self.opc is Some(opc) {
-    opc.close()
   } else if self.archive is Some(archive) {
     archive.close()
   }
   self.reader = None
   self.archive = None
-  self.opc = None
   self.session = None
   self.ranges.clear()
 }
 
 ///|
-fn XlsxRange::open_opc(self : XlsxRange) -> @opc.Package raise @failure.Failure {
-  if self.opc is Some(opc) {
-    return opc
+fn XlsxRange::index(self : XlsxRange) -> @model.Session raise @failure.Failure {
+  if self.session is Some(session) {
+    return session
   }
   let archive = if self.archive is Some(archive) {
     archive
@@ -71,28 +66,12 @@ fn XlsxRange::open_opc(self : XlsxRange) -> @opc.Package raise @failure.Failure 
   }
   let opc = @opc.Package::open_archive(archive, self.budget)
   self.archive = None
-  self.opc = Some(opc)
-  opc
-}
-
-///|
-fn XlsxRange::index(self : XlsxRange) -> @model.Session raise @failure.Failure {
-  if self.session is Some(session) {
-    return session
-  }
-  let opc = self.open_opc()
-  self.opc = None
   let session = @model.Session::open_indexed(
     opc,
     self.budget,
     date=self.date,
     random_seed=Some(self.seed),
-  ) catch {
-    @failure.Failure(..) as error => {
-      self.ranges.require_ranges()
-      raise error
-    }
-  }
+  )
   self.session = Some(session)
   self.ranges.clear()
   session

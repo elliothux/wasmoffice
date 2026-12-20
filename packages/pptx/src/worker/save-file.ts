@@ -1,5 +1,5 @@
 import { writeSavePort } from "@wasmoffice/web-core/save-port";
-import { writeStreamSave } from "@wasmoffice/wasm/range-session";
+import { streamSave, writeStreamSave } from "@wasmoffice/wasm/range-session";
 import type { PptxSession } from "../core/pptx.js";
 import { openedPptx } from "./file.js";
 import { readExternalMedia } from "./external-media.js";
@@ -20,34 +20,16 @@ function saveSource(session: PptxSession, revision: number) {
 }
 
 /** Packages up to 32 MiB stay in memory. Larger packages are streamed to the host. */
-export async function savePptxBytes(
+export function savePptxBytes(
   session: PptxSession,
   revision: number,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
   const { stream, source } = saveSource(session, revision);
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  await writeStreamSave(
-    stream,
-    source,
-    (chunk) => {
-      const copy = chunk.slice();
-      total += copy.byteLength;
-      if (total > memorySaveBytes)
-        throw new Error("Package exceeds the in-memory save");
-      parts.push(copy);
-    },
-    signal,
-    readExternalMedia,
-  );
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.byteLength;
-  }
-  return out;
+  return streamSave(stream, source, signal, {
+    maxBytes: memorySaveBytes,
+    readHost: readExternalMedia,
+  });
 }
 
 export async function savePptxToPort(

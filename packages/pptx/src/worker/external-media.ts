@@ -18,10 +18,7 @@ export async function readExternalMedia(
 ): Promise<Uint8Array> {
   const file = files.get(part);
   if (!file) throw new Error("Save is missing external media");
-  const bytes = new Uint8Array(await file.slice(at, at + length).arrayBuffer());
-  if (bytes.byteLength !== length)
-    throw new Error("External media read was short");
-  return bytes;
+  return new Uint8Array(await file.slice(at, at + length).arrayBuffer());
 }
 
 export function mediaKeys(query: PptxQuery): string[] {

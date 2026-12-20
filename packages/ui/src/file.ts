@@ -1,7 +1,52 @@
 import { documentFailure } from "@wasmoffice/web-core/connection";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  openHttpRange,
+  type HttpRangeFile,
+} from "@wasmoffice/wasm/range-source";
 import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
 import type { OfficeDocument, OwnedFile, SavedDocument } from "./types.js";
+
+export function checkDocumentInput(
+  document: OfficeDocument | File,
+  fileLimit: number,
+  byteLimit: number,
+): void {
+  const fromFile = document instanceof File;
+  const size = fromFile ? document.size : (document.bytes?.length ?? 0);
+  if (size > (fromFile ? fileLimit : byteLimit))
+    throw new Error("Document input exceeds budget");
+}
+
+export async function resolveDocumentInput(
+  document: OfficeDocument | File,
+  fileLimit: number,
+  byteLimit: number,
+  signal: AbortSignal,
+): Promise<{
+  source: File | HttpRangeFile | Uint8Array | undefined;
+  ranged?: File | HttpRangeFile;
+  bytes?: Uint8Array;
+  originalBytes?: Uint8Array;
+}> {
+  if (document instanceof File)
+    return document.size > byteLimit
+      ? { source: document, ranged: document }
+      : { source: document, bytes: await readFile(document, signal) };
+  if (document.url === undefined)
+    return document.bytes
+      ? { source: document.bytes, bytes: document.bytes }
+      : { source: undefined };
+  const remote = await openHttpRange(
+    document.url,
+    fileLimit,
+    byteLimit,
+    signal,
+  );
+  return remote instanceof Uint8Array
+    ? { source: remote, bytes: remote, originalBytes: remote }
+    : { source: remote, ranged: remote };
+}
 
 export class ConfirmedFile {
   private checkpoint:

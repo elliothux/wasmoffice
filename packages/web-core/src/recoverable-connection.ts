@@ -467,8 +467,13 @@ export class RecoverableConnection<
       const savedCopy = copy
         ? { digest: (await fingerprint(copy)).digest, revision }
         : undefined;
-      const savedSequence =
-        checkpoint?.after.sequence ?? journal.head.origin.sequence;
+      const saved = {
+        savedRevision: revision,
+        savedContentRevision: contentRevision,
+        savedSequence:
+          checkpoint?.after.sequence ?? journal.head.origin.sequence,
+      };
+      const { savedSequence } = saved;
       let packed: RecoveryCheckpoint | undefined;
       let packedHead: JournalHead["checkpoint"];
       let retained: JournalEntry[] | undefined;
@@ -498,11 +503,9 @@ export class RecoverableConnection<
           {
             head: {
               ...journal.head,
+              ...saved,
               checkpoint: packedHead,
               tail: checkpoint.after,
-              savedRevision: revision,
-              savedContentRevision: contentRevision,
-              savedSequence,
               bytes: packedHead.commandBytes,
             },
             entries: [],
@@ -518,9 +521,7 @@ export class RecoverableConnection<
       }
       await this.update(
         {
-          savedRevision: revision,
-          savedContentRevision: contentRevision,
-          savedSequence,
+          ...saved,
           ...(savedCopy ? { savedCopy } : {}),
           ...(packedHead ? { checkpoint: packedHead } : {}),
         },
@@ -582,13 +583,12 @@ export class RecoverableConnection<
     try {
       this.assertActive();
       if (!this.source) throw recoveryError("Recovery source is unavailable");
-      const command = this.source;
+      const options = signal ? { signal } : undefined;
       await candidate.request(
-        sourceAtClock(command, journal.head.sourceTime),
-        signal ? { signal } : undefined,
+        sourceAtClock(this.source, journal.head.sourceTime),
+        options,
       );
-      for (const font of this.fonts)
-        await candidate.request(font, signal ? { signal } : undefined);
+      for (const font of this.fonts) await candidate.request(font, options);
       const origin = await this.readPoint(candidate);
       if (!samePoint(origin, journal.head.origin))
         throw recoveryError(
@@ -596,12 +596,11 @@ export class RecoverableConnection<
         );
       for (const { before, after, clock, command: edit } of journal.entries) {
         signal?.throwIfAborted();
-        const point = await candidate.request(
-          edit as Operation,
-          signal ? { signal } : undefined,
-          [],
-          { before, expected: after, clock },
-        );
+        const point = await candidate.request(edit as Operation, options, [], {
+          before,
+          expected: after,
+          clock,
+        });
         if (!validPoint(point) || !samePoint(point, after))
           throw recoveryError(
             "Replayed command did not match its recovery receipt",
