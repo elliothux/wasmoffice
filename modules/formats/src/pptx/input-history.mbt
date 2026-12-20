@@ -57,11 +57,12 @@ fn Session::record_history(
   } else {
     self.history.fold(init=0, (sum, old) => sum + old.media_bytes)
   }
+  let media_limit = HistoryMediaByteLimit.max(entry.media_bytes)
   while self.history.length() >= HistoryEntryLimit ||
         entry.bytes > HistoryByteLimit - self.history_bytes ||
         (
           entry.media_bytes > 0 &&
-          entry.media_bytes > HistoryMediaByteLimit - retained_media
+          entry.media_bytes > media_limit - retained_media
         ) {
     let removed = self.history.remove(0)
     self.history_bytes -= removed.bytes

@@ -1,4 +1,4 @@
-const maxInputBytes = 75_000_000;
+const maxInputBytes = 256 * 1024 * 1024;
 
 export const byteTransportExports = [
   "abi_new_bytes",

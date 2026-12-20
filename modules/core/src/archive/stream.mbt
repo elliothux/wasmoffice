@@ -82,6 +82,7 @@ pub struct StreamWriter {
   priv offsets : Array[Int64]
   priv mut local_index : Int32
   priv mut local_offset : Int64
+  priv mut local_header_size : Int64
   priv mut central_start : Int64
   priv mut central_index : Int32
   priv mut phase : Int32
@@ -146,6 +147,7 @@ pub fn Package::start_stream(
     offsets: Array::make(entries.length(), 0L),
     local_index: 0,
     local_offset: 0L,
+    local_header_size: 0L,
     central_start: -1L,
     central_index: 0,
     phase: 0,
@@ -275,17 +277,11 @@ fn StreamWriter::produce_local(
     self.offsets[self.local_index] = self.cursor
   }
   if self.externals.get(name) is Some((size, crc)) {
-    let header = external_local(name, size, crc)
-    if self.local_offset < header.length().to_int64() {
-      let length = (header.length().to_int64() - self.local_offset)
-        .min(EntryChunkBytes.to_int64())
-        .to_int()
-      let at = self.local_offset.to_int()
-      self.queue(header[at:at + length].to_owned())
-      self.local_offset += length.to_int64()
+    if self.local_offset == 0L {
+      self.queue_local_header(external_local(name, size, crc))
       return
     }
-    let payload_at = self.local_offset - header.length().to_int64()
+    let payload_at = self.local_offset - self.local_header_size
     if payload_at < size {
       let length = (size - payload_at).min(EntryChunkBytes.to_int64()).to_int()
       self.host_part = name
@@ -295,17 +291,11 @@ fn StreamWriter::produce_local(
       return
     }
   } else if self.replacements.get(name) is Some(payload) {
-    let header = replacement_local(self.archive, name, payload)
-    if self.local_offset < header.length().to_int64() {
-      let length = (header.length().to_int64() - self.local_offset)
-        .min(EntryChunkBytes.to_int64())
-        .to_int()
-      let at = self.local_offset.to_int()
-      self.queue(header[at:at + length].to_owned())
-      self.local_offset += length.to_int64()
+    if self.local_offset == 0L {
+      self.queue_local_header(replacement_local(self.archive, name, payload))
       return
     }
-    let payload_at = self.local_offset - header.length().to_int64()
+    let payload_at = self.local_offset - self.local_header_size
     if payload_at < payload.length().to_int64() {
       let length = (payload.length().to_int64() - payload_at)
         .min(EntryChunkBytes.to_int64())
@@ -332,6 +322,16 @@ fn StreamWriter::produce_local(
   }
   self.local_index += 1
   self.local_offset = 0L
+}
+
+///|
+fn StreamWriter::queue_local_header(
+  self : StreamWriter,
+  header : Bytes,
+) -> Unit {
+  self.local_header_size = header.length().to_int64()
+  self.local_offset = self.local_header_size
+  self.queue(header)
 }
 
 ///|

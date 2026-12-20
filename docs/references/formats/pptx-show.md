@@ -14,7 +14,7 @@
 
 默认面板从显式本地文件解码生成视频首帧封面或音频播放符号。`preparePresentationMedia(bytes, limits, signal?)` 从 `web/pptx` 导出，供宿主复用；`limits` 使用 `client.inputLimits()` 或 `editor.inputLimits`，定义归[PPTX 输入限额](pptx-editing.md#pptx)。容器声明为 audio/wav、audio/mpeg、audio/mp4、audio/webm、video/mp4 或 video/webm；浏览器拒绝编码或数据损坏时，插入失败并保留文稿。当前 Chromium 实测覆盖 PCM WAV 和 VP8 WebM，其余编码按实际解码能力处理，未据文件扩展名承诺兼容。解码帧每轴最多 4096、最多 16777216 像素；生成的封面最多 1920×1080，仍遵守图片输入/解码预算。取消、超时、失败和完成均清理临时解码器及对象 URL。
 
-内存中的媒体输入上限为 256 MiB。已打开文件中的存储媒体按索引大小计算，单资源与累计各 2 GiB，最多 64 项。历史另限 64 MiB。XML 与图片历史仍共用原来的 4 MiB；`historyBytes` 返回两类历史的合计。原包、XML、输出和显式宿主预算同时生效，可能先达到其上限。静态 Canvas、PNG/JPEG 和 PDF 使用封面，原媒体字节保留在 PPTX。手动及已支持的动画命令归[放映媒体](#放映媒体)和[对象动画](#对象动画)；循环、音量及静音归[媒体播放属性](#媒体播放属性)；更广原生媒体计时继续实施。原生结构参考 [ONLYOFFICE Pic::fromPPTY](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Pic.cpp#L1205-L1256)；未复制上游执行代码。
+内存中的媒体输入上限为 256 MiB。已打开文件中的存储媒体按索引大小计算，单资源与累计各 2 GiB，最多 64 项。XML 历史限 4 MiB。图片及音视频的字节历史通常合计限 64 MiB，较大的一次编辑可独占最多 256 MiB。`historyBytes` 返回两类历史的合计。原包、XML、输出和显式宿主预算同时生效，可能先达到其上限。静态 Canvas、PNG/JPEG 和 PDF 使用封面，原媒体字节保留在 PPTX。手动及已支持的动画命令归[放映媒体](#放映媒体)和[对象动画](#对象动画)；循环、音量及静音归[媒体播放属性](#媒体播放属性)；更广原生媒体计时继续实施。原生结构参考 [ONLYOFFICE Pic::fromPPTY](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/PPTXFormat/Logic/Pic.cpp#L1205-L1256)；未复制上游执行代码。
 
 ### 放映与演讲者视图
 

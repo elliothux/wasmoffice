@@ -4,7 +4,7 @@
 let staging_bytes : Int32 = 65536
 
 ///|
-const InputByteBudget : Int32 = 75000000
+const InputByteBudget : Int32 = 268435456
 
 ///|
 extern "wasm" fn load_word(offset : Int32) -> UInt64 =

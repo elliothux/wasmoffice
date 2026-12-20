@@ -216,7 +216,7 @@ fn Session::commit_slides(
       change.1.length().to_int64()
     })
   guard payload <= HistoryByteLimit.to_int64() &&
-    media_payload <= HistoryMediaByteLimit.to_int64() else {
+    media_payload <= ImageInputBytes.to_int64() else {
     @failure.reject("limit-exceeded", "Edit exceeds history budget")
   }
   let removed_parts = self.removed.copy()
