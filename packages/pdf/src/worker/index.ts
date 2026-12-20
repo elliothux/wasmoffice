@@ -6,6 +6,9 @@ import {
   readSourceRanges,
   type RangeSource,
 } from "@wasmoffice/wasm/range-source";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import { writeStreamSave } from "@wasmoffice/wasm/range-session";
+import { writeSavePort } from "@wasmoffice/web-core/save-port";
 import type { PdfCommand, PdfResult } from "../core/pdf-types.js";
 import type { PdfSession } from "../core/pdf.js";
 import { instantiatePdf } from "../core/engine.js";
@@ -26,17 +29,37 @@ import {
   presentPdfFrame,
 } from "./presentation.js";
 
-const files = new WeakMap<PdfSession, RangeSource>();
+const files = new WeakMap<PdfSession, ReturnType<typeof pdfFileSource>>();
 
 async function readFile<T>(
   session: PdfSession,
   file: RangeSource,
   run: () => T,
+  signal: AbortSignal,
 ): Promise<T> {
   try {
-    return await readSourceRanges(file, run, (bytes) =>
-      session.supplyRange(bytes),
-    );
+    for (;;) {
+      try {
+        return await readSourceRanges(
+          file,
+          () => {
+            signal.throwIfAborted();
+            return run();
+          },
+          (bytes) => {
+            signal.throwIfAborted();
+            session.supplyRange(bytes);
+          },
+        );
+      } catch (error) {
+        if (
+          !(error instanceof DocumentError) ||
+          error.code !== "pdf-work-pending"
+        )
+          throw error;
+        await backgroundCheckpoint(signal);
+      }
+    }
   } catch (error) {
     session.cancelRange();
     throw error;
@@ -46,8 +69,29 @@ async function readFile<T>(
 async function execute(
   session: PdfSession,
   command: PdfCommand | PdfFileCommand,
+  signal: AbortSignal,
 ): Promise<unknown> {
   if (command.operation === "pdfFileBudget") return session.defaultFileBudget();
+  if (command.operation === "pdfRangeStats")
+    return files.get(session)?.stats ?? null;
+  if (command.operation === "savePdfStream") {
+    const file = files.get(session);
+    if (!file) throw new Error("PDF is not range-backed");
+    await writeSavePort(command.port, signal, (emit) =>
+      writeStreamSave(
+        {
+          beginStream: () => session.beginStream(command.revision),
+          pullStream: () => session.pullStream(),
+          cancelStream: () => session.cancelStream(),
+          supplyRange: (bytes) => session.supplyRange(bytes),
+        },
+        file,
+        emit,
+        signal,
+      ),
+    );
+    return null;
+  }
   if (command.operation === "openPdfFile") {
     const { file } = command;
     if (!(file instanceof Blob)) throw new TypeError("Expected a PDF file");
@@ -56,9 +100,34 @@ async function execute(
       command.budget ?? session.defaultFileBudget(),
     );
     const source = pdfFileSource(file);
-    const result = await readFile(session, source, () => session.openReader());
-    files.set(session, source);
-    return result;
+    try {
+      const result = await readFile(
+        session,
+        source,
+        () => session.openReader(),
+        signal,
+      );
+      files.set(session, source);
+      return result;
+    } catch (error) {
+      if (
+        !(error instanceof DocumentError) ||
+        error.code !== "invalid-pdf" ||
+        file.size > 8 * 1024 * 1024
+      )
+        throw error;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      signal.throwIfAborted();
+      const bounded = session.defaultPdfBudget();
+      const budget = command.budget ?? session.defaultFileBudget();
+      const result = session.recoverReader(bytes, {
+        ...budget,
+        fileBytes: Math.min(bounded.fileBytes, budget.fileBytes),
+        outputBytes: Math.min(bounded.outputBytes, budget.outputBytes),
+      });
+      files.delete(session);
+      return result;
+    }
   }
   if (command.operation === "openPdf" || command.operation === "createPdf") {
     const result = session.execute(command);
@@ -67,7 +136,7 @@ async function execute(
   }
   const file = files.get(session);
   return file
-    ? readFile(session, file, () => session.execute(command))
+    ? readFile(session, file, () => session.execute(command), signal)
     : session.execute(command);
 }
 
@@ -86,7 +155,7 @@ serveDocument(
     signal,
   ) => {
     const dispatch = async <C extends PdfCommand>(next: C) =>
-      (await execute(session, next)) as PdfResult<C>;
+      (await execute(session, next, signal)) as PdfResult<C>;
     switch (command.operation) {
       case "decodePdfRaster":
         return decodeRaster(session, command.bytes, signal);
@@ -130,7 +199,7 @@ serveDocument(
         return rasterThumbnail(layout, bitmaps, signal);
       }
       default:
-        return execute(session, command);
+        return execute(session, command, signal);
     }
   },
 );

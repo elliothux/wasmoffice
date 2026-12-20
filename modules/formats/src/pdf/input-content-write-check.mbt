@@ -1,30 +1,66 @@
 ///|
-fn pdf_content_requires_recovery(bytes : Bytes) -> Int32? raise {
-  let ops = @pdflite.pdf_parse_content_ops_from_view(bytes)
-  let mut graphics = 0
-  let mut marked = 0
-  let mut compatibility = 0
-  for index, op in ops {
-    @pdfcore.sdk_check(1)
-    match op {
-      Op_q => graphics += 1
-      Op_Q => graphics -= 1
-      Op_BMC(_) | Op_BDC(_, _) => marked += 1
-      Op_EMC => marked -= 1
-      Op_BX => compatibility += 1
-      Op_EX => compatibility -= 1
-      Op_Unknown(_) if compatibility == 0 => return Some(index)
-      _ => ()
-    }
-    if graphics < 0 || marked < 0 || compatibility < 0 {
-      return Some(index)
-    }
+priv struct PdfContentCheck {
+  mut graphics : Int32
+  mut marked : Int32
+  mut compatibility : Int32
+  mut position : Int32
+  mut damage : Int32?
+}
+
+///|
+fn PdfContentCheck::new() -> PdfContentCheck {
+  { graphics: 0, marked: 0, compatibility: 0, position: 0, damage: None, }
+}
+
+///|
+fn PdfContentCheck::accept(
+  self : PdfContentCheck,
+  op : @content.PdfContentOp,
+) -> Unit {
+  if self.damage is Some(_) {
+    return
   }
-  if graphics != 0 || marked != 0 || compatibility != 0 {
-    Some(ops.length())
+  match op {
+    Op_q => self.graphics += 1
+    Op_Q => self.graphics -= 1
+    Op_BMC(_) | Op_BDC(_, _) => self.marked += 1
+    Op_EMC => self.marked -= 1
+    Op_BX => self.compatibility += 1
+    Op_EX => self.compatibility -= 1
+    Op_Unknown(_) if self.compatibility == 0 =>
+      self.damage = Some(self.position)
+    _ => ()
+  }
+  if self.graphics < 0 || self.marked < 0 || self.compatibility < 0 {
+    self.damage = Some(self.position)
+  }
+  self.position += 1
+}
+
+///|
+fn PdfContentCheck::finish(self : PdfContentCheck) -> Int32? {
+  if self.damage is Some(_) {
+    return self.damage
+  }
+  if self.graphics != 0 || self.marked != 0 || self.compatibility != 0 {
+    Some(self.position)
   } else {
     None
   }
+}
+
+///|
+fn pdf_content_requires_recovery(bytes : Bytes) -> Int32? raise {
+  let ops = @pdflite.pdf_parse_content_ops_from_view(bytes)
+  let check = PdfContentCheck::new()
+  for op in ops {
+    @pdfcore.sdk_check(1)
+    check.accept(op)
+    if check.damage is Some(_) {
+      break
+    }
+  }
+  check.finish()
 }
 
 ///|

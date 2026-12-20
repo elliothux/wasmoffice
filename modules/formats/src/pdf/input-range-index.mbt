@@ -15,6 +15,11 @@ pub struct PdfRangeReader {
   priv mut revisions : Int32
   priv mut revision : @pdfreader.PdfXRefSection?
   priv mut next : Int32?
+  priv mut start_xref : Int32
+  priv mut writable_index : Bool
+  priv mut hint : PdfLinearizedHint?
+  priv mut hint_checked : Bool
+  priv mut first_window : (Int32, BytesView)?
   priv mut trailer : @syntax.PdfObject?
   priv mut version : @pdfreader.PdfVersion?
   priv mut tail : (Int32, BytesView)?
@@ -22,6 +27,7 @@ pub struct PdfRangeReader {
   priv mut pages : Array[SourcePage]?
   priv page_index_objects : Map[Int32, @syntax.PdfObject]
   priv mut index_bytes : Int32
+  priv mut page_index_bytes : Int32
 }
 
 ///|
@@ -46,6 +52,11 @@ pub fn PdfRangeReader::new(
     revisions: 0,
     revision: None,
     next: None,
+    start_xref: 0,
+    writable_index: true,
+    hint: None,
+    hint_checked: false,
+    first_window: None,
     trailer: None,
     version: None,
     tail: None,
@@ -53,6 +64,7 @@ pub fn PdfRangeReader::new(
     pages: None,
     page_index_objects: Map([]),
     index_bytes: 0,
+    page_index_bytes: 0,
   }
 }
 
@@ -70,6 +82,11 @@ fn PdfRangeReader::read(
   }
   if self.tail is Some((start, tail)) && offset >= start {
     return tail[offset - start:offset - start + length]
+  }
+  if self.first_window is Some((start, first)) &&
+    offset >= start &&
+    length <= first.length() - (offset - start) {
+    return first[offset - start:offset - start + length]
   }
   let bytes = (self.read_at)(offset, length)
   guard bytes.length() == length else {
@@ -96,6 +113,7 @@ fn PdfRangeReader::find_tail(
     }
     self.tail = Some((offset, tail))
     self.next = Some(result)
+    self.start_xref = result
     self.window = PdfIndexWindow
     break
   }
@@ -104,7 +122,7 @@ fn PdfRangeReader::find_tail(
 ///|
 fn parse_range_xref(
   data : BytesView,
-) -> @pdfreader.PdfXRefSection raise @pdfcore.PdfError {
+) -> (@pdfreader.PdfXRefSection, Bool) raise @pdfcore.PdfError {
   let cursor = @pdfcore.byte_cursor_of_view(data)
   @syntax.pdf_cursor_drop_whitespace(cursor)
   let offset = cursor.absolute_position()
@@ -116,12 +134,32 @@ fn parse_range_xref(
       0 else {
       raise @pdfcore.PdfError::TrailerExpected
     }
-    return {
-      entries: @pdfreader.pdf_cursor_read_classic_xref_entries(cursor),
-      trailer: @pdfreader.pdf_cursor_read_trailer_dictionary(cursor),
-      stream_object_number: None,
-      stream_object_offset: None,
+    let entries = @pdfreader.pdf_cursor_read_classic_xref_entries(cursor)
+    @syntax.pdf_cursor_drop_whitespace(cursor)
+    @pdfreader.pdf_cursor_consume_ascii(
+      cursor,
+      [116, 114, 97, 105, 108, 101, 114],
+      @pdfcore.PdfError::TrailerExpected,
+    )
+    let tokens = @syntax.pdf_cursor_lex_tokens(cursor)
+    let trailer = @syntax.pdf_parse_single_lexeme_object(tokens)
+    guard trailer is PdfDictionary(_) else {
+      raise @pdfcore.PdfError::TrailerExpected
     }
+    let writable = try check_range_reference_tokens(tokens) catch {
+      _ => false
+    } noraise {
+      _ => true
+    }
+    return (
+      {
+        entries,
+        trailer,
+        stream_object_number: None,
+        stream_object_offset: None,
+      },
+      writable,
+    )
   }
   let (parsed, start, _) = range_object_prefix(data)
   guard start is Some(start) &&
@@ -148,14 +186,22 @@ fn parse_range_xref(
     widths,
     pairs,
   )
-  {
-    entries,
-    trailer: @pdfreader.pdf_reader_stream_dictionary_without_xref_keys(
-      stream.dictionary,
-    ),
-    stream_object_number: Some(parsed.number),
-    stream_object_offset: Some(offset),
+  let writable = try range_object_prefix(data[:start], strict=true) catch {
+    _ => false
+  } noraise {
+    _ => true
   }
+  (
+    {
+      entries,
+      trailer: @pdfreader.pdf_reader_stream_dictionary_without_xref_keys(
+        stream.dictionary,
+      ),
+      stream_object_number: Some(parsed.number),
+      stream_object_offset: Some(offset),
+    },
+    writable,
+  )
 }
 
 ///|
@@ -196,8 +242,9 @@ fn PdfRangeReader::read_xref(
       }
     })
     match result {
-      Some(section) => {
+      Some((section, writable)) => {
         self.window = PdfIndexWindow
+        self.writable_index = self.writable_index && writable
         return section
       }
       None => self.window = (length * 2).min(limit)
@@ -259,9 +306,8 @@ pub fn PdfRangeReader::catalog_number(
     if self.tail is None {
       self.find_tail()
     }
-    let cursor = @pdfcore.byte_cursor_of_view(
-      self.read(0, PdfIndexWindow.min(self.size)),
-    )
+    let head = self.read(0, PdfIndexWindow.min(self.size))
+    let cursor = @pdfcore.byte_cursor_of_view(head)
     let version = pdf_bound(self.budget, () => {
       @pdfreader.pdf_read_header_from_cursor(cursor)
     })
@@ -271,6 +317,11 @@ pub fn PdfRangeReader::catalog_number(
         (version.major == 2 && version.minor == 0)
       ) else {
       @failure.reject("invalid-pdf", "Invalid PDF header version")
+    }
+    self.hint = pdf_bound(self.budget, () => {
+      read_linearized_dictionary(cursor, head, self.size, self.budget.pages)
+    }) catch {
+      _ => None
     }
     self.version = Some(version)
   }

@@ -2,6 +2,12 @@
 priv struct PdfRangeDocument {
   reader : PdfRangeReader
   mut operation : String?
+  rotations : Map[Int32, @syntax.PdfObject]
+  mut validation : PdfRangeValidation?
+  mut validated : Bool
+  mut protection : String
+  mut content_key : (Int32, String, Bool)?
+  mut content : PdfParsedPageContent?
 }
 
 ///|
@@ -10,6 +16,9 @@ pub fn PdfSession::cancel_preview_read(self : PdfSession) -> Unit {
   if self.ranged is Some(source) {
     self.document.sdk_clear_loaded_objects()
     source.operation = None
+    source.validation = None
+    source.content_key = None
+    source.content = None
   }
 }
 
@@ -45,9 +54,11 @@ pub fn PdfRangeReader::open_preview(
   document.set_root(root)
   document.set_trailer_dict(trailer)
   let generations : Map[Int32, Int32] = Map([])
+  let mut maximum = 0
   for number, entry in self.entries {
     if entry.in_use {
       generations[number] = entry.generation
+      maximum = maximum.max(number)
     }
   }
   PdfSession::from_source(
@@ -56,9 +67,18 @@ pub fn PdfRangeReader::open_preview(
     self.budget,
     generations,
     pages,
-    0,
-    "Range-backed PDF is read-only",
-    ranged=Some({ reader: self, operation: None, }),
+    maximum + 1,
+    "Range-backed PDF supports page rotation only",
+    ranged=Some({
+      reader: self,
+      operation: None,
+      rotations: Map([]),
+      validation: None,
+      validated: false,
+      protection: "",
+      content_key: None,
+      content: None,
+    }),
   )
 }
 
@@ -78,6 +98,7 @@ fn[T] PdfRangeDocument::with_objects(
   document : @pdflite.PdfDocument,
   operation : String,
   run : (() -> Unit raise @failure.Failure) -> T raise @failure.Failure,
+  budget? : PdfBudget,
 ) -> T raise @failure.Failure {
   if self.operation != Some(operation) {
     document.sdk_clear_loaded_objects()
@@ -89,12 +110,18 @@ fn[T] PdfRangeDocument::with_objects(
       raise error
     }
   }
-  let result = pdf_bound(self.reader.budget, () => {
+  let result = pdf_bound(budget.unwrap_or(self.reader.budget), () => {
     document.sdk_with_object_loader(
       number => {
         guard pending.val is None &&
           self.reader.entries.get(number) is Some({ in_use: true, .. } as entry) else {
           return None
+        }
+        if self.rotations.get(number) is Some(object) {
+          return Some((entry.generation, object))
+        }
+        if self.reader.page_index_objects.get(number) is Some(object) {
+          return Some((entry.generation, object))
         }
         let object = self.reader.read_object(number) catch {
           @failure.Failure(..) as error => {

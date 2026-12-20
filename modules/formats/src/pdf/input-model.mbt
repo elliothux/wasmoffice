@@ -42,9 +42,13 @@ pub fn PdfBudget::default() -> PdfBudget {
 }
 
 ///|
-/// Defaults for a seekable PDF source. Parser and output budgets are unchanged.
+/// Defaults for a seekable PDF source and streamed output.
 pub fn PdfBudget::range_default() -> PdfBudget {
-  { ..PdfBudget::default(), fileBytes: PdfRangeFileBytes, }
+  {
+    ..PdfBudget::default(),
+    fileBytes: PdfRangeFileBytes,
+    outputBytes: PdfRangeFileBytes,
+  }
 }
 
 ///|

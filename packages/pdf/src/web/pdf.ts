@@ -34,6 +34,38 @@ const viewCommands = new Set<PdfCommand["operation"]>([
 
 export class PdfClient extends PdfWorkerSession {
   readOnly = false;
+  private saveHandle: Promise<FileSystemFileHandle> | undefined;
+
+  armHostSave(
+    name: string,
+    hostCallback: boolean,
+  ): Promise<FileSystemFileHandle> | undefined {
+    if (!this.rangeBacked || hostCallback) return undefined;
+    const choose = (
+      globalThis as typeof globalThis & {
+        showSaveFilePicker?: (options: {
+          suggestedName: string;
+          types: {
+            description: string;
+            accept: Record<string, readonly string[]>;
+          }[];
+        }) => Promise<FileSystemFileHandle>;
+      }
+    ).showSaveFilePicker;
+    if (!choose) throw new Error("This browser cannot save to a chosen file");
+    const handle = choose({
+      suggestedName: name,
+      types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }],
+    });
+    this.saveHandle = handle;
+    return handle;
+  }
+
+  takeHostSave(): Promise<FileSystemFileHandle> | undefined {
+    const handle = this.saveHandle;
+    this.saveHandle = undefined;
+    return handle;
+  }
 
   protected override checkCommand(command: PdfCommand): void {
     checkViewCommand(this.readOnly, viewCommands, command.operation);

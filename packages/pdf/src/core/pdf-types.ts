@@ -249,6 +249,9 @@ export interface PdfQuery {
   fields: PdfField[];
   readOnlyReason: string;
   pageOrderReason: string;
+  canRotatePages: boolean;
+  linearized: boolean;
+  rangeBacked: boolean;
   canUndo: boolean;
   canRedo: boolean;
   historyBytes: number;

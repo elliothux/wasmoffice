@@ -42,6 +42,9 @@ priv struct PdfQueryState {
   fields : Json
   readOnlyReason : String
   pageOrderReason : String
+  canRotatePages : Bool
+  linearized : Bool
+  rangeBacked : Bool
   canUndo : Bool
   canRedo : Bool
   historyBytes : Int32
@@ -156,6 +159,16 @@ pub fn PdfSession::query(self : PdfSession) -> Json raise @failure.Failure {
       fields: Json::array(fields),
       readOnlyReason: self.readOnlyReason,
       pageOrderReason: order_reason,
+      canRotatePages: if self.ranged is Some(source) {
+        source.protection.is_empty()
+      } else {
+        self.readOnlyReason.is_empty()
+      },
+      rangeBacked: self.ranged is Some(_),
+      linearized: match self.ranged {
+        Some(source) => source.reader.uses_linearized_hint()
+        None => false
+      },
       canUndo: !self.undo.is_empty(),
       canRedo: !self.redo.is_empty(),
       historyBytes: self.historyBytes,
@@ -163,7 +176,11 @@ pub fn PdfSession::query(self : PdfSession) -> Json raise @failure.Failure {
       diagnostics: if self.readOnlyReason.is_empty() {
         []
       } else {
-        [self.readOnlyReason, ..self.recoveryDiagnostics]
+        let source_diagnostics = match self.ranged {
+          Some(source) if !source.protection.is_empty() => [source.protection]
+          _ => []
+        }
+        [self.readOnlyReason, ..self.recoveryDiagnostics, ..source_diagnostics]
       },
     }
     ToJson::to_json(state)

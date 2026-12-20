@@ -9,12 +9,22 @@ fn interpret(
   origin~ : PdfSourceOrigin? = None,
   type3~ : Bool = false,
   uncolored~ : Bool = false,
+  parsed~ : PdfParsedPageContent? = None,
 ) -> Unit raise {
   guard depth < 32 else {
     @failure.reject("limit-exceeded", "PDF Form depth exceeds budget")
   }
   let document = context.session.document
-  let (ops, initial_ranges) = if context.collectSource && origin is Some(_) {
+  let (ops, initial_ranges) = if parsed is Some(parsed) {
+    (
+      parsed.ops,
+      if context.collectSource && parsed.ranges.length() == parsed.ops.length() {
+        Some(parsed.ranges)
+      } else {
+        None
+      },
+    )
+  } else if context.collectSource && origin is Some(_) {
     @pdflite.pdf_parse_content_ops_with_ranges(bytes)
   } else {
     (@pdflite.pdf_parse_content_ops_from_view(bytes), None)
@@ -757,7 +767,7 @@ fn interpret(
         clip is None &&
         !type3 &&
         !uncolored => {
-        if ranges is None {
+        if ranges is None && parsed is None {
           let (_, recovered_ranges) = @pdflite.pdf_parse_content_ops_with_ranges(
             bytes,
           )

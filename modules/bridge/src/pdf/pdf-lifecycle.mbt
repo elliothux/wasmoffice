@@ -65,6 +65,7 @@ fn Context::replace_pdf(
     previous.close()
   }
   self.clear_pdf_ranges()
+  self.source_candidate = None
   self.images.clear()
   self.pdf = Some(candidate)
   result.stringify()
@@ -95,8 +96,24 @@ let lifecycle_handlers : Map[
   },
   "startPdfReader": (context, input) => context.start_pdf_reader(input),
   "openPdfReader": (context, _input) => context.open_pdf_reader(),
+  "recoverPdfReader": (context, input) => {
+    let request : OpenPdfRequest = @common.request(input)
+    let budget = request.budget.budget()
+    let candidate = @model.PdfSession::open_range_recovery(
+      context.inputs.read(request.bytes, budget.fileBytes.min(8388608)),
+      budget,
+    )
+    context.replace_pdf(candidate)
+  },
   "supplyPdfRange": (context, input) => context.supply_pdf_range(input),
   "cancelPdfRange": (context, _input) => context.cancel_pdf_range(),
+  "cancelPdfStream": (context, _input) => {
+    context.range_save = None
+    if context.ranged is Some(ranges) {
+      ranges.clear()
+    }
+    "null"
+  },
   "defaultPdfOfficeBudget": (_context, _input) => {
     @common.archive_budget().stringify()
   },

@@ -2,14 +2,24 @@ import {
   blobRangeSource,
   type RangeSource,
 } from "@wasmoffice/wasm/range-source";
+import type { PdfRangeStats } from "../headless.js";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
 
-const blockBytes = 64 * 1024;
-const cacheBlocks = 64;
+const blockBytes = 1024;
+const cacheBlocks = 4096;
 
 /** Coalesce nearby reads while retaining at most 4 MiB of independent blocks. */
-export function pdfFileSource(file: Blob): RangeSource {
-  const source = blobRangeSource(file);
+export function pdfFileSource(
+  file: Blob,
+): RangeSource & { stats: PdfRangeStats } {
+  const raw = blobRangeSource(file);
+  const stats = { bytesRead: 0, reads: 0 };
+  async function fetch(offset: number, length: number): Promise<Uint8Array> {
+    const bytes = await raw.read(offset, length);
+    stats.bytesRead += bytes.length;
+    stats.reads += 1;
+    return bytes;
+  }
   const cache = new Map<number, Uint8Array>();
   async function block(offset: number): Promise<Uint8Array> {
     const cached = cache.get(offset);
@@ -18,8 +28,8 @@ export function pdfFileSource(file: Blob): RangeSource {
       cache.set(offset, cached);
       return cached;
     }
-    const length = Math.min(blockBytes, source.size - offset);
-    const bytes = await source.read(offset, length);
+    const length = Math.min(blockBytes, raw.size - offset);
+    const bytes = await fetch(offset, length);
     if (bytes.length !== length)
       throw new DocumentError(
         "truncated-source",
@@ -35,18 +45,25 @@ export function pdfFileSource(file: Blob): RangeSource {
     return bytes;
   }
   return {
-    size: source.size,
+    size: raw.size,
+    stats,
     async read(offset, length) {
-      if (length > blockBytes) return source.read(offset, length);
+      if (length > 8 * blockBytes) return fetch(offset, length);
       const start = offset - (offset % blockBytes);
       const first = await block(start);
       const local = offset - start;
       const left = first.subarray(local, local + length);
       if (left.length === length) return left;
-      const right = await block(start + blockBytes);
       const bytes = new Uint8Array(length);
       bytes.set(left);
-      bytes.set(right.subarray(0, length - left.length), left.length);
+      for (let copied = left.length; copied < length;) {
+        const part = (await block(offset + copied)).subarray(
+          0,
+          length - copied,
+        );
+        bytes.set(part, copied);
+        copied += part.length;
+      }
       return bytes;
     },
   };

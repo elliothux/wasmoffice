@@ -18,7 +18,7 @@ export async function deliverPackage<
         return { destination: "host" };
       }
       if (!output.fileHandle)
-        throw new Error("Large presentation saves need a destination file");
+        throw new Error("Streamed saves need a destination file");
       return {
         destination: "host",
         file: await writeStreamToFile(await output.fileHandle, output.stream),

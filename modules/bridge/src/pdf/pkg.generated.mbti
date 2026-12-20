@@ -44,6 +44,7 @@ pub struct Context {
   domains : @common.DomainDelta
   mut pdf : @wasmoffice/formats/pdf.PdfSession?
   mut ranged : @common.RangeInput?
+  mut range_save : @wasmoffice/formats/pdf.PdfRangeSave?
   mut closed : Bool
   images : @layout.Images
   // private fields

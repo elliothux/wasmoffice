@@ -37,6 +37,7 @@ pub struct Context {
   domains : @common.DomainDelta
   mut pdf : @model.PdfSession?
   mut ranged : @common.RangeInput?
+  mut range_save : @model.PdfRangeSave?
   priv mut source_candidate : PdfSource?
   mut closed : Bool
   images : @layout.Images
@@ -53,6 +54,7 @@ pub fn new_context() -> Context {
     domains: @common.DomainDelta::new(),
     pdf: None,
     ranged: None,
+    range_save: None,
     source_candidate: None,
     closed: false,
     images: @layout.Images::new(),
@@ -88,7 +90,15 @@ pub fn call(
       guard context.pdf is Some(session) else {
         @failure.reject("session-required", "Open a PDF first")
       }
-      let result = handler(context, session, request)
+      let result = handler(context, session, request) catch {
+        @failure.Failure(code="pdf-work-pending", ..) as error => {
+          if context.ranged is Some(ranges) {
+            ranges.clear()
+          }
+          raise error
+        }
+        error => raise error
+      }
       if context.ranged is Some(ranges) {
         ranges.require_ranges()
         ranges.clear()

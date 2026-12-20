@@ -131,7 +131,7 @@ pub fn PdfSession::rotate_pages(
   ids : Array[String],
   degrees : Int32,
 ) -> Json raise @failure.Failure {
-  let tx = self.transaction(revision)
+  self.check(revision)
   guard !ids.is_empty() &&
     degrees % 90 == 0 &&
     degrees >= -36000 &&
@@ -141,12 +141,15 @@ pub fn PdfSession::rotate_pages(
     )
   }
   let seen : Map[String, Bool] = Map([])
-  for id in ids {
+  let pages = ids.map(id => {
     guard !seen.contains(id) else {
       @failure.reject("invalid-page", "Duplicate PDF page")
     }
     seen[id] = true
-    let page = self.page(id)
+    self.page(id)
+  })
+  let tx = self.transaction(revision, range_rotation=true)
+  for page in pages {
     let angle = ((page.rotate + degrees) % 360 + 360) % 360
     if angle != page.rotate {
       tx.objects[page.number] = tx

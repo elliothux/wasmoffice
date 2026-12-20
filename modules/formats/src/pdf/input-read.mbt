@@ -471,6 +471,18 @@ pub fn PdfSession::open(
 }
 
 ///|
+pub fn PdfSession::open_range_recovery(
+  bytes : Bytes,
+  budget : PdfBudget,
+) -> PdfSession raise @failure.Failure {
+  let candidate = PdfSession::open(bytes, budget)
+  if candidate.readOnlyReason.is_empty() {
+    candidate.readOnlyReason = "PDF range index failed integrity validation; editing is protected"
+  }
+  candidate
+}
+
+///|
 fn PdfSession::from_source(
   document : @pdflite.PdfDocument,
   original : Bytes,

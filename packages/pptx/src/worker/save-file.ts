@@ -1,3 +1,4 @@
+import { writeSavePort } from "@wasmoffice/web-core/save-port";
 import { writeStreamSave } from "@wasmoffice/wasm/range-session";
 import { blobRangeSource } from "@wasmoffice/wasm/range-source";
 import type { PptxSession } from "../core/pptx.js";
@@ -58,60 +59,7 @@ export async function savePptxToPort(
   signal?: AbortSignal,
 ): Promise<void> {
   const { stream, source } = saveSource(session, revision);
-  let pending: (() => void) | undefined;
-  let cancelled = signal?.aborted ?? false;
-  const wake = () => {
-    pending?.();
-    pending = undefined;
-  };
-  const abort = () => {
-    cancelled = true;
-    wake();
-  };
-  const onMessage = (event: MessageEvent<unknown>) => {
-    const data = event.data;
-    if (
-      data !== null &&
-      typeof data === "object" &&
-      "cancel" in data &&
-      data.cancel
-    )
-      cancelled = true;
-    wake();
-  };
-  signal?.addEventListener("abort", abort, { once: true });
-  port.addEventListener("message", onMessage);
-  port.start();
-  const ack = () =>
-    new Promise<void>((resolve) => {
-      if (cancelled) resolve();
-      else pending = resolve;
-    });
-  try {
-    await writeStreamSave(
-      stream,
-      source,
-      async (chunk) => {
-        if (cancelled || signal?.aborted)
-          throw new DOMException("Save was cancelled", "AbortError");
-        const copy = chunk.slice();
-        port.postMessage(copy, [copy.buffer]);
-        await ack();
-        if (cancelled || signal?.aborted)
-          throw new DOMException("Save was cancelled", "AbortError");
-      },
-      signal,
-      readExternalMedia,
-    );
-    port.postMessage({ done: true });
-  } catch (error) {
-    port.postMessage({
-      error: error instanceof Error ? error.message : String(error),
-    });
-    throw error;
-  } finally {
-    signal?.removeEventListener("abort", abort);
-    port.removeEventListener("message", onMessage);
-    port.close();
-  }
+  await writeSavePort(port, signal, (emit) =>
+    writeStreamSave(stream, source, emit, signal, readExternalMedia),
+  );
 }

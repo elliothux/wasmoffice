@@ -51,6 +51,21 @@ export async function savePdfOutput(
   { revision, contentRevision }: PdfQuery,
   observable: Pick<EditorState<unknown>, "output">,
 ): Promise<EditorOutput> {
+  if (client.rangeBacked) {
+    const fileHandle = client.takeHostSave();
+    return observable.output(
+      revision,
+      "pdf",
+      new Uint8Array(),
+      true,
+      contentRevision,
+      undefined,
+      {
+        stream: client.streamSave(revision),
+        ...(fileHandle ? { fileHandle } : {}),
+      },
+    );
+  }
   const output = await client.execute({ operation: "savePdf", revision });
   return observable.output(
     output.revision,

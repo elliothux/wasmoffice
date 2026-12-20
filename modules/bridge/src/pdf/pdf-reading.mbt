@@ -175,6 +175,28 @@ let reading_handlers : Map[
     session.release_view(command.layoutId.value)
     session.query().stringify()
   },
+  "beginPdfStream": (context, session, input) => {
+    context.range_save = Some(
+      session.begin_range_save(@common.request_revision(input)),
+    )
+    "null"
+  },
+  "pullPdfStream": (context, _session, _input) => {
+    guard context.range_save is Some(save) else {
+      @failure.reject("invalid-operation", "PDF save stream is unavailable")
+    }
+    let (offset, bytes, more) = save.pull()
+    if !more {
+      context.range_save = None
+    }
+    let result : Json = {
+      "offset": offset.to_string(),
+      "bytes": context.output.add(bytes),
+      "more": more,
+      "validated": !more,
+    }
+    result.stringify()
+  },
   "savePdf": (context, session, input) => {
     let revision = @common.request_revision(input)
     let result : PdfBytesOutput = {

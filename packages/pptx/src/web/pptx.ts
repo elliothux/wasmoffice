@@ -20,7 +20,7 @@ export {
   preparePresentationFile,
   preparePresentationMedia,
 } from "./presentation-media.js";
-import { openSaveStream } from "./save-stream.js";
+import { openSaveStream } from "@wasmoffice/web-core/save-stream";
 import type { PptxCommand, PptxQuery, PptxResult } from "../core/pptx.js";
 export type {
   PptxInputLimits,

@@ -392,6 +392,12 @@ pub fn PdfRangeReader::new(Int32, (Int32, Int32) -> BytesView raise @failure.Fai
 pub fn PdfRangeReader::open_preview(Self) -> PdfSession raise @failure.Failure
 pub fn PdfRangeReader::pages(Self) -> @json.Json raise @failure.Failure
 pub fn PdfRangeReader::read_object(Self, Int32) -> @syntax.PdfObject raise @failure.Failure
+pub fn PdfRangeReader::uses_linearized_hint(Self) -> Bool
+
+pub struct PdfRangeSave {
+  // private fields
+}
+pub fn PdfRangeSave::pull(Self) -> (Int32, Bytes, Bool) raise @failure.Failure
 
 #derive(@json.ToJson)
 pub struct PdfRangeSelection {
@@ -537,6 +543,7 @@ pub fn PdfSession::add_stamp_annotation(Self, Int32, String, PdfAnnotationStyle,
 pub fn PdfSession::add_text(Self, Int32, Array[String], PdfTextSpec, @layout.TextProbe, Map[String, String], replace_numbers? : Bool) -> @json.Json raise @failure.Failure
 pub fn PdfSession::annotation_details(Self, Int32, String, String) -> PdfAnnotationDetails raise @failure.Failure
 pub fn PdfSession::annotation_thread(Self, Int32, String, String) -> PdfAnnotationThread raise @failure.Failure
+pub fn PdfSession::begin_range_save(Self, Int32) -> PdfRangeSave raise @failure.Failure
 pub fn PdfSession::cancel_preview_read(Self) -> Unit
 pub fn PdfSession::change_annotation(Self, Int32, String, String, String, Bool) -> @json.Json raise @failure.Failure
 pub fn PdfSession::change_source_object(Self, Int32, String, String, PdfPlacement?, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
@@ -569,6 +576,7 @@ pub fn PdfSession::navigation(Self, page? : String?) -> PdfNavigation raise @fai
 pub fn PdfSession::nup_pages(Self, Int32, Array[String], Int32, Int32, Double, Double) -> @json.Json raise @failure.Failure
 pub fn PdfSession::objects(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> PdfObjects raise @failure.Failure
 pub fn PdfSession::open(Bytes, PdfBudget, password? : String?) -> Self raise @failure.Failure
+pub fn PdfSession::open_range_recovery(Bytes, PdfBudget) -> Self raise @failure.Failure
 pub fn PdfSession::preview_redaction(Self, Int32, Array[PdfRedactionRegion], @layout.TextProbe, Map[String, String], decoded? : @layout.Images) -> PdfRedactionPreview raise @failure.Failure
 pub fn PdfSession::query(Self) -> @json.Json raise @failure.Failure
 pub fn PdfSession::release_view(Self, Int32) -> Unit

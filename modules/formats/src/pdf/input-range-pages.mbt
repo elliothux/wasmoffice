@@ -6,6 +6,7 @@ fn PdfRangeReader::read_pages(
     return pages
   }
   let root = self.unencrypted_catalog()
+  self.prepare_linearized_page()
   let pages = pdf_bound(self.budget, () => {
     let catalog = self.page_index_object(root)
     fn resolve_tree(value : @syntax.PdfObject) -> @syntax.PdfObject raise {
@@ -33,11 +34,16 @@ fn PdfRangeReader::read_pages(
     @failure.Failure(..) as error => {
       if !(error is @failure.Failure(code="source-range-required", ..)) {
         self.page_index_objects.clear()
+        self.page_index_bytes = 0
       }
       raise error
     }
   }
-  self.page_index_objects.clear()
+  if self.hint is Some(hint) &&
+    (pages.length() != hint.pages || pages[0].number != hint.first) {
+    self.hint = None
+    self.first_window = None
+  }
   self.pages = Some(pages)
   pages
 }
@@ -51,6 +57,8 @@ fn PdfRangeReader::page_index_object(
     return value
   }
   let value = self.read_object_value(number, Map([]))
+  let limit = self.budget.decodedBytes.min(8388608) - self.page_index_bytes
+  self.page_index_bytes += object_size(value, 0, limit.to_int64()).to_int()
   self.page_index_objects[number] = value
   value
 }

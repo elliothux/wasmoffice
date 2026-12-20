@@ -1,6 +1,7 @@
 ///|
 fn range_object_prefix(
   data : BytesView,
+  strict~ : Bool = false,
 ) -> (@syntax.PdfParsedIndirectObject, Int32?, Int32) raise @pdfcore.PdfError {
   let cursor = @pdfcore.byte_cursor_of_view(data)
   let tokens : Array[@syntax.PdfLexeme] = []
@@ -13,6 +14,9 @@ fn range_object_prefix(
       }
       token => tokens.push(token)
     }
+  }
+  if strict {
+    check_range_reference_tokens(tokens)
   }
   let (parsed, end, complete) = @syntax.pdf_parse_indirect_object_segment_at(
     tokens, 0,
@@ -58,12 +62,13 @@ fn PdfRangeReader::read_plain_object(
   self : PdfRangeReader,
   entry : @pdfreader.PdfClassicXRefEntry,
   seen : Map[Int32, Bool],
+  strict : Bool,
 ) -> @syntax.PdfObject raise {
   let offset = entry.offset
   let limit = (self.size - offset).min(self.budget.streamBytes)
-  let (parsed, start, _) = for length = PdfIndexWindow.min(limit) {
+  let (parsed, start, _) = for length = limit.min(512) {
     let data = self.read(offset, length)
-    try range_object_prefix(data) catch {
+    try range_object_prefix(data, strict~) catch {
       error if length == limit || @pdfcore.sdk_exhausted() => raise error
       _ => continue (length * 2).min(limit)
     } noraise {
@@ -81,7 +86,7 @@ fn PdfRangeReader::read_plain_object(
   guard start is Some(start) else { return parsed.object }
   let start = offset + start
   let declared = match raw(parsed.object, "Length") {
-    @syntax.PdfIndirect(number) => self.read_object_value(number, seen)
+    @syntax.PdfIndirect(number) => self.read_object_value(number, seen, strict~)
     length => length
   }
   guard declared is @syntax.PdfInteger(length) &&
@@ -114,6 +119,7 @@ fn PdfRangeReader::read_object_value(
   self : PdfRangeReader,
   number : Int32,
   seen : Map[Int32, Bool],
+  strict~ : Bool = false,
 ) -> @syntax.PdfObject raise {
   @pdfcore.sdk_depth(seen.length())
   guard !seen.contains(number) &&
@@ -131,7 +137,7 @@ fn PdfRangeReader::read_object_value(
       is Some({ in_use: true, object_stream: None, .. }) else {
       @failure.reject("invalid-pdf", "Missing PDF object stream")
     }
-    let source = self.read_object_value(parent, seen)
+    let source = self.read_object_value(parent, seen, strict~)
     guard is_name(raw(source, "Type"), "ObjStm") &&
       @pdflite.pdf_decode_stream(source) is @syntax.PdfStreamObject(stream) &&
       raw(stream.dictionary, "N") is @syntax.PdfInteger(count) &&
@@ -164,14 +170,22 @@ fn PdfRangeReader::read_object_value(
         "invalid-pdf", "PDF object stream member leaves its stream",
       )
     }
-    @syntax.pdf_parse_object_from_view(data[first + relative:first + end])
+    let member_bytes = data[first + relative:first + end]
+    if strict {
+      let tokens = @syntax.pdf_lex_view(member_bytes)
+      check_range_reference_tokens(tokens)
+      @syntax.pdf_parse_single_lexeme_object(tokens)
+    } else {
+      @syntax.pdf_parse_object_from_view(member_bytes)
+    }
   } else {
-    self.read_plain_object(entry, seen)
+    self.read_plain_object(entry, seen, strict)
   }
   validate_value(
     n => self.entries.get(n) is Some({ in_use: true, .. }),
     value,
     0,
+    optional_missing=if strict { None } else { Some((_key, _number) => true) },
   )
   value
 }

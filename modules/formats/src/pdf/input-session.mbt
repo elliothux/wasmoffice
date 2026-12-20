@@ -24,17 +24,34 @@ fn PdfSession::build_display(
   retain_base~ : Bool = false,
 ) -> PageDisplay raise @failure.Failure {
   if self.ranged is Some(source) {
-    return source.with_objects(self.document, id, check_source => {
-      self.interpret_display(
-        id,
-        supplied,
-        profile,
-        images,
-        extract~,
-        search_only~,
-        check_source~,
-      )
-    })
+    let parsed = source.prepare_content(self, self.page(id), !search_only) catch {
+      @failure.Failure(code="invalid-pdf" | "unsupported-pdf", ..) => None
+      error => raise error
+    }
+    let remaining = match parsed {
+      Some(parsed) =>
+        { ..self.budget, steps: parsed.steps, decodedBytes: parsed.decoded, }
+      None => self.budget
+    }
+    let result = source.with_objects(
+      self.document,
+      id,
+      check_source => {
+        self.interpret_display(
+          id,
+          supplied,
+          profile,
+          images,
+          extract~,
+          search_only~,
+          check_source~,
+          parsed~,
+        )
+      },
+      budget=remaining,
+    )
+    source.content = None
+    return result
   }
   self.interpret_display(
     id,
@@ -58,6 +75,7 @@ fn PdfSession::interpret_display(
   search_only~ : Bool = false,
   retain_base~ : Bool = false,
   check_source~ : () -> Unit raise @failure.Failure = () => (),
+  parsed~ : PdfParsedPageContent? = None,
 ) -> PageDisplay raise @failure.Failure {
   let page = self.page(id)
   let cacheable = retain_base &&
@@ -162,10 +180,11 @@ fn PdfSession::interpret_display(
       try {
         let grouped = page_transparency_group(context, object, page.resources)
         let start = context.commands.length()
-        let (bytes, origin) = page_source(
-          self.document,
-          raw(object, "Contents"),
-        )
+        let (bytes, origin) = if parsed is Some(parsed) {
+          (b"", parsed.origin)
+        } else {
+          page_source(self.document, raw(object, "Contents"))
+        }
         interpret(
           context,
           bytes,
@@ -174,6 +193,7 @@ fn PdfSession::interpret_display(
           state,
           0,
           origin=Some(origin),
+          parsed~,
         )
         if grouped {
           @pdfcore.sdk_check(context.commands.length() - start)

@@ -78,4 +78,5 @@ fn Context::clear_pdf_ranges(self : Context) -> Unit {
     ranges.clear()
   }
   self.ranged = None
+  self.range_save = None
 }

@@ -4,6 +4,7 @@ import {
   type InputLimits,
 } from "@wasmoffice/wasm/abi/session";
 
+import type { StreamChunk } from "@wasmoffice/wasm/range-session";
 import type {
   PdfBudget,
   PdfCommand,
@@ -208,12 +209,27 @@ export class PdfSession extends WasmSession<PdfInputLimits> {
     return this.call({ operation: "openPdfReader" });
   }
   /** @internal Used by the file-owning Worker. */
+  recoverReader(bytes: Uint8Array, budget: PdfBudget): PdfQuery {
+    return this.call({ operation: "recoverPdfReader", bytes, budget });
+  }
   supplyRange(bytes: Uint8Array): void {
     this.call({ operation: "supplyPdfRange", bytes });
   }
   /** @internal Used by the file-owning Worker. */
   cancelRange(): void {
     this.call({ operation: "cancelPdfRange" });
+  }
+  beginStream(revision: number): void {
+    this.call({ operation: "beginPdfStream", revision });
+  }
+  pullStream(): StreamChunk {
+    const value = this.call<Omit<StreamChunk, "bytes"> & { bytes: number }>({
+      operation: "pullPdfStream",
+    });
+    return { ...value, bytes: this.outputBytes(value.bytes) };
+  }
+  cancelStream(): void {
+    this.call({ operation: "cancelPdfStream" });
   }
   execute<C extends PdfCommand>(command: C): PdfResult<C> {
     if (

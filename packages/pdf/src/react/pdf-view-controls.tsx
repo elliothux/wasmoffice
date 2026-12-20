@@ -132,7 +132,7 @@ export function PdfViewCommands({
   const rotateBlocked =
     blocked ||
     state.mode === "view" ||
-    !!data.query.readOnlyReason ||
+    !data.query.canRotatePages ||
     !!state.document?.recoveryNeeded;
 
   return (

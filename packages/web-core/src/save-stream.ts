@@ -36,16 +36,14 @@ export function openSaveStream(
               controller.close();
               settleRead?.();
             }, fail);
+          } else if (
+            message !== null &&
+            typeof message === "object" &&
+            "error" in message
+          ) {
+            void done?.then(() => fail(new Error(String(message.error))), fail);
           } else {
-            fail(
-              new Error(
-                message !== null &&
-                  typeof message === "object" &&
-                  "error" in message
-                  ? String(message.error)
-                  : "Invalid save stream response",
-              ),
-            );
+            fail(new Error("Invalid save stream response"));
           }
         };
       },

@@ -235,13 +235,19 @@ viewer 提供 `snapshot`、`displayedPage`、`refresh`、`goToPage`、`navigateP
 
 单页阅读翻页前释放上一个核心视图，使两张大图页可在同一 16 MiB 预算下依次显示。邻页缩略图失败时保留可点击的页码，缩略图 API 仍返回失败原因。
 
-### PDF 区间读取
+### PDF 区间读取与编辑
 
 MoonBit 的 `PdfRangeReader::new(size, read_at, budget)` 接收长度固定的本地或宿主数据源。`read_at(offset, length)` 返回指定范围，偏移从零开始。`catalog_number()` 读取文件尾和文件头，按 `startxref`、`/XRefStm` 和 `/Prev` 建立对象索引。`pages()` 返回页标识、尺寸和旋转，读取页树及其直接依赖。`read_object(number)` 按需校验对象头，读取流时先核对声明长度和结束标记。压缩对象按 xref 中的对象流及成员位置读取。
 
-`open_preview()` 将区间源接到 PDF 页面解释器。解释器按对象引用补读，遇到缺段时保留已解析对象，收到字节后重试当前页。补齐所需区间后才提交本次绘制。一次操作完成或取消后释放对象缓存。页面、目录和文档元数据共用同一源。只读会话的首屏查询只加载页树，批注外观随页面绘制。
+`open_preview()` 将区间源接到 PDF 页面解释器。首屏查询读取页树，批注外观随页面加载。Fast Web View 在首页提示的文件长度、页数、交叉引用和首页字典一致时使用首页区间。常规区间解析处理缺失或不一致的提示。页树和目标页的真实索引始终决定页面身份。查询的 `linearized` 表示首页提示已通过上述检查。
 
-`PdfWorkerSession.openFile(blob, budget?)` 打开区间源。Worker 使用 `Blob.slice()`，并缓存最多 4 MiB 的 64 KiB 字节块。React 编辑器在本地 `File` 超过默认 64 MiB 整文件预算时自动使用区间入口，`fileBudget` 可收紧默认 512 MiB 的文件上限。小文件保留原编辑入口。区间预览适用于未加密文件，支持翻页、文字选择和页面图像输出。编辑保持只读，`savePdf` 仅在原件能装入输出预算时返回原始字节。损坏 xref 的恢复仍由整文件入口处理。 [ISO 32000-1 §7.5](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf)
+区间内容解析每轮最多处理 8192 个词法单元。续跑保留游标、操作数和已解析指令，余下工作及解码预算沿用同一内容流的额度。操作完成或取消后释放临时对象和解析状态。页面、目录及元数据共用同一源。
+
+`PdfWorkerSession.openFile(blob, budget?, signal?)` 打开区间源。`rangeStats()` 返回 Worker 实际请求的 Blob 字节数和次数。Worker 使用 `Blob.slice()`，短读取使用最多 4 MiB 的 1 KiB 块缓存。React 在本地 `File` 超过默认 64 MiB 整文件预算时自动使用区间入口。区间文件和流式输出默认各 512 MiB，宿主可以收紧 `fileBudget`。未加密文件支持翻页、文字选择和页面图像输出。损坏索引可在 8 MiB 内转入既有安全恢复，恢复会话保护编辑。
+
+区间会话支持使用 `rotatePdfPages` 旋转已有页面，并沿用修订、撤销和重做。首次旋转先分批核对完整活动对象图、页面归属、签名、权限、内容流及可写版本。受保护输入返回 `protected-content`。区间会话保留普通历史版本、非零代数及其他编辑的保护。查询的 `rangeBacked` 标明区间会话，`canRotatePages` 标明当前旋转资格。脱敏只走具备完整语义与清理校验的独立入口，区间会话对此保持保护。
+
+使用 `streamSave(revision, signal?)` 逐块写入原文件和旋转后的局部增量，单块最多 256 KiB。保存先检查总输出预算，再提供首块。增量索引只重定义改动的页字典，未修改的对象和共享流保留原字节。全部撤销后保存原文件。Native 文件选择或宿主回调接收 `EditorOutput.stream`，流成功完成并持久化后才确认保存。内存 `savePdf` 限于 64 MiB 和会话输出预算。新增增量后，原线性化提示与原文件长度绑定，新输入会回退普通索引。 [ISO 32000-1 §7.5 与附录 F](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf)
 
 ### PDF 默认预算
 

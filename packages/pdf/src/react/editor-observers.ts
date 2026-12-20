@@ -23,6 +23,7 @@ export const observePdf: NonNullable<Product<PdfEditor>["observe"]> = (
         d.readingMode,
         q.readOnlyReason,
         q.pageOrderReason,
+        q.canRotatePages,
         !!snapshot.busy,
         !!snapshot.blocking,
       ];

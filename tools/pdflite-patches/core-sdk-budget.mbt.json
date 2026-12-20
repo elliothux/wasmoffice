@@ -1,7 +1,7 @@
 {
   "file": "core/sdk-budget.mbt",
   "originalSha256": null,
-  "patchedSha256": "0e3e98308966d72547b32af9bb50f04373a02c00ea27eff20d3ba451f302a7bc",
+  "patchedSha256": "2e1e932df70ae50c4fdada48ebb39d19447be1b12b3bfbabba46b33c66e5638e",
   "lineEdits": [
     [
       0,
@@ -108,6 +108,22 @@
         "    b.decoded += count",
         "  }",
         "  sdk_check(count / 16 + 1)",
+        "}",
+        "",
+        "///|",
+        "pub fn sdk_remaining_work() -> Int {",
+        "  match sdk_read_budget.val {",
+        "    Some(b) => b.steps - b.work",
+        "    None => 0",
+        "  }",
+        "}",
+        "",
+        "///|",
+        "pub fn sdk_remaining_decoded() -> Int {",
+        "  match sdk_read_budget.val {",
+        "    Some(b) => b.total - b.decoded",
+        "    None => 0",
+        "  }",
         "}"
       ]
     ]

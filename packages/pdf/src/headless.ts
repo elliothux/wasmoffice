@@ -1,3 +1,4 @@
+import { openSaveStream } from "@wasmoffice/web-core/save-stream";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import { engineModule } from "@wasmoffice/wasm/loader";
 import type { Connection } from "@wasmoffice/web-core/connection";
@@ -26,6 +27,8 @@ export type { PdfCommand, PdfResult } from "./core/pdf.js";
 
 export type PdfFileCommand =
   | { operation: "pdfFileBudget" }
+  | { operation: "pdfRangeStats" }
+  | { operation: "savePdfStream"; revision: number; port: MessagePort }
   | { operation: "openPdfFile"; file: Blob; budget?: PdfBudget };
 
 export type PdfDecodeRequest = {
@@ -42,8 +45,19 @@ type Operation = WorkerOperation<
   | PdfDecodeRequest
 >;
 
+export interface PdfRangeStats {
+  bytesRead: number;
+  reads: number;
+}
+
 /** An asynchronous PDF session with bytes and Blob input. */
 export class PdfWorkerSession {
+  private fileOpen = false;
+
+  get rangeBacked(): boolean {
+    return this.fileOpen;
+  }
+
   protected constructor(
     private readonly connection: Connection<Operation, PdfInputLimits>,
   ) {}
@@ -82,13 +96,41 @@ export class PdfWorkerSession {
     })) as PdfBudget;
   }
 
-  /** Open a read-only PDF by requesting only the required file ranges. */
-  async openFile(file: Blob, budget?: PdfBudget): Promise<PdfQuery> {
+  /** Open a PDF by requesting only the required file ranges. */
+  async openFile(
+    file: Blob,
+    budget?: PdfBudget,
+    signal?: AbortSignal,
+  ): Promise<PdfQuery> {
+    const result = (await this.connection.request(
+      {
+        operation: "openPdfFile",
+        file,
+        ...(budget === undefined ? {} : { budget }),
+      },
+      signal ? { signal } : undefined,
+    )) as PdfQuery;
+    this.fileOpen = result.rangeBacked;
+    return result;
+  }
+
+  async rangeStats(): Promise<PdfRangeStats | null> {
     return (await this.connection.request({
-      operation: "openPdfFile",
-      file,
-      ...(budget === undefined ? {} : { budget }),
-    })) as PdfQuery;
+      operation: "pdfRangeStats",
+    })) as PdfRangeStats | null;
+  }
+
+  streamSave(
+    revision: number,
+    signal?: AbortSignal,
+  ): ReadableStream<Uint8Array> {
+    return openSaveStream((port) =>
+      this.connection.request(
+        { operation: "savePdfStream", revision, port },
+        signal ? { signal } : {},
+        [port],
+      ),
+    );
   }
 
   async addFont(bytes: Uint8Array, identity: string): Promise<void> {
@@ -108,7 +150,13 @@ export class PdfWorkerSession {
     options?: RequestOptions,
   ): Promise<PdfResult<C>> {
     this.checkCommand(command);
-    return (await this.connection.request(command, options)) as PdfResult<C>;
+    const result = (await this.connection.request(
+      command,
+      options,
+    )) as PdfResult<C>;
+    if (command.operation === "openPdf" || command.operation === "createPdf")
+      this.fileOpen = false;
+    return result;
   }
 
   async dispatchFrame(

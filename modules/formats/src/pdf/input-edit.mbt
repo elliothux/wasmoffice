@@ -10,9 +10,14 @@ priv struct PdfTransaction {
 fn PdfSession::transaction(
   self : PdfSession,
   revision : Int32,
+  range_rotation~ : Bool = false,
 ) -> PdfTransaction raise @failure.Failure {
   self.check(revision)
-  self.check_source_write()
+  if range_rotation && self.ranged is Some(source) {
+    source.check_rotation(self)
+  } else {
+    self.check_source_write()
+  }
   {
     session: self,
     objects: Map([]),
@@ -28,7 +33,7 @@ fn PdfTransaction::object(
 ) -> @syntax.PdfObject {
   self.objects
   .get(number)
-  .unwrap_or(self.session.document.lookup_object_or_null(number))
+  .unwrap_or(self.session.edit_original(number))
   .deep_copy()
 }
 
@@ -119,6 +124,11 @@ fn document_view(source : @pdflite.PdfDocument) -> @pdflite.PdfDocument {
 fn PdfSession::edit_view(self : PdfSession) -> @pdflite.PdfDocument {
   self.editView.unwrap_or_else(() => {
     let view = document_view(self.document)
+    if self.ranged is Some(source) {
+      for number, value in source.reader.page_index_objects {
+        view.add_object_given_number(number, value)
+      }
+    }
     view.sdk_clear_events()
     self.editView = Some(view)
     view
@@ -183,7 +193,7 @@ fn PdfTransaction::commit(
     let mut size : Int64 = 0
     for number, value in self.objects {
       let before = if session.generations.contains(number) {
-        Some(session.document.lookup_object_or_null(number))
+        Some(session.edit_original(number))
       } else {
         None
       }
@@ -236,7 +246,7 @@ fn PdfTransaction::commit(
       @failure.reject("invalid-pdf", "Invalid PDF candidate state")
     }
     // Only the checked candidate containers become visible at this point.
-    apply_object_patch(session.document, changes, self.trailer, true)
+    session.apply_edit(changes, self.trailer, true)
     for change in changes {
       session.generations[change.number] = change.generation
     }
@@ -308,7 +318,9 @@ pub fn PdfSession::undo_edit(
   if source.is_empty() {
     return self.query()
   }
-  self.check_source_write()
+  if self.ranged is None {
+    self.check_source_write()
+  }
   let entry = source[source.length() - 1]
   let view = self.edit_view()
   let trailer = if redo { entry.afterTrailer } else { entry.beforeTrailer }
@@ -347,7 +359,7 @@ pub fn PdfSession::undo_edit(
   guard result is Object(fields) else {
     @failure.reject("invalid-pdf", "Invalid PDF history state")
   }
-  apply_object_patch(self.document, entry.changes, trailer, redo)
+  self.apply_edit(entry.changes, trailer, redo)
   for change in entry.changes {
     if redo {
       self.generations[change.number] = change.generation
@@ -376,10 +388,22 @@ pub fn PdfSession::save(
   revision : Int32,
 ) -> Bytes raise @failure.Failure {
   self.check(revision)
-  if self.ranged is Some(source) {
-    return source.reader.original_bytes()
+  if self.ranged is Some(_) {
+    let save = self.begin_range_save(revision)
+    guard save.source.size + save.suffix.length() <= PdfFileBytes else {
+      @failure.reject("limit-exceeded", "Use streaming to save this PDF")
+    }
+    let original = save.source.original_bytes()
+    return if save.suffix.is_empty() {
+      original
+    } else {
+      original + save.suffix
+    }
   }
   if self.stateId == 0 {
+    guard self.original.length() <= self.budget.outputBytes else {
+      @failure.reject("limit-exceeded", "PDF output exceeds budget")
+    }
     return self.original
   }
   self.check_source_write()

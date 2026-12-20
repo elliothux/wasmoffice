@@ -56,7 +56,7 @@ export async function prepareFile(
       throw new Error("Document input exceeds budget");
     stage = "open";
     if (fromFile && document.size > inputLimit) {
-      await connection.openFile(document, fileBudget);
+      await connection.openFile(document, fileBudget, signal);
     } else if (!fromFile && document.blank)
       await connection.execute({
         operation: "createPdf",
@@ -108,6 +108,8 @@ export async function prepareFile(
       },
       recover: () => opened.editor.refresh(),
       output: (kind) => output(opened.editor, kind),
+      armHostSave: (name: string) =>
+        connection.armHostSave(name, options.onSave !== undefined),
       clipboard: () => clipboard(opened.editor),
       pageImages: (format) => opened.editor.operations.exportPageImages(format),
       surface,
