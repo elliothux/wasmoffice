@@ -17,6 +17,7 @@
 | 私有 `bun run test:unit` | 单元检查；局部修复可用 Bun runner 选择具体文件/用例 |
 | 私有 `bun run test:corpus` | 输入与独立预期的完整性，不代表 SDK 支持 |
 | 私有 `bun run test:browser` | Playwright Chromium；按受影响用例选择，需可用的目标产物 |
+| 私有 `moon run --deny-warn tools/wasmoffice-p15-container.mbtx /absolute/new-output` | 需要已准备的根依赖和固定参考 Git 对象。核对 OOXML 容器、衍生损坏、格式查询和三项独立编辑 |
 | 私有 `bun run test:p16-core` / `test:p16-pivot` | P16 Worker 命令与核心专项。透视命令接收固定 XLSX 候选清单 |
 | 私有 `bun run test:p16-golden` | 接收固定 XLSX 候选清单。默认检验首波，`--all` 严检全库，`--qualify` 按完整通过数量和来源验收 |
 | 私有 `bun run test:browser -- tests/browser/docx-p17-layout.spec.ts tests/browser/c0-docx-linked.spec.ts --reporter=list` | P17 CJK、分页表格、原生域、多边形绕排、锚点避让及真实链接文本框输入 |

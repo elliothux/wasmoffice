@@ -1,6 +1,6 @@
 # P15 单格式引擎收口、四格式区间流式读写与崩溃重放底座
 
-P15.1–P15.4 已实现。P15.5 待实施。PPTX 区间替图见 [R3](implemented/r3-retained-scene-and-quality-gates.md)，PDF 区间编辑见[格式合同](references/formats/pdf.md#pdf-区间读取与编辑)。
+P15.1–P15.4 已交付本地文件路径。P15.5 已完成首批 OOXML 容器验收。HTTP 区间适配和 Chrome 首屏读量及缓存观测待补。PPTX 区间替图见 [R3](implemented/r3-retained-scene-and-quality-gates.md)，PDF 区间编辑见[格式合同](references/formats/pdf.md#pdf-区间读取与编辑)。
 
 ## 用户结果与范围
 
@@ -32,7 +32,7 @@ Chrome 已验证 PPTX 200 页、PDF 300 页和 DOCX 实际排版 500 页的往�
 
 MoonBit 的 `modules/core` 管理档案区间、缓存预算与流式写出。`modules/formats` 中的各格式管理解析进度、对象身份、候选事务与安全写回。`modules/bridge` 交付缺区间、进度、修订和输出块。
 
-`packages/wasm` 分发格式资产并复用编译结果。`packages/web-core` 与领域 Worker 调度缺区间、取消和有界缓存。宿主提供 `RangeSource`、输出目标和持久化接口。默认 Web 入口用 `Blob.slice()` 提供本地字节，远程源须验证 HTTP `206`、`Content-Range` 和输入版本。服务器忽略 Range 时，仅在整文件预算允许时继续。
+`packages/wasm` 分发格式资产并复用编译结果。`packages/web-core` 与领域 Worker 调度缺区间、取消和有界缓存。宿主提供 `RangeSource`、输出目标和持久化接口。默认 Web 入口用 `Blob.slice()` 提供本地字节。当前 `RangeSource` 由宿主保证字节和长度稳定。待补的 HTTP 适配须验证 `206`、`Content-Range` 与输入版本，服务器忽略 Range 时仅在整文件预算内回退。DOCX/PPTX 的 Chrome 首屏实际读取字节，以及各路径的缓存和解压峰值仍待观察。下文的直接核心读取量与已有 XLSX/PDF 数据各有独立测量范围。
 
 ## P15.1 单格式 Wasm 分发收口与构建兜底
 
@@ -110,4 +110,10 @@ Chrome 默认 SDK 示例对 DOCX、XLSX、PPTX 和 PDF 直接传入 `File`。37,
    - 入口：`references/office_oxide/tests/`（`test_robustness_and_safety.rs`、`test_allocation_budget.rs`、`test_docx_ir_fidelity.rs`、`test_pptx_package_fidelity.rs`）与 `references/anydoc/tests/robustness.rs`。
    - 方法：复用其畸形 ZIP/XML 构造模式与保存重开幂等性（Idempotence）断言，验证预算拒绝与错误恢复。
 
-Calamine 中的公式与单元格语义另归 [P16](implemented/p16-xlsx-calculation-and-data-parity.md)。对上述输入验证有界打开、结构提取、损坏隔离、修改后的独立重开和反复保存的幂等性。输入超出预算时检查拒绝位置、旧会话完整性和资源释放。所有原件按内容和生产工具登记，衍生输入与源原件关联。[语料管理](references/corpus.md)
+Calamine 中的公式与单元格语义另归 [P16](implemented/p16-xlsx-calculation-and-data-parity.md)。语料使用固定 Git 对象、SHA-256、许可和生产工具元数据登记，衍生输入关联原件身份。[语料管理](references/corpus.md)
+
+47 份原件均通过 ZIP 索引。45 份通过 OPC 打开、主部件读取、改写后原包复开、重复流式保存和独立 `unzip` 校验。`empty_s_attribute.xlsx` 的 `xl/.DS_Store` 缺少类型，`missingcalcchainpart.xlsx` 的工作簿拥有悬空关系，均在 OPC 打开阶段拒绝。有界损坏探针覆盖截断 ZIP、截断 XML、大小写碰撞、短读、输入和输出预算、条目预算、XML 深度、取消和关闭后的读取。
+
+独立生成的 ZIP64 DOCX 经区间打开、编辑、流式保存和重开。该输入验证 libarchive 4.5 版本号下的小条目 64 位数据描述符，与大附件验收中实际写入的 2 GiB 视频互补。[共享格式合同](references/formats/shared.md#文件-profile-与保真)
+
+43 份原件完成格式查询。另有两份通过容器层但在格式打开时拒绝：Calamine `nonstandard-xml-ns-prefix.xlsx` 的样式单元格式未识别，Open-XML-SDK `Algn_tab_TabAlignment.pptx` 使用暂不支持的 Strict PPTX。DOCX 背景色、XLSX 数值单元格和 PPTX 幻灯片隐藏状态各完成一项编辑、失败隔离及独立 XML 核对。文件级结构核对覆盖 DOCX 正文根、XLSX 工作表数量及 PPTX 幻灯片数量。验收通过范围见[测试说明](references/testing.md#环境与入口)。

@@ -162,7 +162,10 @@ pub fn Package::open_entry_stream(
   name : String,
 ) -> @archive.EntryStream raise @failure.Failure {
   self.check()
-  self.archive.open_entry_stream(name)
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  self.archive.open_entry_stream(actual)
 }
 
 ///|

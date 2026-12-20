@@ -52,7 +52,7 @@
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P15 | [单格式引擎、区间流式读写与崩溃重放](p15-streaming-runtime-and-recovery.md) | P15.1 `implemented`，P15.2–P15.5 `planned` |
+| P15 | [单格式引擎、区间流式读写与崩溃重放](p15-streaming-runtime-and-recovery.md) | P15.1–P15.4 已交付本地路径，P15.5 已验收。HTTP 区间和首屏观测待补 |
 | P20 | [次要与外围能力接入](p20-peripheral-capabilities.md) | `planned` |
 | P21 | [跨宿主与非浏览器运行时](p21-cross-host-runtime.md) | P21.1 无浏览器探针已通过，P21.2–P21.4 `planned` |
 

@@ -331,14 +331,17 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
         )
       }
     } else {
-      let wide = local_extra_bytes is Some(_)
-      let wide_required = wide &&
+      let local_zip64 = local_extra_bytes is Some(_)
+      let wide_required = local_zip64 &&
         (u32(header, 18) == 0xffffffffU || u32(header, 22) == 0xffffffffU)
+      // Streaming ZIP64 writers can declare version 4.5 and emit a 64-bit
+      // descriptor for small entries without reserving a local ZIP64 extra.
+      let wide = local_zip64 || u16(header, 4) >= 45
       guard compressed <= 0xffffffffL &&
         decoded <= 0xffffffffL &&
         (u32(header, 14) == 0U || u32(header, 14) == crc) &&
-        stream_size(header, 18, compressed, wide, local_start) &&
-        stream_size(header, 22, decoded, wide, local_start) else {
+        stream_size(header, 18, compressed, local_zip64, local_start) &&
+        stream_size(header, 22, decoded, local_zip64, local_start) else {
         @failure.reject(
           "malformed-package",
           "Conflicting descriptor metadata",
@@ -636,4 +639,5 @@ pub fn Package::close(self : Package) -> Unit {
   self.source = Source::memory(b"")
   self.index.clear()
   self.cache.clear()
+  self.inflated = 0
 }

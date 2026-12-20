@@ -38,6 +38,8 @@ P4 验证范围与证据入口见 [P4](../implemented/p4-docx-editing.md#验证�
 
 从本地参考复用上游原件。共享 OOXML 容器及鲁棒性归 [P15](../p15-streaming-runtime-and-recovery.md)，公式和数据归 [P16](../implemented/p16-xlsx-calculation-and-data-parity.md)，DOCX 排版和控件归 [P17](../implemented/p17-docx-layout-cjk-and-controls.md)，PDF 专业输入归 [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md)，PPTX 整稿归 [P19](../implemented/p19-pptx-graphics-smartart-and-motion.md)。各阶段按生产工具和特征覆盖分层取样，记录原件配额与独立预期。
 
+P15.5 的私有清单 `cases/p15-ooxml-originals.json` 登记 Calamine 20 份与 Open-XML-SDK 27 份原件。测试从固定 Git blob 恢复原件，生成独立 ZIP64、改写及损坏样本，并记录源身份与衍生摘要。Office Oxide 与 Anydoc 提供构造模式和保真断言，衍生样本计入接受和拒绝覆盖。ZIP、OPC 和格式会话结果分别保存。[容器验收](../p15-streaming-runtime-and-recovery.md#p155-ooxml-容器与鲁棒性验收)
+
 P19 私有登记 `cases/p19-pptx-originals.json` 记录 360 份 SHA-256 去重原稿的修订、Git blob、生产工具、页面诊断和结果。资格要求无改动保存字节一致、整稿 PDF 结构与原页数一致、每页通过锁定字体双参考对照，以及五步编辑、精确历史、新 Worker 与 Impress 重开。双轴衍生控制用于编辑验证。配额只计上游原稿。[整稿验收](../implemented/p19-pptx-graphics-smartart-and-motion.md#整稿验收)
 
 ### P17 DOCX 原件

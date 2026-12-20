@@ -10,7 +10,7 @@ MoonBit 0.10.20 使用新配置格式。[依赖准备工具](../../tools/prepare
 | --- | --- | --- |
 | [moonbit-community/html](https://mooncakes.io/docs/moonbit-community/html@0.2.1) 0.2.1 | HTML5 解析与容错；Apache-2.0 | 只用解析树，按元素和格式白名单生成原生正文片段；清除脚本/事件，禁止资源请求。QuickCheck 仅为上游测试依赖，不进入浏览器产物；不修改解析器源码 |
 | [moonbit-community/cmark](https://mooncakes.io/docs/moonbit-community/cmark@0.4.12) 0.4.12 | CommonMark 解析；Apache-2.0 | Markdown 在 formats/docx 内转换为既有原生正文片段；不使用 HTML renderer 或浏览器 DOM。输入和树转换均有预算，无源码补丁 |
-| [moonbit-community/flate](https://github.com/moonbit-community/flate) 0.8.5 | limited raw DEFLATE、CRC32；Apache-2.0 | 现成 ZIP `read` 急切读取且不承担本项目 CRC/源记录/预算合同；archive 只补 checked ZIP32 索引、缓存与保真封装，不复制压缩器 |
+| [moonbit-community/flate](https://github.com/moonbit-community/flate) 0.8.5 | limited raw DEFLATE、CRC32；Apache-2.0 | archive 使用独立的有界 ZIP32/ZIP64 索引、缓存、CRC 校验和源记录复制，复用依赖的压缩与解压实现 |
 | [Milky2018/xml](https://github.com/moonbit-community/xml-mbt) 0.5.0 | namespace-aware pull reader、source spans、escape；Apache-2.0 | xml 层拥有严格字节解码、禁 DTD、深度预算和文本源片段修改。该版将短 ASCII 的 UTF-16 声明按解码后字符串启发式拒绝；独立解析声明 pseudo-attributes，再以等长空白保留 offset，复用原 parser 验证正文。另补 NS1.0 的 PI target 冒号规则 |
 | [moonbit-community/harfbuzz](https://github.com/moonbit-community/harfbuzz.mbt) 0.1.0 | OpenType shaping、glyf DrawFuncs；MoonBit 代码 Apache-2.0，上游附 Old MIT 等完整 notices | 该版 Face metrics getter 在目录准备后仍返回未加载值；直接复用 HeadTable::parse 取 upem。RTL buffer 输出逻辑顺序，核心按 BiDi run 输出视觉顺序。draw 不支持 CFF，入口明确拒绝而不回退成空白字形 |
 | [moonbit-community/bidi](https://github.com/moonbit-community/tonyfettes-unicode) 0.5.2 | UAX #9，目标 Unicode 16.0.0；Apache-2.0 与 Unicode 数据许可 | 复用顺序/镜像 API；不重写 Unicode 表，不扩展到完整字素导航 |

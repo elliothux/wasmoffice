@@ -231,7 +231,7 @@ PDF 中声明插值的图片使用平台 `medium` 插值滤波。轴向字形保
 | `xmlDepth` | 128 | XML：元素层级，根为 1 |
 | `outputBytes` | 64 MiB | archive：输出 ZIP 大小，分配前校验 |
 
-数值必须为非负 i32；所有长度/offset 经过 checked 校验。目录索引不解压 payload，未访问条目实际解压量为零；XML/content type/关系读取计入同一缓存预算。保存核验所有原始条目，故打开成功不保证尚未读到的损坏资源能保存。预算是字节/深度边界，没有伪造耗时或峰值内存指标。
+文件、条目、累计解码和输出预算使用非负 64 位整数。保留字节、条目数和 XML 深度使用非负 32 位整数。目录索引校验范围和元数据，不解压有效载荷。内容类型和关系 XML 计入解码缓存。改写前核验需要复制的源条目，未改包按原始字节流式复制。关闭会话释放源引用、目录索引和解码缓存。
 
 字体 probe 另固定最多 8 个字体、32 MiB 字体总量、4096 UTF-16 文本单元、1024 CSS px 字号、64 单元语言标签与 8 MiB ASCII 轮廓缓存。输入字体按顺序逐码点 fallback，face 0/default variation；BiDi 库目标 Unicode 16.0.0。glyph 的 cluster 是原文 UTF-16 offset，度量用 font units，绘制位置用 CSS px。缺字和 emoji/ZWJ/variation selector 有可定位诊断；没有完整 grapheme fallback、彩色 emoji、CFF/TTC 或任意字体质量承诺。
 
@@ -245,21 +245,21 @@ MoonBit 的 archive、OPC 和 PPTX 提供 `open_reader(size, read_at, budget)`�
 
 读取条目时，核心每次最多取 256 KiB 的压缩数据，校验解压长度和 CRC 后缓存条目。保存按段校验未缓存的原始条目，保留解压器状态和 CRC。校验完成后分段复制未改动条目的原始记录，再写中央目录。核心在各段完成时记录进度，Worker 可释放已处理的源字节。保存接口返回完整 ZIP 字节，调用方须为输出预留内存。
 
-浏览器 PPTX、DOCX 和 XLSX Worker 的 `openFile(blob, budget?)` 按 Wasm 请求的偏移和长度调用 `Blob.slice()`。相邻请求合并到最多 1 MiB，且不超过 64 MiB 的单次上限。新的打开会使上一次会话的区间缓存失效。Wasm 保留 ZIP 索引和已解析的文档，在缺少字节的位置继续读取。DOCX 与 XLSX 先返回索引就绪，再返回目标页或目标行的普通查询。XLSX 远处行用 `row-index-required` 报告已索引行数，不把进度当成最终失败。图片、嵌入对象和播放媒体按需取源字节。默认源文件与保存输出各限 256 MiB，单条目解压限 64 MiB，累计解压限 512 MiB，中央目录仍受 32 MiB `retainedBytes` 限制。三个编辑器都对超过内存输入预算的本地文件使用此入口。
+浏览器 PPTX、DOCX 和 XLSX Worker 的 `openFile(blob, budget?)` 按 Wasm 请求的偏移和长度调用 `Blob.slice()`。相邻请求合并到最多 1 MiB，且不超过 64 MiB 的单次上限。新的打开会使上一次会话的区间缓存失效。Wasm 保留 ZIP 索引和已解析的文档，在缺少字节的位置继续读取。DOCX 与 XLSX 先返回索引就绪，再返回目标页或目标行的普通查询。XLSX 远处行用 `row-index-required` 报告已索引行数，不把进度当成最终失败。图片、嵌入对象和播放媒体按需取源字节。DOCX 与 XLSX 的默认源文件及输出各限 256 MiB，单条目 64 MiB，累计解压 512 MiB。PPTX 区间文件和流式输出各限 8 GiB，单条目 2 GiB，累计 8 GiB，内存解压条目限 256 MiB。默认中央目录仍受 32 MiB `retainedBytes` 限制。三个编辑器都对超过内存输入预算的本地文件使用此入口。
 
-`begin*Stream`、`pull*Stream` 和 `cancel*Stream` 每次写出至多 256 KiB。偏移是十进制文本，ZIP32 字段仍拒绝超过 32 位的值。宿主只在 `validated` 为真后提交输出。取消和失败不确认保存修订。未改包按原始字节复制。PPTX 区间会话支持替图与历史操作。Worker 在核心提交前补齐所需区间，提交后的状态查询可以独立补读。
+`begin*Stream`、`pull*Stream` 和 `cancel*Stream` 每次写出至多 256 KiB，偏移使用十进制文本。改写的条目尺寸和本地头偏移须小于 ZIP32 保留值 `0xFFFFFFFF`。中央目录达到 ZIP32 计数、大小或偏移保留值时使用 ZIP64 尾记录。宿主只在 `validated` 为真后提交输出。取消和失败保留当前编辑与保存修订。未改包按原始字节复制。PPTX 区间会话支持替图与历史操作。Worker 在核心提交前补齐所需区间，提交后的状态查询可以独立补读。
 
 实现参照 LibreOffice 的尾部定位和分段解压，以及 Calamine 的可寻址文件入口。ONLYOFFICE 原生转换先解包到临时目录，其浏览器 ZIP 接口接收整份压缩字节。GenOffice 的 PPTX 桌面入口和 BetterOffice 的 DOCX 输入适配也先读整份文件。 [LibreOffice 目录定位](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/package/source/zipapi/ZipFile.cxx#L1148) · [LibreOffice 分段解压](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/package/source/zipapi/XUnbufferedStream.cxx#L233) · [Calamine 文件入口](https://github.com/tafia/calamine/blob/0af05f4f6030351e3b8a999ea0810c8618368776/src/lib.rs#L493) · [ONLYOFFICE 原生](https://github.com/ONLYOFFICE/core/blob/b18715ae811aaa5cd9dae2dd9a4b9412d38b8b7b/X2tConverter/src/lib/pptx.h#L42) · [ONLYOFFICE 浏览器](https://github.com/ONLYOFFICE/sdkjs/blob/b2f0aa1d5ca8c82e827ff3af6577d8edf913a2e7/common/libfont/engine/fonts.js#L131) · [GenOffice](https://github.com/genspark-ai/genoffice/blob/5eab98adc8d0ebf6ecea687e42400a791ef58d64/apps/slides/src/main/slides-main.ts#L848) · [BetterOffice](https://github.com/openooxml/betteroffice/blob/62605af397a309cb81c86aed8b8453a54a4edf22/packages/docx/src/utils/docxInput.ts#L21)
 
 ## 文件 profile 与保真
 
-ZIP 支持单磁盘非加密 ZIP32、stored/deflate、有效 UTF-8 名称及 12/16 字节 data descriptor。UTF-8 名称允许缺少编码标记。ZIP32 本地头内的 ZIP64 扩展字段仅可重复中央目录的两个尺寸。拒绝 ZIP64 目录或超出 32 位的尺寸和偏移，以及加密、未知 method/flag、截断、重叠、重复名字/目录、错误 CRC 与解压长度。保留源记录用于未改条目；ZIP 包级 comment 和修改条目的压缩方式不保证词法恒等。
+ZIP 支持单磁盘非加密 ZIP32 和受预算约束的 ZIP64，压缩方法为 stored/deflate。条目名称支持有效 UTF-8，可省略 UTF-8 标志。目录解析验证 64 位尺寸与偏移。数据描述符支持 12/16 字节 ZIP32 或 20/24 字节 ZIP64 布局。小条目可通过最低版本 4.5 声明 ZIP64 描述符，尺寸和 CRC 仍与中央目录核对。ZIP 加密、未知方法或标志、截断、重叠、重复名称、错误 CRC 或解压长度均会拒绝。保留未改条目的源记录。改写可能更改 ZIP 包级注释和修改条目的压缩方式。
 
 旧版 Office 文件和加密 OOXML 可使用 OLE 复合容器。DOCX 打开路径读取根目录中的 `EncryptionInfo` 和 `EncryptedPackage`，检查分配链、范围和预算。旧二进制内容沿用 `unsupported-package`。依据 [Microsoft Compound File Header](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/05060311-bfce-4b12-874d-71fd4ce63aea)。
 
 XML 支持 XML 1.0/Namespaces 1.0、UTF-8 和带 BOM 的 UTF-16 LE/BE；编码声明与实际字节必须一致。源片段 offset 统一是解码后的 UTF-16，ZIP 错误 offset 是字节，未知位置为 −1。禁止 DTD 和外部实体；没有文件/网络 entity resolver。允许普通转义/数字字符引用、CDATA、注释、PI、空元素；拒绝重复属性、无效 namespace/PI 名称、非法字符与错误语法。未改 XML 保留原字节；编辑 XML 写成 UTF-8，并更新声明，保留 standalone。
 
-OPC 识别 content types、package/part relationships 与相对 target。关系 ID 只在 owner 内唯一，外链只作为数据返回、从不加载；内部路径不能逃出包。part 名称按 ASCII URI 和 UTF-8 percent escapes 校验，拒绝路径分隔符/非规范 unreserved escapes、尾点、大小写身份冲突和悬空关系。
+OPC 识别 content types、package/part relationships 与相对 target。关系 ID 只在 owner 内唯一，外链只作为数据返回、从不加载。内部路径不能逃出包。部件名称按 ASCII URI 和 UTF-8 percent escapes 校验，拒绝路径分隔符转义、非规范 unreserved escapes、尾点、大小写身份冲突、未声明类型的部件和悬空关系。部件读取和流式读取按相同的大小写无关身份查找，保留原 ZIP 名称。
 
 DOCX 依据 officeDocument relationship、main content type 与 Word namespace 识别，支持 Transitional 主部件。查询正文中直接属于 paragraph/run 的 `w:t`，包括表格内正文；其他结构保留，未知直接 body 结构给诊断。不是 OOXML schema validator，不将未读 customXml/资源当作已理解能力。替换只允许无子元素的已知文本节点，自动转义和设置 `xml:space="preserve"`；未知 markup 保留在原位置，重复保存不累积转义。
 
