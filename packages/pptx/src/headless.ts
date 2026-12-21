@@ -128,7 +128,7 @@ export class PptxWorkerSession {
         operation: "openPptxFile",
         file,
         ...(budget === undefined ? {} : { budget }),
-        dateTime: presentationDateTime(dateTime),
+        ...(dateTime === undefined ? {} : { dateTime }),
       },
       signal ? { signal } : undefined,
     )) as PptxQuery;
@@ -206,7 +206,9 @@ export class PptxWorkerSession {
         : command.operation === "openPptx" ||
             command.operation === "createPptx" ||
             command.operation === "dateTimePptx"
-          ? { ...command, dateTime: presentationDateTime(command.dateTime) }
+          ? command.dateTime === undefined
+            ? command
+            : { ...command, dateTime: presentationDateTime(command.dateTime) }
           : command;
     return (await this.connection.request(request, options)) as PptxResult<C>;
   }

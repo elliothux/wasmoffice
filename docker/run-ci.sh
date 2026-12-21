@@ -111,8 +111,12 @@ docker run --rm \
     bun build tests/performance/measure.ts --target=browser --outfile=.temp/ci-prep/artifacts/performance.js
     bun build tests/library/editing.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/editing.mjs
     bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/control-wrap-selections.mjs
+    bun build tests/library/contract.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/contract.mjs
     bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs
     (cd tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
+    bun -e "import { makePlan } from \"./tools/run-report\"; import { writeJson } from \"./tools/run-model\"; writeJson(\".temp/ci-prep/plan.json\", makePlan());"
+    WASMOFFICE_SNAPSHOT_LAB=/workspace/test-lab WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/ci-prep \
+      node .temp/ci-prep/library/contract.mjs
     WASMOFFICE_SNAPSHOT_LAB=/workspace/test-lab WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/ci-prep \
       bun test tests/integration/editing.test.ts tests/integration/performance.test.ts
 
@@ -142,13 +146,21 @@ docker run --rm \
       cp -r .temp/ci-prep/artifacts/* .temp/shard-2/artifacts/
       cp -r .temp/ci-prep/artifacts/* .temp/shard-p4/artifacts/
       cp -r .temp/ci-prep/artifacts/* .temp/shard-1of12/artifacts/
+      cp .temp/ci-prep/*-node.json .temp/shard-1/
+      cp .temp/ci-prep/*-node.json .temp/shard-2/
+      cp .temp/ci-prep/*-node.json .temp/shard-p4/
+      cp .temp/ci-prep/*-node.json .temp/shard-1of12/
       WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-p4 \
+        xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test tests/browser/editing.spec.ts tests/browser/performance.spec.ts
       WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=2 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-1of12 \
+        xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test --shard=1/12
       WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-1 \
+        xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test tests/browser/p23-regressions.spec.ts tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts tests/browser/react-sdk.spec.ts tests/browser/sdk-deployment.spec.ts tests/browser/sdk-ranged-files.spec.ts --shard=1/2
       WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-2 \
+        xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test tests/browser/p23-regressions.spec.ts tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts tests/browser/react-sdk.spec.ts tests/browser/sdk-deployment.spec.ts tests/browser/sdk-ranged-files.spec.ts --shard=2/2
     elif [[ "${MODE}" == "browser-all" ]]; then
       echo "=== Full Playwright sharded run (4 shards x 4 workers) ==="

@@ -190,6 +190,7 @@ async function execute(
   }
   if (
     command.operation === "selectPptx" ||
+    command.operation === "selectionPptx" ||
     command.operation === "queryPptx" ||
     command.operation === "layoutPptx" ||
     command.operation === "followPptxHyperlink" ||
@@ -198,6 +199,7 @@ async function execute(
     command.operation === "exportPptxPdf" ||
     command.operation === "imageKeysPptx" ||
     command.operation === "imageKeysShowPptx" ||
+    command.operation === "imagePptx" ||
     command.operation === "previewKeysPptx" ||
     command.operation === "previewPptx" ||
     command.operation === "previewOpacityPptx" ||

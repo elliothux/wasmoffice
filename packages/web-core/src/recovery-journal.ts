@@ -35,8 +35,149 @@ export function isSource(command: RecoveryOperation): boolean {
 
 const reads =
   /^(?:query|default|fileBudget|rangeStats|pdfFileBudget|pdfRangeStats|save|export|convert|copy|search|find|hit|selectionGeometry|preview|prepare|rasterHeader|decode|image|mediaBytes|objectFragment|tableFragment|bodyFragment|viewport|thumbnail|textPdf|metadataPdf|navigationPdf|annotationDetails|annotationThread|fieldDesign|budget|editState$)/;
-const context =
-  /^(?:begin|cancel|select|navigate|layout|present|viewportXlsx$|follow|updateComposition|tracking$|setTracking$)/;
+const readOnlyOperations = new Set([
+  "attachSceneRaster",
+  "bodyPageField",
+  "captureDrawingXlsx",
+  "captureFormat",
+  "captureXlsxCells",
+  "captureXlsxFormat",
+  "caret",
+  "chartSeriesAtXlsx",
+  "charts",
+  "clipboard",
+  "comments",
+  "consolidationXlsx",
+  "contentControls",
+  "controlShowPptx",
+  "documentProtection",
+  "docxCharts",
+  "docxComments",
+  "docxContentControls",
+  "docxIndexes",
+  "docxMathExpressions",
+  "docxMathFractions",
+  "docxMathScripts",
+  "docxNotes",
+  "docxOverview",
+  "docxPictures",
+  "docxReviewView",
+  "docxRevisionGeometry",
+  "docxRevisions",
+  "docxRuler",
+  "docxSelectionView",
+  "docxShapes",
+  "docxSources",
+  "docxTableFormula",
+  "docxTableOfContents",
+  "docxThemeColors",
+  "docxThemeFonts",
+  "docxTracking",
+  "drawingFragmentImageXlsx",
+  "drawingImage",
+  "duplicatesXlsx",
+  "extractDocxText",
+  "extractPdfDocumentText",
+  "extractPdfPages",
+  "extractPdfText",
+  "fillPreviewXlsx",
+  "flow",
+  "followPptxHyperlink",
+  "formulaAssistXlsx",
+  "getXlsxCell",
+  "getXlsxChart",
+  "indexes",
+  "inkShowPptx",
+  "inspectPptxSlides",
+  "layout",
+  "layoutPptx",
+  "layoutShowPptx",
+  "listCatalog",
+  "lists",
+  "markupImages",
+  "mathExpressions",
+  "mathFractions",
+  "mathScripts",
+  "mediaShowPptx",
+  "mediaSpanPptx",
+  "navigateComment",
+  "navigateDocx",
+  "navigatePptx",
+  "noteNumbering",
+  "notes",
+  "numberFormatSamplesXlsx",
+  "overview",
+  "pageSetup",
+  "paintSceneRaster",
+  "pdfAnnotation",
+  "pdfAnnotationThread",
+  "pdfFieldDesign",
+  "pdfMetadata",
+  "pdfNavigation",
+  "pdfObjects",
+  "pictureResourceXlsx",
+  "pictures",
+  "picturesXlsx",
+  "pivotPreviewXlsx",
+  "pivotsXlsx",
+  "presentDocx",
+  "presentPptx",
+  "printLayoutPptx",
+  "printXlsx",
+  "readerMetricsXlsx",
+  "releasePdfView",
+  "releaseSceneRaster",
+  "renderPdfPage",
+  "reviewView",
+  "revisionGeometry",
+  "revisions",
+  "ruler",
+  "runningArea",
+  "selectedPdfRange",
+  "selectedPdfText",
+  "selectedText",
+  "selectionPptx",
+  "selectionXlsx",
+  "shape",
+  "shapes",
+  "shapesXlsx",
+  "slicersXlsx",
+  "sources",
+  "splitPdfFiles",
+  "styleCatalog",
+  "styles",
+  "subtotalsXlsx",
+  "tableClipboard",
+  "tableFormula",
+  "tableOfContents",
+  "textColumnsXlsx",
+  "themeColors",
+  "themeFonts",
+  "threadsXlsx",
+  "timelinesXlsx",
+  "tracking",
+  "viewportXlsx",
+  "watermark",
+]);
+const contextOperations = new Set([
+  "beginComposition",
+  "beginGoalSeekXlsx",
+  "beginGuidePptx",
+  "beginPptx",
+  "beginTableDividerPptx",
+  "cancelComposition",
+  "cancelPptx",
+  "navigateXlsx",
+  "selectAllDocx",
+  "selectDocx",
+  "selectDrawingXlsx",
+  "selectPdf",
+  "selectPdfRange",
+  "selectPptx",
+  "selectXlsx",
+  "setReviewView",
+  "setTracking",
+]);
 const transient = new Set(["updateComposition", "previewTableDividerPptx"]);
 
 export function recoveryMode(
@@ -50,6 +191,12 @@ export function recoveryMode(
   )
     return recoveryMode(command.command);
   if (transient.has(operation)) return "skip";
+  if (
+    operation === "docxInk" &&
+    "action" in command &&
+    command.action === "preview"
+  )
+    return "skip";
   if (
     operation === "replacePptx" &&
     "candidateId" in command &&
@@ -68,7 +215,9 @@ export function recoveryMode(
       return "context";
   }
   if (
-    operation === "drawingGestureXlsx" &&
+    (operation === "drawingGestureXlsx" ||
+      operation === "slicerGestureXlsx" ||
+      operation === "timelineGestureXlsx") &&
     "gesture" in command &&
     command.gesture &&
     typeof command.gesture === "object" &&
@@ -76,8 +225,8 @@ export function recoveryMode(
     command.gesture.commit === false
   )
     return "skip";
-  if (context.test(operation)) return "context";
-  if (reads.test(operation)) return "skip";
+  if (contextOperations.has(operation)) return "context";
+  if (readOnlyOperations.has(operation) || reads.test(operation)) return "skip";
   return "edit";
 }
 

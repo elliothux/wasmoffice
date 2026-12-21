@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useOptimistic,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -194,6 +195,29 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
 
   readonly execute = (id: string, target?: CommandTarget): Promise<void> =>
     this.registry.execute(id, target);
+
+  /** Wait for an in-flight blur commit triggered by clicking a history button to settle. */
+  waitForIdle(): Promise<boolean> {
+    const snap = this.controller.getUiSnapshot().document;
+    if (!snap || snap.busy === 0) return Promise.resolve(true);
+    const startError = snap.error;
+    return new Promise((resolve) => {
+      const check = () => {
+        const next = this.controller.getUiSnapshot().document;
+        if (!next || next.closed) {
+          unsubscribe();
+          resolve(false);
+        } else if (next.busy === 0) {
+          unsubscribe();
+          resolve(
+            !next.recoveryNeeded && (!next.error || next.error === startError),
+          );
+        }
+      };
+      const unsubscribe = this.controller.subscribe(check);
+      check();
+    });
+  }
 }
 
 const CommandContext = createContext<EditorCommandApi | undefined>(undefined);
@@ -252,6 +276,7 @@ export const EditorCommandButton = memo(function EditorCommandButton({
   const [pressed, setPressed] = useOptimistic(state?.pressed);
   const history = id === "undo" || id === "redo";
   const [focused, setFocused] = useState(false);
+  const blurredControl = useRef(false);
   // Native disabling discards focus when the last history entry is consumed.
   const keepDisabledFocus = history && focused && !state?.enabled;
   return (
@@ -272,27 +297,46 @@ export const EditorCommandButton = memo(function EditorCommandButton({
       onFocus={history ? () => setFocused(true) : undefined}
       onBlur={history ? () => setFocused(false) : undefined}
       onMouseDown={(event) => {
+        blurredControl.current = false;
         if (event.button !== 0 || api !== provided || !history) return;
         const button = event.currentTarget;
         const root = button.closest(".wasmoffice-root");
-        const focused = focusedElement(button);
+        const active = focusedElement(button);
         if (
           root &&
-          focused?.hasAttribute("data-wasmoffice-canvas-input") &&
-          focused.closest(".wasmoffice-root") === root
+          active?.hasAttribute("data-wasmoffice-canvas-input") &&
+          active.closest(".wasmoffice-root") === root
         )
           event.preventDefault();
+        else if (
+          root &&
+          active &&
+          active !== button &&
+          active.closest(".wasmoffice-root") === root
+        )
+          blurredControl.current = true;
       }}
       onClick={() => {
+        const waitBlur = blurredControl.current;
+        blurredControl.current = false;
         if (!state?.enabled || !api) return;
-        if (pressed === undefined) {
-          void api.execute(id).catch(() => {});
+        const run = () => {
+          if (pressed === undefined) {
+            void api.execute(id).catch(() => {});
+            return;
+          }
+          startTransition(async () => {
+            setPressed(pressed !== true);
+            await api.execute(id).catch(() => {});
+          });
+        };
+        if (waitBlur && api instanceof EditorCommands) {
+          void api.waitForIdle().then((ok) => {
+            if (ok) run();
+          });
           return;
         }
-        startTransition(async () => {
-          setPressed(pressed !== true);
-          await api.execute(id).catch(() => {});
-        });
+        run();
       }}
     >
       {state?.icon && <Icon name={state.icon} />}

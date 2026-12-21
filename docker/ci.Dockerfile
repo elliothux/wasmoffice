@@ -36,6 +36,7 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
       pkg-config \
       qpdf \
       poppler-utils \
+      poppler-data \
       imagemagick \
       libxml2-utils \
       libfribidi-bin \
@@ -183,5 +184,10 @@ RUN set -eux; \
     apt-get purge -y --auto-remove cmake libjpeg-turbo8-dev zlib1g-dev libssl-dev; \
     rm -rf /var/lib/apt/lists/*; \
     qpdf --version | head -n 1 | grep -F "qpdf version ${QPDF_VERSION}"
+
+# Install ffmpeg for PPTX external media clip crash-replay tests (separate layer keeps prior layers cached)
+RUN apt-get update && apt-get install --no-install-recommends -y ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && ffmpeg -version | head -n 1
 
 WORKDIR /workspace

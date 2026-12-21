@@ -108,9 +108,14 @@ jobs:
             bun build tests/performance/measure.ts --target=browser --outfile=.temp/ci-prep/artifacts/performance.js && \
             bun build tests/library/editing.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/editing.mjs && \
             bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/control-wrap-selections.mjs && \
+            bun build tests/library/contract.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/contract.mjs && \
             bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs)
           (cd test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
           (cd test-lab && \
+            bun -e 'import { makePlan } from "./tools/run-report"; import { writeJson } from "./tools/run-model"; writeJson(".temp/ci-prep/plan.json", makePlan());' && \
+            WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
+            WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
+            node .temp/ci-prep/library/contract.mjs && \
             WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
             bun test tests/integration/editing.test.ts tests/integration/performance.test.ts)
@@ -128,6 +133,7 @@ jobs:
             .temp/p24/tarballs
             .temp/p24/tarballs-manifest.json
             test-lab/.temp/ci-prep/artifacts
+            test-lab/.temp/ci-prep/*-node.json
 
   moon-tests:
     needs: build-and-prepare
@@ -294,9 +300,13 @@ jobs:
         run: |
           mkdir -p "test-lab/.temp/shard-${{ matrix.shard }}/artifacts"
           cp -r test-lab/.temp/ci-prep/artifacts/* "test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
+          cp test-lab/.temp/ci-prep/*-node.json "test-lab/.temp/shard-${{ matrix.shard }}/"
           P24_DIR="$(pwd)/.temp/p24"
+          PW_WORKERS="${WASMOFFICE_PW_WORKERS:-2}"
+          if [[ "${{ matrix.shard }}" == "12" ]]; then PW_WORKERS=1; fi
           cd test-lab
-          WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
+          WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_PW_WORKERS="${PW_WORKERS}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
             bun x playwright test --shard=${{ matrix.shard }}/12
       - name: Upload shard results
         if: always()

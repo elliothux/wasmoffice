@@ -99,7 +99,7 @@ export class Connection<
   private closed = false;
   private reusable = false;
   private heartbeat: ReturnType<typeof setInterval> | undefined;
-  private lastMessage = 0;
+  private missedHeartbeats = 0;
   private onLoss: (() => void) | undefined;
   private limits: Limits | undefined;
   private readonly outlines = new OutlineDelta("worker");
@@ -120,7 +120,7 @@ export class Connection<
       event: MessageEvent<Response | RecoveryReceipt | WorkerHeartbeat>,
     ) => {
       const response = event.data;
-      this.lastMessage = performance.now();
+      this.missedHeartbeats = 0;
       if ("operation" in response) return;
       const pending = this.pending.get(
         "recovery" in response ? response.targetId : response.id,
@@ -323,9 +323,9 @@ export class Connection<
   watch(onLoss: () => void): void {
     if (this.heartbeat || this.closed) return;
     this.onLoss = onLoss;
-    this.lastMessage = performance.now();
+    this.missedHeartbeats = 0;
     this.heartbeat = setInterval(() => {
-      if (performance.now() - this.lastMessage > 60_000) {
+      if (++this.missedHeartbeats > 12) {
         this.fail(new Error("Worker stopped responding"));
         return;
       }
