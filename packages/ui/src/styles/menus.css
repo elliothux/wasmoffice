@@ -23,6 +23,9 @@
   opacity: 0;
   transform: scale(0.97);
 }
+.wasmoffice-menu[data-ending-style] {
+  pointer-events: none;
+}
 
 .wasmoffice-menu [role="menuitem"],
 .wasmoffice-menu [role="menuitemradio"],

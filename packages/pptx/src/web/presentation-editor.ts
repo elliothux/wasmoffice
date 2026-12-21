@@ -98,6 +98,7 @@ export class PresentationEditor {
     profile: () => this.profile,
     snapshot: () => this.getSnapshot(),
     run: (action) => this.enqueue(action),
+    read: (action) => this.enqueue(action, "input"),
     select: (selection) => this.selectNow(selection),
     changed: (state) => this.changed(state),
   });

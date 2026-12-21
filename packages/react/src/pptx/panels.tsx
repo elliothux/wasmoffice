@@ -628,7 +628,12 @@ export function Properties(props: PanelProps) {
       );
       break;
     case "find":
-      content = <PptxSearch {...form} disabled={readDisabled} />;
+      content = (
+        <PptxSearch
+          {...form}
+          disabled={readUnavailable || snapshot.blocking > 0}
+        />
+      );
       break;
     case "layout":
       content = normal && <PptxSlideLayout key={query.slide} {...base} />;

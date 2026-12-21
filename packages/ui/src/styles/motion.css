@@ -52,6 +52,10 @@
   opacity: 0;
   transform: translate(-50%, -48%) scale(0.97);
 }
+.wasmoffice-backdrop[data-ending-style],
+.wasmoffice-dialog[data-ending-style] {
+  pointer-events: none;
+}
 
 /* Loading covers fade so short opens do not flash. */
 .wasmoffice-loading {

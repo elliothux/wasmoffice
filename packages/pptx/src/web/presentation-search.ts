@@ -21,12 +21,13 @@ export function createPresentationSearch(host: {
   profile(): Record<string, string>;
   snapshot(): EditorSnapshot<PptxQuery>;
   run<T>(action: () => Promise<T>): Promise<T>;
+  read<T>(action: () => Promise<T>): Promise<T>;
   select(selection: PptxSelection): Promise<void>;
   changed(state: PptxQuery): Promise<void>;
 }) {
   return {
     find: (text: string, options: PptxFindOptions = {}) =>
-      host.run(() => {
+      host.read(() => {
         const { data, documentId } = host.snapshot();
         return findPresentation(host.client(), data, documentId, text, options);
       }),
