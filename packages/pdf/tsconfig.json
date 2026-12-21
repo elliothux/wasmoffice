@@ -1,8 +1,7 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "lib": ["ES2024", "DOM"],
-    "jsx": "react-jsx"
+    "lib": ["ES2024", "DOM"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "../ui/src/env.d.ts"]
+  "include": ["src/**/*.ts"]
 }

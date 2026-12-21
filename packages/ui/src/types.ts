@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { EngineHandle } from "@wasmoffice/wasm";
+import type { EditorResourceInput } from "@wasmoffice/wasm/assets";
 import type {
   EditorOutput,
   EditorSnapshot,
@@ -17,21 +18,34 @@ import type {
 export type Locale = "en-US" | "zh-CN";
 export type Theme = "light" | "dark";
 export type EditorMode = "edit" | "view";
-export interface EditorSlotContext {
+export interface EditorSlotContext<
+  E extends EditorHost = EditorHost,
+  F extends EditorFormat = EditorFormat,
+> {
+  readonly available: boolean;
+  readonly instance?: MountedProduct<E, F>;
+  readonly editor?: E;
   readonly commands: EditorCommandApi;
   readonly snapshot: MountedSnapshot;
   readonly mode: EditorMode;
   /** Instance-local container for popup content. */
   readonly portal: HTMLElement;
+  showTask(task?: string): void;
   focus(): void;
 }
-type EditorSlot = null | ((context: EditorSlotContext) => ReactNode);
-export interface EditorSlots {
-  readonly toolbar?: EditorSlot;
-  readonly navigation?: EditorSlot;
-  readonly properties?: EditorSlot;
-  readonly status?: EditorSlot;
-  readonly actions?: EditorSlot;
+type EditorSlot<
+  E extends EditorHost = EditorHost,
+  F extends EditorFormat = EditorFormat,
+> = null | { render(context: EditorSlotContext<E, F>): ReactNode }["render"];
+export interface EditorSlots<
+  E extends EditorHost = EditorHost,
+  F extends EditorFormat = EditorFormat,
+> {
+  readonly toolbar?: EditorSlot<E, F>;
+  readonly navigation?: EditorSlot<E, F>;
+  readonly properties?: EditorSlot<E, F>;
+  readonly status?: EditorSlot<E, F>;
+  readonly actions?: EditorSlot<E, F>;
 }
 export interface DelimitedOptions {
   numbers?: boolean;
@@ -73,14 +87,18 @@ export interface EditorResources {
 export interface SavedDocument extends EditorOutput {
   readonly name: string;
 }
-export interface CommonOptions {
-  readonly resources: EditorResources;
+export interface CommonOptions<
+  E extends EditorHost = EditorHost,
+  F extends EditorFormat = EditorFormat,
+> {
+  readonly resources?: EditorResourceInput | undefined;
   /** A stable document key, optional tighter limits, or false for memory-only recovery. */
   readonly recovery?: RecoveryScope;
   readonly theme?: Theme;
   readonly locale?: Locale;
   readonly mode?: EditorMode;
-  readonly slots?: EditorSlots;
+  readonly slots?: EditorSlots<E, F>;
+  readonly commands?: readonly CommandDefinition[];
   readonly onSave?: (document: SavedDocument) => Promise<void> | void;
   readonly onOpen?: () => Promise<void> | void;
   readonly signal?: AbortSignal;
@@ -89,12 +107,16 @@ export interface CommonOptions {
 }
 
 export interface EditorEvents<Instance> {
+  readonly ref?: Ref<Instance> | undefined;
   readonly onReady?: ((instance: Instance) => void) | undefined;
   readonly onChange?: ((snapshot: MountedSnapshot) => void) | undefined;
   readonly onError?: ((error: unknown) => void) | undefined;
 }
 /** Internal shell options; each domain owns its public options and budget. */
-export interface EditorOptions extends CommonOptions {
+export interface EditorOptions<
+  E extends EditorHost = EditorHost,
+  F extends EditorFormat = EditorFormat,
+> extends CommonOptions<E, F> {
   readonly document: OfficeDocument | File;
 }
 export type MountedSnapshot = EditorSnapshot & {
@@ -137,8 +159,8 @@ export interface EditorHost {
   setLocale?(locale: Locale): void;
   setZoom(zoom: number): Promise<void>;
   fitToView?(): Promise<void>;
-  undo(): Promise<unknown>;
-  redo(): Promise<unknown>;
+  undo(verify?: () => void): Promise<unknown>;
+  redo(verify?: () => void): Promise<unknown>;
   copy(): Promise<void>;
   prepareContextMenu?(
     event: MouseEvent,
@@ -172,6 +194,7 @@ export interface OwnedFile<E extends EditorHost = EditorHost> {
   readonly delimitedInputLimit?: number;
   readonly originalName: string;
   readonly originalBytes?: Uint8Array;
+  readonly profile?: Readonly<Record<string, string>>;
   readonly imported: boolean;
   readonly draftCanSave: boolean;
   cancelDraft?(): void;
@@ -297,6 +320,8 @@ export interface Product<E extends EditorHost> {
   objectEscape?(props: PanelProps<E>, target: EventTarget | null): boolean;
   contextActions?(props: PanelProps<E>): readonly RibbonAction[];
   fileActions?(props: PanelProps<E>): readonly RibbonAction[];
+  readonly reservedCommandIds?: readonly string[];
+  readonly reservedCommandShortcuts?: readonly string[];
   commands?(props: PanelProps<E>): readonly CommandDefinition[];
 }
 export const mime: Record<EditorOutput["format"], string> = {
@@ -310,3 +335,17 @@ export const mime: Record<EditorOutput["format"], string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   pdf: "application/pdf",
 };
+const emptyFontProfile: Readonly<Record<string, string>> = Object.freeze({});
+export function editorFontProfile(controller: {
+  readonly getUiSnapshot: () => {
+    readonly file?:
+      { readonly profile?: Readonly<Record<string, string>> } | undefined;
+  };
+  readonly options: { readonly resources?: EditorResourceInput | undefined };
+}): Readonly<Record<string, string>> {
+  const loaded = controller.getUiSnapshot().file?.profile;
+  if (loaded) return loaded;
+  const resources = controller.options.resources;
+  if (resources && "profile" in resources) return resources.profile;
+  return emptyFontProfile;
+}

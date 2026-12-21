@@ -2,7 +2,7 @@
 
 查看签名覆盖范围，通过宿主签名器另存签署副本。
 
-状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P21](p21-typed-command-protocol.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P21](implemented/p21-typed-command-protocol.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与保护范围
 

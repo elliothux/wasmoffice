@@ -1,47 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct TrackingRequest {
-  revision : @common.RequestInt
-  author : @common.RequiredNullable[String]
-  date : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RevisionGeometryRequest {
-  revisionId : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ContentControlRequest {
-  revision : @common.RequestInt
-  id : @common.RequestInt
-  value : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ControlIdentityRequest {
-  revision : @common.RequestInt
-  id : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct TableFormulaRequest {
-  revision : @common.RequestInt
-  instruction : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ReviewViewRequest {
-  revision : @common.RequestInt
-  mode : String
-}
-
-///|
 let domain_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
@@ -102,7 +59,7 @@ let domain_handlers : Map[
     session.table_formula(@common.request_revision(input))
   },
   "setDocxTableFormula": (_context, session, input) => {
-    let request : TableFormulaRequest = @common.request(input)
+    let request : @proto.SetDocxTableFormulaRequest = @common.request(input)
     session.set_table_formula(request.revision.value, request.instruction)
   },
   "docxTracking": (_context, session, input) => {
@@ -110,7 +67,7 @@ let domain_handlers : Map[
     session.tracking(revision)
   },
   "setDocxTracking": (_context, session, input) => {
-    let command : TrackingRequest = @common.request(input)
+    let command : @proto.SetDocxTrackingRequest = @common.request(input)
     session.track_changes(
       command.revision.value,
       command.author.value,
@@ -125,14 +82,14 @@ let domain_handlers : Map[
     Json(session.review_view(@common.request_revision(input)))
   },
   "setDocxReviewView": (_context, session, input) => {
-    let request : ReviewViewRequest = @common.request(input)
+    let request : @proto.SetDocxReviewViewRequest = @common.request(input)
     session.set_review_view(request.revision.value, request.mode)
   },
   "docxContentControls": (_context, session, input) => {
     session.content_controls(@common.request_revision(input))
   },
   "setDocxContentControl": (_context, session, input) => {
-    let command : ContentControlRequest = @common.request(input)
+    let command : @proto.SetDocxContentControlRequest = @common.request(input)
     session.set_content_control(
       command.revision.value,
       command.id.value,
@@ -140,7 +97,7 @@ let domain_handlers : Map[
     )
   },
   "setDocxBoundControlData": (_context, session, input) => {
-    let command : ContentControlRequest = @common.request(input)
+    let command : @proto.SetDocxContentControlRequest = @common.request(input)
     session.set_bound_control_data(
       command.revision.value,
       command.id.value,
@@ -148,13 +105,15 @@ let domain_handlers : Map[
     )
   },
   "removeDocxContentControl": (_context, session, input) => {
-    let command : ControlIdentityRequest = @common.request(input)
+    let command : @proto.RemoveDocxContentControlRequest = @common.request(
+      input,
+    )
     session.remove_content_control(command.revision.value, command.id.value)
   },
   "docxRevisionGeometry": (context, session, input) => {
     let revision = @common.request_revision(input)
     let layout = context.current_layout(input)
-    let geometry : RevisionGeometryRequest = @common.request(input)
+    let geometry : @proto.DocxRevisionGeometryRequest = @common.request(input)
     {
       "layoutId": context.layout_id,
       "revision": layout.revision,

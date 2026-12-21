@@ -1,30 +1,10 @@
 ///|
-#derive(@json.FromJson)
-priv struct AnalysisInsertSettings {
-  pivot : String
-  field : @common.RequestInt
-  name : String
-  caption : String
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct AnalysisInsertRequest {
-  revision : @common.RequestInt
-  sheet : String
-  settings : AnalysisInsertSettings
-  profile : @common.RequestProfile
-}
-
-///|
 fn Context::analysis_insert_request(
   self : Context,
   request : Json,
   kind : String,
-) -> (@model.Session, AnalysisInsertRequest) raise @failure.Failure {
-  guard self.xlsx is Some(session) &&
+) -> (@model.Session, @proto.XlsxAnalysisInsertRequest) raise @failure.Failure {
+  guard self.xlsx is Some(host) &&
     request is { "settings": Object(fields), .. } &&
     fields.length() == 6 &&
     fields
@@ -37,7 +17,7 @@ fn Context::analysis_insert_request(
       "Native " + kind + " settings are required",
     )
   }
-  (session, @common.request(request))
+  (host.model(), @common.request(request))
 }
 
 ///|
@@ -87,33 +67,15 @@ fn Context::insert_xlsx_timeline(
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct AnalysisFrameSettings {
-  anchor : String
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-}
-
-///|
-fn AnalysisFrameSettings::rect(self : AnalysisFrameSettings) -> @layout.Border {
+fn analysis_frame_rect(
+  frame : @proto.XlsxAnalysisFrameSettings,
+) -> @layout.Border {
   {
-    x: self.x.value,
-    y: self.y.value,
-    width: self.width.value,
-    height: self.height.value,
+    x: frame.x.value,
+    y: frame.y.value,
+    width: frame.width.value,
+    height: frame.height.value,
   }
-}
-
-///|
-#derive(@json.FromJson)
-priv struct AnalysisFrameRequest {
-  revision : @common.RequestInt
-  sheet : String
-  objectId : String
-  frame : AnalysisFrameSettings
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -122,7 +84,7 @@ fn Context::set_xlsx_analysis_frame(
   request : Json,
   timeline~ : Bool = false,
 ) -> Json raise @failure.Failure {
-  guard self.xlsx is Some(session) &&
+  guard self.xlsx is Some(host) &&
     request is { "frame": Object(fields), .. } &&
     fields.length() == 5 &&
     fields
@@ -130,7 +92,8 @@ fn Context::set_xlsx_analysis_frame(
     .all(key => ["anchor", "x", "y", "width", "height"].contains(key)) else {
     @failure.reject("invalid-operation", "Native analysis frame is required")
   }
-  let command : AnalysisFrameRequest = @common.request(request)
+  let session = host.model()
+  let command : @proto.XlsxAnalysisFrameRequest = @common.request(request)
   let frame = command.frame
   let set_frame = if timeline {
     @model.Session::set_timeline_frame
@@ -143,7 +106,7 @@ fn Context::set_xlsx_analysis_frame(
     command.sheet,
     command.objectId,
     frame.anchor,
-    frame.rect(),
+    analysis_frame_rect(frame),
     self.probe,
     command.profile.value,
   )

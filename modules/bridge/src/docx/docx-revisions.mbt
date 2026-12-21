@@ -1,18 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct ResolveRevisionRequest {
-  action : String
-  ids : Array[String]
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ResolveRevisionEnvelope {
-  revision : @common.RequestInt
-  change : ResolveRevisionRequest
-}
-
-///|
 fn Context::resolve_revision_command(
   self : Context,
   session : @model.Session,
@@ -25,7 +11,7 @@ fn Context::resolve_revision_command(
     ids.length() <= @model.RevisionEntries else {
     @failure.reject("invalid-operation", "Invalid revision command")
   }
-  let envelope : ResolveRevisionEnvelope = @common.request(request)
+  let envelope : @proto.ResolveDocxRevisionsRequest = @common.request(request)
   let command = envelope.change
   guard ["accept", "reject"].contains(command.action) else {
     @failure.reject("invalid-operation", "Invalid revision command")

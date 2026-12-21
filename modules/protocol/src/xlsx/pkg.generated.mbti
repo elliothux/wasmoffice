@@ -1,0 +1,1249 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/protocol/xlsx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+pub fn operations() -> Array[@common.OperationSpec]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+pub(all) struct ApplyXlsxFormatRequest {
+  revision : @common.RequestInt
+  format : @json.Json
+}
+pub fn ApplyXlsxFormatRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct AutoFitXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  axis : String
+  first : @common.RequestInt
+  last : @common.RequestInt
+  profile : @common.RequestProfile
+}
+pub fn AutoFitXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct BindExternalWorkbookXlsxRequest {
+  revision : @common.RequestInt
+  name : String
+  bytes : @common.RequiredNullable[@common.AttachmentSlot]
+}
+pub fn BindExternalWorkbookXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CaptureDrawingXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  objectId : String
+  profile : @common.RequestProfile
+}
+pub fn CaptureDrawingXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ChartSeriesAtXlsxRequest {
+  revision : @common.RequestInt
+  layout : @common.RequestInt
+  objectId : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+}
+pub fn ChartSeriesAtXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ClearXlsxRequest {
+  revision : @common.RequestInt
+  mode : String
+}
+pub fn ClearXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CreateXlsxRequest {
+  budget : @common.ArchiveBudget
+  date : String?
+  randomSeed : @common.AttachmentSlot
+}
+pub fn CreateXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DelimitedOptions {
+  numbers : Bool
+  dates : Bool
+  formulas : Bool
+}
+pub fn DelimitedOptions::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DrawingFragmentImageXlsxRequest {
+  revision : @common.RequestInt
+  fragment : String
+}
+pub fn DrawingFragmentImageXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DrawingGestureXlsxRequest {
+  revision : @common.RequestInt
+  layout : @common.RequestInt
+  handle : @common.RequestInt
+  dx : @common.RequestNumber
+  dy : @common.RequestNumber
+  rotation : @common.RequestInt?
+  previewObjectId : String?
+  commit : Bool
+  viewport : XlsxDrawingViewport?
+  profile : @common.RequestProfile
+}
+pub fn DrawingGestureXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditThreadXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  change : @json.Json
+}
+pub fn EditThreadXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditXlsxSheetRequest {
+  revision : @common.RequestInt
+  sheet : String
+  change : @json.Json
+  date : String?
+  passwordSalt : @json.Json?
+}
+pub fn EditXlsxSheetRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportXlsxCsvRequest {
+  revision : @common.RequestInt
+  selection : Bool
+}
+pub fn ExportXlsxCsvRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportXlsxDocumentPdfRequest {
+  revision : @common.RequestInt?
+  sheet : String?
+  profile : @common.RequestProfile?
+  outputBytes : @common.RequestInt?
+}
+pub fn ExportXlsxDocumentPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportXlsxPdfRequest {
+  layoutId : @common.RequestInt
+  outputBytes : @common.RequestInt
+}
+pub fn ExportXlsxPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FillPreviewXlsxRequest {
+  layoutId : @common.RequestInt
+  target : @json.Json
+}
+pub fn FillPreviewXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FindXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  text : String
+  options : XlsxFindOptions
+}
+pub fn FindXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FormatXlsxCellsRequest {
+  revision : @common.RequestInt
+  patch : @json.Json
+}
+pub fn FormatXlsxCellsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FormulaAssistXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  source : String
+  caret : @common.RequestInt
+  layoutId : @common.RequestInt?
+}
+pub fn FormulaAssistXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FrameXlsxChartRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  settings : XlsxObjectFrameInput
+  profile : @common.RequestProfile
+}
+pub fn FrameXlsxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct GetXlsxCellRequest {
+  sheet : String
+  address : String
+}
+pub fn GetXlsxCellRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct GoalSeekXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  targetCell : String
+  targetValue : @common.RequestNumber
+  variableCell : String
+}
+pub fn GoalSeekXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct HitXlsxRequest {
+  layoutId : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+}
+pub fn HitXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImageXlsxRequest {
+  revision : @common.RequestInt
+  key : String
+  width : @common.RequestInt
+  height : @common.RequestInt
+  bytes : @common.AttachmentSlot
+}
+pub fn ImageXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImportXlsxDelimitedRequest {
+  bytes : @common.AttachmentSlot
+  budget : @common.ArchiveBudget
+  randomSeed : @common.AttachmentSlot
+  date : String?
+  delimiter : String
+  options : DelimitedOptions
+}
+pub fn ImportXlsxDelimitedRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertPictureXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  name : String
+  description : String
+  bytes : @common.AttachmentSlot
+  profile : @common.RequestProfile
+}
+pub fn InsertPictureXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertRangeXlsxChartRequest {
+  revision : @common.RequestInt
+  sheet : String
+  range : String
+  kind : String
+  title : String
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+pub fn InsertRangeXlsxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertShapeXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  kind : String
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  text : String
+  profile : @common.RequestProfile
+}
+pub fn InsertShapeXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertXlsxChartRequest {
+  revision : @common.RequestInt
+  sheet : String
+  settings : XlsxChartSettingsInput
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+pub fn InsertXlsxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct NavigateXlsxRequest {
+  revision : @common.RequestInt
+  direction : String
+  extend_flag : Bool
+}
+pub fn NavigateXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct NumberFormatSamplesXlsxRequest {
+  formats : Array[String]
+}
+pub fn NumberFormatSamplesXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct OpenXlsxRequest {
+  bytes : @common.AttachmentSlot
+  budget : @common.ArchiveBudget
+  randomSeed : @common.AttachmentSlot
+  date : String?
+}
+pub fn OpenXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PasteDrawingXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  fragment : String
+  profile : @common.RequestProfile
+}
+pub fn PasteDrawingXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PasteXlsxCellsRequest {
+  revision : @common.RequestInt
+  copied : @json.Json
+  mode : String
+  transpose : Bool
+  acceptWarnings : Bool
+}
+pub fn PasteXlsxCellsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PasteXlsxRequest {
+  revision : @common.RequestInt
+  text : String
+  acceptWarnings : Bool
+}
+pub fn PasteXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PictureResourceXlsxRequest {
+  revision : @common.RequestInt
+  bytes : @common.AttachmentSlot
+  preparePixels : Bool?
+}
+pub fn PictureResourceXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PivotPreviewXlsxRequest {
+  revision : @common.RequestInt
+  settings : @json.Json
+  part : String?
+}
+pub fn PivotPreviewXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PrepareImageXlsxRequest {
+  revision : @common.RequestInt
+  key : String
+  encodedImages : Bool?
+}
+pub fn PrepareImageXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PrintXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  options : @common.RequiredNullable[@json.Json]
+  profile : @common.RequestProfile
+}
+pub fn PrintXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct QueryXlsxRequest {
+  sheet : String?
+  range : String?
+}
+pub fn QueryXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RecalculateXlsxRequest {
+  revision : @common.RequestInt
+  date : String?
+}
+pub fn RecalculateXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplacePictureXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  bytes : @common.AttachmentSlot
+  profile : @common.RequestProfile
+}
+pub fn ReplacePictureXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceXlsxMatchesRequest {
+  revision : @common.RequestInt
+  sheet : String
+  text : String
+  options : XlsxFindOptions
+  replacement : String
+  index : @common.RequiredNullable[@common.RequestInt]?
+}
+pub fn ReplaceXlsxMatchesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  range : String
+  values : Array[Array[String]]
+  literal : Bool
+  acceptWarnings : Bool
+  date : String?
+  rich : ReplaceXlsxRichText?
+}
+pub fn ReplaceXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceXlsxRichText {
+  start : @common.RequestInt
+  end : @common.RequestInt
+  patch : @json.Json?
+}
+pub fn ReplaceXlsxRichText::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RotateDrawingXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  rotation : @common.RequestInt
+  profile : @common.RequestProfile
+}
+pub fn RotateDrawingXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct SaveXlsxRequest {
+  placeholder : Unit?
+}
+
+pub(all) struct SaveXlsxResult {
+  bytes : @common.OutputSlot
+}
+
+#derive(@json.FromJson)
+pub(all) struct SelectDrawingXlsxRequest {
+  revision : @common.RequestInt
+  layout : @common.RequestInt
+  objectId : @common.RequiredNullable[String]
+}
+pub fn SelectDrawingXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SelectXlsxRequest {
+  extend_flag : Bool?
+  append_flag : Bool?
+  revision : @common.RequestInt
+  sheet : String
+  range : String
+}
+pub fn SelectXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetIterationXlsxRequest {
+  revision : @common.RequestInt
+  iterate : Bool
+  maxIterations : @common.RequestInt
+  maxChange : @common.RequestNumber
+}
+pub fn SetIterationXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetPictureXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  settings : XlsxPictureSettingsInput
+  profile : @common.RequestProfile
+}
+pub fn SetPictureXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetShapeXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  settings : XlsxShapeSettingsInput
+  profile : @common.RequestProfile
+}
+pub fn SetShapeXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetXlsxCellRequest {
+  revision : @common.RequestInt
+  sheet : String
+  address : String
+  value : String
+  literal : Bool
+}
+pub fn SetXlsxCellRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetXlsxChartColorRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  series : @common.RequestInt
+  point : @common.RequiredNullable[@common.RequestInt]
+  color : @common.RequiredNullable[String]
+  profile : @common.RequestProfile
+}
+pub fn SetXlsxChartColorRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetXlsxChartRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  settings : XlsxChartSettingsInput
+  profile : @common.RequestProfile
+}
+pub fn SetXlsxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetXlsxFormulaRequest {
+  revision : @common.RequestInt
+  sheet : String
+  address : String
+  formula : String
+}
+pub fn SetXlsxFormulaRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SlicerGestureXlsxRequest {
+  revision : @common.RequestInt
+  layout : @common.RequestInt
+  objectId : String
+  first : @common.RequestInt
+  position : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  additive : Bool
+  commit : Bool
+  profile : @common.RequestProfile
+}
+pub fn SlicerGestureXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SlicerHover {
+  object : String
+  index : @common.RequestInt
+}
+pub fn SlicerHover::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SplitScroll {
+  rightScroll : @common.RequestNumber
+  bottomScroll : @common.RequestNumber
+  activePane : String
+}
+pub fn SplitScroll::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct StartXlsxReaderRequest {
+  size : @common.RequestInt64
+  budget : @common.ArchiveBudget
+  randomSeed : @common.AttachmentSlot
+  date : String?
+}
+pub fn StartXlsxReaderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ThreadsXlsxRequest {
+  revision : @common.RequestInt
+  sheet : String
+  cell : String
+}
+pub fn ThreadsXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct TimelineGestureXlsxRequest {
+  revision : @common.RequestInt
+  layout : @common.RequestInt
+  objectId : String
+  handle : @common.RequestInt
+  first : @common.RequestInt
+  position : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  commit : Bool
+  profile : @common.RequestProfile
+}
+pub fn TimelineGestureXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ViewportXlsxRequest {
+  sheet : String
+  scrollX : @common.RequestNumber
+  scrollY : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  profile : @common.RequestProfile
+  reveal : Bool
+  screenScale : @common.RequestNumber?
+  compactCells : Bool?
+  editingShapeText : String?
+  splitScroll : SplitScroll?
+  slicerHover : SlicerHover?
+}
+pub fn ViewportXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxAnalysisFrameRequest {
+  revision : @common.RequestInt
+  sheet : String
+  objectId : String
+  frame : XlsxAnalysisFrameSettings
+  profile : @common.RequestProfile
+}
+pub fn XlsxAnalysisFrameRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxAnalysisFrameSettings {
+  anchor : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn XlsxAnalysisFrameSettings::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxAnalysisInsertRequest {
+  revision : @common.RequestInt
+  sheet : String
+  settings : XlsxAnalysisInsertSettings
+  profile : @common.RequestProfile
+}
+pub fn XlsxAnalysisInsertRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxAnalysisInsertSettings {
+  pivot : String
+  field : @common.RequestInt
+  name : String
+  caption : String
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn XlsxAnalysisInsertSettings::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxAnalysisPreview {
+  query : @common.RequiredNullable[XlsxQuery]
+  drawing : @common.RequiredNullable[XlsxViewport]
+}
+
+pub(all) struct XlsxCellEditResult {
+  revision : Int32
+  cell : XlsxCellSnapshot
+}
+
+pub(all) struct XlsxCellRange {
+  top : Int32
+  left : Int32
+  bottom : Int32
+  right : Int32
+}
+
+pub(all) struct XlsxCellSnapshot {
+  address : String
+  kind : String
+  value : @json.Json
+  formula : @common.RequiredNullable[String]
+  display : String
+}
+
+pub(all) struct XlsxChartDetail {
+  revision : Int32
+  sheet : String
+  reason : String
+  items : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxChartSettingsInput {
+  kind : String
+  title : String
+  label : String
+  legend : String
+  holeSize : @common.RequiredNullable[@common.RequestInt]
+  categories : String
+  names : Array[String]
+  values : Array[String]
+}
+pub fn XlsxChartSettingsInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxConsolidationPreview {
+  sources : Array[XlsxConsolidationSource]
+  target : String
+  operation : String
+  leftLabels : Bool
+  revision : Int32
+  sheet : String
+  resultRange : String
+  overwrittenCells : Int32
+  preview : Array[Array[String]]
+}
+
+pub(all) struct XlsxConsolidationSource {
+  sheet : String
+  range : String
+}
+
+pub(all) struct XlsxCopiedCells {
+  top : Int32
+  left : Int32
+  date1904 : Bool
+  cells : Array[Array[@json.Json]]
+  merges : Array[XlsxCellRange]
+  conditional : Array[@json.Json]
+  validations : Array[@json.Json]
+  hyperlinks : Array[@json.Json]
+  notes : @common.RequiredNullable[@json.Json]
+  sparklines : Array[@json.Json]
+}
+
+pub(all) struct XlsxCopiedDrawing {
+  fragment : String
+  text : String
+}
+
+pub(all) struct XlsxCopiedFormat {
+  cells : Array[Array[@json.Json]]
+  merges : Array[XlsxCellRange]
+}
+
+pub(all) struct XlsxCopyResult {
+  text : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxDataPreviewRequest {
+  revision : @common.RequestInt
+  sheet : String
+  settings : @json.Json
+}
+pub fn XlsxDataPreviewRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxDimensionsInfo {
+  rowHeight : @common.RequiredNullable[Double]
+  columnWidth : @common.RequiredNullable[Double]
+  readOnlyReason : String
+}
+
+pub(all) struct XlsxDrawRect {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+pub(all) struct XlsxDrawingImage {
+  bytes : @common.NullableOutputSlot
+}
+
+pub(all) struct XlsxDrawingPreview {
+  query : @common.RequiredNullable[XlsxQuery]
+  drawing : @common.RequiredNullable[XlsxViewport]
+  selection : XlsxDrawingSelection
+}
+
+pub(all) struct XlsxDrawingRegion {
+  rect : XlsxDrawRect
+  clip : XlsxDrawRect
+  frame : XlsxDrawRect?
+  pane : XlsxDrawRect?
+}
+
+pub(all) struct XlsxDrawingSelection {
+  revision : Int32
+  sheet : String
+  id : @common.RequiredNullable[String]
+  regions : Array[XlsxDrawingRegion]
+  rotation : Double?
+  canRotate : Bool?
+  canMove : Bool?
+  canResize : Bool?
+  shapeText : String?
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxDrawingViewport {
+  originX : @common.RequestNumber
+  originY : @common.RequestNumber
+  scrollX : @common.RequestNumber
+  scrollY : @common.RequestNumber
+}
+pub fn XlsxDrawingViewport::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxDuplicatesPreview {
+  range : String
+  header : Bool
+  columns : Array[Int32]
+  totalRow : Bool
+  revision : Int32
+  sheet : String
+  keptRows : Array[Int32]
+  removedRows : Array[Int32]
+  resultRange : String
+  preview : Array[Array[String]]
+}
+
+pub(all) struct XlsxExternalWorkbookInfo {
+  name : String
+  status : String
+}
+
+pub(all) struct XlsxFillPreview {
+  source : String
+  range : String
+  direction : String
+  mode : String
+  geometry : XlsxSelectionGeometry
+  end : XlsxSelectionGeometry
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxFindOptions {
+  matchCase : Bool
+  wholeCell : Bool
+  formulas : Bool
+  workbook : Bool
+}
+pub fn XlsxFindOptions::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxFindResult {
+  revision : Int32
+  truncated : Bool
+  matches : Array[XlsxSearchMatch]
+}
+
+pub(all) struct XlsxFormulaAssist {
+  completion : @common.RequiredNullable[XlsxFormulaCompletion]
+  call : @common.RequiredNullable[XlsxFormulaCallTip]
+  references : Array[XlsxFormulaReference]
+}
+
+pub(all) struct XlsxFormulaCallTip {
+  signature : XlsxFormulaSignature
+  argument : Int32
+}
+
+pub(all) struct XlsxFormulaCompletion {
+  start : Int32
+  end : Int32
+  appendParen : Bool
+  functions : Array[XlsxFormulaSignature]
+}
+
+pub(all) struct XlsxFormulaReference {
+  label : String
+  sheet : String
+  range : XlsxCellRange
+  rects : Array[XlsxDrawRect]
+}
+
+pub(all) struct XlsxFormulaSignature {
+  name : String
+  parameters : Array[String]
+}
+
+pub(all) struct XlsxFrozenInfo {
+  rows : Int32
+  columns : Int32
+  readOnlyReason : String
+}
+
+pub(all) struct XlsxGoalSeekResult {
+  solution : Double
+  reached : Double
+  iterations : Int32
+  query : XlsxQuery
+}
+
+pub(all) struct XlsxHit {
+  address : String
+}
+
+pub(all) struct XlsxImageResult {
+  key : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct XlsxInputLimits {
+  fontBytes : Int32
+  exportBytes : Int32
+  drawingFragmentUnits : Int32
+  imageBytes : Int32
+  rgbaBytes : Int32
+  delimitedBytes : Int32
+  externalWorkbookBytes : Int32
+}
+
+pub(all) struct XlsxIterationInfo {
+  iterate : Bool
+  maxIterations : Int32
+  maxChange : Double
+}
+
+pub(all) struct XlsxMergingInfo {
+  range : String
+  ranges : Array[String]
+  merged : Bool
+  discarded : Int32
+  discardedNotes : Int32
+  mergeReason : String
+  unmergeReason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxObjectFrameInput {
+  anchor : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  name : String
+  description : String
+}
+pub fn XlsxObjectFrameInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxObjectIdRequest {
+  revision : @common.RequestInt
+  sheet : String
+  id : String
+  profile : @common.RequestProfile
+}
+pub fn XlsxObjectIdRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxPdfOutputResult {
+  bytes : @common.OutputSlot
+}
+
+pub(all) struct XlsxPictureResource {
+  revision : Int32
+  key : String
+  width : Int32
+  height : Int32
+  allowTranspose : Bool?
+  bytes : @common.OutputSlot?
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxPictureSettingsInput {
+  anchor : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  name : String
+  description : String
+  crop : Array[@common.RequestNumber]
+}
+pub fn XlsxPictureSettingsInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxPictures {
+  revision : Int32
+  sheet : String
+  reason : String
+  items : Array[@json.Json]
+}
+
+pub(all) struct XlsxPivotPreview {
+  revision : Int32
+  settings : @json.Json
+  fields : Array[String]
+  rowFields : Array[Int32]
+  columnFields : Array[Int32]
+  recordCount : Int32
+  filteredCount : Int32
+  filterItems : Array[Array[@json.Json]]
+  baseItems : Array[Array[@json.Json]]
+  groups : Int32
+  truncated : Bool
+  columnMembers : Array[@json.Json]
+  columnTotals : Array[Array[@json.Json]]
+  rows : Array[@json.Json]
+  total : Array[@json.Json]
+}
+
+pub(all) struct XlsxPivots {
+  revision : Int32
+  items : Array[@json.Json]
+}
+
+pub(all) struct XlsxPrintLayout {
+  id : Int32
+  revision : Int32
+  sheet : String
+  sceneSlot : @common.SceneSlot
+  images : Array[String]
+  outlines : Array[@json.Json]
+}
+
+pub(all) struct XlsxQuery {
+  sparklines : @json.Json
+  protection : @json.Json
+  workbookProtection : @json.Json
+  tables : Array[@json.Json]
+  tableStyles : Array[@json.Json]
+  outline : @json.Json
+  hyperlink : @json.Json
+  note : @json.Json
+  names : @json.Json
+  statistics : @json.Json
+  filter : @json.Json
+  conditionalFormats : @json.Json
+  dataValidation : @json.Json
+  printSetup : @json.Json
+  printRange : @json.Json
+  headerFooter : @json.Json
+  revision : Int32
+  contentRevision : Int32
+  mainPart : String
+  fontKeys : Array[String]
+  normalFont : String
+  merging : XlsxMergingInfo
+  sheets : Array[XlsxSheetInfo]
+  sheet : String
+  hasDrawing : Bool
+  cells : Array[@json.Json]
+  selection : XlsxSelectionSummary
+  canUndo : Bool
+  canRedo : Bool
+  historyBytes : Int32
+  readOnlyReason : String
+  sheetEditReason : String
+  sheetRenameReason : String
+  sheetCopyReason : String
+  sheetDeleteReason : String
+  dimensions : XlsxDimensionsInfo
+  frozen : XlsxFrozenInfo
+  split : @common.RequiredNullable[@json.Json]
+  splitEditReason : String
+  view : XlsxViewInfo
+  formatting : @json.Json
+  diagnostics : Array[String]
+  date1904 : Bool
+  iteration : XlsxIterationInfo
+  externalReferences : Array[XlsxExternalWorkbookInfo]
+}
+
+pub(all) struct XlsxSearchMatch {
+  sheet : String
+  name : String
+  address : String
+  hidden : Bool
+  snippet : String
+  reason : String
+}
+
+pub(all) struct XlsxSelectionGeometry {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  rects : Array[XlsxDrawRect]
+  spillRects : Array[XlsxDrawRect]
+}
+
+pub(all) struct XlsxSelectionSummary {
+  sheet : String
+  range : XlsxCellRange
+  address : String
+  anchor : String
+  areas : Array[XlsxCellRange]
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxShapeInsetsInput {
+  left : @common.RequestNumber
+  top : @common.RequestNumber
+  right : @common.RequestNumber
+  bottom : @common.RequestNumber
+}
+pub fn XlsxShapeInsetsInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxShapeSettingsInput {
+  kind : String
+  anchor : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  name : String
+  description : String
+  fill : @common.RequiredNullable[String]
+  stroke : @common.RequiredNullable[String]
+  lineWidth : @common.RequestNumber
+  text : String
+  font : String
+  bold : Bool
+  italic : Bool
+  size : @common.RequestNumber
+  color : String
+  wrap : Bool
+  align : String
+  vertical : String
+  insets : XlsxShapeInsetsInput
+}
+pub fn XlsxShapeSettingsInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxShapes {
+  revision : Int32
+  sheet : String
+  reason : String
+  items : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct XlsxSheetInfo {
+  id : String
+  name : String
+  state : String
+  kind : String
+  is_protected : Bool
+}
+pub fn XlsxSheetInfo::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxSheetProfileRequest {
+  revision : @common.RequestInt
+  sheet : String
+  profile : @common.RequestProfile
+}
+pub fn XlsxSheetProfileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxSheetRevisionRequest {
+  revision : @common.RequestInt
+  sheet : String
+}
+pub fn XlsxSheetRevisionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct XlsxSlicers {
+  revision : Int32
+  sheet : String
+  reason : String
+  items : Array[@json.Json]
+}
+
+pub(all) struct XlsxSubtotalGroup {
+  label : String
+  firstRow : Int32
+  lastRow : Int32
+  totalRow : Int32
+}
+
+pub(all) struct XlsxSubtotalsPreview {
+  range : String
+  groupColumn : Int32
+  valueColumn : Int32
+  operation : String
+  revision : Int32
+  sheet : String
+  resultRange : String
+  grandTotalRow : Int32
+  groups : Array[XlsxSubtotalGroup]
+  preview : Array[Array[String]]
+}
+
+pub(all) struct XlsxTextColumnsPreview {
+  range : String
+  delimiter : String?
+  breaks : Array[Int32]?
+  types : Array[String]
+  formulas : Bool
+  revision : Int32
+  sheet : String
+  resultRange : String
+  columns : Int32
+  overwrittenCells : Int32
+  splitColumns : Int32
+  preview : Array[Array[String]]
+}
+
+pub(all) struct XlsxThreadItem {
+  id : String
+  parentId : @common.RequiredNullable[String]
+  personId : String
+  author : String
+  date : String
+  text : String
+  resolved : Bool
+}
+
+pub(all) struct XlsxThreads {
+  revision : Int32
+  sheet : String
+  cell : String
+  reason : String
+  items : Array[XlsxThreadItem]
+}
+
+pub(all) struct XlsxTimelines {
+  revision : Int32
+  sheet : String
+  reason : String
+  items : Array[@json.Json]
+}
+
+pub(all) struct XlsxViewInfo {
+  gridLines : Bool
+  headings : Bool
+  rtl : Bool
+  formulas : Bool
+  zoomScale : Int32
+  readOnlyReason : String
+}
+
+pub(all) struct XlsxViewport {
+  id : Int32
+  revision : Int32
+  sheet : String
+  scrollX : Double
+  scrollY : Double
+  extentWidth : Double
+  extentHeight : Double
+  headerWidth : Double
+  headerHeight : Double
+  rtl : Bool
+  cells : Array[@json.Json]
+  notes : Array[@json.Json]
+  objects : Array[@json.Json]
+  rows : Array[@json.Json]
+  columns : Array[@json.Json]
+  diagnostics : Array[String]
+  split : @json.Json?
+  sceneSlot : @common.SceneSlot
+  images : Array[String]
+  outlines : Array[@json.Json]
+}
+
+// Type aliases
+pub type XlsxChartSeriesHit = @common.RequiredNullable[Int32]
+
+pub type XlsxGoalSeekStep = Bool
+
+pub type XlsxNumberFormatSamples = Array[String]
+
+// Traits

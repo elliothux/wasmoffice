@@ -19,25 +19,6 @@ pub fn field_string(json : Json, key : String) -> String raise @failure.Failure 
 }
 
 ///|
-pub fn font_profile(input : Json) -> Map[String, String] raise @failure.Failure {
-  guard input is Object(fields) && fields.length() <= 256 else {
-    @failure.reject(
-      "invalid-operation", "Explicit bounded font profile is required",
-    )
-  }
-  let profile : Map[String, String] = Map([])
-  for key, value in fields {
-    guard value is String(identity) &&
-      key.length() <= 256 &&
-      identity.length() <= 256 else {
-      @failure.reject("invalid-operation", "Invalid font profile")
-    }
-    profile[key] = identity
-  }
-  profile
-}
-
-///|
 #derive(ToJson)
 priv struct SuccessResponse {
   ok : Bool

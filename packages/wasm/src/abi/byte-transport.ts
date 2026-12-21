@@ -1,3 +1,5 @@
+import type { WasmExports } from "../loader.js";
+
 const maxInputBytes = 256 * 1024 * 1024;
 
 export const byteTransportExports = [
@@ -10,7 +12,7 @@ export const byteTransportExports = [
 ] as const;
 
 function byteFunction(
-  exports: WebAssembly.Exports,
+  exports: WasmExports,
   name: (typeof byteTransportExports)[number],
 ) {
   const fn = exports[name];
@@ -28,7 +30,7 @@ export class ByteTransport {
   private readonly makeInputs;
   private readonly push;
 
-  constructor(exports: WebAssembly.Exports) {
+  constructor(exports: WasmExports) {
     const memory = exports.abi_memory;
     if (!(memory instanceof WebAssembly.Memory))
       throw new Error("Missing Wasm byte memory");

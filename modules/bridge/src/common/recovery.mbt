@@ -1,6 +1,6 @@
 ///|
-pub struct RecoveryCursor {
-  priv mut sequence : Int32
+struct RecoveryCursor {
+  mut sequence : Int32
 }
 
 ///|

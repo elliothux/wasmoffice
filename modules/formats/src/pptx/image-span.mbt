@@ -11,6 +11,9 @@ fn Session::known_stored_image(
     self.current().image_keys().contains(key) else {
     @failure.reject("invalid-image", "Unknown presentation image")
   }
+  guard !self.media.contains(key) else {
+    @failure.reject("unsupported-package", "Modified image has no stored span")
+  }
 }
 
 ///|

@@ -47,9 +47,7 @@ type CircularFill
 
 type CircularSeries
 
-pub struct CombinationChart {
-  // private fields
-}
+type CombinationChart
 
 pub struct ExtendedChart {
   kind : String

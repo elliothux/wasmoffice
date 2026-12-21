@@ -1,3 +1,11 @@
 export * from "./pptx.js";
 export * from "./presentation-editor.js";
+export { PresentationCanvas } from "./presentation-canvas.js";
+export { mountWebEditor } from "./web-mount.js";
+export { PresentationInputError } from "./presentation-input-error.js";
+export { pptxReason } from "./presentation-messages.js";
+export * from "./presentation-object-edit.js";
+export * from "./presentation-selection.js";
+export * from "./presentation-semantics.js";
+export * from "./presentation-transform.js";
 export type { PresentationSearchResult } from "./presentation-search.js";

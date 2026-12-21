@@ -9,28 +9,23 @@ fn Context::dispatch(
   let command : @common.OperationRequest = @common.request(request)
   let operation = command.operation
   if @common.is_recovery_step(operation) {
-    guard self.docx is Some(session) else {
+    guard self.docx is Some(host) else {
       @failure.reject("session-required", "Open a document before recovery")
     }
-    let point = self.recovery.step(
-      operation,
-      request,
-      session.current_revision(),
-    )
+    let point = self.recovery.step(operation, request, host.revision())
     return point
   }
-  if self.docx is Some(session) &&
-    request is { "trackingDate": String(date), .. } {
-    session.tracking_clock(date)
+  if self.docx is Some(host) && request is { "trackingDate": String(date), .. } {
+    host.model().tracking_clock(date)
   }
   if lifecycle_handlers.get(operation) is Some(handler) {
     return handler(self, request)
   }
   if session_handlers.get(operation) is Some(handler) {
-    guard self.docx is Some(session) else {
+    guard self.docx is Some(host) else {
       @failure.reject("invalid-operation", "Open a DOCX session first")
     }
-    let value = handler(self, session, request) catch {
+    let value = handler(self, host.model(), request) catch {
       @failure.Failure(..) as error => {
         if self.ranged is Some(ranged) {
           ranged.ranges.require_ranges()

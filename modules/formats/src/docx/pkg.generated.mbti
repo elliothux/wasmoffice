@@ -205,9 +205,7 @@ pub(all) enum FormatChange[T] {
 pub fn[T : Eq] FormatChange::equal(Self[T], Self[T]) -> Bool
 pub fn[T : Eq] FormatChange::not_equal(Self[T], Self[T]) -> Bool
 
-pub struct FormattingQuery {
-  // private fields
-}
+type FormattingQuery
 pub fn FormattingQuery::has_table(Self) -> Bool
 pub fn FormattingQuery::has_table_cells(Self) -> Bool
 pub fn FormattingQuery::to_json(Self) -> @json.Json
@@ -338,9 +336,7 @@ pub fn Selection::equal(Self, Self) -> Bool
 pub fn Selection::not_equal(Self, Self) -> Bool
 pub fn Selection::to_json(Self) -> @json.Json
 
-pub struct Session {
-  // private fields
-}
+type Session
 pub fn Session::apply_format(Self, Int32, Selection, CharacterFormat, ParagraphFormat, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::begin_composition(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::begin_drawing_gesture(Self, Int32, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
@@ -391,6 +387,7 @@ pub fn Session::edit_text_box(Self, Int32, Int32, @layout.DrawingTextBoxProperti
 pub fn Session::enter(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::erase_ink(Self, Int32, @layout.Layout, Int32, Double, Double) -> @json.Json raise @failure.Failure
 pub fn Session::export_markup(Self, Int32, String, Int32, layout? : @layout.Layout) -> Bytes raise @failure.Failure
+pub fn Session::fill_template(Self, Int32, Array[(String, String)]) -> (Int32, @json.Json) raise @failure.Failure
 pub fn Session::find(Self, Int32, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::finish_drawing_gesture(Self, Int32, Int32, Double, Double, page? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::flow(Self, retain_text? : Bool) -> @layout.Flow raise @failure.Failure
@@ -438,9 +435,11 @@ pub fn Session::remove_content_control(Self, Int32, Int32) -> @json.Json raise @
 pub fn Session::remove_note(Self, Int32, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::replace(Self, Int32, Int32, String) -> Int32 raise @failure.Failure
 pub fn Session::replace_all(Self, Int32, String, FindOptions, String) -> @json.Json raise @failure.Failure
+pub fn Session::replace_all_counted(Self, Int32, String, FindOptions, String) -> (Int32, @json.Json) raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, Array[Selection], String) -> @json.Json raise @failure.Failure
 pub fn Session::replace_picture(Self, Int32, Int32, Bytes) -> @json.Json raise @failure.Failure
 pub fn Session::replace_range(Self, Int32, Selection, String, input_group? : Int32?) -> @json.Json raise @failure.Failure
+pub fn Session::replace_selections(Self, Int32, Array[(Selection, String)]) -> @json.Json raise @failure.Failure
 pub fn Session::replace_tracked_text(Self, Int32, Selection, String, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::resolve_revisions(Self, Int32, Array[String], Bool) -> @json.Json raise @failure.Failure
 pub fn Session::review_bars(Self, @layout.Layout) -> @layout.Layout raise @failure.Failure

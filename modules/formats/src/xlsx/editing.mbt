@@ -282,6 +282,27 @@ fn Sheet::prepare(
 }
 
 ///|
+/// Resolve a single A1 cell address to its merged-cell anchor address.
+pub fn Session::cell_anchor(
+  self : Session,
+  sheet : String,
+  address : String,
+) -> String raise @failure.Failure {
+  self.check()
+  let index = self.sheet_index(sheet)
+  let current = self.sheets[index]
+  let parsed = Range::parse(address)
+  guard parsed.top == parsed.bottom && parsed.left == parsed.right else {
+    @failure.reject(
+      "invalid-operation",
+      "Expected a single cell address: \"\{address}\"",
+    )
+  }
+  let merged = current.cell_range({ row: parsed.top, column: parsed.left, })
+  Address::{ row: merged.top, column: merged.left, }.name()
+}
+
+///|
 pub fn Session::replace(
   self : Session,
   revision : Int32,

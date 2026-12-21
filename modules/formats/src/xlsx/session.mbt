@@ -24,53 +24,53 @@ priv struct History {
 }
 
 ///|
-pub struct Session {
-  priv opc : @opc.Package
-  priv main : String
-  priv mut workbook : @xml.Document
-  priv mut parts : Map[String, @xml.Document]
-  priv mut media : Map[String, Bytes]
-  priv mut removed : Array[String]
-  priv mut next_sheet : Int32
-  priv budget : @archive.Budget
-  priv strings : Array[(String, Bool)]
-  priv strings_part : String?
-  priv original_font_count : Int32
-  priv mut styles : Array[CellStyle]
-  priv theme : Array[String]
-  priv normal_font : String
-  priv normal_size : Double
-  priv mut font_context : (@layout.TextProbe, Map[String, String])?
-  priv date1904 : Bool
-  priv random : @random.Rand?
-  priv mut calendar_date : (Int32, Int32, Int32)?
-  priv mut calendar_time : Double
-  priv mut sheets : Array[Sheet]
-  priv mut selection : (String, Range)
-  priv mut prior_areas : Array[Range]
-  priv mut prior_endpoints : Array[(Address, Address)]
-  priv mut drawing_selection : (String, String)?
-  priv slicer_scrolls : Map[(String, String), Int32]
-  priv mut anchor : Address
-  priv mut focus : Address
-  priv mut grid : Grid?
-  priv mut grid_id : Int32
-  priv mut revision : Int32
-  priv mut content_revision : Int32
-  priv mut read_cache : ReadCache?
-  priv mut measured_rows : Map[String, MeasuredRows]
-  priv history : Array[History]
-  priv redo : Array[History]
-  priv mut history_bytes : Int32
-  priv mut read_only : String
-  priv mut calculation : Calculation?
-  priv mut chart_bindings : Array[(Int32, Range)]?
-  priv mut closed : Bool
-  priv diagnostics : Array[String]
-  priv external_links : Array[ExternalLink]
-  priv mut external_bindings : Map[String, ExternalWorkbook]
-  priv dynamic_metadata : DynamicMetadata
-  priv mut row_blocks : RowBlocks?
+struct Session {
+  opc : @opc.Package
+  main : String
+  mut workbook : @xml.Document
+  mut parts : Map[String, @xml.Document]
+  mut media : Map[String, Bytes]
+  mut removed : Array[String]
+  mut next_sheet : Int32
+  budget : @archive.Budget
+  strings : Array[(String, Bool)]
+  strings_part : String?
+  original_font_count : Int32
+  mut styles : Array[CellStyle]
+  theme : Array[String]
+  normal_font : String
+  normal_size : Double
+  mut font_context : (@layout.TextProbe, Map[String, String])?
+  date1904 : Bool
+  random : @random.Rand?
+  mut calendar_date : (Int32, Int32, Int32)?
+  mut calendar_time : Double
+  mut sheets : Array[Sheet]
+  mut selection : (String, Range)
+  mut prior_areas : Array[Range]
+  mut prior_endpoints : Array[(Address, Address)]
+  mut drawing_selection : (String, String)?
+  slicer_scrolls : Map[(String, String), Int32]
+  mut anchor : Address
+  mut focus : Address
+  mut grid : Grid?
+  mut grid_id : Int32
+  mut revision : Int32
+  mut content_revision : Int32
+  mut read_cache : ReadCache?
+  mut measured_rows : Map[String, MeasuredRows]
+  history : Array[History]
+  redo : Array[History]
+  mut history_bytes : Int32
+  mut read_only : String
+  mut calculation : Calculation?
+  mut chart_bindings : Array[(Int32, Range)]?
+  mut closed : Bool
+  diagnostics : Array[String]
+  external_links : Array[ExternalLink]
+  mut external_bindings : Map[String, ExternalWorkbook]
+  dynamic_metadata : DynamicMetadata
+  mut row_blocks : RowBlocks?
 }
 
 ///|

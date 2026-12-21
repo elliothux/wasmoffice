@@ -237,6 +237,9 @@ pub fn Session::media_span(
     )
   }
   self.check_media_budget(self.relationships(), self.media)
+  guard !self.media.contains(key) && !self.external_media.contains(key) else {
+    @failure.reject("unsupported-package", "Modified media has no stored span")
+  }
   self.opc.stored_span(key)
 }
 

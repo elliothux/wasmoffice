@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-wasm/common"
+
+// Values
+pub fn abi_byte_length(Bytes) -> Int32
+
+pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
+
+pub fn abi_new_inputs() -> @wasmoffice/bridge/common.InputBytes
+
+pub fn abi_push_bytes(@wasmoffice/bridge/common.InputBytes, FixedArray[Byte]) -> Unit
+
+pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
+
+pub fn abi_version() -> Int32
+
+pub fn abi_write_bytes(FixedArray[Byte], Int32, Int32) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,56 @@
+{
+  "name": "@wasmoffice/react",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "files": [
+    "src",
+    "dist",
+    "NOTICE",
+    "UNICODE-LICENSE"
+  ],
+  "exports": {
+    "./docx": {
+      "types": "./dist/types/docx/index.d.ts",
+      "default": "./dist/docx/index.js"
+    },
+    "./xlsx": {
+      "types": "./dist/types/xlsx/index.d.ts",
+      "default": "./dist/xlsx/index.js"
+    },
+    "./pptx": {
+      "types": "./dist/types/pptx/index.d.ts",
+      "default": "./dist/pptx/index.js"
+    },
+    "./pdf": {
+      "types": "./dist/types/pdf/index.d.ts",
+      "default": "./dist/pdf/index.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/wasm": "0.0.1",
+    "@wasmoffice/web-core": "0.0.1",
+    "@wasmoffice/docx": "0.0.1",
+    "@wasmoffice/xlsx": "0.0.1",
+    "@wasmoffice/pptx": "0.0.1",
+    "@wasmoffice/pdf": "0.0.1"
+  },
+  "peerDependencies": {
+    "@wasmoffice/ui": "0.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

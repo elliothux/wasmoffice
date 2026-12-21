@@ -37,7 +37,7 @@ These rules summarize dualface/ste-zh for user-facing replies.
 
 - MoonBit owns document state, editing, layout, and serialization. TypeScript handles platform events, Worker communication, and rendering. Follow the [SDK contract](docs/references/sdk.md).
 - Use strict TypeScript. Do not bypass errors with `any`, `@ts-ignore`, `@ts-nocheck`, double assertions, or relaxed compiler options.
-- Keep first-party source files within 800 lines. Split by responsibility and export from the owning module.
+- Keep hand-written first-party source files within 1000 lines (enforced by check:lines and oxlint; *.generated.* files are excluded). Split by responsibility and export from the owning module.
 - Use pinned toolchains and one lockfile per ecosystem. Regenerate generated files with their tools. Commands and module boundaries belong in [development](docs/references/development.md).
 - Prefer ONLYOFFICE [core](https://github.com/ONLYOFFICE/core) and [sdkjs](https://github.com/ONLYOFFICE/sdkjs) for Office implementation, layout, algorithms, compatibility behavior, and independent test baselines. Use [LibreOffice](https://github.com/LibreOffice/core) second and [Collabora](https://github.com/CollaboraOnline/online.mirror) for supplementary browser cases. GenOffice defines feature and UI targets, not the Office engine implementation.
 - Resolve implementation reference conflicts in that order within the format scope, honoring explicit user choices. Inspect upstream behavior and tests; preserve licenses and source attribution.
@@ -50,7 +50,7 @@ These rules summarize dualface/ste-zh for user-facing replies.
 - Use focused checks by default. Run the full suite only when focused checks cannot cover a named risk across the affected feature flows. Explain that risk first. Reuse applicable results and deliver once sufficient checks pass.
 - Keep expectations independent. Never special-case fixtures in product code, weaken assertions, or hide failures to obtain a pass.
 - Treat `test-lab/` as private resources governed by this file. Keep public builds independent of it. Execution details belong in [testing](docs/references/testing.md).
-- Keep temporary output in `.temp/<purpose>/`, with one current run and one necessary baseline. Check combined root/private usage before expensive work; stop new runs at 2 GiB. Clean authorized task-owned output while preserving compact failure evidence. Keep standard build output in its normal location.
+- Keep temporary output in `.temp/<purpose>/`, with one current run and one necessary baseline. Check combined root/private usage before expensive work; stop new runs at 20 GiB. Clean authorized task-owned output while preserving compact failure evidence. Keep standard build output in its normal location.
 
 ## Documentation
 

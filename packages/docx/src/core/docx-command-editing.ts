@@ -332,6 +332,66 @@ export const docxEditingCommands = {
       text,
     }).revision;
   },
+  replaceAllDocx(
+    session: DocxRuntime,
+    {
+      revision,
+      query,
+      replacement,
+      matchCase,
+      wholeWord,
+    }: {
+      revision: number;
+      query: string;
+      replacement: string;
+      matchCase?: boolean | undefined;
+      wholeWord?: boolean | undefined;
+    },
+  ): { replacements: number; state: EditState } {
+    return session.call<{ replacements: number; state: EditState }>({
+      operation: "replaceAllDocx",
+      revision,
+      query,
+      replacement,
+      ...(matchCase === undefined ? {} : { matchCase }),
+      ...(wholeWord === undefined ? {} : { wholeWord }),
+    });
+  },
+  fillDocxTemplate(
+    session: DocxRuntime,
+    {
+      revision,
+      entries,
+    }: {
+      revision: number;
+      entries: readonly { key: string; value: string }[];
+    },
+  ): { replacements: number; state: EditState } {
+    return session.call<{ replacements: number; state: EditState }>({
+      operation: "fillDocxTemplate",
+      revision,
+      entries,
+    });
+  },
+  extractDocxText(session: DocxRuntime, _command: object): { text: string } {
+    return session.call<{ text: string }>({ operation: "extractDocxText" });
+  },
+  exportDocxPdf(
+    session: DocxRuntime,
+    {
+      profile,
+      outputBytes,
+    }: {
+      profile?: Record<string, string> | undefined;
+      outputBytes?: number | undefined;
+    },
+  ): Uint8Array {
+    return session.bytes({
+      operation: "exportDocxPdf",
+      ...(profile === undefined ? {} : { profile }),
+      ...(outputBytes === undefined ? {} : { outputBytes }),
+    });
+  },
   saveDocx(session: DocxRuntime, _command: object): Uint8Array {
     return session.bytes({ operation: "saveDocx" });
   },

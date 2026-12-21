@@ -1,0 +1,15 @@
+import {
+  "wasmoffice/core/failure",
+  "wasmoffice/bridge/common",
+  "wasmoffice/bridge/docx" @bridge_docx,
+  "wasmoffice/bridge/xlsx" @bridge_xlsx,
+  "wasmoffice/bridge/pptx" @bridge_pptx,
+  "wasmoffice/bridge/pdf" @bridge_pdf,
+}
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/ffi-native" @ffi_native,
+} for "test"
+
+supported_targets = "native"

@@ -75,29 +75,14 @@ fn RangeInput::cancel(self : RangeInput) -> Unit {
 ///|
 fn encode_pdf_export_images(
   state : PdfExportState,
-  session : @model.Session,
+  host : @sdk_host.PptxHost,
   images : @layout.Images,
   checkpoint : () -> Unit,
 ) -> Unit raise @failure.Failure {
   while state.next_index < state.image_keys.length() {
     let key = state.image_keys[state.next_index]
     if !state.encoded.contains(key) {
-      let source = match session.decode_image_for_export(key.0) {
-        Some(image) => image
-        None => images.get(key.0)
-      }
-      if source.rgba.is_empty() {
-        @failure.reject(
-          "missing-image",
-          "PDF export requires image pixels",
-          part=key.0,
-        )
-      }
-      let encoded = @pdf.encode_image_for_pdf(
-        source,
-        state.output_limit,
-        white_transparent_rgb=key.1,
-      )
+      let encoded = host.prepare_pdf_image(key, images, state.output_limit)
       guard state.encoded_bytes + encoded.encoded_bytes <= state.output_limit else {
         @failure.reject("limit-exceeded", "PDF images exceed output budget")
       }
@@ -113,11 +98,11 @@ fn encode_pdf_export_images(
 fn Context::export_pptx_pdf(
   self : Context,
   session : @model.Session,
-  command : PrintRequest,
+  command : @proto.ExportPptxPdfRequest,
   output_limit : Int32,
 ) -> Bytes raise @failure.Failure {
   let revision = command.revision.value
-  let paper = command.print_paper()
+  let paper = print_paper_value(command.paper)
   match self.ranged {
     Some(ranged) => {
       let state = match ranged.pdf_export {
@@ -155,7 +140,10 @@ fn Context::export_pptx_pdf(
           state
         }
       }
-      encode_pdf_export_images(state, session, self.images, () => {
+      guard self.pptx is Some(host) else {
+        @failure.reject("session-required", "Open a PPTX presentation first")
+      }
+      encode_pdf_export_images(state, host, self.images, () => {
         ranged.ranges.clear()
       })
       let bytes = @pdf.write(
@@ -169,40 +157,21 @@ fn Context::export_pptx_pdf(
       ranged.pdf_export = None
       bytes
     }
-    None => {
-      let document = session.print_layout(
-        revision,
-        command.all,
-        command.hidden,
-        self.probe,
-        command.profile.value,
-        paper?,
-      )
-      let state : PdfExportState = {
-        revision,
-        all: command.all,
-        hidden: command.hidden,
-        paper,
-        output_limit,
-        document,
-        image_keys: @pdf.collect_document_images(
-          document,
-          white_transparent_rgb=true,
-        ),
-        encoded: Map([]),
-        encoded_bytes: 0,
-        next_index: 0,
+    None =>
+      match self.pptx {
+        Some(host) =>
+          host.export_pdf(
+            all=command.all,
+            hidden=command.hidden,
+            profile=command.profile.value,
+            output_bytes=output_limit,
+            revision~,
+            paper?,
+            images=self.images,
+          )
+        None =>
+          @failure.reject("session-required", "Open a PPTX presentation first")
       }
-      encode_pdf_export_images(state, session, self.images, () => ())
-      @pdf.write(
-        state.document,
-        self.probe,
-        self.images,
-        output_limit,
-        white_transparent_rgb=true,
-        encoded_images=state.encoded,
-      )
-    }
   }
 }
 
@@ -211,7 +180,7 @@ fn Context::begin_pptx_stream(
   self : Context,
   input : Json,
 ) -> Json raise @failure.Failure {
-  guard self.pptx is Some(session) else {
+  guard self.pptx is Some(host) else {
     @failure.reject("session-required", "Open a PPTX presentation first")
   }
   let revision = @common.request_revision(input)
@@ -219,7 +188,7 @@ fn Context::begin_pptx_stream(
     writer.cancel()
     self.stream = None
   }
-  self.stream = Some(session.start_stream_save(revision))
+  self.stream = Some(host.model().start_stream_save(revision))
   { "started": true }
 }
 
@@ -277,18 +246,12 @@ fn RangeInput::save(
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct PptxReaderRequest {
-  size : @common.RequestInt64
-}
-
-///|
 fn Context::start_reader(
   self : Context,
   input : Json,
 ) -> Json raise @failure.Failure {
   let command = pptx_open_request(self, input)
-  let source : PptxReaderRequest = @common.request(input)
+  let source : @common.StartReaderRequest = @common.request(input)
   self.ranged = Some(
     RangeInput::new(source.size.value, command.budget.value, command.dateTime),
   )
@@ -317,7 +280,9 @@ fn Context::open_reader(self : Context) -> Json raise @failure.Failure {
     }
   }
   ranged.ranges.require_ranges()
-  self.pptx = ranged.session
+  self.pptx = ranged.session.map(session => {
+    @sdk_host.PptxHost::from_model(session, self.probe)
+  })
   ranged.session = None
   ranged.ranges.clear()
   result

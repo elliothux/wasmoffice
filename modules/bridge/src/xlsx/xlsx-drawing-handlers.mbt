@@ -4,7 +4,7 @@ let drawing_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "captureDrawingXlsx": (context, session, input) => {
-    let command : CaptureDrawingRequest = @common.request(input)
+    let command : @proto.CaptureDrawingXlsxRequest = @common.request(input)
     session.capture_drawing(
       command.revision.value,
       command.sheet,
@@ -14,7 +14,9 @@ let drawing_handlers : Map[
     )
   },
   "drawingFragmentImageXlsx": (context, session, input) => {
-    let command : DrawingFragmentRequest = @common.request(input)
+    let command : @proto.DrawingFragmentImageXlsxRequest = @common.request(
+      input,
+    )
     let image = session.drawing_fragment_image(
       command.revision.value,
       command.fragment,
@@ -26,7 +28,7 @@ let drawing_handlers : Map[
     }
   },
   "pasteDrawingXlsx": (context, session, input) => {
-    let command : PasteDrawingRequest = @common.request(input)
+    let command : @proto.PasteDrawingXlsxRequest = @common.request(input)
     session.paste_drawing(
       command.revision.value,
       command.sheet,
@@ -37,7 +39,7 @@ let drawing_handlers : Map[
     )
   },
   "selectDrawingXlsx": (_context, session, input) => {
-    let command : SelectDrawingRequest = @common.request(input)
+    let command : @proto.SelectDrawingXlsxRequest = @common.request(input)
     session.select_drawing(
       command.revision.value,
       command.layout.value,
@@ -45,7 +47,7 @@ let drawing_handlers : Map[
     )
   },
   "chartSeriesAtXlsx": (_context, session, input) => {
-    let command : ChartSeriesAtRequest = @common.request(input)
+    let command : @proto.ChartSeriesAtXlsxRequest = @common.request(input)
     session
     .chart_series_at(
       command.revision.value,
@@ -58,7 +60,7 @@ let drawing_handlers : Map[
     .unwrap_or(Json::null())
   },
   "rotateDrawingXlsx": (context, session, input) => {
-    let command : RotateDrawingRequest = @common.request(input)
+    let command : @proto.RotateDrawingXlsxRequest = @common.request(input)
     session.set_drawing_rotation(
       command.revision.value,
       command.sheet,
@@ -74,7 +76,7 @@ let drawing_handlers : Map[
         "invalid-operation", "Invalid worksheet preview object ID",
       )
     }
-    let command : DrawingGestureRequest = @common.request(input)
+    let command : @proto.DrawingGestureXlsxRequest = @common.request(input)
     session.drawing_gesture(
       command.revision.value,
       command.layout.value,
@@ -92,7 +94,7 @@ let drawing_handlers : Map[
     )
   },
   "slicerGestureXlsx": (context, session, input) => {
-    let command : SlicerGestureRequest = @common.request(input)
+    let command : @proto.SlicerGestureXlsxRequest = @common.request(input)
     session.slicer_gesture(
       command.revision.value,
       command.layout.value,
@@ -110,7 +112,7 @@ let drawing_handlers : Map[
     )
   },
   "timelineGestureXlsx": (context, session, input) => {
-    let command : TimelineGestureRequest = @common.request(input)
+    let command : @proto.TimelineGestureXlsxRequest = @common.request(input)
     session.timeline_gesture(
       command.revision.value,
       command.layout.value,
@@ -128,7 +130,7 @@ let drawing_handlers : Map[
     )
   },
   "picturesXlsx": (context, session, input) => {
-    let command : SheetProfileRequest = @common.request(input)
+    let command : @proto.XlsxSheetProfileRequest = @common.request(input)
     session.pictures(
       command.revision.value,
       command.sheet,
@@ -137,12 +139,11 @@ let drawing_handlers : Map[
     )
   },
   "pictureResourceXlsx": (context, session, input) => {
-    let revision = @common.request_revision(input)
-    let source : PictureResourceRequest = @common.request(input)
+    let command : @proto.PictureResourceXlsxRequest = @common.request(input)
     session.picture_resource(
-      revision,
-      context.inputs.read(source.bytes, @model.ImageInputBytes),
-      encode_pixels?=if source.preparePixels == Some(true) {
+      command.revision.value,
+      context.inputs.read(command.bytes.slot, @model.ImageInputBytes),
+      encode_pixels?=if command.preparePixels == Some(true) {
         Some(bytes => context.output.add(bytes))
       } else {
         None
@@ -150,8 +151,8 @@ let drawing_handlers : Map[
     )
   },
   "prepareImageXlsx": (context, session, input) => {
-    let command : ImageKeyRequest = @common.request(input)
-    let display = input is { "encodedImages": True, .. }
+    let command : @proto.PrepareImageXlsxRequest = @common.request(input)
+    let display = command.encodedImages == Some(true)
     try {
       if display {
         let source = session.picture_image(command.revision.value, command.key)
@@ -191,25 +192,25 @@ let drawing_handlers : Map[
     }
   },
   "imageXlsx": (context, session, input) => {
-    let command : ImagePixelsRequest = @common.request(input)
+    let command : @proto.ImageXlsxRequest = @common.request(input)
     session.register_picture_image(
       command.revision.value,
       command.key,
       command.width.value,
       command.height.value,
-      context.inputs.read(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes.slot, @layout.ImageBytes),
       context.images,
     )
     { "key": context.images.get(command.key).identity }
   },
   "insertPictureXlsx": (context, session, input) => {
-    let command : InsertPictureRequest = @common.request(input)
+    let command : @proto.InsertPictureXlsxRequest = @common.request(input)
     session.insert_picture(
       command.revision.value,
       command.sheet,
       command.width.value,
       command.height.value,
-      context.inputs.read(command.bytes, @model.ImageInputBytes),
+      context.inputs.read(command.bytes.slot, @model.ImageInputBytes),
       context.probe,
       command.profile.value,
       name=command.name,
@@ -218,19 +219,19 @@ let drawing_handlers : Map[
     )
   },
   "replacePictureXlsx": (context, session, input) => {
-    let command : ReplacePictureRequest = @common.request(input)
+    let command : @proto.ReplacePictureXlsxRequest = @common.request(input)
     session.replace_picture(
       command.revision.value,
       command.sheet,
       command.id,
-      context.inputs.read(command.bytes, @model.ImageInputBytes),
+      context.inputs.read(command.bytes.slot, @model.ImageInputBytes),
       context.probe,
       command.profile.value,
       images=context.images,
     )
   },
   "setPictureXlsx": (context, session, input) => {
-    let command : SetPictureRequest = @common.request(input)
+    let command : @proto.SetPictureXlsxRequest = @common.request(input)
     let settings = command.settings
     session.set_picture(
       command.revision.value,
@@ -247,11 +248,11 @@ let drawing_handlers : Map[
       settings.description,
       context.probe,
       command.profile.value,
-      crop=settings.crop.value,
+      crop=picture_crop_values(settings.crop),
     )
   },
   "deletePictureXlsx": (context, session, input) => {
-    let command : ObjectIdRequest = @common.request(input)
+    let command : @proto.XlsxObjectIdRequest = @common.request(input)
     session.delete_picture(
       command.revision.value,
       command.sheet,
@@ -260,11 +261,4 @@ let drawing_handlers : Map[
       command.profile.value,
     )
   },
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PictureResourceRequest {
-  bytes : @common.RequestInt
-  preparePixels : Bool?
 }

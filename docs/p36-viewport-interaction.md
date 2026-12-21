@@ -2,7 +2,7 @@
 
 长文档连续编辑、跨页回访和命中保持一致。
 
-状态为 `planned`。功能优先级 P1。依赖 [R3](implemented/r3-retained-scene-and-quality-gates.md)、[P15](implemented/p15-streaming-runtime-and-recovery.md)、[P23](p23-web-commands-and-react.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P1。依赖 [R3](implemented/r3-retained-scene-and-quality-gates.md)、[P15](implemented/p15-streaming-runtime-and-recovery.md)、[P23](implemented/p23-web-commands-and-react.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与边界
 

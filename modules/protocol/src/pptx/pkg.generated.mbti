@@ -1,0 +1,744 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/protocol/pptx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+pub fn operations() -> Array[@common.OperationSpec]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+pub(all) struct BeginGuidePptxRequest {
+  revision : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  tolerance : @common.RequestNumber
+}
+pub fn BeginGuidePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct BeginPptxRequest {
+  revision : @common.RequestInt
+  kind : String
+  candidateOnly : Bool?
+}
+pub fn BeginPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct BeginTableDividerPptxRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  tolerance : @common.RequestNumber
+}
+pub fn BeginTableDividerPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CancelPptxRequest {
+  revision : @common.RequestInt
+  candidateId : @common.RequestInt
+}
+pub fn CancelPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CommitPptxDragRequest {
+  revision : @common.RequestInt
+  candidateId : @common.RequestInt?
+  kind : String?
+  dx : @common.RequestNumber
+  dy : @common.RequestNumber
+  handle : @common.RequestInt
+  start : PptxDragPoint?
+  shift : Bool?
+  center : Bool?
+  tolerance : @common.RequestNumber?
+  profile : @common.RequestProfile
+}
+pub fn CommitPptxDragRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CommitPptxFrameRequest {
+  revision : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+pub fn CommitPptxFrameRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ControlShowPptxRequest {
+  revision : @common.RequestInt
+  action : String
+  slide : String
+  time : @common.RequestNumber
+  custom : String?
+  layoutId : @common.RequestInt?
+  x : @common.RequestNumber?
+  y : @common.RequestNumber?
+}
+pub fn ControlShowPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CreatePptxRequest {
+  budget : @common.ArchiveBudget
+  dateTime : String?
+}
+pub fn CreatePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DateTimePptxRequest {
+  revision : @common.RequestInt
+  dateTime : String
+  profile : @common.RequestProfile
+}
+pub fn DateTimePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DeletePptxRequest {
+  revision : @common.RequestInt
+  backward : Bool
+  profile : @common.RequestProfile
+}
+pub fn DeletePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DragPptxRequest {
+  revision : @common.RequestInt
+  candidateId : @common.RequestInt?
+  kind : String?
+  candidateOnly : Bool?
+  dx : @common.RequestNumber
+  dy : @common.RequestNumber
+  handle : @common.RequestInt
+  start : PptxDragPoint?
+  shift : Bool?
+  center : Bool?
+  tolerance : @common.RequestNumber?
+}
+pub fn DragPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditPptxObjectsRequest {
+  revision : @common.RequestInt
+  change : @json.Json
+  profile : @common.RequestProfile
+}
+pub fn EditPptxObjectsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditPptxSlidesRequest {
+  revision : @common.RequestInt
+  slide : String
+  change : @json.Json
+  profile : @common.RequestProfile
+}
+pub fn EditPptxSlidesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportPptxPdfRequest {
+  revision : @common.RequestInt
+  all : Bool
+  hidden : Bool
+  profile : @common.RequestProfile
+  paper : PptxPrintPaperInput?
+  outputBytes : @common.RequestInt?
+}
+pub fn ExportPptxPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FindPptxRequest {
+  revision : @common.RequestInt
+  slide : String
+  text : String
+  options : PptxFindOptions
+}
+pub fn FindPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FinishPptxRequest {
+  revision : @common.RequestInt
+  candidateId : @common.RequestInt
+  profile : @common.RequestProfile
+}
+pub fn FinishPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct HitPptxRequest {
+  layoutId : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  tolerance : @common.RequestNumber
+  text : Bool?
+}
+pub fn HitPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImageKeysPptxRequest {
+  all : Bool
+  hidden : Bool
+  reveal : PptxRevealImageTarget?
+}
+pub fn ImageKeysPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImagePptxRequest {
+  bytes : @common.AttachmentSlot
+  key : String
+  width : @common.RequestInt
+  height : @common.RequestInt
+  preview : String?
+}
+pub fn ImagePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImportPptxSlidesRequest {
+  revision : @common.RequestInt
+  bytes : @common.AttachmentSlot
+  indices : Array[@common.RequestInt]
+  after : String
+  profile : @common.RequestProfile
+}
+pub fn ImportPptxSlidesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InkShowPptxRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  time : @common.RequestNumber
+  change : @json.Json
+}
+pub fn InkShowPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InspectPptxSlidesRequest {
+  revision : @common.RequestInt
+  bytes : @common.AttachmentSlot
+  indices : Array[@common.RequestInt]
+  prepareResources : Bool?
+  prepareImages : Bool?
+  verifyImages : Bool?
+}
+pub fn InspectPptxSlidesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct LayoutPptxRequest {
+  profile : @common.RequestProfile
+  encodedImages : Bool?
+}
+pub fn LayoutPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct LayoutShowPptxRequest {
+  revision : @common.RequestInt
+  time : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+pub fn LayoutShowPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct MediaShowPptxRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt?
+  time : @common.RequestNumber
+  change : @json.Json
+}
+pub fn MediaShowPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct NavigatePptxRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  direction : String
+  extend_flag : Bool
+}
+pub fn NavigatePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ObjectFragmentImagesPptxRequest {
+  revision : @common.RequestInt
+  fragment : String
+  prepareImages : Bool?
+}
+pub fn ObjectFragmentImagesPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ObjectFragmentMediaPptxRequest {
+  revision : @common.RequestInt
+  fragment : String
+}
+pub fn ObjectFragmentMediaPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ObjectFragmentResourcesPptxRequest {
+  revision : @common.RequestInt
+  fragment : String
+  verifyImages : Bool?
+}
+pub fn ObjectFragmentResourcesPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct OpenPptxRequest {
+  bytes : @common.AttachmentSlot
+  budget : @common.ArchiveBudget
+  dateTime : String?
+}
+pub fn OpenPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PastePptxFragmentRequest {
+  revision : @common.RequestInt
+  fragment : String
+  profile : @common.RequestProfile
+}
+pub fn PastePptxFragmentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxCopyResult {
+  text : String
+  fragment : @common.RequiredNullable[String]
+  reason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct PptxDragPoint {
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+}
+pub fn PptxDragPoint::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PptxFindOptions {
+  matchCase : Bool?
+  wholeWord : Bool?
+  all : Bool?
+}
+pub fn PptxFindOptions::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxFindResult {
+  revision : Int32
+  truncated : Bool
+  matches : Array[PptxSearchMatch]
+}
+
+pub(all) struct PptxFragmentResources {
+  images : Array[@json.Json]
+  media : Array[@json.Json]
+}
+
+pub(all) struct PptxHit {
+  tableDivider : String?
+  object : String
+  offset : Int32
+  readOnlyReason : String
+  textReadOnlyReason : String
+}
+
+pub(all) struct PptxImageHeader {
+  width : Int32
+  height : Int32
+}
+
+pub(all) struct PptxImageResult {
+  key : String
+  recolored : @common.OutputSlot?
+}
+
+pub(all) struct PptxImportInfo {
+  slides : Array[@json.Json]
+  fonts : Array[String]
+  images : Array[@json.Json]
+  media : Array[@json.Json]
+}
+
+#derive(@json.ToJson)
+pub(all) struct PptxInputLimits {
+  fontBytes : Int32
+  exportBytes : Int32
+  textFragmentUnits : Int32
+  objectFragmentUnits : Int32
+  importBytes : Int32
+  imageBytes : Int32
+  mediaBytes : Int32
+  rgbaBytes : Int32
+  showInkBatchPoints : Int32
+}
+
+pub(all) struct PptxLayout {
+  id : Int32
+  revision : Int32
+  slide : String
+  diagnostics : Array[String]
+  approximations : Array[String]
+  reusedObjects : Int32
+  sceneSlot : @common.SceneSlot
+  images : Array[String]
+  outlines : Array[@json.Json]
+}
+
+pub(all) struct PptxPoint {
+  x : Double
+  y : Double
+}
+
+pub(all) struct PptxPrintLayout {
+  revision : Int32
+  sceneSlot : @common.SceneSlot?
+  images : Array[String]?
+  outlines : Array[@json.Json]?
+}
+
+#derive(@json.FromJson)
+pub(all) struct PptxPrintPaperInput {
+  mode : String
+  perPage : @common.RequestInt
+  order : String
+  orientation : String
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  margin : @common.RequestNumber
+}
+pub fn PptxPrintPaperInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxQuery {
+  mediaPlayback : @json.Json
+  editView : @json.Json
+  guides : @json.Json
+  snapping : @json.Json
+  table : @common.RequiredNullable[@json.Json]
+  themeColors : Array[@json.Json]
+  themeFonts : Array[@json.Json]
+  revision : Int32
+  contentRevision : Int32
+  formatting : @json.Json
+  paragraph : @json.Json
+  textHyperlink : @json.Json
+  groupReason : String
+  ungroupReason : String
+  width : Double
+  height : Double
+  slide : String
+  slides : Array[PptxSlideInfo]
+  objects : Array[@json.Json]
+  fontKeys : Array[String]
+  imageKeys : Array[String]
+  selection : PptxSelectionInfo
+  transformFrame : @common.RequiredNullable[PptxTransformFrame]
+  canUndo : Bool
+  canRedo : Bool
+  historyBytes : Int32
+  candidateId : @common.RequiredNullable[Int32]
+  readOnlyReason : String
+  slideOrderReason : String
+  slideSizeReason : String
+  slideVisibilityReason : String
+  firstSlideNumber : Int32
+  sections : @json.Json
+  background : @json.Json
+  notes : @json.Json
+  footer : @json.Json
+  comments : @json.Json
+  slideLayout : @json.Json
+  diagnostics : Array[String]
+  approximations : Array[String]
+}
+
+#derive(@json.FromJson)
+pub(all) struct PptxResourceKeyRequest {
+  key : String
+  preview : String?
+}
+pub fn PptxResourceKeyRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxResourceSpan {
+  offset : @common.DecimalOffset64
+  length : @common.DecimalOffset64
+}
+
+#derive(@json.FromJson)
+pub(all) struct PptxRevealImageTarget {
+  revision : @common.RequestInt
+  slide : String
+  object : String
+}
+pub fn PptxRevealImageTarget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxSearchMatch {
+  slide : String
+  object : String
+  anchor : Int32
+  focus : Int32
+  hidden : Bool
+  snippet : String
+  reason : String
+}
+
+pub(all) struct PptxSelectionGeometry {
+  snapSize : Array[@json.Json]
+  snapSpacing : Array[@json.Json]
+  snapLines : Array[@json.Json]
+  grid : @common.RequiredNullable[@json.Json]
+  layoutId : Int32
+  revision : Int32
+  outline : Array[PptxPoint]
+  outlines : Array[Array[PptxPoint]]
+  handles : Array[PptxPoint]
+  rotationHandle : Bool
+  adjustmentHandles : Array[@json.Json]
+  rects : Array[Array[PptxPoint]]
+  caret : @common.RequiredNullable[@json.Json]
+}
+
+pub(all) struct PptxSelectionInfo {
+  slide : String
+  object : String
+  objects : Array[String]
+  mode : String
+  anchor : Int32
+  focus : Int32
+}
+
+pub(all) struct PptxShowLayout {
+  id : Int32
+  revision : Int32
+  animating : Bool
+  diagnostics : Array[String]
+  links : Array[@json.Json]
+  media : Array[@json.Json]
+  regions : Array[@json.Json]
+  outlines : Array[@json.Json]
+  images : Array[String]
+}
+
+pub(all) struct PptxShowState {
+  media : Array[@json.Json]
+  active : Bool
+  external : @common.RequiredNullable[String]
+  paused : Bool
+  rehearsing : Bool
+  rehearsalMs : Double
+  step : Int32
+  steps : Int32
+  animationsSkipped : Bool
+  revision : Int32
+  slide : @common.RequiredNullable[String]
+  index : Int32
+  count : Int32
+  order : Array[String]
+  position : Int32
+  custom : @common.RequiredNullable[String]
+  text : String
+  nextSlide : @common.RequiredNullable[String]
+  notes : @json.Json
+  ink : @json.Json
+}
+
+pub(all) struct PptxSlideInfo {
+  id : String
+  hidden : Bool
+  title : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct PptxTableDividerDragRequest {
+  revision : @common.RequestInt
+  candidateId : @common.RequestInt
+  dx : @common.RequestNumber
+  dy : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+pub fn PptxTableDividerDragRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxTransformFrame {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  line : Bool
+}
+
+#derive(@json.FromJson)
+pub(all) struct PrepareImagePptxRequest {
+  key : String
+  preview : String?
+  encodedImages : Bool?
+}
+pub fn PrepareImagePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreviewCropPptxRequest {
+  resizeFrame : Bool?
+  revision : @common.RequestInt
+  slide : String
+  crop : Array[@common.RequestNumber]
+  profile : @common.RequestProfile
+}
+pub fn PreviewCropPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreviewKeysPptxRequest {
+  revision : @common.RequestInt
+  slide : String
+}
+pub fn PreviewKeysPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreviewOpacityPptxRequest {
+  revision : @common.RequestInt
+  slide : String
+  action : String
+  opacity : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+pub fn PreviewOpacityPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreviewPointerPptxRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  kind : String
+  dx : @common.RequestNumber
+  dy : @common.RequestNumber
+  handle : @common.RequestInt
+  start : PptxDragPoint?
+  shift : Bool?
+  center : Bool?
+  tolerance : @common.RequestNumber?
+  profile : @common.RequestProfile
+}
+pub fn PreviewPointerPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreviewPptxRequest {
+  revision : @common.RequestInt
+  slide : String
+  profile : @common.RequestProfile
+  currentImages : Bool?
+}
+pub fn PreviewPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreviewShapeAdjustmentPptxRequest {
+  revision : @common.RequestInt
+  slide : String
+  profile : @common.RequestProfile
+  name : String
+  value : @common.RequiredNullable[@common.RequestNumber]
+}
+pub fn PreviewShapeAdjustmentPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PrintLayoutPptxRequest {
+  revision : @common.RequestInt
+  all : Bool
+  hidden : Bool
+  profile : @common.RequestProfile
+  paper : PptxPrintPaperInput?
+}
+pub fn PrintLayoutPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceAllPptxRequest {
+  revision : @common.RequestInt
+  text : String
+  replacement : String
+  slide : String?
+  matchCase : Bool?
+  wholeWord : Bool?
+  profile : @common.RequestProfile?
+}
+pub fn ReplaceAllPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct ReplaceAllPptxResult {
+  replacements : Int32
+  state : PptxQuery
+}
+
+#derive(@json.FromJson)
+pub(all) struct ReplacePptxMatchesRequest {
+  revision : @common.RequestInt
+  slide : String
+  text : String
+  options : PptxFindOptions
+  replacement : String
+  index : @common.RequiredNullable[@common.RequestInt]?
+  profile : @common.RequestProfile
+}
+pub fn ReplacePptxMatchesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplacePptxObjectImageRequest {
+  revision : @common.RequestInt
+  slide : String
+  object : String
+  bytes : @common.AttachmentSlot
+}
+pub fn ReplacePptxObjectImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplacePptxRequest {
+  revision : @common.RequestInt
+  text : String
+  profile : @common.RequestProfile
+  candidateId : @common.RequestInt?
+  inputGroup : @common.RequestInt?
+}
+pub fn ReplacePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SavePptxRequest {
+  revision : @common.RequestInt
+}
+pub fn SavePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct SavePptxResult {
+  bytes : @common.OutputSlot
+}
+
+#derive(@json.FromJson)
+pub(all) struct SelectPptxRequest {
+  revision : @common.RequestInt
+  slide : String
+  object : String
+  mode : String
+  anchor : @common.RequestInt
+  focus : @common.RequestInt
+  objects : Array[String]
+}
+pub fn SelectPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SelectionPptxRequest {
+  layoutId : @common.RequestInt
+  gridScale : @common.RequestNumber?
+}
+pub fn SelectionPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct TransformPptxRequest {
+  revision : @common.RequestInt
+  candidateId : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  slidePosition : Bool?
+}
+pub fn TransformPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+// Type aliases
+pub type PptxFragmentImages = Array[@json.Json]
+
+pub type PptxFragmentMedia = Array[@json.Json]
+
+pub using @json {type Json as PptxGestureResult}
+
+pub type PptxStringList = Array[String]
+
+// Traits

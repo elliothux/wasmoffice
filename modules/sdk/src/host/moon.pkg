@@ -1,0 +1,13 @@
+import {
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/formats/docx" @docx_model,
+  "wasmoffice/formats/pdf" @pdf_model,
+  "wasmoffice/formats/pptx" @pptx_model,
+  "wasmoffice/formats/xlsx" @xlsx_model,
+  "wasmoffice/layout",
+  "wasmoffice/sdk/internal/docx" @docx_core,
+  "wasmoffice/sdk/internal/pdf" @pdf_core,
+  "wasmoffice/sdk/internal/pptx" @pptx_core,
+  "wasmoffice/sdk/internal/xlsx" @xlsx_core,
+}

@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IMAGE="${WASMOFFICE_CI_IMAGE:-wasmoffice-ci:local}"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+MODE="${1:-full}"
+
+if [[ "${MODE}" == "build-image" || "${BUILD_IMAGE:-0}" == "1" ]]; then
+  docker build -f "${REPO_ROOT}/docker/ci.Dockerfile" -t "${IMAGE}" "${REPO_ROOT}"
+  if [[ "${MODE}" == "build-image" ]]; then
+    exit 0
+  fi
+fi
+
+docker run --rm \
+  --shm-size=2g \
+  -e CI=1 \
+  -e MODE="${MODE}" \
+  -v "${REPO_ROOT}:/src:ro" \
+  -v wasmoffice-ci-bun-cache:/root/.bun/install/cache \
+  -v wasmoffice-ci-moon-registry:/opt/moon/registry \
+  -v wasmoffice-ci-moon-cache:/opt/moon/cache \
+  "${IMAGE}" \
+  bash -euo pipefail -c '
+    mkdir -p /workspace
+    echo "=== Copying workspace into isolated container filesystem ==="
+    tar -C /src \
+      --exclude=.git \
+      --exclude=.temp \
+      --exclude=node_modules \
+      --exclude=references \
+      --exclude=test-lab/.git \
+      --exclude=test-lab/.temp \
+      --exclude=test-lab/node_modules \
+      --exclude=_build \
+      --exclude="packages/*/dist" \
+      --exclude="examples/*/dist" \
+      -cf - . | tar -C /workspace -xf -
+    cd /workspace
+
+    echo "=== Toolchain versions ==="
+    moon version --all
+    bun --version
+    node --version
+    libreoffice --version
+    pdftoppm -v 2>&1
+    qpdf --version
+    magick --version | head -n 1
+
+    if [[ ! -d "${MOON_HOME}/registry/index" ]]; then
+      echo "=== Updating MoonBit registry ==="
+      moon update
+    fi
+
+    echo "=== Install dependencies ==="
+    bun install --frozen-lockfile --ignore-scripts
+    (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+
+    echo "=== Root build, check, pack:sdk, examples ==="
+    bun run build
+    bun run check
+    bun run pack:sdk
+    (cd examples/node-sdk && bun x tsc --noEmit)
+    (cd examples/react-sdk && bun x tsc --noEmit)
+
+    echo "=== MoonBit native/wasm-gc/tools tests ==="
+    moon check --target native --deny-warn
+    moon test --target native --deny-warn -p wasmoffice/ffi-native
+    moon test --target wasm-gc --deny-warn -p wasmoffice/protocol/common -p wasmoffice/sdk/docx -p wasmoffice/sdk/xlsx -p wasmoffice/sdk/pptx -p wasmoffice/sdk/pdf
+    (cd tools/gen-sdk && moon check --target native --deny-warn)
+    (cd tools/pack-sdk && moon test --target native --deny-warn)
+
+    echo "=== test-lab checks, unit, node-engine, p16-core, integration ==="
+    cd /workspace/test-lab
+    bun run format:check
+    bun run typecheck
+    bun run lint
+    bun run check:lines
+    bun run test:node-engine
+    bun run test:p16-core
+    bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts
+    bun run test:unit
+
+    echo "=== Prepare browser probe artifacts ==="
+    mkdir -p /workspace/test-lab/.temp/ci-prep/artifacts
+    bun build tests/support/docx-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/shared-docx.js
+    bun build tests/support/editing-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/editing-operations.js
+    bun build tests/support/real-protection-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/real-protection-operations.js
+    bun build tests/performance/measure.ts --target=browser --outfile=.temp/ci-prep/artifacts/performance.js
+    (cd tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
+
+    echo "=== Ubuntu visual-diff & chaos-edit ==="
+    bun run test:visual-diff -- --suite smoke
+    bun run test:chaos-edit -- --seed 731731
+
+    if [[ "${MODE}" == "full" ]]; then
+      echo "=== Sharded Playwright smoke + merge verification ==="
+      mkdir -p .temp/shard-1/artifacts .temp/shard-2/artifacts
+      cp -r .temp/ci-prep/artifacts/* .temp/shard-1/artifacts/
+      cp -r .temp/ci-prep/artifacts/* .temp/shard-2/artifacts/
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-1 \
+        bun x playwright test tests/browser/p23-regressions.spec.ts tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts tests/browser/react-sdk.spec.ts tests/browser/sdk-deployment.spec.ts tests/browser/sdk-ranged-files.spec.ts --shard=1/2
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-2 \
+        bun x playwright test tests/browser/p23-regressions.spec.ts tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts tests/browser/react-sdk.spec.ts tests/browser/sdk-deployment.spec.ts tests/browser/sdk-ranged-files.spec.ts --shard=2/2
+    elif [[ "${MODE}" == "browser-all" ]]; then
+      echo "=== Full Playwright sharded run (4 shards x 4 workers) ==="
+      for s in 1 2 3 4; do
+        mkdir -p ".temp/shard-${s}/artifacts"
+        cp -r .temp/ci-prep/artifacts/* ".temp/shard-${s}/artifacts/"
+        WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR="/workspace/test-lab/.temp/shard-${s}" \
+          bun x playwright test --shard="${s}/4"
+      done
+      bun tools/merge-shards.ts .temp/merged-browser .temp/shard-1 .temp/shard-2 .temp/shard-3 .temp/shard-4
+    fi
+  '

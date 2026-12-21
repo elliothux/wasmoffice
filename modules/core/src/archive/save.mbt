@@ -205,23 +205,23 @@ pub fn Package::start_save(
 }
 
 ///|
-pub struct Writer {
-  priv archive : Package
-  priv preserve_source : Bool
-  priv originals : Array[String]
-  priv entries : Array[String]
-  priv replacements : Map[String, Bytes]
-  priv mut verified : Int64
-  priv mut verify_index : Int32
-  priv mut verifier : EntryVerifier?
-  priv out : FixedArray[Byte]
-  priv offsets : FixedArray[Int32]
-  priv mut cursor : Int32
-  priv mut local_index : Int32
-  priv mut local_offset : Int32
-  priv mut central_start : Int32
-  priv mut central_index : Int32
-  priv mut finished : Bool
+struct Writer {
+  archive : Package
+  preserve_source : Bool
+  originals : Array[String]
+  entries : Array[String]
+  replacements : Map[String, Bytes]
+  mut verified : Int64
+  mut verify_index : Int32
+  mut verifier : EntryVerifier?
+  out : FixedArray[Byte]
+  offsets : FixedArray[Int32]
+  mut cursor : Int32
+  mut local_index : Int32
+  mut local_offset : Int32
+  mut central_start : Int32
+  mut central_index : Int32
+  mut finished : Bool
 }
 
 ///|

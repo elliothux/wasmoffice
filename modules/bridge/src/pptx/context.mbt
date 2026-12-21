@@ -1,18 +1,4 @@
 ///|
-#derive(ToJson)
-priv struct PptxInputLimits {
-  fontBytes : Int32
-  exportBytes : Int32
-  textFragmentUnits : Int32
-  objectFragmentUnits : Int32
-  importBytes : Int32
-  imageBytes : Int32
-  mediaBytes : Int32
-  rgbaBytes : Int32
-  showInkBatchPoints : Int32
-}
-
-///|
 let session_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
@@ -30,24 +16,23 @@ let session_handlers : Map[
 }
 
 ///|
-pub struct Context {
+struct Context {
   recovery : @common.RecoveryCursor
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
-  mut pptx : @model.Session?
-  priv mut ranged : RangeInput?
-  priv mut stream : @archive.StreamWriter?
+  mut pptx : @sdk_host.PptxHost?
+  mut ranged : RangeInput?
+  mut stream : @archive.StreamWriter?
   mut closed : Bool
   images : @layout.Images
   preview_images : @layout.Images
-  priv mut image_batch : Array[String]?
+  mut image_batch : Array[String]?
 }
 
 ///|
-#export_name("pptx_new")
 pub fn new_context() -> Context {
   {
     recovery: @common.RecoveryCursor::new(),
@@ -89,14 +74,10 @@ pub fn call(
     let command : @common.OperationRequest = @common.request(request)
     let operation = command.operation
     if @common.is_recovery_step(operation) {
-      guard context.pptx is Some(session) else {
+      guard context.pptx is Some(host) else {
         @failure.reject("session-required", "Open a document before recovery")
       }
-      let point = context.recovery.step(
-        operation,
-        request,
-        session.current_revision(),
-      )
+      let point = context.recovery.step(operation, request, host.revision())
       return point
     }
     if lifecycle_handlers.get(operation) is Some(handler) {
@@ -104,9 +85,10 @@ pub fn call(
         context.outlines.drawing(handler(context, request)),
       )
     }
-    guard context.pptx is Some(session) else {
+    guard context.pptx is Some(host) else {
       @failure.reject("session-required", "Open a PPTX presentation first")
     }
+    let session = host.model()
     if session_handlers.get(operation) is Some(handler) {
       let value = try {
         if context.ranged is Some(_) && request is { "deferQuery": True, .. } {
@@ -145,7 +127,6 @@ pub fn call(
 }
 
 ///|
-#export_name("pptx_add_font")
 pub fn add_font(
   context : Context,
   input : FixedArray[Byte],
@@ -159,15 +140,14 @@ pub fn add_font(
       input.unsafe_reinterpret_as_bytes(),
       identity,
     )
-    if context.pptx is Some(session) {
-      session.invalidate_geometry()
+    if context.pptx is Some(host) {
+      host.model().invalidate_geometry()
     }
     { "font": index }
   })
 }
 
 ///|
-#export_name("pptx_close")
 pub fn close(context : Context) -> Unit {
   if context.closed {
     return
@@ -177,8 +157,8 @@ pub fn close(context : Context) -> Unit {
   context.outlines.clear()
   context.domains.clear()
   context.probe.close()
-  if context.pptx is Some(session) {
-    session.close()
+  if context.pptx is Some(host) {
+    host.close()
   }
   context.pptx = None
   if context.ranged is Some(ranged) {
@@ -195,7 +175,6 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
-#export_name("pptx_output")
 pub fn take_output(context : Context, slot : Int32) -> Bytes? {
   context.output.take(slot)
 }

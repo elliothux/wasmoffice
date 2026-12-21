@@ -1,0 +1,935 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/protocol/pdf"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+pub fn operations() -> Array[@common.OperationSpec]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+pub(all) struct AddPdfDrawingAnnotationRequest {
+  revision : @common.RequestInt
+  page : String
+  spec : PdfDrawingAnnotationInput
+}
+pub fn AddPdfDrawingAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct AddPdfImageRequest {
+  bytes : @common.AttachmentSlot
+  revision : @common.RequestInt
+  page : String
+  placement : PdfPlacement
+  pixelWidth : @common.RequestInt
+  pixelHeight : @common.RequestInt
+  profile : @common.RequestProfile
+  replace : String?
+}
+pub fn AddPdfImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct AddPdfInkAnnotationRequest {
+  revision : @common.RequestInt
+  page : String
+  style : PdfAnnotationStyleInput
+  strokes : Array[Array[@common.RequestNumber]]
+  signature : Bool
+}
+pub fn AddPdfInkAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct AddPdfNoteRequest {
+  revision : @common.RequestInt
+  page : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  text : String
+}
+pub fn AddPdfNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct AddPdfStampAnnotationRequest {
+  bytes : @common.AttachmentSlot
+  revision : @common.RequestInt
+  page : String
+  style : PdfAnnotationStyleInput
+  pixelWidth : @common.RequestInt
+  pixelHeight : @common.RequestInt
+  signature : Bool
+}
+pub fn AddPdfStampAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ConvertPdfOfficeRequest {
+  revision : @common.RequestInt
+  pages : Array[String]
+  format : String
+  acceptLoss : Bool
+  budget : @common.ArchiveBudget
+  profile : @common.RequestProfile
+}
+pub fn ConvertPdfOfficeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CreatePdfFieldRequest {
+  revision : @common.RequestInt
+  page : String
+  spec : PdfFieldSpecInput
+  profile : @common.RequestProfile
+}
+pub fn CreatePdfFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CreatePdfRequest {
+  budget : @common.PdfBudget
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn CreatePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CropPdfImageRequest {
+  revision : @common.RequestInt
+  page : String
+  object : String
+  crop : PdfCropWindow
+  profile : @common.RequestProfile
+}
+pub fn CropPdfImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CropPdfPageRequest {
+  revision : @common.RequestInt
+  page : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn CropPdfPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DecodedImagePdfRequest {
+  bytes : @common.AttachmentSlot
+  layoutId : @common.RequestInt
+  key : String
+  width : @common.RequestInt
+  height : @common.RequestInt
+}
+pub fn DecodedImagePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DeletePdfObjectRequest {
+  revision : @common.RequestInt
+  page : String
+  object : String
+  profile : @common.RequestProfile
+}
+pub fn DeletePdfObjectRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DuplicatePdfFieldRequest {
+  revision : @common.RequestInt
+  field : String
+  name : String
+  dx : @common.RequestNumber
+  dy : @common.RequestNumber
+}
+pub fn DuplicatePdfFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditPdfAnnotationRequest {
+  revision : @common.RequestInt
+  page : String
+  annotation : String
+  style : PdfAnnotationStyleInput
+}
+pub fn EditPdfAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportPdfTextRequest {
+  revision : @common.RequestInt
+  pages : Array[String]
+  format : String
+  profile : @common.RequestProfile
+}
+pub fn ExportPdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExtractPdfDocumentTextRequest {
+  revision : @common.RequestInt?
+  page : @common.RequestInt?
+  pageId : String?
+  profile : @common.RequestProfile?
+}
+pub fn ExtractPdfDocumentTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct ExtractPdfDocumentTextResult {
+  text : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct ExtractPdfTextRequest {
+  revision : @common.RequestInt
+  page : String
+  profile : @common.RequestProfile
+}
+pub fn ExtractPdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct HighlightPdfTextRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+}
+pub fn HighlightPdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct HitTestPdfRequest {
+  layoutId : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+}
+pub fn HitTestPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImagePdfRequest {
+  layoutId : @common.RequestInt
+  key : String
+  size : PdfImageSize?
+}
+pub fn ImagePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertBlankPdfPageRequest {
+  revision : @common.RequestInt
+  index : @common.RequestInt
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn InsertBlankPdfPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertPdfPagesRequest {
+  bytes : @common.AttachmentSlot
+  revision : @common.RequestInt
+  pages : Array[String]
+  index : @common.RequestInt
+}
+pub fn InsertPdfPagesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct MarkPdfTextRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  kind : String
+}
+pub fn MarkPdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct MovePdfObjectRequest {
+  revision : @common.RequestInt
+  page : String
+  object : String
+  placement : PdfPlacement
+  profile : @common.RequestProfile
+}
+pub fn MovePdfObjectRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct NupPdfPagesRequest {
+  revision : @common.RequestInt
+  pages : Array[String]
+  columns : @common.RequestInt
+  rows : @common.RequestInt
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn NupPdfPagesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct OpenPdfRequest {
+  bytes : @common.AttachmentSlot
+  budget : @common.PdfBudget
+  password : String?
+}
+pub fn OpenPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PdfAddTextRequest {
+  revision : @common.RequestInt
+  pages : Array[String]
+  spec : PdfTextSpecInput
+  profile : @common.RequestProfile
+}
+pub fn PdfAddTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfAnnotationDetail {
+  revision : Int32
+  page : String
+  annotation : String
+  kind : String
+  style : @json.Json
+  points : Array[Double]
+  strokes : Array[Array[Double]]
+  arrow : Bool
+  appearance : @common.RequiredNullable[@json.Json]
+  replyTo : String
+  signature : Bool
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfAnnotationRequest {
+  revision : @common.RequestInt
+  page : String
+  annotation : String
+}
+pub fn PdfAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PdfAnnotationStyleInput {
+  placement : PdfPlacement
+  color : String
+  opacity : @common.RequestNumber
+  border : @common.RequestNumber
+  author : String
+  text : String
+  appearance : @json.Json?
+}
+pub fn PdfAnnotationStyleInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfAnnotationSummary {
+  id : String
+  page : String
+  kind : String
+  text : String
+  readOnlyReason : String
+}
+
+pub(all) struct PdfAnnotationThread {
+  revision : Int32
+  entries : Array[PdfAnnotationThreadEntry]
+}
+
+pub(all) struct PdfAnnotationThreadEntry {
+  id : String
+  page : String
+  parent : String
+  text : String
+  author : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct PdfConvertedPage {
+  source : String
+  target : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfCropWindow {
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn PdfCropWindow::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfDocumentSearchHit {
+  page : Int32
+  pageId : String
+  start : Int32
+  end : Int32
+  quads : Array[Array[Double]]
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfDrawingAnnotationInput {
+  kind : String
+  placement : PdfPlacement
+  points : Array[@common.RequestNumber]
+  color : String
+  opacity : @common.RequestNumber
+  border : @common.RequestNumber
+  author : String
+  text : String
+  arrow : Bool
+  appearance : @json.Json?
+}
+pub fn PdfDrawingAnnotationInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct PdfExportOutput {
+  revision : Int32
+  bytes : @common.OutputSlot
+  warnings : Array[String]
+}
+
+pub(all) struct PdfFieldDesignResult {
+  revision : Int32
+  field : String
+  spec : @common.RequiredNullable[@json.Json]
+  widgets : Array[@json.Json]
+  readOnlyReason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfFieldOption {
+  value : String
+  label : String
+}
+pub fn PdfFieldOption::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PdfFieldRequest {
+  revision : @common.RequestInt
+  field : String
+}
+pub fn PdfFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PdfFieldSpecInput {
+  name : String
+  tooltip : String
+  kind : String
+  placement : PdfPlacement
+  options : Array[PdfFieldOption]
+  value : @json.Json
+  defaultValue : @json.Json
+  readOnly : Bool
+  required : Bool
+  multiline : Bool
+  multiSelect : Bool
+  maxLength : @common.RequestInt
+  font : String
+  size : @common.RequestNumber
+  color : String
+  background : String
+  border : @common.RequestNumber
+}
+pub fn PdfFieldSpecInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PdfFieldWidgetInput {
+  id : String
+  page : String
+  placement : PdfPlacement
+  border : @common.RequestNumber
+  borderColor : String
+  background : String
+  exportValue : String
+}
+pub fn PdfFieldWidgetInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfHit {
+  page : String
+  layoutId : Int32
+  revision : Int32
+  offset : Int32
+  annotation : @common.RequiredNullable[String]
+}
+
+pub(all) struct PdfImageResult {
+  kind : String
+  bytes : @common.OutputSlot
+  width : Int32
+  height : Int32
+  sourceSamples : Bool
+  header : @common.RasterHeader?
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfImageSize {
+  width : @common.RequestInt
+  height : @common.RequestInt
+}
+pub fn PdfImageSize::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct PdfInputLimits {
+  fontBytes : Int32
+  exportBytes : Int32
+  rgbaBytes : Int32
+  importBytes : Int32
+  inkStrokeCount : Int32
+  inkCoordinates : Int32
+  textUnits : Int32
+}
+
+pub(all) struct PdfMetadata {
+  revision : Int32
+  fields : Map[String, String]
+  readOnlyReason : String
+}
+
+pub(all) struct PdfNavigation {
+  revision : Int32
+  outlines : Array[@json.Json]
+  links : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfNavigationRequest {
+  page : String?
+}
+pub fn PdfNavigationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfObjectsResult {
+  revision : Int32
+  page : String
+  objects : Array[@json.Json]
+}
+
+pub(all) struct PdfOfficeConversion {
+  revision : Int32
+  format : String
+  status : String
+  reason : String
+  warnings : Array[String]
+  diagnostics : Array[@json.Json]
+  pages : Array[PdfConvertedPage]
+  bytes : @common.NullableOutputSlot
+}
+
+pub(all) struct PdfPageInfo {
+  id : String
+  object : Int32
+  generation : Int32
+  width : Double
+  height : Double
+  rotate : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfPageOrderRequest {
+  revision : @common.RequestInt
+  pages : Array[String]
+}
+pub fn PdfPageOrderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PdfPageReadRequest {
+  revision : @common.RequestInt
+  page : String
+  profile : @common.RequestProfile
+}
+pub fn PdfPageReadRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) enum PdfPageRef {
+  Index(Int32)
+  Id(String)
+}
+pub fn PdfPageRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for PdfPageRef
+pub impl @json.ToJson for PdfPageRef
+
+pub(all) struct PdfPageRender {
+  id : Int32
+  page : String
+  revision : Int32
+  text : String
+  spans : Array[@json.Json]
+  textComplete : Bool
+  displayComplete : Bool
+  diagnostics : Array[String]
+  reused : Bool?
+  readOnlyReason : String?
+  regions : Array[@json.Json]
+  outlines : Array[@json.Json]
+  images : Array[String]
+}
+
+pub(all) struct PdfPageSearchHit {
+  start : Int32
+  end : Int32
+  quads : Array[Array[Double]]
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfPlacement {
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  rotation : @common.RequestNumber
+}
+pub fn PdfPlacement::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfQuery {
+  revision : Int32
+  contentRevision : Int32
+  page : String
+  pages : Array[PdfPageInfo]
+  annotations : Array[PdfAnnotationSummary]
+  fields : Array[@json.Json]
+  readOnlyReason : String
+  pageOrderReason : String
+  canRotatePages : Bool
+  linearized : Bool
+  rangeBacked : Bool
+  canUndo : Bool
+  canRedo : Bool
+  historyBytes : Int32
+  modified : Bool
+  diagnostics : Array[String]
+}
+
+pub(all) struct PdfRangeSelectionResult {
+  revision : Int32
+  text : String
+  pages : Array[PdfSelectedPageRange]
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfRasterHeaderRequest {
+  bytes : @common.AttachmentSlot
+  offset : @common.RequestNumber
+  total : @common.RequestNumber
+  decode : Bool?
+}
+pub fn PdfRasterHeaderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfRasterHeaderResult {
+  width : Int32?
+  height : Int32?
+  allowTranspose : Bool?
+  coreVerified : Bool?
+  nextOffset : Double?
+  error : String?
+  bytes : @common.OutputSlot?
+}
+
+pub(all) struct PdfRedactionAffected {
+  page : String
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  kind : String
+}
+
+pub(all) struct PdfRedactionPreview {
+  revision : Int32
+  regions : Array[PdfRedactionRegionOutput]
+  affected : Array[PdfRedactionAffected]
+  warnings : Array[String]
+  readOnlyReason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfRedactionRegion {
+  page : String
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn PdfRedactionRegion::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfRedactionRegionOutput {
+  page : String
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfRedactionRequest {
+  revision : @common.RequestInt
+  regions : Array[PdfRedactionRegion]
+  profile : @common.RequestProfile
+}
+pub fn PdfRedactionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PdfRevisionProfileRequest {
+  revision : @common.RequestInt
+  profile : @common.RequestProfile
+}
+pub fn PdfRevisionProfileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PdfSearchResult {
+  page : String
+  revision : Int32
+  complete : Bool
+  hits : Array[PdfPageSearchHit]
+  diagnostics : Array[String]
+}
+
+pub(all) struct PdfSelectedPageRange {
+  page : String
+  start : Int32
+  end : Int32
+  quads : Array[Array[Double]]
+}
+
+pub(all) struct PdfSelectionResult {
+  page : String
+  layoutId : Int32
+  revision : Int32
+  anchor : Int32
+  focus : Int32
+  quads : Array[Array[Double]]
+}
+
+#derive(@json.ToJson)
+pub(all) struct PdfSplitFileOutput {
+  name : String
+  bytes : @common.OutputSlot
+}
+
+#derive(@json.ToJson)
+pub(all) struct PdfSplitFilesResult {
+  revision : Int32
+  files : Array[PdfSplitFileOutput]
+}
+
+pub(all) struct PdfStreamChunkResult {
+  offset : @common.DecimalOffset64
+  bytes : @common.OutputSlot
+  more : Bool
+  validated : Bool
+}
+
+pub(all) struct PdfTextExtraction {
+  page : String
+  revision : Int32
+  text : String
+  spans : Array[@json.Json]
+  complete : Bool
+  diagnostics : Array[String]
+}
+
+#derive(@json.FromJson)
+pub(all) struct PdfTextSpecInput {
+  placement : PdfPlacement
+  text : String
+  font : String
+  size : @common.RequestNumber
+  color : String
+  role : String
+  foreground : Bool
+}
+pub fn PdfTextSpecInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RenamePdfFieldRequest {
+  revision : @common.RequestInt
+  field : String
+  name : String
+}
+pub fn RenamePdfFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RenderPdfPageRequest {
+  revision : @common.RequestInt
+  page : String
+  profile : @common.RequestProfile
+  activate : Bool?
+  reuse : Bool?
+}
+pub fn RenderPdfPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplacePdfPagesRequest {
+  bytes : @common.AttachmentSlot
+  revision : @common.RequestInt
+  pages : Array[String]
+  index : @common.RequestInt
+  replace : Array[String]
+}
+pub fn ReplacePdfPagesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplacePdfTextRequest {
+  revision : @common.RequestInt
+  page : String
+  object : String
+  spec : PdfTextSpecInput
+  profile : @common.RequestProfile
+}
+pub fn ReplacePdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplyPdfAnnotationRequest {
+  revision : @common.RequestInt
+  page : String
+  annotation : String
+  text : String
+  author : String
+}
+pub fn ReplyPdfAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ResizePdfPageRequest {
+  revision : @common.RequestInt
+  page : String
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  scaleContent : Bool
+  anchor : String
+}
+pub fn ResizePdfPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RotatePdfDocumentPagesRequest {
+  revision : @common.RequestInt
+  pages : Array[PdfPageRef]
+  degrees : @common.RequestNumber
+}
+pub fn RotatePdfDocumentPagesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RotatePdfPagesRequest {
+  revision : @common.RequestInt
+  pages : Array[String]
+  degrees : @common.RequestNumber
+}
+pub fn RotatePdfPagesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SaveEncryptedPdfRequest {
+  revision : @common.RequestInt
+  userPassword : String
+  ownerPassword : String
+  restrictions : Array[String]
+  bytes : @common.AttachmentSlot
+}
+pub fn SaveEncryptedPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SavePdfRequest {
+  revision : @common.RequestInt
+  maxBytes : @common.RequestInt?
+}
+pub fn SavePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct SavePdfResult {
+  revision : Int32
+  bytes : @common.OutputSlot
+}
+
+#derive(@json.FromJson)
+pub(all) struct SearchPdfDocumentRequest {
+  revision : @common.RequestInt?
+  query : String
+  page : @common.RequestInt?
+  pageId : String?
+  matchCase : Bool?
+  profile : @common.RequestProfile?
+}
+pub fn SearchPdfDocumentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct SearchPdfDocumentResult {
+  hits : Array[PdfDocumentSearchHit]
+}
+
+#derive(@json.FromJson)
+pub(all) struct SearchPdfPageRequest {
+  revision : @common.RequestInt
+  page : String
+  query : String
+  profile : @common.RequestProfile
+  matchCase : Bool?
+}
+pub fn SearchPdfPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SelectPdfRangeRequest {
+  revision : @common.RequestInt
+  anchorPage : String
+  anchor : @common.RequestInt
+  focusPage : String
+  focus : @common.RequestInt
+  profile : @common.RequestProfile
+}
+pub fn SelectPdfRangeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SelectPdfRequest {
+  layoutId : @common.RequestInt
+  anchor : @common.RequestInt
+  focus : @common.RequestInt
+}
+pub fn SelectPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct SelectedPdfTextResult {
+  text : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct SetPdfFieldValueRequest {
+  revision : @common.RequestInt
+  field : String
+  value : @json.Json
+  profile : @common.RequestProfile
+}
+pub fn SetPdfFieldValueRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetPdfMetadataRequest {
+  revision : @common.RequestInt
+  fields : Map[String, String]
+}
+pub fn SetPdfMetadataRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SplitPdfFilesRequest {
+  revision : @common.RequestInt
+  groups : Array[Array[String]]
+}
+pub fn SplitPdfFilesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SplitPdfPageGridRequest {
+  revision : @common.RequestInt
+  page : @json.Json?
+  columns : @common.RequestInt
+  rows : @common.RequestInt
+}
+pub fn SplitPdfPageGridRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SplitPdfPageRequest {
+  revision : @common.RequestInt
+  page : @json.Json?
+  regions : Array[PdfPlacement]
+}
+pub fn SplitPdfPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct StartPdfReaderRequest {
+  size : @common.RequestInt
+  budget : @common.PdfBudget
+}
+pub fn StartPdfReaderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct UpdatePdfAnnotationRequest {
+  revision : @common.RequestInt
+  page : String
+  annotation : String
+  text : String
+}
+pub fn UpdatePdfAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct UpdatePdfFieldDesignRequest {
+  revision : @common.RequestInt
+  field : String
+  spec : PdfFieldSpecInput
+  widgets : Array[PdfFieldWidgetInput]
+  profile : @common.RequestProfile
+}
+pub fn UpdatePdfFieldDesignRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+// Type aliases
+
+// Traits

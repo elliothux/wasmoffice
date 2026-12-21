@@ -1,18 +1,4 @@
 ///|
-#derive(ToJson)
-priv struct DocxInputLimits {
-  fontBytes : Int32
-  exportBytes : Int32
-  imageBytes : Int32
-  rgbaBytes : Int32
-  inkPoints : Int32
-  markupSourceUnits : Int32
-  clipboardFragmentUnits : Int32
-  textCommandUnits : Int32
-  revisionEntries : Int32
-}
-
-///|
 let session_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
@@ -31,16 +17,16 @@ let session_handlers : Map[
 }
 
 ///|
-pub struct Context {
+struct Context {
   recovery : @common.RecoveryCursor
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
-  mut docx : @model.Session?
-  priv mut ranged : DocxRange?
-  priv mut stream : @archive.StreamWriter?
+  mut docx : @sdk_host.DocxHost?
+  mut ranged : DocxRange?
+  mut stream : @archive.StreamWriter?
   mut closed : Bool
   images : @layout.Images
   mut layout_id : Int32
@@ -53,7 +39,6 @@ pub struct Context {
 }
 
 ///|
-#export_name("docx_new")
 pub fn new_context() -> Context {
   {
     recovery: @common.RecoveryCursor::new(),
@@ -98,7 +83,6 @@ pub fn call(
 }
 
 ///|
-#export_name("docx_add_font")
 pub fn add_font(
   context : Context,
   input : FixedArray[Byte],
@@ -118,7 +102,6 @@ pub fn add_font(
 }
 
 ///|
-#export_name("docx_close")
 pub fn close(context : Context) -> Unit {
   if context.closed {
     return
@@ -128,8 +111,8 @@ pub fn close(context : Context) -> Unit {
   context.outlines.clear()
   context.domains.clear()
   context.probe.close()
-  if context.docx is Some(session) {
-    session.close()
+  if context.docx is Some(host) {
+    host.close()
   }
   context.docx = None
   if context.ranged is Some(ranged) {
@@ -146,7 +129,6 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
-#export_name("docx_output")
 pub fn take_output(context : Context, slot : Int32) -> Bytes? {
   context.output.take(slot)
 }

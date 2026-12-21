@@ -1,2 +1,14 @@
 export * from "./foundation.js";
-export { openDocx } from "./engine.js";
+export * from "./protocol.generated.js";
+export type { PageLayout, LayoutPreparation } from "./preview.js";
+export { openDocx, instantiateDocx } from "./engine.js";
+export * from "./chinese-font-sizes.js";
+export type { DocxReviewView } from "./docx-command-review.js";
+export type { DocxContentControl } from "./docx-content-controls.js";
+export { bookmarkNamePattern } from "./docx-overview.js";
+export * from "./docx-hit.js";
+export {
+  checkSectionBreak,
+  type DocxPageSetup,
+  type DocxSectionBreak as DocxFlowSectionBreak,
+} from "./docx-sections.js";

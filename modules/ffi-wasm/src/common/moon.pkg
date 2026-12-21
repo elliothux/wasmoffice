@@ -1,0 +1,5 @@
+import {
+  "wasmoffice/bridge/common" @bridge_common,
+}
+
+supported_targets = "wasm-gc"

@@ -1,0 +1,1358 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/protocol/docx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+pub fn operations() -> Array[@common.OperationSpec]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+pub(all) struct CaretRequest {
+  layoutId : @common.RequestInt
+  position : DocxPosition
+}
+pub fn CaretRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CompositionRequest {
+  revision : @common.RequestInt
+  compositionId : @common.RequestInt
+}
+pub fn CompositionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CompositionTextRequest {
+  revision : @common.RequestInt
+  compositionId : @common.RequestInt
+  text : String
+}
+pub fn CompositionTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct CopiedFormat {
+  character : @json.Json
+  paragraph : @json.Json
+}
+
+#derive(@json.FromJson)
+pub(all) struct CreateDocxRequest {
+  budget : @common.ArchiveBudget
+}
+pub fn CreateDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CreateStyleRequest {
+  revision : @common.RequestInt
+  name : String
+  kind : String
+  basedOn : String?
+}
+pub fn CreateStyleRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct CreatedDocxStyle {
+  id : String
+  state : DocxEditResult
+}
+
+#derive(@json.FromJson)
+pub(all) struct DeleteStyleRequest {
+  revision : @common.RequestInt
+  key : String
+  replacement : String
+}
+pub fn DeleteStyleRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxBatchReplaceResult {
+  replacements : Int32
+  state : DocxEditResult
+}
+
+pub(all) struct DocxBodyPageField {
+  revision : Int32
+  field : @common.RequiredNullable[@json.Json]
+  reason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxCaptionChapter {
+  level : @common.RequestInt
+  separator : String
+}
+pub fn DocxCaptionChapter::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxCaptionInput {
+  label : String
+  text : String
+  position : String
+  format : String?
+  chapter : DocxCaptionChapter?
+}
+pub fn DocxCaptionInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxCharts {
+  revision : Int32
+  charts : Array[@json.Json]
+}
+
+pub(all) struct DocxClipboard {
+  kind : String
+  text : String
+  selection : @json.Json
+  fragment : @common.RequiredNullable[String]
+  reason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxClipboardRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  cut : Bool
+}
+pub fn DocxClipboardRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxColumnInput {
+  width : @common.RequestNumber
+  gap : @common.RequestNumber
+}
+pub fn DocxColumnInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxCommentNavigation {
+  comment : @common.RequiredNullable[String]
+  state : DocxEditResult
+}
+
+pub(all) struct DocxComments {
+  revision : Int32
+  reason : String
+  items : Array[@json.Json]
+}
+
+pub(all) struct DocxContentControls {
+  revision : Int32
+  items : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxCoverPageInput {
+  title : String
+  subtitle : String
+}
+pub fn DocxCoverPageInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxDirectionRequest {
+  revision : @common.RequestInt
+  direction : String
+}
+pub fn DocxDirectionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DocxDocumentProtection {
+  revision : Int32
+  is_protected : Bool
+  passwordRequired : Bool
+  reason : String
+}
+
+pub(all) struct DocxDrawingBatch {
+  sceneSlot : @common.SceneSlot
+  images : Array[String]
+  outlines : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxDrawingGestureRequest {
+  revision : @common.RequestInt
+  change : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn DocxDrawingGestureRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxEditResult {
+  revision : Int32
+  contentRevision : Int32
+  readOnlyReason : String?
+  defaultTabStop : Double
+  compositionId : @common.RequiredNullable[Int32]
+  drawingGestureId : @common.RequiredNullable[Int32]
+  selection : @common.RequiredNullable[@json.Json]
+  canUndo : Bool
+  canRedo : Bool
+  affectedParagraphs : Array[Int32]
+  historyBytes : Int32
+  historyEntries : Int32
+  historyEntryLimit : Int32
+  historyByteLimit : Int32
+  commandLimit : Int32
+  formatting : @common.RequiredNullable[DocxFormatting]
+  selectionView : DocxSelectionView?
+}
+
+pub(all) struct DocxFindResult {
+  revision : Int32
+  truncated : Bool
+  matches : Array[@json.Json]
+}
+
+pub(all) struct DocxFlow {
+  sectionBreaks : Array[@json.Json]
+  endnotesAt : String
+  footnotesAt : String
+  columns : @json.Json
+  pageNumbering : @json.Json
+  lineNumbering : @json.Json?
+  bookmarks : Map[String, @json.Json]
+  outlineLevels : Map[String, Int32]
+  pageBorders : @json.Json
+  background : String
+  additiveSpacing : Bool
+  revision : Int32
+  page : @json.Json
+  paragraphs : Array[@json.Json]
+  diagnostics : Array[String]
+  headers : Map[String, @json.Json]
+  headerDistance : Double
+  footers : Map[String, @json.Json]
+  footerDistance : Double
+  notes : Array[@json.Json]
+  differentFirst : Bool
+  differentEven : Bool
+  tables : Array[@json.Json]
+}
+
+pub(all) struct DocxFormatting {
+  revision : Int32
+  reason : String
+  inputReason : String
+  fontReason : String
+  paragraphReason : String
+  cellSelection : @json.Json
+  hyperlink : @json.Json
+  table : @common.RequiredNullable[@json.Json]
+  list : @json.Json
+  character : @json.Json
+  paragraph : @json.Json
+}
+
+pub(all) struct DocxFragmentImages {
+  revision : Int32
+  images : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxFragmentImagesRequest {
+  revision : @common.RequestInt
+  fragment : String
+  preparePixels : Bool?
+}
+pub fn DocxFragmentImagesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DocxHit {
+  layoutId : Int32
+  revision : Int32
+  page : Int32
+  line : Int32
+  position : @json.Json
+  drawing : @json.Json
+  editable : Bool
+  reason : String
+  x : Double
+  y : Double
+  height : Double
+  horizontal : Bool
+}
+
+pub(all) struct DocxImageKeyResult {
+  key : String
+}
+
+pub(all) struct DocxImagePixels {
+  width : Int32
+  height : Int32
+  bytes : @common.OutputSlot
+}
+
+pub(all) struct DocxIndexes {
+  revision : Int32
+  entries : Array[@json.Json]
+  indexes : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxInkStroke {
+  points : Array[Array[@common.RequestNumber]]
+  color : String
+  width : @common.RequestNumber
+  highlighter : Bool
+}
+pub fn DocxInkStroke::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DocxInputLimits {
+  fontBytes : Int32
+  exportBytes : Int32
+  imageBytes : Int32
+  rgbaBytes : Int32
+  inkPoints : Int32
+  markupSourceUnits : Int32
+  clipboardFragmentUnits : Int32
+  textCommandUnits : Int32
+  revisionEntries : Int32
+}
+
+pub(all) struct DocxListCatalog {
+  revision : Int32
+  truncated : Bool
+  lists : Array[@json.Json]
+}
+
+pub(all) struct DocxMathExpressions {
+  revision : Int32
+  expressions : Array[@json.Json]
+}
+
+pub(all) struct DocxMathFractions {
+  revision : Int32
+  fractions : Array[@json.Json]
+}
+
+pub(all) struct DocxMathScripts {
+  revision : Int32
+  scripts : Array[@json.Json]
+}
+
+pub(all) struct DocxNavigation {
+  state : DocxEditResult
+  caret : DocxHit
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxNoteEditInput {
+  kind : String
+  id : String
+  text : String
+}
+pub fn DocxNoteEditInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxNoteInsertInput {
+  kind : String
+  text : String
+}
+pub fn DocxNoteInsertInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxNoteNumbering {
+  revision : Int32
+  kind : String
+  section : Int32
+  value : @common.RequiredNullable[@json.Json]
+  reason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxNoteNumberingInput {
+  format : String
+  start : @common.RequestNumber
+  restart : String
+}
+pub fn DocxNoteNumberingInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxNoteNumberingRequest {
+  revision : @common.RequestInt
+  kind : String
+  section : @common.RequestInt
+}
+pub fn DocxNoteNumberingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxNoteRemoveInput {
+  kind : String
+  id : String
+}
+pub fn DocxNoteRemoveInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxNotes {
+  revision : Int32
+  endnotes : @json.Json
+  entries : Array[@json.Json]
+}
+
+pub(all) struct DocxOverview {
+  revision : Int32
+  bookmarks : Array[@json.Json]
+  bookmarkParagraphs : Array[@json.Json]
+  headings : Array[@json.Json]
+  truncated : Bool
+  diagnostics : Array[String]
+  statistics : @json.Json
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageBorderInput {
+  side : String
+  style : String
+  color : String
+  themeColor : @common.RequiredNullable[String]
+  width : @common.RequestNumber
+  space : @common.RequestNumber
+}
+pub fn DocxPageBorderInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageBordersInput {
+  offsetFrom : String
+  display : String
+  zOrder : String
+  sides : Array[DocxPageBorderInput]
+}
+pub fn DocxPageBordersInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageColumnsInput {
+  count : @common.RequestInt
+  gap : @common.RequestNumber
+  separator : Bool
+  custom : Array[DocxColumnInput]
+}
+pub fn DocxPageColumnsInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageNumberingInput {
+  start : @common.RequiredNullable[@common.RequestNumber]
+  format : String
+}
+pub fn DocxPageNumberingInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageProfileRequest {
+  revision : @common.RequestInt
+  profile : @common.RequestProfile
+}
+pub fn DocxPageProfileRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageSectionRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+}
+pub fn DocxPageSectionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxPageSetup {
+  revision : Int32
+  sectionCount : Int32
+  page : @common.RequiredNullable[@json.Json]
+  reason : String
+  background : @json.Json
+  borders : @json.Json
+  numbering : @json.Json
+  columns : @json.Json
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageSetupInput {
+  section : @common.RequestInt
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+  top : @common.RequestNumber
+  right : @common.RequestNumber
+  bottom : @common.RequestNumber
+  left : @common.RequestNumber
+  orientation : String?
+  startType : String?
+  footnotesAt : String?
+  lineNumbering : @common.RequiredNullable[@json.Json]?
+  documentGrid : @common.RequiredNullable[@json.Json]?
+}
+pub fn DocxPageSetupInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxPdfOutputResult {
+  bytes : @common.OutputSlot
+}
+
+pub(all) struct DocxPictures {
+  revision : Int32
+  pictures : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxPosition {
+  paragraph : @common.RequestInt
+  offset : @common.RequestInt
+  affinity : String
+  bidiLevel : @common.RequestInt?
+  frameStart : @common.RequestInt?
+}
+pub fn DocxPosition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxQuery {
+  revision : Int32
+  compositionId : @common.RequiredNullable[Int32]
+  mainPart : String
+  texts : Array[DocxQueryText]
+  relationships : Array[DocxQueryRelationship]
+  diagnostics : Array[String]
+  decodedBytes : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct DocxQueryRelationship {
+  owner : String
+  id : String
+  rel_type : String
+  target : String
+  external : Bool
+}
+
+pub(all) struct DocxQueryText {
+  id : Int32
+  paragraph : Int32
+  run : Int32
+  text : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxReferenceEditRequest {
+  revision : @common.RequestInt
+  change : @json.Json
+  profile : @common.RequestProfile
+}
+pub fn DocxReferenceEditRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxResolveRevisionChange {
+  action : String
+  ids : Array[String]
+}
+pub fn DocxResolveRevisionChange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxRevisionChangeRequest {
+  revision : @common.RequestInt
+  change : @json.Json
+}
+pub fn DocxRevisionChangeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxRevisionGeometryRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  revisionId : String
+}
+pub fn DocxRevisionGeometryRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxRevisionResult {
+  revision : Int32
+}
+
+pub(all) struct DocxRevisions {
+  revision : Int32
+  reason : String
+  items : Array[@json.Json]
+}
+
+pub(all) struct DocxRuler {
+  revision : Int32
+  layoutId : Int32
+  selection : @json.Json
+  page : Int32
+  width : Double
+  origin : Double
+  extent : Double
+  rtl : Bool
+  markers : Array[@json.Json]
+  reason : String
+}
+
+pub(all) struct DocxRunningArea {
+  revision : Int32
+  section : Int32
+  kind : String
+  variant : String
+  content : Array[@json.Json]
+  distance : Double
+  linked : Bool
+  differentFirst : Bool
+  differentEven : Bool
+  reason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxRunningAreaRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  kind : String
+  variant : String
+}
+pub fn DocxRunningAreaRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxSelection {
+  anchor : DocxPosition
+  focus : DocxPosition
+}
+pub fn DocxSelection::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxSelectionChangeRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  change : @json.Json
+}
+pub fn DocxSelectionChangeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DocxSelectionGeometry {
+  layoutId : Int32
+  revision : Int32
+  rects : Array[DocxSelectionRect]
+}
+
+#derive(@json.ToJson)
+pub(all) struct DocxSelectionRect {
+  page : Int32
+  line : Int32
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+#derive(@json.ToJson)
+pub(all) struct DocxSelectionView {
+  layoutId : Int32
+  revision : Int32
+  caret : DocxHit
+  geometry : DocxSelectionGeometry
+  drawingSelected : Bool
+  formatting : @json.Json
+  selectedText : String
+  selectionError : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxSelectionViewCommandRequest {
+  layoutId : @common.RequestInt
+  revision : @common.RequestInt
+  selection : DocxSelection
+  formatTable : Bool
+  describeText : Bool
+}
+pub fn DocxSelectionViewCommandRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxSelectionViewRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  formatTable : Bool
+  describeText : Bool
+}
+pub fn DocxSelectionViewRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxShapes {
+  revision : Int32
+  shapes : Array[@json.Json]
+}
+
+pub(all) struct DocxSources {
+  revision : Int32
+  bibliographies : Array[@json.Json]
+  sources : Array[@json.Json]
+}
+
+pub(all) struct DocxStyleCatalog {
+  revision : Int32
+  truncated : Bool
+  styles : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxStyleCatalogRequest {
+  revision : @common.RequestInt
+  kind : String
+}
+pub fn DocxStyleCatalogRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxTableClipboard {
+  text : String
+  selection : @json.Json
+  fragment : @common.RequiredNullable[String]
+  reason : String
+}
+
+pub(all) struct DocxTableFormula {
+  revision : Int32
+  instruction : @common.RequiredNullable[String]
+  reason : String
+}
+
+pub(all) struct DocxTableOfContents {
+  revision : Int32
+  items : Array[@json.Json]
+}
+
+pub(all) struct DocxThemeColors {
+  revision : Int32
+  colors : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxThemeFontEdit {
+  kind : String
+  script : String
+  font : String
+}
+pub fn DocxThemeFontEdit::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DocxThemeFonts {
+  revision : Int32
+  fonts : Array[@json.Json]
+}
+
+pub(all) struct DocxTracking {
+  revision : Int32
+  enabled : Bool
+  author : String
+  reason : String
+}
+
+pub(all) struct DocxWatermark {
+  revision : Int32
+  section : Int32
+  value : @common.RequiredNullable[@json.Json]
+  mixed : Bool
+  reason : String
+  images : Array[String]
+}
+
+#derive(@json.FromJson)
+pub(all) struct EditBodyPageFieldRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  field : @json.Json
+  profile : @common.RequestProfile
+}
+pub fn EditBodyPageFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxChartRequest {
+  revision : @common.RequestInt
+  chart : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn EditDocxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxMathFractionRequest {
+  revision : @common.RequestInt
+  fraction : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn EditDocxMathFractionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxMathRequest {
+  revision : @common.RequestInt
+  math : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn EditDocxMathRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxMathScriptRequest {
+  revision : @common.RequestInt
+  script : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn EditDocxMathScriptRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxNoteRequest {
+  revision : @common.RequestInt
+  note : DocxNoteEditInput
+  profile : @common.RequestProfile
+}
+pub fn EditDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxPictureRequest {
+  revision : @common.RequestInt
+  picture : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn EditDocxPictureRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxRulerRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  selection : DocxSelection
+  change : @json.Json
+}
+pub fn EditDocxRulerRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxShapeRequest {
+  revision : @common.RequestInt
+  shape : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn EditDocxShapeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EditDocxTableRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  change : @json.Json
+  profile : @common.RequestProfile?
+}
+pub fn EditDocxTableRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct EraseDocxInkRequest {
+  action : String
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  page : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+}
+pub fn EraseDocxInkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportDocxDocumentPdfRequest {
+  profile : @common.RequestProfile?
+  outputBytes : @common.RequestInt?
+}
+pub fn ExportDocxDocumentPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportDocxMarkupRequest {
+  revision : @common.RequestInt
+  format : String
+  outputBytes : @common.RequestInt
+}
+pub fn ExportDocxMarkupRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExportDocxPdfRequest {
+  layoutId : @common.RequestInt?
+  outputBytes : @common.RequestInt
+}
+pub fn ExportDocxPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExtractDocxTextRequest {
+  placeholder : Unit?
+}
+
+pub(all) struct ExtractDocxTextResult {
+  text : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct FillDocxTemplateEntry {
+  key : String
+  value : String
+}
+pub fn FillDocxTemplateEntry::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FillDocxTemplateRequest {
+  revision : @common.RequestInt
+  entries : Array[FillDocxTemplateEntry]
+}
+pub fn FillDocxTemplateRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FindDocxRequest {
+  revision : @common.RequestInt
+  text : String
+  options : Map[String, Bool]
+}
+pub fn FindDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct FormatSelectionRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  profile : @common.RequestProfile
+  format : @json.Json?
+}
+pub fn FormatSelectionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct HitTestRequest {
+  layoutId : @common.RequestInt
+  page : @common.RequestInt
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+}
+pub fn HitTestRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImageKeyRequest {
+  key : String
+}
+pub fn ImageKeyRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImageRequest {
+  key : String
+  width : @common.RequestInt
+  height : @common.RequestInt
+  bytes : @common.AttachmentSlot
+  preserveLayout : Bool?
+}
+pub fn ImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImageSourceRequest {
+  key : String
+  header : Bool?
+}
+pub fn ImageSourceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertBodyPageFieldRequest {
+  revision : @common.RequestInt
+  field : @json.Json
+  profile : @common.RequestProfile
+}
+pub fn InsertBodyPageFieldRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertDocxCaptionRequest {
+  revision : @common.RequestInt
+  caption : DocxCaptionInput
+  profile : @common.RequestProfile
+}
+pub fn InsertDocxCaptionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertDocxInkRequest {
+  action : String
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  page : @common.RequestInt
+  stroke : DocxInkStroke
+  profile : @common.RequestProfile?
+}
+pub fn InsertDocxInkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertDocxNoteRequest {
+  revision : @common.RequestInt
+  note : DocxNoteInsertInput
+  profile : @common.RequestProfile
+}
+pub fn InsertDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertDocxTableRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  rows : @common.RequestInt
+  columns : @common.RequestInt
+  profile : @common.RequestProfile
+}
+pub fn InsertDocxTableRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InsertSectionBreakRequest {
+  revision : @common.RequestInt
+  kind : String
+  profile : @common.RequestProfile
+}
+pub fn InsertSectionBreakRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct LayoutRequest {
+  profile : @common.RequestProfile
+  prepareImages : Bool?
+  encodedImages : Bool?
+  unavailableImages : Array[String]?
+  selectionView : DocxSelectionViewRequest?
+  viewPage : @common.RequestInt?
+  reuseLayoutId : @common.RequestInt?
+}
+pub fn LayoutRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct MarkupImagesRequest {
+  revision : @common.RequestInt
+  kind : String
+  input : String
+  mode : String
+  preparePixels : Bool?
+}
+pub fn MarkupImagesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct NavigateDocxRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  direction : String
+  extend_flag : Bool
+  selectionView : Bool?
+}
+pub fn NavigateDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct OpenDocxRequest {
+  bytes : @common.AttachmentSlot
+  budget : @common.ArchiveBudget
+  password : String?
+}
+pub fn OpenDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PasteBodyFragmentRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  fragment : String
+  profile : @common.RequestProfile
+}
+pub fn PasteBodyFragmentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PasteHtmlRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  html : String
+  profile : @common.RequestProfile
+  mode : String
+}
+pub fn PasteHtmlRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PasteMarkdownRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  markdown : String
+  profile : @common.RequestProfile
+  mode : String
+}
+pub fn PasteMarkdownRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreviewDocxInkRequest {
+  action : String
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  page : @common.RequestInt
+  stroke : DocxInkStroke
+}
+pub fn PreviewDocxInkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RemoveDocxContentControlRequest {
+  revision : @common.RequestInt
+  id : @common.RequestInt
+}
+pub fn RemoveDocxContentControlRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RemoveDocxNoteRequest {
+  revision : @common.RequestInt
+  note : DocxNoteRemoveInput
+  profile : @common.RequestProfile
+}
+pub fn RemoveDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceAllDocxRequest {
+  revision : @common.RequestInt
+  query : String
+  replacement : String
+  matchCase : Bool?
+  wholeWord : Bool?
+}
+pub fn ReplaceAllDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceDocxMatchesRequest {
+  revision : @common.RequestInt
+  text : String
+  matches : Array[DocxSelection]
+}
+pub fn ReplaceDocxMatchesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceNodeRequest {
+  revision : @common.RequestInt
+  node : @common.RequestInt
+  text : String
+}
+pub fn ReplaceNodeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReplaceRangeRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  text : String
+  inputGroup : @common.RequestInt?
+}
+pub fn ReplaceRangeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ResolveDocxRevisionsRequest {
+  revision : @common.RequestInt
+  change : DocxResolveRevisionChange
+}
+pub fn ResolveDocxRevisionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RevisionSelectionRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+}
+pub fn RevisionSelectionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct SaveDocxRequest {
+  placeholder : Unit?
+}
+
+pub(all) struct SaveDocxResult {
+  bytes : @common.OutputSlot
+}
+
+#derive(@json.FromJson)
+pub(all) struct SelectionGeometryRequest {
+  layoutId : @common.RequestInt
+  selection : DocxSelection
+}
+pub fn SelectionGeometryRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetCoverPageRequest {
+  revision : @common.RequestInt
+  cover : @common.RequiredNullable[DocxCoverPageInput]
+  profile : @common.RequestProfile
+}
+pub fn SetCoverPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDefaultTabStopRequest {
+  revision : @common.RequestInt
+  interval : @common.RequiredNullable[@common.RequestNumber]
+}
+pub fn SetDefaultTabStopRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDocumentProtectionRequest {
+  revision : @common.RequestInt
+  enabled : Bool
+  password : String
+  passwordSalt : @common.AttachmentSlot
+}
+pub fn SetDocumentProtectionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDocxContentControlRequest {
+  revision : @common.RequestInt
+  id : @common.RequestInt
+  value : String
+}
+pub fn SetDocxContentControlRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDocxReviewViewRequest {
+  revision : @common.RequestInt
+  mode : String
+}
+pub fn SetDocxReviewViewRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDocxTableFormulaRequest {
+  revision : @common.RequestInt
+  instruction : String
+}
+pub fn SetDocxTableFormulaRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDocxThemeColorRequest {
+  revision : @common.RequestInt
+  slot : String
+  color : String
+}
+pub fn SetDocxThemeColorRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDocxThemeFontsRequest {
+  revision : @common.RequestInt
+  fonts : Array[DocxThemeFontEdit]
+  profile : @common.RequestProfile
+}
+pub fn SetDocxThemeFontsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetDocxTrackingRequest {
+  revision : @common.RequestInt
+  author : @common.RequiredNullable[String]
+  date : String
+}
+pub fn SetDocxTrackingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetEndnotePositionRequest {
+  revision : @common.RequestInt
+  position : String
+  profile : @common.RequestProfile
+}
+pub fn SetEndnotePositionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetHyperlinkRequest {
+  revision : @common.RequestInt
+  selection : DocxSelection
+  target : @common.RequiredNullable[String]
+  text : String?
+}
+pub fn SetHyperlinkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetNoteNumberingRequest {
+  revision : @common.RequestInt
+  kind : String
+  section : @common.RequestInt
+  numbering : DocxNoteNumberingInput
+  profile : @common.RequestProfile
+}
+pub fn SetNoteNumberingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetPageBackgroundRequest {
+  revision : @common.RequestInt
+  color : @common.RequiredNullable[String]
+}
+pub fn SetPageBackgroundRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetPageBordersRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  borders : @common.RequiredNullable[DocxPageBordersInput]
+}
+pub fn SetPageBordersRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetPageColumnsRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  columns : @common.RequiredNullable[DocxPageColumnsInput]
+  profile : @common.RequestProfile
+}
+pub fn SetPageColumnsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetPageNumberingRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  numbering : @common.RequiredNullable[DocxPageNumberingInput]
+  profile : @common.RequestProfile
+}
+pub fn SetPageNumberingRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetPageSetupRequest {
+  revision : @common.RequestInt
+  page : DocxPageSetupInput
+}
+pub fn SetPageSetupRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetRunningAreaRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  kind : String
+  variant : String
+  content : Array[@json.Json]
+  distance : @common.RequestNumber
+  profile : @common.RequestProfile
+}
+pub fn SetRunningAreaRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetRunningLinkRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  kind : String
+  variant : String
+  linked : Bool
+  profile : @common.RequestProfile
+}
+pub fn SetRunningLinkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetRunningOptionsRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  first : Bool
+  even : Bool
+  profile : @common.RequestProfile
+}
+pub fn SetRunningOptionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct SetWatermarkRequest {
+  revision : @common.RequestInt
+  section : @common.RequestInt
+  value : @json.Json
+  profile : @common.RequestProfile
+}
+pub fn SetWatermarkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct ShapeBatch {
+  glyphs : Array[@json.Json]
+  fonts : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct ShapeRequest {
+  text : String
+  size : @json.Json
+  language : String
+}
+pub fn ShapeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct TabDocxRequest {
+  revision : @common.RequestInt
+  backward : Bool
+}
+pub fn TabDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct UpdateListLevelRequest {
+  revision : @common.RequestInt
+  listId : @common.RequestInt
+  level : @common.RequestInt
+  definition : @json.Json
+}
+pub fn UpdateListLevelRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct UpdateStyleRequest {
+  revision : @common.RequestInt
+  key : String
+  format : @json.Json
+}
+pub fn UpdateStyleRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+// Type aliases
+pub using @json {type Json as DocxLayoutResult}
+
+pub type DocxReviewView = String
+
+pub type SelectedTextResult = String
+
+// Traits

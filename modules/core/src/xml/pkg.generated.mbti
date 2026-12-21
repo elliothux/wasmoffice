@@ -21,9 +21,7 @@ pub(all) struct Attribute {
   end : Int32
 }
 
-pub struct Document {
-  // private fields
-}
+type Document
 pub fn Document::apply(Self, Edit, forward~ : Bool) -> Self raise @failure.Failure
 pub fn Document::bytes(Self) -> Bytes
 pub fn Document::children(Self, Int32) -> Array[Node] raise @failure.Failure
@@ -42,9 +40,7 @@ pub fn Document::source_view(Self, Int32, Int32) -> StringView
 pub fn Document::stable_subtree_range(Self, Self) -> (Int32, Int32)?
 pub fn Document::subtree(Self, Int32) -> Array[Node] raise @failure.Failure
 
-pub struct Edit {
-  // private fields
-}
+type Edit
 pub fn Edit::join_insert(Self, Self) -> Self?
 pub fn Edit::payload_bytes(Self) -> Int64
 

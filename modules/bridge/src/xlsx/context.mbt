@@ -1,16 +1,4 @@
 ///|
-#derive(ToJson)
-priv struct XlsxInputLimits {
-  fontBytes : Int32
-  exportBytes : Int32
-  drawingFragmentUnits : Int32
-  imageBytes : Int32
-  rgbaBytes : Int32
-  delimitedBytes : Int32
-  externalWorkbookBytes : Int32
-}
-
-///|
 let session_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
@@ -29,16 +17,16 @@ let session_handlers : Map[
 }
 
 ///|
-pub struct Context {
+struct Context {
   recovery : @common.RecoveryCursor
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
-  mut xlsx : @model.Session?
-  priv mut ranged : XlsxRange?
-  priv mut stream : @archive.StreamWriter?
+  mut xlsx : @sdk_host.XlsxHost?
+  mut ranged : XlsxRange?
+  mut stream : @archive.StreamWriter?
   mut goal_search : @model.GoalSearch?
   mut closed : Bool
   images : @layout.Images
@@ -47,7 +35,6 @@ pub struct Context {
 }
 
 ///|
-#export_name("xlsx_new")
 pub fn new_context() -> Context {
   {
     recovery: @common.RecoveryCursor::new(),
@@ -90,14 +77,10 @@ pub fn call(
     let command : @common.OperationRequest = @common.request(request)
     let operation = command.operation
     if @common.is_recovery_step(operation) {
-      guard context.xlsx is Some(session) else {
+      guard context.xlsx is Some(host) else {
         @failure.reject("session-required", "Open a document before recovery")
       }
-      let point = context.recovery.step(
-        operation,
-        request,
-        session.current_revision(),
-      )
+      let point = context.recovery.step(operation, request, host.revision())
       return point
     }
     if lifecycle_handlers.get(operation) is Some(handler) {
@@ -108,11 +91,11 @@ pub fn call(
     if analysis_handlers.get(operation) is Some(handler) {
       return context.outlines.drawing(handler(context, request))
     }
-    guard context.xlsx is Some(session) else {
+    guard context.xlsx is Some(host) else {
       @failure.reject("session-required", "Open an XLSX workbook first")
     }
     if session_handlers.get(operation) is Some(handler) {
-      let value = handler(context, session, request) catch {
+      let value = handler(context, host.model(), request) catch {
         @failure.Failure(..) as error => {
           if context.ranged is Some(ranged) {
             ranged.ranges.require_ranges()
@@ -130,7 +113,6 @@ pub fn call(
 }
 
 ///|
-#export_name("xlsx_add_font")
 pub fn add_font(
   context : Context,
   input : FixedArray[Byte],
@@ -145,15 +127,14 @@ pub fn add_font(
       identity,
     )
     context.xlsx_print = None
-    if context.xlsx is Some(session) {
-      session.invalidate_geometry()
+    if context.xlsx is Some(host) {
+      host.model().invalidate_geometry()
     }
     { "font": index }
   })
 }
 
 ///|
-#export_name("xlsx_close")
 pub fn close(context : Context) -> Unit {
   if context.closed {
     return
@@ -163,8 +144,8 @@ pub fn close(context : Context) -> Unit {
   context.outlines.clear()
   context.domains.clear()
   context.probe.close()
-  if context.xlsx is Some(session) {
-    session.close()
+  if context.xlsx is Some(host) {
+    host.close()
   }
   context.xlsx = None
   if context.ranged is Some(ranged) {
@@ -181,7 +162,6 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
-#export_name("xlsx_output")
 pub fn take_output(context : Context, slot : Int32) -> Bytes? {
   context.output.take(slot)
 }

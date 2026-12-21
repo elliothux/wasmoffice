@@ -4,7 +4,7 @@
 
 项目未发布，当前有 0 个用户。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。浏览器只覆盖 Chrome/Chromium，发布和规模化建设按真实需求安排。
 
-阶段 P0–P19 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P20–P42](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
+阶段 P0–P24 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P25–P42](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
 
 2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。阻塞编辑与保存的输入按所属格式阶段处理。
 
@@ -52,11 +52,11 @@
 | [P17 DOCX 专业版式、CJK、表格绕排与内容控件](../implemented/p17-docx-layout-cjk-and-controls.md) | 编辑专业版式与模板，跨页保留布局和源结构 | P0 / P1 | `implemented`。147 份 DOCX 通过独立布局核对，138 份完成生命周期 |
 | [P18 PDF 字体色彩、原位编辑与转换](../implemented/p18-pdf-rendering-editing-and-conversion.md) | 阅读、编辑和转换专业 PDF，安全处理受保护结构 | P0 / P1 | `implemented`。154 份新上游原件通过独立验证 |
 | [P19 PPTX 复合几何、SmartArt、特效与放映](../implemented/p19-pptx-graphics-smartart-and-motion.md) | 编辑复合图稿、播放动画、输出整稿和讲义 | P0 / P1 | `implemented`。129 份上游 PPTX 通过视觉和完整编辑链 |
-| [P20 SDK 目录、包边界与公开接口](../p20-sdk-package-boundaries.md) | 完成 MoonBit 与 npm 包重组，确定业务项目使用的调用方式 | P0 | `planned`。R2、G4、P15 |
-| [P21 MoonBit 命令合同与类型生成](../p21-typed-command-protocol.md) | 从同一份协议生成四格式公开命令、结果与类型检查 | P0 | `planned`。P20 |
-| [P22 Node.js SDK](../p22-node-sdk.md) | 从 Node.js 打开、编辑、保存与转换四格式文件 | P0 | `planned`。P21 |
-| [P23 Web 命令与 React SDK](../p23-web-commands-and-react.md) | 通过稳定的组件、实例和命令接口嵌入编辑器 | P0 | `planned`。P21 |
-| [P24 Node.js 与 React SDK 本地交付](../p24-sdk-local-delivery.md) | 在两个独立工程安装归档，用同一份文件跨端往返 | P0 | `planned`。P22、P23 |
+| [P20 SDK 目录、包边界与公开接口](../implemented/p20-sdk-package-boundaries.md) | 完成 MoonBit 与 npm 包重组，确定业务项目使用的调用方式 | P0 | `implemented`。R2、G4、P15 |
+| [P21 MoonBit 命令合同与类型生成](../implemented/p21-typed-command-protocol.md) | 从同一份协议生成四格式公开命令、结果与类型检查 | P0 | `implemented`。P20 |
+| [P22 Node.js SDK](../implemented/p22-node-sdk.md) | 从 Node.js 打开、编辑、保存与转换四格式文件 | P0 | `implemented`。P21 |
+| [P23 Web 命令与 React SDK](../implemented/p23-web-commands-and-react.md) | 通过稳定的组件、实例和命令接口嵌入编辑器 | P0 | `implemented`。P21 |
+| [P24 Node.js 与 React SDK 本地交付](../implemented/p24-sdk-local-delivery.md) | 在两个独立工程安装归档，用同一份文件跨端往返 | P0 | `implemented`。P22、P23 |
 | [P25 XLSX 大表回访、局部编辑与流式保存](../p25-xlsx-sparse-streaming.md) | 编辑首屏单元格，回访远行，安全保存并恢复 | P1 | `planned`。P15、P16 |
 | [P26 Markdown 与 HTML 文件导入](../p26-markup-import.md) | 打开标记文件，编辑并另存为 DOCX | P2 | `planned`。P10、P15 |
 | [P27 文档比较与差异定位](../p27-document-diff.md) | 对照两份 DOCX 并跳转到具体差异 | P2 | `planned`。P17、P21 |

@@ -6,7 +6,13 @@ import { Details, Zoom } from "./panels.js";
 import { Icon } from "./icons.js";
 import { AccentIcon, type AccentIconName } from "./accent-icons.js";
 import { messages } from "./messages.js";
-import type { EditorHost, EditorSlots, PanelSlot } from "./types.js";
+import {
+  editorFontProfile,
+  type EditorHost,
+  type EditorSlots,
+  type MountedProduct,
+  type PanelSlot,
+} from "./types.js";
 import { EditorCommandButton, useEditorCommand } from "./commands.js";
 import { equalProjection, type InspectorTask } from "./editor-slices.js";
 import { getPanel } from "./panel-state.js";
@@ -64,10 +70,21 @@ function CustomSlot<E extends EditorHost>({
   } = useEditorSlice(controller.store, "document", identity);
   if (!file || !snapshot) return null;
   const content = render({
+    available: true,
+    ...(controller.mountedHandle
+      ? {
+          instance: controller.mountedHandle as MountedProduct<
+            E,
+            typeof controller.product.format
+          >,
+        }
+      : {}),
+    editor: file.editor,
     commands: controller.commands,
     snapshot,
     mode,
     portal,
+    showTask: (task) => controller.showTask(task),
     focus: () => file.editor.focus(),
   });
   return name === "toolbar" ? (
@@ -381,7 +398,7 @@ export function Notices<E extends EditorHost>({
   const warning =
     documentId &&
     dismissed !== documentId &&
-    Object.keys(controller.options.resources.profile).some(
+    Object.keys(editorFontProfile(controller)).some(
       (key) => key === "*" || key.startsWith("*|"),
     );
   return (

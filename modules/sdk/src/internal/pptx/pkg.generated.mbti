@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/internal/pptx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/formats/pdf",
+  "wasmoffice/layout",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PptxCore
+pub fn PptxCore::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn PptxCore::add_slide(Self) -> @json.Json raise @failure.Failure
+pub fn PptxCore::close(Self) -> Unit
+pub fn PptxCore::create(budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, date_time? : String, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn PptxCore::export_pdf(Self, all? : Bool, hidden? : Bool, profile? : Map[String, String], output_bytes? : Int32, revision? : Int32, paper? : @wasmoffice/formats/pptx.PrintPaper, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn PptxCore::from_model(@wasmoffice/formats/pptx.Session, @layout.TextProbe) -> Self
+pub fn PptxCore::model(Self) -> @wasmoffice/formats/pptx.Session raise @failure.Failure
+pub fn PptxCore::open(Bytes, budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, date_time? : String, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn PptxCore::prepare_pdf_image(Self, (String, Bool), @layout.Images, Int32) -> @pdf.PdfEncodedImage raise @failure.Failure
+pub fn PptxCore::query(Self) -> @json.Json raise @failure.Failure
+pub fn PptxCore::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PptxCore::replace_all_text(Self, String, String, slide? : String, match_case? : Bool, whole_word? : Bool, profile? : Map[String, String], revision? : Int32) -> (Int32, @json.Json) raise @failure.Failure
+pub fn PptxCore::replace_image(Self, String, String, Bytes, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PptxCore::revision(Self) -> Int32 raise @failure.Failure
+pub fn PptxCore::save(Self, revision? : Int32) -> Bytes raise @failure.Failure
+pub fn PptxCore::slides(Self) -> @json.Json raise @failure.Failure
+pub fn PptxCore::undo(Self, redo? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

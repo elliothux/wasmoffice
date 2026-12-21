@@ -1,0 +1,14 @@
+.git
+.temp
+_build
+.mooncakes
+.repos
+node_modules
+references
+test-lab/.temp
+test-lab/node_modules
+test-lab/tools/_build
+test-lab/.git
+packages/*/dist
+examples/*/dist
+*.log

@@ -2,11 +2,11 @@
 
 无浏览器批量检查、提取、编辑和转换。
 
-状态为 `planned`。功能优先级 P2。依赖 [R2](implemented/r2-architecture-and-performance.md)、[P21](p21-typed-command-protocol.md)、[P28](p28-atomic-batches-and-plugins.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [R2](implemented/r2-architecture-and-performance.md)、[P21](implemented/p21-typed-command-protocol.md)、[P28](p28-atomic-batches-and-plugins.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与目标
 
-沿用 [R2.3 无浏览器探针](implemented/r2-architecture-and-performance.md#无浏览器核心验证)。先用 CLI 验证四格式诊断、提取、编辑与转换，再给 [P34](p34-native-raster.md) 接入宿主。CLI 复用 [P21](p21-typed-command-protocol.md) 的命令和 [P28](p28-atomic-batches-and-plugins.md) 的批次。普通转换无需 AI、React 或浏览器。参考 [ONLYOFFICE x2t](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/X2tConverter/src/main.cpp)。
+沿用 [R2.3 无浏览器探针](implemented/r2-architecture-and-performance.md#无浏览器核心验证)。先用 CLI 验证四格式诊断、提取、编辑与转换，再给 [P34](p34-native-raster.md) 接入宿主。CLI 复用 [P21](implemented/p21-typed-command-protocol.md) 的命令和 [P28](p28-atomic-batches-and-plugins.md) 的批次。普通转换无需 AI、React 或浏览器。参考 [ONLYOFFICE x2t](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/X2tConverter/src/main.cpp)。
 
 ### 实现归属
 
@@ -16,7 +16,7 @@
 
 ### P33.1 分离目标相关传输
 
-2026-12-09 macOS arm64 记录显示 native 可编译核心依赖，[字节桥](../modules/bridge/src/common/byte-transport.mbt)的四段 inline wasm 报 4156。[P20](p20-sdk-package-boundaries.md) 已负责抽离字节原语。本阶段复核固定工具链，接入 native 传输和文件宿主。保留 WasmGC 的 64 KiB 暂存页、附件槽和 ABI 19 基线。浏览器加载器启用内建字符串后不得增加自定义宿主函数依赖。
+2026-12-09 macOS arm64 记录显示 native 可编译核心依赖，[字节桥](../modules/bridge/src/common/byte-transport.mbt)的四段 inline wasm 报 4156。[P20](implemented/p20-sdk-package-boundaries.md) 已负责抽离字节原语。本阶段复核固定工具链，接入 native 传输和文件宿主。保留 WasmGC 的 64 KiB 暂存页、附件槽和 ABI 19 基线。浏览器加载器启用内建字符串后不得增加自定义宿主函数依赖。
 
 native 首选 C 后端。固定工具链曾禁用 LLVM。传统 wasm 曾有内存声明、缺失 `abi_memory` 和 WASI 随机源问题。只在真实宿主受阻时评估其他后端。若 native 未通过，可用 `moonrun` 验证 CLI 业务流程，明确保留原生验收缺口。
 

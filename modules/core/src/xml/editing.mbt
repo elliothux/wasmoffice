@@ -12,8 +12,8 @@ priv struct SourcePatch {
 
 ///|
 /// Local source fragments and node identities needed for exact undo and redo.
-pub struct Edit {
-  priv patches : Array[SourcePatch]
+struct Edit {
+  patches : Array[SourcePatch]
 }
 
 ///|

@@ -1,0 +1,209 @@
+import type { DocxCommand, DocxResult, EditState } from "@wasmoffice/docx/core";
+import { DocumentError } from "@wasmoffice/wasm";
+import {
+  assertValidByteBudget,
+  type NodeCallOptions,
+  type NodeCreateOptions,
+  type NodeOpenInput,
+  type NodeOpenOptions,
+  type NodeSaveBytesOptions,
+  type NodeSaveOptions,
+  type NodeSaveTarget,
+  type NodeStreamSaveOptions,
+} from "./io.js";
+import { NodeSessionHandle } from "./pool.js";
+
+export interface DocxReplaceOptions extends NodeCallOptions {
+  readonly matchCase?: boolean;
+  readonly wholeWord?: boolean;
+}
+
+export interface DocxReplaceResult {
+  readonly revision: number;
+  readonly replacements: number;
+}
+
+export interface DocxExportPdfOptions extends NodeCallOptions {
+  readonly profile?: Readonly<Record<string, string>>;
+  readonly maxBytes?: number;
+}
+
+/** High-level Node.js SDK session for Word (DOCX) documents. */
+export class Docx {
+  private readonly handle: NodeSessionHandle;
+
+  private constructor(handle: NodeSessionHandle) {
+    this.handle = handle;
+  }
+
+  static async create(options?: NodeCreateOptions): Promise<Docx> {
+    const { handle } = await NodeSessionHandle.create("docx", options);
+    return new Docx(handle);
+  }
+
+  static async open(
+    input: NodeOpenInput,
+    options?: NodeOpenOptions,
+  ): Promise<Docx> {
+    const { handle } = await NodeSessionHandle.open("docx", input, options);
+    return new Docx(handle);
+  }
+
+  get revision(): number {
+    return this.handle.revision;
+  }
+
+  execute<C extends DocxCommand>(
+    command: C,
+    options?: NodeCallOptions,
+  ): Promise<DocxResult<C>> {
+    return this.handle.executeCommand<DocxResult<C>>(command, {
+      ...options,
+      ensureBundledFonts:
+        "profile" in command ||
+        command.operation === "shape" ||
+        command.operation === "exportPdf",
+    });
+  }
+
+  async extractText(options?: NodeCallOptions): Promise<string> {
+    const result = await this.handle.executeRaw<{ text: string }>(
+      { operation: "extractDocxText" },
+      options,
+    );
+    return result.text;
+  }
+
+  replaceAllText(
+    search: string,
+    replacement: string,
+    options?: DocxReplaceOptions,
+  ): Promise<DocxReplaceResult> {
+    if (search.length === 0) {
+      return Promise.reject(
+        new DocumentError(
+          "invalid-operation",
+          "Search text must not be empty",
+          "",
+          -1,
+          "input",
+        ),
+      );
+    }
+    return this.handle.runExclusive(async (tx) => {
+      const res = await tx.executeRaw<{
+        replacements: number;
+        state: EditState;
+      }>(
+        {
+          operation: "replaceAllDocx",
+          revision: tx.revision,
+          query: search,
+          replacement,
+          ...(options?.matchCase !== undefined
+            ? { matchCase: options.matchCase }
+            : {}),
+          ...(options?.wholeWord !== undefined
+            ? { wholeWord: options.wholeWord }
+            : {}),
+        },
+        options,
+      );
+      tx.setRevision(res.state.revision);
+      return {
+        revision: res.state.revision,
+        replacements: res.replacements,
+      };
+    }, options);
+  }
+
+  fillTemplate(
+    values: Readonly<Record<string, string>>,
+    options?: NodeCallOptions,
+  ): Promise<DocxReplaceResult> {
+    const entries = Object.entries(values).map(([key, value]) => ({
+      key,
+      value,
+    }));
+    return this.handle.runExclusive(async (tx) => {
+      const res = await tx.executeRaw<{
+        replacements: number;
+        state: EditState;
+      }>(
+        {
+          operation: "fillDocxTemplate",
+          revision: tx.revision,
+          entries,
+        },
+        options,
+      );
+      tx.setRevision(res.state.revision);
+      return {
+        revision: res.state.revision,
+        replacements: res.replacements,
+      };
+    }, options);
+  }
+
+  exportPdf(options?: DocxExportPdfOptions): Promise<Uint8Array> {
+    if (options?.maxBytes !== undefined) {
+      try {
+        assertValidByteBudget(options.maxBytes, "maxBytes");
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+    // Exporting PDF does not advance the DOCX save revision.
+    return this.handle.executeRaw<Uint8Array>(
+      {
+        operation: "exportDocxPdf",
+        ...(options?.profile !== undefined ? { profile: options.profile } : {}),
+        ...(options?.maxBytes !== undefined
+          ? { outputBytes: options.maxBytes }
+          : {}),
+      },
+      { ...options, ensureBundledFonts: true },
+    );
+  }
+
+  undo(options?: NodeCallOptions): Promise<number> {
+    return this.handle.runExclusive(async (tx) => {
+      const state = await tx.executeRaw<EditState>(
+        { operation: "undoDocx", revision: tx.revision },
+        options,
+      );
+      tx.setRevision(state.revision);
+      return state.revision;
+    }, options);
+  }
+
+  redo(options?: NodeCallOptions): Promise<number> {
+    return this.handle.runExclusive(async (tx) => {
+      const state = await tx.executeRaw<EditState>(
+        { operation: "redoDocx", revision: tx.revision },
+        options,
+      );
+      tx.setRevision(state.revision);
+      return state.revision;
+    }, options);
+  }
+
+  save(path: string | URL, options?: NodeSaveOptions): Promise<string> {
+    return this.handle.save(path, options);
+  }
+
+  saveBytes(options?: NodeSaveBytesOptions): Promise<Uint8Array> {
+    return this.handle.saveBytes(options);
+  }
+
+  saveTo(
+    target: NodeSaveTarget,
+    options?: NodeStreamSaveOptions,
+  ): Promise<void> {
+    return this.handle.saveTo(target, options);
+  }
+
+  close(): Promise<void> {
+    return this.handle.close();
+  }
+}

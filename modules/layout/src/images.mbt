@@ -194,6 +194,18 @@ pub fn Images::contains(self : Images, key : String) -> Bool {
 }
 
 ///|
+pub fn Images::has_pixels(self : Images, key : String) -> Bool {
+  match self.entries.get(key) {
+    Some(image) =>
+      image.width > 0 &&
+      image.height > 0 &&
+      image.width.to_int64() * image.height.to_int64() * 4L ==
+      image.rgba.length().to_int64()
+    None => false
+  }
+}
+
+///|
 /// Reserve the identity of an unavailable display resource without pixels.
 pub fn Images::add_unavailable(self : Images, key : String) -> Unit {
   if !self.entries.contains(key) {

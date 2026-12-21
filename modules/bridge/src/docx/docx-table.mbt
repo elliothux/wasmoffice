@@ -1,24 +1,5 @@
 ///|
 #derive(@json.FromJson)
-priv struct InsertTableRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-  rows : @common.RequestInt
-  columns : @common.RequestInt
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct EditTableRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-  change : Json
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
 priv struct TableAutoFitRequest {
   mode : String
 }
@@ -252,10 +233,10 @@ fn Context::docx_table(
   request : Json,
 ) -> Json raise @failure.Failure {
   let result = if insert {
-    let command : InsertTableRequest = @common.request(request)
+    let command : @proto.InsertDocxTableRequest = @common.request(request)
     session.insert_table(
       command.revision.value,
-      command.selection.selection(),
+      selection_value(command.selection),
       command.rows.value,
       command.columns.value,
       probe=self.probe,
@@ -263,13 +244,16 @@ fn Context::docx_table(
       images=self.images,
     )
   } else {
-    let command : EditTableRequest = @common.request(request)
+    let command : @proto.EditDocxTableRequest = @common.request(request)
     session.edit_table(
       command.revision.value,
-      command.selection.selection(),
+      selection_value(command.selection),
       docx_table_change(command.change),
       probe=self.probe,
-      profile=command.profile.value,
+      profile=match command.profile {
+        Some(p) => p.value
+        None => Map([])
+      },
       images=self.images,
     )
   }

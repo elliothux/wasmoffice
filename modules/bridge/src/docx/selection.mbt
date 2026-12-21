@@ -1,41 +1,17 @@
 ///|
-#derive(@json.FromJson)
-priv struct PositionRequest {
-  paragraph : @common.RequestInt
-  offset : @common.RequestInt
-  affinity : String
-  bidiLevel : @common.RequestInt?
-  frameStart : @common.RequestInt?
-}
-
-///|
-fn PositionRequest::position(self : PositionRequest) -> @model.Position {
+fn position_value(p : @proto.DocxPosition) -> @model.Position {
   {
-    paragraph: self.paragraph.value,
-    offset: self.offset.value,
-    affinity: self.affinity,
-    bidiLevel: self.bidiLevel.map(value => value.value),
-    frameStart: self.frameStart.map(value => value.value),
+    paragraph: p.paragraph.value,
+    offset: p.offset.value,
+    affinity: p.affinity,
+    bidiLevel: p.bidiLevel.map(value => value.value),
+    frameStart: p.frameStart.map(value => value.value),
   }
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct SelectionRequest {
-  anchor : PositionRequest
-  focus : PositionRequest
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RevisionSelectionRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-}
-
-///|
-fn SelectionRequest::selection(self : SelectionRequest) -> @model.Selection {
-  { anchor: self.anchor.position(), focus: self.focus.position(), }
+fn selection_value(s : @proto.DocxSelection) -> @model.Selection {
+  { anchor: position_value(s.anchor), focus: position_value(s.focus), }
 }
 
 ///|
@@ -43,12 +19,12 @@ fn field_selection(json : Json) -> @model.Selection raise @failure.Failure {
   guard json is { "selection": selection, .. } else {
     @failure.reject("invalid-operation", "Explicit selection is required")
   }
-  let command : SelectionRequest = @common.request(selection)
-  command.selection()
+  let command : @proto.DocxSelection = @common.request(selection)
+  selection_value(command)
 }
 
 ///|
 fn field_position(json : Json) -> @model.Position raise @failure.Failure {
-  let command : PositionRequest = @common.request(json)
-  command.position()
+  let command : @proto.DocxPosition = @common.request(json)
+  position_value(command)
 }

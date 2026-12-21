@@ -1,36 +1,7 @@
 ///|
-priv struct ChartReferences {
-  value : Array[String]
-}
-
-///|
-impl @json.FromJson for ChartReferences with fn from_json(input, path) {
-  guard input is Array(items) && items.length() <= @model.ChartSeriesCount else {
-    raise @json.JsonDecodeError((path, "Chart reference list exceeds limits"))
-  }
-  { value: @json.from_json(input, path~), }
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ChartSettingsRequest {
-  kind : String
-  title : String
-  label : String
-  legend : String
-  holeSize : @common.RequiredNullable[@common.RequestInt]
-  categories : String
-  names : ChartReferences
-  values : ChartReferences
-}
-
-///|
-priv struct ChartSettingsInput {
-  value : @model.SheetChartSettings
-}
-
-///|
-impl @json.FromJson for ChartSettingsInput with fn from_json(input, path) {
+fn chart_settings_value(
+  input : Json,
+) -> @model.SheetChartSettings raise @failure.Failure {
   guard input is Object(fields) &&
     fields.length() == 8 &&
     fields
@@ -40,77 +11,23 @@ impl @json.FromJson for ChartSettingsInput with fn from_json(input, path) {
         "kind", "title", "label", "legend", "holeSize", "categories", "names", "values",
       ].contains(key)
     }) else {
-    raise @json.JsonDecodeError((path, "Chart settings require known fields"))
+    @failure.reject("invalid-operation", "Chart settings require known fields")
   }
-  let command : ChartSettingsRequest = @json.from_json(input, path~)
+  let command : @proto.XlsxChartSettingsInput = @common.request(input)
+  guard command.names.length() <= @model.ChartSeriesCount &&
+    command.values.length() <= @model.ChartSeriesCount else {
+    @failure.reject("invalid-operation", "Chart reference list exceeds limits")
+  }
   {
-    value: {
-      kind: command.kind,
-      title: command.title,
-      label: command.label,
-      legend: command.legend,
-      hole_size: command.holeSize.value.map(value => value.value),
-      categories: command.categories,
-      names: command.names.value,
-      values: command.values.value,
-    },
+    kind: command.kind,
+    title: command.title,
+    label: command.label,
+    legend: command.legend,
+    hole_size: command.holeSize.value.map(value => value.value),
+    categories: command.categories,
+    names: command.names,
+    values: command.values,
   }
-}
-
-///|
-#derive(@json.FromJson)
-priv struct InsertChartRequest {
-  revision : @common.RequestInt
-  sheet : String
-  settings : ChartSettingsInput
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SetChartRequest {
-  revision : @common.RequestInt
-  sheet : String
-  id : String
-  settings : ChartSettingsInput
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ChartColorRequest {
-  revision : @common.RequestInt
-  sheet : String
-  id : String
-  series : @common.RequestInt
-  point : @common.RequiredNullable[@common.RequestInt]
-  color : @common.RequiredNullable[String]
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct InsertRangeChartRequest {
-  revision : @common.RequestInt
-  sheet : String
-  range : String
-  kind : String
-  title : String
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ObjectFrameCommand {
-  revision : @common.RequestInt
-  sheet : String
-  id : String
-  settings : ObjectFrameRequest
-  profile : @common.RequestProfile
 }
 
 ///|
@@ -119,7 +36,7 @@ let chart_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "getXlsxChart": (context, session, input) => {
-    let command : SheetProfileRequest = @common.request(input)
+    let command : @proto.XlsxSheetProfileRequest = @common.request(input)
     session.charts(
       command.revision.value,
       command.sheet,
@@ -128,11 +45,17 @@ let chart_handlers : Map[
     )
   },
   "insertXlsxChart": (context, session, input) => {
-    let command : InsertChartRequest = @common.request(input)
+    guard input is { "settings": settings_json, .. } else {
+      @failure.reject(
+        "invalid-operation", "Chart settings require known fields",
+      )
+    }
+    let settings = chart_settings_value(settings_json)
+    let command : @proto.InsertXlsxChartRequest = @common.request(input)
     session.insert_chart(
       command.revision.value,
       command.sheet,
-      command.settings.value,
+      settings,
       command.width.value,
       command.height.value,
       context.probe,
@@ -140,18 +63,24 @@ let chart_handlers : Map[
     )
   },
   "setXlsxChart": (context, session, input) => {
-    let command : SetChartRequest = @common.request(input)
+    guard input is { "settings": settings_json, .. } else {
+      @failure.reject(
+        "invalid-operation", "Chart settings require known fields",
+      )
+    }
+    let settings = chart_settings_value(settings_json)
+    let command : @proto.SetXlsxChartRequest = @common.request(input)
     session.set_chart(
       command.revision.value,
       command.sheet,
       command.id,
-      command.settings.value,
+      settings,
       context.probe,
       command.profile.value,
     )
   },
   "setXlsxChartColor": (context, session, input) => {
-    let command : ChartColorRequest = @common.request(input)
+    let command : @proto.SetXlsxChartColorRequest = @common.request(input)
     session.set_chart_color(
       command.revision.value,
       command.sheet,
@@ -164,7 +93,7 @@ let chart_handlers : Map[
     )
   },
   "insertRangeXlsxChart": (context, session, input) => {
-    let command : InsertRangeChartRequest = @common.request(input)
+    let command : @proto.InsertRangeXlsxChartRequest = @common.request(input)
     session.insert_chart_range(
       command.revision.value,
       command.sheet,
@@ -178,14 +107,14 @@ let chart_handlers : Map[
     )
   },
   "frameXlsxChart": (context, session, input) => {
-    let command : ObjectFrameCommand = @common.request(input)
+    let command : @proto.FrameXlsxChartRequest = @common.request(input)
     let frame = command.settings
     session.set_chart_frame(
       command.revision.value,
       command.sheet,
       command.id,
       frame.anchor,
-      frame.rect(),
+      object_frame_rect(frame),
       frame.name,
       frame.description,
       context.probe,
@@ -193,7 +122,7 @@ let chart_handlers : Map[
     )
   },
   "deleteXlsxChart": (context, session, input) => {
-    let command : ObjectIdRequest = @common.request(input)
+    let command : @proto.XlsxObjectIdRequest = @common.request(input)
     session.delete_chart(
       command.revision.value,
       command.sheet,

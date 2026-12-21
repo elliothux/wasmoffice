@@ -1,37 +1,20 @@
 ///|
-#derive(@json.FromJson)
-priv struct RedactionRegionRequest {
-  page : String
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-}
-
-///|
-fn RedactionRegionRequest::region(
-  self : RedactionRegionRequest,
+fn redaction_region_value(
+  r : @proto.PdfRedactionRegion,
 ) -> @model.PdfRedactionRegion {
   {
-    page: self.page,
-    x: self.x.value,
-    y: self.y.value,
-    width: self.width.value,
-    height: self.height.value,
+    page: r.page,
+    x: r.x.value,
+    y: r.y.value,
+    width: r.width.value,
+    height: r.height.value,
   }
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RedactionRequest {
-  regions : Array[RedactionRegionRequest]
-  profile : @common.RequestProfile
 }
 
 ///|
 fn redaction_request(
   input : Json,
-) -> (Int32, RedactionRequest) raise @failure.Failure {
+) -> (Int32, @proto.PdfRedactionRequest) raise @failure.Failure {
   // Preserve revision-error precedence over the special selection error.
   let revision = @common.request_revision(input)
   guard input is { "regions": Array(regions), .. } &&
@@ -53,7 +36,7 @@ let redaction_handlers : Map[
     let (revision, command) = redaction_request(input)
     let result = session.preview_redaction(
       revision,
-      command.regions.map(region => region.region()),
+      command.regions.map(redaction_region_value),
       context.probe,
       command.profile.value,
       decoded=context.images,
@@ -64,14 +47,14 @@ let redaction_handlers : Map[
     let (revision, command) = redaction_request(input)
     let (bytes, warnings) = session.export_redaction(
       revision,
-      command.regions.map(region => region.region()),
+      command.regions.map(redaction_region_value),
       context.probe,
       command.profile.value,
       decoded=context.images,
     )
-    let output : PdfExportOutput = {
+    let output : @proto.PdfExportOutput = {
       revision,
-      bytes: context.output.add(bytes),
+      bytes: { slot: context.output.add(bytes), },
       warnings,
     }
     ToJson::to_json(output).stringify()

@@ -98,5 +98,5 @@ export type PptxOutputCommand =
       hidden: boolean;
       paper?: PptxPrintPaper;
       profile: Record<string, string>;
-      outputBytes: number;
+      outputBytes?: number | undefined;
     };

@@ -1,37 +1,8 @@
 ///|
-#derive(@json.FromJson)
-priv struct LayoutRequest {
-  profile : @common.RequestProfile
-  encodedImages : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PrintRequest {
-  revision : @common.RequestInt
-  all : Bool
-  hidden : Bool
-  profile : @common.RequestProfile
-  paper : PrintPaperRequest?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PrintPaperRequest {
-  mode : String
-  perPage : @common.RequestInt
-  order : String
-  orientation : String
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  margin : @common.RequestNumber
-}
-
-///|
-fn PrintRequest::print_paper(
-  self : PrintRequest,
+fn print_paper_value(
+  paper : @proto.PptxPrintPaperInput?,
 ) -> @model.PrintPaper? raise @failure.Failure {
-  self.paper.map(paper => {
+  paper.map(paper => {
     guard ["horizontal", "vertical"].contains(paper.order) &&
       ["landscape", "portrait"].contains(paper.orientation) else {
       @failure.reject(
@@ -58,116 +29,6 @@ fn PrintRequest::print_paper(
       margin: paper.margin.value,
     }
   })
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PdfExportRequest {
-  outputBytes : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct HitRequest {
-  layoutId : @common.RequestInt
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  tolerance : @common.RequestNumber
-  text : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct GeometryRequest {
-  layoutId : @common.RequestInt
-  gridScale : @common.RequestNumber?
-}
-
-///|
-#derive(@json.FromJson(fields(extend_flag(rename="extend"))))
-priv struct NavigateRequest {
-  revision : @common.RequestInt
-  layoutId : @common.RequestInt
-  direction : String
-  extend_flag : Bool
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ResourceKeyRequest {
-  key : String
-  preview : String?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ImageRequest {
-  bytes : @common.RequestInt
-  key : String
-  width : @common.RequestInt
-  height : @common.RequestInt
-  preview : String?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PreviewTargetRequest {
-  revision : @common.RequestInt
-  slide : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PreviewDrawingRequest {
-  revision : @common.RequestInt
-  slide : String
-  profile : @common.RequestProfile
-  currentImages : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PreviewCropRequest {
-  resizeFrame : Bool?
-  revision : @common.RequestInt
-  slide : String
-  crop : Array[@common.RequestNumber]
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PreviewOpacityRequest {
-  revision : @common.RequestInt
-  slide : String
-  action : String
-  opacity : @common.RequestNumber
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PreviewShapeAdjustmentRequest {
-  revision : @common.RequestInt
-  slide : String
-  profile : @common.RequestProfile
-  name : String
-  value : @common.RequiredNullable[@common.RequestNumber]
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ImageKeysRequest {
-  all : Bool
-  hidden : Bool
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RevealImageKeysRequest {
-  revision : @common.RequestInt
-  slide : String
-  object : String
 }
 
 ///|
@@ -223,7 +84,7 @@ let view_handlers : Map[
     { "bytes": context.output.add(bytes) }
   },
   "layoutPptx": (context, session, input) => {
-    let command : LayoutRequest = @common.request(input)
+    let command : @proto.LayoutPptxRequest = @common.request(input)
     if command.encodedImages.unwrap_or(false) {
       let keys = session.image_keys(false, false)
       ignore(context.retain_image_keys(session, keys))
@@ -271,7 +132,7 @@ let view_handlers : Map[
     }
   },
   "printLayoutPptx": (context, session, input) => {
-    let command : PrintRequest = @common.request(input)
+    let command : @proto.PrintLayoutPptxRequest = @common.request(input)
     session.print_drawing(
       command.revision.value,
       command.all,
@@ -279,21 +140,24 @@ let view_handlers : Map[
       context.probe,
       command.profile.value,
       context.images,
-      paper?=command.print_paper(),
+      paper?=print_paper_value(command.paper),
       save_scene=bytes => context.output.add(bytes),
     )
   },
   "exportPptxPdf": (context, session, input) => {
-    let command : PrintRequest = @common.request(input)
-    let output : PdfExportRequest = @common.request(input)
+    let command : @proto.ExportPptxPdfRequest = @common.request(input)
+    let output_limit = match command.outputBytes {
+      Some(limit) => limit.value
+      None => @sdk_common.DefaultExportPdfBytes
+    }
     {
       "bytes": context.output.add(
-        context.export_pptx_pdf(session, command, output.outputBytes.value),
+        context.export_pptx_pdf(session, command, output_limit),
       ),
     }
   },
   "hitPptx": (_context, session, input) => {
-    let command : HitRequest = @common.request(input)
+    let command : @proto.HitPptxRequest = @common.request(input)
     session.hit(
       command.layoutId.value,
       command.x.value,
@@ -303,14 +167,14 @@ let view_handlers : Map[
     )
   },
   "selectionPptx": (_context, session, input) => {
-    let command : GeometryRequest = @common.request(input)
+    let command : @proto.SelectionPptxRequest = @common.request(input)
     session.selection_geometry(
       command.layoutId.value,
       grid_scale=command.gridScale.map(value => value.value),
     )
   },
   "navigatePptx": (_context, session, input) => {
-    let command : NavigateRequest = @common.request(input)
+    let command : @proto.NavigatePptxRequest = @common.request(input)
     session.navigate(
       command.revision.value,
       command.layoutId.value,
@@ -319,32 +183,32 @@ let view_handlers : Map[
     )
   },
   "mediaBytesPptx": (context, session, input) => {
-    let command : ResourceKeyRequest = @common.request(input)
+    let command : @proto.PptxResourceKeyRequest = @common.request(input)
     { "bytes": context.output.add(session.media_bytes(command.key)) }
   },
   "mediaSpanPptx": (_context, session, input) => {
-    let command : ResourceKeyRequest = @common.request(input)
+    let command : @proto.PptxResourceKeyRequest = @common.request(input)
     let (offset, length) = session.media_span(command.key)
     { "offset": offset.to_string(), "length": length.to_string() }
   },
   "imageSpanPptx": (_context, session, input) => {
-    let command : ResourceKeyRequest = @common.request(input)
+    let command : @proto.PptxResourceKeyRequest = @common.request(input)
     let (offset, length) = session.image_span(command.key)
     { "offset": offset.to_string(), "length": length.to_string() }
   },
   "imageHeaderPptx": (_context, session, input) => {
-    let command : ResourceKeyRequest = @common.request(input)
+    let command : @proto.PptxResourceKeyRequest = @common.request(input)
     let (width, height) = session.stored_image_header(command.key)
     { "width": width, "height": height }
   },
   "prepareImagePptx": (context, session, input) => {
-    let command : ResourceKeyRequest = @common.request(input)
+    let command : @proto.PrepareImagePptxRequest = @common.request(input)
     let preview = command.preview
     let (images, batch) = match preview {
       Some(_) => (context.preview_images, None)
       None => (context.images, context.image_batch)
     }
-    if input is { "encodedImages": True, .. } {
+    if command.encodedImages == Some(true) {
       let source = session.image_bytes(command.key, preview?)
       if add_pptx_image_source(images, command.key, source) is Some(image) {
         if image.rgba.is_empty() {
@@ -367,7 +231,7 @@ let view_handlers : Map[
     @common.image_response(context.output, source, image)
   },
   "imagePptx": (context, session, input) => {
-    let command : ImageRequest = @common.request(input)
+    let command : @proto.ImagePptxRequest = @common.request(input)
     let preview = command.preview
     let images = if preview is Some(_) {
       context.preview_images
@@ -376,7 +240,11 @@ let view_handlers : Map[
     }
     if context.ranged is Some(_) && preview is None {
       // The host already decoded a file slice. Do not copy the payload.
-      ignore(session.image_span(command.key))
+      ignore(session.image_span(command.key)) catch {
+        @failure.Failure(code="unsupported-package", ..) =>
+          ignore(session.image_bytes(command.key, preview?))
+        err => raise err
+      }
     } else {
       ignore(session.image_bytes(command.key, preview?))
     }
@@ -385,7 +253,7 @@ let view_handlers : Map[
       command.key,
       command.width.value,
       command.height.value,
-      context.inputs.read(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes.slot, @layout.ImageBytes),
       preview=preview is Some(_),
       batch?=if preview is Some(_) { None } else { context.image_batch },
       host_decoded=true,
@@ -397,13 +265,13 @@ let view_handlers : Map[
     }
   },
   "previewKeysPptx": (context, session, input) => {
-    let target : PreviewTargetRequest = @common.request(input)
+    let target : @proto.PreviewKeysPptxRequest = @common.request(input)
     let keys = session.preview_keys(target.revision.value, target.slide)
     context.preview_images.clear()
     Json(keys)
   },
   "previewPptx": (context, session, input) => {
-    let command : PreviewDrawingRequest = @common.request(input)
+    let command : @proto.PreviewPptxRequest = @common.request(input)
     if command.currentImages is Some(true) {
       for key in session.preview_keys(command.revision.value, command.slide) {
         context.images.add_unavailable(key)
@@ -438,7 +306,7 @@ let view_handlers : Map[
     value
   },
   "previewOpacityPptx": (context, session, input) => {
-    let command : PreviewOpacityRequest = @common.request(input)
+    let command : @proto.PreviewOpacityPptxRequest = @common.request(input)
     session.preview_opacity(
       command.revision.value,
       command.slide,
@@ -451,7 +319,9 @@ let view_handlers : Map[
     )
   },
   "previewShapeAdjustmentPptx": (context, session, input) => {
-    let command : PreviewShapeAdjustmentRequest = @common.request(input)
+    let command : @proto.PreviewShapeAdjustmentPptxRequest = @common.request(
+      input,
+    )
     session.preview_shape_adjustment(
       command.revision.value,
       command.slide,
@@ -464,7 +334,7 @@ let view_handlers : Map[
     )
   },
   "previewCropPptx": (context, session, input) => {
-    let command : PreviewCropRequest = @common.request(input)
+    let command : @proto.PreviewCropPptxRequest = @common.request(input)
     session.preview_crop(
       command.revision.value,
       command.slide,
@@ -477,7 +347,7 @@ let view_handlers : Map[
     )
   },
   "imageKeysPptx": (context, session, input) => {
-    let command : ImageKeysRequest = @common.request(input)
+    let command : @proto.ImageKeysPptxRequest = @common.request(input)
     let keys = if input is Object(fields) &&
       fields.get("reveal") is Some(reveal) {
       guard !command.all &&
@@ -489,7 +359,7 @@ let view_handlers : Map[
           "invalid-operation", "Invalid PPTX object reveal image request",
         )
       }
-      let request : RevealImageKeysRequest = @common.request(reveal)
+      let request : @proto.PptxRevealImageTarget = @common.request(reveal)
       guard !request.slide.is_empty() &&
         request.slide.length() <= 1024 &&
         !request.object.is_empty() &&

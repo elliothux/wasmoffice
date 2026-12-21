@@ -1,3 +1,4 @@
+import type { WasmExports } from "@wasmoffice/wasm";
 import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import type { PptxCommand } from "./pptx-command.js";
 import { validPptxShapeAdjustment } from "./pptx-object-edit.js";
@@ -291,22 +292,26 @@ type Result<C extends PptxCommand> = C["operation"] extends "inspectPptxSlides"
                                 ? FragmentResources
                                 : PptxQuery;
 export type PptxResult<C extends PptxCommand> = C extends {
-  operation: "beginPptx" | "dragPptx";
-  candidateOnly: true;
+  operation: "replaceAllPptx";
 }
-  ? number
-  : C extends { operation: "previewTransformPptx" | "previewAdjustmentPptx" }
-    ? Omit<PptxQuery, "objects" | "candidateId"> & {
-        changedObjects: PptxQuery["objects"];
-        candidateId: number;
+  ? { replacements: number; state: PptxQuery }
+  : C extends {
+        operation: "beginPptx" | "dragPptx";
+        candidateOnly: true;
       }
-    : C extends { operation: "previewPointerPptx" }
-      ? PptxPointerPreview
-      : C extends { operation: "dragPptx" }
-        ? PptxQuery & { candidateId: number }
-        : C["operation"] extends "rasterHeaderPptx"
-          ? RasterHeader
-          : Result<C>;
+    ? number
+    : C extends { operation: "previewTransformPptx" | "previewAdjustmentPptx" }
+      ? Omit<PptxQuery, "objects" | "candidateId"> & {
+          changedObjects: PptxQuery["objects"];
+          candidateId: number;
+        }
+      : C extends { operation: "previewPointerPptx" }
+        ? PptxPointerPreview
+        : C extends { operation: "dragPptx" }
+          ? PptxQuery & { candidateId: number }
+          : C["operation"] extends "rasterHeaderPptx"
+            ? RasterHeader
+            : Result<C>;
 
 export { isPptxCommand } from "./pptx-command.js";
 
@@ -495,6 +500,8 @@ export function checkPptxInput(
     if (command.change.header instanceof Uint8Array)
       check(command.change.header, 64);
     check(command.change.poster, limits.imageBytes);
+  } else if (command.operation === "replacePptxObjectImage") {
+    check(command.bytes, Math.min(limits.imageBytes, 33_554_432));
   } else if (
     (command.operation === "editPptxObjects" &&
       (command.change.action === "insertImage" ||
@@ -508,7 +515,7 @@ export function checkPptxInput(
 
 /** One presentation per core session. Commands retain format-specific semantics. */
 export class PptxSession extends OfficeSession<PptxInputLimits> {
-  constructor(exports: WebAssembly.Exports, handle: unknown) {
+  constructor(exports: WasmExports, handle: unknown) {
     super(exports, handle, "pptx");
   }
 

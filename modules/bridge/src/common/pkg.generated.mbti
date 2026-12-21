@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub const InputByteBudget : Int32 = 268435456
+
 pub fn abi_byte_length(Bytes) -> Int32
 
 pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
@@ -17,13 +19,11 @@ pub fn abi_new_inputs() -> InputBytes
 
 pub fn abi_push_bytes(InputBytes, FixedArray[Byte]) -> Unit
 
-pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
-
 pub fn abi_version() -> Int32
 
-pub fn abi_write_bytes(FixedArray[Byte], Int32, Int32) -> Unit
-
 pub fn archive_budget(budget? : @archive.Budget) -> @json.Json
+
+pub fn archive_budget_value(@wasmoffice/protocol/common.ArchiveBudget) -> @archive.Budget
 
 pub fn encoded_response(() -> String raise @failure.Failure) -> String
 
@@ -56,18 +56,6 @@ pub fn response(() -> @json.Json raise @failure.Failure) -> String
 // Errors
 
 // Types and methods
-#derive(@json.FromJson)
-pub struct ActionRequest {
-  action : String
-}
-pub fn ActionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-
-#derive(@json.FromJson)
-pub struct BytesRequest {
-  bytes : RequestInt
-}
-pub fn BytesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-
 pub struct DomainDelta {
   entries : Map[String, (Int32, @json.Json)]
 }
@@ -90,13 +78,8 @@ pub struct InputBytes {
   parts : Array[Bytes]
   mut length : Int32
 }
-pub fn InputBytes::read(Self, RequestInt, Int32) -> Bytes raise @failure.Failure
-
-#derive(@json.FromJson)
-pub struct OperationRequest {
-  operation : String
-}
-pub fn OperationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn InputBytes::push_owned(Self, Bytes) -> Unit raise @failure.Failure
+pub fn InputBytes::read(Self, @wasmoffice/protocol/common.RequestInt, Int32) -> Bytes raise @failure.Failure
 
 pub struct OutlineDelta {
   mut previous : Map[String, String]
@@ -116,19 +99,15 @@ pub fn OutputBytes::clear(Self) -> Unit
 pub fn OutputBytes::new() -> Self
 pub fn OutputBytes::take(Self, Int32) -> Bytes?
 
-pub struct RangeInput {
-  // private fields
-}
+type RangeInput
 pub fn RangeInput::clear(Self) -> Unit
 pub fn RangeInput::new() -> Self
 pub fn RangeInput::peak_bytes(Self) -> Int32
 pub fn RangeInput::read(Self, Int64, Int32) -> BytesView raise @failure.Failure
 pub fn RangeInput::require_ranges(Self) -> Unit raise @failure.Failure
-pub fn RangeInput::supply(Self, InputBytes, RequestInt) -> Unit raise @failure.Failure
+pub fn RangeInput::supply(Self, InputBytes, @wasmoffice/protocol/common.RequestInt) -> Unit raise @failure.Failure
 
-pub struct RecoveryCursor {
-  // private fields
-}
+type RecoveryCursor
 pub fn RecoveryCursor::new() -> Self
 pub fn RecoveryCursor::step(Self, String, @json.Json, Int32) -> @json.Json raise @failure.Failure
 
@@ -137,36 +116,6 @@ pub struct RequestArchiveBudget {
 }
 pub fn RequestArchiveBudget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub impl @json.FromJson for RequestArchiveBudget
-
-pub struct RequestInt {
-  value : Int32
-}
-pub fn RequestInt::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub impl @json.FromJson for RequestInt
-
-pub struct RequestInt64 {
-  value : Int64
-}
-pub fn RequestInt64::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub impl @json.FromJson for RequestInt64
-
-pub struct RequestNumber {
-  value : Double
-}
-pub fn RequestNumber::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub impl @json.FromJson for RequestNumber
-
-pub struct RequestProfile {
-  value : Map[String, String]
-}
-pub fn RequestProfile::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
-pub impl @json.FromJson for RequestProfile
-
-pub struct RequiredNullable[T] {
-  value : T?
-}
-pub fn[T : @json.FromJson] RequiredNullable::from_json(@json.Json, @json.DecodeContext) -> Self[T] raise @json.JsonDecodeError
-pub impl[T : @json.FromJson] @json.FromJson for RequiredNullable[T]
 
 #derive(@json.ToJson)
 pub struct StreamChunk {
@@ -181,5 +130,38 @@ pub struct StreamChunk {
 }
 
 // Type aliases
+pub using @wasmoffice/protocol/common {type ActionRequest}
+
+pub using @wasmoffice/protocol/common {type ArchiveBudget}
+
+pub using @wasmoffice/protocol/common {type BytesRequest}
+
+pub using @wasmoffice/protocol/common {type EmptyRequest}
+
+pub using @wasmoffice/protocol/common {type LayoutIdRequest}
+
+pub using @wasmoffice/protocol/common {type OperationRequest}
+
+pub using @wasmoffice/protocol/common {type PdfBudget}
+
+pub using @wasmoffice/protocol/common {type RasterHeaderRequest}
+
+pub using @wasmoffice/protocol/common {type RequestInt}
+
+pub using @wasmoffice/protocol/common {type RequestInt64}
+
+pub using @wasmoffice/protocol/common {type RequestNumber}
+
+pub using @wasmoffice/protocol/common {type RequestProfile}
+
+pub using @wasmoffice/protocol/common {type RequiredNullable}
+
+pub using @wasmoffice/protocol/common {type RevisionRequest}
+
+pub using @wasmoffice/protocol/common {type StartReaderRequest}
+
+pub using @wasmoffice/protocol/common {type SupplyRangeRequest}
+
+pub using @wasmoffice/protocol/common {type TargetReaderRequest}
 
 // Traits

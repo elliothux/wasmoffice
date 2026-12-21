@@ -3,29 +3,12 @@ package "wasmoffice/bridge/pptx"
 
 import {
   "wasmoffice/bridge/common",
-  "wasmoffice/layout",
 }
 
 // Values
-pub fn abi_byte_length(Bytes) -> Int32
-
-pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
-
-pub fn abi_new_inputs() -> @common.InputBytes
-
-pub fn abi_push_bytes(@common.InputBytes, FixedArray[Byte]) -> Unit
-
-pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
-
-pub fn abi_version() -> Int32
-
-pub fn abi_write_bytes(FixedArray[Byte], Int32, Int32) -> Unit
-
 pub fn add_font(Context, FixedArray[Byte], String) -> String
 
 pub fn call(Context, String, inputs? : @common.InputBytes?) -> String
-
-pub fn call_wire(Context, String, @common.InputBytes) -> String
 
 pub fn close(Context) -> Unit
 
@@ -36,19 +19,7 @@ pub fn take_output(Context, Int32) -> Bytes?
 // Errors
 
 // Types and methods
-pub struct Context {
-  recovery : @common.RecoveryCursor
-  probe : @layout.TextProbe
-  output : @common.OutputBytes
-  mut inputs : @common.InputBytes
-  outlines : @common.OutlineDelta
-  domains : @common.DomainDelta
-  mut pptx : @wasmoffice/formats/pptx.Session?
-  mut closed : Bool
-  images : @layout.Images
-  preview_images : @layout.Images
-  // private fields
-}
+type Context
 
 // Type aliases
 

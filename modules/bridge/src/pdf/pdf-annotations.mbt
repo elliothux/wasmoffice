@@ -1,166 +1,49 @@
 ///|
-#derive(@json.FromJson)
-priv struct AnnotationStyleRequest {
-  placement : PlacementRequest
-  color : String
-  opacity : @common.RequestNumber
-  border : @common.RequestNumber
-  author : String
-  text : String
-  appearance : @model.PdfAnnotationAppearance?
-}
-
-///|
-fn AnnotationStyleRequest::style(
-  self : AnnotationStyleRequest,
-) -> @model.PdfAnnotationStyle {
-  {
-    placement: self.placement.placement(),
-    color: self.color,
-    opacity: self.opacity.value,
-    border: self.border.value,
-    author: self.author,
-    text: self.text,
+fn annotation_style_value(
+  s : @proto.PdfAnnotationStyleInput,
+) -> (@model.PdfAnnotationStyle, @model.PdfAnnotationAppearance?) raise @failure.Failure {
+  let appearance : @model.PdfAnnotationAppearance? = match s.appearance {
+    Some(value) => Some(@common.request(value))
+    None => None
   }
+  (
+    {
+      placement: placement_value(s.placement),
+      color: s.color,
+      opacity: s.opacity.value,
+      border: s.border.value,
+      author: s.author,
+      text: s.text,
+    },
+    appearance,
+  )
 }
 
 ///|
-priv struct PdfCoordinates {
-  value : Array[Double]
-}
-
-///|
-impl @json.FromJson for PdfCoordinates with fn from_json(input, path) {
-  guard input is Array(points) &&
-    points.length() <= @model.AnnotationCoordinates else {
-    raise @json.JsonDecodeError((path, "Coordinates exceed budget"))
+fn check_pdf_coordinates(
+  points : Array[@common.RequestNumber],
+) -> Array[Double] raise @failure.Failure {
+  guard points.length() <= @model.AnnotationCoordinates else {
+    @failure.reject("invalid-operation", "Coordinates exceed budget")
   }
-  let value = points.map(point => {
-    guard point is Number(coordinate, ..) &&
-      !coordinate.is_nan() &&
-      !coordinate.is_inf() else {
-      raise @json.JsonDecodeError(
-        (path, "Coordinates must be finite JSON numbers"),
-      )
-    }
-    coordinate
-  })
-  { value, }
+  points.map(point => point.value)
 }
 
 ///|
-priv struct PdfInkStrokes {
-  value : Array[Array[Double]]
-}
-
-///|
-impl @json.FromJson for PdfInkStrokes with fn from_json(input, path) {
-  guard input is Array(strokes) &&
-    !strokes.is_empty() &&
-    strokes.length() <= @model.InkStrokeCount else {
-    raise @json.JsonDecodeError((path, "Bounded ink strokes are required"))
+fn check_pdf_ink_strokes(
+  strokes : Array[Array[@common.RequestNumber]],
+) -> Array[Array[Double]] raise @failure.Failure {
+  guard !strokes.is_empty() && strokes.length() <= @model.InkStrokeCount else {
+    @failure.reject("invalid-operation", "Bounded ink strokes are required")
   }
   let mut remaining = @model.AnnotationCoordinates
   for stroke in strokes {
-    guard stroke is Array(points) && points.length() <= remaining else {
-      raise @json.JsonDecodeError((path, "Ink coordinates exceed budget"))
+    guard stroke.length() <= remaining else {
+      @failure.reject("invalid-operation", "Ink coordinates exceed budget")
     }
-    remaining -= points.length()
+    remaining -= stroke.length()
   }
-  let value = strokes.map(stroke => {
-    let points : PdfCoordinates = @json.from_json(stroke, path~)
-    points.value
-  })
-  { value, }
-}
-
-///|
-#derive(@json.FromJson)
-priv struct AnnotationRequest {
-  revision : @common.RequestInt
-  page : String
-  annotation : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct EditAnnotationRequest {
-  revision : @common.RequestInt
-  page : String
-  annotation : String
-  style : AnnotationStyleRequest
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ReplyAnnotationRequest {
-  revision : @common.RequestInt
-  page : String
-  annotation : String
-  text : String
-  author : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct AnnotationTextRequest {
-  revision : @common.RequestInt
-  page : String
-  annotation : String
-  text : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct InkAnnotationRequest {
-  revision : @common.RequestInt
-  page : String
-  style : AnnotationStyleRequest
-  strokes : PdfInkStrokes
-  signature : Bool
-}
-
-///|
-#derive(@json.FromJson)
-priv struct StampAnnotationRequest {
-  bytes : @common.RequestInt
-  revision : @common.RequestInt
-  page : String
-  style : AnnotationStyleRequest
-  pixelWidth : @common.RequestInt
-  pixelHeight : @common.RequestInt
-  signature : Bool
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DrawingAnnotationSpec {
-  kind : String
-  placement : PlacementRequest
-  points : PdfCoordinates
-  color : String
-  opacity : @common.RequestNumber
-  border : @common.RequestNumber
-  author : String
-  text : String
-  arrow : Bool
-  appearance : @model.PdfAnnotationAppearance?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DrawingAnnotationRequest {
-  revision : @common.RequestInt
-  page : String
-  spec : DrawingAnnotationSpec
-}
-
-///|
-#derive(@json.FromJson)
-priv struct MarkTextRequest {
-  revision : @common.RequestInt
-  layoutId : @common.RequestInt
-  kind : String
+  strokes.map(stroke => stroke.map(point => point.value))
 }
 
 ///|
@@ -169,7 +52,7 @@ let annotation_handlers : Map[
   (Context, @model.PdfSession, Json) -> String raise @failure.Failure,
 ] = {
   "pdfAnnotation": (_context, session, input) => {
-    let command : AnnotationRequest = @common.request(input)
+    let command : @proto.PdfAnnotationRequest = @common.request(input)
     let result = session.annotation_details(
       command.revision.value,
       command.page,
@@ -178,7 +61,7 @@ let annotation_handlers : Map[
     ToJson::to_json(result).stringify()
   },
   "pdfAnnotationThread": (_context, session, input) => {
-    let command : AnnotationRequest = @common.request(input)
+    let command : @proto.PdfAnnotationRequest = @common.request(input)
     let result = session.annotation_thread(
       command.revision.value,
       command.page,
@@ -187,19 +70,20 @@ let annotation_handlers : Map[
     ToJson::to_json(result).stringify()
   },
   "editPdfAnnotation": (_context, session, input) => {
-    let command : EditAnnotationRequest = @common.request(input)
+    let command : @proto.EditPdfAnnotationRequest = @common.request(input)
+    let (style, appearance) = annotation_style_value(command.style)
     session
     .edit_annotation(
       command.revision.value,
       command.page,
       command.annotation,
-      command.style.style(),
-      appearance?=command.style.appearance,
+      style,
+      appearance?,
     )
     .stringify()
   },
   "replyPdfAnnotation": (_context, session, input) => {
-    let command : ReplyAnnotationRequest = @common.request(input)
+    let command : @proto.ReplyPdfAnnotationRequest = @common.request(input)
     session
     .reply_annotation(
       command.revision.value,
@@ -211,7 +95,7 @@ let annotation_handlers : Map[
     .stringify()
   },
   "deletePdfAnnotationThread": (_context, session, input) => {
-    let command : AnnotationRequest = @common.request(input)
+    let command : @proto.PdfAnnotationRequest = @common.request(input)
     session
     .delete_annotation_thread(
       command.revision.value,
@@ -221,7 +105,7 @@ let annotation_handlers : Map[
     .stringify()
   },
   "updatePdfAnnotation": (_context, session, input) => {
-    let command : AnnotationTextRequest = @common.request(input)
+    let command : @proto.UpdatePdfAnnotationRequest = @common.request(input)
     session
     .change_annotation(
       command.revision.value,
@@ -233,7 +117,7 @@ let annotation_handlers : Map[
     .stringify()
   },
   "deletePdfAnnotation": (_context, session, input) => {
-    let command : AnnotationRequest = @common.request(input)
+    let command : @proto.PdfAnnotationRequest = @common.request(input)
     session
     .change_annotation(
       command.revision.value,
@@ -245,8 +129,8 @@ let annotation_handlers : Map[
     .stringify()
   },
   "addPdfInkAnnotation": (_context, session, input) => {
-    let command : InkAnnotationRequest = @common.request(input)
-    let style = command.style.style()
+    let command : @proto.AddPdfInkAnnotationRequest = @common.request(input)
+    let (style, _) = annotation_style_value(command.style)
     session
     .add_drawing_annotation(
       command.revision.value,
@@ -262,36 +146,41 @@ let annotation_handlers : Map[
         text: style.text,
         arrow: false,
       },
-      strokes=command.strokes.value,
+      strokes=check_pdf_ink_strokes(command.strokes),
       signature=command.signature,
     )
     .stringify()
   },
   "addPdfStampAnnotation": (context, session, input) => {
-    let command : StampAnnotationRequest = @common.request(input)
+    let command : @proto.AddPdfStampAnnotationRequest = @common.request(input)
+    let (style, _) = annotation_style_value(command.style)
     session
     .add_stamp_annotation(
       command.revision.value,
       command.page,
-      command.style.style(),
+      style,
       command.pixelWidth.value,
       command.pixelHeight.value,
-      context.inputs.read(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes.slot, @layout.ImageBytes),
       command.signature,
     )
     .stringify()
   },
   "addPdfDrawingAnnotation": (_context, session, input) => {
-    let command : DrawingAnnotationRequest = @common.request(input)
+    let command : @proto.AddPdfDrawingAnnotationRequest = @common.request(input)
     let spec = command.spec
+    let appearance : @model.PdfAnnotationAppearance? = match spec.appearance {
+      Some(value) => Some(@common.request(value))
+      None => None
+    }
     session
     .add_drawing_annotation(
       command.revision.value,
       command.page,
       {
         kind: spec.kind,
-        placement: spec.placement.placement(),
-        points: spec.points.value,
+        placement: placement_value(spec.placement),
+        points: check_pdf_coordinates(spec.points),
         color: spec.color,
         opacity: spec.opacity.value,
         border: spec.border.value,
@@ -299,12 +188,12 @@ let annotation_handlers : Map[
         text: spec.text,
         arrow: spec.arrow,
       },
-      appearance?=spec.appearance,
+      appearance?,
     )
     .stringify()
   },
   "markPdfText": (_context, session, input) => {
-    let command : MarkTextRequest = @common.request(input)
+    let command : @proto.MarkPdfTextRequest = @common.request(input)
     session
     .add_highlight(
       command.revision.value,

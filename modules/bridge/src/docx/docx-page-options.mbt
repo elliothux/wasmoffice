@@ -1,20 +1,5 @@
 ///|
 #derive(@json.FromJson)
-priv struct PageSetupInput {
-  section : @common.RequestInt
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  top : @common.RequestNumber
-  right : @common.RequestNumber
-  bottom : @common.RequestNumber
-  left : @common.RequestNumber
-  orientation : String?
-  startType : String?
-  footnotesAt : String?
-}
-
-///|
-#derive(@json.FromJson)
 priv struct LineNumberingInput {
   start : @common.RequestInt
   countBy : @common.RequestInt
@@ -72,6 +57,28 @@ fn page_document_grid(
 }
 
 ///|
+fn check_page_border_fields(value : Json) -> Unit raise @failure.Failure {
+  guard value is Object(fields) &&
+    fields.length() == 4 &&
+    fields.get("sides") is Some(Array(sides)) &&
+    sides.length() <= @layout.PageBorderSideCount &&
+    sides.iter().all(side => side is Object(fields) && fields.length() == 6) else {
+    @failure.reject("invalid-operation", "Invalid page border fields")
+  }
+}
+
+///|
+fn check_page_columns_fields(value : Json) -> Unit raise @failure.Failure {
+  guard value is Object(fields) &&
+    fields.length() == 4 &&
+    fields.get("custom") is Some(Array(items)) &&
+    items.length() <= @layout.PageColumnCount &&
+    items.iter().all(item => item is Object(fields) && fields.length() == 2) else {
+    @failure.reject("invalid-operation", "Invalid column settings")
+  }
+}
+
+///|
 fn check_page_setup_fields(value : Json) -> Unit raise @failure.Failure {
   guard value is Object(fields) &&
     fields
@@ -92,38 +99,9 @@ fn check_page_setup_fields(value : Json) -> Unit raise @failure.Failure {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct PageBorderInput {
-  side : String
-  style : String
-  color : String
-  themeColor : @common.RequiredNullable[String]
-  width : @common.RequestNumber
-  space : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageBordersInput {
-  offsetFrom : String
-  display : String
-  zOrder : String
-  sides : Array[PageBorderInput]
-}
-
-///|
-fn check_page_border_fields(value : Json) -> Unit raise @failure.Failure {
-  guard value is Object(fields) &&
-    fields.length() == 4 &&
-    fields.get("sides") is Some(Array(sides)) &&
-    sides.length() <= @layout.PageBorderSideCount &&
-    sides.iter().all(side => side is Object(fields) && fields.length() == 6) else {
-    @failure.reject("invalid-operation", "Invalid page border fields")
-  }
-}
-
-///|
-fn PageBordersInput::borders(input : PageBordersInput) -> @layout.PageBorders {
+fn page_borders_value(
+  input : @proto.DocxPageBordersInput,
+) -> @layout.PageBorders {
   {
     offsetFrom: input.offsetFrom,
     display: input.display,
@@ -140,34 +118,7 @@ fn PageBordersInput::borders(input : PageBordersInput) -> @layout.PageBorders {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct ColumnInput {
-  width : @common.RequestNumber
-  gap : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageColumnsInput {
-  count : @common.RequestInt
-  gap : @common.RequestNumber
-  separator : Bool
-  custom : Array[ColumnInput]
-}
-
-///|
-fn check_page_columns_fields(value : Json) -> Unit raise @failure.Failure {
-  guard value is Object(fields) &&
-    fields.length() == 4 &&
-    fields.get("custom") is Some(Array(items)) &&
-    items.length() <= @layout.PageColumnCount &&
-    items.iter().all(item => item is Object(fields) && fields.length() == 2) else {
-    @failure.reject("invalid-operation", "Invalid column settings")
-  }
-}
-
-///|
-fn PageColumnsInput::columns(input : PageColumnsInput) -> @layout.Columns {
+fn page_columns_value(input : @proto.DocxPageColumnsInput) -> @layout.Columns {
   @layout.Columns::new(
     count=input.count.value,
     gap=input.gap.value,
@@ -180,15 +131,8 @@ fn PageColumnsInput::columns(input : PageColumnsInput) -> @layout.Columns {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct PageNumberingInput {
-  start : @common.RequiredNullable[@common.RequestNumber]
-  format : String
-}
-
-///|
-fn PageNumberingInput::numbering(
-  input : PageNumberingInput,
+fn page_numbering_value(
+  input : @proto.DocxPageNumberingInput,
 ) -> @model.SectionNumbering raise @failure.Failure {
   let start = input.start.value.map(number => {
     let start = number.value

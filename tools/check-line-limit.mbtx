@@ -1,0 +1,153 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let max_lines : Int32 = 1000
+
+///|
+let generated_suffixes : Array[String] = [
+  ".generated.ts", ".generated.tsx", ".generated.js", ".generated.mjs", ".generated.cjs",
+  ".generated.mbt", ".generated.mbti",
+]
+
+///|
+let checked_exts : Array[String] = [
+  ".mbt", ".mbtx", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+  ".css",
+]
+
+///|
+fn is_checked_source(name : String) -> Bool {
+  !generated_suffixes.iter().any(suf => name.has_suffix(suf)) &&
+  checked_exts.iter().any(ext => name.has_suffix(ext))
+}
+
+///|
+fn is_ignored_dir(path : String, name : String, depth : Int32) -> Bool {
+  if name == ".git" ||
+    name == ".temp" ||
+    name == "node_modules" ||
+    name == ".mooncakes" ||
+    name == "_build" {
+    return true
+  }
+  if name == "dist" &&
+    depth == 2 &&
+    (path.has_prefix("packages/") || path.has_prefix("examples/")) {
+    return true
+  }
+  if name == "target" &&
+    (path == "target" || path == "tools/target" || path == "modules/target") {
+    return true
+  }
+  false
+}
+
+///|
+fn count_lines(text : String) -> Int32 {
+  if text.is_empty() {
+    return 0
+  }
+  let mut count = 1
+  let len = text.length()
+  let mut i = 0
+  while i < len {
+    let cu = text.code_unit_at(i).to_int()
+    if cu == 13 {
+      count += 1
+      if i + 1 < len && text.code_unit_at(i + 1).to_int() == 10 {
+        i += 2
+        continue
+      }
+    } else if cu == 10 {
+      count += 1
+    }
+    i += 1
+  }
+  let last = text.code_unit_at(len - 1).to_int()
+  if last == 10 || last == 13 {
+    count - 1
+  } else {
+    count
+  }
+}
+
+///|
+async fn check_dir(
+  dir : String,
+  depth : Int32,
+  violations : Array[String],
+) -> Unit {
+  if !@fs.exists(dir) {
+    return
+  }
+  match @fs.kind(dir, follow_symlink=false) {
+    SymLink => {
+      violations.push("\{dir}: unexpected symlink in source tree")
+      return
+    }
+    Directory => ()
+    _ => return
+  }
+  let entries = @fs.readdir(dir)
+  entries.sort()
+  for name in entries {
+    let path = "\{dir}/\{name}"
+    match @fs.kind(path, follow_symlink=false) {
+      Directory =>
+        if !is_ignored_dir(path, name, depth + 1) {
+          check_dir(path, depth + 1, violations)
+        }
+      SymLink =>
+        if !is_ignored_dir(path, name, depth + 1) {
+          violations.push("\{path}: unexpected symlink in source tree")
+        }
+      Regular =>
+        if is_checked_source(name) {
+          let lines = count_lines(@fs.read_file(path).text())
+          if lines > max_lines {
+            violations.push("\{path}: \{lines} lines (limit: \{max_lines})")
+          }
+        }
+      _ => ()
+    }
+  }
+}
+
+///|
+async fn main {
+  let all_args = @env.args()
+  let cli : Array[String] = []
+  for i in 1..<all_args.length() {
+    if all_args[i] != "--" {
+      cli.push(all_args[i])
+    }
+  }
+  let roots = if cli.is_empty() {
+    ["modules", "packages", "tools", "examples"]
+  } else {
+    cli
+  }
+  let violations : Array[String] = []
+  for root in roots {
+    guard @fs.exists(root) else {
+      fail("Line-limit scan root does not exist: \{root}")
+    }
+    guard @fs.kind(root, follow_symlink=false) is Directory else {
+      fail("Line-limit scan root is not a directory: \{root}")
+    }
+    check_dir(root, 0, violations)
+  }
+  if !violations.is_empty() {
+    violations.sort()
+    fail(
+      "First-party source files exceed \{max_lines} lines or contain unexpected symlinks:\n" +
+      violations.join("\n"),
+    )
+  }
+}

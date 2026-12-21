@@ -1,60 +1,10 @@
 ///|
-#derive(@json.FromJson)
-priv struct SheetRevisionRequest {
-  revision : @common.RequestInt
-  sheet : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DataRequest[T] {
-  revision : @common.RequestInt
-  sheet : String
-  settings : T
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PivotPreviewRequest {
-  revision : @common.RequestInt
-  settings : PivotSettingsRequest
-  part : String?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct GoalSeekRequest {
-  revision : @common.RequestInt
-  sheet : String
-  targetCell : String
-  targetValue : @common.RequestNumber
-  variableCell : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct IterationRequest {
-  revision : @common.RequestInt
-  iterate : Bool
-  maxIterations : @common.RequestInt
-  maxChange : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ExternalWorkbookRequest {
-  revision : @common.RequestInt
-  name : String
-  bytes : @common.RequiredNullable[@common.RequestInt]
-}
-
-///|
 let data_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "goalSeekXlsx": (_context, session, input) => {
-    let command : GoalSeekRequest = @common.request(input)
+    let command : @proto.GoalSeekXlsxRequest = @common.request(input)
     session.goal_seek(
       command.revision.value,
       command.sheet,
@@ -64,7 +14,7 @@ let data_handlers : Map[
     )
   },
   "beginGoalSeekXlsx": (context, session, input) => {
-    let command : GoalSeekRequest = @common.request(input)
+    let command : @proto.GoalSeekXlsxRequest = @common.request(input)
     context.goal_search = Some(
       session.begin_goal_seek(
         command.revision.value,
@@ -94,7 +44,7 @@ let data_handlers : Map[
     Json::null()
   },
   "setIterationXlsx": (_context, session, input) => {
-    let command : IterationRequest = @common.request(input)
+    let command : @proto.SetIterationXlsxRequest = @common.request(input)
     session.set_iteration(
       command.revision.value,
       command.iterate,
@@ -103,64 +53,55 @@ let data_handlers : Map[
     )
   },
   "bindExternalWorkbookXlsx": (context, session, input) => {
-    let command : ExternalWorkbookRequest = @common.request(input)
+    let command : @proto.BindExternalWorkbookXlsxRequest = @common.request(
+      input,
+    )
     let bytes = match command.bytes.value {
       Some(slot) =>
-        Some(context.inputs.read(slot, @model.ExternalWorkbookBytes))
+        Some(context.inputs.read(slot.slot, @model.ExternalWorkbookBytes))
       None => None
     }
     session.bind_external_workbook(command.revision.value, command.name, bytes)
   },
   "pivotsXlsx": (_context, session, input) => {
-    let command : SheetRevisionRequest = @common.request(input)
+    let command : @proto.XlsxSheetRevisionRequest = @common.request(input)
     session.pivots(command.revision.value, command.sheet)
   },
   "slicersXlsx": (_context, session, input) => {
-    let command : SheetRevisionRequest = @common.request(input)
+    let command : @proto.XlsxSheetRevisionRequest = @common.request(input)
     session.slicers(command.revision.value, command.sheet)
   },
   "timelinesXlsx": (_context, session, input) => {
-    let command : SheetRevisionRequest = @common.request(input)
+    let command : @proto.XlsxSheetRevisionRequest = @common.request(input)
     session.timelines(command.revision.value, command.sheet)
   },
   "pivotPreviewXlsx": (_context, session, input) => {
-    let command : PivotPreviewRequest = @common.request(input)
+    let command : @proto.PivotPreviewXlsxRequest = @common.request(input)
+    let settings : PivotSettingsRequest = @common.request(command.settings)
     session.pivot_preview(
       command.revision.value,
-      command.settings.value,
+      settings.value,
       part=command.part,
     )
   },
   "duplicatesXlsx": (_context, session, input) => {
-    let command : DataRequest[DuplicateSettingsInput] = @common.request(input)
-    session.duplicates(
-      command.revision.value,
-      command.sheet,
-      command.settings.value,
-    )
+    let command : @proto.XlsxDataPreviewRequest = @common.request(input)
+    let settings : DuplicateSettingsInput = @common.request(command.settings)
+    session.duplicates(command.revision.value, command.sheet, settings.value)
   },
   "textColumnsXlsx": (_context, session, input) => {
-    let command : DataRequest[TextColumnSettingsInput] = @common.request(input)
-    session.text_columns(
-      command.revision.value,
-      command.sheet,
-      command.settings.value,
-    )
+    let command : @proto.XlsxDataPreviewRequest = @common.request(input)
+    let settings : TextColumnSettingsInput = @common.request(command.settings)
+    session.text_columns(command.revision.value, command.sheet, settings.value)
   },
   "consolidationXlsx": (_context, session, input) => {
-    let command : DataRequest[ConsolidateSettingsInput] = @common.request(input)
-    session.consolidation(
-      command.revision.value,
-      command.sheet,
-      command.settings.value,
-    )
+    let command : @proto.XlsxDataPreviewRequest = @common.request(input)
+    let settings : ConsolidateSettingsInput = @common.request(command.settings)
+    session.consolidation(command.revision.value, command.sheet, settings.value)
   },
   "subtotalsXlsx": (_context, session, input) => {
-    let command : DataRequest[SubtotalSettingsInput] = @common.request(input)
-    session.subtotals(
-      command.revision.value,
-      command.sheet,
-      command.settings.value,
-    )
+    let command : @proto.XlsxDataPreviewRequest = @common.request(input)
+    let settings : SubtotalSettingsInput = @common.request(command.settings)
+    session.subtotals(command.revision.value, command.sheet, settings.value)
   },
 }

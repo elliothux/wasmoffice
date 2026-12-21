@@ -1,21 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct ImportRequest {
-  revision : @common.RequestInt
-  after : String
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct InspectImportRequest {
-  revision : @common.RequestInt
-  prepareResources : Json?
-  prepareImages : Json?
-  verifyImages : Json?
-}
-
-///|
 fn pptx_import_source(
   inputs : @common.InputBytes,
   request : Json,
@@ -47,10 +30,10 @@ let import_handlers : Map[
 ] = {
   "inspectPptxSlides": (context, session, input) => {
     let (indices, bytes) = pptx_import_source(context.inputs, input)
-    let command : InspectImportRequest = @common.request(input)
-    let prepare_images = command.prepareResources is Some(True) ||
-      command.prepareImages is Some(True)
-    let verify = if command.verifyImages is Some(True) {
+    let command : @proto.InspectPptxSlidesRequest = @common.request(input)
+    let prepare_images = command.prepareResources == Some(true) ||
+      command.prepareImages == Some(true)
+    let verify = if command.verifyImages == Some(true) {
       Some(@model.verifies_upload_raster)
     } else {
       None
@@ -71,7 +54,7 @@ let import_handlers : Map[
   },
   "importPptxSlides": (context, session, input) => {
     let (indices, bytes) = pptx_import_source(context.inputs, input)
-    let command : ImportRequest = @common.request(input)
+    let command : @proto.ImportPptxSlidesRequest = @common.request(input)
     session.import_slides(
       command.revision.value,
       bytes,

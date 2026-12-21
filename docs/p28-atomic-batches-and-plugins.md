@@ -2,11 +2,11 @@
 
 组合编辑一次提交、撤销和恢复，接入受信任插件。
 
-状态为 `planned`。功能优先级 P2。依赖 [P23](p23-web-commands-and-react.md)、[P21](p21-typed-command-protocol.md)。对应 [#2](https://github.com/elliothux/wasmoffice/issues/2)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P23](implemented/p23-web-commands-and-react.md)、[P21](implemented/p21-typed-command-protocol.md)。对应 [#2](https://github.com/elliothux/wasmoffice/issues/2)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与合同
 
-先接通 XLSX 两次值写入。当前[单次提交](../modules/formats/src/xlsx/transaction.mbt)会推进历史、修订和计算。逐条调用后再撤销无法保证原子性。复用 [P15 确认日志](../packages/web-core/src/recoverable-connection.ts)、[恢复游标](../modules/bridge/src/common/recovery.mbt)和 [P21](p21-typed-command-protocol.md) 的操作分类。参考 [ONLYOFFICE 事务与重算](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/History.js#L1409-L1459)。
+先接通 XLSX 两次值写入。当前[单次提交](../modules/formats/src/xlsx/transaction.mbt)会推进历史、修订和计算。逐条调用后再撤销无法保证原子性。复用 [P15 确认日志](../packages/web-core/src/recoverable-connection.ts)、[恢复游标](../modules/bridge/src/common/recovery.mbt)和 [P21](implemented/p21-typed-command-protocol.md) 的操作分类。参考 [ONLYOFFICE 事务与重算](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/History.js#L1409-L1459)。
 
 ### 实现归属
 
@@ -26,7 +26,7 @@
 采用[三层补充方案](https://github.com/elliothux/wasmoffice/issues/2#issuecomment-7851966822)的 `plugins` 入口。宿主显式装载受信任代码。按插件 ID、格式和会话隔离。重复 ID、冲突快捷键及不支持的能力在安装前报告。部分安装失败按逆序释放。
 
 1. `CorePlugin` 无 DOM。`beforeCommand` 按注册顺序允许、拒绝或改写。改写仍受核心检查。`beforeSave` 先在候选中准备变更，失败保留原稿。`onCommit` 观察已确认结果，监听器异常不反转提交。
-2. `WebHostPlugin` 复用 [P23](p23-web-commands-and-react.md) 命令、菜单、快捷键和目标验证。接入剪贴板拒绝、实例内覆盖层、选区订阅。异步完成后复核目标。
+2. `WebHostPlugin` 复用 [P23](implemented/p23-web-commands-and-react.md) 命令、菜单、快捷键和目标验证。接入剪贴板拒绝、实例内覆盖层、选区订阅。异步完成后复核目标。
 3. `ReactEditorPlugin` 提供面板、工具栏控件和 React 覆盖层。Portal 只进入实例容器。关闭面板恢复焦点。换文档或卸载时中止请求并释放。异步函数与对象归 [P38](p38-functions-and-objects.md)。
 
 ## 验收标准

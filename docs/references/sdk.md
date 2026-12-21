@@ -36,7 +36,7 @@ P16 的计算、透视和视图状态由 XLSX 核心管理。Web 宿主传递拆
 
 ### 首版 SDK 与公开接口
 
-下一次交付优先覆盖 Node.js 与 React。先完成 [P20 目录和包边界](../p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../p21-typed-command-protocol.md)，再接 [P22 Node.js](../p22-node-sdk.md) 与 [P23 React](../p23-web-commands-and-react.md)。[P24 独立消费](../p24-sdk-local-delivery.md)通过前，这些新入口属于计划。现有调用见[开发说明](development.md)。
+首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。对外 registry 发布仍归 [P35](../p35-sdk-distribution.md)。现有调用见[开发说明](development.md)。
 
 从业务调用方核对包名、子路径、同步或异步约定、输入输出、资源、保存与错误。内部布局、生成器和传输变化应保持业务调用方式稳定。新增能力优先使用可选参数或新增入口。必要的破坏性调整须列出受影响调用并一次迁完，不维护旧 API 垫片。
 
@@ -84,7 +84,7 @@ Rust、Zig、Go 不作为当前核心主语言。选择 MoonBit 不意味着为�
 
 ### 默认 Web UI：现有能力已接入
 
-各领域的 `react` 入口使用 React 19、open Shadow DOM、Tailwind CSS 和 Base UI。`packages/ui` 提供共用外壳和控件。`packages/web-core` 复用连接、原生输入、Renderer、Canvas 和快照。领域的 `web` 入口保持框架无关，各宿主持有自己的编辑队列。[Base UI](https://base-ui.com/react/overview/quick-start)
+各领域的 React 入口已迁至 `@wasmoffice/react/<format>`，使用 React 19、open Shadow DOM、Tailwind CSS 和 Base UI。`packages/ui` 提供共用外壳和控件。`packages/web-core` 复用连接、命令注册表、无框架挂载器、原生输入、Renderer、Canvas 和快照。领域的 `web` 入口保持框架无关，导出统一的 `mountWebEditor`。[Base UI](https://base-ui.com/react/overview/quick-start)
 
 交付与检查边界见 [P9](../implemented/p9-web-sdk-ui.md)和 [G4](../implemented/g4-office-sdk-productization.md)。挂载、状态、保存/关闭与资源所有权归[格式合同](formats/shared.md#默认-ui-与编辑宿主)。新建和核心格式操作已由 P10–P13 在声明范围内交付。四个 `react` 入口提供编辑器组件，`mountEditor` 使用同一生命周期。组件、插槽和公开命令的用法见[开发说明](development.md#react-integration)。
 
@@ -150,7 +150,7 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 
 [R0 通用渲染架构](../implemented/r0-renderer-foundation.md)细化本节的绘制职责，统一各格式核心与平台 Renderer 的数据、资源和更新设计。DOCX、XLSX、PPTX 与 PDF 已接入 Web，后续格式与宿主沿用同一合同。
 
-[R1 领域拆包与共享 Wasm 加载](../implemented/r1-domain-packages-shared-wasm.md)提供四格式的 `core`、`web`、`react`、`worker` 入口。宿主按文档格式加载对应的 Wasm 和 Worker，使用 `engineBuildIds` 识别产物。[单格式引擎分发](../implemented/p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)公共 Loader 按绝对 URL 与构建身份复用编译结果。同一运行环境中使用同一模块的文档可在同一 Wasm 实例中创建各自的上下文，复用已解析字体和基础字形轮廓。活动编辑器各自独占 Worker。后续编辑器可以接用已释放旧文档上下文的空闲 Worker。公共前端层由各格式导入，React 入口由宿主按需加载。接入方式见[开发说明](development.md)。
+[R1 领域拆包与共享 Wasm 加载](../implemented/r1-domain-packages-shared-wasm.md)与 [P20 包边界](../implemented/p20-sdk-package-boundaries.md)提供四格式的 `core`、`headless`、`web`、`worker` 入口，以及统一的 `@wasmoffice/react/<format>` 与 `@wasmoffice/node` 入口。宿主按文档格式加载对应的 Wasm 和 Worker，使用 `engineBuildIds` 识别产物。[单格式引擎分发](../implemented/p15-streaming-runtime-and-recovery.md#p151-单格式-wasm-分发收口与构建兜底)公共 Loader 按绝对 URL 与构建身份复用编译结果。同一运行环境中使用同一模块的文档可在同一 Wasm 实例中创建各自的上下文，复用已解析字体和基础字形轮廓。活动编辑器各自独占 Worker。后续编辑器可以接用已释放旧文档上下文的空闲 Worker。公共前端层由各格式导入，React 入口由宿主按需加载。接入方式见[开发说明](development.md)。
 
 ### 调用边界
 

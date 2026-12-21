@@ -69,32 +69,32 @@ pub fn StreamWriter::is_validated(self : StreamWriter) -> Bool {
 }
 
 ///|
-pub struct StreamWriter {
-  priv archive : Package
-  priv preserve_source : Bool
-  priv originals : Array[String]
-  priv entries : Array[String]
-  priv replacements : Map[String, Bytes]
-  priv mut verified : Int64
-  priv mut verify_index : Int32
-  priv mut verifier : EntryVerifier?
-  priv mut cursor : Int64
-  priv offsets : Array[Int64]
-  priv mut local_index : Int32
-  priv mut local_offset : Int64
-  priv mut local_header_size : Int64
-  priv mut central_start : Int64
-  priv mut central_index : Int32
-  priv mut phase : Int32
-  priv mut pending : Bytes?
-  priv mut pending_at : Int32
-  priv mut validated : Bool
-  priv mut cancelled : Bool
-  priv mut source_at : Int64
-  priv externals : Map[String, (Int64, UInt32)]
-  priv mut host_part : String
-  priv mut host_at : Int64
-  priv mut host_length : Int32
+struct StreamWriter {
+  archive : Package
+  preserve_source : Bool
+  originals : Array[String]
+  entries : Array[String]
+  replacements : Map[String, Bytes]
+  mut verified : Int64
+  mut verify_index : Int32
+  mut verifier : EntryVerifier?
+  mut cursor : Int64
+  offsets : Array[Int64]
+  mut local_index : Int32
+  mut local_offset : Int64
+  mut local_header_size : Int64
+  mut central_start : Int64
+  mut central_index : Int32
+  mut phase : Int32
+  mut pending : Bytes?
+  mut pending_at : Int32
+  mut validated : Bool
+  mut cancelled : Bool
+  mut source_at : Int64
+  externals : Map[String, (Int64, UInt32)]
+  mut host_part : String
+  mut host_at : Int64
+  mut host_length : Int32
 }
 
 ///|
@@ -501,13 +501,13 @@ fn zip32(value : Int64) -> UInt32 raise @failure.Failure {
 
 ///|
 /// Sequential inflate of one entry. The caller keeps only the slices it still needs.
-pub struct EntryStream {
-  priv archive : Package
-  priv name : String
-  priv mut offset : Int64
-  priv inflater : EntryInflater?
-  priv crc : @checksum.Crc32
-  priv mut done : Bool
+struct EntryStream {
+  archive : Package
+  name : String
+  mut offset : Int64
+  inflater : EntryInflater?
+  crc : @checksum.Crc32
+  mut done : Bool
 }
 
 ///|

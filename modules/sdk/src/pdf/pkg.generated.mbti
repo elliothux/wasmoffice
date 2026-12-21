@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/pdf"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PdfSession
+pub fn PdfSession::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn PdfSession::close(Self) -> Unit
+pub fn PdfSession::create(width? : Double, height? : Double, budget? : @common.PdfBudget) -> Self raise @failure.Failure
+pub fn PdfSession::extract_text(Self, page? : Int32, page_id? : String, profile? : Map[String, String]) -> String raise @failure.Failure
+pub fn PdfSession::open(Bytes, budget? : @common.PdfBudget, password? : String) -> Self raise @failure.Failure
+pub fn PdfSession::pages(Self) -> @json.Json raise @failure.Failure
+pub fn PdfSession::query(Self) -> @json.Json raise @failure.Failure
+pub fn PdfSession::redo(Self) -> @json.Json raise @failure.Failure
+pub fn PdfSession::revision(Self) -> Int32 raise @failure.Failure
+pub fn PdfSession::rotate_page_refs(Self, Array[@json.Json], Int32) -> @json.Json raise @failure.Failure
+pub fn PdfSession::rotate_pages(Self, Array[String], Int32) -> @json.Json raise @failure.Failure
+pub fn PdfSession::save(Self) -> Bytes raise @failure.Failure
+pub fn PdfSession::search(Self, String, page? : Int32, page_id? : String, match_case? : Bool, profile? : Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn PdfSession::undo(Self, redo? : Bool) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

@@ -1,14 +1,5 @@
 ///|
 #derive(@json.FromJson)
-priv struct SheetEditRequest {
-  revision : @common.RequestInt
-  sheet : String
-  change : Json
-  date : String?
-}
-
-///|
-#derive(@json.FromJson)
 priv struct ConditionalRuleEditRequest {
   ranges : String
   priority : @common.RequiredNullable[@common.RequestInt]
@@ -197,7 +188,7 @@ fn xlsx_sheet_edit(
   session : @model.Session,
   request : Json,
 ) -> Json raise @failure.Failure {
-  let command : SheetEditRequest = @common.request(request)
+  let command : @proto.EditXlsxSheetRequest = @common.request(request)
   let change = command.change
   let kind : SheetActionRequest = @common.request(change)
   let action = kind.action

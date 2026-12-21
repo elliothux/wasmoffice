@@ -6,7 +6,7 @@ priv struct RowBlock {
 }
 
 ///|
-struct RowBlocks {
+priv struct RowBlocks {
   part : String
   mut stream : @archive.EntryStream?
   mut carry : Bytes

@@ -1,3 +1,5 @@
+import "./singleton.js";
+
 export { mountProduct, ProductEditor } from "./editor.js";
 export type * from "./types.js";
 export {

@@ -22,11 +22,11 @@ fn pptx_open_request(
 ///|
 fn Context::accept_presentation(
   self : Context,
-  session : @model.Session,
+  host : @sdk_host.PptxHost,
 ) -> Json raise @failure.Failure {
-  errdefer session.close()
-  let result = session.query()
-  self.pptx = Some(session)
+  errdefer host.close()
+  let result = host.query()
+  self.pptx = Some(host)
   result
 }
 
@@ -36,7 +36,7 @@ let lifecycle_handlers : Map[
   (Context, Json) -> Json raise @failure.Failure,
 ] = {
   "inputLimits": (_context, _input) => {
-    let limits : PptxInputLimits = {
+    let limits : @proto.PptxInputLimits = {
       fontBytes: @layout.FontInputBytes,
       exportBytes: @layout.ExportBytes,
       textFragmentUnits: @model.TextFragmentUnits,
@@ -50,15 +50,10 @@ let lifecycle_handlers : Map[
     ToJson::to_json(limits)
   },
   "budget": (_context, _input) => {
-    let input = @archive.Budget::default()
-    archive_budget(budget={
-      ..@archive.Budget::range_file(),
-      file_bytes: input.file_bytes,
-      retained_bytes: input.retained_bytes,
-    })
+    archive_budget(budget=@sdk_common.default_pptx_archive_budget())
   },
   "fileBudgetPptx": (_context, _input) => {
-    archive_budget(budget=@archive.Budget::range_file())
+    archive_budget(budget=@sdk_common.default_range_archive_budget())
   },
   "startPptxReader": (context, input) => {
     @archive.start_reader_metrics()
@@ -95,8 +90,8 @@ let lifecycle_handlers : Map[
     guard context.ranged is Some(ranged) else {
       @failure.reject("invalid-operation", "PPTX source reader is unavailable")
     }
-    let command : @common.BytesRequest = @common.request(input)
-    ranged.ranges.supply(context.inputs, command.bytes)
+    let command : @common.SupplyRangeRequest = @common.request(input)
+    ranged.ranges.supply(context.inputs, command.bytes.slot)
     Json::null()
   },
   "rasterHeaderPptx": (context, input) => {
@@ -110,11 +105,12 @@ let lifecycle_handlers : Map[
   "createPptx": (context, input) => {
     let command = pptx_open_request(context, input)
     let budget : @archive.Budget = command.budget.value
-    let session = match command.dateTime {
-      Some(date_time) => @model.Session::create(budget, date_time~)
-      None => @model.Session::create(budget)
-    }
-    context.accept_presentation(session)
+    let host = @sdk_host.PptxHost::create(
+      budget,
+      context.probe,
+      date_time?=command.dateTime,
+    )
+    context.accept_presentation(host)
   },
   "openPptx": (context, input) => {
     let command = pptx_open_request(context, input)
@@ -126,10 +122,12 @@ let lifecycle_handlers : Map[
         budget.file_bytes.min(budget.retained_bytes.to_int64()),
       ),
     )
-    let session = match command.dateTime {
-      Some(date_time) => @model.Session::open(bytes, budget, date_time~)
-      None => @model.Session::open(bytes, budget)
-    }
-    context.accept_presentation(session)
+    let host = @sdk_host.PptxHost::open(
+      bytes,
+      budget,
+      context.probe,
+      date_time?=command.dateTime,
+    )
+    context.accept_presentation(host)
   },
 }

@@ -1,21 +1,5 @@
 ///|
 #derive(@json.FromJson)
-priv struct ThreadsRequest {
-  revision : @common.RequestInt
-  sheet : String
-  cell : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ThreadEditRequest {
-  revision : @common.RequestInt
-  sheet : String
-  change : Json
-}
-
-///|
-#derive(@json.FromJson)
 priv struct ThreadActionRequest {
   action : String
 }
@@ -97,11 +81,11 @@ let thread_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "threadsXlsx": (_context, session, input) => {
-    let command : ThreadsRequest = @common.request(input)
+    let command : @proto.ThreadsXlsxRequest = @common.request(input)
     session.threads(command.revision.value, command.sheet, command.cell)
   },
   "editThreadXlsx": (_context, session, input) => {
-    let command : ThreadEditRequest = @common.request(input)
+    let command : @proto.EditThreadXlsxRequest = @common.request(input)
     session.edit_thread(
       command.revision.value,
       command.sheet,

@@ -1,9 +1,9 @@
 ///|
-pub struct LiteralPattern {
-  priv chars : Array[Char]
-  priv prefix : Array[Int32]
-  priv match_case : Bool
-  priv whole_word : Bool
+struct LiteralPattern {
+  chars : Array[Char]
+  prefix : Array[Int32]
+  match_case : Bool
+  whole_word : Bool
 }
 
 ///|

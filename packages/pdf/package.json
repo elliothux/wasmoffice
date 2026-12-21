@@ -3,6 +3,15 @@
   "version": "0.0.1",
   "private": true,
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/pdf"
+  },
+  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
   "type": "module",
   "files": [
     "src",
@@ -15,25 +24,9 @@
       "types": "./dist/types/core/index.d.ts",
       "default": "./dist/core/index.js"
     },
-    "./core/*": {
-      "types": "./dist/types/core/*.d.ts",
-      "default": "./dist/core/*.js"
-    },
     "./web": {
       "types": "./dist/types/web/index.d.ts",
       "default": "./dist/web/index.js"
-    },
-    "./web/*": {
-      "types": "./dist/types/web/*.d.ts",
-      "default": "./dist/web/*.js"
-    },
-    "./react": {
-      "types": "./dist/types/react/index.d.ts",
-      "default": "./dist/react/index.js"
-    },
-    "./react/*": {
-      "types": "./dist/types/react/*.d.ts",
-      "default": "./dist/react/*.js"
     },
     "./headless": {
       "types": "./dist/types/headless.d.ts",
@@ -47,21 +40,5 @@
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"
-  },
-  "peerDependencies": {
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "@wasmoffice/ui": "0.0.1"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    },
-    "react-dom": {
-      "optional": true
-    },
-    "@wasmoffice/ui": {
-      "optional": true
-    }
   }
 }

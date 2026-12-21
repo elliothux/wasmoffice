@@ -1,58 +1,12 @@
 ///|
-#derive(@json.FromJson)
-priv struct DirectionRequest {
-  revision : @common.RequestInt
-  direction : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct TabRequest {
-  revision : @common.RequestInt
-  backward : Bool
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CompositionRequest {
-  revision : @common.RequestInt
-  compositionId : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CompositionTextRequest {
-  revision : @common.RequestInt
-  compositionId : @common.RequestInt
-  text : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ReplaceRangeRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-  text : String
-  inputGroup : @common.RequestInt?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ReplaceNodeRequest {
-  revision : @common.RequestInt
-  node : @common.RequestInt
-  text : String
-}
-
-///|
 fn Context::clear_edit_layout(
   self : Context,
   result : Json,
   previous? : Int32,
 ) -> Json raise @failure.Failure {
   let retain = previous is Some(revision) &&
-    self.docx is Some(session) &&
-    session.current_revision() == revision
+    self.docx is Some(host) &&
+    host.revision() == revision
   if !retain {
     self.layout = None
   }
@@ -65,18 +19,18 @@ let input_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "selectDocx": (_context, session, input) => {
-    let command : RevisionSelectionRequest = @common.request(input)
-    session.select(command.revision.value, command.selection.selection())
+    let command : @proto.RevisionSelectionRequest = @common.request(input)
+    session.select(command.revision.value, selection_value(command.selection))
   },
   "selectAllDocx": (_context, session, input) => {
     let revision = @common.request_revision(input)
     session.select_all(revision)
   },
   "queryFormatting": (context, session, input) => {
-    let command : RevisionSelectionRequest = @common.request(input)
+    let command : @proto.RevisionSelectionRequest = @common.request(input)
     session.query_formatting(
       command.revision.value,
-      command.selection.selection(),
+      selection_value(command.selection),
       layout?=context.layout,
     )
   },
@@ -91,7 +45,7 @@ let input_handlers : Map[
     session.comments(revision)
   },
   "navigateComment": (_context, session, input) => {
-    let command : DirectionRequest = @common.request(input)
+    let command : @proto.DocxDirectionRequest = @common.request(input)
     session.navigate_comment(command.revision.value, command.direction)
   },
   "enterDocx": (context, session, input) => {
@@ -99,7 +53,7 @@ let input_handlers : Map[
     context.clear_edit_layout(session.enter(revision))
   },
   "tabDocx": (context, session, input) => {
-    let command : TabRequest = @common.request(input)
+    let command : @proto.TabDocxRequest = @common.request(input)
     let previous = command.revision.value
     context.clear_edit_layout(
       session.tab(previous, command.backward),
@@ -111,7 +65,7 @@ let input_handlers : Map[
     context.clear_edit_layout(session.begin_composition(revision))
   },
   "updateComposition": (context, session, input) => {
-    let command : CompositionTextRequest = @common.request(input)
+    let command : @proto.CompositionTextRequest = @common.request(input)
     context.clear_edit_layout(
       session.update_composition(
         command.revision.value,
@@ -121,7 +75,7 @@ let input_handlers : Map[
     )
   },
   "commitComposition": (context, session, input) => {
-    let command : CompositionTextRequest = @common.request(input)
+    let command : @proto.CompositionTextRequest = @common.request(input)
     context.clear_edit_layout(
       session.commit_composition(
         command.revision.value,
@@ -131,7 +85,7 @@ let input_handlers : Map[
     )
   },
   "cancelComposition": (context, session, input) => {
-    let command : CompositionRequest = @common.request(input)
+    let command : @proto.CompositionRequest = @common.request(input)
     context.clear_edit_layout(
       session.cancel_composition(
         command.revision.value,
@@ -140,36 +94,42 @@ let input_handlers : Map[
     )
   },
   "replaceRange": (context, session, input) => {
-    let command : ReplaceRangeRequest = @common.request(input)
+    let command : @proto.ReplaceRangeRequest = @common.request(input)
     let previous = command.revision.value
     let result = session.replace_range(
       previous,
-      command.selection.selection(),
+      selection_value(command.selection),
       command.text,
       input_group=command.inputGroup.map(value => value.value),
     )
     context.clear_edit_layout(result, previous~)
   },
   "deleteDocx": (context, session, input) => {
-    let command : DirectionRequest = @common.request(input)
+    let command : @proto.DocxDirectionRequest = @common.request(input)
     let previous = command.revision.value
     context.clear_edit_layout(
       session.delete(previous, command.direction),
       previous~,
     )
   },
-  "undoDocx": (context, session, input) => {
+  "undoDocx": (context, _session, input) => {
     let revision = @common.request_revision(input)
     let previous = revision
-    context.clear_edit_layout(session.undo_edit(previous), previous~)
+    guard context.docx is Some(host) else {
+      @failure.reject("invalid-operation", "Open a DOCX session first")
+    }
+    context.clear_edit_layout(host.undo(revision=previous), previous~)
   },
-  "redoDocx": (context, session, input) => {
+  "redoDocx": (context, _session, input) => {
     let revision = @common.request_revision(input)
     let previous = revision
-    context.clear_edit_layout(session.redo_edit(previous), previous~)
+    guard context.docx is Some(host) else {
+      @failure.reject("invalid-operation", "Open a DOCX session first")
+    }
+    context.clear_edit_layout(host.redo(revision=previous), previous~)
   },
   "replaceNode": (context, session, input) => {
-    let command : ReplaceNodeRequest = @common.request(input)
+    let command : @proto.ReplaceNodeRequest = @common.request(input)
     let previous = command.revision.value
     let revision = session.replace(command.node.value, previous, command.text)
     context.clear_edit_layout({ "revision": revision }, previous~)

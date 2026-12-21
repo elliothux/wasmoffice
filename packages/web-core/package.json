@@ -3,6 +3,15 @@
   "version": "0.0.1",
   "private": true,
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/web-core"
+  },
+  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
   "type": "module",
   "files": [
     "src",
@@ -11,9 +20,133 @@
     "UNICODE-LICENSE"
   ],
   "exports": {
-    "./*": {
-      "types": "./dist/types/*.d.ts",
-      "default": "./dist/*.js"
+    "./a11y-projector": {
+      "types": "./dist/types/a11y-projector.d.ts",
+      "default": "./dist/a11y-projector.js"
+    },
+    "./canvas-surface": {
+      "types": "./dist/types/canvas-surface.d.ts",
+      "default": "./dist/canvas-surface.js"
+    },
+    "./cell-formula-session": {
+      "types": "./dist/types/cell-formula-session.d.ts",
+      "default": "./dist/cell-formula-session.js"
+    },
+    "./clipboard": {
+      "types": "./dist/types/clipboard.d.ts",
+      "default": "./dist/clipboard.js"
+    },
+    "./command-queue": {
+      "types": "./dist/types/command-queue.d.ts",
+      "default": "./dist/command-queue.js"
+    },
+    "./connection": {
+      "types": "./dist/types/connection.d.ts",
+      "default": "./dist/connection.js"
+    },
+    "./declarative-draft-session": {
+      "types": "./dist/types/declarative-draft-session.d.ts",
+      "default": "./dist/declarative-draft-session.js"
+    },
+    "./document-error-message": {
+      "types": "./dist/types/document-error-message.d.ts",
+      "default": "./dist/document-error-message.js"
+    },
+    "./download": {
+      "types": "./dist/types/download.d.ts",
+      "default": "./dist/download.js"
+    },
+    "./drawing": {
+      "types": "./dist/types/drawing.d.ts",
+      "default": "./dist/drawing.js"
+    },
+    "./editor-commands": {
+      "types": "./dist/types/editor-commands.d.ts",
+      "default": "./dist/editor-commands.js"
+    },
+    "./editor-state": {
+      "types": "./dist/types/editor-state.d.ts",
+      "default": "./dist/editor-state.js"
+    },
+    "./editor-store": {
+      "types": "./dist/types/editor-store.d.ts",
+      "default": "./dist/editor-store.js"
+    },
+    "./frame": {
+      "types": "./dist/types/frame.d.ts",
+      "default": "./dist/frame.js"
+    },
+    "./gesture-overlay": {
+      "types": "./dist/types/gesture-overlay.d.ts",
+      "default": "./dist/gesture-overlay.js"
+    },
+    "./image": {
+      "types": "./dist/types/image.d.ts",
+      "default": "./dist/image.js"
+    },
+    "./interaction-session": {
+      "types": "./dist/types/interaction-session.d.ts",
+      "default": "./dist/interaction-session.js"
+    },
+    "./marquee-ink-session": {
+      "types": "./dist/types/marquee-ink-session.d.ts",
+      "default": "./dist/marquee-ink-session.js"
+    },
+    "./pointer-selection": {
+      "types": "./dist/types/pointer-selection.d.ts",
+      "default": "./dist/pointer-selection.js"
+    },
+    "./protocol": {
+      "types": "./dist/types/protocol.d.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./raster-frame": {
+      "types": "./dist/types/raster-frame.d.ts",
+      "default": "./dist/raster-frame.js"
+    },
+    "./recoverable-connection": {
+      "types": "./dist/types/recoverable-connection.d.ts",
+      "default": "./dist/recoverable-connection.js"
+    },
+    "./save-port": {
+      "types": "./dist/types/save-port.d.ts",
+      "default": "./dist/save-port.js"
+    },
+    "./save-stream": {
+      "types": "./dist/types/save-stream.d.ts",
+      "default": "./dist/save-stream.js"
+    },
+    "./text-input": {
+      "types": "./dist/types/text-input.d.ts",
+      "default": "./dist/text-input.js"
+    },
+    "./thumbnail": {
+      "types": "./dist/types/thumbnail.d.ts",
+      "default": "./dist/thumbnail.js"
+    },
+    "./thumbnail-revisions": {
+      "types": "./dist/types/thumbnail-revisions.d.ts",
+      "default": "./dist/thumbnail-revisions.js"
+    },
+    "./view-mode": {
+      "types": "./dist/types/view-mode.d.ts",
+      "default": "./dist/view-mode.js"
+    },
+    "./viewport-zoom": {
+      "types": "./dist/types/viewport-zoom.d.ts",
+      "default": "./dist/viewport-zoom.js"
+    },
+    "./web-host": {
+      "types": "./dist/types/web-host.d.ts",
+      "default": "./dist/web-host.js"
+    },
+    "./worker": {
+      "types": "./dist/types/worker.d.ts",
+      "default": "./dist/worker.js"
+    },
+    "./worker-connection": {
+      "types": "./dist/types/worker-connection.d.ts",
+      "default": "./dist/worker-connection.js"
     }
   },
   "dependencies": {

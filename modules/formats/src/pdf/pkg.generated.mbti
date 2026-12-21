@@ -384,9 +384,7 @@ pub struct PdfRangePage {
 }
 pub fn PdfRangePage::to_json(Self) -> @json.Json
 
-pub struct PdfRangeReader {
-  // private fields
-}
+type PdfRangeReader
 pub fn PdfRangeReader::catalog_number(Self) -> Int32 raise @failure.Failure
 pub fn PdfRangeReader::new(Int32, (Int32, Int32) -> BytesView raise @failure.Failure, PdfBudget) -> Self raise @failure.Failure
 pub fn PdfRangeReader::open_preview(Self) -> PdfSession raise @failure.Failure
@@ -394,9 +392,7 @@ pub fn PdfRangeReader::pages(Self) -> @json.Json raise @failure.Failure
 pub fn PdfRangeReader::read_object(Self, Int32) -> @syntax.PdfObject raise @failure.Failure
 pub fn PdfRangeReader::uses_linearized_hint(Self) -> Bool
 
-pub struct PdfRangeSave {
-  // private fields
-}
+type PdfRangeSave
 pub fn PdfRangeSave::pull(Self) -> (Int32, Bytes, Bool) raise @failure.Failure
 
 #derive(@json.ToJson)
@@ -589,9 +585,9 @@ pub fn PdfSession::replace_text(Self, Int32, String, String, PdfTextSpec, @layou
 pub fn PdfSession::reply_annotation(Self, Int32, String, String, String, String) -> @json.Json raise @failure.Failure
 pub fn PdfSession::resize_page(Self, Int32, String, Double, Double, Bool, String) -> @json.Json raise @failure.Failure
 pub fn PdfSession::rotate_pages(Self, Int32, Array[String], Int32) -> @json.Json raise @failure.Failure
-pub fn PdfSession::save(Self, Int32) -> Bytes raise @failure.Failure
+pub fn PdfSession::save(Self, Int32, max_bytes? : Int32) -> Bytes raise @failure.Failure
 pub fn PdfSession::save_encrypted(Self, Int32, String, String, Array[PdfSaveRestriction], Bytes) -> Bytes raise @failure.Failure
-pub fn PdfSession::search(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> PdfSearch raise @failure.Failure
+pub fn PdfSession::search(Self, Int32, String, String, @layout.TextProbe, Map[String, String], match_case? : Bool) -> PdfSearch raise @failure.Failure
 pub fn PdfSession::select_range(Self, Int32, String, Int32, String, Int32, @layout.TextProbe, Map[String, String]) -> PdfRangeSelection raise @failure.Failure
 pub fn PdfSession::select_text(Self, Int32, Int32, Int32) -> PdfSelection raise @failure.Failure
 pub fn PdfSession::selected_range(Self, Int32, @layout.TextProbe, Map[String, String]) -> PdfRangeSelection raise @failure.Failure

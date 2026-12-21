@@ -1,30 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct OpenRequest {
-  budget : @common.RequestArchiveBudget
-  randomSeed : @common.RequestInt
-  date : String?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DelimitedOptionsRequest {
-  numbers : Bool
-  dates : Bool
-  formulas : Bool
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ImportRequest {
-  budget : @common.RequestArchiveBudget
-  randomSeed : @common.RequestInt
-  date : String?
-  delimiter : String
-  options : DelimitedOptionsRequest
-}
-
-///|
 fn xlsx_open_request(
   context : Context,
   input : Json,
@@ -40,7 +14,7 @@ fn xlsx_open_request(
 ///|
 fn Context::accept_xlsx(
   self : Context,
-  candidate : @model.Session,
+  candidate : @sdk_host.XlsxHost,
 ) -> Json raise @failure.Failure {
   errdefer candidate.close()
   let result = candidate.query()
@@ -54,7 +28,7 @@ let lifecycle_handlers : Map[
   (Context, Json) -> Json raise @failure.Failure,
 ] = {
   "inputLimits": (_context, _input) => {
-    let limits : XlsxInputLimits = {
+    let limits : @proto.XlsxInputLimits = {
       fontBytes: @layout.FontInputBytes,
       exportBytes: @layout.ExportBytes,
       drawingFragmentUnits: @model.DrawingFragmentUnits,
@@ -102,8 +76,8 @@ let lifecycle_handlers : Map[
     guard context.ranged is Some(ranged) else {
       @failure.reject("invalid-operation", "XLSX source reader is unavailable")
     }
-    let command : @common.BytesRequest = @common.request(input)
-    ranged.ranges.supply(context.inputs, command.bytes)
+    let command : @common.SupplyRangeRequest = @common.request(input)
+    ranged.ranges.supply(context.inputs, command.bytes.slot)
     Json::null()
   },
   "beginXlsxStream": (context, _input) => context.begin_xlsx_stream(),
@@ -111,59 +85,62 @@ let lifecycle_handlers : Map[
   "cancelXlsxStream": (context, _input) => context.cancel_xlsx_stream(),
   "createXlsx": (context, input) => {
     xlsx_open_request(context, input)
-    let command : OpenRequest = @common.request(input)
-    let seed = context.inputs.read(command.randomSeed, 32)
+    let command : @proto.CreateXlsxRequest = @common.request(input)
+    let seed = context.inputs.read(command.randomSeed.slot, 32)
     context.accept_xlsx(
-      @model.Session::create(
-        command.budget.value,
-        date=command.date,
+      @sdk_host.XlsxHost::create(
+        @common.archive_budget_value(command.budget),
+        context.probe,
+        date?=command.date,
         random_seed=Some(seed),
       ),
     )
   },
   "openXlsx": (context, input) => {
     xlsx_open_request(context, input)
-    let command : OpenRequest = @common.request(input)
-    let budget : @archive.Budget = command.budget.value
-    let seed = context.inputs.read(command.randomSeed, 32)
-    let source : @common.BytesRequest = @common.request(input)
+    let command : @proto.OpenXlsxRequest = @common.request(input)
+    let budget = @common.archive_budget_value(command.budget)
+    let seed = context.inputs.read(command.randomSeed.slot, 32)
     context.accept_xlsx(
-      @model.Session::open(
+      @sdk_host.XlsxHost::open(
         context.inputs.read(
-          source.bytes,
+          command.bytes.slot,
           @archive.fit_budget_i32(
             budget.file_bytes.min(budget.retained_bytes.to_int64()),
           ),
         ),
         budget,
-        date=command.date,
+        context.probe,
+        date?=command.date,
         random_seed=Some(seed),
       ),
     )
   },
   "importXlsxDelimited": (context, input) => {
     xlsx_open_request(context, input)
-    let command : ImportRequest = @common.request(input)
-    let budget : @archive.Budget = command.budget.value
-    let seed = context.inputs.read(command.randomSeed, 32)
-    let source : @common.BytesRequest = @common.request(input)
+    let command : @proto.ImportXlsxDelimitedRequest = @common.request(input)
+    let budget = @common.archive_budget_value(command.budget)
+    let seed = context.inputs.read(command.randomSeed.slot, 32)
     context.accept_xlsx(
-      @model.Session::import_delimited(
-        context.inputs.read(
-          source.bytes,
-          @archive.fit_budget_i32(
-            budget.file_bytes
-            .min(budget.retained_bytes.to_int64())
-            .min(@model.DelimitedInputBytes.to_int64()),
+      @sdk_host.XlsxHost::from_model(
+        @model.Session::import_delimited(
+          context.inputs.read(
+            command.bytes.slot,
+            @archive.fit_budget_i32(
+              budget.file_bytes
+              .min(budget.retained_bytes.to_int64())
+              .min(@model.DelimitedInputBytes.to_int64()),
+            ),
           ),
+          command.delimiter,
+          budget,
+          numbers=command.options.numbers,
+          dates=command.options.dates,
+          formulas=command.options.formulas,
+          date=command.date,
+          random_seed=Some(seed),
         ),
-        command.delimiter,
-        budget,
-        numbers=command.options.numbers,
-        dates=command.options.dates,
-        formulas=command.options.formulas,
-        date=command.date,
-        random_seed=Some(seed),
+        context.probe,
       ),
     )
   },

@@ -1,0 +1,126 @@
+import type { SpreadsheetEditor } from "@wasmoffice/xlsx/web";
+import { observeXlsx, xlsxCatalog } from "./editor-observers.js";
+import { mountProduct, ProductEditor } from "@wasmoffice/ui";
+import type { EditorEvents, Product } from "@wasmoffice/ui/types";
+import { xlsxMessage } from "./xlsx-message.js";
+export { xlsxMessage as localizeError } from "./xlsx-message.js";
+import { prepareFile } from "./file.js";
+import {
+  FormatCommands,
+  Properties,
+  Sheets,
+  xlsxContextActions,
+  xlsxDrawingAction,
+  xlsxDrawingContextActions,
+  xlsxDrawingEscape,
+  xlsxTabs,
+} from "./panels.js";
+import { messages } from "@wasmoffice/ui/messages";
+import type { EditorOptions, MountedEditor } from "./types.js";
+export type * from "./types.js";
+import { XlsxFormula, XlsxStatistics } from "./xlsx-formula.js";
+function product(
+  options: EditorOptions,
+): Product<SpreadsheetEditor> & { format: "xlsx" } {
+  return {
+    format: "xlsx",
+    observe: observeXlsx,
+    catalog: xlsxCatalog,
+    canCreate: true,
+    localizeError: xlsxMessage,
+    delimited: true,
+    accept: ".xlsx,.csv,.tsv",
+    readLabel: false,
+    extraTabs: false,
+    addressStatus: true,
+    editReadOnly: true,
+    outputs: [
+      { kind: "pdf", label: "exportWorkbook" },
+      { kind: "pdf-current", label: "exportCurrentSheet" },
+      { kind: "csv", label: "exportCsv" },
+      { kind: "csv-selection", label: "exportCsvSelection" },
+    ],
+    prepare: (document, parent, signal, locale) =>
+      prepareFile({ ...options, locale }, document, parent, signal),
+    prepareFile: (file, parent, signal, locale) =>
+      prepareFile({ ...options, locale }, file, parent, signal),
+    selectionKey: (editor) => JSON.stringify(editor.currentState.selection),
+    tabs: () => xlsxTabs,
+    contextActions: xlsxContextActions,
+    objectAction: xlsxDrawingAction,
+    objectContextActions: xlsxDrawingContextActions,
+    objectClickAction: xlsxDrawingAction,
+    objectEscape: xlsxDrawingEscape,
+    reservedCommandIds: ["bold", "italic", "underline", "strike"],
+    commands({ file, state, disabled }) {
+      const t = messages(state.locale);
+      const current = file.editor.currentState.formatting;
+      const reason =
+        state.mode === "view"
+          ? t.viewOnly
+          : (!file.editor.hasTextSelection &&
+              xlsxMessage(state.locale, current.readOnlyReason)) ||
+            (disabled ? t.commandUnavailable : "");
+      return (["bold", "italic", "underline", "strike"] as const).map((id) => ({
+        id,
+        label: t[id],
+        icon: id === "strike" ? "strikethrough" : id,
+        pressed: current[id] ?? "mixed",
+        ...(reason ? { disabledReason: reason } : {}),
+        run: (verify) =>
+          file.editor.formatCells(
+            { [id]: file.editor.currentState.formatting[id] !== true },
+            verify,
+          ),
+      }));
+    },
+    render(slot, props) {
+      if (xlsxTabs.some((tab) => tab.id === slot))
+        return <FormatCommands {...props} tab={slot} />;
+      if (slot === "properties")
+        return <Properties key={props.state.document?.documentId} {...props} />;
+      if (slot === "before-surface")
+        return (
+          <XlsxFormula
+            key={props.state.document?.documentId}
+            {...props}
+            editor={props.file.editor}
+          />
+        );
+      if (slot === "after-surface") return <Sheets {...props} />;
+      if (slot === "status")
+        return (
+          <XlsxStatistics state={props.state} editor={props.file.editor} />
+        );
+      return null;
+    },
+  };
+}
+
+export type XlsxEditorProps = EditorOptions & EditorEvents<MountedEditor>;
+
+export function XlsxEditor({
+  ref,
+  onReady,
+  onChange,
+  onError,
+  ...options
+}: XlsxEditorProps) {
+  return (
+    <ProductEditor
+      editorRef={ref}
+      product={product}
+      options={options}
+      onReady={onReady}
+      onChange={onChange}
+      onError={onError}
+    />
+  );
+}
+
+export function mountEditor(
+  container: HTMLElement,
+  options: EditorOptions,
+): Promise<MountedEditor> {
+  return mountProduct(container, options, product);
+}

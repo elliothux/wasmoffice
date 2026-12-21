@@ -1,26 +1,9 @@
 ///|
-#derive(ToJson)
-priv struct HitResponse {
-  layoutId : Int32
-  revision : Int32
-  page : Int32
-  line : Int32
-  position : Json
-  drawing : Json
-  editable : Bool
-  reason : String
-  x : Double
-  y : Double
-  height : Double
-  horizontal : Bool
-}
-
-///|
 fn Context::hit_result(
   self : Context,
   session : @model.Session,
   hit : @layout.Hit,
-) -> HitResponse raise @failure.Failure {
+) -> @proto.DocxHit raise @failure.Failure {
   let hit = session.review_source_hit(hit)
   let position : @model.Position = {
     paragraph: hit.paragraph,

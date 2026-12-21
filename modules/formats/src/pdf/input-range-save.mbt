@@ -1,8 +1,8 @@
 ///|
-pub struct PdfRangeSave {
-  priv source : PdfRangeReader
-  priv suffix : Bytes
-  priv mut offset : Int32
+struct PdfRangeSave {
+  source : PdfRangeReader
+  suffix : Bytes
+  mut offset : Int32
 }
 
 ///|

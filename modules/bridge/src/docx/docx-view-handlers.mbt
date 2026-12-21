@@ -1,16 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct LayoutRequest {
-  profile : Map[String, String]
-  prepareImages : Bool?
-  encodedImages : Bool?
-  unavailableImages : Array[String]?
-  selectionView : SelectionViewRequest?
-  viewPage : @common.RequestInt?
-  reuseLayoutId : @common.RequestInt?
-}
-
-///|
 #derive(ToJson)
 priv struct LayoutResponse {
   id : Int32
@@ -30,64 +18,6 @@ priv struct LayoutResponse {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct HitRequest {
-  page : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson(fields(extend_flag(rename="extend"))))
-priv struct NavigateRequest {
-  revision : @common.RequestInt
-  direction : String
-  extend_flag : Bool
-  selectionView : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ImageKeyRequest {
-  key : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ImageSourceRequest {
-  key : String
-  header : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ImageRequest {
-  key : String
-  width : @common.RequestInt
-  height : @common.RequestInt
-  bytes : @common.RequestInt
-  preserveLayout : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PdfLayoutRequest {
-  layoutId : @common.RequestInt?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PdfOutputRequest {
-  outputBytes : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct MarkupOutputRequest {
-  revision : @common.RequestInt
-  format : String
-  outputBytes : @common.RequestInt
-}
-
-///|
 fn Context::layout_document(
   self : Context,
   session : @model.Session,
@@ -96,7 +26,7 @@ fn Context::layout_document(
   guard input is { "profile": Object(fields), .. } && fields.length() <= 64 else {
     @failure.reject("invalid-operation", "Explicit font profile is required")
   }
-  let command : LayoutRequest = @common.request(input)
+  let command : @proto.LayoutRequest = @common.request(input)
   let flow = session.flow(retain_text=true)
   if command.unavailableImages is Some(unavailable) {
     let keys = Set::from_array(self.docx_image_keys(session, flow))
@@ -139,7 +69,7 @@ fn Context::layout_document(
     guard id.value == self.layout_id &&
       self.layout is Some(layout) &&
       layout.revision == flow.revision &&
-      layout.profile == command.profile else {
+      layout.profile == command.profile.value else {
       @failure.reject(
         "stale-layout", "View requires the current displayed layout",
       )
@@ -150,7 +80,7 @@ fn Context::layout_document(
     let layout = @layout.paginate(
       self.probe,
       flow,
-      command.profile,
+      command.profile.value,
       self.images,
       source_versions=true,
       share_geometry=true,
@@ -167,7 +97,7 @@ fn Context::layout_document(
           "stale-layout", "Selection view requires the current layout revision",
         )
       }
-      let focus = view.selection.selection().focus
+      let focus = selection_value(view.selection).focus
       session.check_position(focus)
       let caret = session.review_caret(result, focus)
       view_caret = Some(caret)
@@ -219,7 +149,7 @@ fn Context::layout_document(
         session,
         result,
         view.revision.value,
-        view.selection.selection(),
+        selection_value(view.selection),
         view.formatTable,
         view.describeText,
         view_caret?,
@@ -242,12 +172,12 @@ let view_handlers : Map[
   "layout": (context, session, input) => context.layout_document(session, input),
   "docxSelectionView": (context, session, input) => {
     let layout = context.current_layout(input)
-    let view : SelectionViewRequest = @common.request(input)
+    let view : @proto.DocxSelectionViewRequest = @common.request(input)
     context.selection_view(
       session,
       layout,
       view.revision.value,
-      view.selection.selection(),
+      selection_value(view.selection),
       view.formatTable,
       view.describeText,
     )
@@ -257,7 +187,7 @@ let view_handlers : Map[
     guard input is { "x": Number(x, ..), "y": Number(y, ..), .. } else {
       @failure.reject("invalid-position", "Hit coordinates are required")
     }
-    let command : HitRequest = @common.request(input)
+    let command : @proto.HitTestRequest = @common.request(input)
     ToJson::to_json(
       context.hit_result(session, layout.hit_test(command.page.value, x, y)),
     )
@@ -272,7 +202,7 @@ let view_handlers : Map[
   },
   "navigateDocx": (context, session, input) => {
     let layout = context.current_layout(input)
-    let command : NavigateRequest = @common.request(input)
+    let command : @proto.NavigateDocxRequest = @common.request(input)
     let result = session.navigate(
       command.revision.value,
       layout,
@@ -302,7 +232,7 @@ let view_handlers : Map[
     ToJson::to_json(context.selection_geometry(session, layout, selection))
   },
   "imagePixels": (context, _session, input) => {
-    let command : ImageKeyRequest = @common.request(input)
+    let command : @proto.ImageKeyRequest = @common.request(input)
     guard context.images.get_by_identity(command.key) is Some(image) else {
       @failure.reject("missing-image", "Unknown prepared image identity")
     }
@@ -313,7 +243,7 @@ let view_handlers : Map[
     }
   },
   "drawingImage": (context, session, input) => {
-    let command : ImageKeyRequest = @common.request(input)
+    let command : @proto.ImageKeyRequest = @common.request(input)
     guard context.images.source_key(command.key) is Some(key) else {
       @failure.reject("missing-image", "Unknown prepared image identity")
     }
@@ -325,7 +255,7 @@ let view_handlers : Map[
     }
   },
   "imageBytes": (context, session, input) => {
-    let command : ImageSourceRequest = @common.request(input)
+    let command : @proto.ImageSourceRequest = @common.request(input)
     let source = session.image_bytes(command.key)
     if command.header.unwrap_or(false) {
       @common.image_response(context.output, source, None)
@@ -334,21 +264,41 @@ let view_handlers : Map[
     }
   },
   "image": (context, _session, input) => {
-    let command : ImageRequest = @common.request(input)
+    let command : @proto.ImageRequest = @common.request(input)
     context.images.add(
       command.key,
       command.width.value,
       command.height.value,
-      context.inputs.read(command.bytes, @layout.ImageBytes),
+      context.inputs.read(command.bytes.slot, @layout.ImageBytes),
     )
     if !command.preserveLayout.unwrap_or(false) {
       context.layout = None
     }
     { "key": context.images.get(command.key).identity }
   },
+  "exportDocxPdf": (context, _session, input) => {
+    let command : @proto.ExportDocxDocumentPdfRequest = @common.request(input)
+    guard context.docx is Some(host) else {
+      @failure.reject("invalid-operation", "Open a DOCX session first")
+    }
+    let profile = match command.profile {
+      Some(p) => p.value
+      None => Map([])
+    }
+    let bytes = match command.outputBytes {
+      Some(limit) =>
+        host.export_pdf(
+          profile~,
+          output_bytes=limit.value,
+          images=context.images,
+        )
+      None => host.export_pdf(profile~, images=context.images)
+    }
+    { "bytes": context.output.add(bytes) }
+  },
   "exportPdf": (context, session, input) => {
     session.check_idle()
-    let command : PdfLayoutRequest = @common.request(input)
+    let command : @proto.ExportDocxPdfRequest = @common.request(input)
     if command.layoutId is Some(id) {
       guard id.value == context.layout_id else {
         @failure.reject(
@@ -361,7 +311,6 @@ let view_handlers : Map[
         "layout-required", "Create a current layout before PDF export",
       )
     }
-    let output : PdfOutputRequest = @common.request(input)
     let positioned = session.pdf_positioned(layout, context.probe)
     for page in positioned.pages {
       for primitive in page.primitives {
@@ -381,14 +330,14 @@ let view_handlers : Map[
           positioned,
           context.probe,
           context.images,
-          output.outputBytes.value,
+          command.outputBytes.value,
           image_smoothing=false,
         ),
       ),
     }
   },
   "exportDocxMarkup": (context, session, input) => {
-    let command : MarkupOutputRequest = @common.request(input)
+    let command : @proto.ExportDocxMarkupRequest = @common.request(input)
     {
       "bytes": context.output.add(
         session.export_markup(

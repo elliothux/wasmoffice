@@ -410,11 +410,11 @@ export class DocumentEditor {
     if (paused) await this.queue.whenIdle();
     else await this.enqueue(() => this.presentSelection(false), true);
   }
-  undo(): Promise<void> {
-    return this.history(false);
+  undo(verify?: () => void): Promise<void> {
+    return this.history(false, verify);
   }
-  redo(): Promise<void> {
-    return this.history(true);
+  redo(verify?: () => void): Promise<void> {
+    return this.history(true, verify);
   }
   goToPage(index: number, edge?: "top" | "bottom"): Promise<void> {
     return this.enqueue(
@@ -536,21 +536,22 @@ export class DocumentEditor {
     this.inputEvents.endGroup();
     void this.enqueue(operation).catch(() => {});
   }
-  private history(redo: boolean): Promise<void> {
+  private history(redo: boolean, verify?: () => void): Promise<void> {
     if (this.client.readOnly) return Promise.reject(viewOnlyError());
     this.inputEvents.endGroup();
     if (this.blocked)
       return this.observable.recover(() =>
-        this.recover(redo ? "redo" : "undo"),
+        this.recover(redo ? "redo" : "undo", verify),
       );
-    return this.enqueue(async () =>
-      this.changed(
+    return this.enqueue(async () => {
+      verify?.();
+      return this.changed(
         await this.client.execute({
           operation: redo ? "redoDocx" : "undoDocx",
           revision: this.state.revision,
         }),
-      ),
-    );
+      );
+    });
   }
   async whenIdle(): Promise<void> {
     this.pointerSelection.flush();
@@ -562,7 +563,10 @@ export class DocumentEditor {
   async resume(): Promise<void> {
     return this.observable.recover(() => this.recover());
   }
-  private async recover(history?: "undo" | "redo"): Promise<void> {
+  private async recover(
+    history?: "undo" | "redo",
+    verify?: () => void,
+  ): Promise<void> {
     this.assertOpen();
     if (this.resuming) throw new Error("Recovery is already in progress");
     this.resuming = true;
@@ -572,11 +576,13 @@ export class DocumentEditor {
         this.assertOpen();
         await this.inputEvents.cancel();
         this.assertOpen();
+        if (history) verify?.();
         this.state = await recoverDocxState(
           this.client,
           this.state.revision,
           history,
           () => this.assertOpen(),
+          verify,
         );
         this.blocked = undefined;
         this.layoutDirty = true;

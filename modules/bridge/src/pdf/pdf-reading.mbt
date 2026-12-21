@@ -1,88 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct ViewRequest {
-  layoutId : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageReadRequest {
-  revision : @common.RequestInt
-  page : String
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SearchRequest {
-  revision : @common.RequestInt
-  page : String
-  query : String
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RangeRequest {
-  revision : @common.RequestInt
-  anchorPage : String
-  anchor : @common.RequestInt
-  focusPage : String
-  focus : @common.RequestInt
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RevisionProfileRequest {
-  revision : @common.RequestInt
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct HitRequest {
-  layoutId : @common.RequestInt
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SelectionRequest {
-  layoutId : @common.RequestInt
-  anchor : @common.RequestInt
-  focus : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct NoteRequest {
-  revision : @common.RequestInt
-  page : String
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  text : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct HighlightRequest {
-  revision : @common.RequestInt
-  layoutId : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SaveEncryptedPdfRequest {
-  revision : @common.RequestInt
-  userPassword : String
-  ownerPassword : String
-  restrictions : Array[@model.PdfSaveRestriction]
-  bytes : @common.RequestInt
-}
-
-///|
 let reading_handlers : Map[
   String,
   (Context, @model.PdfSession, Json) -> String raise @failure.Failure,
@@ -102,8 +18,44 @@ let reading_handlers : Map[
   "pdfMetadata": (_context, session, _input) => {
     ToJson::to_json(session.metadata()).stringify()
   },
+  "extractPdfDocumentText": (context, _session, input) => {
+    let command : @proto.ExtractPdfDocumentTextRequest = @common.request(input)
+    guard context.pdf is Some(host) else {
+      @failure.reject("session-required", "Open a PDF first")
+    }
+    let profile = match command.profile {
+      Some(p) => p.value
+      None => Map([])
+    }
+    let text = host.extract_text(
+      page?=command.page.map(p => p.value),
+      page_id?=command.pageId,
+      profile~,
+      revision?=command.revision.map(r => r.value),
+    )
+    Json({ "text": text }).stringify()
+  },
+  "searchPdfDocument": (context, _session, input) => {
+    let command : @proto.SearchPdfDocumentRequest = @common.request(input)
+    guard context.pdf is Some(host) else {
+      @failure.reject("session-required", "Open a PDF first")
+    }
+    let profile = match command.profile {
+      Some(p) => p.value
+      None => Map([])
+    }
+    let hits = host.search(
+      command.query,
+      page?=command.page.map(p => p.value),
+      page_id?=command.pageId,
+      match_case=command.matchCase.unwrap_or(true),
+      profile~,
+      revision?=command.revision.map(r => r.value),
+    )
+    Json({ "hits": hits }).stringify()
+  },
   "extractPdfText": (context, session, input) => {
-    let command : PageReadRequest = @common.request(input)
+    let command : @proto.ExtractPdfTextRequest = @common.request(input)
     let result = session.extract(
       command.revision.value,
       command.page,
@@ -113,18 +65,19 @@ let reading_handlers : Map[
     ToJson::to_json(result).stringify()
   },
   "searchPdfPage": (context, session, input) => {
-    let command : SearchRequest = @common.request(input)
+    let command : @proto.SearchPdfPageRequest = @common.request(input)
     let result = session.search(
       command.revision.value,
       command.page,
       command.query,
       context.probe,
       command.profile.value,
+      match_case=command.matchCase.unwrap_or(true),
     )
     ToJson::to_json(result).stringify()
   },
   "selectPdfRange": (context, session, input) => {
-    let command : RangeRequest = @common.request(input)
+    let command : @proto.SelectPdfRangeRequest = @common.request(input)
     let result = session.select_range(
       command.revision.value,
       command.anchorPage,
@@ -137,7 +90,7 @@ let reading_handlers : Map[
     ToJson::to_json(result).stringify()
   },
   "selectedPdfRange": (context, session, input) => {
-    let command : RevisionProfileRequest = @common.request(input)
+    let command : @proto.PdfRevisionProfileRequest = @common.request(input)
     let result = session.selected_range(
       command.revision.value,
       context.probe,
@@ -146,7 +99,7 @@ let reading_handlers : Map[
     ToJson::to_json(result).stringify()
   },
   "hitTestPdf": (_context, session, input) => {
-    let command : HitRequest = @common.request(input)
+    let command : @proto.HitTestPdfRequest = @common.request(input)
     let result = session.hit(
       command.layoutId.value,
       command.x.value,
@@ -155,7 +108,7 @@ let reading_handlers : Map[
     ToJson::to_json(result).stringify()
   },
   "selectPdf": (_context, session, input) => {
-    let command : SelectionRequest = @common.request(input)
+    let command : @proto.SelectPdfRequest = @common.request(input)
     let result = session.select_text(
       command.layoutId.value,
       command.anchor.value,
@@ -164,14 +117,14 @@ let reading_handlers : Map[
     ToJson::to_json(result).stringify()
   },
   "selectedPdfText": (_context, session, input) => {
-    let command : ViewRequest = @common.request(input)
-    let result : PdfSelectedTextOutput = {
+    let command : @common.LayoutIdRequest = @common.request(input)
+    let result : @proto.SelectedPdfTextResult = {
       text: session.selected_text(command.layoutId.value),
     }
     ToJson::to_json(result).stringify()
   },
   "releasePdfView": (_context, session, input) => {
-    let command : ViewRequest = @common.request(input)
+    let command : @common.LayoutIdRequest = @common.request(input)
     session.release_view(command.layoutId.value)
     session.query().stringify()
   },
@@ -198,40 +151,57 @@ let reading_handlers : Map[
     result.stringify()
   },
   "savePdf": (context, session, input) => {
-    let revision = @common.request_revision(input)
-    let result : PdfBytesOutput = {
+    let command : @proto.SavePdfRequest = @common.request(input)
+    let revision = command.revision.value
+    let max_bytes = command.maxBytes.map(v => v.value)
+    let result : @proto.SavePdfResult = {
       revision,
-      bytes: context.output.add(session.save(revision)),
+      bytes: { slot: context.output.add(session.save(revision, max_bytes?)), },
     }
     ToJson::to_json(result).stringify()
   },
   "saveEncryptedPdf": (context, session, input) => {
-    let command : SaveEncryptedPdfRequest = @common.request(input)
+    let command : @proto.SaveEncryptedPdfRequest = @common.request(input)
     let revision = command.revision.value
-    let result : PdfBytesOutput = {
+    let restrictions : Array[@model.PdfSaveRestriction] = command.restrictions.map(name => {
+        @common.request(Json(name))
+      },
+    )
+    let result : @proto.SavePdfResult = {
       revision,
-      bytes: context.output.add(
-        session.save_encrypted(
-          revision,
-          command.userPassword,
-          command.ownerPassword,
-          command.restrictions,
-          context.inputs.read(command.bytes, @model.PdfEncryptionEntropyBytes),
+      bytes: {
+        slot: context.output.add(
+          session.save_encrypted(
+            revision,
+            command.userPassword,
+            command.ownerPassword,
+            restrictions,
+            context.inputs.read(
+              command.bytes.slot,
+              @model.PdfEncryptionEntropyBytes,
+            ),
+          ),
         ),
-      ),
+      },
     }
     ToJson::to_json(result).stringify()
   },
-  "undoPdf": (_context, session, input) => {
+  "undoPdf": (context, _session, input) => {
     let revision = @common.request_revision(input)
-    session.undo_edit(revision, false).stringify()
+    guard context.pdf is Some(host) else {
+      @failure.reject("session-required", "Open a PDF first")
+    }
+    host.undo(revision~).stringify()
   },
-  "redoPdf": (_context, session, input) => {
+  "redoPdf": (context, _session, input) => {
     let revision = @common.request_revision(input)
-    session.undo_edit(revision, true).stringify()
+    guard context.pdf is Some(host) else {
+      @failure.reject("session-required", "Open a PDF first")
+    }
+    host.redo(revision~).stringify()
   },
   "addPdfNote": (_context, session, input) => {
-    let command : NoteRequest = @common.request(input)
+    let command : @proto.AddPdfNoteRequest = @common.request(input)
     session
     .add_note(
       command.revision.value,
@@ -243,7 +213,7 @@ let reading_handlers : Map[
     .stringify()
   },
   "highlightPdfText": (_context, session, input) => {
-    let command : HighlightRequest = @common.request(input)
+    let command : @proto.HighlightPdfTextRequest = @common.request(input)
     session
     .add_highlight(command.revision.value, command.layoutId.value)
     .stringify()

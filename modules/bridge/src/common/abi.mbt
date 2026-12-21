@@ -1,4 +1,4 @@
 ///|
 pub fn abi_version() -> Int32 {
-  19
+  @proto.abi_version()
 }

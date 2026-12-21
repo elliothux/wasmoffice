@@ -1,0 +1,336 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/protocol/common"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+}
+
+// Values
+pub const AbiVersion : Int32 = 19
+
+pub fn abi_version() -> Int32
+
+pub fn font_profile(@json.Json) -> Map[String, String] raise @failure.Failure
+
+pub fn op(Format, String, String, String, wire_operation? : String, visibility? : OperationVisibility, access? : OperationAccess, revision? : RevisionPolicy, batchable? : Bool, attachments? : Array[AttachmentField], decode? : DecodeStrategy) -> OperationSpec
+
+pub fn[T : @json.FromJson] request(@json.Json) -> T raise @failure.Failure
+
+pub fn request_revision(@json.Json) -> Int32 raise @failure.Failure
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson)
+pub(all) struct ActionRequest {
+  action : String
+}
+pub fn ActionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct ArchiveBudget {
+  fileBytes : RequestInt64
+  entryBytes : RequestInt64
+  totalBytes : RequestInt64
+  retainedBytes : RequestInt
+  entries : RequestInt
+  xmlDepth : RequestInt
+  outputBytes : RequestInt64
+}
+pub fn ArchiveBudget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AttachmentField {
+  field : String
+  limit : String
+}
+
+pub(all) struct AttachmentSlot {
+  slot : RequestInt
+}
+pub fn AttachmentSlot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for AttachmentSlot
+pub impl @json.ToJson for AttachmentSlot
+
+pub(all) struct BytesOutput {
+  bytes : OutputSlot
+}
+
+#derive(@json.FromJson)
+pub(all) struct BytesRequest {
+  bytes : RequestInt
+}
+pub fn BytesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct DecimalOffset64 {
+  value : String
+}
+pub fn DecimalOffset64::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for DecimalOffset64
+pub impl @json.ToJson for DecimalOffset64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecodeStrategy {
+  JsonValue
+  DirectOutputBytes
+  UnwrapField(String)
+  OutputBytesField(String)
+  OutputBytesFileList
+  CompactXlsxViewport
+  ConditionalDocxLayout
+  CompactPdfSpans
+}
+
+#derive(@json.FromJson)
+pub(all) struct EmptyRequest {
+  placeholder : Unit?
+}
+pub fn EmptyRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Format {
+  Docx
+  Xlsx
+  Pptx
+  Pdf
+}
+
+#derive(@json.FromJson)
+pub(all) struct LayoutIdRequest {
+  layoutId : RequestInt
+}
+pub fn LayoutIdRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct NullableAttachmentSlot {
+  slot : RequestInt?
+}
+pub fn NullableAttachmentSlot::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for NullableAttachmentSlot
+pub impl @json.ToJson for NullableAttachmentSlot
+
+pub(all) struct NullableOutputSlot {
+  slot : Int32?
+}
+pub impl @json.ToJson for NullableOutputSlot
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OperationAccess {
+  ReadOnly
+  Mutating
+  Lifecycle
+}
+
+#derive(@json.FromJson)
+pub(all) struct OperationRequest {
+  operation : String
+}
+pub fn OperationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OperationSpec {
+  format : Format
+  operation : String
+  wire_operation : String
+  request_type : String
+  result_type : String
+  visibility : OperationVisibility
+  access : OperationAccess
+  revision : RevisionPolicy
+  batchable : Bool
+  attachments : Array[AttachmentField]
+  decode : DecodeStrategy
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OperationVisibility {
+  PublicCommand
+  InternalTransport
+}
+
+pub(all) struct OutputSlot {
+  slot : Int32
+}
+pub impl @json.ToJson for OutputSlot
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct PdfBudget {
+  fileBytes : RequestInt
+  objects : RequestInt
+  objectNumber : RequestInt
+  pages : RequestInt
+  revisions : RequestInt
+  depth : RequestInt
+  streamBytes : RequestInt
+  decodedBytes : RequestInt
+  steps : RequestInt
+  outputBytes : RequestInt
+}
+pub fn PdfBudget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PreparedImageResult {
+  kind : String
+  key : String?
+  width : Int32?
+  height : Int32?
+  bytes : OutputSlot
+  header : RasterHeader?
+}
+
+#derive(@json.ToJson)
+pub(all) struct ProtocolError {
+  code : String
+  message : String
+  part : String
+  offset : Int32
+  stage : String?
+  resource : String?
+}
+
+pub(all) struct RasterHeader {
+  width : Int32?
+  height : Int32?
+  allowTranspose : Bool?
+  coreVerified : Bool?
+  nextOffset : Double?
+  error : String?
+}
+
+#derive(@json.FromJson)
+pub(all) struct RasterHeaderRequest {
+  bytes : AttachmentSlot
+  offset : RequestNumber?
+  total : RequestNumber?
+  verify : Bool?
+  decode : Bool?
+}
+pub fn RasterHeaderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct ReaderIndexResult {
+  readiness : String
+  indexedRows : Int32
+  complete : Bool
+}
+
+pub(all) struct ReaderMetricsResult {
+  peakRangeBytes : Int32
+  peakEntryCacheBytes : Int32
+  peakInflateBufferBytes : Int32
+}
+
+pub(all) struct RecoveryPointResult {
+  sequence : Int32
+  revision : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct RecoveryStepRequest {
+  sequence : RequestInt
+  revision : RequestInt
+}
+pub fn RecoveryStepRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct RequestInt {
+  value : Int32
+}
+pub fn RequestInt::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for RequestInt
+pub impl @json.ToJson for RequestInt
+
+pub(all) struct RequestInt64 {
+  value : Int64
+}
+pub fn RequestInt64::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for RequestInt64
+pub impl @json.ToJson for RequestInt64
+
+pub(all) struct RequestNumber {
+  value : Double
+}
+pub fn RequestNumber::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for RequestNumber
+pub impl @json.ToJson for RequestNumber
+
+pub(all) struct RequestProfile {
+  value : Map[String, String]
+}
+pub fn RequestProfile::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for RequestProfile
+pub impl @json.ToJson for RequestProfile
+
+pub(all) struct RequiredNullable[T] {
+  value : T?
+}
+pub fn[T : @json.FromJson] RequiredNullable::from_json(@json.Json, @json.DecodeContext) -> Self[T] raise @json.JsonDecodeError
+pub impl[T : @json.FromJson] @json.FromJson for RequiredNullable[T]
+pub impl[T : @json.ToJson] @json.ToJson for RequiredNullable[T]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RevisionPolicy {
+  NoRevision
+  ExplicitRevision
+  OptionalRevision
+}
+
+#derive(@json.FromJson)
+pub(all) struct RevisionRequest {
+  revision : RequestInt
+}
+pub fn RevisionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct SceneSlot {
+  slot : Int32
+}
+pub impl @json.ToJson for SceneSlot
+
+#derive(@json.FromJson)
+pub(all) struct StartReaderRequest {
+  size : RequestInt64
+  budget : ArchiveBudget
+  date : String?
+  dateTime : String?
+}
+pub fn StartReaderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct StreamBeginResult {
+  started : Bool
+}
+
+pub(all) struct StreamChunkResult {
+  offset : DecimalOffset64
+  bytes : OutputSlot
+  more : Bool
+  validated : Bool
+  host : Bool
+  host_part : String
+  host_at : DecimalOffset64
+  host_bytes : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct SupplyRangeRequest {
+  bytes : AttachmentSlot
+}
+pub fn SupplyRangeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct TargetReaderRequest {
+  row : RequestInt?
+}
+pub fn TargetReaderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct UnitResult {
+  placeholder : Unit?
+}
+
+pub(all) struct Utf16Offset {
+  value : Int32
+}
+pub fn Utf16Offset::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub impl @json.FromJson for Utf16Offset
+pub impl @json.ToJson for Utf16Offset
+
+// Type aliases
+
+// Traits

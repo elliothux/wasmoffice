@@ -6,9 +6,7 @@ package "wasmoffice/core/text"
 // Errors
 
 // Types and methods
-pub struct Session {
-  // private fields
-}
+type Session
 pub fn Session::close(Self) -> Unit
 pub fn Session::content(Self) -> String
 pub fn Session::new(String) -> Self

@@ -244,18 +244,18 @@ fn Session::formatting_range(
 }
 
 ///|
-pub struct FormattingQuery {
-  priv revision : Int32
-  priv reason : String
-  priv fontReason : String
-  priv paragraphReason : String
-  priv inputReason : String
-  priv cellSelection : TableCellSelectionQuery
-  priv hyperlink : Json
-  priv table : TableDimensions?
-  priv list : FormatSummary
-  priv character : Map[String, FormatSummary]
-  priv paragraph : Map[String, FormatSummary]
+struct FormattingQuery {
+  revision : Int32
+  reason : String
+  fontReason : String
+  paragraphReason : String
+  inputReason : String
+  cellSelection : TableCellSelectionQuery
+  hyperlink : Json
+  table : TableDimensions?
+  list : FormatSummary
+  character : Map[String, FormatSummary]
+  paragraph : Map[String, FormatSummary]
 }
 
 ///|

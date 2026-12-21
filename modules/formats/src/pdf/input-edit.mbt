@@ -386,11 +386,19 @@ pub fn PdfSession::undo_edit(
 pub fn PdfSession::save(
   self : PdfSession,
   revision : Int32,
+  max_bytes? : Int32,
 ) -> Bytes raise @failure.Failure {
   self.check(revision)
+  let limit = match max_bytes {
+    Some(value) if value <= 0 =>
+      @failure.reject("limit-exceeded", "PDF output limit must be positive")
+    Some(value) if value < self.budget.outputBytes => value
+    _ => self.budget.outputBytes
+  }
   if self.ranged is Some(_) {
     let save = self.begin_range_save(revision)
-    guard save.source.size + save.suffix.length() <= PdfFileBytes else {
+    let total = save.source.size.to_int64() + save.suffix.length().to_int64()
+    guard total <= limit.to_int64() && total <= PdfFileBytes.to_int64() else {
       @failure.reject("limit-exceeded", "Use streaming to save this PDF")
     }
     let original = save.source.original_bytes()
@@ -401,14 +409,19 @@ pub fn PdfSession::save(
     }
   }
   if self.stateId == 0 {
-    guard self.original.length() <= self.budget.outputBytes else {
+    guard self.original.length() <= limit else {
       @failure.reject("limit-exceeded", "PDF output exceeds budget")
     }
     return self.original
   }
   self.check_source_write()
-  pdf_bound(self.budget, () => {
-    write_source_pdf(self.source_write_view(), self.budget, self.nextObject)
+  let effective_budget = { ..self.budget, outputBytes: limit, }
+  pdf_bound(effective_budget, () => {
+    write_source_pdf(
+      self.source_write_view(),
+      effective_budget,
+      self.nextObject,
+    )
   })
 }
 
@@ -446,6 +459,7 @@ fn check_source_output_size(
 ) -> Unit raise @failure.Failure {
   let limit = budget.outputBytes.to_int64()
   let mut estimate : Int64 = 1024 + (next_object.to_int64() + 1) * 20
+  estimate += object_size(document.trailer_dict(), 0, limit - estimate) + 64
   for (_, _, value) in document.parsed_object_entries() {
     estimate += object_size(value, 0, limit - estimate) + 128
   }

@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/docx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type DocxSession
+pub fn DocxSession::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn DocxSession::close(Self) -> Unit
+pub fn DocxSession::create(budget? : @common.ArchiveBudget) -> Self raise @failure.Failure
+pub fn DocxSession::export_pdf(Self, profile? : Map[String, String], output_bytes? : Int32) -> Bytes raise @failure.Failure
+pub fn DocxSession::extract_text(Self) -> String raise @failure.Failure
+pub fn DocxSession::fill_template(Self, Array[(String, String)]) -> (Int32, @json.Json) raise @failure.Failure
+pub fn DocxSession::open(Bytes, budget? : @common.ArchiveBudget, password? : String) -> Self raise @failure.Failure
+pub fn DocxSession::query(Self) -> @json.Json raise @failure.Failure
+pub fn DocxSession::redo(Self) -> Int32 raise @failure.Failure
+pub fn DocxSession::replace_all_text(Self, String, String, match_case? : Bool, whole_word? : Bool) -> (Int32, @json.Json) raise @failure.Failure
+pub fn DocxSession::replace_range_at_start(Self, String) -> Int32 raise @failure.Failure
+pub fn DocxSession::revision(Self) -> Int32 raise @failure.Failure
+pub fn DocxSession::save(Self) -> Bytes raise @failure.Failure
+pub fn DocxSession::undo(Self) -> Int32 raise @failure.Failure
+
+// Type aliases
+
+// Traits

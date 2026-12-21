@@ -1,3 +1,4 @@
+import type { WasmExports } from "@wasmoffice/wasm";
 import {
   OfficeSession,
   DocumentError,
@@ -27,7 +28,7 @@ export class XlsxSession extends OfficeSession<XlsxInputLimits> {
     outputBytes: (slot) => this.outputBytes(slot),
   };
 
-  constructor(exports: WebAssembly.Exports, handle: unknown) {
+  constructor(exports: WasmExports, handle: unknown) {
     super(exports, handle, "xlsx");
   }
 

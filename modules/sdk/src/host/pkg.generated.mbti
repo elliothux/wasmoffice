@@ -1,0 +1,84 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/host"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/formats/docx",
+  "wasmoffice/formats/pdf",
+  "wasmoffice/formats/pptx",
+  "wasmoffice/formats/xlsx",
+  "wasmoffice/layout",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type DocxHost
+pub fn DocxHost::close(Self) -> Unit
+pub fn DocxHost::create(@archive.Budget, @layout.TextProbe) -> Self raise @failure.Failure
+pub fn DocxHost::export_pdf(Self, profile? : Map[String, String], output_bytes? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn DocxHost::extract_text(Self) -> String raise @failure.Failure
+pub fn DocxHost::fill_template(Self, Array[(String, String)], revision? : Int32) -> (Int32, @json.Json) raise @failure.Failure
+pub fn DocxHost::from_model(@docx.Session, @layout.TextProbe) -> Self
+pub fn DocxHost::model(Self) -> @docx.Session raise @failure.Failure
+pub fn DocxHost::open(Bytes, @archive.Budget, @layout.TextProbe, password? : String) -> Self raise @failure.Failure
+pub fn DocxHost::query(Self) -> @json.Json raise @failure.Failure
+pub fn DocxHost::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn DocxHost::replace_all_text(Self, String, String, match_case? : Bool, whole_word? : Bool, revision? : Int32) -> (Int32, @json.Json) raise @failure.Failure
+pub fn DocxHost::revision(Self) -> Int32 raise @failure.Failure
+pub fn DocxHost::undo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+
+type PdfHost
+pub fn PdfHost::clear_extract_progress(Self) -> Unit
+pub fn PdfHost::close(Self) -> Unit
+pub fn PdfHost::create(Double, Double, @pdf.PdfBudget, @layout.TextProbe) -> Self raise @failure.Failure
+pub fn PdfHost::extract_text(Self, page? : Int32, page_id? : String, profile? : Map[String, String], revision? : Int32) -> String raise @failure.Failure
+pub fn PdfHost::from_model(@pdf.PdfSession, @layout.TextProbe) -> Self
+pub fn PdfHost::model(Self) -> @pdf.PdfSession raise @failure.Failure
+pub fn PdfHost::open(Bytes, @pdf.PdfBudget, @layout.TextProbe, password? : String) -> Self raise @failure.Failure
+pub fn PdfHost::query(Self) -> @json.Json raise @failure.Failure
+pub fn PdfHost::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfHost::revision(Self) -> Int32 raise @failure.Failure
+pub fn PdfHost::rotate_page_refs(Self, Array[@json.Json], Int32, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfHost::rotate_pages(Self, Array[String], Int32, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfHost::search(Self, String, page? : Int32, page_id? : String, match_case? : Bool, profile? : Map[String, String], revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfHost::undo(Self, redo? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+
+type PptxHost
+pub fn PptxHost::close(Self) -> Unit
+pub fn PptxHost::create(@archive.Budget, @layout.TextProbe, date_time? : String) -> Self raise @failure.Failure
+pub fn PptxHost::export_pdf(Self, all? : Bool, hidden? : Bool, profile? : Map[String, String], output_bytes? : Int32, revision? : Int32, paper? : @pptx.PrintPaper, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn PptxHost::from_model(@pptx.Session, @layout.TextProbe) -> Self
+pub fn PptxHost::model(Self) -> @pptx.Session raise @failure.Failure
+pub fn PptxHost::open(Bytes, @archive.Budget, @layout.TextProbe, date_time? : String) -> Self raise @failure.Failure
+pub fn PptxHost::prepare_pdf_image(Self, (String, Bool), @layout.Images, Int32) -> @pdf.PdfEncodedImage raise @failure.Failure
+pub fn PptxHost::query(Self) -> @json.Json raise @failure.Failure
+pub fn PptxHost::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PptxHost::replace_all_text(Self, String, String, slide? : String, match_case? : Bool, whole_word? : Bool, profile? : Map[String, String], revision? : Int32) -> (Int32, @json.Json) raise @failure.Failure
+pub fn PptxHost::replace_image(Self, String, String, Bytes, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PptxHost::revision(Self) -> Int32 raise @failure.Failure
+pub fn PptxHost::undo(Self, redo? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+
+type XlsxHost
+pub fn XlsxHost::close(Self) -> Unit
+pub fn XlsxHost::create(@archive.Budget, @layout.TextProbe, date? : String, random_seed? : Bytes?) -> Self raise @failure.Failure
+pub fn XlsxHost::export_pdf(Self, sheet? : String, profile? : Map[String, String], output_bytes? : Int32, revision? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn XlsxHost::from_model(@xlsx.Session, @layout.TextProbe) -> Self
+pub fn XlsxHost::get_cell(Self, String, String) -> @json.Json raise @failure.Failure
+pub fn XlsxHost::model(Self) -> @xlsx.Session raise @failure.Failure
+pub fn XlsxHost::open(Bytes, @archive.Budget, @layout.TextProbe, date? : String, random_seed? : Bytes?) -> Self raise @failure.Failure
+pub fn XlsxHost::query(Self, sheet? : String, range? : String) -> @json.Json raise @failure.Failure
+pub fn XlsxHost::recalculate(Self, date? : String, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxHost::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxHost::revision(Self) -> Int32 raise @failure.Failure
+pub fn XlsxHost::set_cell(Self, String, String, String, literal? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxHost::set_formula(Self, String, String, String, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxHost::undo(Self, redo? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

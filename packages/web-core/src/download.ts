@@ -1,3 +1,5 @@
+import { DocumentError } from "@wasmoffice/wasm";
+
 export async function deliverPackage<
   T extends {
     name: string;
@@ -59,7 +61,13 @@ async function deliverHostStream<T>(
   try {
     await onSave({ ...output, stream });
     if (!complete)
-      throw new Error("The host did not finish reading the save stream");
+      throw new DocumentError(
+        "incomplete-save",
+        "The host did not finish reading the save stream",
+        "",
+        -1,
+        "save",
+      );
   } finally {
     if (!complete) await reader.cancel().catch(() => undefined);
     reader.releaseLock();

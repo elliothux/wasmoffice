@@ -1,14 +1,11 @@
-import { deliverPackage } from "@wasmoffice/web-core/download";
+import "./singleton.js";
 import { documentFailure } from "@wasmoffice/web-core/connection";
 import type { DelimitedOptions, EditorHost, Product } from "./types.js";
-import {
-  focusedElement,
-  type EditorOutput,
-} from "@wasmoffice/web-core/editor-state";
+import { focusedElement } from "@wasmoffice/web-core/editor-state";
 import { ConfirmedFile, exportedFileName, readFile } from "./file.js";
+import { runEditorOutput } from "./controller-output.js";
 import { messages } from "./messages.js";
 import { PdfPrinter } from "./print.js";
-import { mime } from "./types.js";
 import type {
   OfficeDocument,
   EditorOptions,
@@ -31,7 +28,6 @@ import {
   type InspectorTask,
   type LeaveChoice,
   type LeaveDialog,
-  type OutputProgress,
   type UiSnapshot,
 } from "./editor-slices.js";
 
@@ -56,10 +52,11 @@ export class EditorController<E extends EditorHost = EditorHost> {
   private requestedTask: InspectorTask | undefined;
   private findFocus = 0;
   private readonly printer: PdfPrinter;
-  readonly commands = new EditorCommands(this);
+  readonly commands: EditorCommands<E>;
+  mountedHandle: unknown;
 
   constructor(
-    private config: EditorOptions,
+    private config: EditorOptions<E>,
     readonly product: Product<E>,
     readonly host: HTMLElement,
     readonly surfaces: HTMLElement,
@@ -86,6 +83,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       document: initial,
       inspector: undefined,
     });
+    this.commands = new EditorCommands(this);
     this.host.dataset.theme = this.value.theme;
   }
 
@@ -93,11 +91,11 @@ export class EditorController<E extends EditorHost = EditorHost> {
     return this.store.get("document");
   }
 
-  get options(): EditorOptions {
+  get options(): EditorOptions<E> {
     return this.config;
   }
 
-  updatePresentation(options: EditorOptions): void {
+  updatePresentation(options: EditorOptions<E>): void {
     const { onSave, onOpen, commentAuthor, slots, ...initial } = this.config;
     this.config = {
       ...initial,
@@ -430,50 +428,30 @@ export class EditorController<E extends EditorHost = EditorHost> {
         ? targetName
         : exportedFileName(this.value.name, kind);
     if (kind === "original") file.armHostSave?.(name);
-    const operation = async (): Promise<SavedDocument> => {
-      if (kind === "confirmed") {
-        const confirmed = await this.confirmed.read();
-        return this.deliverOutput(
-          confirmed,
-          confirmed.name,
-          kind,
-          file,
-          onSave,
-        );
-      }
-      if (kind === "images" || kind === "jpegs") {
-        if (!file.pageImages) throw new Error("Page images are unavailable");
-        const pages = await file.pageImages(kind === "jpegs" ? "jpeg" : "png");
-        const prefix = targetName.replace(/\.[^.]*$/, "");
-        const digits = Math.max(2, String(pages.length).length);
-        let result: SavedDocument | undefined;
-        for (const [index, page] of pages.entries()) {
-          result = await this.deliverOutput(
-            page,
-            `${prefix}-${String(index + 1).padStart(digits, "0")}.${page.format === "jpeg" ? "jpg" : "png"}`,
-            kind,
-            file,
-            onSave,
-            {
-              done: index + 1,
-              total: pages.length,
-              format: page.format === "jpeg" ? "JPEG" : "PNG",
-            },
-          );
-        }
-        if (!result) throw new Error("The document has no page images");
-        return result;
-      }
-      const output = await file.output(kind).catch((error: unknown) => {
-        throw kind === "original" ? documentFailure("save", error) : error;
-      });
-      if (kind === "print") {
-        this.assertOpen();
-        await this.printer.print(output.bytes, name);
-        return Object.freeze({ ...output, name });
-      }
-      return this.deliverOutput(output, name, kind, file, onSave);
-    };
+    const operation = (): Promise<SavedDocument> =>
+      runEditorOutput(
+        {
+          isActive: (target) => !this.disposed && this.value.file === target,
+          assertOpen: () => this.assertOpen(),
+          readConfirmed: () => this.confirmed.read(),
+          print: (bytes, printName) => this.printer.print(bytes, printName),
+          markConfirmed: (saved, source, fileName) =>
+            this.confirmed.remember({ ...saved, blob: source }, fileName),
+          onOriginalSaved: () => {
+            this.newDocumentId = undefined;
+          },
+          publishOutput: (fileName, outputKind, destination, outputPages) =>
+            this.publish({
+              name: outputKind === "original" ? fileName : this.value.name,
+              feedback: { kind: "output", destination, pages: outputPages },
+            }),
+        },
+        kind,
+        name,
+        targetName,
+        file,
+        onSave,
+      );
     // Start after publishing the in-flight promise so observers cannot start a second callback.
     const promise = Promise.resolve()
       .then(operation)
@@ -488,45 +466,6 @@ export class EditorController<E extends EditorHost = EditorHost> {
     this.saving = { kind, name: targetName, promise };
     this.publish({ saving: true, feedback: undefined, error: "" });
     return promise;
-  }
-
-  private async deliverOutput(
-    output: EditorOutput,
-    name: string,
-    kind: string,
-    file: OwnedFile<E>,
-    onSave: EditorOptions["onSave"],
-    pages?: OutputProgress,
-  ): Promise<SavedDocument> {
-    this.assertOpen();
-    const result = Object.freeze({ ...output, name });
-    const delivered = await deliverPackage(result, mime[output.format], onSave);
-    if (this.disposed || this.value.file !== file) return result;
-    const source =
-      kind === "original"
-        ? (delivered.file ??
-          output.blob ??
-          (output.stream
-            ? undefined
-            : new Blob([new Uint8Array(output.bytes)])))
-        : undefined;
-    if (kind === "original" && (onSave || output.stream)) {
-      await file.confirmSave?.(
-        output.revision,
-        output.contentRevision ?? output.revision,
-        source ? { source, name } : undefined,
-      );
-      if (this.disposed || this.value.file !== file) return result;
-      file.editor.markSaved(output);
-      this.newDocumentId = undefined;
-    } else if (!onSave && kind !== "confirmed")
-      file.editor.markDownloaded(output);
-    if (source) this.confirmed.remember({ ...output, blob: source }, name);
-    this.publish({
-      name: kind === "original" ? name : this.value.name,
-      feedback: { kind: "output", destination: delivered.destination, pages },
-    });
-    return result;
   }
 
   private ask(dialog: LeaveDialog): Promise<LeaveChoice> {
@@ -809,6 +748,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       } catch (error) {
         failures.push(error);
       }
+      this.commands.dispose();
       if (failures.length)
         throw new AggregateError(failures, "Editor cleanup failed");
     })();

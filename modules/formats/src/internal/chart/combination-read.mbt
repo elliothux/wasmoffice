@@ -37,11 +37,11 @@ priv struct CombinationGroup {
 }
 
 ///|
-pub struct CombinationChart {
-  priv axes : Map[String, CombinationAxis]
-  priv groups : Array[CombinationGroup]
-  priv background : String
-  priv inner_plot : CombinationPlot?
+struct CombinationChart {
+  axes : Map[String, CombinationAxis]
+  groups : Array[CombinationGroup]
+  background : String
+  inner_plot : CombinationPlot?
 }
 
 ///|

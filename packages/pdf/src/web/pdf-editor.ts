@@ -120,16 +120,19 @@ export class PdfEditor {
   readonly copy = (...args: Parameters<PdfViewer["copy"]>) =>
     this.view.copy(...args);
   readonly operations: ReturnType<typeof createPdfOperations>;
-  undo = () => this.history(false);
-  redo = () => this.history(true);
-  private async history(redo: boolean): Promise<PdfQuery> {
+  undo = (verify?: () => void) => this.history(false, verify);
+  redo = (verify?: () => void) => this.history(true, verify);
+  private async history(redo: boolean, verify?: () => void): Promise<PdfQuery> {
     this.checkDraft();
     this.cancelSearch();
     const apply = () =>
-      this.commit((revision) => ({
-        operation: redo ? "redoPdf" : "undoPdf",
-        revision,
-      }));
+      this.commit((revision) => {
+        verify?.();
+        return {
+          operation: redo ? "redoPdf" : "undoPdf",
+          revision,
+        };
+      }, verify);
     return this.view.recoveryNeeded
       ? this.view.observable.recover(apply)
       : apply();
@@ -662,16 +665,22 @@ export class PdfEditor {
   }
   private async commit(
     command: (revision: number) => EditCommand | Promise<EditCommand>,
+    verify?: () => void,
   ): Promise<PdfQuery> {
     return this.view.enqueue(async () => {
       let request = await command(this.view.state.revision);
+      const initialRevision = request.revision;
       if (this.view.recoveryNeeded) {
         if (request.operation !== "undoPdf" && request.operation !== "redoPdf")
           throw new Error("Refresh or undo before further PDF edits");
         this.view.state = await this.view.authoritative(() =>
           this.client.execute({ operation: "queryPdf" }),
         );
+        if (verify && this.view.state.revision !== initialRevision) {
+          throw new Error("Document target changed before command execution");
+        }
         request = { ...request, revision: this.view.state.revision };
+        verify?.();
       }
       const before = this.view.state;
       const { state, presentation } = await dispatchPdfEdit(

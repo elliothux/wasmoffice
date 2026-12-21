@@ -1,3 +1,10 @@
 export * from "./pdf.js";
 export * from "./pdf-editor.js";
+export { PdfViewer } from "./pdf-viewer.js";
+export { PdfCanvas } from "./pdf-canvas.js";
+export { mountWebEditor } from "./web-mount.js";
+export { pdfThumbnail } from "./pdf-thumbnail.js";
+export { PdfInkPad } from "./pdf-ink-pad.js";
+export { pdfDraftPlacement } from "./pdf-property-draft.js";
+export * from "./pdf-draft-controls.js";
 export type { PdfDraftPatch, PdfDraftState } from "./pdf-draft-session.js";

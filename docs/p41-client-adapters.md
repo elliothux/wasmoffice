@@ -2,7 +2,7 @@
 
 验证自定义元素及候选桌面和移动宿主。
 
-状态为 `research`。功能优先级 P2。依赖 [P23](p23-web-commands-and-react.md)、[P36](p36-viewport-interaction.md)，原生另需 [P34](p34-native-raster.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `research`。功能优先级 P2。依赖 [P23](implemented/p23-web-commands-and-react.md)、[P36](p36-viewport-interaction.md)，原生另需 [P34](p34-native-raster.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 研究目标与决策
 
@@ -14,7 +14,7 @@ Web 原型以 [编辑器挂载](../packages/ui/src/editor.tsx)与[交互会话](
 
 ## 试验顺序
 
-1. **P41.1 Web 自定义元素**。以 [P23](p23-web-commands-and-react.md) 的控制器、命令与 React 包包装 `<wasmoffice-editor>`。属性只传简单配置，文件、资源、插件和回调通过属性对象传递。复用既有 open ShadowRoot。将工具栏、导航、属性、状态、操作区映射为原生插槽。检查挂载、移入其他容器、卸载与重复连接。宿主自绘直接用无 React 的 Web 入口。
+1. **P41.1 Web 自定义元素**。以 [P23](implemented/p23-web-commands-and-react.md) 的控制器、命令与 React 包包装 `<wasmoffice-editor>`。属性只传简单配置，文件、资源、插件和回调通过属性对象传递。复用既有 open ShadowRoot。将工具栏、导航、属性、状态、操作区映射为原生插槽。检查挂载、移入其他容器、卸载与重复连接。宿主自绘直接用无 React 的 Web 入口。
 2. **P41.2 框架消费**。普通 JS、Vue 和 Svelte 分别订阅快照和投影按钮。仅在证明有重复适配成本时增加薄封装。验证属性变化不重开未保存文件，实例之间事件、快捷键和主题隔离。
 3. **P41.3 GPUI 候选**。先在一个受支持环境试单文档视口。后台 Rust 会话读取范围和生成不可变图像块，前台绘制选区、光标和拖动预览。使用 [P36](p36-viewport-interaction.md) 的几何，原生输入处理组合与候选位置。松手只发一条操作。再判断是否需要缩略图、工具栏和检查器。
 4. **P41.4 Flutter 候选**。单独验证隔离线程持有原生会话，界面只接收可释放的图块和命中数据。覆盖触控手柄、长按、缩放、软键盘与底部面板。后台切换时取消过期工作并保护编辑。先确认原生库生命周期和目标设备，再进入产品实现。

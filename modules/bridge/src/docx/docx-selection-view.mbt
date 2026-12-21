@@ -1,40 +1,10 @@
 ///|
-#derive(@json.FromJson)
-priv struct SelectionViewRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-  formatTable : Bool
-  describeText : Bool
-}
-
-///|
-#derive(ToJson)
-priv struct SelectionGeometryResponse {
-  layoutId : Int32
-  revision : Int32
-  rects : Array[@layout.SelectionRect]
-}
-
-///|
-#derive(ToJson)
-priv struct SelectionViewResponse {
-  layoutId : Int32
-  revision : Int32
-  caret : HitResponse
-  geometry : SelectionGeometryResponse
-  drawingSelected : Bool
-  formatting : Json
-  selectedText : String
-  selectionError : String
-}
-
-///|
 fn Context::selection_caret(
   self : Context,
   session : @model.Session,
   layout : @layout.Layout,
   position : @model.Position,
-) -> HitResponse raise @failure.Failure {
+) -> @proto.DocxHit raise @failure.Failure {
   session.check_position(position)
   self.hit_result(session, session.review_caret(layout, position))
 }
@@ -45,14 +15,20 @@ fn Context::selection_geometry(
   session : @model.Session,
   layout : @layout.Layout,
   selection : @model.Selection,
-) -> SelectionGeometryResponse raise @failure.Failure {
+) -> @proto.DocxSelectionGeometry raise @failure.Failure {
   session.check_position(selection.anchor)
   session.check_position(selection.focus)
-  {
-    layoutId: self.layout_id,
-    revision: layout.revision,
-    rects: session.selection_rects(layout, selection),
-  }
+  let rects = session
+    .selection_rects(layout, selection)
+    .map(r => @proto.DocxSelectionRect::{
+      page: r.page,
+      line: r.line,
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+    })
+  { layoutId: self.layout_id, revision: layout.revision, rects, }
 }
 
 ///|
@@ -102,7 +78,7 @@ fn Context::selection_view(
   } else {
     ("", "")
   }
-  let result : SelectionViewResponse = {
+  let result : @proto.DocxSelectionView = {
     layoutId: self.layout_id,
     revision,
     caret,

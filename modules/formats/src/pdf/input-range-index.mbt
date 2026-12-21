@@ -6,28 +6,28 @@ const PdfTailLimit : Int32 = 65536
 
 ///|
 /// A seekable PDF source. The host keeps its length and bytes stable.
-pub struct PdfRangeReader {
-  priv size : Int32
-  priv read_at : (Int32, Int32) -> BytesView raise @failure.Failure
-  priv budget : PdfBudget
-  priv entries : Map[Int32, @pdfreader.PdfClassicXRefEntry]
-  priv sections : Map[Int32, Bool]
-  priv mut revisions : Int32
-  priv mut revision : @pdfreader.PdfXRefSection?
-  priv mut next : Int32?
-  priv mut start_xref : Int32
-  priv mut writable_index : Bool
-  priv mut hint : PdfLinearizedHint?
-  priv mut hint_checked : Bool
-  priv mut first_window : (Int32, BytesView)?
-  priv mut trailer : @syntax.PdfObject?
-  priv mut version : @pdfreader.PdfVersion?
-  priv mut tail : (Int32, BytesView)?
-  priv mut window : Int32
-  priv mut pages : Array[SourcePage]?
-  priv page_index_objects : Map[Int32, @syntax.PdfObject]
-  priv mut index_bytes : Int32
-  priv mut page_index_bytes : Int32
+struct PdfRangeReader {
+  size : Int32
+  read_at : (Int32, Int32) -> BytesView raise @failure.Failure
+  budget : PdfBudget
+  entries : Map[Int32, @pdfreader.PdfClassicXRefEntry]
+  sections : Map[Int32, Bool]
+  mut revisions : Int32
+  mut revision : @pdfreader.PdfXRefSection?
+  mut next : Int32?
+  mut start_xref : Int32
+  mut writable_index : Bool
+  mut hint : PdfLinearizedHint?
+  mut hint_checked : Bool
+  mut first_window : (Int32, BytesView)?
+  mut trailer : @syntax.PdfObject?
+  mut version : @pdfreader.PdfVersion?
+  mut tail : (Int32, BytesView)?
+  mut window : Int32
+  mut pages : Array[SourcePage]?
+  page_index_objects : Map[Int32, @syntax.PdfObject]
+  mut index_bytes : Int32
+  mut page_index_bytes : Int32
 }
 
 ///|

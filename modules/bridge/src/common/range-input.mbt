@@ -1,9 +1,9 @@
 ///|
-pub struct RangeInput {
-  priv ranges : Map[(Int64, Int32), Bytes]
-  priv mut retained : Int32
-  priv mut peak : Int32
-  priv mut needed : (Int64, Int32)?
+struct RangeInput {
+  ranges : Map[(Int64, Int32), Bytes]
+  mut retained : Int32
+  mut peak : Int32
+  mut needed : (Int64, Int32)?
 }
 
 ///|

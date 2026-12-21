@@ -1,14 +1,5 @@
 ///|
 #derive(@json.FromJson)
-priv struct PrintRequest {
-  revision : @common.RequestInt
-  sheet : String
-  options : PrintOptionsRequest
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
 priv struct PaperRequest {
   width : @common.RequestNumber
   height : @common.RequestNumber
@@ -16,12 +7,6 @@ priv struct PaperRequest {
   right : @common.RequestNumber
   top : @common.RequestNumber
   bottom : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PdfExportRequest {
-  outputBytes : @common.RequestInt
 }
 
 ///|
@@ -200,8 +185,11 @@ let print_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "printXlsx": (context, session, input) => {
-    let command : PrintRequest = @common.request(input)
-    let { setup, sheets, range, } = command.options.resolve()
+    let command : @proto.PrintXlsxRequest = @common.request(input)
+    let options : PrintOptionsRequest = @common.request(
+      command.options.value.unwrap_or(Json::null()),
+    )
+    let { setup, sheets, range, } = options.resolve()
     let document = session.print_layout(
       command.revision.value,
       command.sheet,
@@ -234,19 +222,48 @@ let print_handlers : Map[
     }
     ToJson::to_json(result)
   },
+  "exportXlsxDocumentPdf": (context, _session, input) => {
+    let command : @proto.ExportXlsxDocumentPdfRequest = @common.request(input)
+    guard context.xlsx is Some(host) else {
+      @failure.reject("session-required", "Open an XLSX workbook first")
+    }
+    let profile = match command.profile {
+      Some(p) => p.value
+      None => Map([])
+    }
+    let revision = command.revision.map(r => r.value)
+    let bytes = match command.outputBytes {
+      Some(limit) =>
+        host.export_pdf(
+          sheet?=command.sheet,
+          profile~,
+          output_bytes=limit.value,
+          revision?,
+          images=context.images,
+        )
+      None =>
+        host.export_pdf(
+          sheet?=command.sheet,
+          profile~,
+          revision?,
+          images=context.images,
+        )
+    }
+    { "bytes": context.output.add(bytes) }
+  },
   "exportXlsxPdf": (context, session, input) => {
     guard context.xlsx_print is Some((document, revision, id)) else {
       @failure.reject(
         "stale-layout", "Create a current print layout before PDF export",
       )
     }
-    let layout : LayoutRequest = @common.request(input)
+    let layout : @common.LayoutIdRequest = @common.request(input)
     guard id == layout.layoutId.value && revision == session.current_revision() else {
       @failure.reject(
         "stale-layout", "Create a current print layout before PDF export",
       )
     }
-    let command : PdfExportRequest = @common.request(input)
+    let command : @proto.ExportXlsxPdfRequest = @common.request(input)
     {
       "bytes": context.output.add(
         @pdf.write(

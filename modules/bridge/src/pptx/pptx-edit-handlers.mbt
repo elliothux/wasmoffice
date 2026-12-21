@@ -1,80 +1,10 @@
 ///|
-#derive(@json.FromJson)
-priv struct SlideEditRequest {
-  revision : @common.RequestInt
-  slide : String
-  change : Json
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ObjectEditRequest {
-  revision : @common.RequestInt
-  change : Json
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SelectRequest {
-  revision : @common.RequestInt
-  slide : String
-  object : String
-  mode : String
-  anchor : @common.RequestInt
-  focus : @common.RequestInt
-  objects : ObjectSelectionRequest
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ReplaceRequest {
-  revision : @common.RequestInt
-  text : String
-  profile : @common.RequestProfile
-  candidateId : @common.RequestInt?
-  inputGroup : @common.RequestInt?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DeleteRequest {
-  revision : @common.RequestInt
-  backward : Bool
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DateTimeRequest {
-  revision : @common.RequestInt
-  dateTime : String
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct FragmentRequest {
-  revision : @common.RequestInt
-  fragment : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PasteRequest {
-  revision : @common.RequestInt
-  fragment : String
-  profile : @common.RequestProfile
-}
-
-///|
 let edit_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "editPptxSlides": (context, session, input) => {
-    let command : SlideEditRequest = @common.request(input)
+    let command : @proto.EditPptxSlidesRequest = @common.request(input)
     session.edit_slides(
       command.revision.value,
       command.slide,
@@ -84,7 +14,7 @@ let edit_handlers : Map[
     )
   },
   "editPptxObjects": (context, session, input) => {
-    let command : ObjectEditRequest = @common.request(input)
+    let command : @proto.EditPptxObjectsRequest = @common.request(input)
     session.edit_objects(
       command.revision.value,
       pptx_object_edit(context.inputs, command.change),
@@ -92,8 +22,26 @@ let edit_handlers : Map[
       command.profile.value,
     )
   },
+  "replacePptxObjectImage": (context, _session, input) => {
+    let command : @proto.ReplacePptxObjectImageRequest = @common.request(input)
+    guard context.pptx is Some(host) else {
+      @failure.reject("session-required", "Open a PPTX presentation first")
+    }
+    host.replace_image(
+      command.slide,
+      command.object,
+      context.inputs.read(command.bytes.slot, 33554432),
+      revision=command.revision.value,
+    )
+  },
   "selectPptx": (_context, session, input) => {
-    let command : SelectRequest = @common.request(input)
+    guard input is { "objects": raw_objects, .. } else {
+      @failure.reject(
+        "invalid-object", "A bounded object selection is required",
+      )
+    }
+    let objects : ObjectSelectionRequest = @common.request(raw_objects)
+    let command : @proto.SelectPptxRequest = @common.request(input)
     session.select(
       command.revision.value,
       command.slide,
@@ -101,11 +49,11 @@ let edit_handlers : Map[
       command.mode,
       command.anchor.value,
       command.focus.value,
-      objects=Some(command.objects.identities()),
+      objects=Some(objects.identities()),
     )
   },
   "replacePptx": (context, session, input) => {
-    let command : ReplaceRequest = @common.request(input)
+    let command : @proto.ReplacePptxRequest = @common.request(input)
     session.replace(
       command.revision.value,
       command.text,
@@ -116,7 +64,7 @@ let edit_handlers : Map[
     )
   },
   "deletePptx": (context, session, input) => {
-    let command : DeleteRequest = @common.request(input)
+    let command : @proto.DeletePptxRequest = @common.request(input)
     session.delete(
       command.revision.value,
       command.backward,
@@ -124,16 +72,22 @@ let edit_handlers : Map[
       command.profile.value,
     )
   },
-  "undoPptx": (_context, session, input) => {
+  "undoPptx": (context, _session, input) => {
     let revision = @common.request_revision(input)
-    session.undo(revision)
+    guard context.pptx is Some(host) else {
+      @failure.reject("session-required", "Open a PPTX presentation first")
+    }
+    host.undo(revision~)
   },
-  "redoPptx": (_context, session, input) => {
+  "redoPptx": (context, _session, input) => {
     let revision = @common.request_revision(input)
-    session.undo(revision, redo=true)
+    guard context.pptx is Some(host) else {
+      @failure.reject("session-required", "Open a PPTX presentation first")
+    }
+    host.redo(revision~)
   },
   "dateTimePptx": (context, session, input) => {
-    let command : DateTimeRequest = @common.request(input)
+    let command : @proto.DateTimePptxRequest = @common.request(input)
     session.set_date_time(
       command.revision.value,
       command.dateTime,
@@ -150,7 +104,7 @@ let edit_handlers : Map[
     session.copy(revision)
   },
   "pastePptxFragment": (context, session, input) => {
-    let command : PasteRequest = @common.request(input)
+    let command : @proto.PastePptxFragmentRequest = @common.request(input)
     session.paste_text_fragment(
       command.revision.value,
       command.fragment,
@@ -159,7 +113,7 @@ let edit_handlers : Map[
     )
   },
   "pastePptxObjects": (context, session, input) => {
-    let command : PasteRequest = @common.request(input)
+    let command : @proto.PastePptxFragmentRequest = @common.request(input)
     session.paste_object_fragment(
       command.revision.value,
       command.fragment,
@@ -168,12 +122,14 @@ let edit_handlers : Map[
     )
   },
   "objectFragmentImagesPptx": (context, session, input) => {
-    let command : FragmentRequest = @common.request(input)
+    let command : @proto.ObjectFragmentImagesPptxRequest = @common.request(
+      input,
+    )
     let images = session.object_fragment_images(
       command.revision.value,
       command.fragment,
     )
-    if input is { "prepareImages": True, .. } {
+    if command.prepareImages == Some(true) {
       Json(
         images.map(bytes => @common.image_response(context.output, bytes, None)),
       )
@@ -182,7 +138,7 @@ let edit_handlers : Map[
     }
   },
   "objectFragmentMediaPptx": (context, session, input) => {
-    let command : FragmentRequest = @common.request(input)
+    let command : @proto.ObjectFragmentMediaPptxRequest = @common.request(input)
     Json(
       session.object_fragment_media(command.revision.value, command.fragment, encode_media=bytes => {
         Json(context.output.add(bytes))
@@ -190,8 +146,10 @@ let edit_handlers : Map[
     )
   },
   "objectFragmentResourcesPptx": (context, session, input) => {
-    let command : FragmentRequest = @common.request(input)
-    let verify = if input is { "verifyImages": True, .. } {
+    let command : @proto.ObjectFragmentResourcesPptxRequest = @common.request(
+      input,
+    )
+    let verify = if command.verifyImages == Some(true) {
       Some(@model.verifies_upload_raster)
     } else {
       None

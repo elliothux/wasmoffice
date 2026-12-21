@@ -1,65 +1,9 @@
 ///|
 #derive(@json.FromJson)
-priv struct NoteNumberingRequest {
-  revision : @common.RequestInt
-  kind : String
-  section : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct NoteNumberingInput {
-  format : String
-  start : @common.RequestNumber
-  restart : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SetNoteNumberingRequest {
-  revision : @common.RequestInt
-  kind : String
-  section : @common.RequestInt
-  numbering : NoteNumberingInput
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct EndnotePositionRequest {
-  revision : @common.RequestInt
-  position : String
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
 priv struct NoteEditRequest[T] {
   revision : @common.RequestInt
   note : T
   profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct NoteInsertInput {
-  kind : String
-  text : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct NoteRemoveInput {
-  kind : String
-  id : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct NoteEditInput {
-  kind : String
-  id : String
-  text : String
 }
 
 ///|
@@ -83,7 +27,7 @@ let note_handlers : Map[
     session.notes(@common.request_revision(input))
   },
   "noteNumbering": (_context, session, input) => {
-    let command : NoteNumberingRequest = @common.request(input)
+    let command : @proto.DocxNoteNumberingRequest = @common.request(input)
     session.note_numbering(
       command.revision.value,
       command.kind,
@@ -94,7 +38,7 @@ let note_handlers : Map[
     guard input is { "numbering": Object(fields), .. } && fields.length() == 3 else {
       @failure.reject("invalid-operation", "Invalid note numbering fields")
     }
-    let command : SetNoteNumberingRequest = @common.request(input)
+    let command : @proto.SetNoteNumberingRequest = @common.request(input)
     let start = command.numbering.start.value
     guard start >= 0 &&
       start <= @layout.NumberingStartMax.to_double() &&
@@ -118,7 +62,7 @@ let note_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "setEndnotePosition": (self, session, input) => {
-    let command : EndnotePositionRequest = @common.request(input)
+    let command : @proto.SetEndnotePositionRequest = @common.request(input)
     let revision = command.revision.value
     let result = session.set_endnote_position(
       revision,
@@ -130,7 +74,9 @@ let note_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "insertDocxNote": (self, session, input) => {
-    let command : NoteEditRequest[NoteInsertInput] = note_edit_request(input, 2)
+    let command : NoteEditRequest[@proto.DocxNoteInsertInput] = note_edit_request(
+      input, 2,
+    )
     let revision = command.revision.value
     let result = session.insert_note(
       revision,
@@ -143,7 +89,9 @@ let note_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "removeDocxNote": (self, session, input) => {
-    let command : NoteEditRequest[NoteRemoveInput] = note_edit_request(input, 2)
+    let command : NoteEditRequest[@proto.DocxNoteRemoveInput] = note_edit_request(
+      input, 2,
+    )
     let revision = command.revision.value
     let result = session.remove_note(
       revision,
@@ -156,7 +104,9 @@ let note_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "editDocxNote": (self, session, input) => {
-    let command : NoteEditRequest[NoteEditInput] = note_edit_request(input, 3)
+    let command : NoteEditRequest[@proto.DocxNoteEditInput] = note_edit_request(
+      input, 3,
+    )
     let revision = command.revision.value
     let result = session.edit_note(
       revision,

@@ -2,7 +2,7 @@
 
 按格式加载导入器，区分预览、可编辑内容与损失。
 
-状态为 `planned`。功能优先级 P2。依赖 [P24](p24-sdk-local-delivery.md)、[P26](p26-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P26](p26-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
@@ -17,7 +17,7 @@
 ### P37.1 分发与 ODT
 
 1. 由核心检查魔数、容器目录、媒体类型和根元素。扩展名只作提示。容器加密、歧义和超限时保留原会话。拒绝目录穿越、重复路径、循环关系和隐式外部引用。嵌套解压、对象数量、像素、时间和输出字节共用累计预算。
-2. [P24](p24-sdk-local-delivery.md) 的资源清单增加按版本绑定的 `<family>-import.wasm`。Worker 只加载匹配的导入器。原生宿主按构建选项接入相同 MoonBit 代码。先用有界目标包字节或区间源和诊断跨模块，复用目标核心打开、校验和恢复。禁止传递内部对象指针或全量扁平文档模型。
+2. [P24](implemented/p24-sdk-local-delivery.md) 的资源清单增加按版本绑定的 `<family>-import.wasm`。Worker 只加载匹配的导入器。原生宿主按构建选项接入相同 MoonBit 代码。先用有界目标包字节或区间源和诊断跨模块，复用目标核心打开、校验和恢复。禁止传递内部对象指针或全量扁平文档模型。
 3. 从 `content.xml`、`styles.xml`、清单和包内图片读取 ODT 的标题、段落、列表、表格与样式继承。输出 DOCX，列出降级的页样式、未知对象与跳过的资源。先验证编辑与另存，再加模板分支。
 
 ### 按文件族继续交付

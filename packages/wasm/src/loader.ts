@@ -1,4 +1,25 @@
+import { sdkAbi } from "@wasmoffice/wasm/engine-source";
 import { byteTransportExports } from "./abi/byte-transport.js";
+import { DocumentError } from "./abi/session.js";
+
+const sha256Pattern = /^[0-9a-f]{64}$/;
+const maxEngineBytes = 32 * 1024 * 1024;
+
+declare global {
+  namespace WebAssembly {
+    interface Module {}
+    interface CompileOptions {
+      builtins?: string[];
+      importedStringConstants?: string;
+    }
+    function compile(
+      bytes: ArrayBufferView | ArrayBuffer,
+      options?: CompileOptions,
+    ): Promise<Module>;
+  }
+}
+
+export type WasmExports = Readonly<Record<string, unknown>>;
 
 export interface EngineSource {
   readonly url: URL;
@@ -76,11 +97,103 @@ function waitForEngine(
   });
 }
 
+export async function readBoundedResponseBytes(
+  response: Response,
+  maxBytes: number,
+  label: string,
+  part: "engine" | "worker" | "font",
+  resource: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const lengthHeader = response.headers.get("content-length");
+  if (lengthHeader !== null) {
+    const declared = Number(lengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new DocumentError(
+        "engine-load",
+        `${label} exceeds ${maxBytes}-byte limit`,
+        part,
+        -1,
+        part,
+        { resource },
+      );
+    }
+  }
+  if (response.body) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new DocumentError(
+            "engine-load",
+            `${label} exceeds ${maxBytes}-byte limit`,
+            part,
+            -1,
+            part,
+            { resource },
+          );
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > maxBytes) {
+    throw new DocumentError(
+      "engine-load",
+      `${label} exceeds ${maxBytes}-byte limit`,
+      part,
+      -1,
+      part,
+      { resource },
+    );
+  }
+  return bytes;
+}
+
 async function compile(source: EngineSource): Promise<EngineHandle> {
   try {
-    const response = await fetch(source.url, { cache: "no-store" });
+    const response = await fetch(source.url, {
+      cache: "no-store",
+      redirect: "error",
+    });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const handle = await compileBytes(await response.arrayBuffer());
+    const bytes = await readBoundedResponseBytes(
+      response,
+      maxEngineBytes,
+      "Engine",
+      "engine",
+      source.url.href,
+    );
+    if (sha256Pattern.test(source.build)) {
+      if (!globalThis.crypto?.subtle) {
+        throw new Error("Web Crypto SHA-256 unavailable for engine check");
+      }
+      const actual = Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("");
+      if (actual !== source.build) {
+        throw new Error(
+          `SHA-256 mismatch: expected ${source.build}, got ${actual}`,
+        );
+      }
+    }
+    const handle = await compileBytes(bytes);
     builds.set(handle, source.build);
     return handle;
   } catch (cause) {
@@ -104,11 +217,16 @@ async function compileBytes(
   bytes: ArrayBuffer | Uint8Array,
   identify = false,
 ): Promise<EngineHandle> {
-  const input = bytes instanceof Uint8Array ? new Uint8Array(bytes) : bytes;
+  const input: Uint8Array<ArrayBuffer> | ArrayBuffer =
+    bytes instanceof Uint8Array
+      ? bytes.buffer instanceof ArrayBuffer
+        ? (bytes as Uint8Array<ArrayBuffer>)
+        : new Uint8Array(bytes)
+      : bytes;
   const handle = await engineHandle(
     await WebAssembly.compile(input, {
       builtins: ["js-string"],
-      importedStringConstants: "",
+      importedStringConstants: "_",
     }),
     input.byteLength,
   );
@@ -170,7 +288,7 @@ export function engineModule(handle: EngineHandle): WebAssembly.Module {
 export function instantiateEngine(
   module: WebAssembly.Module,
   format: "docx" | "xlsx" | "pptx" | "pdf",
-): { exports: WebAssembly.Exports; context: unknown } {
+): { exports: WasmExports; context: unknown } {
   for (const name of [
     "abi_version",
     ...byteTransportExports,
@@ -193,11 +311,10 @@ export function instantiateEngine(
   const create = instance.exports[`${format}_new`];
   if (
     typeof version !== "function" ||
-    version() !== 19 ||
+    version() !== sdkAbi ||
     typeof create !== "function"
   )
     throw new Error("Unsupported engine ABI");
   instances.set(module, instance);
   return { exports: instance.exports, context: create() };
 }
-import { DocumentError } from "./abi/session.js";

@@ -5,23 +5,16 @@ priv struct PdfSource {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct PdfSourceRequest {
-  size : @common.RequestInt
-  budget : BudgetRequest
-}
-
-///|
 fn Context::start_pdf_reader(
   self : Context,
   input : Json,
 ) -> String raise @failure.Failure {
-  let command : PdfSourceRequest = @common.request(input)
+  let command : @proto.StartPdfReaderRequest = @common.request(input)
   let ranges = @common.RangeInput::new()
   let reader = @model.PdfRangeReader::new(
     command.size.value,
     (offset, length) => ranges.read(offset.to_int64(), length),
-    command.budget.budget(),
+    pdf_budget_value(command.budget),
   )
   self.source_candidate = Some({ reader, ranges, })
   "null"
@@ -33,7 +26,9 @@ fn Context::open_pdf_reader(self : Context) -> String raise @failure.Failure {
     @failure.reject("invalid-operation", "PDF source reader is unavailable")
   }
   let session = source.reader.open_preview()
-  let output = self.replace_pdf(session)
+  let output = self.replace_pdf(
+    @sdk_host.PdfHost::from_model(session, self.probe),
+  )
   source.ranges.clear()
   self.ranged = Some(source.ranges)
   self.source_candidate = None
@@ -53,8 +48,8 @@ fn Context::supply_pdf_range(
   guard ranges is Some(ranges) else {
     @failure.reject("invalid-operation", "PDF source reader is unavailable")
   }
-  let command : @common.BytesRequest = @common.request(input)
-  ranges.supply(self.inputs, command.bytes)
+  let command : @common.SupplyRangeRequest = @common.request(input)
+  ranges.supply(self.inputs, command.bytes.slot)
   "null"
 }
 
@@ -65,8 +60,10 @@ fn Context::cancel_pdf_range(self : Context) -> String {
     self.source_candidate = None
   } else if self.ranged is Some(ranges) {
     ranges.clear()
-    if self.pdf is Some(session) {
-      session.cancel_preview_read()
+    if self.pdf is Some(host) {
+      host.model().cancel_preview_read() catch {
+        _ => ()
+      }
     }
   }
   "null"

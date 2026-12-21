@@ -607,6 +607,7 @@ pub fn Images::copy(Self) -> Self
 pub fn Images::evict_unused(Self, Array[String], Int32, replace_key? : String) -> Unit
 pub fn Images::get(Self, String) -> ImageResource raise @failure.Failure
 pub fn Images::get_by_identity(Self, String) -> ImageResource?
+pub fn Images::has_pixels(Self, String) -> Bool
 pub fn Images::new(cache_bytes? : Int32) -> Self
 pub fn Images::retain(Self, Array[String]) -> Unit
 pub fn Images::source_key(Self, String) -> String?
@@ -703,9 +704,7 @@ pub(all) enum LinkTarget {
   Internal(Int32, Double, Double)
 }
 
-pub struct LiteralPattern {
-  // private fields
-}
+type LiteralPattern
 pub fn LiteralPattern::matches(Self, String) -> Array[(Int32, Int32)]
 pub fn LiteralPattern::new(String, match_case? : Bool, whole_word? : Bool) -> Self raise @failure.Failure
 
@@ -1131,9 +1130,7 @@ pub fn RunningStory::all_paragraphs(Self) -> Array[Paragraph]
 pub fn RunningStory::map_paragraphs(Self, (Paragraph) -> Paragraph raise @failure.Failure) -> Self raise @failure.Failure
 pub fn RunningStory::to_json(Self) -> @json.Json
 
-pub struct SceneBlockCache {
-  // private fields
-}
+type SceneBlockCache
 
 pub(all) struct SceneSpan {
   nodeId : String

@@ -1,0 +1,5 @@
+packages/wasm/src/protocol-manifest.generated.ts
+packages/docx/src/core/protocol.generated.ts
+packages/xlsx/src/core/protocol.generated.ts
+packages/pptx/src/core/protocol.generated.ts
+packages/pdf/src/core/protocol.generated.ts

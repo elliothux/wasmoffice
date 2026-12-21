@@ -1,16 +1,4 @@
 ///|
-#derive(ToJson)
-priv struct PdfInputLimits {
-  fontBytes : Int32
-  exportBytes : Int32
-  rgbaBytes : Int32
-  importBytes : Int32
-  inkStrokeCount : Int32
-  inkCoordinates : Int32
-  textUnits : Int32
-}
-
-///|
 let operation_handlers : Map[
   String,
   (Context, @model.PdfSession, Json) -> String raise @failure.Failure,
@@ -29,23 +17,22 @@ let operation_handlers : Map[
 }
 
 ///|
-pub struct Context {
+struct Context {
   recovery : @common.RecoveryCursor
   probe : @layout.TextProbe
   output : @common.OutputBytes
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
-  mut pdf : @model.PdfSession?
+  mut pdf : @sdk_host.PdfHost?
   mut ranged : @common.RangeInput?
   mut range_save : @model.PdfRangeSave?
-  priv mut source_candidate : PdfSource?
+  mut source_candidate : PdfSource?
   mut closed : Bool
   images : @layout.Images
 }
 
 ///|
-#export_name("pdf_new")
 pub fn new_context() -> Context {
   {
     recovery: @common.RecoveryCursor::new(),
@@ -86,31 +73,32 @@ pub fn call(
     let command : @common.OperationRequest = @common.request(request)
     let operation = command.operation
     if @common.is_recovery_step(operation) {
-      guard context.pdf is Some(session) else {
+      guard context.pdf is Some(host) else {
         @failure.reject("session-required", "Open a document before recovery")
       }
-      let point = context.recovery.step(
-        operation,
-        request,
-        session.current_revision(),
-      )
+      let point = context.recovery.step(operation, request, host.revision())
       return point.stringify()
     }
     if lifecycle_handlers.get(operation) is Some(handler) {
       return handler(context, request)
     }
     if operation_handlers.get(operation) is Some(handler) {
-      guard context.pdf is Some(session) else {
+      guard context.pdf is Some(host) else {
         @failure.reject("session-required", "Open a PDF first")
       }
-      let result = handler(context, session, request) catch {
+      let result = handler(context, host.model(), request) catch {
         @failure.Failure(code="pdf-work-pending", ..) as error => {
           if context.ranged is Some(ranges) {
             ranges.clear()
           }
           raise error
         }
-        error => raise error
+        @failure.Failure(code="source-range-required", ..) as error =>
+          raise error
+        error => {
+          host.clear_extract_progress()
+          raise error
+        }
       }
       if context.ranged is Some(ranges) {
         ranges.require_ranges()
@@ -126,7 +114,6 @@ pub fn call(
 }
 
 ///|
-#export_name("pdf_add_font")
 pub fn add_font(
   context : Context,
   input : FixedArray[Byte],
@@ -140,15 +127,14 @@ pub fn add_font(
       input.unsafe_reinterpret_as_bytes(),
       identity,
     )
-    if context.pdf is Some(session) {
-      session.invalidate()
+    if context.pdf is Some(host) {
+      host.model().invalidate()
     }
     { "font": index }
   })
 }
 
 ///|
-#export_name("pdf_close")
 pub fn close(context : Context) -> Unit {
   if context.closed {
     return
@@ -158,8 +144,8 @@ pub fn close(context : Context) -> Unit {
   context.outlines.clear()
   context.domains.clear()
   context.probe.close()
-  if context.pdf is Some(session) {
-    session.close()
+  if context.pdf is Some(host) {
+    host.close()
   }
   context.pdf = None
   context.clear_pdf_ranges()
@@ -168,7 +154,6 @@ pub fn close(context : Context) -> Unit {
 }
 
 ///|
-#export_name("pdf_output")
 pub fn take_output(context : Context, slot : Int32) -> Bytes? {
   context.output.take(slot)
 }

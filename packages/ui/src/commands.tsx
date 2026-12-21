@@ -1,3 +1,4 @@
+import "./singleton.js";
 import {
   createContext,
   memo,
@@ -10,105 +11,91 @@ import {
   type ReactNode,
 } from "react";
 import { focusedElement } from "@wasmoffice/web-core/editor-state";
-import type { EditorController, UiSnapshot } from "./controller.js";
+import {
+  CommandUnavailable,
+  EditorCommandRegistry,
+  type CommandDefinition as BaseCommandDefinition,
+  type CommandState as BaseCommandState,
+  type CommandTarget,
+  type EditorCommandApi,
+} from "@wasmoffice/web-core/editor-commands";
+import type { EditorController } from "./controller.js";
 import type { EditorHost } from "./types.js";
 import { Icon, type IconName } from "./icons.js";
 import { messages } from "./messages.js";
-import { DocumentError } from "@wasmoffice/wasm";
-import { shallowEqual } from "@wasmoffice/web-core/editor-store";
 
-export interface CommandState {
-  readonly id: string;
-  readonly label: string;
+export { CommandUnavailable, type CommandTarget, type EditorCommandApi };
+
+export interface CommandState extends BaseCommandState {
   readonly icon?: IconName;
-  readonly shortcut?: string;
-  readonly available: boolean;
-  readonly enabled: boolean;
-  readonly pressed?: boolean | "mixed";
-  readonly value?: string | number;
-  readonly disabledReason?: string;
 }
 
 export type CommandDefinition = Omit<CommandState, "available" | "enabled"> & {
   run(verify?: () => void): unknown | Promise<unknown>;
 };
 
-export interface CommandTarget {
-  readonly documentId: string;
-  readonly revision: number;
-  readonly selection: string;
-}
-
-export interface EditorCommandApi {
-  subscribe(listener: () => void): () => void;
-  subscribeCommand?(id: string, listener: () => void): () => void;
-  getSnapshot(id: string): CommandState | undefined;
-  captureTarget(): CommandTarget | undefined;
-  assertTarget(target: CommandTarget): void;
-  execute(id: string, target?: CommandTarget): Promise<void>;
-}
-
-export class CommandUnavailable extends DocumentError {
-  constructor(
-    code: "unavailable" | "disabled" | "target-changed",
-    message: string,
-  ) {
-    super(code, message, "", -1);
-    this.name = "CommandUnavailable";
-  }
-}
-
 export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
-  private current?: UiSnapshot<E>;
-  private readonly listeners = new Map<string, Set<() => void>>();
-  private entries = new Map<
-    string,
-    { state: CommandState; run: CommandDefinition["run"] }
-  >();
+  private readonly registry: EditorCommandRegistry;
 
-  constructor(private readonly controller: EditorController<E>) {}
-
-  readonly subscribe = (listener: () => void) =>
-    this.controller.subscribe(listener);
-
-  readonly subscribeCommand = (
-    id: string,
-    listener: () => void,
-  ): (() => void) => {
-    const listeners = this.listeners.get(id) ?? new Set();
-    this.listeners.set(id, listeners);
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-      if (!listeners.size && this.listeners.get(id) === listeners)
-        this.listeners.delete(id);
-    };
-  };
-
-  publish(): void {
-    if (!this.listeners.size) return;
-    const previous = this.entries;
-    this.refresh();
-    for (const [id, listeners] of this.listeners) {
-      if (previous.get(id)?.state === this.entries.get(id)?.state) continue;
-      for (const listener of listeners) {
-        try {
-          listener();
-        } catch {
-          /* Observers cannot change command availability. */
-        }
-      }
-    }
+  constructor(private readonly controller: EditorController<E>) {
+    this.registry = new EditorCommandRegistry({
+      get stateToken() {
+        return controller.getUiSnapshot();
+      },
+      get active() {
+        const { file, document } = controller.getUiSnapshot();
+        return !!file && !!document && !document.closed;
+      },
+      get composition() {
+        return !!controller.getUiSnapshot().document?.composition;
+      },
+      get dragging() {
+        return !!controller.getUiSnapshot().document?.dragging;
+      },
+      get paused() {
+        return !!controller.getUiSnapshot().document?.paused;
+      },
+      get unavailableMessage() {
+        return messages(controller.getUiSnapshot().locale).commandUnavailable;
+      },
+      get targetChangedMessage() {
+        return messages(controller.getUiSnapshot().locale).targetChanged;
+      },
+      reservedIds: [
+        "save",
+        "undo",
+        "redo",
+        "copy",
+        ...(controller.product.reservedCommandIds ?? []),
+      ],
+      reservedShortcuts: [
+        "S",
+        "Z",
+        "Shift+Z",
+        ...(controller.product.reservedCommandShortcuts ?? []),
+      ],
+      subscribe: (listener) => controller.subscribe(listener),
+      builtInDefinitions: () => this.builtInDefinitions(),
+      captureTarget: () => {
+        const { document: doc, file } = controller.getUiSnapshot();
+        return (
+          doc && {
+            documentId: doc.documentId,
+            revision: doc.revision,
+            selection:
+              (file && controller.product.selectionKey?.(file.editor)) ??
+              doc.selection,
+          }
+        );
+      },
+      reportError: (error) => controller.report(error),
+    });
   }
 
-  private refresh() {
+  private builtInDefinitions(): readonly BaseCommandDefinition[] {
     const state = this.controller.getUiSnapshot();
-    if (this.current === state) return;
-    this.current = state;
-    const previous = this.entries;
-    this.entries = new Map();
     const { file, document } = state;
-    if (!file || !document || document.closed) return;
+    if (!file || !document || document.closed) return [];
     const t = messages(state.locale);
     const unavailable =
       state.loading ||
@@ -124,7 +111,7 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
     const copyReason =
       disabledReason ||
       (file.clipboard().canCopy ? undefined : t.commandUnavailable);
-    const definitions: CommandDefinition[] = [
+    return [
       {
         id: "save",
         label: state.saving ? t.saving : t.save,
@@ -146,7 +133,7 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
         ...(historyReason || !document.canUndo
           ? { disabledReason: historyReason || t.commandUnavailable }
           : {}),
-        run: () => file.editor.undo(),
+        run: (verify) => file.editor.undo(verify),
       },
       {
         id: "redo",
@@ -156,7 +143,7 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
         ...(historyReason || !document.canRedo
           ? { disabledReason: historyReason || t.commandUnavailable }
           : {}),
-        run: () => file.editor.redo(),
+        run: (verify) => file.editor.redo(verify),
       },
       {
         id: "copy",
@@ -172,77 +159,41 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
         disabled: blocked || state.mode === "view",
       }) ?? []),
     ];
-    for (const { run, ...command } of definitions) {
-      const next = {
-        ...command,
-        available: true,
-        enabled: !command.disabledReason,
-      };
-      const before = previous.get(command.id)?.state;
-      const stable = before && shallowEqual(before, next);
-      this.entries.set(command.id, {
-        run,
-        state: stable ? before : Object.freeze(next),
-      });
-    }
   }
 
-  readonly getSnapshot = (id: string): CommandState | undefined => {
-    this.refresh();
-    return this.entries.get(id)?.state;
-  };
+  attachRoot(root: ShadowRoot | HTMLElement): () => void {
+    return this.registry.attachRoot(root);
+  }
 
-  readonly captureTarget = (): CommandTarget | undefined => {
-    const { document: doc, file } = this.controller.getUiSnapshot();
-    return (
-      doc && {
-        documentId: doc.documentId,
-        revision: doc.revision,
-        selection:
-          (file && this.controller.product.selectionKey?.(file.editor)) ??
-          doc.selection,
-      }
-    );
-  };
+  dispose(): void {
+    this.registry.dispose();
+  }
+
+  readonly subscribe = (listener: () => void) =>
+    this.registry.subscribe(listener);
+
+  readonly subscribeCommand = (id: string, listener: () => void) =>
+    this.registry.subscribeCommand(id, listener);
+
+  readonly register = (definition: BaseCommandDefinition) =>
+    this.registry.register(definition);
+
+  publish(): void {
+    this.registry.publish();
+  }
+
+  readonly getSnapshot = (id: string): CommandState | undefined =>
+    this.registry.getSnapshot(id) as CommandState | undefined;
+
+  readonly captureTarget = (): CommandTarget | undefined =>
+    this.registry.captureTarget();
 
   assertTarget(target: CommandTarget): void {
-    const current = this.captureTarget();
-    if (
-      target.documentId !== current?.documentId ||
-      target.revision !== current.revision ||
-      target.selection !== current.selection
-    )
-      throw new CommandUnavailable(
-        "target-changed",
-        messages(this.controller.getUiSnapshot().locale).targetChanged,
-      );
+    this.registry.assertTarget(target);
   }
 
-  readonly execute = async (
-    id: string,
-    target?: CommandTarget,
-  ): Promise<void> => {
-    this.refresh();
-    const state = this.controller.getUiSnapshot();
-    const entry = this.entries.get(id);
-    try {
-      if (target) this.assertTarget(target);
-      if (!entry)
-        throw new CommandUnavailable(
-          "unavailable",
-          messages(state.locale).commandUnavailable,
-        );
-      if (!entry.state.enabled)
-        throw new CommandUnavailable(
-          "disabled",
-          entry.state.disabledReason ?? entry.state.label,
-        );
-      await entry.run(target && (() => this.assertTarget(target)));
-    } catch (error) {
-      this.controller.report(error);
-      throw error;
-    }
-  };
+  readonly execute = (id: string, target?: CommandTarget): Promise<void> =>
+    this.registry.execute(id, target);
 }
 
 const CommandContext = createContext<EditorCommandApi | undefined>(undefined);
@@ -278,7 +229,7 @@ export function useEditorCommand(
   );
   return useSyncExternalStore(
     subscribe,
-    () => api?.getSnapshot(id),
+    () => api?.getSnapshot(id) as CommandState | undefined,
     emptySnapshot,
   );
 }

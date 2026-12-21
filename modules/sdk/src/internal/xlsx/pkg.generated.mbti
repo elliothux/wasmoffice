@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/internal/xlsx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type XlsxCore
+pub fn XlsxCore::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn XlsxCore::close(Self) -> Unit
+pub fn XlsxCore::create(budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, date? : String, random_seed? : Bytes?, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn XlsxCore::export_pdf(Self, sheet? : String, profile? : Map[String, String], output_bytes? : Int32, revision? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn XlsxCore::from_model(@wasmoffice/formats/xlsx.Session, @layout.TextProbe) -> Self
+pub fn XlsxCore::get_cell(Self, String, String) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::model(Self) -> @wasmoffice/formats/xlsx.Session raise @failure.Failure
+pub fn XlsxCore::open(Bytes, budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, date? : String, random_seed? : Bytes?, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn XlsxCore::query(Self, sheet? : String, range? : String) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::recalculate(Self, date? : String, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::replace_cell(Self, String, String, String, literal? : Bool) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::revision(Self) -> Int32 raise @failure.Failure
+pub fn XlsxCore::save(Self) -> Bytes raise @failure.Failure
+pub fn XlsxCore::set_cell(Self, String, String, String, literal? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::set_formula(Self, String, String, String, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::sheets(Self) -> @json.Json raise @failure.Failure
+pub fn XlsxCore::undo(Self, redo? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

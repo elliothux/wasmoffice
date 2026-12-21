@@ -1,3 +1,11 @@
+import type {
+  PdfInternalOperation,
+  PdfPublicOperation,
+  ProtocolPdfPublicCommand,
+  ProtocolPdfRequestMap,
+  ProtocolPdfResultMap,
+} from "./protocol.generated.js";
+import type { WasmExports } from "@wasmoffice/wasm";
 import {
   WasmSession,
   checkByteInput,
@@ -82,7 +90,9 @@ const operations: ReadonlySet<string> = new Set([
   "renderPdfPage",
   "releasePdfView",
   "extractPdfText",
+  "extractPdfDocumentText",
   "searchPdfPage",
+  "searchPdfDocument",
   "hitTestPdf",
   "selectPdf",
   "selectedPdfText",
@@ -90,6 +100,7 @@ const operations: ReadonlySet<string> = new Set([
   "decodedImagePdf",
   "reorderPdfPages",
   "rotatePdfPages",
+  "rotatePdfDocumentPages",
   "deletePdfPages",
   "addPdfNote",
   "highlightPdfText",
@@ -189,7 +200,7 @@ function decodePdfOutput<C extends PdfCommand>(
 }
 /** PDF input and edits share one source object graph and one bounded history. */
 export class PdfSession extends WasmSession<PdfInputLimits> {
-  constructor(exports: WebAssembly.Exports, handle: unknown) {
+  constructor(exports: WasmExports, handle: unknown) {
     super(exports, handle, "pdf");
   }
 
@@ -255,3 +266,89 @@ export class PdfSession extends WasmSession<PdfInputLimits> {
     );
   }
 }
+
+type AssertExactPdfOperations = [PdfCommand["operation"]] extends [
+  PdfPublicOperation,
+]
+  ? [PdfPublicOperation] extends [PdfCommand["operation"]]
+    ? true
+    : never
+  : never;
+const _assertPdfOperations: AssertExactPdfOperations = true;
+void _assertPdfOperations;
+
+type PdfAllOperation = PdfPublicOperation | PdfInternalOperation;
+type AssertExactPdfProtocolMaps = [keyof ProtocolPdfRequestMap] extends [
+  PdfAllOperation,
+]
+  ? [PdfAllOperation] extends [keyof ProtocolPdfRequestMap]
+    ? [keyof ProtocolPdfResultMap] extends [PdfAllOperation]
+      ? [PdfAllOperation] extends [keyof ProtocolPdfResultMap]
+        ? [ProtocolPdfPublicCommand["operation"]] extends [PdfPublicOperation]
+          ? [PdfPublicOperation] extends [ProtocolPdfPublicCommand["operation"]]
+            ? true
+            : never
+          : never
+        : never
+      : never
+    : never
+  : never;
+const _assertPdfProtocolMaps: AssertExactPdfProtocolMaps = true;
+void _assertPdfProtocolMaps;
+
+// `saveEncryptedPdf` attaches 48 random entropy bytes and defaults `restrictions` inside `execute`.
+type PdfDirectOperation = Exclude<PdfPublicOperation, "saveEncryptedPdf">;
+type CommandFor<C, K extends string> = C extends { operation: infer Op }
+  ? K extends Op
+    ? Omit<C, "operation">
+    : never
+  : never;
+type OptionalKeys<T> = {
+  [P in keyof T]-?: Record<never, never> extends Pick<T, P> ? P : never;
+}[keyof T];
+// `splitPdfPage` and `splitPdfPageGrid` accept `page: Json?` on the wire so the model
+// returns `invalid-page` for missing/malformed identities; `PdfCommand` requires `page: string`.
+type PdfWireNullablePageOp = "splitPdfPage" | "splitPdfPageGrid";
+type PdfExcludedOptionalKey<K extends PdfDirectOperation> =
+  K extends PdfWireNullablePageOp ? "page" : never;
+type PdfRequestMismatches = {
+  [K in PdfDirectOperation]: [CommandFor<PdfCommand, K>] extends [never]
+    ? K
+    : CommandFor<PdfCommand, K> extends ProtocolPdfRequestMap[K]
+      ? Exclude<
+          keyof ProtocolPdfRequestMap[K],
+          keyof CommandFor<PdfCommand, K>
+        > extends never
+        ? Exclude<
+            keyof CommandFor<PdfCommand, K>,
+            keyof ProtocolPdfRequestMap[K]
+          > extends never
+          ? Exclude<
+              Exclude<
+                OptionalKeys<ProtocolPdfRequestMap[K]>,
+                PdfExcludedOptionalKey<K>
+              >,
+              Exclude<
+                OptionalKeys<CommandFor<PdfCommand, K>>,
+                PdfExcludedOptionalKey<K>
+              >
+            > extends never
+            ? Exclude<
+                Exclude<
+                  OptionalKeys<CommandFor<PdfCommand, K>>,
+                  PdfExcludedOptionalKey<K>
+                >,
+                Exclude<
+                  OptionalKeys<ProtocolPdfRequestMap[K]>,
+                  PdfExcludedOptionalKey<K>
+                >
+              > extends never
+              ? never
+              : K
+            : K
+          : K
+        : K
+      : K;
+}[PdfDirectOperation];
+const _assertPdfDirectRequests: { [K in PdfRequestMismatches]: true } = {};
+void _assertPdfDirectRequests;

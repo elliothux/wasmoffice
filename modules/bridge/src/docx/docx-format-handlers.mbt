@@ -1,84 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct CatalogRequest {
-  revision : @common.RequestInt
-  kind : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ThemeColorRequest {
-  revision : @common.RequestInt
-  slot : String
-  color : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ListLevelRequest {
-  revision : @common.RequestInt
-  listId : @common.RequestInt
-  level : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct TabIntervalRequest {
-  revision : @common.RequestInt
-  interval : Json
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CreateStyleRequest {
-  revision : @common.RequestInt
-  name : String
-  kind : String
-  basedOn : String?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DeleteStyleRequest {
-  revision : @common.RequestInt
-  key : String
-  replacement : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct FormatSelectionRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-  profile : @common.RequestProfile
-  format : Json?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RevisionChangeRequest {
-  revision : @common.RequestInt
-  change : Json
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ListEditRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-  change : Json
-}
-
-///|
-#derive(@json.FromJson)
-priv struct HyperlinkEditRequest {
-  revision : @common.RequestInt
-  selection : SelectionRequest
-  target : @common.RequiredNullable[String]
-  text : String?
-}
-
-///|
 let format_handlers : Map[
   String,
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
@@ -90,7 +10,7 @@ let format_handlers : Map[
     context.docx_ruler(session, input, true)
   },
   "styleCatalog": (_context, session, input) => {
-    let command : CatalogRequest = @common.request(input)
+    let command : @proto.DocxStyleCatalogRequest = @common.request(input)
     session.style_catalog(command.revision.value, command.kind)
   },
   "docxThemeColors": (_context, session, input) => {
@@ -105,7 +25,7 @@ let format_handlers : Map[
     context.docx_theme_fonts(session, input)
   },
   "setDocxThemeColor": (context, session, input) => {
-    let command : ThemeColorRequest = @common.request(input)
+    let command : @proto.SetDocxThemeColorRequest = @common.request(input)
     let revision = command.revision.value
     context.clear_edit_layout(
       session.set_theme_color(revision, command.slot, command.color),
@@ -117,7 +37,7 @@ let format_handlers : Map[
     session.list_catalog(revision)
   },
   "updateListLevel": (context, session, input) => {
-    let command : ListLevelRequest = @common.request(input)
+    let command : @proto.UpdateListLevelRequest = @common.request(input)
     context.clear_edit_layout(
       session.update_list_level(
         command.revision.value,
@@ -128,28 +48,26 @@ let format_handlers : Map[
     )
   },
   "editList": (context, session, input) => {
-    let command : ListEditRequest = @common.request(input)
+    let command : @proto.DocxSelectionChangeRequest = @common.request(input)
     context.clear_edit_layout(
       session.edit_list(
         command.revision.value,
-        command.selection.selection(),
+        selection_value(command.selection),
         list_edit(command.change),
       ),
     )
   },
   "setDefaultTabStop": (context, session, input) => {
-    let command : TabIntervalRequest = @common.request(input)
-    let interval = match command.interval {
-      Null => None
-      Number(value, ..) => Some(value)
-      _ => @failure.reject("invalid-operation", "Invalid default tab interval")
-    }
+    let command : @proto.SetDefaultTabStopRequest = @common.request(input)
     context.clear_edit_layout(
-      session.set_default_tab_stop(command.revision.value, interval),
+      session.set_default_tab_stop(
+        command.revision.value,
+        command.interval.value.map(v => v.value),
+      ),
     )
   },
   "createStyle": (context, session, input) => {
-    let command : CreateStyleRequest = @common.request(input)
+    let command : @proto.CreateStyleRequest = @common.request(input)
     context.clear_edit_layout(
       session.create_style(
         command.revision.value,
@@ -160,7 +78,7 @@ let format_handlers : Map[
     )
   },
   "deleteStyle": (context, session, input) => {
-    let command : DeleteStyleRequest = @common.request(input)
+    let command : @proto.DeleteStyleRequest = @common.request(input)
     context.clear_edit_layout(
       session.delete_style(
         command.revision.value,
@@ -170,10 +88,10 @@ let format_handlers : Map[
     )
   },
   "captureFormat": (_context, session, input) => {
-    let command : RevisionSelectionRequest = @common.request(input)
+    let command : @proto.RevisionSelectionRequest = @common.request(input)
     session.capture_format(
       command.revision.value,
-      command.selection.selection(),
+      selection_value(command.selection),
     )
   },
   "applyFormat": (context, session, input) => {
@@ -183,7 +101,7 @@ let format_handlers : Map[
     context.edit_docx_style(session, input, true)
   },
   "editBookmark": (context, session, input) => {
-    let command : RevisionChangeRequest = @common.request(input)
+    let command : @proto.DocxRevisionChangeRequest = @common.request(input)
     let revision = command.revision.value
     context.clear_edit_layout(
       session.edit_bookmark(revision, bookmark_edit(command.change)),
@@ -191,7 +109,7 @@ let format_handlers : Map[
     )
   },
   "editDocxComment": (context, session, input) => {
-    let command : RevisionChangeRequest = @common.request(input)
+    let command : @proto.DocxRevisionChangeRequest = @common.request(input)
     let revision = command.revision.value
     context.clear_edit_layout(
       session.edit_comment(revision, docx_comment_edit(command.change)),
@@ -202,12 +120,12 @@ let format_handlers : Map[
     guard !(input is { "text": Null, .. }) else {
       @failure.reject("invalid-operation", "Invalid hyperlink display text")
     }
-    let command : HyperlinkEditRequest = @common.request(input)
+    let command : @proto.SetHyperlinkRequest = @common.request(input)
     let revision = command.revision.value
     context.clear_edit_layout(
       session.set_hyperlink(
         revision,
-        command.selection.selection(),
+        selection_value(command.selection),
         command.target.value,
         text=command.text,
       ),
@@ -215,12 +133,12 @@ let format_handlers : Map[
     )
   },
   "setCharacterFormat": (context, session, input) => {
-    let command : FormatSelectionRequest = @common.request(input)
+    let command : @proto.FormatSelectionRequest = @common.request(input)
     let revision = command.revision.value
     context.clear_edit_layout(
       session.set_character_format(
         revision,
-        command.selection.selection(),
+        selection_value(command.selection),
         character_format(command.format.unwrap_or(Json::null())),
         probe=context.probe,
         profile=command.profile.value,
@@ -230,12 +148,12 @@ let format_handlers : Map[
     )
   },
   "setParagraphFormat": (context, session, input) => {
-    let command : FormatSelectionRequest = @common.request(input)
+    let command : @proto.FormatSelectionRequest = @common.request(input)
     let revision = command.revision.value
     context.clear_edit_layout(
       session.set_paragraph_format(
         revision,
-        command.selection.selection(),
+        selection_value(command.selection),
         paragraph_format(command.format.unwrap_or(Json::null())),
         probe=context.probe,
         profile=command.profile.value,

@@ -1,0 +1,41 @@
+{
+  "name": "@wasmoffice/node",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/node"
+  },
+  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "files": [
+    "src",
+    "dist",
+    "NOTICE",
+    "UNICODE-LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/wasm": "0.0.1",
+    "@wasmoffice/docx": "0.0.1",
+    "@wasmoffice/xlsx": "0.0.1",
+    "@wasmoffice/pptx": "0.0.1",
+    "@wasmoffice/pdf": "0.0.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

@@ -323,7 +323,7 @@ priv struct DrawingHyperlinkRequest {
 priv struct DrawingPositionRequest {
   id : @common.RequestInt
   anchor : @common.RequiredNullable[DrawingAnchorRequest]
-  target : PositionRequest?
+  target : @proto.DocxPosition?
 }
 
 ///|
@@ -343,7 +343,7 @@ fn Context::position_drawing(
     revision,
     drawing.id.value,
     anchor,
-    target?=drawing.target.map(target => target.position()),
+    target?=drawing.target.map(position_value),
     probe=self.probe,
     profile=drawing_profile(profile),
     images=self.images,

@@ -3,7 +3,19 @@
   "version": "0.0.1",
   "private": true,
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/wasm"
+  },
+  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
   "type": "module",
+  "bin": {
+    "wasmoffice-assets": "./dist/copy-assets.js"
+  },
   "files": [
     "src",
     "dist",
@@ -19,18 +31,93 @@
       "types": "./dist/types/assets.d.ts",
       "default": "./dist/assets.js"
     },
-    "./*": {
-      "types": "./dist/types/*.d.ts",
-      "default": "./dist/*.js"
+    "./asset-manifest": {
+      "types": "./dist/asset-manifest.d.ts",
+      "default": "./dist/asset-manifest.js"
     },
-    "./abi/*": {
-      "types": "./dist/types/abi/*.d.ts",
-      "default": "./dist/abi/*.js"
+    "./asset-manifest.json": "./dist/asset-manifest.json",
+    "./copy-assets": {
+      "types": "./dist/types/copy-assets.d.ts",
+      "default": "./dist/copy-assets.js"
+    },
+    "./loader": {
+      "types": "./dist/types/loader.d.ts",
+      "default": "./dist/loader.js"
+    },
+    "./protocol-manifest": {
+      "types": "./dist/types/protocol-manifest.generated.d.ts",
+      "default": "./dist/protocol-manifest.generated.js"
+    },
+    "./range-session": {
+      "types": "./dist/types/range-session.d.ts",
+      "default": "./dist/range-session.js"
+    },
+    "./range-source": {
+      "types": "./dist/types/range-source.d.ts",
+      "default": "./dist/range-source.js"
+    },
+    "./abi/byte-transport": {
+      "types": "./dist/types/abi/byte-transport.d.ts",
+      "default": "./dist/abi/byte-transport.js"
+    },
+    "./abi/chart": {
+      "types": "./dist/types/abi/chart.d.ts",
+      "default": "./dist/abi/chart.js"
+    },
+    "./abi/domain-delta": {
+      "types": "./dist/types/abi/domain-delta.d.ts",
+      "default": "./dist/abi/domain-delta.js"
+    },
+    "./abi/drawing": {
+      "types": "./dist/types/abi/drawing.d.ts",
+      "default": "./dist/abi/drawing.js"
+    },
+    "./abi/flat-scene": {
+      "types": "./dist/types/abi/flat-scene.d.ts",
+      "default": "./dist/abi/flat-scene.js"
+    },
+    "./abi/math": {
+      "types": "./dist/types/abi/math.d.ts",
+      "default": "./dist/abi/math.js"
+    },
+    "./abi/outline-delta": {
+      "types": "./dist/types/abi/outline-delta.d.ts",
+      "default": "./dist/abi/outline-delta.js"
+    },
+    "./abi/protection-password": {
+      "types": "./dist/types/abi/protection-password.d.ts",
+      "default": "./dist/abi/protection-password.js"
+    },
+    "./abi/scene-cursor": {
+      "types": "./dist/types/abi/scene-cursor.d.ts",
+      "default": "./dist/abi/scene-cursor.js"
+    },
+    "./abi/scene-operands": {
+      "types": "./dist/types/abi/scene-operands.d.ts",
+      "default": "./dist/abi/scene-operands.js"
+    },
+    "./abi/session": {
+      "types": "./dist/types/abi/session.d.ts",
+      "default": "./dist/abi/session.js"
+    },
+    "./abi/shape": {
+      "types": "./dist/types/abi/shape.d.ts",
+      "default": "./dist/abi/shape.js"
+    },
+    "./abi/validation": {
+      "types": "./dist/types/abi/validation.d.ts",
+      "default": "./dist/abi/validation.js"
     },
     "./docx.wasm": "./dist/docx.wasm",
     "./xlsx.wasm": "./dist/xlsx.wasm",
     "./pptx.wasm": "./dist/pptx.wasm",
     "./pdf.wasm": "./dist/pdf.wasm",
+    "./fonts/LiberationSans-Regular.ttf": "./dist/fonts/LiberationSans-Regular.ttf",
+    "./fonts/LiberationSans-Bold.ttf": "./dist/fonts/LiberationSans-Bold.ttf",
+    "./fonts/LiberationSans-Italic.ttf": "./dist/fonts/LiberationSans-Italic.ttf",
+    "./fonts/LiberationSans-BoldItalic.ttf": "./dist/fonts/LiberationSans-BoldItalic.ttf",
+    "./fonts/NotoSansSC-Regular.ttf": "./dist/fonts/NotoSansSC-Regular.ttf",
+    "./fonts/DejaVuMathTeXGyre.ttf": "./dist/fonts/DejaVuMathTeXGyre.ttf",
     "./engine-source": {
       "types": "./dist/engine-source.d.ts",
       "default": "./dist/engine-source.js"

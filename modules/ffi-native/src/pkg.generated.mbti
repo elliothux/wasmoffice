@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-native"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn native_abi_version() -> Int32
+
+pub fn native_new(NativeFormat) -> NativeHandle
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum NativeFormat {
+  Docx
+  Xlsx
+  Pptx
+  Pdf
+}
+
+type NativeHandle
+pub fn NativeHandle::add_font(Self, Bytes, String) -> String
+pub fn NativeHandle::call(Self, String, attachments? : Array[Bytes]) -> String
+pub fn NativeHandle::close(Self) -> Unit
+pub fn NativeHandle::format(Self) -> NativeFormat
+pub fn NativeHandle::is_closed(Self) -> Bool
+pub fn NativeHandle::take_output(Self, Int32) -> Bytes?
+
+// Type aliases
+
+// Traits

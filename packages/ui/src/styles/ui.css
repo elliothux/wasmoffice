@@ -13,10 +13,10 @@
 @import "./docx.css";
 @import "./motion.css";
 @source "../*.tsx";
-@source "../../../docx/src/react/*.tsx";
-@source "../../../xlsx/src/react/*.tsx";
-@source "../../../pptx/src/react/*.tsx";
-@source "../../../pdf/src/react/*.tsx";
+@source "../../../react/src/docx/*.tsx";
+@source "../../../react/src/xlsx/*.tsx";
+@source "../../../react/src/pptx/*.tsx";
+@source "../../../react/src/pdf/*.tsx";
 @theme inline {
   --spacing: 4px;
   --color-surface: var(--wasmoffice-ui-surface);

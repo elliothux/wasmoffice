@@ -9,11 +9,11 @@ let cell_handlers : Map[
         "invalid-operation", "Worksheet and range must be strings",
       )
     }
-    let command : QueryRequest = @common.request(input)
+    let command : @proto.QueryXlsxRequest = @common.request(input)
     session.query(sheet=command.sheet, range=command.range)
   },
   "selectXlsx": (_context, session, input) => {
-    let command : CellRangeRequest = @common.request(input)
+    let command : @proto.SelectXlsxRequest = @common.request(input)
     session.select(
       command.revision.value,
       command.sheet,
@@ -23,8 +23,13 @@ let cell_handlers : Map[
     )
   },
   "replaceXlsx": (_context, session, input) => {
-    let command : ReplaceCellsRequest = @common.request(input)
-    let values = xlsx_replacement_values(command.values)
+    guard input is { "values": raw_values, .. } else {
+      @failure.reject(
+        "invalid-operation", "Explicit rectangular values are required",
+      )
+    }
+    let values = xlsx_replacement_values(raw_values)
+    let command : @proto.ReplaceXlsxRequest = @common.request(input)
     if command.rich is Some(rich) {
       guard values is [[text]] else {
         @failure.reject("invalid-operation", "Rich text requires one cell")
@@ -51,27 +56,68 @@ let cell_handlers : Map[
       date=command.date,
     )
   },
-  "recalculateXlsx": (_context, session, input) => {
-    let command : RecalculationRequest = @common.request(input)
-    session.recalculate(command.revision.value, date=command.date)
+  "getXlsxCell": (context, _session, input) => {
+    let command : @proto.GetXlsxCellRequest = @common.request(input)
+    guard context.xlsx is Some(host) else {
+      @failure.reject("session-required", "Open an XLSX workbook first")
+    }
+    host.get_cell(command.sheet, command.address)
   },
-  "undoXlsx": (_context, session, input) => {
-    let revision = @common.request_revision(input)
-    session.undo(revision)
+  "setXlsxCell": (context, _session, input) => {
+    let command : @proto.SetXlsxCellRequest = @common.request(input)
+    guard context.xlsx is Some(host) else {
+      @failure.reject("session-required", "Open an XLSX workbook first")
+    }
+    host.set_cell(
+      command.sheet,
+      command.address,
+      command.value,
+      literal=command.literal,
+      revision=command.revision.value,
+    )
   },
-  "redoXlsx": (_context, session, input) => {
+  "setXlsxFormula": (context, _session, input) => {
+    let command : @proto.SetXlsxFormulaRequest = @common.request(input)
+    guard context.xlsx is Some(host) else {
+      @failure.reject("session-required", "Open an XLSX workbook first")
+    }
+    host.set_formula(
+      command.sheet,
+      command.address,
+      command.formula,
+      revision=command.revision.value,
+    )
+  },
+  "recalculateXlsx": (context, _session, input) => {
+    let command : @proto.RecalculateXlsxRequest = @common.request(input)
+    guard context.xlsx is Some(host) else {
+      @failure.reject("session-required", "Open an XLSX workbook first")
+    }
+    host.recalculate(date?=command.date, revision=command.revision.value)
+  },
+  "undoXlsx": (context, _session, input) => {
     let revision = @common.request_revision(input)
-    session.undo(revision, redo=true)
+    guard context.xlsx is Some(host) else {
+      @failure.reject("session-required", "Open an XLSX workbook first")
+    }
+    host.undo(revision~)
+  },
+  "redoXlsx": (context, _session, input) => {
+    let revision = @common.request_revision(input)
+    guard context.xlsx is Some(host) else {
+      @failure.reject("session-required", "Open an XLSX workbook first")
+    }
+    host.redo(revision~)
   },
   "saveXlsx": (context, session, _input) => {
     "bytes": context.output.add(session.save()),
   },
   "selectionXlsx": (_context, session, input) => {
-    let command : LayoutRequest = @common.request(input)
+    let command : @common.LayoutIdRequest = @common.request(input)
     Json(session.selection_geometry(command.layoutId.value))
   },
   "formulaAssistXlsx": (_context, session, input) => {
-    let command : FormulaAssistanceRequest = @common.request(input)
+    let command : @proto.FormulaAssistXlsxRequest = @common.request(input)
     let layout = command.layoutId.map(value => value.value)
     session.formula_assistance(
       command.revision.value,
@@ -82,16 +128,17 @@ let cell_handlers : Map[
     )
   },
   "numberFormatSamplesXlsx": (_context, session, input) => {
-    let command : NumberFormatSamplesRequest = @common.request(input)
+    let command : @proto.NumberFormatSamplesXlsxRequest = @common.request(input)
     Json(session.number_format_samples(command.formats))
   },
   "fillPreviewXlsx": (_context, session, input) => {
-    let command : FillPreviewRequest = @common.request(input)
+    let command : @proto.FillPreviewXlsxRequest = @common.request(input)
+    let target : FillTargetRequest = @common.request(command.target)
     Json(
       session.fill_preview(
         command.layoutId.value,
-        command.target.target,
-        ctrl=command.target.ctrl,
+        target.target,
+        ctrl=target.ctrl,
       ),
     )
   },
@@ -99,7 +146,7 @@ let cell_handlers : Map[
     if input is { "screenScale": Null, .. } {
       @failure.reject("invalid-operation", "Screen scale must be numeric")
     }
-    let command : ViewportRequest = @common.request(input)
+    let command : @proto.ViewportXlsxRequest = @common.request(input)
     session.viewport(
       command.sheet,
       command.scrollX.value,
@@ -121,7 +168,7 @@ let cell_handlers : Map[
     )
   },
   "hitXlsx": (_context, session, input) => {
-    let command : HitRequest = @common.request(input)
+    let command : @proto.HitXlsxRequest = @common.request(input)
     {
       "address": session.hit(
         command.layoutId.value,
@@ -131,7 +178,7 @@ let cell_handlers : Map[
     }
   },
   "navigateXlsx": (_context, session, input) => {
-    let command : NavigateRequest = @common.request(input)
+    let command : @proto.NavigateXlsxRequest = @common.request(input)
     session.navigate(
       command.revision.value,
       command.direction,
@@ -147,7 +194,7 @@ let cell_handlers : Map[
     Json(session.capture_cells(revision))
   },
   "pasteXlsxCells": (_context, session, input) => {
-    let command : PasteCellsRequest = @common.request(input)
+    let command : @proto.PasteXlsxCellsRequest = @common.request(input)
     session.paste_cells(
       command.revision.value,
       xlsx_copied_cells(command.copied),
@@ -157,7 +204,7 @@ let cell_handlers : Map[
     )
   },
   "pasteXlsx": (_context, session, input) => {
-    let command : PasteTextRequest = @common.request(input)
+    let command : @proto.PasteXlsxRequest = @common.request(input)
     session.paste(
       command.revision.value,
       command.text,
@@ -165,11 +212,11 @@ let cell_handlers : Map[
     )
   },
   "clearXlsx": (_context, session, input) => {
-    let command : ClearRequest = @common.request(input)
+    let command : @proto.ClearXlsxRequest = @common.request(input)
     session.clear(command.revision.value, mode=command.mode)
   },
   "exportXlsxCsv": (context, session, input) => {
-    let command : ExportCsvRequest = @common.request(input)
+    let command : @proto.ExportXlsxCsvRequest = @common.request(input)
     {
       "bytes": context.output.add(
         session.export_csv(command.revision.value, selection=command.selection),
@@ -177,27 +224,27 @@ let cell_handlers : Map[
     }
   },
   "findXlsx": (_context, session, input) => {
-    let command : FindRequest = @common.request(input)
+    let command : @proto.FindXlsxRequest = @common.request(input)
     session.find(
       command.revision.value,
       command.sheet,
       command.text,
-      command.options.options(),
+      find_options(command.options),
     )
   },
   "replaceXlsxMatches": (_context, session, input) => {
-    let command : ReplaceMatchesRequest = @common.request(input)
+    let command : @proto.ReplaceXlsxMatchesRequest = @common.request(input)
     session.replace_matches(
       command.revision.value,
       command.sheet,
       command.text,
-      command.options.options(),
+      find_options(command.options),
       command.replacement,
       command.index.bind(value => value.value).map(value => value.value),
     )
   },
   "autoFitXlsx": (context, session, input) => {
-    let command : AutoFitRequest = @common.request(input)
+    let command : @proto.AutoFitXlsxRequest = @common.request(input)
     guard command.axis == "rows" || command.axis == "columns" else {
       @failure.reject("invalid-operation", "Invalid automatic fitting axis")
     }
@@ -216,12 +263,15 @@ let cell_handlers : Map[
     session.capture_format(revision)
   },
   "applyXlsxFormat": (_context, session, input) => {
-    let command : ApplyFormatRequest = @common.request(input)
+    let command : @proto.ApplyXlsxFormatRequest = @common.request(input)
     let (pattern, merges) = xlsx_copied_format(command.format)
     session.apply_format(command.revision.value, pattern, merges)
   },
   "formatXlsxCells": (_context, session, input) => {
-    let command : FormatCellsRequest = @common.request(input)
-    session.format_cells(command.revision.value, command.patch.value)
+    let command : @proto.FormatXlsxCellsRequest = @common.request(input)
+    session.format_cells(
+      command.revision.value,
+      xlsx_cell_format(command.patch),
+    )
   },
 }

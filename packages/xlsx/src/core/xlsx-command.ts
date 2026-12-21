@@ -1,3 +1,10 @@
+import type {
+  ProtocolXlsxPublicCommand,
+  ProtocolXlsxRequestMap,
+  ProtocolXlsxResultMap,
+  XlsxInternalOperation,
+  XlsxPublicOperation,
+} from "./protocol.generated.js";
 import { xlsxSheetCommands } from "./xlsx-command-sheet.js";
 import { xlsxDrawingCommands } from "./xlsx-command-drawing.js";
 import { xlsxCommentCommands } from "./xlsx-command-comment.js";
@@ -20,6 +27,76 @@ export type XlsxCommand = {
     operation: Operation;
   } & Parameters<(typeof xlsxCommands)[Operation]>[1];
 }[keyof typeof xlsxCommands];
+
+type AssertExactXlsxOperations = [XlsxCommand["operation"]] extends [
+  XlsxPublicOperation,
+]
+  ? [XlsxPublicOperation] extends [XlsxCommand["operation"]]
+    ? true
+    : never
+  : never;
+const _assertXlsxOperations: AssertExactXlsxOperations = true;
+void _assertXlsxOperations;
+
+type XlsxAllOperation = XlsxPublicOperation | XlsxInternalOperation;
+type AssertExactXlsxProtocolMaps = [keyof ProtocolXlsxRequestMap] extends [
+  XlsxAllOperation,
+]
+  ? [XlsxAllOperation] extends [keyof ProtocolXlsxRequestMap]
+    ? [keyof ProtocolXlsxResultMap] extends [XlsxAllOperation]
+      ? [XlsxAllOperation] extends [keyof ProtocolXlsxResultMap]
+        ? [ProtocolXlsxPublicCommand["operation"]] extends [XlsxPublicOperation]
+          ? [XlsxPublicOperation] extends [
+              ProtocolXlsxPublicCommand["operation"],
+            ]
+            ? true
+            : never
+          : never
+        : never
+      : never
+    : never
+  : never;
+const _assertXlsxProtocolMaps: AssertExactXlsxProtocolMaps = true;
+void _assertXlsxProtocolMaps;
+
+// Commands whose TS wrappers transform arguments (defaults, randomSeed, passwordSalt,
+// flattened gesture/frame payloads, or optional fields) before invoking the wire protocol.
+type XlsxAdaptedOperation =
+  | "clearXlsx"
+  | "createXlsx"
+  | "drawingGestureXlsx"
+  | "editXlsxSheet"
+  | "exportXlsxCsv"
+  | "findXlsx"
+  | "frameXlsxSlicer"
+  | "frameXlsxTimeline"
+  | "importXlsxDelimited"
+  | "insertPictureXlsx"
+  | "navigateXlsx"
+  | "openXlsx"
+  | "pasteXlsx"
+  | "pasteXlsxCells"
+  | "pictureResourceXlsx"
+  | "prepareImageXlsx"
+  | "printXlsx"
+  | "replaceXlsx"
+  | "replaceXlsxMatches"
+  | "slicerGestureXlsx"
+  | "timelineGestureXlsx"
+  | "viewportXlsx";
+type XlsxDirectOperation = Exclude<XlsxPublicOperation, XlsxAdaptedOperation>;
+type XlsxCmdArg<K extends XlsxDirectOperation> = Parameters<
+  (typeof xlsxCommands)[K]
+>[1] extends undefined
+  ? Record<never, never>
+  : Parameters<(typeof xlsxCommands)[K]>[1];
+type XlsxRequestMismatches = {
+  [K in XlsxDirectOperation]: XlsxCmdArg<K> extends ProtocolXlsxRequestMap[K]
+    ? never
+    : K;
+}[XlsxDirectOperation];
+const _assertXlsxDirectRequests: { [K in XlsxRequestMismatches]: true } = {};
+void _assertXlsxDirectRequests;
 
 export type XlsxResult<C extends XlsxCommand> = C extends {
   operation: "viewportXlsx";

@@ -9,35 +9,35 @@ priv struct TextNode {
 }
 
 ///|
-pub struct Session {
-  priv opc : @opc.Package
-  priv mut encrypted_source : Bytes?
-  priv main : String
-  priv mut document : @xml.Document?
-  priv mut parts : Map[String, @xml.Document]
-  priv mut media : Map[String, Bytes]
-  priv mut texts : Array[TextNode]
-  priv mut main_story : MainStoryTree?
-  priv mut selection : Selection?
-  priv mut typing_text : Int32?
-  priv mut typing_format : CharacterFormat?
-  priv mut input_group : Int32?
-  priv mut vertical_x : Double?
-  priv mut navigation_layout : Int32
-  priv history : Array[HistoryEdit]
-  priv redo : Array[HistoryEdit]
-  priv mut history_bytes : Int32
-  priv mut revision : Int32
-  priv mut content_revision : Int32
-  priv mut flow_cache : FlowCache?
-  priv mut composition : Composition?
-  priv mut composition_id : Int32
-  priv mut drawing_gesture : DrawingGesture?
-  priv mut drawing_gesture_id : Int32
-  priv mut tracking_context : (String, String)?
-  priv mut review_mode : String
-  priv mut closed : Bool
-  priv diagnostics : Array[String]
+struct Session {
+  opc : @opc.Package
+  mut encrypted_source : Bytes?
+  main : String
+  mut document : @xml.Document?
+  mut parts : Map[String, @xml.Document]
+  mut media : Map[String, Bytes]
+  mut texts : Array[TextNode]
+  mut main_story : MainStoryTree?
+  mut selection : Selection?
+  mut typing_text : Int32?
+  mut typing_format : CharacterFormat?
+  mut input_group : Int32?
+  mut vertical_x : Double?
+  mut navigation_layout : Int32
+  history : Array[HistoryEdit]
+  redo : Array[HistoryEdit]
+  mut history_bytes : Int32
+  mut revision : Int32
+  mut content_revision : Int32
+  mut flow_cache : FlowCache?
+  mut composition : Composition?
+  mut composition_id : Int32
+  mut drawing_gesture : DrawingGesture?
+  mut drawing_gesture_id : Int32
+  mut tracking_context : (String, String)?
+  mut review_mode : String
+  mut closed : Bool
+  diagnostics : Array[String]
 }
 
 ///|

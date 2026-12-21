@@ -1,0 +1,95 @@
+import { DocumentError } from "@wasmoffice/wasm";
+import {
+  resolveBrowserResources,
+  type EditorResourceInput,
+} from "@wasmoffice/wasm/assets";
+import { registerFonts } from "@wasmoffice/web-core/connection";
+import {
+  mountWebHost,
+  type MountedWebEditor,
+  type WebEditorMountOptions,
+} from "@wasmoffice/web-core/web-host";
+import { XlsxClient } from "./xlsx.js";
+import { SpreadsheetEditor } from "./spreadsheet-editor.js";
+
+export type XlsxWebDocument = Uint8Array | File | { readonly blank: true };
+
+async function readInputBytes(
+  input: XlsxWebDocument,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  if ("blank" in input) return null;
+  if (input instanceof Uint8Array) {
+    if (input.byteLength > maxBytes) {
+      throw new DocumentError(
+        "limit-exceeded",
+        `Document input exceeds ${maxBytes}-byte budget`,
+        "",
+        -1,
+        "open",
+      );
+    }
+    return Uint8Array.from(input);
+  }
+  if (input.size > maxBytes) {
+    throw new DocumentError(
+      "limit-exceeded",
+      `Document input exceeds ${maxBytes}-byte budget`,
+      "",
+      -1,
+      "open",
+    );
+  }
+  return new Uint8Array(await input.arrayBuffer());
+}
+
+/** Mount a framework-free XLSX editor without React or `@wasmoffice/ui`. */
+export function mountWebEditor(
+  container: HTMLElement,
+  options: Omit<WebEditorMountOptions<XlsxWebDocument>, "resources"> & {
+    readonly resources?: EditorResourceInput;
+  },
+): Promise<MountedWebEditor<SpreadsheetEditor, XlsxWebDocument>> {
+  return mountWebHost(container, options, {
+    async prepare(document, surface, signal) {
+      const resources = await resolveBrowserResources(
+        "xlsx",
+        options.resources,
+        signal,
+      );
+      const client = await XlsxClient.open(
+        resources.engine,
+        resources.workerUrl,
+        signal,
+      );
+      try {
+        const budget = await client.defaultBudget();
+        const bytes = await readInputBytes(document, budget.fileBytes);
+        if (bytes === null) {
+          await client.execute({ operation: "createXlsx", budget });
+        } else {
+          await client.execute({ operation: "openXlsx", bytes, budget });
+        }
+        await registerFonts(client, resources.fonts, signal);
+        const profile = { ...resources.profile };
+        const editor = await SpreadsheetEditor.mount(surface, client, profile);
+        return {
+          editor,
+          getSnapshot: () => editor.getSnapshot(),
+          subscribe: (listener) => editor.subscribe(listener),
+          save: () => editor.save(),
+          undo: (verify) => editor.undo(verify),
+          redo: (verify) => editor.redo(verify),
+          copy: () => editor.copy(),
+          dispose: async () => {
+            await editor.dispose();
+            client.dispose();
+          },
+        };
+      } catch (error) {
+        client.dispose();
+        throw error;
+      }
+    },
+  });
+}

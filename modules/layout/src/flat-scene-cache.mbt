@@ -1,8 +1,8 @@
 ///|
-pub struct SceneBlockCache {
-  priv blocks : Array[SceneBlock?]
-  priv viewport : (Double, Double, StrokeRaster, GlyphRaster)?
-  priv bytes : Int32
+struct SceneBlockCache {
+  blocks : Array[SceneBlock?]
+  viewport : (Double, Double, StrokeRaster, GlyphRaster)?
+  bytes : Int32
 }
 
 ///|

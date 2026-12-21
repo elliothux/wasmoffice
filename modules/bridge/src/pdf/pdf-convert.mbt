@@ -1,22 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct ConvertRequest {
-  revision : @common.RequestInt
-  pages : PdfPages
-  format : String
-  acceptLoss : Bool
-  budget : @common.RequestArchiveBudget
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(ToJson)
-priv struct ConvertedPage {
-  source : String
-  target : Int32
-}
-
-///|
 #derive(ToJson)
 priv struct ConversionResponse {
   revision : Int32
@@ -25,7 +7,7 @@ priv struct ConversionResponse {
   reason : String
   warnings : Array[String]
   diagnostics : Array[@convert.ConversionDiagnostic]
-  pages : Array[ConvertedPage]
+  pages : Array[@proto.PdfConvertedPage]
   bytes : Json
 }
 
@@ -40,14 +22,15 @@ let conversion_handlers : Map[
         "invalid-budget", "Explicit Office output budget is required",
       )
     }
-    let command : ConvertRequest = @common.request(input)
+    check_pdf_pages_input(input, "pages")
+    let command : @proto.ConvertPdfOfficeRequest = @common.request(input)
     let result = @convert.convert(
       session,
       command.revision.value,
-      command.pages.value,
+      check_pdf_pages(command.pages),
       command.format,
       command.acceptLoss,
-      command.budget.value,
+      @common.archive_budget_value(command.budget),
       context.probe,
       command.profile.value,
       decoded=context.images,

@@ -1,2 +1,3 @@
 export * from "./pdf.js";
-export { openPdf } from "./engine.js";
+export * from "./protocol.generated.js";
+export { openPdf, instantiatePdf } from "./engine.js";

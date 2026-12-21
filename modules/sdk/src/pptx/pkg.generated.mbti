@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/pptx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type PptxSession
+pub fn PptxSession::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn PptxSession::add_slide(Self) -> @json.Json raise @failure.Failure
+pub fn PptxSession::close(Self) -> Unit
+pub fn PptxSession::create(budget? : @common.ArchiveBudget) -> Self raise @failure.Failure
+pub fn PptxSession::export_pdf(Self, all? : Bool, hidden? : Bool, profile? : Map[String, String], output_bytes? : Int32) -> Bytes raise @failure.Failure
+pub fn PptxSession::open(Bytes, budget? : @common.ArchiveBudget) -> Self raise @failure.Failure
+pub fn PptxSession::query(Self) -> @json.Json raise @failure.Failure
+pub fn PptxSession::redo(Self) -> @json.Json raise @failure.Failure
+pub fn PptxSession::replace_all_text(Self, String, String, slide? : String, match_case? : Bool, whole_word? : Bool, profile? : Map[String, String]) -> (Int32, @json.Json) raise @failure.Failure
+pub fn PptxSession::replace_image(Self, String, String, Bytes) -> @json.Json raise @failure.Failure
+pub fn PptxSession::revision(Self) -> Int32 raise @failure.Failure
+pub fn PptxSession::save(Self) -> Bytes raise @failure.Failure
+pub fn PptxSession::slides(Self) -> @json.Json raise @failure.Failure
+pub fn PptxSession::undo(Self, redo? : Bool) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

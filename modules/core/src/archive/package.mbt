@@ -109,16 +109,16 @@ fn validate_budget(
 }
 
 ///|
-pub struct Reader {
-  priv source : Source
-  priv budget : Budget
-  priv central_start : Int64
-  priv central : BytesView
-  priv count : Int32
-  priv index : Map[String, Entry]
-  priv ranges : Array[(Int64, Int64)]
-  priv mut cursor : Int32
-  priv mut finished : Bool
+struct Reader {
+  source : Source
+  budget : Budget
+  central_start : Int64
+  central : BytesView
+  count : Int32
+  index : Map[String, Entry]
+  ranges : Array[(Int64, Int64)]
+  mut cursor : Int32
+  mut finished : Bool
 }
 
 ///|

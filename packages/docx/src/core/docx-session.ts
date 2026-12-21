@@ -1,3 +1,4 @@
+import type { WasmExports } from "@wasmoffice/wasm";
 import {
   OfficeSession,
   DocumentError,
@@ -34,7 +35,7 @@ export class FoundationSession extends OfficeSession<DocxInputLimits> {
     },
   };
 
-  constructor(exports: WebAssembly.Exports, handle: unknown) {
+  constructor(exports: WasmExports, handle: unknown) {
     super(exports, handle, "docx");
   }
 

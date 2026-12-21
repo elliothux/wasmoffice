@@ -44,13 +44,6 @@ priv struct InkOperationRequest {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct InkEraseRequest {
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-}
-
-///|
 fn Context::ink_operation(
   self : Context,
   session : @model.Session,
@@ -76,7 +69,7 @@ fn Context::ink_operation(
         images=self.images,
       )
     "erase" => {
-      let point : InkEraseRequest = @common.request(request)
+      let point : @proto.EraseDocxInkRequest = @common.request(request)
       session.erase_ink(revision, layout, page, point.x.value, point.y.value)
     }
     _ => @failure.reject("invalid-operation", "Unknown ink action")

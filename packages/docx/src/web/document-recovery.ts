@@ -20,6 +20,7 @@ export async function recoverDocxState(
   revision: number,
   history: "undo" | "redo" | undefined,
   assertOpen: () => void,
+  verify?: () => void,
 ) {
   const state = await cancelDocxDrawingGesture(client);
   assertOpen();
@@ -30,6 +31,7 @@ export async function recoverDocxState(
       "",
       -1,
     );
+  if (history) verify?.();
   const result = history
     ? await client.execute({
         operation: history === "undo" ? "undoDocx" : "redoDocx",

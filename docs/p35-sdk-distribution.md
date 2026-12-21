@@ -2,11 +2,11 @@
 
 复用已验收的本地包，按渠道验证和分发同一构建。
 
-状态为 `planned`。功能优先级 P2。依赖 [P24](p24-sdk-local-delivery.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 范围与已有决策
 
-接续 [P24 本地交付](p24-sdk-local-delivery.md)。本阶段只承担版本化托管、额外渠道和正式发布流程。复用 P24 的九包候选、许可、依赖清单和原样消费验证。2026-12-10 确定 React 包路径和 mooncakes 的公开边界。版本策略和首次正式发布范围仍待确定。默认只做演练。
+接续 [P24 本地交付](implemented/p24-sdk-local-delivery.md)。本阶段只承担版本化托管、额外渠道和正式发布流程。复用 P24 的九包候选、许可、依赖清单和原样消费验证。2026-12-10 确定 React 包路径和 mooncakes 的公开边界。版本策略和首次正式发布范围仍待确定。默认只做演练。
 
 ### 已登记名称（首次发布前复核）
 
@@ -46,7 +46,7 @@ React 包名落在已占用的 `@wasmoffice/*` 组织内，不需要额外占名
 
 | 发布单元 | 后端 | 说明 |
 | --- | --- | --- |
-| npm `@wasmoffice/wasm` 与四个领域包（浏览器 Worker） | wasm-gc | 现状固定。核对原始导入与内建字符串选项，用 `builtins: ["js-string"]` 与 `importedStringConstants: ""` 编译后没有自定义宿主函数导入 |
+| npm `@wasmoffice/wasm` 与四个领域包（浏览器 Worker） | wasm-gc | 现状固定。核对原始导入与内建字符串选项，用 `builtins: ["js-string"]` 与 `importedStringConstants: "_"` 编译后没有自定义宿主函数导入 |
 | npm `@wasmoffice/ui` 与 `@wasmoffice/react` | 无 MoonBit 后端 | 纯 TypeScript 与 JSX；运行时加载同一份 wasm-gc 引擎 |
 | Node 与 Bun 无 DOM 路径 | 同一份 wasm-gc | 不另编 |
 | Cloudflare 资产 | 同一份 wasm-gc | `engineBuildIds` 必须与 npm 一致 |

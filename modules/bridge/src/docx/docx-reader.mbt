@@ -64,13 +64,6 @@ fn DocxRange::index(self : DocxRange) -> @model.Session raise @failure.Failure {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct DocxReaderRequest {
-  size : @common.RequestInt64
-  budget : @common.RequestArchiveBudget
-}
-
-///|
 fn Context::start_docx_reader(
   self : Context,
   input : Json,
@@ -79,8 +72,13 @@ fn Context::start_docx_reader(
   guard self.ranged is None else {
     @failure.reject("invalid-operation", "DOCX source reader is already open")
   }
-  let source : DocxReaderRequest = @common.request(input)
-  self.ranged = Some(DocxRange::new(source.size.value, source.budget.value))
+  let source : @common.StartReaderRequest = @common.request(input)
+  self.ranged = Some(
+    DocxRange::new(
+      source.size.value,
+      @common.archive_budget_value(source.budget),
+    ),
+  )
   Json::null()
 }
 
@@ -115,7 +113,9 @@ fn Context::target_docx_reader(self : Context) -> Json raise @failure.Failure {
     }
   }
   ranged.ranges.require_ranges()
-  self.docx = ranged.session
+  self.docx = ranged.session.map(session => {
+    @sdk_host.DocxHost::from_model(session, self.probe)
+  })
   ranged.session = None
   ranged.ranges.clear()
   result
@@ -123,14 +123,14 @@ fn Context::target_docx_reader(self : Context) -> Json raise @failure.Failure {
 
 ///|
 fn Context::begin_docx_stream(self : Context) -> Json raise @failure.Failure {
-  guard self.docx is Some(session) else {
+  guard self.docx is Some(host) else {
     @failure.reject("invalid-operation", "Open a DOCX session first")
   }
   if self.stream is Some(writer) {
     writer.cancel()
     self.stream = None
   }
-  self.stream = Some(session.start_stream_save())
+  self.stream = Some(host.model().start_stream_save())
   { "started": true }
 }
 

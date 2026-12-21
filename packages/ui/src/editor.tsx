@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import "./singleton.js";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import css from "../dist/styles.js";
@@ -14,16 +15,17 @@ import type {
 } from "./types.js";
 
 type ProductFactory<
-  O extends EditorOptions,
+  O extends EditorOptions<E, F>,
   E extends EditorHost,
   F extends Product<E>["format"],
 > = (options: O) => Product<E> & { readonly format: F };
 
 type EditorProps<
-  O extends EditorOptions,
+  O extends EditorOptions<E, F>,
   E extends EditorHost,
   F extends Product<E>["format"],
 > = EditorEvents<MountedProduct<E, F>> & {
+  editorRef?: Ref<MountedProduct<E, F>> | undefined;
   options: O;
   product: ProductFactory<O, E, F>;
   onRelease?: () => void;
@@ -32,15 +34,29 @@ type EditorProps<
 interface Binding<E extends EditorHost, F extends Product<E>["format"]> {
   controller: EditorController<E>;
   handle: MountedProduct<E, F>;
+  shadow: ShadowRoot;
   target: HTMLElement;
   portal: HTMLElement;
   active: boolean;
   started: boolean;
 }
 
+function assignRef<T>(
+  ref: Ref<T> | undefined,
+  value: T | null,
+): (() => void) | undefined {
+  if (!ref) return undefined;
+  if (typeof ref === "function") {
+    const cleanup = ref(value);
+    return typeof cleanup === "function" ? cleanup : undefined;
+  }
+  ref.current = value;
+  return undefined;
+}
+
 /** The host's React tree owns the shell; a portal retains Shadow DOM isolation. */
 export function ProductEditor<
-  O extends EditorOptions,
+  O extends EditorOptions<E, F>,
   E extends EditorHost,
   F extends Product<E>["format"],
 >(props: EditorProps<O, E, F>) {
@@ -48,6 +64,7 @@ export function ProductEditor<
   const initial = useRef(props);
   const current = useRef(props);
   const [binding, setBinding] = useState<Binding<E, F>>();
+  const [ready, setReady] = useState(false);
   const [failure, setFailure] = useState<string>();
   useLayoutEffect(() => {
     current.current = props;
@@ -89,6 +106,7 @@ export function ProductEditor<
     );
     const session: Binding<E, F> = {
       controller,
+      shadow,
       target,
       portal,
       active: true,
@@ -115,6 +133,8 @@ export function ProductEditor<
         },
       },
     };
+    controller.mountedHandle = session.handle;
+    setReady(false);
     setBinding(session);
     return () => {
       host.current = null;
@@ -134,27 +154,78 @@ export function ProductEditor<
     binding.controller.updatePresentation(props.options);
   }, [binding, props.options]);
 
+  // Reversible effect for React 19 Strict Mode: attach/detach ShadowRoot shortcut listener.
   useLayoutEffect(() => {
-    if (!binding?.active || binding.started) return;
-    binding.started = true;
+    if (!binding?.active) return;
+    return binding.controller.commands.attachRoot(binding.shadow);
+  }, [binding]);
+
+  // Reversible effect for React 19 Strict Mode: bind ref only once initialized and active.
+  useLayoutEffect(() => {
+    if (!binding?.active || !ready) return;
+    const ref = props.editorRef ?? props.ref;
+    const cleanupRef = assignRef(ref, binding.handle);
+    return () => {
+      if (cleanupRef) {
+        cleanupRef();
+      } else {
+        assignRef(ref, null);
+      }
+    };
+  }, [binding, ready, props.editorRef, props.ref]);
+
+  // Reversible effect for React 19 Strict Mode: subscribe to document changes.
+  useLayoutEffect(() => {
+    if (!binding?.active) return;
     const { controller, handle } = binding;
     let previous: ReturnType<typeof handle.getSnapshot> | undefined;
-    controller.subscribe(() => {
+    const unsubscribe = controller.subscribe(() => {
       const snapshot = controller.getUiSnapshot().document;
       if (binding.active && snapshot && snapshot !== previous) {
         previous = snapshot;
         current.current.onChange?.(snapshot);
       }
     });
+    return () => {
+      unsubscribe();
+    };
+  }, [binding]);
+
+  // Reversible effect for React 19 Strict Mode: register/unregister declarative commands.
+  useLayoutEffect(() => {
+    if (!binding?.active || !props.options.commands?.length) return;
+    const disposers: (() => void)[] = [];
+    try {
+      for (const definition of props.options.commands) {
+        disposers.push(binding.controller.commands.register(definition));
+      }
+    } catch (error) {
+      for (const dispose of disposers.reverse()) dispose();
+      current.current.onError?.(error);
+      return;
+    }
+    return () => {
+      for (const dispose of disposers.reverse()) dispose();
+    };
+  }, [binding, props.options.commands]);
+
+  useLayoutEffect(() => {
+    if (!binding?.active || binding.started) return;
+    binding.started = true;
+    const { controller, handle } = binding;
     // NativeSlot is attached before candidate layout begins.
     void controller
       .initialize()
       .then(
         () => {
-          if (binding.active) current.current.onReady?.(handle);
+          if (binding.active) {
+            flushSync(() => setReady(true));
+            current.current.onReady?.(handle);
+          }
         },
         async (error: unknown) => {
           if (!binding.active) return;
+          setReady(false);
           setFailure(controller.errorMessage(error));
           try {
             await controller.dispose();
@@ -191,7 +262,7 @@ export function ProductEditor<
 }
 
 export async function mountProduct<
-  O extends EditorOptions,
+  O extends EditorOptions<E, F>,
   E extends EditorHost,
   F extends Product<E>["format"],
 >(

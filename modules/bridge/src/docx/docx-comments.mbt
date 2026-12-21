@@ -30,14 +30,14 @@ fn docx_comment_edit(
       6,
     ) => {
       let input : CommentAuthorRequest = @common.request(change)
-      let selection : SelectionRequest = @common.request(selection)
+      let selection : @proto.DocxSelection = @common.request(selection)
       if action == "add" {
         @model.AddComment(
           input.text,
           input.author,
           input.initials,
           input.date,
-          selection.selection(),
+          selection_value(selection),
         )
       } else {
         @model.AddWordComment(
@@ -45,7 +45,7 @@ fn docx_comment_edit(
           input.author,
           input.initials,
           input.date,
-          selection.selection(),
+          selection_value(selection),
         )
       }
     }

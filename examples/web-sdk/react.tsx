@@ -4,7 +4,7 @@ import {
   DocxEditor,
   type EditorOptions,
   type MountedEditor,
-} from "@wasmoffice/docx/react";
+} from "@wasmoffice/react/docx";
 import {
   EditorColorPalette,
   EditorCommandButton,

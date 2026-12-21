@@ -15,7 +15,7 @@ export function createWorkbookRecovery(
     install(state: XlsxQuery, clearRecovery?: boolean): Promise<void>;
   },
 ) {
-  const refresh = (redo?: boolean) => {
+  const refresh = (redo?: boolean, verify?: () => void) => {
     const apply = () =>
       queue.run(async () => {
         if (redo !== undefined) {
@@ -25,15 +25,21 @@ export function createWorkbookRecovery(
               "Finish or cancel the draft before workbook history",
             );
         }
+        const initialRevision = host.state().revision;
         let state =
           redo === undefined || host.blocked()
             ? await client().execute({ operation: "queryXlsx" })
             : host.state();
-        if (redo !== undefined)
+        if (redo !== undefined) {
+          if (verify && state.revision !== initialRevision) {
+            throw new Error("Document target changed before command execution");
+          }
+          verify?.();
           state = await client().execute({
             operation: redo ? "redoXlsx" : "undoXlsx",
             revision: state.revision,
           });
+        }
         queue.viewportGeneration++;
         await host.install(state);
       }, true);
@@ -52,8 +58,8 @@ export function createWorkbookRecovery(
       await host.install(state, false);
     }, true);
   return {
-    undo: () => refresh(false),
-    redo: () => refresh(true),
+    undo: (verify?: () => void) => refresh(false, verify),
+    redo: (verify?: () => void) => refresh(true, verify),
     refresh: () => refresh(),
     select,
   };

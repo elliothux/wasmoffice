@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/xlsx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type XlsxSession
+pub fn XlsxSession::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn XlsxSession::close(Self) -> Unit
+pub fn XlsxSession::create(budget? : @common.ArchiveBudget, date? : String) -> Self raise @failure.Failure
+pub fn XlsxSession::export_pdf(Self, sheet? : String, profile? : Map[String, String], output_bytes? : Int32) -> Bytes raise @failure.Failure
+pub fn XlsxSession::get_cell(Self, String, String) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::open(Bytes, budget? : @common.ArchiveBudget, date? : String) -> Self raise @failure.Failure
+pub fn XlsxSession::query(Self, sheet? : String, range? : String) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::recalculate(Self, date? : String) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::redo(Self) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::replace_cell(Self, String, String, String, literal? : Bool) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::revision(Self) -> Int32 raise @failure.Failure
+pub fn XlsxSession::save(Self) -> Bytes raise @failure.Failure
+pub fn XlsxSession::set_cell(Self, String, String, String, literal? : Bool) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::set_formula(Self, String, String, String) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::sheets(Self) -> @json.Json raise @failure.Failure
+pub fn XlsxSession::undo(Self, redo? : Bool) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

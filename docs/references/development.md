@@ -9,16 +9,21 @@
 | `modules/core` | text、failure、archive、XML 与 OPC；不依赖浏览器 |
 | `modules/layout` | 字体塑形、分页、几何、图表/数学及绘制结果 |
 | `modules/formats/src/docx`、`xlsx`、`pptx`、`pdf` | 各格式的权威状态、事务、读写与编辑语义 |
-| `modules/bridge/src/common` | 有界字段/字节解析、字体输入、错误响应 |
+| `modules/protocol` | 公共与四格式全部 418 项操作（355 公开 + 63 内部含 12 项恢复分发）的请求/结果结构与校验策略；418 项 `typedRequest: true`、409 项 `typedResult: true`、9 项显式不透明 JSON 别名 |
+| `modules/sdk` | `internal/*` 共享内核、`wasmoffice/sdk/host` 宿主入口与 MoonBit 类型化会话（统一 `DefaultExportPdfBytes`）；不公开格式内部 AST |
+| `modules/bridge/src/common` | 复用 `wasmoffice/protocol/common` 的有界字段/字节解析、字体输入、错误响应；目标无关 |
 | `modules/bridge/src/docx`、`xlsx`、`pptx`、`pdf` | 各格式独立上下文、命令、资源与关闭 |
-| `modules/bridge/src/probe` | 独立文本 POC 测试入口，不进入格式引擎导出 |
-| `packages/wasm` | 共享 Wasm、构建身份、Loader 和基础 ABI；不导入格式绑定 |
-| `packages/web-core` | 通用连接、原生输入、剪贴板、Renderer、Canvas 与快照 |
-| `packages/ui` | 共用产品外壳、控件、本地化、样式和文件生命周期 |
-| `packages/docx`、`xlsx`、`pptx`、`pdf` | 各自的绑定、协议、Worker、浏览器编辑宿主及 React 面板 |
-| `packages/devtools` | 独立快照检查面板；产品包不依赖它 |
+| `modules/ffi-wasm` | 四格式 Wasm 导出、64 KiB 线性内存暂存页与文本 `probe` |
+| `modules/ffi-native` | 复用 `bridge` 的原生 C 后端目标与字节探针 |
+| `packages/wasm` | 共享 Wasm、构建身份、Loader、基础 ABI、`resolveBrowserResources` 与 `wasmoffice-assets` CLI |
+| `packages/web-core` | 通用连接、共享命令注册表、无框架 `mountWebHost`、保存屏障、原生输入、Renderer 与 Canvas |
+| `packages/ui` | 共用产品外壳、控件、本地化、样式、单实例守卫与文件生命周期 |
+| `packages/docx`、`xlsx`、`pptx`、`pdf` | 各自的 `core`、`headless`、`web`（含 `mountWebEditor`）与 `worker` 入口 |
+| `packages/node` | Node 26 ESM SDK（`Docx`、`Xlsx`、`Pptx`、`Pdf`），有界 `node:worker_threads` 池 |
+| `packages/react` | 统一的四格式 React 19 编辑器入口 `@wasmoffice/react/<format>` |
+| `packages/devtools` | 独立快照检查面板；产品包与发布归档不依赖它 |
 
-MoonBit workspace 保留 `core`、`layout`、`formats`、`bridge` 四个 module，以真实 package 分工。DOCX/PPTX 的嵌入工作簿继续复用 XLSX 核心，Office PDF 输出继续复用 PDF writer；这不引入其他格式的前端编辑器。公开类型留在其所属公共 package，跨包移动后的接口由 `moon info` 生成。
+MoonBit workspace 分为 `core`、`layout`、`formats`、`protocol`、`sdk`、`bridge`、`ffi-wasm`、`ffi-native` 八个无环 module。DOCX/PPTX 的嵌入工作簿继续复用 XLSX 核心，Office PDF 输出继续复用 PDF writer；这不引入其他格式的前端编辑器。公开类型留在其所属公共 package，跨包移动后的接口由 `moon info` 生成。
 
 四个编辑宿主使用 `web-core/command-queue` 共用有界排队、空闲屏障和代次管理，每个编辑器持有自己的实例。输入法、草稿、错误恢复、后台重绘和关闭策略归领域宿主；DOCX 的恢复屏障在已接受工作之后执行。Office 队列上限为 64 项，PDF 为 128 项。
 
@@ -38,23 +43,26 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 四个引擎通过 `@wasmoffice/wasm/<format>.wasm` 分发，文件名分别为 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 和 `pdf.wasm`。`loadDocumentAssets` 按格式获取引擎和对应 Worker URL。宿主也可以向 `loadEngine` 提供该资产的绝对 URL 和 `@wasmoffice/wasm/engine-source` 的对应 `engineBuildIds` 字段。核心与 Worker 使用相同的编译模块。
 
-一个 Bun workspace 管理 `packages/*`，公开依赖由根 `bun.lock` 固定。领域包对 wasm/web-core 使用精确版本；React、React DOM 和公共 UI 是领域 React 入口的可选 peer。消费 React 入口时显式安装这些固定版本。`core`、`web` 不需要 React。
+一个 Bun workspace 管理 `packages/*`，公开依赖由根 `bun.lock` 固定，版本与 ABI 由根 [`sdk-release.json`](../../sdk-release.json) 统一管理。`@wasmoffice/react` 依赖四个领域包、`@wasmoffice/wasm` 与 `@wasmoffice/web-core`，并以固定版本声明 `react`、`react-dom` 和 `@wasmoffice/ui` 为必需 peer。消费 React 入口时显式安装这些固定版本。领域 `core`、`web` 和 `@wasmoffice/node` 不需要 React。
 
 ## 公开入口与共享加载
 
-四个领域包提供 `core`、`headless`、`web`、`react`、`worker` 子路径。
+四个领域包提供 `core`、`headless`、`web`、`worker` 子路径；React 与 Node 入口分别由 `@wasmoffice/react/<format>` 与 `@wasmoffice/node` 提供。
 
 | 入口 | 内容 |
 | --- | --- |
-| `@wasmoffice/<format>/core` | 格式类型、校验和同步会话；`openDocx`、`openXlsx`、`openPptx` 或 `openPdf` |
+| `@wasmoffice/<format>/core` | 格式类型、生成协议（`protocol.generated.ts`）、校验和同步会话；`openDocx`、`openXlsx`、`openPptx` 或 `openPdf` |
 | `@wasmoffice/<format>/headless` | 异步 Worker 会话；`DocxWorkerSession`、`XlsxWorkerSession`、`PptxWorkerSession` 或 `PdfWorkerSession` |
-| `@wasmoffice/<format>/web` | Client 与框架无关的编辑宿主 |
-| `@wasmoffice/<format>/react` | `DocxEditor`、`XlsxEditor`、`PptxEditor` 或 `PdfEditor`，以及命令式 `mountEditor` |
+| `@wasmoffice/<format>/web` | Client、框架无关的编辑宿主与统一 `mountWebEditor` |
+| `@wasmoffice/react/<format>` | `DocxEditor`、`XlsxEditor`、`PptxEditor` 或 `PdfEditor`（React 19 `ref`），以及命令式 `mountEditor` |
+| `@wasmoffice/node` | Node 26 ESM 命名导出 `Docx`、`Xlsx`、`Pptx`、`Pdf`（18 个高层原子操作与 `execute`） |
 | `@wasmoffice/<format>/worker` | 本格式的独立 Worker 资源 |
-| `@wasmoffice/wasm` | `loadEngine`、不透明 `EngineHandle` 与公共错误 |
+| `@wasmoffice/wasm` | `loadEngine`、不透明 `EngineHandle`、`WasmExports` 与公共错误 |
 | `@wasmoffice/wasm/<format>.wasm` | 单格式引擎 |
-| `@wasmoffice/wasm/engine-source` | 按单格式产物生成的 `engineBuildIds` |
-| `@wasmoffice/wasm/assets` | `documentAssets` 解析静态资源位置，`loadDocumentAssets` 加载对应格式引擎 |
+| `@wasmoffice/wasm/engine-source` | 按单格式产物生成的 `engineBuildIds`、`sdkVersion`、`sdkAbi` 与核心限额 |
+| `@wasmoffice/wasm/protocol-manifest` | 由 `tools/gen-sdk` 生成的公共协议元数据 |
+| `@wasmoffice/wasm/assets` | `documentAssets`、`loadDocumentAssets` 与 `resolveBrowserResources`（默认同源 `/wasmoffice/asset-manifest.json`） |
+| `wasmoffice-assets` CLI | 校验 SHA-256 与 ABI 19 后复制引擎、Worker、随包字体与清单至静态目录 |
 
 `loadEngine(source, signal?)` 接受 `{ url, build }`、`Uint8Array` 或已编译的 `WebAssembly.Module`。相同 URL 和构建身份复用获取和编译结果，缓存最多四个引擎来源。加载失败后可重试。取消只结束当前等待者，其他调用方继续等待。Node 从文件读取 Wasm 字节后调用 Loader。
 
@@ -132,7 +140,7 @@ DOCX 的 `FoundationSession` 与 `FoundationClient` 使用同一模式。Session
 
 字体由宿主显式提供。单次输入上限由核心 `inputLimits` 提供，Session 缓存结果，Worker 初始化时带回连接。发送前共用 `checkFontInput`。累计字体预算见[共享格式合同](formats/shared.md)。
 
-ABI 19 用 `js-string` 传递请求 JSON 和文本，用线性内存中的 64 KiB 暂存区分块传递 `Uint8Array`。请求可带多个按索引读取的附件。响应中的输出槽位只读取一次。加载器启用 `js-string` 和空模块名的导入字符串常量，无需宿主函数。空模块名减少每条字符串导入的二进制开销。Worker 将独占的场景 `ArrayBuffer` 和位图作为 transferable 发送。场景内含区域偏移、绘制指令和 UTF-8 字符串表。Renderer 位于 `@wasmoffice/web-core/drawing`，绘制合同位于 `@wasmoffice/wasm/abi/drawing`。
+ABI 19 用 `js-string` 传递请求 JSON 和文本，用线性内存中的 64 KiB 暂存区分块传递 `Uint8Array`。请求可带多个按索引读取的附件。响应中的输出槽位只读取一次。加载器启用 `js-string` 和 `"_"` 模块名的导入字符串常量，无需宿主函数。`"_"` 模块名兼容 MoonBit `0.1.20261218` 的 response-file 参数编码。Worker 将独占的场景 `ArrayBuffer` 和位图作为 transferable 发送。场景内含区域偏移、绘制指令和 UTF-8 字符串表。Renderer 位于 `@wasmoffice/web-core/drawing`，绘制合同位于 `@wasmoffice/wasm/abi/drawing`。
 
 编辑帧把命令、提交状态和绘制结果放在一次 Worker 往返中。若提交成功后绘制失败，响应仍携带已提交修订。PPTX 母版与布局、XLSX 工作表与表格样式、PDF 页面与表单选项的目录版本按会话保留。新版本携带完整值，同版本可只携带索引和版本。释放会话时清除保留数据。
 
@@ -140,9 +148,9 @@ PPTX 查询还返回导入文件、图片/海报、媒体及 RGBA 注册限额�
 
 DOCX、XLSX、PDF 的 Session 与 Client 也返回各自的输入限额；Editor 的 `inputLimits` 字段复用初始化结果。`checkDocxByteInput/checkXlsxByteInput/checkPdfByteInput` 与共享 `checkByteInput` 在编码或结构化克隆前执行。既有图片和 PDF 文件选择入口在读取文件前使用同一查询。具体字段与累计预算的区别归[共享格式合同](formats/shared.md#输入字节限额)。
 
-PDF 的全部 67 项公开命令与内部 `inputLimits` 已使用类型化请求及私有查找表分发。创建、打开与预算查询使用独立的生命周期表；候选会话查询成功后才关闭旧会话。非负整数、有限数和显式字体配置分别使用 bridge 共有的 `RequestInt/RequestNumber/RequestProfile`，保留原边界检查。固定工具链的默认整数解码会截断小数，默认 Double 解码接受字符串 `"NaN"`，不能直接用于这些输入。结构解码失败仍返回 `invalid-operation`、空 `part` 和 `offset=-1`；消息提供字段路径和解码原因。缺失显式预算仍返回 `invalid-budget`。会话准入先于解码，模型错误沿原错误封装返回。
+PDF 的全部 72 项公开命令与内部传输入口（共 85 项协议操作）已使用类型化请求及私有查找表分发。创建、打开与预算查询使用独立的生命周期表；候选会话查询成功后才关闭旧会话。非负整数、有限数和显式字体配置分别使用 bridge 共有的 `RequestInt/RequestNumber/RequestProfile`，保留原边界检查。固定工具链的默认整数解码会截断小数，默认 Double 解码接受字符串 `"NaN"`，不能直接用于这些输入。结构解码失败仍返回 `invalid-operation`、空 `part` 和 `offset=-1`；消息提供字段路径和解码原因。缺失显式预算仍返回 `invalid-budget`。会话准入先于解码，模型错误沿原错误封装返回。
 
-XLSX 的全部 71 个顶层 ABI 入口已采用类型化解码和查表分发：62 项已打开会话操作、4 项保留特殊准入的分析操作、5 项生命周期和查询。原有会话准入、精确字段、列表与资源限额保持。Office 归档预算使用共有的 `RequestArchiveBudget`，保留七个严格整数字段与显式预算要求。透视表、分列、去重、合并计算、小计和排序的设置也使用类型化解码。打印响应使用 `derive(ToJson)`。
+XLSX 的 81 项公开命令与 19 项内部入口（共 100 项协议操作，含原 71 项顶层 ABI 入口迁移结果）已采用类型化解码和查表分发。原有会话准入、精确字段、列表与资源限额保持。Office 归档预算使用共有的 `RequestArchiveBudget`，保留七个严格整数字段与显式预算要求。透视表、分列、去重、合并计算、小计和排序的设置也使用类型化解码。打印响应使用 `derive(ToJson)`。
 
 DOCX/PPTX 的创建和打开、PDF 转 Office 也复用该归档预算解码，已删除重复结构及字段映射。PDF 自身的 `PdfBudget` 继续由 PDF 核心定义。
 
@@ -160,23 +168,19 @@ DOCX 的 125 个顶层入口已迁移到查表分发。位置、选区、输入�
 
 ## 默认 Web UI
 
-容器需要可测量的高度。格式由 React 入口确定，options 不再传 `format`：
+容器需要可测量的高度。格式由 `@wasmoffice/react/<format>` 入口确定，options 不再传 `format`：
 
 ```js
-import { loadDocumentAssets } from "@wasmoffice/wasm/assets";
+import { mountEditor } from "@wasmoffice/react/docx";
 
-const { engine, workerUrl } = await loadDocumentAssets(
-  "docx",
-  new URL("/assets/", location.href),
-);
-const { mountEditor } = await import("@wasmoffice/docx/react");
 const mounted = await mountEditor(container, {
   document: { name: "example.docx", bytes: docxBytes },
-  resources: { engine, workerUrl, fonts, profile },
   locale: "zh-CN",
   onSave: persistDocument,
 });
 ```
+
+默认情况下，浏览器入口通过 `resolveBrowserResources` 读取同源 `/wasmoffice/asset-manifest.json`（由 `wasmoffice-assets copy --out public/wasmoffice` 复制），并校验版本、ABI、路径边界与 Wasm/Worker/字体字节 SHA-256。如需自定义加载，也可显式传入 `resources: { engine, workerUrl, fonts, profile }`。
 
 URL、字体、profile、容器和保存回调由宿主供应。四种格式入口支持 `{ name, blank: true }` 和挂载后的 `create({ name })`；PDF 核心直接创建空白页树。`core`/`web` 可独立接入，自定义 UI 复用已有编辑器队列。
 
@@ -188,15 +192,21 @@ Tailwind 在构建时扫描共用控件及领域面板，省略 Preflight。生�
 
 ## 命令与开发预览
 
-使用 `moon-toolchain` 固定的 Moon CLI 0.1.20261126 和 `.bun-version` 固定的 Bun 1.4.2。安装 MoonBit 官方归档 `1.0.0-rc1+3c0520448`，运行 `moon version --all` 核对 CLI 和编译器。升级后使用 `bun run format` 和 `bun run api` 更新源文件格式和生成接口。
+使用 `moon-toolchain` 固定的 Moon CLI 0.1.20261218 和 `.bun-version` 固定的 Bun 1.5.0。安装 MoonBit 官方归档 `1.0.0-rc3+cb8f75789-nightly`，运行 `moon version --all` 核对 CLI 和编译器。升级后使用 `bun run format` 和 `bun run api` 更新源文件格式和生成接口。
 
 ```sh
 bun install --frozen-lockfile
+bun run gen:sdk
+bun run check:sdk
+bun run check:lines
 bun run build
 bun run check
+bun run pack:sdk
 bun run api
 bun run preview
 ```
+
+`gen:sdk` 运行 `tools/gen-sdk`（已按 `parse.mbt`、`verify.mbt`、`emit.mbt`、`main.mbt` 拆分），从 `sdk-release.json`、`modules/protocol`（含 `operations*.mbt`、`types*.mbt`、`results.mbt`）、`modules/bridge/src/common/recovery.mbt` 与 `.mbti` 生成 `packages/wasm/src/protocol-manifest.generated.ts` 和四格式 `packages/{docx,xlsx,pptx,pdf}/src/core/protocol.generated.ts`（`check:sdk` 以 `--check` 校验漂移；这 5 个文件在 `.prettierignore` 中显式列出，`*.generated.*` 仅在 `tools/check-line-limit.mbtx` 与 `.oxlintrc.json` 中豁免 1000 行硬上限，仍受 `oxlint` 其余规则校验）。当前 418 条逻辑操作（去重后 415 个独立 wire）均为 `typedRequest: true`，409 项标为 `typedResult: true`（含若干 `unknown` 字段），其余 9 项（DOCX `layout` 与 PPTX 8 项手势操作）标为 `typedResult: false`。`check:lines` 校验 `modules/`、`packages/`、`tools/`、`examples/`（缺失显式根目录即失败；覆盖 CSS/JS/TS/MoonBit、CR-only 换行与意外符号链接）不超过 1000 行；`.oxlintrc.json` 同步限定 `packages/*/dist/**` 与 `examples/*/dist/**` 忽略范围，`test-lab/package.json` 及 `test-lab/tools/loop.mbtx` 均接入独立 `check:lines` 与 `--config ../.oxlintrc.json` 的 `lint`。`pack:sdk` 运行 `tools/pack-sdk`（已按 `scan.mbt`、`main.mbt` 拆分），在每轮独立暂存目录审计 9 个同版归档后通过原子锁与 `errdefer` 成对切换 `.temp/p24/tarballs/` 与 `tarballs-manifest.json`。浏览器端 `resolveBrowserResources` 对清单执行结构校验并有界读取 Wasm、Worker 与字体，再与随包 `assetManifest` 摘要核对；为兼容 CSP `worker-src 'self'`（`new Worker` 缺乏原生 SRI），同源 Worker 保持 URL 加载并做预检校验，依赖不可变可信同源部署。
 
 `build` 先准备固定依赖并编译 MoonBit。随后 `tools/build-packages.mbtx` 分发 Wasm、构建公共层和领域层、打包各格式 Worker 并生成声明文件。领域 ESM 保留对共享包的外部导入。普通 JS 示例由 `tools/build-example.mbtx` 生成分块产物。公开构建独立于 `test-lab`。首次构建后执行 TS 检查，发布入口的类型解析到生成的 `.d.ts`。
 
@@ -208,6 +218,6 @@ Vite 直接加载编辑器及公共 TS 源码，dedupe 共享包与 React。开�
 
 DEV 宿主动态导入 `@wasmoffice/devtools` 并调用 `setupDevTools(editor)`，替换或关闭时清理。面板只依赖 `getSnapshot`/`subscribe` 合同。产品包不引用它，生产 Vite 构建排除 DEV 分支。生产预览命令为 `bun node_modules/vite/bin/vite.js build --config examples/dev/vite.config.ts`。
 
-本地消费可分别执行七个包的 `bun pm pack`。消费项目将共享包的 dependencies/overrides 指向同一份本地产物，领域包不再内嵌 Loader。直接加载原生浏览器 ESM 时，import map 的公开子路径和相对 `.js` 导入应指向相同的规范 URL；Worker 已独立 bundle。
+本地消费可执行 `bun run pack:sdk` 生成九个同版 `0.0.1` 归档至 `.temp/p24/tarballs/`（安装映射见 `.temp/p24/tarballs-manifest.json`，排除 `devtools`）。消费项目将内部包的 `dependencies`/`overrides` 指向同一份本地归档；浏览器端可运行 `wasmoffice-assets copy --out public/wasmoffice` 复制经校验的静态资源。直接加载原生浏览器 ESM 时，import map 的公开子路径和相对 `.js` 导入应指向相同的规范 URL；Worker 已独立 bundle。
 
 检查按[测试说明](testing.md)选择相关用例，不因目录迁移重跑全量格式语料或性能矩阵。

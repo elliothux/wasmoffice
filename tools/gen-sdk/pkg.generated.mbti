@@ -1,0 +1,19 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/gen-sdk"
+
+// Values
+
+// Errors
+
+// Types and methods
+type AttachmentRow
+
+type FieldSpec
+
+type OpRow
+
+type StructSpec
+
+// Type aliases
+
+// Traits

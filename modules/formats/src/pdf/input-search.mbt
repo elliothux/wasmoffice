@@ -48,6 +48,34 @@ fn PdfSession::search_text(
 }
 
 ///|
+fn ascii_fold_cu(cu : UInt16) -> UInt16 {
+  if cu >= 65 && cu <= 90 {
+    cu + 32
+  } else {
+    cu
+  }
+}
+
+///|
+fn slice_matches(
+  haystack : String,
+  offset : Int32,
+  query : String,
+  match_case : Bool,
+) -> Bool {
+  if match_case {
+    return haystack[offset:offset + query.length()] == query
+  }
+  for i in 0..<query.length() {
+    if ascii_fold_cu(haystack.code_unit_at(offset + i)) !=
+      ascii_fold_cu(query.code_unit_at(i)) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 pub fn PdfSession::search(
   self : PdfSession,
   revision : Int32,
@@ -55,6 +83,7 @@ pub fn PdfSession::search(
   query : String,
   supplied : @layout.TextProbe,
   profile : Map[String, String],
+  match_case~ : Bool = true,
 ) -> PdfSearch raise @failure.Failure {
   self.check(revision)
   guard !query.is_empty() && query.length() <= SearchTextUnits else {
@@ -65,20 +94,21 @@ pub fn PdfSession::search(
   }
   check_pdf_text(query)
   let text = self.search_text(revision, page, supplied, profile)
-  search_result(text, query)
+  search_result(text, query, match_case~)
 }
 
 ///|
 fn search_result(
   text : PdfText,
   query : String,
+  match_case~ : Bool = true,
 ) -> PdfSearch raise @failure.Failure {
   let hits : Array[PdfSearchHit] = []
   let visible = crop_visible_span_ranges(text.spans)
   let mut offset = 0
   while offset + query.length() <= text.text.length() {
     let end = offset + query.length()
-    if text.text[offset:end] == query &&
+    if slice_matches(text.text, offset, query, match_case) &&
       !text.spans.any(span => {
         (!span.mapped || !visible.contains((span.start, span.end))) &&
         span.start < end &&

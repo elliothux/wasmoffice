@@ -1,0 +1,8 @@
+{
+  "name": "wasmoffice-node-sdk-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

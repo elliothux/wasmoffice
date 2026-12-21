@@ -32,9 +32,7 @@ pub fn Budget::range_file() -> Self
 
 type Entry
 
-pub struct EntryStream {
-  // private fields
-}
+type EntryStream
 pub fn EntryStream::pull(Self) -> (Bytes, Bool) raise @failure.Failure
 
 pub(all) struct HostSpan {
@@ -72,25 +70,19 @@ pub fn Package::stored_span(Self, String) -> (Int64, Int64) raise @failure.Failu
 pub fn Package::validate_change_sizes(Self, Map[String, Int64], removed? : Array[String]) -> Int64 raise @failure.Failure
 pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String]) -> Int64 raise @failure.Failure
 
-pub struct Reader {
-  // private fields
-}
+type Reader
 pub fn Reader::finish(Self) -> Package raise @failure.Failure
 pub fn Reader::open(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
 
 type Source
 
-pub struct StreamWriter {
-  // private fields
-}
+type StreamWriter
 pub fn StreamWriter::cancel(Self) -> Unit
 pub fn StreamWriter::is_validated(Self) -> Bool
 pub fn StreamWriter::take_host(Self) -> HostSpan?
 pub fn StreamWriter::write_next(Self, (Int64, BytesView) -> Unit raise @failure.Failure) -> Bool raise @failure.Failure
 
-pub struct Writer {
-  // private fields
-}
+type Writer
 pub fn Writer::finish(Self, checkpoint? : () -> Unit) -> Bytes raise @failure.Failure
 
 // Type aliases

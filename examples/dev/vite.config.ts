@@ -28,10 +28,14 @@ export default defineConfig({
         find: "@wasmoffice/wasm/engine-source",
         replacement: path("../../packages/wasm/dist/engine-source.js"),
       },
+      {
+        find: "@wasmoffice/wasm/asset-manifest",
+        replacement: path("../../packages/wasm/dist/asset-manifest.js"),
+      },
       ...domains.flatMap((domain) => [
         {
-          find: new RegExp(`^@wasmoffice/${domain}/react$`),
-          replacement: path(`../../packages/${domain}/src/react/index.tsx`),
+          find: new RegExp(`^@wasmoffice/react/${domain}$`),
+          replacement: path(`../../packages/react/src/${domain}/index.tsx`),
         },
         {
           find: new RegExp(`^@wasmoffice/${domain}/core$`),
@@ -40,6 +44,10 @@ export default defineConfig({
         {
           find: new RegExp(`^@wasmoffice/${domain}/web$`),
           replacement: path(`../../packages/${domain}/src/web/index.ts`),
+        },
+        {
+          find: new RegExp(`^@wasmoffice/${domain}/headless$`),
+          replacement: path(`../../packages/${domain}/src/headless.ts`),
         },
         {
           find: `@wasmoffice/${domain}/`,

@@ -1,10 +1,29 @@
 {
   "plugins": ["typescript", "unicorn", "oxc", "promise"],
-  "ignorePatterns": ["**/dist/**", "**/node_modules/**"],
+  "ignorePatterns": [
+    "packages/*/dist/**",
+    "examples/*/dist/**",
+    "**/node_modules/**"
+  ],
   "rules": {
     "typescript/consistent-type-imports": "error",
     "typescript/no-explicit-any": "error",
     "no-unused-vars": "error",
-    "no-unreachable": "error"
-  }
+    "no-unreachable": "error",
+    "max-lines": ["error", { "max": 1000 }]
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.generated.ts",
+        "**/*.generated.tsx",
+        "**/*.generated.js",
+        "**/*.generated.mjs",
+        "**/*.generated.cjs"
+      ],
+      "rules": {
+        "max-lines": "off"
+      }
+    }
+  ]
 }

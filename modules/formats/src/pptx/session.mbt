@@ -2,46 +2,46 @@
 pub const SlideCountLimit : Int32 = 256
 
 ///|
-pub struct Session {
-  priv opc : @opc.Package
-  priv source_checkpoint : () -> Unit raise @failure.Failure
-  priv mut defer_query : Bool
-  priv mut main : Tree
-  priv mut parts : Map[String, @xml.Document]
-  priv mut media : Map[String, Bytes]
-  priv external_media : Map[String, ExternalMedia]
-  priv mut removed : Array[String]
-  priv mut slide_sequence : Int64
-  priv mut layout_sequence : Int64
-  priv mut master_sequence : Int64
-  priv cache : SourceCache
-  priv budget : @archive.Budget
-  priv mut width : Double
-  priv mut height : Double
-  priv mut slides : Array[Slide]
-  priv mut last_slide : String
-  priv mut source_view : Slide?
-  priv mut selection : Selection
-  priv mut revision : Int32
-  priv mut content_revision : Int32
-  priv history : Array[History]
-  priv redo : Array[History]
-  priv mut history_bytes : Int32
-  priv mut input_group : Int32?
-  priv mut candidate : Candidate?
-  priv mut relationship_snapshot : RelationshipSnapshot?
-  priv mut slide_stats : Map[String, SlideStats]
-  priv mut paint_cache : SlidePaintCache?
-  priv mut object_queries : ObjectQueries?
-  priv mut theme_query : ThemeQuery?
-  priv mut view : View?
-  priv mut sequence : Int32
-  priv mut media_sequence : Int32
-  priv mut object_sequence : Int64
-  priv mut closed : Bool
-  priv mut date_time : DateTime?
-  priv mut showing : ShowState?
-  priv mut show_drawing : ShowDrawing?
+struct Session {
+  opc : @opc.Package
+  source_checkpoint : () -> Unit raise @failure.Failure
+  mut defer_query : Bool
+  mut main : Tree
+  mut parts : Map[String, @xml.Document]
+  mut media : Map[String, Bytes]
+  external_media : Map[String, ExternalMedia]
+  mut removed : Array[String]
+  mut slide_sequence : Int64
+  mut layout_sequence : Int64
+  mut master_sequence : Int64
+  cache : SourceCache
+  budget : @archive.Budget
+  mut width : Double
+  mut height : Double
+  mut slides : Array[Slide]
+  mut last_slide : String
+  mut source_view : Slide?
+  mut selection : Selection
+  mut revision : Int32
+  mut content_revision : Int32
+  history : Array[History]
+  redo : Array[History]
+  mut history_bytes : Int32
+  mut input_group : Int32?
+  mut candidate : Candidate?
+  mut relationship_snapshot : RelationshipSnapshot?
+  mut slide_stats : Map[String, SlideStats]
+  mut paint_cache : SlidePaintCache?
+  mut object_queries : ObjectQueries?
+  mut theme_query : ThemeQuery?
+  mut view : View?
+  mut sequence : Int32
+  mut media_sequence : Int32
+  mut object_sequence : Int64
+  mut closed : Bool
+  mut date_time : DateTime?
+  mut showing : ShowState?
+  mut show_drawing : ShowDrawing?
 }
 
 ///|
@@ -79,19 +79,19 @@ fn Session::from_package(
 }
 
 ///|
-pub struct PresentationReader {
-  priv opc : @opc.Package
-  priv budget : @archive.Budget
-  priv date_time : DateTime?
-  priv main : Tree
-  priv cache : SourceCache
-  priv width : Double
-  priv height : Double
-  priv targets : Array[String]
-  priv slides : Array[Slide]
-  priv metafiles : Map[String, @layout.Metafile]
-  priv mut object_count : Int32
-  priv mut finished : Bool
+struct PresentationReader {
+  opc : @opc.Package
+  budget : @archive.Budget
+  date_time : DateTime?
+  main : Tree
+  cache : SourceCache
+  width : Double
+  height : Double
+  targets : Array[String]
+  slides : Array[Slide]
+  metafiles : Map[String, @layout.Metafile]
+  mut object_count : Int32
+  mut finished : Bool
 }
 
 ///|

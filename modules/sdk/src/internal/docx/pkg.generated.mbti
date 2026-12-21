@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/internal/docx"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type DocxCore
+pub fn DocxCore::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn DocxCore::close(Self) -> Unit
+pub fn DocxCore::create(budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn DocxCore::export_pdf(Self, profile? : Map[String, String], output_bytes? : Int32, images? : @layout.Images) -> Bytes raise @failure.Failure
+pub fn DocxCore::extract_text(Self) -> String raise @failure.Failure
+pub fn DocxCore::fill_template(Self, Array[(String, String)], revision? : Int32) -> (Int32, @json.Json) raise @failure.Failure
+pub fn DocxCore::from_model(@wasmoffice/formats/docx.Session, @layout.TextProbe) -> Self
+pub fn DocxCore::model(Self) -> @wasmoffice/formats/docx.Session raise @failure.Failure
+pub fn DocxCore::open(Bytes, budget? : @common.ArchiveBudget, native_budget? : @archive.Budget, password? : String, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn DocxCore::query(Self) -> @json.Json raise @failure.Failure
+pub fn DocxCore::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn DocxCore::replace_all_text(Self, String, String, match_case? : Bool, whole_word? : Bool, revision? : Int32) -> (Int32, @json.Json) raise @failure.Failure
+pub fn DocxCore::replace_range_at_start(Self, String) -> Int32 raise @failure.Failure
+pub fn DocxCore::revision(Self) -> Int32 raise @failure.Failure
+pub fn DocxCore::save(Self) -> Bytes raise @failure.Failure
+pub fn DocxCore::undo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

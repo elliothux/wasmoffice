@@ -700,16 +700,16 @@ export class PresentationEditor {
         candidateId: this.state.candidateId,
       });
   }
-  undo(): Promise<void> {
-    return this.history(false);
+  undo(verify?: () => void): Promise<void> {
+    return this.history(false, verify);
   }
-  redo(): Promise<void> {
-    return this.history(true);
+  redo(verify?: () => void): Promise<void> {
+    return this.history(true, verify);
   }
-  private history(redo: boolean): Promise<void> {
+  private history(redo: boolean, verify?: () => void): Promise<void> {
     return this.blocked
-      ? this.observable.recover(() => this.recover(redo))
-      : this.recover(redo);
+      ? this.observable.recover(() => this.recover(redo, verify))
+      : this.recover(redo, verify);
   }
   refresh(): Promise<void> {
     return this.observable.recover(() => this.recover());
@@ -727,13 +727,24 @@ export class PresentationEditor {
       ),
     );
   }
-  private recover(redo?: boolean): Promise<void> {
+  private recover(redo?: boolean, verify?: () => void): Promise<void> {
     return this.enqueue(
       async () => {
+        const capturedRevision = this.state.revision;
         this.state = await this.client.execute({ operation: "queryPptx" });
         await this.cancelNow();
         if (redo !== undefined) {
+          verify?.();
+          if (verify && this.state.revision !== capturedRevision) {
+            throw new Error("Document target changed before command execution");
+          }
+          if (verify && this.notes.pending) {
+            throw new Error(
+              "Finish or commit the pending speaker notes draft before running history command",
+            );
+          }
           await this.notes.flush();
+          verify?.();
           this.state = await this.client.execute({
             operation: redo ? "redoPptx" : "undoPptx",
             revision: this.state.revision,

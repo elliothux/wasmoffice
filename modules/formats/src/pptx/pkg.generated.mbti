@@ -422,15 +422,11 @@ pub(all) enum PictureRecolor {
 }
 pub impl @json.ToJson for PictureRecolor
 
-pub struct PresentationReader {
-  // private fields
-}
+type PresentationReader
 pub fn PresentationReader::finish(Self, checkpoint? : () -> Unit raise @failure.Failure) -> Session raise @failure.Failure
 pub fn PresentationReader::open(@opc.Package, @archive.Budget, date_time? : String) -> Self raise @failure.Failure
 
-pub struct PresentationWriter {
-  // private fields
-}
+type PresentationWriter
 pub fn PresentationWriter::finish(Self, () -> Unit) -> Bytes raise @failure.Failure
 
 #derive(Eq)
@@ -445,9 +441,7 @@ pub(all) struct PrintPaper {
 pub fn PrintPaper::equal(Self, Self) -> Bool
 pub fn PrintPaper::not_equal(Self, Self) -> Bool
 
-pub struct Session {
-  // private fields
-}
+type Session
 pub fn Session::begin(Self, Int32, String, candidate_only? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::begin_drag(Self, Int32, String, Double, Double, Int32, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?, candidate_only? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::begin_guide(Self, Int32, Double, Double, Double) -> @json.Json raise @failure.Failure
@@ -506,6 +500,7 @@ pub fn Session::query(Self) -> @json.Json raise @failure.Failure
 pub fn Session::register_image(Self, @layout.Images, String, Int32, Int32, Bytes, preview~ : Bool, batch? : Array[String], host_decoded? : Bool) -> @layout.ImageResource raise @failure.Failure
 pub fn Session::replace(Self, Int32, String, @layout.TextProbe, Map[String, String], candidate_id? : Int32?, input_group? : Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, String, String, FindOptions, String, Int32?, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::replace_object_image(Self, Int32, String, String, Bytes) -> @json.Json raise @failure.Failure
 pub fn Session::revealed_image_keys(Self, Int32, String, String) -> Array[String] raise @failure.Failure
 pub fn Session::save(Self, Int32) -> Bytes raise @failure.Failure
 pub fn Session::select(Self, Int32, String, String, String, Int32, Int32, objects? : Array[String]?) -> @json.Json raise @failure.Failure

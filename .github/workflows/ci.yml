@@ -1,0 +1,313 @@
+name: Full CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: full-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "1"
+  WASMOFFICE_CI_IMAGE: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+  WASMOFFICE_PW_SHARD_MODE: "1"
+  WASMOFFICE_PW_WORKERS: "4"
+
+jobs:
+  build-and-prepare:
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      options: --shm-size=2g
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Checkout private test-lab
+        uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-test
+          path: test-lab
+          persist-credentials: false
+          token: ${{ secrets.TEST_LAB_TOKEN }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+
+      - name: Update MoonBit registry index if uncached
+        run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
+
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+
+      - name: Build, check, and pack SDK
+        run: |
+          moon version --all
+          bun --version
+          node --version
+          bun run build
+          bun run check
+          bun run pack:sdk
+          (cd examples/node-sdk && bun x tsc --noEmit)
+          (cd examples/react-sdk && bun x tsc --noEmit)
+
+      - name: Build test-lab browser & probe artifacts
+        run: |
+          mkdir -p test-lab/.temp/ci-prep/artifacts
+          (cd test-lab && \
+            bun build tests/support/docx-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/shared-docx.js && \
+            bun build tests/support/editing-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/editing-operations.js && \
+            bun build tests/support/real-protection-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/real-protection-operations.js && \
+            bun build tests/performance/measure.ts --target=browser --outfile=.temp/ci-prep/artifacts/performance.js)
+          (cd test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
+
+      - name: Upload built artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasmoffice-built
+          retention-days: 1
+          path: |
+            packages/*/dist
+            examples/web-sdk/dist
+            _build/wasm-gc/release/build/wasmoffice/ffi-wasm/probe/probe.wasm
+            test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
+            .temp/p24/tarballs
+            .temp/p24/tarballs-manifest.json
+            test-lab/.temp/ci-prep/artifacts
+
+  moon-tests:
+    needs: build-and-prepare
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-test
+          path: test-lab
+          persist-credentials: false
+          token: ${{ secrets.TEST_LAB_TOKEN }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Update MoonBit registry index if uncached
+        run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
+      - name: Run MoonBit checks and tests
+        run: |
+          moon run tools/prepare-dependencies.mbtx
+          moon check --target native --deny-warn
+          moon test --target native --deny-warn -p wasmoffice/ffi-native
+          moon test --target wasm-gc --deny-warn -p wasmoffice/protocol/common -p wasmoffice/sdk/docx -p wasmoffice/sdk/xlsx -p wasmoffice/sdk/pptx -p wasmoffice/sdk/pdf
+          (cd tools/gen-sdk && moon check --target native --deny-warn)
+          (cd tools/pack-sdk && moon test --target native --deny-warn)
+
+  node-and-unit:
+    needs: build-and-prepare
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-test
+          path: test-lab
+          persist-credentials: false
+          token: ${{ secrets.TEST_LAB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasmoffice-built
+          path: .
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+          key: moon-registry-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Update MoonBit registry index if uncached
+        run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+      - name: Run test-lab static checks, unit, node-engine, integration, and p16-core
+        run: |
+          cd test-lab
+          bun run format:check
+          bun run typecheck
+          bun run lint
+          bun run check:lines
+          bun run test:unit
+          bun run test:node-engine
+          bun run test:p16-core
+          bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts
+
+  quality-visual-chaos:
+    needs: build-and-prepare
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      options: --shm-size=2g
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-test
+          path: test-lab
+          persist-credentials: false
+          token: ${{ secrets.TEST_LAB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasmoffice-built
+          path: .
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+          key: moon-registry-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Update MoonBit registry index if uncached
+        run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+      - name: Run visual-diff and chaos-edit on Ubuntu Linux
+        run: |
+          cd test-lab
+          bun run test:visual-diff -- --suite smoke
+          bun run test:chaos-edit -- --seed 731731
+
+  browser-shards:
+    needs: build-and-prepare
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      options: --shm-size=2g
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-test
+          path: test-lab
+          persist-credentials: false
+          token: ${{ secrets.TEST_LAB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasmoffice-built
+          path: .
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+      - name: Run Playwright shard ${{ matrix.shard }}/12
+        env:
+          WASMOFFICE_RUN_DIR: test-lab/.temp/shard-${{ matrix.shard }}
+          WASMOFFICE_P24_DIR: ${{ github.workspace }}/.temp/p24
+        run: |
+          mkdir -p "test-lab/.temp/shard-${{ matrix.shard }}/artifacts"
+          cp -r test-lab/.temp/ci-prep/artifacts/* "test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
+          cd test-lab
+          WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
+            bun x playwright test --shard=${{ matrix.shard }}/12
+      - name: Upload shard results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-shard-${{ matrix.shard }}
+          retention-days: 1
+          path: |
+            test-lab/.temp/shard-${{ matrix.shard }}/results.jsonl
+            test-lab/.temp/shard-${{ matrix.shard }}/browser-summary.json
+            test-lab/.temp/shard-${{ matrix.shard }}/blob-report
+
+  merge-and-qualify:
+    needs: [moon-tests, node-and-unit, quality-visual-chaos, browser-shards]
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-test
+          path: test-lab
+          persist-credentials: false
+          token: ${{ secrets.TEST_LAB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: browser-shard-*
+          path: test-lab/.temp/shards
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+      - name: Verify full sharded browser completeness
+        run: |
+          cd test-lab
+          bun tools/merge-shards.ts .temp/merged-browser .temp/shards/browser-shard-*

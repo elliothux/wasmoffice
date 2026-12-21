@@ -428,3 +428,46 @@ fn Session::write_image(
   }
   self.query()
 }
+
+///|
+/// Atomically replaces one picture or empty image placeholder by slide and object identity.
+pub fn Session::replace_object_image(
+  self : Session,
+  revision : Int32,
+  slide : String,
+  object : String,
+  bytes : Bytes,
+) -> Json raise @failure.Failure {
+  self.check_revision(revision)
+  self.check_idle()
+  let target_slide = self.source_slide(slide)
+  guard target_slide.objects.iter().any(item => item.id == object) else {
+    @failure.reject(
+      "invalid-operation",
+      "Presentation object not found on slide: " + object,
+    )
+  }
+  let previous = self.selection
+  let rev_before = self.revision
+  self.selection = {
+    slide: target_slide.tree.part,
+    object,
+    objects: [object],
+    mode: "object",
+    anchor: 0,
+    focus: 0,
+  }
+  errdefer {
+    self.selection = previous
+  }
+  let result = self.write_image(bytes, None)
+  if self.revision == rev_before {
+    self.selection = previous
+    return self.query()
+  }
+  if !self.history.is_empty() {
+    let last = self.history[self.history.length() - 1]
+    self.history[self.history.length() - 1] = { ..last, before: previous, }
+  }
+  result
+}

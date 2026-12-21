@@ -1,3 +1,10 @@
+import type {
+  PptxInternalOperation,
+  PptxPublicOperation,
+  ProtocolPptxPublicCommand,
+  ProtocolPptxRequestMap,
+  ProtocolPptxResultMap,
+} from "./protocol.generated.js";
 import type { PptxShowCommand } from "./pptx-show.js";
 import type { PptxSearchCommand } from "./pptx-search.js";
 import type { PptxOutputCommand } from "./pptx-output.js";
@@ -55,6 +62,23 @@ export type PptxCommand =
       revision: number;
       change: PptxObjectEdit;
       profile: Record<string, string>;
+    }
+  | {
+      operation: "replacePptxObjectImage";
+      revision: number;
+      slide: string;
+      object: string;
+      bytes: Uint8Array;
+    }
+  | {
+      operation: "replaceAllPptx";
+      revision: number;
+      text: string;
+      replacement: string;
+      slide?: string | undefined;
+      matchCase?: boolean | undefined;
+      wholeWord?: boolean | undefined;
+      profile?: Record<string, string> | undefined;
     }
   | ({ operation: "selectPptx"; revision: number } & PptxSelection)
   | {
@@ -214,6 +238,7 @@ const names: ReadonlySet<string> = new Set([
   "dateTimePptx",
   "followPptxHyperlink",
   "findPptx",
+  "replaceAllPptx",
   "replacePptxMatches",
   "editPptxObjects",
   "editPptxSlides",
@@ -294,3 +319,51 @@ export function checkPptxObjectFragment(
   )
     throw new Error("Invalid PPTX object fragment");
 }
+
+type AssertExactPptxOperations = [PptxCommand["operation"]] extends [
+  PptxPublicOperation,
+]
+  ? [PptxPublicOperation] extends [PptxCommand["operation"]]
+    ? true
+    : never
+  : never;
+const _assertPptxOperations: AssertExactPptxOperations = true;
+void _assertPptxOperations;
+
+type PptxAllOperation = PptxPublicOperation | PptxInternalOperation;
+type AssertExactPptxProtocolMaps = [keyof ProtocolPptxRequestMap] extends [
+  PptxAllOperation,
+]
+  ? [PptxAllOperation] extends [keyof ProtocolPptxRequestMap]
+    ? [keyof ProtocolPptxResultMap] extends [PptxAllOperation]
+      ? [PptxAllOperation] extends [keyof ProtocolPptxResultMap]
+        ? [ProtocolPptxPublicCommand["operation"]] extends [PptxPublicOperation]
+          ? [PptxPublicOperation] extends [
+              ProtocolPptxPublicCommand["operation"],
+            ]
+            ? true
+            : never
+          : never
+        : never
+      : never
+    : never
+  : never;
+const _assertPptxProtocolMaps: AssertExactPptxProtocolMaps = true;
+void _assertPptxProtocolMaps;
+
+// Commands whose TS wrappers supply defaults (e.g., `dateTime`) before calling the wire protocol.
+type PptxDirectOperation = Exclude<PptxPublicOperation, "dateTimePptx">;
+type CommandFor<C, K extends string> = C extends { operation: infer Op }
+  ? K extends Op
+    ? Omit<C, "operation">
+    : never
+  : never;
+type PptxRequestMismatches = {
+  [K in PptxDirectOperation]: [CommandFor<PptxCommand, K>] extends [never]
+    ? K
+    : CommandFor<PptxCommand, K> extends ProtocolPptxRequestMap[K]
+      ? never
+      : K;
+}[PptxDirectOperation];
+const _assertPptxDirectRequests: { [K in PptxRequestMismatches]: true } = {};
+void _assertPptxDirectRequests;

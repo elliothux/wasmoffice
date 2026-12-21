@@ -7,13 +7,13 @@ export async function mountEditor(container, options) {
   const { format } = options;
   const module =
     format === "docx"
-      ? await import("@wasmoffice/docx/react")
+      ? await import("@wasmoffice/react/docx")
       : format === "xlsx"
-        ? await import("@wasmoffice/xlsx/react")
+        ? await import("@wasmoffice/react/xlsx")
         : format === "pptx"
-          ? await import("@wasmoffice/pptx/react")
+          ? await import("@wasmoffice/react/pptx")
           : format === "pdf"
-            ? await import("@wasmoffice/pdf/react")
+            ? await import("@wasmoffice/react/pdf")
             : undefined;
   if (!module) throw new Error("Unknown document format");
   return module.mountEditor(container, options);

@@ -2,7 +2,7 @@
 
 项目未发布，当前有 0 个用户。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P19 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P24 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -46,20 +46,20 @@
 | P17 | [DOCX 专业版式、CJK、表格绕排与内容控件](implemented/p17-docx-layout-cjk-and-controls.md) | `implemented`。147 份上游原件通过独立布局核对，138 份完成生命周期 |
 | P18 | [PDF 字体色彩、原位编辑与转换](implemented/p18-pdf-rendering-editing-and-conversion.md) | `implemented`。154 份新上游 PDF 原件通过独立验证 |
 | P19 | [PPTX 复合几何、SmartArt、特效与放映](implemented/p19-pptx-graphics-smartart-and-motion.md) | `implemented`。复合图表、放映、讲义和整稿输出。129 份上游 PPTX 通过完整验收 |
+| P20 | [SDK 目录、包边界与公开接口](implemented/p20-sdk-package-boundaries.md) | `implemented`。MoonBit 8 模块与 npm 9 包边界重组、收紧导出并迁出 `packages/react` |
+| P21 | [MoonBit 命令合同与类型生成](implemented/p21-typed-command-protocol.md) | `implemented`。418 条逻辑操作（355 条公开、63 条内部含 12 项恢复分发；按格式和 wire 去重为 415 个独立 wire：352 条公开、63 条内部）、`tools/gen-sdk` 分模块生成器与 `--check` 漂移检查 |
+| P22 | [Node.js SDK](implemented/p22-node-sdk.md) | `implemented`。`@wasmoffice/node` Node 26 ESM 线程池、18 个原子操作与本地 I/O 边界 |
+| P23 | [Web 命令与 React SDK](implemented/p23-web-commands-and-react.md) | `implemented`。共享命令注册表、统一 `mountWebEditor`、React 19 `ref`/StrictMode 与保存确认屏障 |
+| P24 | [Node.js 与 React SDK 本地交付](implemented/p24-sdk-local-delivery.md) | `implemented`。9 个同版 `0.0.1` 归档、隔离安装、`wasmoffice-assets` 校验与四格式跨端往返 |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
 
 ## 待实现产品阶段
 
-从 [P20.1 公开调用方式](p20-sdk-package-boundaries.md#p201-从调用方确定接口) 开始。先调整结构与类型，再做 Node.js 和 React SDK。首个可独立安装的交付点见 [P24](p24-sdk-local-delivery.md)。依赖与后续顺序见[路线图](references/roadmap.md#分步推进顺序)。
+P20–P24 本地交付核心实现与当前定向验收已完成（见上方阶段表；四格式全量默认资源归档浏览器编辑与真实会话部分消费保存流待后续专项补测）。后续正式发布见 [P35](p35-sdk-distribution.md)，其余阶段顺序见[路线图](references/roadmap.md#分步推进顺序)。
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P20 | [SDK 目录、包边界与公开接口](p20-sdk-package-boundaries.md) | `planned` |
-| P21 | [MoonBit 命令合同与类型生成](p21-typed-command-protocol.md) | `planned` |
-| P22 | [Node.js SDK](p22-node-sdk.md) | `planned` |
-| P23 | [Web 命令与 React SDK](p23-web-commands-and-react.md) | `planned` |
-| P24 | [Node.js 与 React SDK 本地交付](p24-sdk-local-delivery.md) | `planned` |
 | P25 | [XLSX 大表回访、局部编辑与流式保存](p25-xlsx-sparse-streaming.md) | `planned` |
 | P26 | [Markdown 与 HTML 文件导入](p26-markup-import.md) | `planned` |
 | P27 | [文档比较与差异定位](p27-document-diff.md) | `planned` |

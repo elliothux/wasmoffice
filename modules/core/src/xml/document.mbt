@@ -25,21 +25,21 @@ pub(all) struct Node {
 }
 
 ///|
-pub struct Document {
-  priv source : String
-  priv source_pieces : SourcePieces?
-  priv source_utf8_size : Int64
-  priv nodes : ReadOnlyArray[Node]
-  priv stable_subtree : (ReadOnlyArray[Node], Int32, Int32)?
-  priv displaced_nodes : Map[Int32, Int32]
-  priv text_spans : Array[Array[(Int32, Int32)]]
-  priv declaration_end : Int32
-  priv declaration : String
-  priv part : String
-  priv depth_limit : Int32
-  priv byte_limit : Int32
-  priv origin : String
-  priv next_id : Int32
+struct Document {
+  source : String
+  source_pieces : SourcePieces?
+  source_utf8_size : Int64
+  nodes : ReadOnlyArray[Node]
+  stable_subtree : (ReadOnlyArray[Node], Int32, Int32)?
+  displaced_nodes : Map[Int32, Int32]
+  text_spans : Array[Array[(Int32, Int32)]]
+  declaration_end : Int32
+  declaration : String
+  part : String
+  depth_limit : Int32
+  byte_limit : Int32
+  origin : String
+  next_id : Int32
 }
 
 ///|

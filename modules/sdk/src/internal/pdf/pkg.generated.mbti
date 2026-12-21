@@ -1,0 +1,38 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/sdk/internal/pdf"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+  "wasmoffice/layout",
+  "wasmoffice/protocol/common",
+}
+
+// Values
+pub fn pdf_budget_from_protocol(@common.PdfBudget) -> @wasmoffice/formats/pdf.PdfBudget
+
+// Errors
+
+// Types and methods
+type PdfCore
+pub fn PdfCore::add_font(Self, Bytes, String) -> Int32 raise @failure.Failure
+pub fn PdfCore::clear_extract_progress(Self) -> Unit
+pub fn PdfCore::close(Self) -> Unit
+pub fn PdfCore::create(width? : Double, height? : Double, budget? : @common.PdfBudget, native_budget? : @wasmoffice/formats/pdf.PdfBudget, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn PdfCore::extract_text(Self, page? : Int32, page_id? : String, profile? : Map[String, String], revision? : Int32) -> String raise @failure.Failure
+pub fn PdfCore::from_model(@wasmoffice/formats/pdf.PdfSession, @layout.TextProbe) -> Self
+pub fn PdfCore::model(Self) -> @wasmoffice/formats/pdf.PdfSession raise @failure.Failure
+pub fn PdfCore::open(Bytes, budget? : @common.PdfBudget, native_budget? : @wasmoffice/formats/pdf.PdfBudget, password? : String, probe? : @layout.TextProbe) -> Self raise @failure.Failure
+pub fn PdfCore::pages(Self) -> @json.Json raise @failure.Failure
+pub fn PdfCore::query(Self) -> @json.Json raise @failure.Failure
+pub fn PdfCore::redo(Self, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfCore::revision(Self) -> Int32 raise @failure.Failure
+pub fn PdfCore::rotate_page_refs(Self, Array[@json.Json], Int32, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfCore::rotate_pages(Self, Array[String], Int32, revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfCore::save(Self, revision? : Int32) -> Bytes raise @failure.Failure
+pub fn PdfCore::search(Self, String, page? : Int32, page_id? : String, match_case? : Bool, profile? : Map[String, String], revision? : Int32) -> @json.Json raise @failure.Failure
+pub fn PdfCore::undo(Self, redo? : Bool, revision? : Int32) -> @json.Json raise @failure.Failure
+
+// Type aliases
+
+// Traits

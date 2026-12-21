@@ -1,39 +1,15 @@
 ///|
-#derive(@json.FromJson)
-priv struct PlacementRequest {
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  rotation : @common.RequestNumber
-}
-
-///|
-fn PlacementRequest::placement(self : PlacementRequest) -> @model.PdfPlacement {
+fn placement_value(p : @proto.PdfPlacement) -> @model.PdfPlacement {
   {
-    x: self.x.value,
-    y: self.y.value,
-    width: self.width.value,
-    height: self.height.value,
-    rotation: self.rotation.value,
+    x: p.x.value,
+    y: p.y.value,
+    width: p.width.value,
+    height: p.height.value,
+    rotation: p.rotation.value,
   }
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct CropWindowRequest {
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-}
-
-///|
-fn CropWindowRequest::crop(self : CropWindowRequest) -> @model.PdfImageCrop {
-  {
-    x: self.x.value,
-    y: self.y.value,
-    width: self.width.value,
-    height: self.height.value,
-  }
+fn crop_value(c : @proto.PdfCropWindow) -> @model.PdfImageCrop {
+  { x: c.x.value, y: c.y.value, width: c.width.value, height: c.height.value, }
 }

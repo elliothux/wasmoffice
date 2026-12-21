@@ -12,4 +12,6 @@ import {
   "wasmoffice/core@0.0.1",
   "wasmoffice/formats@0.0.1",
   "wasmoffice/layout@0.0.1",
+  "wasmoffice/protocol@0.0.1",
+  "wasmoffice/sdk@0.0.1",
 }

@@ -26,21 +26,21 @@ fn goal_sample(
 
 ///|
 #doc(hidden)
-pub struct GoalSearch {
-  priv session : Session
-  priv revision : Int32
-  priv target_key : (Int32, Address)
-  priv target : Double
-  priv variable : String
-  priv evaluate : (Double) -> Double? raise @failure.Failure
-  priv initial : GoalSample
-  priv mut best : GoalSample
-  priv mut previous : GoalSample
-  priv mut lower : GoalSample?
-  priv mut upper : GoalSample?
-  priv mut width : Double
-  priv mut iterations : Int32
-  priv mut solution : GoalSample?
+struct GoalSearch {
+  session : Session
+  revision : Int32
+  target_key : (Int32, Address)
+  target : Double
+  variable : String
+  evaluate : (Double) -> Double? raise @failure.Failure
+  initial : GoalSample
+  mut best : GoalSample
+  mut previous : GoalSample
+  mut lower : GoalSample?
+  mut upper : GoalSample?
+  mut width : Double
+  mut iterations : Int32
+  mut solution : GoalSample?
 }
 
 ///|

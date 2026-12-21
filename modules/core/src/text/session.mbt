@@ -1,9 +1,9 @@
 ///|
 /// A plain-text editing probe, not an Office document model.
-pub struct Session {
-  priv mut text : String
-  priv history : Array[String]
-  priv mut closed : Bool
+struct Session {
+  mut text : String
+  history : Array[String]
+  mut closed : Bool
 }
 
 ///|

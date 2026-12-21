@@ -1,69 +1,5 @@
 ///|
 #derive(@json.FromJson)
-priv struct PageSectionRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RunningAreaRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  kind : String
-  variant : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RunningLinkRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  kind : String
-  variant : String
-  linked : Bool
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RunningOptionsRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  first : Bool
-  even : Bool
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SetRunningAreaRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  kind : String
-  variant : String
-  content : RunningContentRequest
-  distance : @common.RequestNumber
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SetPageSetupRequest {
-  revision : @common.RequestInt
-  page : PageSetupInput
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ReferenceEditRequest {
-  revision : @common.RequestInt
-  change : Json
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
 priv struct CaptionCommandRequest {
   revision : @common.RequestInt
   caption : CaptionInput
@@ -71,25 +7,8 @@ priv struct CaptionCommandRequest {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct CaptionRequest {
-  label : String
-  text : String
-  position : String
-  format : String?
-  chapter : CaptionChapterRequest?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CaptionChapterRequest {
-  level : @common.RequestInt
-  separator : String
-}
-
-///|
 priv struct CaptionInput {
-  value : CaptionRequest
+  value : @proto.DocxCaptionInput
 }
 
 ///|
@@ -119,83 +38,14 @@ impl @json.FromJson for CaptionInput with fn from_json(input, path) {
 
 ///|
 #derive(@json.FromJson)
-priv struct DocumentProtectionRequest {
+priv struct SetRunningAreaRequest {
   revision : @common.RequestInt
-  enabled : Bool
-  password : String
-  passwordSalt : @common.RequestInt
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SectionBreakRequest {
-  revision : @common.RequestInt
+  section : @common.RequestInt
   kind : String
+  variant : String
+  content : RunningContentRequest
+  distance : @common.RequestNumber
   profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageProfileRequest {
-  revision : @common.RequestInt
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CoverPageRequest {
-  revision : @common.RequestInt
-  cover : @common.RequiredNullable[CoverPageInput]
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CoverPageInput {
-  title : String
-  subtitle : String
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageColumnsRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  columns : @common.RequiredNullable[PageColumnsInput]
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageNumberingRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  numbering : @common.RequiredNullable[PageNumberingInput]
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageBackgroundRequest {
-  revision : @common.RequestInt
-  color : @common.RequiredNullable[String]
-}
-
-///|
-#derive(@json.FromJson)
-priv struct SetWatermarkRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  value : Json
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PageBordersRequest {
-  revision : @common.RequestInt
-  section : @common.RequestInt
-  borders : @common.RequiredNullable[PageBordersInput]
 }
 
 ///|
@@ -220,14 +70,14 @@ let page_handlers : Map[
     session.document_protection(revision)
   },
   "bodyPageField": (_context, session, request) => {
-    let command : RevisionSelectionRequest = @common.request(request)
+    let command : @proto.RevisionSelectionRequest = @common.request(request)
     session.body_page_field(
       command.revision.value,
-      command.selection.selection(),
+      selection_value(command.selection),
     )
   },
   "runningArea": (_context, session, request) => {
-    let command : RunningAreaRequest = @common.request(request)
+    let command : @proto.DocxRunningAreaRequest = @common.request(request)
     session.running_area(
       command.revision.value,
       command.section.value,
@@ -236,7 +86,7 @@ let page_handlers : Map[
     )
   },
   "pageSetup": (_context, session, request) => {
-    let command : PageSectionRequest = @common.request(request)
+    let command : @proto.DocxPageSectionRequest = @common.request(request)
     session.page_setup(command.revision.value, section=command.section.value)
   },
   "setCoverPage": (self, session, request) => {
@@ -245,7 +95,7 @@ let page_handlers : Map[
         @failure.reject("invalid-operation", "Invalid cover page fields")
       }
     }
-    let command : CoverPageRequest = @common.request(request)
+    let command : @proto.SetCoverPageRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_cover_page(
       revision,
@@ -258,10 +108,10 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "setDocumentProtection": (self, session, request) => {
-    let command : DocumentProtectionRequest = @common.request(request)
+    let command : @proto.SetDocumentProtectionRequest = @common.request(request)
     let revision = command.revision.value
     let result = {
-      let salt = self.inputs.read(command.passwordSalt, 24) catch {
+      let salt = self.inputs.read(command.passwordSalt.slot, 24) catch {
         _ =>
           @failure.reject(
             "invalid-operation", "Invalid document protection salt",
@@ -277,7 +127,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "editDocxTableOfContents": (self, session, request) => {
-    let command : ReferenceEditRequest = @common.request(request)
+    let command : @proto.DocxReferenceEditRequest = @common.request(request)
     let revision = command.revision.value
     let change = command.change
     let result = {
@@ -321,7 +171,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "editDocxBibliography": (self, session, request) => {
-    let command : ReferenceEditRequest = @common.request(request)
+    let command : @proto.DocxReferenceEditRequest = @common.request(request)
     let revision = command.revision.value
     let change = command.change
     let result = {
@@ -356,7 +206,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "editDocxCitation": (self, session, request) => {
-    let command : ReferenceEditRequest = @common.request(request)
+    let command : @proto.DocxReferenceEditRequest = @common.request(request)
     let revision = command.revision.value
     let change = command.change
     let result = {
@@ -385,7 +235,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "editDocxSource": (self, session, request) => {
-    let command : RevisionChangeRequest = @common.request(request)
+    let command : @proto.DocxRevisionChangeRequest = @common.request(request)
     let revision = command.revision.value
     let change = command.change
     let result = {
@@ -414,7 +264,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "editDocxIndex": (self, session, request) => {
-    let command : ReferenceEditRequest = @common.request(request)
+    let command : @proto.DocxReferenceEditRequest = @common.request(request)
     let revision = command.revision.value
     let change = command.change
     let result = {
@@ -502,7 +352,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "insertSectionBreak": (self, session, request) => {
-    let command : SectionBreakRequest = @common.request(request)
+    let command : @proto.InsertSectionBreakRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.insert_section_break(
       revision,
@@ -520,7 +370,7 @@ let page_handlers : Map[
     context.edit_page_field(session, request, true)
   },
   "updateBodyPageFields": (self, session, request) => {
-    let command : PageProfileRequest = @common.request(request)
+    let command : @proto.DocxPageProfileRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.update_body_page_fields(
       revision,
@@ -534,12 +384,12 @@ let page_handlers : Map[
     if request is { "columns": columns, .. } && !(columns is Null) {
       check_page_columns_fields(columns)
     }
-    let command : PageColumnsRequest = @common.request(request)
+    let command : @proto.SetPageColumnsRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_page_columns(
       revision,
       command.section.value,
-      command.columns.value.map(PageColumnsInput::columns),
+      command.columns.value.map(page_columns_value),
       probe=self.probe,
       profile=command.profile.value,
       images=self.images,
@@ -553,12 +403,12 @@ let page_handlers : Map[
         @failure.reject("invalid-operation", "Invalid page numbering")
       }
     }
-    let command : PageNumberingRequest = @common.request(request)
+    let command : @proto.SetPageNumberingRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_page_numbering(
       revision,
       command.section.value,
-      command.numbering.value.map(PageNumberingInput::numbering),
+      command.numbering.value.map(page_numbering_value),
       probe=self.probe,
       profile=command.profile.value,
       images=self.images,
@@ -566,7 +416,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "setRunningLink": (self, session, request) => {
-    let command : RunningLinkRequest = @common.request(request)
+    let command : @proto.SetRunningLinkRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_running_link(
       revision,
@@ -581,7 +431,7 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "setRunningOptions": (self, session, request) => {
-    let command : RunningOptionsRequest = @common.request(request)
+    let command : @proto.SetRunningOptionsRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_running_options(
       revision,
@@ -617,7 +467,7 @@ let page_handlers : Map[
     } else {
       @failure.reject("invalid-operation", "Invalid page setup fields")
     }
-    let command : SetPageSetupRequest = @common.request(request)
+    let command : @proto.SetPageSetupRequest = @common.request(request)
     let revision = command.revision.value
     let page = command.page
     let result = session.set_page_setup(
@@ -640,17 +490,17 @@ let page_handlers : Map[
     self.clear_edit_layout(result, previous=revision)
   },
   "setPageBackground": (self, session, request) => {
-    let command : PageBackgroundRequest = @common.request(request)
+    let command : @proto.SetPageBackgroundRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_page_background(revision, command.color.value)
     self.clear_edit_layout(result, previous=revision)
   },
   "watermark": (_context, session, request) => {
-    let command : PageSectionRequest = @common.request(request)
+    let command : @proto.DocxPageSectionRequest = @common.request(request)
     session.watermark(command.revision.value, command.section.value)
   },
   "setWatermark": (self, session, request) => {
-    let command : SetWatermarkRequest = @common.request(request)
+    let command : @proto.SetWatermarkRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_watermark(
       revision,
@@ -666,12 +516,12 @@ let page_handlers : Map[
     if request is { "borders": borders, .. } && !(borders is Null) {
       check_page_border_fields(borders)
     }
-    let command : PageBordersRequest = @common.request(request)
+    let command : @proto.SetPageBordersRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.set_page_borders(
       revision,
       command.section.value,
-      command.borders.value.map(PageBordersInput::borders),
+      command.borders.value.map(page_borders_value),
     )
     self.clear_edit_layout(result, previous=revision)
   },

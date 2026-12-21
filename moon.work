@@ -2,5 +2,9 @@ members = [
   "modules/core",
   "modules/layout",
   "modules/formats",
+  "modules/protocol",
+  "modules/sdk",
   "modules/bridge",
+  "modules/ffi-wasm",
+  "modules/ffi-native",
 ]

@@ -1,121 +1,10 @@
 ///|
-#derive(@json.FromJson)
-priv struct GuideRequest {
-  revision : @common.RequestInt
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  tolerance : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct BeginRequest {
-  revision : @common.RequestInt
-  kind : String
-  candidateOnly : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct BeginTableDividerRequest {
-  revision : @common.RequestInt
-  layoutId : @common.RequestInt
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  tolerance : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PreviewTableDividerRequest {
-  revision : @common.RequestInt
-  candidateId : @common.RequestInt
-  dx : @common.RequestNumber
-  dy : @common.RequestNumber
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct TransformRequest {
-  revision : @common.RequestInt
-  candidateId : @common.RequestInt
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  slidePosition : Bool?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CommitFrameRequest {
-  revision : @common.RequestInt
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct GestureProfile {
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct PointerPreviewTarget {
-  layoutId : @common.RequestInt
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DragPoint {
-  x : @common.RequestNumber
-  y : @common.RequestNumber
-}
-
-///|
-#derive(@json.FromJson)
-priv struct DragRequest {
-  revision : @common.RequestInt
-  candidateId : @common.RequestInt?
-  kind : String?
-  candidateOnly : Bool?
-  dx : @common.RequestNumber
-  dy : @common.RequestNumber
-  handle : @common.RequestInt
-  start : DragPoint?
-  shift : Bool?
-  center : Bool?
-  tolerance : @common.RequestNumber?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct FinishRequest {
-  revision : @common.RequestInt
-  candidateId : @common.RequestInt
-  profile : @common.RequestProfile
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CancelRequest {
-  revision : @common.RequestInt
-  candidateId : @common.RequestInt
-}
-
-///|
 fn preview_object_drag(
   session : @model.Session,
   input : Json,
   kind : String,
 ) -> Json raise @failure.Failure {
-  let command : DragRequest = @common.request(input)
+  let command : @proto.DragPptxRequest = @common.request(input)
   let label = if kind == "transform" { "Transform" } else { "Adjustment" }
   guard !(input is Object(fields) && fields.contains("candidateOnly")) else {
     @failure.reject(
@@ -151,21 +40,26 @@ fn preview_object_drag(
 ///|
 fn drag_candidate(
   session : @model.Session,
-  command : DragRequest,
+  revision : Int32,
+  candidate_id : @common.RequestInt?,
+  kind : String?,
+  dx : Double,
+  dy : Double,
+  handle : Int32,
+  start : (Double, Double)?,
+  shift : Bool,
+  center : Bool,
+  tolerance : Double,
   candidate_only : Bool,
 ) -> Json raise @failure.Failure {
-  let start = command.start.map(point => (point.x.value, point.y.value))
-  let shift = command.shift.unwrap_or(false)
-  let center = command.center.unwrap_or(false)
-  let tolerance = command.tolerance.map(value => value.value).unwrap_or(0)
-  match (command.candidateId, command.kind) {
+  match (candidate_id, kind) {
     (Some(id), None) =>
       session.drag(
-        command.revision.value,
+        revision,
         id.value,
-        command.dx.value,
-        command.dy.value,
-        command.handle.value,
+        dx,
+        dy,
+        handle,
         start~,
         shift~,
         center~,
@@ -174,11 +68,11 @@ fn drag_candidate(
       )
     (None, Some(kind)) =>
       session.begin_drag(
-        command.revision.value,
+        revision,
         kind,
-        command.dx.value,
-        command.dy.value,
-        command.handle.value,
+        dx,
+        dy,
+        handle,
         start~,
         shift~,
         center~,
@@ -209,7 +103,7 @@ let gesture_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "beginGuidePptx": (_context, session, input) => {
-    let command : GuideRequest = @common.request(input)
+    let command : @proto.BeginGuidePptxRequest = @common.request(input)
     session.begin_guide(
       command.revision.value,
       command.x.value,
@@ -218,7 +112,7 @@ let gesture_handlers : Map[
     )
   },
   "beginTableDividerPptx": (_context, session, input) => {
-    let command : BeginTableDividerRequest = @common.request(input)
+    let command : @proto.BeginTableDividerPptxRequest = @common.request(input)
     session.begin_table_divider(
       command.revision.value,
       command.layoutId.value,
@@ -228,7 +122,7 @@ let gesture_handlers : Map[
     )
   },
   "previewTableDividerPptx": (context, session, input) => {
-    let command : PreviewTableDividerRequest = @common.request(input)
+    let command : @proto.PptxTableDividerDragRequest = @common.request(input)
     session.preview_table_divider(
       command.revision.value,
       command.candidateId.value,
@@ -239,7 +133,7 @@ let gesture_handlers : Map[
     )
   },
   "beginPptx": (_context, session, input) => {
-    let command : BeginRequest = @common.request(input)
+    let command : @proto.BeginPptxRequest = @common.request(input)
     session.begin(
       command.revision.value,
       command.kind,
@@ -247,7 +141,7 @@ let gesture_handlers : Map[
     )
   },
   "transformPptx": (_context, session, input) => {
-    let command : TransformRequest = @common.request(input)
+    let command : @proto.TransformPptxRequest = @common.request(input)
     session.transform(
       command.revision.value,
       command.candidateId.value,
@@ -259,13 +153,29 @@ let gesture_handlers : Map[
     )
   },
   "dragPptx": (_context, session, input) => {
-    let command : DragRequest = @common.request(input)
-    drag_candidate(session, command, command.candidateOnly.unwrap_or(false))
+    let command : @proto.DragPptxRequest = @common.request(input)
+    drag_candidate(
+      session,
+      command.revision.value,
+      command.candidateId,
+      command.kind,
+      command.dx.value,
+      command.dy.value,
+      command.handle.value,
+      command.start.map(point => (point.x.value, point.y.value)),
+      command.shift.unwrap_or(false),
+      command.center.unwrap_or(false),
+      command.tolerance.map(value => value.value).unwrap_or(0),
+      command.candidateOnly.unwrap_or(false),
+    )
   },
   "commitPptxDrag": (context, session, input) => {
-    let command : DragRequest = @common.request(input)
-    let profile : GestureProfile = @common.request(input)
+    let command : @proto.CommitPptxDragRequest = @common.request(input)
     let revision = command.revision.value
+    let start = command.start.map(point => (point.x.value, point.y.value))
+    let shift = command.shift.unwrap_or(false)
+    let center = command.center.unwrap_or(false)
+    let tolerance = command.tolerance.map(value => value.value).unwrap_or(0)
     if (command.candidateId, command.kind) is (None, Some(kind)) {
       return session.commit_pointer_drag(
         revision,
@@ -273,25 +183,38 @@ let gesture_handlers : Map[
         command.dx.value,
         command.dy.value,
         command.handle.value,
-        command.tolerance.map(value => value.value).unwrap_or(0),
-        command.shift.unwrap_or(false),
-        command.center.unwrap_or(false),
-        command.start.map(point => (point.x.value, point.y.value)),
+        tolerance,
+        shift,
+        center,
+        start,
         context.probe,
-        profile.profile.value,
+        command.profile.value,
       )
     }
     errdefer (if command.candidateId is Some(id) {
       discard_candidate(session, revision, id.value)
     })
     let id : @common.RequestInt = @common.request(
-      drag_candidate(session, command, true),
+      drag_candidate(
+        session,
+        revision,
+        command.candidateId,
+        command.kind,
+        command.dx.value,
+        command.dy.value,
+        command.handle.value,
+        start,
+        shift,
+        center,
+        tolerance,
+        true,
+      ),
     )
     errdefer discard_candidate(session, revision, id.value)
-    session.finish(revision, id.value, context.probe, profile.profile.value)
+    session.finish(revision, id.value, context.probe, command.profile.value)
   },
   "commitPptxFrame": (context, session, input) => {
-    let command : CommitFrameRequest = @common.request(input)
+    let command : @proto.CommitPptxFrameRequest = @common.request(input)
     let revision = command.revision.value
     let id : @common.RequestInt = @common.request(
       session.begin(revision, "transform", candidate_only=true),
@@ -312,7 +235,7 @@ let gesture_handlers : Map[
     session.finish(revision, id.value, context.probe, command.profile.value)
   },
   "commitPptxTableDivider": (context, session, input) => {
-    let command : PreviewTableDividerRequest = @common.request(input)
+    let command : @proto.PptxTableDividerDragRequest = @common.request(input)
     let revision = command.revision.value
     let id = command.candidateId.value
     errdefer discard_candidate(session, revision, id)
@@ -335,12 +258,11 @@ let gesture_handlers : Map[
     preview_object_drag(session, input, "adjustment")
   },
   "previewPointerPptx": (context, session, input) => {
-    let target : PointerPreviewTarget = @common.request(input)
-    let command : DragRequest = @common.request(input)
+    let command : @proto.PreviewPointerPptxRequest = @common.request(input)
     session.preview_pointer_drag(
       command.revision.value,
-      target.layoutId.value,
-      command.kind.unwrap_or(""),
+      command.layoutId.value,
+      command.kind,
       command.dx.value,
       command.dy.value,
       command.handle.value,
@@ -348,14 +270,14 @@ let gesture_handlers : Map[
       command.shift.unwrap_or(false),
       command.center.unwrap_or(false),
       context.probe,
-      target.profile.value,
+      command.profile.value,
       context.images,
       start?=command.start.map(point => (point.x.value, point.y.value)),
       save_scene=bytes => context.output.add(bytes),
     )
   },
   "finishPptx": (context, session, input) => {
-    let command : FinishRequest = @common.request(input)
+    let command : @proto.FinishPptxRequest = @common.request(input)
     session.finish(
       command.revision.value,
       command.candidateId.value,
@@ -364,7 +286,7 @@ let gesture_handlers : Map[
     )
   },
   "cancelPptx": (_context, session, input) => {
-    let command : CancelRequest = @common.request(input)
+    let command : @proto.CancelPptxRequest = @common.request(input)
     session.cancel(command.revision.value, command.candidateId.value)
   },
 }

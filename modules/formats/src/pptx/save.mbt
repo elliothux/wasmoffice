@@ -10,10 +10,10 @@ pub fn Session::save(
 }
 
 ///|
-pub struct PresentationWriter {
-  priv session : Session
-  priv revision : Int32
-  priv archive : @archive.Writer
+struct PresentationWriter {
+  session : Session
+  revision : Int32
+  archive : @archive.Writer
 }
 
 ///|

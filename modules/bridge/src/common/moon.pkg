@@ -2,5 +2,6 @@ import {
   "wasmoffice/core/failure",
   "wasmoffice/core/archive",
   "wasmoffice/layout",
+  "wasmoffice/protocol/common" @proto,
   "moonbitlang/core/json",
 }

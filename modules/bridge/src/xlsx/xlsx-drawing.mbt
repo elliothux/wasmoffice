@@ -19,7 +19,7 @@ fn xlsx_drawing_viewport(
 fn drawing_viewport(
   input : Json,
 ) -> @model.DrawingViewport raise @failure.Failure {
-  let command : DrawingViewportRequest = @common.request(input)
+  let command : @proto.XlsxDrawingViewport = @common.request(input)
   {
     origin_x: command.originX.value,
     origin_y: command.originY.value,

@@ -584,8 +584,34 @@ export type PdfCommand =
       reuse?: boolean;
     } & PageRequest)
   | ({ operation: "extractPdfText" } & PageRequest)
+  | {
+      operation: "extractPdfDocumentText";
+      revision?: number | undefined;
+      page?: number | undefined;
+      pageId?: string | undefined;
+      profile?: Record<string, string> | undefined;
+    }
+  | {
+      operation: "searchPdfDocument";
+      revision?: number | undefined;
+      query: string;
+      page?: number | undefined;
+      pageId?: string | undefined;
+      matchCase?: boolean | undefined;
+      profile?: Record<string, string> | undefined;
+    }
+  | {
+      operation: "rotatePdfDocumentPages";
+      revision: number;
+      pages: readonly (string | number)[];
+      degrees: number;
+    }
   | { operation: "releasePdfView"; layoutId: number }
-  | ({ operation: "searchPdfPage"; query: string } & PageRequest)
+  | ({
+      operation: "searchPdfPage";
+      query: string;
+      matchCase?: boolean;
+    } & PageRequest)
   | { operation: "hitTestPdf"; layoutId: number; x: number; y: number }
   | { operation: "selectPdf"; layoutId: number; anchor: number; focus: number }
   | { operation: "selectedPdfText"; layoutId: number }
@@ -656,7 +682,7 @@ export type PdfCommand =
       profile: Record<string, string>;
     }
   | { operation: "undoPdf" | "redoPdf"; revision: number }
-  | { operation: "savePdf"; revision: number }
+  | { operation: "savePdf"; revision: number; maxBytes?: number | undefined }
   | ({
       operation: "saveEncryptedPdf";
       revision: number;
@@ -711,26 +737,39 @@ type Result<O extends PdfCommand["operation"]> =
                                 ? PdfLayout
                                 : O extends "extractPdfText"
                                   ? PdfText
-                                  : O extends "searchPdfPage"
-                                    ? PdfSearch
-                                    : O extends "hitTestPdf"
-                                      ? PdfHit
-                                      : O extends "selectPdf"
-                                        ? PdfSelection
-                                        : O extends "selectedPdfText"
-                                          ? { text: string }
-                                          : O extends
-                                                "imagePdf" | "decodedImagePdf"
-                                            ? PdfImage
-                                            : O extends
-                                                  | "savePdf"
-                                                  | "saveEncryptedPdf"
-                                                  | "extractPdfPages"
-                                              ? {
-                                                  revision: number;
-                                                  bytes: Uint8Array;
-                                                }
-                                              : PdfQuery;
+                                  : O extends "extractPdfDocumentText"
+                                    ? { text: string }
+                                    : O extends "searchPdfDocument"
+                                      ? {
+                                          hits: readonly {
+                                            readonly page: number;
+                                            readonly pageId: string;
+                                            readonly start: number;
+                                            readonly end: number;
+                                            readonly quads: readonly (readonly number[])[];
+                                          }[];
+                                        }
+                                      : O extends "searchPdfPage"
+                                        ? PdfSearch
+                                        : O extends "hitTestPdf"
+                                          ? PdfHit
+                                          : O extends "selectPdf"
+                                            ? PdfSelection
+                                            : O extends "selectedPdfText"
+                                              ? { text: string }
+                                              : O extends
+                                                    | "imagePdf"
+                                                    | "decodedImagePdf"
+                                                ? PdfImage
+                                                : O extends
+                                                      | "savePdf"
+                                                      | "saveEncryptedPdf"
+                                                      | "extractPdfPages"
+                                                  ? {
+                                                      revision: number;
+                                                      bytes: Uint8Array;
+                                                    }
+                                                  : PdfQuery;
 export type PdfResult<C extends PdfCommand> =
   C["operation"] extends "rasterHeaderPdf"
     ? C extends { decode: true }

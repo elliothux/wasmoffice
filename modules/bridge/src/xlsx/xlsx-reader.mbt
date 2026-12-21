@@ -78,18 +78,6 @@ fn XlsxRange::index(self : XlsxRange) -> @model.Session raise @failure.Failure {
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct XlsxReaderRequest {
-  size : @common.RequestInt64
-}
-
-///|
-#derive(@json.FromJson)
-priv struct XlsxTargetRequest {
-  row : @common.RequestInt?
-}
-
-///|
 fn Context::start_xlsx_reader(
   self : Context,
   input : Json,
@@ -98,11 +86,15 @@ fn Context::start_xlsx_reader(
   guard self.ranged is None else {
     @failure.reject("invalid-operation", "XLSX source reader is already open")
   }
-  let command : OpenRequest = @common.request(input)
-  let source : XlsxReaderRequest = @common.request(input)
-  let seed = self.inputs.read(command.randomSeed, 32)
+  let command : @proto.StartXlsxReaderRequest = @common.request(input)
+  let seed = self.inputs.read(command.randomSeed.slot, 32)
   self.ranged = Some(
-    XlsxRange::new(source.size.value, command.budget.value, command.date, seed),
+    XlsxRange::new(
+      command.size.value,
+      @common.archive_budget_value(command.budget),
+      command.date,
+      seed,
+    ),
   )
   Json::null()
 }
@@ -134,7 +126,7 @@ fn Context::target_xlsx_reader(
   guard self.xlsx is None && self.ranged is Some(ranged) else {
     @failure.reject("invalid-operation", "XLSX source reader is unavailable")
   }
-  let command : XlsxTargetRequest = @common.request(input)
+  let command : @common.TargetReaderRequest = @common.request(input)
   let row = match command.row {
     Some(row) => row.value
     None => 32
@@ -150,7 +142,9 @@ fn Context::target_xlsx_reader(
     }
   }
   ranged.ranges.require_ranges()
-  self.xlsx = ranged.session
+  self.xlsx = ranged.session.map(session => {
+    @sdk_host.XlsxHost::from_model(session, self.probe)
+  })
   ranged.session = None
   ranged.ranges.clear()
   result
@@ -158,14 +152,14 @@ fn Context::target_xlsx_reader(
 
 ///|
 fn Context::begin_xlsx_stream(self : Context) -> Json raise @failure.Failure {
-  guard self.xlsx is Some(session) else {
+  guard self.xlsx is Some(host) else {
     @failure.reject("invalid-operation", "Open an XLSX workbook first")
   }
   if self.stream is Some(writer) {
     writer.cancel()
     self.stream = None
   }
-  self.stream = Some(session.start_stream_save())
+  self.stream = Some(host.model().start_stream_save())
   { "started": true }
 }
 

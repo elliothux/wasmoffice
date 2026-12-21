@@ -311,13 +311,6 @@ fn paragraph_format(
 }
 
 ///|
-#derive(@json.FromJson)
-priv struct UpdateStyleRequest {
-  revision : @common.RequestInt
-  key : String
-}
-
-///|
 fn Context::edit_docx_style(
   self : Context,
   session : @model.Session,
@@ -338,7 +331,7 @@ fn Context::edit_docx_style(
     @failure.reject("invalid-operation", "Invalid copied format")
   }
   let (revision, result) = if update {
-    let command : UpdateStyleRequest = @common.request(request)
+    let command : @proto.UpdateStyleRequest = @common.request(request)
     let revision = command.revision.value
     let name = match fields.get("name") {
       Some(String(name)) => Some(name)
@@ -360,11 +353,11 @@ fn Context::edit_docx_style(
     )
     (revision, result)
   } else {
-    let command : FormatSelectionRequest = @common.request(request)
+    let command : @proto.FormatSelectionRequest = @common.request(request)
     let revision = command.revision.value
     let result = session.apply_format(
       revision,
-      command.selection.selection(),
+      selection_value(command.selection),
       character_format(character),
       paragraph_format(paragraph),
       probe=self.probe,

@@ -6,7 +6,7 @@
 
 ## 起点与限制
 
-使用 [P33](p33-native-cli.md) 的原生接口、[P34](p34-native-raster.md) 的 Rust 消费结果、[P21](p21-typed-command-protocol.md) 的公开操作描述。先交付一个外部 Python 工程，确认第二种宿主能复用同一数据合同。首批支持查询、编辑、批次、区间读写与释放。新增语言逐个验收。业务逻辑与格式保护始终归 MoonBit。
+使用 [P33](p33-native-cli.md) 的原生接口、[P34](p34-native-raster.md) 的 Rust 消费结果、[P21](implemented/p21-typed-command-protocol.md) 的公开操作描述。先交付一个外部 Python 工程，确认第二种宿主能复用同一数据合同。首批支持查询、编辑、批次、区间读写与释放。新增语言逐个验收。业务逻辑与格式保护始终归 MoonBit。
 
 ### 实现归属
 

@@ -1,63 +1,23 @@
 ///|
-#derive(@json.FromJson)
-priv struct BudgetRequest {
-  fileBytes : @common.RequestInt
-  objects : @common.RequestInt
-  objectNumber : @common.RequestInt
-  pages : @common.RequestInt
-  revisions : @common.RequestInt
-  depth : @common.RequestInt
-  streamBytes : @common.RequestInt
-  decodedBytes : @common.RequestInt
-  steps : @common.RequestInt
-  outputBytes : @common.RequestInt
-}
-
-///|
-fn BudgetRequest::budget(self : BudgetRequest) -> @model.PdfBudget {
+fn pdf_budget_value(fields : @common.PdfBudget) -> @model.PdfBudget {
   {
-    fileBytes: self.fileBytes.value,
-    objects: self.objects.value,
-    objectNumber: self.objectNumber.value,
-    pages: self.pages.value,
-    revisions: self.revisions.value,
-    depth: self.depth.value,
-    streamBytes: self.streamBytes.value,
-    decodedBytes: self.decodedBytes.value,
-    steps: self.steps.value,
-    outputBytes: self.outputBytes.value,
+    fileBytes: fields.fileBytes.value,
+    objects: fields.objects.value,
+    objectNumber: fields.objectNumber.value,
+    pages: fields.pages.value,
+    revisions: fields.revisions.value,
+    depth: fields.depth.value,
+    streamBytes: fields.streamBytes.value,
+    decodedBytes: fields.decodedBytes.value,
+    steps: fields.steps.value,
+    outputBytes: fields.outputBytes.value,
   }
-}
-
-///|
-#derive(@json.FromJson)
-priv struct OpenPdfRequest {
-  bytes : @common.RequestInt
-  budget : BudgetRequest
-  password : String?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct CreatePdfRequest {
-  width : @common.RequestNumber
-  height : @common.RequestNumber
-  budget : BudgetRequest
-}
-
-///|
-#derive(@json.FromJson)
-priv struct RasterHeaderRequest {
-  bytes : @common.RequestInt
-  offset : @common.RequestNumber
-  total : @common.RequestNumber
-  decode : Bool?
 }
 
 ///|
 fn Context::replace_pdf(
   self : Context,
-  candidate : @model.PdfSession,
+  candidate : @sdk_host.PdfHost,
 ) -> String raise @failure.Failure {
   errdefer candidate.close()
   let result = candidate.query()
@@ -77,7 +37,7 @@ let lifecycle_handlers : Map[
   (Context, Json) -> String raise @failure.Failure,
 ] = {
   "inputLimits": (_context, _input) => {
-    let limits : PdfInputLimits = {
+    let limits : @proto.PdfInputLimits = {
       fontBytes: @layout.FontInputBytes,
       exportBytes: @layout.ExportBytes,
       rgbaBytes: @layout.ImageBytes,
@@ -97,16 +57,21 @@ let lifecycle_handlers : Map[
   "startPdfReader": (context, input) => context.start_pdf_reader(input),
   "openPdfReader": (context, _input) => context.open_pdf_reader(),
   "recoverPdfReader": (context, input) => {
-    let request : OpenPdfRequest = @common.request(input)
-    let budget = request.budget.budget()
+    let request : @proto.OpenPdfRequest = @common.request(input)
+    let budget = pdf_budget_value(request.budget)
     let candidate = @model.PdfSession::open_range_recovery(
-      context.inputs.read(request.bytes, budget.fileBytes.min(8388608)),
+      context.inputs.read(request.bytes.slot, budget.fileBytes.min(8388608)),
       budget,
     )
-    context.replace_pdf(candidate)
+    context.replace_pdf(@sdk_host.PdfHost::from_model(candidate, context.probe))
   },
   "supplyPdfRange": (context, input) => context.supply_pdf_range(input),
-  "cancelPdfRange": (context, _input) => context.cancel_pdf_range(),
+  "cancelPdfRange": (context, _input) => {
+    if context.pdf is Some(host) {
+      host.clear_extract_progress()
+    }
+    context.cancel_pdf_range()
+  },
   "cancelPdfStream": (context, _input) => {
     context.range_save = None
     if context.ranged is Some(ranges) {
@@ -118,10 +83,10 @@ let lifecycle_handlers : Map[
     @common.archive_budget().stringify()
   },
   "rasterHeaderPdf": (context, input) => {
-    let command : RasterHeaderRequest = @common.request(input)
+    let command : @proto.PdfRasterHeaderRequest = @common.request(input)
     let offset = command.offset.value
     let total = command.total.value
-    let bytes = context.inputs.read(command.bytes, @layout.ImageBytes)
+    let bytes = context.inputs.read(command.bytes.slot, @layout.ImageBytes)
     let remaining = total - offset
     guard total <= 9007199254740991.0 &&
       offset >= 0 &&
@@ -159,12 +124,13 @@ let lifecycle_handlers : Map[
     if input is { "password": Null, .. } {
       @failure.reject("invalid-operation", "PDF password must be a string")
     }
-    let command : OpenPdfRequest = @common.request(input)
-    let budget = command.budget.budget()
-    let candidate = @model.PdfSession::open(
-      context.inputs.read(command.bytes, budget.fileBytes),
+    let command : @proto.OpenPdfRequest = @common.request(input)
+    let budget = pdf_budget_value(command.budget)
+    let candidate = @sdk_host.PdfHost::open(
+      context.inputs.read(command.bytes.slot, budget.fileBytes),
       budget,
-      password=command.password,
+      context.probe,
+      password?=command.password,
     )
     context.replace_pdf(candidate)
   },
@@ -172,11 +138,12 @@ let lifecycle_handlers : Map[
     guard input is { "budget": _, .. } else {
       @failure.reject("invalid-budget", "Explicit PDF budget is required")
     }
-    let command : CreatePdfRequest = @common.request(input)
-    let candidate = @model.PdfSession::create(
+    let command : @proto.CreatePdfRequest = @common.request(input)
+    let candidate = @sdk_host.PdfHost::create(
       command.width.value,
       command.height.value,
-      command.budget.budget(),
+      pdf_budget_value(command.budget),
+      context.probe,
     )
     context.replace_pdf(candidate)
   },

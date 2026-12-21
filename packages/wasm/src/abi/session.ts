@@ -1,3 +1,4 @@
+import type { WasmExports } from "../loader.js";
 import { record, hasFields } from "./validation.js";
 import type { Budget } from "./validation.js";
 import { OutlineDelta } from "./outline-delta.js";
@@ -102,7 +103,7 @@ export class WasmSession<Limits extends InputLimits = InputLimits> {
   private readonly transport: ByteTransport;
 
   constructor(
-    private readonly exports: WebAssembly.Exports,
+    private readonly exports: WasmExports,
     private readonly handle: unknown,
     private readonly format: "docx" | "xlsx" | "pptx" | "pdf",
   ) {

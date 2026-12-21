@@ -1,0 +1,7 @@
+import {
+  "wasmoffice/core/failure",
+  "wasmoffice/formats/pdf" @model,
+  "wasmoffice/layout",
+  "wasmoffice/protocol/common" @proto,
+  "wasmoffice/sdk/common",
+}

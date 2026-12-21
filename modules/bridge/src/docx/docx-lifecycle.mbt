@@ -1,20 +1,4 @@
 ///|
-#derive(@json.FromJson)
-priv struct OpenRequest {
-  budget : @common.RequestArchiveBudget
-  bytes : @common.RequestInt
-  password : String?
-}
-
-///|
-#derive(@json.FromJson)
-priv struct ShapeRequest {
-  size : Json
-  text : String
-  language : String
-}
-
-///|
 fn Context::require_unopened(
   self : Context,
   input : Json,
@@ -31,11 +15,11 @@ fn Context::require_unopened(
 ///|
 fn Context::accept_docx(
   self : Context,
-  session : @model.Session,
+  host : @sdk_host.DocxHost,
 ) -> Json raise @failure.Failure {
-  errdefer session.close()
-  let result = session.query()
-  self.docx = Some(session)
+  errdefer host.close()
+  let result = host.query()
+  self.docx = Some(host)
   result
 }
 
@@ -81,8 +65,8 @@ let lifecycle_handlers : Map[
     guard context.ranged is Some(ranged) else {
       @failure.reject("invalid-operation", "DOCX source reader is unavailable")
     }
-    let command : @common.BytesRequest = @common.request(input)
-    ranged.ranges.supply(context.inputs, command.bytes)
+    let command : @common.SupplyRangeRequest = @common.request(input)
+    ranged.ranges.supply(context.inputs, command.bytes.slot)
     Json::null()
   },
   "beginDocxStream": (context, _input) => context.begin_docx_stream(),
@@ -97,7 +81,7 @@ let lifecycle_handlers : Map[
     )
   },
   "inputLimits": (_context, _input) => {
-    let limits : DocxInputLimits = {
+    let limits : @proto.DocxInputLimits = {
       fontBytes: @layout.FontInputBytes,
       exportBytes: @layout.ExportBytes,
       imageBytes: @model.ImageInputBytes,
@@ -111,31 +95,37 @@ let lifecycle_handlers : Map[
     ToJson::to_json(limits)
   },
   "shape": (context, input) => {
-    let command : ShapeRequest = @common.request(input)
+    let command : @proto.ShapeRequest = @common.request(input)
     guard command.size is Number(size, ..) else {
       @failure.reject("invalid-operation", "Invalid font size")
     }
     context.probe.shape(command.text, size, command.language).to_json()
   },
   "createDocx": (context, input) => {
-    let budget : @common.RequestArchiveBudget = @common.request(
+    let budget : @common.ArchiveBudget = @common.request(
       context.require_unopened(input),
     )
-    context.accept_docx(@model.Session::create(budget.value))
+    context.accept_docx(
+      @sdk_host.DocxHost::create(
+        @common.archive_budget_value(budget),
+        context.probe,
+      ),
+    )
   },
   "openDocx": (context, input) => {
     ignore(context.require_unopened(input))
-    let command : OpenRequest = @common.request(input)
-    let budget : @archive.Budget = command.budget.value
+    let command : @proto.OpenDocxRequest = @common.request(input)
+    let budget : @archive.Budget = @common.archive_budget_value(command.budget)
     context.accept_docx(
-      @model.Session::open(
+      @sdk_host.DocxHost::open(
         context.inputs.read(
-          command.bytes,
+          command.bytes.slot,
           @archive.fit_budget_i32(
             budget.file_bytes.min(budget.retained_bytes.to_int64()),
           ),
         ),
         budget,
+        context.probe,
         password?=command.password,
       ),
     )

@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-wasm/probe"
+
+import {
+  "wasmoffice/core/text",
+}
+
+// Values
+pub fn close(@text.Session) -> Unit
+
+pub fn open_text(String) -> @text.Session
+
+pub fn read_text(@text.Session) -> String
+
+pub fn replace_text(@text.Session, Int32, Int32, String) -> Int32
+
+pub fn undo(@text.Session) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
