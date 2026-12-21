@@ -15,8 +15,6 @@ export class WorkerQueue<Operation> {
   private readonly background: Entry<Operation>[] = [];
   private active: Entry<Operation> | undefined;
   private scheduled = false;
-  private readonly channel =
-    typeof MessageChannel === "function" ? new MessageChannel() : undefined;
 
   constructor(
     private readonly run: (
@@ -24,17 +22,7 @@ export class WorkerQueue<Operation> {
       signal: AbortSignal,
     ) => Promise<void>,
     private readonly respond: (response: Response) => void,
-  ) {
-    if (this.channel) {
-      this.channel.port1.onmessage = () => {
-        this.scheduled = false;
-        void this.drain();
-      };
-      for (const port of [this.channel.port1, this.channel.port2]) {
-        if ("unref" in port && typeof port.unref === "function") port.unref();
-      }
-    }
-  }
+  ) {}
 
   push(request: Request<Operation>): void {
     const entry = { request, abort: new AbortController(), cancelled: false };
@@ -90,12 +78,8 @@ export class WorkerQueue<Operation> {
   private schedule(): void {
     if (this.active || this.scheduled) return;
     this.scheduled = true;
-    // Yield a macrotask so already posted messages can supersede a viewport or
+    // Yield a task so already posted messages can supersede a viewport or
     // cancel background work before the next synchronous Wasm entry.
-    if (this.channel) {
-      this.channel.port2.postMessage(null);
-      return;
-    }
     setTimeout(() => {
       this.scheduled = false;
       void this.drain();
