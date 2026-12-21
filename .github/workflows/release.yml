@@ -23,7 +23,6 @@ concurrency:
 
 env:
   CI: "1"
-  WASMOFFICE_CI_IMAGE: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
 
 jobs:
   full-ci:
@@ -34,7 +33,7 @@ jobs:
     needs: full-ci
     runs-on: ubuntu-24.04
     container:
-      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
     timeout-minutes: 30
     env:

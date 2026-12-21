@@ -23,7 +23,6 @@ concurrency:
 
 env:
   CI: "1"
-  WASMOFFICE_CI_IMAGE: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
   WASMOFFICE_PW_SHARD_MODE: "1"
   WASMOFFICE_PW_WORKERS: "4"
 
@@ -31,7 +30,7 @@ jobs:
   build-and-prepare:
     runs-on: ubuntu-24.04
     container:
-      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
     timeout-minutes: 25
     steps:
@@ -106,7 +105,7 @@ jobs:
     needs: build-and-prepare
     runs-on: ubuntu-24.04
     container:
-      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -144,7 +143,7 @@ jobs:
     needs: build-and-prepare
     runs-on: ubuntu-24.04
     container:
-      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -192,7 +191,7 @@ jobs:
     needs: build-and-prepare
     runs-on: ubuntu-24.04
     container:
-      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
     timeout-minutes: 30
     steps:
@@ -235,7 +234,7 @@ jobs:
     needs: build-and-prepare
     runs-on: ubuntu-24.04
     container:
-      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
     timeout-minutes: 30
     strategy:
@@ -262,14 +261,12 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
       - name: Run Playwright shard ${{ matrix.shard }}/12
-        env:
-          WASMOFFICE_RUN_DIR: test-lab/.temp/shard-${{ matrix.shard }}
-          WASMOFFICE_P24_DIR: ${{ github.workspace }}/.temp/p24
         run: |
           mkdir -p "test-lab/.temp/shard-${{ matrix.shard }}/artifacts"
           cp -r test-lab/.temp/ci-prep/artifacts/* "test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
+          P24_DIR="$(pwd)/.temp/p24"
           cd test-lab
-          WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
+          WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
             bun x playwright test --shard=${{ matrix.shard }}/12
       - name: Upload shard results
         if: always()
@@ -286,7 +283,7 @@ jobs:
     needs: [moon-tests, node-and-unit, quality-visual-chaos, browser-shards]
     runs-on: ubuntu-24.04
     container:
-      image: ${{ env.WASMOFFICE_CI_IMAGE }}
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
