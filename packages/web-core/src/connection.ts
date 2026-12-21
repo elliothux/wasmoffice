@@ -85,6 +85,7 @@ interface PendingRequest {
   reject: (reason: unknown) => void;
   detach: () => void;
   aborted: boolean;
+  coalesceKey?: string;
   confirm?: (point: RecoveryPoint) => Promise<void>;
   confirmation?: Promise<void>;
 }
@@ -111,6 +112,7 @@ export class Connection<
   >();
   private latestRasterScene = 0;
   private readonly pending = new Map<number, PendingRequest>();
+  private readonly coalescedViewport = new Map<string, number>();
 
   constructor(
     private readonly worker: Worker,
@@ -143,6 +145,11 @@ export class Connection<
         return;
       }
       this.pending.delete(response.id);
+      if (
+        pending.coalesceKey !== undefined &&
+        this.coalescedViewport.get(pending.coalesceKey) === response.id
+      )
+        this.coalescedViewport.delete(pending.coalesceKey);
       pending.detach();
       if (response.ok) {
         if (response.reusable) this.reusable = true;
@@ -201,8 +208,9 @@ export class Connection<
           this.fail(failure);
         }
       } else if (response.cancelled) {
-        pending.reject(new DOMException(response.error, "AbortError"));
-      } else
+        if (!pending.aborted)
+          pending.reject(new DOMException(response.error, "AbortError"));
+      } else if (!pending.aborted)
         pending.reject(
           response.code
             ? new DocumentError(
@@ -238,6 +246,7 @@ export class Connection<
       pending.reject(reason);
     }
     this.pending.clear();
+    this.coalescedViewport.clear();
   }
 
   inputLimits(): Limits {
@@ -275,6 +284,10 @@ export class Connection<
       }
     }
     const id = this.nextId++;
+    const coalesceKey =
+      lane === "viewport" && !awaitCancellation
+        ? (coalesce ?? "viewport")
+        : undefined;
     return new Promise((resolve, reject) => {
       const abort = () => {
         if (!awaitCancellation) {
@@ -292,8 +305,22 @@ export class Connection<
         reject,
         detach: () => signal?.removeEventListener("abort", abort),
         aborted: false,
+        ...(coalesceKey === undefined ? {} : { coalesceKey }),
         ...(confirm ? { confirm } : {}),
       };
+      if (coalesceKey !== undefined) {
+        const previousId = this.coalescedViewport.get(coalesceKey);
+        const previous =
+          previousId === undefined ? undefined : this.pending.get(previousId);
+        if (previous && !previous.aborted) {
+          previous.aborted = true;
+          previous.detach();
+          previous.reject(
+            new DOMException("Superseded viewport request", "AbortError"),
+          );
+        }
+        this.coalescedViewport.set(coalesceKey, id);
+      }
       this.pending.set(id, pending);
       const request: Request<Operation | WorkerControl | RasterCommand> = {
         id,
@@ -309,6 +336,11 @@ export class Connection<
         if (signal?.aborted) abort();
       } catch (error) {
         this.pending.delete(id);
+        if (
+          coalesceKey !== undefined &&
+          this.coalescedViewport.get(coalesceKey) === id
+        )
+          this.coalescedViewport.delete(coalesceKey);
         pending.detach();
         this.fail(new Error("Could not send Worker request", { cause: error }));
         reject(error);
