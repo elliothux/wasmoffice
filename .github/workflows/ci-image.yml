@@ -1,13 +1,6 @@
 name: CI Image
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - docker/ci.Dockerfile
-      - moon-toolchain
-      - .bun-version
-      - .github/workflows/ci-image.yml
   workflow_dispatch:
 
 permissions:
