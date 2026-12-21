@@ -1,0 +1,31 @@
+---
+import { WorkspaceStage } from "../../../../components/examples/WorkspaceStage";
+import { getExampleCases, type ExampleCase } from "../../../../data/examples";
+import { activeLocales, localeConfig, type Locale } from "../../../../i18n/config";
+import WebsiteLayout from "../../../../layouts/website-layout.astro";
+
+export function getStaticPaths() {
+  return activeLocales.flatMap((locale) =>
+    getExampleCases(locale).map((item) => ({
+      params: { locale, category: item.category, slug: item.slug },
+      props: { locale, item },
+    })),
+  );
+}
+
+interface Props {
+  locale: Locale;
+  item: ExampleCase;
+}
+
+const { locale, item } = Astro.props;
+const htmlLang = localeConfig[locale].htmlLang;
+---
+
+<WebsiteLayout
+  title={`${item.title} — Playground — wasmoffice`}
+  description={item.summary}
+  lang={htmlLang}
+>
+  <WorkspaceStage locale={locale} item={item} standalone={true} client:load />
+</WebsiteLayout>

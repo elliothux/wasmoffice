@@ -1,0 +1,16 @@
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+/*.wasm
+  Content-Type: application/wasm
+  Cache-Control: public, max-age=3600
+
+/wasmoffice/asset-manifest.json
+  Cache-Control: no-cache
+  Content-Type: application/json; charset=utf-8
+
+/samples/*
+  Cache-Control: public, max-age=3600
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable

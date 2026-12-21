@@ -1,0 +1,45 @@
+---
+import { ExamplesCatalog } from "../../../components/examples/ExamplesCatalog";
+import { SiteFooter } from "../../../components/home/SiteFooter";
+import { SiteHeader } from "../../../components/home/SiteHeader";
+import { activeLocales, localeConfig, type Locale } from "../../../i18n/config";
+import { getHomeMessages } from "../../../i18n/home";
+import { getUiMessages } from "../../../i18n/ui";
+import WebsiteLayout from "../../../layouts/website-layout.astro";
+
+export function getStaticPaths() {
+  return activeLocales.map((locale) => ({
+    params: { locale },
+    props: { locale },
+  }));
+}
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const homeMessages = getHomeMessages(locale);
+const catalogUi = getUiMessages(locale).examplesCatalog;
+const htmlLang = localeConfig[locale].htmlLang;
+---
+
+<WebsiteLayout
+  title={catalogUi.pageTitle}
+  description={catalogUi.pageDescription}
+  lang={htmlLang}
+>
+  <div class="min-h-screen bg-[#010907] text-[#f4f7f5]">
+    <SiteHeader
+      locale={locale}
+      messages={homeMessages.nav}
+      activeRoute="examples"
+      compact={true}
+      client:load
+    />
+    <main>
+      <ExamplesCatalog locale={locale} client:load />
+    </main>
+    <SiteFooter locale={locale} messages={homeMessages.footer} />
+  </div>
+</WebsiteLayout>

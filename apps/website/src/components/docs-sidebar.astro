@@ -1,0 +1,20 @@
+---
+import SidebarPersister from "@astrojs/starlight/components/SidebarPersister.astro";
+import Topics from "starlight-plugin-icons/components/starlight/Topics.astro";
+import { examplesHref, homeHref, localeFromPath } from "../i18n/config";
+import { getDocsChromeMessages } from "../i18n/ui";
+import DocsSidebarSublist from "./docs-sidebar-sublist.astro";
+
+const { sidebar } = Astro.locals.starlightRoute;
+const locale = localeFromPath(Astro.url.pathname);
+const chrome = getDocsChromeMessages(locale);
+---
+
+<div class="docs-quick-links">
+  <a href={homeHref(locale)}>{chrome.backHome}</a>
+  <a href={examplesHref(locale)}>{chrome.examplesLink}</a>
+</div>
+<Topics />
+<SidebarPersister>
+  <DocsSidebarSublist sublist={sidebar} />
+</SidebarPersister>

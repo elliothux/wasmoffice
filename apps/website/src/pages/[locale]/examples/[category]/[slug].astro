@@ -1,0 +1,45 @@
+---
+import { WorkspaceStage } from "../../../../components/examples/WorkspaceStage";
+import { SiteHeader } from "../../../../components/home/SiteHeader";
+import { getExampleCases, type ExampleCase } from "../../../../data/examples";
+import { activeLocales, localeConfig, type Locale } from "../../../../i18n/config";
+import { getHomeMessages } from "../../../../i18n/home";
+import WebsiteLayout from "../../../../layouts/website-layout.astro";
+
+export function getStaticPaths() {
+  return activeLocales.flatMap((locale) =>
+    getExampleCases(locale).map((item) => ({
+      params: { locale, category: item.category, slug: item.slug },
+      props: { locale, item },
+    })),
+  );
+}
+
+interface Props {
+  locale: Locale;
+  item: ExampleCase;
+}
+
+const { locale, item } = Astro.props;
+const homeMessages = getHomeMessages(locale);
+const htmlLang = localeConfig[locale].htmlLang;
+---
+
+<WebsiteLayout
+  title={`${item.title} — wasmoffice`}
+  description={item.summary}
+  lang={htmlLang}
+>
+  <div class="flex h-screen w-full flex-col overflow-hidden bg-[#010907] text-[#f4f7f5]">
+    <SiteHeader
+      locale={locale}
+      messages={homeMessages.nav}
+      activeRoute="examples"
+      compact={true}
+      client:load
+    />
+    <main class="min-h-0 flex-1 overflow-hidden">
+      <WorkspaceStage locale={locale} item={item} client:load />
+    </main>
+  </div>
+</WebsiteLayout>

@@ -1,0 +1,100 @@
+---
+title: 安装与跑通首个文档
+description: 从本地构建归档安装 wasmoffice SDK，并在 React、Vanilla Web 或 Node.js 中打开首个文档。
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+当前项目尚未发布至公共 npm registry。请先在仓库根目录构建并打包本地同版归档，再在消费项目中安装。
+
+## 1. 在仓库根目录构建并打包
+
+```sh
+bun install --frozen-lockfile
+bun run build
+bun run pack:sdk
+```
+
+`bun run pack:sdk` 会审计并输出 9 个同版归档至 `.temp/p24/tarballs/`，安装映射写入 `.temp/p24/tarballs-manifest.json`。
+
+## 2. 在消费项目中安装
+
+在消费项目的 `package.json` 中将 `@wasmoffice/*` 依赖与 `overrides` 指向同一组归档后，使用你习惯的包管理器安装：
+
+<Tabs>
+  <TabItem label="npm">
+    ```sh
+    npm install
+    ```
+  </TabItem>
+  <TabItem label="pnpm">
+    ```sh
+    pnpm install
+    ```
+  </TabItem>
+  <TabItem label="bun">
+    ```sh
+    bun install
+    ```
+  </TabItem>
+</Tabs>
+
+## 3. 复制浏览器端静态资产
+
+浏览器入口默认从同源 `/wasmoffice/asset-manifest.json` 读取引擎、Worker 与随包字体：
+
+```sh
+npx wasmoffice-assets copy --out public/wasmoffice
+```
+
+详见 [静态资产与 wasmoffice-assets](/zh/docs/assets/)。
+
+## 4. 挂载首个 React 编辑器
+
+```tsx
+import { DocxEditor } from "@wasmoffice/react/docx";
+
+export function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <div style={{ height: 680 }}>
+      <DocxEditor
+        document={{ name: "sample.docx", bytes }}
+        locale="en-US"
+        theme="dark"
+        onSave={async (saved) => {
+          console.log("Saved revision:", saved.revision);
+        }}
+      />
+    </div>
+  );
+}
+```
+
+## 5. 无浏览器 Node.js 26 示例
+
+```ts
+import { Docx, Xlsx } from "@wasmoffice/node";
+
+const doc = await Docx.create();
+try {
+  await doc.fillTemplate({ name: "wasmoffice" });
+  await doc.exportPdf();
+  await doc.save("./out/hello.docx", { overwrite: true });
+} finally {
+  await doc.close();
+}
+
+const book = await Xlsx.create();
+try {
+  const [{ id: sheet }] = await book.sheets();
+  await book.setCell(sheet!, "A1", 10);
+  await book.setCell(sheet!, "A2", 32);
+  await book.setFormula(sheet!, "A3", "=SUM(A1:A2)");
+  await book.recalculate();
+  console.log((await book.getCell(sheet!, "A3")).display); // 42
+} finally {
+  await book.close();
+}
+```
+
+继续阅读 [React SDK](/zh/docs/sdks/react/)、[Node.js SDK](/zh/docs/sdks/node/) 或访问 [在线示例与源码](/zh/examples/)。
