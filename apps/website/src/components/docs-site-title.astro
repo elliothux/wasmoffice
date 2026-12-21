@@ -1,0 +1,252 @@
+---
+import Default from "@astrojs/starlight/components/SiteTitle.astro";
+import type { StarlightRouteData } from "@astrojs/starlight/route-data";
+import { docsSidebarGroupIcon } from "../docs-topics";
+import { examplesHref, homeHref, localeFromPath } from "../i18n/config";
+import { getDocsChromeMessages } from "../i18n/ui";
+
+type SidebarEntry = StarlightRouteData["sidebar"][number];
+const { sidebar } = Astro.locals.starlightRoute;
+const topics = Astro.locals.starlightSidebarTopics.topics ?? [];
+const locale = localeFromPath(Astro.url.pathname);
+const chrome = getDocsChromeMessages(locale);
+---
+
+<div class="docs-site-title">
+  <Default />
+  <wo-menu-button class="print:hidden">
+    <button
+      class="sl-flex md:sl-hidden"
+      aria-expanded="false"
+      aria-controls="wasmoffice-mobile-nav"
+    >
+      <span class="hamburger" aria-hidden="true">
+        <span class="bar bar-1"></span>
+        <span class="bar bar-2"></span>
+      </span>
+      <span class="label">{chrome.menu}</span>
+    </button>
+  </wo-menu-button>
+
+  <div class="mobile-nav" id="wasmoffice-mobile-nav">
+    <div class="mobile-nav-content">
+      <section class="mobile-nav-section">
+        <div class="mobile-nav-label">{chrome.navigation}</div>
+        <div class="mobile-nav-topics">
+          <a class="mobile-nav-topic" href={homeHref(locale)}>
+            <span class="mobile-nav-topic-icon" aria-hidden="true">
+              <span class="i-tabler:home mobile-nav-icon"></span>
+            </span>
+            <span>{chrome.homeNavLabel}</span>
+          </a>
+          <a class="mobile-nav-topic" href={examplesHref(locale)}>
+            <span class="mobile-nav-topic-icon" aria-hidden="true">
+              <span class="i-tabler:player-play mobile-nav-icon"></span>
+            </span>
+            <span>{chrome.examplesNavLabel}</span>
+          </a>
+          {
+            topics.map((topic) => (
+              <a
+                class:list={[
+                  "mobile-nav-topic",
+                  { "is-current": topic.isCurrent },
+                ]}
+                href={topic.link}
+                aria-current={topic.isCurrent ? "location" : undefined}
+              >
+                <span class="mobile-nav-topic-icon" aria-hidden="true">
+                  {topic.icon && (
+                    <span class:list={[topic.icon, "mobile-nav-icon"]}></span>
+                  )}
+                </span>
+                <span>{topic.label}</span>
+              </a>
+            ))
+          }
+        </div>
+      </section>
+
+      {
+        sidebar.map(
+          (entry: SidebarEntry) =>
+            entry.type === "group" && (
+              <section class="mobile-nav-section">
+                <div class="mobile-nav-label">
+                  {docsSidebarGroupIcon(entry.label) && (
+                    <span
+                      class:list={[
+                        docsSidebarGroupIcon(entry.label),
+                        "mobile-nav-icon",
+                      ]}
+                      aria-hidden="true"
+                    ></span>
+                  )}
+                  <span>{entry.label}</span>
+                </div>
+                <div class="mobile-nav-links">
+                  {entry.entries.map(
+                    (link) =>
+                      link.type === "link" && (
+                        <a
+                          href={link.href}
+                          {...link.attrs}
+                          aria-current={link.isCurrent ? "page" : undefined}
+                        >
+                          {link.label}
+                        </a>
+                      ),
+                  )}
+                </div>
+              </section>
+            ),
+        )
+      }
+    </div>
+  </div>
+</div>
+
+<script>
+  class WoMenuButton extends HTMLElement {
+    private readonly button = this.querySelector("button")!;
+    constructor() {
+      super();
+      this.button.addEventListener("click", () => this.toggle());
+      this.closest("nav")?.addEventListener("keyup", (event) => {
+        if (event.code === "Escape") {
+          this.setExpanded(false);
+          this.button.focus();
+        }
+      });
+      matchMedia("(min-width: 50em)").addEventListener("change", () =>
+        this.setExpanded(false),
+      );
+    }
+    private setExpanded(expanded: boolean) {
+      this.button.setAttribute("aria-expanded", String(expanded));
+      document.body.toggleAttribute("data-mobile-menu-expanded", expanded);
+      document
+        .querySelectorAll<HTMLElement>(".main-frame, .sl-skip-link")
+        .forEach((el) => el.toggleAttribute("inert", expanded));
+    }
+    private toggle() {
+      this.setExpanded(this.button.getAttribute("aria-expanded") !== "true");
+    }
+  }
+  if (!customElements.get("wo-menu-button")) {
+    customElements.define("wo-menu-button", WoMenuButton);
+  }
+</script>
+
+<style>
+  .docs-site-title {
+    display: flex;
+    align-items: center;
+    gap: var(--sl-nav-gap);
+  }
+  button {
+    all: unset;
+    display: inline-flex;
+    height: 2rem;
+    align-items: center;
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    border-radius: calc(var(--radius) - 2px);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  .hamburger {
+    position: relative;
+    display: flex;
+    width: 1rem;
+    height: 1rem;
+  }
+  .bar {
+    position: absolute;
+    left: 0;
+    width: 1rem;
+    height: 2px;
+    background: var(--foreground);
+    transition:
+      top 100ms ease-out,
+      transform 100ms ease-out;
+  }
+  .bar-1 {
+    top: 0.25rem;
+  }
+  .bar-2 {
+    top: 0.625rem;
+  }
+  button[aria-expanded="true"] .bar-1 {
+    top: 50%;
+    transform: translateY(-50%) rotate(45deg);
+  }
+  button[aria-expanded="true"] .bar-2 {
+    top: 50%;
+    transform: translateY(-50%) rotate(-45deg);
+  }
+  :global([data-mobile-menu-expanded]) .mobile-nav {
+    visibility: visible;
+  }
+  .mobile-nav {
+    position: fixed;
+    inset: var(--sl-nav-height) 0 0;
+    z-index: calc(var(--sl-z-index-navbar) + 2);
+    visibility: hidden;
+    background: color-mix(in oklab, var(--background) 94%, transparent);
+    backdrop-filter: blur(10px);
+  }
+  .mobile-nav-content {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    overflow-y: auto;
+  }
+  .mobile-nav-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--muted-foreground);
+    font-size: 0.8rem;
+  }
+  .mobile-nav-topics,
+  .mobile-nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-top: 0.5rem;
+  }
+  .mobile-nav-topic,
+  .mobile-nav-links a {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.05rem;
+    text-decoration: none;
+  }
+  .mobile-nav-topic {
+    color: var(--foreground);
+  }
+  .mobile-nav-links a {
+    color: var(--muted-foreground);
+  }
+  .mobile-nav-topic-icon {
+    display: flex;
+    padding: 0.25rem;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 0.25rem;
+  }
+  .mobile-nav-icon {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+  }
+  @media (min-width: 64rem) {
+    button,
+    .mobile-nav {
+      display: none;
+    }
+  }
+</style>

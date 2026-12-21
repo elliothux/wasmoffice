@@ -1,0 +1,62 @@
+---
+import { Icon } from "@astrojs/starlight/components";
+---
+
+{/* Defaults to obsidian-emerald dark mode to match the main site, while honoring explicit user preference. */}
+{/* Also persists manual Starlight language changes to localStorage("wasmoffice:locale") before navigation. */}
+<script is:inline>
+  document.addEventListener(
+    "change",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLSelectElement)) return;
+      if (!target.closest("starlight-lang-select")) return;
+      const match = target.value.match(/^\/(en|zh)(?:\/|$)/);
+      if (!match) return;
+      try {
+        const secure = location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `wasmoffice_locale=${match[1]}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+      } catch {
+        // Ignore cookie errors
+      }
+      try {
+        localStorage.setItem("wasmoffice:locale", match[1]);
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    true,
+  );
+
+  window.StarlightThemeProvider = (() => {
+    const storedTheme =
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem("starlight-theme");
+    const theme = storedTheme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    return {
+      updatePickers(nextTheme = storedTheme || "dark") {
+        document
+          .querySelectorAll("starlight-theme-select, starlight-theme-black-select")
+          .forEach((picker) => {
+            const select = picker.querySelector("select");
+            if (select) select.value = nextTheme;
+            const tmpl = document.querySelector("#theme-icons");
+            const newIcon = tmpl && tmpl.content.querySelector("." + nextTheme);
+            if (newIcon) {
+              const oldIcon = picker.querySelector("svg.label-icon");
+              if (oldIcon) {
+                oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+              }
+            }
+          });
+      },
+    };
+  })();
+</script>
+
+<template id="theme-icons">
+  <Icon name="sun" class="light" />
+  <Icon name="moon" class="dark" />
+  <Icon name="laptop" class="auto" />
+</template>

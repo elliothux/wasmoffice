@@ -1,0 +1,89 @@
+---
+import { HomeHeaderAndHero, HomeLowerSections } from "../../components/home/HomeApp";
+import { HomeDemoStage } from "../../components/home/HomeDemoStage";
+import { activeLocales, localeConfig, type Locale } from "../../i18n/config";
+import { getHomeMessages } from "../../i18n/home";
+import WebsiteLayout from "../../layouts/website-layout.astro";
+
+export function getStaticPaths() {
+  return activeLocales.map((locale) => ({
+    params: { locale },
+    props: { locale },
+  }));
+}
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const messages = getHomeMessages(locale);
+const htmlLang = localeConfig[locale].htmlLang;
+---
+
+<WebsiteLayout
+  title={messages.metadata.title}
+  description={messages.metadata.description}
+  lang={htmlLang}
+>
+  <div class="relative min-h-screen w-full overflow-x-clip bg-[#010907] text-[#f4f7f5]">
+    {/* Seamless full-bleed atmospheric backdrop spanning header, hero, pills, and top of editor */}
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute top-0 right-0 left-0 z-0 h-[760px] overflow-hidden min-[810px]:h-[860px] min-[1440px]:h-[940px]"
+      style="mask-image: linear-gradient(90deg, rgba(0,0,0,0.22) 0%, #000 12%, #000 88%, rgba(0,0,0,0.22) 100%); -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.22) 0%, #000 12%, #000 88%, rgba(0,0,0,0.22) 100%);"
+    >
+      <div
+        class="absolute inset-0 overflow-hidden"
+        style="mask-image: linear-gradient(180deg, #000 0%, #000 48%, rgba(0,0,0,0.58) 74%, rgba(0,0,0,0) 100%); -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 48%, rgba(0,0,0,0.58) 74%, rgba(0,0,0,0) 100%);"
+      >
+        <video
+          class="absolute inset-0 h-full w-full object-cover object-center"
+          style="filter: grayscale(1) brightness(0.84) contrast(1.24); opacity: 0.78;"
+          autoplay
+          loop
+          muted
+          playsinline
+          preload="auto"
+          poster="/images/hero-poster.png"
+        >
+          <source src="/videos/hero-beams.mp4" type="video/mp4" />
+        </video>
+
+        <div
+          class="absolute inset-0"
+          style="background-color: rgba(1, 9, 7, 0.44); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);"
+        />
+
+        <div
+          class="absolute inset-0 z-[1]"
+          style="background-color: #2ad4a6; mix-blend-mode: multiply;"
+        />
+
+        <div
+          class="absolute inset-0 z-[1] overflow-hidden"
+          style="mix-blend-mode: soft-light; opacity: 0.28;"
+        >
+          <img
+            src="/images/hero-dot-grid.png"
+            alt=""
+            class="block h-full w-full object-cover object-center"
+          />
+        </div>
+
+        <div
+          class="absolute inset-0 z-[2]"
+          style="background: radial-gradient(ellipse 68% 54% at 50% 34%, rgba(1, 9, 7, 0.34) 0%, rgba(1, 9, 7, 0) 100%);"
+        />
+      </div>
+    </div>
+
+    <div class="relative z-10">
+      <HomeHeaderAndHero locale={locale} messages={messages} client:load />
+      <main>
+        <HomeDemoStage locale={locale} messages={messages.demo} client:load />
+        <HomeLowerSections locale={locale} messages={messages} client:visible />
+      </main>
+    </div>
+  </div>
+</WebsiteLayout>

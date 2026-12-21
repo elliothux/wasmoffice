@@ -1,0 +1,154 @@
+---
+import WebsiteLayout from "../layouts/website-layout.astro";
+---
+
+<WebsiteLayout
+  title="Page Not Found — wasmoffice"
+  description="The requested page could not be found."
+  lang="en"
+>
+  <main class="flex min-h-screen flex-col items-center justify-center px-6 text-center">
+    <span class="landa-mono-pill rounded-full border border-[#69ecbf29] bg-[#09bc8a14] px-3 py-1 text-[#69ecbf]">
+      404
+    </span>
+    <h1 id="not-found-title" class="landa-h2 mt-5">Page Not Found</h1>
+    <p id="not-found-body" class="landa-body mt-3 max-w-[420px] text-[#f4f7f5a3]">
+      The address you visited may have moved. You can return home, explore live examples, or read the docs.
+    </p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a
+        id="not-found-home"
+        href="/en/"
+        class="rounded-full border border-[#69ecbf52] bg-[#09bc8a1f] px-5 py-2.5 text-[14px] text-[#f4f7f5]"
+      >
+        Back to Home
+      </a>
+      <a
+        id="not-found-examples"
+        href="/en/examples/"
+        class="rounded-full border border-[#f4f7f51f] px-5 py-2.5 text-[14px] text-[#f4f7f5d1]"
+      >
+        Live Examples
+      </a>
+      <a
+        id="not-found-docs"
+        href="/en/docs/"
+        class="rounded-full border border-[#f4f7f51f] px-5 py-2.5 text-[14px] text-[#f4f7f5d1]"
+      >
+        Read Docs
+      </a>
+    </div>
+  </main>
+
+  <script is:inline>
+    (() => {
+      const copy = {
+        en: {
+          htmlLang: "en",
+          pageTitle: "Page Not Found — wasmoffice",
+          title: "Page Not Found",
+          body: "The address you visited may have moved. You can return home, explore live examples, or read the docs.",
+          home: "Back to Home",
+          examples: "Live Examples",
+          docs: "Read Docs",
+        },
+        zh: {
+          htmlLang: "zh-CN",
+          pageTitle: "页面未找到 — wasmoffice",
+          title: "页面未找到",
+          body: "你访问的地址可能已移动。你可以返回首页、浏览在线示例或查阅文档。",
+          home: "返回首页",
+          examples: "在线示例",
+          docs: "阅读文档",
+        },
+        ja: {
+          htmlLang: "ja",
+          pageTitle: "ページが見つかりません — wasmoffice",
+          title: "ページが見つかりません",
+          body: "アクセスした URL は移動した可能性があります。ホームに戻るか、サンプルやドキュメントをご覧ください。",
+          home: "ホームに戻る",
+          examples: "サンプルを見る",
+          docs: "ドキュメント",
+        },
+        ko: {
+          htmlLang: "ko",
+          pageTitle: "페이지를 찾을 수 없습니다 — wasmoffice",
+          title: "페이지를 찾을 수 없습니다",
+          body: "요청하신 주소가 이동되었을 수 있습니다. 홈으로 돌아가거나 예제 및 문서를 확인하세요.",
+          home: "홈으로 이동",
+          examples: "라이브 예제",
+          docs: "문서 보기",
+        },
+        es: {
+          htmlLang: "es",
+          pageTitle: "Página no encontrada — wasmoffice",
+          title: "Página no encontrada",
+          body: "La dirección solicitada puede haberse movido. Puedes volver al inicio, explorar ejemplos o leer la documentación.",
+          home: "Volver al inicio",
+          examples: "Ver ejemplos",
+          docs: "Leer docs",
+        },
+      };
+
+      const supported = Object.keys(copy);
+      let locale = "";
+      const pathMatch = window.location.pathname.match(/^\/(en|zh|ja|ko|es)(?:\/|$)/);
+      if (pathMatch) locale = pathMatch[1];
+      if (!locale) {
+        try {
+          const cookieMatch = document.cookie.match(
+            /(?:^|;\s*)wasmoffice_locale=(en|zh|ja|ko|es)(?:;|$)/,
+          );
+          if (cookieMatch) locale = cookieMatch[1];
+        } catch {
+          // Ignore cookie errors
+        }
+      }
+      if (!locale) {
+        try {
+          const saved = localStorage.getItem("wasmoffice:locale");
+          if (saved && supported.includes(saved)) locale = saved;
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      if (!locale) {
+        const list =
+          navigator.languages && navigator.languages.length > 0
+            ? navigator.languages
+            : navigator.language
+              ? [navigator.language]
+              : [];
+        for (const raw of list) {
+          const tag = String(raw).trim().toLowerCase();
+          if (tag.startsWith("zh")) { locale = "zh"; break; }
+          if (tag.startsWith("ja")) { locale = "ja"; break; }
+          if (tag.startsWith("ko")) { locale = "ko"; break; }
+          if (tag.startsWith("es")) { locale = "es"; break; }
+          if (tag.startsWith("en")) { locale = "en"; break; }
+        }
+      }
+      if (!locale) locale = "en";
+      const t = copy[locale];
+      if (!t) return;
+      document.documentElement.lang = t.htmlLang;
+      document.title = t.pageTitle;
+      const setText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+      };
+      const setHref = (id, href) => {
+        const el = document.getElementById(id);
+        if (el instanceof HTMLAnchorElement) el.href = href;
+      };
+      setText("not-found-title", t.title);
+      setText("not-found-body", t.body);
+      setText("not-found-home", t.home);
+      setText("not-found-examples", t.examples);
+      setText("not-found-docs", t.docs);
+      setHref("not-found-home", `/${locale}/`);
+      setHref("not-found-examples", `/${locale}/examples/`);
+      setHref("not-found-docs", `/${locale === "zh" ? "zh" : "en"}/docs/`);
+    })();
+  </script>
+</WebsiteLayout>

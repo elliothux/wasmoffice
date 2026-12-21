@@ -1,0 +1,100 @@
+---
+title: Install & First Document
+description: Build local wasmoffice SDK archives, install them in your app, and open your first document in React, Vanilla Web, or Node.js.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+The SDK is not yet published to the public npm registry. Build and pack matching local tarballs from the repository root, then install them in your consuming app.
+
+## 1. Build and pack from the repository root
+
+```sh
+bun install --frozen-lockfile
+bun run build
+bun run pack:sdk
+```
+
+`bun run pack:sdk` audits and writes 9 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
+
+## 2. Install in your consuming project
+
+Point your `@wasmoffice/*` dependencies and `overrides` in `package.json` to the same tarball set, then install with your package manager:
+
+<Tabs>
+  <TabItem label="npm">
+    ```sh
+    npm install
+    ```
+  </TabItem>
+  <TabItem label="pnpm">
+    ```sh
+    pnpm install
+    ```
+  </TabItem>
+  <TabItem label="bun">
+    ```sh
+    bun install
+    ```
+  </TabItem>
+</Tabs>
+
+## 3. Copy browser static assets
+
+Browser entrypoints fetch engines, Workers, and bundled fonts from same-origin `/wasmoffice/asset-manifest.json` by default:
+
+```sh
+npx wasmoffice-assets copy --out public/wasmoffice
+```
+
+See [Static Assets & wasmoffice-assets](/en/docs/assets/) for details.
+
+## 4. Mount your first React editor
+
+```tsx
+import { DocxEditor } from "@wasmoffice/react/docx";
+
+export function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <div style={{ height: 680 }}>
+      <DocxEditor
+        document={{ name: "sample.docx", bytes }}
+        locale="en-US"
+        theme="dark"
+        onSave={async (saved) => {
+          console.log("Saved revision:", saved.revision);
+        }}
+      />
+    </div>
+  );
+}
+```
+
+## 5. Browserless Node.js 26 example
+
+```ts
+import { Docx, Xlsx } from "@wasmoffice/node";
+
+const doc = await Docx.create();
+try {
+  await doc.fillTemplate({ name: "wasmoffice" });
+  await doc.exportPdf();
+  await doc.save("./out/hello.docx", { overwrite: true });
+} finally {
+  await doc.close();
+}
+
+const book = await Xlsx.create();
+try {
+  const [{ id: sheet }] = await book.sheets();
+  await book.setCell(sheet!, "A1", 10);
+  await book.setCell(sheet!, "A2", 32);
+  await book.setFormula(sheet!, "A3", "=SUM(A1:A2)");
+  await book.recalculate();
+  console.log((await book.getCell(sheet!, "A3")).display); // 42
+} finally {
+  await book.close();
+}
+```
+
+Continue to [React SDK](/en/docs/sdks/react/), [Node.js SDK](/en/docs/sdks/node/), or browse [Interactive Examples & Source](/en/examples/).

@@ -1,0 +1,53 @@
+{
+  "name": "@wasmoffice/website",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:assets": "bun scripts/prepare-assets.ts",
+    "check:docs": "bun scripts/check-docs.ts",
+    "dev": "astro dev --host 127.0.0.1 --port 4173",
+    "build": "bun run check:docs && bun run typecheck && astro build && vite build --mode production",
+    "deploy": "bun run build && cf deploy --prebuilt --mode production",
+    "preview": "astro preview --host 127.0.0.1 --port 4173",
+    "typecheck": "astro sync && cf workers types --mode production && tsc --project tsconfig.json --noEmit && tsc --project tsconfig.worker.json --noEmit"
+  },
+  "dependencies": {
+    "@wasmoffice/docx": "workspace:*",
+    "@wasmoffice/node": "workspace:*",
+    "@wasmoffice/pdf": "workspace:*",
+    "@wasmoffice/pptx": "workspace:*",
+    "@wasmoffice/react": "workspace:*",
+    "@wasmoffice/ui": "workspace:*",
+    "@wasmoffice/wasm": "workspace:*",
+    "@wasmoffice/web-core": "workspace:*",
+    "@wasmoffice/xlsx": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@astrojs/react": "6.0.5",
+    "@astrojs/starlight": "0.42.0",
+    "@cloudflare/vite-plugin": "2.0.0-rc.8",
+    "@cloudflare/workers-types": "5.20261201.1",
+    "@iconify-json/tabler": "1.2.38",
+    "@tailwindcss/vite": "4.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@unocss/astro": "66.10.2",
+    "astro": "7.3.2",
+    "cf": "1.0.0-rc.7",
+    "cookie": "2.0.2",
+    "satteri": "0.10.5",
+    "starlight-links-validator": "0.26.0",
+    "starlight-plugin-icons": "1.1.6",
+    "starlight-sidebar-topics": "0.9.0",
+    "starlight-theme-black": "0.7.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.0.2",
+    "unocss": "66.10.2",
+    "vfile": "6.0.3",
+    "vite": "8.3.5"
+  }
+}

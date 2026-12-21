@@ -1,0 +1,128 @@
+---
+import { localeConfig, supportedLocales } from "../i18n/config";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#010907" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>wasmoffice</title>
+    <meta
+      name="description"
+      content="Zero-dependency, embeddable, extensible, high-performance open-source Office SDK."
+    />
+    <script is:inline>
+      (() => {
+        const supported = ["en", "zh", "ja", "ko", "es"];
+        let target = "";
+        try {
+          const cookieMatch = document.cookie.match(
+            /(?:^|;\s*)wasmoffice_locale=(en|zh|ja|ko|es)(?:;|$)/,
+          );
+          if (cookieMatch) target = cookieMatch[1];
+        } catch {
+          // Ignore cookie errors
+        }
+        if (!target) {
+          try {
+            const saved = localStorage.getItem("wasmoffice:locale");
+            if (saved && supported.includes(saved)) {
+              target = saved;
+            }
+          } catch {
+            // Ignore storage errors
+          }
+        }
+        if (!target) {
+          const list =
+            navigator.languages && navigator.languages.length > 0
+              ? navigator.languages
+              : navigator.language
+                ? [navigator.language]
+                : [];
+          for (const raw of list) {
+            const tag = String(raw).trim().toLowerCase();
+            if (tag.startsWith("zh")) {
+              target = "zh";
+              break;
+            }
+            if (tag.startsWith("ja")) {
+              target = "ja";
+              break;
+            }
+            if (tag.startsWith("ko")) {
+              target = "ko";
+              break;
+            }
+            if (tag.startsWith("es")) {
+              target = "es";
+              break;
+            }
+            if (tag.startsWith("en")) {
+              target = "en";
+              break;
+            }
+          }
+        }
+        window.location.replace(`/${target || "en"}/`);
+      })();
+    </script>
+    <noscript>
+      <meta http-equiv="refresh" content="0;url=/en/" />
+    </noscript>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #010907;
+        color: #f4f7f5;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      main {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+      }
+      a {
+        color: #f4f7f5d9;
+        text-decoration: none;
+        border: 1px solid #f4f7f524;
+        border-radius: 999px;
+        padding: 8px 16px;
+        font-size: 13px;
+      }
+      a:hover {
+        border-color: #69ecbf52;
+        color: #69ecbf;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>
+      <main>
+        <p style="margin: 0; font-size: 15px; opacity: 0.8;">wasmoffice</p>
+        <nav aria-label="Choose language">
+          {
+            supportedLocales.map((loc) => (
+              <a href={`/${localeConfig[loc].path}/`}>{localeConfig[loc].label}</a>
+            ))
+          }
+        </nav>
+      </main>
+    </noscript>
+  </body>
+</html>

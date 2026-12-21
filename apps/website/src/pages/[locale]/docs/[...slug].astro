@@ -1,0 +1,72 @@
+---
+export function getStaticPaths() {
+  const fallbackLocales = ["ja", "ko", "es"] as const;
+  const docSlugs = [
+    undefined,
+    "get-started",
+    "assets",
+    "deployment",
+    "formats",
+    "formats/docx",
+    "formats/xlsx",
+    "formats/pptx",
+    "formats/pdf",
+    "sdks/react",
+    "sdks/web",
+    "sdks/node",
+    "sdks/runtime",
+    "reference/packages",
+    "reference/compatibility",
+    "reference/architecture",
+  ] as const;
+
+  return fallbackLocales.flatMap((locale) =>
+    docSlugs.map((slug) => ({
+      params: { locale, slug },
+      props: { target: slug ? `/en/docs/${slug}/` : "/en/docs/" },
+    })),
+  );
+}
+
+interface Props {
+  target: string;
+}
+
+const { target } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#010907" />
+    <meta name="robots" content="noindex" />
+    <title>Redirecting to English docs…</title>
+    <link rel="canonical" href={new URL(target, Astro.site)} />
+    <meta http-equiv="refresh" content={`0;url=${target}`} />
+    <script is:inline define:vars={{ target }}>
+      window.location.replace(target);
+    </script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #010907;
+        color: #f4f7f5;
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      a {
+        color: #69ecbf;
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>
+      <p style="padding: 24px;">
+        Documentation is available in English and Simplified Chinese.
+        Continue to <a href={target}>{target}</a>.
+      </p>
+    </noscript>
+  </body>
+</html>

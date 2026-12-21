@@ -4,7 +4,8 @@
   "type": "module",
   "packageManager": "bun@1.5.0",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "check:moon": "moon run tools/prepare-dependencies.mbtx && moon check --target wasm-gc --deny-warn",
@@ -23,7 +24,12 @@
     "test": "test -f test-lab/package.json && cd test-lab && bun run test",
     "hooks:install": "simple-git-hooks",
     "api": "moon run tools/prepare-dependencies.mbtx && moon info",
-    "preview": "bun --bun vite --config examples/dev/vite.config.ts"
+    "preview": "bun --bun vite --config examples/dev/vite.config.ts",
+    "website:prepare": "bun run --filter @wasmoffice/website prepare:assets",
+    "website:dev": "bun run --filter @wasmoffice/website dev",
+    "website:build": "bun run --filter @wasmoffice/website build",
+    "website:deploy": "bun run --filter @wasmoffice/website deploy",
+    "website:preview": "bun run --filter @wasmoffice/website preview"
   },
   "devDependencies": {
     "@wasmoffice/devtools": "workspace:*",
