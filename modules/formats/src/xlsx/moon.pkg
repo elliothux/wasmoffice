@@ -20,7 +20,3 @@ import {
   "moonbitlang/core/encoding/base64",
   "moonbit-community/ucd",
 }
-
-import {
-  "moonbitlang/x/fs",
-} for "wbtest"

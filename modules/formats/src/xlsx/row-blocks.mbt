@@ -82,6 +82,17 @@ pub fn Session::pump_rows(
   target : Int32?,
 ) -> Unit raise @failure.Failure {
   guard self.row_blocks is Some(blocks) else { return }
+  let mut matched = false
+  for sheet in self.sheets {
+    if sheet.id == blocks.part {
+      if blocks.complete && !sheet.deferred {
+        return
+      }
+      matched = true
+      break
+    }
+  }
+  guard matched else { return }
   let goal = target.unwrap_or(2147483647)
   blocks.focus = goal
   if blocks.indexed_rows >= goal &&
@@ -118,7 +129,15 @@ pub fn Session::finish_row_blocks(
   self : Session,
 ) -> Unit raise @failure.Failure {
   guard self.row_blocks is Some(blocks) else { return }
-  let index = self.sheet_index_loaded(blocks.part)
+  let mut found = -1
+  for i, sheet in self.sheets {
+    if sheet.id == blocks.part {
+      found = i
+      break
+    }
+  }
+  guard found >= 0 else { return }
+  let index = found
   if blocks.complete && !self.sheets[index].deferred {
     return
   }

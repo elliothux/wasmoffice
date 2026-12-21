@@ -196,6 +196,11 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
   readonly execute = (id: string, target?: CommandTarget): Promise<void> =>
     this.registry.execute(id, target);
 
+  /** Report whether document commands are currently in flight. */
+  isBusy(): boolean {
+    return (this.controller.getUiSnapshot().document?.busy ?? 0) > 0;
+  }
+
   /** Wait for an in-flight blur commit triggered by clicking a history button to settle. */
   waitForIdle(): Promise<boolean> {
     const snap = this.controller.getUiSnapshot().document;
@@ -310,8 +315,9 @@ export const EditorCommandButton = memo(function EditorCommandButton({
           event.preventDefault();
         else if (
           root &&
-          active &&
-          active !== button &&
+          (active instanceof HTMLInputElement ||
+            active instanceof HTMLTextAreaElement ||
+            active instanceof HTMLSelectElement) &&
           active.closest(".wasmoffice-root") === root
         )
           blurredControl.current = true;
@@ -330,7 +336,7 @@ export const EditorCommandButton = memo(function EditorCommandButton({
             await api.execute(id).catch(() => {});
           });
         };
-        if (waitBlur && api instanceof EditorCommands) {
+        if (waitBlur && api instanceof EditorCommands && api.isBusy()) {
           void api.waitForIdle().then((ok) => {
             if (ok) run();
           });
