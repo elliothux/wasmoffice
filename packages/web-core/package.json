@@ -1,6 +1,16 @@
 {
   "name": "@wasmoffice/web-core",
   "version": "0.0.1",
+  "description": "Shared browser runtime, Worker protocol, Canvas renderer, and input layer for wasmoffice SDK packages.",
+  "keywords": [
+    "wasmoffice",
+    "office",
+    "web-worker",
+    "canvas",
+    "runtime",
+    "webassembly",
+    "wasm"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +18,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/web-core"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/web/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },

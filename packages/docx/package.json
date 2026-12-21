@@ -1,6 +1,17 @@
 {
   "name": "@wasmoffice/docx",
   "version": "0.0.1",
+  "description": "DOCX document engine, framework-agnostic Web editor, and headless Worker SDK powered by wasmoffice WasmGC.",
+  "keywords": [
+    "wasmoffice",
+    "docx",
+    "word",
+    "document-editor",
+    "office",
+    "headless",
+    "webassembly",
+    "wasm"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +19,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/docx"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/formats/docx/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },

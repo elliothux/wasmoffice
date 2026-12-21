@@ -1,6 +1,18 @@
 {
   "name": "@wasmoffice/wasm",
   "version": "0.0.1",
+  "description": "Per-format WasmGC engines, ABI manifest, loader, bundled fonts, and static asset CLI for wasmoffice.",
+  "keywords": [
+    "wasmoffice",
+    "wasm",
+    "wasm-gc",
+    "webassembly",
+    "office",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +20,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/wasm"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/assets/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },

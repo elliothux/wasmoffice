@@ -1,6 +1,19 @@
 {
   "name": "@wasmoffice/react",
   "version": "0.0.1",
+  "description": "Composable React 19 editors for DOCX, XLSX, PPTX, and PDF powered by the zero-dependency wasmoffice WasmGC engine.",
+  "keywords": [
+    "wasmoffice",
+    "office",
+    "react",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf",
+    "editor",
+    "webassembly",
+    "wasm"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +21,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/react"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/react/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },

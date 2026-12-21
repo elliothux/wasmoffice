@@ -132,6 +132,10 @@ fn audit_package_json(
   guard obj.get("license") is Some(String(license)) && license == "Apache-2.0" else {
     fail("\{label} license must be Apache-2.0")
   }
+  guard obj.get("description") is Some(String(desc)) &&
+    !desc.trim().is_empty() else {
+    fail("\{label} must declare a non-empty description")
+  }
   guard obj.get("exports") is Some(Object(exports_map)) &&
     !exports_map.is_empty() else {
     fail("\{label} must declare non-empty exports")
@@ -476,6 +480,9 @@ async fn main {
     guard file_set.contains("dist/LICENSE") else {
       fail("\{tarball_name} missing dist/LICENSE")
     }
+    guard file_set.contains("README.md") else {
+      fail("\{tarball_name} missing README.md")
+    }
     if packages_with_notice.contains(short_name) {
       guard file_set.contains("NOTICE") else {
         fail("\{tarball_name} missing NOTICE")
@@ -493,6 +500,14 @@ async fn main {
     .output()
     .check()
     let extracted_pkg = "\{pkg_extract}/package"
+    let readme_text = @fs.read_file("\{extracted_pkg}/README.md").text()
+    guard !readme_text.contains("](docs/") &&
+      !readme_text.contains("](apps/") &&
+      !readme_text.contains("src=\"apps/") else {
+      fail(
+        "\{tarball_name} README.md must use absolute URLs, not repo-relative links",
+      )
+    }
     let packed_pkg_text = @fs.read_file("\{extracted_pkg}/package.json").text()
     if has_forbidden_ref(packed_pkg_text) is Some(token) {
       fail(
