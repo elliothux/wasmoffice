@@ -23,8 +23,9 @@ concurrency:
 
 env:
   CI: "1"
+  WASMOFFICE_PDFTOTEXT: "pdftotext"
   WASMOFFICE_PW_SHARD_MODE: "1"
-  WASMOFFICE_PW_WORKERS: "4"
+  WASMOFFICE_PW_WORKERS: "2"
 
 jobs:
   build-and-prepare:
@@ -79,13 +80,40 @@ jobs:
 
       - name: Build test-lab browser & probe artifacts
         run: |
-          mkdir -p test-lab/.temp/ci-prep/artifacts
+          mkdir -p test-lab/.temp/ci-prep/artifacts test-lab/.temp/ci-prep/library
+          bun -e '
+            import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+            import { resolve } from "node:path";
+            const p24 = resolve(".temp/p24");
+            const manifest = JSON.parse(readFileSync(resolve(p24, "tarballs-manifest.json"), "utf8"));
+            const dependencies = { react: "19.3.1", "react-dom": "19.3.1" };
+            const overrides = {};
+            for (const entry of manifest.tarballs) {
+              const spec = "file:" + resolve(p24, entry.tarball);
+              dependencies[entry.package] = spec;
+              overrides[entry.package] = spec;
+            }
+            const libraryDir = resolve("test-lab/.temp/ci-prep/library");
+            mkdirSync(libraryDir, { recursive: true });
+            writeFileSync(
+              resolve(libraryDir, "package.json"),
+              JSON.stringify({ private: true, type: "module", dependencies, overrides }, null, 2) + "\n",
+            );
+          '
+          (cd test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
           (cd test-lab && \
             bun build tests/support/docx-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/shared-docx.js && \
             bun build tests/support/editing-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/editing-operations.js && \
             bun build tests/support/real-protection-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/real-protection-operations.js && \
-            bun build tests/performance/measure.ts --target=browser --outfile=.temp/ci-prep/artifacts/performance.js)
+            bun build tests/performance/measure.ts --target=browser --outfile=.temp/ci-prep/artifacts/performance.js && \
+            bun build tests/library/editing.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/editing.mjs && \
+            bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/control-wrap-selections.mjs && \
+            bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs)
           (cd test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
+          (cd test-lab && \
+            WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
+            WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
+            bun test tests/integration/editing.test.ts tests/integration/performance.test.ts)
 
       - name: Upload built artifacts
         uses: actions/upload-artifact@v4
@@ -165,7 +193,8 @@ jobs:
           path: |
             /opt/moon/registry
             /opt/moon/cache
-          key: moon-registry-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
       - name: Update MoonBit registry index if uncached
         run: |
           if [ ! -d "${MOON_HOME}/registry/index" ]; then
@@ -177,6 +206,7 @@ jobs:
           (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
       - name: Run test-lab static checks, unit, node-engine, integration, and p16-core
         run: |
+          moon run tools/prepare-dependencies.mbtx
           cd test-lab
           bun run format:check
           bun run typecheck

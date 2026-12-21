@@ -15,6 +15,7 @@ fi
 docker run --rm \
   --shm-size=2g \
   -e CI=1 \
+  -e WASMOFFICE_PDFTOTEXT=pdftotext \
   -e MODE="${MODE}" \
   -v "${REPO_ROOT}:/src:ro" \
   -v wasmoffice-ci-bun-cache:/root/.bun/install/cache \
@@ -71,6 +72,7 @@ docker run --rm \
     (cd tools/pack-sdk && moon test --target native --deny-warn)
 
     echo "=== test-lab checks, unit, node-engine, p16-core, integration ==="
+    moon run tools/prepare-dependencies.mbtx
     cd /workspace/test-lab
     bun run format:check
     bun run typecheck
@@ -81,23 +83,69 @@ docker run --rm \
     bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts
     bun run test:unit
 
-    echo "=== Prepare browser probe artifacts ==="
-    mkdir -p /workspace/test-lab/.temp/ci-prep/artifacts
+    echo "=== Prepare browser probe artifacts & P4 Node baselines ==="
+    mkdir -p /workspace/test-lab/.temp/ci-prep/artifacts /workspace/test-lab/.temp/ci-prep/library
+    (cd /workspace && bun -e "
+      import { mkdirSync, readFileSync, writeFileSync } from \"node:fs\";
+      import { resolve } from \"node:path\";
+      const p24 = resolve(\".temp/p24\");
+      const manifest = JSON.parse(readFileSync(resolve(p24, \"tarballs-manifest.json\"), \"utf8\"));
+      const dependencies = { react: \"19.3.1\", \"react-dom\": \"19.3.1\" };
+      const overrides = {};
+      for (const entry of manifest.tarballs) {
+        const spec = \"file:\" + resolve(p24, entry.tarball);
+        dependencies[entry.package] = spec;
+        overrides[entry.package] = spec;
+      }
+      const libraryDir = resolve(\"test-lab/.temp/ci-prep/library\");
+      mkdirSync(libraryDir, { recursive: true });
+      writeFileSync(
+        resolve(libraryDir, \"package.json\"),
+        JSON.stringify({ private: true, type: \"module\", dependencies, overrides }, null, 2) + \"\\n\",
+      );
+    ")
+    (cd /workspace/test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
     bun build tests/support/docx-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/shared-docx.js
     bun build tests/support/editing-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/editing-operations.js
     bun build tests/support/real-protection-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/real-protection-operations.js
     bun build tests/performance/measure.ts --target=browser --outfile=.temp/ci-prep/artifacts/performance.js
+    bun build tests/library/editing.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/editing.mjs
+    bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/control-wrap-selections.mjs
+    bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs
     (cd tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
+    WASMOFFICE_SNAPSHOT_LAB=/workspace/test-lab WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/ci-prep \
+      bun test tests/integration/editing.test.ts tests/integration/performance.test.ts
 
     echo "=== Ubuntu visual-diff & chaos-edit ==="
     bun run test:visual-diff -- --suite smoke
     bun run test:chaos-edit -- --seed 731731
 
     if [[ "${MODE}" == "full" ]]; then
-      echo "=== Sharded Playwright smoke + merge verification ==="
-      mkdir -p .temp/shard-1/artifacts .temp/shard-2/artifacts
+      echo "=== Verify full Playwright discovery parity ==="
+      bun -e "
+        import { execFileSync } from \"node:child_process\";
+        import { makePlan } from \"./tools/run-report\";
+        import { requireExactSet } from \"./tools/qualification\";
+        const out = execFileSync(\"bun\", [\"x\", \"playwright\", \"test\", \"--list\", \"--reporter=list\"], { encoding: \"utf8\" });
+        const pat = /^\s*\[chromium\]\s*›\s*[^:]+:\d+:\d+\s*›\s*(.+)$/;
+        const discovered = out.split(\"\\n\").flatMap((line) => {
+          const m = pat.exec(line);
+          return m ? [m[1].split(\" › \").at(-1)] : [];
+        });
+        const planned = makePlan().executions.filter((e) => e.surface === \"browser\").map((e) => e.title);
+        requireExactSet(discovered, planned);
+        console.log(\"Playwright discovery matches plan: \" + discovered.length + \"/\" + planned.length);
+      "
+      echo "=== Sharded Playwright P4 parity + SDK + unfiltered shard 1/12 ==="
+      mkdir -p .temp/shard-1/artifacts .temp/shard-2/artifacts .temp/shard-p4/artifacts .temp/shard-1of12/artifacts
       cp -r .temp/ci-prep/artifacts/* .temp/shard-1/artifacts/
       cp -r .temp/ci-prep/artifacts/* .temp/shard-2/artifacts/
+      cp -r .temp/ci-prep/artifacts/* .temp/shard-p4/artifacts/
+      cp -r .temp/ci-prep/artifacts/* .temp/shard-1of12/artifacts/
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-p4 \
+        bun x playwright test tests/browser/editing.spec.ts tests/browser/performance.spec.ts
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=2 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-1of12 \
+        bun x playwright test --shard=1/12
       WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-1 \
         bun x playwright test tests/browser/p23-regressions.spec.ts tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts tests/browser/react-sdk.spec.ts tests/browser/sdk-deployment.spec.ts tests/browser/sdk-ranged-files.spec.ts --shard=1/2
       WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-2 \
