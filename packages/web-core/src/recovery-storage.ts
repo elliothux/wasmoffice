@@ -267,6 +267,7 @@ export class RecoveryStorage {
     entries: readonly JournalEntry[] = [],
     copy?: Pick<RecoveryCopy, "source" | "name">,
     checkpoint?: RecoveryCheckpoint,
+    durability: IDBTransactionDurability = "strict",
   ): Promise<void> {
     const records = await Promise.all(entries.map(sealCredentials));
     const digest = (await fingerprint(next)).digest;
@@ -274,7 +275,7 @@ export class RecoveryStorage {
       ? (await fingerprint(previous)).digest
       : undefined;
     const tx = this.db.transaction([storeName, entryName], "readwrite", {
-      durability: "strict",
+      durability,
     });
     const done = transactionEnd(tx);
     const request = tx.objectStore(storeName).get(this.key);

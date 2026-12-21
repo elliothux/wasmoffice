@@ -169,6 +169,79 @@ fn Session::update_shape(
 }
 
 ///|
+fn Session::revalidate_updated_shape(
+  self : Session,
+  sheet : Sheet,
+  part : String,
+  document : @xml.Document,
+  dimensions : Dimensions,
+  id : String,
+  previous : Array[SheetObject],
+) -> Array[SheetObject] raise @failure.Failure {
+  let tree = Tree::new(document)
+  let root = tree.document.nodes()[0]
+  guard root.uri == picture_uri && root.name == "wsDr" else {
+    return self.sheet_objects(sheet, dimensions)
+  }
+  let anchors = tree.children.get(root.id).unwrap_or([])
+  guard anchors.length() == previous.length() &&
+    previous.all(item => item.part == part) else {
+    return self.sheet_objects(sheet, dimensions)
+  }
+  let mut target_index = -1
+  for i = 0; i < previous.length(); i = i + 1 {
+    if previous[i].id == id {
+      guard target_index < 0 else {
+        return self.sheet_objects(sheet, dimensions)
+      }
+      target_index = i
+    }
+  }
+  guard target_index >= 0 else { return self.sheet_objects(sheet, dimensions) }
+  let validated : Array[SheetObject] = Array(capacity=previous.length())
+  for i = 0; i < previous.length(); i = i + 1 {
+    let frame = anchors[i]
+    guard frame.uri == picture_uri &&
+      ["absoluteAnchor", "oneCellAnchor", "twoCellAnchor"].contains(frame.name) else {
+      return self.sheet_objects(sheet, dimensions)
+    }
+    if i == target_index {
+      guard tree.picture_child(frame.id, "pic") is None &&
+        tree.compatible_graphic(frame) is None &&
+        tree.picture_child(frame.id, "sp") is Some(source) else {
+        return self.sheet_objects(sheet, dimensions)
+      }
+      let parsed = self.read_sheet_shape(part, tree, frame, source, dimensions)
+      guard parsed.id == id else {
+        return self.sheet_objects(sheet, dimensions)
+      }
+      validated.push(parsed)
+    } else {
+      let prev = previous[i]
+      guard prev.slicer is None &&
+        prev.timeline is None &&
+        prev.chart is None &&
+        prev.locks.is_empty() else {
+        return self.sheet_objects(sheet, dimensions)
+      }
+      let source = match tree.picture_child(frame.id, "sp") {
+        Some(node) => node
+        None =>
+          match tree.picture_child(frame.id, "pic") {
+            Some(node) => node
+            None => return self.sheet_objects(sheet, dimensions)
+          }
+      }
+      guard source.name == prev.source.name else {
+        return self.sheet_objects(sheet, dimensions)
+      }
+      validated.push({ ..prev, tree, frame, source, })
+    }
+  }
+  validated
+}
+
+///|
 fn Session::update_shape_with_objects(
   self : Session,
   revision : Int32,
@@ -179,6 +252,7 @@ fn Session::update_shape_with_objects(
   profile : Map[String, String],
   measured~ : Dimensions? = None,
   existing~ : SheetObject? = None,
+  previous_objects~ : Array[SheetObject]? = None,
   from_resize_handle~ : Bool = false,
 ) -> (Json, Array[SheetObject]?) raise @failure.Failure {
   self.check_revision(revision)
@@ -264,7 +338,18 @@ fn Session::update_shape_with_objects(
   let parts = self.parts.copy()
   parts[object.part] = document
   let candidate = { ..self, parts, }
-  let validated = candidate.sheet_objects(current, dimensions)
+  let validated = match previous_objects {
+    Some(previous) =>
+      candidate.revalidate_updated_shape(
+        current,
+        object.part,
+        document,
+        dimensions,
+        id,
+        previous,
+      )
+    None => candidate.sheet_objects(current, dimensions)
+  }
   self.commit(
     self.sheets,
     self.workbook,
@@ -276,5 +361,6 @@ fn Session::update_shape_with_objects(
     chart_inputs_changed=false,
     font_context=Some((probe, profile.copy())),
   )
+  self.read_cache().objects[current.id] = (dimensions, validated, [])
   (self.query(), Some(validated))
 }

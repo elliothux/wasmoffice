@@ -334,6 +334,7 @@ export class SpreadsheetDrawingPointer {
         if (!gesture) return;
         if (cancelled) gesture.cancelled = true;
         this.ending = true;
+        let published = false;
         try {
           await this.host.run(async () => {
             let selectedOnly = false;
@@ -379,8 +380,10 @@ export class SpreadsheetDrawingPointer {
                 committed.query,
                 committed.drawing,
               ))
-            )
+            ) {
+              published = true;
               return;
+            }
             if (committed) this.host.assign(committed.query);
             if (!selectedOnly || !this.applyLocalSelection(object))
               await this.host.render();
@@ -392,7 +395,7 @@ export class SpreadsheetDrawingPointer {
           this.gesture = undefined;
           this.ending = false;
           this.controls.style.opacity = "";
-          this.host.changed();
+          if (!published) this.host.changed();
         }
       },
       handle !== rotationHandle,

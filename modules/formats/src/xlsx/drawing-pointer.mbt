@@ -467,6 +467,7 @@ pub fn Session::drawing_gesture(
       profile,
       measured~,
       existing=Some(object),
+      previous_objects=Some(grid.objects),
       from_resize_handle~,
     )
     validated_objects = objects

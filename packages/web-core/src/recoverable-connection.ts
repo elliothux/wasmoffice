@@ -339,7 +339,8 @@ export class RecoverableConnection<
       throw journalFull();
     }
     const wasPending = journal.head.pending;
-    if (mode === "edit" && !wasPending) await this.update({ pending: true });
+    if (mode === "edit" && !wasPending)
+      await this.update({ pending: true }, [], undefined, undefined, "relaxed");
     let acknowledgement: Promise<void> | undefined;
     try {
       return await this.connection.request(
@@ -543,6 +544,7 @@ export class RecoverableConnection<
     entries: readonly JournalEntry[] = [],
     copy?: Pick<RecoveryCopy, "source" | "name">,
     checkpoint?: RecoveryCheckpoint,
+    durability: IDBTransactionDurability = "strict",
   ): Promise<void> {
     const journal = this.journal!;
     const binding =
@@ -556,7 +558,14 @@ export class RecoverableConnection<
       version: journal.head.version + 1,
     };
     if (this.storage) {
-      await this.storage.update(this.stored, next, entries, copy, checkpoint);
+      await this.storage.update(
+        this.stored,
+        next,
+        entries,
+        copy,
+        checkpoint,
+        durability,
+      );
       this.stored = next;
       this.identify = undefined;
     }
