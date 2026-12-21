@@ -27,6 +27,10 @@ env:
   WASMOFFICE_PW_SHARD_MODE: "1"
   WASMOFFICE_PW_WORKERS: "2"
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build-and-prepare:
     runs-on: ubuntu-24.04
@@ -303,11 +307,12 @@ jobs:
           cp test-lab/.temp/ci-prep/*-node.json "test-lab/.temp/shard-${{ matrix.shard }}/"
           P24_DIR="$(pwd)/.temp/p24"
           PW_WORKERS="${WASMOFFICE_PW_WORKERS:-2}"
-          if [[ "${{ matrix.shard }}" == "12" ]]; then PW_WORKERS=1; fi
+          if [ "${{ matrix.shard }}" = "12" ]; then PW_WORKERS=1; fi
+          echo "Running shard ${{ matrix.shard }}/12 with PW_WORKERS=${PW_WORKERS}"
           cd test-lab
           WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_PW_WORKERS="${PW_WORKERS}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
             xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
-            bun x playwright test --shard=${{ matrix.shard }}/12
+            bun x playwright test --shard=${{ matrix.shard }}/12 --workers="${PW_WORKERS}"
       - name: Upload shard results
         if: always()
         uses: actions/upload-artifact@v4

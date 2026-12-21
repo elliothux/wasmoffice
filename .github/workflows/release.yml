@@ -24,6 +24,10 @@ concurrency:
 env:
   CI: "1"
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   full-ci:
     uses: ./.github/workflows/ci.yml
