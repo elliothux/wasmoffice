@@ -2,7 +2,7 @@
 
 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮。
 
-状态为 `working-tree-verified`（工作树已实现并经本地验证，待补 `test-lab/` 回归与正式发布）。功能优先级 P0。依赖 [P25](p25-xlsx-sparse-streaming.md)、[P26](p26-unified-document-api.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `working-tree-verified`（工作树已实现并经本地验证，待补 `test-lab/` 回归与正式发布）。功能优先级 P0。依赖 [P25](implemented/p25-xlsx-sparse-streaming.md)、[P26](p26-unified-document-api.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 调用合同（拟议）
 

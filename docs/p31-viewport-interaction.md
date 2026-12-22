@@ -6,7 +6,7 @@
 
 ## 起点与边界
 
-[分页代码](../modules/layout/src/pagination-body.mbt)已有公共前后缀、位置收敛和尾部复用。[R3](implemented/r3-retained-scene-and-quality-gates.md) 已维护保留场景和按需媒体。先定位残余开销，再选择分支。现有正确路径保留为差分参照。与 [P25](p25-xlsx-sparse-streaming.md) 中的行块缓存分开计量。
+[分页代码](../modules/layout/src/pagination-body.mbt)已有公共前后缀、位置收敛和尾部复用。[R3](implemented/r3-retained-scene-and-quality-gates.md) 已维护保留场景和按需媒体。先定位残余开销，再选择分支。现有正确路径保留为差分参照。与 [P25](implemented/p25-xlsx-sparse-streaming.md) 中的行块缓存分开计量。
 
 ## 实施批次
 

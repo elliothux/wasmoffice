@@ -27,6 +27,7 @@
 | [P22 Node.js SDK](p22-node-sdk.md) | `@wasmoffice/node` Node 26 ESM 有界线程池、18 个原子操作与本地安全 I/O |
 | [P23 Web 命令与 React SDK](p23-web-commands-and-react.md) | 共享命令注册表、统一 `mountWebEditor`、React 19 `ref`/StrictMode、默认清单与保存屏障 |
 | [P24 Node.js 与 React SDK 本地交付](p24-sdk-local-delivery.md) | `tools/pack-sdk` 打包 9 个 `0.0.1` 归档、隔离消费与四格式跨端往返验证 |
+| [P25 XLSX 大表回访、局部编辑与流式保存](p25-xlsx-sparse-streaming.md) | 压缩/存储远行恢复点、1 MiB 行块与 2 MiB 字典预算、稀疏局部编辑/依赖审计/历史、256 KiB 分块流式写回及 HTTP/崩溃恢复 |
 | [C0 真实文件可用性与兼容补齐](c0-real-file-compatibility.md) | 首批 51 份候选按登记范围通过打开、内容显示、编辑与保存重开，含 3 份拒绝控制 |
 | [R0 通用渲染架构与薄 Renderer](r0-renderer-foundation.md) | DOCX/XLSX/PPTX/PDF Web 接入；有序路径/矩阵/样式与核心指令、共用 Canvas 表面、独立覆盖层与资源身份；其他平台待需求 |
 | [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、共享加载与独立会话 |

@@ -2,7 +2,7 @@
 
 项目处于 WIP。npm 已发布 [九包 `0.0.1`](p30-sdk-distribution.md#npm-001-发布记录)。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P24 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P25 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -51,16 +51,16 @@
 | P22 | [Node.js SDK](implemented/p22-node-sdk.md) | `implemented`。`@wasmoffice/node` Node 26 ESM 线程池、18 个原子操作与本地 I/O 边界 |
 | P23 | [Web 命令与 React SDK](implemented/p23-web-commands-and-react.md) | `implemented`。共享命令注册表、统一 `mountWebEditor`、React 19 `ref`/StrictMode 与保存确认屏障 |
 | P24 | [Node.js 与 React SDK 本地交付](implemented/p24-sdk-local-delivery.md) | `implemented`。9 个同版 `0.0.1` 归档、隔离安装、`wasmoffice-assets` 校验与四格式跨端往返 |
+| P25 | [XLSX 大表回访、局部编辑与流式保存](implemented/p25-xlsx-sparse-streaming.md) | `implemented`。压缩/存储远行恢复点、稀疏局部编辑与重算、256 KiB 分块流式写回及 HTTP/崩溃恢复 |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
 
 ## 待实现产品阶段
 
-P25 正在开发，保留 `planned` 状态。随后从 [P26](p26-unified-document-api.md) 开始统一 Node 与 Web 入口。P24 尚未覆盖的四格式全量默认资源浏览器编辑、真实会话部分消费保存流由 [P30](p30-sdk-distribution.md) 补验。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
+从 [P26](p26-unified-document-api.md) 开始统一 Node 与 Web 入口。P24 尚未覆盖的四格式全量默认资源浏览器编辑、真实会话部分消费保存流由 [P30](p30-sdk-distribution.md) 补验。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P25 | [XLSX 大表回访、局部编辑与流式保存](p25-xlsx-sparse-streaming.md) | `planned` |
 | P26 | [统一文档 API 与格式识别](p26-unified-document-api.md) | `planned` |
 | P27 | [无 DOM 绘制与缩略图](p27-headless-rendering.md) | `planned` |
 | P28 | [结构化提取、遍历、搜索与定位](p28-structured-extraction.md) | `planned` |

@@ -4,7 +4,7 @@
 
 项目处于 WIP，npm 已发布 [九包 `0.0.1`](../p30-sdk-distribution.md#npm-001-发布记录)。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
 
-阶段 P0–P24 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P25–P47](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
+阶段 P0–P25 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P47](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
 
 2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。阻塞编辑与保存的输入按所属格式阶段处理。
 
@@ -57,7 +57,7 @@
 | [P22 Node.js SDK](../implemented/p22-node-sdk.md) | 从 Node.js 打开、编辑、保存与转换四格式文件 | P0 | `implemented`。P21 |
 | [P23 Web 命令与 React SDK](../implemented/p23-web-commands-and-react.md) | 通过稳定的组件、实例和命令接口嵌入编辑器 | P0 | `implemented`。P21 |
 | [P24 Node.js 与 React SDK 本地交付](../implemented/p24-sdk-local-delivery.md) | 在两个独立工程安装归档，用同一份文件跨端往返 | P0 | `implemented`。P22、P23 |
-| [P25 XLSX 大表回访、局部编辑与流式保存](../p25-xlsx-sparse-streaming.md) | 编辑首屏单元格，回访远行，安全保存并恢复 | P1 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P15、P16 |
+| [P25 XLSX 大表回访、局部编辑与流式保存](../implemented/p25-xlsx-sparse-streaming.md) | 编辑首屏单元格，回访远行，安全保存并恢复 | P1 | `implemented`。上游定向与新套件通过，待全量 loop 与正式发布。P15、P16 |
 | [P26 统一文档 API 与格式识别](../p26-unified-document-api.md) | 网盘和文档管理系统用同一入口检查文件，按格式进入预览或编辑 | P0 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P21、P22、P23、P24 |
 | [P27 无 DOM 绘制与缩略图](../p27-headless-rendering.md) | 服务端直接从原文件生成缩略图、指定区域和多页图像 | P0 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P22、P26 |
 | [P28 结构化提取、遍历、搜索与定位](../p28-structured-extraction.md) | 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮 | P0 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P25、P26 |
@@ -83,7 +83,7 @@
 
 ### 分步推进顺序
 
-P20–P21 已先调整目录、包边界和类型生成。P22–P24 随后交付 Node.js 和 React SDK 与本地归档。原有无浏览器核心证据见 [R2.3](../implemented/r2-architecture-and-performance.md#无浏览器核心验证)。后续沿用同一组格式入口和 P24 外部工程，先完成正在开发的 [P25](../p25-xlsx-sparse-streaming.md)。表中依赖列表示技术前置，以下顺序用于分阶段实施。
+P20–P21 已先调整目录、包边界和类型生成。P22–P24 随后交付 Node.js 和 React SDK 与本地归档。原有无浏览器核心证据见 [R2.3](../implemented/r2-architecture-and-performance.md#无浏览器核心验证)。[P25](../implemented/p25-xlsx-sparse-streaming.md) 已交付 XLSX 大表稀疏回访、局部编辑与流式保存。后续沿用同一组格式入口和 P24 外部工程，按 P26 起分阶段实施。表中依赖列表示技术前置，以下顺序用于分阶段实施。
 
 1. **P26–P30 交付通用 SDK 工作流**。统一识别、检查、会话和按需 UI。接入无 DOM 缩略图和多页绘制，再让服务端提取结果能在浏览器定位。按运行时验证嵌入、离线与保存恢复。用 npm 安装和独立样例验证分发。CDN、mooncakes、CLI 和新的正式发布均不阻塞这一步。
 2. **P31–P33 改善交互与生成**。先按实测优化视口、分页和资源，再支持 Markdown/HTML 文件导入，最后在隔离副本中执行跨格式模板和批量生成。

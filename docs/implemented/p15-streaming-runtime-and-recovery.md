@@ -52,7 +52,7 @@ MoonBit 的 `modules/core` 管理档案区间、缓存预算与流式写出。`m
 
 DOCX 与 XLSX 使用 `fileBudget*` 和 `start/index/target*Reader`。索引结果表示 ZIP、OPC 和正文或工作簿结构已经打开。目标页或目标行由下一次命令返回普通查询。小型本地文件和加密 DOCX 使用整字节打开。区间预算与缓存见[共享格式合同](../references/formats/shared.md#ooxml-按区间读取)。
 
-XLSX 当前工作表按 256 行分块顺序解压。块还没到目标行时返回 `row-index-required`：`part` 是已索引行数，`offset` 是目标行。1 MiB 行块缓存会淘汰离目标最远的块，但保留最后一块。被淘汰的行会在下次请求时从头重读。编辑或保存前读完整张表；未完成的表不作为替换条目写回。占位表不参与计算，整表完成后再计算。
+XLSX 当前工作表按 256 行分块顺序解压。块还没到目标行时返回 `row-index-required`：`part` 是已索引行数，`offset` 是目标行。1 MiB 行块缓存会淘汰离目标最远的块，但保留最后一块。被淘汰的行会在下次请求时从头重读。编辑或保存前读完整张表；未完成的表不作为替换条目写回。占位表不参与计算，整表完成后再计算。后续大表远行恢复点、稀疏局部编辑与分块合并写回见 [P25](p25-xlsx-sparse-streaming.md)。
 
 流式保存使用 `begin*Stream`、`pull*Stream` 和 `cancel*Stream`。每次最多写出 256 KiB。偏移用十进制文本。宿主收到 `validated` 后才提交文件。取消和失败会放弃本次写入，保留源文件与会话修订。未改包按原始字节复制。改写条目时，其大小和本地头偏移必须小于 ZIP32 保留值 `0xFFFFFFFF`。尾记录在 ZIP32 计数、目录大小或目录偏移达到保留值时使用 ZIP64，同时受归档条目数量预算约束。单个 2 GiB 存储条目可使用 ZIP32 条目头。`Package::save` 和 `Package::start_save` 在输出超过 2,147,483,647 B 时拒绝。`Session::start_stream_save` 提供流式输出。加密 DOCX 不能区间打开，保存仍返回原来的加密字节。
 

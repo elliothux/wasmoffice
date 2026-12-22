@@ -2,7 +2,7 @@
 
 离线并发后合并，保留其他人的编辑。
 
-状态为 `research`。功能优先级 P2。依赖 [P25](p25-xlsx-sparse-streaming.md)、[P46](p46-transaction-sync.md)。对应 [#6](https://github.com/elliothux/wasmoffice/issues/6)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `research`。功能优先级 P2。依赖 [P25](implemented/p25-xlsx-sparse-streaming.md)、[P46](p46-transaction-sync.md)。对应 [#6](https://github.com/elliothux/wasmoffice/issues/6)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 研究目标与进入条件
 
@@ -15,7 +15,7 @@ MoonBit 核心保存操作身份、因果前沿和序列。格式模块处理轴
 ## 试验顺序
 
 1. **P47.1 身份与顺序**。给副本和操作分配稳定 ID，携带逻辑序号、因果前沿和基准快照。以紧凑本地索引引用稳定 ID。定义去重、缺依赖、同 ID 冲突和失效副本处理。相对锚点记录前后亲和性和目标被删后的落点。在线光标不进入文档历史。
-2. **P47.2 表格**。在 [P25](p25-xlsx-sparse-streaming.md) 行块上试稀疏行列身份与顺序索引。仅为活动区间和修改分配显式身份。公式语法树保留相对、绝对及范围端点含义。插入、删除、复制、填充与跨表引用按逻辑身份映射回地址。借助[依赖索引](../modules/formats/src/xlsx/formula-dependency-index.mbt)重算。未知结构保留分支。
+2. **P47.2 表格**。在 [P25](implemented/p25-xlsx-sparse-streaming.md) 行块上试稀疏行列身份与顺序索引。仅为活动区间和修改分配显式身份。公式语法树保留相对、绝对及范围端点含义。插入、删除、复制、填充与跨表引用按逻辑身份映射回地址。借助[依赖索引](../modules/formats/src/xlsx/formula-dependency-index.mbt)重算。未知结构保留分支。
 3. **P47.3 个人撤销**。记录每个批次的作者、因果依赖、覆盖来源和必要逆操作。撤销生成新的受校验操作，保留他人后续写入。不能安全撤销时给出冲突位置。AI 仅作为独立作者参与相同规则。
 4. **P47.4 DOCX 与 PPTX**。比较基于序列的文字合并、带格式的范围和可移动树。先做段落并发插入，再验证组内移动、删除与重新挂接，防止环与多父节点。按属性合并独立变化。未改 XML、母版、媒体和扩展保留原样。PDF 继续采用冲突拒绝。
 5. **P47.5 同步与回收**。在 MoonBit 提供状态向量、按前沿导出增量、应用增量和独立在线状态。宿主管理鉴权、传输与存储。限制更新字节、未决依赖与重试。删除标记仅在已确认的安全前沿后回收。落后于压缩基线的副本重新同步，保留其本地分支。
