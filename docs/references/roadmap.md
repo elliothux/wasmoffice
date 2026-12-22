@@ -2,7 +2,7 @@
 
 **当前目标：复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。** 本地 `references/genoffice` 是功能与 UI 交互参考，App 仅用于视觉对比验收和交互参考。Office 能力、布局、算法与兼容行为仍优先参考 ONLYOFFICE，其次 LibreOffice。完整目标与职责归 [SDK 合同](sdk.md)，当前文件覆盖与缺口见[文件兼容性矩阵](compatibility.md)。
 
-项目处于 WIP，npm 已发布 [九包 `0.0.1`](../p30-sdk-distribution.md#npm-001-发布记录)。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
+项目处于 WIP，npm 已发布 [九包 `0.0.2`](../p30-sdk-distribution.md#npm-002-发布记录)。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
 
 阶段 P0–P25 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P47](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
 

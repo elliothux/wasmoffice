@@ -24,7 +24,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 
 ## Current Wasm Engine Sizes
 
-The exact byte counts below come from the local working-tree build in `packages/wasm/dist/asset-manifest.json`. They represent local Wasm artifact sizes, distinct from the npm `0.0.1` baseline `unpackedSize`.
+The exact byte counts below come from the `0.0.2` build in `packages/wasm/dist/asset-manifest.json`. They represent Wasm artifact sizes, distinct from each npm package's `unpackedSize`.
 
 | Artifact | Size (Bytes) | Size | Hard Budget |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ The exact byte counts below come from the local working-tree build in `packages/
   - Full private loop (`bun run test`) and external upstream corpus originals.
   - `WebView2`, `Safari`, `WKWebView`, and Bun browser/bundler app integration.
   - `mooncakes` `wasmoffice/bridge` publishing (depends on 5 private internal modules).
-  - Publishing new npm versions beyond baseline `0.0.1` and Cloudflare deploy.
+  - Cloudflare deploy and non-npm distribution channels beyond `0.0.2`.
   - Reader-side ZIP64 data-descriptor guard in `modules/core/src/archive/package.mbt`.
 
 ## Explicitly Out of Scope (Current)

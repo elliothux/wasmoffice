@@ -72,7 +72,7 @@ jobs:
                 echo "Release tag ${GITHUB_REF_NAME} must be strict SemVer in the form vX.Y.Z" >&2
                 exit 1
               fi
-              if [[ "$(git cat-file -t "${GITHUB_REF_NAME}")" != "tag" ]]; then
+              if [[ "$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${GITHUB_REF_NAME}" --jq '.object.type')" != "tag" ]]; then
                 echo "Release tag ${GITHUB_REF_NAME} must be an annotated tag" >&2
                 exit 1
               fi

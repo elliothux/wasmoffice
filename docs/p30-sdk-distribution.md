@@ -2,9 +2,29 @@
 
 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
 
-状态为 `working-tree-verified`（候选包本地打包与隔离验证通过，新变更的 npm 发布、Cloudflare 部署与 `test-lab/` 回归待执行）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（npm 已正式发布 `0.0.2`，见下节发布记录；Cloudflare 部署与 mooncakes `wasmoffice/bridge` 等非 npm 渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
-## npm 0.0.1 发布记录
+## npm 0.0.2 发布记录
+
+九包均于 2026-12-22 UTC 经 PR #9（merge commit `9818b2ad78831642cfce7c0dca48cb490823cb7b`，Full CI run `51152301749` 全绿，annotated tag `v0.0.2`）由 [Release SDK run `51158362102`](https://github.com/elliothux/wasmoffice/actions/runs/51158362102) 携 provenance 签名发布（`dist-tags.latest` 均为 `0.0.2`，ABI `19`）。注：tag 推送触发的 `51158186358` 因 `actions/checkout@v4` 将 tag 拉成 dereferenced commit 触发本地 `git cat-file -t` 误报，实际改由 `release` 分支 `workflow_dispatch`（`dry_run=false`）完成发布，并已修复工作流改为校验远端 Git ref 对象类型。
+
+| npm 元数据 | 解包字节 | 文件数 |
+| --- | ---: | ---: |
+| [`@wasmoffice/wasm`](https://registry.npmjs.org/@wasmoffice%2fwasm) | 37,118,364 | 97 |
+| [`@wasmoffice/web-core`](https://registry.npmjs.org/@wasmoffice%2fweb-core) | 847,075 | 168 |
+| [`@wasmoffice/ui`](https://registry.npmjs.org/@wasmoffice%2fui) | 1,524,056 | 222 |
+| [`@wasmoffice/docx`](https://registry.npmjs.org/@wasmoffice%2fdocx) | 1,441,782 | 274 |
+| [`@wasmoffice/xlsx`](https://registry.npmjs.org/@wasmoffice%2fxlsx) | 1,861,312 | 277 |
+| [`@wasmoffice/pptx`](https://registry.npmjs.org/@wasmoffice%2fpptx) | 1,814,364 | 265 |
+| [`@wasmoffice/pdf`](https://registry.npmjs.org/@wasmoffice%2fpdf) | 1,039,309 | 139 |
+| [`@wasmoffice/node`](https://registry.npmjs.org/@wasmoffice%2fnode) | 850,534 | 98 |
+| [`@wasmoffice/react`](https://registry.npmjs.org/@wasmoffice%2freact) | 3,090,473 | 602 |
+
+发布后于 2026-12-22 UTC 在隔离目录直接从 `https://registry.npmjs.org` 安装验证：
+- Node.js `26.15.1` 安装 `@wasmoffice/node@0.0.2`（0 漏洞）：`Docx.create()`、`Xlsx` 公式 `=A1+B1` 计算得 `42`，写盘后 `inspect(saved, { mode: "quick" })` 与 `openDocument(saved)` 均返回 `xlsx` / `ok`。
+- React `19.3.1` 安装 `@wasmoffice/react@0.0.2`、`@wasmoffice/ui@0.0.2`、`@wasmoffice/wasm@0.0.2`（0 漏洞）：`wasmoffice-assets copy --out public/wasmoffice` 校验并复制 20 份资产（`version: "0.0.2"`, `abi: 19`）。
+
+## npm 0.0.1 发布记录（历史基线）
 
 九包均于 2026-12-21 UTC 发布。2026-12-22 核对 npm 元数据时，每包 `dist-tags.latest` 均为 `0.0.1`。下表是各包 `dist.unpackedSize`，不等于传输量、应用首屏或运行内存。`devtools` 不在发布清单内。工作树新增能力按版本另验。
 
@@ -29,11 +49,11 @@
 在两个空工程分别执行对应安装命令。Node 工程使用 ESM，React 工程使用 React 19 和生产构建。均锁定版本。复制工具在 React 工程执行。
 
 ```sh
-npm install --save-exact @wasmoffice/node@0.0.1
+npm install --save-exact @wasmoffice/node@0.0.2
 ```
 
 ```sh
-npm install --save-exact @wasmoffice/react@0.0.1 @wasmoffice/ui@0.0.1 @wasmoffice/wasm@0.0.1 react@19.3.1 react-dom@19.3.1
+npm install --save-exact @wasmoffice/react@0.0.2 @wasmoffice/ui@0.0.2 @wasmoffice/wasm@0.0.2 react@19.3.1 react-dom@19.3.1
 npx wasmoffice-assets copy --out public/wasmoffice
 ```
 

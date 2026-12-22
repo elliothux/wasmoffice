@@ -24,7 +24,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 
 ## 当前 Wasm 引擎体积
 
-下表精确字节数取自工作区本地构建产物 `packages/wasm/dist/asset-manifest.json`。这些数值代表本地工作区构建体积，不同于已发布 npm `0.0.1` 基线的 `unpackedSize`。
+下表精确字节数取自 `0.0.2` 构建产物 `packages/wasm/dist/asset-manifest.json`。这些数值代表 Wasm 产物体积，不同于各 npm 包的 `unpackedSize`。
 
 | 产物 | 精确字节 | 约合体积 | 硬上限预算 |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
   - 全量私有闭环（`bun run test`）与外部上游语料原件。
   - `WebView2`、`Safari`、`WKWebView` 与 Bun 浏览器/打包器应用集成。
   - `mooncakes` 发布 `wasmoffice/bridge`（依赖 5 个私有内部模块）。
-  - 超越 `0.0.1` 基线的 npm 新版本发布与 Cloudflare 部署。
+  - `0.0.2` 之后的 Cloudflare 部署与非 npm 分发渠道。
   - `modules/core/src/archive/package.mbt` 读取侧 ZIP64 data-descriptor 防护。
 
 ## 明确暂不包含的能力
