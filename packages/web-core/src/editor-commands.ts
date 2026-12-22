@@ -403,6 +403,15 @@ export class EditorCommandRegistry implements EditorCommandApi {
                 "disabled",
                 this.source.unavailableMessage,
               );
+            if (!target && (id === "undo" || id === "redo")) {
+              const current = this.captureTarget();
+              if (!current || current.documentId !== effectiveTarget.documentId)
+                throw new CommandUnavailable(
+                  "target-changed",
+                  this.source.targetChangedMessage,
+                );
+              return;
+            }
             this.assertTarget(effectiveTarget);
           }
         : undefined;
