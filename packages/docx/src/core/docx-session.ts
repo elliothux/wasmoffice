@@ -4,7 +4,10 @@ import {
   DocumentError,
   type Budget,
 } from "@wasmoffice/wasm/abi/session";
-import type { StreamChunk } from "@wasmoffice/wasm/range-session";
+import type {
+  EngineReaderMetrics,
+  StreamChunk,
+} from "@wasmoffice/wasm/range-session";
 import { checkDocxByteInput, type DocxInputLimits } from "./docx-input.js";
 import {
   docxCommands,
@@ -72,11 +75,7 @@ export class FoundationSession extends OfficeSession<DocxInputLimits> {
   }
 
   /** @internal Used by the file-owning Worker. */
-  readerMetrics(): {
-    peakRangeBytes: number;
-    peakEntryCacheBytes: number;
-    peakInflateBufferBytes: number;
-  } {
+  readerMetrics(): EngineReaderMetrics {
     return this.call({ operation: "readerMetricsDocx" });
   }
 

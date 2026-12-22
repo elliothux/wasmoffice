@@ -86,6 +86,7 @@ export class PdfCanvas extends CanvasSurface {
     closing: () => boolean,
     bitmaps?: PdfSurfaceBitmap[],
   ): Promise<number | undefined> {
+    if (closing()) return;
     if (bitmaps) this.useBitmaps(bitmaps);
     else {
       const cached = layout.images.length

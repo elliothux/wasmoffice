@@ -37,16 +37,12 @@ let lifecycle_handlers : Map[
     context.start_docx_reader(input)
   },
   "readerMetricsDocx": (context, _input) => {
-    let (cache, inflate) = @archive.reader_metrics()
+    let metrics = @archive.reader_metrics()
     let ranges = match context.ranged {
       Some(ranged) => ranged.ranges.peak_bytes()
       None => 0
     }
-    {
-      "peakRangeBytes": ToJson::to_json(ranges),
-      "peakEntryCacheBytes": ToJson::to_json(cache),
-      "peakInflateBufferBytes": ToJson::to_json(inflate),
-    }
+    @common.reader_metrics_json(ranges, metrics)
   },
   "indexDocxReader": (context, _input) => context.index_docx_reader(),
   "targetDocxReader": (context, _input) => context.target_docx_reader(),

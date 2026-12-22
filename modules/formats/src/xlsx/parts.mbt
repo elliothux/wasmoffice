@@ -48,6 +48,7 @@ fn Session::part_updates(
       continue
     }
     if !sheet.document.is_original() ||
+      self.materialized_sparse_sheets.contains(sheet.id) ||
       !self.opc.names.contains(sheet.id.to_lower()) {
       replacements[sheet.id] = XmlPart(sheet.document)
     }

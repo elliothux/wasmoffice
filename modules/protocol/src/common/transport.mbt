@@ -110,6 +110,16 @@ pub(all) struct ReaderMetricsResult {
   peakRangeBytes : Int32
   peakEntryCacheBytes : Int32
   peakInflateBufferBytes : Int32
+  compressedReadBytes : Double
+  inflatedBytes : Double
+  rereadInflatedBytes : Double
+  peakRowBlockBytes : Int32
+  peakDictionaryBytes : Int32
+  peakOutputBufferBytes : Int32
+  scanBytes : Double
+  residentBytes : Int32
+  materializedSheet : Bool
+  recoveryHits : Int32
 }
 
 ///|

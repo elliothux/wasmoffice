@@ -210,8 +210,12 @@ pub fn Session::prepare_image(
   self : Session,
   key : String,
   images : @layout.Images,
+  max_bytes? : Int32,
 ) -> Bool raise @failure.Failure {
   let source = self.image_bytes(key) catch { _ => return false }
+  if max_bytes is Some(limit) {
+    @image.check_decoded_byte_budget(source, limit, key)
+  }
   guard @image.decode_plain_raster(source, exif_orientation=true)
     is Some((width, height, rgba)) else {
     return false

@@ -1,6 +1,6 @@
 # P3 — DOCX 预览与可移植 PDF 输出
 
-状态：`implemented`，2026-10-10 获得限定范围的本地 `verified` 证据。开发者可提供 Transitional DOCX 和授权字体，将只读分页预览嵌入 Web 应用，并下载由同一布局生成、可提取文字的 PDF。SDK 仍为 WIP，尚未发布；交互编辑归 P4。
+状态：`implemented`，2026-10-10 获得限定范围的本地 `verified` 证据。开发者可提供 Transitional DOCX 和授权字体，将只读分页预览嵌入 Web 应用，并下载由同一布局生成、可提取文字的 PDF。当时 SDK 尚未发布。交互编辑归 P4。
 
 ## 结果与职责
 

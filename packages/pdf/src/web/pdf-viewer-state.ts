@@ -91,3 +91,83 @@ export function createPdfEditorState(
     },
   });
 }
+
+export function buildPdfSnapshotUpdate(params: {
+  old: PdfEditorData;
+  state: PdfQuery;
+  readingMode: "single" | "continuous" | "double";
+  matches: readonly PdfMatch[];
+  searchQuery: string;
+  matchIndex: number;
+  searching: boolean;
+  searchPage: number;
+  input: ReturnType<NonNullable<PdfViewHooks["inputState"]>>;
+  zoom: number;
+  autoZoom: boolean;
+  hasRangeSelection: boolean;
+  selection: { anchor: number; focus: number };
+  dragging: boolean;
+  blocking: number;
+  paused: boolean;
+  recoveryNeeded: boolean;
+  closed: boolean;
+  errorMessage: string;
+  diagnostics: readonly string[];
+}) {
+  const { old, state, input } = params;
+  const marqueeMode = input.marqueeMode ?? null;
+  const data: PdfEditorData =
+    old.query === state &&
+    old.readingMode === params.readingMode &&
+    old.matches === params.matches &&
+    old.searchQuery === params.searchQuery &&
+    old.matchIndex === params.matchIndex &&
+    old.searching === params.searching &&
+    old.searchPage === params.searchPage &&
+    old.property === input.property &&
+    old.propertyReason === input.propertyReason &&
+    old.applying === input.applying &&
+    old.propertyDraft === input.propertyDraft &&
+    old.marqueeMode === marqueeMode
+      ? old
+      : {
+          readingMode: params.readingMode,
+          query: state,
+          matches: params.matches,
+          searchQuery: params.searchQuery,
+          matchIndex: params.matchIndex,
+          searching: params.searching,
+          searchPage: params.searchPage,
+          property: input.property,
+          propertyReason: input.propertyReason,
+          applying: input.applying,
+          propertyDraft: input.propertyDraft,
+          marqueeMode,
+        };
+  return {
+    revision: state.revision,
+    contentRevision: state.contentRevision,
+    canUndo: state.canUndo && !input.draft && !input.applying,
+    canRedo: state.canRedo && !input.draft && !input.applying,
+    page: state.pages.findIndex((page) => page.id === state.page),
+    pageCount: state.pages.length,
+    zoom: params.zoom,
+    autoZoom: params.autoZoom,
+    selection: params.hasRangeSelection
+      ? "pages"
+      : params.selection.anchor === params.selection.focus
+        ? ""
+        : `${params.selection.anchor}:${params.selection.focus}`,
+    composition: input.composition,
+    dragging: params.dragging || input.dragging === true,
+    draft: input.draft,
+    busy: Math.max(params.blocking, input.applying ? 1 : 0),
+    paused: params.paused,
+    recoveryNeeded: params.recoveryNeeded,
+    closed: params.closed,
+    error: params.errorMessage,
+    readOnlyReason: state.readOnlyReason,
+    diagnostics: params.diagnostics,
+    data,
+  };
+}

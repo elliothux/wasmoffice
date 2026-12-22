@@ -9,9 +9,14 @@ React entrypoints live at `@wasmoffice/react/<format>` and export `DocxEditor`, 
 
 ```tsx
 import { useRef } from "react";
-import { DocxEditor, type MountedEditor } from "@wasmoffice/react/docx";
+import { DocxEditor, type MountedEditor, type SavedDocument } from "@wasmoffice/react/docx";
 
-export function MyDocx({ bytes }: { bytes: Uint8Array }) {
+type Props = {
+  bytes: Uint8Array;
+  persist: (output: SavedDocument) => Promise<void>;
+};
+
+export function MyDocx({ bytes, persist }: Props) {
   const ref = useRef<MountedEditor>(null);
   return (
     <div style={{ height: 680 }}>
@@ -21,14 +26,14 @@ export function MyDocx({ bytes }: { bytes: Uint8Array }) {
         locale="en-US"
         theme="dark"
         mode="edit"
-        onSave={async (saved) => {
-          console.log(saved.name, saved.revision);
-        }}
+        onSave={persist}
       />
     </div>
   );
 }
 ```
+
+Implement `persist` in the host. If the output includes a `stream`, consume it to the end. Resolve only after storage succeeds. Reject on failure to keep the document marked as unsaved.
 
 The container must have a measurable height. Unmounting automatically disposes the instance and Worker; to prompt users for unsaved edits beforehand, call `ref.current?.close()` before unmounting.
 

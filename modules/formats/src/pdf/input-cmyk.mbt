@@ -78,6 +78,8 @@ fn cmyk_pixels(
     )
   }
   @pdfcore.sdk_decoded(allocation.to_int())
+  let (w, h) = context.image_display_size(width, height)
+  context.reserve_image_bytes(w.to_int64() * h.to_int64() * 4L)
   let (decoded_width, decoded_height, samples) = @jpeg.decode_cmyk_jpeg(bytes) catch {
     Failure::Failure(message) => @failure.reject("invalid-image", message)
   }
@@ -85,7 +87,6 @@ fn cmyk_pixels(
     samples.length() == width * height * 4 else {
     @failure.reject("invalid-image", "JPEG samples do not match PDF dimensions")
   }
-  let (w, h) = context.image_display_size(width, height)
   let preview = if (w, h) == (width, height) {
     samples
   } else {

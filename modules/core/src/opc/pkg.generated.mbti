@@ -32,10 +32,14 @@ pub fn Package::close(Self) -> Unit
 pub fn Package::content_type(Self, String) -> String? raise @failure.Failure
 pub fn Package::create(Map[String, Bytes], @archive.Budget) -> Self raise @failure.Failure
 pub fn Package::decoded_bytes(Self) -> Int32 raise @failure.Failure
+pub fn Package::entry_identity(Self, String) -> @archive.EntryIdentity raise @failure.Failure
+pub fn Package::entry_is_stored(Self, String) -> Bool raise @failure.Failure
 pub fn Package::entry_size(Self, String) -> Int64 raise @failure.Failure
 pub fn Package::open(Bytes, @archive.Budget) -> Self raise @failure.Failure
 pub fn Package::open_archive(@archive.Package, @archive.Budget) -> Self raise @failure.Failure
 pub fn Package::open_entry_stream(Self, String) -> @archive.EntryStream raise @failure.Failure
+pub fn Package::open_entry_stream_at_offset(Self, String, Int64) -> @archive.EntryStream raise @failure.Failure
+pub fn Package::open_entry_stream_at_point(Self, String, @archive.InflatePoint) -> @archive.EntryStream raise @failure.Failure
 pub fn Package::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, @archive.Budget) -> Self raise @failure.Failure
 pub fn Package::part_probe(Self, String) -> (Int64, (Int64, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
@@ -43,7 +47,7 @@ pub fn Package::relationships(Self, replacements? : Map[String, Bytes], removed?
 pub fn Package::relationships_for(Self, String) -> ReadOnlyArray[Relationship] raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> @archive.Writer raise @failure.Failure
-pub fn Package::start_stream(Self, Map[String, Bytes], removed? : Array[String], external? : Map[String, (Int64, UInt32)]) -> @archive.StreamWriter raise @failure.Failure
+pub fn Package::start_stream(Self, Map[String, Bytes], removed? : Array[String], external? : Map[String, (Int64, UInt32)], streamed? : Map[String, @archive.StreamReplacement]) -> @archive.StreamWriter raise @failure.Failure
 pub fn Package::stored_span(Self, String) -> (Int64, Int64) raise @failure.Failure
 pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String], validated_xml? : @set.Set[String], declared? : Array[String]) -> Unit raise @failure.Failure
 pub fn Package::validate_part_updates(Self, Map[String, PartUpdate], removed? : Array[String], payload_only? : Bool) -> Unit raise @failure.Failure

@@ -19,6 +19,32 @@ export interface RangeReadStats {
   peakRangeBytes?: number;
   peakEntryCacheBytes?: number;
   peakInflateBufferBytes?: number;
+  compressedReadBytes?: number;
+  inflatedBytes?: number;
+  rereadInflatedBytes?: number;
+  peakRowBlockBytes?: number;
+  peakDictionaryBytes?: number;
+  peakOutputBufferBytes?: number;
+  scanBytes?: number;
+  residentBytes?: number;
+  materializedSheet?: boolean;
+  recoveryHits?: number;
+}
+
+export interface EngineReaderMetrics {
+  peakRangeBytes: number;
+  peakEntryCacheBytes: number;
+  peakInflateBufferBytes: number;
+  compressedReadBytes: number;
+  inflatedBytes: number;
+  rereadInflatedBytes: number;
+  peakRowBlockBytes: number;
+  peakDictionaryBytes: number;
+  peakOutputBufferBytes: number;
+  scanBytes: number;
+  residentBytes: number;
+  materializedSheet: boolean;
+  recoveryHits: number;
 }
 
 export interface CoalescedRead {

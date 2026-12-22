@@ -50,6 +50,16 @@ import {
 } from "./document-selection.js";
 import type { EditState } from "../core/foundation.js";
 import { CommandQueue } from "@wasmoffice/web-core/command-queue";
+import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
+import {
+  RevealOverlay,
+  defaultRevealHostPolicy,
+  resolveRevealHostPolicy,
+  sameRevealHostPolicy,
+  type RevealHostPolicy,
+  type RevealOptions,
+} from "@wasmoffice/web-core/reveal";
+import { DocxRevealController } from "./document-reveal.js";
 const fitZoom = Symbol("fit zoom");
 type Subsystems = ReturnType<typeof createDocumentSubsystems>;
 export class DocumentEditor {
@@ -79,6 +89,7 @@ export class DocumentEditor {
   private blocked: Error | undefined;
   private outputError = "";
   private closed = false;
+  private readOnlyLocked = false;
   private resuming = false;
   private layoutDirty = false;
   private page = 0;
@@ -89,6 +100,13 @@ export class DocumentEditor {
   private cleanup: Promise<void> | undefined;
   private readonly pointerSelection: DocumentPointer;
   private readonly selectionViews = new WeakMap<EditState, DocxSelectionView>();
+  private contentVersion: string | undefined;
+  private initialRevision = 0;
+  private recoveredFromJournal = false;
+  private revealPolicy: RevealHostPolicy = defaultRevealHostPolicy;
+  private revealOverlay: RevealOverlay | undefined;
+  private revealGeneration = 0;
+  private revealController: DocxRevealController | undefined;
   private readonly output = createDocxOutputs(
     () => this.client,
     () => this.surface,
@@ -135,6 +153,7 @@ export class DocumentEditor {
     private currentLayout: PageLayout,
     private state: EditState,
   ) {
+    this.initialRevision = state.revision;
     this.inputLimits = client.inputLimits();
     client.configurePresentation(() => ({
       profile: this.profile,
@@ -395,7 +414,12 @@ export class DocumentEditor {
     this.assertOpen();
     this.input.focus({ preventScroll: true });
   }
+  lockReadOnly(): void {
+    this.readOnlyLocked = true;
+    this.setReadOnly(true);
+  }
   setReadOnly(readOnly: boolean): void {
+    if (this.readOnlyLocked && !readOnly) throw viewOnlyError();
     if (readOnly === this.client.readOnly) return;
     this.client.readOnly = readOnly;
     void this.paint().catch((error: unknown) => this.viewFailed(error));
@@ -424,6 +448,54 @@ export class DocumentEditor {
       false,
       true,
     );
+  }
+  setContentVersion(version: string | undefined): void {
+    this.contentVersion = version;
+  }
+  setRecoveredFromJournal(recovered: boolean): void {
+    this.recoveredFromJournal = recovered;
+  }
+  setRevealPolicy(policy?: Partial<RevealHostPolicy>): void {
+    const next = resolveRevealHostPolicy(policy);
+    if (sameRevealHostPolicy(this.revealPolicy, next)) return;
+    this.revealPolicy = next;
+    this.revealGeneration++;
+    this.revealController?.onPolicyChange();
+  }
+  reveal(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult> {
+    this.assertOpen();
+    this.revealController ??= new DocxRevealController({
+      client: this.client,
+      surface: this.surface,
+      container: this.container,
+      viewport: this.viewport,
+      signal: this.listeners.signal,
+      assertOpen: () => this.assertOpen(),
+      snapshot: this.getSnapshot,
+      state: () => this.state,
+      layout: () => this.currentLayout,
+      layoutDirty: () => this.layoutDirty,
+      page: () => this.page,
+      cssScale: () => this.cssScale,
+      contentVersion: () => this.contentVersion,
+      initialRevision: () => this.initialRevision,
+      recoveredFromJournal: () => this.recoveredFromJournal,
+      revealPolicy: () => this.revealPolicy,
+      generation: () => this.revealGeneration,
+      nextGeneration: () => ++this.revealGeneration,
+      overlay: () => {
+        this.assertOpen();
+        if (!this.container.style.position)
+          this.container.style.position = "relative";
+        return (this.revealOverlay ??= new RevealOverlay(this.container));
+      },
+      read: (op) => this.enqueue(op, false, "non-blocking", false, true),
+      showPage: (page) => this.showPage(page),
+    });
+    return this.revealController.reveal(location, options);
   }
   private get available(): boolean {
     return !this.closed && !this.paused && !this.blocked && !this.resuming;
@@ -739,6 +811,7 @@ export class DocumentEditor {
     this.semantics.schedule(layout.semantics[this.page]);
     this.observable.viewResult();
     this.publish();
+    this.revealController?.sync();
   }
   private publish(): void {
     publishDocumentState(this.observable, {
@@ -759,6 +832,7 @@ export class DocumentEditor {
     });
   }
   private async showPage(index: number, edge?: "top" | "bottom") {
+    const prevPage = this.page;
     this.page = Math.max(0, index);
     try {
       if (this.layoutDirty && !this.blocked)
@@ -767,6 +841,7 @@ export class DocumentEditor {
       scrollDocxPageEdge(this.viewport, edge);
       await this.pointerSelection.drawSelection();
     } catch (error) {
+      this.page = prevPage;
       throw this.viewFailed(error);
     }
   }
@@ -796,11 +871,14 @@ export class DocumentEditor {
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;
     this.closed = true;
+    this.revealGeneration++;
     this.layoutDirty = false;
     this.inputEvents.clearPendingText();
     this.queue.invalidate();
     this.listeners.abort();
     this.semantics.dispose();
+    this.revealController?.dispose();
+    this.revealOverlay?.dispose();
     this.selectionDescription = "";
     this.input.removeAttribute("aria-description");
     this.observable.close();

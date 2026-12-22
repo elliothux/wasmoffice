@@ -728,13 +728,40 @@ pub fn Session::prepare_image(
   images : @layout.Images,
   preview? : String,
   batch? : Array[String],
+  max_bytes? : Int32,
 ) -> (Bytes, @layout.ImageResource?) raise @failure.Failure {
   if preview is None && images.contains(key) && !images.get(key).rgba.is_empty() {
-    return (b"", Some(images.get(key)))
+    let existing = images.get(key)
+    if max_bytes is Some(limit) &&
+      existing.rgba.length().to_int64() > limit.to_int64() {
+      @failure.reject(
+        "limit-exceeded",
+        "Decoded image exceeds maxBytes budget",
+        part=key,
+      )
+    }
+    return (b"", Some(existing))
   }
   self.check()
   if self.find_shadow(key, preview) is Some(shadow) {
+    let (sw, sh) = shadow_dimensions(shadow.image.unwrap(), shadow)
+    if max_bytes is Some(limit) &&
+      (limit < 0 || sw.to_int64() * sh.to_int64() * 4L > limit.to_int64()) {
+      @failure.reject(
+        "limit-exceeded",
+        "Decoded image exceeds maxBytes budget",
+        part=key,
+      )
+    }
     let (width, height, rgba) = shadow.raster(self)
+    if max_bytes is Some(limit) &&
+      (limit < 0 || rgba.length().to_int64() > limit.to_int64()) {
+      @failure.reject(
+        "limit-exceeded",
+        "Decoded image exceeds maxBytes budget",
+        part=key,
+      )
+    }
     let image = self.register_image(
       images,
       key,
@@ -747,6 +774,9 @@ pub fn Session::prepare_image(
     return (b"", Some(image))
   }
   let source = self.image_bytes(key, preview?)
+  if max_bytes is Some(limit) {
+    @image.check_decoded_byte_budget(source, limit, key)
+  }
   let decoded = self.decode_native_image(key, source, () => {
     let count = match preview {
       Some(part) =>

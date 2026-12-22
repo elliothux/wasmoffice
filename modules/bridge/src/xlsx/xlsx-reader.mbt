@@ -151,15 +151,33 @@ fn Context::target_xlsx_reader(
 }
 
 ///|
-fn Context::begin_xlsx_stream(self : Context) -> Json raise @failure.Failure {
+fn Context::begin_xlsx_stream(
+  self : Context,
+  input : Json,
+) -> Json raise @failure.Failure {
   guard self.xlsx is Some(host) else {
     @failure.reject("invalid-operation", "Open an XLSX workbook first")
+  }
+  let revision = @common.request_revision(input)
+  guard revision == host.model().current_revision() else {
+    @failure.reject("stale-revision", "Workbook changed before streaming save")
   }
   if self.stream is Some(writer) {
     writer.cancel()
     self.stream = None
   }
-  self.stream = Some(host.model().start_stream_save())
+  let writer = host.model().start_stream_save() catch {
+      @failure.Failure(..) as error => {
+        if self.ranged is Some(ranged) {
+          ranged.ranges.require_ranges()
+        }
+        raise error
+      }
+    }
+  if self.ranged is Some(ranged) {
+    ranged.ranges.clear()
+  }
+  self.stream = Some(writer)
   { "started": true }
 }
 
@@ -178,6 +196,9 @@ fn Context::pull_xlsx_stream(self : Context) -> Json raise @failure.Failure {
   }
   if !chunk.more {
     self.stream = None
+    if self.ranged is Some(ranged) {
+      ranged.ranges.clear()
+    }
   }
   ToJson::to_json(chunk)
 }
@@ -188,5 +209,8 @@ fn Context::cancel_xlsx_stream(self : Context) -> Json {
     writer.cancel()
   }
   self.stream = None
+  if self.ranged is Some(ranged) {
+    ranged.ranges.clear()
+  }
   Json::null()
 }

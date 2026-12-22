@@ -30,7 +30,7 @@
 
 段内文字及换段复用 [`body-field-input.mbt`](../../../modules/formats/src/docx/body-field-input.mbt)，源结构参照 [ONLYOFFICE Paragraph.Split](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Paragraph.js#L13838-L13881)及 [ParaMath.Split](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Math.js#L3001-L3034)。当前仅开放公式两侧及整体操作，公式内部通过分数面板编辑。
 
-编辑归 [`math-edit.mbt`](../../../modules/formats/src/docx/math-edit.mbt)，接口校验归 [`docx-math.ts`](../../../packages/docx/src/core/docx-math.ts)，默认面板归 [`docx-math.tsx`](../../../packages/docx/src/react/docx-math.tsx)。
+编辑归 [`math-edit.mbt`](../../../modules/formats/src/docx/math-edit.mbt)，接口校验归 [`docx-math.ts`](../../../packages/docx/src/core/docx-math.ts)，默认面板归 [`docx-math.tsx`](../../../packages/react/src/docx/docx-math.tsx)。
 
 读取归 [`math-read.mbt`](../../../modules/formats/src/docx/math-read.mbt)及 [`math-run.mbt`](../../../modules/formats/src/docx/math-run.mbt)，布局归 [`layout/math-fraction.mbt`](../../../modules/layout/src/math-fraction.mbt)。数学轴参考 [ONLYOFFICE Math.js](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Math.js#L2520-L2525)，参数缩放、间距及横线规则参考 [fraction.js](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Math/fraction.js#L352-L459)和[分子分母间距](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Math/fraction.js#L821-L909)。私有测试使用带完整许可的 DejaVu Math 字体，公开构建不依赖私有资源。
 
@@ -96,7 +96,7 @@ LaTeX 源最多 131072 个 UTF-16 单元，语法嵌套最多 64 层。解析结
 
 输入与源保护复用分数的对象路径。原生片段写回归 [`math-markup.mbt`](../../../modules/formats/src/docx/math-markup.mbt)，复制仍参考 [ParaMath.Copy](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/word/Editor/Math.js#L594-L612)，不在宿主重建数学源。
 
-创建和参数修改复用 [`math-edit.mbt`](../../../modules/formats/src/docx/math-edit.mbt) 的候选与历史，分数和脚标共用 [`DocxMath`](../../../packages/docx/src/react/docx-math.tsx) 表单。结构参数及先后顺序按 [Open XML SDK schema](https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/data/schemas/schemas_openxmlformats_org_officeDocument_2006_math.json#L1055-L1190)核对。
+创建和参数修改复用 [`math-edit.mbt`](../../../modules/formats/src/docx/math-edit.mbt) 的候选与历史，分数和脚标共用 [`DocxMath`](../../../packages/react/src/docx/docx-math.tsx) 表单。结构参数及先后顺序按 [Open XML SDK schema](https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/data/schemas/schemas_openxmlformats_org_officeDocument_2006_math.json#L1055-L1190)核对。
 
 ### DOCX 根式
 

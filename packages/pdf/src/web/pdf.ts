@@ -30,6 +30,10 @@ const viewCommands = new Set<PdfCommand["operation"]>([
   "defaultPdfOfficeBudget",
   "convertPdfOffice",
   "rasterHeaderPdf",
+  "inspectPdfFull",
+  "renderPdfTarget",
+  "extractPdfBlocks",
+  "searchPdfStructured",
 ]);
 
 export class PdfClient extends PdfWorkerSession {

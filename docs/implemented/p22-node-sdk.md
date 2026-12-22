@@ -27,7 +27,7 @@
 | `Pptx` | `slides`、`replaceAllText`、`replaceImage`、`exportPdf` | 页面及对象身份、图像来源、版式与母版 |
 | `Pdf` | `pages`、`extractText`、`search`、`rotatePages` | 页序、文字坐标、只读与签名保护 |
 
-组合编辑必须具备整次校验和失败回滚。先复用格式已有事务，不能通过循环提交多个独立编辑伪造原子性。超出格式能力时明确拒绝。通用插件批处理归 [P28](../p28-atomic-batches-and-plugins.md)。
+组合编辑必须具备整次校验和失败回滚。先复用格式已有事务，不能通过循环提交多个独立编辑伪造原子性。超出格式能力时明确拒绝。通用插件批处理归 [P34](../p34-atomic-batches-and-plugins.md)。
 
 ### P22.3 保存与释放
 

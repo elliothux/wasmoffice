@@ -1,6 +1,16 @@
 {
   "name": "@wasmoffice/web-core",
-  "version": "0.0.1",
+  "version": "0.0.2",
+  "description": "Shared browser runtime, Worker protocol, Canvas renderer, and input layer for wasmoffice SDK packages.",
+  "keywords": [
+    "wasmoffice",
+    "office",
+    "web-worker",
+    "canvas",
+    "runtime",
+    "webassembly",
+    "wasm"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,16 +18,14 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/web-core"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/web/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
   "files": [
     "src",
-    "dist",
-    "NOTICE",
-    "UNICODE-LICENSE"
+    "dist"
   ],
   "exports": {
     "./a11y-projector": {
@@ -80,6 +88,10 @@
       "types": "./dist/types/gesture-overlay.d.ts",
       "default": "./dist/gesture-overlay.js"
     },
+    "./host-bridge": {
+      "types": "./dist/types/host-bridge.d.ts",
+      "default": "./dist/host-bridge.js"
+    },
     "./image": {
       "types": "./dist/types/image.d.ts",
       "default": "./dist/image.js"
@@ -107,6 +119,10 @@
     "./recoverable-connection": {
       "types": "./dist/types/recoverable-connection.d.ts",
       "default": "./dist/recoverable-connection.js"
+    },
+    "./reveal": {
+      "types": "./dist/types/reveal.d.ts",
+      "default": "./dist/reveal.js"
     },
     "./save-port": {
       "types": "./dist/types/save-port.d.ts",
@@ -150,7 +166,7 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.1"
+    "@wasmoffice/wasm": "0.0.2"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

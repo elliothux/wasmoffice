@@ -388,6 +388,7 @@ pub fn Session::set_review_view(
       selection.without_visual_hints()
     })
     self.revision += 1
+    self.extracted_blocks_cache = None
     self.navigation_layout = -1
     self.vertical_x = None
   }

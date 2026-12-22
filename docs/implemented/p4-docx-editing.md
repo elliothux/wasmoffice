@@ -1,6 +1,6 @@
 # P4 DOCX 编辑与保真保存
 
-状态：`implemented`，2026-10-14。已完成 Chrome/Chromium 中限定范围的 DOCX 编辑与保真保存。项目仍为 private/WIP，SDK 尚未发布。
+状态：`implemented`，2026-10-14。已完成 Chrome/Chromium 中限定范围的 DOCX 编辑与保真保存。当时项目处于 private/WIP，SDK 尚未发布。
 
 ## 已实现范围
 

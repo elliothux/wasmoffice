@@ -6,7 +6,7 @@
 
 ## 完成定义
 
-从当前仓库产出一组同版 npm 归档和可直接复制的消费示例。用独立 Node 与 React 项目证明能安装和使用。此阶段无 registry 登录、正式发布、域名部署或 Native 依赖。后续 [P35](../p35-sdk-distribution.md) 复用这些候选产物。
+从当前仓库产出一组同版 npm 归档和可直接复制的消费示例。用独立 Node 与 React 项目证明能安装和使用。此阶段无 registry 登录、正式发布、域名部署或 Native 依赖。后续 [P30](../p30-sdk-distribution.md) 复用这些候选产物。
 
 ## 实施批次
 

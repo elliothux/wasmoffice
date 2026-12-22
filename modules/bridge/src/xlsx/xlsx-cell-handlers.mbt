@@ -20,6 +20,12 @@ let cell_handlers : Map[
       command.range,
       extend_selection=command.extend_flag.unwrap_or(false),
       append_selection=command.append_flag.unwrap_or(false),
+      exact_areas?=command.exactAreas,
+      exact_anchor?=command.exactAnchor,
+      exact_focus?=command.exactFocus,
+      exact_endpoints?=command.exactEndpoints.map(items => {
+        items.map(item => (item.anchor, item.focus))
+      }),
     )
   },
   "replaceXlsx": (_context, session, input) => {

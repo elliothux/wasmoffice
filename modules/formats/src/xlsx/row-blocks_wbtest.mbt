@@ -39,6 +39,7 @@ test "pump_rows after finish_row_blocks preserves edited cells and save output" 
   let row_count = 30000
   let budget = @archive.Budget::default()
   let opc = @opc.Package::create(row_blocks_test_workbook(row_count), budget)
+  @archive.start_reader_metrics()
   let session = Session::open_indexed(opc, budget)
   defer session.close()
   for _ in 0..<1000 {
@@ -60,15 +61,40 @@ test "pump_rows after finish_row_blocks preserves edited cells and save output" 
       [["42"]],
     ),
   )
-  // Calling pump_rows for an evicted row or the edited row after materialization
-  // must not rewind row_blocks and overwrite the edited sheet.
+  // Sparse path: edit stays in streamed overlay without materializing the sheet.
+  assert_true(!@archive.reader_metrics().materialized_sheet)
   session.pump_rows(Some(1))
   session.pump_rows(Some(row_count))
-  let cell = session.sheets[0].cells.get("A30000").unwrap()
+  let cell = session.sheets[0]
+    .effective_cell({ row: 30000, column: 1, })
+    .unwrap()
   guard cell.value is Number(v) && v == 42.0 else {
-    fail("Expected A30000 to equal 42")
+    fail("Expected A30000 to equal 42 on sparse path")
   }
-  let (replacements, _removed) = session.output_plan()
+  let (sparse_replacements, _sparse_removed, sparse_streamed) = session.output_plan_stream()
+  assert_true(sparse_streamed.contains("xl/worksheets/sheet1.xml"))
+  assert_true(!sparse_replacements.contains("xl/worksheets/sheet1.xml"))
+  if sparse_streamed.get("xl/worksheets/sheet1.xml") is Some(rep) {
+    (rep.cancel)()
+  }
+  let saved_sparse = session.save()
+  let reopened_sparse = @opc.Package::open(saved_sparse, budget)
+  defer reopened_sparse.close()
+  let saved_sparse_sheet = @utf8.decode_lossy(
+    reopened_sparse.read("xl/worksheets/sheet1.xml")[:],
+  )
+  assert_true(saved_sparse_sheet.contains("<c r=\"A30000\"><v>42</v></c>"))
+  assert_true(saved_sparse_sheet.contains("<c r=\"A1\"><v>1</v></c>"))
+  // Materialized path: finish_row_blocks merges sparse edits and pump_rows stays a no-op.
+  session.finish_row_blocks()
+  session.pump_rows(Some(1))
+  session.pump_rows(Some(row_count))
+  let materialized_cell = session.sheets[0].cells.get("A30000").unwrap()
+  guard materialized_cell.value is Number(mv) && mv == 42.0 else {
+    fail("Expected A30000 to equal 42 after finish_row_blocks")
+  }
+  let (replacements, _removed, streamed) = session.output_plan_stream()
+  assert_true(!streamed.contains("xl/worksheets/sheet1.xml"))
   let planned = replacements.get("xl/worksheets/sheet1.xml").unwrap()
   let planned_text = @utf8.decode_lossy(planned[:])
   assert_true(planned_text.contains("<c r=\"A30000\"><v>42</v></c>"))

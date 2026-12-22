@@ -3,6 +3,8 @@ fn expand_shared(
   cells : Map[String, Cell],
   sheet : String,
   tree : Tree,
+  known_shared~ : Map[Int32, (Address, Range, String)] = Map([]),
+  partial_window~ : Bool = false,
 ) -> Unit raise @failure.Failure {
   let groups : Map[Int32, (Address, Range, String)] = Map([])
   for cell in cells.values() {
@@ -29,8 +31,19 @@ fn expand_shared(
   for name in names {
     let cell = cells[name]
     if cell.group is Some(group) {
-      guard groups.get(group) is Some((anchor, range, source)) &&
+      let found = match groups.get(group) {
+        Some(entry) => Some(entry)
+        None => known_shared.get(group)
+      }
+      guard found is Some((anchor, range, source)) &&
         range.contains(cell.address) else {
+        if partial_window && found is None {
+          cells[name] = {
+            ..cell,
+            read_only: "Shared formula requires full sheet",
+          }
+          continue
+        }
         @failure.reject(
           "malformed-xlsx",
           "Shared formula is missing its anchor or leaves its range",

@@ -437,6 +437,8 @@ fn interpret(
             add_image(context, object, key, resources)
             true
           } catch {
+            @failure.Failure(code="limit-exceeded", ..) as error if context.max_image_bytes
+              is Some(_) => raise error
             @failure.Failure(
               code="unsupported-pdf"
               | "invalid-pdf"

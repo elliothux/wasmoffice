@@ -48,16 +48,12 @@ let lifecycle_handlers : Map[
     context.start_xlsx_reader(input)
   },
   "readerMetricsXlsx": (context, _input) => {
-    let (cache, inflate) = @archive.reader_metrics()
+    let metrics = @archive.reader_metrics()
     let ranges = match context.ranged {
       Some(ranged) => ranged.ranges.peak_bytes()
       None => 0
     }
-    {
-      "peakRangeBytes": ToJson::to_json(ranges),
-      "peakEntryCacheBytes": ToJson::to_json(cache),
-      "peakInflateBufferBytes": ToJson::to_json(inflate),
-    }
+    @common.reader_metrics_json(ranges, metrics)
   },
   "indexXlsxReader": (context, _input) => context.index_xlsx_reader(),
   "targetXlsxReader": (context, input) => context.target_xlsx_reader(input),
@@ -80,7 +76,7 @@ let lifecycle_handlers : Map[
     ranged.ranges.supply(context.inputs, command.bytes.slot)
     Json::null()
   },
-  "beginXlsxStream": (context, _input) => context.begin_xlsx_stream(),
+  "beginXlsxStream": (context, input) => context.begin_xlsx_stream(input),
   "pullXlsxStream": (context, _input) => context.pull_xlsx_stream(),
   "cancelXlsxStream": (context, _input) => context.cancel_xlsx_stream(),
   "createXlsx": (context, input) => {

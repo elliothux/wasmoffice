@@ -4,7 +4,3 @@ import {
   "moonbit-community/flate/checksum",
   "moonbitlang/core/encoding/utf8",
 }
-
-import {
-  "moonbit-community/flate/zip",
-} for "wbtest"

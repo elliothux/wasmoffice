@@ -55,6 +55,7 @@ fn Session::cell_edit_reason(
   self : Session,
   sheet : Sheet,
   address : Address,
+  style~ : Int32? = None,
 ) -> String raise @failure.Failure {
   if sheet.is_chart() {
     return "Chart sheets have no cells"
@@ -66,7 +67,8 @@ fn Session::cell_edit_reason(
     if !sheet.protection_reason.is_empty() {
       return sheet.protection_reason
     }
-    if self.styles[sheet.style_at(address)].locked {
+    let resolved_style = style.unwrap_or_else(() => sheet.style_at(address))
+    if self.styles[resolved_style].locked {
       return "Worksheet cell is locked"
     }
   }

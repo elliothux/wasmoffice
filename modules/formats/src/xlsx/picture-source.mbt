@@ -286,7 +286,8 @@ pub fn Session::picture_image(
   revision : Int32,
   key : String,
 ) -> Bytes raise @failure.Failure {
-  self.check_revision(revision)
+  // A-01: Do not materialize sparse/indexed worksheets just to read a picture part.
+  self.check_revision(revision, complete=false)
   guard key.has_prefix("xlsxPicture:") else {
     @failure.reject("missing-image", "Unknown worksheet image key")
   }
@@ -310,8 +311,12 @@ pub fn Session::prepare_picture_image(
   revision : Int32,
   key : String,
   images : @layout.Images,
+  max_bytes? : Int32,
 ) -> (Bytes, @layout.ImageResource?) raise @failure.Failure {
   let source = self.picture_image(revision, key)
+  if max_bytes is Some(limit) {
+    @image.check_decoded_byte_budget(source, limit, key)
+  }
   guard @image.decode_plain_raster(source, exif_orientation=true)
     is Some((width, height, pixels)) else {
     return (source, None)

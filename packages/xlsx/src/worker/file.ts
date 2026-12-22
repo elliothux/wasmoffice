@@ -1,11 +1,14 @@
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type { Budget } from "@wasmoffice/wasm/abi/session";
+import { writeSavePort } from "@wasmoffice/web-core/save-port";
 import {
   coalescedRangeSource,
   readDocumentRanges,
   streamSave,
+  writeStreamSave,
   type CoalescedRead,
   type RangeReadStats,
+  type StreamSaveSession,
 } from "@wasmoffice/wasm/range-session";
 import type { XlsxSession } from "../core/xlsx-session.js";
 
@@ -18,7 +21,8 @@ export type XlsxFileCommand =
       date?: string;
       row?: number;
     }
-  | { operation: "rangeStatsXlsx" };
+  | { operation: "rangeStatsXlsx" }
+  | { operation: "saveXlsxStream"; revision: number; port: MessagePort };
 
 const opened = new WeakMap<XlsxSession, CoalescedRead>();
 
@@ -35,10 +39,10 @@ export async function openXlsxFile(
   row?: number,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const read = coalescedRangeSource(file, session);
-  opened.set(session, read);
   const chosen = budget ?? session.fileBudget();
   session.startReader(file.size, chosen, date);
+  const read = coalescedRangeSource(file, session);
+  opened.set(session, read);
   const indexStarted = performance.now();
   try {
     const index = await readDocumentRanges(
@@ -67,20 +71,40 @@ export async function openXlsxFile(
   }
 }
 
-export async function saveXlsxStream(
+export function clearOpenedXlsx(session: XlsxSession): void {
+  opened.get(session)?.invalidate();
+  opened.delete(session);
+}
+
+function saveSource(session: XlsxSession, revision: number) {
+  const source = opened.get(session)?.raw;
+  const stream: StreamSaveSession = {
+    beginStream: () => session.beginStream(revision),
+    pullStream: () => session.pullStream(),
+    cancelStream: () => session.cancelStream(),
+    supplyRange: (bytes: Uint8Array) => session.supplyRange(bytes),
+  };
+  return { stream, source };
+}
+
+export function saveXlsxBytes(
   session: XlsxSession,
+  revision: number,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const source = opened.get(session)?.source;
-  return streamSave(
-    {
-      beginStream: () => session.beginStream(),
-      pullStream: () => session.pullStream(),
-      cancelStream: () => session.cancelStream(),
-      supplyRange: (bytes) => session.supplyRange(bytes),
-    },
-    source,
-    signal,
+  const { stream, source } = saveSource(session, revision);
+  return streamSave(stream, source, signal);
+}
+
+export async function saveXlsxToPort(
+  session: XlsxSession,
+  revision: number,
+  port: MessagePort,
+  signal?: AbortSignal,
+): Promise<void> {
+  const { stream, source } = saveSource(session, revision);
+  await writeSavePort(port, signal, (emit, saveSignal) =>
+    writeStreamSave(stream, source, emit, saveSignal),
   );
 }
 

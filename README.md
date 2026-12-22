@@ -12,7 +12,7 @@
   The Office engine built for the future — a zero-dependency, embeddable, extensible open-source Office SDK.
 </p>
 
-> **WIP — Work in progress.** No public package has been released yet (0 external users; public distribution is planned in [P35](docs/p35-sdk-distribution.md)). The current baseline (`P0–P24`, `C0`, `R2/R3`, and `G4`) implements local `DOCX`, `XLSX`, `PPTX`, and `PDF` capabilities for Chrome/Chromium and Node.js. Additional features such as sparse large-sheet streaming, markup import, diff, plugins, AI/MCP tools, real-time sync, CLI, and non-JS language bindings remain planned or in research (`P25–P42`) on the [roadmap](docs/references/roadmap.md). See the [format contract](docs/references/formats.md) and [compatibility matrix](docs/references/compatibility.md) for verified support and limits.
+> **WIP — Work in progress.** Nine [npm packages](docs/p30-sdk-distribution.md#npm-001-发布记录) are available at `0.0.1`. Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js 26 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
 
 ## Introduction
 
@@ -31,7 +31,7 @@ The current target covers Chrome/Chromium and Node.js through one MoonBit/WebAss
 
 | Document | Purpose |
 | --- | --- |
-| [Documentation index](docs/README.md) | Master index and phase status (`P0–P42`, `C0`, `R0–R3`, `G2`) |
+| [Documentation index](docs/README.md) | Master index and phase status (`P0–P47`, `C0`, `R0–R3`, `G2`) |
 | [SDK contract](docs/references/sdk.md) | Product goals and core/host responsibility boundaries |
 | [Format contract](docs/references/formats.md) | Delivered APIs, fidelity, and safety budgets per format |
 | [Compatibility matrix](docs/references/compatibility.md) | Real-file evidence, upstream baselines, and open gaps |

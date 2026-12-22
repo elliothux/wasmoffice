@@ -18,8 +18,9 @@ fn Session::with_command_date(
   revision : Int32,
   date : String?,
   action : () -> Json raise @failure.Failure,
+  complete~ : Bool = true,
 ) -> Json raise @failure.Failure {
-  self.check_revision(revision)
+  self.check_revision(revision, complete~)
   let previous = self.calendar_date
   let previous_time = self.calendar_time
   if date is Some(date) {

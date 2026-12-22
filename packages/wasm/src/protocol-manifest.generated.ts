@@ -93,6 +93,16 @@ export interface ProtocolReaderMetricsResult {
   readonly peakRangeBytes: number;
   readonly peakEntryCacheBytes: number;
   readonly peakInflateBufferBytes: number;
+  readonly compressedReadBytes: number;
+  readonly inflatedBytes: number;
+  readonly rereadInflatedBytes: number;
+  readonly peakRowBlockBytes: number;
+  readonly peakDictionaryBytes: number;
+  readonly peakOutputBufferBytes: number;
+  readonly scanBytes: number;
+  readonly residentBytes: number;
+  readonly materializedSheet: boolean;
+  readonly recoveryHits: number;
 }
 
 export interface ProtocolRecoveryPointResult {
@@ -165,8 +175,8 @@ export interface ProtocolOperationMeta {
 }
 
 export const protocolSummary = {
-  xlsx: { publicCount: 81, internalCount: 19, batchableCount: 31, typedResultCount: 100 },
-  docx: { publicCount: 141, internalCount: 15, batchableCount: 68, typedResultCount: 155 },
-  pptx: { publicCount: 61, internalCount: 16, batchableCount: 9, typedResultCount: 69 },
-  pdf: { publicCount: 72, internalCount: 13, batchableCount: 33, typedResultCount: 85 },
+  xlsx: { publicCount: 87, internalCount: 19, batchableCount: 31, typedResultCount: 106 },
+  docx: { publicCount: 146, internalCount: 15, batchableCount: 68, typedResultCount: 157 },
+  pptx: { publicCount: 66, internalCount: 16, batchableCount: 9, typedResultCount: 74 },
+  pdf: { publicCount: 76, internalCount: 13, batchableCount: 33, typedResultCount: 89 },
 } as const;

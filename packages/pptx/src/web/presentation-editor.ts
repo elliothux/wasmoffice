@@ -45,6 +45,17 @@ import {
 } from "@wasmoffice/web-core/editor-state";
 import type { PptxClient } from "./pptx.js";
 import type { PptxQuery, PptxLayout, PptxSelection } from "../core/pptx.js";
+import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
+import {
+  RevealOverlay,
+  defaultRevealHostPolicy,
+  resolveRevealHostPolicy,
+  sameRevealHostPolicy,
+  type RevealHostPolicy,
+  type RevealOptions,
+} from "@wasmoffice/web-core/reveal";
+import { viewOnlyError } from "@wasmoffice/web-core/view-mode";
+import { PresentationRevealController } from "./presentation-reveal.js";
 type SlideEdits = ReturnType<typeof createPresentationSlideEdits>;
 type Transforms = ReturnType<typeof createPresentationTransforms>;
 export class PresentationEditor {
@@ -74,6 +85,13 @@ export class PresentationEditor {
   private state: PptxQuery;
   private drawing: PptxLayout | undefined;
   private gridVisibleValue = false;
+  private contentVersion: string | undefined;
+  private initialRevision = 0;
+  private recoveredFromJournal = false;
+  private revealPolicy: RevealHostPolicy = defaultRevealHostPolicy;
+  private revealOverlay: RevealOverlay | undefined;
+  private revealController: PresentationRevealController | undefined;
+  private revealGeneration = 0;
   private readonly queue = new CommandQueue(
     64,
     () => new Error("Editor queue exceeds budget"),
@@ -81,6 +99,7 @@ export class PresentationEditor {
   private closed = false;
   private closing = false;
   private blocked = false;
+  private readOnlyLocked = false;
   readonly editObjects: ReturnType<
     typeof createPresentationObjectEdits
   >["edit"];
@@ -124,6 +143,7 @@ export class PresentationEditor {
       this.fail,
     );
     this.state = state;
+    this.initialRevision = state.revision;
     this.inputLimits = client.inputLimits();
     client.configurePresentation(() =>
       this.surface.viewRequest(
@@ -364,6 +384,52 @@ export class PresentationEditor {
   markDownloaded(output: EditorOutput): void {
     this.observable.markDownloaded(output);
   }
+  setContentVersion(version: string | undefined): void {
+    this.contentVersion = version;
+  }
+  setRecoveredFromJournal(recovered: boolean): void {
+    this.recoveredFromJournal = recovered;
+  }
+  setRevealPolicy(policy?: Partial<RevealHostPolicy>): void {
+    const next = resolveRevealHostPolicy(policy);
+    if (sameRevealHostPolicy(this.revealPolicy, next)) return;
+    this.revealPolicy = next;
+    this.revealGeneration++;
+    this.revealController?.onPolicyChange();
+  }
+  reveal(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult> {
+    this.assertOpen();
+    this.revealController ??= new PresentationRevealController({
+      client: this.client,
+      signal: this.listeners.signal,
+      state: () => this.state,
+      snapshot: this.getSnapshot,
+      contentVersion: () => this.contentVersion,
+      initialRevision: this.initialRevision,
+      recoveredFromJournal: () => this.recoveredFromJournal,
+      revealPolicy: () => this.revealPolicy,
+      dirty: () => this.notes.pending || this.inputEvents.active,
+      scale: () => this.surface.scale,
+      profile: () => this.profile,
+      viewport: this.viewport,
+      canvas: this.surface.canvas,
+      overlay: () => {
+        this.assertOpen();
+        return (this.revealOverlay ??= new RevealOverlay(this.canvasContainer));
+      },
+      nextGeneration: () => ++this.revealGeneration,
+      isCurrent: (g) =>
+        !this.closed && !this.closing && g === this.revealGeneration,
+      whenIdle: () => this.queue.whenIdle(),
+      showSlide: (slide) => this.showSlide(slide, { focusCanvas: false }),
+      restoreSelection: (sel) =>
+        this.enqueue(() => this.selectNow(sel, () => false), true, true),
+    });
+    return this.revealController.reveal(location, options);
+  }
   focus(): void {
     this.assertOpen();
     this.input.focus({ preventScroll: true });
@@ -377,7 +443,12 @@ export class PresentationEditor {
     this.updateSemantics();
     this.publish();
   }
+  lockReadOnly(): void {
+    this.readOnlyLocked = true;
+    this.setReadOnly(true);
+  }
   setReadOnly(readOnly: boolean): void {
+    if (this.readOnlyLocked && !readOnly) throw viewOnlyError();
     if (readOnly === this.client.readOnly) return;
     this.client.readOnly = readOnly;
     this.updateSemantics();
@@ -558,6 +629,7 @@ export class PresentationEditor {
       );
       this.observable.viewResult();
       this.publish();
+      this.revealController?.sync();
     } catch (error) {
       if (initial) throw error;
       this.viewFailed(error);
@@ -792,6 +864,10 @@ export class PresentationEditor {
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;
     this.closing = true;
+    this.revealGeneration++;
+    this.revealController?.dispose();
+    this.revealOverlay?.dispose();
+    this.revealOverlay = undefined;
     this.appearancePreview.dispose();
     this.semantics.dispose();
     this.listeners.abort();

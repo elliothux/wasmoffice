@@ -1,6 +1,18 @@
 {
   "name": "@wasmoffice/pdf",
-  "version": "0.0.1",
+  "version": "0.0.2",
+  "description": "PDF viewer, in-place editor, redaction, and Office conversion SDK powered by wasmoffice WasmGC.",
+  "keywords": [
+    "wasmoffice",
+    "pdf",
+    "pdf-viewer",
+    "pdf-editor",
+    "redaction",
+    "office",
+    "headless",
+    "webassembly",
+    "wasm"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +20,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/pdf"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/formats/pdf/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
@@ -35,8 +47,8 @@
     "./worker": "./dist/worker/index.js"
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.1",
-    "@wasmoffice/web-core": "0.0.1"
+    "@wasmoffice/wasm": "0.0.2",
+    "@wasmoffice/web-core": "0.0.2"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

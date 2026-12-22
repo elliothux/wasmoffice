@@ -44,13 +44,26 @@ pub(all) struct XlsxCellRange {
 }
 
 ///|
+/// Per-area anchor and focus cell addresses included in `XlsxSelectionSummary`.
+#derive(@json.FromJson)
+pub(all) struct XlsxSelectionEndpoint {
+  anchor : String
+  focus : String
+}
+
+///|
+pub extend XlsxSelectionEndpoint with @json.FromJson::{from_json}
+
+///|
 /// Active worksheet selection summary included in `XlsxQuery`.
 pub(all) struct XlsxSelectionSummary {
   sheet : String
   range : XlsxCellRange
   address : String
   anchor : String
+  focus : String?
   areas : Array[XlsxCellRange]
+  areaEndpoints : Array[XlsxSelectionEndpoint]?
 }
 
 ///|

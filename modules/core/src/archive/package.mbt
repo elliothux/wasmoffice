@@ -50,10 +50,30 @@ struct Entry {
 }
 
 ///|
+let next_source_id : Ref[Int64] = Ref(1L)
+
+///|
+/// Immutable identity isolating cached row/inflate indices to one archive entry version.
+#derive(Eq)
+pub(all) struct EntryIdentity {
+  source_id : Int64
+  part : String
+  crc : UInt32
+  compressed : Int64
+  decoded : Int64
+}
+
+///|
+pub extend EntryIdentity with Eq::{equal, not_equal}
+
+///|
 pub struct Package {
   mut source : Source
+  source_id : Int64
   index : Map[String, Entry]
   cache : Map[String, Bytes]
+  max_decoded : Map[String, Int64]
+  verified_entries : Set[String]
   budget : Budget
   rewrite_size : Int64
   decoded_size : Int64
@@ -412,10 +432,15 @@ pub fn Reader::finish(self : Reader) -> Package raise @failure.Failure {
       entry.central_size.to_int64()
     decoded_size += entry.decoded
   }
+  let source_id = next_source_id.val
+  next_source_id.val += 1L
   {
     source,
+    source_id,
     index,
     cache: Map([]),
+    max_decoded: Map([]),
+    verified_entries: Set([]),
     budget,
     rewrite_size,
     decoded_size,
@@ -514,6 +539,36 @@ pub fn Package::entry_size(
     @failure.reject("missing-part", "Entry does not exist", part=name)
   }
   entry.decoded
+}
+
+///|
+pub fn Package::entry_is_stored(
+  self : Package,
+  name : String,
+) -> Bool raise @failure.Failure {
+  self.check()
+  guard self.index.get(name) is Some(entry) else {
+    @failure.reject("missing-part", "Entry does not exist", part=name)
+  }
+  entry.compression == 0 && entry.compressed == entry.decoded
+}
+
+///|
+pub fn Package::entry_identity(
+  self : Package,
+  name : String,
+) -> EntryIdentity raise @failure.Failure {
+  self.check()
+  guard self.index.get(name) is Some(entry) else {
+    @failure.reject("missing-part", "Entry does not exist", part=name)
+  }
+  {
+    source_id: self.source_id,
+    part: name,
+    crc: entry.crc,
+    compressed: entry.compressed,
+    decoded: entry.decoded,
+  }
 }
 
 ///|
@@ -640,5 +695,7 @@ pub fn Package::close(self : Package) -> Unit {
   self.source = Source::memory(b"")
   self.index.clear()
   self.cache.clear()
+  self.max_decoded.clear()
+  self.verified_entries.clear()
   self.inflated = 0
 }

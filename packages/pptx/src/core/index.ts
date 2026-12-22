@@ -17,3 +17,11 @@ export {
   type PptxImageTile,
   type PptxImageTileEdit,
 } from "./pptx-image-tile.js";
+export { pptxCommands } from "./pptx-command.js";
+export {
+  pptxP26P28Commands,
+  type PptxRuntime,
+  type PptxP26P28Command,
+  type PptxRenderTargetResult,
+  type PptxDecodeImageRgbaResult,
+} from "./pptx-p26-p28.js";

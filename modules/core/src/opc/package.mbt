@@ -169,6 +169,56 @@ pub fn Package::open_entry_stream(
 }
 
 ///|
+pub fn Package::entry_is_stored(
+  self : Package,
+  name : String,
+) -> Bool raise @failure.Failure {
+  self.check()
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  self.archive.entry_is_stored(actual)
+}
+
+///|
+pub fn Package::entry_identity(
+  self : Package,
+  name : String,
+) -> @archive.EntryIdentity raise @failure.Failure {
+  self.check()
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  self.archive.entry_identity(actual)
+}
+
+///|
+pub fn Package::open_entry_stream_at_offset(
+  self : Package,
+  name : String,
+  offset : Int64,
+) -> @archive.EntryStream raise @failure.Failure {
+  self.check()
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  self.archive.open_entry_stream_at_offset(actual, offset)
+}
+
+///|
+pub fn Package::open_entry_stream_at_point(
+  self : Package,
+  name : String,
+  point : @archive.InflatePoint,
+) -> @archive.EntryStream raise @failure.Failure {
+  self.check()
+  guard self.names.get(name.to_lower()) is Some(actual) else {
+    @failure.reject("missing-part", "Part does not exist", part=name)
+  }
+  self.archive.open_entry_stream_at_point(actual, point)
+}
+
+///|
 pub fn Package::entry_size(
   self : Package,
   name : String,
@@ -259,15 +309,13 @@ pub fn Package::start_stream(
   replacements : Map[String, Bytes],
   removed~ : Array[String] = [],
   external~ : Map[String, (Int64, UInt32)] = Map([]),
+  streamed~ : Map[String, @archive.StreamReplacement] = Map([]),
 ) -> @archive.StreamWriter raise @failure.Failure {
-  // External payloads are not replacement bytes. Their names still have to
-  // resolve content-type overrides and relationships before the host copy.
-  self.validate_changes(
-    replacements,
-    removed~,
-    declared=external.keys().to_array(),
-  )
-  self.archive.start_stream(replacements, removed~, external~)
+  // External and streamed payloads are not replacement bytes. Their names still
+  // have to resolve content-type overrides and relationships before streaming.
+  let declared = [..external.keys().to_array(), ..streamed.keys().to_array()]
+  self.validate_changes(replacements, removed~, declared~)
+  self.archive.start_stream(replacements, removed~, external~, streamed~)
 }
 
 ///|

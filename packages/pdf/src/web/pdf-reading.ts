@@ -47,6 +47,12 @@ export interface ReadingPage {
   host: HTMLElement;
 }
 
+export interface ReadingCandidate {
+  readonly page: ReadingPage;
+  commit(): void;
+  rollback(): Promise<void>;
+}
+
 export function readingPoint(
   reading: PdfReading | undefined,
   layout: PdfLayout | undefined,
@@ -237,18 +243,106 @@ export class PdfReading {
     limitedPages: readonly string[] = [],
     requireSpread = false,
   ): Promise<ReadingPage> {
+    const result = await this.renderWindow(
+      state,
+      active,
+      zoom,
+      navigate,
+      canSwitchPage,
+      prepared,
+      limitedPages,
+      requireSpread,
+    );
+    if (!result) throw new Error("Active PDF page is unavailable");
+    return result.page;
+  }
+
+  async prepareCandidate(
+    state: PdfQuery,
+    active: string,
+    zoom: number,
+    navigate: boolean,
+    shouldAbort: () => boolean,
+    frame?: PdfFramePresentation,
+  ): Promise<ReadingCandidate | undefined> {
+    if (!frame) {
+      return this.renderWindow(
+        state,
+        active,
+        zoom,
+        navigate,
+        false,
+        undefined,
+        [],
+        false,
+        shouldAbort,
+      );
+    }
+    return this.withPreparedFrame(frame, (prepared) =>
+      this.renderWindow(
+        state,
+        active,
+        zoom,
+        navigate,
+        false,
+        prepared,
+        frame.limitedPages,
+        false,
+        shouldAbort,
+      ),
+    );
+  }
+
+  private async renderWindow(
+    state: PdfQuery,
+    active: string,
+    zoom: number,
+    navigate = true,
+    canSwitchPage = false,
+    prepared?: Map<string, PdfPresentation>,
+    limitedPages: readonly string[] = [],
+    requireSpread = false,
+    shouldAbort?: () => boolean,
+  ): Promise<ReadingCandidate | undefined> {
     if (this.disposed) throw new Error("PDF reading view is disposed");
+    const candidate = shouldAbort !== undefined;
+    if (candidate && shouldAbort()) return undefined;
+    const prevState = this.state;
+    const prevZoom = this.zoom;
+    const prevRenderedIds = new Set(this.rendered.keys());
+    let rebuilt = false;
+    let evictedPrev = false;
+    let committed = false;
+    let rolledBack = false;
+    const rollback = async (): Promise<void> => {
+      if (committed || rolledBack || this.disposed) return;
+      rolledBack = true;
+      for (const [id, page] of this.rendered) {
+        if (!prevRenderedIds.has(id) && !(prevState && id === prevState.page))
+          await this.release(id, page, false).catch(() => {});
+      }
+      if (prevState && (rebuilt || evictedPrev)) {
+        this.state = prevState;
+        await this.update(prevState, prevState.page, prevZoom, false).catch(
+          () => {},
+        );
+      } else if (prevState) {
+        this.state = prevState;
+      }
+    };
     const dpr = window.devicePixelRatio;
     if (
       this.state?.revision !== state.revision ||
       this.zoom !== zoom ||
       this.dpr !== dpr
     ) {
+      rebuilt = true;
       const { scrollLeft, scrollTop } = this.viewport;
       const { padding, gap } = readingSpacing(this.availableWidth());
       await this.clear(this.state?.revision === state.revision);
       this.failures.clear();
-      this.state = state;
+      this.state =
+        candidate && prevState ? { ...state, page: prevState.page } : state;
       this.zoom = zoom;
       this.dpr = dpr;
       const content = document.createElement("div");
@@ -280,169 +374,262 @@ export class PdfReading {
       }
       this.viewport.append(content);
       if (!navigate) this.viewport.scrollTo(scrollLeft, scrollTop);
+      if (candidate && shouldAbort()) {
+        await rollback();
+        return undefined;
+      }
     }
-    if (this.state?.page !== active) this.limited.clear();
-    this.state = { ...state, page: active };
-    if (navigate)
-      this.hosts
-        .get(active)
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const limited = candidate
+      ? prevState?.page !== active
+        ? new Set<string>()
+        : new Set(this.limited)
+      : this.limited;
+    if (!candidate) {
+      if (this.state?.page !== active) limited.clear();
+      this.state = { ...state, page: active };
+      if (navigate)
+        this.hosts
+          .get(active)
+          ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
     const { visibleIds, keep, partnerId } = this.pageWindow(state, active);
-    for (const id of limitedPages) this.limited.add(id);
+    for (const id of limitedPages) limited.add(id);
     const canPromote =
+      !candidate &&
       !navigate &&
       canSwitchPage &&
       !visibleIds.has(active) &&
       !(partnerId && visibleIds.has(partnerId));
-    const offscreen = [...this.rendered].filter(([id]) => !keep.has(id));
-    const spare = Math.min(2, 8 - keep.size);
-    // Leave the engine's shared image budget available for incoming pages.
-    const cached = new Map(
-      spare > 0
-        ? offscreen
-            .filter(([, page]) => !page.layout.images.length)
-            .slice(-spare)
-        : [],
-    );
-    // Reserve the whole working set before any canvas is resized or drawn.
-    const density = (zoom * 96 * dpr) / 72;
-    const requested = new Map(
-      state.pages
-        .filter((page) => keep.has(page.id))
-        .map((page) => [
-          page.id,
-          Math.ceil(page.width * density) * Math.ceil(page.height * density),
+    try {
+      const offscreen = [...this.rendered].filter(
+        ([id]) =>
+          !keep.has(id) && !(candidate && prevState && id === prevState.page),
+      );
+      const spare = Math.min(2, 8 - keep.size);
+      // Leave the engine's shared image budget available for incoming pages.
+      const cached = new Map(
+        spare > 0
+          ? offscreen
+              .filter(([, page]) => !page.layout.images.length)
+              .slice(-spare)
+          : [],
+      );
+      // Reserve the whole working set before any canvas is resized or drawn.
+      const density = (zoom * 96 * dpr) / 72;
+      const requested = new Map(
+        state.pages
+          .filter((page) => keep.has(page.id))
+          .map((page) => [
+            page.id,
+            Math.ceil(page.width * density) * Math.ceil(page.height * density),
+          ]),
+      );
+      const total = [...requested.values()].reduce(
+        (sum, pixels) => sum + pixels,
+        0,
+      );
+      const limits = new Map(
+        [...requested].map(([id, pixels]) => [
+          id,
+          total > readingPixels
+            ? 1 +
+              Math.floor((pixels / total) * (readingPixels - requested.size))
+            : pixels,
         ]),
-    );
-    const total = [...requested.values()].reduce(
-      (sum, pixels) => sum + pixels,
-      0,
-    );
-    const limits = new Map(
-      [...requested].map(([id, pixels]) => [
-        id,
-        total > readingPixels
-          ? 1 + Math.floor((pixels / total) * (readingPixels - requested.size))
-          : pixels,
-      ]),
-    );
-    let available = readingPixels;
-    for (const limit of limits.values()) available -= limit;
-    for (const [id, page] of offscreen) {
-      const pixels = backingPixels(page);
-      if (cached.has(id) && pixels <= available) available -= pixels;
-      else await this.release(id, page, true);
-    }
-    for (const [id, limit] of limits) {
-      const page = this.rendered.get(id);
-      if (
-        page &&
-        (page.host.dataset.viewDegraded || backingPixels(page) > limit)
-      )
-        await this.release(id, page, false);
-    }
-    for (const id of keep) {
-      if (this.rendered.has(id)) continue;
-      const required = id === active || (requireSpread && id === partnerId);
-      const promote =
-        canPromote && visibleIds.has(id) && !visibleIds.has(active);
-      if (id !== active && this.limited.has(id) && !promote) continue;
-      if (id !== active && !promote && this.failures.has(id)) continue;
-      const render = () =>
-        this.client.execute({
-          operation: "renderPdfPage",
-          revision: state.revision,
-          page: id,
-          profile: this.profile,
-          activate: false,
-          reuse: true,
-        });
-      let layout: PdfLayout;
-      const frame = prepared?.get(id);
-      try {
-        layout = frame?.layout ?? (await render());
-      } catch (error) {
+      );
+      let available = readingPixels;
+      for (const limit of limits.values()) available -= limit;
+      if (candidate && shouldAbort()) {
+        await rollback();
+        return undefined;
+      }
+      for (const [id, page] of offscreen) {
+        const pixels = backingPixels(page);
+        if (cached.has(id) && pixels <= available) available -= pixels;
+        else await this.release(id, page, true);
+      }
+      for (const [id, limit] of limits) {
+        const page = this.rendered.get(id);
         if (
-          !(error instanceof DocumentError) ||
-          error.code !== "limit-exceeded" ||
-          !error.message.startsWith("Release PDF views")
-        ) {
+          page &&
+          !(
+            candidate &&
+            prevState &&
+            id === prevState.page &&
+            !page.host.dataset.viewDegraded
+          ) &&
+          (page.host.dataset.viewDegraded || backingPixels(page) > limit)
+        )
+          await this.release(id, page, false);
+      }
+      for (const id of keep) {
+        if (candidate && shouldAbort()) {
+          await rollback();
+          return undefined;
+        }
+        if (this.rendered.has(id)) continue;
+        const required = id === active || (requireSpread && id === partnerId);
+        const promote =
+          canPromote && visibleIds.has(id) && !visibleIds.has(active);
+        if (id !== active && limited.has(id) && !promote) continue;
+        if (id !== active && !promote && this.failures.has(id)) continue;
+        const render = () =>
+          this.client.execute({
+            operation: "renderPdfPage",
+            revision: state.revision,
+            page: id,
+            profile: this.profile,
+            activate: false,
+            reuse: true,
+          });
+        let layout: PdfLayout;
+        const frame = prepared?.get(id);
+        try {
+          layout = frame?.layout ?? (await render());
+        } catch (error) {
+          if (candidate && shouldAbort()) {
+            await rollback();
+            return undefined;
+          }
+          if (
+            !(error instanceof DocumentError) ||
+            error.code !== "limit-exceeded" ||
+            !error.message.startsWith("Release PDF views")
+          ) {
+            if (required) throw error;
+            this.pageFailed(id, error);
+            continue;
+          }
+          if (id !== active && !promote) {
+            limited.add(id);
+            continue;
+          }
+          const images = [...this.rendered].filter(
+            ([, page]) => page.layout.images.length,
+          );
+          if (!images.length) throw error;
+          if (candidate && shouldAbort()) {
+            await rollback();
+            return undefined;
+          }
+          for (const [previous, page] of images) {
+            if (candidate && prevState && previous === prevState.page)
+              evictedPrev = true;
+            await this.release(previous, page, true);
+          }
+          layout = await render();
+          if (candidate && shouldAbort()) {
+            await this.client
+              .execute({ operation: "releasePdfView", layoutId: layout.id })
+              .catch(() => {});
+            await rollback();
+            return undefined;
+          }
+          limited.clear();
+          active = id;
+          if (!candidate) this.state = { ...state, page: id };
+        }
+        if (candidate && shouldAbort()) {
+          if (!frame)
+            await this.client
+              .execute({ operation: "releasePdfView", layoutId: layout.id })
+              .catch(() => {});
+          await rollback();
+          return undefined;
+        }
+        const surface = new PdfCanvas();
+        const host = this.hosts.get(id)!;
+        try {
+          const cacheKey = this.bitmapCache.key(state.revision, id, zoom, dpr);
+          const cachedBitmap =
+            layout.images.length > 0
+              ? this.bitmapCache.get(cacheKey)
+              : undefined;
+          const limit = limits.get(id) ?? Infinity;
+          let scale: number;
+          if (frame) {
+            surface.useBitmaps(frame.bitmaps);
+            prepared?.delete(id);
+            host.append(surface.canvas, surface.overlay);
+            scale = surface.draw(layout, 0, zoom, undefined, limit);
+          } else if (
+            cachedBitmap &&
+            cachedBitmap.width * cachedBitmap.height <= limit
+          ) {
+            host.append(surface.canvas, surface.overlay);
+            scale = surface.blitCached(cachedBitmap);
+          } else {
+            await surface.prepare(this.client, layout, zoom);
+            if (candidate && shouldAbort()) {
+              surface.dispose();
+              await this.client
+                .execute({ operation: "releasePdfView", layoutId: layout.id })
+                .catch(() => {});
+              await rollback();
+              return undefined;
+            }
+            host.append(surface.canvas, surface.overlay);
+            scale = surface.draw(layout, 0, zoom, undefined, limit);
+          }
+          this.rendered.set(id, { layout, surface, scale, host });
+          this.failures.delete(id);
+          delete host.dataset.viewDegraded;
+          host.style.background = "white";
+        } catch (error) {
+          surface.dispose();
+          host.replaceChildren();
+          await this.client
+            .execute({ operation: "releasePdfView", layoutId: layout.id })
+            .catch(() => {});
+          if (candidate && shouldAbort()) {
+            await rollback();
+            return undefined;
+          }
           if (required) throw error;
           this.pageFailed(id, error);
-          continue;
         }
-        if (id !== active && !promote) {
-          this.limited.add(id);
-          continue;
-        }
-        const images = [...this.rendered].filter(
-          ([, page]) => page.layout.images.length,
+      }
+      if (canPromote && !visibleIds.has(active)) {
+        const currentIds = this.visiblePages(state.pages).map(
+          (index) => state.pages[index]!.id,
         );
-        if (!images.length) throw error;
-        for (const [previous, page] of images)
-          await this.release(previous, page, true);
-        layout = await render();
-        this.limited.clear();
-        active = id;
-        this.state = { ...state, page: id };
-      }
-      const surface = new PdfCanvas();
-      const host = this.hosts.get(id)!;
-      try {
-        const cacheKey = this.bitmapCache.key(state.revision, id, zoom, dpr);
-        const cachedBitmap =
-          layout.images.length > 0 ? this.bitmapCache.get(cacheKey) : undefined;
-        const limit = limits.get(id) ?? Infinity;
-        let scale: number;
-        if (frame) {
-          surface.useBitmaps(frame.bitmaps);
-          prepared?.delete(id);
-          host.append(surface.canvas, surface.overlay);
-          scale = surface.draw(layout, 0, zoom, undefined, limit);
-        } else if (
-          cachedBitmap &&
-          cachedBitmap.width * cachedBitmap.height <= limit
+        if (
+          !currentIds.includes(active) &&
+          !(partnerId && currentIds.includes(partnerId))
         ) {
-          host.append(surface.canvas, surface.overlay);
-          scale = surface.blitCached(cachedBitmap);
-        } else {
-          await surface.prepare(this.client, layout, zoom);
-          host.append(surface.canvas, surface.overlay);
-          scale = surface.draw(layout, 0, zoom, undefined, limit);
+          const id = currentIds.find((id) => this.rendered.has(id));
+          if (id) {
+            limited.clear();
+            this.state = { ...state, page: id };
+            active = id;
+          }
         }
-        this.rendered.set(id, { layout, surface, scale, host });
-        this.failures.delete(id);
-        delete host.dataset.viewDegraded;
-        host.style.background = "white";
-      } catch (error) {
-        surface.dispose();
-        host.replaceChildren();
-        await this.client
-          .execute({ operation: "releasePdfView", layoutId: layout.id })
-          .catch(() => {});
-        if (required) throw error;
-        this.pageFailed(id, error);
       }
-    }
-    if (canPromote && !visibleIds.has(active)) {
-      const currentIds = this.visiblePages(state.pages).map(
-        (index) => state.pages[index]!.id,
-      );
-      if (
-        !currentIds.includes(active) &&
-        !(partnerId && currentIds.includes(partnerId))
-      ) {
-        const id = currentIds.find((id) => this.rendered.has(id));
-        if (id) {
+      if (candidate && shouldAbort()) {
+        await rollback();
+        return undefined;
+      }
+      const page = this.rendered.get(active);
+      if (!page) throw new Error("Active PDF page is unavailable");
+      const commit = (): void => {
+        if (committed || rolledBack || this.disposed) return;
+        committed = true;
+        if (candidate) {
           this.limited.clear();
-          this.state = { ...state, page: id };
-          active = id;
+          for (const id of limited) this.limited.add(id);
+          this.state = { ...state, page: active };
+          if (navigate)
+            this.hosts
+              .get(active)
+              ?.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
-      }
+      };
+      if (!candidate) commit();
+      return { page, commit, rollback };
+    } catch (error) {
+      if (candidate) await rollback();
+      throw error;
     }
-    const page = this.rendered.get(active);
-    if (!page) throw new Error("Active PDF page is unavailable");
-    return page;
   }
 
   private pageWindow(state: PdfQuery, active: string) {
@@ -478,26 +665,15 @@ export class PdfReading {
     );
   }
 
-  async updateFrame(
-    state: PdfQuery,
-    page: string,
-    zoom: number,
-    navigate: boolean,
+  private async withPreparedFrame<T>(
     frame: PdfFramePresentation,
-  ): Promise<ReadingPage> {
+    run: (prepared: Map<string, PdfPresentation>) => Promise<T>,
+  ): Promise<T> {
     const prepared = new Map(
       [frame, ...frame.views].map((view) => [view.layout.page, view]),
     );
     try {
-      return await this.update(
-        state,
-        page,
-        zoom,
-        navigate,
-        false,
-        prepared,
-        frame.limitedPages,
-      );
+      return await run(prepared);
     } finally {
       for (const view of prepared.values()) {
         closeSurfaceBitmaps(view.bitmaps);
@@ -508,6 +684,26 @@ export class PdfReading {
           });
       }
     }
+  }
+
+  async updateFrame(
+    state: PdfQuery,
+    page: string,
+    zoom: number,
+    navigate: boolean,
+    frame: PdfFramePresentation,
+  ): Promise<ReadingPage> {
+    return this.withPreparedFrame(frame, (prepared) =>
+      this.update(
+        state,
+        page,
+        zoom,
+        navigate,
+        false,
+        prepared,
+        frame.limitedPages,
+      ),
+    );
   }
 
   at(x: number, y: number): ReadingPage | undefined {

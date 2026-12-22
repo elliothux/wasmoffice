@@ -32,6 +32,8 @@
 
 P15.3 PDF 验收使用 `tests/browser/p15-3-pdf-range.spec.ts` 和已安装的 Chrome。用例生成 300 页样本，测量首次绘制前的 Worker 区间读取量并逐页比对像素。qpdf 验证提示和保存结构，Poppler 校验页旋转与文字。另检查复杂页取消、编辑保护、输出预算及默认编辑器的本地文件路径。
 
+P25 XLSX 稀疏大表与流式保存验收扩展 `tests/browser/p15-2-stream.spec.ts`、`tests/browser/p15-http-range.spec.ts`、`tests/browser/wasmoffice-p15-4-checkpoint.spec.ts` 和 `tests/browser/wasmoffice-p15-4-crash-replay.spec.ts`。在根目录完成 `bun run build` 后，于 `test-lab/` 使用 `WASMOFFICE_PW_SHARD_MODE=1 bunx playwright test <spec-files>`（或 `bun run test:browser -- <spec-files> --reporter=list`）在 Chrome/Chromium 执行，覆盖 5 万/10 万行压缩与存储远行回访、稀疏局部编辑与重算撤销重做、256 KiB 分块流式写回、固定版本 HTTP 取消、检查点与崩溃重放。
+
 P17 原件专项使用 `tests/browser/docx-p17-originals.spec.ts`。用 `WASMOFFICE_P17_ORIGINALS` 指定按 SHA-256 命名的只读原件目录，然后用 `--reporter=list` 运行。该专项校验固定源身份、Word 原生属性、无关部件、精确历史及重开后 PDF。
 
 测试过程自动化使用 `.mbtx`，TypeScript 用例使用 Bun/Playwright。私有 `cases/` 清单登记来源、许可、固定输入 hash、操作、独立预期、支持范围与验证状态。路径从私有仓库根目录解析：

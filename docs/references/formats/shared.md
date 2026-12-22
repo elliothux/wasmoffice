@@ -2,7 +2,7 @@
 
 [格式合同目录](../formats.md)
 
-本文维护各格式的当前支持面；产品目标与核心/宿主职责归 [SDK 合同](../sdk.md)。公开包仍为 private/WIP，API 尚未发布。内部架构直接按当前需求修改，删除旧模型与旧路径；兼容处理仅限文档格式。
+本文维护各格式的当前支持面；产品目标与核心/宿主职责归 [SDK 合同](../sdk.md)。npm 已发布 [九包 `0.0.1`](../../p30-sdk-distribution.md)，项目仍为 WIP。本文描述仓库实现，发布包以对应版本的导出和声明为准。内部架构直接按当前需求修改，删除旧模型与旧路径；兼容处理仅限文档格式。
 
 XLSX 的网格、值/公式编辑、保真保存与基础打印见 [P5](../../implemented/p5-xlsx-editing.md)。以下分别声明文件读取、计算、显示和编辑边界。
 
@@ -247,9 +247,9 @@ MoonBit 的 archive、OPC 和 PPTX 提供 `open_reader(size, read_at, budget)`�
 
 浏览器 DOCX、XLSX 和 PPTX Worker 的 `openFile(source, budget?)` 接受本地 Blob 或 [SDK 固定版本的 HTTP 区间源](../sdk.md#remote-documents-over-http)。Worker 合并请求时最多预读 1 MiB，较大的精确请求绕过预读缓存，单次仍受 64 MiB 上限。Worker 保留至多 32 MiB 的源区间，Wasm 桥保留至多 64 MiB 的补读区间。新的候选独立读源，打开成功才替换当前会话。
 
-DOCX 与 XLSX 先完成包索引，再返回目标页或目标行。XLSX 通过 `row-index-required` 继续索引远处行。本地文件超过整文件预算时自动进入区间路径。DOCX 的 OLE 加密包仍需整文件字节路径。图片、嵌入对象和媒体按需读取。PPTX 的远程已存储图片或媒体预览最多组装 256 MiB，保存可分段复制更大的条目。本地大媒体继续使用 Blob 切片。默认中央目录仍受 32 MiB `retainedBytes` 限制。默认区间归档预算见 `Budget::range_file()`。宿主可收紧预算。
+DOCX 与 XLSX 先完成包索引，再返回目标页或目标行。XLSX 通过 `row-index-required` 继续索引远处行。XLSX 将行号偏移索引与 Deflate 解压恢复点分离（字典预算 2 MiB，每点至多 32 KiB 滑动字典；局部命中不替代整条目 CRC 校验），并支持在不物化整表的情况下执行稀疏局部编辑、依赖审计、重算、历史与 256 KiB 分块合并流式写回；结构修改、未支持公式或超预算情况通过粘性回退进入完整检查或明确拒绝，详见 [P25](../../implemented/p25-xlsx-sparse-streaming.md)。本地文件超过整文件预算时自动进入区间路径。DOCX 的 OLE 加密包仍需整文件字节路径。图片、嵌入对象和媒体按需读取。PPTX 的远程已存储图片或媒体预览最多组装 256 MiB，保存可分段复制更大的条目。本地大媒体继续使用 Blob 切片。默认中央目录仍受 32 MiB `retainedBytes` 限制。默认区间归档预算见 `Budget::range_file()`。宿主可收紧预算。
 
-`rangeStats()` 返回 Worker 实际读取量、读取次数、索引进度及峰值。`peakCacheBytes` 计 Worker 保留的源区间，`peakRangeBytes` 计 Wasm 桥保留的补读区间，`peakEntryCacheBytes` 计单个归档的解码后条目缓存。`peakInflateBufferBytes` 计整条目解压的输出缓冲区和暂存区，或流式解压单次输出、片段和暂存区。各峰值单独记录，不包含模型、画布、浏览器网络缓冲区或解压器内部状态。
+`rangeStats()` 返回 Worker 实际读取量、读取次数、索引进度及峰值。`peakCacheBytes` 计 Worker 保留的源区间，`peakRangeBytes` 计 Wasm 桥保留的补读区间，`peakEntryCacheBytes` 计单个归档的解码后条目缓存。`peakInflateBufferBytes` 计整条目解压的输出缓冲区和暂存区，或流式解压单次输出、片段和暂存区。P25 另通过 `ReaderMetrics` 与 `rangeStats()` 暴露 `compressedReadBytes`、`inflatedBytes`、`rereadInflatedBytes`、`peakRowBlockBytes`、`peakDictionaryBytes`、`peakOutputBufferBytes`、`scanBytes`、`residentBytes`、`materializedSheet` 和 `recoveryHits`，用于区分必要扫描量、常驻数据与解压恢复点开销。各峰值单独记录，不包含模型、画布、浏览器网络缓冲区或解压器内部状态。
 
 `begin*Stream`、`pull*Stream` 和 `cancel*Stream` 每次写出至多 256 KiB，偏移使用十进制文本。改写的条目尺寸和本地头偏移须小于 ZIP32 保留值 `0xFFFFFFFF`。中央目录达到 ZIP32 计数、大小或偏移保留值时使用 ZIP64 尾记录。宿主只在 `validated` 为真后提交输出。取消和失败保留当前编辑与保存修订。未改包按原始字节复制。PPTX 区间会话支持替图与历史操作。Worker 在核心提交前补齐所需区间，提交后的状态查询可以独立补读。
 

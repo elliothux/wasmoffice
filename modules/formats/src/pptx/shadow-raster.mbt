@@ -250,10 +250,10 @@ fn shadow_blur_axis(
 }
 
 ///|
-fn shadow_pixels(
+fn shadow_dimensions(
   image : ShadowImage,
   shadow : OuterShadow,
-) -> (Int32, Int32, Bytes) raise @failure.Failure {
+) -> (Int32, Int32) {
   let edges = shadow_edges(image.path)
   let w = image.bounds.width * 2
   let h = image.bounds.height * 2
@@ -263,8 +263,24 @@ fn shadow_pixels(
     .min(2097152.0 / h / edges.length().max(1).to_double())
     .min((33554432.0 / w / h / (blur + 1)).sqrt())
     .min(1)
-  let width = (w * scale).to_int().max(1)
-  let height = (h * scale).to_int().max(1)
+  ((w * scale).to_int().max(1), (h * scale).to_int().max(1))
+}
+
+///|
+fn shadow_pixels(
+  image : ShadowImage,
+  shadow : OuterShadow,
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
+  let edges = shadow_edges(image.path)
+  let blur = shadow.blur * 2
+  let w = image.bounds.width * 2
+  let h = image.bounds.height * 2
+  let scale = (@layout.ImageDimension.to_double() / w.max(h))
+    .min(((@layout.ImageBytes / 4).to_double() / w / h).sqrt())
+    .min(2097152.0 / h / edges.length().max(1).to_double())
+    .min((33554432.0 / w / h / (blur + 1)).sqrt())
+    .min(1)
+  let (width, height) = shadow_dimensions(image, shadow)
   let coverage = shadow_coverage(edges, image.bounds, width, height)
   // Stack blur is a separable triangular kernel; sparse changes avoid filtering constant spans repeatedly.
   let radius = (blur * scale).ceil().to_int()

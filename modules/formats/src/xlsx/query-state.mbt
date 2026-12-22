@@ -29,12 +29,21 @@ priv struct QueryView {
 
 ///|
 #derive(ToJson)
+priv struct QuerySelectionEndpoint {
+  anchor : String
+  focus : String
+}
+
+///|
+#derive(ToJson)
 priv struct QuerySelection {
   anchor : String
+  focus : String
   sheet : String
   range : Range
   address : String
   areas : Array[Range]
+  areaEndpoints : Array[QuerySelectionEndpoint]
 }
 
 ///|

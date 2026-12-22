@@ -38,6 +38,7 @@ fn read_dimensions(
   tree : Tree,
   root : @xml.Node,
   data : @xml.Node,
+  initial_row~ : Int32 = 0,
 ) -> Dimensions raise @failure.Failure {
   let format = tree.one(root.id, "sheetFormatPr")
   let row_default = format
@@ -64,7 +65,7 @@ fn read_dimensions(
   let rows : Array[AxisSpan] = []
   let automatic_rows : Map[Int32, Bool] = Map([])
   let automatic_columns : Array[(Int32, Int32)] = []
-  let mut previous_row = 0
+  let mut previous_row = initial_row
   for row in tree.all(data.id, "row") {
     let index = natural(
       row.attribute("r").unwrap_or((previous_row + 1).to_string()),
@@ -289,6 +290,7 @@ fn Axis::visible(
   self : Axis,
   first : Int32,
   last : Int32,
+  limit~ : Int32 = 4096,
 ) -> Array[Int32] raise @failure.Failure {
   let result : Array[Int32] = []
   let mut index = first
@@ -312,7 +314,7 @@ fn Axis::visible(
     } else {
       index += 1
     }
-    guard result.length() <= 4096 else {
+    guard result.length() <= limit else {
       @failure.reject("limit-exceeded", "Visible axis exceeds budget")
     }
   }
@@ -355,6 +357,36 @@ fn Dimensions::resolved(
       }),
     },
   }
+}
+
+///|
+fn dimensions_with_row_heights(
+  dims : Dimensions,
+  heights : Map[Int32, Double],
+) -> Dimensions {
+  if heights.is_empty() {
+    return dims
+  }
+  let spans : Array[AxisSpan] = []
+  for span in dims.rows.spans {
+    let mut cur = span.first
+    for r in span.first..<=span.last {
+      if heights.contains(r) {
+        if r > cur {
+          spans.push({ first: cur, last: r - 1, size: span.size, })
+        }
+        cur = r + 1
+      }
+    }
+    if cur <= span.last {
+      spans.push({ first: cur, last: span.last, size: span.size, })
+    }
+  }
+  for r, h in heights {
+    spans.push({ first: r, last: r, size: h, })
+  }
+  spans.sort_by((a, b) => a.first.compare(b.first))
+  { ..dims, rows: { ..dims.rows, spans, }, }
 }
 
 ///|

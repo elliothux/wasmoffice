@@ -15,12 +15,77 @@ import {
 import type { StreamChunk } from "@wasmoffice/wasm/range-session";
 import type {
   PdfBudget,
-  PdfCommand,
+  PdfCommand as LegacyPdfCommand,
   PdfLayout,
   PdfQuery,
-  PdfResult,
+  PdfResult as LegacyPdfResult,
 } from "./pdf-types.js";
-export type * from "./pdf-types.js";
+import {
+  pdfP26P28Commands,
+  type PdfP26P28Command,
+  type PdfP26P28Result,
+} from "./pdf-p26-p28.js";
+export type {
+  PdfOfficeBudget,
+  PdfBudget,
+  PdfMetadata,
+  PdfDestination,
+  PdfNavigation,
+  PdfRangeSelection,
+  PdfPlacement,
+  PdfImageCrop,
+  PdfTextSpec,
+  PdfLineCap,
+  PdfAnnotationAppearance,
+  PdfDrawingAnnotation,
+  PdfAnnotationStyle,
+  PdfAnnotationDetails,
+  PdfAnnotationThread,
+  PdfFieldDesign,
+  PdfFieldWidgetDesign,
+  PdfFieldDesignQuery,
+  PdfRedactionRegion,
+  PdfRedactionAffected,
+  PdfRedactionPreview,
+  PdfOfficeConversion,
+  PdfObject,
+  PdfObjects,
+  PdfPage,
+  PdfAnnotation,
+  PdfField,
+  PdfQuery,
+  PdfTextSpan,
+  PdfText,
+  PdfLayout,
+  PdfSearch,
+  PdfSelection,
+  PdfHit,
+  PdfImage,
+  PdfSaveRestriction,
+  PdfEncryptionOptions,
+  PdfRasterPixels,
+} from "./pdf-types.js";
+
+export interface PdfRuntime {
+  call<T = unknown>(request: object): T;
+  outputBytes(slot: number): Uint8Array;
+}
+
+export const pdfCommands = {
+  ...pdfP26P28Commands,
+};
+
+export type PdfCommand = LegacyPdfCommand | PdfP26P28Command;
+
+export type PdfResult<C extends PdfCommand> = C extends PdfP26P28Command
+  ? PdfP26P28Result<C>
+  : C extends LegacyPdfCommand
+    ? LegacyPdfResult<C>
+    : never;
+
+function isP26P28Command(command: PdfCommand): command is PdfP26P28Command {
+  return Object.hasOwn(pdfCommands, command.operation);
+}
 
 export interface PdfInputLimits extends InputLimits {
   readonly exportBytes: number;
@@ -120,6 +185,10 @@ const operations: ReadonlySet<string> = new Set([
   "redoPdf",
   "savePdf",
   "saveEncryptedPdf",
+  "inspectPdfFull",
+  "renderPdfTarget",
+  "extractPdfBlocks",
+  "searchPdfStructured",
 ]);
 export function isPdfCommand(value: {
   operation: string;
@@ -200,6 +269,11 @@ function decodePdfOutput<C extends PdfCommand>(
 }
 /** PDF input and edits share one source object graph and one bounded history. */
 export class PdfSession extends WasmSession<PdfInputLimits> {
+  private readonly runtime: PdfRuntime = {
+    call: <T>(request: object) => this.call<T>(request),
+    outputBytes: (slot) => this.outputBytes(slot),
+  };
+
   constructor(exports: WasmExports, handle: unknown) {
     super(exports, handle, "pdf");
   }
@@ -243,6 +317,13 @@ export class PdfSession extends WasmSession<PdfInputLimits> {
     this.call({ operation: "cancelPdfStream" });
   }
   execute<C extends PdfCommand>(command: C): PdfResult<C> {
+    if (isP26P28Command(command)) {
+      const handler = pdfCommands[command.operation] as (
+        runtime: PdfRuntime,
+        command: C,
+      ) => PdfResult<C>;
+      return handler(this.runtime, command);
+    }
     if (
       command.operation === "openPdf" ||
       command.operation === "rasterHeaderPdf" ||

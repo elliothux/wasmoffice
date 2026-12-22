@@ -1,6 +1,15 @@
 {
   "name": "@wasmoffice/ui",
-  "version": "0.0.1",
+  "version": "0.0.2",
+  "description": "Shared Shadow DOM editor shell, controls, localization, and theming primitives for @wasmoffice/react.",
+  "keywords": [
+    "wasmoffice",
+    "office",
+    "ui",
+    "react",
+    "editor",
+    "shadow-dom"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +17,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/ui"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/react/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
@@ -118,8 +127,8 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.1",
-    "@wasmoffice/web-core": "0.0.1",
+    "@wasmoffice/wasm": "0.0.2",
+    "@wasmoffice/web-core": "0.0.2",
     "@base-ui/react": "1.9.0"
   },
   "scripts": {

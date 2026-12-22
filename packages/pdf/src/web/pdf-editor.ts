@@ -1,4 +1,4 @@
-import { viewOnlyReason } from "@wasmoffice/web-core/view-mode";
+import { viewOnlyError, viewOnlyReason } from "@wasmoffice/web-core/view-mode";
 import { PdfInlineFields } from "./pdf-inline-fields.js";
 import {
   pdfDraftExtras,
@@ -36,6 +36,11 @@ import { dispatchPdfEdit } from "./pdf-edit-frame.js";
 import type { PdfViewer } from "./pdf-viewer.js";
 import type { PdfClient } from "./pdf.js";
 import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
+import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
+import type {
+  RevealHostPolicy,
+  RevealOptions,
+} from "@wasmoffice/web-core/reveal";
 import { ThumbnailRevisions } from "@wasmoffice/web-core/thumbnail-revisions";
 import { pdfThumbnail } from "./pdf-thumbnail.js";
 import {
@@ -69,10 +74,26 @@ export class PdfEditor {
     this.view.restoreSavedRevision(revision, contentRevision);
   readonly markDownloaded = (output: EditorOutput) =>
     this.view.markDownloaded(output);
+  readonly setContentVersion = (version: string | undefined): void =>
+    this.view.setContentVersion(version);
+  readonly setRecoveredFromJournal = (recovered: boolean): void =>
+    this.view.setRecoveredFromJournal(recovered);
+  readonly setRevealPolicy = (policy?: Partial<RevealHostPolicy>): void =>
+    this.view.setRevealPolicy(policy);
+  readonly reveal = (
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult> => this.view.reveal(location, options);
   readonly focus = () => this.view.focus();
   readonly setPaused = (...args: Parameters<PdfViewer["setPaused"]>) =>
     this.view.setPaused(...args);
+  private readOnlyLocked = false;
+  lockReadOnly(): void {
+    this.readOnlyLocked = true;
+    this.setReadOnly(true);
+  }
   setReadOnly(readOnly: boolean): void {
+    if (this.readOnlyLocked && !readOnly) throw viewOnlyError();
     if (readOnly === this.client.readOnly) return;
     this.client.readOnly = readOnly;
     this.showDraft();

@@ -181,7 +181,7 @@ pub fn Session::picture_keys(
   self : Session,
   revision : Int32,
 ) -> Array[String] raise @failure.Failure {
-  self.check_revision(revision)
+  self.check_revision(revision, complete=false)
   let relations = self.relationships()
   let drawings = relations
     .filter(rel => {

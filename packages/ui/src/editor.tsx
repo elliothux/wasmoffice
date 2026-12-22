@@ -115,16 +115,19 @@ export function ProductEditor<
         format: definition.format,
         getSnapshot: controller.getSnapshot,
         subscribe: controller.subscribe,
-        open: controller.open,
+        open: (document, openOptions) => controller.open(document, openOptions),
         save: controller.save,
         print: controller.print,
         saveAs: (name) => controller.saveAs(name),
-        close: controller.close,
+        confirmLeave: (signal) => controller.confirmLeave(signal),
+        close: (signal) => controller.close(signal),
         dispose: controller.dispose,
         create: (document) => controller.create(document),
         setTheme: (theme) => controller.setTheme(theme),
         setLocale: (locale) => controller.setLocale(locale),
         setMode: (mode) => controller.setMode(mode),
+        setRevealPolicy: (policy) => controller.setRevealPolicy(policy),
+        reveal: (location, options) => controller.reveal(location, options),
         commands: controller.commands,
         get editor() {
           const file = controller.getUiSnapshot().file;
@@ -190,24 +193,6 @@ export function ProductEditor<
       unsubscribe();
     };
   }, [binding]);
-
-  // Reversible effect for React 19 Strict Mode: register/unregister declarative commands.
-  useLayoutEffect(() => {
-    if (!binding?.active || !props.options.commands?.length) return;
-    const disposers: (() => void)[] = [];
-    try {
-      for (const definition of props.options.commands) {
-        disposers.push(binding.controller.commands.register(definition));
-      }
-    } catch (error) {
-      for (const dispose of disposers.reverse()) dispose();
-      current.current.onError?.(error);
-      return;
-    }
-    return () => {
-      for (const dispose of disposers.reverse()) dispose();
-    };
-  }, [binding, props.options.commands]);
 
   useLayoutEffect(() => {
     if (!binding?.active || binding.started) return;

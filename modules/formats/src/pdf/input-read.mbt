@@ -371,6 +371,7 @@ pub fn PdfSession::open(
       recovery,
     )
     let encrypted = owner_authenticated || document.is_encrypted()
+    let raw_p = pdf_encrypt_p_mask(document)
     let document = if !owner_authenticated && encrypted {
       guard document.decrypt_with_passwords(user_password~) is Some(decrypted) else {
         @failure.reject(
@@ -391,6 +392,7 @@ pub fn PdfSession::open(
     }
     let generations : Map[Int32, Int32] = Map([])
     let mut reason = if encrypted { "Encrypted PDF is read-only" } else { "" }
+    let mut signed = false
     let mut maximum = 0
     for (id, generation, value) in document.parsed_object_entries() {
       guard id > 0 && id <= budget.objectNumber else {
@@ -405,6 +407,7 @@ pub fn PdfSession::open(
         is_name(raw(value, "FT"), "Sig") ||
         raw(value, "ByteRange") != @syntax.PdfNull {
         reason = "Signed PDF: signatures have not been verified; editing is protected"
+        signed = true
       }
     }
     for (id, _, value) in document.parsed_object_entries() {
@@ -437,12 +440,20 @@ pub fn PdfSession::open(
     if reason.is_empty() && (header_v2 || catalog_v2) {
       reason = "PDF 2.0 is read-only"
     }
-    if raw(catalog, "Perms") != @syntax.PdfNull {
+    let certified = raw(catalog, "Perms") != @syntax.PdfNull
+    if certified {
       reason = "Certified PDF is protected; signatures have not been verified"
     }
     guard raw(document.trailer_dict(), "Encrypt") == @syntax.PdfNull else {
       @failure.reject("unsupported-pdf", "Encrypted PDF is unsupported")
     }
+    let permissions = pdf_parse_permissions(
+      document,
+      encrypted,
+      p_mask=raw_p,
+      certified~,
+      signed~,
+    )
     let page_dependencies = PageTreeDependencies::new()
     let pages = read_pages(
       document,
@@ -464,6 +475,7 @@ pub fn PdfSession::open(
       } else {
         PdfRecoveredSourceReason
       },
+      permissions~,
       recovery~,
       page_dependencies~,
     )
@@ -491,6 +503,7 @@ fn PdfSession::from_source(
   pages : Array[SourcePage],
   next_object : Int32,
   reason : String,
+  permissions~ : PdfPermissions = PdfPermissions::unencrypted(),
   ranged~ : PdfRangeDocument? = None,
   page_dependencies~ : PageTreeDependencies = PageTreeDependencies::new(),
   recovery~ : Array[String] = [],
@@ -522,6 +535,7 @@ fn PdfSession::from_source(
     redo: [],
     historyBytes: 0,
     readOnlyReason: reason,
+    permissions,
     recoveryDiagnostics: recovery,
     sourceWritesChecked: false,
     closed: false,

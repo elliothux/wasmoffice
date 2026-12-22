@@ -6,7 +6,7 @@
 
 ## 起点与边界
 
-[EditorStore](../../packages/web-core/src/editor-store.ts) 已管理版本和订阅。[EditorCommands](../../packages/ui/src/commands.tsx) 已有快照与目标检查。[控制器](../../packages/ui/src/controller.ts)持有候选文件和离开提示。先沿用现有编辑队列与原生输入。命令注册在本阶段完成，[P28](../p28-atomic-batches-and-plugins.md) 复用它。这里的 Web 命令用于交互，文档操作类型归 [P21](p21-typed-command-protocol.md)。
+[EditorStore](../../packages/web-core/src/editor-store.ts) 已管理版本和订阅。[EditorCommands](../../packages/ui/src/commands.tsx) 已有快照与目标检查。[控制器](../../packages/ui/src/controller.ts)持有候选文件和离开提示。先沿用现有编辑队列与原生输入。命令注册在本阶段完成，[P34](../p34-atomic-batches-and-plugins.md) 复用它。这里的 Web 命令用于交互，文档操作类型归 [P21](p21-typed-command-protocol.md)。
 
 ## 实施批次
 
@@ -15,7 +15,7 @@
 1. 在 P20 已迁移的 `packages/web-core` 命令和控制器上接通宿主注册、状态投影、目标捕获和候选文件替换。将确认弹窗、打印、翻译和 React Context 留给 UI 适配器。保留格式宿主处理输入、画布和无障碍节点。
 2. 一次发布相关状态后通知订阅者。按钮从最新快照同步读取可用、选中、混合、值和禁用原因。相同状态复用引用。禁止每个按钮向 Worker 查询。
 3. 声明式 `commands` 与命令式 `register` 共用按实例隔离的表。注册返回释放函数，拒绝重复 ID 和快捷键冲突（含初始化前已预留的内置与格式快捷键），按实例 ShadowRoot 处理事件。异步自定义命令的最终写入校验由调用方通过 `verify` 回调触发（注册表无法强制拦截未调用 `verify` 的任意宿主副作用）；内置 `undo`/`redo` 命令将 `verify` 透传到四格式编辑队列（DOCX 恢复分支在取消手势与执行前复核 `verify`，XLSX 与 PDF 刷新权威状态后均拒绝静默替换已验证修订，PPTX 在刷写备注草稿前先验证目标并在存在待提交草稿时拒绝历史命令），`save`/`copy` 仅作用于活动快照且不推进修订。卸载、换文档、IME 组合和手势锁期间按现有规则拒绝或取消。
-4. 给四格式 `web` 入口提供相同的挂载、订阅、打开与释放语义。资源配置复用 [assets](../../packages/wasm/src/assets.ts)，先支持本地目录与显式引擎、Worker、字体。版本化远程预设归 [P35](../p35-sdk-distribution.md)。
+4. 给四格式 `web` 入口提供相同的挂载、订阅、打开与释放语义。资源配置复用 [assets](../../packages/wasm/src/assets.ts)，先支持本地目录与显式引擎、Worker、字体。版本化远程预设归 [P30](../p30-sdk-distribution.md)。
 
 ### P23.2 React 公共接口
 

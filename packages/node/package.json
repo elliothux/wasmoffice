@@ -1,6 +1,20 @@
 {
   "name": "@wasmoffice/node",
-  "version": "0.0.1",
+  "version": "0.0.2",
+  "description": "Zero-dependency Node.js SDK for reading, editing, recalculating, and converting DOCX, XLSX, PPTX, and PDF without a headless browser or LibreOffice.",
+  "keywords": [
+    "wasmoffice",
+    "office",
+    "nodejs",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf",
+    "headless",
+    "converter",
+    "webassembly",
+    "wasm"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +22,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/node"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/node/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
@@ -29,11 +43,11 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.1",
-    "@wasmoffice/docx": "0.0.1",
-    "@wasmoffice/xlsx": "0.0.1",
-    "@wasmoffice/pptx": "0.0.1",
-    "@wasmoffice/pdf": "0.0.1"
+    "@wasmoffice/wasm": "0.0.2",
+    "@wasmoffice/docx": "0.0.2",
+    "@wasmoffice/xlsx": "0.0.2",
+    "@wasmoffice/pptx": "0.0.2",
+    "@wasmoffice/pdf": "0.0.2"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

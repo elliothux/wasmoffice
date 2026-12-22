@@ -139,8 +139,12 @@ fn Session::print_sheet(
     false,
   )
   let bands = ranges.map(range => {
-    let rows = dimensions.rows.visible(range.top, range.bottom)
-    let columns = dimensions.columns.visible(range.left, range.right)
+    let rows = dimensions.rows.visible(range.top, range.bottom, limit=32768)
+    let columns = dimensions.columns.visible(
+      range.left,
+      range.right,
+      limit=32768,
+    )
     let visible_rows = rows.length() +
       title_rows.filter(row => row < range.top).length()
     let visible_columns = columns.length() +

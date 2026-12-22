@@ -3,32 +3,39 @@ import { output, clipboard } from "./actions.js";
 import { XlsxClient, SpreadsheetEditor } from "@wasmoffice/xlsx/web";
 import type { EditorOptions } from "./types.js";
 import type { OwnedFile } from "./context.js";
-import type { OfficeDocument } from "@wasmoffice/ui/types";
+import type {
+  OfficeDocument,
+  ResolvedDocumentInput,
+} from "@wasmoffice/ui/types";
 import { checkDocumentInput, resolveDocumentInput } from "@wasmoffice/ui/file";
 import {
   documentFailure,
   registerFonts,
 } from "@wasmoffice/web-core/connection";
 import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
+
 export async function prepareFile(
   options: EditorOptions,
   document: OfficeDocument | File,
   parent: HTMLElement,
   signal: AbortSignal,
+  pinned?: ResolvedDocumentInput,
 ): Promise<OwnedFile> {
   signal.throwIfAborted();
   const fromFile = document instanceof File;
+  const detectedXlsx = pinned?.detectedFormat === "xlsx";
+  const isDelimitedName = /\.(csv|tsv)$/i.test(document.name);
+  const isDelimited = !detectedXlsx && isDelimitedName;
+  const initialBytes =
+    !pinned && !fromFile && document.bytes ? document.bytes.slice() : undefined;
   if (
+    !detectedXlsx &&
     !fromFile &&
     document.url !== undefined &&
     !/\.xlsx$/i.test(document.name)
   )
     throw new Error("Remote spreadsheet input requires an XLSX document");
-  if (
-    !fromFile &&
-    document.delimited !== undefined &&
-    !/\.(csv|tsv)$/i.test(document.name)
-  )
+  if (!fromFile && document.delimited !== undefined && !isDelimited)
     throw new Error("Import options require CSV/TSV input in an XLSX editor");
   const surface = parent.ownerDocument.createElement("div");
   surface.className = "wasmoffice-surface";
@@ -67,12 +74,15 @@ export async function prepareFile(
     inputLimit = Math.min(budget.fileBytes, budget.retainedBytes);
     checkDocumentInput(document, fileBudget.fileBytes, inputLimit);
     stage = "open";
-    const { source, ranged, bytes, originalBytes } = await resolveDocumentInput(
-      document,
-      fileBudget.fileBytes,
-      inputLimit,
-      signal,
-    );
+    const { source, ranged, bytes, originalBytes, contentVersion } =
+      await resolveDocumentInput(
+        document,
+        fileBudget.fileBytes,
+        inputLimit,
+        signal,
+        pinned,
+        initialBytes,
+      );
     if (ranged)
       await connection.openFile(
         ranged,
@@ -83,7 +93,7 @@ export async function prepareFile(
       );
     else if (!fromFile && document.blank)
       await connection.execute({ operation: "createXlsx", budget });
-    else if (!fromFile && /\.(csv|tsv)$/i.test(document.name))
+    else if (!fromFile && isDelimited)
       await connection.execute({
         operation: "importXlsxDelimited",
         bytes: bytes ?? new Uint8Array(),
@@ -101,7 +111,7 @@ export async function prepareFile(
     }
     stage = "font";
     await registerFonts(connection, resources.fonts, signal);
-    await connection.enableRecovery({
+    const recoveryStatus = await connection.enableRecovery({
       format: "xlsx",
       name: document.name,
       source,
@@ -114,6 +124,13 @@ export async function prepareFile(
       format: "xlsx",
       editor: await SpreadsheetEditor.mount(surface, connection, profile),
     };
+    if (contentVersion !== undefined) {
+      file.editor.setContentVersion(contentVersion);
+    }
+    if (recoveryStatus.replayed) {
+      file.editor.setRecoveredFromJournal(true);
+    }
+    file.editor.setRevealPolicy(options.revealPolicy);
 
     signal.throwIfAborted();
     let cleanup: Promise<void> | undefined;
@@ -122,8 +139,10 @@ export async function prepareFile(
       ...opened,
       ...(originalBytes ? { originalBytes } : {}),
       profile: Object.freeze({ ...profile }),
-      originalName: document.name.replace(/\.(csv|tsv)$/i, ".xlsx"),
-      imported: /\.(csv|tsv)$/i.test(document.name),
+      originalName: isDelimited
+        ? document.name.replace(/\.(csv|tsv)$/i, ".xlsx")
+        : document.name,
+      imported: isDelimited,
       draftCanSave: true,
       cancelDraft: () => opened.editor.cancelDraft(),
       navigate: (index) => {
@@ -137,6 +156,8 @@ export async function prepareFile(
       subscribeRecovery: (listener) => connection.subscribeRecovery(listener),
       confirmSave: (...args) => connection.confirmRecoverySave(...args),
       output: (kind) => output(opened.editor, kind),
+      armHostSave: (name: string) =>
+        connection.armHostSave(name, options.onSave !== undefined),
       clipboard: () => clipboard(opened.editor),
       surface,
       inputLimit,

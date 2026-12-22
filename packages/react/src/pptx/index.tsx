@@ -5,7 +5,12 @@ import type { PresentationEditor } from "@wasmoffice/pptx/web";
 import { mountProduct, ProductEditor } from "@wasmoffice/ui";
 import { Navigation } from "@wasmoffice/ui/panels";
 import { messages } from "@wasmoffice/ui/messages";
-import type { EditorEvents, Product } from "@wasmoffice/ui/types";
+import type {
+  EditorEvents,
+  Locale,
+  OpenDocumentOptions,
+  Product,
+} from "@wasmoffice/ui/types";
 import { prepareFile } from "./file.js";
 import {
   FormatCommands,
@@ -19,6 +24,39 @@ import { PptxPresent } from "./pptx-show.js";
 import { pptxTextToggles } from "./pptx-format.js";
 import type { EditorOptions, MountedEditor } from "./types.js";
 export type * from "./types.js";
+function mergeOptions(
+  base: EditorOptions,
+  locale: Locale,
+  overrides?: OpenDocumentOptions,
+): EditorOptions {
+  if (!overrides?.options) return { ...base, locale };
+  const next = overrides.options;
+  return {
+    document: base.document,
+    ...(base.budget !== undefined ? { budget: base.budget } : {}),
+    ...(next.resources !== undefined ? { resources: next.resources } : {}),
+    ...(next.recovery !== undefined ? { recovery: next.recovery } : {}),
+    ...(next.theme !== undefined ? { theme: next.theme } : {}),
+    locale,
+    ...(next.mode !== undefined ? { mode: next.mode } : {}),
+    ...(next.allowDropOpen !== undefined
+      ? { allowDropOpen: next.allowDropOpen }
+      : {}),
+    ...(next.slots !== undefined ? { slots: next.slots } : {}),
+    ...(next.commands !== undefined ? { commands: next.commands } : {}),
+    ...(next.revealPolicy !== undefined
+      ? { revealPolicy: next.revealPolicy }
+      : {}),
+    ...(next.onSave !== undefined ? { onSave: next.onSave } : {}),
+    ...(next.onOpen !== undefined ? { onOpen: next.onOpen } : {}),
+    ...(next.signal !== undefined ? { signal: next.signal } : {}),
+    ...(next.styleNonce !== undefined ? { styleNonce: next.styleNonce } : {}),
+    ...(next.commentAuthor !== undefined
+      ? { commentAuthor: next.commentAuthor }
+      : {}),
+  };
+}
+
 function product(
   options: EditorOptions,
 ): Product<PresentationEditor> & { format: "pptx" } {
@@ -42,10 +80,22 @@ function product(
       { kind: "jpeg", label: "exportJpeg" },
       { kind: "jpegs", label: "exportSlideJpegs" },
     ],
-    prepare: (document, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, document, parent, signal),
-    prepareFile: (file, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, file, parent, signal),
+    prepare: (document, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        document,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
+    prepareFile: (file, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        file,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
     reservedCommandIds: pptxTextToggles,
     reservedCommandShortcuts: ["B", "I", "U"],
     commands({ state, file, disabled }) {

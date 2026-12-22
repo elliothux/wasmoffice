@@ -47,6 +47,10 @@ pub(all) struct SelectXlsxRequest {
   revision : @common.RequestInt
   sheet : String
   range : String
+  exactAreas : Array[String]?
+  exactAnchor : String?
+  exactFocus : String?
+  exactEndpoints : Array[XlsxSelectionEndpoint]?
 }
 
 ///|

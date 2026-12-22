@@ -218,6 +218,8 @@ Vite 直接加载编辑器及公共 TS 源码，dedupe 共享包与 React。开�
 
 DEV 宿主动态导入 `@wasmoffice/devtools` 并调用 `setupDevTools(editor)`，替换或关闭时清理。面板只依赖 `getSnapshot`/`subscribe` 合同。产品包不引用它，生产 Vite 构建排除 DEV 分支。生产预览命令为 `bun node_modules/vite/bin/vite.js build --config examples/dev/vite.config.ts`。
 
+npm `0.0.1` 的安装命令见[快速开始](../../apps/website/src/content/docs/zh/docs/get-started.mdx)。[P30](../p30-sdk-distribution.md) 区分已发布版本和工作树候选。
+
 本地消费可执行 `bun run pack:sdk` 生成九个同版 `0.0.1` 归档至 `.temp/p24/tarballs/`（安装映射见 `.temp/p24/tarballs-manifest.json`，排除 `devtools`）。消费项目将内部包的 `dependencies`/`overrides` 指向同一份本地归档；浏览器端可运行 `wasmoffice-assets copy --out public/wasmoffice` 复制经校验的静态资源。直接加载原生浏览器 ESM 时，import map 的公开子路径和相对 `.js` 导入应指向相同的规范 URL；Worker 已独立 bundle。
 
 检查按[测试说明](testing.md)选择相关用例，不因目录迁移重跑全量格式语料或性能矩阵。

@@ -79,5 +79,8 @@ fn read_chart_sheet(
     zoom_scale: 100,
     sparklines: { items: [], reason: "", },
     deferred: false,
+    sparse_edits: @sorted_map.SortedMap([]),
+    sparse_cache_edits: @sorted_map.SortedMap([]),
+    sparse_audit: None,
   }
 }

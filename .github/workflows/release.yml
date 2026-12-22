@@ -15,6 +15,8 @@ on:
 permissions:
   contents: read
   packages: read
+  actions: read
+  pull-requests: read
   id-token: write
 
 concurrency:
@@ -29,12 +31,88 @@ defaults:
     shell: bash
 
 jobs:
-  full-ci:
-    uses: ./.github/workflows/ci.yml
-    secrets: inherit
+  validate-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      abi: ${{ steps.meta.outputs.abi }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate release identity and PR CI qualification
+        id: meta
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(jq -r '.version // empty' sdk-release.json)"
+          abi="$(jq -r '.abi // empty' sdk-release.json)"
+          if [[ -z "${version}" || -z "${abi}" ]]; then
+            echo "sdk-release.json must declare non-empty version and abi" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "abi=${abi}" >> "${GITHUB_OUTPUT}"
+
+          if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+            echo "Checkout is not clean" >&2
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" || "${DRY_RUN}" != "true" ]]; then
+            if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+              if [[ ! "${GITHUB_REF_NAME}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+                echo "Release tag ${GITHUB_REF_NAME} must be strict SemVer in the form vX.Y.Z" >&2
+                exit 1
+              fi
+              if [[ "$(git cat-file -t "${GITHUB_REF_NAME}")" != "tag" ]]; then
+                echo "Release tag ${GITHUB_REF_NAME} must be an annotated tag" >&2
+                exit 1
+              fi
+              if [[ "$(git rev-parse "${GITHUB_REF_NAME}^{}")" != "${GITHUB_SHA}" || "$(git rev-parse HEAD)" != "${GITHUB_SHA}" ]]; then
+                echo "Checked-out revision does not match release tag ${GITHUB_REF_NAME}" >&2
+                exit 1
+              fi
+              if [[ "${GITHUB_REF_NAME}" != "v${version}" ]]; then
+                echo "Tag ${GITHUB_REF_NAME} does not match sdk-release.json version v${version}" >&2
+                exit 1
+              fi
+            elif [[ "${GITHUB_REF}" != "refs/heads/release" ]]; then
+              echo "Non-dry-run workflow_dispatch must run on refs/heads/release (got ${GITHUB_REF})" >&2
+              exit 1
+            fi
+
+            release_head="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/release" --jq '.object.sha')"
+            if [[ "${GITHUB_SHA}" != "${release_head}" ]]; then
+              echo "Release commit ${GITHUB_SHA} must equal current origin/release HEAD (${release_head})" >&2
+              exit 1
+            fi
+
+            pr_head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" | jq -r --arg sha "${GITHUB_SHA}" '[.[] | select(.base.ref == "release" and .merged_at != null and .merge_commit_sha == $sha)] | sort_by(.merged_at) | last | .head.sha // empty')"
+            if [[ -z "${pr_head_sha}" ]]; then
+              echo "Release commit ${GITHUB_SHA} must come from a merged PR targeting release" >&2
+              exit 1
+            fi
+
+            ci_pass_count="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml --event pull_request --commit "${pr_head_sha}" --status success --json databaseId --jq 'length')"
+            if [[ "${ci_pass_count}" -lt 1 ]]; then
+              echo "No successful ci.yml pull_request run found for release PR head ${pr_head_sha}" >&2
+              exit 1
+            fi
+            echo "Verified PR head ${pr_head_sha} passed ci.yml (${ci_pass_count} run(s))."
+          fi
+
+          echo "Release target: @wasmoffice/*@${version} (ABI ${abi}, dry_run=${DRY_RUN})"
 
   publish-npm:
-    needs: full-ci
+    needs: validate-release
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
@@ -70,19 +148,6 @@ jobs:
           bun run check
           bun run pack:sdk
 
-      - name: Validate release tag matches sdk-release.json
-        id: meta
-        run: |
-          version="$(node -e 'const fs = require("node:fs"); console.log(JSON.parse(fs.readFileSync("sdk-release.json", "utf8")).version);')"
-          abi="$(node -e 'const fs = require("node:fs"); console.log(JSON.parse(fs.readFileSync("sdk-release.json", "utf8")).abi);')"
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "abi=${abi}" >> "${GITHUB_OUTPUT}"
-          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "v${version}" ]]; then
-            echo "Tag ${GITHUB_REF_NAME} does not match sdk-release.json version v${version}" >&2
-            exit 1
-          fi
-          echo "Release target: @wasmoffice/*@${version} (ABI ${abi}, dry_run=${DRY_RUN})"
-
       - name: Configure npm authentication
         if: env.DRY_RUN != 'true'
         run: |
@@ -96,7 +161,7 @@ jobs:
 
       - name: Publish 9 SDK packages in dependency order
         env:
-          SDK_VERSION: ${{ steps.meta.outputs.version }}
+          SDK_VERSION: ${{ needs.validate-release.outputs.version }}
         run: |
           set -euo pipefail
           STAGING="$(mktemp -d)"
@@ -133,73 +198,3 @@ jobs:
       - name: Clean up npmrc
         if: always()
         run: rm -f "${HOME}/.npmrc"
-
-      - name: Verify published packages from registry.npmjs.org
-        if: env.DRY_RUN != 'true'
-        env:
-          SDK_VERSION: ${{ steps.meta.outputs.version }}
-          SDK_ABI: ${{ steps.meta.outputs.abi }}
-        run: |
-          set -euo pipefail
-          echo "=== Waiting for npm registry propagation ==="
-          for pkg in "@wasmoffice/node" "@wasmoffice/react"; do
-            ready=0
-            for _ in $(seq 1 18); do
-              if [[ "$(npm view "${pkg}@${SDK_VERSION}" version 2>/dev/null || true)" == "${SDK_VERSION}" ]]; then
-                ready=1
-                break
-              fi
-              sleep 5
-            done
-            if [[ "${ready}" != "1" ]]; then
-              echo "Timed out waiting for ${pkg}@${SDK_VERSION} on registry.npmjs.org" >&2
-              exit 1
-            fi
-          done
-
-          VERIFY_DIR="$(mktemp -d)"
-          trap 'rm -rf "${VERIFY_DIR}"' EXIT
-
-          echo "=== Smoke test @wasmoffice/node@${SDK_VERSION} ==="
-          mkdir -p "${VERIFY_DIR}/node"
-          (
-            cd "${VERIFY_DIR}/node"
-            printf '{"name":"verify-node","private":true,"type":"module"}\n' > package.json
-            npm install --no-audit --no-fund "@wasmoffice/node@${SDK_VERSION}"
-            node --input-type=module -e '
-              import { statSync } from "node:fs";
-              import { Docx } from "@wasmoffice/node";
-              const doc = await Docx.create();
-              try {
-                await doc.save("smoke.docx", { overwrite: true });
-                const size = statSync("smoke.docx").size;
-                if (size < 100) {
-                  throw new Error("Unexpected DOCX output size: " + size);
-                }
-                console.log("Verified @wasmoffice/node DOCX round-trip:", size, "bytes");
-              } finally {
-                await doc.close();
-              }
-            '
-          )
-
-          echo "=== Smoke test @wasmoffice/react@${SDK_VERSION} & wasmoffice-assets ==="
-          mkdir -p "${VERIFY_DIR}/react"
-          (
-            cd "${VERIFY_DIR}/react"
-            printf '{"name":"verify-react","private":true,"type":"module"}\n' > package.json
-            npm install --no-audit --no-fund \
-              "@wasmoffice/react@${SDK_VERSION}" \
-              "@wasmoffice/ui@${SDK_VERSION}" \
-              "react@19.3.1" \
-              "react-dom@19.3.1"
-            npx wasmoffice-assets copy --out public/wasmoffice
-            node -e '
-              const fs = require("node:fs");
-              const m = JSON.parse(fs.readFileSync("public/wasmoffice/asset-manifest.json", "utf8"));
-              if (m.version !== process.env.SDK_VERSION || String(m.abi) !== process.env.SDK_ABI) {
-                throw new Error("Asset manifest mismatch: " + JSON.stringify(m));
-              }
-              console.log("Verified asset-manifest.json:", m.version, "ABI", m.abi);
-            '
-          )

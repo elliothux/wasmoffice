@@ -56,9 +56,9 @@ export function Editor({ file }: { file: File }) {
 | `modules/sdk` | MoonBit 类型化会话和高层操作，依赖 protocol 与内部引擎。先跑通创建、打开、查询、一次修改和保存。不得公开格式内部 AST |
 | `modules/bridge` | 将传输请求映射到 SDK 会话，处理修订回执、附件、输出槽与场景增量。移除目标特有的内联指令。内部目录与 mooncakes 发布名分开考虑 |
 | `modules/ffi-wasm` | 四格式 Wasm 导出入口，依赖 bridge。接管[暂存页读写](../../modules/ffi-wasm/src/common/byte-transport.mbt)与对应目标配置。保留现行字节预算及 ABI 19 的一致性检查 |
-| `modules/ffi-native` | 复用同一 bridge。先用最小字节往返验证编译隔离、错误与所有权。完整文件宿主、稳定 C 头文件和 CLI 归 [P33](../p33-native-cli.md) |
+| `modules/ffi-native` | 复用同一 bridge。先用最小字节往返验证编译隔离、错误与所有权。完整文件宿主、稳定 C 头文件和 CLI 归 [P37](../p37-native-cli.md) |
 
-同步更新工作区、模块依赖、包导入、生成接口、工具链准备和 [Wasm 产物定位](../../tools/build-packages.mbtx)。接入层拥有目标特有入口，公共层接收受检数据。不得让 bridge 反向导入两个 FFI 目标。新增内部模块不代表新增公开 registry 包，外部可解析性归 [P35](../p35-sdk-distribution.md)。
+同步更新工作区、模块依赖、包导入、生成接口、工具链准备和 [Wasm 产物定位](../../tools/build-packages.mbtx)。接入层拥有目标特有入口，公共层接收受检数据。不得让 bridge 反向导入两个 FFI 目标。新增内部模块不代表新增公开 registry 包，外部可解析性归 [P30](../p30-sdk-distribution.md)。
 
 ### P20.3 npm 包、依赖与构建
 

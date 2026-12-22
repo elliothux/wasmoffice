@@ -50,6 +50,55 @@ fn PaintedCell::viewport_json(
 }
 
 ///|
+fn Session::cell_base_style(
+  self : Session,
+  sheet : Sheet,
+  range : Range,
+  address : Address,
+  cell : Cell?,
+  extra_cell : Cell?,
+  extra_cells : Map[(Int32, Int32), Cell]?,
+  extra_row_styles : Map[Int32, Int32]?,
+) -> CellStyle raise @failure.Failure {
+  match extra_cell {
+    Some(c) => {
+      let first = self.styles[c.style]
+      if range.top == range.bottom && range.left == range.right {
+        first
+      } else {
+        let end_style = match
+          extra_cells.bind(m => m.get((range.bottom, range.right))) {
+          Some(ec) => self.styles[ec.style]
+          None =>
+            match extra_row_styles.bind(m => m.get(range.bottom)) {
+              Some(rs) => self.styles[rs]
+              None =>
+                self.styles[sheet.style_at({
+                  row: range.bottom,
+                  column: range.right,
+                })]
+            }
+        }
+        let borders = first.borders.copy()
+        let border_priority = first.border_priority.copy()
+        for side in [1, 3] {
+          if end_style.borders[side].style != "none" {
+            borders[side] = end_style.borders[side]
+            border_priority[side] = end_style.border_priority[side]
+          }
+        }
+        { ..first, borders, border_priority, }
+      }
+    }
+    None =>
+      match (cell, extra_row_styles.bind(m => m.get(address.row))) {
+        (None, Some(rs)) => self.styles[rs]
+        _ => self.merged_style(sheet, range)
+      }
+  }
+}
+
+///|
 fn Session::paint_cells(
   self : Session,
   index : Int32,
@@ -67,6 +116,8 @@ fn Session::paint_cells(
   work : FormulaWork,
   compact~ : Bool = false,
   overflow_right? : Double,
+  extra_cells~ : Map[(Int32, Int32), Cell]? = None,
+  extra_row_styles~ : Map[Int32, Int32]? = None,
 ) -> Array[PaintedCell] raise @failure.Failure {
   let indent_unit = self.indent_unit(probe, profile)
   let digit_unit = self.digit_width(probe, profile) * 0.75
@@ -193,13 +244,22 @@ fn Session::paint_cells(
         continue
       }
       seen[key] = true
-      let cell = sheet.cells.get(key)
+      let extra_cell = extra_cells.bind(m => {
+        m.get((address.row, address.column))
+      })
+      let cell = match extra_cell {
+        Some(c) => Some(c)
+        None => sheet.effective_cell(address)
+      }
       if printing &&
         cell.map(cell => !cell.calculation_supported).unwrap_or(false) {
         @failure.reject("unsupported-print", "Unsupported cell value: " + key)
       }
+      let base_style = self.cell_base_style(
+        sheet, range, address, cell, extra_cell, extra_cells, extra_row_styles,
+      )
       let mut style = conditional.applied(
-        self.merged_style(sheet, range),
+        base_style,
         address,
         self.sheets,
         index,
@@ -217,9 +277,13 @@ fn Session::paint_cells(
             }
           }
         })
-      let calculated = self.calculation.bind(calculation => {
-        calculation.values.get((index, address))
-      })
+      let calculated = match
+        self.calculation.bind(calculation => {
+          calculation.values.get((index, address))
+        }) {
+        Some(v) => Some(v)
+        None => sheet.sparse_cache_edits.get((address.row, address.column))
+      }
       let value = calculated.unwrap_or(
         cell.map(cell => cell.value).unwrap_or(Blank),
       )
@@ -571,6 +635,14 @@ fn Session::paint_cells(
       if overflow_source {
         continue
       }
+      let resolved_style_id = match extra_cell {
+        Some(c) => c.style
+        None =>
+          match extra_row_styles.bind(m => m.get(address.row)) {
+            Some(rs) => rs
+            None => sheet.style_at(address)
+          }
+      }
       let details = if printing {
         Json::null()
       } else if compact && cell is None && calculated is None {
@@ -579,19 +651,21 @@ fn Session::paint_cells(
             key,
             address.row,
             address.column,
-            sheet.style_at(address),
-            self.cell_edit_reason(sheet, address),
+            resolved_style_id,
+            self.cell_edit_reason(sheet, address, style=Some(resolved_style_id)),
           ),
         )
       } else {
         Json(
           sheet.query_cell(
             address,
-            self.cell_edit_reason(sheet, address),
+            self.cell_edit_reason(sheet, address, style=Some(resolved_style_id)),
             calculated,
             hide_formula=style.formula_hidden,
             calculation_reason=self.cell_calculation_reason(index, address),
             spill?=self.query_spill(index, address),
+            cell_override=extra_cell,
+            style_override=Some(resolved_style_id),
           ),
         )
       }

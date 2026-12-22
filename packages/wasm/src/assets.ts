@@ -1,39 +1,57 @@
 import {
   engineBuildIds,
+  inspectBuildId,
   sdkAbi,
   sdkVersion,
 } from "@wasmoffice/wasm/engine-source";
 import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
 import { DocumentError } from "./abi/session.js";
 import {
+  evictCachedEngine,
   loadEngine,
   readBoundedResponseBytes,
   type EngineHandle,
   type EngineSource,
 } from "./loader.js";
 
+import {
+  cdnAssets,
+  currentPageOrigin,
+  isPlainObject,
+  maxFontBytes,
+  maxFontCount,
+  maxTotalFontBytes,
+  sanitizeResourceUrl,
+  staticAssets,
+  validateOverrideFonts,
+  validateSameOriginWorkerUrl,
+  type BrowserEditorResources,
+  type CdnAssetsConfig,
+  type CdnAssetsOptions,
+  type EditorResourceInput,
+  type InspectResourceInput,
+  type StaticAssetsConfig,
+  type StaticAssetsOptions,
+} from "./assets-config.js";
+
+export {
+  cdnAssets,
+  staticAssets,
+  type BrowserEditorResources,
+  type CdnAssetsConfig,
+  type CdnAssetsOptions,
+  type EditorResourceInput,
+  type InspectResourceInput,
+  type StaticAssetsConfig,
+  type StaticAssetsOptions,
+};
+
 const sha256Pattern = /^[0-9a-f]{64}$/;
 const maxManifestBytes = 256 * 1024;
 const maxWorkerBytes = 8 * 1024 * 1024;
-const maxFontBytes = 32 * 1024 * 1024;
-const maxFontCount = 64;
-const maxTotalFontBytes = 64 * 1024 * 1024;
 const maxFontConcurrency = 4;
 
 export type OfficeFormat = keyof typeof engineBuildIds;
-
-export interface BrowserEditorResources {
-  readonly engine: EngineHandle;
-  readonly workerUrl: URL;
-  readonly fonts: readonly {
-    readonly identity: string;
-    readonly bytes: Uint8Array;
-  }[];
-  readonly profile: Readonly<Record<string, string>>;
-}
-
-export type EditorResourceInput =
-  BrowserEditorResources | { readonly directory: string | URL };
 
 interface StaticManifest {
   readonly version?: string;
@@ -42,6 +60,7 @@ interface StaticManifest {
     string,
     { readonly file: string; readonly sha256: string }
   >;
+  readonly inspect?: { readonly file: string; readonly sha256: string };
   readonly workers: Record<
     string,
     { readonly file: string; readonly sha256: string }
@@ -55,15 +74,6 @@ interface StaticManifest {
   readonly profile?: Readonly<Record<string, string>>;
 }
 
-function sanitizeResourceUrl(url: URL): string {
-  const clean = new URL(url.href);
-  clean.username = "";
-  clean.password = "";
-  clean.search = "";
-  clean.hash = "";
-  return clean.href;
-}
-
 function directoryUrl(input: string | URL): URL {
   if (input instanceof URL) {
     return input.pathname.endsWith("/")
@@ -71,6 +81,18 @@ function directoryUrl(input: string | URL): URL {
       : new URL(`${input.pathname}/`, input);
   }
   const normalized = input.endsWith("/") ? input : `${input}/`;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized)) {
+    return new URL(normalized);
+  }
+  if (!globalThis.location?.href) {
+    throw new DocumentError(
+      "engine-load",
+      `Cannot resolve relative SDK asset directory "${input}" without location.href.`,
+      "",
+      -1,
+      "engine",
+    );
+  }
   return new URL(normalized, globalThis.location.href);
 }
 
@@ -220,10 +242,6 @@ export async function loadDocumentAssets(
   return { engine: await loadEngine(engineSource, signal), workerUrl };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function parseStaticManifest(
   raw: unknown,
   safeManifestHref: string,
@@ -257,6 +275,27 @@ function parseStaticManifest(
       "engine",
       { resource: safeManifestHref },
     );
+  }
+  let inspectEntry:
+    { readonly file: string; readonly sha256: string } | undefined;
+  if (raw.inspect !== undefined) {
+    if (
+      !isPlainObject(raw.inspect) ||
+      typeof raw.inspect.file !== "string" ||
+      typeof raw.inspect.sha256 !== "string" ||
+      raw.inspect.sha256 !== assetManifest.inspect.sha256 ||
+      raw.inspect.sha256 !== inspectBuildId
+    ) {
+      throw new DocumentError(
+        "engine-load",
+        `Incompatible SDK asset manifest inspect entry at ${safeManifestHref}.`,
+        "",
+        -1,
+        "engine",
+        { resource: safeManifestHref },
+      );
+    }
+    inspectEntry = { file: raw.inspect.file, sha256: raw.inspect.sha256 };
   }
   const engineEntry = engines[format];
   const workerEntry = workers[format];
@@ -353,6 +392,7 @@ function parseStaticManifest(
     engines: {
       [format]: { file: engineEntry.file, sha256: engineEntry.sha256 },
     },
+    ...(inspectEntry !== undefined ? { inspect: inspectEntry } : {}),
     workers: {
       [format]: { file: workerEntry.file, sha256: workerEntry.sha256 },
     },
@@ -361,22 +401,10 @@ function parseStaticManifest(
   };
 }
 
-/**
- * Load verified local static SDK assets without falling back to any remote CDN.
- * Worker scripts are preflight-verified against the shipped build digest while keeping
- * `workerUrl` same-origin for CSP `worker-src 'self'`; runtime `new Worker(workerUrl)`
- * therefore assumes an immutable, trusted same-origin deployment.
- */
-export async function resolveBrowserResources(
-  format: OfficeFormat,
-  input?: EditorResourceInput,
+async function fetchManifestJson(
+  base: URL,
   signal?: AbortSignal,
-): Promise<BrowserEditorResources> {
-  signal?.throwIfAborted();
-  if (input && "engine" in input) {
-    return input;
-  }
-  const base = directoryUrl(input?.directory ?? "/wasmoffice/");
+): Promise<{ readonly raw: unknown; readonly safeManifestHref: string }> {
   const manifestUrl = new URL("asset-manifest.json", base);
   const safeManifestHref = sanitizeResourceUrl(manifestUrl);
   const response = await fetch(manifestUrl, {
@@ -402,9 +430,11 @@ export async function resolveBrowserResources(
     safeManifestHref,
   );
   signal?.throwIfAborted();
-  let parsedManifest: unknown;
   try {
-    parsedManifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+    return {
+      raw: JSON.parse(new TextDecoder().decode(manifestBytes)),
+      safeManifestHref,
+    };
   } catch (cause) {
     throw new DocumentError(
       "engine-load",
@@ -415,6 +445,140 @@ export async function resolveBrowserResources(
       { cause, resource: safeManifestHref },
     );
   }
+}
+
+function resolveResourceBase(input: InspectResourceInput | undefined): {
+  readonly base: URL;
+  readonly workerUrl?: URL;
+  readonly fonts?: BrowserEditorResources["fonts"];
+  readonly profile?: Readonly<Record<string, string>>;
+} {
+  if (!input) {
+    return { base: directoryUrl("/wasmoffice/") };
+  }
+  if ("engine" in input) {
+    return {
+      base: new URL("./", input.workerUrl),
+      workerUrl: input.workerUrl,
+      fonts: input.fonts,
+      profile: input.profile,
+    };
+  }
+  if ("kind" in input) {
+    if (input.kind === "cdn") {
+      if (
+        input.version !== sdkVersion ||
+        (input.origin.protocol !== "https:" &&
+          input.origin.protocol !== "http:")
+      ) {
+        throw new DocumentError(
+          "engine-load",
+          `Incompatible CDN asset version "${String(input.version)}"; expected ${sdkVersion}.`,
+          "",
+          -1,
+          "engine",
+        );
+      }
+      return {
+        base: directoryUrl(input.directory),
+        ...(input.workerUrl !== undefined
+          ? { workerUrl: input.workerUrl }
+          : {}),
+        ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
+        ...(input.profile !== undefined ? { profile: input.profile } : {}),
+      };
+    }
+    return {
+      base: directoryUrl(input.directory),
+      ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
+      ...(input.profile !== undefined ? { profile: input.profile } : {}),
+    };
+  }
+  if ("origin" in input && input.origin !== undefined) {
+    const cdn = cdnAssets({
+      origin: input.origin,
+      version: input.version ?? "",
+      ...(input.pathPrefix !== undefined
+        ? { pathPrefix: input.pathPrefix }
+        : {}),
+      ...(input.workerUrl !== undefined ? { workerUrl: input.workerUrl } : {}),
+    });
+    return {
+      base: cdn.directory,
+      ...(cdn.workerUrl !== undefined ? { workerUrl: cdn.workerUrl } : {}),
+    };
+  }
+  return { base: directoryUrl(input.directory ?? "/wasmoffice/") };
+}
+
+/**
+ * Load and verify ONLY `inspect.wasm` from the SDK asset manifest.
+ * Never downloads format engines, workers, or fonts.
+ */
+export async function loadInspectWasm(
+  input?: InspectResourceInput,
+  signal?: AbortSignal,
+): Promise<EngineHandle> {
+  signal?.throwIfAborted();
+  const { base } = resolveResourceBase(input);
+  const { raw, safeManifestHref } = await fetchManifestJson(base, signal);
+  if (
+    !isPlainObject(raw) ||
+    raw.version !== sdkVersion ||
+    typeof raw.abi !== "number" ||
+    !Number.isSafeInteger(raw.abi) ||
+    raw.abi !== sdkAbi ||
+    !isPlainObject(raw.inspect) ||
+    typeof raw.inspect.file !== "string" ||
+    typeof raw.inspect.sha256 !== "string"
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Incompatible SDK asset manifest inspect entry at ${safeManifestHref} (expected version ${sdkVersion}, ABI ${sdkAbi}).`,
+      "",
+      -1,
+      "engine",
+      { resource: safeManifestHref },
+    );
+  }
+  if (
+    raw.inspect.sha256 !== assetManifest.inspect.sha256 ||
+    raw.inspect.sha256 !== inspectBuildId
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Asset manifest build mismatch for inspect: expected ${inspectBuildId}, got ${raw.inspect.sha256}.`,
+      "",
+      -1,
+      "engine",
+      { resource: safeManifestHref },
+    );
+  }
+  const inspectUrl = resolveSafeAssetUrl(raw.inspect.file, base, "engine");
+  return loadEngine({ url: inspectUrl, build: raw.inspect.sha256 }, signal);
+}
+
+/**
+ * Load verified local static SDK assets without falling back to any remote CDN.
+ * Worker scripts are preflight-verified against the shipped build digest while keeping
+ * `workerUrl` same-origin for CSP `worker-src 'self'`; runtime `new Worker(workerUrl)`
+ * therefore assumes an immutable, trusted same-origin deployment.
+ */
+export async function resolveBrowserResources(
+  format: OfficeFormat,
+  input?: EditorResourceInput,
+  signal?: AbortSignal,
+): Promise<BrowserEditorResources> {
+  signal?.throwIfAborted();
+  if (input && "engine" in input) {
+    return input;
+  }
+  const resolved = resolveResourceBase(input);
+  const base = resolved.base;
+  const { raw: parsedManifest, safeManifestHref } = await fetchManifestJson(
+    base,
+    signal,
+  );
   const manifest = parseStaticManifest(
     parsedManifest,
     safeManifestHref,
@@ -423,7 +587,26 @@ export async function resolveBrowserResources(
   const engineEntry = manifest.engines[format]!;
   const workerEntry = manifest.workers[format]!;
   const engineUrl = resolveSafeAssetUrl(engineEntry.file, base, "engine");
-  const workerUrl = resolveSafeAssetUrl(workerEntry.file, base, "worker");
+  const manifestWorkerUrl = resolveSafeAssetUrl(
+    workerEntry.file,
+    base,
+    "worker",
+  );
+  const workerUrl =
+    resolved.workerUrl !== undefined
+      ? validateSameOriginWorkerUrl(resolved.workerUrl, "workerUrl")
+      : manifestWorkerUrl;
+  const pageOrigin = currentPageOrigin();
+  if (pageOrigin !== undefined && workerUrl.origin !== pageOrigin) {
+    throw new DocumentError(
+      "engine-load",
+      `Cross-origin Worker URL (${sanitizeResourceUrl(workerUrl)}) violates browser same-origin Worker policy; supply a same-origin workerUrl or serve Worker scripts via staticAssets().`,
+      "worker",
+      -1,
+      "worker",
+      { resource: sanitizeResourceUrl(workerUrl) },
+    );
+  }
   if (engineEntry.sha256 !== engineBuildIds[format]) {
     throw new DocumentError(
       "engine-load",
@@ -479,63 +662,83 @@ export async function resolveBrowserResources(
     }
     resolvedFontUrls.push(fontUrl);
   }
-  const engine = await loadEngine(
-    { url: engineUrl, build: engineEntry.sha256 },
-    signal,
-  );
-  // Verify the same-origin Worker script against the trusted build digest while keeping
-  // workerUrl same-origin for CSP `worker-src 'self'` (new Worker has no SRI attribute).
-  await fetchBoundedVerified(
-    workerUrl,
-    trustedWorker.sha256,
-    maxWorkerBytes,
-    `${format} worker`,
-    "worker",
-    signal,
-  );
-  const fonts: ({ identity: string; bytes: Uint8Array } | undefined)[] =
-    Array.from({ length: manifestFonts.length }, () => undefined);
-  let totalFontBytes = 0;
-  let nextFontIndex = 0;
-  const loadNextFont = async (): Promise<void> => {
-    while (nextFontIndex < manifestFonts.length) {
-      const idx = nextFontIndex++;
-      const font = manifestFonts[idx]!;
-      const fontUrl = resolvedFontUrls[idx]!;
-      const bytes = await fetchBoundedVerified(
-        fontUrl,
-        font.sha256 ?? "",
-        maxFontBytes,
-        `bundled font ${font.identity}`,
-        "font",
-        signal,
+  const engineSource: EngineSource = {
+    url: engineUrl,
+    build: engineEntry.sha256,
+  };
+  const engine = await loadEngine(engineSource, signal);
+  try {
+    // Verify the same-origin Worker script against the trusted build digest while keeping
+    // workerUrl same-origin for CSP `worker-src 'self'` (new Worker has no SRI attribute).
+    await fetchBoundedVerified(
+      workerUrl,
+      trustedWorker.sha256,
+      maxWorkerBytes,
+      `${format} worker`,
+      "worker",
+      signal,
+    );
+    let finalFonts: readonly {
+      readonly identity: string;
+      readonly bytes: Uint8Array;
+    }[];
+    if (resolved.fonts !== undefined) {
+      validateOverrideFonts(resolved.fonts);
+      finalFonts = resolved.fonts;
+    } else {
+      const loadedFonts: (
+        { identity: string; bytes: Uint8Array } | undefined
+      )[] = Array.from({ length: manifestFonts.length }, () => undefined);
+      let totalFontBytes = 0;
+      let nextFontIndex = 0;
+      const loadNextFont = async (): Promise<void> => {
+        while (nextFontIndex < manifestFonts.length) {
+          const idx = nextFontIndex++;
+          const font = manifestFonts[idx]!;
+          const fontUrl = resolvedFontUrls[idx]!;
+          const bytes = await fetchBoundedVerified(
+            fontUrl,
+            font.sha256 ?? "",
+            maxFontBytes,
+            `bundled font ${font.identity}`,
+            "font",
+            signal,
+          );
+          totalFontBytes += bytes.byteLength;
+          if (totalFontBytes > maxTotalFontBytes) {
+            throw new DocumentError(
+              "engine-load",
+              `Bundled fonts exceed ${maxTotalFontBytes}-byte total limit.`,
+              "font",
+              -1,
+              "font",
+              { resource: safeManifestHref },
+            );
+          }
+          loadedFonts[idx] = { identity: font.identity, bytes };
+        }
+      };
+      const workers = Array.from(
+        { length: Math.min(maxFontConcurrency, manifestFonts.length) },
+        () => loadNextFont(),
       );
-      totalFontBytes += bytes.byteLength;
-      if (totalFontBytes > maxTotalFontBytes) {
-        throw new DocumentError(
-          "engine-load",
-          `Bundled fonts exceed ${maxTotalFontBytes}-byte total limit.`,
-          "font",
-          -1,
-          "font",
-          { resource: safeManifestHref },
-        );
-      }
-      fonts[idx] = { identity: font.identity, bytes };
+      await Promise.all(workers);
+      finalFonts = loadedFonts.filter(
+        (entry): entry is { identity: string; bytes: Uint8Array } =>
+          entry !== undefined,
+      );
     }
-  };
-  const workers = Array.from(
-    { length: Math.min(maxFontConcurrency, manifestFonts.length) },
-    () => loadNextFont(),
-  );
-  await Promise.all(workers);
-  return {
-    engine,
-    workerUrl,
-    fonts: fonts.filter(
-      (entry): entry is { identity: string; bytes: Uint8Array } =>
-        entry !== undefined,
-    ),
-    profile: { ...(manifest.defaultProfile ?? manifest.profile) },
-  };
+    return {
+      engine,
+      workerUrl,
+      fonts: finalFonts,
+      profile: {
+        ...(manifest.defaultProfile ?? manifest.profile),
+        ...resolved.profile,
+      },
+    };
+  } catch (error) {
+    evictCachedEngine(engineSource);
+    throw error;
+  }
 }

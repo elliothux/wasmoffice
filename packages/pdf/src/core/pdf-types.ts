@@ -620,6 +620,7 @@ export type PdfCommand =
       layoutId: number;
       key: string;
       size?: { width: number; height: number };
+      readonly maxBytes?: number | undefined;
     }
   | {
       operation: "decodedImagePdf";

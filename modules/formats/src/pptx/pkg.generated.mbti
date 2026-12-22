@@ -461,8 +461,10 @@ pub fn Session::drag(Self, Int32, Int32, Double, Double, Int32, tolerance? : Dou
 pub fn Session::edit_objects(Self, Int32, ObjectEdit, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::edit_slides(Self, Int32, String, SlideEdit, probe? : @layout.TextProbe, profile? : Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::edit_without_query(Self, () -> @json.Json raise @failure.Failure) -> @json.Json raise @failure.Failure
+pub fn Session::extract_blocks(Self, start_slide? : Int32, limit? : Int32, max_bytes? : Int32, include_hidden? : Bool, include_notes? : Bool, include_master? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::find(Self, Int32, String, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::finish(Self, Int32, Int32, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::first_visible_slide_index(Self) -> Int32?
 pub fn Session::follow_hyperlink(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::hit(Self, Int32, Double, Double, Double, text? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::image_bytes(Self, String, preview? : String) -> Bytes raise @failure.Failure
@@ -471,8 +473,10 @@ pub fn Session::image_span(Self, String) -> (Int64, Int64) raise @failure.Failur
 pub fn Session::import_slide_info(Self, Int32, Bytes, Array[Int32], encode_image? : (Bytes) -> @json.Json, encode_media? : (Bytes) -> @json.Json) -> @json.Json raise @failure.Failure
 pub fn Session::import_slides(Self, Int32, Bytes, Array[Int32], String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::ink_show(Self, Int32, Int32, Double, ShowInkChange) -> @json.Json raise @failure.Failure
+pub fn Session::inspect_full(Self, quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::invalidate_geometry(Self) -> Unit
 pub fn Session::layout(Self, @layout.TextProbe, Map[String, String], @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
+pub fn Session::measure_text_range(Self, Int32, String, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String]) -> Array[@json.Json] raise @failure.Failure
 pub fn Session::media_bytes(Self, String) -> Bytes raise @failure.Failure
 pub fn Session::media_show(Self, Int32, Int32?, Double, ShowMediaChange) -> @json.Json raise @failure.Failure
 pub fn Session::media_span(Self, String) -> (Int64, Int64) raise @failure.Failure
@@ -484,7 +488,7 @@ pub fn Session::open(Bytes, @archive.Budget, date_time? : String) -> Self raise 
 pub fn Session::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, @archive.Budget, date_time? : String) -> Self raise @failure.Failure
 pub fn Session::paste_object_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::paste_text_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
-pub fn Session::prepare_image(Self, String, @layout.Images, preview? : String, batch? : Array[String]) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
+pub fn Session::prepare_image(Self, String, @layout.Images, preview? : String, batch? : Array[String], max_bytes? : Int32) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
 pub fn Session::preview_crop(Self, Int32, String, Array[Double], @layout.TextProbe, Map[String, String], @layout.Images, resize_frame? : Bool, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::preview_drawing(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::preview_keys(Self, Int32, String) -> Array[String] raise @failure.Failure
@@ -498,11 +502,13 @@ pub fn Session::print_drawing(Self, Int32, Bool, Bool, @layout.TextProbe, Map[St
 pub fn Session::print_layout(Self, Int32, Bool, Bool, @layout.TextProbe, Map[String, String], paper? : PrintPaper) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::query(Self) -> @json.Json raise @failure.Failure
 pub fn Session::register_image(Self, @layout.Images, String, Int32, Int32, Bytes, preview~ : Bool, batch? : Array[String], host_decoded? : Bool) -> @layout.ImageResource raise @failure.Failure
+pub fn Session::render_target(Self, Int32, rect? : (Double, Double, Double, Double), allow_hidden? : Bool, transparent? : Bool, strict_fonts? : Bool, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
 pub fn Session::replace(Self, Int32, String, @layout.TextProbe, Map[String, String], candidate_id? : Int32?, input_group? : Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, String, String, FindOptions, String, Int32?, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::replace_object_image(Self, Int32, String, String, Bytes) -> @json.Json raise @failure.Failure
 pub fn Session::revealed_image_keys(Self, Int32, String, String) -> Array[String] raise @failure.Failure
 pub fn Session::save(Self, Int32) -> Bytes raise @failure.Failure
+pub fn Session::search_structured(Self, String, match_case? : Bool, limit? : Int32, include_hidden? : Bool, include_notes? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::select(Self, Int32, String, String, String, Int32, Int32, objects? : Array[String]?) -> @json.Json raise @failure.Failure
 pub fn Session::selection_geometry(Self, Int32, grid_scale? : Double?) -> @json.Json raise @failure.Failure
 pub fn Session::set_date_time(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure

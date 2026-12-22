@@ -20,4 +20,6 @@ import {
 import {
   "moonbitlang/x/fs",
   "moonbitlang/core/env",
+  "moonbit-community/flate",
+  "moonbit-community/flate/checksum",
 } for "wbtest"

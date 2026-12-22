@@ -715,11 +715,14 @@ pub fn Session::edit_rich_text(Self, Int32, String, String, String, Int32, Int32
 pub fn Session::edit_sheet(Self, Int32, String, SheetEdit, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::edit_thread(Self, Int32, String, ThreadEdit) -> @json.Json raise @failure.Failure
 pub fn Session::export_csv(Self, Int32, selection? : Bool) -> Bytes raise @failure.Failure
+pub fn Session::extract_blocks(Self, start_sheet_index? : Int32, start_row? : Int32, start_col? : Int32, start_segment_index? : Int32, limit? : Int32, max_bytes? : Int32, allow_hidden? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::extract_rows_batch(Self, String, range? : String, sparse? : Bool, batch_size? : Int32, start_row? : Int32, start_col? : Int32, start_segment_index? : Int32, max_bytes? : Int32, allow_hidden? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::fill_preview(Self, Int32, FillTarget, ctrl? : Bool) -> FillPreview raise @failure.Failure
 pub fn Session::filter_slicer(Self, Int32, String, String, Array[Int32]) -> @json.Json raise @failure.Failure
 pub fn Session::filter_timeline(Self, Int32, String, String, (String, String)?) -> @json.Json raise @failure.Failure
 pub fn Session::find(Self, Int32, String, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::finish_row_blocks(Self) -> Unit raise @failure.Failure
+pub fn Session::first_visible_sheet_id(Self) -> String?
 pub fn Session::format_cells(Self, Int32, CellFormat) -> @json.Json raise @failure.Failure
 pub fn Session::formula_assistance(Self, Int32, String, String, Int32, layout? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::goal_seek(Self, Int32, String, String, Double, String) -> @json.Json raise @failure.Failure
@@ -732,6 +735,7 @@ pub fn Session::insert_picture(Self, Int32, String, Double, Double, Bytes, @layo
 pub fn Session::insert_shape(Self, Int32, String, String, Double, Double, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::insert_slicer(Self, Int32, String, SlicerSettings, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::insert_timeline(Self, Int32, String, TimelineSettings, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::inspect_full(Self, quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::invalidate_geometry(Self) -> Unit
 pub fn Session::navigate(Self, Int32, String, Bool) -> @json.Json raise @failure.Failure
 pub fn Session::number_format_samples(Self, Array[String]) -> Array[String] raise @failure.Failure
@@ -746,13 +750,14 @@ pub fn Session::picture_resource(Self, Int32, Bytes, encode_pixels? : (Bytes) ->
 pub fn Session::pictures(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::pivot_preview(Self, Int32, PivotSettings, part? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::pivots(Self, Int32, String) -> @json.Json raise @failure.Failure
-pub fn Session::prepare_picture_image(Self, Int32, String, @layout.Images) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
+pub fn Session::prepare_picture_image(Self, Int32, String, @layout.Images, max_bytes? : Int32) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
 pub fn Session::print_layout(Self, Int32, String, String?, @layout.TextProbe, Map[String, String], setup? : @layout.PageSetup, sheets? : PrintSheets) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::pump_rows(Self, Int32?) -> Unit raise @failure.Failure
 pub fn Session::query(Self, sheet? : String?, range? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::recalculate(Self, Int32, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::refresh_pivot(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::register_picture_image(Self, Int32, String, Int32, Int32, Bytes, @layout.Images) -> Unit raise @failure.Failure
+pub fn Session::render_sheet_target(Self, String, range? : String, page_1based? : Int32, allow_hidden? : Bool, transparent? : Bool, strict_fonts? : Bool, max_rows? : Int32, max_cols? : Int32, images? : @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
 pub fn Session::replace(Self, Int32, String, String, Array[Array[String]], literal? : Bool, accept_warnings? : Bool, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_chart_cells(Self, String, String, Array[Array[String]]) -> Unit raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, String, String, FindOptions, String, Int32?) -> @json.Json raise @failure.Failure
@@ -761,7 +766,8 @@ pub fn Session::row_blocks_complete(Self) -> Bool
 pub fn Session::save(Self) -> Bytes raise @failure.Failure
 pub fn Session::scroll_slicer(Self, Int32, String, Int32, String, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::scroll_timeline(Self, Int32, String, String, Int32, Int32) -> @json.Json raise @failure.Failure
-pub fn Session::select(Self, Int32, String, String, extend_selection? : Bool, append_selection? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::search_structured(Self, String, match_case? : Bool, limit? : Int32, allow_hidden? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::select(Self, Int32, String, String, extend_selection? : Bool, append_selection? : Bool, exact_areas? : Array[String], exact_anchor? : String, exact_focus? : String, exact_endpoints? : Array[(String, String)]) -> @json.Json raise @failure.Failure
 pub fn Session::select_drawing(Self, Int32, Int32, String?) -> @json.Json raise @failure.Failure
 pub fn Session::select_slicer(Self, Int32, String, Int32, String, Int32?, Bool) -> @json.Json raise @failure.Failure
 pub fn Session::selection_geometry(Self, Int32) -> SelectionGeometry raise @failure.Failure

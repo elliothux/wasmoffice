@@ -12,3 +12,4 @@ apps/website/.astro/
 apps/website/.cloudflare/
 apps/website/public/wasmoffice/
 
+.env

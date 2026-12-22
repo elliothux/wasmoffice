@@ -1,6 +1,18 @@
 {
   "name": "@wasmoffice/wasm",
-  "version": "0.0.1",
+  "version": "0.0.2",
+  "description": "Per-format WasmGC engines, ABI manifest, loader, bundled fonts, and static asset CLI for wasmoffice.",
+  "keywords": [
+    "wasmoffice",
+    "wasm",
+    "wasm-gc",
+    "webassembly",
+    "office",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf"
+  ],
   "private": true,
   "license": "Apache-2.0",
   "repository": {
@@ -8,7 +20,7 @@
     "url": "git+https://github.com/elliothux/wasmoffice.git",
     "directory": "packages/wasm"
   },
-  "homepage": "https://github.com/elliothux/wasmoffice#readme",
+  "homepage": "https://wasmoffice.dev/en/docs/assets/",
   "bugs": {
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
@@ -40,9 +52,17 @@
       "types": "./dist/types/copy-assets.d.ts",
       "default": "./dist/copy-assets.js"
     },
+    "./inspect": {
+      "types": "./dist/types/inspect.d.ts",
+      "default": "./dist/inspect.js"
+    },
     "./loader": {
       "types": "./dist/types/loader.d.ts",
       "default": "./dist/loader.js"
+    },
+    "./probe-runtime": {
+      "types": "./dist/types/probe-runtime.d.ts",
+      "default": "./dist/probe-runtime.js"
     },
     "./protocol-manifest": {
       "types": "./dist/types/protocol-manifest.generated.d.ts",
@@ -112,6 +132,7 @@
     "./xlsx.wasm": "./dist/xlsx.wasm",
     "./pptx.wasm": "./dist/pptx.wasm",
     "./pdf.wasm": "./dist/pdf.wasm",
+    "./inspect.wasm": "./dist/inspect.wasm",
     "./fonts/LiberationSans-Regular.ttf": "./dist/fonts/LiberationSans-Regular.ttf",
     "./fonts/LiberationSans-Bold.ttf": "./dist/fonts/LiberationSans-Bold.ttf",
     "./fonts/LiberationSans-Italic.ttf": "./dist/fonts/LiberationSans-Italic.ttf",

@@ -111,6 +111,13 @@ fn image_sample(
 }
 
 ///|
+fn FlateImage::raw_bytes(self : FlateImage) -> Int64 {
+  let channels = self.channels.to_int64() +
+    (if self.mask is Some(_) { 1L } else { 0L })
+  self.width.to_int64() * channels * 2L
+}
+
+///|
 fn FlateImage::raster(
   self : FlateImage,
   width : Int32,
@@ -211,4 +218,104 @@ fn FlateImage::raster(
     mask.finish()
   }
   icc_rgba(Bytes::from_array(rgba), self.profile)
+}
+
+///|
+priv enum DeferredPdfImageKind {
+  Indexed(Int32, Array[Int32], Double, Double)
+  Raster(
+    Int32,
+    InputColorSpace,
+    Int32,
+    Array[Double],
+    Array[Double]?,
+    IccProfile?,
+  )
+}
+
+///|
+priv struct DeferredPdfImage {
+  source : @syntax.PdfObject
+  width : Int32
+  height : Int32
+  preview : (Int32, Int32)?
+  encoding : String
+  mask_bytes : Int64
+  kind : DeferredPdfImageKind
+}
+
+///|
+fn deferred_image_encoding(
+  document : @pdflite.PdfDocument,
+  object : @syntax.PdfObject,
+) -> String raise @failure.Failure {
+  let filter = match get(document, object, "Filter") {
+    PdfArray([value]) => resolve(document, value)
+    value => value
+  }
+  if is_name(filter, "FlateDecode") || is_name(filter, "Fl") {
+    "flate"
+  } else {
+    "raw"
+  }
+}
+
+///|
+fn DeferredPdfImage::display_size(self : DeferredPdfImage) -> (Int32, Int32) {
+  self.preview.unwrap_or((self.width, self.height))
+}
+
+///|
+fn DeferredPdfImage::raw_bytes(
+  self : DeferredPdfImage,
+) -> Int64 raise @failure.Failure {
+  let (bits, channels) = match self.kind {
+    Indexed(bits, _, _, _) => (bits, 1)
+    Raster(bits, _, channels, _, _, _) => (bits, channels)
+  }
+  let main_bytes = raster_image_stride(self.width, self.height, channels, bits) *
+    self.height.to_int64()
+  checked_image_sum(main_bytes, self.mask_bytes)
+}
+
+///|
+fn DeferredPdfImage::raster(
+  self : DeferredPdfImage,
+  document : @pdflite.PdfDocument,
+  width : Int32,
+  height : Int32,
+  mask_max_bytes? : Int64,
+) -> Bytes raise {
+  match self.kind {
+    Indexed(bits, palette, low, high) =>
+      decode_indexed_rgba(
+        document,
+        self.source,
+        self.width,
+        self.height,
+        width,
+        height,
+        bits,
+        palette,
+        low,
+        high,
+        mask_max_bytes?,
+      )
+    Raster(bits, space, channels, decode, matte, profile) =>
+      decode_raster_rgba(
+        document,
+        self.source,
+        self.width,
+        self.height,
+        width,
+        height,
+        bits,
+        space,
+        channels,
+        decode,
+        matte,
+        profile,
+        mask_max_bytes?,
+      )
+  }
 }

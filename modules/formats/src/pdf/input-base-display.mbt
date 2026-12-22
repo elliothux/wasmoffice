@@ -48,6 +48,7 @@ fn ContentContext::fork_base(
     imageKeys: self.imageKeys.copy(),
     jpeg: self.jpeg.copy(),
     flateImages: self.flateImages.copy(),
+    deferredImages: self.deferredImages.copy(),
     forms: self.forms.copy(),
     marked: [],
   }

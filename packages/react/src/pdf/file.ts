@@ -3,7 +3,10 @@ import { output, clipboard } from "./actions.js";
 import { PdfClient, PdfEditor } from "@wasmoffice/pdf/web";
 import type { EditorOptions } from "./types.js";
 import type { OwnedFile } from "./context.js";
-import type { OfficeDocument } from "@wasmoffice/ui/types";
+import type {
+  OfficeDocument,
+  ResolvedDocumentInput,
+} from "@wasmoffice/ui/types";
 import {
   checkDocumentInput,
   openWithPassword,
@@ -14,14 +17,18 @@ import {
   registerFonts,
 } from "@wasmoffice/web-core/connection";
 import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
+
 export async function prepareFile(
   options: EditorOptions,
   document: OfficeDocument | File,
   parent: HTMLElement,
   signal: AbortSignal,
+  pinned?: ResolvedDocumentInput,
 ): Promise<OwnedFile> {
   signal.throwIfAborted();
   const fromFile = document instanceof File;
+  const initialBytes =
+    !pinned && !fromFile && document.bytes ? document.bytes.slice() : undefined;
   if (!fromFile && document.delimited !== undefined)
     throw new Error("Import options require CSV/TSV input in an XLSX editor");
   const surface = parent.ownerDocument.createElement("div");
@@ -64,12 +71,15 @@ export async function prepareFile(
     inputLimit = budget.fileBytes;
     checkDocumentInput(document, fileBudget.fileBytes, inputLimit);
     stage = "open";
-    const { source, ranged, bytes, originalBytes } = await resolveDocumentInput(
-      document,
-      fileBudget.fileBytes,
-      inputLimit,
-      signal,
-    );
+    const { source, ranged, bytes, originalBytes, contentVersion } =
+      await resolveDocumentInput(
+        document,
+        fileBudget.fileBytes,
+        inputLimit,
+        signal,
+        pinned,
+        initialBytes,
+      );
     if (ranged) await connection.openFile(ranged, fileBudget, signal);
     else if (!fromFile && document.blank)
       await connection.execute({
@@ -96,7 +106,7 @@ export async function prepareFile(
     }
     stage = "font";
     await registerFonts(connection, resources.fonts, signal);
-    await connection.enableRecovery({
+    const recoveryStatus = await connection.enableRecovery({
       format: "pdf",
       name: document.name,
       source,
@@ -109,6 +119,13 @@ export async function prepareFile(
       format: "pdf",
       editor: await PdfEditor.create(surface, connection, profile, signal),
     };
+    if (contentVersion !== undefined) {
+      file.editor.setContentVersion(contentVersion);
+    }
+    if (recoveryStatus.replayed) {
+      file.editor.setRecoveredFromJournal(true);
+    }
+    file.editor.setRevealPolicy(options.revealPolicy);
 
     signal.throwIfAborted();
     let cleanup: Promise<void> | undefined;

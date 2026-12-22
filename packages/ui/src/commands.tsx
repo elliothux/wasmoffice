@@ -109,6 +109,10 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
       : undefined;
     const viewReason = state.mode === "view" ? t.viewOnly : undefined;
     const historyReason = (unavailable && t.commandUnavailable) || viewReason;
+    const saveReason =
+      state.loading || state.saving || document.composition || document.dragging
+        ? t.commandUnavailable
+        : viewReason;
     const copyReason =
       disabledReason ||
       (file.clipboard().canCopy ? undefined : t.commandUnavailable);
@@ -118,12 +122,7 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
         label: state.saving ? t.saving : t.save,
         icon: "save",
         shortcut: "S",
-        ...(state.loading ||
-        state.saving ||
-        document.composition ||
-        document.dragging
-          ? { disabledReason: t.commandUnavailable }
-          : {}),
+        ...(saveReason ? { disabledReason: saveReason } : {}),
         run: this.controller.save,
       },
       {
@@ -175,6 +174,13 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
 
   readonly subscribeCommand = (id: string, listener: () => void) =>
     this.registry.subscribeCommand(id, listener);
+
+  assertCanRegister(
+    definition: BaseCommandDefinition,
+    ignoreIds?: ReadonlySet<string>,
+  ): void {
+    this.registry.assertCanRegister(definition, ignoreIds);
+  }
 
   readonly register = (definition: BaseCommandDefinition) =>
     this.registry.register(definition);

@@ -23,30 +23,38 @@ export function createSpreadsheetClipboard(
 ) {
   return {
     paste(text: string): Promise<void> {
-      return host.change(() =>
-        client.execute({
+      return host.change(() => {
+        const current = host.state();
+        if (current.sheet !== current.selection.sheet) {
+          throw new Error("Active sheet does not match selection sheet");
+        }
+        return client.execute({
           operation: "pasteXlsx",
-          revision: host.state().revision,
+          revision: current.revision,
           text: text,
           acceptWarnings: host.acceptWarnings(),
-        }),
-      );
+        });
+      });
     },
     copyCells(cut = false): Promise<void> {
       return host.read(() => copyCellData(client, host.state(), true, cut));
     },
     pasteCells(mode: XlsxPasteMode = "all", transpose = false): Promise<void> {
-      return host.change(() =>
-        pasteSpreadsheetCells(
+      return host.change(() => {
+        const current = host.state();
+        if (current.sheet !== current.selection.sheet) {
+          throw new Error("Active sheet does not match selection sheet");
+        }
+        return pasteSpreadsheetCells(
           client,
-          host.state(),
+          current,
           profile,
           mode,
           transpose,
           host.acceptWarnings(),
           () => host.closed(),
-        ),
-      );
+        );
+      });
     },
     copy(): Promise<void> {
       return host.read(() => {

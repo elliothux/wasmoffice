@@ -1,5 +1,17 @@
 import type { DocxCommand, DocxResult, EditState } from "@wasmoffice/docx/core";
-import { DocumentError } from "@wasmoffice/wasm";
+import { DocumentError, type InspectReport } from "@wasmoffice/wasm";
+import {
+  streamBlocks,
+  streamSearchText,
+  type DocxExtractedBlock,
+  type ExtractBlocksOptions,
+  type SearchTextOptions,
+  type SearchTextStream,
+} from "./extract.js";
+import {
+  inspectOpenSession,
+  type NodeSessionInspectOptions,
+} from "./inspect.js";
 import {
   assertValidByteBudget,
   type NodeCallOptions,
@@ -11,7 +23,16 @@ import {
   type NodeSaveTarget,
   type NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle } from "./pool.js";
+import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
+import {
+  renderPages,
+  renderTarget,
+  renderThumbnail,
+  type RenderedImage,
+  type RenderOptions,
+  type RenderPagesOptions,
+  type RenderThumbnailOptions,
+} from "./render.js";
 
 export interface DocxReplaceOptions extends NodeCallOptions {
   readonly matchCase?: boolean;
@@ -30,10 +51,12 @@ export interface DocxExportPdfOptions extends NodeCallOptions {
 
 /** High-level Node.js SDK session for Word (DOCX) documents. */
 export class Docx {
+  readonly format = "docx" as const;
   private readonly handle: NodeSessionHandle;
 
   private constructor(handle: NodeSessionHandle) {
     this.handle = handle;
+    registerSessionOwner(this, handle);
   }
 
   static async create(options?: NodeCreateOptions): Promise<Docx> {
@@ -51,6 +74,37 @@ export class Docx {
 
   get revision(): number {
     return this.handle.revision;
+  }
+
+  get isClosed(): boolean {
+    return this.handle.isClosed;
+  }
+
+  inspect(options?: NodeSessionInspectOptions): Promise<InspectReport> {
+    return inspectOpenSession(this.handle, options);
+  }
+
+  renderThumbnail(options?: RenderThumbnailOptions): Promise<RenderedImage> {
+    return renderThumbnail(this.handle, options);
+  }
+
+  render(options: RenderOptions): Promise<RenderedImage> {
+    return renderTarget(this.handle, options);
+  }
+
+  renderPages(options?: RenderPagesOptions): AsyncIterable<RenderedImage> {
+    return renderPages(this.handle, options);
+  }
+
+  blocks(options?: ExtractBlocksOptions): AsyncIterable<DocxExtractedBlock> {
+    return streamBlocks(
+      this.handle,
+      options,
+    ) as AsyncIterable<DocxExtractedBlock>;
+  }
+
+  searchText(query: string, options?: SearchTextOptions): SearchTextStream {
+    return streamSearchText(this.handle, query, options);
   }
 
   execute<C extends DocxCommand>(

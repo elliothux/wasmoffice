@@ -2,6 +2,7 @@
 #derive(Eq)
 priv struct GridKey {
   revision : Int32
+  window_version : Int32
   drawing_selection : (String, String)?
   slicer_hover : (String, Int32)?
   editing_shape_text : String?
@@ -24,6 +25,7 @@ priv struct GridKey {
 priv struct Grid {
   id : Int32
   revision : Int32
+  window_version : Int32
   sheet : String
   key : GridKey
   dimensions : Dimensions
@@ -178,6 +180,7 @@ fn Session::build_viewport(
   preview_objects~ : Array[SheetObject]? = None,
   measured~ : Dimensions? = None,
   split_scroll~ : (Double, Double, String)? = None,
+  refreshed~ : Bool = false,
 ) -> Json raise @failure.Failure {
   let row = (scroll_y / 20.0).to_int().max(0) + (height / 20.0).to_int().max(1)
   self.pump_rows(Some(row))
@@ -206,27 +209,103 @@ fn Session::build_viewport(
     @failure.reject("unsupported-view", current.frozen.edit_reason)
   }
   let fonts = probe.font_info()
+  let current_window_version = match self.row_blocks {
+    Some(blocks) if blocks.part == current.id => blocks.window_version
+    _ => 0
+  }
   let measured = match measured {
     Some(_) => measured
     None =>
       if self.grid is Some(grid) &&
         grid.revision == self.revision &&
+        grid.window_version == current_window_version &&
         grid.sheet == sheet {
         grid.measured_dimensions(probe, fonts.length(), profile)
       } else {
         None
       }
   }
-  let dimensions = measured.unwrap_or_else(() => {
+  let mut dimensions = measured.unwrap_or_else(() => {
     self.resolved_dimensions(current, probe, profile)
   })
+  if !current.is_chart() && self.is_sparse_sheet(current.id) {
+    if self.row_blocks is Some(blocks) &&
+      blocks.part == current.id &&
+      blocks.zero_height {
+      dimensions = dimensions_with_axis_spans(
+        dimensions,
+        blocks.visible_row_spans,
+      )
+      let edited_vis : Map[Int32, Double] = Map([])
+      for coord, _ in current.sparse_edits {
+        if dimensions.rows.size(coord.0) == 0.0 {
+          edited_vis[coord.0] = blocks.default_row_height
+        }
+      }
+      if !edited_vis.is_empty() {
+        dimensions = dimensions_with_row_heights(dimensions, edited_vis)
+      }
+    }
+  }
+  if !current.is_chart() &&
+    self.is_sparse_sheet(current.id) &&
+    current.frozen.rows > 0 {
+    let frozen_range : Range = {
+      top: 1,
+      bottom: current.frozen.rows,
+      left: 1,
+      right: 1,
+    }
+    if !self.sparse_range_resident(current.id, frozen_range) {
+      let cached_heights = match self.row_blocks {
+        Some(blocks) if blocks.part == current.id &&
+          blocks.frozen_heights_cache is Some((rev, wv, fr, heights)) &&
+          rev == self.revision &&
+          wv == blocks.window_version &&
+          fr == current.frozen.rows => Some(heights)
+        _ => None
+      }
+      let frozen_heights = match cached_heights {
+        Some(heights) => heights
+        None => {
+          let (zero_height, default_row_height) = sparse_row_height_defaults(
+            current, dimensions,
+          )
+          let raw_frozen = self.read_sparse_rect_raw(
+            index,
+            frozen_range,
+            max_cells=1,
+            wanted_coords=Some(Set([])),
+            collect_row_heights=true,
+            default_row_height~,
+            zero_height~,
+            cache_tag=5,
+          )
+          if self.row_blocks is Some(blocks) && blocks.part == current.id {
+            blocks.frozen_heights_cache = Some(
+              (
+                self.revision,
+                blocks.window_version,
+                current.frozen.rows,
+                raw_frozen.row_heights,
+              ),
+            )
+            blocks.record_metrics()
+          }
+          raw_frozen.row_heights
+        }
+      }
+      dimensions = dimensions_with_row_heights(dimensions, frozen_heights)
+    }
+  }
   let mut picture_reason = ""
   let preview_diagnostics : Array[String] = []
-  let objects = match preview_objects {
+  let mut objects = match preview_objects {
     Some(objects) => objects
     None =>
       self.sheet_objects(current, dimensions, preview_diagnostics~) catch {
-        @failure.Failure(code="limit-exceeded", ..) as error => raise error
+        @failure.Failure(code="limit-exceeded" | "source-range-required", ..) as error =>
+          raise error
         @failure.Failure(message~, ..) => {
           picture_reason = message
           []
@@ -235,6 +314,7 @@ fn Session::build_viewport(
   }
   let notes : Map[String, CellNote] = Map([])
   let source_notes = self.read_sheet_notes(current, allow_threads=true) catch {
+    @failure.Failure(code="source-range-required", ..) as error => raise error
     @failure.Failure(..) => None
   }
   let mut used = drawing_used(current.used(), objects, dimensions)
@@ -255,6 +335,7 @@ fn Session::build_viewport(
       }
     }
   } catch {
+    @failure.Failure(code="source-range-required", ..) as error => raise error
     @failure.Failure(..) => ()
   }
   if source_notes is Some(source_notes) {
@@ -275,6 +356,9 @@ fn Session::build_viewport(
     }
   }
   let mut bottom = used.bottom.max(current.frozen.rows + 1)
+  if self.row_blocks is Some(blocks) && blocks.part == current.id {
+    bottom = bottom.max(blocks.max_row)
+  }
   let mut right = used.right.max(current.frozen.columns + 1)
   let split = current.frozen.split()
   if split is Some(pane) {
@@ -293,71 +377,18 @@ fn Session::build_viewport(
   let extent_row = (bottom + 100).min(WorksheetRows)
   let extent_column = (right + 20).min(WorksheetColumns)
   let extent_width = dimensions.columns.position(extent_column + 1)
-  let extent_height = dimensions.rows.position(extent_row + 1)
-  let mut x = scroll_x.min((extent_width - width + header_width).max(0))
-  let mut y = scroll_y.min((extent_height - height + header_height).max(0))
-  if split is Some(pane) && split_scroll is None {
-    let primary = Address::parse(pane.primaryCell)
-    if scroll_x == 0 {
-      x = dimensions.columns.position(primary.column)
-    }
-    if scroll_y == 0 {
-      y = dimensions.rows.position(primary.row)
-    }
-  }
-  let mut split = split.map(pane => {
-    pane.viewport(
-      dimensions,
-      width - header_width,
-      height - header_height,
-      extent_width,
-      extent_height,
-      split_scroll,
-    )
-  })
-  let frozen_width = dimensions.columns.position(current.frozen.columns + 1)
-  let frozen_height = dimensions.rows.position(current.frozen.rows + 1)
-  if reveal &&
-    self.selection.0 == sheet &&
-    split is Some(view) &&
-    split_scroll is Some(_) {
-    let (view, px, py) = view.reveal(
-      dimensions,
-      self.focus,
-      width - header_width,
-      height - header_height,
-      x,
-      y,
-    )
-    split = Some(view)
-    x = px
-    y = py
-  } else if reveal && self.selection.0 == sheet && split is None {
-    let focus = self.focus
-    let left = dimensions.columns.position(focus.column)
-    let right = left + dimensions.columns.size(focus.column)
-    let top = dimensions.rows.position(focus.row)
-    let bottom = top + dimensions.rows.size(focus.row)
-    if focus.column > current.frozen.columns &&
-      frozen_width < width - header_width {
-      if left < x + frozen_width ||
-        right - left > width - header_width - frozen_width {
-        x = (left - frozen_width).max(0)
-      } else if right > x + width - header_width {
-        x = (right - width + header_width).max(0)
-      }
-    }
-    if focus.row > current.frozen.rows && frozen_height < height - header_height {
-      if top < y + frozen_height ||
-        bottom - top > height - header_height - frozen_height {
-        y = (top - frozen_height).max(0)
-      } else if bottom > y + height - header_height {
-        y = (bottom - height + header_height).max(0)
-      }
-    }
-  }
-  let key : GridKey = {
+  let (eh0, x0, y0, split0, rows0) = self.resolve_viewport_layout(
+    current, sheet, dimensions, scroll_x, scroll_y, width, height, header_width,
+    header_height, extent_row, extent_width, split_scroll, reveal,
+  )
+  let mut extent_height = eh0
+  let mut x = x0
+  let mut y = y0
+  let mut split = split0
+  let mut rows = rows0
+  let mut key : GridKey = {
     revision: self.revision,
+    window_version: current_window_version,
     drawing_selection: self.drawing_selection,
     slicer_hover,
     editing_shape_text,
@@ -379,24 +410,6 @@ fn Session::build_viewport(
     self.font_context = Some((probe, profile.copy()))
     return grid.presentation(save_scene)
   }
-  let rows = if current.is_chart() {
-    [{ indices: [], scroll: y, start: 0, size: height, frozen: false, }]
-  } else if split is Some(view) {
-    dimensions.rows.split_bands(
-      y,
-      view.bottomScroll,
-      view.y,
-      height - header_height,
-      extent_row,
-    )
-  } else {
-    dimensions.rows.bands(
-      current.frozen.rows,
-      y,
-      height - header_height,
-      extent_row,
-    )
-  }
   let columns = if current.is_chart() {
     [{ indices: [], scroll: x, start: 0, size: width, frozen: false, }]
   } else if split is Some(view) {
@@ -415,6 +428,71 @@ fn Session::build_viewport(
       extent_column,
     )
   }
+  let mut extra_cells : Map[(Int32, Int32), Cell] = Map([])
+  let mut extra_row_styles : Map[Int32, Int32] = Map([])
+  let mut has_extra_sparse = false
+  if !current.is_chart() && self.is_sparse_sheet(current.id) {
+    match
+      self.stabilize_sparse_viewport(
+        index, current, sheet, dimensions, scroll_x, scroll_y, width, height, header_width,
+        header_height, extent_row, extent_width, columns, split_scroll, reveal, refreshed,
+        extent_height, x, y, split, rows,
+      ) {
+      NeedsRefresh =>
+        return self.build_viewport(
+          sheet,
+          scroll_x,
+          scroll_y,
+          width,
+          height,
+          probe,
+          profile,
+          reveal~,
+          images~,
+          slicer_hover~,
+          editing_shape_text~,
+          screen_scale~,
+          save_scene?,
+          compact_cells~,
+          preview_objects~,
+          split_scroll~,
+          refreshed=true,
+        )
+      Ready(nd, neh, nx, ny, ns, nr, nc, nrs, nhas, changed) => {
+        dimensions = nd
+        extent_height = neh
+        x = nx
+        y = ny
+        split = ns
+        rows = nr
+        extra_cells = nc
+        extra_row_styles = nrs
+        has_extra_sparse = nhas
+        if changed {
+          if preview_objects is None {
+            picture_reason = ""
+            preview_diagnostics.clear()
+            objects = self.sheet_objects(
+              current,
+              dimensions,
+              preview_diagnostics~,
+            ) catch {
+              @failure.Failure(
+                code="limit-exceeded"
+                | "source-range-required",
+                ..
+              ) as error => raise error
+              @failure.Failure(message~, ..) => {
+                picture_reason = message
+                []
+              }
+            }
+          }
+          key = { ..key, x, y, split, extent_height, }
+        }
+      }
+    }
+  }
   let (
     primitives,
     cells,
@@ -424,8 +502,26 @@ fn Session::build_viewport(
     visible_notes,
     conditional,
   ) = self.paint_grid(
-    index, dimensions, rows, columns, width, height, probe, profile, notes, objects,
-    slicer_hover, editing_shape_text, screen_scale, compact_cells,
+    index,
+    dimensions,
+    rows,
+    columns,
+    width,
+    height,
+    probe,
+    profile,
+    notes,
+    objects,
+    slicer_hover,
+    editing_shape_text,
+    screen_scale,
+    compact_cells,
+    extra_cells=if has_extra_sparse { Some(extra_cells) } else { None },
+    extra_row_styles=if has_extra_sparse {
+      Some(extra_row_styles)
+    } else {
+      None
+    },
   )
   let document : @layout.PositionedDocument = {
     links: [],
@@ -462,6 +558,7 @@ fn Session::build_viewport(
     }
   }
   let profile_snapshot = profile.copy()
+  self.prepare_render_pictures(primitives, images, diagnostics)
   let regions = document.drawing(
     images,
     glyph_raster=if current.is_chart() {
@@ -474,6 +571,7 @@ fn Session::build_viewport(
   let grid : Grid = {
     id: self.grid_id,
     revision: self.revision,
+    window_version: current_window_version,
     sheet,
     key: {
       ..key,

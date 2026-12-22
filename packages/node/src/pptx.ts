@@ -1,5 +1,17 @@
 import type { PptxCommand, PptxQuery, PptxResult } from "@wasmoffice/pptx/core";
-import { DocumentError } from "@wasmoffice/wasm";
+import { DocumentError, type InspectReport } from "@wasmoffice/wasm";
+import {
+  streamBlocks,
+  streamSearchText,
+  type ExtractBlocksOptions,
+  type PptxExtractedBlock,
+  type SearchTextOptions,
+  type SearchTextStream,
+} from "./extract.js";
+import {
+  inspectOpenSession,
+  type NodeSessionInspectOptions,
+} from "./inspect.js";
 import {
   assertValidByteBudget,
   maxNodePptxReplaceImageBytes,
@@ -12,7 +24,16 @@ import {
   type NodeSaveTarget,
   type NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle } from "./pool.js";
+import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
+import {
+  renderPages,
+  renderTarget,
+  renderThumbnail,
+  type RenderedImage,
+  type RenderOptions,
+  type RenderPagesOptions,
+  type RenderThumbnailOptions,
+} from "./render.js";
 
 export interface PptxSlideSummary {
   readonly id: string;
@@ -49,10 +70,12 @@ export interface PptxExportPdfOptions extends NodeCallOptions {
 
 /** High-level Node.js SDK session for PowerPoint (PPTX) presentations. */
 export class Pptx {
+  readonly format = "pptx" as const;
   private readonly handle: NodeSessionHandle;
 
   private constructor(handle: NodeSessionHandle) {
     this.handle = handle;
+    registerSessionOwner(this, handle);
   }
 
   static async create(options?: NodeCreateOptions): Promise<Pptx> {
@@ -70,6 +93,37 @@ export class Pptx {
 
   get revision(): number {
     return this.handle.revision;
+  }
+
+  get isClosed(): boolean {
+    return this.handle.isClosed;
+  }
+
+  inspect(options?: NodeSessionInspectOptions): Promise<InspectReport> {
+    return inspectOpenSession(this.handle, options);
+  }
+
+  renderThumbnail(options?: RenderThumbnailOptions): Promise<RenderedImage> {
+    return renderThumbnail(this.handle, options);
+  }
+
+  render(options: RenderOptions): Promise<RenderedImage> {
+    return renderTarget(this.handle, options);
+  }
+
+  renderPages(options?: RenderPagesOptions): AsyncIterable<RenderedImage> {
+    return renderPages(this.handle, options);
+  }
+
+  blocks(options?: ExtractBlocksOptions): AsyncIterable<PptxExtractedBlock> {
+    return streamBlocks(
+      this.handle,
+      options,
+    ) as AsyncIterable<PptxExtractedBlock>;
+  }
+
+  searchText(query: string, options?: SearchTextOptions): SearchTextStream {
+    return streamSearchText(this.handle, query, options);
   }
 
   execute<C extends PptxCommand>(

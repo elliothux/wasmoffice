@@ -147,6 +147,58 @@ if (typeof sdkRelease.abi === "number") {
     }
   }
 }
+if (typeof sdkRelease.version === "string") {
+  const version = sdkRelease.version;
+  const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pinnedPackageRe = /@wasmoffice\/([a-z-]+)@([^\s`"'(),;]+)/g;
+  for (const file of allDocFiles) {
+    const docText = readFileSync(file, "utf8");
+    for (const match of docText.matchAll(pinnedPackageRe)) {
+      const pkg = match[1]!;
+      const pinnedVersion = match[2]!;
+      if (pinnedVersion !== version) {
+        fail(
+          `${relative(websiteRoot, file)} pins @wasmoffice/${pkg}@${pinnedVersion}, expected @wasmoffice/${pkg}@${version}`,
+        );
+      }
+    }
+  }
+  const requiredPins = [
+    `@wasmoffice/node@${version}`,
+    `@wasmoffice/react@${version}`,
+    `@wasmoffice/ui@${version}`,
+    `@wasmoffice/wasm@${version}`,
+  ];
+  const exactVersionTokenRe = new RegExp("`" + escapedVersion + "`");
+  for (const locale of docsLocales) {
+    const getStartedText = readFileSync(
+      join(websiteRoot, `src/content/docs/${locale}/docs/get-started.mdx`),
+      "utf8",
+    );
+    for (const pin of requiredPins) {
+      const pinRe = new RegExp(
+        `${pin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`,
+      );
+      if (!pinRe.test(getStartedText)) {
+        fail(
+          `${locale}/docs/get-started.mdx does not pin exact install version ${pin}`,
+        );
+      }
+    }
+    const packagesText = readFileSync(
+      join(
+        websiteRoot,
+        `src/content/docs/${locale}/docs/reference/packages.md`,
+      ),
+      "utf8",
+    );
+    if (!exactVersionTokenRe.test(packagesText)) {
+      fail(
+        `${locale}/docs/reference/packages.md does not pin SDK version \`${version}\``,
+      );
+    }
+  }
+}
 
 // Check hand-written source line count <= 1000
 const sourceRoots = [join(websiteRoot, "src"), join(websiteRoot, "scripts")];

@@ -9,6 +9,8 @@ import {
 // Values
 pub const InputBytes : Int32 = 268435456
 
+pub fn check_decoded_byte_budget(Bytes, Int32, String) -> Unit raise @failure.Failure
+
 pub fn decode_plain_raster(Bytes, exif_orientation? : Bool) -> (Int32, Int32, Bytes)?
 
 pub fn decode_tiff_rgb(Bytes, max_pixels? : Int32) -> (Int32, Int32, Bytes)?

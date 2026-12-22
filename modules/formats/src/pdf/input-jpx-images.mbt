@@ -65,6 +65,7 @@ fn add_jpx_image(
 ) -> Unit raise {
   let document = context.session.document
   let (w, h) = context.image_display_size(width, height)
+  context.reserve_image_bytes(w.to_int64() * h.to_int64() * 4L)
   let decoded = jpx_image(document, object, width, height, preview=(w, h))
   let external = sampled_mask(
     image_mask(document, object, width, height),

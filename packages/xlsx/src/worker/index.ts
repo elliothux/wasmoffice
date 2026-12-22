@@ -13,9 +13,11 @@ import { prepareXlsxMedia } from "./media.js";
 import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
 import { readDocumentRanges } from "@wasmoffice/wasm/range-session";
 import {
+  clearOpenedXlsx,
   openedXlsx,
   openXlsxFile,
-  saveXlsxStream,
+  saveXlsxBytes,
+  saveXlsxToPort,
   xlsxRangeStats,
   type XlsxFileCommand,
 } from "./file.js";
@@ -43,8 +45,28 @@ serveDocument(
         signal,
       );
     }
-    if (command.operation === "saveXlsx")
-      return saveXlsxStream(session, signal);
+    if (command.operation === "saveXlsxStream") {
+      return saveXlsxToPort(session, command.revision, command.port, signal);
+    }
+    if (command.operation === "saveXlsx") {
+      const open = openedXlsx(session);
+      const supply = (bytes: Uint8Array) => session.supplyRange(bytes);
+      const queryRevision = () =>
+        session.executeWire({ operation: "queryXlsx" }) as { revision: number };
+      const { revision } = open
+        ? await readDocumentRanges(open.source, queryRevision, supply, signal)
+        : queryRevision();
+      return saveXlsxBytes(session, revision, signal);
+    }
+    if (
+      command.operation === "openXlsx" ||
+      command.operation === "createXlsx" ||
+      command.operation === "importXlsxDelimited"
+    ) {
+      const result = session.executeWire(command);
+      clearOpenedXlsx(session);
+      return result;
+    }
     const supply = (bytes: Uint8Array) => session.supplyRange(bytes);
     const execute = <C extends XlsxCommand>(next: C) => {
       const open = openedXlsx(session);

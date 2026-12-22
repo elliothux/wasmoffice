@@ -1,13 +1,25 @@
 ---
 title: 安装与跑通首个文档
-description: 从本地构建归档安装 wasmoffice SDK，并在 React、Vanilla Web 或 Node.js 中打开首个文档。
+description: 从 npm 安装 wasmoffice，在 React 或 Node.js 中打开首个文档。
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-当前项目尚未发布至公共 npm registry。请先在仓库根目录构建并打包本地同版归档，再在消费项目中安装。
+## 1. 从 npm 安装
 
-## 1. 在仓库根目录构建并打包
+在消费工程中选择对应入口。Node.js 26 ESM 可直接跳到第 5 步。React 工程继续第 3 步。
+
+```sh
+# Node.js
+npm install --save-exact @wasmoffice/node@0.0.2
+
+# React
+npm install --save-exact @wasmoffice/react@0.0.2 @wasmoffice/ui@0.0.2 @wasmoffice/wasm@0.0.2 react@19.3.1 react-dom@19.3.1
+```
+
+## 2. 可选的本地构建
+
+验证源码时，在仓库根目录打包。用同版归档替换整组 npm 依赖。
 
 ```sh
 bun install --frozen-lockfile
@@ -16,8 +28,6 @@ bun run pack:sdk
 ```
 
 `bun run pack:sdk` 会审计并输出 9 个同版归档至 `.temp/p24/tarballs/`，安装映射写入 `.temp/p24/tarballs-manifest.json`。
-
-## 2. 在消费项目中安装
 
 在消费项目的 `package.json` 中将 `@wasmoffice/*` 依赖与 `overrides` 指向同一组归档后，使用你习惯的包管理器安装：
 
@@ -61,14 +71,13 @@ export function Editor({ bytes }: { bytes: Uint8Array }) {
         document={{ name: "sample.docx", bytes }}
         locale="en-US"
         theme="dark"
-        onSave={async (saved) => {
-          console.log("Saved revision:", saved.revision);
-        }}
       />
     </div>
   );
 }
 ```
+
+这个字节输入示例使用浏览器下载。要保存到宿主，请接入 [React SDK](/zh/docs/sdks/react/) 的 `onSave`。
 
 ## 5. 无浏览器 Node.js 26 示例
 
@@ -77,9 +86,8 @@ import { Docx, Xlsx } from "@wasmoffice/node";
 
 const doc = await Docx.create();
 try {
-  await doc.fillTemplate({ name: "wasmoffice" });
   await doc.exportPdf();
-  await doc.save("./out/hello.docx", { overwrite: true });
+  await doc.save("./hello.docx");
 } finally {
   await doc.close();
 }

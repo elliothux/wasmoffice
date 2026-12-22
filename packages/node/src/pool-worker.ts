@@ -1,7 +1,34 @@
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 import { DocumentError, type DocumentStage } from "@wasmoffice/wasm";
-import { abortedError, type RandomAccessReader } from "./io.js";
+import {
+  abortedError,
+  staleSessionError,
+  type RandomAccessReader,
+} from "./io.js";
+import { RenderBudgetPool, type RenderBudgetLease } from "./raster/index.js";
+
+export interface RegisteredReader {
+  readonly reader: RandomAccessReader;
+  readonly contentVersion: string | undefined;
+  readonly legacyVersion: string | undefined;
+  bytesRead: number;
+  rangeRequests: number;
+  rangeRequestLimit?: number | undefined;
+  rangeRequestUsed?: number | undefined;
+  rangeRequestExceeded?: boolean | undefined;
+}
+
+export function assertReaderVersionUnchanged(entry: RegisteredReader): void {
+  if (
+    entry.reader.contentVersion !== entry.contentVersion ||
+    entry.reader.version !== entry.legacyVersion
+  ) {
+    throw staleSessionError(
+      "RandomAccessReader contentVersion changed during open session",
+    );
+  }
+}
 
 interface PendingRpc {
   readonly resolve: (value: unknown) => void;
@@ -13,7 +40,8 @@ export interface WorkerSlot {
   readonly worker: Worker;
   readonly pending: Map<number, PendingRpc>;
   readonly rpcAborts: Map<number, AbortController>;
-  readonly readers: Map<number, RandomAccessReader>;
+  readonly readers: Map<number, RegisteredReader>;
+  readonly budgetLeases: Map<number, RenderBudgetLease>;
   activeSessions: number;
   terminated: boolean;
   idleTimer: ReturnType<typeof setTimeout> | null;
@@ -40,6 +68,25 @@ type WorkerMessage =
       readonly length: number;
     }
   | {
+      readonly kind: "budgetAcquire";
+      readonly rpcId?: number;
+      readonly budgetId: number;
+      readonly bytes: number;
+      readonly maxPoolBytes?: number;
+    }
+  | {
+      readonly kind: "budgetExpand";
+      readonly rpcId?: number;
+      readonly expandId: number;
+      readonly budgetId: number;
+      readonly deltaBytes: number;
+      readonly maxPoolBytes?: number;
+    }
+  | {
+      readonly kind: "budgetRelease";
+      readonly budgetId: number;
+    }
+  | {
       readonly kind: "reply";
       readonly id: number;
       readonly result?: unknown;
@@ -47,6 +94,7 @@ type WorkerMessage =
     };
 
 const poolSize = Math.min(Math.max(1, availableParallelism() - 1), 4);
+const sharedRenderBudgetPool = new RenderBudgetPool();
 const workerUrl = new URL("./worker-thread.js", import.meta.url);
 const slots: WorkerSlot[] = [];
 let nextRpcId = 1;
@@ -156,6 +204,32 @@ function copyRangeBytes(bytes: unknown, requestedLength: number): Uint8Array {
   return copy;
 }
 
+function serializeErrorPayload(error: unknown): WorkerErrorPayload {
+  if (error instanceof DocumentError) {
+    return {
+      isDocumentError: true,
+      code: error.code,
+      message: error.message,
+      part: error.part,
+      offset: error.offset,
+      ...(error.stage !== undefined ? { stage: error.stage } : {}),
+      ...(error.resource !== undefined ? { resource: error.resource } : {}),
+    };
+  }
+  if (error instanceof Error) {
+    return {
+      isDocumentError: false,
+      name: error.name,
+      message: error.message,
+    };
+  }
+  return {
+    isDocumentError: false,
+    name: "Error",
+    message: safeErrorMessage(error),
+  };
+}
+
 function safePostRangeReply(
   slot: WorkerSlot,
   payload:
@@ -168,6 +242,7 @@ function safePostRangeReply(
         readonly kind: "rangeReply";
         readonly rangeId: number;
         readonly error: string;
+        readonly errorPayload?: WorkerErrorPayload;
       },
 ): boolean {
   if (slot.terminated) return false;
@@ -189,6 +264,10 @@ function failSlot(slot: WorkerSlot, err: Error): void {
     controller.abort();
   }
   slot.rpcAborts.clear();
+  for (const lease of slot.budgetLeases.values()) {
+    lease.release();
+  }
+  slot.budgetLeases.clear();
   slot.readers.clear();
   for (const pending of slot.pending.values()) {
     pending.reject(err);
@@ -221,6 +300,7 @@ function sendRangeErrorOrTerminate(
     kind: "rangeReply",
     rangeId,
     error: message,
+    errorPayload: serializeErrorPayload(error),
   });
   if (!posted && !slot.terminated) {
     failSlot(
@@ -241,8 +321,8 @@ async function handleRangeRequest(
   slot: WorkerSlot,
   raw: Extract<WorkerMessage, { kind: "rangeRequest" }>,
 ): Promise<void> {
-  const reader = slot.readers.get(raw.sessionId);
-  if (!reader) {
+  const registered = slot.readers.get(raw.sessionId);
+  if (!registered) {
     sendRangeErrorOrTerminate(
       slot,
       raw.rangeId,
@@ -266,8 +346,30 @@ async function handleRangeRequest(
   const rpcSignal =
     raw.rpcId !== undefined ? slot.rpcAborts.get(raw.rpcId)?.signal : undefined;
   try {
-    const bytes = await reader.read(raw.offset, raw.length, rpcSignal);
+    assertReaderVersionUnchanged(registered);
+    if (registered.rangeRequestLimit !== undefined) {
+      const used = registered.rangeRequestUsed ?? 0;
+      if (used >= registered.rangeRequestLimit) {
+        registered.rangeRequestExceeded = true;
+        throw new DocumentError(
+          "probe-budget-exceeded",
+          `Quick inspect exceeded maxRangeRequests (${registered.rangeRequestLimit})`,
+          "",
+          -1,
+          "input",
+        );
+      }
+      registered.rangeRequestUsed = used + 1;
+    }
+    const bytes = await registered.reader.read(
+      raw.offset,
+      raw.length,
+      rpcSignal,
+    );
+    assertReaderVersionUnchanged(registered);
     const copied = copyRangeBytes(bytes, raw.length);
+    registered.rangeRequests += 1;
+    registered.bytesRead += copied.byteLength;
     const posted = safePostRangeReply(slot, {
       kind: "rangeReply",
       rangeId: raw.rangeId,
@@ -285,6 +387,129 @@ async function handleRangeRequest(
   }
 }
 
+function safePostBudgetReply(
+  slot: WorkerSlot,
+  payload:
+    | {
+        readonly kind: "budgetReply";
+        readonly budgetId: number;
+        readonly grantedBytes: number;
+        readonly effectiveCap: number;
+        readonly availableBytes: number;
+      }
+    | {
+        readonly kind: "budgetReply";
+        readonly budgetId: number;
+        readonly error: WorkerErrorPayload;
+      }
+    | {
+        readonly kind: "budgetExpandReply";
+        readonly expandId: number;
+        readonly grantedBytes: number;
+        readonly effectiveCap: number;
+        readonly availableBytes: number;
+      }
+    | {
+        readonly kind: "budgetExpandReply";
+        readonly expandId: number;
+        readonly error: WorkerErrorPayload;
+      },
+): boolean {
+  if (slot.terminated) return false;
+  try {
+    slot.worker.postMessage(payload);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function handleBudgetExpand(
+  slot: WorkerSlot,
+  raw: Extract<WorkerMessage, { kind: "budgetExpand" }>,
+): void {
+  const lease = slot.budgetLeases.get(raw.budgetId);
+  if (!lease) {
+    safePostBudgetReply(slot, {
+      kind: "budgetExpandReply",
+      expandId: raw.expandId,
+      error: serializeErrorPayload(
+        new DocumentError(
+          "closed-session",
+          "Budget lease is no longer active",
+          "",
+          -1,
+          "draw",
+        ),
+      ),
+    });
+    return;
+  }
+  try {
+    lease.expand(raw.deltaBytes, raw.maxPoolBytes);
+    safePostBudgetReply(slot, {
+      kind: "budgetExpandReply",
+      expandId: raw.expandId,
+      grantedBytes: lease.bytes,
+      effectiveCap: lease.effectiveCap,
+      availableBytes: sharedRenderBudgetPool.availableBytes(raw.maxPoolBytes),
+    });
+  } catch (error) {
+    safePostBudgetReply(slot, {
+      kind: "budgetExpandReply",
+      expandId: raw.expandId,
+      error: serializeErrorPayload(error),
+    });
+  }
+}
+
+async function handleBudgetAcquire(
+  slot: WorkerSlot,
+  raw: Extract<WorkerMessage, { kind: "budgetAcquire" }>,
+): Promise<void> {
+  const rpcSignal =
+    raw.rpcId !== undefined ? slot.rpcAborts.get(raw.rpcId)?.signal : undefined;
+  try {
+    const lease = await sharedRenderBudgetPool.acquire(
+      raw.bytes,
+      rpcSignal,
+      raw.maxPoolBytes,
+    );
+    if (
+      slot.terminated ||
+      rpcSignal?.aborted ||
+      (raw.rpcId !== undefined && !slot.pending.has(raw.rpcId))
+    ) {
+      lease.release();
+      safePostBudgetReply(slot, {
+        kind: "budgetReply",
+        budgetId: raw.budgetId,
+        error: serializeErrorPayload(abortedError()),
+      });
+      return;
+    }
+    slot.budgetLeases.set(raw.budgetId, lease);
+    if (
+      !safePostBudgetReply(slot, {
+        kind: "budgetReply",
+        budgetId: raw.budgetId,
+        grantedBytes: lease.bytes,
+        effectiveCap: lease.effectiveCap,
+        availableBytes: sharedRenderBudgetPool.availableBytes(raw.maxPoolBytes),
+      })
+    ) {
+      slot.budgetLeases.delete(raw.budgetId);
+      lease.release();
+    }
+  } catch (error) {
+    safePostBudgetReply(slot, {
+      kind: "budgetReply",
+      budgetId: raw.budgetId,
+      error: serializeErrorPayload(error),
+    });
+  }
+}
+
 function createSlot(): WorkerSlot {
   const worker = new Worker(workerUrl);
   const slot: WorkerSlot = {
@@ -292,6 +517,7 @@ function createSlot(): WorkerSlot {
     pending: new Map(),
     rpcAborts: new Map(),
     readers: new Map(),
+    budgetLeases: new Map(),
     activeSessions: 0,
     terminated: false,
     idleTimer: null,
@@ -303,6 +529,22 @@ function createSlot(): WorkerSlot {
       void handleRangeRequest(slot, raw).catch((error) => {
         sendRangeErrorOrTerminate(slot, raw.rangeId, error);
       });
+      return;
+    }
+    if (raw.kind === "budgetAcquire") {
+      void handleBudgetAcquire(slot, raw);
+      return;
+    }
+    if (raw.kind === "budgetExpand") {
+      handleBudgetExpand(slot, raw);
+      return;
+    }
+    if (raw.kind === "budgetRelease") {
+      const lease = slot.budgetLeases.get(raw.budgetId);
+      if (lease) {
+        slot.budgetLeases.delete(raw.budgetId);
+        lease.release();
+      }
       return;
     }
     if (raw.kind === "reply") {
@@ -374,6 +616,7 @@ export function rpc<T>(
   payload: Record<string, unknown>,
   options?: {
     readonly signal?: AbortSignal | undefined;
+    readonly withCancelFlag?: boolean | undefined;
   },
 ): Promise<T> {
   const signal = options?.signal;
@@ -383,11 +626,27 @@ export function rpc<T>(
   if (slot.terminated) {
     return Promise.reject(workerTerminatedError());
   }
+  let cancelBuffer: SharedArrayBuffer | undefined;
+  let cancelFlag: Int32Array | undefined;
+  if (
+    options?.withCancelFlag &&
+    typeof SharedArrayBuffer === "function" &&
+    typeof Atomics === "object"
+  ) {
+    try {
+      cancelBuffer = new SharedArrayBuffer(4);
+      cancelFlag = new Int32Array(cancelBuffer);
+    } catch {
+      cancelBuffer = undefined;
+      cancelFlag = undefined;
+    }
+  }
   return new Promise<T>((resolve, reject) => {
     const id = nextRpcId++;
     const abortController = new AbortController();
     // Keep the RPC pending until the worker confirms either cancellation or commit.
     const onAbort = () => {
+      if (cancelFlag) Atomics.store(cancelFlag, 0, 1);
       abortController.abort();
       if (!slot.pending.has(id) || slot.terminated) return;
       try {
@@ -413,7 +672,11 @@ export function rpc<T>(
     });
     updateWorkerRef(slot);
     try {
-      slot.worker.postMessage({ ...payload, id });
+      slot.worker.postMessage({
+        ...payload,
+        id,
+        ...(cancelBuffer !== undefined ? { cancelBuffer } : {}),
+      });
     } catch (error) {
       signal?.removeEventListener("abort", onAbort);
       slot.pending.delete(id);

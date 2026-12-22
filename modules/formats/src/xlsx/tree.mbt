@@ -171,6 +171,9 @@ fn Tree::sheet_root(self : Tree) -> @xml.Node raise @failure.Failure {
 }
 
 ///|
+const MaxEncodedCellTextUnits : Int32 = 229369
+
+///|
 fn Tree::text(self : Tree, id : Int32) -> (String, Bool) raise @failure.Failure {
   let runs = self.all(id, "r")
   let rich = !runs.is_empty() || !self.all(id, "rPh").is_empty()
@@ -181,10 +184,14 @@ fn Tree::text(self : Tree, id : Int32) -> (String, Bool) raise @failure.Failure 
   } else {
     self.one(id, "t").map(node => node.text).unwrap_or("")
   }
-  guard text.length() <= 32767 else {
+  guard text.length() <= MaxEncodedCellTextUnits else {
     @failure.reject("limit-exceeded", "Cell string exceeds budget")
   }
-  (decode_text(text), rich)
+  let decoded = decode_text(text)
+  guard decoded.length() <= 32767 else {
+    @failure.reject("limit-exceeded", "Cell string exceeds budget")
+  }
+  (decoded, rich)
 }
 
 ///|

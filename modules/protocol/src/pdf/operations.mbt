@@ -26,7 +26,7 @@ fn fop(
 
 ///|
 pub fn operations() -> Array[@common.OperationSpec] {
-  [
+  let ops : Array[@common.OperationSpec] = [
     // Internal transport & lifecycle
     fop(
       "inputLimits",
@@ -630,4 +630,6 @@ pub fn operations() -> Array[@common.OperationSpec] {
       revision=ExplicitRevision,
     ),
   ]
+  ops.append(p26_p28_operations())
+  ops
 }

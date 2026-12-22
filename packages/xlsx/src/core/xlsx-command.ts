@@ -9,6 +9,7 @@ import { xlsxSheetCommands } from "./xlsx-command-sheet.js";
 import { xlsxDrawingCommands } from "./xlsx-command-drawing.js";
 import { xlsxCommentCommands } from "./xlsx-command-comment.js";
 import { xlsxWhatIfCommands } from "./xlsx-what-if.js";
+import { xlsxP26P28Commands } from "./xlsx-p26-p28.js";
 import {
   expandXlsxViewport,
   type CompactXlsxViewport,
@@ -20,6 +21,7 @@ export const xlsxCommands = {
   ...xlsxDrawingCommands,
   ...xlsxCommentCommands,
   ...xlsxWhatIfCommands,
+  ...xlsxP26P28Commands,
 };
 
 export type XlsxCommand = {
@@ -89,7 +91,10 @@ type XlsxCmdArg<K extends XlsxDirectOperation> = Parameters<
   (typeof xlsxCommands)[K]
 >[1] extends undefined
   ? Record<never, never>
-  : Parameters<(typeof xlsxCommands)[K]>[1];
+  : undefined extends Parameters<(typeof xlsxCommands)[K]>[1]
+    ? | Record<never, never>
+      | Exclude<Parameters<(typeof xlsxCommands)[K]>[1], undefined>
+    : Parameters<(typeof xlsxCommands)[K]>[1];
 type XlsxRequestMismatches = {
   [K in XlsxDirectOperation]: XlsxCmdArg<K> extends ProtocolXlsxRequestMap[K]
     ? never

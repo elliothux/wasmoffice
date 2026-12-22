@@ -1,5 +1,17 @@
 import type { PdfCommand, PdfQuery, PdfResult } from "@wasmoffice/pdf/core";
-import { DocumentError } from "@wasmoffice/wasm";
+import { DocumentError, type InspectReport } from "@wasmoffice/wasm";
+import {
+  streamBlocks,
+  streamSearchText,
+  type ExtractBlocksOptions,
+  type PdfExtractedBlockItem,
+  type SearchTextOptions,
+  type SearchTextStream,
+} from "./extract.js";
+import {
+  inspectOpenSession,
+  type NodeSessionInspectOptions,
+} from "./inspect.js";
 import type {
   NodeCallOptions,
   NodeCreateOptions,
@@ -10,7 +22,16 @@ import type {
   NodeSaveTarget,
   NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle } from "./pool.js";
+import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
+import {
+  renderPages,
+  renderTarget,
+  renderThumbnail,
+  type RenderedImage,
+  type RenderOptions,
+  type RenderPagesOptions,
+  type RenderThumbnailOptions,
+} from "./render.js";
 
 export interface PdfPageInfo {
   readonly id: string;
@@ -41,10 +62,12 @@ export interface PdfSearchHit {
 
 /** High-level Node.js SDK session for PDF documents. */
 export class Pdf {
+  readonly format = "pdf" as const;
   private readonly handle: NodeSessionHandle;
 
   private constructor(handle: NodeSessionHandle) {
     this.handle = handle;
+    registerSessionOwner(this, handle);
   }
 
   static async create(options?: NodeCreateOptions): Promise<Pdf> {
@@ -62,6 +85,37 @@ export class Pdf {
 
   get revision(): number {
     return this.handle.revision;
+  }
+
+  get isClosed(): boolean {
+    return this.handle.isClosed;
+  }
+
+  inspect(options?: NodeSessionInspectOptions): Promise<InspectReport> {
+    return inspectOpenSession(this.handle, options);
+  }
+
+  renderThumbnail(options?: RenderThumbnailOptions): Promise<RenderedImage> {
+    return renderThumbnail(this.handle, options);
+  }
+
+  render(options: RenderOptions): Promise<RenderedImage> {
+    return renderTarget(this.handle, options);
+  }
+
+  renderPages(options?: RenderPagesOptions): AsyncIterable<RenderedImage> {
+    return renderPages(this.handle, options);
+  }
+
+  blocks(options?: ExtractBlocksOptions): AsyncIterable<PdfExtractedBlockItem> {
+    return streamBlocks(
+      this.handle,
+      options,
+    ) as AsyncIterable<PdfExtractedBlockItem>;
+  }
+
+  searchText(query: string, options?: SearchTextOptions): SearchTextStream {
+    return streamSearchText(this.handle, query, options);
   }
 
   execute<C extends PdfCommand>(

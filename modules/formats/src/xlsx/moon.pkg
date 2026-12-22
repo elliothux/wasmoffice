@@ -14,9 +14,16 @@ import {
   "moonbitlang/core/double",
   "moonbitlang/core/random",
   "moonbitlang/core/sorted_set",
+  "moonbitlang/core/sorted_map",
   "moonbitlang/core/immut/hashmap" @tile_map,
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/base64",
   "moonbit-community/ucd",
 }
+
+import {
+  "moonbitlang/x/fs",
+  "moonbit-community/flate",
+  "moonbit-community/flate/checksum",
+} for "wbtest"

@@ -147,6 +147,52 @@ fn raster_identity(
 }
 
 ///|
+/// Register image header metadata without allocating or decoding RGBA pixels.
+/// Provide `source` for content-hashed identities (e.g. TIFF) or `identity` for
+/// procedural resources (e.g. outer shadows).
+pub fn Images::add_header(
+  self : Images,
+  key : String,
+  width : Int32,
+  height : Int32,
+  source? : Bytes,
+  identity? : String,
+  variant~ : String = "",
+) -> ImageResource? raise @failure.Failure {
+  guard !key.is_empty() && key.length() <= 256 else {
+    @failure.reject("invalid-image", "Invalid image key")
+  }
+  guard width > 0 &&
+    width <= ImageDimension &&
+    height > 0 &&
+    height <= ImageDimension else {
+    return None
+  }
+  if self.entries.get(key) is Some(image) {
+    self.touch_order(key)
+    return Some(image)
+  }
+  let resolved_identity = match identity {
+    Some(id) if !id.is_empty() => variant + id
+    _ =>
+      match source {
+        Some(bytes) =>
+          variant + raster_identity(width, height, bytes, encoded=true)
+        None => variant + key
+      }
+  }
+  let image : ImageResource = {
+    identity: resolved_identity,
+    width,
+    height,
+    rgba: b"",
+  }
+  self.entries[key] = image
+  self.touch_order(key)
+  Some(image)
+}
+
+///|
 /// This entry is sufficient for layout and browser display. Pixel-based export
 /// can replace it with a decoded resource on demand.
 pub fn Images::add_source(

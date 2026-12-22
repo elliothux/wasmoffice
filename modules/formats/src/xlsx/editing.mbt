@@ -45,9 +45,16 @@ fn Sheet::cell_xml(
   let qualified = original
     .map(node => node.qualified)
     .unwrap_or_else(() => {
-      tree.nodes[self.data].qualified[:tree.nodes[self.data].qualified.length() -
-      9].to_owned() +
-      "c"
+      match self.rows.get(address.row) {
+        Some(row_id) => {
+          let row_q = tree.nodes[row_id].qualified
+          row_q[:row_q.length() - 3].to_owned() + "c"
+        }
+        None =>
+          tree.nodes[self.data].qualified[:tree.nodes[self.data].qualified.length() -
+          9].to_owned() +
+          "c"
+      }
     })
   let prefix = qualified[:qualified.length() - 1].to_owned()
   let before = original.map(node => {
@@ -155,133 +162,6 @@ fn insertion(node : @xml.Node, content : String) -> @xml.SourceChange {
 }
 
 ///|
-fn Sheet::prepare(
-  self : Sheet,
-  updates : Map[String, CellContent],
-  styles~ : Map[String, Int32] = Map([]),
-  preserve_values~ : Bool = false,
-  fragments~ : Map[String, String] = Map([]),
-) -> (@xml.Document, @xml.Edit) raise @failure.Failure {
-  guard !self.is_chart() else {
-    @failure.reject("protected-content", "Chart sheets have no cells")
-  }
-  let tree = self
-    .cell_edit_tree(self.document, updates)
-    .map(scope => scope.0)
-    .unwrap_or_else(() => Tree::new(self.document))
-  fn markup(
-    address : Address,
-    value : CellContent,
-  ) -> String raise @failure.Failure {
-    let name = address.name()
-    fragments
-    .get(name)
-    .unwrap_or_else(() => {
-      self.cell_xml(tree, address, value, style=styles.get(name))
-    })
-  }
-  let changes : Array[@xml.SourceChange] = []
-  let pending : Map[Int32, Array[(Address, CellContent)]] = Map([])
-  for name, value in updates {
-    let address = Address::parse(name)
-    if self.cells.get(name) is Some(cell) {
-      let node = tree.nodes[cell.node]
-      if preserve_values && styles.get(name) is Some(style) {
-        changes.append(metadata_changes(node, [("s", style.to_string())]))
-        continue
-      }
-      let row = tree.nodes[node.parent]
-      changes.push({
-        node: row.id,
-        offset: node.start - row.start,
-        length: node.end - node.start,
-        xml: markup(address, value),
-      })
-    } else if value.value != Blank ||
-      value.formula is Some(_) ||
-      styles.contains(name) {
-      if pending.get(address.row) is Some(items) {
-        items.push((address, value))
-      } else {
-        pending[address.row] = [(address, value)]
-      }
-    }
-  }
-  // Combine insertions at the same source offset into one XML patch.
-  let insertions : Map[(Int32, Int32), String] = Map([])
-  let row_numbers = pending.keys().collect()
-  row_numbers.sort()
-  for row_number in row_numbers {
-    let items = pending[row_number]
-    items.sort_by((a, b) => a.0.column.compare(b.0.column))
-    if self.rows.get(row_number) is Some(row_id) {
-      let row = tree.nodes[row_id]
-      for (address, value) in items {
-        let next = self.cell_columns
-          .get(row_number)
-          .unwrap_or([])
-          .iter()
-          .find_first(column => column > address.column)
-          .map(column => {
-            tree.nodes[self.cells.at_address({ row: row_number, column, }).node]
-          })
-        let offset = next
-          .map(node => node.start - row.start)
-          .unwrap_or(
-            if row.empty {
-              row.opening_end - row.start - 2
-            } else {
-              row.closing_start - row.start
-            },
-          )
-        let key = (row_id, offset)
-        insertions[key] = insertions.get(key).unwrap_or("") +
-          markup(address, value)
-      }
-    } else {
-      let data = tree.nodes[self.data]
-      let prefix = data.qualified[:data.qualified.length() - 9].to_owned()
-      let content = items.map(item => markup(item.0, item.1)).join("")
-      let row = "<\{prefix}row r=\"\{row_number}\">\{content}</\{prefix}row>"
-      let next = tree
-        .all(self.data, "row")
-        .iter()
-        .find_first(node => {
-          natural(node.attribute("r").unwrap_or("0"), WorksheetRows) >
-          row_number
-        })
-      let offset = next
-        .map(node => node.start - data.start)
-        .unwrap_or(
-          if data.empty {
-            data.opening_end - data.start - 2
-          } else {
-            data.closing_start - data.start
-          },
-        )
-      let key = (self.data, offset)
-      insertions[key] = insertions.get(key).unwrap_or("") + row
-    }
-  }
-  for (id, offset), content in insertions {
-    let node = tree.nodes[id]
-    if node.empty {
-      changes.push(insertion(node, content))
-    } else {
-      changes.push({ node: id, offset, length: 0, xml: content, })
-    }
-  }
-  self.document.edit_source(
-    changes,
-    defer_source=styles.is_empty() &&
-      !preserve_values &&
-      pending.is_empty() &&
-      fragments.is_empty() &&
-      !changes.is_empty(),
-  )
-}
-
-///|
 /// Resolve a single A1 cell address to its merged-cell anchor address.
 pub fn Session::cell_anchor(
   self : Session,
@@ -313,9 +193,12 @@ pub fn Session::replace(
   accept_warnings~ : Bool = false,
   date~ : String? = None,
 ) -> Json raise @failure.Failure {
-  self.with_command_date(revision, date, () => {
-    self.replace_current(sheet, range, values, literal, accept_warnings)
-  })
+  self.with_command_date(
+    revision,
+    date,
+    () => self.replace_current(sheet, range, values, literal, accept_warnings),
+    complete=!self.is_sparse_sheet(sheet),
+  )
 }
 
 ///|
@@ -334,6 +217,36 @@ fn Session::replace_current(
     @failure.reject("protected-content", self.read_only)
   }
   let index = self.sheet_index(sheet)
+  if self.is_sparse_sheet(sheet) {
+    let fp = replace_command_fingerprint(
+      sheet, range, values, literal, accept_warnings,
+    )
+    let skip = match self.row_blocks {
+      Some(b) if b.part == sheet =>
+        b.materialize_fallback == Some((self.revision, fp))
+      _ => false
+    }
+    if !skip {
+      if self.try_replace_sparse(
+          index, sheet, range, values, literal, accept_warnings,
+        )
+        is Some(result) {
+        return result
+      }
+    }
+    if self.row_blocks is Some(b) && b.part == sheet {
+      b.materialize_fallback = Some((self.revision, fp))
+    }
+    self.finish_row_blocks() catch {
+      @failure.Failure(code="source-range-required", ..) as err => raise err
+      err => {
+        if self.row_blocks is Some(b) && b.part == sheet {
+          b.materialize_fallback = None
+        }
+        raise err
+      }
+    }
+  }
   let current = self.sheets[index]
   let parsed = Range::parse(range)
   let target = if parsed.top == parsed.bottom && parsed.left == parsed.right {
@@ -465,13 +378,154 @@ pub fn Session::undo(
   revision : Int32,
   redo~ : Bool = false,
 ) -> Json raise @failure.Failure {
-  self.check_revision(revision)
+  self.check_revision(revision, complete=false)
   let source = if redo { self.redo } else { self.history }
   let target = if redo { self.history } else { self.redo }
   guard source.last() is Some(entry) else { return self.query() }
   guard self.revision < 2147483647 else {
     @failure.reject("limit-exceeded", "Workbook revision exhausted")
   }
+  if !entry.sparse_deltas.is_empty() {
+    let edited_sheet_id = entry.sparse_deltas[0].sheet_id
+    let target_sel = if redo { entry.after } else { entry.before }
+    let (target_sheet, target_range) = target_sel.active
+    let target_idx = self.sheet_index(target_sheet)
+    let all_areas = [..target_sel.prior_areas, target_range]
+    if self.is_sparse_sheet(edited_sheet_id) {
+      if self.is_sparse_sheet(target_sheet) {
+        let (next_edits, next_caches) = preview_sparse_history_maps(
+          self.sheets[target_idx],
+          entry,
+          redo,
+        )
+        let extra_meta_rows = edited_rows_in_areas(next_edits, all_areas)
+        let (raw_cells, raw_row_styles, raw_hidden) = self.read_sparse_areas(
+          target_idx,
+          all_areas,
+          max_cells=4096,
+          apply_overlay=false,
+          extra_meta_rows~,
+          cache_tag=if redo { 3 } else { 2 },
+        )
+        let active_cells = overlay_sparse_maps(
+          next_edits, next_caches, target_range, raw_cells,
+        )
+        guard active_cells.length() <= 4096 else {
+          @failure.reject(
+            "limit-exceeded", "Query exceeds 4096 cells; request a smaller rectangle",
+          )
+        }
+        let prior_opt = if target_sel.prior_areas.is_empty() {
+          None
+        } else {
+          let prior_cells : Map[(Int32, Int32), Cell] = Map([])
+          for area in target_sel.prior_areas {
+            let sub = overlay_sparse_maps(
+              next_edits, next_caches, area, raw_cells,
+            )
+            for k, v in sub {
+              prior_cells[k] = v
+            }
+          }
+          let allowed : Set[(Int32, Int32)]? = bounded_area_cells(
+            all_areas,
+            CellFragmentCells,
+          ).map(addrs => {
+            let s : Set[(Int32, Int32)] = Set([])
+            for a in addrs {
+              s.insert((a.row, a.column))
+            }
+            s
+          })
+          let seen : Set[(Int32, Int32)] = Set([])
+          for coord, _ in prior_cells {
+            if allowed.map(s => s.contains(coord)).unwrap_or(true) &&
+              !seen.contains(coord) {
+              guard seen.length() < 4096 else {
+                @failure.reject(
+                  "limit-exceeded", "Statistics selection exceeds 4096 cells",
+                )
+              }
+              seen.insert(coord)
+            }
+          }
+          for coord, _ in active_cells {
+            if allowed.map(s => s.contains(coord)).unwrap_or(true) &&
+              !seen.contains(coord) {
+              guard seen.length() < 4096 else {
+                @failure.reject(
+                  "limit-exceeded", "Statistics selection exceeds 4096 cells",
+                )
+              }
+              seen.insert(coord)
+            }
+          }
+          Some((prior_cells, raw_hidden))
+        }
+        self.apply_sparse_history(entry, redo)
+        self.finish_history_transition(entry, redo, source, target, target_sel)
+        return self.query_with_prefetched(
+          prefetched=Some((active_cells, raw_row_styles, raw_hidden)),
+          prefetched_prior=prior_opt,
+        )
+      }
+      // Cross-sheet undo/redo: edited sheet is sparse, restored selection sheet is non-sparse.
+      let mut preview_target = self.sheets[target_idx]
+      let matching_edits = (if redo { entry.edits } else { entry.edits.rev() }).filter(pair => {
+          pair.0 == target_sheet
+        },
+      )
+      if !matching_edits.is_empty() {
+        let mut doc = preview_target.document
+        for (_, edit) in matching_edits {
+          doc = doc.apply(edit, forward=redo)
+        }
+        preview_target = Sheet::read(
+          preview_target.id,
+          preview_target.name,
+          preview_target.state,
+          doc,
+          self.strings,
+          self.styles.length(),
+        )
+      }
+      validate_non_sparse_selection_budget(
+        preview_target.cells,
+        target_range,
+        target_sel.prior_areas,
+        all_areas,
+      )
+      self.apply_sparse_history(entry, redo)
+      self.finish_history_transition(entry, redo, source, target, target_sel)
+      return self.query_with_prefetched()
+    }
+    let (next_sheets, next_calc, new_mat) = self.prepare_materialized_sparse_history(
+      entry, redo,
+    )
+    validate_non_sparse_selection_budget(
+      next_sheets[target_idx].cells,
+      target_range,
+      target_sel.prior_areas,
+      all_areas,
+    )
+    if new_mat is Some((recorded, added_bytes)) {
+      let new_entry_bytes = entry.bytes.to_int64() + added_bytes
+      guard new_entry_bytes <= 4194304L else {
+        @failure.reject(
+          "limit-exceeded", "Materialized history edit exceeds history payload budget",
+        )
+      }
+      entry.materialized_edits = Some((redo, recorded))
+      entry.bytes = new_entry_bytes.to_int()
+      self.history_bytes += added_bytes.to_int()
+    }
+    self.sheets = next_sheets
+    self.calculation = Some(next_calc)
+    self.finish_history_transition(entry, redo, source, target, target_sel)
+    self.trim_history_to_budget(redo)
+    return self.query_with_prefetched()
+  }
+  self.finish_row_blocks()
   let sheets = self.sheets.copy()
   let mut workbook = self.workbook
   let parts = self.parts.copy()
@@ -680,9 +734,33 @@ pub fn Session::undo(
 
 ///|
 pub fn Session::save(self : Session) -> Bytes raise @failure.Failure {
-  let (replacements, removed) = self.output_plan()
-  let output = self.opc.save(replacements, removed~)
-  let checked = @opc.Package::open(output, self.budget)
+  let writer = self.start_stream_save()
+  let parts : Array[Bytes] = []
+  let mut total = 0L
+  for ;; {
+    let more = writer.write_next((_, bytes) => {
+      total += bytes.length().to_int64()
+      guard total <= self.budget.output_bytes && total <= 2147483647L else {
+        writer.cancel()
+        @failure.reject(
+          "limit-exceeded", "Output exceeds in-memory save budget",
+        )
+      }
+      parts.push(bytes.to_owned())
+    })
+    if !more {
+      break
+    }
+  }
+  guard writer.is_validated() else {
+    @failure.reject("invalid-operation", "Save was not validated")
+  }
+  let output = join_raw_bytes(parts, limit=self.budget.output_bytes)
+  let checked = @opc.Package::open(output, {
+    ..self.budget,
+    file_bytes: self.budget.output_bytes,
+    retained_bytes: @archive.fit_budget_i32(self.budget.output_bytes),
+  })
   checked.close()
   output
 }
@@ -691,8 +769,8 @@ pub fn Session::save(self : Session) -> Bytes raise @failure.Failure {
 pub fn Session::start_stream_save(
   self : Session,
 ) -> @archive.StreamWriter raise @failure.Failure {
-  let (replacements, removed) = self.output_plan()
-  self.opc.start_stream(replacements, removed~)
+  let (replacements, removed, streamed) = self.output_plan_stream()
+  self.opc.start_stream(replacements, removed~, streamed~)
 }
 
 ///|
