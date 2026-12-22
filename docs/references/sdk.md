@@ -2,7 +2,7 @@
 
 **当前目标（2026-11-11）：复刻 GenOffice 的文档、表格、PPT、PDF，交付浏览器即插即用的全功能 SDK。** 同时提供可独立使用的无 UI 逻辑接口和完整、可组合的编辑组件。文档逻辑尽可能归 MoonBit/Wasm，便于脱离浏览器运行。本地 `references/genoffice` 源码用于核对功能与 UI 交互，App 仅用于视觉对比验收和交互参考。Office 能力、布局、算法与兼容行为仍优先参考 ONLYOFFICE，其次 LibreOffice。目标覆盖读取、呈现、交互编辑、程序化操作、保存及转换；已交付阶段的限定范围不构成最终产品上限。
 
-项目未发布，当前有 0 个用户。现有基础包括 [P0 文本 POC](../implemented/p0-project-foundation.md)、[P1 字体/塑形](../implemented/p1-sdk-foundation.md)、[P2 窄 DOCX 读写](../implemented/p2-format-foundation.md)、[P3 有限预览/PDF](../implemented/p3-docx-preview.md)及 [P4 限定 DOCX 编辑](../implemented/p4-docx-editing.md)。实际 API 与支持面见[开发说明](development.md)和[格式合同](formats.md)。未发布 API、模型和开发数据沿单一实现路径直接修改。
+项目处于 WIP。现有基础包括 [P0 文本 POC](../implemented/p0-project-foundation.md)、[P1 字体/塑形](../implemented/p1-sdk-foundation.md)、[P2 窄 DOCX 读写](../implemented/p2-format-foundation.md)、[P3 有限预览/PDF](../implemented/p3-docx-preview.md)及 [P4 限定 DOCX 编辑](../implemented/p4-docx-editing.md)。实际 API 与支持面见[开发说明](development.md)和[格式合同](formats.md)。未发布 API、模型和开发数据沿单一实现路径直接修改。
 
 [P5 XLSX](../implemented/p5-xlsx-editing.md)已交付限定网格、值/公式编辑、保存与基础打印。XLSX 沿用本合同与 [R0](../implemented/r0-renderer-foundation.md) 的核心/Renderer 分工，支持边界归格式合同。
 
@@ -32,11 +32,13 @@ P16 的计算、透视和视图状态由 XLSX 核心管理。Web 宿主传递拆
 | P1 兼容与性能 | 扩大真实文件、格式变体、复杂排版、公式与效果覆盖，改善大文件交互和资源占用 | 基于功能差距和实测瓶颈优化，不先建性能平台或扩大浏览器矩阵 |
 | P2 次要与外围能力 | AI 集成、协作、Diff、外部服务及次要平台接入 | 保留在完整目标中，独立于 P0/P1 交付；本地批注和修订编辑属于 P0 |
 
-“功能优先级 P0/P1/P2”与“阶段 P0–P42”是两套标记。已完成阶段保留编号，待实现阶段按实施顺序编号；阶段顺序和任务归属只在[路线图](roadmap.md)维护。当前格式支持见[格式合同](formats.md)。
+“功能优先级 P0/P1/P2”与“阶段 P0–P47”是两套标记。已完成阶段保留编号，待实现阶段按实施顺序编号；阶段顺序和任务归属只在[路线图](roadmap.md)维护。当前格式支持见[格式合同](formats.md)。
 
 ### 首版 SDK 与公开接口
 
-首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。对外 registry 发布仍归 [P35](../p35-sdk-distribution.md)。现有调用见[开发说明](development.md)。
+首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。npm 已发布九包 `0.0.1`。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
+
+后续在现有格式入口上增加 [P26 通用入口](../p26-unified-document-api.md)。[P27 无 DOM 绘制](../p27-headless-rendering.md)与 Web 共用场景语义。[P28 结构化读取](../p28-structured-extraction.md)统一跨端定位。[P29](../p29-runtime-embedding.md) 按环境记录实测范围。这些接口均为计划，不能据此推断 `0.0.1` 已提供。
 
 从业务调用方核对包名、子路径、同步或异步约定、输入输出、资源、保存与错误。内部布局、生成器和传输变化应保持业务调用方式稳定。新增能力优先使用可选参数或新增入口。必要的破坏性调整须列出受影响调用并一次迁完，不维护旧 API 垫片。
 
@@ -114,7 +116,7 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 ### WasmGC 与传统 WASM
 
 - 传统 WASM 主要在线性内存中表示数据，由模块携带分配器、引用计数或 GC；WasmGC 使用运行时管理的结构体、数组和引用。MoonBit 同时提供相应编译目标。
-- 浏览器与 Node.js 首版共用 WasmGC 构建路径。传统 WASM 是 [P33](../p33-native-cli.md) 跨宿主遇到已证实的限制时再验证的编译选项，不提前建立双后端维护体系。
+- 浏览器与 Node.js 首版共用 WasmGC 构建路径。传统 WASM 是 [P37](../p37-native-cli.md) 跨宿主遇到已证实的限制时再验证的编译选项，不提前建立双后端维护体系。
 - WasmGC 对象不等于普通 JS 对象，也不能直接作为 C 指针使用；字节输入、字符串和批量结果需要明确的边界转换。
 - 支持 WasmGC 不等于支持 JS string builtins。是否启用后者，以目标浏览器和后续非浏览器运行时实测为依据。
 - 同一份核心源码不等于同一个二进制可在所有宿主直接运行。WASM 特性、imports、导出类型和运行入口必须一起匹配。

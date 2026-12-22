@@ -9,9 +9,14 @@ React 入口统一由 `@wasmoffice/react/<format>` 提供，导出 `DocxEditor`�
 
 ```tsx
 import { useRef } from "react";
-import { DocxEditor, type MountedEditor } from "@wasmoffice/react/docx";
+import { DocxEditor, type MountedEditor, type SavedDocument } from "@wasmoffice/react/docx";
 
-export function MyDocx({ bytes }: { bytes: Uint8Array }) {
+type Props = {
+  bytes: Uint8Array;
+  persist: (output: SavedDocument) => Promise<void>;
+};
+
+export function MyDocx({ bytes, persist }: Props) {
   const ref = useRef<MountedEditor>(null);
   return (
     <div style={{ height: 680 }}>
@@ -21,14 +26,14 @@ export function MyDocx({ bytes }: { bytes: Uint8Array }) {
         locale="en-US"
         theme="dark"
         mode="edit"
-        onSave={async (saved) => {
-          console.log(saved.name, saved.revision);
-        }}
+        onSave={persist}
       />
     </div>
   );
 }
 ```
+
+宿主实现 `persist`。若输出含 `stream`，先完整读到结束。仅在写入成功后兑现 Promise。失败时抛出错误，编辑器会保留未保存状态。
 
 容器必须具有可测量的高度。组件卸载时会自动释放实例与 Worker；若需先提示用户保存未提交修改，请在卸载前调用 `ref.current?.close()`。
 

@@ -101,14 +101,14 @@ BetterOffice 的源码测试还覆盖：队列前序输入完成后再执行命�
 | 纯逻辑会话与类型命令 | [DOCX core](../../packages/docx/src/core/index.ts)、[FoundationSession](../../packages/docx/src/core/foundation.ts) | 保留领域语义；为常用操作整理易发现的入口 |
 | Worker 无 UI 客户端 | [DOCX FoundationClient](../../packages/docx/src/web/foundation.ts) | 将其作为独立交付检查，审计整个依赖链而非只看类名 |
 | 编辑快照和保存凭据 | [editor-state](../../packages/web-core/src/editor-state.ts) | 保留 documentId/revision、不可变快照和保存结果归属校验 |
-| 默认挂载与释放 | [UI mountProduct](../../packages/ui/src/index.ts)、[DOCX mountEditor](../../packages/docx/src/react/index.tsx) | 提炼共同生命周期，让 React 和命令式挂载使用同一路径 |
+| 默认挂载与释放 | [UI mountProduct](../../packages/ui/src/index.ts)、[DOCX mountEditor](../../packages/react/src/docx/index.tsx) | 提炼共同生命周期，让 React 和命令式挂载使用同一路径 |
 | 文件菜单、对话框与稳定原生节点 | [controls](../../packages/ui/src/controls.tsx) | 继续使用 Base UI 与 NativeSlot，保留焦点、IME 和保存保护 |
 | Shadow DOM、主题与语言 | [UI 类型](../../packages/ui/src/types.ts)、[样式](../../packages/ui/src/styles/ui.css) | 把已有机制整理为可定制合同，避免要求宿主穿透内部 DOM |
 | 普通 JS 宿主示例 | [web-sdk 示例](../../examples/web-sdk/app.js) | 继续验证真实宿主保存；补无 UI 和 React 接入路径 |
 
 `react` 主入口当前返回命令式 `mountEditor`，不等于已交付可直接渲染的 `<DocxEditor />`。内部 `Product.render` 已有插槽，但参数包含 `EditorController`、`OwnedFile` 等内部所有权对象，不能直接当作稳定的外部组件协议。
 
-包目前为 `private: true`，并暴露多组 `./core/*`、`./web/*`、`./react/*` 通配路径。源码能导入与外部项目能使用发布产物是两件事。需要先做本地打包消费检查，发布另按授权执行。
+G4 实施前的包为 `private: true`，并暴露多组 `./core/*`、`./web/*`、`./react/*` 通配路径。源码能导入与外部项目能使用发布产物是两件事。需要先做本地打包消费检查，发布另按授权执行。
 
 ## 5. UI 与交互差距
 
@@ -130,7 +130,7 @@ BetterOffice 的源码测试还覆盖：队列前序输入完成后再执行命�
 
 ### 5.2 DOCX
 
-现有 `docx-format` 和属性面板已经连接大量格式、表格、引用、审阅和页面操作。本轮实际加粗与撤销成功。缺口主要是呈现顺序、上下文和参数选择方式。[现有格式面板](../../packages/docx/src/react/docx-format.tsx)
+现有 `docx-format` 和属性面板已经连接大量格式、表格、引用、审阅和页面操作。本轮实际加粗与撤销成功。缺口主要是呈现顺序、上下文和参数选择方式。[现有格式面板](../../packages/react/src/docx/docx-format.tsx)
 
 | 用户任务 | 当前差距 | 建议 UI 与完成条件 |
 | --- | --- | --- |
@@ -149,7 +149,7 @@ GenOffice 表格选择器与 BetterOffice 表格选择器均采用网格。Bette
 
 ### 5.3 XLSX
 
-调研时，UI 右侧集中表格、排序、筛选、透视和格式，底部集中工作表和行列管理。公式栏已有原生输入、地址定位和计算状态。实施后，Home 提供数字格式示例和边框预设，行列标题提供结构和尺寸菜单，公式栏复用核心函数目录提供补全。[格式面板](../../packages/xlsx/src/react/panels.tsx)、[公式栏](../../packages/xlsx/src/react/xlsx-formula.tsx)、[工作表控件](../../packages/xlsx/src/react/xlsx-sheets.tsx)
+调研时，UI 右侧集中表格、排序、筛选、透视和格式，底部集中工作表和行列管理。公式栏已有原生输入、地址定位和计算状态。实施后，Home 提供数字格式示例和边框预设，行列标题提供结构和尺寸菜单，公式栏复用核心函数目录提供补全。[格式面板](../../packages/react/src/xlsx/panels.tsx)、[公式栏](../../packages/react/src/xlsx/xlsx-formula.tsx)、[工作表控件](../../packages/react/src/xlsx/xlsx-sheets.tsx)
 
 | 用户任务 | 建议调整 |
 | --- | --- |
@@ -166,7 +166,7 @@ wasmoffice XLSX 在 960×720 视口的底部管理表单压缩了网格空间。
 
 ### 5.4 PPTX
 
-`PptxSlideList` 当前主要显示编号和标题按钮，前方还有导入与放映设置。顶部集中许多对象、结构和动画管理操作。已有对象选择和变换能力不需要重做；需要让用户从画面完成常用动作。[幻灯片导航](../../packages/pptx/src/react/pptx-slides.tsx)、[格式面板](../../packages/pptx/src/react/panels.tsx)
+`PptxSlideList` 当前主要显示编号和标题按钮，前方还有导入与放映设置。顶部集中许多对象、结构和动画管理操作。已有对象选择和变换能力不需要重做；需要让用户从画面完成常用动作。[幻灯片导航](../../packages/react/src/pptx/pptx-slides.tsx)、[格式面板](../../packages/react/src/pptx/panels.tsx)
 
 | 用户任务 | 建议调整 |
 | --- | --- |
@@ -183,7 +183,7 @@ wasmoffice XLSX 在 960×720 视口的底部管理表单压缩了网格空间。
 
 ### 5.5 PDF
 
-PDF 已有阅读、视图、页面、批注标签，也有缩略图组件和有界挂载逻辑，不应重新登记为“没有缩略图”。当前阅读标签仍放置插入文字、图片、水印等修改操作；右侧将字段、内容对象和元数据放入同一选择框。[PDF 缩略图接入](../../packages/pdf/src/react/pdf-pages.tsx)
+PDF 已有阅读、视图、页面、批注标签，也有缩略图组件和有界挂载逻辑，不应重新登记为“没有缩略图”。当前阅读标签仍放置插入文字、图片、水印等修改操作；右侧将字段、内容对象和元数据放入同一选择框。[PDF 缩略图接入](../../packages/react/src/pdf/pdf-pages.tsx)
 
 建议按阅读、编辑内容、批注、页面整理、表单分组。元数据放文件属性；搜索结果提供定位；字段属性只在选中字段时出现。页面整理支持清楚的多选和撤销。
 
@@ -239,7 +239,7 @@ flowchart BT
 
 清单不能自动引入远程字体、遥测或转换服务。若宿主选择 CDN，来源由宿主明确配置。打包示例说明 MIME、CSP、Worker URL、资源路径与离线缓存要求。纯逻辑入口导入时不能触发浏览器资源获取。
 
-WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他运行时继续按 [P33](../p33-native-cli.md) 验证，不泛称“任意 WASM runtime 可运行”。
+WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他 JS 运行时见 [P29](../p29-runtime-embedding.md)，原生接口按 [P37](../p37-native-cli.md) 验证，不泛称“任意 WASM runtime 可运行”。
 
 ### 6.3 一份命令状态服务所有 UI
 
@@ -330,7 +330,7 @@ PPTX 排列面板用带标签的图标展示六种对齐、两种分布和四种
 | 原生输入、历史及输出保持一致 | DOCX 组合输入、XLSX 草稿和计算、PPTX 对象和页面、PDF 字段和页面都用受影响任务核对。保存重开及精确撤销按各格式条目记录。 |
 | 公开 API 明确支持面 | [开发说明](../references/development.md)给出入口和资源配置。[格式合同](../references/formats.md)记录读取、显示、编辑、保真、保存和转换的边界。 |
 
-范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [P15–P19](../references/roadmap.md#后续阶段与顺序)，CLI 与原生宿主分别见 [P33](../p33-native-cli.md) 和 [P34](../p34-native-raster.md)。
+范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [P15–P19](../references/roadmap.md#后续阶段与顺序)，CLI 与原生宿主分别见 [P37](../p37-native-cli.md) 和 [P38](../p38-native-raster.md)。
 
 ## 8. 界面观察与复查路径
 

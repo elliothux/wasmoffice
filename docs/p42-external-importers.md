@@ -1,12 +1,12 @@
-# P37 按需导入器与外部格式
+# P42 按需导入器与外部格式
 
 按格式加载导入器，区分预览、可编辑内容与损失。
 
-状态为 `planned`。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P26](p26-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P32](p32-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
-复用 [P26](p26-markup-import.md) 的导入身份与另存流程。首个独立模块交付 ODT，再逐个格式扩展。原件始终只读。识别、嵌入预览、语义导入与目标格式保存分别登记。不同文件族不能互相代替验收。
+扩展 P26 统一识别、能力和保真风险报告。复用 [P32](p32-markup-import.md) 的导入身份与另存流程。首个独立模块交付 ODT，再逐个格式扩展。原件始终只读。识别、嵌入预览、语义导入与目标格式保存分别登记。不同文件族不能互相代替验收。
 
 ### 实现归属
 
@@ -14,7 +14,7 @@
 
 ## 实施批次
 
-### P37.1 分发与 ODT
+### P42.1 分发与 ODT
 
 1. 由核心检查魔数、容器目录、媒体类型和根元素。扩展名只作提示。容器加密、歧义和超限时保留原会话。拒绝目录穿越、重复路径、循环关系和隐式外部引用。嵌套解压、对象数量、像素、时间和输出字节共用累计预算。
 2. [P24](implemented/p24-sdk-local-delivery.md) 的资源清单增加按版本绑定的 `<family>-import.wasm`。Worker 只加载匹配的导入器。原生宿主按构建选项接入相同 MoonBit 代码。先用有界目标包字节或区间源和诊断跨模块，复用目标核心打开、校验和恢复。禁止传递内部对象指针或全量扁平文档模型。
@@ -24,10 +24,10 @@
 
 | 批次 | 输入与目标 | 关键工作和独立检查 |
 | --- | --- | --- |
-| P37.2 XML 包 | ODT/OTT、ODS/OTS、ODP/OTP → 对应 OOXML，HWPX → DOCX，VSDX → PPTX | 限制重复行列展开，区分数值和显示格式。按 [OpenFormula](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OdfFile/Formulas/formulasconvert_odf.cpp#L527-L548) 转换文本公式。核对模板另存、页序、图层、连接线与主题 |
-| P37.3 出版与邮件 | EPUB、MHTML、EML → DOCX 或显式预览 | 按 OPF spine 顺序解析章节，复用 HTML 清理。校验 MIME、字符集、内嵌资源与附件限额。禁止远程追踪图片 |
-| P37.4 旧版与二进制 | DOC、XLS、PPT、XLSB、RTF、Office 2003 XML、HWP、MSG → 对应 OOXML | 扩展[复合容器](../modules/core/src/archive/compound.mbt)的目录与普通流访问，保留加密 Office 入口。区分 OLE2、ZIP 和独立文本。分别解析 BIFF8/12、共享字符串与公式令牌。核对跨表引用、缓存值、页序及嵌入资源。MSG 复用邮件清理。宏只诊断，不执行 |
-| P37.5 iWork | Pages、Numbers、Keynote → 内嵌 PDF 预览或对应 OOXML | 仅在存在有效预览时启用 PDF 阅读。可编辑路径独立验证 IWA 分块、Snappy 限额、消息长度与对象引用。Numbers 按表映射工作表并保留来源标识。核对故事区、图形与媒体 |
+| P42.2 XML 包 | ODT/OTT、ODS/OTS、ODP/OTP → 对应 OOXML，HWPX → DOCX，VSDX → PPTX | 限制重复行列展开，区分数值和显示格式。按 [OpenFormula](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OdfFile/Formulas/formulasconvert_odf.cpp#L527-L548) 转换文本公式。核对模板另存、页序、图层、连接线与主题 |
+| P42.3 出版与邮件 | EPUB、MHTML、EML → DOCX 或显式预览 | 按 OPF spine 顺序解析章节，复用 HTML 清理。校验 MIME、字符集、内嵌资源与附件限额。禁止远程追踪图片 |
+| P42.4 旧版与二进制 | DOC、XLS、PPT、XLSB、RTF、Office 2003 XML、HWP、MSG → 对应 OOXML | 扩展[复合容器](../modules/core/src/archive/compound.mbt)的目录与普通流访问，保留加密 Office 入口。区分 OLE2、ZIP 和独立文本。分别解析 BIFF8/12、共享字符串与公式令牌。核对跨表引用、缓存值、页序及嵌入资源。MSG 复用邮件清理。宏只诊断，不执行 |
+| P42.5 iWork | Pages、Numbers、Keynote → 内嵌 PDF 预览或对应 OOXML | 仅在存在有效预览时启用 PDF 阅读。可编辑路径独立验证 IWA 分块、Snappy 限额、消息长度与对象引用。Numbers 按表映射工作表并保留来源标识。核对故事区、图形与媒体 |
 
 新依赖先核实来源、许可、版本、摘要和解码上限。格式依据优先使用 [ONLYOFFICE 转换入口](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/X2tConverter/src/ASCConverters.cpp)与独立原件。新格式通过一批再登记一批。
 

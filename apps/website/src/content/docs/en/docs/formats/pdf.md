@@ -24,4 +24,4 @@ Try it live: [Architecture Brief PDF Viewer](/en/examples/pdf/architecture-brief
 
 ## Current Boundaries
 
-- OCR for scanned pages (P30) and digital certificate verification/signing (P31) are planned roadmap phases.
+- OCR for scanned pages (P40) and digital certificate verification/signing (P41) are planned roadmap phases.

@@ -1,0 +1,124 @@
+# P30 npm 分发、快速开始与外部工程验收
+
+开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
+
+状态为 `planned`。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+
+## npm 0.0.1 发布记录
+
+九包均于 2026-12-21 UTC 发布。2026-12-22 核对 npm 元数据时，每包 `dist-tags.latest` 均为 `0.0.1`。下表是各包 `dist.unpackedSize`，不等于传输量、应用首屏或运行内存。`devtools` 不在发布清单内。工作树新增能力按版本另验。
+
+| npm 元数据 | 解包字节 |
+| --- | ---: |
+| [`@wasmoffice/wasm`](https://registry.npmjs.org/@wasmoffice%2fwasm) | 35,906,773 |
+| [`@wasmoffice/web-core`](https://registry.npmjs.org/@wasmoffice%2fweb-core) | 781,434 |
+| [`@wasmoffice/ui`](https://registry.npmjs.org/@wasmoffice%2fui) | 1,409,543 |
+| [`@wasmoffice/docx`](https://registry.npmjs.org/@wasmoffice%2fdocx) | 1,344,948 |
+| [`@wasmoffice/xlsx`](https://registry.npmjs.org/@wasmoffice%2fxlsx) | 1,725,709 |
+| [`@wasmoffice/pptx`](https://registry.npmjs.org/@wasmoffice%2fpptx) | 1,716,399 |
+| [`@wasmoffice/pdf`](https://registry.npmjs.org/@wasmoffice%2fpdf) | 919,607 |
+| [`@wasmoffice/node`](https://registry.npmjs.org/@wasmoffice%2fnode) | 227,222 |
+| [`@wasmoffice/react`](https://registry.npmjs.org/@wasmoffice%2freact) | 3,027,680 |
+
+2026-12-22 在独立目录安装 npm 包，Node.js 26.15.1 执行[快速开始](../apps/website/src/content/docs/zh/docs/get-started.mdx)的 Node 示例生成 DOCX，XLSX 公式结果为 `42`。React 工程可导入 `DocxEditor`，复制工具校验并复制 19 份资源。此记录未覆盖浏览器编辑。P24 的九包归档测试继续作为本地证据。
+
+## 实施批次
+
+### P30.1 Quick Start 与外部工程
+
+在两个空工程分别执行对应安装命令。Node 工程使用 ESM，React 工程使用 React 19 和生产构建。均锁定版本。复制工具在 React 工程执行。
+
+```sh
+npm install --save-exact @wasmoffice/node@0.0.1
+```
+
+```sh
+npm install --save-exact @wasmoffice/react@0.0.1 @wasmoffice/ui@0.0.1 @wasmoffice/wasm@0.0.1 react@19.3.1 react-dom@19.3.1
+npx wasmoffice-assets copy --out public/wasmoffice
+```
+
+使用中英文快速开始的同一套示例，覆盖 Node 读取、计算与写盘，React `@wasmoffice/react/docx` 打开与宿主持久化，另验单格式普通 JS。记录从安装到第一次成功重开的步骤。已发布示例只引用对应版本的导出。P26–P29 的通用打开、缩略图、引用跳转和离线嵌入先用本地候选验证，实际发布后再切换示例版本。
+
+### P30.2 版本、体积和兼容矩阵
+
+- [版本源](../sdk-release.json)统一控制九包版本与 ABI。精确锁定内部依赖、peer 和资产。拟定 0.x 期间修复递增 patch，新增能力与经审阅的破坏性变更递增 minor。公开声明、默认行为、错误或保存语义变更均需变更说明。破坏性变更还须列出受影响调用和迁移示例，禁止重发同版本或保留旧实现。ABI 独立核验。
+- 按 [P24](implemented/p24-sdk-local-delivery.md) 比较公开导出、严格类型、消费源码和运行结果。登记 SDK、引擎、Worker、字体、Node、React、打包器及浏览器确切版本。按 P29 分列实测、受限、失败和未测。单列源代码、候选归档和 registry 结果。
+- [构建脚本](../tools/build-packages.mbtx)与 `bun run pack:sdk` 使用固定工具链，检查许可证、NOTICE、Unicode 和第三方归属。按包记录压缩字节、解包字节、单格式应用 JS 分块、Wasm、字体和实际冷启动请求。逐项与上个可复现版本比较，标出新增依赖与原因。单格式引擎沿用 16 MiB 构建上限，单格式首开不得下载另三份引擎。
+- 清单与类型不依赖私有目录。发布暂存仅改许可发布所需的包元数据。对照包内容与摘要时单独记录重打包带来的差异。部分包发布失败时先核实已发包完整性与依赖，未齐套前不推广该版本。给出上个完整版本的固定安装命令。
+
+### P30.3 发布演练与正式流程
+
+1. [现有发布工作流](../.github/workflows/release.yml)手动触发默认为 dry-run，推送 `v*` tag 可触发正式发布。正式提交须在 `release` 分支头部，满足合并 PR 和 CI 校验。正式发布、推送 tag 与部署均须另获用户授权。正式流程校验版本 tag 与候选构建一致。
+2. 核对候选版本、内容摘要和依赖，按 P24 重新验证同一组归档。发布准备和上传分开。仅在候选归档中移除发布限制。确认各许可与声明文件齐全。
+3. 按获准渠道执行。npm 按 wasm、web-core、ui、四个领域包、node 和 react 的依赖顺序发布。不包含 devtools。其他渠道单独申请和验证。
+4. 发布后从各 registry 拉取刚发布的版本运行 P24 的原始消费工程。记录可恢复的版本及渠道撤回能力。缺少外部验证时只报告本地结果。
+
+## 验收标准
+
+1. 根目录执行 `bun run build`、`bun run typecheck`、`bun run pack:sdk`。两个外部工程各自清空安装目录后按锁文件 `npm ci`。验证 registry 路径不使用工作区 alias、祖先依赖、本地归档覆盖或源码引用。复用同一业务源码再验候选。
+2. 从 P16–P19 各选一份已登记原件，补齐四格式默认资源加载、Node 编辑 → Chromium React 保存 → Node 重开。独立复核文字、公式、图形关系、PDF 批注及未改部件。真实会话只读取一块保存流后取消，宿主写入失败后再试，检查脏状态与原件。扩展 `test-lab/` 中的 `p24-local-delivery.test.ts` 和 `p24-cross-end-delivery.spec.ts`。
+3. 负例覆盖缺少 peer、双 UI 实例、错误声明路径、跨版 Worker、超限引擎及缺字体。核对报错、缓存清理与重试。示例、体积表、兼容矩阵和安装证据指向同一版本。构建文档站并校验两种语言入口。
+4. 本地演练无外部写入或凭据变更。P30.1–P30.3 可凭已发布基线、候选验收和流程演练交付。没有新版本的真实安装证据时仅报告候选结果。发布、部署、原生宿主和下列渠道均不阻塞 SDK 交付。
+
+## 延后渠道与历史决策
+
+2026-12-10 确定 React 包路径和 mooncakes 的公开边界。保留下列渠道设计，各自启用前复核名称、许可和目标平台。原生后端按后续阶段实测结果决定。
+
+### 已登记名称（其他渠道发布前复核）
+
+| 平台 | 类型 | 名称 |
+| --- | --- | --- |
+| npm | 组织 | `wasmoffice`（`@wasmoffice/*`） |
+| NuGet | 组织 | `wasmoffice` |
+| Maven Central | 命名空间，已验证 | `dev.wasmoffice` |
+| crates.io、PyPI、pub.dev、RubyGems、Hex | 占位包 0.0.0 | `wasmoffice` |
+| Cloudflare | 域名 | `wasmoffice.dev` |
+
+占位版本 `0.0.0` 已占用，这些占位包的首次真实版本必须高于它。
+
+### 发布单元
+
+| Registry | 包名 | 产物来源 |
+| --- | --- | --- |
+| npm | `@wasmoffice/wasm` | `packages/wasm/dist` 的四个 `<format>.wasm` 与 `engine-source` |
+| npm | `@wasmoffice/web-core`、`@wasmoffice/ui` | 各自 `dist` 与 `dist/types` |
+| npm | `@wasmoffice/docx`、`@wasmoffice/xlsx`、`@wasmoffice/pptx`、`@wasmoffice/pdf` | `dist` 的 `core`、`web`、`headless`、`worker` |
+| npm | `@wasmoffice/react` | 四个格式 `src/react` 迁出后的编辑器组件、`mountEditor`、面板与类型，按 `dist/<format>` 分目录 |
+| npm | `@wasmoffice/node` | `packages/node/dist` 的 ESM 入口与公开类型 |
+| npm | `@wasmoffice/devtools` | 独立面板，可不发布 |
+| mooncakes | `wasmoffice/bridge` | `modules/bridge` |
+| Cloudflare | 文档站与版本化资产 | `packages/wasm/dist`、`examples/web-sdk/dist` |
+| Swift 与其他语言 | 各自绑定包 | 后续按同一版本号发布 |
+
+React 包名落在已占用的 `@wasmoffice/*` 组织内，不需要额外占名。
+
+#### 各发布单元的编译后端
+
+| 发布单元 | 后端 | 说明 |
+| --- | --- | --- |
+| npm `@wasmoffice/wasm` 与四个领域包（浏览器 Worker） | wasm-gc | 现状固定。核对原始导入与内建字符串选项，用 `builtins: ["js-string"]` 与 `importedStringConstants: "_"` 编译后没有自定义宿主函数导入 |
+| npm `@wasmoffice/ui` 与 `@wasmoffice/react` | 无 MoonBit 后端 | 纯 TypeScript 与 JSX；运行时加载同一份 wasm-gc 引擎 |
+| Node 与候选 Bun 无 DOM 路径 | 同一份 wasm-gc | 不另编。Bun 的支持范围按 P29 实测 |
+| Cloudflare 资产 | 同一份 wasm-gc | `engineBuildIds` 必须与 npm 一致 |
+| mooncakes `wasmoffice/bridge` | 不固定 | 发布源码，后端由消费方决定。`preferred_target = "wasm-gc"`；按 P37 实际验证的目标声明 |
+| P37 CLI | native（C 后端，暂定） | 按 P37 的实测目标登记 |
+| Swift | native（C） | 静态库 `pkgtype(kind: "foreign_library")` 与 `#export_name`，宿主调用 `moonbit_init()` |
+| crates.io、PyPI、RubyGems、Hex、NuGet、Maven | native（C）加 `extern "C"` | `extern "C"` 已实测可用 |
+| pub.dev | Web 用 wasm-gc；桌面与移动用 native（C）加 `dart:ffi` | 首批建议只发 Web |
+| 传统 wasm | 暂不规划 | 当前产物不可用，见 [P37](p37-native-cli.md) |
+| LLVM | 待实测 | 固定工具链上被禁用 |
+
+### P30.4 静态和远程资源
+
+同一构建生成按格式、版本、ABI 和摘要绑定的资产清单。`staticAssets` 从宿主明确提供的目录加载。`cdnAssets` 必须显式选择版本及来源。核对引擎、Worker 与字体清单。缺失、跨版本或内容不符时在初始化前拒绝，清掉失败缓存。默认配置不向远程服务发请求。
+
+### P30.5 mooncakes 公开边界
+
+仅公开 `wasmoffice/bridge`。其 [moon.mod](../modules/bridge/moon.mod) 引用 core、formats 和 layout。单独改包名无法解决外部解析。先用隔离消费者核实 registry 是否能限制内部模块可见性并解析传递依赖。未证明前保留内部模块私有，单列该渠道缺口。禁止将工作区路径、复制的核心源码或本地缓存当成公开依赖方案。
+
+历史记录中 `moon publish --dry-run` 因 `Registry login is required` 未验证。无需为本地演练变更账户或凭据。缺少真实渠道证据时只报告已验证的归档与本地消费范围。
+
+### 渠道验收
+
+- 单独获准后部署文档与版本化资产。替换引擎、Worker 或资产摘要时检查失败。跨版本缓存不会混用。显式远程地址缺失时本地模式继续可用。
+- mooncakes 单独验证 `wasmoffice/bridge`。按渠道记录候选摘要、真实安装、失败阶段和恢复方法。任何未通过的渠道保留待验证状态。

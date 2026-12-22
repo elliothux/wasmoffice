@@ -1,6 +1,6 @@
 # P9 Web SDK 与默认 UI
 
-状态：`implemented`。已接通 DOCX、XLSX、PPTX、PDF 的现有能力。浏览器范围为 Chrome/Chromium，包仍为 private/WIP。当前 API 与支持范围见[格式合同](../references/formats.md)，新增文档能力与后续顺序见[路线图](../references/roadmap.md)。
+状态：`implemented`。已接通 DOCX、XLSX、PPTX、PDF 的现有能力。浏览器范围为 Chrome/Chromium，当时包为 private/WIP。当前 API 与支持范围见[格式合同](../references/formats.md)，新增文档能力与后续顺序见[路线图](../references/roadmap.md)。
 
 ## 已交付结果
 

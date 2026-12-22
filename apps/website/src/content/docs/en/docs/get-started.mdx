@@ -1,13 +1,25 @@
 ---
 title: Install & First Document
-description: Build local wasmoffice SDK archives, install them in your app, and open your first document in React, Vanilla Web, or Node.js.
+description: Install wasmoffice from npm and open your first document in React or Node.js.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-The SDK is not yet published to the public npm registry. Build and pack matching local tarballs from the repository root, then install them in your consuming app.
+## 1. Install from npm
 
-## 1. Build and pack from the repository root
+Choose the entry point in your application. For Node.js 26 ESM, skip to step 5. For React, continue at step 3.
+
+```sh
+# Node.js
+npm install --save-exact @wasmoffice/node@0.0.1
+
+# React
+npm install --save-exact @wasmoffice/react@0.0.1 @wasmoffice/ui@0.0.1 @wasmoffice/wasm@0.0.1 react@19.3.1 react-dom@19.3.1
+```
+
+## 2. Optional local build
+
+To test the source tree, pack from the repository root. Replace the matching npm dependencies together.
 
 ```sh
 bun install --frozen-lockfile
@@ -16,8 +28,6 @@ bun run pack:sdk
 ```
 
 `bun run pack:sdk` audits and writes 9 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
-
-## 2. Install in your consuming project
 
 Point your `@wasmoffice/*` dependencies and `overrides` in `package.json` to the same tarball set, then install with your package manager:
 
@@ -61,14 +71,13 @@ export function Editor({ bytes }: { bytes: Uint8Array }) {
         document={{ name: "sample.docx", bytes }}
         locale="en-US"
         theme="dark"
-        onSave={async (saved) => {
-          console.log("Saved revision:", saved.revision);
-        }}
       />
     </div>
   );
 }
 ```
+
+This byte-input example uses browser downloads. For host storage, provide `onSave` as shown in the [React SDK guide](/en/docs/sdks/react/).
 
 ## 5. Browserless Node.js 26 example
 
@@ -77,9 +86,8 @@ import { Docx, Xlsx } from "@wasmoffice/node";
 
 const doc = await Docx.create();
 try {
-  await doc.fillTemplate({ name: "wasmoffice" });
   await doc.exportPdf();
-  await doc.save("./out/hello.docx", { overwrite: true });
+  await doc.save("./hello.docx");
 } finally {
   await doc.close();
 }

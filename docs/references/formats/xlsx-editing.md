@@ -331,7 +331,7 @@ Strict XLSX 复用基础工作表、共享字符串、普通样式、主题颜�
 
 在排序面板中，按行排序时选择列，按列排序时选择行。勾选标题后，选项同时显示工作表坐标和标题；原生表使用表列名。字段超过 256 个时可直接输入工作表行号或列号。多个条件从上到下依次比较。拖动条件手柄，或用「上移条件」「下移条件」，会连同该条件的方向、颜色、图标或自定义顺序一起移动。调整优先级只更新草稿，执行排序后可一次撤销。
 
-排序键归一化共享 1048576 次公式工作预算，移动片段累计最多 1 Mi UTF-16，继续使用公式、候选、源和 4 MiB 历史上限。合并区域、未知筛选/排序元数据、绘图、未支持的结构化表操作/透视、未知批注、未知资源或关系、未知单元格/公式标记和工作表保护继续原子拒绝。更广合并/资源支持归 [P14](../roadmap.md#p14-兼容与性能已完成)。实现归 [`sort.mbt`](../../../modules/formats/src/xlsx/sort.mbt)、[`sort-state.mbt`](../../../modules/formats/src/xlsx/sort-state.mbt)、[`sort-source.mbt`](../../../modules/formats/src/xlsx/sort-source.mbt)、[`reorder-cells.mbt`](../../../modules/formats/src/xlsx/reorder-cells.mbt)及 [`xlsx-sort.tsx`](../../../packages/xlsx/src/react/xlsx-sort.tsx)。
+排序键归一化共享 1048576 次公式工作预算，移动片段累计最多 1 Mi UTF-16，继续使用公式、候选、源和 4 MiB 历史上限。合并区域、未知筛选/排序元数据、绘图、未支持的结构化表操作/透视、未知批注、未知资源或关系、未知单元格/公式标记和工作表保护继续原子拒绝。更广合并/资源支持归 [P14](../roadmap.md#p14-兼容与性能已完成)。实现归 [`sort.mbt`](../../../modules/formats/src/xlsx/sort.mbt)、[`sort-state.mbt`](../../../modules/formats/src/xlsx/sort-state.mbt)、[`sort-source.mbt`](../../../modules/formats/src/xlsx/sort-source.mbt)、[`reorder-cells.mbt`](../../../modules/formats/src/xlsx/reorder-cells.mbt)及 [`xlsx-sort.tsx`](../../../packages/react/src/xlsx/xlsx-sort.tsx)。
 
 ### 分类汇总
 
@@ -369,7 +369,7 @@ Strict XLSX 复用基础工作表、共享字符串、普通样式、主题颜�
 
 源最多 4096 行，原始字段矩形和实际输出矩形均最多 4096 格，实际输出不能越过 XFD 列；输入累计最多 1 Mi UTF-16，每格最多 32767 单元，并受原包、XML、输出和 4 MiB 历史预算约束。分隔符模式的错误引号、非法固定位置、合并格、富文本等既有只读单元格、工作表保护、不透明公式/元数据或验证失败原子拒绝。CSV/TSV 文件导入仍只接受逗号或制表符，原转换选项保持。更广地区化转换和格式组合继续实施。
 
-功能入口参考 GenOffice 单列分列操作，编辑值与文本粘贴事务参考固定 [ONLYOFFICE asc_TextToColumns](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/api.js#L846-L902)及 [getRangeText](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L23563-L23594)。固定宽度参考 [LibreOffice 列宽推进](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/sc/source/ui/docshell/impex.cxx#L529-L557)、[段落提取](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/sc/source/ui/docshell/impex.cxx#L1490-L1534)及[分列事务](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/sc/source/ui/docshell/impex.cxx#L1641-L1689)，补齐字素完整性。本实现默认保留文字，转换需要明确选择，不声称覆盖完整文本导入向导；未复制上游源码。实现归 [`text-columns.mbt`](../../../modules/formats/src/xlsx/text-columns.mbt)、[`text-columns-convert.mbt`](../../../modules/formats/src/xlsx/text-columns-convert.mbt)、[`text-columns-fixed.mbt`](../../../modules/formats/src/xlsx/text-columns-fixed.mbt)、既有 [`delimited.mbt`](../../../modules/formats/src/xlsx/delimited.mbt)和 [`xlsx-text-columns.tsx`](../../../packages/xlsx/src/react/xlsx-text-columns.tsx)。
+功能入口参考 GenOffice 单列分列操作，编辑值与文本粘贴事务参考固定 [ONLYOFFICE asc_TextToColumns](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/api.js#L846-L902)及 [getRangeText](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L23563-L23594)。固定宽度参考 [LibreOffice 列宽推进](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/sc/source/ui/docshell/impex.cxx#L529-L557)、[段落提取](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/sc/source/ui/docshell/impex.cxx#L1490-L1534)及[分列事务](https://github.com/LibreOffice/core/blob/1746b16a564f59fcaf8c5670bb292748408da54e/sc/source/ui/docshell/impex.cxx#L1641-L1689)，补齐字素完整性。本实现默认保留文字，转换需要明确选择，不声称覆盖完整文本导入向导；未复制上游源码。实现归 [`text-columns.mbt`](../../../modules/formats/src/xlsx/text-columns.mbt)、[`text-columns-convert.mbt`](../../../modules/formats/src/xlsx/text-columns-convert.mbt)、[`text-columns-fixed.mbt`](../../../modules/formats/src/xlsx/text-columns-fixed.mbt)、既有 [`delimited.mbt`](../../../modules/formats/src/xlsx/delimited.mbt)和 [`xlsx-text-columns.tsx`](../../../packages/react/src/xlsx/xlsx-text-columns.tsx)。
 
 ### 删除重复行
 
@@ -387,7 +387,7 @@ Strict XLSX 复用基础工作表、共享字符串、普通样式、主题颜�
 
 选区完整位于一张原生表时，核心将有效范围扩展为整表。`header` 取原生设置，比较列可选整表中的任意列。标题和总计不参加比较，预览的 `range` 和 `resultRange` 包含它们。默认面板显示整表范围并锁定标题开关。删除后保留表/列身份、计算列模板、存活例外和样式，范围按删除数缩小；总计文字、公式和格式迁至新末行，公式沿范围调整规则保持原文。根及筛选内的已知排序范围同步裁剪，保留历史设置，不重新排序。表外普通区域也可去重，保留原生表范围，并重新计算依赖该区域的原生与普通筛选。多来源可见性、手动隐藏、依赖缓存及源变化共用一次历史；没有标题或筛选的表沿相同路径处理。
 
-比较和稳定压紧依据 [ONLYOFFICE setRemoveDuplicates](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L25977-L26181)、[清空单元格](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L21142-L21166)及前述 `_sortByArray`；未复制上游源码。实现归 [`duplicates.mbt`](../../../modules/formats/src/xlsx/duplicates.mbt)、[`reorder-cells.mbt`](../../../modules/formats/src/xlsx/reorder-cells.mbt)及 [`xlsx-duplicates.tsx`](../../../packages/xlsx/src/react/xlsx-duplicates.tsx)。更多数据工具兼容归 [P14](../roadmap.md#p14-兼容与性能已完成)。
+比较和稳定压紧依据 [ONLYOFFICE setRemoveDuplicates](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L25977-L26181)、[清空单元格](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L21142-L21166)及前述 `_sortByArray`；未复制上游源码。实现归 [`duplicates.mbt`](../../../modules/formats/src/xlsx/duplicates.mbt)、[`reorder-cells.mbt`](../../../modules/formats/src/xlsx/reorder-cells.mbt)及 [`xlsx-duplicates.tsx`](../../../packages/react/src/xlsx/xlsx-duplicates.tsx)。更多数据工具兼容归 [P14](../roadmap.md#p14-兼容与性能已完成)。
 
 ### 值筛选
 
@@ -403,7 +403,7 @@ GenOffice 的“高级筛选”入口使用上述同列最多两个自定义条�
 
 保存使用标准 `autoFilter/filterColumn/filters/filter` 或 `customFilters/customFilter`（`and` 与 `operator/val`）、`sheetPr.filterMode` 和行 `hidden`。行高、原属性与非目标部件保留。`autoFilter/extLst` 内的 `urn:wasmoffice:xlsx:filter-state` 扩展记录 `manual` 与 `filtered` 行号，可同时包含同一行；清除筛选只恢复筛选隐藏，手动隐藏继续保留。已有行高/隐藏命令同步手动来源，正行高也不能展开仍被筛选隐藏的行。复制、改名、撤销重做和保存重开保留此来源；扩展与实际隐藏行不一致时拒绝编辑。外部文件只有一个 `hidden` 字段，无法判断同一行是否同时被手动和筛选隐藏；无来源扩展时，将不匹配条件的隐藏行视为筛选隐藏，其余视为手动隐藏。外部程序若丢弃扩展，也会恢复此导入限制。
 
-每项匹配/目录共用 1048576 次公式工作预算，条件文字累计最多 1048576 个 UTF-16 单元，目录数据/标题累计最多 1048576 个单元；继续受包、源和 4 MiB 历史预算约束。未知条件、日历声明、扩展、属性、筛选内注释/处理指令、工作表保护或无法计算的显示值拒绝修改，保留源与历史。保留已知 `hiddenButton/showButton` 标记。已支持条件的排序和整行/整列插删复用候选重算与隐藏来源事务，局部单元格移位仍保护；原生表筛选归[结构化表](xlsx-calculation.md#结构化表与引用)；其余交互及复杂组合按 [P14](../roadmap.md#p14-兼容与性能已完成) 扩展。实现归 [`filter-model.mbt`](../../../modules/formats/src/xlsx/filter-model.mbt)、[`filter-values.mbt`](../../../modules/formats/src/xlsx/filter-values.mbt)、[`filter-custom.mbt`](../../../modules/formats/src/xlsx/filter-custom.mbt)、[`filter-source.mbt`](../../../modules/formats/src/xlsx/filter-source.mbt)、[`filter-edit.mbt`](../../../modules/formats/src/xlsx/filter-edit.mbt)及 [`xlsx-filter.tsx`](../../../packages/xlsx/src/react/xlsx-filter.tsx)。
+每项匹配/目录共用 1048576 次公式工作预算，条件文字累计最多 1048576 个 UTF-16 单元，目录数据/标题累计最多 1048576 个单元；继续受包、源和 4 MiB 历史预算约束。未知条件、日历声明、扩展、属性、筛选内注释/处理指令、工作表保护或无法计算的显示值拒绝修改，保留源与历史。保留已知 `hiddenButton/showButton` 标记。已支持条件的排序和整行/整列插删复用候选重算与隐藏来源事务，局部单元格移位仍保护；原生表筛选归[结构化表](xlsx-calculation.md#结构化表与引用)；其余交互及复杂组合按 [P14](../roadmap.md#p14-兼容与性能已完成) 扩展。实现归 [`filter-model.mbt`](../../../modules/formats/src/xlsx/filter-model.mbt)、[`filter-values.mbt`](../../../modules/formats/src/xlsx/filter-values.mbt)、[`filter-custom.mbt`](../../../modules/formats/src/xlsx/filter-custom.mbt)、[`filter-source.mbt`](../../../modules/formats/src/xlsx/filter-source.mbt)、[`filter-edit.mbt`](../../../modules/formats/src/xlsx/filter-edit.mbt)及 [`xlsx-filter.tsx`](../../../packages/react/src/xlsx/xlsx-filter.tsx)。
 
 ### 跨年日期筛选
 
@@ -411,7 +411,7 @@ Wasm/Web 导出 `XlsxCalendarFilter`，使用 `{ kind: "calendar", column, unit,
 
 核心按当前数值的日期序号匹配月份，使用工作簿的 1900/1904 系统，保留 1900 年虚构闰日。显示格式不影响结果；普通数值和时间小数也按日期序号解释，文字、布尔、错误、空白及日历范围外数值不匹配。公式使用当前计算值，不读取过期缓存。输入后沿原筛选规则保留隐藏结果，显式重新应用再更新。手动隐藏、SUBTOTAL、整行/列结构维护、精确历史及保存重开复用已有事务和工作预算。
 
-源写为标准 `dynamicFilter type="M1"… "M12"` 或 `"Q1"… "Q4"`。导入查询保留原源和按钮标记；有限 `val/maxVal` 缓存只作源校验，重新应用按当前值计算。未知类型、属性和子节点继续保护。依赖当前日期的条件归[相对日期筛选](#相对日期筛选)。月份与季度边界参考 [ONLYOFFICE DynamicFilter.isHideValue](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L11896-L11990)，原生类型名归同文件的 `ToXml_ST_DynamicFilterType`。实现归 [`filter-calendar.mbt`](../../../modules/formats/src/xlsx/filter-calendar.mbt)和 [`xlsx-date-filter.tsx`](../../../packages/xlsx/src/react/xlsx-date-filter.tsx)。
+源写为标准 `dynamicFilter type="M1"… "M12"` 或 `"Q1"… "Q4"`。导入查询保留原源和按钮标记；有限 `val/maxVal` 缓存只作源校验，重新应用按当前值计算。未知类型、属性和子节点继续保护。依赖当前日期的条件归[相对日期筛选](#相对日期筛选)。月份与季度边界参考 [ONLYOFFICE DynamicFilter.isHideValue](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L11896-L11990)，原生类型名归同文件的 `ToXml_ST_DynamicFilterType`。实现归 [`filter-calendar.mbt`](../../../modules/formats/src/xlsx/filter-calendar.mbt)和 [`xlsx-date-filter.tsx`](../../../packages/react/src/xlsx/xlsx-date-filter.tsx)。
 
 ### 相对日期筛选
 
@@ -423,7 +423,7 @@ Wasm/Web 导出 `XlsxRelativeDateFilter`，条件为 `{ kind: "relativeDate", co
 
 保存使用标准 `dynamicFilter type/val/maxVal`。查询和重开保留原窗口、隐藏行和源；跨日、普通输入或撤销重做不自动重新筛选。显式应用或重新应用按当日计算窗口，并与隐藏来源及缓存合为一次精确历史。原生导入按保存的窗口推断未记录的隐藏来源，随后重新应用才采用新日期，避免将昨日筛选隐藏误作手动隐藏。两个缓存都缺省时，计算使用显式会话日期；缺少日期时拒绝需要计算的操作。单边、非有限或倒置缓存及未知期间、属性和子节点继续保护。
 
-区间名称、星期日起始和边界参考 [ONLYOFFICE DynamicFilter.init 的 referenceValues](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L11673-L11700)，匹配沿该文件的 `DynamicFilter.isHideValue`。完整期间按其参考边界构造，不沿用 `_calcDateInterval` 中额外加一的日/月/年终点。实现归 [`filter-relative.mbt`](../../../modules/formats/src/xlsx/filter-relative.mbt)、[`xlsx-filter.ts`](../../../packages/xlsx/src/core/xlsx-filter.ts)及[默认日期控件](../../../packages/xlsx/src/react/xlsx-date-filter.tsx)。
+区间名称、星期日起始和边界参考 [ONLYOFFICE DynamicFilter.init 的 referenceValues](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L11673-L11700)，匹配沿该文件的 `DynamicFilter.isHideValue`。完整期间按其参考边界构造，不沿用 `_calcDateInterval` 中额外加一的日/月/年终点。实现归 [`filter-relative.mbt`](../../../modules/formats/src/xlsx/filter-relative.mbt)、[`xlsx-filter.ts`](../../../packages/xlsx/src/core/xlsx-filter.ts)及[默认日期控件](../../../packages/react/src/xlsx/xlsx-date-filter.tsx)。
 
 ### 颜色筛选
 
@@ -435,7 +435,7 @@ Wasm/Web 导出 `XlsxColorFilter`，使用 `{ kind: "color", column, cellColor, 
 
 基本文字段的字体、字号、粗斜体、颜色、单下划线、删除线和上下标已进入共同排版，预览、静态 PDF、自动行高及列宽使用相同文字段。空文字段的大字号也参与行高；同文异字号的格重排后，自动尺寸随文字段源重新测量。字体资源由原有 `probe/profile` 提供，重开后沿既有规则重新绑定。文字块保留完整绘制指令，页眉页脚和 PDF 表单沿相同坐标变换消费。双线及会计下划线、未知文字段或注音保留源并给出诊断，受影响的自动测量及输出继续保护。颜色归 [`rich-colors.mbt`](../../../modules/formats/src/xlsx/rich-colors.mbt)，文字段归 [`rich-layout.mbt`](../../../modules/formats/src/xlsx/rich-layout.mbt)，共同块排版归 [`positioned.mbt`](../../../modules/layout/src/positioned.mbt)。任一文字段匹配参考 [ONLYOFFICE ColorFilter.isHideValue](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L12110-L12185)与 [colorFillCmp](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Workbook.js#L21522-L21538)；未复制上游可执行代码。
 
-比较及存储参考 [ONLYOFFICE ColorFilter](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L12110-L12260)，未复制上游源码。实现归 [`filter-color.mbt`](../../../modules/formats/src/xlsx/filter-color.mbt)、已有颜色排序的 [`sort-color.mbt`](../../../modules/formats/src/xlsx/sort-color.mbt)及 [`xlsx-color-filter.tsx`](../../../packages/xlsx/src/react/xlsx-color-filter.tsx)。
+比较及存储参考 [ONLYOFFICE ColorFilter](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L12110-L12260)，未复制上游源码。实现归 [`filter-color.mbt`](../../../modules/formats/src/xlsx/filter-color.mbt)、已有颜色排序的 [`sort-color.mbt`](../../../modules/formats/src/xlsx/sort-color.mbt)及 [`xlsx-color-filter.tsx`](../../../packages/react/src/xlsx/xlsx-color-filter.tsx)。
 
 ### 图标筛选
 
@@ -443,7 +443,7 @@ Wasm/Web 导出 `XlsxIconFilter`，使用 `{ kind: "icon", column, iconSet, icon
 
 核心与[图标排序](#区域排序)共用实际显示图案的匹配，保留反转、规则优先级、停止规则、当前公式及文字/空白语义。各列取交集，手动隐藏和其他筛选来源分别保留；SUBTOTAL、整行插删、精确历史与重开沿既有事务。输入后保留现有隐藏结果，显式重新应用再按当前图案筛选。规则、原样式和数据坐标不变，不新增差异样式。
 
-标准 `iconFilter` 写 `iconSet` 和有值的 `iconId`；无图标条件省略 `iconId`。该语义依据 [OOXML IconFilter](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.iconfilter?view=openxml-3.0.1)；已检查的 ONLYOFFICE `WorkbookElems.js` 图标筛选字段仍标为待实现，因此复用本项目现有图案求值与筛选事务。未知属性、子节点和自定义 x14 图标继续保护，未复制上游源码。实现归 [`conditional-icon.mbt`](../../../modules/formats/src/xlsx/conditional-icon.mbt)、[`filter-values.mbt`](../../../modules/formats/src/xlsx/filter-values.mbt)及 [`xlsx-icon-filter.tsx`](../../../packages/xlsx/src/react/xlsx-icon-filter.tsx)。
+标准 `iconFilter` 写 `iconSet` 和有值的 `iconId`；无图标条件省略 `iconId`。该语义依据 [OOXML IconFilter](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.iconfilter?view=openxml-3.0.1)；已检查的 ONLYOFFICE `WorkbookElems.js` 图标筛选字段仍标为待实现，因此复用本项目现有图案求值与筛选事务。未知属性、子节点和自定义 x14 图标继续保护，未复制上游源码。实现归 [`conditional-icon.mbt`](../../../modules/formats/src/xlsx/conditional-icon.mbt)、[`filter-values.mbt`](../../../modules/formats/src/xlsx/filter-values.mbt)及 [`xlsx-icon-filter.tsx`](../../../packages/react/src/xlsx/xlsx-icon-filter.tsx)。
 
 ### 日期组筛选
 
@@ -453,7 +453,7 @@ Wasm/Web 导出 `XlsxDateFilter`，使用 `{ kind: "dates", column, groups, valu
 
 每列日期组与普通标签合计最多 4096 项，分别拒绝完全重复项；跨粒度重叠合法。派生区间先排序合并，再有界二分匹配，沿既有 1048576 个求值步骤和文字预算，不按记录数与日期组数做全交叉扫描。值改变后保留现有隐藏结果，重新应用更新筛选隐藏及 SUBTOTAL 缓存；手动隐藏、源格式、选择、精确历史、整行/整列结构同步、工作表复制/改名和保存重开沿同一事务。错误日历、未知源及输出预算失败均不提交部分结果。
 
-标准 `filters/dateGroupItem` 使用 `dateTimeGrouping` 与对应的 `year/month/day/hour/minute/second` 前缀字段，可与普通 `filter` 和 `blank` 共存。读取不改写源；修改保留筛选按钮、排序状态和隐藏来源。未知粒度、缺少前置字段、多余细分字段、`calendarType` 声明及未知属性/子节点继续保护。相对当前日期的 `dynamicFilter` 归[相对日期筛选](#相对日期筛选)；其他日历和本地化解析仍归 P11 后续范围。读取及区间规则参考 [ONLYOFFICE 的日期分组匹配](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L10785-L10835)、[日期类型分流](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/AutoFilters.js#L1288-L1304)及[六种区间构造](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L12769-L12834)。未复制上游源码；实现归 [`filter-date.mbt`](../../../modules/formats/src/xlsx/filter-date.mbt)和 [`xlsx-date-filter.tsx`](../../../packages/xlsx/src/react/xlsx-date-filter.tsx)。
+标准 `filters/dateGroupItem` 使用 `dateTimeGrouping` 与对应的 `year/month/day/hour/minute/second` 前缀字段，可与普通 `filter` 和 `blank` 共存。读取不改写源；修改保留筛选按钮、排序状态和隐藏来源。未知粒度、缺少前置字段、多余细分字段、`calendarType` 声明及未知属性/子节点继续保护。相对当前日期的 `dynamicFilter` 归[相对日期筛选](#相对日期筛选)；其他日历和本地化解析仍归 P11 后续范围。读取及区间规则参考 [ONLYOFFICE 的日期分组匹配](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L10785-L10835)、[日期类型分流](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/AutoFilters.js#L1288-L1304)及[六种区间构造](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/WorkbookElems.js#L12769-L12834)。未复制上游源码；实现归 [`filter-date.mbt`](../../../modules/formats/src/xlsx/filter-date.mbt)和 [`xlsx-date-filter.tsx`](../../../packages/react/src/xlsx/xlsx-date-filter.tsx)。
 
 ### 数值排名筛选
 

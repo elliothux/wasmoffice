@@ -37,7 +37,7 @@
 
 折叠隐藏全部明细；展开显示组内手动隐藏项，保留仍折叠的内组及筛选隐藏。清除分组同样显示明细并保留筛选结果，遵循 [ONLYOFFICE 分组展开](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L24846-L24938)与[清除大纲](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/view/WorksheetView.js#L25323-L25415)。行隐藏复用[筛选来源记录](xlsx-editing.md#值筛选)，`SUBTOTAL` 缓存随可见性重算并与折叠合为一项历史。网格、命中、语义单元格及 PDF 复用相同尺寸，隐藏内容仍保存在源单元格中。
 
-整行/整列插删同步分组级别和汇总位置，插入项继承前项的分组级别，并在所在组折叠时保持隐藏；筛选来源和缓存共同提交。删除后仍存在的组保留折叠状态；没有合法汇总位置时原子拒绝。取消分组只减少级别，不自行显示原隐藏项。复制、改名、保存重开与精确混合历史保留分组；保护设置与更广导入变体继续实施。实现归 [`outline.mbt`](../../../modules/formats/src/xlsx/outline.mbt)、[`outline-edit.mbt`](../../../modules/formats/src/xlsx/outline-edit.mbt)、[`outline-axis.mbt`](../../../modules/formats/src/xlsx/outline-axis.mbt)及 [`xlsx-outline.tsx`](../../../packages/xlsx/src/react/xlsx-outline.tsx)。
+整行/整列插删同步分组级别和汇总位置，插入项继承前项的分组级别，并在所在组折叠时保持隐藏；筛选来源和缓存共同提交。删除后仍存在的组保留折叠状态；没有合法汇总位置时原子拒绝。取消分组只减少级别，不自行显示原隐藏项。复制、改名、保存重开与精确混合历史保留分组；保护设置与更广导入变体继续实施。实现归 [`outline.mbt`](../../../modules/formats/src/xlsx/outline.mbt)、[`outline-edit.mbt`](../../../modules/formats/src/xlsx/outline-edit.mbt)、[`outline-axis.mbt`](../../../modules/formats/src/xlsx/outline-axis.mbt)及 [`xlsx-outline.tsx`](../../../packages/react/src/xlsx/xlsx-outline.tsx)。
 
 ### 工作表网格线与标题
 

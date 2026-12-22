@@ -21,6 +21,7 @@ All four formats encode `FlatSceneBuffer` directly in MoonBit (semantic node IDs
 ## Multi-Language & Ecosystem Roadmap
 
 - **Completed core baseline**: P0–P24, C0, and R2/R3 shipped their declared scopes; all four Web SDKs and the Node.js SDK run locally.
-- **Data & document depth**: P25 (XLSX large-sheet editing & streaming save), P26 (Markdown/HTML importers), P27 (DOCX document diff).
-- **AI & collaboration**: P28 (atomic batches & plugins), P29 (local audit & AI review), P32 / P42 (transaction sync & concurrent merge).
-- **Cross-language & release**: P33 (native CLI), P34 (native drawing hosts), P35 (public release & hosted assets), P40 (Go / Rust / Python / Swift bindings).
+- P25–P31 cover large sheets, unified APIs, headless rendering, extraction, runtime embedding, npm consumption checks, and viewport interaction.
+- P32–P36 cover markup import, templates, atomic edits and plugins, diff, and AI review.
+- P37–P44 cover the CLI, Rust rendering, agent tools, host services, PDF signatures, importers, functions and objects, and language bindings.
+- P45 evaluates client adapters. P46 plans transaction sync. P47 investigates concurrent merge.

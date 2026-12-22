@@ -2,17 +2,17 @@
 
 **当前目标：复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。** 本地 `references/genoffice` 是功能与 UI 交互参考，App 仅用于视觉对比验收和交互参考。Office 能力、布局、算法与兼容行为仍优先参考 ONLYOFFICE，其次 LibreOffice。完整目标与职责归 [SDK 合同](sdk.md)，当前文件覆盖与缺口见[文件兼容性矩阵](compatibility.md)。
 
-项目未发布，当前有 0 个用户。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。浏览器只覆盖 Chrome/Chromium，发布和规模化建设按真实需求安排。
+项目处于 WIP，npm 已发布 [九包 `0.0.1`](../p30-sdk-distribution.md#npm-001-发布记录)。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
 
-阶段 P0–P24 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P25–P42](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
+阶段 P0–P24 已完成各自声明范围。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P25–P47](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
 
 2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。阻塞编辑与保存的输入按所属格式阶段处理。
 
 | 功能优先级 | 范围 | 对应阶段 |
 | --- | --- | --- |
-| P0 核心功能 | 可嵌入 SDK、默认 UI、文档操作、必要布局/计算、保存及常用转换；普通文件打开/显示/保存的阻塞修复与分级降级 | P9–P13、P15–P19、P20–P24、C0 和 R2/R3 可用性基线 |
-| P1 兼容与性能 | 复杂文件/格式变体、多生产工具与开源测试集覆盖、核心下沉与 ABI/算法性能优化 | P14、P15–P19、P25、P36、C0 和 R2/R3 架构与性能 |
-| P2 次要与外围能力 | AI、协作、Diff、OCR、校对、证书等接入，以及外部格式与次要宿主 | P26–P35、P37–P42 |
+| P0 核心功能 | 可嵌入 SDK、默认 UI、文档操作、必要布局/计算、保存及常用转换；普通文件打开/显示/保存的阻塞修复与分级降级 | P9–P13、P15–P19、P20–P24、P26–P28、P30、C0 和 R2/R3 可用性基线 |
+| P1 兼容与性能 | 复杂文件/格式变体、多生产工具与开源测试集覆盖、核心下沉与 ABI/算法性能优化 | P14、P15–P19、P25、P29、P31、C0 和 R2/R3 架构与性能 |
+| P2 次要与外围能力 | AI、协作、Diff、OCR、校对、证书等接入，以及外部格式与次要宿主 | P32–P47 |
 
 安全、保真、恢复、资源上限和无障碍随每个功能完成。使核心操作可用的布局、计算和格式支持属于 P0；不能以“兼容放 P1”为由留下不能保存的功能。卡死或无法交互的问题在阻塞的阶段处理。
 
@@ -58,47 +58,53 @@
 | [P23 Web 命令与 React SDK](../implemented/p23-web-commands-and-react.md) | 通过稳定的组件、实例和命令接口嵌入编辑器 | P0 | `implemented`。P21 |
 | [P24 Node.js 与 React SDK 本地交付](../implemented/p24-sdk-local-delivery.md) | 在两个独立工程安装归档，用同一份文件跨端往返 | P0 | `implemented`。P22、P23 |
 | [P25 XLSX 大表回访、局部编辑与流式保存](../p25-xlsx-sparse-streaming.md) | 编辑首屏单元格，回访远行，安全保存并恢复 | P1 | `planned`。P15、P16 |
-| [P26 Markdown 与 HTML 文件导入](../p26-markup-import.md) | 打开标记文件，编辑并另存为 DOCX | P2 | `planned`。P10、P15 |
-| [P27 文档比较与差异定位](../p27-document-diff.md) | 对照两份 DOCX 并跳转到具体差异 | P2 | `planned`。P17、P21 |
-| [P28 原子批量编辑与宿主插件](../p28-atomic-batches-and-plugins.md) | 组合编辑一次提交、撤销和恢复，接入受信任插件 | P2 | `planned`。P23、P21 |
-| [P29 本地审计与 AI 修改审阅](../p29-reviewable-ai-edits.md) | 定位问题、预览改动，确认后一次写入 | P2 | `planned`。P27、P28 |
-| [P30 OCR、校对与引文服务](../p30-host-providers.md) | 让扫描页可搜索，按建议修订正文和插入引文 | P2 | `planned`。P18、P28 |
-| [P31 PDF 验签与增量签署](../p31-pdf-signatures.md) | 查看签名覆盖范围，通过宿主签名器另存签署副本 | P2 | `planned`。P18、P21 |
-| [P32 事务同步、冲突与断线恢复](../p32-transaction-sync.md) | 两端交换已确认事务，保护离线分支 | P2 | `planned`。P28 |
-| [P33 原生字节接口与 CLI](../p33-native-cli.md) | 无浏览器批量检查、提取、编辑和转换 | P2 | `planned`。R2、P21、P28 |
-| [P34 Rust 宿主与非浏览器绘制](../p34-native-raster.md) | 同一场景在首个原生宿主中输出图像 | P2 | `planned`。P33 |
-| [P35 正式发布、托管资产与其他分发渠道](../p35-sdk-distribution.md) | 复用已验收的本地包，按渠道验证和分发同一构建 | P2 | `planned`。P24 |
-| [P36 分页复用、视口资源与交互](../p36-viewport-interaction.md) | 长文档连续编辑、跨页回访和命中保持一致 | P1 | `planned`。R3、P15、P23 |
-| [P37 按需导入器与外部格式](../p37-external-importers.md) | 按格式加载导入器，区分预览、可编辑内容与损失 | P2 | `planned`。P24、P26 |
-| [P38 自定义函数与嵌入对象](../p38-functions-and-objects.md) | 批量求值，缺少插件时仍能阅读并保存 | P2 | `planned`。P28 |
-| [P39 Agent 工具、MCP 与 Copilot](../p39-agent-tools.md) | 跨入口使用同一套授权工具，按步骤生成与复核 | P2 | `planned`。P29、P33 |
-| [P40 多语言 SDK 绑定](../p40-language-bindings.md) | 从 Python 复用核心与二进制附件，按宿主扩展 | P2 | `planned`。P33、P34、P35 |
-| [P41 多框架与原生客户端适配](../p41-client-adapters.md) | 验证自定义元素及候选桌面和移动宿主 | P2 | `research`。P23、P36，原生另需 P34 |
-| [P42 多人并发合并与个人撤销](../p42-concurrent-merge.md) | 离线并发后合并，保留其他人的编辑 | P2 | `research`。P25、P32 |
+| [P26 统一文档 API 与格式识别](../p26-unified-document-api.md) | 网盘和文档管理系统用同一入口检查文件，按格式进入预览或编辑 | P0 | `planned`。P21、P22、P23、P24 |
+| [P27 无 DOM 绘制与缩略图](../p27-headless-rendering.md) | 服务端直接从原文件生成缩略图、指定区域和多页图像 | P0 | `planned`。P22、P26 |
+| [P28 结构化提取、遍历、搜索与定位](../p28-structured-extraction.md) | 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮 | P0 | `planned`。P25、P26 |
+| [P29 运行时兼容与第三方嵌入](../p29-runtime-embedding.md) | 宿主在加载前探测能力，离线嵌入编辑器并在保存失败后恢复 | P1 | `planned`。P24、P26、P27、P28 |
+| [P30 npm 分发、快速开始与外部工程验收](../p30-sdk-distribution.md) | 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件 | P0 | `planned`。P24、P29 |
+| [P31 分页复用、视口资源与交互](../p31-viewport-interaction.md) | 长文档连续编辑、跨页回访和命中保持一致 | P1 | `planned`。R3、P15、P23 |
+| [P32 Markdown 与 HTML 文件导入](../p32-markup-import.md) | 打开标记文件，编辑并另存为 DOCX | P2 | `planned`。P10、P15、P26 |
+| [P33 跨格式模板与批量生成](../p33-template-automation.md) | ERP 和自动化任务从一份模板批量生成合同、报表、演示稿与表单副本 | P2 | `planned`。P22、P26、P28 |
+| [P34 原子批量编辑与宿主插件](../p34-atomic-batches-and-plugins.md) | 组合编辑一次提交、撤销和恢复，接入受信任插件 | P2 | `planned`。P23、P21 |
+| [P35 文档比较与差异定位](../p35-document-diff.md) | 对照两份 DOCX 并跳转到具体差异 | P2 | `planned`。P17、P21、P28、P34 |
+| [P36 本地审计与 AI 修改审阅](../p36-reviewable-ai-edits.md) | 定位问题、预览改动，确认后一次写入 | P2 | `planned`。P35、P34 |
+| [P37 原生字节接口与 CLI](../p37-native-cli.md) | 无浏览器批量检查、提取、编辑和转换 | P2 | `planned`。R2、P21、P34、P26、P28 |
+| [P38 Rust 宿主与原生绘制](../p38-native-raster.md) | 同一场景在首个原生宿主中输出图像 | P2 | `planned`。P27、P37 |
+| [P39 Agent 工具、MCP 与 Copilot](../p39-agent-tools.md) | 跨入口使用同一套授权工具，按步骤生成与复核 | P2 | `planned`。P36、P37 |
+| [P40 OCR、校对与引文服务](../p40-host-providers.md) | 让扫描页可搜索，按建议修订正文和插入引文 | P2 | `planned`。P18、P34、P28 |
+| [P41 PDF 验签与增量签署](../p41-pdf-signatures.md) | 查看签名覆盖范围，通过宿主签名器另存签署副本 | P2 | `planned`。P18、P21 |
+| [P42 按需导入器与外部格式](../p42-external-importers.md) | 按格式加载导入器，区分预览、可编辑内容与损失 | P2 | `planned`。P24、P32 |
+| [P43 自定义函数与嵌入对象](../p43-functions-and-objects.md) | 批量求值，缺少插件时仍能阅读并保存 | P2 | `planned`。P34 |
+| [P44 多语言 SDK 绑定](../p44-language-bindings.md) | 从 Python 复用核心与二进制附件，按宿主扩展 | P2 | `planned`。P37、P38、P30 |
+| [P45 多框架与原生客户端适配](../p45-client-adapters.md) | 验证自定义元素及候选桌面和移动宿主 | P2 | `research`。P23、P29、P31，原生另需 P38 |
+| [P46 事务同步、冲突与断线恢复](../p46-transaction-sync.md) | 两端交换已确认事务，保护离线分支 | P2 | `planned`。P34 |
+| [P47 多人并发合并与个人撤销](../p47-concurrent-merge.md) | 离线并发后合并，保留其他人的编辑 | P2 | `research`。P25、P46 |
 
 ### 分步推进顺序
 
-**先完成 P20、P21，再交付 Node.js 和 React SDK。** 当前仓库已有 Node 核心与 React 编辑器示例。它们验证底层能力。首版交付以外部项目能否使用固定导入和调用方式为准。已验证的核心范围见 [R2.3](../implemented/r2-architecture-and-performance.md#无浏览器核心验证)。
+P20–P21 已先调整目录、包边界和类型生成。P22–P24 随后交付 Node.js 和 React SDK 与本地归档。原有无浏览器核心证据见 [R2.3](../implemented/r2-architecture-and-performance.md#无浏览器核心验证)。后续沿用同一组格式入口和 P24 外部工程，先完成正在开发的 [P25](../p25-xlsx-sparse-streaming.md)。表中依赖列表示技术前置，以下顺序用于分阶段实施。
 
-1. **P20–P21 先调整结构**。从预期业务代码反推公开接口。迁移 MoonBit 协议、会话、FFI 和 npm 包边界。完成四格式公开命令的类型生成与一致性检查。清理旧导出。
-2. **P22–P24 交付 SDK**。P22 与 P23 可在 P21 完成后独立开发。P24 从同版归档安装两个独立工程，原样验证业务调用并跨端往返。此时即可本地使用，不依赖正式发布、CLI 或大表优化。
-3. **P25–P29 文件和事务**。补大表回访与流式写回、标记文件导入、文档比较、原子事务和 AI 审阅。已有业务入口保持一致。
-4. **P30–P32 外部服务和同步**。分别接入宿主服务、PDF 数字签名和双会话冲突恢复。
-5. **P33–P35 跨宿主和发布**。实现 CLI 和首个原生绘制宿主。发布准备可在 P24 后按渠道提前。外部发布单独授权。
-6. **P36–P40 扩展**。按实测调整视口和资源，扩展外部导入、自定义函数与对象、Agent 工具和语言绑定。
-7. **P41–P42 研究**。评估新客户端和自动并发合并。两项相互独立。
+1. **P26–P30 交付通用 SDK 工作流**。统一识别、检查、会话和按需 UI。接入无 DOM 缩略图和多页绘制，再让服务端提取结果能在浏览器定位。按运行时验证嵌入、离线与保存恢复。用 npm 安装和独立样例验证分发。CDN、mooncakes、CLI 和新的正式发布均不阻塞这一步。
+2. **P31–P33 改善交互与生成**。先按实测优化视口、分页和资源，再支持 Markdown/HTML 文件导入，最后在隔离副本中执行跨格式模板和批量生成。
+3. **P34–P36 实现可审阅的修改**。先做原子提交、预演、撤销与崩溃恢复，再接宿主插件。比较器复用版本化位置和事务候选。AI 修改须经用户确认。
+4. **P37–P39 扩展原生与工具入口**。先验证 C 字节接口和 CLI，再由 Rust 消费 P27 共用的场景协议。Agent 工具、MCP 和面板沿用同一授权与审阅流程。AI 自定义函数留到 P43 后接入。
+5. **P40–P45 扩展生态**。按序推进 OCR、校对与引文，PDF 签名，外部格式，自定义函数与对象，多语言绑定。P45 只研究客户端适配。
+6. **P46–P47 处理协作**。先实现双端事务同步和显式冲突恢复，再研究并发合并与个人撤销。P45 的研究结论不阻塞 P46。
 
 ### GitHub 议题归属
 
-| 议题 | 首个交付 | 后续范围 |
+按议题编号列出首次交付和后续工作。阶段表维护实施状态，议题标题中的历史编号不作为新的路线。
+
+| 议题 | 起点 | 后续范围 |
 | --- | --- | --- |
-| [#1 SDK](https://github.com/elliothux/wasmoffice/issues/1) | P20–P21 结构和类型、P22–P24 Node 与 React | P33–P35 原生与发布，P40 语言绑定 |
-| [#2 插件](https://github.com/elliothux/wasmoffice/issues/2) | P20–P21 接口、P23 注册 | P28 事务与插件，P38 函数和对象 |
-| [#3 多端](https://github.com/elliothux/wasmoffice/issues/3) | P20、P23 共用命令 | P34 原生绘制、P36 视口、P41 宿主研究 |
-| [#4 AI](https://github.com/elliothux/wasmoffice/issues/4) | P27–P29 审阅与确认 | P33 CLI、P39 工具与面板 |
-| [#5 数据结构](https://github.com/elliothux/wasmoffice/issues/5) | P25 XLSX | P28 扩展 P15 日志，P36 分页与媒体 |
-| [#6 协作](https://github.com/elliothux/wasmoffice/issues/6) | P32 同步与冲突 | P42 自动合并研究 |
-| [#7 导入](https://github.com/elliothux/wasmoffice/issues/7) | P26 Markdown 与 HTML | P37 外部格式与按需模块 |
+| [#1 SDK](https://github.com/elliothux/wasmoffice/issues/1) | P20–P21 结构和类型，P22–P24 Node 与 React | P26–P30 通用 API、绘制、提取、嵌入和 npm，P33 生成，P37–P38 原生，P44 绑定 |
+| [#2 插件](https://github.com/elliothux/wasmoffice/issues/2) | P20–P21 接口、P23 命令注册 | P34.1 原子事务，P34.2 三层插件，P43 自定义函数和对象 |
+| [#3 多端](https://github.com/elliothux/wasmoffice/issues/3) | P20、P23 共用命令 | P26–P27 按需 UI 和绘制，P29 嵌入，P31 视口，P38 Rust 绘制，P45 客户端研究 |
+| [#4 AI](https://github.com/elliothux/wasmoffice/issues/4) | P28 引用定位，P33 生成，P34–P36 事务、差异与审阅 | P37 CLI，P39 工具与面板，P43 后选配公式 |
+| [#5 数据结构](https://github.com/elliothux/wasmoffice/issues/5) | P15 读取和恢复，P25 稀疏表 | P28 批量遍历，P31 分页与媒体，P34 扩展确认日志 |
+| [#6 协作](https://github.com/elliothux/wasmoffice/issues/6) | P46 事务同步与冲突 | P47 并发合并研究 |
+| [#7 导入](https://github.com/elliothux/wasmoffice/issues/7) | P32 Markdown 与 HTML | P42 外部格式与按需模块 |
 
 ### P9 Web SDK 与默认 UI（已完成）
 
@@ -110,7 +116,7 @@
 
 [P10](../implemented/p10-docx-core.md)、[P11](../implemented/p11-xlsx-core.md)及 [P12](../implemented/p12-pptx-core.md) 已完成各自操作表的最低交付范围。核心、同步/Worker SDK、默认 UI、历史、保存重开及对应输出已接通。最近补齐脚注逐页编号、尾注位置、共享堆积折线图、合并计算和分类汇总，并通过所改流程的定向检查。
 
-完成范围以三份结果和[格式合同](formats.md)为准。P14 已扩展选定的复杂排版、公式、效果及媒体能力，更广真实文件变体归 P15–P19。文档比较、AI 和校对见 P27、P29–P30，协作见 P32 与 P42。阶段完成不表示完整 Office 兼容，也不表示执行过当前工作树的全量测试。
+完成范围以三份结果和[格式合同](formats.md)为准。P14 已扩展选定的复杂排版、公式、效果及媒体能力，更广真实文件变体归 P15–P19。文档比较、AI 和校对见 P35、P36、P40，协作见 P46 与 P47。阶段完成不表示完整 Office 兼容，也不表示执行过当前工作树的全量测试。
 
 ### P13 PDF 核心功能（已完成）
 
@@ -118,7 +124,7 @@
 
 交付结果归 [P13](../implemented/p13-pdf-core.md)。创建/阅读、页面整理、正文/叠加、批注/表单、真实脱敏、输出/转换六批最低范围已交付。基于 R1 的领域包与共享 Wasm，扩展现有源对象事务和多页资源；PDF → Office 在 MoonBit 中复用 P10–P12 的创建与保存。真实脱敏使用独立清理输出，普通删除和裁剪不承担脱敏语义。
 
-当前 API 与保护边界归[格式合同](formats/pdf.md#pdf-输入与文档操作)，定向证据归[测试说明](testing.md)。P14 已覆盖选定文件，更广 PDF 兼容归 [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md)。OCR 归 [P30](../p30-host-providers.md)，证书签名归 [P31](../p31-pdf-signatures.md)。已有签名、资源和完整性保护随核心功能保留。
+当前 API 与保护边界归[格式合同](formats/pdf.md#pdf-输入与文档操作)，定向证据归[测试说明](testing.md)。P14 已覆盖选定文件，更广 PDF 兼容归 [P18](../implemented/p18-pdf-rendering-editing-and-conversion.md)。OCR 归 [P40](../p40-host-providers.md)，证书签名归 [P41](../p41-pdf-signatures.md)。已有签名、资源和完整性保护随核心功能保留。
 
 ### P14 兼容与性能（已完成）
 

@@ -151,7 +151,7 @@ Web 复用核心矩形显示悬停或选中便笺的作者与纯文字提示，�
 
 矩形剪切移动复用[单元格剪切移动](xlsx-objects.md#单元格剪切移动)事务。同表便笺沿原地址映射，跨表保留完整富文本、作者及已有 guid，并在目标作者表中匹配或追加作者。VML 框及所用形状类型带原外观和命名空间迁入，分配目标内未占用的身份，同步 `shapeId`、`ref` 与 Row/Column；原 Anchor、偏移和外观保持。目标缺少 comments/VML 时创建独立部件与关系，只有文字资源的导入便笺按已有创建规则补齐框。目标范围内的旧便笺被覆盖，范围外原节点保持；源端保留空部件、作者与关系。已移入的便笺可继续修改、删除或移回。身份冲突、无法匹配的原 `shapeId`、未知/共享资源及预算失败整体拒绝，文字和框源的迁移合计最多 2 Mi UTF-16 单元，其他便笺及事务预算继续生效。归属依据 [ONLYOFFICE moveRangeComments](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/CellComment.js#L562-L586)，实现归 [`move-notes.mbt`](../../../modules/formats/src/xlsx/move-notes.mbt)及共用的 [`notes-import.mbt`](../../../modules/formats/src/xlsx/notes-import.mbt)。
 
-部件及锚点格式参考 [ONLYOFFICE VmlDrawing.cpp](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/DocxFormat/VmlDrawing.cpp#L295-L410)。实现独立使用已有 XML 编辑、单元格地址、关系及历史事务，归 [`notes-read.mbt`](../../../modules/formats/src/xlsx/notes-read.mbt)、[`notes-vml.mbt`](../../../modules/formats/src/xlsx/notes-vml.mbt)、[`notes-create.mbt`](../../../modules/formats/src/xlsx/notes-create.mbt)、[`notes-edit.mbt`](../../../modules/formats/src/xlsx/notes-edit.mbt)及 [`xlsx-format.tsx`](../../../packages/xlsx/src/react/xlsx-format.tsx)。线程回复/解决归[单元格线程批注](#单元格线程批注)；便笺外观编辑和其他资源变换兼容归 [P14](../roadmap.md#p14-兼容与性能已完成)。
+部件及锚点格式参考 [ONLYOFFICE VmlDrawing.cpp](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/OOXML/DocxFormat/VmlDrawing.cpp#L295-L410)。实现独立使用已有 XML 编辑、单元格地址、关系及历史事务，归 [`notes-read.mbt`](../../../modules/formats/src/xlsx/notes-read.mbt)、[`notes-vml.mbt`](../../../modules/formats/src/xlsx/notes-vml.mbt)、[`notes-create.mbt`](../../../modules/formats/src/xlsx/notes-create.mbt)、[`notes-edit.mbt`](../../../modules/formats/src/xlsx/notes-edit.mbt)及 [`xlsx-format.tsx`](../../../packages/react/src/xlsx/xlsx-format.tsx)。线程回复/解决归[单元格线程批注](#单元格线程批注)；便笺外观编辑和其他资源变换兼容归 [P14](../roadmap.md#p14-兼容与性能已完成)。
 
 ### 单元格线程批注
 
@@ -487,7 +487,7 @@ DEVSQ 已真实求值，接入名称、共享公式、跨表、稀疏引用及�
 
 `editSheet({ action: "tableStyle", id, style })` 修改所属表的原生样式。`style` 为 `XlsxTableStyle`，包含 `name: string | null` 和显式布尔字段 `firstColumn/lastColumn/rowStripes/columnStripes`。名称支持 `TableStyleLight1`–`TableStyleLight21`、`TableStyleMedium1`–`TableStyleMedium28` 和 `TableStyleDark1`–`TableStyleDark11`，共 60 种，以及工作簿中已有的受支持自定义样式。名称查找由核心执行，自定义名称按目录中的大小写保存。null 清除样式，保留数据、模板、筛选和直接格式。查询的 `style` 返回名称或 null，四个布尔字段另行返回。
 
-缺失的原生节点按需创建，相同设置不增加修订或历史。未知元数据、保护及预算失败整体拒绝。自定义定义与内置名称相同时，以已有自定义定义为准；未知定义仍保护。默认面板、同步 Wasm 和 Worker 使用同一命令。样式源与自动尺寸变化合为精确历史，公式缓存、calcChain 和无关部件保持。实现归 [`table-style-edit.mbt`](../../../modules/formats/src/xlsx/table-style-edit.mbt)和 [`xlsx-table-style.tsx`](../../../packages/xlsx/src/react/xlsx-table-style.tsx)。
+缺失的原生节点按需创建，相同设置不增加修订或历史。未知元数据、保护及预算失败整体拒绝。自定义定义与内置名称相同时，以已有自定义定义为准；未知定义仍保护。默认面板、同步 Wasm 和 Worker 使用同一命令。样式源与自动尺寸变化合为精确历史，公式缓存、calcChain 和无关部件保持。实现归 [`table-style-edit.mbt`](../../../modules/formats/src/xlsx/table-style-edit.mbt)和 [`xlsx-table-style.tsx`](../../../packages/react/src/xlsx/xlsx-table-style.tsx)。
 
 自定义样式沿标准 `tableStyles/tableStyle/tableStyleElement` 与 `dxfs/dxf` 读取。`query.tableStyles: XlsxTableStyleChoice[]` 返回 `{ name, readOnlyReason, elements }` 目录，默认面板列出可用项并禁用未知项；最多 256 个定义，每个名称最多 255 个 UTF-16 单元，首尾空白和控制字符拒绝。每个定义最多 13 类非重复区域：全表、两组行/列条纹、首末列、标题/总计行及四个角格。条纹尺寸为 1–1048576；按全表、列条纹、行条纹、末列、首列、标题、总计和角格顺序叠加。字体族/大小/粗斜体/颜色、纯色填充、数字格式、对齐/换行及已支持边框复用差异格式解析，内部横竖边按区域几何映射。直接属性逐项优先，条件格式随后覆盖；字体变体沿现有 4096 字体键和 1048576 工作预算收集。未知区域、缺失 dxf、复杂图案和对角线保持诊断与保护，不替换成内置外观。应用只改所属表的样式引用和标记，原样式定义、dxf 和其他部件保持。实现归 [`table-custom-style.mbt`](../../../modules/formats/src/xlsx/table-custom-style.mbt)，区域优先级依据 [ONLYOFFICE CTableStyle.initStyle](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/Serialize.js#L14218-L14290)。
 
@@ -495,7 +495,7 @@ DEVSQ 已真实求值，接入名称、共享公式、跨表、稀疏引用及�
 
 `editSheet({ action: "deleteTableStyle", name, replacement })` 删除定义。`replacement: string | null` 显式选择已有可用自定义/内置样式，或清除引用。定义修改影响使用它的全部表；改名和删除同步各工作表的引用及默认表样式，保留表标记、数据、公式和其他部件。任一受影响表受保护时整项拒绝。仍被默认透视样式使用的定义不能删除，透视样式编辑继续实施。
 
-核心复用差异样式池，仅为变更区域派生 dxf，未变区域保留原身份及主题/索引色关联。删除不回收共享 dxf 或数字格式。缺少样式部件时创建原生部件、关系和内容类型；源、资源与自动尺寸合为一次精确历史。相同有效定义不新增历史，名称冲突、过期、未知源标记及输出预算失败原子拒绝。单个样式部件的编辑候选最多 2097152 个 UTF-16 单元，另受原有 XML 字节及 4 MiB 历史预算约束。默认面板提供新建、区域格式、条纹尺寸、改名和显式替代删除，先提交原生草稿。字体或引用变化使用旧、候选各自的表定义比较并重排行高；两次比较共用计算预算。实现归 [`table-style-definition.mbt`](../../../modules/formats/src/xlsx/table-style-definition.mbt)、[`autofit-reflow.mbt`](../../../modules/formats/src/xlsx/autofit-reflow.mbt)和 [`xlsx-table-style-definition.tsx`](../../../packages/xlsx/src/react/xlsx-table-style-definition.tsx)。
+核心复用差异样式池，仅为变更区域派生 dxf，未变区域保留原身份及主题/索引色关联。删除不回收共享 dxf 或数字格式。缺少样式部件时创建原生部件、关系和内容类型；源、资源与自动尺寸合为一次精确历史。相同有效定义不新增历史，名称冲突、过期、未知源标记及输出预算失败原子拒绝。单个样式部件的编辑候选最多 2097152 个 UTF-16 单元，另受原有 XML 字节及 4 MiB 历史预算约束。默认面板提供新建、区域格式、条纹尺寸、改名和显式替代删除，先提交原生草稿。字体或引用变化使用旧、候选各自的表定义比较并重排行高；两次比较共用计算预算。实现归 [`table-style-definition.mbt`](../../../modules/formats/src/xlsx/table-style-definition.mbt)、[`autofit-reflow.mbt`](../../../modules/formats/src/xlsx/autofit-reflow.mbt)和 [`xlsx-table-style-definition.tsx`](../../../packages/react/src/xlsx/xlsx-table-style-definition.tsx)。
 
 内置样式复用已有主题及 tint 解析。各组保留原生定义的差异：
 
@@ -521,4 +521,4 @@ Dark8–11 未声明的正文文字色和边框沿用正常单元格格式。字
 
 当前接通区域创建、范围调整、导入、查询、普通数据编辑、表/列改名、计算列创作/重填、总计设置、整行/列插删同步、工作表资源操作、含表工作簿的名称创作及原生表筛选。筛选中的范围及整轴结构同步已接通；表内行排序已接通；原生表保持整行排序，自定义样式定义创作沿上述命令；其余格式覆盖继续实施。未修改的样式定义保留；只有已支持的表定义和样式才解除 `tableParts` 未呈现诊断，其余仍保护打印。未知表筛选继续保护计算修改并保留源。
 
-结构化引用依据 [ONLYOFFICE cStrucTable](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/FormulaObjects/parserFormula.js#L2352-L2628)的行段、列身份、当前行及转义行为。实现归 [`table.mbt`](../../../modules/formats/src/xlsx/table.mbt)、[`structured-reference.mbt`](../../../modules/formats/src/xlsx/structured-reference.mbt)、[`table-rename.mbt`](../../../modules/formats/src/xlsx/table-rename.mbt)及 [`xlsx-tables.tsx`](../../../packages/xlsx/src/react/xlsx-tables.tsx)，复用既有事务和绘制模型。
+结构化引用依据 [ONLYOFFICE cStrucTable](https://github.com/ONLYOFFICE/sdkjs/blob/72b0421c0bbf9d01eed9cf14834ae47eb2df1b50/cell/model/FormulaObjects/parserFormula.js#L2352-L2628)的行段、列身份、当前行及转义行为。实现归 [`table.mbt`](../../../modules/formats/src/xlsx/table.mbt)、[`structured-reference.mbt`](../../../modules/formats/src/xlsx/structured-reference.mbt)、[`table-rename.mbt`](../../../modules/formats/src/xlsx/table-rename.mbt)及 [`xlsx-tables.tsx`](../../../packages/react/src/xlsx/xlsx-tables.tsx)，复用既有事务和绘制模型。

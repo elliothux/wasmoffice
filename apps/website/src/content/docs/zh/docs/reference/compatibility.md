@@ -9,9 +9,10 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 | --- | --- | --- |
 | Chrome / Chromium（WasmGC + OffscreenCanvas） | **已支持** | 唯一验收与适配的浏览器内核 |
 | Node.js 26（ESM） | **已支持** | 与浏览器共享同一份 WasmGC 引擎 |
-| 其他浏览器内核（Safari / Firefox） | 暂不在范围内 | 未维护适配与测试矩阵 |
-| 独立 CLI（native） | 规划中（P33） | 尚未发布 |
-| Go / Rust / Python / Swift 绑定 | 规划中（P40） | 基于同一 MoonBit 核心 + native C ABI |
+| Bun、WebView2、Safari、WKWebView | P29 计划验证 | 尚无对应宿主的支持结论 |
+| Firefox | 暂不在范围内 | 未维护测试矩阵 |
+| 独立 CLI（native） | 规划中（P37） | 尚未发布 |
+| Go / Rust / Python / Swift 绑定 | 规划中（P44） | 基于同一 MoonBit 核心 + native C ABI |
 
 ## 构建与协议约束
 
@@ -23,4 +24,4 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 ## 明确暂不包含的能力
 
 - VBA 宏执行、完整历史二进制格式（`.doc` / `.xls` / `.ppt`）。
-- OCR（P30）、PDF 数字证书验签与签名（P31）、审阅式 AI 编辑（P29）、多人协同合并（P32 / P42）。
+- OCR（P40）、PDF 数字证书验签与签名（P41）、审阅式 AI 编辑（P36）、多人协同合并（P46 / P47）。

@@ -9,9 +9,10 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 | --- | --- | --- |
 | Chrome / Chromium (WasmGC + OffscreenCanvas) | **Supported** | Primary tested browser engine |
 | Node.js 26 (ESM) | **Supported** | Shares the exact WasmGC engine with browsers |
-| Other browser engines (Safari / Firefox) | Out of scope | Not currently maintained or tested |
-| Standalone native CLI | Planned (P33) | Not yet released |
-| Go / Rust / Python / Swift bindings | Planned (P40) | Built on the same MoonBit core + native C ABI |
+| Bun, WebView2, Safari, WKWebView | Evaluation planned in P29 | No host-specific support claim yet |
+| Firefox | Out of scope | No maintained test matrix |
+| Standalone native CLI | Planned (P37) | Not yet released |
+| Go / Rust / Python / Swift bindings | Planned (P44) | Built on the same MoonBit core + native C ABI |
 
 ## Build & Protocol Constraints
 
@@ -23,4 +24,4 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 ## Explicitly Out of Scope (Current)
 
 - VBA macro execution and legacy binary formats (`.doc` / `.xls` / `.ppt`).
-- OCR (P30), PDF certificate verification/signing (P31), review-based AI editing (P29), and real-time multi-user sync (P32 / P42).
+- OCR (P40), PDF certificate verification/signing (P41), review-based AI editing (P36), and real-time multi-user sync (P46 / P47).
