@@ -12,3 +12,17 @@ export {
   type DocxPageSetup,
   type DocxSectionBreak as DocxFlowSectionBreak,
 } from "./docx-sections.js";
+export type {
+  DocxDecodeImageRequest,
+  DocxExtractBlocksRequest,
+  DocxExtractBlocksResult,
+  DocxImagePixels,
+  DocxInspectFullRequest,
+  DocxInspectFullResult,
+  DocxRenderRect,
+  DocxRenderTargetMeta,
+  DocxRenderTargetRequest,
+  DocxRenderTargetResult,
+  DocxSearchStructuredRequest,
+  DocxSearchStructuredResult,
+} from "./docx-p26-p28.js";

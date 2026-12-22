@@ -2,7 +2,7 @@
 
 网盘和文档管理系统用同一入口检查文件，按格式进入预览或编辑。
 
-状态为 `planned`。功能优先级 P0。依赖 [P21](implemented/p21-typed-command-protocol.md)、[P22](implemented/p22-node-sdk.md)、[P23](implemented/p23-web-commands-and-react.md)、[P24](implemented/p24-sdk-local-delivery.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `working-tree-verified`（工作树已实现并经本地验证，待补 `test-lab/` 回归与正式发布）。功能优先级 P0。依赖 [P21](implemented/p21-typed-command-protocol.md)、[P22](implemented/p22-node-sdk.md)、[P23](implemented/p23-web-commands-and-react.md)、[P24](implemented/p24-sdk-local-delivery.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 调用合同（拟议）
 
@@ -63,3 +63,18 @@ return canEdit
 | Chromium 连续切换 A→B→C，B 延迟或失败，A 有未保存修改 | 拒绝离开仍显示 A。批准后仅 C 激活。检查请求列表、订阅释放、键盘焦点和保存失败重试 |
 
 根目录执行 `bun run check:sdk`、`bun run build`、`bun run typecheck` 和 `bun run pack:sdk`。扩展 P24 隔离工程，在 `test-lab/` 执行 `bun run test:browser -- tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts --reporter=list`。后续绘制和结构化读取只在对应批次通过后声明能力。
+
+## 工作树实现与本地验收（2026-12-22）
+
+- **工作树实现**：
+  - 实现 `wasmoffice/core/probe`（`modules/core/src/probe/*`）、`modules/bridge/src/inspect/*`、`modules/ffi-wasm/src/inspect/*` 与 `packages/wasm/dist/inspect.wasm`（201,739 B，4 MiB 上限）。
+  - 接入 `@wasmoffice/wasm/inspect`、`@wasmoffice/node`（`inspect`、`openDocument`、`inspectDocxFull`/`Xlsx`/`Pptx`/`Pdf`）与 `@wasmoffice/react`（`OfficeEditor`、`OfficeViewer`、`mountOfficeEditor`、`mountOfficeViewer`，支持 SSR 安全导入）。
+  - 修复 [inspect.ts](../packages/node/src/inspect.ts) 的 `runQuickInspect`：加载 `inspect.wasm` 前先对 `Uint8Array` 输入校验 `options.maxBytes`，并将区间阈值钳位至 `maxBytes`。注：超过 `rangedThresholdBytes` 的文件路径输入会切换至区间读取，改由 `budget.maxReadBytes` 约束（与 [io.ts](../packages/node/src/io.ts) 非区间读取的 `maxBytes` 合同一致）。
+  - 修复 [pool.ts](../packages/node/src/pool.ts)（恢复 `H2` 发现的 P22 `close()` 排空语义）与 [singleton.ts](../packages/ui/src/singleton.ts)（恢复 `M3` / `p24-local-delivery` 发现的 `globalThis` 守卫）。
+  - 同步更新 `test-lab/tests/unit/p21-protocol-generator.test.ts`（`totalOps` 从 418 增至 438）与 `test-lab/tests/browser/react-sdk.spec.ts`（P26 Day-1 `view` 模式以 `read-only-view` 阻止 `save()`）。
+- **本地与 `test-lab/` 验收**：
+  - Node 26.15.1 与 Bun 1.5.0 通过 P26.1–P26.7（quick/full 检查、`extension-mismatch`、未知/损坏输入、紧缩读取与解压预算、字节输入的 `maxBytes` 拒绝、判别联合收窄、借用的 `RandomAccessReader` 不被关闭、幂等 `close()`）。
+  - Chromium `158.0.8127.36` 验证 `OfficeViewer` 仅拉取 `inspect.wasm` 与 `docx.wasm`（0 控制台/页面错误，Save 禁用，`contentEditableCount: 0`），`OfficeEditor` 完成 DOCX → XLSX → PDF 切换。
+  - 私有 `test-lab/`（`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`，Playwright Chromium `153.0.8010.12`、`xmllint 20914`、`qpdf 11.9.0`、`pdftotext 24.02.0`、`ffmpeg`）全部通过：`p21-protocol-generator`（3/3）、`node-sdk`（7/7）、`node-sdk-regressions`（7/7）、`ui-package`（3/3，3109 次 `expect` 调用）、`p25-p29-sdk`（5/5，334 次 `expect` 调用）、`p26-p30-unified-sdk`（4/4）、`p23-sdk-lifecycle`（7/7）、`p23-regressions`（3/3）、`react-sdk`（2/2）。
+- **待验项**：
+  - 工作树变更尚未发布。

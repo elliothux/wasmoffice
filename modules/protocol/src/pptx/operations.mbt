@@ -108,7 +108,7 @@ fn pop(
 
 ///|
 pub fn operations() -> Array[@common.OperationSpec] {
-  [
+  let out = [
     // Internal transport & lifecycle
     pop(
       "inputLimits",
@@ -642,4 +642,8 @@ pub fn operations() -> Array[@common.OperationSpec] {
       revision=ExplicitRevision,
     ),
   ]
+  for spec in p26_p28_operations() {
+    out.push(spec)
+  }
+  out
 }

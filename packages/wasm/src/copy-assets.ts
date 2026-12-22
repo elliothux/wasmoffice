@@ -318,6 +318,19 @@ async function loadVerifiedExistingDeployment(
       `Refusing non-empty output directory without matching deployed format engines and workers in asset-manifest.json: ${outDir}`,
     );
   }
+  if (parsed.inspect !== undefined) {
+    const trustedInspect = assetManifest.inspect;
+    if (
+      !isPlainObject(parsed.inspect) ||
+      parsed.inspect.file !== trustedInspect.file ||
+      parsed.inspect.sha256 !== trustedInspect.sha256
+    ) {
+      throw new Error(
+        `Refusing non-empty output directory with untrusted inspect entry in asset-manifest.json: ${outDir}`,
+      );
+    }
+    owned.set(trustedInspect.file, trustedInspect.sha256);
+  }
   const trustedFonts = new Map(
     assetManifest.fonts.map((entry) => [entry.identity, entry]),
   );
@@ -529,6 +542,16 @@ export async function copySdkAssets(
     filteredWorkers[format] = worker;
   }
 
+  const inspectEntry = assetManifest.inspect;
+  assertSafeRelativePath(inspectEntry.file, seenPaths);
+  const inspectBytes = await readVerified(
+    `@wasmoffice/wasm/${inspectEntry.file}`,
+    inspectEntry.sha256,
+    "format probe (inspect.wasm @wasmoffice/wasm)",
+  );
+  staged.set(inspectEntry.file, inspectBytes);
+  copied.push(inspectEntry.file);
+
   const includeFonts = options.includeFonts ?? true;
   const wasmDistDir = dirname(resolvePackageFile("@wasmoffice/wasm/docx.wasm"));
   const copiedFonts = includeFonts ? assetManifest.fonts : [];
@@ -563,6 +586,7 @@ export async function copySdkAssets(
     version: assetManifest.version,
     abi: assetManifest.abi,
     engines: filteredEngines,
+    inspect: inspectEntry,
     workers: filteredWorkers,
     fonts: copiedFonts,
     defaultProfile: assetManifest.defaultProfile,

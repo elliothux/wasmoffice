@@ -26,7 +26,7 @@ fn xop(
 
 ///|
 pub fn operations() -> Array[@common.OperationSpec] {
-  [
+  let out = [
     // Internal transport & lifecycle
     xop(
       "inputLimits",
@@ -756,4 +756,8 @@ pub fn operations() -> Array[@common.OperationSpec] {
       decode=DirectOutputBytes,
     ),
   ]
+  for spec in p26_p28_operations() {
+    out.push(spec)
+  }
+  out
 }

@@ -24,6 +24,11 @@ import {
 } from "@wasmoffice/pdf/core";
 import { loadBundledFonts, loadNodeModule } from "./assets.js";
 import { assertValidByteBudget, maxNodeByteBudget } from "./io.js";
+import {
+  renderTargetInWorker,
+  type RenderRasterRequest,
+  type WorkerRasterSessionEntry,
+} from "./worker-raster.js";
 
 type AnySession = FoundationSession | XlsxSession | PptxSession | PdfSession;
 
@@ -101,6 +106,13 @@ type ParentRpcMessage =
   | {
       readonly kind?: "rpc";
       readonly id: number;
+      readonly action: "renderRaster";
+      readonly sessionId: number;
+      readonly request: RenderRasterRequest;
+    }
+  | {
+      readonly kind?: "rpc";
+      readonly id: number;
       readonly action: "close";
       readonly sessionId: number;
     };
@@ -118,13 +130,15 @@ type ParentMessage =
       readonly id: number;
     };
 
-interface SessionEntry {
+interface SessionEntry extends WorkerRasterSessionEntry {
   readonly format: OfficeFormat;
   readonly session: AnySession;
   readonly sourceSize: number | undefined;
   bundledFontsLoaded: boolean;
   bundledProfile: Readonly<Record<string, string>> | null;
   customProfile: Record<string, string>;
+  xlsxFontContextReady?: boolean;
+  cachedOutlines?: Map<string, string>;
   queue: Promise<void>;
   bufferedSaveChunk: {
     offset: string;
@@ -721,6 +735,31 @@ async function handleRequest(
         });
       }
       return { ok: true };
+    }
+    case "renderRaster": {
+      const entry = getEntry(msg.sessionId);
+      return await enqueueOnSession(entry, async () => {
+        if (signal.aborted || cancelledRpcs.has(msg.id)) {
+          throw abortedError();
+        }
+        return await renderTargetInWorker(entry, msg.request, signal, {
+          ensureFonts: (targetEntry, needBundled) =>
+            ensureFonts(
+              targetEntry as SessionEntry,
+              undefined,
+              undefined,
+              needBundled,
+            ),
+          runWithRanges: (targetEntry, runSignal, fn) =>
+            runWithRanges(
+              msg.id,
+              msg.sessionId,
+              targetEntry as SessionEntry,
+              runSignal,
+              fn,
+            ),
+        });
+      });
     }
     case "close": {
       const entry = sessions.get(msg.sessionId);

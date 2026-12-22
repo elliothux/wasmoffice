@@ -12,6 +12,17 @@ import {
   checkPptxTextFragment,
   checkPptxObjectFragment,
 } from "./pptx-command.js";
+import {
+  pptxP26P28Commands,
+  type PptxDecodeImageRgbaResult,
+  type PptxRenderTargetResult,
+  type PptxRuntime,
+} from "./pptx-p26-p28.js";
+import type {
+  ProtocolExtractPptxBlocksResult,
+  ProtocolPptxInspectFullResult,
+  ProtocolSearchPptxStructuredResult,
+} from "./protocol.generated.js";
 export {
   checkPptxTextFragment,
   checkPptxObjectFragment,
@@ -291,7 +302,17 @@ type Result<C extends PptxCommand> = C["operation"] extends "inspectPptxSlides"
                               ? PptxFragmentMedia[]
                               : C["operation"] extends "objectFragmentResourcesPptx"
                                 ? FragmentResources
-                                : PptxQuery;
+                                : C["operation"] extends "inspectPptxFull"
+                                  ? ProtocolPptxInspectFullResult
+                                  : C["operation"] extends "renderPptxTarget"
+                                    ? PptxRenderTargetResult
+                                    : C["operation"] extends "decodePptxImageRgba"
+                                      ? PptxDecodeImageRgbaResult
+                                      : C["operation"] extends "extractPptxBlocks"
+                                        ? ProtocolExtractPptxBlocksResult
+                                        : C["operation"] extends "searchPptxStructured"
+                                          ? ProtocolSearchPptxStructuredResult
+                                          : PptxQuery;
 export type PptxResult<C extends PptxCommand> = C extends {
   operation: "replaceAllPptx";
 }
@@ -516,8 +537,14 @@ export function checkPptxInput(
 
 /** One presentation per core session. Commands retain format-specific semantics. */
 export class PptxSession extends OfficeSession<PptxInputLimits> {
+  private readonly runtime: PptxRuntime;
+
   constructor(exports: WasmExports, handle: unknown) {
     super(exports, handle, "pptx");
+    this.runtime = {
+      call: (request) => this.call(request),
+      outputBytes: (slot) => this.outputBytes(slot),
+    };
   }
 
   /** @internal Used by the file-owning Worker. */
@@ -727,6 +754,16 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
         ...command,
         dateTime: presentationDateTime(command.dateTime),
       });
+    else if (command.operation === "inspectPptxFull")
+      value = pptxP26P28Commands.inspectPptxFull(this.runtime, command);
+    else if (command.operation === "renderPptxTarget")
+      value = pptxP26P28Commands.renderPptxTarget(this.runtime, command);
+    else if (command.operation === "decodePptxImageRgba")
+      value = pptxP26P28Commands.decodePptxImageRgba(this.runtime, command);
+    else if (command.operation === "extractPptxBlocks")
+      value = pptxP26P28Commands.extractPptxBlocks(this.runtime, command);
+    else if (command.operation === "searchPptxStructured")
+      value = pptxP26P28Commands.searchPptxStructured(this.runtime, command);
     else if (command.operation === "layoutPptx") value = this.call(command);
     else value = this.call(command);
     return value as PptxResult<C>;

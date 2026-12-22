@@ -2,7 +2,7 @@
 
 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
 
-状态为 `planned`。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `working-tree-verified`（候选包本地打包与隔离验证通过，新变更的 npm 发布、Cloudflare 部署与 `test-lab/` 回归待执行）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## npm 0.0.1 发布记录
 
@@ -122,3 +122,21 @@ React 包名落在已占用的 `@wasmoffice/*` 组织内，不需要额外占名
 
 - 单独获准后部署文档与版本化资产。替换引擎、Worker 或资产摘要时检查失败。跨版本缓存不会混用。显式远程地址缺失时本地模式继续可用。
 - mooncakes 单独验证 `wasmoffice/bridge`。按渠道记录候选摘要、真实安装、失败阶段和恢复方法。任何未通过的渠道保留待验证状态。
+
+## 工作树实现与本地验收（2026-12-22）
+
+- **工作树实现**：
+  - 更新 [main.mbt](../tools/pack-sdk/main.mbt)：在 `installMappings.react.dependencies` 添加 `@wasmoffice/wasm`，新增 `engineSizes` 与各 tarball `unpackedSize`；保持 `status: "local-tarball-only"` 与 `publishedRegistryAvailable: false`。
+  - 从 [package.json](../packages/web-core/package.json) 移除缺失的 `"NOTICE"` 与 `"UNICODE-LICENSE"`。
+  - 更新 [check-docs.ts](../apps/website/scripts/check-docs.ts)（校验 `sdkRelease.version`）及中英文 `compatibility.md`。
+  - 同步 `test-lab/cases/suites.json` 的 `packages` 清单（`+85/-0` 行），并更新 `ui-package.test.ts` 预期 `.wasm` 列表以包含 `dist/inspect.wasm`。
+- **本地候选 `pack:sdk`（v`0.0.1`，ABI `19`，9 个 tarball，隔离安装 0 符号链接）**：
+  - 引擎体积（`asset-manifest.json`）：`docx.wasm` 5,124,774 B、`xlsx.wasm` 4,551,421 B、`pptx.wasm` 5,050,527 B、`pdf.wasm` 8,757,136 B、`inspect.wasm` 201,739 B。
+  - Tarball（`size` / `unpackedSize` / `files`）：`wasm` 16,150,657 / 36,996,701 / 91；`web-core` 203,089 / 817,455 / 168；`ui` 320,882 / 1,475,967 / 219；`docx` 273,071 / 1,422,179 / 271；`xlsx` 384,353 / 1,821,458 / 274；`pptx` 413,400 / 1,776,178 / 265；`pdf` 210,204 / 983,560 / 136；`node` 139,747 / 663,121 / 74；`react` 552,032 / 3,065,111 / 602。
+- **本地隔离与 `test-lab/` 验收**：
+  - React 19 + Vite 8 隔离构建（`dist/assets/`）：`index` 279.19 kB（gzip 88.07 kB）、`docx` 339.71 kB（gzip 81.94 kB）、`xlsx` 482.13 kB（gzip 125.14 kB）、`pptx` 533.41 kB（gzip 147.31 kB）、`pdf` 171.22 kB（gzip 53.38 kB）、`web-host` 723.68 kB（gzip 214.31 kB）；`wasmoffice-assets copy` 复制 20 个文件。
+  - 隔离 Node 26 通过 9/10 脚本断言（`inspect(filePath, { maxBytes: 10 })` 反映区间读取的 `budget.maxReadBytes` 合同）；`examples/{node-sdk,react-sdk}` 的 `tsc --noEmit` 退出码 0；Chromium `158.0.8127.36` CDP 检查 0 错误通过。
+  - 私有 `test-lab/`（`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`，Playwright Chromium `153.0.8010.12`、`xmllint 20914`、`qpdf 11.9.0`、`pdftotext 24.02.0`、`ffmpeg`）全部通过：`p24-local-delivery`（5/5）、`p24-cross-end-delivery`（6/6）、`p30-distribution`（3/3，71 次 `expect` 调用）、`p26-p30-unified-sdk`（4/4）；`test-lab/` 静态检查通过 `typecheck`（0 错误）、`lint`（1128 个文件，0 警告/0 错误）、`format:check` 与 `check:lines`。
+- **未执行与延后项**：
+  - 尚未发布至 npm、未部署 Cloudflare、未发布 mooncakes `wasmoffice/bridge`（5 个内部私有模块）。
+  - 全量循环（`bun run test`）与外部语料原件尚未执行/延后；隔离安装使用本地 `file:` tarball 执行 `npm install`，未执行基于锁文件的 `npm ci` 重装。

@@ -40,6 +40,11 @@ async fn main {
     .check()
   }
   @shell.Cmd("cp", [
+    "packages/wasm/dist/inspect.wasm", "examples/web-sdk/dist/inspect.wasm",
+  ])
+  .output()
+  .check()
+  @shell.Cmd("cp", [
     "packages/wasm/dist/adobe-cmaps.LICENSE", "examples/web-sdk/dist/adobe-cmaps.LICENSE",
   ])
   .output()

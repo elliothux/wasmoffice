@@ -1,0 +1,16 @@
+import {
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/xml",
+  "moonbit-community/flate",
+  "moonbit-community/flate/checksum",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbit-community/flate",
+  "moonbit-community/flate/checksum",
+  "moonbitlang/core/encoding/utf8",
+  "wasmoffice/core/failure",
+} for "test"

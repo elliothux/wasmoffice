@@ -322,6 +322,7 @@ pub struct PdfSession {
   redo : Array[PdfHistory]
   mut historyBytes : Int32
   mut readOnlyReason : String
+  permissions : PdfPermissions
   priv recoveryDiagnostics : Array[String]
   priv mut sourceWritesChecked : Bool
   mut closed : Bool

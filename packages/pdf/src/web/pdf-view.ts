@@ -39,6 +39,9 @@ import {
   type PdfEditorData,
   type PdfViewHooks,
 } from "./pdf-viewer-state.js";
+import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
+import type { RevealOptions, RevealOverlay } from "@wasmoffice/web-core/reveal";
+import { acquireRevealOverlay, revealPdf } from "./pdf-reveal.js";
 const fitZoom = Symbol("fit zoom");
 export class PdfView {
   private singleSurface = new PdfCanvas();
@@ -80,6 +83,10 @@ export class PdfView {
   private moving = false;
   private latestPoint:
     (ReturnType<typeof readingPoint> & { clickRevision?: number }) | undefined;
+  private contentVersion: string | undefined;
+  private readonly initialRevision: number;
+  private revealOverlay: RevealOverlay | undefined;
+  private revealGeneration = 0;
   constructor(
     readonly client: PdfClient,
     state: PdfQuery,
@@ -88,6 +95,7 @@ export class PdfView {
     private readonly hooks: PdfViewHooks = {},
   ) {
     this.state = state;
+    this.initialRevision = state.revision;
     this.profile = profile;
     this.observable = createPdfEditorState(state);
     root.append(this.element);
@@ -112,6 +120,47 @@ export class PdfView {
   }
   markDownloaded(output: EditorOutput): void {
     this.observable.markDownloaded(output);
+  }
+  setContentVersion(version: string | undefined): void {
+    this.contentVersion = version;
+  }
+  reveal(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult> {
+    if (this.closed || this.closing)
+      return Promise.reject(new Error("PDF viewer is closed"));
+    return revealPdf(
+      {
+        state: () => this.state,
+        layout: () => this.layout,
+        snapshot: this.getSnapshot,
+        client: this.client,
+        contentVersion: () => this.contentVersion,
+        initialRevision: this.initialRevision,
+        dirty: () =>
+          Boolean(
+            this.hooks.inputState?.().draft ||
+            this.hooks.inputState?.().composition,
+          ),
+        scale: () => this.scale,
+        viewport: this.viewport,
+        element: this.element,
+        canvas: () => this.surface.canvas,
+        reading: () => this.reading,
+        overlayFor: (c) =>
+          acquireRevealOverlay(this.revealOverlay, c, (next) => {
+            this.revealOverlay = next;
+          }),
+        nextGeneration: () => ++this.revealGeneration,
+        isCurrent: (g) =>
+          !this.closed && !this.closing && g === this.revealGeneration,
+        whenIdle: () => this.queue.whenIdle(),
+        paintPage: (pageId) => this.enqueue(() => this.paint(pageId)),
+      },
+      location,
+      options,
+    );
   }
   focus(): void {
     if (this.closed || this.closing) throw new Error("Editor is disposed");
@@ -790,6 +839,8 @@ export class PdfView {
     this.closed = true;
     this.closing = true;
     this.cancelSearch();
+    this.revealOverlay?.dispose();
+    this.revealOverlay = undefined;
     this.gesture++;
     this.events.abort();
     this.observable.close();

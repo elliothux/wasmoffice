@@ -147,6 +147,21 @@ if (typeof sdkRelease.abi === "number") {
     }
   }
 }
+if (typeof sdkRelease.version === "string") {
+  for (const locale of docsLocales) {
+    for (const relDoc of ["get-started.mdx", "reference/packages.md"] as const) {
+      const docText = readFileSync(
+        join(websiteRoot, `src/content/docs/${locale}/docs/${relDoc}`),
+        "utf8",
+      );
+      if (!docText.includes(sdkRelease.version)) {
+        fail(
+          `${locale}/docs/${relDoc} does not mention SDK version ${sdkRelease.version}`,
+        );
+      }
+    }
+  }
+}
 
 // Check hand-written source line count <= 1000
 const sourceRoots = [join(websiteRoot, "src"), join(websiteRoot, "scripts")];

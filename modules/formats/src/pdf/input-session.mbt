@@ -762,3 +762,8 @@ pub fn PdfSession::release_view(self : PdfSession, id : Int32) -> Unit {
     }
   }
 }
+
+///|
+pub fn PdfSession::permissions(self : PdfSession) -> PdfPermissions {
+  self.permissions
+}

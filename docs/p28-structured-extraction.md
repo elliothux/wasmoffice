@@ -2,7 +2,7 @@
 
 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮。
 
-状态为 `planned`。功能优先级 P0。依赖 [P25](p25-xlsx-sparse-streaming.md)、[P26](p26-unified-document-api.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `working-tree-verified`（工作树已实现并经本地验证，待补 `test-lab/` 回归与正式发布）。功能优先级 P0。依赖 [P25](p25-xlsx-sparse-streaming.md)、[P26](p26-unified-document-api.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 调用合同（拟议）
 
@@ -67,3 +67,15 @@ if (result.status === "stale") await requestReindex();
 - 在 P25 十万行样本和仅首尾两格的远行变体上，以 1、256 行分批，对照同一独立清单，无重漏。测试预算每批 256 行且编码后至多 1 MiB，单次查询 1,000 个命中，最多一批在途。超长单项拆分或明确超限。检查空范围、限额前后、跨批命中、慢读、提前退出与取消，释放游标且不扫描剩余区间。
 - 覆盖同名异文件、编辑后跳转、篡改位置、受保护 PDF、扫描页、隐藏内容和缩放重排。旧位置不得跳错或泄露片段。读取过程中替换源或中断 Worker，只能返回已确认批次和明确中断状态。
 - 扩展 P24 的外部 Node 工程与跨端用例。根目录 `bun run check:sdk`、`bun run build`，在 `test-lab/` 执行 `bun run test:browser -- tests/browser/p15-2-stream.spec.ts tests/browser/p24-cross-end-delivery.spec.ts --reporter=list`。记录原件标识、位置协议、读量、峰值及未覆盖对象。
+
+## 工作树实现与本地验收（2026-12-22）
+
+- **工作树实现**：
+  - 实现四格式 MoonBit `extract-blocks.mbt` / `extract-rows.mbt`，以及协议/bridge 层 `extract*` 与 `search*Structured`。
+  - 实现 `packages/node/src/{extract,extract-types}.ts`（拆分以保持在 1000 行内）、[reveal.ts](../packages/web-core/src/reveal.ts) 与四格式 Web `reveal()`（`document-reveal.ts`、`spreadsheet-reveal.ts`、`presentation-reveal.ts`、`pdf-reveal.ts`），并在 `PdfViewer` 暴露 `reveal` 与 `setContentVersion`。
+- **本地与 `test-lab/` 验收**：
+  - Node 26.15.1 与 Bun 1.5.0 通过 P28.1–P28.5：四格式 `blocks()` 满足 `protocolVersion===1` 与 JSON 往返；XLSX `rows` 按 `batchSize: 1` 与 `256` 稀疏遍历并区分缺失、由 `=""` 产出的 `""`、`0` 与 `false`（无 range 的密集读取被拒绝）；`searchText` 验证 `limit: 1`、`matchCase`、空查询与不跨块命中；流中修改文档抛出 `stale-session`。
+  - Chromium 验证 `reveal()` 渲染高亮覆盖层（`overlays: 1, boxes: 1`），按 `Escape` 清除（`overlays: 0, boxes: 0`）。
+  - 私有 `test-lab/`（`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`，Playwright Chromium `153.0.8010.12`、`xmllint 20914`、`qpdf 11.9.0`、`pdftotext 24.02.0`、`ffmpeg`）通过：`p25-p29-sdk.test.ts` 中 P28 通过（`sample.docx` 含 2 处小写 `"the"` 匹配与 3 处忽略大小写匹配）；`p26-p30-unified-sdk.spec.ts` 跨端链路 `Node openDocument location -> reveal() -> Escape -> edit/save -> Node reopen`（经 `unzip` 与 `xmllint` 校验）通过。
+- **待验项**：
+  - 工作树变更尚未发布。

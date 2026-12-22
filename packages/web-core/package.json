@@ -25,9 +25,7 @@
   "type": "module",
   "files": [
     "src",
-    "dist",
-    "NOTICE",
-    "UNICODE-LICENSE"
+    "dist"
   ],
   "exports": {
     "./a11y-projector": {
@@ -90,6 +88,10 @@
       "types": "./dist/types/gesture-overlay.d.ts",
       "default": "./dist/gesture-overlay.js"
     },
+    "./host-bridge": {
+      "types": "./dist/types/host-bridge.d.ts",
+      "default": "./dist/host-bridge.js"
+    },
     "./image": {
       "types": "./dist/types/image.d.ts",
       "default": "./dist/image.js"
@@ -117,6 +119,10 @@
     "./recoverable-connection": {
       "types": "./dist/types/recoverable-connection.d.ts",
       "default": "./dist/recoverable-connection.js"
+    },
+    "./reveal": {
+      "types": "./dist/types/reveal.d.ts",
+      "default": "./dist/reveal.js"
     },
     "./save-port": {
       "types": "./dist/types/save-port.d.ts",

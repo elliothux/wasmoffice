@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/formats/docx"
 
 import {
@@ -387,6 +387,7 @@ pub fn Session::edit_text_box(Self, Int32, Int32, @layout.DrawingTextBoxProperti
 pub fn Session::enter(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::erase_ink(Self, Int32, @layout.Layout, Int32, Double, Double) -> @json.Json raise @failure.Failure
 pub fn Session::export_markup(Self, Int32, String, Int32, layout? : @layout.Layout) -> Bytes raise @failure.Failure
+pub fn Session::extract_blocks(Self, start_index? : Int32, limit? : Int32, max_bytes? : Int32, include_headers_footers? : Bool, include_footnotes? : Bool, include_comments? : Bool, include_deleted? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::fill_template(Self, Int32, Array[(String, String)]) -> (Int32, @json.Json) raise @failure.Failure
 pub fn Session::find(Self, Int32, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::finish_drawing_gesture(Self, Int32, Int32, Double, Double, page? : Int32) -> @json.Json raise @failure.Failure
@@ -405,6 +406,7 @@ pub fn Session::insert_section_break(Self, Int32, String, probe~ : @layout.TextP
 pub fn Session::insert_shape(Self, Int32, String, Double, Double, String, String, Double, text? : String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_table(Self, Int32, Selection, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_word_art(Self, Int32, String, String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::inspect_full(Self, profile? : Map[String, String]) -> @json.Json
 pub fn Session::list_catalog(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::markup_images(Self, Int32, String, String, mode? : String, encode_image? : (Bytes) -> @json.Json, prepare_pixels? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::math_expressions(Self, Int32) -> @json.Json raise @failure.Failure
@@ -433,6 +435,7 @@ pub fn Session::query_formatting(Self, Int32, Selection, layout? : @layout.Layou
 pub fn Session::redo_edit(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::remove_content_control(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::remove_note(Self, Int32, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::render_target(Self, Int32, profile? : Map[String, String], rect? : (Double, Double, Double, Double), transparent? : Bool, strict_fonts? : Bool, probe? : @layout.TextProbe, images? : @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
 pub fn Session::replace(Self, Int32, Int32, String) -> Int32 raise @failure.Failure
 pub fn Session::replace_all(Self, Int32, String, FindOptions, String) -> @json.Json raise @failure.Failure
 pub fn Session::replace_all_counted(Self, Int32, String, FindOptions, String) -> (Int32, @json.Json) raise @failure.Failure
@@ -452,6 +455,7 @@ pub fn Session::revisions(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::ruler(Self, Int32, @layout.Layout, Int32) -> RulerResponse raise @failure.Failure
 pub fn Session::running_area(Self, Int32, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::save(Self) -> Bytes raise @failure.Failure
+pub fn Session::search_structured(Self, String, match_case? : Bool, limit? : Int32, include_headers_footers? : Bool, include_footnotes? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::select(Self, Int32, Selection) -> @json.Json raise @failure.Failure
 pub fn Session::select_all(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::selected_text(Self, Int32, Selection, cut? : Bool, layout? : @layout.Layout) -> String raise @failure.Failure

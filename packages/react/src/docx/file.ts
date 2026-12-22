@@ -7,13 +7,17 @@ import type { OfficeDocument } from "@wasmoffice/ui/types";
 import {
   checkDocumentInput,
   openWithPassword,
+  readFile,
   resolveDocumentInput,
 } from "@wasmoffice/ui/file";
 import {
   documentFailure,
   registerFonts,
 } from "@wasmoffice/web-core/connection";
+import { computeBytesDigest } from "@wasmoffice/web-core/reveal";
 import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
+
+const maxDigestFileBytes = 16 * 1024 * 1024;
 export async function prepareFile(
   options: EditorOptions,
   document: OfficeDocument | File,
@@ -106,6 +110,22 @@ export async function prepareFile(
       format: "docx",
       editor: await DocumentEditor.create(surface, connection, profile, signal),
     };
+    const digestSource = fromFile
+      ? document.size <= maxDigestFileBytes
+        ? (bytes ?? (await readFile(document, signal)))
+        : undefined
+      : document.bytes;
+    if (digestSource !== undefined) {
+      const digest = await computeBytesDigest(digestSource);
+      signal.throwIfAborted();
+      const editor = file.editor;
+      if (
+        "setContentVersion" in editor &&
+        typeof editor.setContentVersion === "function"
+      ) {
+        editor.setContentVersion(digest);
+      }
+    }
 
     signal.throwIfAborted();
     let cleanup: Promise<void> | undefined;

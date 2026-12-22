@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/protocol/docx"
 
 import {
@@ -58,6 +58,12 @@ pub(all) struct CreatedDocxStyle {
   id : String
   state : DocxEditResult
 }
+
+#derive(@json.FromJson)
+pub(all) struct DecodeDocxImageRequest {
+  key : String
+}
+pub fn DecodeDocxImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct DeleteStyleRequest {
@@ -528,6 +534,15 @@ pub(all) struct DocxReferenceEditRequest {
 pub fn DocxReferenceEditRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct DocxRenderRect {
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn DocxRenderRect::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct DocxResolveRevisionChange {
   action : String
   ids : Array[String]
@@ -850,6 +865,18 @@ pub(all) struct ExportDocxPdfRequest {
 pub fn ExportDocxPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct ExtractDocxBlocksRequest {
+  startIndex : @common.RequestInt?
+  limit : @common.RequestInt?
+  maxBytes : @common.RequestInt?
+  includeHeadersFooters : Bool?
+  includeFootnotes : Bool?
+  includeComments : Bool?
+  includeDeleted : Bool?
+}
+pub fn ExtractDocxBlocksRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct ExtractDocxTextRequest {
   placeholder : Unit?
 }
@@ -975,6 +1002,12 @@ pub(all) struct InsertSectionBreakRequest {
 pub fn InsertSectionBreakRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct InspectDocxFullRequest {
+  profile : @common.RequestProfile?
+}
+pub fn InspectDocxFullRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct LayoutRequest {
   profile : @common.RequestProfile
   prepareImages : Bool?
@@ -1069,6 +1102,21 @@ pub(all) struct RemoveDocxNoteRequest {
 pub fn RemoveDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct RenderDocxTargetRequest {
+  page : @common.RequestInt
+  profile : @common.RequestProfile?
+  rect : DocxRenderRect?
+  transparent : Bool?
+  strictFonts : Bool?
+}
+pub fn RenderDocxTargetRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct RenderDocxTargetResult {
+  sceneSlot : @common.SceneSlot
+  meta : @json.Json
+}
+
+#derive(@json.FromJson)
 pub(all) struct ReplaceAllDocxRequest {
   revision : @common.RequestInt
   query : String
@@ -1124,6 +1172,16 @@ pub(all) struct SaveDocxRequest {
 pub(all) struct SaveDocxResult {
   bytes : @common.OutputSlot
 }
+
+#derive(@json.FromJson)
+pub(all) struct SearchDocxStructuredRequest {
+  query : String
+  matchCase : Bool?
+  limit : @common.RequestInt?
+  includeHeadersFooters : Bool?
+  includeFootnotes : Bool?
+}
+pub fn SearchDocxStructuredRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct SelectionGeometryRequest {
@@ -1352,6 +1410,12 @@ pub fn UpdateStyleRequest::from_json(@json.Json, @json.DecodeContext) -> Self ra
 pub using @json {type Json as DocxLayoutResult}
 
 pub type DocxReviewView = String
+
+pub using @json {type Json as ExtractDocxBlocksResult}
+
+pub using @json {type Json as InspectDocxFullResult}
+
+pub using @json {type Json as SearchDocxStructuredResult}
 
 pub type SelectedTextResult = String
 

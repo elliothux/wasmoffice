@@ -9,7 +9,10 @@ import {
 ----
 
 ///|
-async fn optimized_engine(format : String) -> Bytes {
+async fn optimized_engine(
+  format : String,
+  max_bytes~ : Int32 = 16 * 1024 * 1024,
+) -> Bytes {
   let artifact = "_build/wasm-gc/release/build/wasmoffice/ffi-wasm/" +
     format +
     "/" +
@@ -32,9 +35,9 @@ async fn optimized_engine(format : String) -> Bytes {
   ]
   @shell.Cmd("moon-wasm-opt", options).output().check()
   let wasm = @fs.read_file(artifact + ".optimized.wasm").binary()
-  guard wasm.length() <= 16 * 1024 * 1024 else {
+  guard wasm.length() <= max_bytes else {
     fail(
-      "\{format} Wasm is \{wasm.length()} bytes and exceeds the 16777216-byte build limit",
+      "\{format} Wasm is \{wasm.length()} bytes and exceeds the \{max_bytes}-byte build limit",
     )
   }
   wasm
@@ -264,6 +267,8 @@ async fn main {
     artifacts[format] = wasm
     identities[format] = engine_identity(wasm)
   }
+  let inspect_wasm = optimized_engine("inspect", max_bytes=4 * 1024 * 1024)
+  let inspect_id = engine_identity(inspect_wasm)
   for
     name in [
       "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "devtools",
@@ -278,6 +283,7 @@ async fn main {
   for name, wasm in artifacts {
     @fs.write_file("packages/wasm/dist/" + name + ".wasm", wasm)
   }
+  @fs.write_file("packages/wasm/dist/inspect.wasm", inspect_wasm)
   @shell.Cmd("cp", [
     "modules/formats/src/pdf/adobe-cmaps.LICENSE", "packages/wasm/dist/adobe-cmaps.LICENSE",
   ])
@@ -319,12 +325,14 @@ async fn main {
     sdk_abi.to_string() +
     ";\nexport const engineBuildIds = Object.freeze(" +
     Json(identities).stringify() +
-    ");\n" +
+    ");\nexport const inspectBuildId = " +
+    Json(inspect_id).stringify() +
+    ";\n" +
     limit_exports.to_string(),
   )
   @fs.write_file(
     "packages/wasm/dist/engine-source.d.ts",
-    "export declare const sdkVersion: string;\nexport declare const sdkAbi: number;\nexport declare const engineBuildIds: Readonly<Record<\"docx\" | \"xlsx\" | \"pptx\" | \"pdf\", string>>;\n" +
+    "export declare const sdkVersion: string;\nexport declare const sdkAbi: number;\nexport declare const engineBuildIds: Readonly<Record<\"docx\" | \"xlsx\" | \"pptx\" | \"pdf\", string>>;\nexport declare const inspectBuildId: string;\n" +
     limit_types.to_string(),
   )
   let manifest_dts =
@@ -345,6 +353,7 @@ async fn main {
     #|  readonly version: string;
     #|  readonly abi: number;
     #|  readonly engines: Readonly<Record<"docx" | "xlsx" | "pptx" | "pdf", AssetFileEntry>>;
+    #|  readonly inspect: AssetFileEntry;
     #|  readonly workers: Readonly<Record<"docx" | "xlsx" | "pptx" | "pdf", WorkerAssetEntry>>;
     #|  readonly fonts: readonly FontAssetEntry[];
     #|  readonly defaultProfile: Readonly<Record<string, string>>;
@@ -467,6 +476,11 @@ async fn main {
     "version": sdk_version,
     "abi": sdk_abi.to_double(),
     "engines": Json(engine_entries),
+    "inspect": {
+      "file": "inspect.wasm",
+      "sha256": inspect_id,
+      "size": inspect_wasm.length().to_double(),
+    },
     "workers": Json(worker_entries),
     "fonts": Json(font_entries),
     "defaultProfile": {

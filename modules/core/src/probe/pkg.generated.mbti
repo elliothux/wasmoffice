@@ -1,0 +1,125 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/core/probe"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+}
+
+// Values
+pub fn probe_bytes(Bytes, budget? : ProbeBudget, hint? : ProbeHint) -> ProbeReport raise @failure.Failure
+
+pub fn probe_source(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, budget? : ProbeBudget, hint? : ProbeHint) -> ProbeReport raise @failure.Failure
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct MetadataField {
+  value : String
+  source : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeBudget {
+  max_read_bytes : Int64
+  max_range_requests : Int32
+  max_metadata_inflate_bytes : Int32
+}
+pub fn ProbeBudget::default() -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeCapability {
+  action : String
+  status : String
+  reason : String?
+  scope : String?
+  required_resources : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeDiagnostic {
+  code : String
+  severity : String
+  part : String
+  message : String
+  action : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum ProbeFormat {
+  Docx
+  Xlsx
+  Pptx
+  Pdf
+  Unknown
+}
+pub fn ProbeFormat::as_string(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeHint {
+  filename : String?
+  mime : String?
+}
+pub fn ProbeHint::default() -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeMetadata {
+  title : MetadataField?
+  author : MetadataField?
+  subject : MetadataField?
+  creator : MetadataField?
+  created : MetadataField?
+  modified : MetadataField?
+  reported_pages : MetadataField?
+  reported_slides : MetadataField?
+  application : MetadataField?
+}
+pub fn ProbeMetadata::empty() -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeMetrics {
+  bytes_read : Int64
+  range_requests : Int32
+  metadata_inflated_bytes : Int32
+  source_size : Int64
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeReport {
+  mode : String
+  format : ProbeFormat
+  status : ProbeStatus
+  encrypted : Bool?
+  container : String
+  metadata : ProbeMetadata
+  capabilities : Array[ProbeCapability]
+  risks : Array[ProbeRisk]
+  diagnostics : Array[ProbeDiagnostic]
+  diagnostics_truncated : Bool
+  missing : Array[String]
+  metrics : ProbeMetrics
+}
+pub fn ProbeReport::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProbeRisk {
+  kind : String
+  part : String
+  message : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum ProbeStatus {
+  Ok
+  Incomplete
+  Encrypted
+  Corrupt
+  Conflict
+  Unsupported
+}
+
+// Type aliases
+
+// Traits

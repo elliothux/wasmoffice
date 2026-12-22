@@ -95,8 +95,29 @@ export class XlsxSession extends OfficeSession<XlsxInputLimits> {
       bytes: number;
       more: boolean;
       validated: boolean;
+      host?: boolean;
+      host_part?: string;
+      host_at?: string;
+      host_bytes?: number;
     }>({ operation: "pullXlsxStream" });
-    return { ...chunk, bytes: this.outputBytes(chunk.bytes) };
+    return {
+      offset: chunk.offset,
+      bytes: this.outputBytes(chunk.bytes),
+      more: chunk.more,
+      validated: chunk.validated,
+      ...(chunk.host
+        ? {
+            host: true,
+            ...(chunk.host_part !== undefined
+              ? { hostPart: chunk.host_part }
+              : {}),
+            ...(chunk.host_at !== undefined ? { hostAt: chunk.host_at } : {}),
+            ...(chunk.host_bytes !== undefined
+              ? { hostBytes: chunk.host_bytes }
+              : {}),
+          }
+        : {}),
+    };
   }
 
   /** @internal Used by the file-owning Worker. */

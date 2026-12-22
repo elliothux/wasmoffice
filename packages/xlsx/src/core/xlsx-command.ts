@@ -9,6 +9,7 @@ import { xlsxSheetCommands } from "./xlsx-command-sheet.js";
 import { xlsxDrawingCommands } from "./xlsx-command-drawing.js";
 import { xlsxCommentCommands } from "./xlsx-command-comment.js";
 import { xlsxWhatIfCommands } from "./xlsx-what-if.js";
+import { xlsxP26P28Commands } from "./xlsx-p26-p28.js";
 import {
   expandXlsxViewport,
   type CompactXlsxViewport,
@@ -20,6 +21,7 @@ export const xlsxCommands = {
   ...xlsxDrawingCommands,
   ...xlsxCommentCommands,
   ...xlsxWhatIfCommands,
+  ...xlsxP26P28Commands,
 };
 
 export type XlsxCommand = {

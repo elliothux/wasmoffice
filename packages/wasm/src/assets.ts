@@ -1,11 +1,13 @@
 import {
   engineBuildIds,
+  inspectBuildId,
   sdkAbi,
   sdkVersion,
 } from "@wasmoffice/wasm/engine-source";
 import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
 import { DocumentError } from "./abi/session.js";
 import {
+  evictCachedEngine,
   loadEngine,
   readBoundedResponseBytes,
   type EngineHandle,
@@ -32,8 +34,51 @@ export interface BrowserEditorResources {
   readonly profile: Readonly<Record<string, string>>;
 }
 
+export interface StaticAssetsOptions {
+  readonly directory: string | URL;
+  readonly fonts?: BrowserEditorResources["fonts"];
+  readonly profile?: Readonly<Record<string, string>>;
+}
+
+export interface CdnAssetsOptions {
+  readonly origin: string | URL;
+  readonly version: string;
+  readonly pathPrefix?: string;
+  readonly fonts?: BrowserEditorResources["fonts"];
+  readonly profile?: Readonly<Record<string, string>>;
+}
+
+export interface StaticAssetsConfig {
+  readonly kind: "static";
+  readonly directory: string | URL;
+  readonly fonts?: BrowserEditorResources["fonts"];
+  readonly profile?: Readonly<Record<string, string>>;
+}
+
+export interface CdnAssetsConfig {
+  readonly kind: "cdn";
+  readonly origin: URL;
+  readonly version: string;
+  readonly pathPrefix: string;
+  readonly directory: URL;
+  readonly fonts?: BrowserEditorResources["fonts"];
+  readonly profile?: Readonly<Record<string, string>>;
+}
+
 export type EditorResourceInput =
-  BrowserEditorResources | { readonly directory: string | URL };
+  | BrowserEditorResources
+  | StaticAssetsConfig
+  | CdnAssetsConfig
+  | { readonly directory: string | URL };
+
+export type InspectResourceInput =
+  | EditorResourceInput
+  | {
+      readonly directory?: string | URL;
+      readonly origin?: string | URL;
+      readonly version?: string;
+      readonly pathPrefix?: string;
+    };
 
 interface StaticManifest {
   readonly version?: string;
@@ -42,6 +87,7 @@ interface StaticManifest {
     string,
     { readonly file: string; readonly sha256: string }
   >;
+  readonly inspect?: { readonly file: string; readonly sha256: string };
   readonly workers: Record<
     string,
     { readonly file: string; readonly sha256: string }
@@ -71,7 +117,206 @@ function directoryUrl(input: string | URL): URL {
       : new URL(`${input.pathname}/`, input);
   }
   const normalized = input.endsWith("/") ? input : `${input}/`;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized)) {
+    return new URL(normalized);
+  }
+  if (!globalThis.location?.href) {
+    throw new DocumentError(
+      "engine-load",
+      `Cannot resolve relative SDK asset directory "${input}" without location.href.`,
+      "",
+      -1,
+      "engine",
+    );
+  }
   return new URL(normalized, globalThis.location.href);
+}
+
+function validateOverrideFonts(
+  fonts: BrowserEditorResources["fonts"] | undefined,
+): void {
+  if (fonts === undefined) return;
+  if (!Array.isArray(fonts) || fonts.length > maxFontCount) {
+    throw new DocumentError(
+      "engine-load",
+      `Font override exceeds ${maxFontCount}-font limit.`,
+      "font",
+      -1,
+      "font",
+    );
+  }
+  let totalBytes = 0;
+  for (const font of fonts) {
+    if (
+      typeof font.identity !== "string" ||
+      font.identity.length === 0 ||
+      !(font.bytes instanceof Uint8Array) ||
+      font.bytes.byteLength > maxFontBytes
+    ) {
+      throw new DocumentError(
+        "engine-load",
+        "Invalid font override entry.",
+        "font",
+        -1,
+        "font",
+      );
+    }
+    totalBytes += font.bytes.byteLength;
+    if (totalBytes > maxTotalFontBytes) {
+      throw new DocumentError(
+        "engine-load",
+        `Font overrides exceed ${maxTotalFontBytes}-byte total limit.`,
+        "font",
+        -1,
+        "font",
+      );
+    }
+  }
+}
+
+function validateOverrideProfile(
+  profile: Readonly<Record<string, string>> | undefined,
+): void {
+  if (profile === undefined) return;
+  if (!isPlainObject(profile)) {
+    throw new DocumentError(
+      "engine-load",
+      "Invalid font profile override: expected object.",
+      "font",
+      -1,
+      "font",
+    );
+  }
+  for (const [key, value] of Object.entries(profile)) {
+    if (typeof value !== "string" || value.length === 0) {
+      throw new DocumentError(
+        "engine-load",
+        `Invalid font profile override entry "${key}".`,
+        "font",
+        -1,
+        "font",
+      );
+    }
+  }
+}
+
+/** Configure explicit local/same-origin static SDK assets without contacting any remote CDN. */
+export function staticAssets(options: StaticAssetsOptions): StaticAssetsConfig {
+  const dir = options.directory;
+  if (!(dir instanceof URL) && (typeof dir !== "string" || dir.trim() === "")) {
+    throw new DocumentError(
+      "engine-load",
+      "staticAssets requires a non-empty directory string or URL.",
+      "",
+      -1,
+      "engine",
+    );
+  }
+  validateOverrideFonts(options.fonts);
+  validateOverrideProfile(options.profile);
+  return Object.freeze({
+    kind: "static",
+    directory: dir,
+    ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
+    ...(options.profile !== undefined ? { profile: options.profile } : {}),
+  });
+}
+
+function normalizeCdnPrefix(pathPrefix: string | undefined): string {
+  const raw = pathPrefix ?? "/wasmoffice";
+  if (
+    typeof raw !== "string" ||
+    raw.includes("\\") ||
+    raw.includes("\0") ||
+    raw.includes("?") ||
+    raw.includes("#") ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Invalid CDN asset pathPrefix: ${String(raw)}`,
+      "",
+      -1,
+      "engine",
+    );
+  }
+  const trimmed = raw.replace(/^\/+|\/+$/g, "");
+  if (trimmed === "") return "";
+  const segments = trimmed.split("/");
+  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
+    throw new DocumentError(
+      "engine-load",
+      `Unsafe CDN asset pathPrefix: ${raw}`,
+      "",
+      -1,
+      "engine",
+    );
+  }
+  return `/${segments.join("/")}`;
+}
+
+/**
+ * Configure explicit version-pinned remote CDN SDK assets.
+ * Rejects missing or mismatched versions before any network call.
+ */
+export function cdnAssets(options: CdnAssetsOptions): CdnAssetsConfig {
+  if (typeof options.version !== "string" || options.version !== sdkVersion) {
+    throw new DocumentError(
+      "engine-load",
+      `Incompatible CDN asset version "${String(options.version)}"; expected ${sdkVersion}.`,
+      "",
+      -1,
+      "engine",
+    );
+  }
+  let originUrl: URL;
+  try {
+    originUrl =
+      options.origin instanceof URL
+        ? new URL(options.origin.href)
+        : new URL(options.origin);
+  } catch (cause) {
+    throw new DocumentError(
+      "engine-load",
+      `Invalid CDN origin URL: ${String(options.origin)}`,
+      "",
+      -1,
+      "engine",
+      { cause },
+    );
+  }
+  if (
+    (originUrl.protocol !== "https:" && originUrl.protocol !== "http:") ||
+    originUrl.username !== "" ||
+    originUrl.password !== "" ||
+    originUrl.search !== "" ||
+    originUrl.hash !== ""
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Unsafe CDN origin URL: ${sanitizeResourceUrl(originUrl)}`,
+      "",
+      -1,
+      "engine",
+      { resource: sanitizeResourceUrl(originUrl) },
+    );
+  }
+  const prefix = normalizeCdnPrefix(options.pathPrefix);
+  const directory = new URL(
+    `${prefix}/${encodeURIComponent(options.version)}/`,
+    originUrl.origin,
+  );
+  validateOverrideFonts(options.fonts);
+  validateOverrideProfile(options.profile);
+  return Object.freeze({
+    kind: "cdn",
+    origin: new URL(originUrl.origin),
+    version: options.version,
+    pathPrefix: prefix,
+    directory,
+    ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
+    ...(options.profile !== undefined ? { profile: options.profile } : {}),
+  });
 }
 
 function resolveSafeAssetUrl(file: string, base: URL, part: string): URL {
@@ -258,6 +503,27 @@ function parseStaticManifest(
       { resource: safeManifestHref },
     );
   }
+  let inspectEntry:
+    { readonly file: string; readonly sha256: string } | undefined;
+  if (raw.inspect !== undefined) {
+    if (
+      !isPlainObject(raw.inspect) ||
+      typeof raw.inspect.file !== "string" ||
+      typeof raw.inspect.sha256 !== "string" ||
+      raw.inspect.sha256 !== assetManifest.inspect.sha256 ||
+      raw.inspect.sha256 !== inspectBuildId
+    ) {
+      throw new DocumentError(
+        "engine-load",
+        `Incompatible SDK asset manifest inspect entry at ${safeManifestHref}.`,
+        "",
+        -1,
+        "engine",
+        { resource: safeManifestHref },
+      );
+    }
+    inspectEntry = { file: raw.inspect.file, sha256: raw.inspect.sha256 };
+  }
   const engineEntry = engines[format];
   const workerEntry = workers[format];
   if (
@@ -353,6 +619,7 @@ function parseStaticManifest(
     engines: {
       [format]: { file: engineEntry.file, sha256: engineEntry.sha256 },
     },
+    ...(inspectEntry !== undefined ? { inspect: inspectEntry } : {}),
     workers: {
       [format]: { file: workerEntry.file, sha256: workerEntry.sha256 },
     },
@@ -361,22 +628,10 @@ function parseStaticManifest(
   };
 }
 
-/**
- * Load verified local static SDK assets without falling back to any remote CDN.
- * Worker scripts are preflight-verified against the shipped build digest while keeping
- * `workerUrl` same-origin for CSP `worker-src 'self'`; runtime `new Worker(workerUrl)`
- * therefore assumes an immutable, trusted same-origin deployment.
- */
-export async function resolveBrowserResources(
-  format: OfficeFormat,
-  input?: EditorResourceInput,
+async function fetchManifestJson(
+  base: URL,
   signal?: AbortSignal,
-): Promise<BrowserEditorResources> {
-  signal?.throwIfAborted();
-  if (input && "engine" in input) {
-    return input;
-  }
-  const base = directoryUrl(input?.directory ?? "/wasmoffice/");
+): Promise<{ readonly raw: unknown; readonly safeManifestHref: string }> {
   const manifestUrl = new URL("asset-manifest.json", base);
   const safeManifestHref = sanitizeResourceUrl(manifestUrl);
   const response = await fetch(manifestUrl, {
@@ -402,9 +657,11 @@ export async function resolveBrowserResources(
     safeManifestHref,
   );
   signal?.throwIfAborted();
-  let parsedManifest: unknown;
   try {
-    parsedManifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+    return {
+      raw: JSON.parse(new TextDecoder().decode(manifestBytes)),
+      safeManifestHref,
+    };
   } catch (cause) {
     throw new DocumentError(
       "engine-load",
@@ -415,6 +672,131 @@ export async function resolveBrowserResources(
       { cause, resource: safeManifestHref },
     );
   }
+}
+
+function resolveResourceBase(input: InspectResourceInput | undefined): {
+  readonly base: URL;
+  readonly fonts?: BrowserEditorResources["fonts"];
+  readonly profile?: Readonly<Record<string, string>>;
+} {
+  if (!input) {
+    return { base: directoryUrl("/wasmoffice/") };
+  }
+  if ("engine" in input) {
+    return {
+      base: new URL("./", input.workerUrl),
+      fonts: input.fonts,
+      profile: input.profile,
+    };
+  }
+  if ("kind" in input) {
+    if (input.kind === "cdn") {
+      if (
+        input.version !== sdkVersion ||
+        (input.origin.protocol !== "https:" &&
+          input.origin.protocol !== "http:")
+      ) {
+        throw new DocumentError(
+          "engine-load",
+          `Incompatible CDN asset version "${String(input.version)}"; expected ${sdkVersion}.`,
+          "",
+          -1,
+          "engine",
+        );
+      }
+      return {
+        base: directoryUrl(input.directory),
+        ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
+        ...(input.profile !== undefined ? { profile: input.profile } : {}),
+      };
+    }
+    return {
+      base: directoryUrl(input.directory),
+      ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
+      ...(input.profile !== undefined ? { profile: input.profile } : {}),
+    };
+  }
+  if ("origin" in input && input.origin !== undefined) {
+    const cdn = cdnAssets({
+      origin: input.origin,
+      version: input.version ?? "",
+      ...(input.pathPrefix !== undefined
+        ? { pathPrefix: input.pathPrefix }
+        : {}),
+    });
+    return { base: cdn.directory };
+  }
+  return { base: directoryUrl(input.directory ?? "/wasmoffice/") };
+}
+
+/**
+ * Load and verify ONLY `inspect.wasm` from the SDK asset manifest.
+ * Never downloads format engines, workers, or fonts.
+ */
+export async function loadInspectWasm(
+  input?: InspectResourceInput,
+  signal?: AbortSignal,
+): Promise<EngineHandle> {
+  signal?.throwIfAborted();
+  const { base } = resolveResourceBase(input);
+  const { raw, safeManifestHref } = await fetchManifestJson(base, signal);
+  if (
+    !isPlainObject(raw) ||
+    raw.version !== sdkVersion ||
+    typeof raw.abi !== "number" ||
+    !Number.isSafeInteger(raw.abi) ||
+    raw.abi !== sdkAbi ||
+    !isPlainObject(raw.inspect) ||
+    typeof raw.inspect.file !== "string" ||
+    typeof raw.inspect.sha256 !== "string"
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Incompatible SDK asset manifest inspect entry at ${safeManifestHref} (expected version ${sdkVersion}, ABI ${sdkAbi}).`,
+      "",
+      -1,
+      "engine",
+      { resource: safeManifestHref },
+    );
+  }
+  if (
+    raw.inspect.sha256 !== assetManifest.inspect.sha256 ||
+    raw.inspect.sha256 !== inspectBuildId
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Asset manifest build mismatch for inspect: expected ${inspectBuildId}, got ${raw.inspect.sha256}.`,
+      "",
+      -1,
+      "engine",
+      { resource: safeManifestHref },
+    );
+  }
+  const inspectUrl = resolveSafeAssetUrl(raw.inspect.file, base, "engine");
+  return loadEngine({ url: inspectUrl, build: raw.inspect.sha256 }, signal);
+}
+
+/**
+ * Load verified local static SDK assets without falling back to any remote CDN.
+ * Worker scripts are preflight-verified against the shipped build digest while keeping
+ * `workerUrl` same-origin for CSP `worker-src 'self'`; runtime `new Worker(workerUrl)`
+ * therefore assumes an immutable, trusted same-origin deployment.
+ */
+export async function resolveBrowserResources(
+  format: OfficeFormat,
+  input?: EditorResourceInput,
+  signal?: AbortSignal,
+): Promise<BrowserEditorResources> {
+  signal?.throwIfAborted();
+  if (input && "engine" in input) {
+    return input;
+  }
+  const resolved = resolveResourceBase(input);
+  const base = resolved.base;
+  const { raw: parsedManifest, safeManifestHref } = await fetchManifestJson(
+    base,
+    signal,
+  );
   const manifest = parseStaticManifest(
     parsedManifest,
     safeManifestHref,
@@ -479,63 +861,83 @@ export async function resolveBrowserResources(
     }
     resolvedFontUrls.push(fontUrl);
   }
-  const engine = await loadEngine(
-    { url: engineUrl, build: engineEntry.sha256 },
-    signal,
-  );
-  // Verify the same-origin Worker script against the trusted build digest while keeping
-  // workerUrl same-origin for CSP `worker-src 'self'` (new Worker has no SRI attribute).
-  await fetchBoundedVerified(
-    workerUrl,
-    trustedWorker.sha256,
-    maxWorkerBytes,
-    `${format} worker`,
-    "worker",
-    signal,
-  );
-  const fonts: ({ identity: string; bytes: Uint8Array } | undefined)[] =
-    Array.from({ length: manifestFonts.length }, () => undefined);
-  let totalFontBytes = 0;
-  let nextFontIndex = 0;
-  const loadNextFont = async (): Promise<void> => {
-    while (nextFontIndex < manifestFonts.length) {
-      const idx = nextFontIndex++;
-      const font = manifestFonts[idx]!;
-      const fontUrl = resolvedFontUrls[idx]!;
-      const bytes = await fetchBoundedVerified(
-        fontUrl,
-        font.sha256 ?? "",
-        maxFontBytes,
-        `bundled font ${font.identity}`,
-        "font",
-        signal,
+  const engineSource: EngineSource = {
+    url: engineUrl,
+    build: engineEntry.sha256,
+  };
+  const engine = await loadEngine(engineSource, signal);
+  try {
+    // Verify the same-origin Worker script against the trusted build digest while keeping
+    // workerUrl same-origin for CSP `worker-src 'self'` (new Worker has no SRI attribute).
+    await fetchBoundedVerified(
+      workerUrl,
+      trustedWorker.sha256,
+      maxWorkerBytes,
+      `${format} worker`,
+      "worker",
+      signal,
+    );
+    let finalFonts: readonly {
+      readonly identity: string;
+      readonly bytes: Uint8Array;
+    }[];
+    if (resolved.fonts !== undefined) {
+      validateOverrideFonts(resolved.fonts);
+      finalFonts = resolved.fonts;
+    } else {
+      const loadedFonts: (
+        { identity: string; bytes: Uint8Array } | undefined
+      )[] = Array.from({ length: manifestFonts.length }, () => undefined);
+      let totalFontBytes = 0;
+      let nextFontIndex = 0;
+      const loadNextFont = async (): Promise<void> => {
+        while (nextFontIndex < manifestFonts.length) {
+          const idx = nextFontIndex++;
+          const font = manifestFonts[idx]!;
+          const fontUrl = resolvedFontUrls[idx]!;
+          const bytes = await fetchBoundedVerified(
+            fontUrl,
+            font.sha256 ?? "",
+            maxFontBytes,
+            `bundled font ${font.identity}`,
+            "font",
+            signal,
+          );
+          totalFontBytes += bytes.byteLength;
+          if (totalFontBytes > maxTotalFontBytes) {
+            throw new DocumentError(
+              "engine-load",
+              `Bundled fonts exceed ${maxTotalFontBytes}-byte total limit.`,
+              "font",
+              -1,
+              "font",
+              { resource: safeManifestHref },
+            );
+          }
+          loadedFonts[idx] = { identity: font.identity, bytes };
+        }
+      };
+      const workers = Array.from(
+        { length: Math.min(maxFontConcurrency, manifestFonts.length) },
+        () => loadNextFont(),
       );
-      totalFontBytes += bytes.byteLength;
-      if (totalFontBytes > maxTotalFontBytes) {
-        throw new DocumentError(
-          "engine-load",
-          `Bundled fonts exceed ${maxTotalFontBytes}-byte total limit.`,
-          "font",
-          -1,
-          "font",
-          { resource: safeManifestHref },
-        );
-      }
-      fonts[idx] = { identity: font.identity, bytes };
+      await Promise.all(workers);
+      finalFonts = loadedFonts.filter(
+        (entry): entry is { identity: string; bytes: Uint8Array } =>
+          entry !== undefined,
+      );
     }
-  };
-  const workers = Array.from(
-    { length: Math.min(maxFontConcurrency, manifestFonts.length) },
-    () => loadNextFont(),
-  );
-  await Promise.all(workers);
-  return {
-    engine,
-    workerUrl,
-    fonts: fonts.filter(
-      (entry): entry is { identity: string; bytes: Uint8Array } =>
-        entry !== undefined,
-    ),
-    profile: { ...(manifest.defaultProfile ?? manifest.profile) },
-  };
+    return {
+      engine,
+      workerUrl,
+      fonts: finalFonts,
+      profile: {
+        ...(manifest.defaultProfile ?? manifest.profile),
+        ...resolved.profile,
+      },
+    };
+  } catch (error) {
+    evictCachedEngine(engineSource);
+    throw error;
+  }
 }

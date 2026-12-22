@@ -45,6 +45,9 @@ import {
 } from "@wasmoffice/web-core/editor-state";
 import type { PptxClient } from "./pptx.js";
 import type { PptxQuery, PptxLayout, PptxSelection } from "../core/pptx.js";
+import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
+import { RevealOverlay, type RevealOptions } from "@wasmoffice/web-core/reveal";
+import { revealPresentation } from "./presentation-reveal.js";
 type SlideEdits = ReturnType<typeof createPresentationSlideEdits>;
 type Transforms = ReturnType<typeof createPresentationTransforms>;
 export class PresentationEditor {
@@ -74,6 +77,10 @@ export class PresentationEditor {
   private state: PptxQuery;
   private drawing: PptxLayout | undefined;
   private gridVisibleValue = false;
+  private contentVersion: string | undefined;
+  private initialRevision = 0;
+  private revealOverlay: RevealOverlay | undefined;
+  private revealGeneration = 0;
   private readonly queue = new CommandQueue(
     64,
     () => new Error("Editor queue exceeds budget"),
@@ -124,6 +131,7 @@ export class PresentationEditor {
       this.fail,
     );
     this.state = state;
+    this.initialRevision = state.revision;
     this.inputLimits = client.inputLimits();
     client.configurePresentation(() =>
       this.surface.viewRequest(
@@ -363,6 +371,38 @@ export class PresentationEditor {
   }
   markDownloaded(output: EditorOutput): void {
     this.observable.markDownloaded(output);
+  }
+  setContentVersion(version: string | undefined): void {
+    this.contentVersion = version;
+  }
+  reveal(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult> {
+    this.assertOpen();
+    return revealPresentation(
+      {
+        state: () => this.state,
+        snapshot: this.getSnapshot,
+        contentVersion: () => this.contentVersion,
+        initialRevision: this.initialRevision,
+        dirty: () => this.notes.pending || this.inputEvents.active,
+        scale: () => this.surface.scale,
+        viewport: this.viewport,
+        canvas: this.surface.canvas,
+        overlay: () =>
+          (this.revealOverlay ??= new RevealOverlay(this.canvasContainer)),
+        nextGeneration: () => ++this.revealGeneration,
+        isCurrent: (g) =>
+          !this.closed && !this.closing && g === this.revealGeneration,
+        whenIdle: () => this.queue.whenIdle(),
+        showSlide: (slide) => this.showSlide(slide, { focusCanvas: false }),
+        restoreSelection: (sel) =>
+          this.enqueue(() => this.selectNow(sel, () => false), true, true),
+      },
+      location,
+      options,
+    );
   }
   focus(): void {
     this.assertOpen();
@@ -792,6 +832,8 @@ export class PresentationEditor {
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;
     this.closing = true;
+    this.revealOverlay?.dispose();
+    this.revealOverlay = undefined;
     this.appearancePreview.dispose();
     this.semantics.dispose();
     this.listeners.abort();

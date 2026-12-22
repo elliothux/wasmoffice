@@ -1,0 +1,280 @@
+///|
+#derive(ToJson)
+priv struct RenderFontSubstitution {
+  requested : String
+  resolved : String
+  reason : String
+}
+
+///|
+#derive(ToJson)
+priv struct RenderDegradation {
+  kind : String
+  message : String
+}
+
+///|
+fn valid_render_number(value : Double) -> Bool {
+  !value.is_nan() && !value.is_inf() && value.abs() <= 1000000000.0
+}
+
+///|
+fn validate_render_rect(
+  rect : (Double, Double, Double, Double)?,
+) -> Unit raise @failure.Failure {
+  guard rect is Some((x, y, width, height)) else { return }
+  guard valid_render_number(x) &&
+    valid_render_number(y) &&
+    valid_render_number(width) &&
+    valid_render_number(height) &&
+    width > 0.0 &&
+    height > 0.0 else {
+    @failure.reject(
+      "invalid-operation", "Render rect requires finite positive width and height",
+    )
+  }
+}
+
+///|
+fn resolve_render_fonts(
+  flow : @layout.Flow,
+  profile : Map[String, String],
+  probe : @layout.TextProbe,
+  strict_fonts : Bool,
+) -> Array[RenderFontSubstitution] raise @failure.Failure {
+  let substitutions : Array[RenderFontSubstitution] = []
+  let seen : Set[String] = Set([])
+  for font_key in collect_flow_fonts(flow) {
+    let resolved = match @layout.font_profile_identity(profile, font_key) {
+      Some(identity) => identity
+      None =>
+        @failure.reject(
+          "missing-font",
+          "Missing font profile mapping: " + font_key,
+        )
+    }
+    ignore(probe.font_index(resolved))
+    if profile.get(font_key) is None && !seen.contains(font_key) {
+      seen.insert(font_key)
+      substitutions.push({
+        requested: font_key,
+        resolved,
+        reason: "wildcard-fallback",
+      })
+    }
+  }
+  if strict_fonts && !substitutions.is_empty() {
+    @failure.reject(
+      "missing-font",
+      "Strict font mode rejects substituted font: " + substitutions[0].requested,
+    )
+  }
+  substitutions
+}
+
+///|
+fn prepare_render_image_headers(
+  session : Session,
+  flow : @layout.Flow,
+  images : @layout.Images,
+  degradations : Array[RenderDegradation],
+) -> Unit raise @failure.Failure {
+  for key in collect_flow_image_keys(session, flow) {
+    if images.contains(key) {
+      continue
+    }
+    let source = session.image_bytes(key) catch {
+      @failure.Failure(message~, ..) => {
+        degradations.push({ kind: "missing-image", message, })
+        images.add_unavailable(key)
+        continue
+      }
+    }
+    if !source.is_empty() && images.add_source(key, source) is Some(_) {
+      continue
+    }
+    if !session.prepare_image(key, images) {
+      degradations.push({
+        kind: "unavailable-image",
+        message: "Image could not be decoded for layout: " + key,
+      })
+      images.add_unavailable(key)
+    }
+  }
+}
+
+///|
+/// Renders a single 1-based page (optionally clipped/translated to `rect`) into a `FlatSceneBuffer`
+/// without mutating session revision, selection, active page, or history.
+pub fn Session::render_target(
+  self : Session,
+  page_1based : Int32,
+  profile~ : Map[String, String] = Map([]),
+  rect? : (Double, Double, Double, Double),
+  transparent~ : Bool = false,
+  strict_fonts~ : Bool = false,
+  probe? : @layout.TextProbe,
+  images? : @layout.Images,
+) -> (Json, Bytes) raise @failure.Failure {
+  let document = self.display_document()
+  guard page_1based >= 1 else {
+    @failure.reject("invalid-operation", "Page number must be 1-based and >= 1")
+  }
+  validate_render_rect(rect)
+  let flow = if self.flow_cache is Some(cache) &&
+    cache.flow.revision == self.revision &&
+    physical_equal(cache.document, document) &&
+    physical_equal(cache.parts, self.parts) &&
+    physical_equal(cache.media, self.media) {
+    cache.flow
+  } else {
+    let (parts, _, _) = self.note_transition(document, self.parts)
+    { ..self, parts, }.flow_from(document, review=true)
+  }
+  let (render_probe, owns_probe) = match probe {
+    Some(existing) => (existing.fork_render_resources(), true)
+    None => (@layout.TextProbe::new(), true)
+  }
+  defer (if owns_probe { render_probe.close() })
+  let substitutions = resolve_render_fonts(
+    flow, profile, render_probe, strict_fonts,
+  )
+  let active_images = match images {
+    Some(existing) => existing.copy()
+    None => @layout.Images::new()
+  }
+  let degradations : Array[RenderDegradation] = []
+  prepare_render_image_headers(self, flow, active_images, degradations)
+  let raw_layout = @layout.paginate(
+    render_probe,
+    flow,
+    profile,
+    active_images,
+    source_versions=true,
+    share_geometry=true,
+  )
+  let layout = self.review_bars(raw_layout)
+  let page_count = layout.pages.length()
+  guard page_1based <= page_count else {
+    @failure.reject(
+      "invalid-operation",
+      "Requested page \{page_1based} exceeds pageCount \{page_count}",
+    )
+  }
+  for diag in layout.diagnostics {
+    degradations.push({ kind: "layout-diagnostic", message: diag, })
+  }
+  let page_index = page_1based - 1
+  let positioned = self.page_positioned(
+    layout,
+    render_probe,
+    window=Some(Set([page_index])),
+  )
+  let target_page = positioned.pages[page_index]
+  let single_doc : @layout.PositionedDocument = {
+    pages: [target_page],
+    fonts: positioned.fonts,
+    links: [],
+  }
+  let (region, transform, images_out) : (
+    @layout.DrawingRegion,
+    @layout.Matrix,
+    Array[String],
+  ) = match rect {
+    Some((rx, ry, rw, rh)) => {
+      let ix0 = rx.max(0.0)
+      let iy0 = ry.max(0.0)
+      let ix1 = (rx + rw).min(target_page.width)
+      let iy1 = (ry + rh).min(target_page.height)
+      let iw = (ix1 - ix0).max(0.0)
+      let ih = (iy1 - iy0).max(0.0)
+      if iw <= 0.0 || ih <= 0.0 {
+        degradations.push({
+          kind: "empty-intersection",
+          message: "Requested rect does not intersect page bounds",
+        })
+        let empty_region : @layout.DrawingRegion = {
+          width: 0.0,
+          height: 0.0,
+          strokeRaster: @layout.FractionalStroke,
+          glyphRaster: @layout.FractionalGlyphs,
+          commands: [],
+          nodes: [],
+        }
+        let transform : @layout.Matrix = {
+          a: 1.0,
+          b: 0.0,
+          c: 0.0,
+          d: 1.0,
+          e: -rx,
+          f: -ry,
+        }
+        (empty_region, transform, [])
+      } else {
+        let base_region = single_doc.drawing(
+            active_images,
+            clear=!transparent,
+            stroke_raster=@layout.FractionalStroke,
+          )[0]
+        let transform : @layout.Matrix = {
+          a: 1.0,
+          b: 0.0,
+          c: 0.0,
+          d: 1.0,
+          e: -ix0,
+          f: -iy0,
+        }
+        let commands : Array[@layout.DrawCommand] = [
+          @layout.ClipRect({ x: 0.0, y: 0.0, width: iw, height: ih, }),
+          @layout.Transform(transform),
+          ..base_region.commands,
+          @layout.Restore,
+          @layout.Restore,
+        ]
+        let clipped_region : @layout.DrawingRegion = {
+          width: iw,
+          height: ih,
+          strokeRaster: base_region.strokeRaster,
+          glyphRaster: base_region.glyphRaster,
+          commands,
+          nodes: [],
+        }
+        (clipped_region, transform, single_doc.drawing_images(active_images))
+      }
+    }
+    None => {
+      let base_region = single_doc.drawing(
+          active_images,
+          clear=!transparent,
+          stroke_raster=@layout.FractionalStroke,
+        )[0]
+      (
+        base_region,
+        @layout.Matrix::identity(),
+        single_doc.drawing_images(active_images),
+      )
+    }
+  }
+  let scene_bytes = @layout.flat_scene([region], wide=true)
+  let target_json : Json = {
+    "kind": "page",
+    "page": page_1based,
+    "rect": match rect {
+      Some((x, y, w, h)) => { "x": x, "y": y, "width": w, "height": h }
+      None => Json::null()
+    },
+  }
+  let meta : Json = {
+    "target": target_json,
+    "revision": self.revision,
+    "pageCount": page_count,
+    "width": region.width,
+    "height": region.height,
+    "transform": transform,
+    "transparent": transparent,
+    "fontSubstitutions": substitutions,
+    "degradations": degradations,
+    "images": images_out,
+  }
+  (meta, scene_bytes)
+}

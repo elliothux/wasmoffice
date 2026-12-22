@@ -52,9 +52,17 @@
       "types": "./dist/types/copy-assets.d.ts",
       "default": "./dist/copy-assets.js"
     },
+    "./inspect": {
+      "types": "./dist/types/inspect.d.ts",
+      "default": "./dist/inspect.js"
+    },
     "./loader": {
       "types": "./dist/types/loader.d.ts",
       "default": "./dist/loader.js"
+    },
+    "./probe-runtime": {
+      "types": "./dist/types/probe-runtime.d.ts",
+      "default": "./dist/probe-runtime.js"
     },
     "./protocol-manifest": {
       "types": "./dist/types/protocol-manifest.generated.d.ts",
@@ -124,6 +132,7 @@
     "./xlsx.wasm": "./dist/xlsx.wasm",
     "./pptx.wasm": "./dist/pptx.wasm",
     "./pdf.wasm": "./dist/pdf.wasm",
+    "./inspect.wasm": "./dist/inspect.wasm",
     "./fonts/LiberationSans-Regular.ttf": "./dist/fonts/LiberationSans-Regular.ttf",
     "./fonts/LiberationSans-Bold.ttf": "./dist/fonts/LiberationSans-Bold.ttf",
     "./fonts/LiberationSans-Italic.ttf": "./dist/fonts/LiberationSans-Italic.ttf",

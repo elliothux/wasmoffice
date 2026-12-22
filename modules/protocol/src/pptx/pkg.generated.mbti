@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/protocol/pptx"
 
 import {
@@ -102,6 +102,19 @@ pub(all) struct DateTimePptxRequest {
 pub fn DateTimePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct DecodePptxImageRequest {
+  key : String
+}
+pub fn DecodePptxImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DecodePptxImageResult {
+  width : Int32
+  height : Int32
+  bytes : @common.OutputSlot
+}
+
+#derive(@json.FromJson)
 pub(all) struct DeletePptxRequest {
   revision : @common.RequestInt
   backward : Bool
@@ -152,6 +165,26 @@ pub(all) struct ExportPptxPdfRequest {
   outputBytes : @common.RequestInt?
 }
 pub fn ExportPptxPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ExtractPptxBlocksRequest {
+  startSlide : @common.RequestInt?
+  limit : @common.RequestInt?
+  maxBytes : @common.RequestInt?
+  includeHidden : Bool?
+  includeNotes : Bool?
+  includeMaster : Bool?
+}
+pub fn ExtractPptxBlocksRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct ExtractPptxBlocksResult {
+  blocks : Array[PptxExtractedSlideBlock]
+  nextSlide : @common.RequiredNullable[Int32]
+  done : Bool
+  truncated : Bool
+  endReason : String
+  revision : Int32
+}
 
 #derive(@json.FromJson)
 pub(all) struct FindPptxRequest {
@@ -300,6 +333,16 @@ pub(all) struct PastePptxFragmentRequest {
 }
 pub fn PastePptxFragmentRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
+#derive(@json.ToJson)
+pub(all) struct PptxAnchor {
+  kind : String
+  slidePart : String
+  slideIndex : Int32
+  objectPath : String
+  startUtf16 : Int32?
+  endUtf16 : Int32?
+}
+
 pub(all) struct PptxCopyResult {
   text : String
   fragment : @common.RequiredNullable[String]
@@ -313,6 +356,19 @@ pub(all) struct PptxDragPoint {
 }
 pub fn PptxDragPoint::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
+pub(all) struct PptxExtractedSlideBlock {
+  kind : String
+  slideIndex : Int32
+  slidePart : String
+  hidden : Bool
+  text : String
+  objects : Array[@json.Json]
+  notes : @common.RequiredNullable[@json.Json]
+  deduplicatedSources : Array[String]
+  unknownObjects : Array[@json.Json]
+  location : PptxAnchor
+}
+
 #derive(@json.FromJson)
 pub(all) struct PptxFindOptions {
   matchCase : Bool?
@@ -325,6 +381,12 @@ pub(all) struct PptxFindResult {
   revision : Int32
   truncated : Bool
   matches : Array[PptxSearchMatch]
+}
+
+pub(all) struct PptxFontSubstitution {
+  requested : String
+  resolved : @common.RequiredNullable[String]
+  reason : String
 }
 
 pub(all) struct PptxFragmentResources {
@@ -368,6 +430,63 @@ pub(all) struct PptxInputLimits {
   mediaBytes : Int32
   rgbaBytes : Int32
   showInkBatchPoints : Int32
+}
+
+pub(all) struct PptxInspectCapability {
+  action : String
+  status : String
+  reason : String
+  scope : String
+  requiredResources : Array[String]
+}
+
+pub(all) struct PptxInspectDiagnostic {
+  code : String
+  part : String
+  object : String
+  message : String
+  suggestedAction : String
+  approximation : Bool
+}
+
+pub(all) struct PptxInspectFullResult {
+  format : String
+  depth : String
+  status : String
+  source : String
+  countSource : String
+  revision : Int32
+  contentRevision : Int32
+  width : Double?
+  height : Double?
+  slideCount : Int32
+  visibleSlideCount : Int32
+  slides : Array[PptxInspectSlideInfo]
+  protection : PptxInspectProtection
+  readOnly : Bool
+  readOnlyReason : String
+  capabilities : Array[PptxInspectCapability]
+  risks : Array[@json.Json]
+  diagnostics : Array[PptxInspectDiagnostic]
+  diagnosticsTotal : Int32
+  diagnosticsTruncated : Bool
+}
+
+pub(all) struct PptxInspectProtection {
+  readOnly : Bool
+  modifyVerifier : Bool
+  reason : String
+  readOnlySlides : Int32
+  readOnlyObjects : Int32
+}
+
+pub(all) struct PptxInspectSlideInfo {
+  index : Int32
+  part : String
+  hidden : Bool
+  hasNotes : Bool
+  readOnly : Bool
+  readOnlyReason : String
 }
 
 pub(all) struct PptxLayout {
@@ -447,6 +566,59 @@ pub(all) struct PptxQuery {
   slideLayout : @json.Json
   diagnostics : Array[String]
   approximations : Array[String]
+}
+
+pub(all) struct PptxRenderBounds {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+pub(all) struct PptxRenderDegradation {
+  code : String
+  part : String
+  object : String
+  message : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct PptxRenderRect {
+  x : @common.RequestNumber
+  y : @common.RequestNumber
+  width : @common.RequestNumber
+  height : @common.RequestNumber
+}
+pub fn PptxRenderRect::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxRenderTargetInfo {
+  kind : String
+  slide : Int32
+  part : String
+  hidden : Bool
+  rect : PptxRenderBounds?
+}
+
+pub(all) struct PptxRenderTargetMeta {
+  target : PptxRenderTargetInfo
+  revision : Int32
+  slideCount : Int32
+  width : Double
+  height : Double
+  transform : PptxRenderTransform
+  transparent : Bool
+  fontSubstitutions : Array[PptxFontSubstitution]
+  degradations : Array[PptxRenderDegradation]
+  images : Array[String]
+}
+
+pub(all) struct PptxRenderTransform {
+  a : Double
+  b : Double
+  c : Double
+  d : Double
+  e : Double
+  f : Double
 }
 
 #derive(@json.FromJson)
@@ -543,6 +715,20 @@ pub(all) struct PptxSlideInfo {
   id : String
   hidden : Bool
   title : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct PptxStructuredSearchHit {
+  kind : String
+  slideIndex : Int32
+  slidePart : String
+  objectPath : String
+  objectId : @common.RequiredNullable[String]
+  startUtf16 : Int32
+  endUtf16 : Int32
+  matched_text : String
+  excerpt : String
+  location : PptxAnchor
 }
 
 #derive(@json.FromJson)
@@ -644,6 +830,22 @@ pub(all) struct PrintLayoutPptxRequest {
 pub fn PrintLayoutPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct RenderPptxTargetRequest {
+  slide : @common.RequestInt?
+  rect : PptxRenderRect?
+  allowHidden : Bool?
+  transparent : Bool?
+  strictFonts : Bool?
+  profile : @common.RequestProfile?
+}
+pub fn RenderPptxTargetRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct RenderPptxTargetResult {
+  sceneSlot : @common.SceneSlot
+  meta : PptxRenderTargetMeta
+}
+
+#derive(@json.FromJson)
 pub(all) struct ReplaceAllPptxRequest {
   revision : @common.RequestInt
   text : String
@@ -699,6 +901,23 @@ pub fn SavePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise
 
 pub(all) struct SavePptxResult {
   bytes : @common.OutputSlot
+}
+
+#derive(@json.FromJson)
+pub(all) struct SearchPptxStructuredRequest {
+  query : String
+  matchCase : Bool?
+  limit : @common.RequestInt?
+  includeHidden : Bool?
+  includeNotes : Bool?
+}
+pub fn SearchPptxStructuredRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct SearchPptxStructuredResult {
+  hits : Array[PptxStructuredSearchHit]
+  truncated : Bool
+  endReason : String
+  revision : Int32
 }
 
 #derive(@json.FromJson)

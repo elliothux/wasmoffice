@@ -1,0 +1,13 @@
+import {
+  "wasmoffice/core/probe",
+  "wasmoffice/core/failure",
+  "wasmoffice/bridge/common",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "wasmoffice/bridge/common",
+  "wasmoffice/core/probe",
+} for "test"

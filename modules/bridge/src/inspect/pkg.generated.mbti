@@ -1,0 +1,24 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/bridge/inspect"
+
+import {
+  "wasmoffice/bridge/common",
+}
+
+// Values
+pub fn call(Context, String, inputs? : @common.InputBytes?) -> String
+
+pub fn close(Context) -> Unit
+
+pub fn new_context() -> Context
+
+pub fn take_output(Context, Int32) -> Bytes?
+
+// Errors
+
+// Types and methods
+type Context
+
+// Type aliases
+
+// Traits

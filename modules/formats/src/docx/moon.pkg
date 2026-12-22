@@ -23,8 +23,5 @@ import {
 }
 
 import {
-  "moonbit-community/flate/checksum",
   "moonbitlang/x/fs",
-  "moonbitlang/core/env",
-  "moonbit-community/flate/zip",
 } for "wbtest"

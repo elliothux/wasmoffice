@@ -17,7 +17,7 @@ export interface DeliverOutputHost<E extends EditorHost> {
   readConfirmed(): Promise<EditorOutput & { readonly name: string }>;
   print(bytes: Uint8Array, name: string): ReturnType<PdfPrinter["print"]>;
   markConfirmed(output: EditorOutput, source: Blob, name: string): void;
-  onOriginalSaved(): void;
+  onOriginalSaved(savedRevision: number): void;
   publishOutput(
     name: string,
     kind: string,
@@ -107,7 +107,7 @@ export async function deliverEditorOutput<E extends EditorHost>(
     );
     if (!host.isActive(file)) return result;
     file.editor.markSaved(output);
-    host.onOriginalSaved();
+    host.onOriginalSaved(output.revision);
   } else if (!onSave && kind !== "confirmed") {
     file.editor.markDownloaded(output);
   }

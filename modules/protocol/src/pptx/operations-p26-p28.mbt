@@ -1,0 +1,36 @@
+///|
+fn p26_p28_operations() -> Array[@common.OperationSpec] {
+  [
+    pop(
+      "inspectPptxFull",
+      "EmptyRequest",
+      "PptxInspectFullResult",
+      access=ReadOnly,
+    ),
+    pop(
+      "renderPptxTarget",
+      "RenderPptxTargetRequest",
+      "RenderPptxTargetResult",
+      access=ReadOnly,
+    ),
+    pop(
+      "decodePptxImageRgba",
+      "DecodePptxImageRequest",
+      "DecodePptxImageResult",
+      access=ReadOnly,
+      decode=OutputBytesField("bytes"),
+    ),
+    pop(
+      "extractPptxBlocks",
+      "ExtractPptxBlocksRequest",
+      "ExtractPptxBlocksResult",
+      access=ReadOnly,
+    ),
+    pop(
+      "searchPptxStructured",
+      "SearchPptxStructuredRequest",
+      "SearchPptxStructuredResult",
+      access=ReadOnly,
+    ),
+  ]
+}

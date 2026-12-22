@@ -15,6 +15,7 @@ import { docxClipboardCommands } from "./docx-command-clipboard.js";
 import { docxFieldsCommands } from "./docx-command-fields.js";
 import { docxPageCommands } from "./docx-command-page.js";
 import { docxReviewCommands } from "./docx-command-review.js";
+import { docxP26P28Commands } from "./docx-p26-p28.js";
 import type { PageLayout, LayoutPreparation } from "./preview.js";
 
 export const docxCommands = {
@@ -28,6 +29,7 @@ export const docxCommands = {
   ...docxFieldsCommands,
   ...docxPageCommands,
   ...docxReviewCommands,
+  ...docxP26P28Commands,
 };
 
 export type DocxCommand = {

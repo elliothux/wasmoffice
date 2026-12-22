@@ -4,6 +4,9 @@ pub fn operations() -> Array[@common.OperationSpec] {
   for spec in editing_operations() {
     out.push(spec)
   }
+  for spec in p26_p28_operations() {
+    out.push(spec)
+  }
   out
 }
 

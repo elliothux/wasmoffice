@@ -8,6 +8,7 @@ import {
   writeStreamSave,
   type CoalescedRead,
   type RangeReadStats,
+  type StreamSaveSession,
 } from "@wasmoffice/wasm/range-session";
 import type { XlsxSession } from "../core/xlsx-session.js";
 
@@ -77,15 +78,13 @@ export function clearOpenedXlsx(session: XlsxSession): void {
 
 function saveSource(session: XlsxSession, revision: number) {
   const source = opened.get(session)?.raw;
-  return {
-    stream: {
-      beginStream: () => session.beginStream(revision),
-      pullStream: () => session.pullStream(),
-      cancelStream: () => session.cancelStream(),
-      supplyRange: (bytes: Uint8Array) => session.supplyRange(bytes),
-    },
-    source,
+  const stream: StreamSaveSession = {
+    beginStream: () => session.beginStream(revision),
+    pullStream: () => session.pullStream(),
+    cancelStream: () => session.cancelStream(),
+    supplyRange: (bytes: Uint8Array) => session.supplyRange(bytes),
   };
+  return { stream, source };
 }
 
 export function saveXlsxBytes(

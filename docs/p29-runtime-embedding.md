@@ -2,7 +2,7 @@
 
 宿主在加载前探测能力，离线嵌入编辑器并在保存失败后恢复。
 
-状态为 `planned`。功能优先级 P1。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P26](p26-unified-document-api.md)、[P27](p27-headless-rendering.md)、[P28](p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `working-tree-verified`（工作树已实现并经 Node/Bun/Chromium 本地验证，待补 `test-lab/` 回归与正式发布；WebView2/Safari/WKWebView 未测）。功能优先级 P1。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P26](p26-unified-document-api.md)、[P27](p27-headless-rendering.md)、[P28](p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 当前证据与目标
 
@@ -54,3 +54,15 @@ const Component = report.canEdit && writable ? OfficeEditor : OfficeViewer;
 2. 关闭外网，检查加载记录只有指定同源目录。沿用 P24 清单 256 KiB、单 Worker 8 MiB、单 Wasm 资源 32 MiB 的加载防线，另遵守引擎构建预算。用超一字节、错 ABI、坏摘要、拦截 Worker 和错误 nonce 检查诊断。模拟缺能力仅验证降级逻辑。
 3. 在两个实例间运行 20 次挂载、输入、切换、取消和卸载。统计 Worker、监听器、对象 URL、未决回调与资源预留，释放后回到基线。强制中断一次保存，再恢复并重试一次，核对原文件、脏状态、已确认副本和重放次数。检查键盘、焦点与 IME 不串实例。
 4. 根目录 `bun run build`、`bun run pack:sdk`。在 `test-lab/` 扩展并执行 `bun run test:browser -- tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts --reporter=list`。把逐项证据交给 [P30](p30-sdk-distribution.md) 的版本矩阵。
+
+## 工作树实现与本地验收（2026-12-22）
+
+- **工作树实现**：
+  - 实现 [probe-runtime.ts](../packages/wasm/src/probe-runtime.ts)、[probe-runtime.ts](../packages/node/src/probe-runtime.ts)、[assets.ts](../packages/wasm/src/assets.ts) 的 `staticAssets`/`cdnAssets`，以及 [host-bridge.ts](../packages/web-core/src/host-bridge.ts)。
+  - 在 React 各格式文件中接入基于 SHA-256 的 `contentVersion` 追踪。
+- **本地与 `test-lab/` 验收**：
+  - Node 26.15.1（`runtime.kind: "node"`）与 Bun 1.5.0（`runtime.kind: "bun"`）通过 P29.1–P29.3：`probeRuntime`、`staticAssets`/`cdnAssets` 负例与 0 远程请求、`host-bridge` 来源/路径遍历/脚本/畸形载荷校验；Chromium 清单与字体负例测试均被 CLI 与 `resolveBrowserResources` 拒绝。
+  - 私有 `test-lab/`（`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`，Playwright Chromium `153.0.8010.12`、`xmllint 20914`、`qpdf 11.9.0`、`pdftotext 24.02.0`、`ffmpeg`）通过：`p25-p29-sdk.test.ts` 中 P29 通过（Bun 工作区从 `@wasmoffice/wasm` 导入 `DocumentError` 完成 `assets` 校验）；`p26-p30-unified-sdk.spec.ts` 浏览器资产负例校验通过；`sdk-deployment.spec.ts`（2/2）通过。
+- **未验证与待验项**：
+  - 超出范围且未验证：`WebView2`、`Safari`、`WKWebView`、Bun 浏览器与打包器应用。
+  - 工作树变更尚未发布。

@@ -202,6 +202,7 @@ async fn verify_asset_manifest(
     fail("asset-manifest.json must contain 6 bundled fonts")
   }
   let engine_shas : Map[String, String] = Map([])
+  let engine_sizes : Map[String, Json] = Map([])
   let worker_shas : Map[String, String] = Map([])
   let font_shas : Map[String, String] = Map([])
   for format in ["docx", "xlsx", "pptx", "pdf"] {
@@ -215,6 +216,7 @@ async fn verify_asset_manifest(
       fail("Engine SHA-256 mismatch for \{format} (\{file})")
     }
     engine_shas[file] = expected
+    engine_sizes[format] = Json(bytes.length().to_double())
     guard workers.get(format) is Some({ "sha256": String(worker_expected), .. }) else {
       fail("asset-manifest.json missing worker entry: \{format}")
     }
@@ -237,6 +239,16 @@ async fn verify_asset_manifest(
     }
     font_shas[file] = expected
   }
+  guard obj.get("inspect")
+    is Some({ "file": String(inspect_file), "sha256": String(inspect_expected), .. }) else {
+    fail("asset-manifest.json missing inspect entry")
+  }
+  let inspect_bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{inspect_file}").binary()
+  guard sha256_hex(inspect_bytes) == inspect_expected else {
+    fail("Inspect SHA-256 mismatch for \{inspect_file}")
+  }
+  engine_shas[inspect_file] = inspect_expected
+  engine_sizes["inspect"] = Json(inspect_bytes.length().to_double())
   let expected_js = "export const assetManifest = Object.freeze(" +
     manifest_json.stringify() +
     ");\n"
@@ -244,8 +256,10 @@ async fn verify_asset_manifest(
     "version": sdk_version,
     "abi": sdk_abi,
     "enginesCount": 4,
+    "hasInspect": true,
     "workersCount": 4,
     "fontsCount": fonts.length().to_double(),
+    "engineSizes": Json(engine_sizes),
     "manifestPath": "packages/wasm/dist/asset-manifest.json",
   }
   (summary, engine_shas, worker_shas, font_shas, expected_js)
@@ -348,6 +362,27 @@ async fn audit_extracted_text(
       undeclared.join(", "),
     )
   }
+}
+
+///|
+async fn measure_unpacked_size(extract_dir : String) -> Int64 {
+  let mut total : Int64 = 0L
+  @fs.walk(
+    extract_dir,
+    (dir, entries) => {
+      for entry in entries {
+        let full = "\{dir}/\{entry}"
+        if @fs.kind(full, follow_symlink=false) is Regular {
+          let file = @fs.open(full, mode=ReadOnly)
+          defer file.close()
+          let sz = file.size()
+          total += sz
+        }
+      }
+    },
+    max_concurrency=1,
+  )
+  total
 }
 
 ///|
@@ -582,6 +617,7 @@ async fn main {
       }
     }
 
+    let unpacked_size = measure_unpacked_size(extracted_pkg)
     let bytes = @fs.read_file(tarball_path).binary()
     let sha = sha256_hex(bytes)
     let rel_tarball = "tarballs/\{tarball_name}"
@@ -594,6 +630,7 @@ async fn main {
       "tarball": rel_tarball,
       "sha256": sha,
       "size": bytes.length().to_double(),
+      "unpackedSize": unpacked_size.to_double(),
       "filesCount": files.length().to_double(),
       "dependencies": Json(deps),
       "peerDependencies": Json(peers),
@@ -633,6 +670,7 @@ async fn main {
         "dependencies": {
           "@wasmoffice/react": file_map["@wasmoffice/react"],
           "@wasmoffice/ui": file_map["@wasmoffice/ui"],
+          "@wasmoffice/wasm": file_map["@wasmoffice/wasm"],
           "react": "19.3.1",
           "react-dom": "19.3.1",
         },

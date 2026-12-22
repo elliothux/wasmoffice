@@ -192,8 +192,9 @@ export function FileMenu<E extends EditorHost>({
               )}
               <Menu.Item
                 className="wasmoffice-menu-item"
-                disabled={unavailable}
+                disabled={unavailable || state.mode === "view"}
                 onClick={() => {
+                  if (state.mode === "view") return;
                   if (controller.options.onOpen)
                     controller.run(controller.options.onOpen);
                   else input.current?.click();
@@ -206,9 +207,10 @@ export function FileMenu<E extends EditorHost>({
               <Menu.Item
                 className="wasmoffice-menu-item"
                 disabled={!save?.enabled}
-                onClick={() =>
-                  void controller.commands.execute("save").catch(() => {})
-                }
+                onClick={() => {
+                  if (save?.enabled)
+                    void controller.commands.execute("save").catch(() => {});
+                }}
               >
                 <Icon name="save" />
                 {save?.label ?? t.save}
@@ -216,8 +218,9 @@ export function FileMenu<E extends EditorHost>({
               </Menu.Item>
               <Menu.Item
                 className="wasmoffice-menu-item"
-                disabled={unavailable}
+                disabled={unavailable || state.mode === "view"}
                 onClick={() => {
+                  if (state.mode === "view") return;
                   setName(state.name);
                   setAction("saveAs");
                 }}
@@ -306,7 +309,7 @@ export function FileMenu<E extends EditorHost>({
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
-          if (!file) return;
+          if (!file || state.mode === "view") return;
           if (controller.product.delimited && /\.(csv|tsv)$/i.test(file.name)) {
             setFile(file);
             setConversions({ numbers: false, dates: false, formulas: false });

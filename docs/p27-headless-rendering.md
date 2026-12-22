@@ -2,7 +2,7 @@
 
 服务端直接从原文件生成缩略图、指定区域和多页图像。
 
-状态为 `planned`。功能优先级 P0。依赖 [P22](implemented/p22-node-sdk.md)、[P26](p26-unified-document-api.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `working-tree-verified`（工作树已实现并经本地验证，待补 `test-lab/` 回归与正式发布）。功能优先级 P0。依赖 [P22](implemented/p22-node-sdk.md)、[P26](p26-unified-document-api.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 调用合同（拟议）
 
@@ -58,3 +58,14 @@ try {
 2. 从[已有原件](references/compatibility.md)选 P17 混排跨页表、P16 稀疏合并表、P19 裁剪透明图和 P18 旋转带遮罩 PDF。固定字体与视口，验证首、中、末目标和局部裁剪。先比场景与坐标，再按 R3 的对应区域容差核对 Chromium。没有基线的区域先独立标注。首张返回前其他页的位图分配数为零。
 3. 对恰好达限和超过一单位的像素、工作集、页数及离屏图层执行测试。慢消费者停在第二页，确认无后续绘制。解码中取消、坏媒体、字体缺失、旧资源、截断场景和 Worker 退出均不能返回成功空图。连续 20 次中断后检查预留归零和下一请求成功。
 4. 记录输入、配置、字节、首张耗时、峰值与降级范围。绘制前后复核修订、历史、活动页、源摘要和再次保存重开结果。无页面写入或文档内容损失。
+
+## 工作树实现与本地验收（2026-12-22）
+
+- **工作树实现**：
+  - 实现四格式 MoonBit `render-target.mbt` 及协议/bridge 层 `render*Target`、`decode*ImageRgba`。
+  - 实现纯 CPU TypeScript 光栅器 `packages/node/src/raster/{png,path,surface,executor,budget,index}.ts`（零 DOM、零原生模块与第三方 npm 依赖，使用 `node:zlib`），以及 [render.ts](../packages/node/src/render.ts) 和 [worker-raster.ts](../packages/node/src/worker-raster.ts)。
+- **本地与 `test-lab/` 验收**：
+  - Node 26.15.1 与 Bun 1.5.0 通过 P27.1–P27.6：四格式 PNG 缩略图、经 `decodePngRgba` 比对的 PNG 与原始 RGBA 逐字节一致、`renderPages` 提前 `break` 与流前/流中取消、`maxEdge`/`maxPixels`/非法页码拒绝、20 次中断后池恢复、`missing-print-setup` 与 `hidden-target` 拒绝，以及活动目标、选区、修订与历史不变。
+  - 私有 `test-lab/`（`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`，Playwright Chromium `153.0.8010.12`、`xmllint 20914`、`qpdf 11.9.0`、`pdftotext 24.02.0`、`ffmpeg`）中 `p25-p29-sdk.test.ts` 的 P27 用例通过（注：`editXlsxSheet({ action: "pageSetup" })` 仅在参数偏离默认值如 `orientation: "landscape"` 时写出 `<pageSetup>` XML；DOCX 越界页码返回 `invalid-operation`）。
+- **待验项**：
+  - 工作树变更尚未发布。

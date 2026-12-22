@@ -14,6 +14,8 @@ import type {
   RecoveryScope,
   RecoveryStatus,
 } from "@wasmoffice/web-core/recoverable-connection";
+import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
+import type { RevealOptions } from "@wasmoffice/web-core/reveal";
 
 export type Locale = "en-US" | "zh-CN";
 export type Theme = "light" | "dark";
@@ -97,6 +99,7 @@ export interface CommonOptions<
   readonly theme?: Theme;
   readonly locale?: Locale;
   readonly mode?: EditorMode;
+  readonly allowDropOpen?: boolean;
   readonly slots?: EditorSlots<E, F>;
   readonly commands?: readonly CommandDefinition[];
   readonly onSave?: (document: SavedDocument) => Promise<void> | void;
@@ -141,6 +144,10 @@ export interface MountedMethods {
   setTheme(theme: Theme): void;
   setLocale(locale: Locale): void;
   setMode(mode: EditorMode): void;
+  reveal(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult>;
 }
 export type MountedProduct<
   E extends EditorHost,
@@ -170,6 +177,10 @@ export interface EditorHost {
   markSaved(output: EditorOutput): void;
   restoreSavedRevision?(revision: number, contentRevision: number): void;
   markDownloaded(output: EditorOutput): void;
+  reveal?(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult>;
   dispose(): Promise<void>;
 }
 export interface ClipboardActions {

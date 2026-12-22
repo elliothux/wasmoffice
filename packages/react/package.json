@@ -33,6 +33,10 @@
     "UNICODE-LICENSE"
   ],
   "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./docx": {
       "types": "./dist/types/docx/index.d.ts",
       "default": "./dist/docx/index.js"

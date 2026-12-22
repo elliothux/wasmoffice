@@ -125,6 +125,7 @@ export function ProductEditor<
         setTheme: (theme) => controller.setTheme(theme),
         setLocale: (locale) => controller.setLocale(locale),
         setMode: (mode) => controller.setMode(mode),
+        reveal: (location, options) => controller.reveal(location, options),
         commands: controller.commands,
         get editor() {
           const file = controller.getUiSnapshot().file;

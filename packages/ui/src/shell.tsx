@@ -19,6 +19,14 @@ import {
   type ShellProps,
 } from "./shell-regions.js";
 
+function hasDroppedFiles(dataTransfer: DataTransfer | null): boolean {
+  return (
+    !!dataTransfer &&
+    (dataTransfer.files.length > 0 ||
+      Array.from(dataTransfer.types).includes("Files"))
+  );
+}
+
 export const EditorShell = memo(function EditorShell<E extends EditorHost>(
   props: ShellProps<E>,
 ) {
@@ -58,6 +66,55 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
               event.stopPropagation();
             }
           }}
+          onDragOver={(event) => {
+            if (
+              event.defaultPrevented ||
+              (event.target instanceof HTMLInputElement &&
+                event.target.type === "file") ||
+              !hasDroppedFiles(event.dataTransfer)
+            )
+              return;
+            event.preventDefault();
+            const state = controller.getUiSnapshot();
+            const snapshot = state.document;
+            const canDrop =
+              state.mode !== "view" &&
+              controller.options.allowDropOpen !== false &&
+              !!state.file &&
+              !state.loading &&
+              !state.saving &&
+              !snapshot?.closed &&
+              !snapshot?.composition &&
+              !snapshot?.dragging;
+            if (event.dataTransfer)
+              event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+          }}
+          onDrop={(event) => {
+            if (
+              event.defaultPrevented ||
+              (event.target instanceof HTMLInputElement &&
+                event.target.type === "file") ||
+              !hasDroppedFiles(event.dataTransfer)
+            )
+              return;
+            event.preventDefault();
+            const state = controller.getUiSnapshot();
+            const snapshot = state.document;
+            if (
+              state.mode === "view" ||
+              controller.options.allowDropOpen === false ||
+              !state.file ||
+              state.loading ||
+              state.saving ||
+              snapshot?.closed ||
+              snapshot?.composition ||
+              snapshot?.dragging
+            )
+              return;
+            const dropped = event.dataTransfer?.files?.[0];
+            if (dropped)
+              void controller.run(() => controller.openFile(dropped));
+          }}
           aria-label={t.editorRegion.replace("{format}", format.toUpperCase())}
           onKeyDown={(event) => {
             const state = controller.getUiSnapshot();
@@ -82,7 +139,11 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
             const key = event.key.toLowerCase();
             if (key === "s") {
               event.preventDefault();
-              if (!target.closest('[role="dialog"]'))
+              if (
+                state.mode !== "view" &&
+                !target.closest('[role="dialog"]') &&
+                controller.commands.getSnapshot("save")?.enabled
+              )
                 void controller.commands.execute("save").catch(() => {});
               return;
             }

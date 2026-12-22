@@ -8,6 +8,9 @@ const maxEngineBytes = 32 * 1024 * 1024;
 declare global {
   namespace WebAssembly {
     interface Module {}
+    interface Memory {
+      readonly buffer: ArrayBuffer;
+    }
     interface CompileOptions {
       builtins?: string[];
       importedStringConstants?: string;
@@ -20,6 +23,33 @@ declare global {
 }
 
 export type WasmExports = Readonly<Record<string, unknown>>;
+
+export interface InspectExports extends Readonly<Record<string, unknown>> {
+  readonly abi_version: () => number;
+  readonly abi_memory: WebAssembly.Memory;
+  readonly abi_new_bytes: (length: number) => unknown;
+  readonly abi_write_bytes: (
+    bytes: unknown,
+    offset: number,
+    count: number,
+  ) => void;
+  readonly abi_read_bytes: (
+    bytes: unknown,
+    offset: number,
+    count: number,
+  ) => void;
+  readonly abi_byte_length: (bytes: unknown) => number;
+  readonly abi_new_inputs: () => unknown;
+  readonly abi_push_bytes: (inputs: unknown, bytes: unknown) => void;
+  readonly inspect_new: () => unknown;
+  readonly inspect_call: (
+    context: unknown,
+    input: string,
+    inputs: unknown,
+  ) => string;
+  readonly inspect_output: (context: unknown, slot: number) => unknown;
+  readonly inspect_close: (context: unknown) => void;
+}
 
 export interface EngineSource {
   readonly url: URL;
@@ -80,6 +110,11 @@ export function loadEngine(
     shared = pending;
   }
   return waitForEngine(shared, signal);
+}
+
+/** @internal Remove a cached engine compilation entry after an asset verification mismatch. */
+export function evictCachedEngine(source: EngineSource): void {
+  engines.delete(JSON.stringify([source.url.href, source.build]));
 }
 
 function waitForEngine(
@@ -246,6 +281,11 @@ export function engineBuild(handle: EngineHandle): string | undefined {
   return builds.get(handle);
 }
 
+/** Return the build identity (SHA-256 or build tag) associated with a compiled engine handle. */
+export function engineBuildOf(handle: EngineHandle): string | undefined {
+  return builds.get(handle);
+}
+
 async function engineHandle(
   module: WebAssembly.Module,
   byteLength?: number,
@@ -317,4 +357,55 @@ export function instantiateEngine(
     throw new Error("Unsupported engine ABI");
   instances.set(module, instance);
   return { exports: instance.exports, context: create() };
+}
+
+const inspectRequiredFunctions = [
+  "abi_version",
+  ...byteTransportExports,
+  "inspect_new",
+  "inspect_call",
+  "inspect_output",
+  "inspect_close",
+] as const;
+
+function isInspectExports(
+  exports: WebAssembly.Exports,
+): exports is WebAssembly.Exports & InspectExports {
+  if (!(exports.abi_memory instanceof WebAssembly.Memory)) return false;
+  for (const name of inspectRequiredFunctions) {
+    if (typeof exports[name] !== "function") return false;
+  }
+  return true;
+}
+
+export function instantiateInspect(handle: EngineHandle): InspectExports {
+  const module = engineModule(handle);
+  const moduleExports = WebAssembly.Module.exports(module);
+  for (const name of inspectRequiredFunctions) {
+    if (
+      !moduleExports.some(
+        (entry) => entry.name === name && entry.kind === "function",
+      )
+    ) {
+      throw new Error(`Missing ${name} export`);
+    }
+  }
+  if (
+    !moduleExports.some(
+      (entry) => entry.name === "abi_memory" && entry.kind === "memory",
+    )
+  ) {
+    throw new Error("Missing abi_memory export");
+  }
+  const instance =
+    instances.get(module) ?? new WebAssembly.Instance(module, {});
+  const version = instance.exports.abi_version;
+  if (typeof version !== "function" || version() !== sdkAbi) {
+    throw new Error("Unsupported inspect engine ABI");
+  }
+  if (!isInspectExports(instance.exports)) {
+    throw new Error("Invalid inspect engine exports");
+  }
+  instances.set(module, instance);
+  return instance.exports;
 }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DocumentError } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
@@ -30,6 +31,10 @@ import {
   rpc,
   type WorkerSlot,
 } from "./pool-worker.js";
+import type {
+  RenderRasterReply,
+  RenderRasterRequest,
+} from "./worker-raster.js";
 
 export interface ExclusiveSession {
   readonly revision: number;
@@ -40,11 +45,82 @@ export interface ExclusiveSession {
   ): Promise<T>;
 }
 
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function readReaderVersion(input: NodeOpenInput): string | undefined {
+  if (
+    typeof input !== "object" ||
+    input === null ||
+    input instanceof Uint8Array
+  ) {
+    return undefined;
+  }
+  const version = (input as { readonly version?: unknown }).version;
+  return typeof version === "string" && version.length > 0
+    ? version
+    : undefined;
+}
+
+function hasProfileOverride(command: unknown): boolean {
+  return (
+    typeof command === "object" &&
+    command !== null &&
+    "profile" in command &&
+    (command as { readonly profile?: unknown }).profile !== undefined
+  );
+}
+
+function waitForQueueTurn(
+  prev: Promise<void>,
+  callSignal?: AbortSignal,
+): Promise<void> {
+  if (callSignal?.aborted) return Promise.reject(abortedError());
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      callSignal?.removeEventListener("abort", onCallAbort);
+    };
+    const onCallAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(abortedError());
+    };
+    callSignal?.addEventListener("abort", onCallAbort, { once: true });
+    prev.then(
+      () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (callSignal?.aborted) {
+          reject(abortedError());
+        } else {
+          resolve();
+        }
+      },
+      () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (callSignal?.aborted) {
+          reject(abortedError());
+        } else {
+          resolve();
+        }
+      },
+    );
+  });
+}
+
 /** Per-session FIFO queue and lifecycle manager backed by the bounded worker pool. */
 export class NodeSessionHandle {
   private readonly slot: WorkerSlot;
-  private readonly sessionId: number;
-  private readonly format: OfficeFormat;
+  readonly sessionId: number;
+  readonly format: OfficeFormat;
+  readonly contentVersion: string | undefined;
+  readonly initialRevision: number;
   private readonly sourceIdentity: SourceFileIdentity | undefined;
   private readonly savedIdentities = new Map<string, StatSnapshot>();
   private readonly cleanupInput: (() => Promise<void>) | undefined;
@@ -53,19 +129,23 @@ export class NodeSessionHandle {
   private closed = false;
   private closePromise: Promise<void> | undefined;
   private _revision: number;
+  private _fontGeneration = 0;
 
   private constructor(
     slot: WorkerSlot,
     sessionId: number,
     format: OfficeFormat,
     initialRevision: number,
+    contentVersion: string | undefined,
     sourceIdentity?: SourceFileIdentity,
     cleanupInput?: () => Promise<void>,
   ) {
     this.slot = slot;
     this.sessionId = sessionId;
     this.format = format;
+    this.initialRevision = initialRevision;
     this._revision = initialRevision;
+    this.contentVersion = contentVersion;
     this.sourceIdentity = sourceIdentity;
     this.cleanupInput = cleanupInput;
     this.slot.activeSessions++;
@@ -77,6 +157,14 @@ export class NodeSessionHandle {
 
   setRevision(next: number): void {
     this._revision = next;
+  }
+
+  get fontGeneration(): number {
+    return this._fontGeneration;
+  }
+
+  get isClosed(): boolean {
+    return this.closing || this.closed;
   }
 
   static async create(
@@ -111,7 +199,13 @@ export class NodeSessionHandle {
     }
     const rev = extractRevision(reply.result) ?? 0;
     return {
-      handle: new NodeSessionHandle(slot, reply.sessionId, format, rev),
+      handle: new NodeSessionHandle(
+        slot,
+        reply.sessionId,
+        format,
+        rev,
+        undefined,
+      ),
       initial: reply.result,
     };
   }
@@ -149,6 +243,8 @@ export class NodeSessionHandle {
     const slot = pickSlot();
     const sessionId = allocateSessionId();
     if (prepared.kind === "bytes") {
+      const bytes = prepared.bytes!;
+      const contentVersion = sha256Hex(bytes);
       const reply = await rpc<{
         sessionId: number;
         result: { revision?: number };
@@ -158,7 +254,7 @@ export class NodeSessionHandle {
           action: "openBytes",
           sessionId,
           format,
-          bytes: cloneSlice(prepared.bytes!),
+          bytes: cloneSlice(bytes),
           fonts: options?.fonts,
           profile: options?.profile,
           password: options?.password,
@@ -179,6 +275,7 @@ export class NodeSessionHandle {
           reply.sessionId,
           format,
           rev,
+          contentVersion,
           prepared.sourceIdentity,
         ),
         initial: reply.result,
@@ -186,6 +283,7 @@ export class NodeSessionHandle {
     }
 
     const reader = prepared.reader!;
+    const contentVersion = readReaderVersion(input);
     // Pre-register the reader under the parent-allocated sessionId before sending openRanged.
     slot.readers.set(sessionId, reader);
     try {
@@ -221,6 +319,7 @@ export class NodeSessionHandle {
           reply.sessionId,
           format,
           rev,
+          contentVersion,
           prepared.sourceIdentity,
           prepared.cleanup,
         ),
@@ -240,25 +339,40 @@ export class NodeSessionHandle {
     if (options?.signal?.aborted) {
       return Promise.reject(abortedError());
     }
-    const run = this.queue.then(async () => {
+    const prev = this.queue;
+    let release!: () => void;
+    this.queue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const run = (async () => {
+      try {
+        await waitForQueueTurn(prev, options?.signal);
+      } catch (error) {
+        prev.then(release, release);
+        throw error;
+      }
       if (this.closed) {
+        release();
         throw closedSessionError();
       }
-      checkAborted(options?.signal);
-      return await task();
-    });
-    this.queue = run.then(
-      () => undefined,
-      () => undefined,
-    );
+      if (options?.signal?.aborted) {
+        release();
+        throw abortedError();
+      }
+      try {
+        return await task();
+      } finally {
+        release();
+      }
+    })();
     return run;
   }
 
-  private execInLock<T>(
+  private async execInLock<T>(
     command: unknown,
     options?: NodeCallOptions & { ensureBundledFonts?: boolean },
   ): Promise<T> {
-    return rpc<T>(
+    const result = await rpc<T>(
       this.slot,
       {
         action: "execute",
@@ -268,6 +382,10 @@ export class NodeSessionHandle {
       },
       { signal: options?.signal },
     );
+    if (hasProfileOverride(command)) {
+      this._fontGeneration += 1;
+    }
+    return result;
   }
 
   async executeCommand<T>(
@@ -309,6 +427,25 @@ export class NodeSessionHandle {
     options?: NodeCallOptions & { ensureBundledFonts?: boolean },
   ): Promise<T> {
     return this.enqueue(() => this.execInLock<T>(command, options), options);
+  }
+
+  renderRaster(
+    request: RenderRasterRequest,
+    options?: NodeCallOptions,
+  ): Promise<RenderRasterReply> {
+    return this.enqueue(
+      () =>
+        rpc<RenderRasterReply>(
+          this.slot,
+          {
+            action: "renderRaster",
+            sessionId: this.sessionId,
+            request,
+          },
+          { signal: options?.signal },
+        ),
+      options,
+    );
   }
 
   saveBytes(options?: NodeSaveBytesOptions): Promise<Uint8Array> {

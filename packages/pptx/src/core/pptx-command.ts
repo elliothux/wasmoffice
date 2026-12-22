@@ -17,6 +17,11 @@ import type {
 } from "./pptx-objects.js";
 import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 import type { PptxImportCommand } from "./pptx-import.js";
+import { pptxP26P28Commands, type PptxP26P28Command } from "./pptx-p26-p28.js";
+
+export const pptxCommands = {
+  ...pptxP26P28Commands,
+};
 
 type DragCoordinates = {
   revision: number;
@@ -34,6 +39,7 @@ export type PptxCommand =
   | PptxShowCommand
   | PptxSearchCommand
   | PptxOutputCommand
+  | PptxP26P28Command
   | { operation: "createPptx"; budget: Budget; dateTime?: string }
   | {
       operation: "openPptx";
@@ -289,6 +295,11 @@ const names: ReadonlySet<string> = new Set([
   "mediaShowPptx",
   "layoutShowPptx",
   "imageKeysShowPptx",
+  "inspectPptxFull",
+  "renderPptxTarget",
+  "decodePptxImageRgba",
+  "extractPptxBlocks",
+  "searchPptxStructured",
 ]);
 export function isPptxCommand(value: {
   operation: string;

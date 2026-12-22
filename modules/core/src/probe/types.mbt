@@ -1,0 +1,499 @@
+///|
+const MaxProbeDiagnostics : Int32 = 64
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeBudget {
+  max_read_bytes : Int64
+  max_range_requests : Int32
+  max_metadata_inflate_bytes : Int32
+}
+
+///|
+pub fn ProbeBudget::default() -> ProbeBudget {
+  {
+    max_read_bytes: 1_048_576L,
+    max_range_requests: 32,
+    max_metadata_inflate_bytes: 262_144,
+  }
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeHint {
+  filename : String?
+  mime : String?
+}
+
+///|
+pub fn ProbeHint::default() -> ProbeHint {
+  { filename: None, mime: None, }
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) enum ProbeFormat {
+  Docx
+  Xlsx
+  Pptx
+  Pdf
+  Unknown
+}
+
+///|
+pub fn ProbeFormat::as_string(self : ProbeFormat) -> String {
+  match self {
+    Docx => "docx"
+    Xlsx => "xlsx"
+    Pptx => "pptx"
+    Pdf => "pdf"
+    Unknown => "unknown"
+  }
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) enum ProbeStatus {
+  Ok
+  Incomplete
+  Encrypted
+  Corrupt
+  Conflict
+  Unsupported
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct MetadataField {
+  value : String
+  source : String
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeMetadata {
+  title : MetadataField?
+  author : MetadataField?
+  subject : MetadataField?
+  creator : MetadataField?
+  created : MetadataField?
+  modified : MetadataField?
+  reported_pages : MetadataField?
+  reported_slides : MetadataField?
+  application : MetadataField?
+}
+
+///|
+pub fn ProbeMetadata::empty() -> ProbeMetadata {
+  {
+    title: None,
+    author: None,
+    subject: None,
+    creator: None,
+    created: None,
+    modified: None,
+    reported_pages: None,
+    reported_slides: None,
+    application: None,
+  }
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeDiagnostic {
+  code : String
+  severity : String
+  part : String
+  message : String
+  action : String
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeCapability {
+  action : String
+  status : String
+  reason : String?
+  scope : String?
+  required_resources : Array[String]
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeRisk {
+  kind : String
+  part : String
+  message : String
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeMetrics {
+  bytes_read : Int64
+  range_requests : Int32
+  metadata_inflated_bytes : Int32
+  source_size : Int64
+}
+
+///|
+#derive(Eq, ToJson, Debug)
+pub(all) struct ProbeReport {
+  mode : String
+  format : ProbeFormat
+  status : ProbeStatus
+  encrypted : Bool?
+  container : String
+  metadata : ProbeMetadata
+  capabilities : Array[ProbeCapability]
+  risks : Array[ProbeRisk]
+  diagnostics : Array[ProbeDiagnostic]
+  diagnostics_truncated : Bool
+  missing : Array[String]
+  metrics : ProbeMetrics
+}
+
+///|
+pub extend ProbeReport with @json.ToJson::{to_json}
+
+///|
+priv enum ProbeRead {
+  Ok(BytesView)
+  BudgetExceeded
+  Truncated
+}
+
+///|
+priv struct ProbeReader {
+  size : Int64
+  read_at : (Int64, Int32) -> BytesView raise @failure.Failure
+  budget : ProbeBudget
+  mut bytes_read : Int64
+  mut range_requests : Int32
+  mut metadata_inflated_bytes : Int32
+  mut header : BytesView?
+  missing : Array[String]
+  diagnostics : Array[ProbeDiagnostic]
+  mut diagnostics_truncated : Bool
+  risks : Array[ProbeRisk]
+}
+
+///|
+fn ProbeReader::new(
+  size : Int64,
+  read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
+  budget : ProbeBudget,
+) -> ProbeReader {
+  {
+    size,
+    read_at,
+    budget,
+    bytes_read: 0L,
+    range_requests: 0,
+    metadata_inflated_bytes: 0,
+    header: None,
+    missing: [],
+    diagnostics: [],
+    diagnostics_truncated: false,
+    risks: [],
+  }
+}
+
+///|
+fn ProbeReader::add_missing(self : ProbeReader, item : String) -> Unit {
+  if !item.is_empty() && !self.missing.contains(item) {
+    self.missing.push(item)
+  }
+}
+
+///|
+fn ProbeReader::add_diagnostic(
+  self : ProbeReader,
+  code : String,
+  severity : String,
+  part : String,
+  message : String,
+  action : String,
+) -> Unit {
+  if self.diagnostics.length() >= MaxProbeDiagnostics {
+    self.diagnostics_truncated = true
+    return
+  }
+  self.diagnostics.push({ code, severity, part, message, action, })
+}
+
+///|
+fn ProbeReader::add_risk(
+  self : ProbeReader,
+  kind : String,
+  part : String,
+  message : String,
+) -> Unit {
+  self.risks.push({ kind, part, message, })
+}
+
+///|
+fn ProbeReader::read(
+  self : ProbeReader,
+  offset : Int64,
+  length : Int32,
+  item : String,
+) -> ProbeRead raise @failure.Failure {
+  if offset < 0L ||
+    length < 0 ||
+    offset > self.size ||
+    length.to_int64() > self.size - offset {
+    return Truncated
+  }
+  if length == 0 {
+    return Ok(b""[:])
+  }
+  if self.header is Some(hdr) &&
+    offset + length.to_int64() <= hdr.length().to_int64() {
+    let start = offset.to_int()
+    return Ok(hdr[start:start + length])
+  }
+  if self.range_requests >= self.budget.max_range_requests ||
+    length.to_int64() > self.budget.max_read_bytes - self.bytes_read {
+    self.add_missing(item)
+    return BudgetExceeded
+  }
+  self.range_requests += 1
+  self.bytes_read += length.to_int64()
+  let bytes = (self.read_at)(offset, length)
+  guard bytes.length() == length else {
+    @failure.reject(
+      "truncated-source",
+      "Source returned an incomplete range",
+      offset=fit_offset_i32(offset),
+    )
+  }
+  Ok(bytes)
+}
+
+///|
+fn ProbeReader::read_window(
+  self : ProbeReader,
+  start : Int64,
+  length : Int32,
+  item : String,
+) -> ProbeRead raise @failure.Failure {
+  if start < 0L ||
+    length < 0 ||
+    start > self.size ||
+    length.to_int64() > self.size - start {
+    return Truncated
+  }
+  if length == 0 {
+    return Ok(b""[:])
+  }
+  if self.header is Some(hdr) && start < hdr.length().to_int64() {
+    let hdr_len = hdr.length().to_int64()
+    if start + length.to_int64() <= hdr_len {
+      let s = start.to_int()
+      return Ok(hdr[s:s + length])
+    }
+    let prefix = hdr[start.to_int():]
+    let rest_len = (start + length.to_int64() - hdr_len).to_int()
+    match self.read(hdr_len, rest_len, item) {
+      Ok(rest) => {
+        let out = FixedArray::make(length, b'\x00')
+        out.blit_from_bytesview(0, prefix)
+        out.blit_from_bytesview(prefix.length(), rest)
+        return Ok(Bytes::from_array(out)[:])
+      }
+      BudgetExceeded => return BudgetExceeded
+      Truncated => return Truncated
+    }
+  }
+  self.read(start, length, item)
+}
+
+///|
+fn ProbeReader::remaining_inflate(self : ProbeReader) -> Int32 {
+  self.budget.max_metadata_inflate_bytes - self.metadata_inflated_bytes
+}
+
+///|
+fn ProbeReader::metrics(self : ProbeReader) -> ProbeMetrics {
+  {
+    bytes_read: self.bytes_read,
+    range_requests: self.range_requests,
+    metadata_inflated_bytes: self.metadata_inflated_bytes,
+    source_size: self.size,
+  }
+}
+
+///|
+fn quick_capabilities(
+  status : ProbeStatus,
+  macro_enabled : Bool,
+) -> Array[ProbeCapability] {
+  let actions = ["view", "edit", "save", "extract", "render", "export"]
+  match status {
+    Ok =>
+      actions.map(action => {
+        if macro_enabled && (action == "edit" || action == "save") {
+          {
+            action,
+            status: "limited",
+            reason: Some("macro-preservation-required"),
+            scope: Some("macros"),
+            required_resources: ["full-session"],
+          }
+        } else {
+          {
+            action,
+            status: "supported",
+            reason: None,
+            scope: None,
+            required_resources: [],
+          }
+        }
+      })
+    Incomplete =>
+      actions.map(action => {
+        action,
+        status: "unknown",
+        reason: Some("probe-budget-exceeded"),
+        scope: Some("container"),
+        required_resources: ["more-bytes"],
+      })
+    Encrypted =>
+      actions.map(action => {
+        action,
+        status: "denied",
+        reason: Some("encrypted-source"),
+        scope: Some("document"),
+        required_resources: ["decryption-credential"],
+      })
+    Corrupt =>
+      actions.map(action => {
+        action,
+        status: "denied",
+        reason: Some("corrupt-container"),
+        scope: Some("document"),
+        required_resources: [],
+      })
+    Conflict =>
+      actions.map(action => {
+        action,
+        status: "denied",
+        reason: Some("conflicting-main-parts"),
+        scope: Some("package"),
+        required_resources: [],
+      })
+    Unsupported =>
+      actions.map(action => {
+        action,
+        status: "denied",
+        reason: Some("unsupported-format"),
+        scope: Some("document"),
+        required_resources: [],
+      })
+  }
+}
+
+///|
+fn ProbeReader::report(
+  self : ProbeReader,
+  format : ProbeFormat,
+  status : ProbeStatus,
+  encrypted : Bool?,
+  container : String,
+  metadata : ProbeMetadata,
+  macro_enabled~ : Bool = false,
+) -> ProbeReport {
+  {
+    mode: "quick",
+    format,
+    status,
+    encrypted,
+    container,
+    metadata,
+    capabilities: quick_capabilities(status, macro_enabled),
+    risks: self.risks,
+    diagnostics: self.diagnostics,
+    diagnostics_truncated: self.diagnostics_truncated,
+    missing: self.missing,
+    metrics: self.metrics(),
+  }
+}
+
+///|
+fn fit_offset_i32(value : Int64) -> Int32 {
+  if value >= 0L && value <= 2147483647L {
+    @archive.fit_budget_i32(value)
+  } else {
+    -1
+  }
+}
+
+///|
+fn u16_le(data : BytesView, offset : Int32) -> Int32 {
+  data[offset].to_int() | (data[offset + 1].to_int() << 8)
+}
+
+///|
+fn u32_le(data : BytesView, offset : Int32) -> UInt32 {
+  data[offset].to_uint() |
+  (data[offset + 1].to_uint() << 8) |
+  (data[offset + 2].to_uint() << 16) |
+  (data[offset + 3].to_uint() << 24)
+}
+
+///|
+fn i32_le(data : BytesView, offset : Int32) -> Int32 {
+  u32_le(data, offset).reinterpret_as_int()
+}
+
+///|
+fn u64_le_nonneg(data : BytesView, offset : Int32) -> Int64? {
+  let mut value = 0L
+  for i in 0..<8 {
+    value = value | (data[offset + i].to_int64() << (i * 8))
+  }
+  if value >= 0L {
+    Some(value)
+  } else {
+    None
+  }
+}
+
+///|
+fn find_bytes(
+  haystack : BytesView,
+  needle : BytesView,
+  start~ : Int32 = 0,
+) -> Int32? {
+  let nlen = needle.length()
+  if nlen == 0 {
+    return Some(start)
+  }
+  if start < 0 || haystack.length() - start < nlen {
+    return None
+  }
+  let limit = haystack.length() - nlen
+  for i = start; i <= limit; i = i + 1 {
+    if haystack[i:i + nlen] == needle {
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
+fn rfind_bytes(haystack : BytesView, needle : BytesView) -> Int32? {
+  let nlen = needle.length()
+  if nlen == 0 {
+    return Some(haystack.length())
+  }
+  if haystack.length() < nlen {
+    return None
+  }
+  for i = haystack.length() - nlen; i >= 0; i = i - 1 {
+    if haystack[i:i + nlen] == needle {
+      return Some(i)
+    }
+  }
+  None
+}

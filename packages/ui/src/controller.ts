@@ -1,5 +1,8 @@
 import "./singleton.js";
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
 import { documentFailure } from "@wasmoffice/web-core/connection";
+import type { RevealOptions } from "@wasmoffice/web-core/reveal";
 import type { DelimitedOptions, EditorHost, Product } from "./types.js";
 import { focusedElement } from "@wasmoffice/web-core/editor-state";
 import { ConfirmedFile, exportedFileName, readFile } from "./file.js";
@@ -40,6 +43,13 @@ export class EditorController<E extends EditorHost = EditorHost> {
   private saving:
     { kind: string; name: string; promise: Promise<SavedDocument> } | undefined;
   private changing: Promise<boolean> | undefined;
+  private pendingOpen:
+    | {
+        operation: () => Promise<boolean>;
+        resolve: (value: boolean) => void;
+        reject: (reason: unknown) => void;
+      }
+    | undefined;
   private candidate: Promise<OwnedFile<E>> | undefined;
   private candidateAbort: AbortController | undefined;
   private prepared: OwnedFile<E> | undefined;
@@ -96,9 +106,19 @@ export class EditorController<E extends EditorHost = EditorHost> {
   }
 
   updatePresentation(options: EditorOptions<E>): void {
-    const { onSave, onOpen, commentAuthor, slots, ...initial } = this.config;
+    const {
+      onSave,
+      onOpen,
+      commentAuthor,
+      slots,
+      allowDropOpen: _allowDropOpen,
+      ...initial
+    } = this.config;
     this.config = {
       ...initial,
+      ...(options.allowDropOpen !== undefined
+        ? { allowDropOpen: options.allowDropOpen }
+        : {}),
       ...(options.onSave ? { onSave: options.onSave } : {}),
       ...(options.onOpen ? { onOpen: options.onOpen } : {}),
       ...(options.slots ? { slots: options.slots } : {}),
@@ -359,10 +379,34 @@ export class EditorController<E extends EditorHost = EditorHost> {
     });
   }
 
-  readonly save = (): Promise<SavedDocument> => this.output("original");
+  readonly save = (): Promise<SavedDocument> => {
+    if (this.value.mode === "view") {
+      return Promise.reject(
+        new DocumentError(
+          "read-only-view",
+          "Editing and saving are disabled in view mode",
+          "",
+          -1,
+          "save",
+        ),
+      );
+    }
+    return this.output("original");
+  };
   readonly saveConfirmed = (): Promise<void> =>
     this.run(() => this.output("confirmed"));
   saveAs(name: string): Promise<SavedDocument> {
+    if (this.value.mode === "view") {
+      return Promise.reject(
+        new DocumentError(
+          "read-only-view",
+          "Editing and saving are disabled in view mode",
+          "",
+          -1,
+          "save",
+        ),
+      );
+    }
     return this.output("original", false, this.fileName(name));
   }
   private fileName(name: string): string {
@@ -437,8 +481,11 @@ export class EditorController<E extends EditorHost = EditorHost> {
           print: (bytes, printName) => this.printer.print(bytes, printName),
           markConfirmed: (saved, source, fileName) =>
             this.confirmed.remember({ ...saved, blob: source }, fileName),
-          onOriginalSaved: () => {
-            this.newDocumentId = undefined;
+          onOriginalSaved: (savedRevision) => {
+            if (
+              this.value.file?.editor.getSnapshot().revision === savedRevision
+            )
+              this.newDocumentId = undefined;
           },
           publishOutput: (fileName, outputKind, destination, outputPages) =>
             this.publish({
@@ -562,7 +609,10 @@ export class EditorController<E extends EditorHost = EditorHost> {
         "input",
         new Error("Document input exceeds budget"),
       );
+    if (this.pendingOpen) return false;
+    if (this.value.loading) this.publish({ loading: false });
     if (!(await this.canLeave(previous))) return false;
+    if (this.pendingOpen) return false;
     this.publish({ loading: true, error: "", feedback: undefined });
     const abort = new AbortController();
     this.candidateAbort = abort;
@@ -597,7 +647,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
         error instanceof DOMException &&
         error.name === "AbortError"
       ) {
-        this.publish({ feedback: { kind: "cancel" } });
+        if (!this.pendingOpen) this.publish({ feedback: { kind: "cancel" } });
         return false;
       }
       throw error;
@@ -618,40 +668,95 @@ export class EditorController<E extends EditorHost = EditorHost> {
       return Promise.reject(error);
     }
     if (this.changing) {
-      const error = new Error("A file change is already in progress");
-      this.report(error);
-      return Promise.reject(error);
+      if (this.pendingOpen) this.pendingOpen.resolve(false);
+      const { promise, resolve, reject } = Promise.withResolvers<boolean>();
+      this.pendingOpen = { operation, resolve, reject };
+      this.candidateAbort?.abort(
+        new DOMException("Opening cancelled", "AbortError"),
+      );
+      if (this.answer) this.choose("cancel");
+      return promise;
     }
     const previous = this.value.file;
     const focused = previous && focusedElement(previous.surface);
-    const promise = Promise.resolve()
-      .then(async () => {
+    const runStep = async (step: () => Promise<boolean>): Promise<boolean> => {
+      try {
         if (this.saving) await this.saving.promise;
         this.assertOpen();
-        return operation();
-      })
-      .catch((error: unknown) => {
+        if (this.pendingOpen) return false;
+        return await step();
+      } catch (error) {
         this.report(error);
         throw error;
-      })
-      .finally(async () => {
-        this.changing = undefined;
-        if (!this.disposed) {
-          await this.value.file?.editor.setPaused(false);
-          this.publish({ loading: false });
-          if (
-            previous &&
-            this.value.file === previous &&
-            focused instanceof HTMLElement &&
-            previous.surface.contains(focused) &&
-            !focusedElement(previous.surface)
-          )
-            focused.focus({ preventScroll: true });
+      }
+    };
+    const runBatch = async (): Promise<boolean> => {
+      let firstSettled = false;
+      let firstResult = false;
+      let firstError: { value: unknown } | undefined;
+      const settled: Array<() => void> = [];
+      try {
+        for (;;) {
+          if (!firstSettled) {
+            firstSettled = true;
+            try {
+              firstResult = await runStep(operation);
+            } catch (error) {
+              firstError = { value: error };
+            }
+          }
+          while (this.pendingOpen) {
+            const next = this.pendingOpen;
+            this.pendingOpen = undefined;
+            try {
+              this.assertOpen();
+              const result = await runStep(next.operation);
+              settled.push(() => next.resolve(result));
+            } catch (error) {
+              settled.push(() => next.reject(error));
+            }
+          }
+          if (!this.disposed) {
+            await this.value.file?.editor.setPaused(false);
+            if (this.pendingOpen) continue;
+            this.publish({ loading: false });
+            if (
+              previous &&
+              this.value.file === previous &&
+              focused instanceof HTMLElement &&
+              previous.surface.contains(focused) &&
+              !focusedElement(previous.surface)
+            )
+              focused.focus({ preventScroll: true });
+          }
+          break;
         }
-      });
+        if (firstError) throw firstError.value;
+        return firstResult;
+      } finally {
+        this.changing = undefined;
+        for (const finish of settled) finish();
+      }
+    };
+    const promise = Promise.resolve().then(runBatch);
     this.changing = promise;
     return promise;
   }
+
+  readonly reveal = (
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult> => {
+    const file = this.disposed ? undefined : this.value.file;
+    if (!file?.editor.reveal)
+      return Promise.resolve({
+        status: "unsupported",
+        reason: "Reveal is unavailable",
+      });
+    return options !== undefined
+      ? file.editor.reveal(location, options)
+      : file.editor.reveal(location);
+  };
 
   setTheme(theme: Theme): void {
     this.assertOpen();
@@ -713,6 +818,11 @@ export class EditorController<E extends EditorHost = EditorHost> {
   readonly dispose = (): Promise<void> => {
     if (this.cleanup) return this.cleanup;
     this.disposed = true;
+    if (this.pendingOpen) {
+      const pending = this.pendingOpen;
+      this.pendingOpen = undefined;
+      pending.reject(new Error("Editor is disposed"));
+    }
     this.confirmed.clear();
     this.printer.cancel();
     this.candidateAbort?.abort();

@@ -2,7 +2,7 @@
 
 编辑首屏单元格，回访远行，安全保存并恢复。
 
-状态为 `planned`。功能优先级 P1。依赖 [P15](implemented/p15-streaming-runtime-and-recovery.md)、[P16](implemented/p16-xlsx-calculation-and-data-parity.md)。对应 [#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `working-tree-verified`（工作树已实现并经本地验证，待补 `test-lab/` 浏览器回归与正式发布）。功能优先级 P1。依赖 [P15](implemented/p15-streaming-runtime-and-recovery.md)、[P16](implemented/p16-xlsx-calculation-and-data-parity.md)。对应 [#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与交付边界
 
@@ -46,3 +46,16 @@
 | 中途取消、HTTP 版本改变、写入失败、终止 Worker | 原件与确认日志可用，恢复后能撤销、重做与重试。未完成输出不记为已保存 |
 
 根目录 `bun run build` 后在 `test-lab/` 定向运行 `bun run test:browser -- tests/browser/p15-2-stream.spec.ts --reporter=list`。涉及版本或日志时扩展 `p15-http-range.spec.ts`、`wasmoffice-p15-4-crash-replay.spec.ts` 与 `wasmoffice-p15-4-checkpoint.spec.ts`。单报耗时不能证明消除了整表物化。
+
+## 工作树实现与本地验收（2026-12-22）
+
+- **工作树实现**：
+  - 更新 [stream.mbt](../modules/core/src/archive/stream.mbt) 与 [stream_wbtest.mbt](../modules/core/src/archive/stream_wbtest.mbt)，为 `streamed_local`、`data_descriptor`、`replacement_local_header`/`replacement_local`、`external_local` 和 `central_record` 在 `>= 0xffffffffL` 时启用 ZIP64 编码。
+  - 更新 [xlsx-session.ts](../packages/xlsx/src/core/xlsx-session.ts) 与 [file.ts](../packages/xlsx/src/worker/file.ts)（`StreamChunk`）。
+- **本地与 `test-lab/` 验收**：
+  - MoonBit 归档测试通过（Wave 2 158/158 项全通过的一部分）。
+  - Node 26.15.1 与 Bun 1.5.0 通过 P25.1（区间重开、编辑 `B1=20`、重算 `D1=52`、`A500`/`B500` 保留）和 P25.2（撤销/重做重算一致；注：`recalculate()` 会推入独立的可撤销修订）；隔离 Node tarball 验证通过 `A5000="far-row-preserved"`。
+  - 私有 `test-lab/`（`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`，Playwright Chromium `153.0.8010.12`、`xmllint 20914`、`qpdf 11.9.0`、`pdftotext 24.02.0`、`ffmpeg`）通过：`p25-p29-sdk.test.ts`（P25 通过）、`p15-2-stream.spec.ts`（4/4）、`p15-http-range.spec.ts`（6/6）、`wasmoffice-p15-4-checkpoint.spec.ts`（5/5）、`wasmoffice-p15-4-crash-replay.spec.ts`（12/12，含 `ffmpeg` 片段恢复）。
+- **已知限制与待验项**：
+  - [package.mbt](../modules/core/src/archive/package.mbt) 读取侧对带 data-descriptor 条目仍保留 `compressed <= 0xffffffffL && decoded <= 0xffffffffL` 守卫。
+  - 全量循环与外部语料原件尚未执行，工作树变更尚未发布。

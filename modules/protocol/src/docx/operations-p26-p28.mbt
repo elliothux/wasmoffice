@@ -1,0 +1,41 @@
+///|
+fn p26_p28_operations() -> Array[@common.OperationSpec] {
+  [
+    dop(
+      "inspectDocxFull",
+      "InspectDocxFullRequest",
+      "InspectDocxFullResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+    dop(
+      "renderDocxTarget",
+      "RenderDocxTargetRequest",
+      "RenderDocxTargetResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+    dop(
+      "decodeDocxImageRgba",
+      "DecodeDocxImageRequest",
+      "DocxImagePixels",
+      access=ReadOnly,
+      revision=NoRevision,
+      decode=OutputBytesField("bytes"),
+    ),
+    dop(
+      "extractDocxBlocks",
+      "ExtractDocxBlocksRequest",
+      "ExtractDocxBlocksResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+    dop(
+      "searchDocxStructured",
+      "SearchDocxStructuredRequest",
+      "SearchDocxStructuredResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+  ]
+}

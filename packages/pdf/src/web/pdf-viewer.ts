@@ -10,6 +10,8 @@ export type PdfViewer = Pick<
   | "subscribe"
   | "markSaved"
   | "markDownloaded"
+  | "setContentVersion"
+  | "reveal"
   | "focus"
   | "setPaused"
   | "snapshot"

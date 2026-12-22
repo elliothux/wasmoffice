@@ -63,6 +63,10 @@ export interface ProtocolCreateXlsxRequest {
   readonly randomSeed: Uint8Array;
 }
 
+export interface ProtocolDecodeXlsxImageRequest {
+  readonly key: string;
+}
+
 export interface ProtocolDelimitedOptions {
   readonly numbers: boolean;
   readonly dates: boolean;
@@ -116,6 +120,48 @@ export interface ProtocolExportXlsxDocumentPdfRequest {
 export interface ProtocolExportXlsxPdfRequest {
   readonly layoutId: number;
   readonly outputBytes: number;
+}
+
+export interface ProtocolExtractXlsxBlocksRequest {
+  readonly startSheetIndex?: number | undefined;
+  readonly startRow?: number | undefined;
+  readonly startCol?: number | undefined;
+  readonly limit?: number | undefined;
+  readonly maxBytes?: number | undefined;
+  readonly allowHidden?: boolean | undefined;
+}
+
+export interface ProtocolExtractXlsxBlocksResult {
+  readonly blocks: readonly (ProtocolXlsxExtractedBlock)[];
+  readonly nextSheetIndex: (number | null);
+  readonly nextRow: (number | null);
+  readonly nextCol: (number | null);
+  readonly done: boolean;
+  readonly truncated: boolean;
+  readonly endReason: string;
+  readonly revision: number;
+}
+
+export interface ProtocolExtractXlsxRowsRequest {
+  readonly sheetId: string;
+  readonly range?: string | undefined;
+  readonly sparse?: boolean | undefined;
+  readonly batchSize?: number | undefined;
+  readonly startRow?: number | undefined;
+  readonly startCol?: number | undefined;
+  readonly maxBytes?: number | undefined;
+  readonly allowHidden?: boolean | undefined;
+}
+
+export interface ProtocolExtractXlsxRowsResult {
+  readonly sheetId: string;
+  readonly rows: readonly (ProtocolXlsxExtractedRowSegment)[];
+  readonly nextRow: (number | null);
+  readonly nextCol: (number | null);
+  readonly done: boolean;
+  readonly truncated: boolean;
+  readonly endReason: string;
+  readonly revision: number;
 }
 
 export interface ProtocolFillPreviewXlsxRequest {
@@ -228,6 +274,24 @@ export interface ProtocolInsertXlsxChartRequest {
   readonly profile: Readonly<Record<string, string>>;
 }
 
+export interface ProtocolInspectXlsxFullResult {
+  readonly format: string;
+  readonly closed: boolean;
+  readonly revision: number;
+  readonly contentRevision: number;
+  readonly mainPart: string;
+  readonly date1904?: boolean | undefined;
+  readonly normalFont?: string | undefined;
+  readonly fontKeys?: readonly (string)[] | undefined;
+  readonly sheets: readonly (ProtocolXlsxInspectSheetInfo)[];
+  readonly workbookProtection: ProtocolXlsxInspectWorkbookProtection;
+  readonly sparseState: ProtocolXlsxInspectSparseState;
+  readonly capabilities: readonly (ProtocolXlsxInspectCapability)[];
+  readonly fidelityRisks: readonly (ProtocolXlsxInspectRisk)[];
+  readonly diagnostics: readonly (ProtocolXlsxInspectDiagnostic)[];
+  readonly diagnosticsTruncated: boolean;
+}
+
 export interface ProtocolNavigateXlsxRequest {
   readonly revision: number;
   readonly direction: string;
@@ -301,6 +365,22 @@ export interface ProtocolRecalculateXlsxRequest {
   readonly date?: string | undefined;
 }
 
+export interface ProtocolRenderXlsxTargetRequest {
+  readonly sheetId?: string | undefined;
+  readonly range?: string | undefined;
+  readonly page?: number | undefined;
+  readonly allowHidden?: boolean | undefined;
+  readonly transparent?: boolean | undefined;
+  readonly strictFonts?: boolean | undefined;
+  readonly maxRows?: number | undefined;
+  readonly maxCols?: number | undefined;
+}
+
+export interface ProtocolRenderXlsxTargetResult {
+  readonly flatScene: ArrayBuffer;
+  readonly meta: ProtocolXlsxRenderTargetMeta;
+}
+
 export interface ProtocolReplacePictureXlsxRequest {
   readonly revision: number;
   readonly sheet: string;
@@ -348,6 +428,20 @@ export interface ProtocolSaveXlsxRequest {
 
 export interface ProtocolSaveXlsxResult {
   readonly bytes: Uint8Array;
+}
+
+export interface ProtocolSearchXlsxStructuredRequest {
+  readonly query: string;
+  readonly matchCase?: boolean | undefined;
+  readonly limit?: number | undefined;
+  readonly allowHidden?: boolean | undefined;
+}
+
+export interface ProtocolSearchXlsxStructuredResult {
+  readonly hits: readonly (ProtocolXlsxStructuredSearchHit)[];
+  readonly truncated: boolean;
+  readonly endReason: string;
+  readonly revision: number;
 }
 
 export interface ProtocolSelectDrawingXlsxRequest {
@@ -677,6 +771,54 @@ export interface ProtocolXlsxExternalWorkbookInfo {
   readonly status: string;
 }
 
+export interface ProtocolXlsxExtractedBlock {
+  readonly kind: string;
+  readonly sheetId: string;
+  readonly sheetName: string;
+  readonly sheetIndex: number;
+  readonly row: number;
+  readonly segmentIndex: number;
+  readonly hasMore: boolean;
+  readonly startCol: number;
+  readonly endCol: number;
+  readonly text: string;
+  readonly cells: readonly (ProtocolXlsxExtractedCell)[];
+  readonly location: ProtocolXlsxExtractedBlockLocation;
+}
+
+export interface ProtocolXlsxExtractedBlockLocation {
+  readonly format: string;
+  readonly sheetId: string;
+  readonly row: number;
+  readonly startCol: number;
+  readonly endCol: number;
+  readonly range: string;
+}
+
+export interface ProtocolXlsxExtractedCell {
+  readonly a1: string;
+  readonly row: number;
+  readonly col: number;
+  readonly valueKind: string;
+  readonly value: unknown;
+  readonly formula: (string | null);
+  readonly cachedValue: unknown;
+  readonly cacheStatus: string;
+  readonly displayValue: string;
+  readonly error: (string | null);
+  readonly mergeMaster: (string | null);
+  readonly styleOnly: boolean;
+}
+
+export interface ProtocolXlsxExtractedRowSegment {
+  readonly row: number;
+  readonly segmentIndex: number;
+  readonly hasMore: boolean;
+  readonly startCol: number;
+  readonly endCol: number;
+  readonly cells: readonly (ProtocolXlsxExtractedCell)[];
+}
+
 export interface ProtocolXlsxFillPreview {
   readonly source: string;
   readonly range: string;
@@ -746,6 +888,12 @@ export interface ProtocolXlsxHit {
   readonly address: string;
 }
 
+export interface ProtocolXlsxImagePixels {
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: Uint8Array;
+}
+
 export interface ProtocolXlsxImageResult {
   readonly key: string;
 }
@@ -758,6 +906,54 @@ export interface ProtocolXlsxInputLimits {
   readonly rgbaBytes: number;
   readonly delimitedBytes: number;
   readonly externalWorkbookBytes: number;
+}
+
+export interface ProtocolXlsxInspectCapability {
+  readonly action: string;
+  readonly status: string;
+  readonly reason: string;
+  readonly scope: string;
+  readonly requiredResources: readonly (string)[];
+}
+
+export interface ProtocolXlsxInspectDiagnostic {
+  readonly code: string;
+  readonly part: string;
+  readonly message: string;
+}
+
+export interface ProtocolXlsxInspectRisk {
+  readonly kind: string;
+  readonly part: string;
+  readonly severity: string;
+  readonly message: string;
+}
+
+export interface ProtocolXlsxInspectSheetInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly visibility: string;
+  readonly protected: boolean;
+  readonly kind: string;
+  readonly deferred: boolean;
+  readonly sparse: boolean;
+  readonly materialized: boolean;
+}
+
+export interface ProtocolXlsxInspectSparseState {
+  readonly activeSparseSheet: (string | null);
+  readonly rowBlocksComplete: boolean;
+  readonly indexedRows: number;
+  readonly maxIndexedRow: number;
+  readonly deferredSheets: readonly (string)[];
+  readonly materializedSheets: readonly (string)[];
+  readonly hasSparseEdits: boolean;
+}
+
+export interface ProtocolXlsxInspectWorkbookProtection {
+  readonly protected: boolean;
+  readonly passwordRequired: boolean;
+  readonly reason: string;
 }
 
 export interface ProtocolXlsxIterationInfo {
@@ -904,6 +1100,42 @@ export interface ProtocolXlsxQuery {
   readonly externalReferences: readonly (ProtocolXlsxExternalWorkbookInfo)[];
 }
 
+export interface ProtocolXlsxRenderFontSubstitution {
+  readonly requested: string;
+  readonly resolved: string;
+  readonly reason: string;
+}
+
+export interface ProtocolXlsxRenderTargetMeta {
+  readonly target: ProtocolXlsxRenderTargetTarget;
+  readonly revision: number;
+  readonly width: number;
+  readonly height: number;
+  readonly transform: ProtocolXlsxRenderTransform;
+  readonly transparent: boolean;
+  readonly fontSubstitutions: readonly (ProtocolXlsxRenderFontSubstitution)[];
+  readonly degradations: readonly (string)[];
+  readonly images: readonly (string)[];
+}
+
+export interface ProtocolXlsxRenderTargetTarget {
+  readonly kind: string;
+  readonly sheetId: string;
+  readonly range: (string | null);
+  readonly thumbnail?: boolean | undefined;
+  readonly page?: number | undefined;
+  readonly pageCount?: number | undefined;
+}
+
+export interface ProtocolXlsxRenderTransform {
+  readonly a: number;
+  readonly b: number;
+  readonly c: number;
+  readonly d: number;
+  readonly e: number;
+  readonly f: number;
+}
+
 export interface ProtocolXlsxSearchMatch {
   readonly sheet: string;
   readonly name: string;
@@ -992,6 +1224,31 @@ export interface ProtocolXlsxSlicers {
   readonly sheet: string;
   readonly reason: string;
   readonly items: readonly (unknown)[];
+}
+
+export interface ProtocolXlsxStructuredSearchHit {
+  readonly sheetId: string;
+  readonly sheetName: string;
+  readonly sheetIndex: number;
+  readonly a1: string;
+  readonly row: number;
+  readonly col: number;
+  readonly hidden: boolean;
+  readonly matchField: string;
+  readonly matchStart: number;
+  readonly matchEnd: number;
+  readonly excerpt: string;
+  readonly location: ProtocolXlsxStructuredSearchLocation;
+}
+
+export interface ProtocolXlsxStructuredSearchLocation {
+  readonly format: string;
+  readonly sheetId: string;
+  readonly a1: string;
+  readonly row: number;
+  readonly col: number;
+  readonly matchStart: number;
+  readonly matchEnd: number;
 }
 
 export interface ProtocolXlsxSubtotalGroup {
@@ -1137,11 +1394,13 @@ export const xlsxPublicOperations = [
   "applyXlsxFormat",
   "deleteShapeXlsx",
   "deleteXlsxChart",
+  "extractXlsxRows",
   "fillPreviewXlsx",
   "formatXlsxCells",
   "frameXlsxSlicer",
   "insertShapeXlsx",
   "insertXlsxChart",
+  "inspectXlsxFull",
   "recalculateXlsx",
   "textColumnsXlsx",
   "captureXlsxCells",
@@ -1149,11 +1408,13 @@ export const xlsxPublicOperations = [
   "pasteDrawingXlsx",
   "pivotPreviewXlsx",
   "prepareImageXlsx",
+  "renderXlsxTarget",
   "setIterationXlsx",
   "captureXlsxFormat",
   "chartSeriesAtXlsx",
   "consolidationXlsx",
   "deletePictureXlsx",
+  "extractXlsxBlocks",
   "formulaAssistXlsx",
   "frameXlsxTimeline",
   "insertPictureXlsx",
@@ -1166,10 +1427,12 @@ export const xlsxPublicOperations = [
   "insertXlsxTimeline",
   "replacePictureXlsx",
   "replaceXlsxMatches",
+  "decodeXlsxImageRgba",
   "importXlsxDelimited",
   "pictureResourceXlsx",
   "timelineGestureXlsx",
   "insertRangeXlsxChart",
+  "searchXlsxStructured",
   "exportXlsxDocumentPdf",
   "numberFormatSamplesXlsx",
   "bindExternalWorkbookXlsx",
@@ -1291,12 +1554,14 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   cancelXlsxRange: { wire: "cancelXlsxRange", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deleteShapeXlsx: { wire: "deleteShapeXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxObjectIdRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deleteXlsxChart: { wire: "deleteXlsxChart", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxObjectIdRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  extractXlsxRows: { wire: "extractXlsxRows", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "ExtractXlsxRowsRequest", result: "ExtractXlsxRowsResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   fillPreviewXlsx: { wire: "fillPreviewXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "FillPreviewXlsxRequest", result: "XlsxFillPreview", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   formatXlsxCells: { wire: "formatXlsxCells", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "FormatXlsxCellsRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   frameXlsxSlicer: { wire: "frameXlsxSlicer", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxAnalysisFrameRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   indexXlsxReader: { wire: "indexXlsxReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "ReaderIndexResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertShapeXlsx: { wire: "insertShapeXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertShapeXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertXlsxChart: { wire: "insertXlsxChart", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertXlsxChartRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  inspectXlsxFull: { wire: "inspectXlsxFull", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "InspectXlsxFullResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   recalculateXlsx: { wire: "recalculateXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "RecalculateXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   recoveryAdvance: { wire: "recoveryAdvance", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RecoveryStepRequest", result: "RecoveryPointResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   startXlsxReader: { wire: "startXlsxReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "StartXlsxReaderRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [{ field: "randomSeed", limit: "entropyBytes" }], decode: "JsonValue" },
@@ -1308,6 +1573,7 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   pasteDrawingXlsx: { wire: "pasteDrawingXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "PasteDrawingXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   pivotPreviewXlsx: { wire: "pivotPreviewXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PivotPreviewXlsxRequest", result: "XlsxPivotPreview", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   prepareImageXlsx: { wire: "prepareImageXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PrepareImageXlsxRequest", result: "PreparedImageResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
+  renderXlsxTarget: { wire: "renderXlsxTarget", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "RenderXlsxTargetRequest", result: "RenderXlsxTargetResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setIterationXlsx: { wire: "setIterationXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetIterationXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   stepGoalSeekXlsx: { wire: "stepGoalSeekXlsx", visibility: "InternalTransport", access: "Mutating", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "XlsxGoalSeekStep", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   targetXlsxReader: { wire: "targetXlsxReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "TargetReaderRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1316,6 +1582,7 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   chartSeriesAtXlsx: { wire: "chartSeriesAtXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ChartSeriesAtXlsxRequest", result: "XlsxChartSeriesHit", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   consolidationXlsx: { wire: "consolidationXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "XlsxDataPreviewRequest", result: "XlsxConsolidationPreview", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deletePictureXlsx: { wire: "deletePictureXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxObjectIdRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  extractXlsxBlocks: { wire: "extractXlsxBlocks", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "ExtractXlsxBlocksRequest", result: "ExtractXlsxBlocksResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   formulaAssistXlsx: { wire: "formulaAssistXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "FormulaAssistXlsxRequest", result: "XlsxFormulaAssist", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   frameXlsxTimeline: { wire: "frameXlsxTimeline", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxAnalysisFrameRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertPictureXlsx: { wire: "insertPictureXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertPictureXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "JsonValue" },
@@ -1330,11 +1597,13 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   insertXlsxTimeline: { wire: "insertXlsxTimeline", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxAnalysisInsertRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   replacePictureXlsx: { wire: "replacePictureXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplacePictureXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "JsonValue" },
   replaceXlsxMatches: { wire: "replaceXlsxMatches", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplaceXlsxMatchesRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  decodeXlsxImageRgba: { wire: "decodeXlsxImageRgba", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "DecodeXlsxImageRequest", result: "XlsxImagePixels", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   discardGoalSeekXlsx: { wire: "discardGoalSeekXlsx", visibility: "InternalTransport", access: "Mutating", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   importXlsxDelimited: { wire: "importXlsxDelimited", visibility: "PublicCommand", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "ImportXlsxDelimitedRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "delimitedBytes" }, { field: "randomSeed", limit: "entropyBytes" }], decode: "JsonValue" },
   pictureResourceXlsx: { wire: "pictureResourceXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PictureResourceXlsxRequest", result: "XlsxPictureResource", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "OutputBytesField(\"bytes\")" },
   timelineGestureXlsx: { wire: "timelineGestureXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "TimelineGestureXlsxRequest", result: "XlsxAnalysisPreview", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertRangeXlsxChart: { wire: "insertRangeXlsxChart", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertRangeXlsxChartRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  searchXlsxStructured: { wire: "searchXlsxStructured", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SearchXlsxStructuredRequest", result: "SearchXlsxStructuredResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   exportXlsxDocumentPdf: { wire: "exportXlsxDocumentPdf", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ExportXlsxDocumentPdfRequest", result: "XlsxPdfOutputResult", typedRequest: true, typedResult: true, attachments: [], decode: "DirectOutputBytes" },
   numberFormatSamplesXlsx: { wire: "numberFormatSamplesXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "NumberFormatSamplesXlsxRequest", result: "XlsxNumberFormatSamples", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   bindExternalWorkbookXlsx: { wire: "bindExternalWorkbookXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "BindExternalWorkbookXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "externalWorkbookBytes" }], decode: "JsonValue" },
@@ -1394,12 +1663,14 @@ export interface ProtocolXlsxRequestMap {
   readonly cancelXlsxRange: ProtocolEmptyRequest;
   readonly deleteShapeXlsx: ProtocolXlsxObjectIdRequest;
   readonly deleteXlsxChart: ProtocolXlsxObjectIdRequest;
+  readonly extractXlsxRows: ProtocolExtractXlsxRowsRequest;
   readonly fillPreviewXlsx: ProtocolFillPreviewXlsxRequest;
   readonly formatXlsxCells: ProtocolFormatXlsxCellsRequest;
   readonly frameXlsxSlicer: ProtocolXlsxAnalysisFrameRequest;
   readonly indexXlsxReader: ProtocolEmptyRequest;
   readonly insertShapeXlsx: ProtocolInsertShapeXlsxRequest;
   readonly insertXlsxChart: ProtocolInsertXlsxChartRequest;
+  readonly inspectXlsxFull: ProtocolEmptyRequest;
   readonly recalculateXlsx: ProtocolRecalculateXlsxRequest;
   readonly recoveryAdvance: ProtocolRecoveryStepRequest;
   readonly startXlsxReader: ProtocolStartXlsxReaderRequest;
@@ -1411,6 +1682,7 @@ export interface ProtocolXlsxRequestMap {
   readonly pasteDrawingXlsx: ProtocolPasteDrawingXlsxRequest;
   readonly pivotPreviewXlsx: ProtocolPivotPreviewXlsxRequest;
   readonly prepareImageXlsx: ProtocolPrepareImageXlsxRequest;
+  readonly renderXlsxTarget: ProtocolRenderXlsxTargetRequest;
   readonly setIterationXlsx: ProtocolSetIterationXlsxRequest;
   readonly stepGoalSeekXlsx: ProtocolEmptyRequest;
   readonly targetXlsxReader: ProtocolTargetReaderRequest;
@@ -1419,6 +1691,7 @@ export interface ProtocolXlsxRequestMap {
   readonly chartSeriesAtXlsx: ProtocolChartSeriesAtXlsxRequest;
   readonly consolidationXlsx: ProtocolXlsxDataPreviewRequest;
   readonly deletePictureXlsx: ProtocolXlsxObjectIdRequest;
+  readonly extractXlsxBlocks: ProtocolExtractXlsxBlocksRequest;
   readonly formulaAssistXlsx: ProtocolFormulaAssistXlsxRequest;
   readonly frameXlsxTimeline: ProtocolXlsxAnalysisFrameRequest;
   readonly insertPictureXlsx: ProtocolInsertPictureXlsxRequest;
@@ -1433,11 +1706,13 @@ export interface ProtocolXlsxRequestMap {
   readonly insertXlsxTimeline: ProtocolXlsxAnalysisInsertRequest;
   readonly replacePictureXlsx: ProtocolReplacePictureXlsxRequest;
   readonly replaceXlsxMatches: ProtocolReplaceXlsxMatchesRequest;
+  readonly decodeXlsxImageRgba: ProtocolDecodeXlsxImageRequest;
   readonly discardGoalSeekXlsx: ProtocolEmptyRequest;
   readonly importXlsxDelimited: ProtocolImportXlsxDelimitedRequest;
   readonly pictureResourceXlsx: ProtocolPictureResourceXlsxRequest;
   readonly timelineGestureXlsx: ProtocolTimelineGestureXlsxRequest;
   readonly insertRangeXlsxChart: ProtocolInsertRangeXlsxChartRequest;
+  readonly searchXlsxStructured: ProtocolSearchXlsxStructuredRequest;
   readonly exportXlsxDocumentPdf: ProtocolExportXlsxDocumentPdfRequest;
   readonly numberFormatSamplesXlsx: ProtocolNumberFormatSamplesXlsxRequest;
   readonly bindExternalWorkbookXlsx: ProtocolBindExternalWorkbookXlsxRequest;
@@ -1497,12 +1772,14 @@ export interface ProtocolXlsxResultMap {
   readonly cancelXlsxRange: ProtocolUnitResult;
   readonly deleteShapeXlsx: ProtocolXlsxQuery;
   readonly deleteXlsxChart: ProtocolXlsxQuery;
+  readonly extractXlsxRows: ProtocolExtractXlsxRowsResult;
   readonly fillPreviewXlsx: ProtocolXlsxFillPreview;
   readonly formatXlsxCells: ProtocolXlsxQuery;
   readonly frameXlsxSlicer: ProtocolXlsxQuery;
   readonly indexXlsxReader: ProtocolReaderIndexResult;
   readonly insertShapeXlsx: ProtocolXlsxQuery;
   readonly insertXlsxChart: ProtocolXlsxQuery;
+  readonly inspectXlsxFull: ProtocolInspectXlsxFullResult;
   readonly recalculateXlsx: ProtocolXlsxQuery;
   readonly recoveryAdvance: ProtocolRecoveryPointResult;
   readonly startXlsxReader: ProtocolUnitResult;
@@ -1514,6 +1791,7 @@ export interface ProtocolXlsxResultMap {
   readonly pasteDrawingXlsx: ProtocolXlsxQuery;
   readonly pivotPreviewXlsx: ProtocolXlsxPivotPreview;
   readonly prepareImageXlsx: ProtocolPreparedImageResult;
+  readonly renderXlsxTarget: ProtocolRenderXlsxTargetResult;
   readonly setIterationXlsx: ProtocolXlsxQuery;
   readonly stepGoalSeekXlsx: ProtocolXlsxGoalSeekStep;
   readonly targetXlsxReader: ProtocolXlsxQuery;
@@ -1522,6 +1800,7 @@ export interface ProtocolXlsxResultMap {
   readonly chartSeriesAtXlsx: ProtocolXlsxChartSeriesHit;
   readonly consolidationXlsx: ProtocolXlsxConsolidationPreview;
   readonly deletePictureXlsx: ProtocolXlsxQuery;
+  readonly extractXlsxBlocks: ProtocolExtractXlsxBlocksResult;
   readonly formulaAssistXlsx: ProtocolXlsxFormulaAssist;
   readonly frameXlsxTimeline: ProtocolXlsxQuery;
   readonly insertPictureXlsx: ProtocolXlsxQuery;
@@ -1536,11 +1815,13 @@ export interface ProtocolXlsxResultMap {
   readonly insertXlsxTimeline: ProtocolXlsxQuery;
   readonly replacePictureXlsx: ProtocolXlsxQuery;
   readonly replaceXlsxMatches: ProtocolXlsxQuery;
+  readonly decodeXlsxImageRgba: ProtocolXlsxImagePixels;
   readonly discardGoalSeekXlsx: ProtocolUnitResult;
   readonly importXlsxDelimited: ProtocolXlsxQuery;
   readonly pictureResourceXlsx: ProtocolXlsxPictureResource;
   readonly timelineGestureXlsx: ProtocolXlsxAnalysisPreview;
   readonly insertRangeXlsxChart: ProtocolXlsxQuery;
+  readonly searchXlsxStructured: ProtocolSearchXlsxStructuredResult;
   readonly exportXlsxDocumentPdf: Uint8Array;
   readonly numberFormatSamplesXlsx: ProtocolXlsxNumberFormatSamples;
   readonly bindExternalWorkbookXlsx: ProtocolXlsxQuery;
