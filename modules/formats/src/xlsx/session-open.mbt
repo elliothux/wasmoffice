@@ -391,6 +391,8 @@ fn Session::from_package(
     materialize: None,
     xml_load: None,
     save_compare_cache: (-1, Map([])),
+    protection_cache: Map([]),
+    protection_scans: Map([]),
   }
   if lazy_sheets &&
     !session.sheets.is_empty() &&

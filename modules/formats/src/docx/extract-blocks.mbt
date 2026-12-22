@@ -107,27 +107,34 @@ fn ExtractedBlock::to_json(self : ExtractedBlock) -> Json {
 }
 
 ///|
-fn WordTree::structural_path(self : WordTree, id : Int32) -> Array[Int32] {
+/// Builds an O(1) child-index lookup table in one linear pass to eliminate
+/// repeated sibling scans when computing structural paths.
+fn build_child_index(tree : WordTree) -> Map[Int32, Int32] {
+  let index : Map[Int32, Int32] = Map([])
+  for _, siblings in tree.children {
+    for i, child in siblings {
+      index[child] = i
+    }
+  }
+  index
+}
+
+///|
+fn fast_structural_path(
+  tree : WordTree,
+  child_index : Map[Int32, Int32],
+  id : Int32,
+) -> Array[Int32] {
   let reversed : Array[Int32] = []
   let mut current = id
   while current > 0 {
-    guard self.nodes.get(current) is Some(node) else { break }
+    guard tree.nodes.get(current) is Some(node) else { break }
     let parent = node.parent
     if parent < 0 {
       break
     }
-    let siblings = self.children.get(parent).unwrap_or([])
-    let mut index = -1
-    for i, sibling in siblings {
-      if sibling == current {
-        index = i
-        break
-      }
-    }
-    if index < 0 {
-      break
-    }
-    reversed.push(index)
+    guard child_index.get(current) is Some(idx) else { break }
+    reversed.push(idx)
     current = parent
   }
   reversed.rev()
@@ -309,17 +316,51 @@ fn drawing_textbox_contents(
 }
 
 ///|
-priv struct ExtractionState {
+priv struct PartExtractionCtx {
+  tree : WordTree
+  path_tree : WordTree
+  child_index : Map[Int32, Int32]
+  part : String
+  rels : Map[String, String]
+}
+
+///|
+priv enum PendingExtractionWork {
+  Container(PartExtractionCtx, String, String?, Array[Int32], Int32)
+  TableCell(
+    PartExtractionCtx,
+    String,
+    String?,
+    ExtractedTableMeta,
+    Array[Int32],
+    Int32,
+  )
+  Drawings(PartExtractionCtx, String, Array[Int32], Int32)
+  HeaderFooterParts(Array[(String, String)], Int32)
+  NoteEntries(Array[(PartExtractionCtx, String, Array[Int32])], Int32, Int32)
+  Comments(CommentsSource, Map[Int32, Int32], Int32)
+}
+
+///|
+priv struct ExtractedBlocksCache {
+  revision : Int32
+  content_revision : Int32
+  policy_key : String
+  document : @xml.Document
+  parts : Map[String, @xml.Document]
   styles : Styles?
   numbering : NumberingContext?
   counters : Map[Int32, NumberCounter]
   include_deleted : Bool
-  blocks : Array[ExtractedBlock]
+  mut base_index : Int32
+  mut blocks : Array[ExtractedBlock]
+  stack : Array[PendingExtractionWork]
+  mut complete : Bool
 }
 
 ///|
-fn ExtractionState::list_meta(
-  self : ExtractionState,
+fn ExtractedBlocksCache::list_meta(
+  self : ExtractedBlocksCache,
   tree : WordTree,
   paragraph_id : Int32,
 ) -> ExtractedListMeta? {
@@ -360,27 +401,24 @@ fn ExtractionState::list_meta(
 }
 
 ///|
-fn ExtractionState::emit_paragraph(
-  self : ExtractionState,
-  tree : WordTree,
-  path_tree : WordTree,
-  part : String,
+fn ExtractedBlocksCache::emit_paragraph(
+  self : ExtractedBlocksCache,
+  ctx : PartExtractionCtx,
   story : String,
   kind_override : String?,
   table_meta : ExtractedTableMeta?,
   paragraph_id : Int32,
-  rels : Map[String, String],
 ) -> Unit {
-  let path = path_tree.structural_path(paragraph_id)
+  let path = fast_structural_path(ctx.path_tree, ctx.child_index, paragraph_id)
   let heading_level : Int32? = match self.styles {
     Some(styles) =>
-      (styles.outline_level(tree, paragraph_id) catch { _ => None }).map(l => {
+      (styles.outline_level(ctx.tree, paragraph_id) catch { _ => None }).map(l => {
         l + 1
       })
     None => None
   }
   let list_meta = if table_meta is None && kind_override is None {
-    self.list_meta(tree, paragraph_id)
+    self.list_meta(ctx.tree, paragraph_id)
   } else {
     None
   }
@@ -398,15 +436,15 @@ fn ExtractionState::emit_paragraph(
       }
   }
   let (text, runs, drawings) = extract_paragraph_inlines(
-    tree,
+    ctx.tree,
     paragraph_id,
-    rels,
+    ctx.rels,
     self.include_deleted,
   )
   self.blocks.push({
     kind,
     story,
-    part,
+    part: ctx.part,
     path,
     headingLevel: if kind_override is None {
       heading_level
@@ -420,79 +458,48 @@ fn ExtractionState::emit_paragraph(
     altText: None,
     anchor: {
       kind: "docx",
-      part,
+      part: ctx.part,
       path,
       startUtf16: 0,
       endUtf16: text.length(),
     },
   })
-  for drawing_id in drawings {
-    if drawing_has_picture(tree, drawing_id) {
-      let drawing_path = path_tree.structural_path(drawing_id)
-      let alt = extract_drawing_alt_text(tree, drawing_id)
-      let alt_text = alt.unwrap_or("")
-      self.blocks.push({
-        kind: "image",
-        story,
-        part,
-        path: drawing_path,
-        headingLevel: None,
-        listMeta: None,
-        tableMeta: None,
-        text: alt_text,
-        runs: [],
-        altText: alt,
-        anchor: {
-          kind: "docx",
-          part,
-          path: drawing_path,
-          startUtf16: 0,
-          endUtf16: alt_text.length(),
-        },
-      })
-    }
-    for box_content in drawing_textbox_contents(tree, drawing_id) {
-      for box_child in tree.children[box_content] {
-        let box_node = tree.nodes[box_child]
-        if box_node.uri == word_uri && box_node.name == "p" {
-          self.emit_paragraph(
-            tree,
-            path_tree,
-            part,
-            "textbox",
-            Some("textbox"),
-            None,
-            box_child,
-            rels,
-          )
-        } else if box_node.uri == word_uri && box_node.name == "tbl" {
-          self.emit_table(
-            tree,
-            path_tree,
-            part,
-            "textbox",
-            Some("textbox"),
-            box_child,
-            rels,
-          )
-        }
-      }
-    }
+  if !drawings.is_empty() {
+    self.stack.push(Drawings(ctx, story, drawings, 0))
   }
 }
 
 ///|
-fn ExtractionState::emit_table(
-  self : ExtractionState,
-  tree : WordTree,
-  path_tree : WordTree,
-  part : String,
+fn table_row_grid_before(tree : WordTree, row_id : Int32) -> Int32 {
+  guard tree.child(row_id, "trPr").bind(p => tree.child(p, "gridBefore"))
+    is Some(id) else {
+    return 0
+  }
+  guard tree.nodes[id].attribute("val", uri=word_uri) is Some(raw) else {
+    return 0
+  }
+  let value = @string.parse_int(raw) catch { _ => return 0 }
+  if value >= 0 && value <= TableGridColumns {
+    value
+  } else {
+    0
+  }
+}
+
+///|
+fn ExtractedBlocksCache::push_table(
+  self : ExtractedBlocksCache,
+  ctx : PartExtractionCtx,
   story : String,
   kind_override : String?,
   table_id : Int32,
-  rels : Map[String, String],
 ) -> Unit {
-  let table_path = path_tree.structural_path(table_id)
+  let tree = ctx.tree
+  let table_path = fast_structural_path(
+    ctx.path_tree,
+    ctx.child_index,
+    table_id,
+  )
   let rows = tree.table_children(table_id, "tr")
   let seen_rows : Set[Int32] = Set([])
   let row_cells_list : Array[Array[(Int32, Int32, Int32, Int32)]] = []
@@ -515,7 +522,8 @@ fn ExtractionState::emit_table(
     let cells = tree.table_children(row_id, "tc")
     let row_entries : Array[(Int32, Int32, Int32, Int32)] = []
     let current : Map[(Int32, Int32), (Int32, Int32)] = Map([])
-    let mut col = 0
+    // A-10: Start column index from w:trPr/w:gridBefore when present.
+    let mut col = table_row_grid_before(tree, row_id)
     let row_index = row_cells_list.length()
     for c_idx, cell_id in cells {
       let props = tree.child(cell_id, "tcPr")
@@ -547,6 +555,7 @@ fn ExtractionState::emit_table(
     row_cells_list.push(row_entries)
     previous = current
   }
+  let cell_tasks : Array[PendingExtractionWork] = []
   for r_idx, row_entries in row_cells_list {
     let is_header = row_headers[r_idx]
     for entry in row_entries {
@@ -562,179 +571,200 @@ fn ExtractionState::emit_table(
         colSpan: col_span,
         isHeader: is_header,
       }
-      for child in tree.children[cell_id] {
-        let node = tree.nodes[child]
-        if node.uri != word_uri {
-          continue
-        }
-        if node.name == "p" {
-          self.emit_paragraph(
-            tree,
-            path_tree,
-            part,
-            story,
-            kind_override,
-            Some(meta),
-            child,
-            rels,
-          )
-        } else if node.name == "tbl" {
-          self.emit_table(
-            tree, path_tree, part, story, kind_override, child, rels,
-          )
-        }
-      }
-    }
-  }
-}
-
-///|
-fn ExtractionState::emit_container_blocks(
-  self : ExtractionState,
-  tree : WordTree,
-  path_tree : WordTree,
-  part : String,
-  story : String,
-  kind_override : String?,
-  container_id : Int32,
-  rels : Map[String, String],
-) -> Unit {
-  for id in tree.children[container_id] {
-    let node = tree.nodes[id]
-    if node.uri != word_uri {
-      continue
-    }
-    match node.name {
-      "p" =>
-        self.emit_paragraph(
-          tree,
-          path_tree,
-          part,
-          story,
-          kind_override,
-          None,
-          id,
-          rels,
-        )
-      "tbl" =>
-        self.emit_table(tree, path_tree, part, story, kind_override, id, rels)
-      "sdt" =>
-        if tree.child(id, "sdtContent") is Some(content) {
-          self.emit_container_blocks(
-            tree, path_tree, part, story, kind_override, content, rels,
-          )
-        }
-      _ => ()
-    }
-  }
-}
-
-///|
-fn Session::collect_structured_blocks(
-  self : Session,
-  include_headers_footers~ : Bool,
-  include_footnotes~ : Bool,
-  include_comments~ : Bool,
-  include_deleted~ : Bool,
-) -> Array[ExtractedBlock] raise @failure.Failure {
-  let document = self.display_document()
-  let base_tree = self.tree_for(document)
-  let tree = if include_deleted {
-    base_tree
-  } else {
-    base_tree.review_projection("noMarkup")
-  }
-  let styles : Styles? = Some(self.styles([])) catch { _ => None }
-  let numbering : NumberingContext? = Some(self.numbering_context()) catch {
-    _ => None
-  }
-  let state : ExtractionState = {
-    styles,
-    numbering,
-    counters: Map([]),
-    include_deleted,
-    blocks: [],
-  }
-  let main_rels = self.part_hyperlinks(self.main)
-  let body = tree.child(0, "body").unwrap()
-  state.emit_container_blocks(
-    tree,
-    base_tree,
-    self.main,
-    "main",
-    None,
-    body,
-    main_rels,
-  )
-  if include_headers_footers {
-    let seen_parts : Set[String] = Set([])
-    for id in base_tree.order {
-      let node = base_tree.nodes[id]
-      if node.uri != word_uri ||
-        !["headerReference", "footerReference"].contains(node.name) {
-        continue
-      }
-      let kind = if node.name == "headerReference" {
-        "header"
-      } else {
-        "footer"
-      }
-      let part = self.running_part(base_tree, id, kind) catch { _ => continue }
-      if seen_parts.contains(part) {
-        continue
-      }
-      seen_parts.insert(part)
-      let part_doc = self.part_xml(part) catch { _ => continue }
-      let part_base = WordTree::new(part_doc)
-      let part_tree = if include_deleted {
-        part_base
-      } else {
-        part_base.review_projection("noMarkup")
-      }
-      let rels = self.part_hyperlinks(part)
-      state.emit_container_blocks(
-        part_tree,
-        part_base,
-        part,
-        kind,
-        Some(kind),
-        0,
-        rels,
+      cell_tasks.push(
+        TableCell(ctx, story, kind_override, meta, tree.children[cell_id], 0),
       )
     }
   }
-  if include_footnotes {
-    for kind in ["footnote", "endnote"] {
-      let source = self.note_source(kind) catch { _ => None }
-      if source is Some(source) {
-        let rels = self.part_hyperlinks(source.part)
-        let proj = if include_deleted {
-          source.tree
-        } else {
-          source.tree.review_projection("noMarkup")
+  for i = cell_tasks.length() - 1; i >= 0; i = i - 1 {
+    self.stack.push(cell_tasks[i])
+  }
+}
+
+///|
+fn ExtractedBlocksCache::step_one_block(
+  self : ExtractedBlocksCache,
+  session : Session,
+) -> Bool {
+  while !self.stack.is_empty() {
+    let top_idx = self.stack.length() - 1
+    match self.stack[top_idx] {
+      Container(ctx, story, kind_override, children, pos) => {
+        if pos >= children.length() {
+          ignore(self.stack.pop())
+          continue
         }
-        for note in source.entries {
-          for p_id in note.paragraphs {
-            state.emit_paragraph(
-              proj,
-              source.tree,
-              source.part,
-              kind,
-              Some(kind),
-              None,
-              p_id,
-              rels,
-            )
+        self.stack[top_idx] = Container(
+          ctx,
+          story,
+          kind_override,
+          children,
+          pos + 1,
+        )
+        let id = children[pos]
+        let node = ctx.tree.nodes[id]
+        if node.uri != word_uri {
+          continue
+        }
+        match node.name {
+          "p" => {
+            self.emit_paragraph(ctx, story, kind_override, None, id)
+            return true
           }
+          "tbl" => self.push_table(ctx, story, kind_override, id)
+          "sdt" =>
+            if ctx.tree.child(id, "sdtContent") is Some(content) {
+              self.stack.push(
+                Container(
+                  ctx,
+                  story,
+                  kind_override,
+                  ctx.tree.children[content],
+                  0,
+                ),
+              )
+            }
+          _ => ()
         }
       }
-    }
-  }
-  if include_comments {
-    let source = self.comment_source() catch { _ => None }
-    if source is Some(source) {
-      for comment in source.entries {
-        let path = source.tree.structural_path(comment.node)
+      TableCell(ctx, story, kind_override, meta, children, pos) => {
+        if pos >= children.length() {
+          ignore(self.stack.pop())
+          continue
+        }
+        self.stack[top_idx] = TableCell(
+          ctx,
+          story,
+          kind_override,
+          meta,
+          children,
+          pos + 1,
+        )
+        let id = children[pos]
+        let node = ctx.tree.nodes[id]
+        if node.uri != word_uri {
+          continue
+        }
+        match node.name {
+          "p" => {
+            self.emit_paragraph(ctx, story, kind_override, Some(meta), id)
+            return true
+          }
+          "tbl" => self.push_table(ctx, story, kind_override, id)
+          // A-10: Descend into w:sdt/w:sdtContent inside cells while keeping tableMeta.
+          "sdt" =>
+            if ctx.tree.child(id, "sdtContent") is Some(content) {
+              self.stack.push(
+                TableCell(
+                  ctx,
+                  story,
+                  kind_override,
+                  meta,
+                  ctx.tree.children[content],
+                  0,
+                ),
+              )
+            }
+          _ => ()
+        }
+      }
+      Drawings(ctx, story, drawings, pos) => {
+        if pos >= drawings.length() {
+          ignore(self.stack.pop())
+          continue
+        }
+        self.stack[top_idx] = Drawings(ctx, story, drawings, pos + 1)
+        let drawing_id = drawings[pos]
+        let boxes = drawing_textbox_contents(ctx.tree, drawing_id)
+        for i = boxes.length() - 1; i >= 0; i = i - 1 {
+          let box_content = boxes[i]
+          self.stack.push(
+            Container(
+              ctx,
+              "textbox",
+              Some("textbox"),
+              ctx.tree.children[box_content],
+              0,
+            ),
+          )
+        }
+        if drawing_has_picture(ctx.tree, drawing_id) {
+          let drawing_path = fast_structural_path(
+            ctx.path_tree,
+            ctx.child_index,
+            drawing_id,
+          )
+          let alt = extract_drawing_alt_text(ctx.tree, drawing_id)
+          let alt_text = alt.unwrap_or("")
+          self.blocks.push({
+            kind: "image",
+            story,
+            part: ctx.part,
+            path: drawing_path,
+            headingLevel: None,
+            listMeta: None,
+            tableMeta: None,
+            text: alt_text,
+            runs: [],
+            altText: alt,
+            anchor: {
+              kind: "docx",
+              part: ctx.part,
+              path: drawing_path,
+              startUtf16: 0,
+              endUtf16: alt_text.length(),
+            },
+          })
+          return true
+        }
+      }
+      HeaderFooterParts(parts, pos) => {
+        if pos >= parts.length() {
+          ignore(self.stack.pop())
+          continue
+        }
+        self.stack[top_idx] = HeaderFooterParts(parts, pos + 1)
+        let (part, kind) = parts[pos]
+        let part_doc = session.part_xml(part) catch { _ => continue }
+        let part_base = WordTree::new(part_doc)
+        let part_tree = if self.include_deleted {
+          part_base
+        } else {
+          part_base.review_projection("noMarkup")
+        }
+        let ctx : PartExtractionCtx = {
+          tree: part_tree,
+          path_tree: part_base,
+          child_index: build_child_index(part_base),
+          part,
+          rels: session.part_hyperlinks(part),
+        }
+        self.stack.push(
+          Container(ctx, kind, Some(kind), part_tree.children[0], 0),
+        )
+      }
+      NoteEntries(groups, group_idx, p_idx) => {
+        if group_idx >= groups.length() {
+          ignore(self.stack.pop())
+          continue
+        }
+        let (ctx, kind, p_ids) = groups[group_idx]
+        if p_idx >= p_ids.length() {
+          self.stack[top_idx] = NoteEntries(groups, group_idx + 1, 0)
+          continue
+        }
+        self.stack[top_idx] = NoteEntries(groups, group_idx, p_idx + 1)
+        self.emit_paragraph(ctx, kind, Some(kind), None, p_ids[p_idx])
+        return true
+      }
+      Comments(source, child_index, pos) => {
+        if pos >= source.entries.length() {
+          ignore(self.stack.pop())
+          continue
+        }
+        self.stack[top_idx] = Comments(source, child_index, pos + 1)
+        let comment = source.entries[pos]
+        let path = fast_structural_path(source.tree, child_index, comment.node)
         let runs : Array[ExtractedRun] = if comment.text.is_empty() {
           []
         } else {
@@ -748,7 +778,7 @@ fn Session::collect_structured_blocks(
             },
           ]
         }
-        state.blocks.push({
+        self.blocks.push({
           kind: "comment",
           story: "comment",
           part: source.part,
@@ -767,193 +797,120 @@ fn Session::collect_structured_blocks(
             endUtf16: comment.text.length(),
           },
         })
+        return true
       }
     }
   }
-  state.blocks
+  self.complete = true
+  false
 }
 
 ///|
-/// Extracts bounded, ordered structured blocks from the DOCX document without mutating state.
-pub fn Session::extract_blocks(
+fn Session::new_blocks_cursor(
   self : Session,
-  start_index~ : Int32 = 0,
-  limit~ : Int32 = 64,
-  max_bytes~ : Int32 = 1_048_576,
-  include_headers_footers~ : Bool = false,
-  include_footnotes~ : Bool = false,
-  include_comments~ : Bool = false,
-  include_deleted~ : Bool = false,
-) -> Json raise @failure.Failure {
-  ignore(self.document())
-  guard start_index >= 0 else {
-    @failure.reject("invalid-operation", "start_index must be non-negative")
-  }
-  guard limit >= 1 && limit <= 256 else {
-    @failure.reject("invalid-operation", "limit must be between 1 and 256")
-  }
-  guard max_bytes >= 1 && max_bytes <= 1_048_576 else {
-    @failure.reject(
-      "invalid-operation", "max_bytes must be between 1 and 1048576",
-    )
-  }
-  let all = self.collect_structured_blocks(
-    include_headers_footers~,
-    include_footnotes~,
-    include_comments~,
-    include_deleted~,
-  )
-  let total = all.length()
-  if start_index >= total {
-    return {
-      "blocks": Json::array([]),
-      "nextIndex": total,
-      "done": true,
-      "truncated": false,
-      "endReason": "end-of-document",
-      "revision": self.revision,
-    }
-  }
-  let emitted : Array[Json] = []
-  let mut used_bytes = 2
-  let mut cursor = start_index
-  let mut hit_max_bytes = false
-  while cursor < total && emitted.length() < limit {
-    let block_json = all[cursor].to_json()
-    let encoded_len = @utf8.encode(block_json.stringify()).length() +
-      (if emitted.is_empty() { 0 } else { 1 })
-    if used_bytes + encoded_len > max_bytes {
-      if emitted.is_empty() {
-        @failure.reject(
-          "limit-exceeded", "Extracted block exceeds max_bytes budget",
-        )
-      }
-      hit_max_bytes = true
-      break
-    }
-    used_bytes += encoded_len
-    emitted.push(block_json)
-    cursor += 1
-  }
-  let done = cursor >= total
-  let truncated = !done
-  let end_reason = if done {
-    "end-of-document"
-  } else if hit_max_bytes {
-    "max-bytes"
+  include_headers_footers~ : Bool,
+  include_footnotes~ : Bool,
+  include_comments~ : Bool,
+  include_deleted~ : Bool,
+) -> ExtractedBlocksCache raise @failure.Failure {
+  // A-09: Always read committed document() rather than uncommitted display_document().
+  let document = self.document()
+  let policy_key = "\{include_headers_footers}:\{include_footnotes}:\{include_comments}:\{include_deleted}"
+  let base_tree = self.tree_for(document)
+  let tree = if include_deleted {
+    base_tree
   } else {
-    "limit"
+    base_tree.review_projection("noMarkup")
   }
-  {
-    "blocks": Json::array(emitted),
-    "nextIndex": cursor,
-    "done": done,
-    "truncated": truncated,
-    "endReason": end_reason,
-    "revision": self.revision,
+  let styles : Styles? = Some(self.styles([])) catch { _ => None }
+  let numbering : NumberingContext? = Some(self.numbering_context()) catch {
+    _ => None
   }
-}
-
-///|
-fn bounded_excerpt(text : String, start : Int32, end : Int32) -> String {
-  let boundaries = @layout.grapheme_boundaries(text)
-  let raw_start = (start - 24).max(0)
-  let raw_end = (end + 48).min(start + 120).min(text.length())
-  let mut safe_start = 0
-  for b in boundaries {
-    if b <= raw_start {
-      safe_start = b
-    } else {
-      break
+  let stack : Array[PendingExtractionWork] = []
+  if include_comments {
+    let source = self.comment_source() catch { _ => None }
+    if source is Some(source) {
+      stack.push(Comments(source, build_child_index(source.tree), 0))
     }
   }
-  let mut safe_end = text.length()
-  for b in boundaries {
-    if b >= raw_end {
-      safe_end = b
-      break
-    }
-  }
-  text[safe_start:safe_end].to_owned()
-}
-
-///|
-/// Searches structured blocks literally with cross-run matching and UTF-16 block anchors.
-pub fn Session::search_structured(
-  self : Session,
-  query : String,
-  match_case~ : Bool = false,
-  limit~ : Int32 = 50,
-  include_headers_footers~ : Bool = false,
-  include_footnotes~ : Bool = false,
-) -> Json raise @failure.Failure {
-  ignore(self.document())
-  guard limit >= 1 && limit <= 1000 else {
-    @failure.reject("invalid-operation", "limit must be between 1 and 1000")
-  }
-  guard !query.is_empty() &&
-    query.length() <= TextCommandUnits &&
-    @xml.valid_text(
-      query.replace_all(old="\u000b", new="").replace_all(old="\u000c", new=""),
-    ) else {
-    @failure.reject(
-      "invalid-operation", "Search requires bounded nonempty literal text",
-    )
-  }
-  let pattern = @layout.LiteralPattern::new(
-    query,
-    match_case~,
-    whole_word=false,
-  )
-  let blocks = self.collect_structured_blocks(
-    include_headers_footers~,
-    include_footnotes~,
-    include_comments=false,
-    include_deleted=false,
-  )
-  let hits : Array[Json] = []
-  let mut truncated = false
-  for block_index, block in blocks {
-    if truncated {
-      break
-    }
-    if block.text.is_empty() {
-      continue
-    }
-    for (start, end) in pattern.matches(block.text) {
-      if hits.length() >= limit {
-        truncated = true
-        break
+  if include_footnotes {
+    let groups : Array[(PartExtractionCtx, String, Array[Int32])] = []
+    for kind in ["footnote", "endnote"] {
+      let source = self.note_source(kind) catch { _ => None }
+      if source is Some(source) {
+        let proj = if include_deleted {
+          source.tree
+        } else {
+          source.tree.review_projection("noMarkup")
+        }
+        let p_ids : Array[Int32] = []
+        for note in source.entries {
+          p_ids.append(note.paragraphs)
+        }
+        if !p_ids.is_empty() {
+          let ctx : PartExtractionCtx = {
+            tree: proj,
+            path_tree: source.tree,
+            child_index: build_child_index(source.tree),
+            part: source.part,
+            rels: self.part_hyperlinks(source.part),
+          }
+          groups.push((ctx, kind, p_ids))
+        }
       }
-      let anchor : BlockAnchor = {
-        kind: "docx",
-        part: block.part,
-        path: block.path,
-        startUtf16: start,
-        endUtf16: end,
-      }
-      hits.push({
-        "blockIndex": Json(block_index),
-        "kind": Json(block.kind),
-        "story": Json(block.story),
-        "part": Json(block.part),
-        "path": ToJson::to_json(block.path),
-        "startUtf16": Json(start),
-        "endUtf16": Json(end),
-        "matchText": Json(block.text[start:end].to_owned()),
-        "excerpt": Json(bounded_excerpt(block.text, start, end)),
-        "anchor": ToJson::to_json(anchor),
-      })
+    }
+    if !groups.is_empty() {
+      stack.push(NoteEntries(groups, 0, 0))
     }
   }
-  {
-    "hits": Json::array(hits),
-    "truncated": truncated,
-    "endReason": if truncated {
-      "limit"
-    } else {
-      "end-of-document"
-    },
-    "revision": self.revision,
+  if include_headers_footers {
+    let seen_parts : Set[String] = Set([])
+    let hf_parts : Array[(String, String)] = []
+    for id in base_tree.order {
+      let node = base_tree.nodes[id]
+      if node.uri != word_uri ||
+        !["headerReference", "footerReference"].contains(node.name) {
+        continue
+      }
+      let kind = if node.name == "headerReference" {
+        "header"
+      } else {
+        "footer"
+      }
+      let part = self.running_part(base_tree, id, kind) catch { _ => continue }
+      if seen_parts.contains(part) {
+        continue
+      }
+      seen_parts.insert(part)
+      hf_parts.push((part, kind))
+    }
+    if !hf_parts.is_empty() {
+      stack.push(HeaderFooterParts(hf_parts, 0))
+    }
   }
+  let body = tree.child(0, "body").unwrap()
+  let main_ctx : PartExtractionCtx = {
+    tree,
+    path_tree: base_tree,
+    child_index: build_child_index(base_tree),
+    part: self.main,
+    rels: self.part_hyperlinks(self.main),
+  }
+  stack.push(Container(main_ctx, "main", None, tree.children[body], 0))
+  let cache : ExtractedBlocksCache = {
+    revision: self.revision,
+    content_revision: self.content_revision,
+    policy_key,
+    document,
+    parts: self.parts,
+    styles,
+    numbering,
+    counters: Map([]),
+    include_deleted,
+    base_index: 0,
+    blocks: [],
+    stack,
+    complete: false,
+  }
+  cache
 }

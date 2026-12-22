@@ -63,9 +63,46 @@ priv struct ContentContext {
   imageKeys : Array[String]
   jpeg : Map[String, JpegImage]
   flateImages : Map[String, FlateImage]
+  deferredImages : Map[String, DeferredPdfImage]
   forms : Map[String, Bool]
   marked : Array[MarkedText]
   mut nesting : Int32
+  max_image_bytes : Int64?
+  mut decoded_image_bytes : Int64
+  defer_flate_decode : Bool
+}
+
+///|
+fn checked_image_sum(a : Int64, b : Int64) -> Int64 raise @failure.Failure {
+  if a < 0L || b < 0L || a > 9223372036854775807L - b {
+    @failure.reject("limit-exceeded", "Decoded PDF image size overflow")
+  }
+  a + b
+}
+
+///|
+fn ContentContext::check_image_bytes(
+  self : ContentContext,
+  bytes : Int64,
+) -> Unit raise @failure.Failure {
+  if bytes < 0L {
+    @failure.reject("limit-exceeded", "Decoded PDF image size overflow")
+  }
+  if self.max_image_bytes is Some(max_bytes) &&
+    (max_bytes < 0L || bytes > max_bytes - self.decoded_image_bytes) {
+    @failure.reject(
+      "limit-exceeded", "Decoded PDF image exceeds maxImageBytes budget",
+    )
+  }
+}
+
+///|
+fn ContentContext::reserve_image_bytes(
+  self : ContentContext,
+  rgba_bytes : Int64,
+) -> Unit raise @failure.Failure {
+  self.check_image_bytes(rgba_bytes)
+  self.decoded_image_bytes += rgba_bytes
 }
 
 ///|

@@ -551,11 +551,104 @@ test "probe enforces exact read and request budgets and skips optional props gra
     max_metadata_inflate_bytes: tight_limit,
   })
   assert_eq(tight.format, @probe.Docx)
-  assert_eq(tight.status, @probe.Ok)
+  assert_eq(tight.status, @probe.Incomplete)
   assert_true(
     tight.missing.contains("docProps/app.xml") ||
     tight.missing.contains("docProps/core.xml"),
   )
+  assert_true(
+    tight.diagnostics.iter().any(d => d.code == "probe-budget-exceeded"),
+  )
+}
+
+///|
+test "probe A-12 caches inflated entries across retries, A-13 avoids false Encrypt, A-14 prefers offset-0 ZIP" {
+  // A-12: ranged probe suspends after first entries; retry reuses cache and reports full inflated bytes
+  let docx = make_docx_bytes(with_props=true)
+  let full = @probe.probe_bytes(docx)
+  let cache = @probe.ProbeCache::new()
+  let mut allow_props = false
+  let read_at = (offset : Int64, length : Int32) => {
+    if !allow_props && offset > 0L && length < 200 {
+      @failure.reject(
+        "source-range-required",
+        "Need props range",
+        part="\{length}",
+        offset=offset.to_int(),
+      )
+    }
+    docx[offset.to_int():offset.to_int() + length]
+  }
+  let mut suspended = false
+  try @probe.probe_source(docx.length().to_int64(), read_at, cache~) catch {
+    @failure.Failure(code="source-range-required", ..) => suspended = true
+    err => raise err
+  } noraise {
+    _ => ()
+  }
+  allow_props = true
+  let retried = @probe.probe_source(docx.length().to_int64(), read_at, cache~)
+  assert_eq(retried.format, @probe.Docx)
+  assert_eq(retried.status, @probe.Ok)
+  assert_eq(
+    retried.metrics.metadata_inflated_bytes,
+    full.metrics.metadata_inflated_bytes,
+  )
+  let _ = suspended
+
+  // A-13: literal /Encrypt text in string, comment, or content stream must NOT trigger Encrypted
+  let body = StringBuilder()
+  body.write_string("%PDF-1.7\n% /Encrypt 99 0 R\n")
+  body.write_string("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+  body.write_string(
+    "2 0 obj\n<< /Title (See /Encrypt 5 0 R) /Note <2F456E6372797074> /Val /Encrypt >>\nendobj\n",
+  )
+  body.write_string(
+    "3 0 obj\n<< /Length 26 >>\nstream\nBT (/Encrypt 2 0 R) Tj ET\nendstream\nendobj\n",
+  )
+  let xref_offset = body.to_string().length()
+  body.write_string(
+    "xref\n0 4\n0000000000 65535 f \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n\{xref_offset}\n%%EOF\n",
+  )
+  let non_enc = @probe.probe_bytes(@utf8.encode(body.to_string()))
+  assert_eq(non_enc.format, @probe.Pdf)
+  assert_eq(non_enc.status, @probe.Ok)
+  assert_eq(non_enc.encrypted, Some(false))
+
+  // Real XRef stream with /Encrypt must still report Encrypted
+  let xref_stream = StringBuilder()
+  xref_stream.write_string("%PDF-1.7\n")
+  let xs_off = xref_stream.to_string().length()
+  xref_stream.write_string(
+    "5 0 obj\n<< /Type /XRef /Size 6 /Root 1 0 R /Encrypt 4 0 R /Length 0 >>\nstream\n\nendstream\nendobj\nstartxref\n\{xs_off}\n%%EOF\n",
+  )
+  let enc_xs = @probe.probe_bytes(@utf8.encode(xref_stream.to_string()))
+  assert_eq(enc_xs.format, @probe.Pdf)
+  assert_eq(enc_xs.status, @probe.Encrypted)
+  assert_eq(enc_xs.encrypted, Some(true))
+
+  // A-14: offset-0 ZIP containing "%PDF-" inside the first 1024 bytes must detect as Docx
+  let zip_with_pdf_payload = build_zip_bytes([
+    ("word/embed.bin", b"%PDF-1.7 fake embedded payload", false),
+    (
+      "_rels/.rels",
+      rels_xml([("rId1", office_doc_rel, "word/document.xml")]),
+      true,
+    ),
+    (
+      "[Content_Types].xml",
+      content_types_xml([
+        (
+          "/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+        ),
+      ]),
+      true,
+    ),
+    ("word/document.xml", @utf8.encode("<w:document/>"), true),
+  ])
+  let detected = @probe.probe_bytes(zip_with_pdf_payload)
+  assert_eq(detected.format, @probe.Docx)
+  assert_eq(detected.status, @probe.Ok)
 }
 
 ///|
@@ -583,4 +676,141 @@ test "probe_source propagates source-range-required untouched and resumes on ret
   let report = @probe.probe_source(bytes.length().to_int64(), read_at)
   assert_eq(report.format, @probe.Xlsx)
   assert_eq(report.status, @probe.Ok)
+}
+
+///|
+fn parse_test_range_len(text : String) -> Int32 {
+  let mut acc = 0
+  for ch in text {
+    acc = acc * 10 + (ch.to_int() - '0'.to_int())
+  }
+  acc
+}
+
+///|
+test "probe A-24 preserves cumulative bytes_read and range_requests across retries" {
+  let big_dummy = Bytes::make(4096, b'\x41')
+  let docx = build_zip_bytes([
+    ("word/media/big.bin", big_dummy, false),
+    (
+      "_rels/.rels",
+      rels_xml([
+        ("rId1", office_doc_rel, "word/document.xml"),
+        ("rId2", core_props_rel, "docProps/core.xml"),
+      ]),
+      true,
+    ),
+    (
+      "[Content_Types].xml",
+      content_types_xml([
+        (
+          "/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+        ),
+      ]),
+      true,
+    ),
+    ("word/document.xml", @utf8.encode("<w:document/>"), true),
+    (
+      "docProps/core.xml",
+      @utf8.encode(
+        "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Cum</dc:title></cp:coreProperties>",
+      ),
+      true,
+    ),
+  ])
+  let baseline = @probe.probe_bytes(docx)
+  assert_eq(baseline.status, @probe.Ok)
+  assert_true(baseline.metrics.range_requests >= 3)
+
+  // Fulfill one missing range per retry and assert cumulative metrics match baseline exactly.
+  let cache = @probe.ProbeCache::new()
+  let available : Set[(Int64, Int32)] = Set([])
+  let read_at = (offset : Int64, length : Int32) => {
+    if !available.contains((offset, length)) {
+      @failure.reject(
+        "source-range-required",
+        "Need range",
+        part="\{length}",
+        offset=offset.to_int(),
+      )
+    }
+    docx[offset.to_int():offset.to_int() + length]
+  }
+  let mut report : @probe.ProbeReport? = None
+  for _ in 0..<24 {
+    let mut needed : (Int64, Int32)? = None
+    let done = try
+      @probe.probe_source(docx.length().to_int64(), read_at, cache~)
+    catch {
+      @failure.Failure(code="source-range-required", part~, offset~, ..) => {
+        needed = Some((offset.to_int64(), parse_test_range_len(part)))
+        None
+      }
+      err => raise err
+    } noraise {
+      r => Some(r)
+    }
+    if done is Some(r) {
+      report = Some(r)
+      break
+    }
+    available.insert(needed.unwrap())
+  }
+  guard report is Some(final_report) else {
+    fail("expected final probe report")
+  }
+  assert_eq(final_report.status, @probe.Ok)
+  assert_eq(final_report.metrics.bytes_read, baseline.metrics.bytes_read)
+  assert_eq(
+    final_report.metrics.range_requests,
+    baseline.metrics.range_requests,
+  )
+
+  // Tight budget across retries must return Incomplete using cumulative counters.
+  let tight_cache = @probe.ProbeCache::new()
+  let tight_avail : Set[(Int64, Int32)] = Set([])
+  let tight_read = (offset : Int64, length : Int32) => {
+    if !tight_avail.contains((offset, length)) {
+      @failure.reject(
+        "source-range-required",
+        "Need range",
+        part="\{length}",
+        offset=offset.to_int(),
+      )
+    }
+    docx[offset.to_int():offset.to_int() + length]
+  }
+  let tight_budget : @probe.ProbeBudget = {
+    max_read_bytes: baseline.metrics.bytes_read,
+    max_range_requests: baseline.metrics.range_requests - 1,
+    max_metadata_inflate_bytes: 262_144,
+  }
+  let mut tight_report : @probe.ProbeReport? = None
+  for _ in 0..<24 {
+    let mut needed : (Int64, Int32)? = None
+    let done = try
+      @probe.probe_source(
+        docx.length().to_int64(),
+        tight_read,
+        budget=tight_budget,
+        cache=tight_cache,
+      )
+    catch {
+      @failure.Failure(code="source-range-required", part~, offset~, ..) => {
+        needed = Some((offset.to_int64(), parse_test_range_len(part)))
+        None
+      }
+      err => raise err
+    } noraise {
+      r => Some(r)
+    }
+    if done is Some(r) {
+      tight_report = Some(r)
+      break
+    }
+    tight_avail.insert(needed.unwrap())
+  }
+  guard tight_report is Some(inc) else { fail("expected Incomplete report") }
+  assert_eq(inc.status, @probe.Incomplete)
+  assert_eq(inc.metrics.range_requests, tight_budget.max_range_requests)
 }

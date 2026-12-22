@@ -1,4 +1,10 @@
-export { decodePngRgba, encodePngRgba, type DecodedPng } from "./png.js";
+export {
+  decodePngRgba,
+  encodePngRgba,
+  estimatePngEncodeReserve,
+  type DecodedPng,
+  type EncodePngOptions,
+} from "./png.js";
 export {
   expandStrokePolygons,
   flattenPath,
@@ -34,16 +40,24 @@ export {
 } from "./surface.js";
 export {
   executeFlatScene,
+  executeFlatSceneRgba,
   type DecodedRasterImage,
+  type ExecutedRgbaScene,
   type ExecuteSceneOptions,
 } from "./executor.js";
+export {
+  estimateSceneLayerPeakBytes,
+  type ScenePeakEstimateOptions,
+} from "./executor-helpers.js";
 export {
   defaultRenderBudgetLimits,
   RenderBudgetPool,
   resolveRenderBudgetLimits,
   validateAndEstimateRender,
+  WorkingSetTracker,
   type RenderBudgetEstimate,
   type RenderBudgetLease,
   type RenderBudgetLimits,
   type RenderEstimateOptions,
+  type WorkingSetLease,
 } from "./budget.js";

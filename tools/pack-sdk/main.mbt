@@ -169,6 +169,21 @@ fn audit_package_json(
 }
 
 ///|
+fn assert_manifest_size(
+  expected_size : Double,
+  actual_len : Int32,
+  label : String,
+) -> Unit raise Failure {
+  guard expected_size >= 0.0 &&
+    expected_size == expected_size.floor() &&
+    actual_len.to_double() == expected_size else {
+    fail(
+      "Manifest size mismatch for \{label}: declared \{expected_size}, actual \{actual_len}",
+    )
+  }
+}
+
+///|
 async fn verify_asset_manifest(
   repo : String,
   sdk_version : String,
@@ -207,22 +222,42 @@ async fn verify_asset_manifest(
   let font_shas : Map[String, String] = Map([])
   for format in ["docx", "xlsx", "pptx", "pdf"] {
     guard engines.get(format)
-      is Some({ "file": String(file), "sha256": String(expected), .. }) else {
+      is Some(
+        {
+          "file": String(file),
+          "sha256": String(expected),
+          "size": Number(expected_size, ..),
+          ..
+        }
+      ) else {
       fail("asset-manifest.json missing engine entry: \{format}")
     }
     let bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{file}").binary()
+    assert_manifest_size(expected_size, bytes.length(), "engine \{format} (\{file})")
     let actual = sha256_hex(bytes)
     guard actual == expected else {
       fail("Engine SHA-256 mismatch for \{format} (\{file})")
     }
     engine_shas[file] = expected
     engine_sizes[format] = Json(bytes.length().to_double())
-    guard workers.get(format) is Some({ "sha256": String(worker_expected), .. }) else {
+    guard workers.get(format)
+      is Some(
+        {
+          "sha256": String(worker_expected),
+          "size": Number(worker_expected_size, ..),
+          ..
+        }
+      ) else {
       fail("asset-manifest.json missing worker entry: \{format}")
     }
     let worker_bytes = @fs.read_file(
       "\{repo}/packages/\{format}/dist/worker/index.js",
     ).binary()
+    assert_manifest_size(
+      worker_expected_size,
+      worker_bytes.length(),
+      "worker \{format}",
+    )
     let worker_actual = sha256_hex(worker_bytes)
     guard worker_actual == worker_expected else {
       fail("Worker SHA-256 mismatch for \{format}")
@@ -230,20 +265,39 @@ async fn verify_asset_manifest(
     worker_shas[format] = worker_expected
   }
   for font in fonts {
-    guard font is { "file": String(file), "sha256": String(expected), .. } else {
+    guard font
+      is {
+        "file": String(file),
+        "sha256": String(expected),
+        "size": Number(expected_size, ..),
+        ..
+      } else {
       fail("Invalid font entry in asset-manifest.json")
     }
     let bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{file}").binary()
+    assert_manifest_size(expected_size, bytes.length(), "font \{file}")
     guard sha256_hex(bytes) == expected else {
       fail("Font SHA-256 mismatch for \{file}")
     }
     font_shas[file] = expected
   }
   guard obj.get("inspect")
-    is Some({ "file": String(inspect_file), "sha256": String(inspect_expected), .. }) else {
+    is Some(
+      {
+        "file": String(inspect_file),
+        "sha256": String(inspect_expected),
+        "size": Number(inspect_expected_size, ..),
+        ..
+      }
+    ) else {
     fail("asset-manifest.json missing inspect entry")
   }
   let inspect_bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{inspect_file}").binary()
+  assert_manifest_size(
+    inspect_expected_size,
+    inspect_bytes.length(),
+    "inspect (\{inspect_file})",
+  )
   guard sha256_hex(inspect_bytes) == inspect_expected else {
     fail("Inspect SHA-256 mismatch for \{inspect_file}")
   }

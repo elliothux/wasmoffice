@@ -501,3 +501,106 @@ test "ranged inspect reader supports Incomplete budget, cancel, and close" {
     fail("expected closed-session after close")
   }
 }
+
+///|
+test "ranged inspect reader A-24 enforces cumulative bytesRead and rangeRequests" {
+  let ctx = @inspect.new_context()
+  defer @inspect.close(ctx)
+
+  let source = make_docx_bytes(padding_bytes=2048)
+  let base_res = call_json(ctx, { "operation": "inspectBytes", "bytes": 0 }, [
+    source,
+  ])
+  guard base_res is { "ok": true, "value": base_val, .. } else {
+    fail("expected ok baseline inspectBytes")
+  }
+  let base_metrics = json_field(base_val, "metrics")
+  let base_bytes = json_field(base_metrics, "bytes_read")
+  let base_reqs = json_field(base_metrics, "range_requests")
+
+  // Unconstrained ranged run must report exact cumulative metrics matching inspectBytes.
+  let _ = call_json(
+    ctx,
+    { "operation": "startInspectReader", "size": source.length().to_double() },
+    [],
+  )
+  let mut final_report : Json? = None
+  for _ in 0..<32 {
+    let step_res = call_json(ctx, { "operation": "stepInspectReader" }, [])
+    match step_res {
+      { "ok": true, "value": report, .. } => {
+        final_report = Some(report)
+        break
+      }
+      {
+        "ok": false,
+        "error": { "code": "source-range-required", .. } as err,
+        ..
+      } => {
+        let (off, len) = parse_needed_range(err)
+        let slice = source[off.to_int():off.to_int() + len].to_owned()
+        let _ = call_json(
+          ctx,
+          {
+            "operation": "supplyInspectRange",
+            "offset": off.to_double(),
+            "bytes": 0,
+          },
+          [slice],
+        )
+      }
+      _ => fail("unexpected step response: \{step_res.stringify()}")
+    }
+  }
+  guard final_report is Some(report) else { fail("expected ranged report") }
+  let ranged_metrics = json_field(report, "metrics")
+  assert_eq(json_field(ranged_metrics, "bytes_read"), base_bytes)
+  assert_eq(json_field(ranged_metrics, "range_requests"), base_reqs)
+
+  // Tight maxRangeRequests (base_reqs - 1) must stop with Incomplete across retries.
+  guard base_reqs is Number(req_num, ..) else { fail("expected numeric reqs") }
+  let tight_reqs = req_num.to_int() - 1
+  let _ = call_json(
+    ctx,
+    {
+      "operation": "startInspectReader",
+      "size": source.length().to_double(),
+      "maxRangeRequests": tight_reqs,
+    },
+    [],
+  )
+  let mut inc_report : Json? = None
+  for _ in 0..<32 {
+    let step_res = call_json(ctx, { "operation": "stepInspectReader" }, [])
+    match step_res {
+      { "ok": true, "value": report, .. } => {
+        inc_report = Some(report)
+        break
+      }
+      {
+        "ok": false,
+        "error": { "code": "source-range-required", .. } as err,
+        ..
+      } => {
+        let (off, len) = parse_needed_range(err)
+        let slice = source[off.to_int():off.to_int() + len].to_owned()
+        let _ = call_json(
+          ctx,
+          {
+            "operation": "supplyInspectRange",
+            "offset": off.to_double(),
+            "bytes": 0,
+          },
+          [slice],
+        )
+      }
+      _ => fail("unexpected step response: \{step_res.stringify()}")
+    }
+  }
+  guard inc_report is Some(inc) else { fail("expected Incomplete report") }
+  assert_eq(json_field(inc, "status"), ToJson::to_json(@probe.Incomplete))
+  assert_eq(
+    json_field(json_field(inc, "metrics"), "range_requests"),
+    Json(tight_reqs),
+  )
+}

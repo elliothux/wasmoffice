@@ -63,6 +63,9 @@ fn ContentContext::general_radial_shading(
   guard shading_raster(self.page, state.matrix, bbox) is Some(raster) else {
     return
   }
+  self.reserve_image_bytes(
+    raster.width.to_int64() * raster.height.to_int64() * 4L,
+  )
   let transform = state.matrix.inverse()
   let function = pdf_shading_function(document, object, 1, space.components())
   let ramp = Array::makei(1025, i => {

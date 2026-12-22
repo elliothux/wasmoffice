@@ -51,7 +51,14 @@ import {
 import type { EditState } from "../core/foundation.js";
 import { CommandQueue } from "@wasmoffice/web-core/command-queue";
 import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
-import { RevealOverlay, type RevealOptions } from "@wasmoffice/web-core/reveal";
+import {
+  RevealOverlay,
+  defaultRevealHostPolicy,
+  resolveRevealHostPolicy,
+  sameRevealHostPolicy,
+  type RevealHostPolicy,
+  type RevealOptions,
+} from "@wasmoffice/web-core/reveal";
 import { DocxRevealController } from "./document-reveal.js";
 const fitZoom = Symbol("fit zoom");
 type Subsystems = ReturnType<typeof createDocumentSubsystems>;
@@ -82,6 +89,7 @@ export class DocumentEditor {
   private blocked: Error | undefined;
   private outputError = "";
   private closed = false;
+  private readOnlyLocked = false;
   private resuming = false;
   private layoutDirty = false;
   private page = 0;
@@ -94,6 +102,8 @@ export class DocumentEditor {
   private readonly selectionViews = new WeakMap<EditState, DocxSelectionView>();
   private contentVersion: string | undefined;
   private initialRevision = 0;
+  private recoveredFromJournal = false;
+  private revealPolicy: RevealHostPolicy = defaultRevealHostPolicy;
   private revealOverlay: RevealOverlay | undefined;
   private revealGeneration = 0;
   private revealController: DocxRevealController | undefined;
@@ -404,7 +414,12 @@ export class DocumentEditor {
     this.assertOpen();
     this.input.focus({ preventScroll: true });
   }
+  lockReadOnly(): void {
+    this.readOnlyLocked = true;
+    this.setReadOnly(true);
+  }
   setReadOnly(readOnly: boolean): void {
+    if (this.readOnlyLocked && !readOnly) throw viewOnlyError();
     if (readOnly === this.client.readOnly) return;
     this.client.readOnly = readOnly;
     void this.paint().catch((error: unknown) => this.viewFailed(error));
@@ -437,10 +452,21 @@ export class DocumentEditor {
   setContentVersion(version: string | undefined): void {
     this.contentVersion = version;
   }
+  setRecoveredFromJournal(recovered: boolean): void {
+    this.recoveredFromJournal = recovered;
+  }
+  setRevealPolicy(policy?: Partial<RevealHostPolicy>): void {
+    const next = resolveRevealHostPolicy(policy);
+    if (sameRevealHostPolicy(this.revealPolicy, next)) return;
+    this.revealPolicy = next;
+    this.revealGeneration++;
+    this.revealController?.onPolicyChange();
+  }
   reveal(
     location: DocumentLocation,
     options?: RevealOptions,
   ): Promise<RevealResult> {
+    this.assertOpen();
     this.revealController ??= new DocxRevealController({
       client: this.client,
       surface: this.surface,
@@ -456,9 +482,12 @@ export class DocumentEditor {
       cssScale: () => this.cssScale,
       contentVersion: () => this.contentVersion,
       initialRevision: () => this.initialRevision,
+      recoveredFromJournal: () => this.recoveredFromJournal,
+      revealPolicy: () => this.revealPolicy,
       generation: () => this.revealGeneration,
       nextGeneration: () => ++this.revealGeneration,
       overlay: () => {
+        this.assertOpen();
         if (!this.container.style.position)
           this.container.style.position = "relative";
         return (this.revealOverlay ??= new RevealOverlay(this.container));
@@ -803,6 +832,7 @@ export class DocumentEditor {
     });
   }
   private async showPage(index: number, edge?: "top" | "bottom") {
+    const prevPage = this.page;
     this.page = Math.max(0, index);
     try {
       if (this.layoutDirty && !this.blocked)
@@ -811,6 +841,7 @@ export class DocumentEditor {
       scrollDocxPageEdge(this.viewport, edge);
       await this.pointerSelection.drawSelection();
     } catch (error) {
+      this.page = prevPage;
       throw this.viewFailed(error);
     }
   }
@@ -840,6 +871,7 @@ export class DocumentEditor {
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;
     this.closed = true;
+    this.revealGeneration++;
     this.layoutDirty = false;
     this.inputEvents.clearPendingText();
     this.queue.invalidate();

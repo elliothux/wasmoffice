@@ -115,8 +115,7 @@ fn Session::picture_drawing(
   self : Session,
   sheet : Sheet,
 ) -> (String, Tree)? raise @failure.Failure {
-  let tree = Tree::sheet_metadata(sheet.document, ["drawing"])
-  guard tree.one(tree.sheet_root().id, "drawing") is Some(node) else {
+  guard self.sheet_metadata_node(sheet, ["drawing"], "drawing") is Some(node) else {
     return None
   }
   let id = node

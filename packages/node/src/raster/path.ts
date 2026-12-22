@@ -1,3 +1,4 @@
+import { DocumentError } from "@wasmoffice/wasm";
 import type { GradientStop, PathSegment } from "@wasmoffice/wasm/abi/drawing";
 
 export type RasterPathSegment =
@@ -255,6 +256,53 @@ function applyM(m: AffineMatrix2D, x: number, y: number): Point2D {
   return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
 }
 
+const MAX_FLATTEN_POINTS = 131_072;
+
+function pushFlattenedPoint(
+  out: Point2D[],
+  pt: Point2D,
+  budget: { remaining: number },
+): void {
+  if (budget.remaining <= 0) {
+    throw new DocumentError(
+      "limit-exceeded",
+      `Path flattening exceeded ${MAX_FLATTEN_POINTS} vertex limit`,
+      "",
+      -1,
+      "draw",
+    );
+  }
+  budget.remaining--;
+  out.push(pt);
+}
+
+function pointWithinChordFlatness(
+  p: Point2D,
+  p0: Point2D,
+  p3: Point2D,
+  dx: number,
+  dy: number,
+  chordSq: number,
+  tolSq: number,
+): boolean {
+  const vx = p.x - p0.x;
+  const vy = p.y - p0.y;
+  if (chordSq <= 1e-12) {
+    return vx * vx + vy * vy <= tolSq;
+  }
+  const proj = vx * dx + vy * dy;
+  if (proj < 0) {
+    return vx * vx + vy * vy <= tolSq;
+  }
+  if (proj > chordSq) {
+    const ex = p.x - p3.x;
+    const ey = p.y - p3.y;
+    return ex * ex + ey * ey <= tolSq;
+  }
+  const cross = vx * dy - vy * dx;
+  return cross * cross <= tolSq * chordSq;
+}
+
 function flattenCubic(
   p0: Point2D,
   p1: Point2D,
@@ -265,21 +313,18 @@ function flattenCubic(
   depth: number,
   budget: { remaining: number },
 ): void {
-  if (budget.remaining <= 0 || depth >= 10) {
-    if (budget.remaining > 0) {
-      budget.remaining--;
-      out.push(p3);
-    }
+  if (depth >= 10) {
+    pushFlattenedPoint(out, p3, budget);
     return;
   }
-  const mx = (p0.x + p3.x) * 0.5,
-    my = (p0.y + p3.y) * 0.5;
+  const dx = p3.x - p0.x;
+  const dy = p3.y - p0.y;
+  const chordSq = dx * dx + dy * dy;
   if (
-    (p1.x - mx) ** 2 + (p1.y - my) ** 2 <= tolSq &&
-    (p2.x - mx) ** 2 + (p2.y - my) ** 2 <= tolSq
+    pointWithinChordFlatness(p1, p0, p3, dx, dy, chordSq, tolSq) &&
+    pointWithinChordFlatness(p2, p0, p3, dx, dy, chordSq, tolSq)
   ) {
-    budget.remaining--;
-    out.push(p3);
+    pushFlattenedPoint(out, p3, budget);
     return;
   }
   const p01 = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
@@ -304,7 +349,7 @@ export function flattenPath(
     afterClose = false;
   let start: Point2D | undefined, current: Point2D | undefined;
   const tolSq = Math.max(1e-4, flatness * flatness);
-  const budget = { remaining: 131_072 };
+  const budget = { remaining: MAX_FLATTEN_POINTS };
   const flush = () => {
     if (pts.length > 0 && !afterClose) {
       contours.push({ points: pts, closed });
@@ -319,7 +364,7 @@ export function flattenPath(
       flush();
       const pt = applyM(matrix, seg.x, seg.y);
       if (Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
-        pts.push(pt);
+        pushFlattenedPoint(pts, pt, budget);
         start = current = pt;
       } else {
         start = current = undefined;
@@ -329,7 +374,7 @@ export function flattenPath(
         closed = true;
         flush();
         if (start) {
-          pts.push(start);
+          pushFlattenedPoint(pts, start, budget);
           current = start;
           afterClose = true;
         }
@@ -339,10 +384,7 @@ export function flattenPath(
       if (!Number.isFinite(end.x) || !Number.isFinite(end.y)) continue;
       afterClose = false;
       if (seg.op === "line") {
-        if (budget.remaining > 0) {
-          budget.remaining--;
-          pts.push(end);
-        }
+        pushFlattenedPoint(pts, end, budget);
       } else if (seg.op === "quadratic") {
         const q1 = applyM(matrix, seg.x1, seg.y1);
         const c1 = {

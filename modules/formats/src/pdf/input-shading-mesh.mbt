@@ -165,6 +165,9 @@ fn ContentContext::mesh_shading(
     is Some(raster) else {
     return
   }
+  self.reserve_image_bytes(
+    raster.width.to_int64() * raster.height.to_int64() * 4L,
+  )
   let reader : PdfMeshReader = {
     bytes: stream_bytes(document, object),
     offset: 0,

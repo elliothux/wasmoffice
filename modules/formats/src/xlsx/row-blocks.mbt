@@ -726,6 +726,23 @@ fn Session::build_row_window_sheet(
       sparse_cache_edits: previous.sparse_cache_edits,
       sparse_audit: previous.sparse_audit,
     }
+  } else if !blocks.complete && blocks.tail_meta_doc is Some(_) {
+    {
+      ..parsed,
+      cells: CellGrid::from_cells(merged_cells_map),
+      cell_columns: merged_cols,
+      deferred: !full,
+      locked: previous.locked,
+      protection_reason: previous.protection_reason,
+      merges: previous.merges,
+      has_validation_markup: previous.has_validation_markup,
+      has_hyperlink_markup: previous.has_hyperlink_markup,
+      has_conditional_markup: previous.has_conditional_markup,
+      has_reference_markup: previous.has_reference_markup,
+      sparse_edits: previous.sparse_edits,
+      sparse_cache_edits: previous.sparse_cache_edits,
+      sparse_audit: previous.sparse_audit,
+    }
   } else {
     {
       ..parsed,

@@ -22,6 +22,8 @@ fn PdfSession::build_display(
   extract~ : Bool = false,
   search_only~ : Bool = false,
   retain_base~ : Bool = false,
+  max_image_bytes? : Int64,
+  defer_flate_decode~ : Bool = false,
 ) -> PageDisplay raise @failure.Failure {
   if self.ranged is Some(source) {
     let parsed = source.prepare_content(self, self.page(id), !search_only) catch {
@@ -46,6 +48,8 @@ fn PdfSession::build_display(
           search_only~,
           check_source~,
           parsed~,
+          max_image_bytes?,
+          defer_flate_decode~,
         )
       },
       budget=remaining,
@@ -61,6 +65,8 @@ fn PdfSession::build_display(
     extract~,
     search_only~,
     retain_base~,
+    max_image_bytes?,
+    defer_flate_decode~,
   )
 }
 
@@ -76,11 +82,14 @@ fn PdfSession::interpret_display(
   retain_base~ : Bool = false,
   check_source~ : () -> Unit raise @failure.Failure = () => (),
   parsed~ : PdfParsedPageContent? = None,
+  max_image_bytes? : Int64,
+  defer_flate_decode~ : Bool = false,
 ) -> PageDisplay raise @failure.Failure {
   let page = self.page(id)
   let cacheable = retain_base &&
     !extract &&
     !search_only &&
+    !defer_flate_decode &&
     !@pdfcore.sdk_active()
   if cacheable &&
     self.baseDisplay is Some(base) &&
@@ -142,9 +151,13 @@ fn PdfSession::interpret_display(
         imageKeys: [],
         jpeg: Map([]),
         flateImages: Map([]),
+        deferredImages: Map([]),
         forms: Map([]),
         marked: [],
         nesting: 0,
+        max_image_bytes,
+        decoded_image_bytes: 0L,
+        defer_flate_decode,
       }
       let state : GraphicsState = {
         matrix: page.matrix,
@@ -212,6 +225,7 @@ fn PdfSession::interpret_display(
           context.imageKeys.clear()
           context.jpeg.clear()
           context.flateImages.clear()
+          context.deferredImages.clear()
           images.clear()
           context.commands.push(
             @layout.FillRect(
@@ -237,6 +251,7 @@ fn PdfSession::interpret_display(
           context.imageKeys.clear()
           context.jpeg.clear()
           context.flateImages.clear()
+          context.deferredImages.clear()
           images.clear()
           context.commands.push(
             @layout.FillRect(
@@ -287,6 +302,8 @@ fn PdfSession::interpret_display(
           images: [],
           jpeg: Map([]),
           flateImages: Map([]),
+          deferredImages: Map([]),
+          temporary: false,
           probe,
           outlines: [],
         }
@@ -395,6 +412,8 @@ fn ContentContext::finish_page_display(
     images: context.imageKeys.filter(key => !failed_images.contains(key)),
     jpeg: context.jpeg,
     flateImages: context.flateImages,
+    deferredImages: context.deferredImages,
+    temporary: false,
     probe,
     outlines,
   }
@@ -417,6 +436,7 @@ fn PdfSession::retain_display(
   let cached = self.views
     .values()
     .find_first(view => {
+      !view.temporary &&
       view.page == page &&
       view.revision == revision &&
       view.supplied_fonts == fonts &&
@@ -479,7 +499,9 @@ fn PdfSession::retain_display(
   }
   images.clear()
   for key in display.images {
-    if !display.jpeg.contains(key) && !display.flateImages.contains(key) {
+    if !display.jpeg.contains(key) &&
+      !display.flateImages.contains(key) &&
+      !display.deferredImages.contains(key) {
       let image = display.resources.get(key)
       images.add(key, image.width, image.height, image.rgba)
     }
@@ -754,6 +776,7 @@ pub fn PdfSession::hit(
 pub fn PdfSession::release_view(self : PdfSession, id : Int32) -> Unit {
   if self.views.get(id) is Some(view) {
     view.probe.close()
+    view.resources.clear()
     self.views.remove(id)
     self.encodedDisplay = None
     if self.display is Some(active) && active.id == id {

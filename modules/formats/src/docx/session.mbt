@@ -30,6 +30,7 @@ struct Session {
   mut revision : Int32
   mut content_revision : Int32
   mut flow_cache : FlowCache?
+  mut extracted_blocks_cache : ExtractedBlocksCache?
   mut composition : Composition?
   mut composition_id : Int32
   mut drawing_gesture : DrawingGesture?
@@ -149,6 +150,7 @@ fn Session::from_package(opc : @opc.Package) -> Session raise @failure.Failure {
     revision: 0,
     content_revision: 0,
     flow_cache: None,
+    extracted_blocks_cache: None,
     composition: None,
     composition_id: 0,
     drawing_gesture: None,
@@ -385,6 +387,7 @@ pub fn Session::close(self : Session) -> Unit {
   self.document = None
   self.main_story = None
   self.flow_cache = None
+  self.extracted_blocks_cache = None
   self.parts.clear()
   self.media.clear()
   self.texts.clear()

@@ -542,12 +542,23 @@ export const xlsxSheetCommands = {
       range,
       extend,
       append,
+      exactAreas,
+      exactAnchor,
+      exactFocus,
+      exactEndpoints,
     }: {
       revision: number;
       sheet: string;
       range: string;
       extend?: boolean;
       append?: boolean;
+      exactAreas?: readonly string[];
+      exactAnchor?: string;
+      exactFocus?: string;
+      exactEndpoints?: readonly {
+        readonly anchor: string;
+        readonly focus: string;
+      }[];
     },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
@@ -557,6 +568,10 @@ export const xlsxSheetCommands = {
       range,
       extend,
       append,
+      ...(exactAreas !== undefined ? { exactAreas } : {}),
+      ...(exactAnchor !== undefined ? { exactAnchor } : {}),
+      ...(exactFocus !== undefined ? { exactFocus } : {}),
+      ...(exactEndpoints !== undefined ? { exactEndpoints } : {}),
     });
   },
   replaceXlsx(

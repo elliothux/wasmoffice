@@ -135,6 +135,9 @@ export interface ProtocolExportPdfTextRequest {
 export interface ProtocolExtractPdfBlocksRequest {
   readonly page: number;
   readonly includeHidden?: boolean | undefined;
+  readonly startIndex?: number | undefined;
+  readonly limit?: number | undefined;
+  readonly maxBytes?: number | undefined;
 }
 
 export interface ProtocolExtractPdfBlocksResult {
@@ -147,6 +150,10 @@ export interface ProtocolExtractPdfBlocksResult {
   readonly rotation: number;
   readonly displayMatrix: ProtocolPdfMatrix;
   readonly blocks: readonly (ProtocolPdfExtractedBlock)[];
+  readonly nextIndex: (number | null);
+  readonly hasMore: boolean;
+  readonly truncated: boolean;
+  readonly endReason: string;
   readonly reason: (string | null);
   readonly uncertainColumns: boolean;
   readonly diagnostics: readonly (string)[];
@@ -186,6 +193,7 @@ export interface ProtocolImagePdfRequest {
   readonly layoutId: number;
   readonly key: string;
   readonly size?: ProtocolPdfImageSize | undefined;
+  readonly maxBytes?: number | undefined;
 }
 
 export interface ProtocolInsertBlankPdfPageRequest {
@@ -692,11 +700,13 @@ export interface ProtocolPdfRenderTargetImage {
   readonly width: number;
   readonly height: number;
   readonly encoding: string;
+  readonly rawBytes?: number | undefined;
 }
 
 export interface ProtocolPdfRenderTargetMeta {
   readonly target: ProtocolPdfRenderTargetTarget;
   readonly revision: number;
+  readonly layoutId?: number | undefined;
   readonly width: number;
   readonly height: number;
   readonly cropBox: readonly (number)[];
@@ -828,6 +838,10 @@ export interface ProtocolRenderPdfTargetRequest {
   readonly rect?: ProtocolPdfRenderRect | undefined;
   readonly transparent?: boolean | undefined;
   readonly strictFonts?: boolean | undefined;
+  readonly profile?: Readonly<Record<string, string>> | undefined;
+  readonly maxImageBytes?: number | undefined;
+  readonly maxSceneBytes?: number | undefined;
+  readonly deferFlateDecode?: boolean | undefined;
 }
 
 export interface ProtocolRenderPdfTargetResult {
@@ -924,6 +938,7 @@ export interface ProtocolSearchPdfStructuredRequest {
   readonly matchCase?: boolean | undefined;
   readonly limit?: number | undefined;
   readonly startPage?: number | undefined;
+  readonly endPage?: number | undefined;
 }
 
 export interface ProtocolSearchPdfStructuredResult {

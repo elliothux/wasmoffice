@@ -1,8 +1,8 @@
-import type { ProtocolEmptyRequest } from "@wasmoffice/wasm/protocol-manifest";
 import type {
   ProtocolDecodePptxImageRequest,
   ProtocolExtractPptxBlocksRequest,
   ProtocolExtractPptxBlocksResult,
+  ProtocolInspectPptxFullRequest,
   ProtocolPptxInspectFullResult,
   ProtocolPptxRenderTargetMeta,
   ProtocolRenderPptxTargetRequest,
@@ -17,7 +17,7 @@ export interface PptxRuntime {
 }
 
 export type PptxP26P28Command =
-  | { operation: "inspectPptxFull" }
+  | ({ operation: "inspectPptxFull" } & ProtocolInspectPptxFullRequest)
   | ({ operation: "renderPptxTarget" } & ProtocolRenderPptxTargetRequest)
   | ({ operation: "decodePptxImageRgba" } & ProtocolDecodePptxImageRequest)
   | ({ operation: "extractPptxBlocks" } & ProtocolExtractPptxBlocksRequest)
@@ -51,10 +51,11 @@ interface RawDecodePptxImageRgbaResult {
 export const pptxP26P28Commands = {
   inspectPptxFull(
     session: PptxRuntime,
-    _command: ProtocolEmptyRequest,
+    command?: ProtocolInspectPptxFullRequest,
   ): ProtocolPptxInspectFullResult {
     return session.call<ProtocolPptxInspectFullResult>({
       operation: "inspectPptxFull",
+      ...command,
     });
   },
   renderPptxTarget(

@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/layout"
 
 import {
@@ -33,7 +33,7 @@ pub const PageBorderSideCount : Int32 = 4
 
 pub const PageColumnCount : Int32 = 12
 
-pub const RADIAL_GRADIENT_INNER_RADIUS : Double = 2.8346456692913389
+pub const RADIAL_GRADIENT_INNER_RADIUS : Double = 2.83464566929
 
 pub const TabStopCount : Int32 = 64
 
@@ -68,6 +68,8 @@ pub fn grapheme_boundaries(String) -> Array[Int32]
 pub fn horizontal_bar_chart(String) -> Bool
 
 pub fn line_chart(String) -> Bool
+
+pub fn min_flat_scene_bytes(Array[DrawingRegion], wide? : Bool) -> Int64
 
 pub fn numbering_value(String, Int32) -> String raise @failure.Failure
 
@@ -599,6 +601,7 @@ pub struct Images {
   mut retained : Int64
 }
 pub fn Images::add(Self, String, Int32, Int32, Bytes) -> Unit raise @failure.Failure
+pub fn Images::add_header(Self, String, Int32, Int32, source? : Bytes, identity? : String, variant? : String) -> ImageResource? raise @failure.Failure
 pub fn Images::add_source(Self, String, Bytes, variant? : String) -> ImageResource? raise @failure.Failure
 pub fn Images::add_unavailable(Self, String) -> Unit
 pub fn Images::clear(Self) -> Unit

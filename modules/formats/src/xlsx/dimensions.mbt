@@ -290,6 +290,7 @@ fn Axis::visible(
   self : Axis,
   first : Int32,
   last : Int32,
+  limit~ : Int32 = 4096,
 ) -> Array[Int32] raise @failure.Failure {
   let result : Array[Int32] = []
   let mut index = first
@@ -313,7 +314,7 @@ fn Axis::visible(
     } else {
       index += 1
     }
-    guard result.length() <= 4096 else {
+    guard result.length() <= limit else {
       @failure.reject("limit-exceeded", "Visible axis exceeds budget")
     }
   }

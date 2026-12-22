@@ -272,11 +272,29 @@ fn parse_central_directory(
 }
 
 ///|
+fn zip_entry_cache_key(entry : ZipEntry) -> String {
+  entry.name +
+  "@" +
+  entry.local_offset.to_string() +
+  ":" +
+  entry.compressed.to_string() +
+  ":" +
+  entry.decoded.to_string() +
+  ":" +
+  entry.crc.to_string()
+}
+
+///|
 fn read_zip_entry(
   reader : ProbeReader,
   entry : ZipEntry,
   central_start : Int64,
 ) -> EntryReadResult raise @failure.Failure {
+  let cache_key = zip_entry_cache_key(entry)
+  if reader.cache is Some(cache) &&
+    cache.inflated_entries.get(cache_key) is Some(cached) {
+    return Ok(cached)
+  }
   if (entry.flags & 1) != 0 {
     return EncryptedEntry
   }
@@ -323,6 +341,10 @@ fn read_zip_entry(
       return Corrupt("crc-mismatch")
     }
     reader.metadata_inflated_bytes += decoded.length()
+    if reader.cache is Some(cache) {
+      cache.metadata_inflated_bytes = reader.metadata_inflated_bytes
+      cache.inflated_entries[cache_key] = decoded
+    }
     return Ok(decoded)
   }
   let expected_len = entry.decoded.to_int()
@@ -364,6 +386,10 @@ fn read_zip_entry(
     return Corrupt("crc-mismatch")
   }
   reader.metadata_inflated_bytes += written
+  if reader.cache is Some(cache) {
+    cache.metadata_inflated_bytes = reader.metadata_inflated_bytes
+    cache.inflated_entries[cache_key] = decoded
+  }
   Ok(decoded)
 }
 
@@ -880,6 +906,7 @@ fn probe_ooxml(reader : ProbeReader) -> ProbeReport raise @failure.Failure {
     )
   }
   let mut metadata = ProbeMetadata::empty()
+  let mut metadata_incomplete = false
   let core_key = core_target.unwrap_or("docProps/core.xml").to_lower()
   if lower_names.get(core_key) is Some(actual_core) {
     match read_zip_entry(reader, entries[actual_core], dir.central_start) {
@@ -887,7 +914,14 @@ fn probe_ooxml(reader : ProbeReader) -> ProbeReport raise @failure.Failure {
         if parse_core_props(bytes, actual_core, inflate_limit) is Some(parsed) {
           metadata = parsed
         }
-      BudgetExceeded => reader.add_missing(actual_core)
+      BudgetExceeded => {
+        reader.add_missing(actual_core)
+        reader.add_diagnostic(
+          "probe-budget-exceeded", "warning", actual_core, "Probe budget exceeded while reading OOXML metadata entry",
+          "increase-budget",
+        )
+        metadata_incomplete = true
+      }
       _ => ()
     }
   }
@@ -896,13 +930,24 @@ fn probe_ooxml(reader : ProbeReader) -> ProbeReport raise @failure.Failure {
     match read_zip_entry(reader, entries[actual_app], dir.central_start) {
       Ok(bytes) =>
         metadata = merge_app_props(metadata, bytes, actual_app, inflate_limit)
-      BudgetExceeded => reader.add_missing(actual_app)
+      BudgetExceeded => {
+        reader.add_missing(actual_app)
+        reader.add_diagnostic(
+          "probe-budget-exceeded", "warning", actual_app, "Probe budget exceeded while reading OOXML metadata entry",
+          "increase-budget",
+        )
+        metadata_incomplete = true
+      }
       _ => ()
     }
   }
   reader.report(
     format,
-    Ok,
+    if metadata_incomplete {
+      Incomplete
+    } else {
+      Ok
+    },
     Some(false),
     "zip",
     metadata,

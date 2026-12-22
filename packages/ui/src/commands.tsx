@@ -175,6 +175,13 @@ export class EditorCommands<E extends EditorHost> implements EditorCommandApi {
   readonly subscribeCommand = (id: string, listener: () => void) =>
     this.registry.subscribeCommand(id, listener);
 
+  assertCanRegister(
+    definition: BaseCommandDefinition,
+    ignoreIds?: ReadonlySet<string>,
+  ): void {
+    this.registry.assertCanRegister(definition, ignoreIds);
+  }
+
   readonly register = (definition: BaseCommandDefinition) =>
     this.registry.register(definition);
 

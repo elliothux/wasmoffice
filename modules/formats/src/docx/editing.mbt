@@ -761,6 +761,7 @@ fn Session::accept_document(
   self.navigation_layout = -1
   self.revision += 1
   self.content_revision = content_revision
+  self.extracted_blocks_cache = None
 }
 
 ///|

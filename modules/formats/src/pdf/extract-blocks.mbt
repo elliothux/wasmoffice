@@ -20,6 +20,10 @@ priv struct ExtractedLine {
   top : Double
   right : Double
   bottom : Double
+  d_left : Double
+  d_top : Double
+  d_right : Double
+  d_bottom : Double
   height : Double
   glyphs : Array[ExtractedGlyph]
 }
@@ -60,10 +64,51 @@ priv struct FilteredSpan {
   top : Double
   right : Double
   bottom : Double
+  d_left : Double
+  d_top : Double
+  d_right : Double
+  d_bottom : Double
   em : Double
   userQuad : Array[Double]
   mapped : Bool
   invisible : Bool
+}
+
+///|
+fn unrotate_display_point(
+  x : Double,
+  y : Double,
+  rotate : Int32,
+) -> (Double, Double) {
+  match rotate {
+    90 => (y, -x)
+    180 => (-x, -y)
+    270 => (-y, x)
+    _ => (x, y)
+  }
+}
+
+///|
+fn unrotated_quad_bounds(
+  quad : Array[Double],
+  rotate : Int32,
+) -> (Double, Double, Double, Double) {
+  if quad.length() < 2 {
+    return (0.0, 0.0, 0.0, 0.0)
+  }
+  let (x0, y0) = unrotate_display_point(quad[0], quad[1], rotate)
+  let mut left = x0
+  let mut right = x0
+  let mut top = y0
+  let mut bottom = y0
+  for i = 2; i + 1 < quad.length(); i = i + 2 {
+    let (ux, uy) = unrotate_display_point(quad[i], quad[i + 1], rotate)
+    left = left.min(ux)
+    right = right.max(ux)
+    top = top.min(uy)
+    bottom = bottom.max(uy)
+  }
+  (left, top, right, bottom)
 }
 
 ///|
@@ -150,6 +195,10 @@ fn finish_extracted_line(
   let mut top = first.top
   let mut right = first.right
   let mut bottom = first.bottom
+  let mut d_left = first.d_left
+  let mut d_top = first.d_top
+  let mut d_right = first.d_right
+  let mut d_bottom = first.d_bottom
   let mut max_em = first.em
   let mut line_offset : Int32 = 0
   for index, span in spans {
@@ -181,17 +230,25 @@ fn finish_extracted_line(
     top = top.min(span.top)
     right = right.max(span.right)
     bottom = bottom.max(span.bottom)
+    d_left = d_left.min(span.d_left)
+    d_top = d_top.min(span.d_top)
+    d_right = d_right.max(span.d_right)
+    d_bottom = d_bottom.max(span.d_bottom)
     max_em = max_em.max(span.em)
   }
   {
     text: text_builder.to_string(),
     startUtf16: 0,
     endUtf16: line_offset,
-    quad: display_bounds_to_user_quad(left, top, right, bottom, inverse),
+    quad: display_bounds_to_user_quad(d_left, d_top, d_right, d_bottom, inverse),
     left,
     top,
     right,
     bottom,
+    d_left,
+    d_top,
+    d_right,
+    d_bottom,
     height: (bottom - top).max(max_em).max(1.0),
     glyphs,
   }
@@ -206,10 +263,10 @@ fn finish_extracted_block(
   let text_builder = StringBuilder()
   let rebased_lines : Array[ExtractedLine] = []
   let first = lines[0]
-  let mut left = first.left
-  let mut top = first.top
-  let mut right = first.right
-  let mut bottom = first.bottom
+  let mut d_left = first.d_left
+  let mut d_top = first.d_top
+  let mut d_right = first.d_right
+  let mut d_bottom = first.d_bottom
   let mut block_offset : Int32 = 0
   for index, line in lines {
     if index > 0 {
@@ -233,16 +290,16 @@ fn finish_extracted_block(
       endUtf16: block_offset,
       glyphs: rebased_glyphs,
     })
-    left = left.min(line.left)
-    top = top.min(line.top)
-    right = right.max(line.right)
-    bottom = bottom.max(line.bottom)
+    d_left = d_left.min(line.d_left)
+    d_top = d_top.min(line.d_top)
+    d_right = d_right.max(line.d_right)
+    d_bottom = d_bottom.max(line.d_bottom)
   }
   {
     id,
     kind: "paragraph",
     text: text_builder.to_string(),
-    quad: display_bounds_to_user_quad(left, top, right, bottom, inverse),
+    quad: display_bounds_to_user_quad(d_left, d_top, d_right, d_bottom, inverse),
     lines: rebased_lines,
   }
 }
@@ -286,23 +343,36 @@ fn PdfSession::extract_page_blocks_data(
       if filtered.last() is Some(prev) &&
         prev.displayStart == span.start &&
         prev.displayEnd == span.end {
-        let (sl, st, sr, sb) = display_quad_bounds(span.quad)
+        let (sl, st, sr, sb) = unrotated_quad_bounds(span.quad, page.rotate)
+        let (dsl, dst, dsr, dsb) = display_quad_bounds(span.quad)
         let nl = prev.left.min(sl)
         let nt = prev.top.min(st)
         let nr = prev.right.max(sr)
         let nb = prev.bottom.max(sb)
+        let ndl = prev.d_left.min(dsl)
+        let ndt = prev.d_top.min(dst)
+        let ndr = prev.d_right.max(dsr)
+        let ndb = prev.d_bottom.max(dsb)
         filtered[filtered.length() - 1] = {
           ..prev,
           left: nl,
           top: nt,
           right: nr,
           bottom: nb,
-          userQuad: display_bounds_to_user_quad(nl, nt, nr, nb, inverse),
+          d_left: ndl,
+          d_top: ndt,
+          d_right: ndr,
+          d_bottom: ndb,
+          userQuad: display_bounds_to_user_quad(ndl, ndt, ndr, ndb, inverse),
         }
       }
       continue
     }
-    let (left, top, right, bottom) = display_quad_bounds(span.quad)
+    let (left, top, right, bottom) = unrotated_quad_bounds(
+      span.quad,
+      page.rotate,
+    )
+    let (d_left, d_top, d_right, d_bottom) = display_quad_bounds(span.quad)
     let em = span.horizontalEm.max((bottom - top).abs()).max(1.0)
     filtered.push({
       text: span.text,
@@ -312,6 +382,10 @@ fn PdfSession::extract_page_blocks_data(
       top,
       right,
       bottom,
+      d_left,
+      d_top,
+      d_right,
+      d_bottom,
       em,
       userQuad: display_quad_to_user_space(span.quad, inverse),
       mapped: span.mapped,
@@ -475,14 +549,14 @@ fn extracted_block_to_json(block : ExtractedBlock) -> Json {
 }
 
 ///|
-/// Extract structured blocks, lines, glyph UTF-16 ranges, and PDF user-space quads
-/// for one 1-based page without mutating active page, selection, or history.
-pub fn PdfSession::extract_blocks_page(
-  self : PdfSession,
-  page_1based : Int32,
-  include_hidden~ : Bool = false,
-) -> Json raise @failure.Failure {
-  let data = self.extract_page_blocks_data(page_1based, include_hidden)
+fn build_extract_blocks_response(
+  data : ExtractedPageData,
+  blocks : Array[Json],
+  next_index : Int32?,
+  has_more : Bool,
+  truncated : Bool,
+  end_reason : String,
+) -> Json {
   {
     "page": data.page,
     "pageId": data.pageId,
@@ -492,7 +566,14 @@ pub fn PdfSession::extract_blocks_page(
     "cropBox": data.cropBox,
     "rotation": data.rotation,
     "displayMatrix": ToJson::to_json(data.displayMatrix),
-    "blocks": data.blocks.map(extracted_block_to_json),
+    "blocks": Json::array(blocks),
+    "nextIndex": match next_index {
+      Some(v) => Json(v)
+      None => Json::null()
+    },
+    "hasMore": has_more,
+    "truncated": truncated,
+    "endReason": end_reason,
     "reason": match data.reason {
       Some(value) => Json::string(value)
       None => Json::null()
@@ -502,6 +583,106 @@ pub fn PdfSession::extract_blocks_page(
     "textComplete": data.textComplete,
     "displayComplete": data.displayComplete,
   }
+}
+
+///|
+/// Extract structured blocks, lines, glyph UTF-16 ranges, and PDF user-space quads
+/// for one 1-based page without mutating active page, selection, or history.
+pub fn PdfSession::extract_blocks_page(
+  self : PdfSession,
+  page_1based : Int32,
+  include_hidden~ : Bool = false,
+  start_index~ : Int32 = 0,
+  limit~ : Int32 = 256,
+  max_bytes~ : Int32 = 1_048_576,
+) -> Json raise @failure.Failure {
+  guard start_index >= 0 else {
+    @failure.reject("invalid-operation", "start_index must be non-negative")
+  }
+  guard limit >= 1 && limit <= 1024 else {
+    @failure.reject("invalid-operation", "limit must be between 1 and 1024")
+  }
+  guard max_bytes >= 1 && max_bytes <= 1_048_576 else {
+    @failure.reject(
+      "invalid-operation", "max_bytes must be between 1 and 1048576",
+    )
+  }
+  let data = self.extract_page_blocks_data(page_1based, include_hidden)
+  let total = data.blocks.length()
+  if start_index >= total {
+    let response = build_extract_blocks_response(
+      data,
+      [],
+      None,
+      false,
+      false,
+      "complete",
+    )
+    guard @utf8.encode(response.stringify()).length() <= max_bytes else {
+      @failure.reject(
+        "limit-exceeded", "Extracted PDF response exceeds max_bytes budget",
+      )
+    }
+    return response
+  }
+  let reserve_more = build_extract_blocks_response(
+    data,
+    [],
+    Some(total),
+    true,
+    true,
+    "max-bytes",
+  )
+  let reserve_complete = build_extract_blocks_response(
+    data,
+    [],
+    None,
+    false,
+    false,
+    "complete",
+  )
+  let base_bytes = @utf8.encode(reserve_more.stringify())
+    .length()
+    .max(@utf8.encode(reserve_complete.stringify()).length())
+  let emitted : Array[Json] = []
+  let mut used_bytes = base_bytes
+  let mut cursor = start_index
+  let mut hit_max_bytes = false
+  while cursor < total && emitted.length() < limit {
+    let block_json = extracted_block_to_json(data.blocks[cursor])
+    let block_bytes = @utf8.encode(block_json.stringify()).length() +
+      (if emitted.is_empty() { 0 } else { 1 })
+    if used_bytes + block_bytes > max_bytes {
+      if emitted.is_empty() {
+        @failure.reject(
+          "limit-exceeded", "Extracted PDF block exceeds max_bytes budget",
+        )
+      }
+      hit_max_bytes = true
+      break
+    }
+    used_bytes += block_bytes
+    emitted.push(block_json)
+    cursor += 1
+  }
+  let has_more = cursor < total
+  let next_index = if has_more { Some(cursor) } else { None }
+  let end_reason = if !has_more {
+    "complete"
+  } else if hit_max_bytes {
+    "max-bytes"
+  } else {
+    "limit"
+  }
+  let response = build_extract_blocks_response(
+    data, emitted, next_index, has_more, has_more, end_reason,
+  )
+  guard @utf8.encode(response.stringify()).length() <= max_bytes else {
+    @failure.reject(
+      "limit-exceeded", "Extracted PDF response exceeds max_bytes budget",
+    )
+  }
+  response
 }
 
 ///|
@@ -590,6 +771,7 @@ pub fn PdfSession::search_structured(
   match_case~ : Bool = false,
   limit~ : Int32 = 50,
   start_page~ : Int32 = 1,
+  end_page? : Int32,
 ) -> Json raise @failure.Failure {
   self.require_extract_permission("search document text")
   self.check(self.revision)
@@ -610,6 +792,17 @@ pub fn PdfSession::search_structured(
       "PDF start page \{start_page} is out of range 1..\{self.pages.length()}",
     )
   }
+  let final_page = match end_page {
+    Some(ep) =>
+      if ep < start_page {
+        start_page
+      } else if ep > self.pages.length() {
+        self.pages.length()
+      } else {
+        ep
+      }
+    None => self.pages.length()
+  }
   let q_norm = normalize_search_text(query, match_case).map(item => item.2)
   guard !q_norm.is_empty() else {
     @failure.reject("invalid-operation", "PDF search query must not be empty")
@@ -618,7 +811,7 @@ pub fn PdfSession::search_structured(
   let hits : Array[Json] = []
   let mut truncated = false
   for page_1based = start_page
-      page_1based <= self.pages.length() && !truncated
+      page_1based <= final_page && !truncated
       page_1based = page_1based + 1 {
     let page_data = self.extract_page_blocks_data(page_1based, false)
     for block_index, block in page_data.blocks {

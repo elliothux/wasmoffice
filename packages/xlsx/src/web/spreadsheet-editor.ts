@@ -59,7 +59,15 @@ import type {
 } from "../core/xlsx.js";
 import type { XlsxFrameView } from "../core/xlsx-frame.js";
 import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
-import { RevealOverlay, type RevealOptions } from "@wasmoffice/web-core/reveal";
+import {
+  RevealOverlay,
+  defaultRevealHostPolicy,
+  resolveRevealHostPolicy,
+  sameRevealHostPolicy,
+  type RevealHostPolicy,
+  type RevealOptions,
+} from "@wasmoffice/web-core/reveal";
+import { viewOnlyError } from "@wasmoffice/web-core/view-mode";
 import { XlsxRevealController } from "./spreadsheet-reveal.js";
 export class SpreadsheetEditor {
   readonly objects: ReturnType<typeof createSpreadsheetObjects>;
@@ -92,8 +100,11 @@ export class SpreadsheetEditor {
   private readonly cellEdit = new CellFormulaSession<cellInput.CellDraft>();
   private committing = false;
   private closed = false;
+  private readOnlyLocked = false;
   private contentVersion: string | undefined;
   private initialRevision = 0;
+  private recoveredFromJournal = false;
+  private revealPolicy: RevealHostPolicy = defaultRevealHostPolicy;
   private revealOverlay: RevealOverlay | undefined;
   private revealGeneration = 0;
   private revealController: XlsxRevealController | undefined;
@@ -395,7 +406,12 @@ export class SpreadsheetEditor {
     if (this.cellEdit.composing || this.paused) return Promise.resolve();
     return this.shapeText.open(id, trigger, this.pointer.shapeText(id));
   }
+  lockReadOnly(): void {
+    this.readOnlyLocked = true;
+    this.setReadOnly(true);
+  }
   setReadOnly(readOnly: boolean): void {
+    if (this.readOnlyLocked && !readOnly) throw viewOnlyError();
     if (readOnly === this.client.readOnly) return;
     this.client.readOnly = readOnly;
     if (readOnly) this.shapeText.cancel();
@@ -420,15 +436,27 @@ export class SpreadsheetEditor {
   setContentVersion(version: string | undefined): void {
     this.contentVersion = version;
   }
+  setRecoveredFromJournal(recovered: boolean): void {
+    this.recoveredFromJournal = recovered;
+  }
+  setRevealPolicy(policy?: Partial<RevealHostPolicy>): void {
+    const next = resolveRevealHostPolicy(policy);
+    if (sameRevealHostPolicy(this.revealPolicy, next)) return;
+    this.revealPolicy = next;
+    this.revealGeneration++;
+    this.revealController?.onPolicyChange();
+  }
   reveal(
     location: DocumentLocation,
     options?: RevealOptions,
   ): Promise<RevealResult> {
+    if (this.closed) return Promise.reject(new Error("Editor is disposed"));
     this.revealController ??= new XlsxRevealController({
       client: this.client,
       target: this.target,
       container: this.container,
       viewport: this.viewport,
+      signal: this.listeners.signal,
       profile: this.profile,
       slicerHover: this.pointer.slicerHover,
       editingShapeText: (sheet) => this.shapeText.editingId(sheet),
@@ -441,20 +469,36 @@ export class SpreadsheetEditor {
       scale: () => this.scale,
       contentVersion: () => this.contentVersion,
       initialRevision: () => this.initialRevision,
+      recoveredFromJournal: () => this.recoveredFromJournal,
+      revealPolicy: () => this.revealPolicy,
       generation: () => this.revealGeneration,
       nextGeneration: () => ++this.revealGeneration,
-      overlay: () => (this.revealOverlay ??= new RevealOverlay(this.container)),
+      overlay: () => {
+        if (this.closed) throw new Error("Editor is disposed");
+        return (this.revealOverlay ??= new RevealOverlay(this.container));
+      },
       read: (action) => this.read(action, false, true),
       commitViewport: async (query, layout, zoom) => {
-        this.state = query;
-        if (this.printView.visible) {
-          this.printView.hide();
-          this.viewport.hidden = false;
+        const prevState = this.state;
+        const prevLayout = this.layout;
+        const prevScale = this.scale;
+        try {
+          this.state = query;
+          await this.applyLayout(query, layout, false, zoom);
+          if (this.printView.visible) {
+            this.printView.hide();
+            this.viewport.hidden = false;
+          }
+          this.observable.viewResult();
+          this.publish();
+          await this.presentSelection();
+        } catch (error) {
+          this.state = prevState;
+          this.layout = prevLayout;
+          this.scale = prevScale;
+          this.publish();
+          throw error;
         }
-        await this.applyLayout(query, layout, false, zoom);
-        this.observable.viewResult();
-        this.publish();
-        await this.presentSelection();
       },
     });
     return this.revealController.reveal(location, options);
@@ -842,6 +886,7 @@ export class SpreadsheetEditor {
   dispose(): Promise<void> {
     if (this.cleanup) return this.cleanup;
     this.closed = true;
+    this.revealGeneration++;
     this.container.inert = true;
     this.listeners.abort();
     this.semantics.dispose();

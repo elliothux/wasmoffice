@@ -253,6 +253,7 @@ test "extract_rows_batch streams sparse far-rows at batchSize 1 and 256 without 
   )
   assert_true(text_all.contains("\"a1\":\"B100000\""))
   assert_true(text_all.contains("\"value\":100"))
+  assert_true(text_all.contains("\"cachedValue\":100"))
   assert_true(text_all.contains("\"cacheStatus\":\"calculated\""))
 
   // Multi-row workbook (300 rows) iterated with batch_size=256 and batch_size=1
@@ -369,8 +370,10 @@ test "extract_rows_batch distinguishes missing, empty string, 0, false, style-on
   defer wide_session.close()
   let mut next_r = 1
   let mut next_c = 1
+  let mut next_seg = 0
   let mut seg_count = 0
   let collected_cols : Array[Int32] = []
+  let seg_indices : Array[Int32] = []
   for _ in 0..<20 {
     let seg_batch = wide_session.extract_rows_batch(
       "xl/worksheets/sheet1.xml",
@@ -378,14 +381,17 @@ test "extract_rows_batch distinguishes missing, empty string, 0, false, style-on
       batch_size=10,
       start_row=next_r,
       start_col=next_c,
+      start_segment_index=next_seg,
       max_bytes=900,
     )
+    assert_true(@utf8.encode(seg_batch.stringify()).length() <= 900)
     guard wb_p27_p28_json_field(seg_batch, "rows") is Some(Array(srows)) else {
       fail("expected wide rows")
     }
     assert_eq(srows.length(), 1)
     let seg_obj = srows[0]
     assert_eq(wb_p27_p28_int_field(seg_obj, "row"), Some(1))
+    seg_indices.push(wb_p27_p28_int_field(seg_obj, "segmentIndex").unwrap())
     seg_count += 1
     guard wb_p27_p28_json_field(seg_obj, "cells") is Some(Array(scells)) else {
       fail("expected segment cells")
@@ -400,9 +406,13 @@ test "extract_rows_batch distinguishes missing, empty string, 0, false, style-on
     assert_eq(wb_p27_p28_bool_field(seg_obj, "hasMore"), Some(true))
     next_r = wb_p27_p28_int_field(seg_batch, "nextRow").unwrap()
     next_c = wb_p27_p28_int_field(seg_batch, "nextCol").unwrap()
+    next_seg = wb_p27_p28_int_field(seg_batch, "nextSegmentIndex").unwrap()
     assert_eq(next_r, 1)
   }
-  assert_true(seg_count >= 2)
+  assert_true(seg_count >= 3)
+  for i in 0..<seg_indices.length() {
+    assert_eq(seg_indices[i], i)
+  }
   assert_eq(collected_cols.length(), 20)
   for i in 0..<20 {
     assert_eq(collected_cols[i], i + 1)
@@ -513,4 +523,188 @@ test "hidden sheet permission, render_sheet_target (A1 + print page rejection/su
   assert_true(!blocks.stringify().contains("HiddenContract"))
   assert_eq(session.current_revision(), rev0)
   assert_true(session.selection == sel_before)
+}
+
+///|
+test "Wave 1 XLSX fixes: A-01 images, A-05/A-20 trailing merges & protection, A-06 maxBytes, A-15 transparency, A-16 clamp, A-18 search, A-21 metadata" {
+  let budget = @archive.Budget::range_file()
+  let png_bytes = @base64.decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  )
+  // Build package with embedded picture, docProps, trailing mergeCells & sheetProtection
+  let sheet_xml = "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+    "<sheetData>" +
+    "<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>alpha one alpha two</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>" +
+    "x".repeat(90) +
+    "TARGET_LATE</t></is></c></row>" +
+    "<row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>MergedChild</t></is></c></row>" +
+    "</sheetData>" +
+    "<mergeCells count=\"1\"><mergeCell ref=\"A1:A2\"/></mergeCells>" +
+    "<sheetProtection sheet=\"1\"/>" +
+    "<drawing r:id=\"dr1\"/>" +
+    "</worksheet>"
+  let sheet_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+    "<Relationship Id=\"dr1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing1.xml\"/>" +
+    "</Relationships>"
+  let drawing_xml = "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+    "<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx=\"304800\" cy=\"304800\"/>" +
+    "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"2\" name=\"Pic1\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"img1\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"304800\" cy=\"304800\"/></a:xfrm><a:prstGeom prst=\"rect\"/></xdr:spPr></xdr:pic>" +
+    "<xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>"
+  let drawing_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+    "<Relationship Id=\"img1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/image1.png\"/>" +
+    "</Relationships>"
+  let core_xml = "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Ledger</dc:title><dc:creator>Eve</dc:creator></cp:coreProperties>"
+  let app_xml = "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>Calc</Application></Properties>"
+  let zip = wb_p25_zip([
+    (
+      "[Content_Types].xml",
+      @utf8.encode(
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/xl/drawings/drawing1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/><Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/></Types>",
+      ),
+      false,
+    ),
+    (
+      "_rels/.rels",
+      @utf8.encode(
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"officeDocument\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/><Relationship Id=\"core\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/><Relationship Id=\"app\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/></Relationships>",
+      ),
+      false,
+    ),
+    (
+      "xl/workbook.xml",
+      @utf8.encode(
+        "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"S1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+      ),
+      false,
+    ),
+    (
+      "xl/_rels/workbook.xml.rels",
+      @utf8.encode(
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"styles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>",
+      ),
+      false,
+    ),
+    ("xl/styles.xml", empty_cell_styles(), false),
+    ("xl/worksheets/sheet1.xml", @utf8.encode(sheet_xml), true),
+    ("xl/worksheets/_rels/sheet1.xml.rels", @utf8.encode(sheet_rels), false),
+    ("xl/drawings/drawing1.xml", @utf8.encode(drawing_xml), false),
+    ("xl/drawings/_rels/drawing1.xml.rels", @utf8.encode(drawing_rels), false),
+    ("xl/media/image1.png", png_bytes, false),
+    ("docProps/core.xml", @utf8.encode(core_xml), false),
+    ("docProps/app.xml", @utf8.encode(app_xml), false),
+  ])
+  let opc = @opc.Package::open(zip, budget)
+  let session = Session::open_indexed(opc, budget)
+  defer session.close()
+  // A-20 & A-21: inspect_full reads trailing sheetProtection and docProps metadata on indexed sheet
+  let full_report = session.inspect_full()
+  guard full_report
+    is {
+      "metadata": {
+        "title": "Ledger",
+        "author": "Eve",
+        "application": "Calc",
+        ..
+      },
+      "sheets": [{ "protected": True, "protectionKnown": True, .. }],
+      ..
+    } else {
+    fail("Expected protected=true, protectionKnown=true, and docProps metadata")
+  }
+  // A-05: first sparse extract_rows_batch preserves mergeMaster from trailing <mergeCells>
+  let rows_first = session.extract_rows_batch(
+    "xl/worksheets/sheet1.xml",
+    sparse=true,
+  )
+  assert_true(rows_first.stringify().contains("\"mergeMaster\":\"A1\""))
+
+  // A-01 / B-01 & A-15 / B-11: render_sheet_target embeds picture and registers identity in Images store
+  let probe = @layout.TextProbe::new()
+  defer probe.close()
+  ignore(
+    probe.add_font(
+      @fs.read_file_to_bytes(
+        "../../examples/web-sdk/fonts/LiberationSans-Regular.ttf",
+      ),
+      "sans",
+    ),
+  )
+  session.font_context = Some((probe, Map([("*", "sans")])))
+  let store = @layout.Images::new()
+  let (meta_img, scene_img) = session.render_sheet_target(
+    "xl/worksheets/sheet1.xml",
+    range="A1:C4",
+    transparent=true,
+    images=store,
+  )
+  assert_true(!scene_img.is_empty())
+  guard meta_img is { "images": Array(rendered_imgs), .. } &&
+    rendered_imgs is [String(identity), ..] else {
+    fail("Expected rendered worksheet image identity")
+  }
+  assert_eq(store.source_key(identity), Some("xlsxPicture:xl/media/image1.png"))
+  // Verify clear=!transparent produced fewer background fill bytes than opaque render
+  let (_, scene_opaque) = session.render_sheet_target(
+    "xl/worksheets/sheet1.xml",
+    range="A1:C4",
+    transparent=false,
+    images=store,
+  )
+  assert_true(scene_img.length() < scene_opaque.length())
+
+  // A-16: range exceeding 14400pt rejects with limit-exceeded instead of clamping
+  try
+    session.render_sheet_target("xl/worksheets/sheet1.xml", range="A1:A2000")
+  catch {
+    @failure.Failure(code="limit-exceeded", ..) => ()
+    err => raise err
+  } noraise {
+    _ => fail("Expected limit-exceeded for oversized render range")
+  }
+
+  // A-06: extract_blocks stays strictly within max_bytes and continues without false limit-exceeded
+  let mut cursor_r = 1
+  let mut cursor_c = 1
+  let mut cursor_seg = 0
+  let mut block_batches = 0
+  for _ in 0..<10 {
+    let b = session.extract_blocks(
+      start_row=cursor_r,
+      start_col=cursor_c,
+      start_segment_index=cursor_seg,
+      max_bytes=980,
+    )
+    assert_true(@utf8.encode(b.stringify()).length() <= 980)
+    block_batches += 1
+    if wb_p27_p28_bool_field(b, "done") == Some(true) {
+      break
+    }
+    cursor_r = wb_p27_p28_int_field(b, "nextRow").unwrap()
+    cursor_c = wb_p27_p28_int_field(b, "nextCol").unwrap()
+    cursor_seg = wb_p27_p28_int_field(b, "nextSegmentIndex").unwrap()
+  }
+  assert_true(block_batches >= 2)
+  try session.extract_blocks(max_bytes=200) catch {
+    @failure.Failure(code="limit-exceeded", ..) => ()
+    err => raise err
+  } noraise {
+    _ => fail("Expected limit-exceeded for max_bytes smaller than envelope")
+  }
+
+  // A-18: search_structured finds multiple matches in the same cell, reports truncated accurately, centers excerpts
+  let multi_hits = session.search_structured("alpha", limit=2)
+  guard multi_hits is { "hits": Array(mh), "truncated": False, .. } &&
+    mh.length() == 2 else {
+    fail("Expected 2 matches in same cell with truncated=false")
+  }
+  let trunc_hits = session.search_structured("alpha", limit=1)
+  guard trunc_hits is { "hits": Array(th), "truncated": True, .. } &&
+    th.length() == 1 else {
+    fail("Expected truncated=true when cell has 2 matches and limit=1")
+  }
+  let late_hits = session.search_structured("TARGET_LATE")
+  guard late_hits is { "hits": [{ "excerpt": String(excerpt), .. }], .. } &&
+    excerpt.contains("TARGET_LATE") else {
+    fail("Expected centered excerpt containing TARGET_LATE past char 80")
+  }
 }

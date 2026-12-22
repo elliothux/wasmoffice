@@ -3,7 +3,12 @@ import { observeDocx } from "./editor-observers.js";
 import type { DocumentEditor } from "@wasmoffice/docx/web";
 import { mountProduct, ProductEditor } from "@wasmoffice/ui";
 import { Navigation } from "@wasmoffice/ui/panels";
-import type { EditorEvents, Product } from "@wasmoffice/ui/types";
+import type {
+  EditorEvents,
+  Locale,
+  OpenDocumentOptions,
+  Product,
+} from "@wasmoffice/ui/types";
 import { prepareFile } from "./file.js";
 import {
   FormatCommands,
@@ -17,6 +22,39 @@ import { DocxRuler } from "./docx-ruler.js";
 import { DocxStatusWordCount } from "./docx-ribbon-quick.js";
 import { docxMessage } from "./docx-message.js";
 export { docxMessage as localizeError } from "./docx-message.js";
+function mergeOptions(
+  base: EditorOptions,
+  locale: Locale,
+  overrides?: OpenDocumentOptions,
+): EditorOptions {
+  if (!overrides?.options) return { ...base, locale };
+  const next = overrides.options;
+  return {
+    document: base.document,
+    ...(base.budget !== undefined ? { budget: base.budget } : {}),
+    ...(next.resources !== undefined ? { resources: next.resources } : {}),
+    ...(next.recovery !== undefined ? { recovery: next.recovery } : {}),
+    ...(next.theme !== undefined ? { theme: next.theme } : {}),
+    locale,
+    ...(next.mode !== undefined ? { mode: next.mode } : {}),
+    ...(next.allowDropOpen !== undefined
+      ? { allowDropOpen: next.allowDropOpen }
+      : {}),
+    ...(next.slots !== undefined ? { slots: next.slots } : {}),
+    ...(next.commands !== undefined ? { commands: next.commands } : {}),
+    ...(next.revealPolicy !== undefined
+      ? { revealPolicy: next.revealPolicy }
+      : {}),
+    ...(next.onSave !== undefined ? { onSave: next.onSave } : {}),
+    ...(next.onOpen !== undefined ? { onOpen: next.onOpen } : {}),
+    ...(next.signal !== undefined ? { signal: next.signal } : {}),
+    ...(next.styleNonce !== undefined ? { styleNonce: next.styleNonce } : {}),
+    ...(next.commentAuthor !== undefined
+      ? { commentAuthor: next.commentAuthor }
+      : {}),
+  };
+}
+
 function product(
   options: EditorOptions,
 ): Product<DocumentEditor> & { format: "docx" } {
@@ -42,10 +80,22 @@ function product(
       { kind: "png", label: "exportPagePng" },
       { kind: "images", label: "exportPageImages" },
     ],
-    prepare: (document, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, document, parent, signal),
-    prepareFile: (file, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, file, parent, signal),
+    prepare: (document, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        document,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
+    prepareFile: (file, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        file,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
     reservedCommandIds: ["bold", "italic", "underline", "strike"],
     reservedCommandShortcuts: ["B", "I", "U"],
     commands({ file, state, disabled }) {

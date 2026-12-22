@@ -91,7 +91,10 @@ type XlsxCmdArg<K extends XlsxDirectOperation> = Parameters<
   (typeof xlsxCommands)[K]
 >[1] extends undefined
   ? Record<never, never>
-  : Parameters<(typeof xlsxCommands)[K]>[1];
+  : undefined extends Parameters<(typeof xlsxCommands)[K]>[1]
+    ? | Record<never, never>
+      | Exclude<Parameters<(typeof xlsxCommands)[K]>[1], undefined>
+    : Parameters<(typeof xlsxCommands)[K]>[1];
 type XlsxRequestMismatches = {
   [K in XlsxDirectOperation]: XlsxCmdArg<K> extends ProtocolXlsxRequestMap[K]
     ? never

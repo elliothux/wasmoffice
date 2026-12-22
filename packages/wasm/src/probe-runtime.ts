@@ -13,6 +13,19 @@ import type {
   InspectDiagnostic,
 } from "./inspect.js";
 import { engineBuildOf } from "./loader.js";
+import {
+  isAbortError,
+  isSameOriginWorkerConfigured,
+  probeBlobSliceAndFetch,
+  probeCanvasSurfaces,
+  probeCompositionEvent,
+  probeCryptoSubtle,
+  probeFontFace,
+  probeMessageChannel,
+  probeReadableStream,
+  probeWasmGc,
+  probeWorkerTransfer,
+} from "./probe-checks.js";
 
 export type RuntimeTarget = "web" | "server";
 export type RuntimeKind = "browser" | "node" | "bun" | "other";
@@ -68,50 +81,12 @@ export interface RuntimeProbeReport {
   readonly diagnostics: readonly RuntimeDiagnostic[];
 }
 
-// Minimal valid WasmGC + js-string + importedStringConstants("_") module returning 42.
-const wasmGcProbeBytes = new Uint8Array([
-  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x03, 0x5f, 0x01,
-  0x7f, 0x00, 0x60, 0x01, 0x6f, 0x01, 0x7f, 0x60, 0x00, 0x01, 0x7f, 0x02, 0x21,
-  0x02, 0x0e, 0x77, 0x61, 0x73, 0x6d, 0x3a, 0x6a, 0x73, 0x2d, 0x73, 0x74, 0x72,
-  0x69, 0x6e, 0x67, 0x06, 0x6c, 0x65, 0x6e, 0x67, 0x74, 0x68, 0x00, 0x01, 0x01,
-  0x5f, 0x02, 0x68, 0x69, 0x03, 0x6f, 0x00, 0x03, 0x02, 0x01, 0x02, 0x07, 0x09,
-  0x01, 0x05, 0x70, 0x72, 0x6f, 0x62, 0x65, 0x00, 0x01, 0x0a, 0x12, 0x01, 0x10,
-  0x00, 0x41, 0x28, 0xfb, 0x00, 0x00, 0xfb, 0x02, 0x00, 0x00, 0x23, 0x00, 0x10,
-  0x00, 0x6a, 0x0b,
-]);
-
 const runtimeProbeCache = new Map<string, RuntimeProbeReport>();
 const serverHookIds = new WeakMap<ServerProbeHook, number>();
 let nextServerHookId = 1;
 
 export function clearRuntimeProbeCache(): void {
   runtimeProbeCache.clear();
-}
-
-function isAbortError(error: unknown, signal?: AbortSignal): boolean {
-  if (signal?.aborted) return true;
-  if (error instanceof DocumentError && error.code === "aborted") return true;
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name?: unknown }).name === "AbortError"
-  );
-}
-
-function isCspError(error: unknown): boolean {
-  if (error instanceof EvalError) return true;
-  if (typeof error !== "object" || error === null) return false;
-  const name =
-    "name" in error ? String((error as { name?: unknown }).name) : "";
-  const msg =
-    "message" in error ? String((error as { message?: unknown }).message) : "";
-  return (
-    name === "SecurityError" ||
-    /csp|content security policy|unsafe-eval|wasm-unsafe-eval|worker-src|refused to/i.test(
-      msg,
-    )
-  );
 }
 
 function detectRuntimeIdentity(target: RuntimeTarget): RuntimeIdentity {
@@ -131,313 +106,6 @@ function detectRuntimeIdentity(target: RuntimeTarget): RuntimeIdentity {
   return { kind: "other" };
 }
 
-async function probeWasmGc(): Promise<{
-  readonly ok: boolean;
-  readonly code?: "wasm-gc-unsupported" | "csp-wasm-blocked";
-  readonly message?: string;
-}> {
-  if (
-    typeof WebAssembly === "undefined" ||
-    typeof WebAssembly.compile !== "function" ||
-    typeof WebAssembly.instantiate !== "function"
-  ) {
-    return {
-      ok: false,
-      code: "wasm-gc-unsupported",
-      message: "WebAssembly runtime is unavailable",
-    };
-  }
-  try {
-    const mod = await WebAssembly.compile(wasmGcProbeBytes, {
-      builtins: ["js-string"],
-      importedStringConstants: "_",
-    });
-    const instance = await WebAssembly.instantiate(mod, {});
-    const probe = instance.exports.probe;
-    if (typeof probe !== "function" || probe() !== 42) {
-      return {
-        ok: false,
-        code: "wasm-gc-unsupported",
-        message: "WasmGC js-string probe returned an unexpected value",
-      };
-    }
-    return { ok: true };
-  } catch (error) {
-    return {
-      ok: false,
-      code: isCspError(error) ? "csp-wasm-blocked" : "wasm-gc-unsupported",
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-type WorkerProbeResult = {
-  readonly ok: boolean;
-  readonly code?:
-    "worker-unsupported" | "csp-worker-blocked" | "worker-transfer-failed";
-  readonly message?: string;
-};
-
-async function probeWorkerTransfer(
-  signal?: AbortSignal,
-): Promise<WorkerProbeResult> {
-  signal?.throwIfAborted();
-  if (
-    typeof Worker !== "function" ||
-    typeof Blob !== "function" ||
-    typeof URL?.createObjectURL !== "function" ||
-    typeof URL?.revokeObjectURL !== "function"
-  ) {
-    return {
-      ok: false,
-      code: "worker-unsupported",
-      message: "Web Worker or Blob URL API is unavailable",
-    };
-  }
-  const source =
-    "self.onmessage=function(e){var d=e.data;if(d instanceof ArrayBuffer){self.postMessage(d,[d]);}else{self.postMessage(null);}};";
-  const blobUrl = URL.createObjectURL(
-    new Blob([source], { type: "text/javascript" }),
-  );
-  let worker: Worker | undefined;
-  try {
-    worker = new Worker(blobUrl);
-  } catch (error) {
-    URL.revokeObjectURL(blobUrl);
-    return {
-      ok: false,
-      code: isCspError(error) ? "csp-worker-blocked" : "worker-transfer-failed",
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-  try {
-    return await new Promise<WorkerProbeResult>((resolve, reject) => {
-      let settled = false;
-      const cleanup = () => {
-        clearTimeout(timer);
-        worker?.removeEventListener("message", onMessage);
-        worker?.removeEventListener("error", onError);
-        worker?.removeEventListener("messageerror", onMessageError);
-        signal?.removeEventListener("abort", onAbort);
-      };
-      const finish = (result: WorkerProbeResult) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve(result);
-      };
-      const onAbort = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        reject(signal?.reason);
-      };
-      const onMessage = (event: MessageEvent<unknown>) => {
-        const data = event.data;
-        if (data instanceof ArrayBuffer && data.byteLength === 16) {
-          const view = new Uint8Array(data);
-          if (view[0] === 0x57 && view[15] === 0x4f) {
-            finish({ ok: true });
-            return;
-          }
-        }
-        finish({
-          ok: false,
-          code: "worker-transfer-failed",
-          message: "Worker ArrayBuffer transfer verification failed",
-        });
-      };
-      const onError = (event: ErrorEvent) => {
-        const msg = event.message || "Worker initialization failed";
-        finish({
-          ok: false,
-          code: isCspError(event.error ?? new Error(msg))
-            ? "csp-worker-blocked"
-            : "worker-transfer-failed",
-          message: msg,
-        });
-      };
-      const onMessageError = () =>
-        finish({
-          ok: false,
-          code: "worker-transfer-failed",
-          message: "Worker message deserialization failed",
-        });
-      const timer = setTimeout(
-        () =>
-          finish({
-            ok: false,
-            code: "worker-transfer-failed",
-            message: "Worker transfer probe timed out",
-          }),
-        2000,
-      );
-      signal?.addEventListener("abort", onAbort, { once: true });
-      worker.addEventListener("message", onMessage);
-      worker.addEventListener("error", onError);
-      worker.addEventListener("messageerror", onMessageError);
-      const payload = new Uint8Array(16);
-      payload[0] = 0x57;
-      payload[15] = 0x4f;
-      const buffer = payload.buffer;
-      worker.postMessage(buffer, [buffer]);
-    });
-  } finally {
-    worker.terminate();
-    URL.revokeObjectURL(blobUrl);
-  }
-}
-
-function probeCanvasSurfaces(): {
-  readonly offscreenCanvas2d: boolean;
-  readonly canvas2d: boolean;
-} {
-  let offscreenCanvas2d = false;
-  if (typeof OffscreenCanvas === "function") {
-    try {
-      const ctx = new OffscreenCanvas(1, 1).getContext("2d");
-      if (ctx) {
-        ctx.fillRect(0, 0, 1, 1);
-        ctx.measureText("a");
-        offscreenCanvas2d = true;
-      }
-    } catch {
-      offscreenCanvas2d = false;
-    }
-  }
-  let canvas2d = false;
-  if (
-    typeof document !== "undefined" &&
-    typeof document.createElement === "function"
-  ) {
-    try {
-      const ctx = document.createElement("canvas").getContext("2d");
-      if (ctx) {
-        ctx.fillRect(0, 0, 1, 1);
-        ctx.measureText("a");
-        canvas2d = true;
-      }
-    } catch {
-      canvas2d = false;
-    }
-  }
-  return { offscreenCanvas2d, canvas2d };
-}
-
-function probeFontFace(): boolean {
-  if (typeof FontFace !== "function") return false;
-  try {
-    return (
-      new FontFace("wasmoffice-probe", new Uint8Array(0)).family ===
-      "wasmoffice-probe"
-    );
-  } catch {
-    return false;
-  }
-}
-
-function probeCompositionEvent(): boolean {
-  if (typeof CompositionEvent !== "function") return false;
-  try {
-    return (
-      new CompositionEvent("compositionupdate", { data: "a" }).data === "a"
-    );
-  } catch {
-    return false;
-  }
-}
-
-async function probeReadableStream(): Promise<boolean> {
-  if (typeof ReadableStream !== "function") return false;
-  try {
-    const reader = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array([1]));
-        controller.close();
-      },
-    }).getReader();
-    try {
-      const first = await reader.read();
-      return (
-        !first.done &&
-        first.value instanceof Uint8Array &&
-        first.value.byteLength === 1
-      );
-    } finally {
-      reader.releaseLock();
-    }
-  } catch {
-    return false;
-  }
-}
-
-async function probeMessageChannel(signal?: AbortSignal): Promise<boolean> {
-  if (typeof MessageChannel !== "function") return false;
-  signal?.throwIfAborted();
-  const channel = new MessageChannel();
-  try {
-    return await new Promise<boolean>((resolve, reject) => {
-      let settled = false;
-      const done = (ok: boolean) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-        resolve(ok);
-      };
-      const onAbort = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        reject(signal?.reason);
-      };
-      const timer = setTimeout(() => done(false), 500);
-      signal?.addEventListener("abort", onAbort, { once: true });
-      channel.port2.onmessage = (ev: MessageEvent<unknown>) => {
-        done(
-          typeof ev.data === "object" &&
-            ev.data !== null &&
-            (ev.data as { probe?: unknown }).probe === 1,
-        );
-      };
-      channel.port1.postMessage({ probe: 1 });
-    });
-  } finally {
-    channel.port1.close();
-    channel.port2.close();
-  }
-}
-
-function probeBlobSliceAndFetch(): boolean {
-  if (
-    typeof Blob !== "function" ||
-    typeof Blob.prototype.slice !== "function" ||
-    typeof fetch !== "function" ||
-    typeof Request !== "function" ||
-    typeof Response !== "function"
-  ) {
-    return false;
-  }
-  try {
-    const sliced = new Blob([new Uint8Array([1, 2, 3])]).slice(1, 3);
-    return sliced.size === 2 && new Response(sliced).body !== null;
-  } catch {
-    return false;
-  }
-}
-
-async function probeCryptoSubtle(): Promise<boolean> {
-  if (typeof globalThis.crypto?.subtle?.digest !== "function") return false;
-  try {
-    return (
-      (await crypto.subtle.digest("SHA-256", new Uint8Array([1])))
-        .byteLength === 32
-    );
-  } catch {
-    return false;
-  }
-}
-
 async function probeAssets(
   resources: EditorResourceInput | undefined,
   format: OfficeFormat | undefined,
@@ -445,6 +113,7 @@ async function probeAssets(
 ): Promise<{
   readonly assets: RuntimeAssetStatus;
   readonly retryable: boolean;
+  readonly workerUrl?: URL;
   readonly diagnostic?: RuntimeDiagnostic;
 }> {
   if (!resources) return { assets: { status: "skipped" }, retryable: false };
@@ -456,6 +125,7 @@ async function probeAssets(
         source: resources.workerUrl.href,
       },
       retryable: false,
+      workerUrl: resources.workerUrl,
     };
   }
   try {
@@ -464,6 +134,7 @@ async function probeAssets(
       return {
         assets: { status: "ready", format, source: loaded.workerUrl.href },
         retryable: false,
+        workerUrl: loaded.workerUrl,
       };
     }
     await loadInspectWasm(resources, signal);
@@ -511,13 +182,33 @@ async function probeAssets(
   }
 }
 
+function isAssetFailureStatus(status: RuntimeAssetStatus["status"]): boolean {
+  return status === "missing" || status === "mismatch" || status === "error";
+}
+
+function mergeAssetStatuses(
+  current: RuntimeAssetStatus,
+  incoming: RuntimeAssetStatus,
+): RuntimeAssetStatus {
+  if (isAssetFailureStatus(current.status)) {
+    return current;
+  }
+  if (isAssetFailureStatus(incoming.status)) {
+    return incoming;
+  }
+  if (current.status === "ready") {
+    return current;
+  }
+  return incoming;
+}
+
 function resourceCacheKey(resources: EditorResourceInput | undefined): string {
   if (!resources) return "none";
   if ("engine" in resources)
     return `preloaded:${engineBuildOf(resources.engine) ?? ""}:${resources.workerUrl.href}`;
   if ("kind" in resources) {
     return resources.kind === "cdn"
-      ? `cdn:${resources.origin.origin}:${resources.version}:${resources.pathPrefix}`
+      ? `cdn:${resources.origin.origin}:${resources.version}:${resources.pathPrefix}:${resources.workerUrl?.href ?? ""}`
       : `static:${String(resources.directory)}`;
   }
   return `dir:${String(resources.directory)}`;
@@ -595,6 +286,7 @@ export async function probeRuntime(
   }
 
   let workerOk = true;
+  let workerUnverified = false;
   let offscreenCanvas2d = true;
   let canvas2d = true;
   let fontFaceOk = true;
@@ -606,23 +298,58 @@ export async function probeRuntime(
   const cryptoOk = await probeCryptoSubtle();
   signal?.throwIfAborted();
 
+  const assetCheck = await probeAssets(
+    options?.resources,
+    options?.format,
+    signal,
+  );
+  signal?.throwIfAborted();
+  let assets = assetCheck.assets;
+  if (assetCheck.retryable) retryable = true;
+  if (assetCheck.diagnostic) {
+    diagnostics.push(assetCheck.diagnostic);
+    pushMissing(missing, assetCheck.diagnostic.code);
+  }
+
   if (target === "web") {
-    const workerRes = await probeWorkerTransfer(signal);
+    const workerRes = await probeWorkerTransfer(signal, assetCheck.workerUrl);
     signal?.throwIfAborted();
-    workerOk = workerRes.ok;
-    if (!workerRes.ok) {
-      const code = workerRes.code ?? "worker-transfer-failed";
-      pushMissing(missing, code);
+    if (
+      !workerRes.ok &&
+      workerRes.code === "csp-worker-blocked" &&
+      !assetCheck.workerUrl &&
+      typeof Worker === "function" &&
+      isSameOriginWorkerConfigured(options?.resources)
+    ) {
+      workerOk = false;
+      workerUnverified = true;
+      pushMissing(missing, "worker-transfer-unverified");
       diagnostics.push({
-        code,
-        severity: "error",
+        code: "blob-worker-probe-blocked",
+        severity: "warning",
         part: "worker",
-        message: workerRes.message ?? "Worker transfer probe failed",
-        action:
-          code === "csp-worker-blocked"
-            ? "allow-worker-src"
-            : "check-worker-runtime",
+        message:
+          workerRes.message ??
+          "Blob URL Worker probe was blocked by CSP; worker transfer remains unverified without a format worker URL",
+        action: "pass-format-to-probe-module-worker",
       });
+    } else {
+      workerOk = workerRes.ok;
+      if (!workerRes.ok) {
+        if (workerRes.retryable) retryable = true;
+        const code = workerRes.code ?? "worker-transfer-failed";
+        pushMissing(missing, code);
+        diagnostics.push({
+          code,
+          severity: "error",
+          part: "worker",
+          message: workerRes.message ?? "Worker transfer probe failed",
+          action:
+            code === "csp-worker-blocked"
+              ? "allow-worker-src"
+              : "check-worker-runtime",
+        });
+      }
     }
     const canvasRes = probeCanvasSurfaces();
     offscreenCanvas2d = canvasRes.offscreenCanvas2d;
@@ -709,19 +436,6 @@ export async function probeRuntime(
     });
   }
 
-  const assetCheck = await probeAssets(
-    options?.resources,
-    options?.format,
-    signal,
-  );
-  signal?.throwIfAborted();
-  let assets = assetCheck.assets;
-  if (assetCheck.retryable) retryable = true;
-  if (assetCheck.diagnostic) {
-    diagnostics.push(assetCheck.diagnostic);
-    pushMissing(missing, assetCheck.diagnostic.code);
-  }
-
   if (target === "server" && options?.serverProbes) {
     const hookRes = await options.serverProbes({
       ...(options.format !== undefined ? { format: options.format } : {}),
@@ -751,13 +465,10 @@ export async function probeRuntime(
       });
     }
     if (hookRes.assets) {
-      assets = hookRes.assets;
-      if (
-        assets.status === "missing" ||
-        assets.status === "mismatch" ||
-        assets.status === "error"
-      )
-        pushMissing(missing, `asset-${assets.status}`);
+      assets = mergeAssetStatuses(assets, hookRes.assets);
+      if (isAssetFailureStatus(hookRes.assets.status)) {
+        pushMissing(missing, `asset-${hookRes.assets.status}`);
+      }
     }
     if (hookRes.retryable) retryable = true;
     for (const item of hookRes.missing ?? []) pushMissing(missing, item);
@@ -776,66 +487,82 @@ export async function probeRuntime(
   const canExtract = canView;
   const blocker = diagnostics[0]?.code;
 
-  const capabilities: readonly InspectCapability[] = [
-    cap(
-      "view",
-      canView ? "supported" : "denied",
-      canView ? undefined : (blocker ?? "runtime-unsupported"),
-      "runtime",
-      canView ? [] : missing,
-    ),
-    cap(
-      "edit",
-      !canEdit
-        ? "denied"
-        : target === "web" && !compositionEventOk
-          ? "limited"
-          : "supported",
-      !canEdit
-        ? (blocker ?? "runtime-edit-unsupported")
-        : target === "web" && !compositionEventOk
-          ? "composition-event-unsupported"
-          : undefined,
-      !canEdit ? "runtime" : "input",
-      !canEdit ? missing : [],
-    ),
-    cap(
-      "save",
-      canSave ? "supported" : "denied",
-      canSave ? undefined : (blocker ?? "save-transport-unsupported"),
-      "runtime",
-      canSave ? [] : missing,
-    ),
-    cap(
-      "extract",
-      canExtract ? "supported" : "denied",
-      canExtract ? undefined : (blocker ?? "runtime-unsupported"),
-      "runtime",
-      canExtract ? [] : missing,
-    ),
-    cap(
-      "render",
-      !canRender
-        ? "denied"
-        : target === "web" && !offscreenCanvas2d
-          ? "limited"
-          : "supported",
-      !canRender
-        ? (blocker ?? "canvas-2d-unsupported")
-        : target === "web" && !offscreenCanvas2d
-          ? "offscreen-canvas-unsupported"
-          : undefined,
-      "render",
-      !canRender ? missing : [],
-    ),
-    cap(
-      "export",
-      canSave && canRender ? "supported" : canExtract ? "limited" : "denied",
-      canSave && canRender ? undefined : (blocker ?? "export-limited"),
-      "runtime",
-      canSave && canRender ? [] : missing,
-    ),
-  ];
+  const workerUnknown = workerUnverified && wasmProbe.ok && assetsReady;
+  const capabilities: readonly InspectCapability[] = workerUnknown
+    ? (["view", "edit", "save", "extract", "render", "export"] as const).map(
+        (action) =>
+          cap(
+            action,
+            "unknown",
+            "blob-worker-probe-blocked",
+            "runtime",
+            missing,
+          ),
+      )
+    : [
+        cap(
+          "view",
+          canView ? "supported" : "denied",
+          canView ? undefined : (blocker ?? "runtime-unsupported"),
+          "runtime",
+          canView ? [] : missing,
+        ),
+        cap(
+          "edit",
+          !canEdit
+            ? "denied"
+            : target === "web" && !compositionEventOk
+              ? "limited"
+              : "supported",
+          !canEdit
+            ? (blocker ?? "runtime-edit-unsupported")
+            : target === "web" && !compositionEventOk
+              ? "composition-event-unsupported"
+              : undefined,
+          !canEdit ? "runtime" : "input",
+          !canEdit ? missing : [],
+        ),
+        cap(
+          "save",
+          canSave ? "supported" : "denied",
+          canSave ? undefined : (blocker ?? "save-transport-unsupported"),
+          "runtime",
+          canSave ? [] : missing,
+        ),
+        cap(
+          "extract",
+          canExtract ? "supported" : "denied",
+          canExtract ? undefined : (blocker ?? "runtime-unsupported"),
+          "runtime",
+          canExtract ? [] : missing,
+        ),
+        cap(
+          "render",
+          !canRender
+            ? "denied"
+            : target === "web" && !offscreenCanvas2d
+              ? "limited"
+              : "supported",
+          !canRender
+            ? (blocker ?? "canvas-2d-unsupported")
+            : target === "web" && !offscreenCanvas2d
+              ? "offscreen-canvas-unsupported"
+              : undefined,
+          "render",
+          !canRender ? missing : [],
+        ),
+        cap(
+          "export",
+          canSave && canRender
+            ? "supported"
+            : canExtract
+              ? "limited"
+              : "denied",
+          canSave && canRender ? undefined : (blocker ?? "export-limited"),
+          "runtime",
+          canSave && canRender ? [] : missing,
+        ),
+      ];
 
   const report: RuntimeProbeReport = {
     target,
@@ -851,7 +578,15 @@ export async function probeRuntime(
     retryable,
     diagnostics,
   };
-  if (canView && !retryable && assetsReady && !signal?.aborted)
+  const hasErrorDiagnostic = diagnostics.some((d) => d.severity === "error");
+  if (
+    canView &&
+    !retryable &&
+    assetsReady &&
+    !hasErrorDiagnostic &&
+    !signal?.aborted
+  ) {
     runtimeProbeCache.set(cacheKey, report);
+  }
   return report;
 }

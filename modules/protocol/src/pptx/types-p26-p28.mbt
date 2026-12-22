@@ -1,4 +1,16 @@
 ///|
+/// Request payload for `inspectPptxFull`.
+#derive(@json.FromJson)
+pub(all) struct InspectPptxFullRequest {
+  quickOnly : Bool?
+  maxMetadataInflateBytes : @common.RequestInt?
+  maxReadBytes : @common.RequestInt?
+}
+
+///|
+pub extend InspectPptxFullRequest with @json.FromJson::{from_json}
+
+///|
 /// Logical-point crop rectangle for `renderPptxTarget`.
 #derive(@json.FromJson)
 pub(all) struct PptxRenderRect {
@@ -31,10 +43,24 @@ pub extend RenderPptxTargetRequest with @json.FromJson::{from_json}
 #derive(@json.FromJson)
 pub(all) struct DecodePptxImageRequest {
   key : String
+  maxBytes : @common.RequestInt?
 }
 
 ///|
 pub extend DecodePptxImageRequest with @json.FromJson::{from_json}
+
+///|
+/// Non-mutating text range geometry query inside `ExtractPptxBlocksRequest`.
+#derive(@json.FromJson)
+pub(all) struct PptxMeasureTextRange {
+  slideIndex : @common.RequestInt
+  objectPath : String
+  startUtf16 : @common.RequestInt
+  endUtf16 : @common.RequestInt
+}
+
+///|
+pub extend PptxMeasureTextRange with @json.FromJson::{from_json}
 
 ///|
 /// Request payload for `extractPptxBlocks`.
@@ -46,6 +72,8 @@ pub(all) struct ExtractPptxBlocksRequest {
   includeHidden : Bool?
   includeNotes : Bool?
   includeMaster : Bool?
+  measureRange : PptxMeasureTextRange?
+  profile : @common.RequestProfile?
 }
 
 ///|
@@ -117,6 +145,9 @@ pub(all) struct PptxInspectFullResult {
   countSource : String
   revision : Int32
   contentRevision : Int32
+  metadata : Json
+  metadataInflatedBytes : Int32?
+  missing : Array[String]?
   width : Double?
   height : Double?
   slideCount : Int32
@@ -180,6 +211,14 @@ pub(all) struct PptxRenderTargetInfo {
 }
 
 ///|
+/// Image pixel dimensions inside `PptxRenderTargetMeta`.
+pub(all) struct PptxRenderImageDimension {
+  key : String
+  width : Int32
+  height : Int32
+}
+
+///|
 /// Metadata payload returned alongside `flatScene` by `renderPptxTarget`.
 pub(all) struct PptxRenderTargetMeta {
   target : PptxRenderTargetInfo
@@ -192,6 +231,7 @@ pub(all) struct PptxRenderTargetMeta {
   fontSubstitutions : Array[PptxFontSubstitution]
   degradations : Array[PptxRenderDegradation]
   images : Array[String]
+  imageDimensions : Array[PptxRenderImageDimension]?
 }
 
 ///|
@@ -238,6 +278,15 @@ pub(all) struct PptxExtractedSlideBlock {
 }
 
 ///|
+/// Axis-aligned bounding rectangle in slide logical points for `measuredRects`.
+pub(all) struct PptxMeasuredRect {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+
+///|
 /// Result payload returned by `extractPptxBlocks`.
 pub(all) struct ExtractPptxBlocksResult {
   blocks : Array[PptxExtractedSlideBlock]
@@ -246,6 +295,7 @@ pub(all) struct ExtractPptxBlocksResult {
   truncated : Bool
   endReason : String
   revision : Int32
+  measuredRects : Array[PptxMeasuredRect]?
 }
 
 ///|

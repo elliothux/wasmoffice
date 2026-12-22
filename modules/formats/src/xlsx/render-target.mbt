@@ -60,183 +60,159 @@ fn Session::pump_sparse_to(
 }
 
 ///|
-fn make_font_sub(
-  requested : String,
-  resolved : String,
-  reason : String,
-) -> Json {
-  {
-    "requested": Json(requested),
-    "resolved": Json(resolved),
-    "reason": Json(reason),
-  }
-}
+const SparseTailMetaBytes : Int64 = 65536L
 
 ///|
-fn make_no_probe_subs(
-  normal_font : String,
-  requested_fonts : Array[String],
-  reason : String,
-) -> Array[Json] {
-  let subs : Array[Json] = []
-  let seen : Set[String] = Set([])
-  for fk in [normal_font, ..requested_fonts] {
-    if !seen.contains(fk) {
-      seen.insert(fk)
-      subs.push(make_font_sub(fk, "metric-fallback", reason))
-    }
-  }
-  subs
-}
+const SparseSmallDeflateBytes : Int64 = 262144L
 
 ///|
-fn finish_render_scene(
-  target : Json,
-  revision : Int32,
-  width : Double,
-  height : Double,
-  e : Double,
-  f : Double,
-  transparent : Bool,
-  font_subs : Array[Json],
-  degradations : Array[String],
-  primitives : Array[@layout.PositionedPrimitive],
-  fonts : Array[@layout.FontInfo],
-) -> (Json, Bytes) raise @failure.Failure {
-  let images = @layout.Images::new()
-  let document : @layout.PositionedDocument = {
-    links: [],
-    pages: [{ width, height, primitives, }],
-    fonts,
-  }
-  let regions = document.drawing(
-    images,
-    stroke_raster=CoverageStroke,
-    glyph_raster=CoverageGlyphs,
-  )
-  let scene = @layout.flat_scene(regions, wide=true)
-  let meta : Json = {
-    "target": target,
-    "revision": Json(revision),
-    "width": Json(width),
-    "height": Json(height),
-    "transform": {
-      "a": Json(1.0),
-      "b": Json(0.0),
-      "c": Json(0.0),
-      "d": Json(1.0),
-      "e": Json(e),
-      "f": Json(f),
-    },
-    "transparent": Json(transparent),
-    "fontSubstitutions": Json::array(font_subs),
-    "degradations": Json(degradations),
-    "images": Json(document.drawing_images(images)),
-  }
-  (meta, scene)
-}
-
-///|
-fn probe_has_font(probe : @layout.TextProbe, id : String) -> Bool {
-  try {
-    ignore(probe.font_index(id))
-    true
-  } catch {
-    _ => false
-  }
-}
-
-///|
-fn Session::resolve_render_fonts(
+fn Session::apply_sparse_meta_doc(
   self : Session,
-  requested_fonts : Array[String],
-  strict_fonts : Bool,
-) -> ((@layout.TextProbe, Map[String, String])?, Array[Json], Array[String]) raise @failure.Failure {
-  guard self.font_context is Some((probe, profile)) else {
-    if strict_fonts {
-      @failure.reject(
-        "missing-font", "Font context is required in strict_fonts mode",
-      )
-    }
-    return (
-      None,
-      make_no_probe_subs(self.normal_font, requested_fonts, "no-font-context"),
-      ["missing-font-context"],
-    )
+  sheet_index : Int32,
+  meta_doc : @xml.Document,
+) -> Unit raise @failure.Failure {
+  let current = self.sheets[sheet_index]
+  let meta_sheet = Sheet::read(
+    current.id,
+    current.name,
+    current.state,
+    meta_doc,
+    self.strings,
+    self.styles.length(),
+    partial_window=true,
+  )
+  self.sheets[sheet_index] = {
+    ..current,
+    merges: meta_sheet.merges,
+    locked: current.locked || meta_sheet.locked,
+    protection_reason: if current.protection_reason.is_empty() {
+      meta_sheet.protection_reason
+    } else {
+      current.protection_reason
+    },
+    has_validation_markup: current.has_validation_markup ||
+    meta_sheet.has_validation_markup,
+    has_hyperlink_markup: current.has_hyperlink_markup ||
+    meta_sheet.has_hyperlink_markup,
+    has_conditional_markup: current.has_conditional_markup ||
+    meta_sheet.has_conditional_markup,
+    has_reference_markup: current.has_reference_markup ||
+    meta_sheet.has_reference_markup,
   }
-  let infos = probe.font_info()
-  if infos.is_empty() {
-    if strict_fonts {
-      @failure.reject(
-        "missing-font", "No font faces loaded in strict_fonts mode",
-      )
+}
+
+///|
+fn Session::read_stored_tail_meta_doc(
+  self : Session,
+  blocks : RowBlocks,
+) -> @xml.Document? raise @failure.Failure {
+  let entry_size = self.opc.entry_size(blocks.part)
+  let tail_len = entry_size.min(SparseTailMetaBytes).to_int()
+  let tail_start = entry_size - tail_len.to_int64()
+  let stream = self.opc.open_entry_stream_at_offset(blocks.part, tail_start)
+  let parts : Array[Bytes] = []
+  for ;; {
+    let (chunk, done) = stream.pull()
+    if !chunk.is_empty() {
+      parts.push(chunk)
     }
-    return (
-      None,
-      make_no_probe_subs(self.normal_font, requested_fonts, "empty-font-probe"),
-      ["missing-font-context"],
-    )
+    if done {
+      break
+    }
   }
-  let fallback_id = infos[0].identity
-  let eff_profile = profile.copy()
-  let subs : Array[Json] = []
-  let seen : Set[String] = Set([])
-  let check_one = fn(fk : String) -> Unit raise @failure.Failure {
-    if seen.contains(fk) {
+  let tail_bytes = join_raw_bytes(parts)
+  let candidates : Array[Int32] = []
+  let mut scan_pos = 0
+  while scan_pos < tail_bytes.length() {
+    guard find_from(tail_bytes, b"</", scan_pos) is Some(lt) else { break }
+    guard complete_markup_end(tail_bytes, lt) is Some(end) else { break }
+    if local_xml_name(tag_token(tail_bytes, lt + 1)) == "sheetData" {
+      candidates.push(end)
+    }
+    scan_pos = end
+  }
+  let prefix = blocks.join_prefix()
+  let data_close = @utf8.encode(blocks.data_close)
+  for i = candidates.length() - 1; i >= 0; i = i - 1 {
+    let close_end = candidates[i]
+    let suffix = tail_bytes[close_end:].to_owned()
+    let stub = prefix + data_close + suffix
+    let parsed = @xml.Document::parse(
+      stub,
+      blocks.part,
+      self.budget.xml_depth,
+      self.budget.entry_bytes,
+    ) catch {
+      _ => continue
+    }
+    return Some(parsed)
+  }
+  None
+}
+
+///|
+/// A-05 / A-25: Load trailing worksheet metadata (<mergeCells>, <sheetProtection>)
+/// without scanning large worksheets to EOF.
+fn Session::ensure_sparse_meta_loaded(
+  self : Session,
+  sheet_index : Int32,
+) -> Unit raise @failure.Failure {
+  guard self.row_blocks is Some(blocks) &&
+    blocks.part == self.sheets[sheet_index].id else {
+    return
+  }
+  if blocks.complete {
+    if blocks.ensure_meta_doc(self.budget.xml_depth, self.budget.entry_bytes)
+      is Some(meta_doc) {
+      self.apply_sparse_meta_doc(sheet_index, meta_doc)
+    }
+    return
+  }
+  if blocks.is_stored {
+    if !blocks.prefix_done {
+      self.pump_sparse_to(Some(1))
+    }
+    let blocks = self.row_blocks.unwrap()
+    if blocks.complete {
+      if blocks.ensure_meta_doc(self.budget.xml_depth, self.budget.entry_bytes)
+        is Some(meta_doc) {
+        self.apply_sparse_meta_doc(sheet_index, meta_doc)
+      }
       return
     }
-    seen.insert(fk)
-    match profile.get(fk) {
-      Some(id) =>
-        if !probe_has_font(probe, id) {
-          if strict_fonts {
-            @failure.reject(
-              "missing-font",
-              "Mapped font face is not loaded: " + id,
-            )
-          }
-          eff_profile[fk] = fallback_id
-          subs.push(make_font_sub(fk, fallback_id, "missing-mapped-face"))
-        }
-      None =>
-        match @layout.font_profile_identity(profile, fk) {
-          Some(id) => {
-            if strict_fonts {
-              @failure.reject(
-                "missing-font",
-                "Missing exact font mapping in strict_fonts mode: " + fk,
-              )
-            }
-            if probe_has_font(probe, id) {
-              subs.push(make_font_sub(fk, id, "profile-fallback"))
-            } else {
-              eff_profile[fk] = fallback_id
-              eff_profile["*"] = fallback_id
-              subs.push(make_font_sub(fk, fallback_id, "probe-fallback"))
-            }
-          }
-          None => {
-            if strict_fonts {
-              @failure.reject(
-                "missing-font",
-                "Missing font profile mapping: " + fk,
-              )
-            }
-            eff_profile[fk] = fallback_id
-            if !eff_profile.contains("*") {
-              eff_profile["*"] = fallback_id
-            }
-            subs.push(make_font_sub(fk, fallback_id, "probe-fallback"))
-          }
-        }
+    if blocks.data_closed {
+      self.pump_sparse_to(None)
+      let blocks = self.row_blocks.unwrap()
+      if blocks.complete &&
+        blocks.ensure_meta_doc(self.budget.xml_depth, self.budget.entry_bytes)
+        is Some(meta_doc) {
+        self.apply_sparse_meta_doc(sheet_index, meta_doc)
+      }
+      return
+    }
+    if !blocks.tail_meta_checked {
+      let doc_opt = self.read_stored_tail_meta_doc(blocks)
+      let blocks = self.row_blocks.unwrap()
+      blocks.tail_meta_checked = true
+      blocks.tail_meta_doc = doc_opt
+    }
+    if self.row_blocks.unwrap().tail_meta_doc is Some(meta_doc) {
+      self.apply_sparse_meta_doc(sheet_index, meta_doc)
+    }
+    return
+  }
+  // Deflate worksheet: only pump to EOF when the entry is small enough to stay cheap.
+  let identity = self.opc.entry_identity(blocks.part)
+  if identity.compressed <= SparseSmallDeflateBytes &&
+    identity.decoded <= SparseSmallDeflateBytes {
+    self.pump_sparse_to(None)
+    let blocks = self.row_blocks.unwrap()
+    if blocks.complete &&
+      blocks.ensure_meta_doc(self.budget.xml_depth, self.budget.entry_bytes)
+      is Some(meta_doc) {
+      self.apply_sparse_meta_doc(sheet_index, meta_doc)
     }
   }
-  check_one(self.normal_font)
-  check_one(self.styles[0].font)
-  for fk in requested_fonts {
-    check_one(fk)
-  }
-  (Some((probe, eff_profile)), subs, [])
 }
 
 ///|
@@ -274,6 +250,7 @@ fn Session::render_sheet_page_target(
   page_1based : Int32,
   transparent : Bool,
   strict_fonts : Bool,
+  images : @layout.Images?,
 ) -> (Json, Bytes) raise @failure.Failure {
   guard page_1based >= 1 else {
     @failure.reject("invalid-page", "Page number must be >= 1", part=sheet_id)
@@ -284,16 +261,26 @@ fn Session::render_sheet_page_target(
     self.sheets[index].cells.is_empty() {
     self.load_deferred_sheet(index)
   }
-  let current = self.sheets[index]
   let meta_doc = if is_sparse {
-    self.pump_sparse_to(None)
-    self.row_blocks
-    .unwrap()
-    .ensure_meta_doc(self.budget.xml_depth, self.budget.entry_bytes)
-    .unwrap_or(current.document)
+    // A-26: Print pagination requires exact <pageSetup> and full used range
+    // on both large Deflate and large Stored sparse worksheets.
+    if self.row_blocks is Some(blocks) &&
+      blocks.part == sheet_id &&
+      !blocks.complete {
+      self.pump_sparse_to(None)
+    }
+    let blocks = self.row_blocks.unwrap()
+    let doc = match
+      blocks.ensure_meta_doc(self.budget.xml_depth, self.budget.entry_bytes) {
+      Some(doc) => doc
+      None => blocks.tail_meta_doc.unwrap_or(self.sheets[index].document)
+    }
+    self.apply_sparse_meta_doc(index, doc)
+    doc
   } else {
-    current.document
+    self.sheets[index].document
   }
+  let current = self.sheets[index]
   guard sheet_has_explicit_print_setup(
     self,
     index,
@@ -337,7 +324,7 @@ fn Session::render_sheet_page_target(
           ]
         }
     }
-    let (cells_map, r_styles, _, r_heights) = self.read_sparse_areas_full(
+    let (cells_map, r_styles, r_hidden, r_heights) = self.read_sparse_areas_full(
       index,
       target_areas,
       max_cells=32768,
@@ -345,6 +332,7 @@ fn Session::render_sheet_page_target(
       collect_row_heights=true,
       cache_tag=9,
     )
+    let current = self.sheets[index]
     let parsed_meta = Sheet::read(
       current.id,
       current.name,
@@ -366,6 +354,9 @@ fn Session::render_sheet_page_target(
     }
     for _, cols in cell_cols {
       cols.sort()
+    }
+    for r in r_hidden {
+      r_heights[r] = 0.0
     }
     let dims = dimensions_with_row_heights(parsed_meta.dimensions, r_heights)
     self.sheets[index] = {
@@ -450,6 +441,7 @@ fn Session::render_sheet_page_target(
     "range": range.map(Json::string).unwrap_or(Json::null()),
   }
   finish_render_scene(
+    self,
     target_json,
     self.revision,
     base_page.width,
@@ -461,6 +453,8 @@ fn Session::render_sheet_page_target(
     degradations,
     primitives,
     probe.font_info(),
+    images,
+    trailing_metadata_complete=true,
   )
 }
 
@@ -565,102 +559,6 @@ fn Session::paint_fallback_cells(
 }
 
 ///|
-fn Session::render_chart_target(
-  self : Session,
-  current : Sheet,
-  sheet_id : String,
-  range : String?,
-  transparent : Bool,
-  strict_fonts : Bool,
-) -> (Json, Bytes) raise @failure.Failure {
-  if range is Some(_) {
-    @failure.reject(
-      "invalid-address",
-      "Chart sheets do not support cell ranges",
-      part=sheet_id,
-    )
-  }
-  let (font_res, font_subs, degradations) = self.resolve_render_fonts(
-    [],
-    strict_fonts,
-  )
-  let dimensions = match font_res {
-    Some((probe, eff_profile)) =>
-      self.resolved_dimensions(current, probe, eff_profile)
-    None => current.dimensions.resolved(7.0, current.view.formulas)
-  }
-  let objects = self.sheet_objects(current, dimensions) catch {
-    @failure.Failure(code="limit-exceeded", ..) as err => raise err
-    @failure.Failure(message~, ..) => {
-      degradations.push("unrendered-objects:" + message)
-      []
-    }
-  }
-  let visible_objects = objects.filter(o => o.visible)
-  let mut width = 640.0
-  let mut height = 400.0
-  for obj in visible_objects {
-    width = width.max(obj.rect.x + obj.rect.width)
-    height = height.max(obj.rect.y + obj.rect.height)
-  }
-  width = width.min(14400.0).max(1.0)
-  height = height.min(14400.0).max(1.0)
-  let region_clip : @layout.Border = { x: 0.0, y: 0.0, width, height, }
-  let primitives : Array[@layout.PositionedPrimitive] = []
-  if !transparent {
-    primitives.push(
-      Rectangle({ x: 0.0, y: 0.0, width, height, color: "ffffff", }),
-    )
-  }
-  primitives.push(Clip(region_clip))
-  if font_res is Some((probe, eff_profile)) {
-    let chart_tiles = if visible_objects.any(o => o.chart is Some(_)) {
-      Some(
-        self.chart_tiles(current.id, probe, eff_profile, None, visible_objects),
-      )
-    } else {
-      None
-    }
-    for obj in visible_objects {
-      obj.paint(
-        primitives,
-        obj.rect,
-        probe,
-        eff_profile,
-        view=true,
-        chart_tiles~,
-      )
-    }
-  } else if !visible_objects.is_empty() {
-    degradations.push("objects-skipped-missing-fonts")
-  }
-  primitives.push(Restore)
-  let fonts = match font_res {
-    Some((probe, _)) => probe.font_info()
-    None => []
-  }
-  let target_json : Json = {
-    "kind": Json("sheet"),
-    "sheetId": Json(sheet_id),
-    "range": Json::null(),
-    "thumbnail": Json(true),
-  }
-  finish_render_scene(
-    target_json,
-    self.revision,
-    width,
-    height,
-    0.0,
-    0.0,
-    transparent,
-    font_subs,
-    degradations,
-    primitives,
-    fonts,
-  )
-}
-
-///|
 pub fn Session::render_sheet_target(
   self : Session,
   sheet_id : String,
@@ -671,6 +569,7 @@ pub fn Session::render_sheet_target(
   strict_fonts~ : Bool = false,
   max_rows~ : Int32 = 40,
   max_cols~ : Int32 = 16,
+  images? : @layout.Images,
 ) -> (Json, Bytes) raise @failure.Failure {
   let index = self.find_sheet_index_no_load(sheet_id)
   let initial_sheet = self.sheets[index]
@@ -683,7 +582,7 @@ pub fn Session::render_sheet_target(
   }
   if page_1based is Some(p) {
     return self.render_sheet_page_target(
-      index, sheet_id, range, p, transparent, strict_fonts,
+      index, sheet_id, range, p, transparent, strict_fonts, images,
     )
   }
   guard max_rows >= 1 &&
@@ -701,10 +600,14 @@ pub fn Session::render_sheet_target(
   if !is_sparse && initial_sheet.deferred && initial_sheet.cells.is_empty() {
     self.load_deferred_sheet(index)
   }
-  let current = self.sheets[index]
-  if current.is_chart() {
+  if self.sheets[index].is_chart() {
     return self.render_chart_target(
-      current, sheet_id, range, transparent, strict_fonts,
+      self.sheets[index],
+      sheet_id,
+      range,
+      transparent,
+      strict_fonts,
+      images,
     )
   }
   let target_range : Range = match range {
@@ -718,17 +621,21 @@ pub fn Session::render_sheet_target(
       }
   }
   if is_sparse {
-    self.pump_sparse_to(Some(target_range.bottom))
+    // A-05: Ensure trailing mergeCells and sheetProtection metadata are loaded before reading.
+    self.ensure_sparse_meta_loaded(index)
   }
-  let current = self.sheets[index]
   let mut extra_cells : Map[(Int32, Int32), Cell]? = None
   let mut extra_row_styles : Map[Int32, Int32]? = None
   let mut sparse_heights : Map[Int32, Double] = Map([])
   if is_sparse {
+    let cur_before = self.sheets[index]
     let blocks = self.row_blocks.unwrap()
-    let (zh, drh) = sparse_row_height_defaults(current, current.dimensions)
+    let (zh, drh) = sparse_row_height_defaults(
+      cur_before,
+      cur_before.dimensions,
+    )
     let extra_meta_rows = edited_rows_in_range(
-      current.sparse_edits,
+      cur_before.sparse_edits,
       target_range,
     )
     let raw = self.read_sparse_rect_raw(
@@ -742,16 +649,17 @@ pub fn Session::render_sheet_target(
       zero_height=zh,
       cache_tag=10,
     )
-    let overlaid = overlay_sparse_rect(current, target_range, raw.cells)
+    let cur_after = self.sheets[index]
+    let overlaid = overlay_sparse_rect(cur_after, target_range, raw.cells)
     for r in raw.hidden_rows {
       raw.row_heights[r] = 0.0
     }
     if blocks.zero_height {
-      for coord, _ in current.sparse_edits {
+      for coord, _ in cur_after.sparse_edits {
         if coord.0 >= target_range.top &&
           coord.0 <= target_range.bottom &&
           !raw.row_heights.contains(coord.0) &&
-          current.dimensions.rows.size(coord.0) == 0.0 {
+          cur_after.dimensions.rows.size(coord.0) == 0.0 {
           raw.row_heights[coord.0] = blocks.default_row_height
         }
       }
@@ -760,6 +668,8 @@ pub fn Session::render_sheet_target(
     extra_row_styles = Some(raw.row_styles)
     sparse_heights = raw.row_heights
   }
+  // A-05: Re-read self.sheets[index] after any install_row_window / sparse load.
+  let current = self.sheets[index]
   let requested_fonts : Array[String] = []
   let seen_styles : Set[Int32] = Set([])
   if extra_cells is Some(ec) {
@@ -781,6 +691,10 @@ pub fn Session::render_sheet_target(
   let (font_res, font_subs, degradations) = self.resolve_render_fonts(
     requested_fonts, strict_fonts,
   )
+  let trailing_meta_complete = self.sheet_merges_complete(sheet_id)
+  if !trailing_meta_complete {
+    degradations.push("trailing-sheet-metadata-deferred")
+  }
   let mut dimensions = match font_res {
     Some((probe, eff_profile)) =>
       self.resolved_dimensions(current, probe, eff_profile)
@@ -818,15 +732,14 @@ pub fn Session::render_sheet_target(
   }
   let x0 = dimensions.columns.position(target_range.left)
   let y0 = dimensions.rows.position(target_range.top)
-  let width = (dimensions.columns.position(target_range.right + 1) - x0)
-    .min(14400.0)
-    .max(1.0)
-  let height = (dimensions.rows.position(target_range.bottom + 1) - y0)
-    .min(14400.0)
-    .max(1.0)
+  let raw_width = dimensions.columns.position(target_range.right + 1) - x0
+  let raw_height = dimensions.rows.position(target_range.bottom + 1) - y0
+  // A-16: Reject ranges exceeding the engine dimension cap instead of silently clamping.
+  let (width, height) = check_render_dimensions(raw_width, raw_height, sheet_id)
   let region_clip : @layout.Border = { x: 0.0, y: 0.0, width, height, }
   let objects = self.sheet_objects(current, dimensions) catch {
-    @failure.Failure(code="limit-exceeded", ..) as err => raise err
+    @failure.Failure(code="limit-exceeded" | "source-range-required", ..) as err =>
+      raise err
     @failure.Failure(message~, ..) => {
       degradations.push("unrendered-objects:" + message)
       []
@@ -981,6 +894,7 @@ pub fn Session::render_sheet_target(
     "thumbnail": Json(range is None),
   }
   finish_render_scene(
+    self,
     target_json,
     self.revision,
     width,
@@ -992,5 +906,7 @@ pub fn Session::render_sheet_target(
     degradations,
     primitives,
     fonts,
+    images,
+    trailing_metadata_complete=trailing_meta_complete,
   )
 }

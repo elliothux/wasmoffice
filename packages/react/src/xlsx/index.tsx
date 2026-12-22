@@ -1,7 +1,12 @@
 import type { SpreadsheetEditor } from "@wasmoffice/xlsx/web";
 import { observeXlsx, xlsxCatalog } from "./editor-observers.js";
 import { mountProduct, ProductEditor } from "@wasmoffice/ui";
-import type { EditorEvents, Product } from "@wasmoffice/ui/types";
+import type {
+  EditorEvents,
+  Locale,
+  OpenDocumentOptions,
+  Product,
+} from "@wasmoffice/ui/types";
 import { xlsxMessage } from "./xlsx-message.js";
 export { xlsxMessage as localizeError } from "./xlsx-message.js";
 import { prepareFile } from "./file.js";
@@ -19,6 +24,39 @@ import { messages } from "@wasmoffice/ui/messages";
 import type { EditorOptions, MountedEditor } from "./types.js";
 export type * from "./types.js";
 import { XlsxFormula, XlsxStatistics } from "./xlsx-formula.js";
+function mergeOptions(
+  base: EditorOptions,
+  locale: Locale,
+  overrides?: OpenDocumentOptions,
+): EditorOptions {
+  if (!overrides?.options) return { ...base, locale };
+  const next = overrides.options;
+  return {
+    document: base.document,
+    ...(base.budget !== undefined ? { budget: base.budget } : {}),
+    ...(next.resources !== undefined ? { resources: next.resources } : {}),
+    ...(next.recovery !== undefined ? { recovery: next.recovery } : {}),
+    ...(next.theme !== undefined ? { theme: next.theme } : {}),
+    locale,
+    ...(next.mode !== undefined ? { mode: next.mode } : {}),
+    ...(next.allowDropOpen !== undefined
+      ? { allowDropOpen: next.allowDropOpen }
+      : {}),
+    ...(next.slots !== undefined ? { slots: next.slots } : {}),
+    ...(next.commands !== undefined ? { commands: next.commands } : {}),
+    ...(next.revealPolicy !== undefined
+      ? { revealPolicy: next.revealPolicy }
+      : {}),
+    ...(next.onSave !== undefined ? { onSave: next.onSave } : {}),
+    ...(next.onOpen !== undefined ? { onOpen: next.onOpen } : {}),
+    ...(next.signal !== undefined ? { signal: next.signal } : {}),
+    ...(next.styleNonce !== undefined ? { styleNonce: next.styleNonce } : {}),
+    ...(next.commentAuthor !== undefined
+      ? { commentAuthor: next.commentAuthor }
+      : {}),
+  };
+}
+
 function product(
   options: EditorOptions,
 ): Product<SpreadsheetEditor> & { format: "xlsx" } {
@@ -40,10 +78,22 @@ function product(
       { kind: "csv", label: "exportCsv" },
       { kind: "csv-selection", label: "exportCsvSelection" },
     ],
-    prepare: (document, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, document, parent, signal),
-    prepareFile: (file, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, file, parent, signal),
+    prepare: (document, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        document,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
+    prepareFile: (file, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        file,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
     selectionKey: (editor) => JSON.stringify(editor.currentState.selection),
     tabs: () => xlsxTabs,
     contextActions: xlsxContextActions,

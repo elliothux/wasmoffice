@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/protocol/pdf"
 
 import {
@@ -165,6 +165,9 @@ pub fn ExportPdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub(all) struct ExtractPdfBlocksRequest {
   page : @common.RequestInt
   includeHidden : Bool?
+  startIndex : @common.RequestInt?
+  limit : @common.RequestInt?
+  maxBytes : @common.RequestInt?
 }
 pub fn ExtractPdfBlocksRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -178,6 +181,10 @@ pub(all) struct ExtractPdfBlocksResult {
   rotation : Int32
   displayMatrix : PdfMatrix
   blocks : Array[PdfExtractedBlock]
+  nextIndex : @common.RequiredNullable[Int32]
+  hasMore : Bool
+  truncated : Bool
+  endReason : String
   reason : @common.RequiredNullable[String]
   uncertainColumns : Bool
   diagnostics : Array[String]
@@ -226,6 +233,7 @@ pub(all) struct ImagePdfRequest {
   layoutId : @common.RequestInt
   key : String
   size : PdfImageSize?
+  maxBytes : @common.RequestInt?
 }
 pub fn ImagePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -792,11 +800,13 @@ pub(all) struct PdfRenderTargetImage {
   width : Int32
   height : Int32
   encoding : String
+  rawBytes : Int32?
 }
 
 pub(all) struct PdfRenderTargetMeta {
   target : PdfRenderTargetTarget
   revision : Int32
+  layoutId : Int32?
   width : Double
   height : Double
   cropBox : Array[Double]
@@ -939,6 +949,10 @@ pub(all) struct RenderPdfTargetRequest {
   rect : PdfRenderRect?
   transparent : Bool?
   strictFonts : Bool?
+  profile : @common.RequestProfile?
+  maxImageBytes : @common.RequestInt?
+  maxSceneBytes : @common.RequestInt?
+  deferFlateDecode : Bool?
 }
 pub fn RenderPdfTargetRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1058,6 +1072,7 @@ pub(all) struct SearchPdfStructuredRequest {
   matchCase : Bool?
   limit : @common.RequestInt?
   startPage : @common.RequestInt?
+  endPage : @common.RequestInt?
 }
 pub fn SearchPdfStructuredRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 

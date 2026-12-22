@@ -80,6 +80,7 @@ export interface RenderedImage {
   readonly fontSubstitutions: readonly RenderFontSubstitution[];
   readonly degradations: readonly RenderDegradation[];
   readonly bytes: Uint8Array;
+  readonly trailingMetadataComplete?: boolean | undefined;
 }
 
 export interface RenderOptions extends NodeCallOptions {
@@ -365,6 +366,9 @@ function toRenderedImage(
     fontSubstitutions: reply.fontSubstitutions,
     degradations: reply.degradations,
     bytes: new Uint8Array(reply.bytes),
+    ...(reply.trailingMetadataComplete !== undefined
+      ? { trailingMetadataComplete: reply.trailingMetadataComplete }
+      : {}),
   };
 }
 
@@ -396,6 +400,8 @@ export async function renderTarget(
     request,
     options.signal !== undefined ? { signal: options.signal } : undefined,
   );
+  checkAborted(options.signal);
+  handle.assertReaderVersion();
   return toRenderedImage(handle.format, reply, options.target);
 }
 
@@ -450,6 +456,8 @@ export async function renderThumbnail(
     request,
     options?.signal !== undefined ? { signal: options.signal } : undefined,
   );
+  checkAborted(options?.signal);
+  handle.assertReaderVersion();
   return toRenderedImage(handle.format, reply);
 }
 
@@ -465,177 +473,97 @@ export function renderPages(
   const pinnedRevision = handle.revision;
   const pinnedFontGeneration = handle.fontGeneration;
   const callerSignal = options?.signal;
-  const streamController = new AbortController();
 
-  const onCallerAbort = () => {
-    streamController.abort(callerSignal?.reason);
-  };
-  if (callerSignal) {
-    if (callerSignal.aborted) {
-      streamController.abort(callerSignal.reason);
-    } else {
-      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
-    }
-  }
-
-  let finished = false;
-  let initialized = false;
-  let targetsQueue: WorkerRenderTarget[] = [];
-  let cursor = 0;
-  let currentPage = 1;
-  let effectiveTo: number | undefined;
-  let validatedLimits: ReturnType<typeof resolveRenderBudgetLimits> | undefined;
-  let output: "png" | "rgba" = "png";
-  let background: "white" | "transparent" = "white";
-
-  const cleanup = () => {
-    finished = true;
-    callerSignal?.removeEventListener("abort", onCallerAbort);
-  };
-
-  const assertStillValid = () => {
-    if (handle.isClosed) {
-      cleanup();
-      throw closedSessionError();
-    }
-    if (callerSignal?.aborted || streamController.signal.aborted) {
-      cleanup();
-      throw abortedError();
-    }
-    if (
-      handle.revision !== pinnedRevision ||
-      handle.fontGeneration !== pinnedFontGeneration
-    ) {
-      cleanup();
-      throw new DocumentError(
-        "stale-session",
-        "Document revision or font generation changed during renderPages stream",
-        "",
-        -1,
-        "draw",
-      );
-    }
-  };
-
-  const initialize = async () => {
-    const ob = validateOutputAndBackground(
-      options?.output,
-      options?.background,
-    );
-    output = ob.output;
-    background = ob.background;
-    validateScaleAndMaxEdge(options?.scale, options?.maxEdge);
-    validatedLimits = resolveRenderBudgetLimits(options?.limits);
-    const maxPages = validatedLimits.maxStreamPages;
-
-    const from = options?.from ?? 1;
-    validatePositiveIndex(from, "from");
-    const to = options?.to;
-    if (to !== undefined) {
-      validatePositiveIndex(to, "to");
-      if (to < from) {
-        throw invalidRenderOp(
-          `renderPages "to" (${to}) must be >= "from" (${from})`,
-        );
-      }
-      if (to - from + 1 > maxPages) {
-        throw new DocumentError(
-          "limit-exceeded",
-          `Requested page count (${to - from + 1}) exceeds maxStreamPages (${maxPages})`,
-          "",
-          -1,
-          "draw",
-        );
+  async function* generate(): AsyncGenerator<RenderedImage, void, undefined> {
+    const streamController = new AbortController();
+    const onCallerAbort = () => {
+      streamController.abort(callerSignal?.reason);
+    };
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        streamController.abort(callerSignal.reason);
+      } else {
+        callerSignal.addEventListener("abort", onCallerAbort, { once: true });
       }
     }
 
-    if (handle.format === "xlsx") {
+    const assertStillValid = () => {
+      if (handle.isClosed) {
+        throw closedSessionError();
+      }
+      if (callerSignal?.aborted || streamController.signal.aborted) {
+        throw abortedError();
+      }
+      handle.assertReaderVersion();
       if (
-        typeof options?.sheetId !== "string" ||
-        options.sheetId.length === 0
+        handle.revision !== pinnedRevision ||
+        handle.fontGeneration !== pinnedFontGeneration
       ) {
-        throw invalidRenderOp(
-          "renderPages for xlsx requires a non-empty sheetId and explicit print pagination setup",
+        throw new DocumentError(
+          "stale-session",
+          "Document revision or font generation changed during renderPages stream",
+          "",
+          -1,
+          "draw",
         );
       }
-      currentPage = from;
-      effectiveTo = to;
-    } else if (handle.format === "pdf") {
-      const q = await handle.executeRaw<PdfQuery>(
-        { operation: "queryPdf" },
-        { signal: streamController.signal },
-      );
+    };
+
+    try {
       assertStillValid();
-      const total = q.pages.length;
-      if (total === 0 || from > total) {
-        throw new DocumentError(
-          "invalid-page",
-          `PDF start page ${from} is out of range 1..${total}`,
-          "",
-          -1,
-          "draw",
-        );
-      }
-      const resolvedTo = to ?? total;
-      if (resolvedTo > total) {
-        throw new DocumentError(
-          "invalid-page",
-          `PDF end page ${resolvedTo} exceeds pageCount ${total}`,
-          "",
-          -1,
-          "draw",
-        );
-      }
-      if (resolvedTo - from + 1 > maxPages) {
-        throw new DocumentError(
-          "limit-exceeded",
-          `Requested page count (${resolvedTo - from + 1}) exceeds maxStreamPages (${maxPages})`,
-          "",
-          -1,
-          "draw",
-        );
-      }
-      currentPage = from;
-      effectiveTo = resolvedTo;
-    } else if (handle.format === "pptx") {
-      const q = await handle.executeRaw<PptxQuery>(
-        { operation: "queryPptx" },
-        { signal: streamController.signal },
+      const { output, background } = validateOutputAndBackground(
+        options?.output,
+        options?.background,
       );
-      assertStillValid();
-      const total = q.slides.length;
-      const allowHidden = options?.allowHidden ?? false;
-      if (to === undefined && options?.from === undefined) {
-        targetsQueue = [];
-        for (let i = 0; i < total; i++) {
-          const slide = q.slides[i]!;
-          if (allowHidden || !slide.hidden) {
-            targetsQueue.push({ kind: "slide", slide: i + 1 });
-          }
-        }
-        if (targetsQueue.length === 0) {
-          throw new DocumentError(
-            "no-visible-target",
-            "Presentation has no visible slides",
-            "",
-            -1,
-            "draw",
+      validateScaleAndMaxEdge(options?.scale, options?.maxEdge);
+      const validatedLimits = resolveRenderBudgetLimits(options?.limits);
+      const maxPages = validatedLimits.maxStreamPages;
+
+      const from = options?.from ?? 1;
+      validatePositiveIndex(from, "from");
+      const to = options?.to;
+      if (to !== undefined) {
+        validatePositiveIndex(to, "to");
+        if (to < from) {
+          throw invalidRenderOp(
+            `renderPages "to" (${to}) must be >= "from" (${from})`,
           );
         }
-        if (targetsQueue.length > maxPages) {
+        if (to - from + 1 > maxPages) {
           throw new DocumentError(
             "limit-exceeded",
-            `Requested slide count (${targetsQueue.length}) exceeds maxStreamPages (${maxPages})`,
+            `Requested page count (${to - from + 1}) exceeds maxStreamPages (${maxPages})`,
             "",
             -1,
             "draw",
           );
         }
-      } else {
-        if (from > total) {
+      }
+
+      let targetsQueue: WorkerRenderTarget[] = [];
+      let currentPage = from;
+      let effectiveTo: number | undefined = to;
+
+      if (handle.format === "xlsx") {
+        if (
+          typeof options?.sheetId !== "string" ||
+          options.sheetId.length === 0
+        ) {
+          throw invalidRenderOp(
+            "renderPages for xlsx requires a non-empty sheetId and explicit print pagination setup",
+          );
+        }
+      } else if (handle.format === "pdf") {
+        const q = await handle.executeRaw<PdfQuery>(
+          { operation: "queryPdf" },
+          { signal: streamController.signal },
+        );
+        assertStillValid();
+        const total = q.pages.length;
+        if (total === 0 || from > total) {
           throw new DocumentError(
-            "invalid-slide",
-            `Slide start ${from} is out of range 1..${total}`,
+            "invalid-page",
+            `PDF start page ${from} is out of range 1..${total}`,
             "",
             -1,
             "draw",
@@ -644,8 +572,8 @@ export function renderPages(
         const resolvedTo = to ?? total;
         if (resolvedTo > total) {
           throw new DocumentError(
-            "invalid-slide",
-            `Slide end ${resolvedTo} exceeds slideCount ${total}`,
+            "invalid-page",
+            `PDF end page ${resolvedTo} exceeds pageCount ${total}`,
             "",
             -1,
             "draw",
@@ -654,128 +582,152 @@ export function renderPages(
         if (resolvedTo - from + 1 > maxPages) {
           throw new DocumentError(
             "limit-exceeded",
-            `Requested slide count (${resolvedTo - from + 1}) exceeds maxStreamPages (${maxPages})`,
+            `Requested page count (${resolvedTo - from + 1}) exceeds maxStreamPages (${maxPages})`,
             "",
             -1,
             "draw",
           );
         }
-        targetsQueue = [];
-        for (let s = from; s <= resolvedTo; s++) {
-          targetsQueue.push({ kind: "slide", slide: s });
+        effectiveTo = resolvedTo;
+      } else if (handle.format === "pptx") {
+        const q = await handle.executeRaw<PptxQuery>(
+          { operation: "queryPptx" },
+          { signal: streamController.signal },
+        );
+        assertStillValid();
+        const total = q.slides.length;
+        const allowHidden = options?.allowHidden ?? false;
+        if (to === undefined && options?.from === undefined) {
+          targetsQueue = [];
+          for (let i = 0; i < total; i++) {
+            const slide = q.slides[i]!;
+            if (allowHidden || !slide.hidden) {
+              targetsQueue.push({ kind: "slide", slide: i + 1 });
+            }
+          }
+          if (targetsQueue.length === 0) {
+            throw new DocumentError(
+              "no-visible-target",
+              "Presentation has no visible slides",
+              "",
+              -1,
+              "draw",
+            );
+          }
+          if (targetsQueue.length > maxPages) {
+            throw new DocumentError(
+              "limit-exceeded",
+              `Requested slide count (${targetsQueue.length}) exceeds maxStreamPages (${maxPages})`,
+              "",
+              -1,
+              "draw",
+            );
+          }
+        } else {
+          if (from > total) {
+            throw new DocumentError(
+              "invalid-slide",
+              `Slide start ${from} is out of range 1..${total}`,
+              "",
+              -1,
+              "draw",
+            );
+          }
+          const resolvedTo = to ?? total;
+          if (resolvedTo > total) {
+            throw new DocumentError(
+              "invalid-slide",
+              `Slide end ${resolvedTo} exceeds slideCount ${total}`,
+              "",
+              -1,
+              "draw",
+            );
+          }
+          if (resolvedTo - from + 1 > maxPages) {
+            throw new DocumentError(
+              "limit-exceeded",
+              `Requested slide count (${resolvedTo - from + 1}) exceeds maxStreamPages (${maxPages})`,
+              "",
+              -1,
+              "draw",
+            );
+          }
+          targetsQueue = [];
+          for (let s = from; s <= resolvedTo; s++) {
+            targetsQueue.push({ kind: "slide", slide: s });
+          }
         }
       }
-    } else {
-      // docx: pageCount comes back with page `from` (zero extra layout calls).
-      currentPage = from;
-      effectiveTo = to;
+
+      let cursor = 0;
+      while (true) {
+        assertStillValid();
+        let workerTarget: WorkerRenderTarget;
+        if (handle.format === "pptx") {
+          if (cursor >= targetsQueue.length) break;
+          workerTarget = targetsQueue[cursor]!;
+        } else if (handle.format === "xlsx") {
+          if (effectiveTo !== undefined && currentPage > effectiveTo) break;
+          workerTarget = {
+            kind: "sheetPage",
+            sheetId: options!.sheetId!,
+            page: currentPage,
+            ...(options?.range !== undefined ? { range: options.range } : {}),
+          };
+        } else {
+          if (effectiveTo !== undefined && currentPage > effectiveTo) break;
+          workerTarget = { kind: "page", page: currentPage };
+        }
+
+        const request: RenderRasterRequest = {
+          target: workerTarget,
+          output,
+          background,
+          ...(options?.scale !== undefined ? { scale: options.scale } : {}),
+          ...(options?.maxEdge !== undefined
+            ? { maxEdge: options.maxEdge }
+            : {}),
+          strictFonts: options?.strictFonts ?? false,
+          allowHidden: options?.allowHidden ?? false,
+          limits: validatedLimits,
+        };
+
+        const reply = await handle.renderRaster(request, {
+          signal: streamController.signal,
+        });
+        assertStillValid();
+
+        if (
+          (handle.format === "docx" || handle.format === "xlsx") &&
+          effectiveTo === undefined &&
+          reply.totalCount !== undefined
+        ) {
+          if (reply.totalCount - from + 1 > maxPages) {
+            throw new DocumentError(
+              "limit-exceeded",
+              `Total page count (${reply.totalCount - from + 1}) exceeds maxStreamPages (${maxPages})`,
+              "",
+              -1,
+              "draw",
+            );
+          }
+          effectiveTo = reply.totalCount;
+        }
+
+        if (handle.format === "pptx") {
+          cursor += 1;
+        } else {
+          currentPage += 1;
+        }
+
+        assertStillValid();
+        yield toRenderedImage(handle.format, reply);
+      }
+    } finally {
+      streamController.abort(abortedError());
+      callerSignal?.removeEventListener("abort", onCallerAbort);
     }
+  }
 
-    initialized = true;
-  };
-
-  return {
-    [Symbol.asyncIterator](): AsyncIterator<RenderedImage> {
-      return {
-        async next(): Promise<IteratorResult<RenderedImage>> {
-          if (finished) return { value: undefined, done: true };
-          assertStillValid();
-
-          if (!initialized) {
-            await initialize();
-            assertStillValid();
-          }
-
-          let workerTarget: WorkerRenderTarget;
-          if (handle.format === "pptx") {
-            if (cursor >= targetsQueue.length) {
-              cleanup();
-              return { value: undefined, done: true };
-            }
-            workerTarget = targetsQueue[cursor]!;
-          } else if (handle.format === "xlsx") {
-            if (effectiveTo !== undefined && currentPage > effectiveTo) {
-              cleanup();
-              return { value: undefined, done: true };
-            }
-            workerTarget = {
-              kind: "sheetPage",
-              sheetId: options!.sheetId!,
-              page: currentPage,
-              ...(options?.range !== undefined ? { range: options.range } : {}),
-            };
-          } else {
-            if (effectiveTo !== undefined && currentPage > effectiveTo) {
-              cleanup();
-              return { value: undefined, done: true };
-            }
-            workerTarget = { kind: "page", page: currentPage };
-          }
-
-          const request: RenderRasterRequest = {
-            target: workerTarget,
-            output,
-            background,
-            ...(options?.scale !== undefined ? { scale: options.scale } : {}),
-            ...(options?.maxEdge !== undefined
-              ? { maxEdge: options.maxEdge }
-              : {}),
-            strictFonts: options?.strictFonts ?? false,
-            allowHidden: options?.allowHidden ?? false,
-            ...(validatedLimits !== undefined
-              ? { limits: validatedLimits }
-              : {}),
-          };
-
-          const reply = await handle.renderRaster(request, {
-            signal: streamController.signal,
-          });
-          assertStillValid();
-
-          if (
-            (handle.format === "docx" || handle.format === "xlsx") &&
-            effectiveTo === undefined &&
-            reply.totalCount !== undefined
-          ) {
-            const from = options?.from ?? 1;
-            const maxPages = validatedLimits!.maxStreamPages;
-            if (reply.totalCount - from + 1 > maxPages) {
-              cleanup();
-              throw new DocumentError(
-                "limit-exceeded",
-                `Total page count (${reply.totalCount - from + 1}) exceeds maxStreamPages (${maxPages})`,
-                "",
-                -1,
-                "draw",
-              );
-            }
-            effectiveTo = reply.totalCount;
-          }
-
-          if (handle.format === "pptx") {
-            cursor += 1;
-            if (cursor >= targetsQueue.length) {
-              cleanup();
-            }
-          } else {
-            currentPage += 1;
-            if (effectiveTo !== undefined && currentPage > effectiveTo) {
-              cleanup();
-            }
-          }
-
-          return {
-            value: toRenderedImage(handle.format, reply),
-            done: false,
-          };
-        },
-
-        async return(): Promise<IteratorResult<RenderedImage>> {
-          streamController.abort(abortedError());
-          cleanup();
-          return { value: undefined, done: true };
-        },
-      };
-    },
-  };
+  return generate();
 }

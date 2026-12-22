@@ -68,8 +68,11 @@ export interface XlsxQuery {
     range: CellRange;
     address: string;
     anchor: string;
+    focus?: string | undefined;
     /** Selected rectangles in order, with the active rectangle last. */
     areas: CellRange[];
+    /** Exact anchor and focus cells per selected rectangle, in the same order as `areas`. */
+    areaEndpoints?: { anchor: string; focus: string }[] | undefined;
   };
   canUndo: boolean;
   canRedo: boolean;

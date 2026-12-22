@@ -3,7 +3,7 @@ fn p26_p28_operations() -> Array[@common.OperationSpec] {
   [
     xop(
       "inspectXlsxFull",
-      "EmptyRequest",
+      "InspectXlsxFullRequest",
       "InspectXlsxFullResult",
       access=ReadOnly,
       revision=NoRevision,

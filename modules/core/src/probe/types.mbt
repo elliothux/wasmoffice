@@ -163,10 +163,41 @@ priv enum ProbeRead {
 }
 
 ///|
+/// Reusable cache of inflated ZIP metadata entries and cumulative read totals across ranged probe retries.
+pub struct ProbeCache {
+  mut metadata_inflated_bytes : Int32
+  inflated_entries : Map[String, Bytes]
+  mut bytes_read : Int64
+  mut range_requests : Int32
+  fetched_ranges : Set[(Int64, Int32)]
+}
+
+///|
+pub fn ProbeCache::new() -> ProbeCache {
+  {
+    metadata_inflated_bytes: 0,
+    inflated_entries: Map([]),
+    bytes_read: 0L,
+    range_requests: 0,
+    fetched_ranges: Set([]),
+  }
+}
+
+///|
+pub fn ProbeCache::clear(self : ProbeCache) -> Unit {
+  self.metadata_inflated_bytes = 0
+  self.inflated_entries.clear()
+  self.bytes_read = 0L
+  self.range_requests = 0
+  self.fetched_ranges.clear()
+}
+
+///|
 priv struct ProbeReader {
   size : Int64
   read_at : (Int64, Int32) -> BytesView raise @failure.Failure
   budget : ProbeBudget
+  cache : ProbeCache?
   mut bytes_read : Int64
   mut range_requests : Int32
   mut metadata_inflated_bytes : Int32
@@ -182,14 +213,20 @@ fn ProbeReader::new(
   size : Int64,
   read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
   budget : ProbeBudget,
+  cache? : ProbeCache,
 ) -> ProbeReader {
+  let (initial_bytes, initial_requests, initial_inflated) = match cache {
+    Some(c) => (c.bytes_read, c.range_requests, c.metadata_inflated_bytes)
+    None => (0L, 0, 0)
+  }
   {
     size,
     read_at,
     budget,
-    bytes_read: 0L,
-    range_requests: 0,
-    metadata_inflated_bytes: 0,
+    cache,
+    bytes_read: initial_bytes,
+    range_requests: initial_requests,
+    metadata_inflated_bytes: initial_inflated,
     header: None,
     missing: [],
     diagnostics: [],
@@ -252,14 +289,30 @@ fn ProbeReader::read(
     let start = offset.to_int()
     return Ok(hdr[start:start + length])
   }
-  if self.range_requests >= self.budget.max_range_requests ||
-    length.to_int64() > self.budget.max_read_bytes - self.bytes_read {
+  let already_fetched = match self.cache {
+    Some(c) => c.fetched_ranges.contains((offset, length))
+    None => false
+  }
+  if !already_fetched &&
+    (
+      self.range_requests >= self.budget.max_range_requests ||
+      length.to_int64() > self.budget.max_read_bytes - self.bytes_read
+    ) {
     self.add_missing(item)
     return BudgetExceeded
   }
-  self.range_requests += 1
-  self.bytes_read += length.to_int64()
   let bytes = (self.read_at)(offset, length)
+  // Charge each distinct host range read once after it succeeds so retries
+  // neither lose prior charges nor double-count replayed cached ranges.
+  if !already_fetched {
+    self.range_requests += 1
+    self.bytes_read += length.to_int64()
+    if self.cache is Some(c) {
+      c.range_requests = self.range_requests
+      c.bytes_read = self.bytes_read
+      c.fetched_ranges.insert((offset, length))
+    }
+  }
   guard bytes.length() == length else {
     @failure.reject(
       "truncated-source",

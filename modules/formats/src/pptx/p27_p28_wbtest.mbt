@@ -599,3 +599,301 @@ test "P26/P28 inspect_full detects modifyVerifier and extract_blocks enforces li
     }),
   )
 }
+
+///|
+test "Wave 1 A-17 master deduplication is deterministic across batchSize=1 and batchSize=10, A-21 includes docProps metadata" {
+  let (deck, saved) = p27_p28_make_deck()
+  defer deck.close()
+  let all_batch = deck.extract_blocks(
+    start_slide=1,
+    limit=10,
+    include_master=true,
+  )
+  guard all_batch is { "blocks": Array(all_blocks), .. } else {
+    fail("Expected all_batch blocks")
+  }
+  let mut all_master_count = 0
+  for b in all_blocks {
+    if b is { "objects": Array(objs), .. } {
+      for o in objs {
+        if o is { "source": "master", .. } {
+          all_master_count += 1
+        }
+      }
+    }
+  }
+  assert_true(all_master_count >= 1)
+  let s1 = deck.extract_blocks(start_slide=1, limit=1, include_master=true)
+  let s2 = deck.extract_blocks(start_slide=2, limit=1, include_master=true)
+  guard s1 is { "blocks": [b1], .. } && s2 is { "blocks": [b2], .. } else {
+    fail("Expected single slide blocks")
+  }
+  assert_eq(b1, all_blocks[0])
+  assert_eq(b2, all_blocks[1])
+  let mut split_master_count = 0
+  for b in [b1, b2] {
+    if b is { "objects": Array(objs), .. } {
+      for o in objs {
+        if o is { "source": "master", .. } {
+          split_master_count += 1
+        }
+      }
+    }
+  }
+  assert_eq(split_master_count, all_master_count)
+
+  // A-21: inspect_full includes extracted docProps metadata without reported counts
+  let budget = @archive.Budget::default()
+  let opc = @opc.Package::open(saved, budget)
+  defer opc.close()
+  let rels_path = "_rels/.rels"
+  let rels_src = @utf8.decode(opc.read(rels_path)).replace(
+    old="</Relationships>",
+    new="<Relationship Id=\"coreProps\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/><Relationship Id=\"appProps\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/></Relationships>",
+  )
+  let core_xml = "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\"><dc:title>Board Deck</dc:title><dc:creator>Dana</dc:creator><dc:subject>Q4</dc:subject></cp:coreProperties>"
+  let app_xml = "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>Keynote</Application><Slides>999</Slides></Properties>"
+  let ct_path = "[Content_Types].xml"
+  let ct_src = @utf8.decode(opc.read(ct_path)).replace(
+    old="</Types>",
+    new="<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/><Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/></Types>",
+  )
+  let with_props = Session::open(
+    opc.save(
+      Map([
+        (ct_path, @utf8.encode(ct_src)),
+        (rels_path, @utf8.encode(rels_src)),
+        ("docProps/core.xml", @utf8.encode(core_xml)),
+        ("docProps/app.xml", @utf8.encode(app_xml)),
+      ]),
+    ),
+    budget,
+  )
+  defer with_props.close()
+  let report = with_props.inspect_full()
+  guard report
+    is {
+      "metadata": {
+        "title": "Board Deck",
+        "author": "Dana",
+        "subject": "Q4",
+        "application": "Keynote",
+        ..
+      },
+      ..
+    } else {
+    fail("Expected PPTX inspect_full docProps metadata")
+  }
+
+  // A-20/A-21: ranged PPTX inspect_full propagates source-range-required for docProps
+  let ranged_bytes = opc.save(
+    Map([
+      (ct_path, @utf8.encode(ct_src)),
+      (rels_path, @utf8.encode(rels_src)),
+      ("docProps/core.xml", @utf8.encode(core_xml)),
+      ("docProps/app.xml", @utf8.encode(app_xml)),
+    ]),
+  )
+  let available : Set[(Int64, Int32)] = Set([])
+  let read_at = (offset : Int64, length : Int32) => {
+    if !available.contains((offset, length)) {
+      @failure.reject(
+        "source-range-required",
+        "Need range",
+        part="\{length}",
+        offset=offset.to_int(),
+      )
+    }
+    ranged_bytes[offset.to_int():offset.to_int() + length]
+  }
+  let mut ranged_sess : Session? = None
+  let mut ranged_report : Json? = None
+  let mut supplies = 0
+  for _ in 0..<128 {
+    let mut needed : (Int64, Int32)? = None
+    if ranged_sess is None {
+      let opened = Some(
+        Session::open_reader(ranged_bytes.length().to_int64(), read_at, budget),
+      ) catch {
+        @failure.Failure(code="source-range-required", part~, offset~, ..) => {
+          needed = Some((offset.to_int64(), @string.parse_int(part)))
+          None
+        }
+        err => raise err
+      }
+      if opened is Some(s) {
+        ranged_sess = Some(s)
+      } else {
+        available.insert(needed.unwrap())
+        supplies += 1
+        continue
+      }
+    }
+    let s = ranged_sess.unwrap()
+    let rep = Some(s.inspect_full()) catch {
+      @failure.Failure(code="source-range-required", part~, offset~, ..) => {
+        needed = Some((offset.to_int64(), @string.parse_int(part)))
+        None
+      }
+      err => {
+        s.close()
+        raise err
+      }
+    }
+    if rep is Some(r) {
+      ranged_report = Some(r)
+      s.close()
+      break
+    }
+    available.insert(needed.unwrap())
+    supplies += 1
+  }
+  assert_true(supplies >= 1)
+  guard ranged_report is Some({ "metadata": { "title": "Board Deck", .. }, .. }) else {
+    fail("Expected ranged PPTX inspect_full metadata")
+  }
+}
+
+///|
+test "B-02/B-03 PPTX render_target defers PNG pixel decode and emits imageDimensions" {
+  let budget = @archive.Budget::default()
+  let session = Session::create(budget)
+  defer session.close()
+  let probe = @layout.TextProbe::new()
+  defer probe.close()
+  let pixels : Bytes = [
+    255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255, 10, 20, 30,
+    255, 40, 50, 60, 255,
+  ]
+  let png = @image.encode_png(3, 2, pixels)
+  ignore(
+    session.edit_objects(
+      session.revision,
+      InsertImage(png, 20, 20, 90, 60),
+      probe,
+      Map([]),
+    ),
+  )
+  let store = @layout.Images::new()
+  let (meta, scene) = session.render_target(1, probe~, images=store)
+  assert_true(scene.length() >= 28)
+  guard meta
+    is {
+      "images": Array([String(identity), ..]),
+      "imageDimensions": Array(
+        [{ "key": String(dim_key), "width": 3, "height": 2, .. }, ..],
+      ),
+      ..
+    } else {
+    fail("Expected image identity and imageDimensions: \{meta.stringify()}")
+  }
+  assert_eq(dim_key, identity)
+  let key = store.source_key(identity).unwrap()
+  // B-02: pixels MUST NOT be eagerly decoded during render_target().
+  assert_false(store.has_pixels(key))
+  let (_, prepared) = session.prepare_image(key, store, max_bytes=64)
+  assert_true(prepared is Some({ width: 3, height: 2, .. }))
+  assert_true(store.has_pixels(key))
+}
+
+///|
+test "C-12 measure_text_range matches selectionPptx geometry without mutating session selection" {
+  let font_bytes = @fs.read_file_to_bytes(
+    "../../examples/web-sdk/fonts/LiberationSans-Regular.ttf",
+  ) catch {
+    _ => return
+  }
+  let budget = @archive.Budget::default()
+  let shape = object_markup("2", "rect", 40, 40, 320, 80, "Alpha and Beta").replace(
+    old="Arial",
+    new="Liberation Sans",
+  )
+  let session = p19_test_slide(shape, budget)
+  defer session.close()
+  let probe = @layout.TextProbe::new()
+  defer probe.close()
+  ignore(probe.add_font(font_bytes, "liberation-sans"))
+  let profile = Map([("Liberation Sans", "liberation-sans")])
+  let sel_before = session.selection
+  let last_before = session.last_slide
+  let rev_before = session.revision
+  let hist_before = session.history.length()
+  let slide = session.source_slide(session.slides[0].tree.part)
+  let paths = slide_object_paths(slide)
+  let object_path = paths.get(slide.objects[0].id).unwrap()
+  let measured = session.measure_text_range(
+    1,
+    object_path,
+    10,
+    14,
+    probe~,
+    profile~,
+  )
+  assert_false(measured.is_empty())
+  assert_true(session.selection == sel_before)
+  assert_eq(session.last_slide, last_before)
+  assert_eq(session.revision, rev_before)
+  assert_eq(session.history.length(), hist_before)
+  // Compare directly against selection_geometry (selectionPptx) for [10, 14).
+  let (layout, _) = session.layout(probe, profile, @layout.Images::new())
+  let layout_id = match layout {
+    { "id": Number(n, ..), .. } => n.to_int()
+    { "layoutId": Number(n, ..), .. } => n.to_int()
+    _ => fail("Expected layout id: \{layout.stringify()}")
+  }
+  ignore(
+    session.select(
+      session.revision,
+      slide.tree.part,
+      slide.objects[0].id,
+      "text",
+      10,
+      14,
+    ),
+  )
+  let sel_geom = session.selection_geometry(layout_id)
+  guard sel_geom is { "rects": Array(sel_rects), .. } else {
+    fail("Expected rects in selection_geometry")
+  }
+  assert_eq(measured.length(), sel_rects.length())
+  for i in 0..<measured.length() {
+    guard measured[i]
+      is {
+        "x": Number(mx, ..),
+        "y": Number(my, ..),
+        "width": Number(mw, ..),
+        "height": Number(mh, ..),
+        ..
+      } else {
+      fail("Invalid measured rect")
+    }
+    assert_true(mw > 0.0 && mh > 0.0)
+    guard sel_rects[i] is Array(pts) && !pts.is_empty() else {
+      fail("Invalid selection polygon")
+    }
+    let mut min_x = 1.0e30
+    let mut min_y = 1.0e30
+    let mut max_x = -1.0e30
+    let mut max_y = -1.0e30
+    for pt in pts {
+      if pt is { "x": Number(px, ..), "y": Number(py, ..), .. } {
+        if px < min_x {
+          min_x = px
+        }
+        if px > max_x {
+          max_x = px
+        }
+        if py < min_y {
+          min_y = py
+        }
+        if py > max_y {
+          max_y = py
+        }
+      }
+    }
+    assert_true((mx - min_x).abs() < 1.0e-6)
+    assert_true((my - min_y).abs() < 1.0e-6)
+    assert_true((mw - (max_x - min_x)).abs() < 1.0e-6)
+    assert_true((mh - (max_y - min_y)).abs() < 1.0e-6)
+  }
+}

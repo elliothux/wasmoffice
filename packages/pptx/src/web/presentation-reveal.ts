@@ -1,24 +1,36 @@
+import { DocumentError } from "@wasmoffice/wasm/abi/session";
 import type {
   DocumentLocation,
   PptxAnchor,
+  PptxDocumentLocation,
   RevealResult,
 } from "@wasmoffice/wasm/inspect";
 import type { EditorSnapshot } from "@wasmoffice/web-core/editor-state";
 import {
+  resolveEffectiveRevealViewPolicy,
+  resolveRevealHostPolicy,
   validateRevealLocation,
   type HighlightRect,
+  type RevealHostPolicy,
   type RevealOptions,
   type RevealOverlay,
+  type RevealValidationContext,
 } from "@wasmoffice/web-core/reveal";
 import type { PptxObject, PptxQuery, PptxSelection } from "../core/pptx.js";
+import type { PptxClient } from "./pptx.js";
 
 export interface PresentationRevealHost {
+  readonly client: PptxClient;
+  readonly signal: AbortSignal;
   state(): PptxQuery;
   snapshot(): EditorSnapshot<PptxQuery>;
   contentVersion(): string | undefined;
   initialRevision: number;
+  recoveredFromJournal(): boolean;
+  revealPolicy(): RevealHostPolicy;
   dirty(): boolean;
   scale(): number;
+  profile(): Record<string, string>;
   viewport: HTMLElement;
   canvas: HTMLCanvasElement;
   overlay(): RevealOverlay;
@@ -32,6 +44,20 @@ export interface PresentationRevealHost {
 interface SlideResolution {
   readonly slide: PptxQuery["slides"][number];
   readonly index: number;
+}
+
+interface ActivePptxReveal {
+  readonly revision: number;
+  readonly slideId: string;
+  readonly anchor: PptxAnchor;
+  readonly location: PptxDocumentLocation;
+  readonly measuredRects: readonly HighlightRect[] | undefined;
+  readonly hasRects: boolean;
+  showing: boolean;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function resolveSlide(
@@ -73,29 +99,40 @@ function pptxObjectSourcePrefix(object: PptxObject): string {
   return "";
 }
 
+function computePptxObjectPath(
+  object: PptxObject,
+  byId: ReadonlyMap<string, PptxObject>,
+): string {
+  const segments = [pptxObjectLocalId(object)];
+  let parentId = object.parent;
+  for (let depth = 0; parentId && depth < 32; depth++) {
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    segments.push(pptxObjectLocalId(parent));
+    parentId = parent.parent;
+  }
+  return `${pptxObjectSourcePrefix(object)}${segments.reverse().join("/")}`;
+}
+
 export function resolvePptxObjectByPath(
   objects: readonly PptxObject[],
   objectPath: string,
 ): PptxObject | undefined {
-  const byId = new Map<string, PptxObject>();
-  for (const object of objects) {
-    if (!byId.has(object.id)) byId.set(object.id, object);
-  }
-  for (const object of objects) {
-    const segments = [pptxObjectLocalId(object)];
-    let parentId = object.parent;
-    let depth = 0;
-    while (parentId && depth < 32) {
-      const parent = byId.get(parentId);
-      if (!parent) break;
-      segments.push(pptxObjectLocalId(parent));
-      parentId = parent.parent;
-      depth++;
-    }
-    const computedPath = `${pptxObjectSourcePrefix(object)}${segments.reverse().join("/")}`;
-    if (computedPath === objectPath) return object;
-  }
-  return byId.get(objectPath);
+  const byId = new Map(objects.map((object) => [object.id, object]));
+  return (
+    objects.find((o) => computePptxObjectPath(o, byId) === objectPath) ??
+    byId.get(objectPath)
+  );
+}
+
+function canonicalPptxObjectPath(
+  objects: readonly PptxObject[],
+  object: PptxObject,
+): string {
+  return computePptxObjectPath(
+    object,
+    new Map(objects.map((entry) => [entry.id, entry])),
+  );
 }
 
 function geometryBounds(
@@ -127,6 +164,29 @@ function geometryBounds(
     width: Math.max(0, maxX - minX),
     height: Math.max(0, maxY - minY),
   };
+}
+
+function scaleMeasuredRects(
+  measured: readonly HighlightRect[],
+  scale: number,
+): HighlightRect[] {
+  return measured
+    .filter(
+      (rect) =>
+        Number.isFinite(rect.x) &&
+        Number.isFinite(rect.y) &&
+        Number.isFinite(rect.width) &&
+        Number.isFinite(rect.height) &&
+        rect.width > 0 &&
+        rect.height > 0,
+    )
+    .map((rect) => ({
+      x: rect.x * scale,
+      y: rect.y * scale,
+      width: rect.width * scale,
+      height: rect.height * scale,
+    }))
+    .filter((rect) => rect.width > 0 && rect.height > 0);
 }
 
 function resolveObjectBounds(
@@ -203,6 +263,74 @@ function validTextOffsets(
   return true;
 }
 
+function isMasterObjectPath(objectPath: string): boolean {
+  return objectPath.startsWith("master:") || objectPath.startsWith("layout:");
+}
+
+function computeHighlightRectsForState(
+  state: PptxQuery,
+  anchor: PptxAnchor,
+  scale: number,
+): HighlightRect[] {
+  if (anchor.objectPath === "") {
+    const width = state.width * scale;
+    const height = state.height * scale;
+    if (width <= 0 || height <= 0) return [];
+    return [{ x: 0, y: 0, width, height }];
+  }
+  if (anchor.objectPath === "notes") return [];
+  const target = resolvePptxObjectByPath(state.objects, anchor.objectPath);
+  if (!target) return [];
+  const bounds = resolveObjectBounds(target, state.objects);
+  if (!bounds) return [];
+  const scaledRect: HighlightRect = {
+    x: bounds.x * scale,
+    y: bounds.y * scale,
+    width: bounds.width * scale,
+    height: bounds.height * scale,
+  };
+  return scaledRect.width > 0 && scaledRect.height > 0 ? [scaledRect] : [];
+}
+
+function matchExtractedObject(
+  objects: readonly unknown[],
+  objectPath: string,
+): { hidden: boolean; text: string | undefined; path: string } | undefined {
+  for (const raw of objects) {
+    if (!isRecord(raw)) continue;
+    const loc = isRecord(raw.location) ? raw.location : undefined;
+    const anchor = isRecord(loc?.anchor) ? loc.anchor : undefined;
+    const canonical =
+      (typeof raw.objectPath === "string" && raw.objectPath) ||
+      (typeof loc?.objectPath === "string" && loc.objectPath) ||
+      (typeof anchor?.objectPath === "string" && anchor.objectPath) ||
+      objectPath;
+    if (
+      raw.objectPath === objectPath ||
+      loc?.objectPath === objectPath ||
+      anchor?.objectPath === objectPath ||
+      raw.id === objectPath
+    ) {
+      return {
+        hidden: raw.hidden === true,
+        text: typeof raw.text === "string" ? raw.text : undefined,
+        path: canonical,
+      };
+    }
+    if (Array.isArray(raw.children)) {
+      const nested = matchExtractedObject(raw.children, objectPath);
+      if (nested) return nested;
+    }
+  }
+  return undefined;
+}
+
+function readExtractedNotesText(notes: unknown): string | undefined {
+  if (typeof notes === "string") return notes;
+  if (isRecord(notes) && typeof notes.text === "string") return notes.text;
+  return undefined;
+}
+
 function scrollRectIntoViewport(
   viewport: HTMLElement,
   canvas: HTMLElement,
@@ -237,182 +365,597 @@ function scrollRectIntoViewport(
   }
 }
 
-export async function revealPresentation(
-  host: PresentationRevealHost,
-  location: DocumentLocation,
-  options?: RevealOptions,
-): Promise<RevealResult> {
-  options?.signal?.throwIfAborted();
-  const generation = host.nextGeneration();
-  const validationError = validateRevealLocation(location, {
-    format: "pptx",
-    contentVersion: host.contentVersion(),
-    sessionId: host.snapshot().documentId,
-    revision: host.state().revision,
-    initialRevision: host.initialRevision,
-    dirty: host.dirty(),
-    allowHidden: true,
-    allowNotes: true,
-  });
-  if (validationError) return validationError;
-  if (location.format !== "pptx") {
+export class PresentationRevealController {
+  private active: ActivePptxReveal | undefined;
+  private scrollBound = false;
+  private committedGeneration = 0;
+  private disposed = false;
+
+  constructor(private readonly host: PresentationRevealHost) {}
+
+  private buildContext(): RevealValidationContext {
     return {
-      status: "unsupported",
-      reason: "Document location format does not match current document",
-      location,
+      format: "pptx",
+      contentVersion: this.host.contentVersion(),
+      sessionId: this.host.snapshot().documentId,
+      revision: this.host.state().revision,
+      initialRevision: this.host.initialRevision,
+      recoveredFromJournal: this.host.recoveredFromJournal(),
+      dirty: this.host.dirty(),
+      ...resolveRevealHostPolicy(this.host.revealPolicy()),
     };
   }
 
-  const initialState = host.state();
-  const resolvedSlide = resolveSlide(initialState, location.anchor);
-  if (!resolvedSlide) {
-    return {
-      status: "not-found",
-      reason: "Target slide does not exist",
-      location,
-    };
-  }
-  if (
-    resolvedSlide.slide.hidden &&
-    location.viewPolicy?.includeHidden !== true
-  ) {
-    return {
-      status: "forbidden",
-      reason: "Target slide is hidden",
-      location,
-    };
+  private ensureScrollListener(): void {
+    if (this.scrollBound || this.disposed || this.host.signal.aborted) return;
+    this.scrollBound = true;
+    this.host.viewport.addEventListener("scroll", () => this.sync(), {
+      signal: this.host.signal,
+      passive: true,
+    });
   }
 
-  const previousSlide = initialState.slide;
-  const previousSelection = structuredClone(initialState.selection);
-  const switchedSlide = resolvedSlide.slide.id !== previousSlide;
-  if (switchedSlide) {
-    await host.showSlide(resolvedSlide.slide.id);
-  } else {
-    await host.whenIdle();
-  }
-  options?.signal?.throwIfAborted();
-  if (!host.isCurrent(generation)) {
-    return {
-      status: "stale",
-      reason: "Reveal superseded by a newer request",
-      location,
-    };
-  }
-
-  const current = host.state();
-  if (current.slide !== resolvedSlide.slide.id) {
-    return {
-      status: "not-found",
-      reason: "Target slide is no longer available",
-      location,
-    };
-  }
-
-  const rollbackSlide = async (): Promise<void> => {
-    if (switchedSlide && host.isCurrent(generation)) {
-      await host.restoreSelection(previousSelection);
+  sync(): void {
+    const active = this.active;
+    if (!active || this.disposed || this.host.signal.aborted) return;
+    const overlay = this.host.overlay();
+    if (!overlay.isActive && active.showing) {
+      this.active = undefined;
+      return;
     }
-  };
+    const state = this.host.state();
+    if (state.revision !== active.revision || state.slide !== active.slideId) {
+      this.active = undefined;
+      overlay.clear(false);
+      return;
+    }
+    if (!active.hasRects) return;
+    const rects = active.measuredRects
+      ? scaleMeasuredRects(active.measuredRects, this.host.scale())
+      : computeHighlightRectsForState(state, active.anchor, this.host.scale());
+    if (rects.length === 0) {
+      this.active = undefined;
+      overlay.clear(false);
+      return;
+    }
+    active.showing = true;
+    overlay.updateRects(rects);
+  }
 
-  const { objectPath, startUtf16, endUtf16 } = location.anchor;
-  const scale = host.scale();
-  let rects: HighlightRect[] = [];
-  let announcement = `Revealed slide ${location.anchor.slideIndex}`;
+  onPolicyChange(): void {
+    const active = this.active;
+    if (!active || this.disposed || this.host.signal.aborted) return;
+    if (validateRevealLocation(active.location, this.buildContext()) !== null) {
+      this.active = undefined;
+      this.host.overlay().clear(false);
+    }
+  }
 
-  if (objectPath === "") {
-    if (!validTextOffsets(startUtf16, endUtf16)) {
-      await rollbackSlide();
+  private async measureSubRange(
+    slideIndex: number,
+    objectPath: string,
+    startUtf16: number,
+    endUtf16: number,
+    effective: ReturnType<typeof resolveEffectiveRevealViewPolicy>,
+  ): Promise<readonly HighlightRect[] | null> {
+    try {
+      const measured = await this.host.client.execute({
+        operation: "extractPptxBlocks",
+        startSlide: slideIndex,
+        limit: 1,
+        includeHidden: effective.includeHidden,
+        includeNotes: effective.includeNotes,
+        includeMaster: effective.includeMaster,
+        measureRange: { slideIndex, objectPath, startUtf16, endUtf16 },
+        profile: this.host.profile(),
+      });
+      return measured.measuredRects ?? [];
+    } catch (error) {
+      if (
+        error instanceof DocumentError &&
+        (error.code === "invalid-object" ||
+          error.code === "invalid-selection" ||
+          error.code === "invalid-slide")
+      ) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async reveal(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult> {
+    if (this.disposed) throw new Error("Editor is disposed");
+    const callerSignal = options?.signal;
+    const combinedSignal = callerSignal
+      ? AbortSignal.any([this.host.signal, callerSignal])
+      : this.host.signal;
+    combinedSignal.throwIfAborted();
+
+    const preContext = this.buildContext();
+    const validationError = validateRevealLocation(location, preContext);
+    if (validationError) return validationError;
+    if (location.format !== "pptx") {
       return {
-        status: "not-found",
-        reason: "Target text range is invalid",
+        status: "unsupported",
+        reason: "Document location format does not match current document",
         location,
       };
     }
-    rects = [
-      {
-        x: 0,
-        y: 0,
-        width: current.width * scale,
-        height: current.height * scale,
-      },
-    ];
-    if (resolvedSlide.slide.title) {
-      announcement = `Revealed slide ${location.anchor.slideIndex}: ${resolvedSlide.slide.title}`;
-    }
-  } else if (objectPath === "notes") {
-    if (!validTextOffsets(startUtf16, endUtf16, current.notes.text.length)) {
-      await rollbackSlide();
-      return {
-        status: "not-found",
-        reason: "Target speaker notes range does not exist",
-        location,
-      };
-    }
-    announcement = `Revealed speaker notes on slide ${location.anchor.slideIndex}`;
-  } else {
+
+    const pptxLocation: PptxDocumentLocation = location;
+    const effective = resolveEffectiveRevealViewPolicy(
+      pptxLocation.viewPolicy,
+      preContext,
+    );
+    const { anchor } = pptxLocation;
+    const { objectPath, startUtf16, endUtf16 } = anchor;
     if (typeof objectPath !== "string") {
-      await rollbackSlide();
       return {
         status: "not-found",
         reason: "Invalid object path",
         location,
       };
     }
+    if (objectPath === "notes" && !effective.includeNotes) {
+      return {
+        status: "forbidden",
+        reason: "Speaker notes are excluded by current view policy",
+        location,
+      };
+    }
+    if (isMasterObjectPath(objectPath) && !effective.includeMaster) {
+      return {
+        status: "forbidden",
+        reason: "Master and layout objects are excluded by current view policy",
+        location,
+      };
+    }
+
+    const generation = this.host.nextGeneration();
+    const stale = (): RevealResult => ({
+      status: "stale",
+      reason: "Reveal superseded by a newer request",
+      location,
+    });
+    const initialState = this.host.state();
+    const resolvedSlide = resolveSlide(initialState, anchor);
+    if (!resolvedSlide) {
+      return {
+        status: "not-found",
+        reason: "Target slide does not exist",
+        location,
+      };
+    }
+    if (resolvedSlide.slide.hidden && !effective.includeHidden) {
+      return {
+        status: "forbidden",
+        reason: "Target slide is hidden",
+        location,
+      };
+    }
+
+    const previousSlide = initialState.slide;
+    const previousSelection = structuredClone(initialState.selection);
+    const switchedSlide = resolvedSlide.slide.id !== previousSlide;
+    const isObjectAnchor = objectPath !== "" && objectPath !== "notes";
+    const hasSubRange =
+      isObjectAnchor && (startUtf16 !== undefined || endUtf16 !== undefined);
+    let measuredRects: readonly HighlightRect[] | undefined;
+
+    // Pre-validate cross-slide target before mutating the active slide/selection.
+    if (switchedSlide) {
+      const startSlide = resolvedSlide.index + 1;
+      if (startSlide !== anchor.slideIndex) {
+        return {
+          status: "not-found",
+          reason: "Target slide index does not match resolved slide",
+          location,
+        };
+      }
+      const extracted = await this.host.client.execute({
+        operation: "extractPptxBlocks",
+        startSlide,
+        limit: 1,
+        includeHidden: effective.includeHidden,
+        includeNotes: effective.includeNotes,
+        includeMaster: effective.includeMaster,
+      });
+      combinedSignal.throwIfAborted();
+      if (this.disposed || !this.host.isCurrent(generation)) return stale();
+      const recheck = validateRevealLocation(location, this.buildContext());
+      if (recheck) return recheck;
+      const slideBlock = extracted.blocks.find(
+        (b) => b.slideIndex === anchor.slideIndex,
+      );
+      if (!slideBlock) {
+        return {
+          status: "not-found",
+          reason: "Target slide does not exist",
+          location,
+        };
+      }
+      if (slideBlock.hidden && !effective.includeHidden) {
+        return {
+          status: "forbidden",
+          reason: "Target slide is hidden",
+          location,
+        };
+      }
+      if (objectPath === "") {
+        if (
+          !validTextOffsets(
+            startUtf16,
+            endUtf16,
+            slideBlock.text.length > 0 ? slideBlock.text.length : undefined,
+          )
+        ) {
+          return {
+            status: "not-found",
+            reason: "Target text range is invalid",
+            location,
+          };
+        }
+      } else if (objectPath === "notes") {
+        const notesText = readExtractedNotesText(slideBlock.notes);
+        if (
+          notesText === undefined ||
+          !validTextOffsets(startUtf16, endUtf16, notesText.length)
+        ) {
+          return {
+            status: "not-found",
+            reason: "Target speaker notes range does not exist",
+            location,
+          };
+        }
+      } else {
+        const extractedObj = matchExtractedObject(
+          slideBlock.objects,
+          objectPath,
+        );
+        if (extractedObj) {
+          if (extractedObj.hidden && !effective.includeHidden) {
+            return {
+              status: "forbidden",
+              reason: "Target object is hidden",
+              location,
+            };
+          }
+          if (
+            extractedObj.text !== undefined &&
+            !validTextOffsets(startUtf16, endUtf16, extractedObj.text.length)
+          ) {
+            return {
+              status: "not-found",
+              reason: "Target text range is out of bounds",
+              location,
+            };
+          }
+          if (hasSubRange) {
+            if (!validTextOffsets(startUtf16, endUtf16)) {
+              return {
+                status: "not-found",
+                reason: "Target text range is invalid",
+                location,
+              };
+            }
+            const rangeStart = startUtf16 ?? 0;
+            const rangeEnd = endUtf16 ?? extractedObj.text?.length;
+            if (rangeEnd !== undefined) {
+              const measured = await this.measureSubRange(
+                startSlide,
+                extractedObj.path,
+                rangeStart,
+                rangeEnd,
+                effective,
+              );
+              combinedSignal.throwIfAborted();
+              if (this.disposed || !this.host.isCurrent(generation))
+                return stale();
+              const postMeasureCheck = validateRevealLocation(
+                location,
+                this.buildContext(),
+              );
+              if (postMeasureCheck) return postMeasureCheck;
+              if (measured === null) {
+                return {
+                  status: "not-found",
+                  reason: "Target text range is out of bounds",
+                  location,
+                };
+              }
+              measuredRects = measured;
+            }
+          }
+        }
+      }
+    } else {
+      await this.host.whenIdle();
+      combinedSignal.throwIfAborted();
+      if (this.disposed || !this.host.isCurrent(generation)) return stale();
+      const recheck = validateRevealLocation(location, this.buildContext());
+      if (recheck) return recheck;
+      const sameSlideError = this.validateOnCurrentSlide(
+        this.host.state(),
+        anchor,
+        effective,
+        pptxLocation,
+      );
+      if (sameSlideError) return sameSlideError;
+      if (hasSubRange) {
+        const objects = this.host.state().objects;
+        const target = resolvePptxObjectByPath(objects, objectPath)!;
+        const measured = await this.measureSubRange(
+          resolvedSlide.index + 1,
+          canonicalPptxObjectPath(objects, target),
+          startUtf16 ?? 0,
+          endUtf16 ?? target.text.length,
+          effective,
+        );
+        combinedSignal.throwIfAborted();
+        if (this.disposed || !this.host.isCurrent(generation)) return stale();
+        const postMeasureCheck = validateRevealLocation(
+          location,
+          this.buildContext(),
+        );
+        if (postMeasureCheck) return postMeasureCheck;
+        if (measured === null) {
+          return {
+            status: "not-found",
+            reason: "Target text range is out of bounds",
+            location,
+          };
+        }
+        measuredRects = measured;
+      }
+    }
+
+    let didSwitchSlide = false;
+    const rollbackSlide = async (): Promise<void> => {
+      if (
+        didSwitchSlide &&
+        !this.disposed &&
+        this.committedGeneration < generation &&
+        this.host.state().slide === resolvedSlide.slide.id
+      ) {
+        didSwitchSlide = false;
+        await this.host.restoreSelection(previousSelection).catch(() => {});
+      }
+    };
+
+    const needsShowSlide = this.host.state().slide !== resolvedSlide.slide.id;
+    if (needsShowSlide) {
+      if (combinedSignal.aborted) {
+        callerSignal?.throwIfAborted();
+        throw new DOMException("Aborted", "AbortError");
+      }
+      if (this.disposed || !this.host.isCurrent(generation)) return stale();
+      try {
+        await this.host.showSlide(resolvedSlide.slide.id);
+        didSwitchSlide = true;
+      } catch (error) {
+        if (this.host.state().slide === resolvedSlide.slide.id) {
+          didSwitchSlide = true;
+          await rollbackSlide();
+        }
+        throw error;
+      }
+    }
+
+    if (combinedSignal.aborted) {
+      await rollbackSlide();
+      callerSignal?.throwIfAborted();
+      throw new DOMException("Aborted", "AbortError");
+    }
+    if (this.disposed || !this.host.isCurrent(generation)) {
+      await rollbackSlide();
+      return stale();
+    }
+
+    const postSwitchCheck = validateRevealLocation(
+      location,
+      this.buildContext(),
+    );
+    if (postSwitchCheck) {
+      await rollbackSlide();
+      return postSwitchCheck;
+    }
+
+    const current = this.host.state();
+    if (current.slide !== resolvedSlide.slide.id) {
+      await rollbackSlide();
+      return {
+        status: "not-found",
+        reason: "Target slide is no longer available",
+        location,
+      };
+    }
+
+    const currentCheck = this.validateOnCurrentSlide(
+      current,
+      anchor,
+      effective,
+      pptxLocation,
+    );
+    if (currentCheck) {
+      await rollbackSlide();
+      return currentCheck;
+    }
+
+    const scale = this.host.scale();
+    let rects: HighlightRect[] = [];
+    let announcement = `Revealed slide ${anchor.slideIndex}`;
+
+    if (objectPath === "") {
+      rects = computeHighlightRectsForState(current, anchor, scale);
+      if (rects.length === 0) {
+        await rollbackSlide();
+        return {
+          status: "unsupported",
+          reason: "Slide dimensions are unavailable",
+          location,
+        };
+      }
+      if (resolvedSlide.slide.title) {
+        announcement = `Revealed slide ${anchor.slideIndex}: ${resolvedSlide.slide.title}`;
+      }
+    } else if (objectPath === "notes") {
+      announcement = `Revealed speaker notes on slide ${anchor.slideIndex}`;
+    } else {
+      const target = resolvePptxObjectByPath(current.objects, objectPath)!;
+      if (hasSubRange && measuredRects === undefined) {
+        const measured = await this.measureSubRange(
+          resolvedSlide.index + 1,
+          canonicalPptxObjectPath(current.objects, target),
+          startUtf16 ?? 0,
+          endUtf16 ?? target.text.length,
+          effective,
+        );
+        if (combinedSignal.aborted) {
+          await rollbackSlide();
+          callerSignal?.throwIfAborted();
+          throw new DOMException("Aborted", "AbortError");
+        }
+        if (this.disposed || !this.host.isCurrent(generation)) {
+          await rollbackSlide();
+          return stale();
+        }
+        const postMeasureCheck = validateRevealLocation(
+          location,
+          this.buildContext(),
+        );
+        if (postMeasureCheck) {
+          await rollbackSlide();
+          return postMeasureCheck;
+        }
+        if (measured === null) {
+          await rollbackSlide();
+          return {
+            status: "not-found",
+            reason: "Target text range is out of bounds",
+            location,
+          };
+        }
+        measuredRects = measured;
+      }
+      rects = hasSubRange
+        ? scaleMeasuredRects(measuredRects ?? [], scale)
+        : computeHighlightRectsForState(current, anchor, scale);
+      if (rects.length === 0) {
+        await rollbackSlide();
+        return {
+          status: "unsupported",
+          reason: "Target object bounds are unavailable",
+          location,
+        };
+      }
+      scrollRectIntoViewport(this.host.viewport, this.host.canvas, rects[0]!);
+      const label = target.name || target.kind;
+      announcement = `Revealed ${label} on slide ${anchor.slideIndex}`;
+    }
+
+    if (combinedSignal.aborted) {
+      await rollbackSlide();
+      callerSignal?.throwIfAborted();
+      throw new DOMException("Aborted", "AbortError");
+    }
+    if (this.disposed || !this.host.isCurrent(generation)) {
+      await rollbackSlide();
+      return stale();
+    }
+
+    this.committedGeneration = generation;
+    const overlay = this.host.overlay();
+    if (options?.highlight === false) {
+      this.active = undefined;
+      overlay.clear(false);
+    } else {
+      this.ensureScrollListener();
+      this.active = {
+        revision: current.revision,
+        slideId: current.slide,
+        anchor,
+        location: pptxLocation,
+        measuredRects: hasSubRange ? measuredRects : undefined,
+        hasRects: rects.length > 0,
+        showing: true,
+      };
+      overlay.show(rects, announcement);
+    }
+    return { status: "revealed", location };
+  }
+
+  private validateOnCurrentSlide(
+    current: PptxQuery,
+    anchor: PptxAnchor,
+    effective: ReturnType<typeof resolveEffectiveRevealViewPolicy>,
+    location: PptxDocumentLocation,
+  ): RevealResult | null {
+    const { objectPath, startUtf16, endUtf16 } = anchor;
+    if (objectPath === "") {
+      if (!validTextOffsets(startUtf16, endUtf16)) {
+        return {
+          status: "not-found",
+          reason: "Target text range is invalid",
+          location,
+        };
+      }
+      return null;
+    }
+    if (objectPath === "notes") {
+      if (!effective.includeNotes) {
+        return {
+          status: "forbidden",
+          reason: "Speaker notes are excluded by current view policy",
+          location,
+        };
+      }
+      if (!validTextOffsets(startUtf16, endUtf16, current.notes.text.length)) {
+        return {
+          status: "not-found",
+          reason: "Target speaker notes range does not exist",
+          location,
+        };
+      }
+      return null;
+    }
     const target = resolvePptxObjectByPath(current.objects, objectPath);
     if (!target) {
-      await rollbackSlide();
       return {
         status: "not-found",
         reason: "Target object does not exist on slide",
         location,
       };
     }
-    if (target.hidden && location.viewPolicy?.includeHidden !== true) {
-      await rollbackSlide();
+    if (target.hidden && !effective.includeHidden) {
       return {
         status: "forbidden",
         reason: "Target object is hidden",
         location,
       };
     }
-    if (!validTextOffsets(startUtf16, endUtf16)) {
-      await rollbackSlide();
+    if (!validTextOffsets(startUtf16, endUtf16, target.text.length)) {
       return {
         status: "not-found",
-        reason: "Target text range is invalid",
+        reason: "Target text range is out of bounds",
         location,
       };
     }
     const bounds = resolveObjectBounds(target, current.objects);
-    if (!bounds) {
-      await rollbackSlide();
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) {
       return {
         status: "unsupported",
         reason: "Target object bounds are unavailable",
         location,
       };
     }
-    const scaledRect: HighlightRect = {
-      x: bounds.x * scale,
-      y: bounds.y * scale,
-      width: bounds.width * scale,
-      height: bounds.height * scale,
-    };
-    rects = [scaledRect];
-    scrollRectIntoViewport(host.viewport, host.canvas, scaledRect);
-    const label = target.name || target.kind;
-    announcement = `Revealed ${label} on slide ${location.anchor.slideIndex}`;
+    return null;
   }
 
-  options?.signal?.throwIfAborted();
-  if (!host.isCurrent(generation)) {
-    return {
-      status: "stale",
-      reason: "Reveal superseded by a newer request",
-      location,
-    };
+  dispose(): void {
+    this.disposed = true;
+    this.active = undefined;
   }
-  host.overlay().show(options?.highlight === false ? [] : rects, announcement);
-  return { status: "revealed", location };
 }

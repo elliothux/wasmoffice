@@ -1,11 +1,16 @@
 import { documentFailure } from "@wasmoffice/web-core/connection";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
-import {
-  openHttpRange,
-  type HttpRangeFile,
-} from "@wasmoffice/wasm/range-source";
+import { openHttpRange } from "@wasmoffice/wasm/range-source";
+import { computeBytesDigest } from "@wasmoffice/web-core/reveal";
 import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
-import type { OfficeDocument, OwnedFile, SavedDocument } from "./types.js";
+import type {
+  OfficeDocument,
+  OwnedFile,
+  ResolvedDocumentInput,
+  SavedDocument,
+} from "./types.js";
+
+const maxDigestFileBytes = 16 * 1024 * 1024;
 
 export function checkDocumentInput(
   document: OfficeDocument | File,
@@ -23,29 +28,59 @@ export async function resolveDocumentInput(
   fileLimit: number,
   byteLimit: number,
   signal: AbortSignal,
-): Promise<{
-  source: File | HttpRangeFile | Uint8Array | undefined;
-  ranged?: File | HttpRangeFile;
-  bytes?: Uint8Array;
-  originalBytes?: Uint8Array;
-}> {
-  if (document instanceof File)
-    return document.size > byteLimit
-      ? { source: document, ranged: document }
-      : { source: document, bytes: await readFile(document, signal) };
-  if (document.url === undefined)
-    return document.bytes
-      ? { source: document.bytes, bytes: document.bytes }
-      : { source: undefined };
+  pinned?: ResolvedDocumentInput,
+  initialBytes?: Uint8Array,
+): Promise<ResolvedDocumentInput> {
+  if (pinned) {
+    return pinned;
+  }
+  if (document instanceof File) {
+    if (document.size > byteLimit) {
+      return { source: document, ranged: document };
+    }
+    const bytes = (await readFile(document, signal)).slice();
+    const contentVersion =
+      bytes.byteLength <= maxDigestFileBytes
+        ? await computeBytesDigest(bytes)
+        : undefined;
+    signal.throwIfAborted();
+    return {
+      source: bytes,
+      bytes,
+      originalBytes: bytes,
+      ...(contentVersion !== undefined ? { contentVersion } : {}),
+    };
+  }
+  if (document.url === undefined) {
+    const bytes = initialBytes ?? document.bytes?.slice();
+    if (!bytes) return { source: undefined };
+    const contentVersion = await computeBytesDigest(bytes);
+    signal.throwIfAborted();
+    return {
+      source: bytes,
+      bytes,
+      originalBytes: bytes,
+      contentVersion,
+    };
+  }
   const remote = await openHttpRange(
     document.url,
     fileLimit,
     byteLimit,
     signal,
   );
-  return remote instanceof Uint8Array
-    ? { source: remote, bytes: remote, originalBytes: remote }
-    : { source: remote, ranged: remote };
+  if (remote instanceof Uint8Array) {
+    const snapshot = remote.slice();
+    const contentVersion = await computeBytesDigest(snapshot);
+    signal.throwIfAborted();
+    return {
+      source: snapshot,
+      bytes: snapshot,
+      originalBytes: snapshot,
+      contentVersion,
+    };
+  }
+  return { source: remote, ranged: remote };
 }
 
 export class ConfirmedFile {
@@ -71,7 +106,7 @@ export class ConfirmedFile {
     const bytes =
       document instanceof File
         ? undefined
-        : (document.bytes ?? file.originalBytes);
+        : (file.originalBytes ?? document.bytes);
     const source =
       document instanceof File
         ? document

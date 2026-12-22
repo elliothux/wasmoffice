@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/formats/docx"
 
 import {
@@ -406,7 +406,7 @@ pub fn Session::insert_section_break(Self, Int32, String, probe~ : @layout.TextP
 pub fn Session::insert_shape(Self, Int32, String, Double, Double, String, String, Double, text? : String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_table(Self, Int32, Selection, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_word_art(Self, Int32, String, String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
-pub fn Session::inspect_full(Self, profile? : Map[String, String]) -> @json.Json
+pub fn Session::inspect_full(Self, profile? : Map[String, String], quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::list_catalog(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::markup_images(Self, Int32, String, String, mode? : String, encode_image? : (Bytes) -> @json.Json, prepare_pixels? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::math_expressions(Self, Int32) -> @json.Json raise @failure.Failure
@@ -428,7 +428,7 @@ pub fn Session::paste_html(Self, Int32, Selection, String, @layout.TextProbe, Ma
 pub fn Session::paste_markdown(Self, Int32, Selection, String, @layout.TextProbe, Map[String, String], images? : @layout.Images?, mode? : String) -> @json.Json raise @failure.Failure
 pub fn Session::pdf_positioned(Self, @layout.Layout, @layout.TextProbe) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::pictures(Self, Int32) -> @json.Json raise @failure.Failure
-pub fn Session::prepare_image(Self, String, @layout.Images) -> Bool raise @failure.Failure
+pub fn Session::prepare_image(Self, String, @layout.Images, max_bytes? : Int32) -> Bool raise @failure.Failure
 pub fn Session::preview_ink(Self, Int32, @layout.Layout, Int32, InkStroke) -> @json.Json raise @failure.Failure
 pub fn Session::query(Self) -> @json.Json raise @failure.Failure
 pub fn Session::query_formatting(Self, Int32, Selection, layout? : @layout.Layout) -> @json.Json raise @failure.Failure

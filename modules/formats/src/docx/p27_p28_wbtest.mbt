@@ -592,3 +592,346 @@ test "extract_blocks emits image altText, textbox, footer, and endnote blocks" {
     .any(b => b is { "kind": "endnote", "text": "Endnote Text", .. }),
   )
 }
+
+///|
+test "Wave 1 A-02 cold-start image mapping, A-08 cached cursor, A-09 committed doc, A-10 gridBefore and cell sdt" {
+  let png_bytes = @base64.decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  )
+  let ct = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+    "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+    "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+    "<Default Extension=\"png\" ContentType=\"image/png\"/>" +
+    "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
+    "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>" +
+    "<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>" +
+    "</Types>"
+  let root_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+    "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>" +
+    "</Relationships>"
+  let doc_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+    "<Relationship Id=\"styles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>" +
+    "<Relationship Id=\"settings\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>" +
+    "<Relationship Id=\"img1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/img1.png\"/>" +
+    "</Relationships>"
+  let doc = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" " +
+    "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" " +
+    "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" " +
+    "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
+    "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+    "<w:body>" +
+    "<w:p><w:r><w:t>CommittedText</w:t></w:r>" +
+    "<w:r><w:drawing><wp:inline><wp:extent cx=\"914400\" cy=\"914400\"/><wp:docPr id=\"1\" name=\"Pic1\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:blipFill><a:blip r:embed=\"img1\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>" +
+    "<w:p><w:r><w:t>TailBlock</w:t></w:r></w:p>" +
+    "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>" +
+    "</w:body></w:document>"
+  let session = p27_build_package(
+    Map::from_array([
+      ("[Content_Types].xml", @utf8.encode(ct)),
+      ("_rels/.rels", @utf8.encode(root_rels)),
+      ("word/_rels/document.xml.rels", @utf8.encode(doc_rels)),
+      ("word/document.xml", @utf8.encode(doc)),
+      ("word/styles.xml", @utf8.encode(default_docx_styles())),
+      (
+        "word/settings.xml", b"<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>",
+      ),
+      ("word/media/img1.png", png_bytes),
+    ]),
+  )
+  defer session.close()
+  // A-02: cold-start render_target populates source_key mapping in caller-supplied Images
+  let probe = p27_load_probe()
+  defer probe.close()
+  let images = @layout.Images::new()
+  let profile = Map([("*", "preview-sans")])
+  let (meta, scene) = session.render_target(1, profile~, probe~, images~)
+  assert_true(!scene.is_empty())
+  guard meta is { "images": Array(rendered_imgs), .. } &&
+    rendered_imgs is [String(identity), ..] else {
+    fail("Expected rendered image identity in DOCX render_target meta")
+  }
+  assert_eq(images.source_key(identity), Some("img1"))
+
+  // A-08: incremental cursor caches blocks and stops early for batch_size=1
+  let batch0 = session.extract_blocks(start_index=0, limit=1)
+  guard batch0 is { "blocks": Array(b0), "done": False, "nextIndex": 1, .. } &&
+    b0.length() == 1 else {
+    fail("Expected first incremental DOCX block")
+  }
+  guard session.extracted_blocks_cache is Some(cache) && !cache.complete else {
+    fail("Expected extracted_blocks_cache to stop early before EOF")
+  }
+  let all = session.extract_blocks(start_index=0, limit=20)
+  guard all is { "blocks": Array(_), "done": True, .. } else {
+    fail("Expected complete DOCX extract_blocks")
+  }
+
+  // A-09: uncommitted composition does not leak into extract_blocks / inspect_full / render_target
+  let rev = session.current_revision()
+  let tail_p = session.texts[session.texts.length() - 1].paragraph
+  let pos : Position = {
+    paragraph: tail_p,
+    offset: 0,
+    affinity: "after",
+    bidiLevel: None,
+    frameStart: None,
+  }
+  ignore(session.select(rev, { anchor: pos, focus: pos, }))
+  ignore(session.begin_composition(rev))
+  let comp_id = session.composition_id
+  ignore(session.update_composition(rev, comp_id, "UNCOMMITTED_IME"))
+  assert_true(session.display_document().source().contains("UNCOMMITTED_IME"))
+  let blocks_during_ime = session.extract_blocks(start_index=0, limit=20)
+  assert_false(blocks_during_ime.stringify().contains("UNCOMMITTED_IME"))
+  let inspect_during_ime = session.inspect_full(profile~)
+  assert_false(inspect_during_ime.stringify().contains("UNCOMMITTED_IME"))
+  let (meta_ime, _) = session.render_target(1, profile~, probe~, images~)
+  assert_eq(meta_ime, meta)
+  ignore(session.cancel_composition(rev, comp_id))
+
+  // A-10: gridBefore=2 sets col=2 and w:tc/w:sdt/w:sdtContent/w:p preserves tableMeta
+  let tbl_doc = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
+    "<w:body>" +
+    "<w:tbl><w:tblGrid><w:gridCol w:w=\"1200\"/><w:gridCol w:w=\"1200\"/><w:gridCol w:w=\"1200\"/></w:tblGrid>" +
+    "<w:tr><w:trPr><w:gridBefore w:val=\"2\"/></w:trPr>" +
+    "<w:tc><w:sdt><w:sdtContent><w:p><w:r><w:t>WrappedCell</w:t></w:r></w:p></w:sdtContent></w:sdt></w:tc></w:tr>" +
+    "</w:tbl>" +
+    "<w:sectPr/></w:body></w:document>"
+  let tbl_session = p27_build_package(
+    Map::from_array([
+      ("[Content_Types].xml", @utf8.encode(ct)),
+      ("_rels/.rels", @utf8.encode(root_rels)),
+      ("word/_rels/document.xml.rels", @utf8.encode(doc_rels)),
+      ("word/document.xml", @utf8.encode(tbl_doc)),
+      ("word/styles.xml", @utf8.encode(default_docx_styles())),
+      (
+        "word/settings.xml", b"<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>",
+      ),
+      ("word/media/img1.png", png_bytes),
+    ]),
+  )
+  defer tbl_session.close()
+  let tbl_all = tbl_session.extract_blocks(start_index=0, limit=20)
+  guard tbl_all is { "blocks": Array(tbl_blocks), "done": True, .. } else {
+    fail("Expected complete table extract_blocks")
+  }
+  assert_true(
+    tbl_blocks
+    .iter()
+    .any(b => {
+      b
+      is {
+        "kind": "table-cell",
+        "text": "WrappedCell",
+        "tableMeta": { "row": 0, "col": 2, "rowSpan": 1, "colSpan": 1, .. },
+        ..
+      }
+    }),
+  )
+}
+
+///|
+test "A-08/B-08 DOCX ExtractedBlocksCache stays bounded, clears on completion/search/close/revision" {
+  let ct = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"
+  let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"
+  let body = StringBuilder()
+  body.write_string(
+    "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>",
+  )
+  for i in 0..<300 {
+    body.write_string("<w:p><w:r><w:t>Paragraph \{i} needle</w:t></w:r></w:p>")
+  }
+  body.write_string("<w:sectPr/></w:body></w:document>")
+  let session = p27_build_package(
+    Map::from_array([
+      ("[Content_Types].xml", @utf8.encode(ct)),
+      ("_rels/.rels", @utf8.encode(root_rels)),
+      ("word/document.xml", @utf8.encode(body.to_string())),
+      ("word/styles.xml", @utf8.encode(default_docx_styles())),
+      (
+        "word/settings.xml", b"<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>",
+      ),
+    ]),
+  )
+  defer session.close()
+
+  // Search must use a transient cursor and leave extracted_blocks_cache empty.
+  let hits = session.search_structured("needle", limit=5)
+  guard hits is { "hits": Array(arr), "truncated": True, .. } &&
+    arr.length() == 5 else {
+    fail("Expected 5 truncated hits from DOCX search")
+  }
+  assert_true(session.extracted_blocks_cache is None)
+
+  // Multi-batch iteration keeps sliding window bounded and clears upon completion.
+  let mut idx = 0
+  let mut max_cached = 0
+  for _ in 0..<10 {
+    let batch = session.extract_blocks(start_index=idx, limit=64)
+    if session.extracted_blocks_cache is Some(cache) {
+      max_cached = max_cached.max(cache.blocks.length())
+    }
+    if batch is { "done": True, .. } {
+      break
+    }
+    guard batch is { "nextIndex": Number(n, ..), .. } else {
+      fail("Expected nextIndex")
+    }
+    idx = n.to_int()
+  }
+  assert_true(max_cached <= 256)
+  assert_true(session.extracted_blocks_cache is None)
+
+  // Revision change clears partial cache.
+  ignore(session.extract_blocks(start_index=0, limit=2))
+  assert_true(session.extracted_blocks_cache is Some(_))
+  let rev = session.current_revision()
+  ignore(session.replace(session.texts[0].id, rev, "Updated"))
+  assert_true(session.extracted_blocks_cache is None)
+
+  // close() clears partial cache.
+  ignore(session.extract_blocks(start_index=0, limit=2))
+  assert_true(session.extracted_blocks_cache is Some(_))
+  session.close()
+  assert_true(session.extracted_blocks_cache is None)
+}
+
+///|
+test "R6 B-19 inspect_full quick_only enforces metadata inflate budget and ranged inspect_full returns title" {
+  let budget = @archive.Budget::default()
+  let ct = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>"
+  let root_rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>"
+  let doc = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"
+  let big_desc = "D".repeat(270_000)
+  let big_core = "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>ShouldSkip</dc:title><dc:description>\{big_desc}</dc:description></cp:coreProperties>"
+  let big_zip = p27_build_zip([
+    ("[Content_Types].xml", @utf8.encode(ct), false),
+    ("_rels/.rels", @utf8.encode(root_rels), false),
+    ("word/document.xml", @utf8.encode(doc), false),
+    ("word/styles.xml", @utf8.encode(default_docx_styles()), false),
+    (
+      "word/settings.xml", b"<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>",
+      false,
+    ),
+    ("docProps/core.xml", @utf8.encode(big_core), true),
+  ])
+  let session = Session::open(big_zip, budget)
+  defer session.close()
+  try
+    ignore(session.inspect_full(quick_only=true, max_metadata_inflate_bytes=-1))
+  catch {
+    @failure.Failure(code="invalid-operation", ..) => ()
+    err => raise err
+  } noraise {
+    _ => fail("Expected invalid-operation for negative maxMetadataInflateBytes")
+  }
+  let quick = session.inspect_full(quick_only=true)
+  guard quick
+    is {
+      "status": "incomplete",
+      "depth": "quick",
+      "metadataInflatedBytes": Number(0.0, ..),
+      "missing": Array(missing),
+      "metadata": { "title": Null, .. },
+      "counts": { "paragraphs": { "source": "uncomputed", .. }, .. },
+      ..
+    } else {
+    fail("Unexpected DOCX quick_only inspect_full report: \{quick.stringify()}")
+  }
+  assert_true(missing.contains(Json("docProps/core.xml")))
+  assert_false(
+    session.opc.archive.verified_entries.contains("docProps/core.xml"),
+  )
+  assert_false(session.opc.archive.cache.contains("docProps/core.xml"))
+
+  // Ranged DOCX inspect_full re-raises source-range-required and retrieves title cleanly.
+  let small_core = "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Ranged Docx Title</dc:title></cp:coreProperties>"
+  let small_zip = p27_build_zip([
+    ("[Content_Types].xml", @utf8.encode(ct), false),
+    ("_rels/.rels", @utf8.encode(root_rels), false),
+    ("word/document.xml", @utf8.encode(doc), false),
+    ("word/styles.xml", @utf8.encode(default_docx_styles()), false),
+    (
+      "word/settings.xml", b"<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>",
+      false,
+    ),
+    ("docProps/core.xml", @utf8.encode(small_core), true),
+  ])
+  let available : Set[(Int64, Int32)] = Set([])
+  let read_at = (offset : Int64, length : Int32) => {
+    if !available.contains((offset, length)) {
+      @failure.reject(
+        "source-range-required",
+        "Need range",
+        part="\{length}",
+        offset=offset.to_int(),
+      )
+    }
+    small_zip[offset.to_int():offset.to_int() + length]
+  }
+  fn parse_len(part : String) -> Int32 {
+    let mut val = 0
+    for i in 0..<part.length() {
+      val = val * 10 + part[i].to_int() - 48
+    }
+    val
+  }
+  let mut ranged_opt : Session? = None
+  let mut report_opt : Json? = None
+  for _ in 0..<64 {
+    let mut needed : (Int64, Int32)? = None
+    if ranged_opt is None {
+      let opened = Some(
+        Session::open_reader(
+          small_zip.length().to_int64(),
+          read_at,
+          @archive.Budget::range_file(),
+        ),
+      ) catch {
+        @failure.Failure(code="source-range-required", part~, offset~, ..) => {
+          needed = Some((offset.to_int64(), parse_len(part)))
+          None
+        }
+        err => raise err
+      }
+      match opened {
+        Some(s) => ranged_opt = Some(s)
+        None => {
+          available.insert(needed.unwrap())
+          continue
+        }
+      }
+    }
+    let rs = ranged_opt.unwrap()
+    let rep = Some(rs.inspect_full(quick_only=true)) catch {
+      @failure.Failure(code="source-range-required", part~, offset~, ..) => {
+        needed = Some((offset.to_int64(), parse_len(part)))
+        None
+      }
+      err => {
+        rs.close()
+        raise err
+      }
+    }
+    match rep {
+      Some(val) => {
+        report_opt = Some(val)
+        break
+      }
+      None => available.insert(needed.unwrap())
+    }
+  }
+  let rs = ranged_opt.unwrap()
+  defer rs.close()
+  guard report_opt
+    is Some(
+      {
+        "status": "ok",
+        "depth": "quick",
+        "metadata": { "title": "Ranged Docx Title", .. },
+        ..
+      },
+    ) else {
+    fail("Expected ranged DOCX quick inspect_full to return title")
+  }
+}

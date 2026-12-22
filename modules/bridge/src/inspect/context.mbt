@@ -4,6 +4,7 @@ priv struct InspectReaderState {
   budget : @probe.ProbeBudget
   hint : @probe.ProbeHint
   ranges : @common.RangeInput
+  cache : @probe.ProbeCache
 }
 
 ///|
@@ -119,6 +120,7 @@ pub fn close(context : Context) -> Unit {
   context.output.clear()
   if context.ranged is Some(ranged) {
     ranged.ranges.clear()
+    ranged.cache.clear()
   }
   context.ranged = None
 }
@@ -164,6 +166,7 @@ fn Context::start_inspect_reader(
   let command : StartInspectReaderRequest = @common.request(input)
   if self.ranged is Some(prev) {
     prev.ranges.clear()
+    prev.cache.clear()
     self.ranged = None
   }
   let budget = resolve_budget(
@@ -177,6 +180,7 @@ fn Context::start_inspect_reader(
     budget,
     hint,
     ranges: @common.RangeInput::new(),
+    cache: @probe.ProbeCache::new(),
   })
   { "ready": true }
 }
@@ -191,16 +195,19 @@ fn Context::step_inspect_reader(self : Context) -> Json raise @failure.Failure {
     (off, len) => ranged.ranges.read(off, len),
     budget=ranged.budget,
     hint=ranged.hint,
+    cache=ranged.cache,
   ) catch {
     @failure.Failure(..) as error => {
       ranged.ranges.require_ranges()
       ranged.ranges.clear()
+      ranged.cache.clear()
       self.ranged = None
       raise error
     }
   }
   ranged.ranges.require_ranges()
   ranged.ranges.clear()
+  ranged.cache.clear()
   self.ranged = None
   ToJson::to_json(report)
 }
@@ -223,6 +230,7 @@ fn Context::supply_inspect_range(
 fn Context::cancel_inspect_reader(self : Context) -> Json {
   if self.ranged is Some(ranged) {
     ranged.ranges.clear()
+    ranged.cache.clear()
   }
   self.ranged = None
   { "ok": true }

@@ -3,7 +3,7 @@ fn p26_p28_operations() -> Array[@common.OperationSpec] {
   [
     pop(
       "inspectPptxFull",
-      "EmptyRequest",
+      "InspectPptxFullRequest",
       "PptxInspectFullResult",
       access=ReadOnly,
     ),

@@ -1,16 +1,17 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/core/probe"
 
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
+  "moonbitlang/core/set",
   "wasmoffice/core/failure",
 }
 
 // Values
 pub fn probe_bytes(Bytes, budget? : ProbeBudget, hint? : ProbeHint) -> ProbeReport raise @failure.Failure
 
-pub fn probe_source(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, budget? : ProbeBudget, hint? : ProbeHint) -> ProbeReport raise @failure.Failure
+pub fn probe_source(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, budget? : ProbeBudget, hint? : ProbeHint, cache? : ProbeCache) -> ProbeReport raise @failure.Failure
 
 // Errors
 
@@ -28,6 +29,16 @@ pub(all) struct ProbeBudget {
   max_metadata_inflate_bytes : Int32
 }
 pub fn ProbeBudget::default() -> Self
+
+pub struct ProbeCache {
+  mut metadata_inflated_bytes : Int32
+  inflated_entries : Map[String, Bytes]
+  mut bytes_read : Int64
+  mut range_requests : Int32
+  fetched_ranges : @set.Set[(Int64, Int32)]
+}
+pub fn ProbeCache::clear(Self) -> Unit
+pub fn ProbeCache::new() -> Self
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ProbeCapability {

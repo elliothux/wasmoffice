@@ -56,12 +56,18 @@ fn SearchPattern::matches(
   self : SearchPattern,
   text : String,
   first_only : Bool,
+  grapheme_aligned~ : Bool = false,
 ) -> Array[(Int32, Int32)] {
   let chars : Array[(Int32, Char)] = []
   let mut position = 0
   for ch in text {
     chars.push((position, ch))
     position += if ch.to_int() > 0xffff { 2 } else { 1 }
+  }
+  let boundaries = if grapheme_aligned {
+    @layout.grapheme_boundaries(text)
+  } else {
+    []
   }
   let matches : Array[(Int32, Int32)] = []
   let mut matched = 0
@@ -82,7 +88,14 @@ fn SearchPattern::matches(
     }
     let start = chars[index + 1 - matched].0
     let end = offset + (if ch.to_int() > 0xffff { 2 } else { 1 })
-    if !self.options.wholeCell || (start == 0 && end == text.length()) {
+    if (!self.options.wholeCell || (start == 0 && end == text.length())) &&
+      (
+        !grapheme_aligned ||
+        (
+          boundaries.binary_search(start) is Ok(_) &&
+          boundaries.binary_search(end) is Ok(_)
+        )
+      ) {
       matches.push((start, end))
       if first_only {
         return matches

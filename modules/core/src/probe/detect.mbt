@@ -122,6 +122,7 @@ pub fn probe_source(
   read_at : (Int64, Int32) -> BytesView raise @failure.Failure,
   budget~ : ProbeBudget = ProbeBudget::default(),
   hint~ : ProbeHint = ProbeHint::default(),
+  cache? : ProbeCache,
 ) -> ProbeReport raise @failure.Failure {
   guard size >= 0L else {
     @failure.reject("invalid-source", "Source size must be nonnegative")
@@ -131,7 +132,7 @@ pub fn probe_source(
     budget.max_metadata_inflate_bytes >= 0 else {
     @failure.reject("invalid-budget", "Probe budgets must be nonnegative")
   }
-  let reader = ProbeReader::new(size, read_at, budget)
+  let reader = ProbeReader::new(size, read_at, budget, cache?)
   if size == 0L {
     reader.add_diagnostic(
       "empty-input", "error", "", "Input source is empty", "reject",
@@ -174,7 +175,7 @@ pub fn probe_source(
     }
   }
   reader.header = Some(header)
-  let report = if find_bytes(header, b"%PDF-") is Some(_) {
+  let report = if header.length() >= 5 && header[:5] == b"%PDF-" {
     probe_pdf(reader, header)
   } else if header.length() >= 8 &&
     header[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" {
@@ -186,6 +187,8 @@ pub fn probe_source(
       u32_le(header, 0) == 0x08074b50U
     ) {
     probe_ooxml(reader)
+  } else if find_bytes(header, b"%PDF-") is Some(_) {
+    probe_pdf(reader, header)
   } else {
     reader.add_diagnostic(
       "unknown-format", "info", "", "Input header does not match PDF, OLE, or ZIP signatures",

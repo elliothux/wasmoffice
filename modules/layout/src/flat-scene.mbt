@@ -525,6 +525,98 @@ fn SceneWriter::region_commands(
 }
 
 ///|
+fn min_path_bytes(path : Array[PathSegment], num_bytes : Int64) -> Int64 {
+  let mut total = 4L
+  for segment in path {
+    total += match segment {
+      Move(_, _) | Line(_, _) => 4L + 2L * num_bytes
+      Cubic(_, _, _, _, _, _) => 4L + 6L * num_bytes
+      Close => 4L
+    }
+  }
+  total
+}
+
+///|
+fn min_commands_bytes(
+  commands : Array[DrawCommand],
+  num_bytes : Int64,
+) -> Int64 {
+  let mut total = 0L
+  for cmd in commands {
+    total += match cmd {
+      FillRect(_, ..) => 12L + 4L * num_bytes
+      StrokeRect(_, _, _, ..) => 12L + 5L * num_bytes
+      GradientRect(_, _) => 8L + 4L * num_bytes
+      RadialGradientRect(_, _, ..) => 8L + 10L * num_bytes
+      PatternRect(_, _, mask, _, _, ..) =>
+        16L + 5L * num_bytes + mask.length().to_int64()
+      Glyphs(_, _, _, glyphs) =>
+        12L +
+        2L * num_bytes +
+        glyphs.length().to_int64() * (4L + 2L * num_bytes)
+      Image(_, ..) => 4L
+      Path(path, _, _, _) | TextRule(path, _, _) =>
+        20L + num_bytes + min_path_bytes(path, num_bytes)
+      OutlinedPath(path, _, _, _, outline) =>
+        24L +
+        num_bytes +
+        min_path_bytes(path, num_bytes) +
+        min_path_bytes(outline, num_bytes)
+      FilledOutline(_, _, _, _, outline) =>
+        20L + num_bytes + min_path_bytes(outline, num_bytes)
+      DashedPath(path, _, _, _, pieces) => {
+        let mut piece_bytes = 4L
+        for pts in pieces {
+          piece_bytes += 4L + pts.length().to_int64() * 2L * num_bytes
+        }
+        20L + num_bytes + min_path_bytes(path, num_bytes) + piece_bytes
+      }
+      RectangleDashedPath(path, _, _, _, spans) =>
+        24L +
+        num_bytes +
+        min_path_bytes(path, num_bytes) +
+        spans.length().to_int64() * (8L + 3L * num_bytes)
+      Transform(_) => 4L + 6L * num_bytes
+      ClipRect(_) | GradientClipRect(_, _) => 8L + 4L * num_bytes
+      ImageFrame(_) => 4L + 4L * num_bytes
+      Style(style) => 24L + (4L + style.dash.length().to_int64()) * num_bytes
+      PixelCenters | IntegerScreenGlyphs | Restore => 4L
+      ClipPath(path, _) | GradientClipPath(path, _, _) =>
+        match clip_rectangle(path[:]) {
+          Some(_) => 12L + 4L * num_bytes
+          None => 12L + min_path_bytes(path, num_bytes)
+        }
+      Layer(_, children) =>
+        12L + num_bytes + min_commands_bytes(children, num_bytes)
+      Mask(mask, children, ..) =>
+        32L +
+        min_commands_bytes(mask, num_bytes) +
+        min_commands_bytes(children, num_bytes)
+      Tile(_, _, _, _, _, _, _, children) =>
+        24L + 10L * num_bytes + min_commands_bytes(children, num_bytes)
+      CachedDrawing(_, body) => 16L + min_commands_bytes(body, num_bytes)
+    }
+  }
+  total
+}
+
+///|
+/// Lower-bound estimate of encoded flat scene size in bytes without allocating
+/// command/string buffers. Never exceeds the actual encoded byte length.
+pub fn min_flat_scene_bytes(
+  regions : Array[DrawingRegion],
+  wide~ : Bool = false,
+) -> Int64 {
+  let num_bytes = if wide { 8L } else { 4L }
+  let mut total = 28L
+  for region in regions {
+    total += 28L + min_commands_bytes(region.commands, num_bytes)
+  }
+  total
+}
+
+///|
 /// Encode the scene as little-endian region offsets, numeric command words,
 /// and a per-scene UTF-8 string table. PDF may request double coordinates.
 pub fn flat_scene(

@@ -57,6 +57,7 @@ export interface ProtocolCreatedDocxStyle {
 
 export interface ProtocolDecodeDocxImageRequest {
   readonly key: string;
+  readonly maxBytes?: number | undefined;
 }
 
 export interface ProtocolDeleteStyleRequest {
@@ -860,6 +861,9 @@ export interface ProtocolInsertSectionBreakRequest {
 
 export interface ProtocolInspectDocxFullRequest {
   readonly profile?: Readonly<Record<string, string>> | undefined;
+  readonly quickOnly?: boolean | undefined;
+  readonly maxMetadataInflateBytes?: number | undefined;
+  readonly maxReadBytes?: number | undefined;
 }
 
 export interface ProtocolLayoutRequest {

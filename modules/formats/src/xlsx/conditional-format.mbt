@@ -58,7 +58,7 @@ fn Session::conditional_rules(
     }
   }
   try {
-    let tree = Tree::sheet_metadata(current.document, [
+    let tree = Tree::sheet_metadata(self.sparse_metadata_doc(current), [
       "conditionalFormatting", "extLst",
     ])
     let rules : Array[ConditionalRule] = []

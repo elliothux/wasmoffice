@@ -3,7 +3,12 @@ import { observePdf, pdfCatalog } from "./editor-observers.js";
 import { propertyTask } from "./panels.js";
 import { mountProduct, ProductEditor } from "@wasmoffice/ui";
 import { PdfMarqueeBanner, PdfNavigationBar } from "./pdf-view-controls.js";
-import type { EditorEvents, Product } from "@wasmoffice/ui/types";
+import type {
+  EditorEvents,
+  Locale,
+  OpenDocumentOptions,
+  Product,
+} from "@wasmoffice/ui/types";
 import { pdfReason } from "./pdf-messages.js";
 export { pdfReason as localizeError } from "./pdf-messages.js";
 import { prepareFile } from "./file.js";
@@ -17,6 +22,40 @@ import {
 import { PageList } from "./pdf-pages.js";
 import type { EditorOptions, MountedEditor } from "./types.js";
 export type * from "./types.js";
+function mergeOptions(
+  base: EditorOptions,
+  locale: Locale,
+  overrides?: OpenDocumentOptions,
+): EditorOptions {
+  if (!overrides?.options) return { ...base, locale };
+  const next = overrides.options;
+  return {
+    document: base.document,
+    ...(base.budget !== undefined ? { budget: base.budget } : {}),
+    ...(base.fileBudget !== undefined ? { fileBudget: base.fileBudget } : {}),
+    ...(next.resources !== undefined ? { resources: next.resources } : {}),
+    ...(next.recovery !== undefined ? { recovery: next.recovery } : {}),
+    ...(next.theme !== undefined ? { theme: next.theme } : {}),
+    locale,
+    ...(next.mode !== undefined ? { mode: next.mode } : {}),
+    ...(next.allowDropOpen !== undefined
+      ? { allowDropOpen: next.allowDropOpen }
+      : {}),
+    ...(next.slots !== undefined ? { slots: next.slots } : {}),
+    ...(next.commands !== undefined ? { commands: next.commands } : {}),
+    ...(next.revealPolicy !== undefined
+      ? { revealPolicy: next.revealPolicy }
+      : {}),
+    ...(next.onSave !== undefined ? { onSave: next.onSave } : {}),
+    ...(next.onOpen !== undefined ? { onOpen: next.onOpen } : {}),
+    ...(next.signal !== undefined ? { signal: next.signal } : {}),
+    ...(next.styleNonce !== undefined ? { styleNonce: next.styleNonce } : {}),
+    ...(next.commentAuthor !== undefined
+      ? { commentAuthor: next.commentAuthor }
+      : {}),
+  };
+}
+
 function product(options: EditorOptions): Product<PdfHost> & { format: "pdf" } {
   return {
     format: "pdf",
@@ -37,10 +76,22 @@ function product(options: EditorOptions): Product<PdfHost> & { format: "pdf" } {
       { kind: "images", label: "exportPageImages" },
       { kind: "jpegs", label: "exportPageJpegs" },
     ],
-    prepare: (document, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, document, parent, signal),
-    prepareFile: (file, parent, signal, locale) =>
-      prepareFile({ ...options, locale }, file, parent, signal),
+    prepare: (document, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        document,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
+    prepareFile: (file, parent, signal, locale, overrides) =>
+      prepareFile(
+        mergeOptions(options, locale, overrides),
+        file,
+        parent,
+        signal,
+        overrides?.resolved,
+      ),
     tabs: () => pdfTabs,
     fileActions: pdfFileActions,
     contextActions: pdfContextActions,

@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/formats/pptx"
 
 import {
@@ -473,9 +473,10 @@ pub fn Session::image_span(Self, String) -> (Int64, Int64) raise @failure.Failur
 pub fn Session::import_slide_info(Self, Int32, Bytes, Array[Int32], encode_image? : (Bytes) -> @json.Json, encode_media? : (Bytes) -> @json.Json) -> @json.Json raise @failure.Failure
 pub fn Session::import_slides(Self, Int32, Bytes, Array[Int32], String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::ink_show(Self, Int32, Int32, Double, ShowInkChange) -> @json.Json raise @failure.Failure
-pub fn Session::inspect_full(Self) -> @json.Json
+pub fn Session::inspect_full(Self, quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::invalidate_geometry(Self) -> Unit
 pub fn Session::layout(Self, @layout.TextProbe, Map[String, String], @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
+pub fn Session::measure_text_range(Self, Int32, String, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String]) -> Array[@json.Json] raise @failure.Failure
 pub fn Session::media_bytes(Self, String) -> Bytes raise @failure.Failure
 pub fn Session::media_show(Self, Int32, Int32?, Double, ShowMediaChange) -> @json.Json raise @failure.Failure
 pub fn Session::media_span(Self, String) -> (Int64, Int64) raise @failure.Failure
@@ -487,7 +488,7 @@ pub fn Session::open(Bytes, @archive.Budget, date_time? : String) -> Self raise 
 pub fn Session::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, @archive.Budget, date_time? : String) -> Self raise @failure.Failure
 pub fn Session::paste_object_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::paste_text_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
-pub fn Session::prepare_image(Self, String, @layout.Images, preview? : String, batch? : Array[String]) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
+pub fn Session::prepare_image(Self, String, @layout.Images, preview? : String, batch? : Array[String], max_bytes? : Int32) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
 pub fn Session::preview_crop(Self, Int32, String, Array[Double], @layout.TextProbe, Map[String, String], @layout.Images, resize_frame? : Bool, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::preview_drawing(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::preview_keys(Self, Int32, String) -> Array[String] raise @failure.Failure

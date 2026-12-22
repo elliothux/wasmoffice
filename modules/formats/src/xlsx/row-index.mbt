@@ -73,6 +73,8 @@ priv struct RowBlocks {
   mut window_version : Int32
   mut meta_doc : @xml.Document?
   mut meta_doc_bytes : Int32
+  mut tail_meta_checked : Bool
+  mut tail_meta_doc : @xml.Document?
   mut sml_prefixes : Set[String]
   mut rect_scan : SparseRectScanState?
   mut area_cache : SparseAreaCache?
@@ -142,6 +144,8 @@ fn RowBlocks::new(
     window_version: 0,
     meta_doc: None,
     meta_doc_bytes: 0,
+    tail_meta_checked: false,
+    tail_meta_doc: None,
     sml_prefixes: Set([]),
     rect_scan: None,
     area_cache: None,
@@ -308,6 +312,11 @@ fn RowBlocks::scan_resident_bytes(self : RowBlocks) -> Int32 {
   self.blocks.length() * 40 +
   self.scan_state.formula_bytes +
   self.meta_doc_bytes +
+  (if self.meta_doc is None {
+    self.tail_meta_doc.map(d => d.source().length() * 2).unwrap_or(0)
+  } else {
+    0
+  }) +
   meta_bytes +
   active_bytes
 }
@@ -498,6 +507,7 @@ fn RowBlocks::ensure_meta_doc(
   }
   let doc = @xml.Document::parse(stub, self.part, depth, limit)
   self.meta_doc = Some(doc)
+  self.tail_meta_doc = None
   self.meta_doc_bytes = doc.source().length() * 2
   Some(doc)
 }

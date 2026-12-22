@@ -1,253 +1,4 @@
 ///|
-let core_props_rel = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
-
-///|
-let extended_props_rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
-
-///|
-let dc_uri = "http://purl.org/dc/elements/1.1/"
-
-///|
-let dcterms_uri = "http://purl.org/dc/terms/"
-
-///|
-let cp_uri = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
-
-///|
-let inspect_diagnostic_limit : Int32 = 256
-
-///|
-#derive(ToJson)
-priv struct InspectCapability {
-  action : String
-  status : String
-  reason : String
-  scope : String
-  requiredResources : Array[String]
-}
-
-///|
-#derive(ToJson)
-priv struct InspectRisk {
-  kind : String
-  severity : String
-  part : String
-  message : String
-}
-
-///|
-#derive(ToJson)
-priv struct InspectDiagnostic {
-  code : String
-  part : String
-  action : String
-  message : String
-}
-
-///|
-fn push_inspect_diagnostic(
-  diagnostics : Array[InspectDiagnostic],
-  truncated : Ref[Bool],
-  code : String,
-  part : String,
-  action : String,
-  message : String,
-) -> Unit {
-  if diagnostics
-    .iter()
-    .any(d => d.code == code && d.part == part && d.message == message) {
-    return
-  }
-  if diagnostics.length() >= inspect_diagnostic_limit {
-    truncated.val = true
-    return
-  }
-  diagnostics.push({ code, part, action, message, })
-}
-
-///|
-fn push_inspect_risk(
-  risks : Array[InspectRisk],
-  kind : String,
-  severity : String,
-  part : String,
-  message : String,
-) -> Unit {
-  if risks
-    .iter()
-    .any(r => r.kind == kind && r.part == part && r.message == message) {
-    return
-  }
-  risks.push({ kind, severity, part, message, })
-}
-
-///|
-fn empty_doc_props_metadata() -> Json {
-  {
-    "title": Json::null(),
-    "author": Json::null(),
-    "subject": Json::null(),
-    "description": Json::null(),
-    "keywords": Json::null(),
-    "lastModifiedBy": Json::null(),
-    "created": Json::null(),
-    "modified": Json::null(),
-    "category": Json::null(),
-    "contentStatus": Json::null(),
-    "language": Json::null(),
-    "application": Json::null(),
-    "appVersion": Json::null(),
-    "company": Json::null(),
-    "manager": Json::null(),
-    "template": Json::null(),
-    "sources": Json::array([]),
-  }
-}
-
-///|
-fn collect_doc_props_metadata(
-  session : Session,
-  diagnostics : Array[InspectDiagnostic],
-  truncated : Ref[Bool],
-) -> Json {
-  let mut title : String? = None
-  let mut author : String? = None
-  let mut subject : String? = None
-  let mut description : String? = None
-  let mut keywords : String? = None
-  let mut last_modified_by : String? = None
-  let mut created : String? = None
-  let mut modified : String? = None
-  let mut category : String? = None
-  let mut content_status : String? = None
-  let mut language : String? = None
-  let mut application : String? = None
-  let mut app_version : String? = None
-  let mut company : String? = None
-  let mut manager : String? = None
-  let mut template : String? = None
-  let sources : Array[String] = []
-  let links = session.relationships() catch {
-    @failure.Failure(code~, message~, part~, ..) => {
-      push_inspect_diagnostic(
-        diagnostics, truncated, code, part, "check-package", message,
-      )
-      return empty_doc_props_metadata()
-    }
-  }
-  fn non_empty(node : @xml.Node) -> String? {
-    let text = node.text.trim().to_owned()
-    if text.is_empty() {
-      None
-    } else {
-      Some(text)
-    }
-  }
-  for rel in links {
-    if rel.owner.is_empty() && !rel.external && rel.kind == core_props_rel {
-      try {
-        let doc = session.part_xml(rel.target)
-        sources.push(rel.target)
-        for node in doc.nodes() {
-          if node.parent != 0 {
-            continue
-          }
-          if node.uri == dc_uri {
-            match node.name {
-              "title" => title = non_empty(node)
-              "creator" => author = non_empty(node)
-              "subject" => subject = non_empty(node)
-              "description" => description = non_empty(node)
-              "language" => language = non_empty(node)
-              _ => ()
-            }
-          } else if node.uri == cp_uri {
-            match node.name {
-              "keywords" => keywords = non_empty(node)
-              "lastModifiedBy" => last_modified_by = non_empty(node)
-              "category" => category = non_empty(node)
-              "contentStatus" => content_status = non_empty(node)
-              _ => ()
-            }
-          } else if node.uri == dcterms_uri {
-            match node.name {
-              "created" => created = non_empty(node)
-              "modified" => modified = non_empty(node)
-              _ => ()
-            }
-          }
-        }
-      } catch {
-        @failure.Failure(code~, message~, ..) =>
-          push_inspect_diagnostic(
-            diagnostics,
-            truncated,
-            code,
-            rel.target,
-            "check-metadata",
-            message,
-          )
-      }
-    }
-    if rel.owner.is_empty() && !rel.external && rel.kind == extended_props_rel {
-      try {
-        let doc = session.part_xml(rel.target)
-        sources.push(rel.target)
-        for node in doc.nodes() {
-          if node.parent != 0 {
-            continue
-          }
-          // Never read package-reported Pages/Words/Characters/Paragraphs/Lines counts.
-          match node.name {
-            "Application" => application = non_empty(node)
-            "AppVersion" => app_version = non_empty(node)
-            "Company" => company = non_empty(node)
-            "Manager" => manager = non_empty(node)
-            "Template" => template = non_empty(node)
-            _ => ()
-          }
-        }
-      } catch {
-        @failure.Failure(code~, message~, ..) =>
-          push_inspect_diagnostic(
-            diagnostics,
-            truncated,
-            code,
-            rel.target,
-            "check-metadata",
-            message,
-          )
-      }
-    }
-  }
-  fn opt(value : String?) -> Json {
-    match value {
-      Some(s) => Json(s)
-      None => Json::null()
-    }
-  }
-  {
-    "title": opt(title),
-    "author": opt(author),
-    "subject": opt(subject),
-    "description": opt(description),
-    "keywords": opt(keywords),
-    "lastModifiedBy": opt(last_modified_by),
-    "created": opt(created),
-    "modified": opt(modified),
-    "category": opt(category),
-    "contentStatus": opt(content_status),
-    "language": opt(language),
-    "application": opt(application),
-    "appVersion": opt(app_version),
-    "company": opt(company),
-    "manager": opt(manager),
-    "template": opt(template),
-    "sources": sources,
-  }
-}
-
-///|
 fn for_each_flow_paragraph(
   flow : @layout.Flow,
   visit : (@layout.Paragraph) -> Unit,
@@ -350,7 +101,7 @@ fn inspect_protection_state(
   session : Session,
   diagnostics : Array[InspectDiagnostic],
   truncated : Ref[Bool],
-) -> (Bool, Bool, Bool, Bool, String?, String) {
+) -> (Bool, Bool, Bool, Bool, String?, String) raise @failure.Failure {
   let encrypted = session.encrypted_source is Some(_)
   let signed = session.opc.signed
   if encrypted {
@@ -361,6 +112,7 @@ fn inspect_protection_state(
   let mut edit_restriction : String? = None
   let mut reason = if signed { "Signed packages are read-only" } else { "" }
   let settings = session.settings_part() catch {
+    @failure.Failure(code="source-range-required", ..) as err => raise err
     @failure.Failure(code~, message~, part~, ..) => {
       push_inspect_diagnostic(
         diagnostics, truncated, code, part, "check-protection", message,
@@ -400,6 +152,7 @@ fn inspect_protection_state(
         tree.check_protection_node(id)
       }
     } catch {
+      @failure.Failure(code="source-range-required", ..) as err => raise err
       @failure.Failure(code~, message~, ..) => {
         if reason.is_empty() {
           reason = message
@@ -445,6 +198,8 @@ fn closed_inspect_report(
     "revision": revision,
     "mainPart": main,
     "metadata": empty_doc_props_metadata(),
+    "metadataInflatedBytes": 0,
+    "missing": Json::array([]),
     "counts": {
       "paragraphs": { "value": Json::null(), "source": "uncomputed" },
       "tables": { "value": Json::null(), "source": "uncomputed" },
@@ -481,14 +236,143 @@ fn closed_inspect_report(
 pub fn Session::inspect_full(
   self : Session,
   profile~ : Map[String, String] = Map([]),
-) -> Json {
+  quick_only~ : Bool = false,
+  max_metadata_inflate_bytes? : Int32,
+  max_read_bytes? : Int32,
+) -> Json raise @failure.Failure {
+  if max_metadata_inflate_bytes is Some(limit) && limit < 0 {
+    @failure.reject(
+      "invalid-operation", "maxMetadataInflateBytes must be non-negative",
+    )
+  }
+  if max_read_bytes is Some(limit) && limit < 0 {
+    @failure.reject("invalid-operation", "maxReadBytes must be non-negative")
+  }
+  let inflate_limit : Int64? = match max_metadata_inflate_bytes {
+    Some(v) => Some(v.to_int64())
+    None => if quick_only { Some(QuickMaxMetadataInflateBytes) } else { None }
+  }
+  let read_limit : Int64? = match max_read_bytes {
+    Some(v) => Some(v.to_int64())
+    None => if quick_only { Some(QuickMaxReadBytes) } else { None }
+  }
   if self.closed || self.document is None {
     return closed_inspect_report(self.revision, self.main, profile)
   }
   let diagnostics : Array[InspectDiagnostic] = []
   let truncated = Ref(false)
   let risks : Array[InspectRisk] = []
-  let document = self.display_document() catch {
+  if quick_only {
+    let (metadata, metadata_inflated_bytes, missing_parts) = collect_doc_props_metadata(
+      self, diagnostics, truncated, inflate_limit, read_limit,
+    )
+    let encrypted = self.encrypted_source is Some(_)
+    let signed = self.opc.signed
+    let read_only = encrypted || signed
+    let protection_reason = if encrypted {
+      encrypted_docx_reason
+    } else if signed {
+      "Signed packages are read-only"
+    } else {
+      ""
+    }
+    fn qcap(
+      action : String,
+      status : String,
+      reason : String,
+      scope : String,
+      requiredResources : Array[String],
+    ) -> InspectCapability {
+      { action, status, reason, scope, requiredResources, }
+    }
+    let edit_cap = if encrypted {
+      qcap("edit", "denied", encrypted_docx_reason, "none", [
+        "unencrypted-source",
+      ])
+    } else if signed {
+      qcap("edit", "denied", "Signed packages are read-only", "none", [
+        "unsigned-source",
+      ])
+    } else {
+      qcap("edit", "supported", "", "document", [])
+    }
+    let save_cap = if encrypted {
+      qcap(
+        "save",
+        "restricted",
+        "Encrypted DOCX only supports unmodified byte pass-through",
+        "original-only",
+        [],
+      )
+    } else if signed {
+      qcap(
+        "save",
+        "denied",
+        "Signed packages cannot be re-saved with modifications",
+        "none",
+        [],
+      )
+    } else {
+      qcap("save", "supported", "", "document", [])
+    }
+    let render_cap = qcap(
+      "render",
+      "restricted",
+      "Quick inspection skipped layout flow analysis",
+      "partial",
+      ["fonts"],
+    )
+    return {
+      "format": "docx",
+      "status": if missing_parts.is_empty() {
+        "ok"
+      } else {
+        "incomplete"
+      },
+      "depth": "quick",
+      "revision": self.revision,
+      "mainPart": self.main,
+      "metadata": metadata,
+      "metadataInflatedBytes": metadata_inflated_bytes.min(2147483647L).to_int(),
+      "missing": missing_parts,
+      "counts": {
+        "paragraphs": { "value": Json::null(), "source": "uncomputed" },
+        "tables": { "value": Json::null(), "source": "uncomputed" },
+        "headings": { "value": Json::null(), "source": "uncomputed" },
+        "comments": { "value": Json::null(), "source": "uncomputed" },
+        "footnotes": { "value": Json::null(), "source": "uncomputed" },
+        "endnotes": { "value": Json::null(), "source": "uncomputed" },
+      },
+      "pageCount": {
+        "value": Json::null(),
+        "state": "uncomputed",
+        "source": "uncomputed",
+        "profile": ToJson::to_json(profile),
+        "reason": "Quick inspection skipped layout pagination",
+      },
+      "protection": {
+        "encrypted": encrypted,
+        "signed": signed,
+        "documentProtection": false,
+        "passwordRequired": false,
+        "editRestriction": Json::null(),
+        "readOnly": read_only,
+        "reason": protection_reason,
+      },
+      "capabilities": [
+        qcap("view", "supported", "", "document", []),
+        edit_cap,
+        save_cap,
+        qcap("extract", "supported", "", "document", []),
+        render_cap,
+        { ..render_cap, action: "export", },
+      ],
+      "risks": risks,
+      "diagnostics": diagnostics,
+      "diagnosticsTruncated": truncated.val,
+    }
+  }
+  let document = self.document() catch {
     @failure.Failure(code~, message~, part~, ..) => {
       push_inspect_diagnostic(
         diagnostics, truncated, code, part, "reopen", message,
@@ -500,6 +384,7 @@ pub fn Session::inspect_full(
   let tree = base_tree.review_projection(self.review_mode)
   let body = tree.child(0, "body").unwrap_or(-1)
   let styles_res : Result[Styles, @failure.Failure] = Ok(self.styles([])) catch {
+    @failure.Failure(code="source-range-required", ..) as err => raise err
     error => Err(error)
   }
   if styles_res is Err(@failure.Failure(code~, message~, part~, ..)) {
@@ -572,6 +457,7 @@ pub fn Session::inspect_full(
       comment_count = source.entries.length()
     }
   } catch {
+    @failure.Failure(code="source-range-required", ..) as err => raise err
     @failure.Failure(code~, message~, part~, ..) => {
       comment_source_kind = "error"
       push_inspect_diagnostic(
@@ -595,6 +481,7 @@ pub fn Session::inspect_full(
       footnote_count = source.entries.length()
     }
   } catch {
+    @failure.Failure(code="source-range-required", ..) as err => raise err
     @failure.Failure(code~, message~, part~, ..) => {
       footnote_source_kind = "error"
       push_inspect_diagnostic(
@@ -618,6 +505,7 @@ pub fn Session::inspect_full(
       endnote_count = source.entries.length()
     }
   } catch {
+    @failure.Failure(code="source-range-required", ..) as err => raise err
     @failure.Failure(code~, message~, part~, ..) => {
       endnote_source_kind = "error"
       push_inspect_diagnostic(
@@ -634,7 +522,9 @@ pub fn Session::inspect_full(
       )
     }
   }
-  let metadata = collect_doc_props_metadata(self, diagnostics, truncated)
+  let (metadata, metadata_inflated_bytes, missing_parts) = collect_doc_props_metadata(
+    self, diagnostics, truncated, inflate_limit, read_limit,
+  )
   let (
     encrypted,
     signed,
@@ -726,6 +616,7 @@ pub fn Session::inspect_full(
     let (parts, _, _) = self.note_transition(document, self.parts)
     Ok({ ..self, parts, }.flow_from(document, review=true))
   } catch {
+    @failure.Failure(code="source-range-required", ..) as err => raise err
     error => Err(error)
   }
   let mut flow_ok = false
@@ -940,11 +831,17 @@ pub fn Session::inspect_full(
   ]
   {
     "format": "docx",
-    "status": "ok",
+    "status": if missing_parts.is_empty() {
+      "ok"
+    } else {
+      "incomplete"
+    },
     "depth": "full",
     "revision": self.revision,
     "mainPart": self.main,
     "metadata": metadata,
+    "metadataInflatedBytes": metadata_inflated_bytes.min(2147483647L).to_int(),
+    "missing": missing_parts,
     "counts": {
       "paragraphs": { "value": paragraph_count, "source": "measured" },
       "tables": { "value": table_count, "source": "measured" },

@@ -239,11 +239,16 @@ let page_handlers : Map[
     }
     let command : @proto.ImagePdfRequest = @common.request(input)
     let size = command.size.map(size => (size.width.value, size.height.value))
+    let max_bytes = command.maxBytes.map(v => v.value)
+    if max_bytes is Some(limit) && limit < 0 {
+      @failure.reject("invalid-operation", "maxBytes must be non-negative")
+    }
     let (kind, bytes, width, height, sourceSamples) = session.image(
       command.layoutId.value,
       command.key,
       context.images,
       size~,
+      max_bytes?,
     )
     let image : PdfImageOutput = {
       kind,
@@ -272,7 +277,7 @@ let page_handlers : Map[
   },
   "decodedImagePdf": (context, session, input) => {
     let command : @proto.DecodedImagePdfRequest = @common.request(input)
-    session.decoded_image(
+    let rgba = session.decoded_image(
       command.layoutId.value,
       command.key,
       command.width.value,
@@ -280,12 +285,11 @@ let page_handlers : Map[
       context.inputs.read(command.bytes.slot, @layout.ImageBytes),
       context.images,
     )
-    let image = context.images.get(command.key)
     let result : PdfImageOutput = {
       kind: "rgba",
-      bytes: context.output.add(image.rgba),
-      width: image.width,
-      height: image.height,
+      bytes: context.output.add(rgba),
+      width: command.width.value,
+      height: command.height.value,
       sourceSamples: false,
       header: None,
     }

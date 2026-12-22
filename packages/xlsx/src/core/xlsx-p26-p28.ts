@@ -4,6 +4,7 @@ import type {
   ProtocolExtractXlsxBlocksResult,
   ProtocolExtractXlsxRowsRequest,
   ProtocolExtractXlsxRowsResult,
+  ProtocolInspectXlsxFullRequest,
   ProtocolInspectXlsxFullResult,
   ProtocolRenderXlsxTargetRequest,
   ProtocolSearchXlsxStructuredRequest,
@@ -13,6 +14,7 @@ import type {
 } from "./protocol.generated.js";
 import type { XlsxRuntime } from "./xlsx-session.js";
 
+export type XlsxInspectFullRequest = ProtocolInspectXlsxFullRequest;
 export type XlsxInspectFullResult = ProtocolInspectXlsxFullResult;
 export type XlsxRenderTargetRequest = ProtocolRenderXlsxTargetRequest;
 export type XlsxRenderTargetMeta = ProtocolXlsxRenderTargetMeta;
@@ -32,10 +34,11 @@ export type XlsxSearchStructuredResult = ProtocolSearchXlsxStructuredResult;
 export const xlsxP26P28Commands = {
   inspectXlsxFull(
     session: XlsxRuntime,
-    _command: Record<never, never>,
+    command?: ProtocolInspectXlsxFullRequest,
   ): ProtocolInspectXlsxFullResult {
     return session.call<ProtocolInspectXlsxFullResult>({
       operation: "inspectXlsxFull",
+      ...command,
     });
   },
   renderXlsxTarget(

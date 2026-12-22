@@ -402,7 +402,7 @@ fn Session::extract_slide_notes_json(
   self : Session,
   slide_part : String,
   slide_index : Int32,
-) -> (Json?, String) {
+) -> (Json?, String) raise @failure.Failure {
   let (has_notes, text, notes_part, gap) = self.inspect_slide_notes(slide_part)
   if !has_notes && text.is_empty() && gap is None {
     return (None, "")
@@ -454,7 +454,7 @@ fn Session::extract_slide_block(
   include_notes : Bool,
   include_master : Bool,
   seen_master_parts : Set[String],
-) -> (Json, Array[String]) {
+) -> (Json, Array[String]) raise @failure.Failure {
   let paths = slide_object_paths(slide)
   let included_objects : Array[(Int32, Object)] = []
   let newly_seen_parts : Array[String] = []
@@ -564,6 +564,25 @@ pub fn Session::extract_blocks(
   }
   let blocks : Array[Json] = []
   let seen_master_parts : Set[String] = Set([])
+  // A-17: Pre-populate master/layout parts owned by earlier included slides so
+  // deduplication is deterministic across any startSlide / batchSize split.
+  if include_master {
+    for prev_idx in 0..<(start_slide - 1) {
+      let prev_slide = self.slides[prev_idx]
+      if prev_slide.hidden && !include_hidden {
+        continue
+      }
+      for obj in prev_slide.objects {
+        if obj.hidden && !include_hidden {
+          continue
+        }
+        let src_part = obj.source.tree.part
+        if src_part != prev_slide.tree.part {
+          seen_master_parts.insert(src_part)
+        }
+      }
+    }
+  }
   let envelope_reserve = 160
   let mut total_bytes = envelope_reserve
   let mut next_slide : Int32? = None

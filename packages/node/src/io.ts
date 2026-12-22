@@ -6,11 +6,95 @@ import { DocumentError } from "@wasmoffice/wasm";
 
 export interface RandomAccessReader {
   readonly size: number;
+  /** Optional immutable version identifier used to verify content stability across ranged reads. */
+  readonly contentVersion?: string | undefined;
+  /** @deprecated Prefer `contentVersion`; checked identically if provided. */
+  readonly version?: string | undefined;
   read(
     offset: number,
     length: number,
     signal?: AbortSignal,
   ): Promise<Uint8Array>;
+}
+
+export interface ReaderVersionSnapshot {
+  readonly size: number;
+  readonly contentVersion: string | undefined;
+  readonly legacyVersion: string | undefined;
+  readonly resolvedVersion: string | undefined;
+}
+
+export function snapshotReaderVersion(
+  reader: RandomAccessReader,
+): ReaderVersionSnapshot {
+  return {
+    size: reader.size,
+    contentVersion: reader.contentVersion,
+    legacyVersion: reader.version,
+    resolvedVersion: readReaderContentVersion(reader),
+  };
+}
+
+export function assertReaderVersionSnapshot(
+  reader: RandomAccessReader,
+  expected: ReaderVersionSnapshot,
+): void {
+  if (
+    reader.contentVersion !== expected.contentVersion ||
+    reader.version !== expected.legacyVersion
+  ) {
+    throw staleSessionError(
+      "RandomAccessReader contentVersion changed during open session",
+    );
+  }
+  if (reader.size !== expected.size) {
+    throw staleSessionError(
+      "RandomAccessReader size changed during open session",
+    );
+  }
+}
+
+export function wrapVersionedReader(
+  reader: RandomAccessReader,
+  expected: ReaderVersionSnapshot,
+): RandomAccessReader {
+  return {
+    get size(): number {
+      assertReaderVersionSnapshot(reader, expected);
+      return expected.size;
+    },
+    get contentVersion(): string | undefined {
+      assertReaderVersionSnapshot(reader, expected);
+      return expected.contentVersion;
+    },
+    get version(): string | undefined {
+      assertReaderVersionSnapshot(reader, expected);
+      return expected.legacyVersion;
+    },
+    async read(
+      offset: number,
+      length: number,
+      signal?: AbortSignal,
+    ): Promise<Uint8Array> {
+      assertReaderVersionSnapshot(reader, expected);
+      const bytes = await reader.read(offset, length, signal);
+      assertReaderVersionSnapshot(reader, expected);
+      return bytes;
+    },
+  };
+}
+
+export function readReaderContentVersion(
+  reader: RandomAccessReader,
+): string | undefined {
+  const version = reader.contentVersion ?? reader.version;
+  return typeof version === "string" && version.length > 0
+    ? version
+    : undefined;
+}
+
+export function staleSessionError(message: string): DocumentError {
+  return new DocumentError("stale-session", message, "", -1, "input");
 }
 
 export type NodeOpenInput =
@@ -252,7 +336,9 @@ function isFileHandle(value: unknown): value is FileHandle {
   );
 }
 
-function isRandomAccessReader(value: unknown): value is RandomAccessReader {
+export function isRandomAccessReader(
+  value: unknown,
+): value is RandomAccessReader {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -313,15 +399,16 @@ function fileHandleReader(
 
 export async function prepareOpenInput(
   input: NodeOpenInput,
-  options?: NodeOpenOptions & { forceBytes?: boolean },
+  options?: NodeOpenOptions & { forceBytes?: boolean; forceRanged?: boolean },
 ): Promise<PreparedInput> {
   checkAborted(options?.signal);
   const maxBytes =
     options?.maxBytes !== undefined
       ? assertValidByteBudget(options.maxBytes, "maxBytes")
       : maxNodeByteBudget;
-  const threshold =
-    options?.rangedThresholdBytes !== undefined
+  const threshold = options?.forceRanged
+    ? 0
+    : options?.rangedThresholdBytes !== undefined
       ? assertValidByteBudget(
           options.rangedThresholdBytes,
           "rangedThresholdBytes",
@@ -361,7 +448,10 @@ export async function prepareOpenInput(
       size: info.size,
     };
     const reader = fileHandleReader(input, info.size);
-    if (!options?.forceBytes && info.size > threshold) {
+    if (
+      !options?.forceBytes &&
+      (options?.forceRanged || info.size > threshold)
+    ) {
       return { kind: "ranged", reader, sourceIdentity };
     }
     if (info.size > maxBytes) {
@@ -416,7 +506,7 @@ export async function prepareOpenInput(
     mtimeMs: info.mtimeMs,
     size: info.size,
   };
-  if (!options?.forceBytes && info.size > threshold) {
+  if (!options?.forceBytes && (options?.forceRanged || info.size > threshold)) {
     return {
       kind: "ranged",
       reader: fileHandleReader(handle, info.size),

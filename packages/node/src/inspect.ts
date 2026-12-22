@@ -5,34 +5,46 @@ import {
   inspectBytes,
   inspectRangeSource,
   type InspectBudget,
-  type InspectCapability,
   type InspectCapabilityAction,
-  type InspectCapabilityStatus,
-  type InspectDiagnostic,
-  type InspectMetadata,
-  type InspectMetadataField,
   type InspectMode,
   type InspectOptions,
   type InspectReport,
-  type InspectRisk,
   type InspectStatus,
 } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import { loadNodeInspectHandle } from "./assets.js";
 import { Docx } from "./docx.js";
 import {
+  asRecord,
+  canOpenQuickReport,
+  extractFullDetails,
+  mergeDiagnostics,
+  mergeFullMetadata,
+  mergeMissing,
+  normalizeFullCapabilities,
+  normalizeFullDiagnostics,
+  normalizeFullRisks,
+  parseInspectStatus,
+  pruneResolvedQuickMissing,
+  resolveEncryptedFlag,
+} from "./inspect-normalize.js";
+import {
+  assertReaderVersionSnapshot,
   assertValidByteBudget,
   checkAborted,
+  isRandomAccessReader,
   maxNodeByteBudget,
   prepareOpenInput,
   resolveLocalPath,
+  snapshotReaderVersion,
+  wrapVersionedReader,
   type NodeCallOptions,
   type NodeFontSource,
   type NodeOpenInput,
   type NodeOpenOptions,
 } from "./io.js";
 import { Pdf } from "./pdf.js";
-import type { NodeSessionHandle } from "./pool.js";
+import { attachSessionQuickReport, type NodeSessionHandle } from "./pool.js";
 import { Pptx } from "./pptx.js";
 import { Xlsx } from "./xlsx.js";
 
@@ -51,6 +63,7 @@ export interface NodeInspectOptions extends InspectOptions {
 export interface NodeSessionInspectOptions extends NodeCallOptions {
   readonly mode?: InspectMode | undefined;
   readonly profile?: Readonly<Record<string, string>> | undefined;
+  readonly budget?: InspectBudget | undefined;
 }
 
 const defaultQuickBudget: Required<InspectBudget> = {
@@ -61,239 +74,103 @@ const defaultQuickBudget: Required<InspectBudget> = {
 
 const quickRangeThresholdBytes = 262_144;
 
-const capabilityActionSet = new Set<InspectCapabilityAction>([
-  "view",
-  "edit",
-  "save",
-  "extract",
-  "render",
-  "export",
-]);
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-function nonEmptyString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function mapCapabilityStatus(raw: unknown): InspectCapabilityStatus {
-  switch (raw) {
-    case "supported":
-      return "supported";
-    case "limited":
-    case "restricted":
-      return "limited";
-    case "denied":
-      return "denied";
-    default:
-      return "unknown";
-  }
-}
-
-function normalizeFullCapabilities(raw: unknown): readonly InspectCapability[] {
-  if (!Array.isArray(raw)) return [];
-  const out: InspectCapability[] = [];
-  for (const item of raw) {
-    const obj = asRecord(item);
-    if (!obj || typeof obj.action !== "string") continue;
-    if (!capabilityActionSet.has(obj.action as InspectCapabilityAction))
-      continue;
-    const action = obj.action as InspectCapabilityAction;
-    const status = mapCapabilityStatus(obj.status);
-    const reason = nonEmptyString(obj.reason);
-    const scope = nonEmptyString(obj.scope);
-    const req = Array.isArray(obj.requiredResources)
-      ? obj.requiredResources.filter((r): r is string => typeof r === "string")
-      : [];
-    out.push({
+function buildSessionQuickReport(
+  handle: NodeSessionHandle,
+  rawObj: Record<string, unknown>,
+  delta?: { readonly bytesRead: number; readonly rangeRequests: number },
+): InspectReport {
+  const actions: readonly InspectCapabilityAction[] = [
+    "view",
+    "edit",
+    "save",
+    "extract",
+    "render",
+    "export",
+  ];
+  const encrypted = resolveEncryptedFlag(handle.format, rawObj);
+  const missing = Array.isArray(rawObj.missing)
+    ? rawObj.missing.filter((part): part is string => typeof part === "string")
+    : [];
+  const metadataInflatedBytes =
+    typeof rawObj.metadataInflatedBytes === "number" &&
+    Number.isSafeInteger(rawObj.metadataInflatedBytes) &&
+    rawObj.metadataInflatedBytes >= 0
+      ? rawObj.metadataInflatedBytes
+      : 0;
+  return {
+    mode: "quick",
+    format: handle.format,
+    status: parseInspectStatus(rawObj.status),
+    ...(encrypted !== undefined ? { encrypted } : {}),
+    container: handle.format === "pdf" ? "pdf" : "ooxml",
+    metadata: mergeFullMetadata(handle.format, rawObj),
+    capabilities: actions.map((action) => ({
       action,
-      status,
-      ...(reason !== undefined ? { reason } : {}),
-      ...(scope !== undefined ? { scope } : {}),
-      requiredResources: req,
-    });
-  }
-  return out;
+      status: "unknown",
+      reason: "session-quick-summary",
+      scope: "session",
+      requiredResources: [],
+    })),
+    risks: [],
+    diagnostics: [],
+    diagnosticsTruncated: false,
+    missing,
+    metrics: {
+      bytesRead: delta?.bytesRead ?? 0,
+      rangeRequests: delta?.rangeRequests ?? 0,
+      metadataInflatedBytes,
+      sourceSize: handle.sourceSize ?? 0,
+    },
+  };
 }
 
-function normalizePptxRiskKind(category: string): string {
-  switch (category) {
-    case "fontSubstitution":
-      return "font-substitution";
-    case "preservedOriginal":
-      return "preserved-original";
-    case "displayDegradation":
-      return "display-degradation";
-    case "writeBackForbidden":
-      return "write-blocked";
-    default:
-      return category;
+function quickMissingParts(format: OfficeFormat): readonly string[] {
+  return format === "docx" || format === "xlsx" || format === "pptx"
+    ? ["docProps/core.xml", "docProps/app.xml"]
+    : ["metadata"];
+}
+
+function validateQuickBudget(budget: InspectBudget | undefined): void {
+  if (!budget) return;
+  for (const [name, value] of [
+    ["maxReadBytes", budget.maxReadBytes],
+    ["maxRangeRequests", budget.maxRangeRequests],
+    ["maxMetadataInflateBytes", budget.maxMetadataInflateBytes],
+  ] as const) {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
+      throw new DocumentError(
+        "invalid-operation",
+        `${name} must be a non-negative integer`,
+        "",
+        -1,
+        "input",
+      );
+    }
   }
 }
 
-function normalizeFullRisks(
-  format: OfficeFormat,
-  rawObj: Record<string, unknown>,
-): readonly InspectRisk[] {
-  const list =
-    format === "xlsx" || format === "pdf" ? rawObj.fidelityRisks : rawObj.risks;
-  if (!Array.isArray(list)) return [];
-  const out: InspectRisk[] = [];
-  for (const entry of list) {
-    const obj = asRecord(entry);
-    if (!obj) continue;
-    if (format === "pptx") {
-      const category =
-        typeof obj.category === "string"
-          ? normalizePptxRiskKind(obj.category)
-          : "unknown";
-      const slides = Array.isArray(obj.slides)
-        ? obj.slides.filter((s): s is string => typeof s === "string")
-        : [];
-      const part =
-        slides[0] ??
-        (typeof obj.feature === "string" ? obj.feature : "presentation");
-      const message = typeof obj.reason === "string" ? obj.reason : "";
-      out.push({ kind: category, part, message });
-      continue;
-    }
-    const kind = typeof obj.kind === "string" ? obj.kind : "unknown";
-    const part =
-      typeof obj.part === "string"
-        ? obj.part
-        : typeof obj.scope === "string"
-          ? obj.scope
-          : "";
-    const message =
-      typeof obj.message === "string"
-        ? obj.message
-        : typeof obj.reason === "string"
-          ? obj.reason
-          : "";
-    const severity = nonEmptyString(obj.severity);
-    out.push({
-      kind,
-      part,
-      message,
-      ...(severity !== undefined ? { severity } : {}),
-    });
-  }
-  return out;
-}
-
-function normalizeFullDiagnostics(raw: unknown): readonly InspectDiagnostic[] {
-  if (!Array.isArray(raw)) return [];
-  const out: InspectDiagnostic[] = [];
-  for (const entry of raw) {
-    const obj = asRecord(entry);
-    if (!obj) continue;
-    const code = typeof obj.code === "string" ? obj.code : "diagnostic";
-    const part = typeof obj.part === "string" ? obj.part : "";
-    const message = typeof obj.message === "string" ? obj.message : "";
-    const action =
-      typeof obj.action === "string"
-        ? obj.action
-        : typeof obj.suggestedAction === "string"
-          ? obj.suggestedAction
-          : "review";
-    const severity =
-      typeof obj.severity === "string"
-        ? obj.severity
-        : obj.approximation === true
-          ? "info"
-          : "warning";
-    out.push({ code, severity, part, message, action });
-  }
-  return out;
-}
-
-function mergeFullMetadata(
-  format: OfficeFormat,
-  rawObj: Record<string, unknown>,
-  quickMeta?: InspectMetadata,
-): InspectMetadata {
-  const out: {
-    -readonly [K in keyof InspectMetadata]?: InspectMetadataField;
-  } = { ...quickMeta };
-
-  const meta = asRecord(rawObj.metadata);
-  if (format === "docx" && meta) {
-    const sources = Array.isArray(meta.sources)
-      ? meta.sources.filter((s): s is string => typeof s === "string")
-      : [];
-    const source = sources.join(", ") || "docProps";
-    const setField = (target: keyof InspectMetadata, key: string): void => {
-      const val = nonEmptyString(meta[key]);
-      if (val !== undefined) out[target] = { value: val, source };
-    };
-    setField("title", "title");
-    setField("author", "author");
-    setField("subject", "subject");
-    setField("creator", "author");
-    setField("created", "created");
-    setField("modified", "modified");
-    setField("application", "application");
-    const pageCount = asRecord(rawObj.pageCount);
-    if (pageCount && typeof pageCount.value === "number") {
-      out.reportedPages = {
-        value: String(pageCount.value),
-        source: nonEmptyString(pageCount.source) ?? "measured",
-      };
-    }
-  } else if (format === "pdf") {
-    if (meta) {
-      const mapKey = (target: keyof InspectMetadata, key: string): void => {
-        const val = nonEmptyString(meta[key]);
-        if (val !== undefined) {
-          out[target] = {
-            value: val,
-            source: quickMeta?.[target]?.source ?? "pdf-info",
-          };
-        }
-      };
-      mapKey("title", "Title");
-      mapKey("author", "Author");
-      mapKey("subject", "Subject");
-      mapKey("creator", "Creator");
-      mapKey("application", "Producer");
-      mapKey("created", "CreationDate");
-      mapKey("modified", "ModDate");
-    }
-    const pageCount = asRecord(rawObj.pageCount);
-    if (pageCount && typeof pageCount.value === "number") {
-      out.reportedPages = {
-        value: String(pageCount.value),
-        source: nonEmptyString(pageCount.source) ?? "measured",
-      };
-    }
-  } else if (format === "pptx") {
-    if (typeof rawObj.slideCount === "number") {
-      out.reportedSlides = {
-        value: String(rawObj.slideCount),
-        source: nonEmptyString(rawObj.countSource) ?? "measured",
-      };
-    }
-  }
-  return out;
-}
-
-function resolveEncryptedFlag(
-  format: OfficeFormat,
-  rawObj: Record<string, unknown>,
-  quick?: InspectReport,
-): boolean | undefined {
-  if (format === "docx") {
-    const prot = asRecord(rawObj.protection);
-    if (prot && typeof prot.encrypted === "boolean") return prot.encrypted;
-  } else if (format === "pdf") {
-    const perms = asRecord(rawObj.permissions);
-    if (perms && typeof perms.encrypted === "boolean") return perms.encrypted;
-  }
-  return quick?.encrypted;
+function buildIncompleteQuickReport(
+  handle: NodeSessionHandle,
+  message: string,
+  delta: { readonly bytesRead: number; readonly rangeRequests: number },
+): InspectReport {
+  const missing = quickMissingParts(handle.format);
+  return {
+    ...buildSessionQuickReport(
+      handle,
+      { status: "incomplete", missing, metadataInflatedBytes: 0 },
+      delta,
+    ),
+    diagnostics: [
+      {
+        code: "probe-budget-exceeded",
+        severity: "warning",
+        part: missing[0] ?? "",
+        message,
+        action: "inspect-full",
+      },
+    ],
+  };
 }
 
 function mergeFullReport(
@@ -303,10 +180,46 @@ function mergeFullReport(
 ): InspectReport {
   const rawObj = asRecord(raw) ?? {};
   const encrypted = resolveEncryptedFlag(format, rawObj, quick);
-  const status: InspectStatus = quick?.status ?? "ok";
+  const fullMissing = Array.isArray(rawObj.missing)
+    ? rawObj.missing.filter((part): part is string => typeof part === "string")
+    : [];
+  const rawStatus =
+    typeof rawObj.status === "string"
+      ? parseInspectStatus(rawObj.status)
+      : undefined;
   const capabilities = normalizeFullCapabilities(rawObj.capabilities);
   const risks = normalizeFullRisks(format, rawObj);
-  const diagnostics = normalizeFullDiagnostics(rawObj.diagnostics);
+  const fullDiags = normalizeFullDiagnostics(rawObj.diagnostics);
+  const prunedQuickMissing = pruneResolvedQuickMissing(
+    quick?.missing ?? [],
+    rawObj,
+    fullMissing,
+    rawStatus,
+    fullDiags,
+  );
+  const missing = mergeMissing(prunedQuickMissing, fullMissing);
+  let status: InspectStatus;
+  if (fullMissing.length > 0 || rawStatus === "incomplete") {
+    status = "incomplete";
+  } else if (rawStatus !== undefined && rawStatus !== "ok") {
+    status = rawStatus;
+  } else if (
+    quick?.status === "encrypted" ||
+    (missing.length === 0 && quick?.status === "incomplete")
+  ) {
+    status = "ok";
+  } else if (missing.length > 0 && quick?.status === "incomplete") {
+    status = "incomplete";
+  } else {
+    status = rawStatus ?? quick?.status ?? "ok";
+  }
+  const mergedDiags = mergeDiagnostics(
+    quick?.diagnostics ?? [],
+    fullDiags,
+    quick?.diagnosticsTruncated ?? false,
+    rawObj.diagnosticsTruncated === true,
+  );
+  const details = extractFullDetails(format, rawObj);
   return {
     mode: "full",
     format,
@@ -316,15 +229,16 @@ function mergeFullReport(
     metadata: mergeFullMetadata(format, rawObj, quick?.metadata),
     capabilities,
     risks,
-    diagnostics,
-    diagnosticsTruncated: rawObj.diagnosticsTruncated === true,
-    missing: quick?.missing ?? [],
+    diagnostics: mergedDiags.diagnostics,
+    diagnosticsTruncated: mergedDiags.diagnosticsTruncated,
+    missing,
     metrics: quick?.metrics ?? {
       bytesRead: 0,
       rangeRequests: 0,
       metadataInflatedBytes: 0,
       sourceSize: 0,
     },
+    ...(details !== undefined ? { details } : {}),
   };
 }
 
@@ -377,14 +291,18 @@ async function runQuickInspect(
     return await inspectBytes(inspectHandle, input, inspectOpts);
   }
 
-  const baseThreshold =
-    options?.rangedThresholdBytes !== undefined
-      ? Math.min(options.rangedThresholdBytes, budget.maxReadBytes ?? 1_048_576)
-      : quickRangeThresholdBytes;
-  const threshold =
-    baseThreshold > 0 ? Math.min(baseThreshold, maxBytes) : baseThreshold;
+  const maxReadBytes = budget.maxReadBytes ?? defaultQuickBudget.maxReadBytes;
+  const forceRanged = maxReadBytes <= 0;
+  const threshold = forceRanged
+    ? undefined
+    : Math.min(
+        options?.rangedThresholdBytes ?? quickRangeThresholdBytes,
+        maxReadBytes,
+        maxBytes,
+      );
   const prepared = await prepareOpenInput(input, {
-    rangedThresholdBytes: threshold,
+    ...(threshold !== undefined ? { rangedThresholdBytes: threshold } : {}),
+    ...(forceRanged ? { forceRanged: true } : {}),
     maxBytes,
     ...(options?.signal !== undefined ? { signal: options.signal } : {}),
   });
@@ -406,17 +324,35 @@ async function runQuickInspect(
 function buildInspectCommand(
   format: OfficeFormat,
   profile?: Readonly<Record<string, string>>,
+  quickOnly?: boolean,
+  budget?: InspectBudget,
 ): Record<string, unknown> {
   switch (format) {
     case "docx":
-      return {
-        operation: "inspectDocxFull",
-        ...(profile !== undefined ? { profile } : {}),
-      };
     case "xlsx":
-      return { operation: "inspectXlsxFull" };
-    case "pptx":
-      return { operation: "inspectPptxFull" };
+    case "pptx": {
+      const operation =
+        format === "docx"
+          ? "inspectDocxFull"
+          : format === "xlsx"
+            ? "inspectXlsxFull"
+            : "inspectPptxFull";
+      return quickOnly
+        ? {
+            operation,
+            quickOnly: true,
+            ...(budget?.maxMetadataInflateBytes !== undefined
+              ? { maxMetadataInflateBytes: budget.maxMetadataInflateBytes }
+              : {}),
+            ...(budget?.maxReadBytes !== undefined
+              ? { maxReadBytes: budget.maxReadBytes }
+              : {}),
+          }
+        : {
+            operation,
+            ...(format === "docx" && profile !== undefined ? { profile } : {}),
+          };
+    }
     case "pdf":
       return { operation: "inspectPdfFull" };
   }
@@ -432,6 +368,8 @@ export async function inspectOpenSession(
   quickBaseline?: InspectReport,
 ): Promise<InspectReport> {
   checkAborted(options?.signal);
+  handle.assertOpen();
+  handle.assertReaderVersion();
   if (
     options?.mode !== undefined &&
     options.mode !== "quick" &&
@@ -445,13 +383,71 @@ export async function inspectOpenSession(
       "input",
     );
   }
+  if (options?.mode === "quick") {
+    validateQuickBudget(options.budget);
+    const hasCustomBudget = options.budget !== undefined;
+    if (!hasCustomBudget) {
+      const existing = quickBaseline ?? handle.quickReport;
+      if (existing && existing.status === "ok") return existing;
+    }
+    const maxRangeRequests =
+      options.budget?.maxRangeRequests ?? defaultQuickBudget.maxRangeRequests;
+    if (handle.isRanged && maxRangeRequests === 0) {
+      return buildIncompleteQuickReport(
+        handle,
+        "Quick inspect exceeded maxRangeRequests (0)",
+        { bytesRead: 0, rangeRequests: 0 },
+      );
+    }
+    const callOpts =
+      options.signal !== undefined ? { signal: options.signal } : undefined;
+    const outcome = await handle.runExclusive(async (tx) => {
+      const before = handle.readerMetrics();
+      const limited = await handle.runWithRangeRequestLimit(
+        maxRangeRequests,
+        () =>
+          tx.executeRaw<unknown>(
+            buildInspectCommand(handle.format, undefined, true, options.budget),
+            callOpts,
+          ),
+      );
+      const after = handle.readerMetrics();
+      return {
+        limited,
+        delta: {
+          bytesRead: Math.max(0, after.bytesRead - before.bytesRead),
+          rangeRequests: Math.max(
+            0,
+            after.rangeRequests - before.rangeRequests,
+          ),
+        },
+      };
+    }, callOpts);
+    if (outcome.limited.exceeded) {
+      return buildIncompleteQuickReport(
+        handle,
+        outcome.limited.error.message,
+        outcome.delta,
+      );
+    }
+    const rawObj = asRecord(outcome.limited.value) ?? {};
+    const report = buildSessionQuickReport(handle, rawObj, outcome.delta);
+    if (!hasCustomBudget && report.status === "ok") {
+      handle.setQuickReport(report);
+    }
+    return report;
+  }
   const command = buildInspectCommand(handle.format, options?.profile);
   const raw = await handle.executeRaw<unknown>(command, {
     ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     ensureBundledFonts:
       handle.format === "docx" && options?.profile !== undefined,
   });
-  return mergeFullReport(handle.format, raw, quickBaseline);
+  return mergeFullReport(
+    handle.format,
+    raw,
+    quickBaseline ?? handle.quickReport,
+  );
 }
 
 function buildOpenOptions(
@@ -506,16 +502,22 @@ export async function inspect(
       "input",
     );
   }
-  const quick = await runQuickInspect(input, options);
+  const readerSnapshot = isRandomAccessReader(input)
+    ? snapshotReaderVersion(input)
+    : undefined;
+  const effectiveInput =
+    readerSnapshot && isRandomAccessReader(input)
+      ? wrapVersionedReader(input, readerSnapshot)
+      : input;
+  const quick = await runQuickInspect(effectiveInput, options);
+  if (readerSnapshot && isRandomAccessReader(input)) {
+    assertReaderVersionSnapshot(input, readerSnapshot);
+  }
   if (mode === "quick") {
     return quick;
   }
-  const canUnlockEncrypted =
-    options?.password !== undefined &&
-    quick.status === "encrypted" &&
-    (quick.format === "docx" || quick.format === "pdf");
   if (
-    (quick.status !== "ok" && !canUnlockEncrypted) ||
+    !canOpenQuickReport(quick, options?.password) ||
     quick.format === "unknown"
   ) {
     return quick;
@@ -523,28 +525,19 @@ export async function inspect(
 
   const doc = await openByFormat(
     quick.format,
-    input,
+    effectiveInput,
     buildOpenOptions(options),
   );
+  attachSessionQuickReport(doc, quick);
   try {
-    const full = await doc.inspect({
+    if (readerSnapshot && isRandomAccessReader(input)) {
+      assertReaderVersionSnapshot(input, readerSnapshot);
+    }
+    return await doc.inspect({
       mode: "full",
       ...(options?.profile !== undefined ? { profile: options.profile } : {}),
       ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     });
-    const mergedMeta: InspectMetadata = {
-      ...quick.metadata,
-      ...full.metadata,
-    };
-    const encrypted = full.encrypted ?? quick.encrypted;
-    return {
-      ...full,
-      ...(encrypted !== undefined ? { encrypted } : {}),
-      container: quick.container,
-      metadata: mergedMeta,
-      missing: quick.missing.length > 0 ? quick.missing : full.missing,
-      metrics: quick.metrics,
-    };
   } finally {
     await doc.close().catch(() => undefined);
   }
@@ -578,13 +571,24 @@ export async function openDocument(
   const beforeStat =
     localPath !== undefined ? await stat(localPath) : undefined;
 
-  const quick = await runQuickInspect(input, {
+  const readerSnapshot = isRandomAccessReader(input)
+    ? snapshotReaderVersion(input)
+    : undefined;
+  const effectiveInput =
+    readerSnapshot && isRandomAccessReader(input)
+      ? wrapVersionedReader(input, readerSnapshot)
+      : input;
+
+  const quick = await runQuickInspect(effectiveInput, {
     ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     ...(options?.rangedThresholdBytes !== undefined
       ? { rangedThresholdBytes: options.rangedThresholdBytes }
       : {}),
     ...(options?.maxBytes !== undefined ? { maxBytes: options.maxBytes } : {}),
   });
+  if (readerSnapshot && isRandomAccessReader(input)) {
+    assertReaderVersionSnapshot(input, readerSnapshot);
+  }
 
   if (localPath !== undefined && beforeStat !== undefined) {
     const afterStat = await stat(localPath);
@@ -605,12 +609,8 @@ export async function openDocument(
     }
   }
 
-  const canUnlockEncrypted =
-    options?.password !== undefined &&
-    quick.status === "encrypted" &&
-    (quick.format === "docx" || quick.format === "pdf");
   if (
-    (quick.status !== "ok" && !canUnlockEncrypted) ||
+    !canOpenQuickReport(quick, options?.password) ||
     quick.format === "unknown"
   ) {
     throw unopenableError(quick);
@@ -618,9 +618,18 @@ export async function openDocument(
 
   const doc = await openByFormat(
     quick.format,
-    input,
+    effectiveInput,
     buildOpenOptions(options),
   );
+  attachSessionQuickReport(doc, quick);
+  if (readerSnapshot && isRandomAccessReader(input)) {
+    try {
+      assertReaderVersionSnapshot(input, readerSnapshot);
+    } catch (error) {
+      await doc.close().catch(() => undefined);
+      throw error;
+    }
+  }
   if (localPath !== undefined && beforeStat !== undefined) {
     const postStat = await stat(localPath).catch(() => undefined);
     if (

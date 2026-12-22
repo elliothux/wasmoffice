@@ -1,12 +1,23 @@
 import { DocumentError } from "@wasmoffice/wasm";
 import type {
-  DrawMatrix,
   DrawRect,
   DrawStyle,
   GradientClip,
   GradientStop,
 } from "@wasmoffice/wasm/abi/drawing";
 import { defaultSceneStyle } from "@wasmoffice/wasm/abi/scene-cursor";
+import type { WorkingSetLease, WorkingSetTracker } from "./budget.js";
+import {
+  blendRgb,
+  clampByte,
+  IDENTITY_MATRIX,
+  invertMatrix,
+  matrixFromDrawMatrix,
+  multiplyMatrix,
+  transformPoint,
+  type DrawBlend,
+  type MatrixTuple,
+} from "./math.js";
 import {
   expandStrokePolygons,
   flattenPath,
@@ -16,13 +27,18 @@ import {
   sampleLinearGradient,
   sampleRadialGradient,
   type AffineMatrix2D,
-  type Point2D,
   type PolygonContour,
   type RasterPathSegment,
 } from "./path.js";
 
-export type MatrixTuple = [number, number, number, number, number, number];
-export type DrawBlend = DrawStyle["blend"];
+export {
+  invertMatrix,
+  matrixFromDrawMatrix,
+  multiplyMatrix,
+  transformPoint,
+  type DrawBlend,
+  type MatrixTuple,
+};
 export type CompositeOperation = "source-over" | "destination-in";
 
 export interface MaskTransferOptions {
@@ -48,106 +64,11 @@ export interface DrawImageOptions {
 
 export const MAX_STATE_STACK_DEPTH = 128;
 export const MAX_LAYER_DEPTH = 8;
-const IDENTITY: AffineMatrix2D = [1, 0, 0, 1, 0, 0];
 
-export function matrixFromDrawMatrix(m: DrawMatrix): MatrixTuple {
-  return [m.a, m.b, m.c, m.d, m.e, m.f];
+interface MaskAllocation {
+  count: number;
+  readonly lease: WorkingSetLease;
 }
-
-export function multiplyMatrix(
-  m1: AffineMatrix2D,
-  m2: AffineMatrix2D,
-): MatrixTuple {
-  return [
-    m1[0] * m2[0] + m1[2] * m2[1],
-    m1[1] * m2[0] + m1[3] * m2[1],
-    m1[0] * m2[2] + m1[2] * m2[3],
-    m1[1] * m2[2] + m1[3] * m2[3],
-    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
-    m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
-  ];
-}
-
-export function transformPoint(
-  m: AffineMatrix2D,
-  x: number,
-  y: number,
-): Point2D {
-  return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
-}
-
-export function invertMatrix(m: AffineMatrix2D): MatrixTuple | null {
-  const det = m[0] * m[3] - m[1] * m[2];
-  if (!Number.isFinite(det) || Math.abs(det) <= 1e-18) return null;
-  const inv = 1 / det;
-  const out: MatrixTuple = [
-    m[3] * inv,
-    -m[1] * inv,
-    -m[2] * inv,
-    m[0] * inv,
-    (m[2] * m[5] - m[3] * m[4]) * inv,
-    (m[1] * m[4] - m[0] * m[5]) * inv,
-  ];
-  return out.every(Number.isFinite) ? out : null;
-}
-
-const lum = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
-
-function clipColor(r: number, g: number, b: number): [number, number, number] {
-  const l = lum(r, g, b),
-    n = Math.min(r, g, b),
-    x = Math.max(r, g, b);
-  if (n < 0) {
-    const d = l - n;
-    if (d > 1e-9) {
-      r = l + ((r - l) * l) / d;
-      g = l + ((g - l) * l) / d;
-      b = l + ((b - l) * l) / d;
-    }
-  }
-  if (x > 1) {
-    const d = x - l;
-    if (d > 1e-9) {
-      r = l + ((r - l) * (1 - l)) / d;
-      g = l + ((g - l) * (1 - l)) / d;
-      b = l + ((b - l) * (1 - l)) / d;
-    }
-  }
-  return [r, g, b];
-}
-
-function blendCh(mode: DrawBlend, cb: number, cs: number): number {
-  if (mode === "multiply") return cb * cs;
-  if (mode === "difference") return Math.abs(cb - cs);
-  if (mode === "darken") return Math.min(cb, cs);
-  if (mode === "overlay")
-    return cb <= 0.5 ? 2 * cb * cs : 1 - 2 * (1 - cb) * (1 - cs);
-  if (mode === "soft-light") {
-    if (cs <= 0.5) return cb - (1 - 2 * cs) * cb * (1 - cb);
-    const d =
-      cb <= 0.25 ? ((16 * cb - 12) * cb + 4) * cb : Math.sqrt(Math.max(0, cb));
-    return cb + (2 * cs - 1) * (d - cb);
-  }
-  return cs;
-}
-
-function blendRgb(
-  mode: DrawBlend,
-  dr: number,
-  dg: number,
-  db: number,
-  sr: number,
-  sg: number,
-  sb: number,
-): [number, number, number] {
-  if (mode === "color") {
-    const d = lum(dr, dg, db) - lum(sr, sg, sb);
-    return clipColor(sr + d, sg + d, sb + d);
-  }
-  return [blendCh(mode, dr, sr), blendCh(mode, dg, sg), blendCh(mode, db, sb)];
-}
-
-const clampByte = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
 
 interface SavedRasterState {
   readonly transform: AffineMatrix2D;
@@ -164,8 +85,9 @@ export class RasterSurface {
   readonly stride: number;
   readonly data: Uint8Array;
   readonly layerDepth: number;
+  readonly tracker: WorkingSetTracker | undefined;
 
-  transform: AffineMatrix2D = IDENTITY;
+  transform: AffineMatrix2D = IDENTITY_MATRIX;
   style: DrawStyle = {
     ...defaultSceneStyle,
     dash: [...defaultSceneStyle.dash],
@@ -177,18 +99,65 @@ export class RasterSurface {
   integerScreenGlyphs = false;
 
   private readonly stack: SavedRasterState[] = [];
+  private readonly surfaceLease: WorkingSetLease | undefined;
+  private readonly maskRefs: WeakMap<Uint8Array, MaskAllocation>;
+  private disposed = false;
 
   constructor(
     readonly width: number,
     readonly height: number,
     background: "white" | "transparent" = "white",
     layerDepth = 0,
+    tracker?: WorkingSetTracker,
+    maskRefs?: WeakMap<Uint8Array, MaskAllocation>,
   ) {
     this.stride = width * 4;
-    this.data = new Uint8Array(this.stride * height);
+    const byteLength = this.stride * height;
+    this.tracker = tracker;
+    this.maskRefs = maskRefs ?? new WeakMap<Uint8Array, MaskAllocation>();
+    this.surfaceLease = tracker?.reserve(
+      byteLength,
+      layerDepth === 0 ? "surface" : `layer:${layerDepth}`,
+    );
+    try {
+      this.data = new Uint8Array(byteLength);
+    } catch (error) {
+      this.surfaceLease?.release();
+      throw error;
+    }
     if (background === "white") this.data.fill(255);
     this.clipRect = [0, 0, width, height];
     this.layerDepth = layerDepth;
+  }
+
+  private retainMask(mask: Uint8Array | undefined): void {
+    if (!mask) return;
+    const entry = this.maskRefs.get(mask);
+    if (entry) entry.count += 1;
+  }
+
+  private releaseMask(mask: Uint8Array | undefined): void {
+    if (!mask) return;
+    const entry = this.maskRefs.get(mask);
+    if (!entry) return;
+    entry.count -= 1;
+    if (entry.count <= 0) {
+      this.maskRefs.delete(mask);
+      entry.lease.release();
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    const currentMask = this.clipMask;
+    this.clipMask = undefined;
+    this.releaseMask(currentMask);
+    while (this.stack.length > 0) {
+      const saved = this.stack.pop();
+      this.releaseMask(saved?.clipMask);
+    }
+    this.surfaceLease?.release();
   }
 
   get stackDepth(): number {
@@ -205,6 +174,7 @@ export class RasterSurface {
         "draw",
       );
     }
+    this.retainMask(this.clipMask);
     this.stack.push({
       transform: this.transform,
       style: { ...this.style, dash: [...this.style.dash] },
@@ -231,6 +201,7 @@ export class RasterSurface {
         -1,
         "draw",
       );
+    const oldMask = this.clipMask;
     this.transform = prev.transform;
     this.style = prev.style;
     this.clipRect = [
@@ -240,6 +211,7 @@ export class RasterSurface {
       prev.clipRect[3],
     ];
     this.clipMask = prev.clipMask;
+    this.releaseMask(oldMask);
     this.gradientClip = prev.gradientClip;
     this.pixelCenters = prev.pixelCenters;
     this.integerScreenGlyphs = prev.integerScreenGlyphs;
@@ -259,7 +231,14 @@ export class RasterSurface {
         "draw",
       );
     }
-    return new RasterSurface(width, height, "transparent", this.layerDepth + 1);
+    return new RasterSurface(
+      width,
+      height,
+      "transparent",
+      this.layerDepth + 1,
+      this.tracker,
+      this.maskRefs,
+    );
   }
 
   blendPixel(
@@ -585,7 +564,7 @@ export class RasterSurface {
     const width = lineWidth === 0 ? 1 / maxScale : lineWidth;
     if (!(width > 0) || !Number.isFinite(width)) return;
     const expanded = expandStrokePolygons(
-      flattenPath(segments, IDENTITY, 0.25 / maxScale),
+      flattenPath(segments, IDENTITY_MATRIX, 0.25 / maxScale),
       {
         lineWidth: width,
         cap: this.style.cap,
@@ -647,35 +626,51 @@ export class RasterSurface {
     if (shading) this.gradientClip = shading;
     const [cl, ct, cr, cb] = this.clipRect;
     if (cr <= cl || cb <= ct) return;
-    const nextMask = new Uint8Array(this.width * this.height);
+    const maskBytes = this.width * this.height;
+    const maskLease = this.tracker?.reserve(maskBytes, "clip-mask");
+    let nextMask: Uint8Array;
+    try {
+      nextMask = new Uint8Array(maskBytes);
+    } catch (error) {
+      maskLease?.release();
+      throw error;
+    }
+    if (maskLease) {
+      this.maskRefs.set(nextMask, { count: 1, lease: maskLease });
+    }
     let minX = this.width,
       minY = this.height,
       maxX = 0,
       maxY = 0;
 
-    rasterizePolygons(
-      contours,
-      this.clipRect,
-      evenOdd ? "evenodd" : "nonzero",
-      (y, xStart, cov, len) => {
-        for (let i = 0; i < len; i++) {
-          const c = cov[i]!;
-          if (c <= 0) continue;
-          const x = xStart + i,
-            idx = y * this.width + x;
-          const merged = clampByte(
-            (this.clipMask ? this.clipMask[idx]! : 255) * Math.min(1, c),
-          );
-          if (merged > 0) {
-            nextMask[idx] = merged;
-            if (x < minX) minX = x;
-            if (x + 1 > maxX) maxX = x + 1;
-            if (y < minY) minY = y;
-            if (y + 1 > maxY) maxY = y + 1;
+    try {
+      rasterizePolygons(
+        contours,
+        this.clipRect,
+        evenOdd ? "evenodd" : "nonzero",
+        (y, xStart, cov, len) => {
+          for (let i = 0; i < len; i++) {
+            const c = cov[i]!;
+            if (c <= 0) continue;
+            const x = xStart + i,
+              idx = y * this.width + x;
+            const merged = clampByte(
+              (this.clipMask ? this.clipMask[idx]! : 255) * Math.min(1, c),
+            );
+            if (merged > 0) {
+              nextMask[idx] = merged;
+              if (x < minX) minX = x;
+              if (x + 1 > maxX) maxX = x + 1;
+              if (y < minY) minY = y;
+              if (y + 1 > maxY) maxY = y + 1;
+            }
           }
-        }
-      },
-    );
+        },
+      );
+    } catch (error) {
+      this.releaseMask(nextMask);
+      throw error;
+    }
 
     if (shading?.axial && maxX > minX && maxY > minY) {
       const axial = shading.axial;
@@ -700,7 +695,9 @@ export class RasterSurface {
         }
       }
     }
+    const oldMask = this.clipMask;
     this.clipMask = nextMask;
+    this.releaseMask(oldMask);
     this.clipRect =
       maxX > minX && maxY > minY
         ? [
@@ -919,14 +916,14 @@ export class RasterSurface {
               sa = clampByte(sa / count);
             } else sa = 0;
           } else {
-            const fx = sx - 0.5,
-              fy = sy - 0.5;
-            const ix0 = Math.max(0, Math.min(imgW - 1, Math.floor(fx))),
-              iy0 = Math.max(0, Math.min(imgH - 1, Math.floor(fy)));
-            const ix1 = Math.min(imgW - 1, ix0 + 1),
-              iy1 = Math.min(imgH - 1, iy0 + 1);
-            const tx = Math.max(0, Math.min(1, fx - Math.floor(fx))),
-              ty = Math.max(0, Math.min(1, fy - Math.floor(fy)));
+            const cx = Math.max(0, Math.min(imgW - 1, sx - 0.5));
+            const cy = Math.max(0, Math.min(imgH - 1, sy - 0.5));
+            const ix0 = Math.floor(cx);
+            const iy0 = Math.floor(cy);
+            const ix1 = Math.min(imgW - 1, ix0 + 1);
+            const iy1 = Math.min(imgH - 1, iy0 + 1);
+            const tx = cx - ix0;
+            const ty = cy - iy0;
             const w00 = (1 - tx) * (1 - ty),
               w10 = tx * (1 - ty),
               w01 = (1 - tx) * ty,

@@ -145,8 +145,10 @@ fn ContentContext::fit_image_budget(
   for key in self.imageKeys {
     let deferred = if self.jpeg.get(key) is Some(image) {
       Some((image.width, image.height))
+    } else if self.flateImages.get(key) is Some(image) {
+      Some((image.width, image.height))
     } else {
-      self.flateImages.get(key).map(image => (image.width, image.height))
+      self.deferredImages.get(key).map(image => (image.width, image.height))
     }
     if deferred is Some((width, height)) {
       let area = width.to_double() * height.to_double()
@@ -203,12 +205,16 @@ fn ContentContext::fit_image_budget(
         image.height,
         max_pixels=budget,
       )
-      if (width, height) != (image.width, image.height) {
+      if self.defer_flate_decode ||
+        (width, height) != (image.width, image.height) {
         self.flateImages[key] = { ..image, preview: Some((width, height)), }
         pixels += width.to_int64() * height.to_int64()
         continue
       }
       self.flateImages.remove(key)
+      let rgba_bytes = width.to_int64() * height.to_int64() * 4L
+      self.check_image_bytes(checked_image_sum(image.raw_bytes(), rgba_bytes))
+      self.reserve_image_bytes(rgba_bytes)
       try image.raster(width, height) catch {
         @failure.Failure(code="invalid-pdf", message~, ..) => {
           failed.insert(key)
@@ -222,6 +228,16 @@ fn ContentContext::fit_image_budget(
           pixels += width.to_int64() * height.to_int64()
         }
       }
+    } else if self.deferredImages.get(key) is Some(image) {
+      let area = image.width.to_double() * image.height.to_double()
+      let budget = (area.min(limit) * share).max(4096)
+      let (width, height) = self.image_display_size(
+        image.width,
+        image.height,
+        max_pixels=budget,
+      )
+      self.deferredImages[key] = { ..image, preview: Some((width, height)), }
+      pixels += width.to_int64() * height.to_int64()
     }
   }
   guard pixels <= limit.to_int64() else {

@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/protocol/xlsx"
 
 import {
@@ -75,6 +75,7 @@ pub fn CreateXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self rai
 #derive(@json.FromJson)
 pub(all) struct DecodeXlsxImageRequest {
   key : String
+  maxBytes : @common.RequestInt?
 }
 pub fn DecodeXlsxImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -154,6 +155,7 @@ pub(all) struct ExtractXlsxBlocksRequest {
   startSheetIndex : @common.RequestInt?
   startRow : @common.RequestInt?
   startCol : @common.RequestInt?
+  startSegmentIndex : @common.RequestInt?
   limit : @common.RequestInt?
   maxBytes : @common.RequestInt?
   allowHidden : Bool?
@@ -165,9 +167,11 @@ pub(all) struct ExtractXlsxBlocksResult {
   nextSheetIndex : @common.RequiredNullable[Int32]
   nextRow : @common.RequiredNullable[Int32]
   nextCol : @common.RequiredNullable[Int32]
+  nextSegmentIndex : @common.RequiredNullable[Int32]
   done : Bool
   truncated : Bool
   endReason : String
+  mergesComplete : Bool
   revision : Int32
 }
 
@@ -179,6 +183,7 @@ pub(all) struct ExtractXlsxRowsRequest {
   batchSize : @common.RequestInt?
   startRow : @common.RequestInt?
   startCol : @common.RequestInt?
+  startSegmentIndex : @common.RequestInt?
   maxBytes : @common.RequestInt?
   allowHidden : Bool?
 }
@@ -189,9 +194,11 @@ pub(all) struct ExtractXlsxRowsResult {
   rows : Array[XlsxExtractedRowSegment]
   nextRow : @common.RequiredNullable[Int32]
   nextCol : @common.RequiredNullable[Int32]
+  nextSegmentIndex : @common.RequiredNullable[Int32]
   done : Bool
   truncated : Bool
   endReason : String
+  mergesComplete : Bool
   revision : Int32
 }
 
@@ -333,12 +340,24 @@ pub(all) struct InsertXlsxChartRequest {
 }
 pub fn InsertXlsxChartRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
+#derive(@json.FromJson)
+pub(all) struct InspectXlsxFullRequest {
+  quickOnly : Bool?
+  maxMetadataInflateBytes : @common.RequestInt?
+  maxReadBytes : @common.RequestInt?
+}
+pub fn InspectXlsxFullRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
 pub(all) struct InspectXlsxFullResult {
   format : String
+  status : String?
   closed : Bool
   revision : Int32
   contentRevision : Int32
   mainPart : String
+  metadata : @json.Json
+  metadataInflatedBytes : Int32?
+  missing : Array[String]?
   date1904 : Bool?
   normalFont : String?
   fontKeys : Array[String]?
@@ -557,6 +576,10 @@ pub(all) struct SelectXlsxRequest {
   revision : @common.RequestInt
   sheet : String
   range : String
+  exactAreas : Array[String]?
+  exactAnchor : String?
+  exactFocus : String?
+  exactEndpoints : Array[XlsxSelectionEndpoint]?
 }
 pub fn SelectXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1082,6 +1105,7 @@ pub(all) struct XlsxInspectSheetInfo {
   name : String
   visibility : String
   is_protected : Bool
+  protectionKnown : Bool?
   kind : String
   deferred : Bool
   sparse : Bool
@@ -1261,6 +1285,12 @@ pub(all) struct XlsxRenderFontSubstitution {
   reason : String
 }
 
+pub(all) struct XlsxRenderImageDimension {
+  key : String
+  width : Int32
+  height : Int32
+}
+
 pub(all) struct XlsxRenderTargetMeta {
   target : XlsxRenderTargetTarget
   revision : Int32
@@ -1271,6 +1301,8 @@ pub(all) struct XlsxRenderTargetMeta {
   fontSubstitutions : Array[XlsxRenderFontSubstitution]
   degradations : Array[String]
   images : Array[String]
+  imageDimensions : Array[XlsxRenderImageDimension]?
+  trailingMetadataComplete : Bool?
 }
 
 pub(all) struct XlsxRenderTargetTarget {
@@ -1300,6 +1332,13 @@ pub(all) struct XlsxSearchMatch {
   reason : String
 }
 
+#derive(@json.FromJson)
+pub(all) struct XlsxSelectionEndpoint {
+  anchor : String
+  focus : String
+}
+pub fn XlsxSelectionEndpoint::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
 pub(all) struct XlsxSelectionGeometry {
   x : Double
   y : Double
@@ -1314,7 +1353,9 @@ pub(all) struct XlsxSelectionSummary {
   range : XlsxCellRange
   address : String
   anchor : String
+  focus : String?
   areas : Array[XlsxCellRange]
+  areaEndpoints : Array[XlsxSelectionEndpoint]?
 }
 
 #derive(@json.FromJson)

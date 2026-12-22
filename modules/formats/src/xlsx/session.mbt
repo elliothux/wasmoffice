@@ -80,6 +80,8 @@ struct Session {
   mut materialize : MaterializeState?
   mut xml_load : (String, @archive.EntryStream, Array[Bytes], Int64)?
   mut save_compare_cache : (Int32, Map[String, Bool])
+  protection_cache : Map[String, (Int32, Bool, Bool, String?)]
+  protection_scans : Map[String, ProtectionScanState]
 }
 
 ///|
@@ -490,10 +492,12 @@ fn Session::query_with_prefetched(
     cells,
     selection: {
       anchor: self.anchor.name(),
+      focus: self.focus.name(),
       sheet: self.selection.0,
       range: self.selection.1,
       address: self.selection.1.name(),
       areas: self.selected_areas(),
+      areaEndpoints: self.selected_area_endpoints(),
     },
     canUndo: !self.history.is_empty(),
     canRedo: !self.redo.is_empty(),
@@ -572,4 +576,6 @@ pub fn Session::close(self : Session) -> Unit {
   self.materialize = None
   self.xml_load = None
   self.save_compare_cache = (-1, Map([]))
+  self.protection_cache.clear()
+  self.protection_scans.clear()
 }

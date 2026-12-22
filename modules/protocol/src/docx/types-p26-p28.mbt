@@ -3,6 +3,9 @@
 #derive(@json.FromJson)
 pub(all) struct InspectDocxFullRequest {
   profile : @common.RequestProfile?
+  quickOnly : Bool?
+  maxMetadataInflateBytes : @common.RequestInt?
+  maxReadBytes : @common.RequestInt?
 }
 
 ///|
@@ -51,6 +54,7 @@ pub(all) struct RenderDocxTargetResult {
 #derive(@json.FromJson)
 pub(all) struct DecodeDocxImageRequest {
   key : String
+  maxBytes : @common.RequestInt?
 }
 
 ///|

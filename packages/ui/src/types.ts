@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import type { EditorResourceInput } from "@wasmoffice/wasm/assets";
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
 import type {
   EditorOutput,
   EditorSnapshot,
@@ -15,7 +16,11 @@ import type {
   RecoveryStatus,
 } from "@wasmoffice/web-core/recoverable-connection";
 import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
-import type { RevealOptions } from "@wasmoffice/web-core/reveal";
+import type {
+  RevealHostPolicy,
+  RevealOptions,
+} from "@wasmoffice/web-core/reveal";
+export type { RevealHostPolicy };
 
 export type Locale = "en-US" | "zh-CN";
 export type Theme = "light" | "dark";
@@ -25,7 +30,7 @@ export interface EditorSlotContext<
   F extends EditorFormat = EditorFormat,
 > {
   readonly available: boolean;
-  readonly instance?: MountedProduct<E, F>;
+  readonly instance?: MountedProduct<E, F> | MountedViewer<F>;
   readonly editor?: E;
   readonly commands: EditorCommandApi;
   readonly snapshot: MountedSnapshot;
@@ -102,6 +107,7 @@ export interface CommonOptions<
   readonly allowDropOpen?: boolean;
   readonly slots?: EditorSlots<E, F>;
   readonly commands?: readonly CommandDefinition[];
+  readonly revealPolicy?: Partial<RevealHostPolicy> | undefined;
   readonly onSave?: (document: SavedDocument) => Promise<void> | void;
   readonly onOpen?: () => Promise<void> | void;
   readonly signal?: AbortSignal;
@@ -115,12 +121,30 @@ export interface EditorEvents<Instance> {
   readonly onChange?: ((snapshot: MountedSnapshot) => void) | undefined;
   readonly onError?: ((error: unknown) => void) | undefined;
 }
+export interface ResolvedDocumentInput {
+  readonly source: File | Blob | HttpRangeFile | Uint8Array | undefined;
+  readonly ranged?: File | HttpRangeFile | undefined;
+  readonly bytes?: Uint8Array | undefined;
+  readonly originalBytes?: Uint8Array | undefined;
+  readonly contentVersion?: string | undefined;
+  readonly detectedFormat?: EditorFormat | undefined;
+}
+export interface OpenDocumentOptions {
+  readonly signal?: AbortSignal | undefined;
+  readonly options?: CommonOptions | undefined;
+  /** @internal */
+  readonly resolved?: ResolvedDocumentInput | undefined;
+}
 /** Internal shell options; each domain owns its public options and budget. */
 export interface EditorOptions<
   E extends EditorHost = EditorHost,
   F extends EditorFormat = EditorFormat,
 > extends CommonOptions<E, F> {
   readonly document: OfficeDocument | File;
+  /** @internal Non-escalatable read-only viewer lock. */
+  readonly readOnlyLocked?: boolean | undefined;
+  /** @internal Pre-probed immutable document snapshot. */
+  readonly resolved?: ResolvedDocumentInput | undefined;
 }
 export type MountedSnapshot = EditorSnapshot & {
   readonly unconfirmedEdit: boolean;
@@ -135,15 +159,35 @@ export type MountedSnapshot = EditorSnapshot & {
 export interface MountedMethods {
   getSnapshot(): MountedSnapshot;
   subscribe(listener: () => void): () => void;
-  open(document: OfficeDocument | File): Promise<boolean>;
+  open(
+    document: OfficeDocument | File,
+    options?: OpenDocumentOptions,
+  ): Promise<boolean>;
   save(): Promise<SavedDocument>;
   saveAs(name: string): Promise<SavedDocument>;
   print(): Promise<void>;
-  close(): Promise<boolean>;
+  confirmLeave?(signal?: AbortSignal): Promise<boolean>;
+  close(signal?: AbortSignal): Promise<boolean>;
   dispose(): Promise<void>;
   setTheme(theme: Theme): void;
   setLocale(locale: Locale): void;
   setMode(mode: EditorMode): void;
+  setRevealPolicy(policy?: Partial<RevealHostPolicy>): void;
+  reveal(
+    location: DocumentLocation,
+    options?: RevealOptions,
+  ): Promise<RevealResult>;
+}
+export interface MountedViewer<F extends EditorFormat = EditorFormat> {
+  readonly format: F;
+  getSnapshot(): MountedSnapshot;
+  subscribe(listener: () => void): () => void;
+  print(): Promise<void>;
+  close(signal?: AbortSignal): Promise<boolean>;
+  dispose(): Promise<void>;
+  setTheme(theme: Theme): void;
+  setLocale(locale: Locale): void;
+  setRevealPolicy(policy?: Partial<RevealHostPolicy>): void;
   reveal(
     location: DocumentLocation,
     options?: RevealOptions,
@@ -162,7 +206,9 @@ export interface EditorHost {
   getSnapshot(): EditorSnapshot;
   subscribe(listener: () => void): () => void;
   setPaused(paused: boolean): Promise<void>;
+  lockReadOnly?(): void;
   setReadOnly(readOnly: boolean): void;
+  setRevealPolicy?(policy?: Partial<RevealHostPolicy>): void;
   setLocale?(locale: Locale): void;
   setZoom(zoom: number): Promise<void>;
   fitToView?(): Promise<void>;
@@ -289,12 +335,14 @@ export interface Product<E extends EditorHost> {
     parent: HTMLElement,
     signal: AbortSignal,
     locale: Locale,
+    overrides?: OpenDocumentOptions,
   ): Promise<OwnedFile<E>>;
   prepareFile?(
     file: File,
     parent: HTMLElement,
     signal: AbortSignal,
     locale: Locale,
+    overrides?: OpenDocumentOptions,
   ): Promise<OwnedFile<E>>;
   render(slot: PanelSlot, props: PanelProps<E>): ReactNode;
   /** Stable identity of the page, slide or sheet navigation structure. */

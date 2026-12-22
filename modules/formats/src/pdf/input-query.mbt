@@ -224,12 +224,15 @@ priv struct PdfInspectDiagnostic {
 }
 
 ///|
-fn PdfSession::inspect_metadata(self : PdfSession) -> Map[String, Json] {
+fn PdfSession::inspect_metadata(
+  self : PdfSession,
+) -> (Map[String, Json], PdfInspectDiagnostic?) {
   let metadata : Map[String, Json] = Map([])
-  if self.closed || self.ranged is Some(_) {
-    return metadata
+  if self.closed {
+    return (metadata, None)
   }
-  pdf_bound(self.budget, () => {
+  let mut diag : PdfInspectDiagnostic? = None
+  self.read_source("inspect-metadata", () => {
     let info = get(self.document, self.document.trailer_dict(), "Info")
     let xmp = self.xmp_metadata() catch { _ => None }
     for
@@ -254,9 +257,28 @@ fn PdfSession::inspect_metadata(self : PdfSession) -> Map[String, Json] {
       }
     }
   }) catch {
-    _ => ()
+    @failure.Failure(code="source-range-required", message~, ..) => {
+      if self.ranged is Some(source) &&
+        source.operation == Some("inspect-metadata") {
+        self.document.sdk_clear_loaded_objects()
+        source.operation = None
+      }
+      diag = Some({
+        code: "metadata-unavailable",
+        part: "trailer-info",
+        message: "PDF metadata requires additional byte range: " + message,
+        action: "supply-range",
+      })
+    }
+    @failure.Failure(code~, message~, ..) =>
+      diag = Some({
+        code: "metadata-unavailable",
+        part: "trailer-info",
+        message: code + ": " + message,
+        action: "inspect-full-source",
+      })
   }
-  metadata
+  (metadata, diag)
 }
 
 ///|
@@ -448,7 +470,7 @@ pub fn PdfSession::inspect_full(self : PdfSession) -> Json {
       "rotate": page.rotate,
     })
   }
-  let metadata = self.inspect_metadata()
+  let (metadata, metadata_diag) = self.inspect_metadata()
   let capabilities = self.inspect_capabilities()
   let risks : Array[PdfFidelityRisk] = []
   if !self.readOnlyReason.is_empty() {
@@ -558,6 +580,9 @@ pub fn PdfSession::inspect_full(self : PdfSession) -> Json {
       message: diag,
       action: "preserve-source",
     })
+  }
+  if metadata_diag is Some(d) {
+    all_diagnostics.push(d)
   }
   if self.ranged is Some(source) && !source.protection.is_empty() {
     all_diagnostics.push({

@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/formats/internal/image"
 
 import {
@@ -8,6 +8,8 @@ import {
 
 // Values
 pub const InputBytes : Int32 = 268435456
+
+pub fn check_decoded_byte_budget(Bytes, Int32, String) -> Unit raise @failure.Failure
 
 pub fn decode_plain_raster(Bytes, exif_orientation? : Bool) -> (Int32, Int32, Bytes)?
 

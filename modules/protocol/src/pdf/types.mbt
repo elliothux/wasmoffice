@@ -360,6 +360,7 @@ pub(all) struct ImagePdfRequest {
   layoutId : @common.RequestInt
   key : String
   size : PdfImageSize?
+  maxBytes : @common.RequestInt?
 }
 
 ///|

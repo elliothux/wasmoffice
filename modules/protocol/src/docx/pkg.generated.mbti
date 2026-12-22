@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/protocol/docx"
 
 import {
@@ -62,6 +62,7 @@ pub(all) struct CreatedDocxStyle {
 #derive(@json.FromJson)
 pub(all) struct DecodeDocxImageRequest {
   key : String
+  maxBytes : @common.RequestInt?
 }
 pub fn DecodeDocxImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1004,6 +1005,9 @@ pub fn InsertSectionBreakRequest::from_json(@json.Json, @json.DecodeContext) -> 
 #derive(@json.FromJson)
 pub(all) struct InspectDocxFullRequest {
   profile : @common.RequestProfile?
+  quickOnly : Bool?
+  maxMetadataInflateBytes : @common.RequestInt?
+  maxReadBytes : @common.RequestInt?
 }
 pub fn InspectDocxFullRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 

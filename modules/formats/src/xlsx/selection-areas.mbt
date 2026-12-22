@@ -13,6 +13,26 @@ fn Session::selected_areas(self : Session) -> Array[Range] {
 }
 
 ///|
+fn Session::selected_area_endpoints(
+  self : Session,
+) -> Array[QuerySelectionEndpoint] raise @failure.Failure {
+  let endpoints : Array[QuerySelectionEndpoint] = []
+  for index, area in self.prior_areas {
+    let (anchor, focus) = if index < self.prior_endpoints.length() {
+      self.prior_endpoints[index]
+    } else {
+      (
+        ({ row: area.top, column: area.left, } : Address),
+        ({ row: area.bottom, column: area.right, } : Address),
+      )
+    }
+    endpoints.push({ anchor: anchor.name(), focus: focus.name(), })
+  }
+  endpoints.push({ anchor: self.anchor.name(), focus: self.focus.name(), })
+  endpoints
+}
+
+///|
 fn Session::require_single_area(self : Session) -> Unit raise @failure.Failure {
   guard self.prior_areas.is_empty() else {
     @failure.reject(
@@ -182,6 +202,144 @@ fn Sheet::selection_geometry_for(
 }
 
 ///|
+fn Session::select_exact(
+  self : Session,
+  revision : Int32,
+  sheet : String,
+  raw_areas : Array[String],
+  exact_anchor : String?,
+  exact_focus : String?,
+  exact_endpoints : Array[(String, String)]?,
+) -> Json raise @failure.Failure {
+  guard !raw_areas.is_empty() else {
+    @failure.reject("invalid-address", "exactAreas must be non-empty")
+  }
+  guard raw_areas.length() <= 256 else {
+    @failure.reject("limit-exceeded", "Selection exceeds 256 areas")
+  }
+  guard exact_anchor is Some(anchor_text) && exact_focus is Some(focus_text) else {
+    @failure.reject(
+      "invalid-address", "exactAreas requires exactAnchor and exactFocus",
+    )
+  }
+  let areas : Array[Range] = []
+  let mut max_bottom = 1
+  for text in raw_areas {
+    let parsed = Range::parse(text)
+    if parsed.bottom > max_bottom {
+      max_bottom = parsed.bottom
+    }
+    areas.push(parsed)
+  }
+  let anchor = Address::parse(anchor_text)
+  let focus = Address::parse(focus_text)
+  self.pump_rows(Some(max_bottom))
+  self.check_revision(revision, complete=false)
+  let index = self.sheet_index(sheet)
+  let target_sheet = self.sheets[index]
+  guard target_sheet.state == "visible" else {
+    @failure.reject(
+      "invalid-sheet", "Show a hidden worksheet before selecting it",
+    )
+  }
+  let row_limit = target_sheet.dimensions.rows.limit
+  let col_limit = target_sheet.dimensions.columns.limit
+  for area in areas {
+    guard area.top >= 1 &&
+      area.bottom <= row_limit &&
+      area.left >= 1 &&
+      area.right <= col_limit else {
+      @failure.reject(
+        "invalid-address", "Selection area exceeds worksheet bounds",
+      )
+    }
+  }
+  let active_index = areas.length() - 1
+  let active_area = areas[active_index]
+  guard anchor.row >= 1 &&
+    anchor.row <= row_limit &&
+    anchor.column >= 1 &&
+    anchor.column <= col_limit &&
+    focus.row >= 1 &&
+    focus.row <= row_limit &&
+    focus.column >= 1 &&
+    focus.column <= col_limit &&
+    active_area.contains(anchor) &&
+    active_area.contains(focus) else {
+    @failure.reject(
+      "invalid-address", "exactAnchor and exactFocus must lie inside the active area",
+    )
+  }
+  let prior_areas = areas[0:active_index].to_owned()
+  let prior_endpoints = match exact_endpoints {
+    Some(items) => {
+      guard items.length() == areas.length() else {
+        @failure.reject(
+          "invalid-address", "exactEndpoints length must match exactAreas",
+        )
+      }
+      let parsed_prior : Array[(Address, Address)] = []
+      for i, item in items {
+        let ep_anchor = Address::parse(item.0)
+        let ep_focus = Address::parse(item.1)
+        let area = areas[i]
+        guard ep_anchor.row >= 1 &&
+          ep_anchor.row <= row_limit &&
+          ep_anchor.column >= 1 &&
+          ep_anchor.column <= col_limit &&
+          ep_focus.row >= 1 &&
+          ep_focus.row <= row_limit &&
+          ep_focus.column >= 1 &&
+          ep_focus.column <= col_limit &&
+          area.contains(ep_anchor) &&
+          area.contains(ep_focus) else {
+          @failure.reject(
+            "invalid-address", "exactEndpoints must lie inside their corresponding exactAreas",
+          )
+        }
+        if i == active_index {
+          guard ep_anchor == anchor && ep_focus == focus else {
+            @failure.reject(
+              "invalid-address", "Last exactEndpoints entry must match exactAnchor and exactFocus",
+            )
+          }
+        } else {
+          parsed_prior.push((ep_anchor, ep_focus))
+        }
+      }
+      parsed_prior
+    }
+    None =>
+      prior_areas.map(area => {
+        (
+          ({ row: area.top, column: area.left, } : Address),
+          ({ row: area.bottom, column: area.right, } : Address),
+        )
+      })
+  }
+  let next : SelectionSnapshot = {
+    active: (sheet, active_area),
+    prior_areas,
+    prior_endpoints,
+    anchor,
+    focus,
+  }
+  let candidate = {
+    ..self,
+    selection: next.active,
+    prior_areas: next.prior_areas,
+    prior_endpoints: next.prior_endpoints,
+    anchor: next.anchor,
+    focus: next.focus,
+    drawing_selection: None,
+  }
+  let result = candidate.query()
+  self.restore_selection(next)
+  self.drawing_selection = None
+  result
+}
+
+///|
 pub fn Session::select(
   self : Session,
   revision : Int32,
@@ -189,10 +347,34 @@ pub fn Session::select(
   range : String,
   extend_selection~ : Bool = false,
   append_selection~ : Bool = false,
+  exact_areas? : Array[String],
+  exact_anchor? : String,
+  exact_focus? : String,
+  exact_endpoints? : Array[(String, String)],
 ) -> Json raise @failure.Failure {
   self.check()
   guard revision == self.revision else {
     @failure.reject("revision-conflict", "Workbook revision changed")
+  }
+  match exact_areas {
+    Some(areas) => {
+      guard !extend_selection && !append_selection else {
+        @failure.reject(
+          "invalid-operation", "exactAreas cannot be combined with extend or append",
+        )
+      }
+      return self.select_exact(
+        revision, sheet, areas, exact_anchor, exact_focus, exact_endpoints,
+      )
+    }
+    None =>
+      if exact_anchor is Some(_) ||
+        exact_focus is Some(_) ||
+        exact_endpoints is Some(_) {
+        @failure.reject(
+          "invalid-operation", "exactAnchor, exactFocus, and exactEndpoints require exactAreas",
+        )
+      }
   }
   let parsed = Range::parse(range)
   self.pump_rows(Some(parsed.bottom))

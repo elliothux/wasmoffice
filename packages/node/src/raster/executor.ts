@@ -4,30 +4,34 @@ import type {
   DrawGlyphRun,
   PdfGlyphCommand,
 } from "@wasmoffice/wasm/abi/drawing";
-import { tileReplayWork } from "@wasmoffice/wasm/engine-source";
 import {
   replayScene,
   SceneReplay,
   sceneRasterSource,
   sceneRegionAt,
-  type FlatSceneBuffer,
   type SceneCommandSource,
-  type SceneRasterSource,
 } from "@wasmoffice/wasm/abi/flat-scene";
-import {
-  defaultSceneStyle,
-  SceneCursor,
-} from "@wasmoffice/wasm/abi/scene-cursor";
-import {
-  SceneOperands,
-  type ReplayCommand,
-} from "@wasmoffice/wasm/abi/scene-operands";
 import {
   resolveRenderBudgetLimits,
   validateAndEstimateRender,
+  WorkingSetTracker,
   type RenderBudgetLimits,
+  type WorkingSetLease,
 } from "./budget.js";
-import { parseCssColor, parseSvgPath, type RasterPathSegment } from "./path.js";
+import {
+  buildOutlinesMap,
+  checkCancelled,
+  computeTilePlan,
+  createUnsupportedOpcodeError,
+  getCompiledOutline,
+  nextReplayCommand,
+  strokeBox,
+  toSceneArrayBuffer,
+  type DecodedRasterImage,
+  type ExecutionContext,
+  type TileCommand,
+} from "./executor-helpers.js";
+import { parseCssColor, type RasterPathSegment } from "./path.js";
 import { encodePngRgba } from "./png.js";
 import {
   invertMatrix,
@@ -37,14 +41,9 @@ import {
   transformPoint,
 } from "./surface.js";
 
-const ODC2_MAGIC = 0x3243444f;
+export type { DecodedRasterImage };
 
-export interface DecodedRasterImage {
-  readonly width: number;
-  readonly height: number;
-  readonly rgba: Uint8Array;
-  readonly colors?: Uint8Array | undefined;
-}
+const ODC2_MAGIC = 0x3243444f;
 
 export interface ExecuteSceneOptions {
   readonly scale?: number | undefined;
@@ -60,163 +59,19 @@ export interface ExecuteSceneOptions {
   readonly background?: "white" | "transparent" | undefined;
   readonly limits?: Partial<RenderBudgetLimits> | undefined;
   readonly signal?: AbortSignal | undefined;
+  readonly cancelFlag?: Int32Array | undefined;
+  readonly tracker?: WorkingSetTracker | undefined;
+  readonly sceneAlreadyTracked?: boolean | undefined;
+  readonly output?: "png" | "rgba" | undefined;
 }
 
-type TileCommand = Extract<ReplayCommand<SceneCommandSource>, { op: "tile" }>;
-
-interface ExecutionContext {
-  readonly target: string;
-  readonly source: SceneRasterSource | undefined;
-  readonly outlines: ReadonlyMap<string, string>;
-  readonly compiledOutlines: Map<string, readonly RasterPathSegment[]>;
-  readonly images: ReadonlyMap<string, DecodedRasterImage>;
-  readonly limits: RenderBudgetLimits;
-  readonly signal: AbortSignal | undefined;
-  commandCount: number;
-}
-
-function createUnsupportedOpcodeError(
-  target: string,
-  opcode: number | string,
-  offset = -1,
-): DocumentError & {
-  readonly target: string;
-  readonly opcode: number | string;
-} {
-  const err = new DocumentError(
-    "unsupported-draw-opcode",
-    `Unsupported draw opcode "${String(opcode)}" for target "${target}"`,
-    target,
-    offset,
-    "draw",
-  );
-  return Object.assign(err, { target, opcode });
-}
-
-function buildOutlinesMap(
-  outlines: ExecuteSceneOptions["outlines"],
-): ReadonlyMap<string, string> {
-  if (!outlines) return new Map();
-  if (outlines instanceof Map) return outlines;
-  const map = new Map<string, string>();
-  if (Symbol.iterator in outlines) {
-    for (const entry of outlines as Iterable<{
-      readonly key: string;
-      readonly path: string;
-    }>) {
-      map.set(entry.key, entry.path);
-    }
-  }
-  return map;
-}
-
-function getCompiledOutline(
-  ctx: ExecutionContext,
-  key: string,
-  inlineFallback = false,
-): readonly RasterPathSegment[] {
-  const cached = ctx.compiledOutlines.get(key);
-  if (cached) return cached;
-  const svg = ctx.outlines.get(key);
-  if (svg !== undefined) {
-    const parsed = parseSvgPath(svg);
-    ctx.compiledOutlines.set(key, parsed);
-    return parsed;
-  }
-  if (key === "") {
-    const empty: readonly RasterPathSegment[] = [];
-    ctx.compiledOutlines.set(key, empty);
-    return empty;
-  }
-  if (inlineFallback && /^[Mm]/.test(key.trim())) {
-    const parsed = parseSvgPath(key);
-    ctx.compiledOutlines.set(key, parsed);
-    return parsed;
-  }
-  throw new DocumentError(
-    "missing-resource",
-    `Missing glyph outline: ${key}`,
-    key,
-    -1,
-    "draw",
-  );
-}
-
-function findUnknownOpcodeInCursor(
-  cursor: SceneCursor,
-): { opcode: number; offset: number } | undefined {
-  const operands = new SceneOperands<void>(undefined, defaultSceneStyle);
-  let remaining = cursor.int();
-  while (remaining > 0 && cursor.offset + 4 <= cursor.length) {
-    const offset = cursor.offset;
-    const opcode = cursor.peek();
-    if (opcode === 19) {
-      cursor.int();
-      cursor.string();
-      const nested = findUnknownOpcodeInCursor(cursor.nested());
-      if (nested) return nested;
-      remaining--;
-      continue;
-    }
-    if (opcode === 24) {
-      cursor.int();
-      const rows = cursor.int();
-      cursor.string();
-      cursor.int();
-      cursor.bool();
-      cursor.number();
-      cursor.number();
-      cursor.number();
-      for (let i = 0; i < rows; i++) cursor.number();
-      remaining -= rows;
-      continue;
-    }
-    let nestedFound: { opcode: number; offset: number } | undefined;
-    try {
-      operands.read(cursor, (nestedCursor) => {
-        nestedFound = findUnknownOpcodeInCursor(nestedCursor);
-      });
-    } catch (err) {
-      if (err instanceof Error && err.message === "Invalid scene command")
-        return { opcode, offset };
-      return undefined;
-    }
-    if (nestedFound) return nestedFound;
-    remaining--;
-  }
-  return undefined;
-}
-
-function locateUnknownOpcode(source: SceneRasterSource | undefined): {
-  opcode: number | string;
-  offset: number;
-} {
-  if (!source) return { opcode: "unknown", offset: -1 };
-  const cursor = new SceneCursor(
-    source.data,
-    source.wide,
-    (idx) => source.strings[idx] ?? "",
-    0,
-  );
-  return findUnknownOpcodeInCursor(cursor) ?? { opcode: "unknown", offset: -1 };
-}
-
-function nextReplayCommand(
-  replay: SceneReplay,
-  ctx: ExecutionContext,
-):
-  | ReplayCommand<SceneCommandSource>
-  | { op: "chartTile"; key: string; commands: SceneReplay }
-  | undefined {
-  try {
-    return replay.next();
-  } catch (err) {
-    if (err instanceof Error && err.message === "Invalid scene command") {
-      const { opcode, offset } = locateUnknownOpcode(ctx.source);
-      throw createUnsupportedOpcodeError(ctx.target, opcode, offset);
-    }
-    throw err;
-  }
+export interface ExecutedRgbaScene {
+  readonly width: number;
+  readonly height: number;
+  readonly stride: number;
+  readonly rgba: Uint8Array;
+  readonly peakWorkingSetBytes: number;
+  release(): void;
 }
 
 function renderGlyphRuns(
@@ -230,8 +85,10 @@ function renderGlyphRuns(
     "op" in runs ? [runs.run] : runs;
   const alpha = surface.style.fillAlpha;
 
+  let glyphCount = 0;
   for (const [, , strokeWidth, scaleX, scaleY, glyphs] of list) {
     for (const [resource, tx, ty] of glyphs) {
+      if ((glyphCount++ & 31) === 0) checkCancelled(ctx.signal, ctx.cancelFlag);
       const key =
         typeof resource === "string" ? resource : pdf?.outlines[resource];
       if (key === undefined) {
@@ -279,36 +136,20 @@ function renderTileCommand(
   ctx: ExecutionContext,
   command: TileCommand,
 ): void {
-  ctx.signal?.throwIfAborted();
-  const m = matrixFromDrawMatrix(command.matrix);
-  const device = multiplyMatrix(surface.transform, m);
-  const det = device[0] * device[3] - device[1] * device[2];
-  if (!Number.isFinite(det) || det === 0) return;
-
-  const { width, height, columns, rows, resolution } = command;
-  if (!(width > 0 && height > 0 && columns > 0 && rows > 0)) return;
-
-  const kx = Math.abs(device[1]) > Math.abs(device[0]) ? -device[1] : device[0];
-  const ky =
-    Math.abs(device[1]) > Math.abs(device[0])
-      ? device[2] - (device[0] * device[3]) / device[1]
-      : device[3] - (device[1] * device[2]) / device[0];
-  const resultWidth = Math.ceil(Math.abs(kx * width * columns));
-  const resultHeight = Math.ceil(Math.abs(ky * height * rows));
-  const sampleX =
-    resolution.x * Math.hypot(surface.transform[0], surface.transform[1]);
-  const sampleY =
-    resolution.y * Math.hypot(surface.transform[2], surface.transform[3]);
-  const sx =
-    (sampleX * resultWidth) /
-    (Math.max(1, Math.ceil(sampleX * width)) * columns);
-  const sy =
-    (sampleY * resultHeight) /
-    (Math.max(1, Math.ceil(sampleY * height)) * rows);
-  const tileWidth = Math.max(1, Math.ceil(sx * width));
-  const tileHeight = Math.max(1, Math.ceil(sy * height));
-  const repeatX = Math.max(columns, Math.ceil(resultWidth / tileWidth));
-  const repeatY = Math.max(rows, Math.ceil(resultHeight / tileHeight));
+  checkCancelled(ctx.signal, ctx.cancelFlag);
+  const plan = computeTilePlan(surface.transform, command);
+  if (!plan) return;
+  const {
+    matrix: m,
+    sx,
+    sy,
+    tileWidth,
+    tileHeight,
+    repeatX,
+    repeatY,
+    shouldReplay,
+  } = plan;
+  const { width, height, columns, rows } = command;
   if (!Number.isSafeInteger(repeatX * repeatY) || repeatX * repeatY > 4096) {
     throw new DocumentError(
       "limit-exceeded",
@@ -319,17 +160,10 @@ function renderTileCommand(
     );
   }
 
-  const cmdLen =
-    command.commands instanceof SceneReplay
-      ? command.commands.length
-      : command.commands.length;
-  if (
-    command.replay &&
-    repeatX * repeatY <= 4 &&
-    columns * rows * cmdLen <= tileReplayWork
-  ) {
+  if (shouldReplay) {
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < columns; col++) {
+        checkCancelled(ctx.signal, ctx.cancelFlag);
         surface.save();
         try {
           surface.multiplyTransform([
@@ -365,90 +199,69 @@ function renderTileCommand(
   }
 
   const tileSurface = surface.createLayerSurface(tileWidth, tileHeight);
-  tileSurface.transform = [sx, 0, 0, sy, 0, 0];
-  executeCommandSource(tileSurface, ctx, command.commands);
+  try {
+    tileSurface.transform = [sx, 0, 0, sy, 0, 0];
+    executeCommandSource(tileSurface, ctx, command.commands);
 
-  const cellWorld = multiplyMatrix(surface.transform, m);
-  const inv = invertMatrix(cellWorld);
-  if (!inv) return;
+    const cellWorld = multiplyMatrix(surface.transform, m);
+    const inv = invertMatrix(cellWorld);
+    if (!inv) return;
 
-  const totalW = width * columns,
-    totalH = height * rows;
-  const corners = [
-    transformPoint(cellWorld, 0, 0),
-    transformPoint(cellWorld, totalW, 0),
-    transformPoint(cellWorld, totalW, totalH),
-    transformPoint(cellWorld, 0, totalH),
-  ];
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -Infinity,
-    maxY = -Infinity;
-  for (const pt of corners) {
-    if (pt.x < minX) minX = pt.x;
-    if (pt.x > maxX) maxX = pt.x;
-    if (pt.y < minY) minY = pt.y;
-    if (pt.y > maxY) maxY = pt.y;
-  }
-  const left = Math.max(surface.clipRect[0], Math.floor(minX));
-  const top = Math.max(surface.clipRect[1], Math.floor(minY));
-  const right = Math.min(surface.clipRect[2], Math.ceil(maxX));
-  const bottom = Math.min(surface.clipRect[3], Math.ceil(maxY));
-  const tileData = tileSurface.data;
-
-  for (let py = top; py < bottom; py++) {
-    for (let px = left; px < right; px++) {
-      const u = transformPoint(inv, px + 0.5, py + 0.5);
-      if (u.x < 0 || u.x >= totalW || u.y < 0 || u.y >= totalH) continue;
-      const cellX = ((u.x % width) + width) % width,
-        cellY = ((u.y % height) + height) % height;
-      const tx = Math.max(
-        0,
-        Math.min(tileWidth - 1, Math.floor((cellX / width) * tileWidth)),
-      );
-      const ty = Math.max(
-        0,
-        Math.min(tileHeight - 1, Math.floor((cellY / height) * tileHeight)),
-      );
-      const idx = (ty * tileWidth + tx) * 4,
-        sa = tileData[idx + 3]! / 255;
-      if (sa > 0)
-        surface.blendPixel(
-          px,
-          py,
-          tileData[idx]!,
-          tileData[idx + 1]!,
-          tileData[idx + 2]!,
-          sa,
-        );
+    const totalW = width * columns,
+      totalH = height * rows;
+    const corners = [
+      transformPoint(cellWorld, 0, 0),
+      transformPoint(cellWorld, totalW, 0),
+      transformPoint(cellWorld, totalW, totalH),
+      transformPoint(cellWorld, 0, totalH),
+    ];
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const pt of corners) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
     }
-  }
-}
+    const left = Math.max(surface.clipRect[0], Math.floor(minX));
+    const top = Math.max(surface.clipRect[1], Math.floor(minY));
+    const right = Math.min(surface.clipRect[2], Math.ceil(maxX));
+    const bottom = Math.min(surface.clipRect[3], Math.ceil(maxY));
+    const tileData = tileSurface.data;
 
-function strokeBox(
-  surface: RasterSurface,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  rgba: readonly [number, number, number, number],
-  lineWidth: number,
-  off: number,
-): void {
-  surface.strokePath(
-    [
-      { op: "move", x, y },
-      { op: "line", x: x + w, y },
-      { op: "line", x: x + w, y: y + h },
-      { op: "line", x, y: y + h },
-      { op: "close" },
-    ],
-    rgba,
-    lineWidth,
-    surface.style.strokeAlpha,
-    off,
-    off,
-  );
+    for (let py = top; py < bottom; py++) {
+      if ((py & 15) === 0) checkCancelled(ctx.signal, ctx.cancelFlag);
+      for (let px = left; px < right; px++) {
+        const u = transformPoint(inv, px + 0.5, py + 0.5);
+        if (u.x < 0 || u.x >= totalW || u.y < 0 || u.y >= totalH) continue;
+        const cellX = ((u.x % width) + width) % width,
+          cellY = ((u.y % height) + height) % height;
+        const tx = Math.max(
+          0,
+          Math.min(tileWidth - 1, Math.floor((cellX / width) * tileWidth)),
+        );
+        const ty = Math.max(
+          0,
+          Math.min(tileHeight - 1, Math.floor((cellY / height) * tileHeight)),
+        );
+        const idx = (ty * tileWidth + tx) * 4,
+          sa = tileData[idx + 3]! / 255;
+        if (sa > 0)
+          surface.blendPixel(
+            px,
+            py,
+            tileData[idx]!,
+            tileData[idx + 1]!,
+            tileData[idx + 2]!,
+            sa,
+          );
+      }
+    }
+  } finally {
+    tileSurface.dispose();
+  }
 }
 
 function executeCommandSource(
@@ -462,7 +275,9 @@ function executeCommandSource(
   const baseDepth = surface.stackDepth;
 
   for (let index = 0; ; index++) {
-    if ((++ctx.commandCount & 255) === 0) ctx.signal?.throwIfAborted();
+    if ((++ctx.commandCount & 63) === 0) {
+      checkCancelled(ctx.signal, ctx.cancelFlag);
+    }
     const command = replay ? nextReplayCommand(replay, ctx) : commands?.[index];
     if (!command) break;
 
@@ -577,23 +392,12 @@ function executeCommandSource(
         break;
       case "image": {
         const img = ctx.images.get(command.image.key);
-        const imgOpts = {
+        // Apply crop coverage once on crop.visible (matching web-core drawing-image.ts static image path).
+        surface.drawRgbaImage(img, command.image, {
           interpolate: command.image.interpolate,
           preservePixels: command.preservePixels,
           crop: command.crop,
-        };
-        if (command.crop) {
-          surface.save();
-          try {
-            const c = command.crop.clip;
-            surface.clipToRect(c.x, c.y, c.width, c.height);
-            surface.drawRgbaImage(img, command.image, imgOpts);
-          } finally {
-            surface.restore();
-          }
-        } else {
-          surface.drawRgbaImage(img, command.image, imgOpts);
-        }
+        });
         break;
       }
       case "path": {
@@ -697,47 +501,64 @@ function executeCommandSource(
         surface.restore();
         break;
       case "layer": {
-        ctx.signal?.throwIfAborted();
+        checkCancelled(ctx.signal, ctx.cancelFlag);
         const layer = surface.createLayerSurface();
-        layer.transform = surface.transform;
-        executeCommandSource(layer, ctx, command.commands);
-        surface.compositeSurface(
-          layer,
-          command.opacity,
-          "source-over",
-          surface.style.blend,
-        );
+        try {
+          layer.transform = surface.transform;
+          executeCommandSource(layer, ctx, command.commands);
+          surface.compositeSurface(
+            layer,
+            command.opacity,
+            "source-over",
+            surface.style.blend,
+          );
+        } finally {
+          layer.dispose();
+        }
         break;
       }
       case "mask": {
-        ctx.signal?.throwIfAborted();
+        checkCancelled(ctx.signal, ctx.cancelFlag);
         const targetLayer = surface.createLayerSurface();
-        targetLayer.transform = surface.transform;
-        executeCommandSource(targetLayer, ctx, command.commands);
-        const maskLayer = targetLayer.createLayerSurface();
-        maskLayer.transform = surface.transform;
-        executeCommandSource(maskLayer, ctx, command.mask);
-        if (command.luminosity || command.transfer) {
-          maskLayer.applyMaskTransfer({
-            luminosity: command.luminosity,
-            backdrop: command.backdrop,
-            transfer: command.transfer,
-          });
+        try {
+          targetLayer.transform = surface.transform;
+          executeCommandSource(targetLayer, ctx, command.commands);
+          const maskLayer = targetLayer.createLayerSurface();
+          try {
+            maskLayer.transform = surface.transform;
+            executeCommandSource(maskLayer, ctx, command.mask);
+            if (command.luminosity || command.transfer) {
+              maskLayer.applyMaskTransfer({
+                luminosity: command.luminosity,
+                backdrop: command.backdrop,
+                transfer: command.transfer,
+              });
+            }
+            targetLayer.compositeSurface(
+              maskLayer,
+              1,
+              "destination-in",
+              "normal",
+            );
+          } finally {
+            maskLayer.dispose();
+          }
+          surface.compositeSurface(
+            targetLayer,
+            1,
+            "source-over",
+            surface.style.blend,
+          );
+        } finally {
+          targetLayer.dispose();
         }
-        targetLayer.compositeSurface(maskLayer, 1, "destination-in", "normal");
-        surface.compositeSurface(
-          targetLayer,
-          1,
-          "source-over",
-          surface.style.blend,
-        );
         break;
       }
       case "tile":
         renderTileCommand(surface, ctx, command);
         break;
       case "chartTile":
-        ctx.signal?.throwIfAborted();
+        checkCancelled(ctx.signal, ctx.cancelFlag);
         executeCommandSource(surface, ctx, command.commands);
         break;
       default: {
@@ -758,23 +579,12 @@ function executeCommandSource(
   }
 }
 
-function toArrayBuffer(bytes: Uint8Array): FlatSceneBuffer {
-  if (
-    bytes.byteOffset === 0 &&
-    bytes.byteLength === bytes.buffer.byteLength &&
-    bytes.buffer instanceof ArrayBuffer
-  ) {
-    return bytes.buffer;
-  }
-  return bytes.slice().buffer;
-}
-
-/** Validate and execute a FlatSceneBuffer region into an encoded RGBA8888 PNG. */
-export function executeFlatScene(
+/** Validate and execute a FlatSceneBuffer region into straight-alpha RGBA8888 pixels. */
+export function executeFlatSceneRgba(
   sceneBytes: Uint8Array,
   options: ExecuteSceneOptions = {},
-): Uint8Array {
-  options.signal?.throwIfAborted();
+): ExecutedRgbaScene {
+  checkCancelled(options.signal, options.cancelFlag);
   if (!(sceneBytes instanceof Uint8Array) || sceneBytes.byteLength < 28) {
     throw new DocumentError(
       "invalid-scene",
@@ -803,7 +613,7 @@ export function executeFlatScene(
   const target = options.target ?? `region:${regionIndex}`;
   let region;
   try {
-    region = sceneRegionAt(toArrayBuffer(sceneBytes), regionIndex);
+    region = sceneRegionAt(toSceneArrayBuffer(sceneBytes), regionIndex);
   } catch (err) {
     if (err instanceof DocumentError) throw err;
     throw new DocumentError(
@@ -863,14 +673,48 @@ export function executeFlatScene(
     scaleY = scale;
   }
 
+  const limits = resolveRenderBudgetLimits(options.limits);
   const estimate = validateAndEstimateRender(width, height, {
-    limits: options.limits,
+    limits,
+    output: options.output ?? "png",
+    extraBytes: options.sceneAlreadyTracked ? 0 : sceneBytes.byteLength,
   });
-  const surface = new RasterSurface(
-    estimate.width,
-    estimate.height,
-    options.background ?? "white",
-  );
+  const ownsTracker = options.tracker === undefined;
+  const tracker =
+    options.tracker ?? new WorkingSetTracker(limits.maxWorkingSetBytes, target);
+  const sceneLease: WorkingSetLease | undefined = options.sceneAlreadyTracked
+    ? undefined
+    : tracker.reserve(sceneBytes.byteLength, "scene");
+  const ownedImageLeases: WorkingSetLease[] = [];
+  if (ownsTracker && options.images) {
+    for (const img of options.images.values()) {
+      ownedImageLeases.push(tracker.reserve(img.rgba.byteLength, "image"));
+      if (img.colors) {
+        ownedImageLeases.push(
+          tracker.reserve(img.colors.byteLength, "image-colors"),
+        );
+      }
+    }
+  }
+  const releaseOwned = () => {
+    for (const lease of ownedImageLeases) lease.release();
+    ownedImageLeases.length = 0;
+    sceneLease?.release();
+  };
+
+  let surface: RasterSurface;
+  try {
+    surface = new RasterSurface(
+      estimate.width,
+      estimate.height,
+      options.background ?? "white",
+      0,
+      tracker,
+    );
+  } catch (error) {
+    releaseOwned();
+    throw error;
+  }
   surface.transform = [scaleX, 0, 0, scaleY, 0, 0];
 
   const ctx: ExecutionContext = {
@@ -879,23 +723,68 @@ export function executeFlatScene(
     outlines: buildOutlinesMap(options.outlines),
     compiledOutlines: new Map(),
     images: options.images ?? new Map(),
-    limits: resolveRenderBudgetLimits(options.limits),
+    limits,
     signal: options.signal,
+    cancelFlag: options.cancelFlag,
     commandCount: 0,
   };
 
-  executeCommandSource(surface, ctx, replay);
-  options.signal?.throwIfAborted();
-
-  const png = encodePngRgba(estimate.width, estimate.height, surface.data);
-  if (png.byteLength > estimate.maxOutputBytes) {
-    throw new DocumentError(
-      "limit-exceeded",
-      `Encoded PNG bytes ${png.byteLength} exceeds maxOutputBytes ${estimate.maxOutputBytes}`,
-      target,
-      -1,
-      "draw",
-    );
+  try {
+    executeCommandSource(surface, ctx, replay);
+    checkCancelled(options.signal, options.cancelFlag);
+  } catch (error) {
+    surface.dispose();
+    releaseOwned();
+    throw error;
   }
-  return png;
+
+  let released = false;
+  return {
+    width: estimate.width,
+    height: estimate.height,
+    stride: estimate.stride,
+    rgba: surface.data,
+    peakWorkingSetBytes: tracker.peakBytes,
+    release: () => {
+      if (released) return;
+      released = true;
+      surface.dispose();
+      releaseOwned();
+    },
+  };
+}
+
+/** Validate and execute a FlatSceneBuffer region into an encoded RGBA8888 PNG. */
+export function executeFlatScene(
+  sceneBytes: Uint8Array,
+  options: ExecuteSceneOptions = {},
+): Uint8Array {
+  const limits = resolveRenderBudgetLimits(options.limits);
+  const target = options.target ?? `region:${options.regionIndex ?? 0}`;
+  const tracker =
+    options.tracker ?? new WorkingSetTracker(limits.maxWorkingSetBytes, target);
+  const rendered = executeFlatSceneRgba(sceneBytes, {
+    ...options,
+    output: "png",
+    limits,
+    tracker,
+  });
+  try {
+    const png = encodePngRgba(rendered.width, rendered.height, rendered.rgba, {
+      checkCancelled: () => checkCancelled(options.signal, options.cancelFlag),
+      tracker,
+    });
+    if (png.byteLength > limits.maxOutputBytes) {
+      throw new DocumentError(
+        "limit-exceeded",
+        `Encoded PNG bytes ${png.byteLength} exceeds maxOutputBytes ${limits.maxOutputBytes}`,
+        target,
+        -1,
+        "draw",
+      );
+    }
+    return png;
+  } finally {
+    rendered.release();
+  }
 }

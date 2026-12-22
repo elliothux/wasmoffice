@@ -10,10 +10,13 @@ import {
   editorFontProfile,
   type EditorHost,
   type EditorSlots,
-  type MountedProduct,
   type PanelSlot,
 } from "./types.js";
-import { EditorCommandButton, useEditorCommand } from "./commands.js";
+import {
+  EditorCommandButton,
+  EditorCommandProvider,
+  useEditorCommand,
+} from "./commands.js";
 import { equalProjection, type InspectorTask } from "./editor-slices.js";
 import { getPanel } from "./panel-state.js";
 import { equalFields, identity, useEditorSlice } from "./use-editor-slice.js";
@@ -69,34 +72,51 @@ function CustomSlot<E extends EditorHost>({
     locale,
   } = useEditorSlice(controller.store, "document", identity);
   if (!file || !snapshot) return null;
-  const content = render({
-    available: true,
-    ...(controller.mountedHandle
+  const content = render(
+    controller.isReadOnlyLocked
       ? {
-          instance: controller.mountedHandle as MountedProduct<
-            E,
-            typeof controller.product.format
-          >,
+          available: true,
+          ...(controller.viewerHandle
+            ? { instance: controller.viewerHandle }
+            : {}),
+          commands: controller.viewerCommands,
+          snapshot,
+          mode,
+          portal,
+          showTask: (task) => controller.showTask(task),
+          focus: () => file.editor.focus(),
         }
-      : {}),
-    editor: file.editor,
-    commands: controller.commands,
-    snapshot,
-    mode,
-    portal,
-    showTask: (task) => controller.showTask(task),
-    focus: () => file.editor.focus(),
-  });
+      : {
+          available: true,
+          ...(controller.mountedHandle
+            ? { instance: controller.mountedHandle }
+            : {}),
+          editor: file.editor,
+          commands: controller.commands,
+          snapshot,
+          mode,
+          portal,
+          showTask: (task) => controller.showTask(task),
+          focus: () => file.editor.focus(),
+        },
+  );
+  const body = controller.isReadOnlyLocked ? (
+    <EditorCommandProvider commands={controller.viewerCommands}>
+      {content}
+    </EditorCommandProvider>
+  ) : (
+    content
+  );
   return name === "toolbar" ? (
     <div
       className="wasmoffice-custom-toolbar"
       role="group"
       aria-label={messages(locale).edit}
     >
-      {content}
+      {body}
     </div>
   ) : (
-    content
+    body
   );
 }
 

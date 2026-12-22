@@ -120,6 +120,7 @@ export class EditorCommandRegistry implements EditorCommandApi {
   private readonly customShortcuts = new Map<string, string>();
   private readonly reservedIds: Set<string>;
   private readonly reservedShortcuts: Set<string>;
+  private builtInIds = new Set<string>();
   private entries = new Map<
     string,
     { state: CommandState; run: CommandDefinition["run"]; shortcutKey: string }
@@ -203,21 +204,26 @@ export class EditorCommandRegistry implements EditorCommandApi {
     this.listeners.clear();
     this.custom.clear();
     this.customShortcuts.clear();
+    this.builtInIds.clear();
     this.entries.clear();
     this.shortcutIndex.clear();
   }
 
-  readonly register = (definition: CommandDefinition): (() => void) => {
+  assertCanRegister(
+    definition: CommandDefinition,
+    ignoreIds?: ReadonlySet<string>,
+  ): void {
     if (!definition.id.trim())
       throw new CommandUnavailable(
         "unavailable",
         "Command id must be non-empty",
       );
     this.refresh();
+    const isIgnored = ignoreIds?.has(definition.id) === true;
     if (
       this.reservedIds.has(definition.id) ||
-      this.custom.has(definition.id) ||
-      this.entries.has(definition.id)
+      this.builtInIds.has(definition.id) ||
+      (!isIgnored && this.custom.has(definition.id))
     )
       throw new CommandUnavailable(
         "duplicate-command",
@@ -226,16 +232,31 @@ export class EditorCommandRegistry implements EditorCommandApi {
     const shortcutKey = definition.shortcut
       ? normalizeShortcut(definition.shortcut)
       : "";
+    if (!shortcutKey) return;
+    const customShortcutOwner = this.customShortcuts.get(shortcutKey);
+    const entryShortcutOwner = this.shortcutIndex.get(shortcutKey);
+    const customConflict =
+      customShortcutOwner !== undefined &&
+      ignoreIds?.has(customShortcutOwner) !== true;
+    const entryConflict =
+      entryShortcutOwner !== undefined &&
+      ignoreIds?.has(entryShortcutOwner) !== true;
     if (
-      shortcutKey &&
-      (this.reservedShortcuts.has(shortcutKey) ||
-        this.customShortcuts.has(shortcutKey) ||
-        this.shortcutIndex.has(shortcutKey))
+      this.reservedShortcuts.has(shortcutKey) ||
+      customConflict ||
+      entryConflict
     )
       throw new CommandUnavailable(
         "shortcut-conflict",
         `Shortcut "${definition.shortcut}" conflicts with an existing command`,
       );
+  }
+
+  readonly register = (definition: CommandDefinition): (() => void) => {
+    this.assertCanRegister(definition);
+    const shortcutKey = definition.shortcut
+      ? normalizeShortcut(definition.shortcut)
+      : "";
     this.custom.set(definition.id, definition);
     if (shortcutKey) this.customShortcuts.set(shortcutKey, definition.id);
     this.version++;
@@ -284,6 +305,7 @@ export class EditorCommandRegistry implements EditorCommandApi {
     this.currentToken = token;
     this.lastVersionKey = key;
     const previous = this.entries;
+    this.builtInIds = new Set();
     this.entries = new Map();
     this.shortcutIndex = new Map();
     if (!this.source.active) return;
@@ -291,6 +313,7 @@ export class EditorCommandRegistry implements EditorCommandApi {
       this.source.composition || this.source.dragging || this.source.paused;
     const builtIns = this.source.builtInDefinitions();
     const builtInIds = new Set(builtIns.map((item) => item.id));
+    this.builtInIds = builtInIds;
     const allDefinitions: CommandDefinition[] = [
       ...builtIns,
       ...[...this.custom.values()]

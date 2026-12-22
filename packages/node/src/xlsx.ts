@@ -7,7 +7,7 @@ import {
   type ExtractBlocksOptions,
   type ExtractXlsxRowsOptions,
   type SearchTextOptions,
-  type StructuredSearchHit,
+  type SearchTextStream,
   type XlsxExtractedBlock,
   type XlsxRowBatch,
 } from "./extract.js";
@@ -26,7 +26,7 @@ import {
   type NodeSaveTarget,
   type NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle } from "./pool.js";
+import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
 import {
   renderPages,
   renderTarget,
@@ -70,6 +70,7 @@ export class Xlsx {
 
   private constructor(handle: NodeSessionHandle) {
     this.handle = handle;
+    registerSessionOwner(this, handle);
   }
 
   static async create(options?: NodeCreateOptions): Promise<Xlsx> {
@@ -120,10 +121,7 @@ export class Xlsx {
     return streamXlsxRows(this.handle, options);
   }
 
-  searchText(
-    query: string,
-    options?: SearchTextOptions,
-  ): AsyncIterable<StructuredSearchHit> {
+  searchText(query: string, options?: SearchTextOptions): SearchTextStream {
     return streamSearchText(this.handle, query, options);
   }
 

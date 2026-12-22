@@ -304,7 +304,8 @@ fn Session::build_viewport(
     Some(objects) => objects
     None =>
       self.sheet_objects(current, dimensions, preview_diagnostics~) catch {
-        @failure.Failure(code="limit-exceeded", ..) as error => raise error
+        @failure.Failure(code="limit-exceeded" | "source-range-required", ..) as error =>
+          raise error
         @failure.Failure(message~, ..) => {
           picture_reason = message
           []
@@ -313,6 +314,7 @@ fn Session::build_viewport(
   }
   let notes : Map[String, CellNote] = Map([])
   let source_notes = self.read_sheet_notes(current, allow_threads=true) catch {
+    @failure.Failure(code="source-range-required", ..) as error => raise error
     @failure.Failure(..) => None
   }
   let mut used = drawing_used(current.used(), objects, dimensions)
@@ -333,6 +335,7 @@ fn Session::build_viewport(
       }
     }
   } catch {
+    @failure.Failure(code="source-range-required", ..) as error => raise error
     @failure.Failure(..) => ()
   }
   if source_notes is Some(source_notes) {
@@ -474,8 +477,11 @@ fn Session::build_viewport(
               dimensions,
               preview_diagnostics~,
             ) catch {
-              @failure.Failure(code="limit-exceeded", ..) as error =>
-                raise error
+              @failure.Failure(
+                code="limit-exceeded"
+                | "source-range-required",
+                ..
+              ) as error => raise error
               @failure.Failure(message~, ..) => {
                 picture_reason = message
                 []
@@ -552,6 +558,7 @@ fn Session::build_viewport(
     }
   }
   let profile_snapshot = profile.copy()
+  self.prepare_render_pictures(primitives, images, diagnostics)
   let regions = document.drawing(
     images,
     glyph_raster=if current.is_chart() {

@@ -65,6 +65,7 @@ export interface ProtocolCreateXlsxRequest {
 
 export interface ProtocolDecodeXlsxImageRequest {
   readonly key: string;
+  readonly maxBytes?: number | undefined;
 }
 
 export interface ProtocolDelimitedOptions {
@@ -126,6 +127,7 @@ export interface ProtocolExtractXlsxBlocksRequest {
   readonly startSheetIndex?: number | undefined;
   readonly startRow?: number | undefined;
   readonly startCol?: number | undefined;
+  readonly startSegmentIndex?: number | undefined;
   readonly limit?: number | undefined;
   readonly maxBytes?: number | undefined;
   readonly allowHidden?: boolean | undefined;
@@ -136,9 +138,11 @@ export interface ProtocolExtractXlsxBlocksResult {
   readonly nextSheetIndex: (number | null);
   readonly nextRow: (number | null);
   readonly nextCol: (number | null);
+  readonly nextSegmentIndex: (number | null);
   readonly done: boolean;
   readonly truncated: boolean;
   readonly endReason: string;
+  readonly mergesComplete: boolean;
   readonly revision: number;
 }
 
@@ -149,6 +153,7 @@ export interface ProtocolExtractXlsxRowsRequest {
   readonly batchSize?: number | undefined;
   readonly startRow?: number | undefined;
   readonly startCol?: number | undefined;
+  readonly startSegmentIndex?: number | undefined;
   readonly maxBytes?: number | undefined;
   readonly allowHidden?: boolean | undefined;
 }
@@ -158,9 +163,11 @@ export interface ProtocolExtractXlsxRowsResult {
   readonly rows: readonly (ProtocolXlsxExtractedRowSegment)[];
   readonly nextRow: (number | null);
   readonly nextCol: (number | null);
+  readonly nextSegmentIndex: (number | null);
   readonly done: boolean;
   readonly truncated: boolean;
   readonly endReason: string;
+  readonly mergesComplete: boolean;
   readonly revision: number;
 }
 
@@ -274,12 +281,22 @@ export interface ProtocolInsertXlsxChartRequest {
   readonly profile: Readonly<Record<string, string>>;
 }
 
+export interface ProtocolInspectXlsxFullRequest {
+  readonly quickOnly?: boolean | undefined;
+  readonly maxMetadataInflateBytes?: number | undefined;
+  readonly maxReadBytes?: number | undefined;
+}
+
 export interface ProtocolInspectXlsxFullResult {
   readonly format: string;
+  readonly status?: string | undefined;
   readonly closed: boolean;
   readonly revision: number;
   readonly contentRevision: number;
   readonly mainPart: string;
+  readonly metadata: unknown;
+  readonly metadataInflatedBytes?: number | undefined;
+  readonly missing?: readonly (string)[] | undefined;
   readonly date1904?: boolean | undefined;
   readonly normalFont?: string | undefined;
   readonly fontKeys?: readonly (string)[] | undefined;
@@ -456,6 +473,10 @@ export interface ProtocolSelectXlsxRequest {
   readonly revision: number;
   readonly sheet: string;
   readonly range: string;
+  readonly exactAreas?: readonly (string)[] | undefined;
+  readonly exactAnchor?: string | undefined;
+  readonly exactFocus?: string | undefined;
+  readonly exactEndpoints?: readonly (ProtocolXlsxSelectionEndpoint)[] | undefined;
 }
 
 export interface ProtocolSetIterationXlsxRequest {
@@ -934,6 +955,7 @@ export interface ProtocolXlsxInspectSheetInfo {
   readonly name: string;
   readonly visibility: string;
   readonly protected: boolean;
+  readonly protectionKnown?: boolean | undefined;
   readonly kind: string;
   readonly deferred: boolean;
   readonly sparse: boolean;
@@ -1106,6 +1128,12 @@ export interface ProtocolXlsxRenderFontSubstitution {
   readonly reason: string;
 }
 
+export interface ProtocolXlsxRenderImageDimension {
+  readonly key: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ProtocolXlsxRenderTargetMeta {
   readonly target: ProtocolXlsxRenderTargetTarget;
   readonly revision: number;
@@ -1116,6 +1144,8 @@ export interface ProtocolXlsxRenderTargetMeta {
   readonly fontSubstitutions: readonly (ProtocolXlsxRenderFontSubstitution)[];
   readonly degradations: readonly (string)[];
   readonly images: readonly (string)[];
+  readonly imageDimensions?: readonly (ProtocolXlsxRenderImageDimension)[] | undefined;
+  readonly trailingMetadataComplete?: boolean | undefined;
 }
 
 export interface ProtocolXlsxRenderTargetTarget {
@@ -1145,6 +1175,11 @@ export interface ProtocolXlsxSearchMatch {
   readonly reason: string;
 }
 
+export interface ProtocolXlsxSelectionEndpoint {
+  readonly anchor: string;
+  readonly focus: string;
+}
+
 export interface ProtocolXlsxSelectionGeometry {
   readonly x: number;
   readonly y: number;
@@ -1159,7 +1194,9 @@ export interface ProtocolXlsxSelectionSummary {
   readonly range: ProtocolXlsxCellRange;
   readonly address: string;
   readonly anchor: string;
+  readonly focus?: string | undefined;
   readonly areas: readonly (ProtocolXlsxCellRange)[];
+  readonly areaEndpoints?: readonly (ProtocolXlsxSelectionEndpoint)[] | undefined;
 }
 
 export interface ProtocolXlsxShapeInsetsInput {
@@ -1561,7 +1598,7 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   indexXlsxReader: { wire: "indexXlsxReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "ReaderIndexResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertShapeXlsx: { wire: "insertShapeXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertShapeXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertXlsxChart: { wire: "insertXlsxChart", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertXlsxChartRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
-  inspectXlsxFull: { wire: "inspectXlsxFull", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "InspectXlsxFullResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  inspectXlsxFull: { wire: "inspectXlsxFull", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "InspectXlsxFullRequest", result: "InspectXlsxFullResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   recalculateXlsx: { wire: "recalculateXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "RecalculateXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   recoveryAdvance: { wire: "recoveryAdvance", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RecoveryStepRequest", result: "RecoveryPointResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   startXlsxReader: { wire: "startXlsxReader", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "StartXlsxReaderRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [{ field: "randomSeed", limit: "entropyBytes" }], decode: "JsonValue" },
@@ -1670,7 +1707,7 @@ export interface ProtocolXlsxRequestMap {
   readonly indexXlsxReader: ProtocolEmptyRequest;
   readonly insertShapeXlsx: ProtocolInsertShapeXlsxRequest;
   readonly insertXlsxChart: ProtocolInsertXlsxChartRequest;
-  readonly inspectXlsxFull: ProtocolEmptyRequest;
+  readonly inspectXlsxFull: ProtocolInspectXlsxFullRequest;
   readonly recalculateXlsx: ProtocolRecalculateXlsxRequest;
   readonly recoveryAdvance: ProtocolRecoveryStepRequest;
   readonly startXlsxReader: ProtocolStartXlsxReaderRequest;

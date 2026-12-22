@@ -1,9 +1,15 @@
 import { deflateSync, inflateSync } from "node:zlib";
+import type { WorkingSetLease, WorkingSetTracker } from "./budget.js";
 
 export interface DecodedPng {
   readonly width: number;
   readonly height: number;
   readonly rgba: Uint8Array;
+}
+
+export interface EncodePngOptions {
+  readonly checkCancelled?: (() => void) | undefined;
+  readonly tracker?: WorkingSetTracker | undefined;
 }
 
 const PNG_SIG = [137, 80, 78, 71, 13, 10, 26, 10] as const;
@@ -44,12 +50,53 @@ function writeChunk(
   return offset + 12 + data.byteLength;
 }
 
+function maxDeflateBytes(rawBytes: number): number {
+  const overhead =
+    Math.ceil(rawBytes / 4096) + Math.ceil(rawBytes / 16384) + 1024;
+  if (rawBytes > Number.MAX_SAFE_INTEGER - overhead) {
+    throw new RangeError(
+      `PNG deflate reserve overflows safe integer for ${rawBytes} bytes`,
+    );
+  }
+  return rawBytes + overhead;
+}
+
+/** Conservative pre-compression working-set reserve for encoding an RGBA PNG. */
+export function estimatePngEncodeReserve(
+  width: number,
+  height: number,
+): number {
+  const rawStride = 1 + width * 4;
+  const rawBytes = rawStride * height;
+  if (!Number.isSafeInteger(rawBytes) || rawBytes <= 0) {
+    throw new RangeError(
+      `PNG scanline size overflows safe integer for ${width}x${height}`,
+    );
+  }
+  const deflateReserve = maxDeflateBytes(rawBytes);
+  if (rawBytes > Number.MAX_SAFE_INTEGER - deflateReserve) {
+    throw new RangeError(
+      `PNG working-set reserve overflows safe integer for ${width}x${height}`,
+    );
+  }
+  const deflatePeak = rawBytes + deflateReserve;
+  if (deflateReserve > Math.floor((Number.MAX_SAFE_INTEGER - 128) / 2)) {
+    throw new RangeError(
+      `PNG working-set reserve overflows safe integer for ${width}x${height}`,
+    );
+  }
+  // Peak is max(raw + deflateReserve during deflateSync, idat + out during chunk write).
+  return Math.max(deflatePeak, 2 * deflateReserve + 128);
+}
+
 /** Encode straight-alpha RGBA8888 pixels as a valid sRGB 8-bit RGBA PNG. */
 export function encodePngRgba(
   width: number,
   height: number,
   rgba: Uint8Array,
+  options?: EncodePngOptions,
 ): Uint8Array {
+  options?.checkCancelled?.();
   if (!Number.isSafeInteger(width) || width <= 0 || width > 0x7fffffff) {
     throw new RangeError(`Invalid PNG width: ${width}`);
   }
@@ -73,41 +120,73 @@ export function encodePngRgba(
 
   const srgb = new Uint8Array([0]); // perceptual intent
   const rawStride = 1 + stride;
-  const raw = new Uint8Array(rawStride * height);
-  for (let y = 0; y < height; y++) {
-    const src = y * stride;
-    const dst = y * rawStride;
-    raw[dst] = 1; // Sub filter
-    for (let x = 0; x < 4 && x < stride; x++) raw[dst + 1 + x] = rgba[src + x]!;
-    for (let x = 4; x < stride; x++) {
-      raw[dst + 1 + x] = (rgba[src + x]! - rgba[src + x - 4]!) & 0xff;
-    }
+  const rawBytes = rawStride * height;
+  if (!Number.isSafeInteger(rawBytes) || rawBytes <= 0) {
+    throw new RangeError(
+      `PNG scanline buffer size overflows safe integer for ${width}x${height}`,
+    );
   }
+  const deflateReserve = maxDeflateBytes(rawBytes);
+  const tracker = options?.tracker;
+  let rawLease = tracker?.reserve(rawBytes, "png-scanlines");
+  let deflateBoundLease: WorkingSetLease | undefined;
+  let idatLease: WorkingSetLease | undefined;
+  let outLease: WorkingSetLease | undefined;
+  try {
+    let raw: Uint8Array | undefined = new Uint8Array(rawBytes);
+    for (let y = 0; y < height; y++) {
+      if ((y & 63) === 0) options?.checkCancelled?.();
+      const src = y * stride;
+      const dst = y * rawStride;
+      raw[dst] = 1; // Sub filter
+      for (let x = 0; x < 4 && x < stride; x++) {
+        raw[dst + 1 + x] = rgba[src + x]!;
+      }
+      for (let x = 4; x < stride; x++) {
+        raw[dst + 1 + x] = (rgba[src + x]! - rgba[src + x - 4]!) & 0xff;
+      }
+    }
 
-  const deflated = deflateSync(raw);
-  const idat = new Uint8Array(
-    deflated.buffer,
-    deflated.byteOffset,
-    deflated.byteLength,
-  );
-  const empty = new Uint8Array(0);
-  const out = new Uint8Array(
-    PNG_SIG.length +
+    options?.checkCancelled?.();
+    deflateBoundLease = tracker?.reserve(deflateReserve, "png-deflate");
+    const deflated = deflateSync(raw);
+    raw = undefined;
+    rawLease?.release();
+    rawLease = undefined;
+    deflateBoundLease?.release();
+    deflateBoundLease = undefined;
+    options?.checkCancelled?.();
+    const idat = new Uint8Array(
+      deflated.buffer,
+      deflated.byteOffset,
+      deflated.byteLength,
+    );
+    idatLease = tracker?.reserve(idat.byteLength, "png-deflate");
+    const empty = new Uint8Array(0);
+    const outLength =
+      PNG_SIG.length +
       12 +
       ihdr.byteLength +
       12 +
       srgb.byteLength +
       12 +
       idat.byteLength +
-      12,
-  );
-  out.set(PNG_SIG, 0);
-  let pos: number = PNG_SIG.length;
-  pos = writeChunk(out, pos, "IHDR", ihdr);
-  pos = writeChunk(out, pos, "sRGB", srgb);
-  pos = writeChunk(out, pos, "IDAT", idat);
-  writeChunk(out, pos, "IEND", empty);
-  return out;
+      12;
+    outLease = tracker?.reserve(outLength, "png-output");
+    const out = new Uint8Array(outLength);
+    out.set(PNG_SIG, 0);
+    let pos: number = PNG_SIG.length;
+    pos = writeChunk(out, pos, "IHDR", ihdr);
+    pos = writeChunk(out, pos, "sRGB", srgb);
+    pos = writeChunk(out, pos, "IDAT", idat);
+    writeChunk(out, pos, "IEND", empty);
+    return out;
+  } finally {
+    outLease?.release();
+    idatLease?.release();
+    deflateBoundLease?.release();
+    rawLease?.release();
+  }
 }
 
 function paeth(a: number, b: number, c: number): number {
@@ -202,9 +281,9 @@ function decodePass(
   const trnsRgb =
     trns && trns.byteLength >= 6 && colorType === 2
       ? ([
-          depth === 16 ? trns[0]! : trns[1]!,
-          depth === 16 ? trns[2]! : trns[3]!,
-          depth === 16 ? trns[4]! : trns[5]!,
+          depth === 16 ? (trns[0]! << 8) | trns[1]! : trns[1]!,
+          depth === 16 ? (trns[2]! << 8) | trns[3]! : trns[3]!,
+          depth === 16 ? (trns[4]! << 8) | trns[5]! : trns[5]!,
         ] as const)
       : undefined;
   const grayMax = (1 << depth) - 1;
@@ -232,11 +311,26 @@ function decodePass(
         const r = sampleAt(raw, rOff, px, 0, channels, depth);
         const g = sampleAt(raw, rOff, px, 1, channels, depth);
         const b = sampleAt(raw, rOff, px, 2, channels, depth);
+        const rawR =
+          depth === 16
+            ? (raw[rOff + px * 6]! << 8) | raw[rOff + px * 6 + 1]!
+            : r;
+        const rawG =
+          depth === 16
+            ? (raw[rOff + px * 6 + 2]! << 8) | raw[rOff + px * 6 + 3]!
+            : g;
+        const rawB =
+          depth === 16
+            ? (raw[rOff + px * 6 + 4]! << 8) | raw[rOff + px * 6 + 5]!
+            : b;
         rgba[out] = r;
         rgba[out + 1] = g;
         rgba[out + 2] = b;
         rgba[out + 3] =
-          trnsRgb && r === trnsRgb[0] && g === trnsRgb[1] && b === trnsRgb[2]
+          trnsRgb &&
+          rawR === trnsRgb[0] &&
+          rawG === trnsRgb[1] &&
+          rawB === trnsRgb[2]
             ? 0
             : 255;
       } else if (colorType === 3) {

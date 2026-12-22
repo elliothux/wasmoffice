@@ -39,6 +39,7 @@ export interface ExtractXlsxRowsOptions extends NodeCallOptions {
   readonly batchSize?: number | undefined;
   readonly startRow?: number | undefined;
   readonly startCol?: number | undefined;
+  readonly startSegmentIndex?: number | undefined;
   readonly maxBytes?: number | undefined;
   readonly allowHidden?: boolean | undefined;
 }
@@ -106,6 +107,7 @@ export interface XlsxExtractedBlock {
   readonly endCol: number;
   readonly text: string;
   readonly cells: ProtocolXlsxExtractedBlock["cells"];
+  readonly mergesComplete: boolean;
   readonly location: XlsxDocumentLocation;
 }
 
@@ -160,9 +162,11 @@ export interface XlsxRowBatch {
   readonly rows: readonly XlsxExtractedRowSegment[];
   readonly nextRow: number | null;
   readonly nextCol: number | null;
+  readonly nextSegmentIndex: number | null;
   readonly done: boolean;
   readonly truncated: boolean;
   readonly endReason: string;
+  readonly mergesComplete: boolean;
   readonly revision: number;
 }
 
@@ -172,4 +176,19 @@ export interface StructuredSearchHit {
   readonly match?: string | undefined;
   readonly location: DocumentLocation;
   readonly quads?: readonly (readonly number[])[] | undefined;
+}
+
+export interface SearchTextSummary {
+  readonly truncated: boolean;
+  readonly endReason: string;
+  readonly returnedCount: number;
+}
+
+export interface SearchTextStream extends AsyncIterable<StructuredSearchHit> {
+  readonly summary: Promise<SearchTextSummary>;
+  [Symbol.asyncIterator](): AsyncGenerator<
+    StructuredSearchHit,
+    SearchTextSummary,
+    undefined
+  >;
 }

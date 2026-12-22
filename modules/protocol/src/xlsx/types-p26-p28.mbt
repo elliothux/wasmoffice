@@ -1,4 +1,16 @@
 ///|
+/// Request payload for `inspectXlsxFull`.
+#derive(@json.FromJson)
+pub(all) struct InspectXlsxFullRequest {
+  quickOnly : Bool?
+  maxMetadataInflateBytes : @common.RequestInt?
+  maxReadBytes : @common.RequestInt?
+}
+
+///|
+pub extend InspectXlsxFullRequest with @json.FromJson::{from_json}
+
+///|
 /// Request payload for `renderXlsxTarget`.
 #derive(@json.FromJson)
 pub(all) struct RenderXlsxTargetRequest {
@@ -20,6 +32,7 @@ pub extend RenderXlsxTargetRequest with @json.FromJson::{from_json}
 #derive(@json.FromJson)
 pub(all) struct DecodeXlsxImageRequest {
   key : String
+  maxBytes : @common.RequestInt?
 }
 
 ///|
@@ -35,6 +48,7 @@ pub(all) struct ExtractXlsxRowsRequest {
   batchSize : @common.RequestInt?
   startRow : @common.RequestInt?
   startCol : @common.RequestInt?
+  startSegmentIndex : @common.RequestInt?
   maxBytes : @common.RequestInt?
   allowHidden : Bool?
 }
@@ -49,6 +63,7 @@ pub(all) struct ExtractXlsxBlocksRequest {
   startSheetIndex : @common.RequestInt?
   startRow : @common.RequestInt?
   startCol : @common.RequestInt?
+  startSegmentIndex : @common.RequestInt?
   limit : @common.RequestInt?
   maxBytes : @common.RequestInt?
   allowHidden : Bool?
@@ -78,6 +93,7 @@ pub(all) struct XlsxInspectSheetInfo {
   name : String
   visibility : String
   is_protected : Bool
+  protectionKnown : Bool?
   kind : String
   deferred : Bool
   sparse : Bool
@@ -136,10 +152,14 @@ pub(all) struct XlsxInspectDiagnostic {
 /// Result payload returned by `inspectXlsxFull`.
 pub(all) struct InspectXlsxFullResult {
   format : String
+  status : String?
   closed : Bool
   revision : Int32
   contentRevision : Int32
   mainPart : String
+  metadata : Json
+  metadataInflatedBytes : Int32?
+  missing : Array[String]?
   date1904 : Bool?
   normalFont : String?
   fontKeys : Array[String]?
@@ -183,6 +203,14 @@ pub(all) struct XlsxRenderTargetTarget {
 }
 
 ///|
+/// Image pixel dimensions inside `XlsxRenderTargetMeta`.
+pub(all) struct XlsxRenderImageDimension {
+  key : String
+  width : Int32
+  height : Int32
+}
+
+///|
 /// Metadata payload returned by `renderXlsxTarget`.
 pub(all) struct XlsxRenderTargetMeta {
   target : XlsxRenderTargetTarget
@@ -194,6 +222,8 @@ pub(all) struct XlsxRenderTargetMeta {
   fontSubstitutions : Array[XlsxRenderFontSubstitution]
   degradations : Array[String]
   images : Array[String]
+  imageDimensions : Array[XlsxRenderImageDimension]?
+  trailingMetadataComplete : Bool?
 }
 
 ///|
@@ -246,9 +276,11 @@ pub(all) struct ExtractXlsxRowsResult {
   rows : Array[XlsxExtractedRowSegment]
   nextRow : @common.RequiredNullable[Int32]
   nextCol : @common.RequiredNullable[Int32]
+  nextSegmentIndex : @common.RequiredNullable[Int32]
   done : Bool
   truncated : Bool
   endReason : String
+  mergesComplete : Bool
   revision : Int32
 }
 
@@ -287,9 +319,11 @@ pub(all) struct ExtractXlsxBlocksResult {
   nextSheetIndex : @common.RequiredNullable[Int32]
   nextRow : @common.RequiredNullable[Int32]
   nextCol : @common.RequiredNullable[Int32]
+  nextSegmentIndex : @common.RequiredNullable[Int32]
   done : Bool
   truncated : Bool
   endReason : String
+  mergesComplete : Bool
   revision : Int32
 }
 

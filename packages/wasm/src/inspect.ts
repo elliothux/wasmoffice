@@ -86,6 +86,77 @@ export interface InspectMetrics {
   readonly sourceSize: number;
 }
 
+export interface InspectDocxPageCountDetail {
+  readonly value: number | null;
+  readonly state: string;
+  readonly source: string;
+  readonly fontProfile?: Readonly<Record<string, string>>;
+  readonly reason?: string;
+}
+
+export interface InspectDocxDetails {
+  readonly format: "docx";
+  readonly pageCount?: InspectDocxPageCountDetail;
+  readonly counts?: Readonly<Record<string, unknown>>;
+  readonly protection?: Readonly<Record<string, unknown>>;
+}
+
+export interface InspectXlsxSheetDetail {
+  readonly id: string;
+  readonly name: string;
+  readonly visibility: string;
+  readonly protected: boolean;
+  readonly protectionKnown?: boolean;
+  readonly kind: string;
+  readonly deferred: boolean;
+  readonly sparse: boolean;
+  readonly materialized: boolean;
+}
+
+export interface InspectXlsxDetails {
+  readonly format: "xlsx";
+  readonly sheets: readonly InspectXlsxSheetDetail[];
+  readonly workbookProtection?: Readonly<Record<string, unknown>>;
+  readonly sparseState?: Readonly<Record<string, unknown>>;
+  readonly date1904?: boolean;
+  readonly normalFont?: string;
+}
+
+export interface InspectPptxSlideDetail {
+  readonly index: number;
+  readonly part: string;
+  readonly hidden: boolean;
+  readonly hasNotes?: boolean;
+  readonly readOnly?: boolean;
+  readonly readOnlyReason?: string;
+}
+
+export interface InspectPptxDetails {
+  readonly format: "pptx";
+  readonly slides: readonly InspectPptxSlideDetail[];
+  readonly slideCount?: number;
+  readonly visibleSlideCount?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly protection?: Readonly<Record<string, unknown>>;
+}
+
+export interface InspectPdfDetails {
+  readonly format: "pdf";
+  readonly pageCount: number;
+  readonly pages?: readonly Readonly<Record<string, unknown>>[];
+  readonly permissions?: Readonly<Record<string, unknown>>;
+  readonly linearized?: boolean;
+  readonly rangeBacked?: boolean;
+  readonly modified?: boolean;
+}
+
+export type InspectDetails =
+  | InspectDocxDetails
+  | InspectXlsxDetails
+  | InspectPptxDetails
+  | InspectPdfDetails;
+
 export interface InspectReport {
   readonly mode: InspectMode;
   readonly format: InspectFormat;
@@ -99,6 +170,7 @@ export interface InspectReport {
   readonly diagnosticsTruncated: boolean;
   readonly missing: readonly string[];
   readonly metrics: InspectMetrics;
+  readonly details?: InspectDetails;
 }
 
 export interface DocumentViewPolicy {

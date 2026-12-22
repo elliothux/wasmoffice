@@ -248,6 +248,8 @@ struct PageDisplay {
   images : Array[String]
   jpeg : Map[String, JpegImage]
   flateImages : Map[String, FlateImage]
+  deferredImages : Map[String, DeferredPdfImage]
+  temporary : Bool
   probe : @layout.TextProbe
   outlines : Array[@layout.Outline]
 }

@@ -49,42 +49,268 @@ fn inspect_diagnostic_entry(raw : String, main_part : String) -> Json {
 }
 
 ///|
-fn Session::inspect_sheet_locked(self : Session, sheet : Sheet) -> Bool {
-  if sheet.locked {
-    return true
+const XlsxCorePropsRel : String = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
+
+///|
+const XlsxExtPropsRel : String = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
+
+///|
+const XlsxDcUri : String = "http://purl.org/dc/elements/1.1/"
+
+///|
+const XlsxDcTermsUri : String = "http://purl.org/dc/terms/"
+
+///|
+const XlsxCpUri : String = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+
+///|
+fn empty_xlsx_doc_props_metadata() -> Json {
+  {
+    "title": Json::null(),
+    "author": Json::null(),
+    "subject": Json::null(),
+    "description": Json::null(),
+    "keywords": Json::null(),
+    "lastModifiedBy": Json::null(),
+    "created": Json::null(),
+    "modified": Json::null(),
+    "category": Json::null(),
+    "contentStatus": Json::null(),
+    "language": Json::null(),
+    "application": Json::null(),
+    "appVersion": Json::null(),
+    "company": Json::null(),
+    "manager": Json::null(),
+    "template": Json::null(),
+    "sources": Json::array([]),
   }
-  if self.is_sparse_sheet(sheet.id) &&
-    self.row_blocks is Some(blocks) &&
-    blocks.complete {
-    let has_prot = try {
-      if blocks.ensure_meta_doc(self.budget.xml_depth, self.budget.entry_bytes)
-        is Some(doc) {
-        let tree = Tree::new(doc)
-        let root = tree.sheet_root()
-        tree
-        .one(root.id, "sheetProtection")
-        .map(node => flag(node, "sheet"))
-        .unwrap_or(false)
-      } else {
-        false
-      }
-    } catch {
-      _ => false
-    }
-    return has_prot
-  }
-  false
 }
 
 ///|
-pub fn Session::inspect_full(self : Session) -> Json {
+const QuickMaxMetadataInflateBytes : Int64 = 262_144L
+
+///|
+const QuickMaxReadBytes : Int64 = 1_048_576L
+
+///|
+fn Session::collect_doc_props_metadata(
+  self : Session,
+  diagnostics : Array[Json],
+  truncated : Ref[Bool],
+  inflate_limit : Int64?,
+  read_limit : Int64?,
+) -> (Json, Int64, Array[String]) raise @failure.Failure {
+  let mut inflated_bytes = 0L
+  let mut read_bytes = 0L
+  let missing : Array[String] = []
+  let mut title : String? = None
+  let mut author : String? = None
+  let mut subject : String? = None
+  let mut description : String? = None
+  let mut keywords : String? = None
+  let mut last_modified_by : String? = None
+  let mut created : String? = None
+  let mut modified : String? = None
+  let mut category : String? = None
+  let mut content_status : String? = None
+  let mut language : String? = None
+  let mut application : String? = None
+  let mut app_version : String? = None
+  let mut company : String? = None
+  let mut manager : String? = None
+  let mut template : String? = None
+  let sources : Array[String] = []
+  let links = self.relationships() catch {
+    @failure.Failure(code="source-range-required", ..) as err => raise err
+    @failure.Failure(code~, message~, part~, ..) => {
+      if diagnostics.length() < 256 {
+        diagnostics.push({
+          "code": Json(code),
+          "part": Json(part),
+          "message": Json(message),
+        })
+      } else {
+        truncated.val = true
+      }
+      return (empty_xlsx_doc_props_metadata(), inflated_bytes, missing)
+    }
+  }
+  fn non_empty(node : @xml.Node) -> String? {
+    let text = node.text.trim().to_owned()
+    if text.is_empty() {
+      None
+    } else {
+      Some(text)
+    }
+  }
+  let read_prop_xml = fn(
+    target : String,
+  ) -> @xml.Document? raise @failure.Failure {
+    if self.parts.contains(target) {
+      return Some(self.part_xml(target))
+    }
+    let identity = self.opc.entry_identity(target)
+    let over_inflate = match inflate_limit {
+      Some(lim) => identity.decoded > lim - inflated_bytes
+      None => false
+    }
+    let over_read = match read_limit {
+      Some(lim) => identity.compressed > lim - read_bytes
+      None => false
+    }
+    if over_inflate || over_read {
+      if !missing.contains(target) {
+        missing.push(target)
+      }
+      return None
+    }
+    let doc = self.part_xml(target)
+    inflated_bytes += identity.decoded
+    read_bytes += identity.compressed
+    Some(doc)
+  }
+  for rel in links {
+    if rel.owner.is_empty() && !rel.external && rel.kind == XlsxCorePropsRel {
+      try {
+        guard read_prop_xml(rel.target) is Some(doc) else { continue }
+        sources.push(rel.target)
+        for node in doc.nodes() {
+          if node.parent != 0 {
+            continue
+          }
+          if node.uri == XlsxDcUri {
+            match node.name {
+              "title" => title = non_empty(node)
+              "creator" => author = non_empty(node)
+              "subject" => subject = non_empty(node)
+              "description" => description = non_empty(node)
+              "language" => language = non_empty(node)
+              _ => ()
+            }
+          } else if node.uri == XlsxCpUri {
+            match node.name {
+              "keywords" => keywords = non_empty(node)
+              "lastModifiedBy" => last_modified_by = non_empty(node)
+              "category" => category = non_empty(node)
+              "contentStatus" => content_status = non_empty(node)
+              _ => ()
+            }
+          } else if node.uri == XlsxDcTermsUri {
+            match node.name {
+              "created" => created = non_empty(node)
+              "modified" => modified = non_empty(node)
+              _ => ()
+            }
+          }
+        }
+      } catch {
+        @failure.Failure(code="source-range-required", ..) as err => raise err
+        @failure.Failure(code~, message~, ..) =>
+          if diagnostics.length() < 256 {
+            diagnostics.push({
+              "code": Json(code),
+              "part": Json(rel.target),
+              "message": Json(message),
+            })
+          } else {
+            truncated.val = true
+          }
+      }
+    }
+    if rel.owner.is_empty() && !rel.external && rel.kind == XlsxExtPropsRel {
+      try {
+        guard read_prop_xml(rel.target) is Some(doc) else { continue }
+        sources.push(rel.target)
+        for node in doc.nodes() {
+          if node.parent != 0 {
+            continue
+          }
+          match node.name {
+            "Application" => application = non_empty(node)
+            "AppVersion" => app_version = non_empty(node)
+            "Company" => company = non_empty(node)
+            "Manager" => manager = non_empty(node)
+            "Template" => template = non_empty(node)
+            _ => ()
+          }
+        }
+      } catch {
+        @failure.Failure(code="source-range-required", ..) as err => raise err
+        @failure.Failure(code~, message~, ..) =>
+          if diagnostics.length() < 256 {
+            diagnostics.push({
+              "code": Json(code),
+              "part": Json(rel.target),
+              "message": Json(message),
+            })
+          } else {
+            truncated.val = true
+          }
+      }
+    }
+  }
+  fn opt(value : String?) -> Json {
+    match value {
+      Some(s) => Json(s)
+      None => Json::null()
+    }
+  }
+  let metadata : Json = {
+    "title": opt(title),
+    "author": opt(author),
+    "subject": opt(subject),
+    "description": opt(description),
+    "keywords": opt(keywords),
+    "lastModifiedBy": opt(last_modified_by),
+    "created": opt(created),
+    "modified": opt(modified),
+    "category": opt(category),
+    "contentStatus": opt(content_status),
+    "language": opt(language),
+    "application": opt(application),
+    "appVersion": opt(app_version),
+    "company": opt(company),
+    "manager": opt(manager),
+    "template": opt(template),
+    "sources": sources,
+  }
+  (metadata, inflated_bytes, missing)
+}
+
+///|
+pub fn Session::inspect_full(
+  self : Session,
+  quick_only~ : Bool = false,
+  max_metadata_inflate_bytes? : Int32,
+  max_read_bytes? : Int32,
+) -> Json raise @failure.Failure {
+  if max_metadata_inflate_bytes is Some(limit) && limit < 0 {
+    @failure.reject(
+      "invalid-operation", "maxMetadataInflateBytes must be non-negative",
+    )
+  }
+  if max_read_bytes is Some(limit) && limit < 0 {
+    @failure.reject("invalid-operation", "maxReadBytes must be non-negative")
+  }
+  let inflate_limit : Int64? = match max_metadata_inflate_bytes {
+    Some(v) => Some(v.to_int64())
+    None => if quick_only { Some(QuickMaxMetadataInflateBytes) } else { None }
+  }
+  let read_limit : Int64? = match max_read_bytes {
+    Some(v) => Some(v.to_int64())
+    None => if quick_only { Some(QuickMaxReadBytes) } else { None }
+  }
   if self.closed {
     return {
       "format": Json("xlsx"),
+      "status": Json("ok"),
       "closed": Json(true),
       "revision": Json(self.revision),
       "contentRevision": Json(self.content_revision),
       "mainPart": Json(self.main),
+      "metadata": empty_xlsx_doc_props_metadata(),
+      "metadataInflatedBytes": Json(0),
+      "missing": Json::array([]),
       "sheets": Json::array([]),
       "workbookProtection": {
         "protected": Json(false),
@@ -170,8 +396,10 @@ pub fn Session::inspect_full(self : Session) -> Json {
   }
   let sheets_json : Array[Json] = []
   let deferred_sheets : Array[String] = []
+  let protection_diags : Array[(String, String)] = []
   let mut any_sheet_locked = false
   let mut all_visible_locked = true
+  let mut any_visible_protection_unknown = false
   let mut any_visible = false
   let mut any_hidden = false
   let mut any_sparse_edits = false
@@ -182,7 +410,31 @@ pub fn Session::inspect_full(self : Session) -> Json {
     let is_sparse = self.is_sparse_sheet(sheet.id)
     let is_materialized = self.materialized_sparse_sheets.contains(sheet.id) ||
       (!sheet.deferred && !is_sparse)
-    let is_locked = self.inspect_sheet_locked(sheet)
+    let (is_locked, protection_known, protection_diag) = if quick_only {
+      if sheet.locked {
+        (true, true, None)
+      } else if self.protection_cache.get(sheet.id)
+        is Some((rev, locked, known, diag)) &&
+        rev == self.revision {
+        (locked, known, diag)
+      } else if !sheet.deferred && !is_sparse {
+        (false, true, None)
+      } else {
+        (false, false, None)
+      }
+    } else {
+      self.inspect_sheet_locked(sheet)
+    }
+    if !protection_known && !quick_only {
+      protection_diags.push(
+        (
+          sheet.id,
+          protection_diag.unwrap_or(
+            "Unable to inspect worksheet protection metadata",
+          ),
+        ),
+      )
+    }
     if sheet.deferred {
       deferred_sheets.push(sheet.id)
     }
@@ -194,7 +446,10 @@ pub fn Session::inspect_full(self : Session) -> Json {
     }
     if sheet.state == "visible" {
       any_visible = true
-      if !is_locked {
+      if !protection_known {
+        any_visible_protection_unknown = true
+        all_visible_locked = false
+      } else if !is_locked {
         all_visible_locked = false
       }
     } else {
@@ -214,6 +469,7 @@ pub fn Session::inspect_full(self : Session) -> Json {
       "name": Json(sheet.name),
       "visibility": Json(sheet.state),
       "protected": Json(is_locked),
+      "protectionKnown": Json(protection_known),
       "kind": Json(if sheet.is_chart() { "chartsheet" } else { "worksheet" }),
       "deferred": Json(sheet.deferred),
       "sparse": Json(is_sparse),
@@ -269,6 +525,14 @@ pub fn Session::inspect_full(self : Session) -> Json {
       "edit",
       "restricted",
       "One or more worksheets are protected",
+      "sheet",
+      [],
+    )
+  } else if any_visible_protection_unknown {
+    inspect_capability(
+      "edit",
+      "unknown",
+      "One or more visible worksheet protection states could not be verified",
       "sheet",
       [],
     )
@@ -395,8 +659,24 @@ pub fn Session::inspect_full(self : Session) -> Json {
     )
   }
   let diagnostics : Array[Json] = []
-  let mut diagnostics_truncated = false
+  let diagnostics_truncated_ref = Ref(false)
   let max_diagnostics = 256
+  for (part, msg) in protection_diags {
+    risks.push(inspect_risk("protection-unknown", part, "warning", msg))
+    if diagnostics.length() >= max_diagnostics {
+      diagnostics_truncated_ref.val = true
+      break
+    }
+    diagnostics.push({
+      "code": Json("protection-unknown"),
+      "part": Json(part),
+      "message": Json(msg),
+    })
+  }
+  let (metadata, metadata_inflated_bytes, missing_parts) = self.collect_doc_props_metadata(
+    diagnostics, diagnostics_truncated_ref, inflate_limit, read_limit,
+  )
+  let mut diagnostics_truncated = diagnostics_truncated_ref.val
   for d in self.diagnostics {
     if diagnostics.length() >= max_diagnostics {
       diagnostics_truncated = true
@@ -450,10 +730,16 @@ pub fn Session::inspect_full(self : Session) -> Json {
   }
   {
     "format": Json("xlsx"),
+    "status": Json(if missing_parts.is_empty() { "ok" } else { "incomplete" }),
     "closed": Json(false),
     "revision": Json(self.revision),
     "contentRevision": Json(self.content_revision),
     "mainPart": Json(self.main),
+    "metadata": metadata,
+    "metadataInflatedBytes": Json(
+      metadata_inflated_bytes.min(2147483647L).to_int(),
+    ),
+    "missing": Json(missing_parts),
     "date1904": Json(self.date1904),
     "normalFont": Json(self.normal_font),
     "fontKeys": Json(font_keys),

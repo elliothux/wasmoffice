@@ -14,71 +14,44 @@ import {
   type EngineSource,
 } from "./loader.js";
 
+import {
+  cdnAssets,
+  currentPageOrigin,
+  isPlainObject,
+  maxFontBytes,
+  maxFontCount,
+  maxTotalFontBytes,
+  sanitizeResourceUrl,
+  staticAssets,
+  validateOverrideFonts,
+  validateSameOriginWorkerUrl,
+  type BrowserEditorResources,
+  type CdnAssetsConfig,
+  type CdnAssetsOptions,
+  type EditorResourceInput,
+  type InspectResourceInput,
+  type StaticAssetsConfig,
+  type StaticAssetsOptions,
+} from "./assets-config.js";
+
+export {
+  cdnAssets,
+  staticAssets,
+  type BrowserEditorResources,
+  type CdnAssetsConfig,
+  type CdnAssetsOptions,
+  type EditorResourceInput,
+  type InspectResourceInput,
+  type StaticAssetsConfig,
+  type StaticAssetsOptions,
+};
+
 const sha256Pattern = /^[0-9a-f]{64}$/;
 const maxManifestBytes = 256 * 1024;
 const maxWorkerBytes = 8 * 1024 * 1024;
-const maxFontBytes = 32 * 1024 * 1024;
-const maxFontCount = 64;
-const maxTotalFontBytes = 64 * 1024 * 1024;
 const maxFontConcurrency = 4;
 
 export type OfficeFormat = keyof typeof engineBuildIds;
-
-export interface BrowserEditorResources {
-  readonly engine: EngineHandle;
-  readonly workerUrl: URL;
-  readonly fonts: readonly {
-    readonly identity: string;
-    readonly bytes: Uint8Array;
-  }[];
-  readonly profile: Readonly<Record<string, string>>;
-}
-
-export interface StaticAssetsOptions {
-  readonly directory: string | URL;
-  readonly fonts?: BrowserEditorResources["fonts"];
-  readonly profile?: Readonly<Record<string, string>>;
-}
-
-export interface CdnAssetsOptions {
-  readonly origin: string | URL;
-  readonly version: string;
-  readonly pathPrefix?: string;
-  readonly fonts?: BrowserEditorResources["fonts"];
-  readonly profile?: Readonly<Record<string, string>>;
-}
-
-export interface StaticAssetsConfig {
-  readonly kind: "static";
-  readonly directory: string | URL;
-  readonly fonts?: BrowserEditorResources["fonts"];
-  readonly profile?: Readonly<Record<string, string>>;
-}
-
-export interface CdnAssetsConfig {
-  readonly kind: "cdn";
-  readonly origin: URL;
-  readonly version: string;
-  readonly pathPrefix: string;
-  readonly directory: URL;
-  readonly fonts?: BrowserEditorResources["fonts"];
-  readonly profile?: Readonly<Record<string, string>>;
-}
-
-export type EditorResourceInput =
-  | BrowserEditorResources
-  | StaticAssetsConfig
-  | CdnAssetsConfig
-  | { readonly directory: string | URL };
-
-export type InspectResourceInput =
-  | EditorResourceInput
-  | {
-      readonly directory?: string | URL;
-      readonly origin?: string | URL;
-      readonly version?: string;
-      readonly pathPrefix?: string;
-    };
 
 interface StaticManifest {
   readonly version?: string;
@@ -101,15 +74,6 @@ interface StaticManifest {
   readonly profile?: Readonly<Record<string, string>>;
 }
 
-function sanitizeResourceUrl(url: URL): string {
-  const clean = new URL(url.href);
-  clean.username = "";
-  clean.password = "";
-  clean.search = "";
-  clean.hash = "";
-  return clean.href;
-}
-
 function directoryUrl(input: string | URL): URL {
   if (input instanceof URL) {
     return input.pathname.endsWith("/")
@@ -130,193 +94,6 @@ function directoryUrl(input: string | URL): URL {
     );
   }
   return new URL(normalized, globalThis.location.href);
-}
-
-function validateOverrideFonts(
-  fonts: BrowserEditorResources["fonts"] | undefined,
-): void {
-  if (fonts === undefined) return;
-  if (!Array.isArray(fonts) || fonts.length > maxFontCount) {
-    throw new DocumentError(
-      "engine-load",
-      `Font override exceeds ${maxFontCount}-font limit.`,
-      "font",
-      -1,
-      "font",
-    );
-  }
-  let totalBytes = 0;
-  for (const font of fonts) {
-    if (
-      typeof font.identity !== "string" ||
-      font.identity.length === 0 ||
-      !(font.bytes instanceof Uint8Array) ||
-      font.bytes.byteLength > maxFontBytes
-    ) {
-      throw new DocumentError(
-        "engine-load",
-        "Invalid font override entry.",
-        "font",
-        -1,
-        "font",
-      );
-    }
-    totalBytes += font.bytes.byteLength;
-    if (totalBytes > maxTotalFontBytes) {
-      throw new DocumentError(
-        "engine-load",
-        `Font overrides exceed ${maxTotalFontBytes}-byte total limit.`,
-        "font",
-        -1,
-        "font",
-      );
-    }
-  }
-}
-
-function validateOverrideProfile(
-  profile: Readonly<Record<string, string>> | undefined,
-): void {
-  if (profile === undefined) return;
-  if (!isPlainObject(profile)) {
-    throw new DocumentError(
-      "engine-load",
-      "Invalid font profile override: expected object.",
-      "font",
-      -1,
-      "font",
-    );
-  }
-  for (const [key, value] of Object.entries(profile)) {
-    if (typeof value !== "string" || value.length === 0) {
-      throw new DocumentError(
-        "engine-load",
-        `Invalid font profile override entry "${key}".`,
-        "font",
-        -1,
-        "font",
-      );
-    }
-  }
-}
-
-/** Configure explicit local/same-origin static SDK assets without contacting any remote CDN. */
-export function staticAssets(options: StaticAssetsOptions): StaticAssetsConfig {
-  const dir = options.directory;
-  if (!(dir instanceof URL) && (typeof dir !== "string" || dir.trim() === "")) {
-    throw new DocumentError(
-      "engine-load",
-      "staticAssets requires a non-empty directory string or URL.",
-      "",
-      -1,
-      "engine",
-    );
-  }
-  validateOverrideFonts(options.fonts);
-  validateOverrideProfile(options.profile);
-  return Object.freeze({
-    kind: "static",
-    directory: dir,
-    ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
-    ...(options.profile !== undefined ? { profile: options.profile } : {}),
-  });
-}
-
-function normalizeCdnPrefix(pathPrefix: string | undefined): string {
-  const raw = pathPrefix ?? "/wasmoffice";
-  if (
-    typeof raw !== "string" ||
-    raw.includes("\\") ||
-    raw.includes("\0") ||
-    raw.includes("?") ||
-    raw.includes("#") ||
-    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      `Invalid CDN asset pathPrefix: ${String(raw)}`,
-      "",
-      -1,
-      "engine",
-    );
-  }
-  const trimmed = raw.replace(/^\/+|\/+$/g, "");
-  if (trimmed === "") return "";
-  const segments = trimmed.split("/");
-  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
-    throw new DocumentError(
-      "engine-load",
-      `Unsafe CDN asset pathPrefix: ${raw}`,
-      "",
-      -1,
-      "engine",
-    );
-  }
-  return `/${segments.join("/")}`;
-}
-
-/**
- * Configure explicit version-pinned remote CDN SDK assets.
- * Rejects missing or mismatched versions before any network call.
- */
-export function cdnAssets(options: CdnAssetsOptions): CdnAssetsConfig {
-  if (typeof options.version !== "string" || options.version !== sdkVersion) {
-    throw new DocumentError(
-      "engine-load",
-      `Incompatible CDN asset version "${String(options.version)}"; expected ${sdkVersion}.`,
-      "",
-      -1,
-      "engine",
-    );
-  }
-  let originUrl: URL;
-  try {
-    originUrl =
-      options.origin instanceof URL
-        ? new URL(options.origin.href)
-        : new URL(options.origin);
-  } catch (cause) {
-    throw new DocumentError(
-      "engine-load",
-      `Invalid CDN origin URL: ${String(options.origin)}`,
-      "",
-      -1,
-      "engine",
-      { cause },
-    );
-  }
-  if (
-    (originUrl.protocol !== "https:" && originUrl.protocol !== "http:") ||
-    originUrl.username !== "" ||
-    originUrl.password !== "" ||
-    originUrl.search !== "" ||
-    originUrl.hash !== ""
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      `Unsafe CDN origin URL: ${sanitizeResourceUrl(originUrl)}`,
-      "",
-      -1,
-      "engine",
-      { resource: sanitizeResourceUrl(originUrl) },
-    );
-  }
-  const prefix = normalizeCdnPrefix(options.pathPrefix);
-  const directory = new URL(
-    `${prefix}/${encodeURIComponent(options.version)}/`,
-    originUrl.origin,
-  );
-  validateOverrideFonts(options.fonts);
-  validateOverrideProfile(options.profile);
-  return Object.freeze({
-    kind: "cdn",
-    origin: new URL(originUrl.origin),
-    version: options.version,
-    pathPrefix: prefix,
-    directory,
-    ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
-    ...(options.profile !== undefined ? { profile: options.profile } : {}),
-  });
 }
 
 function resolveSafeAssetUrl(file: string, base: URL, part: string): URL {
@@ -463,10 +240,6 @@ export async function loadDocumentAssets(
 ) {
   const { engineSource, workerUrl } = documentAssets(format, directory);
   return { engine: await loadEngine(engineSource, signal), workerUrl };
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseStaticManifest(
@@ -676,6 +449,7 @@ async function fetchManifestJson(
 
 function resolveResourceBase(input: InspectResourceInput | undefined): {
   readonly base: URL;
+  readonly workerUrl?: URL;
   readonly fonts?: BrowserEditorResources["fonts"];
   readonly profile?: Readonly<Record<string, string>>;
 } {
@@ -685,6 +459,7 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
   if ("engine" in input) {
     return {
       base: new URL("./", input.workerUrl),
+      workerUrl: input.workerUrl,
       fonts: input.fonts,
       profile: input.profile,
     };
@@ -706,6 +481,9 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
       }
       return {
         base: directoryUrl(input.directory),
+        ...(input.workerUrl !== undefined
+          ? { workerUrl: input.workerUrl }
+          : {}),
         ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
         ...(input.profile !== undefined ? { profile: input.profile } : {}),
       };
@@ -723,8 +501,12 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
       ...(input.pathPrefix !== undefined
         ? { pathPrefix: input.pathPrefix }
         : {}),
+      ...(input.workerUrl !== undefined ? { workerUrl: input.workerUrl } : {}),
     });
-    return { base: cdn.directory };
+    return {
+      base: cdn.directory,
+      ...(cdn.workerUrl !== undefined ? { workerUrl: cdn.workerUrl } : {}),
+    };
   }
   return { base: directoryUrl(input.directory ?? "/wasmoffice/") };
 }
@@ -805,7 +587,26 @@ export async function resolveBrowserResources(
   const engineEntry = manifest.engines[format]!;
   const workerEntry = manifest.workers[format]!;
   const engineUrl = resolveSafeAssetUrl(engineEntry.file, base, "engine");
-  const workerUrl = resolveSafeAssetUrl(workerEntry.file, base, "worker");
+  const manifestWorkerUrl = resolveSafeAssetUrl(
+    workerEntry.file,
+    base,
+    "worker",
+  );
+  const workerUrl =
+    resolved.workerUrl !== undefined
+      ? validateSameOriginWorkerUrl(resolved.workerUrl, "workerUrl")
+      : manifestWorkerUrl;
+  const pageOrigin = currentPageOrigin();
+  if (pageOrigin !== undefined && workerUrl.origin !== pageOrigin) {
+    throw new DocumentError(
+      "engine-load",
+      `Cross-origin Worker URL (${sanitizeResourceUrl(workerUrl)}) violates browser same-origin Worker policy; supply a same-origin workerUrl or serve Worker scripts via staticAssets().`,
+      "worker",
+      -1,
+      "worker",
+      { resource: sanitizeResourceUrl(workerUrl) },
+    );
+  }
   if (engineEntry.sha256 !== engineBuildIds[format]) {
     throw new DocumentError(
       "engine-load",

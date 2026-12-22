@@ -29,6 +29,13 @@ import {
   type RenderRasterRequest,
   type WorkerRasterSessionEntry,
 } from "./worker-raster.js";
+import {
+  createWorkerBudgetClient,
+  reviveErrorPayload,
+  type BudgetExpandReplyMessage,
+  type BudgetReplyMessage,
+  type WorkerErrorPayload,
+} from "./worker-budget-client.js";
 
 type AnySession = FoundationSession | XlsxSession | PptxSession | PdfSession;
 
@@ -109,6 +116,7 @@ type ParentRpcMessage =
       readonly action: "renderRaster";
       readonly sessionId: number;
       readonly request: RenderRasterRequest;
+      readonly cancelBuffer?: SharedArrayBuffer;
     }
   | {
       readonly kind?: "rpc";
@@ -124,7 +132,10 @@ type ParentMessage =
       readonly rangeId: number;
       readonly bytes?: Uint8Array;
       readonly error?: string;
+      readonly errorPayload?: WorkerErrorPayload;
     }
+  | BudgetReplyMessage
+  | BudgetExpandReplyMessage
   | {
       readonly kind: "cancelRpc";
       readonly id: number;
@@ -161,6 +172,17 @@ const pendingRanges = new Map<
   }
 >();
 let nextRangeId = 1;
+
+const budgetClient = createWorkerBudgetClient(
+  (message) => {
+    if (!parentPort) {
+      throw new Error("Worker parentPort is unavailable");
+    }
+    parentPort.postMessage(message);
+  },
+  (rpcId) => cancelledRpcs.has(rpcId),
+  abortedError,
+);
 
 const unsupportedNodeActions = new Set([
   "insertExternalMedia",
@@ -738,27 +760,52 @@ async function handleRequest(
     }
     case "renderRaster": {
       const entry = getEntry(msg.sessionId);
+      const cancelFlag =
+        msg.cancelBuffer instanceof SharedArrayBuffer &&
+        msg.cancelBuffer.byteLength >= 4
+          ? new Int32Array(msg.cancelBuffer)
+          : undefined;
       return await enqueueOnSession(entry, async () => {
-        if (signal.aborted || cancelledRpcs.has(msg.id)) {
+        if (
+          signal.aborted ||
+          cancelledRpcs.has(msg.id) ||
+          (cancelFlag && Atomics.load(cancelFlag, 0) !== 0)
+        ) {
           throw abortedError();
         }
-        return await renderTargetInWorker(entry, msg.request, signal, {
-          ensureFonts: (targetEntry, needBundled) =>
-            ensureFonts(
-              targetEntry as SessionEntry,
-              undefined,
-              undefined,
-              needBundled,
-            ),
-          runWithRanges: (targetEntry, runSignal, fn) =>
-            runWithRanges(
-              msg.id,
-              msg.sessionId,
-              targetEntry as SessionEntry,
-              runSignal,
-              fn,
-            ),
-        });
+        const reply = await renderTargetInWorker(
+          entry,
+          msg.request,
+          signal,
+          {
+            ensureFonts: (targetEntry, needBundled) =>
+              ensureFonts(
+                targetEntry as SessionEntry,
+                undefined,
+                undefined,
+                needBundled,
+              ),
+            runWithRanges: (targetEntry, runSignal, fn) =>
+              runWithRanges(
+                msg.id,
+                msg.sessionId,
+                targetEntry as SessionEntry,
+                runSignal,
+                fn,
+              ),
+            acquireBudget: (bytes, maxPoolBytes, budgetSignal) =>
+              budgetClient.acquire(msg.id, bytes, maxPoolBytes, budgetSignal),
+          },
+          cancelFlag,
+        );
+        if (
+          signal.aborted ||
+          cancelledRpcs.has(msg.id) ||
+          (cancelFlag && Atomics.load(cancelFlag, 0) !== 0)
+        ) {
+          throw abortedError();
+        }
+        return reply;
       });
     }
     case "close": {
@@ -784,13 +831,23 @@ parentPort?.on("message", (raw: unknown) => {
     const pending = pendingRanges.get(raw.rangeId);
     if (!pending) return;
     pendingRanges.delete(raw.rangeId);
-    if (raw.error) {
+    if (raw.errorPayload) {
+      pending.reject(reviveErrorPayload(raw.errorPayload));
+    } else if (raw.error) {
       pending.reject(new Error(String(raw.error)));
     } else if (raw.bytes instanceof Uint8Array) {
       pending.resolve(raw.bytes);
     } else {
       pending.reject(new Error("Invalid range reply payload"));
     }
+    return;
+  }
+  if (raw.kind === "budgetReply") {
+    budgetClient.handleReply(raw);
+    return;
+  }
+  if (raw.kind === "budgetExpandReply") {
+    budgetClient.handleExpandReply(raw);
     return;
   }
   if (raw.kind === "cancelRpc") {
@@ -804,6 +861,7 @@ parentPort?.on("message", (raw: unknown) => {
         pending.reject(abortedError());
       }
     }
+    budgetClient.cancelRpc(raw.id, abortedError());
     return;
   }
   const msg = raw;

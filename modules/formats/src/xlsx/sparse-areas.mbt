@@ -217,8 +217,29 @@ fn Session::read_sparse_areas_full(
               }
               state.cells[coord] = cell
             }
-            if sheet.dimensions.rows.size(cell.address.row) == 0 {
+            let h = sheet.dimensions.rows.size(cell.address.row)
+            if h == 0.0 {
               state.hidden_rows.insert(cell.address.row)
+            }
+            if collect_row_heights {
+              state.row_heights[cell.address.row] = h
+            }
+          }
+        }
+        if collect_row_heights || collect_row_meta {
+          for span in sheet.dimensions.rows.spans {
+            if span.last < area.top || span.first > area.bottom {
+              continue
+            }
+            let first = span.first.max(area.top)
+            let last = span.last.min(area.bottom)
+            for r in first..<=last {
+              if span.size == 0.0 {
+                state.hidden_rows.insert(r)
+              }
+              if collect_row_heights {
+                state.row_heights[r] = span.size
+              }
             }
           }
         }

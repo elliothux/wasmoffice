@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DocumentError } from "@wasmoffice/wasm";
+import { DocumentError, type InspectReport } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
   abortedError,
@@ -8,6 +8,7 @@ import {
   checkAborted,
   cloneSlice,
   prepareOpenInput,
+  readReaderContentVersion,
   saveChunksAtomically,
   validateSaveDestination,
   writeChunksToTarget,
@@ -25,10 +26,12 @@ import {
 } from "./io.js";
 import {
   allocateSessionId,
+  assertReaderVersionUnchanged,
   closedSessionError,
   extractRevision,
   pickSlot,
   rpc,
+  type RegisteredReader,
   type WorkerSlot,
 } from "./pool-worker.js";
 import type {
@@ -47,20 +50,6 @@ export interface ExclusiveSession {
 
 function sha256Hex(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function readReaderVersion(input: NodeOpenInput): string | undefined {
-  if (
-    typeof input !== "object" ||
-    input === null ||
-    input instanceof Uint8Array
-  ) {
-    return undefined;
-  }
-  const version = (input as { readonly version?: unknown }).version;
-  return typeof version === "string" && version.length > 0
-    ? version
-    : undefined;
 }
 
 function hasProfileOverride(command: unknown): boolean {
@@ -114,6 +103,22 @@ function waitForQueueTurn(
   });
 }
 
+const sessionOwnerHandles = new WeakMap<object, NodeSessionHandle>();
+
+export function registerSessionOwner(
+  owner: object,
+  handle: NodeSessionHandle,
+): void {
+  sessionOwnerHandles.set(owner, handle);
+}
+
+export function attachSessionQuickReport(
+  owner: object,
+  report: InspectReport,
+): void {
+  sessionOwnerHandles.get(owner)?.setQuickReport(report);
+}
+
 /** Per-session FIFO queue and lifecycle manager backed by the bounded worker pool. */
 export class NodeSessionHandle {
   private readonly slot: WorkerSlot;
@@ -121,6 +126,8 @@ export class NodeSessionHandle {
   readonly format: OfficeFormat;
   readonly contentVersion: string | undefined;
   readonly initialRevision: number;
+  readonly sourceSize: number | undefined;
+  private readonly readerEntry: RegisteredReader | undefined;
   private readonly sourceIdentity: SourceFileIdentity | undefined;
   private readonly savedIdentities = new Map<string, StatSnapshot>();
   private readonly cleanupInput: (() => Promise<void>) | undefined;
@@ -130,6 +137,7 @@ export class NodeSessionHandle {
   private closePromise: Promise<void> | undefined;
   private _revision: number;
   private _fontGeneration = 0;
+  private _quickReport: InspectReport | undefined;
 
   private constructor(
     slot: WorkerSlot,
@@ -137,6 +145,8 @@ export class NodeSessionHandle {
     format: OfficeFormat,
     initialRevision: number,
     contentVersion: string | undefined,
+    sourceSize: number | undefined,
+    readerEntry?: RegisteredReader,
     sourceIdentity?: SourceFileIdentity,
     cleanupInput?: () => Promise<void>,
   ) {
@@ -146,6 +156,8 @@ export class NodeSessionHandle {
     this.initialRevision = initialRevision;
     this._revision = initialRevision;
     this.contentVersion = contentVersion;
+    this.sourceSize = sourceSize;
+    this.readerEntry = readerEntry;
     this.sourceIdentity = sourceIdentity;
     this.cleanupInput = cleanupInput;
     this.slot.activeSessions++;
@@ -161,6 +173,75 @@ export class NodeSessionHandle {
 
   get fontGeneration(): number {
     return this._fontGeneration;
+  }
+
+  get quickReport(): InspectReport | undefined {
+    return this._quickReport;
+  }
+
+  setQuickReport(report: InspectReport): void {
+    this._quickReport = report;
+  }
+
+  get isRanged(): boolean {
+    return this.readerEntry !== undefined;
+  }
+
+  readerMetrics(): {
+    readonly bytesRead: number;
+    readonly rangeRequests: number;
+  } {
+    return {
+      bytesRead: this.readerEntry?.bytesRead ?? 0,
+      rangeRequests: this.readerEntry?.rangeRequests ?? 0,
+    };
+  }
+
+  async runWithRangeRequestLimit<T>(
+    limit: number,
+    fn: () => Promise<T>,
+  ): Promise<
+    | { readonly exceeded: false; readonly value: T }
+    | { readonly exceeded: true; readonly error: DocumentError }
+  > {
+    const entry = this.readerEntry;
+    if (!entry) {
+      return { exceeded: false, value: await fn() };
+    }
+    const prevLimit = entry.rangeRequestLimit;
+    const prevUsed = entry.rangeRequestUsed;
+    const prevExceeded = entry.rangeRequestExceeded;
+    entry.rangeRequestLimit = limit;
+    entry.rangeRequestUsed = 0;
+    entry.rangeRequestExceeded = false;
+    try {
+      return { exceeded: false, value: await fn() };
+    } catch (error) {
+      if (
+        entry.rangeRequestExceeded &&
+        error instanceof DocumentError &&
+        error.code === "probe-budget-exceeded"
+      ) {
+        return { exceeded: true, error };
+      }
+      throw error;
+    } finally {
+      entry.rangeRequestLimit = prevLimit;
+      entry.rangeRequestUsed = prevUsed;
+      entry.rangeRequestExceeded = prevExceeded;
+    }
+  }
+
+  assertOpen(): void {
+    if (this.closing || this.closed) {
+      throw closedSessionError();
+    }
+  }
+
+  assertReaderVersion(): void {
+    if (this.readerEntry) {
+      assertReaderVersionUnchanged(this.readerEntry);
+    }
   }
 
   get isClosed(): boolean {
@@ -204,6 +285,7 @@ export class NodeSessionHandle {
         reply.sessionId,
         format,
         rev,
+        undefined,
         undefined,
       ),
       initial: reply.result,
@@ -276,6 +358,8 @@ export class NodeSessionHandle {
           format,
           rev,
           contentVersion,
+          bytes.byteLength,
+          undefined,
           prepared.sourceIdentity,
         ),
         initial: reply.result,
@@ -283,9 +367,18 @@ export class NodeSessionHandle {
     }
 
     const reader = prepared.reader!;
-    const contentVersion = readReaderVersion(input);
+    const contentVersion = readReaderContentVersion(reader);
+    const readerEntry: RegisteredReader = {
+      reader,
+      contentVersion: reader.contentVersion,
+      legacyVersion: reader.version,
+      bytesRead: 0,
+      rangeRequests: 0,
+    };
     // Pre-register the reader under the parent-allocated sessionId before sending openRanged.
-    slot.readers.set(sessionId, reader);
+    slot.readers.set(sessionId, readerEntry);
+    let workerSessionOpened = false;
+    let openedSessionId = sessionId;
     try {
       const reply = await rpc<{
         sessionId: number;
@@ -304,12 +397,10 @@ export class NodeSessionHandle {
         },
         { signal: options?.signal },
       );
+      workerSessionOpened = true;
+      openedSessionId = reply.sessionId;
+      assertReaderVersionUnchanged(readerEntry);
       if (options?.signal?.aborted) {
-        slot.readers.delete(sessionId);
-        await rpc(slot, { action: "close", sessionId: reply.sessionId }).catch(
-          () => undefined,
-        );
-        await prepared.cleanup?.();
         throw abortedError();
       }
       const rev = extractRevision(reply.result) ?? 0;
@@ -320,12 +411,19 @@ export class NodeSessionHandle {
           format,
           rev,
           contentVersion,
+          reader.size,
+          readerEntry,
           prepared.sourceIdentity,
           prepared.cleanup,
         ),
         initial: reply.result,
       };
     } catch (error) {
+      if (workerSessionOpened && !slot.terminated) {
+        await rpc(slot, { action: "close", sessionId: openedSessionId }).catch(
+          () => undefined,
+        );
+      }
       slot.readers.delete(sessionId);
       await prepared.cleanup?.();
       throw error;
@@ -372,6 +470,7 @@ export class NodeSessionHandle {
     command: unknown,
     options?: NodeCallOptions & { ensureBundledFonts?: boolean },
   ): Promise<T> {
+    this.assertReaderVersion();
     const result = await rpc<T>(
       this.slot,
       {
@@ -382,6 +481,7 @@ export class NodeSessionHandle {
       },
       { signal: options?.signal },
     );
+    this.assertReaderVersion();
     if (hasProfileOverride(command)) {
       this._fontGeneration += 1;
     }
@@ -433,19 +533,20 @@ export class NodeSessionHandle {
     request: RenderRasterRequest,
     options?: NodeCallOptions,
   ): Promise<RenderRasterReply> {
-    return this.enqueue(
-      () =>
-        rpc<RenderRasterReply>(
-          this.slot,
-          {
-            action: "renderRaster",
-            sessionId: this.sessionId,
-            request,
-          },
-          { signal: options?.signal },
-        ),
-      options,
-    );
+    return this.enqueue(async () => {
+      this.assertReaderVersion();
+      const reply = await rpc<RenderRasterReply>(
+        this.slot,
+        {
+          action: "renderRaster",
+          sessionId: this.sessionId,
+          request,
+        },
+        { signal: options?.signal, withCancelFlag: true },
+      );
+      this.assertReaderVersion();
+      return reply;
+    }, options);
   }
 
   saveBytes(options?: NodeSaveBytesOptions): Promise<Uint8Array> {
@@ -459,6 +560,7 @@ export class NodeSessionHandle {
       return Promise.reject(error);
     }
     return this.enqueue(async () => {
+      this.assertReaderVersion();
       await rpc(
         this.slot,
         {
@@ -474,11 +576,13 @@ export class NodeSessionHandle {
       try {
         while (true) {
           checkAborted(options?.signal);
+          this.assertReaderVersion();
           const chunk = await rpc<NodeStreamChunk>(
             this.slot,
             { action: "pullStream", sessionId: this.sessionId },
             { signal: options?.signal },
           );
+          this.assertReaderVersion();
           const nextTotal = assertValidStreamChunk(chunk, total);
           if (chunk.bytes.byteLength > 0) {
             total = nextTotal;
@@ -525,6 +629,7 @@ export class NodeSessionHandle {
 
   save(path: string | URL, options?: NodeSaveOptions): Promise<string> {
     return this.enqueue(async () => {
+      this.assertReaderVersion();
       const overwrite = options?.overwrite ?? false;
       const destination = await validateSaveDestination(
         path,
@@ -543,12 +648,16 @@ export class NodeSessionHandle {
       );
       const saved = await saveChunksAtomically(
         destination,
-        () =>
-          rpc<NodeStreamChunk>(
+        async () => {
+          this.assertReaderVersion();
+          const chunk = await rpc<NodeStreamChunk>(
             this.slot,
             { action: "pullStream", sessionId: this.sessionId },
             { signal: options?.signal },
-          ),
+          );
+          this.assertReaderVersion();
+          return chunk;
+        },
         () =>
           rpc(this.slot, {
             action: "cancelStream",
@@ -566,6 +675,7 @@ export class NodeSessionHandle {
     options?: NodeStreamSaveOptions,
   ): Promise<void> {
     return this.enqueue(async () => {
+      this.assertReaderVersion();
       await rpc(
         this.slot,
         {
@@ -576,12 +686,16 @@ export class NodeSessionHandle {
         { signal: options?.signal },
       );
       await writeChunksToTarget(
-        () =>
-          rpc<NodeStreamChunk>(
+        async () => {
+          this.assertReaderVersion();
+          const chunk = await rpc<NodeStreamChunk>(
             this.slot,
             { action: "pullStream", sessionId: this.sessionId },
             { signal: options?.signal },
-          ),
+          );
+          this.assertReaderVersion();
+          return chunk;
+        },
         () =>
           rpc(this.slot, {
             action: "cancelStream",

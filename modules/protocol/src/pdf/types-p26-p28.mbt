@@ -19,6 +19,10 @@ pub(all) struct RenderPdfTargetRequest {
   rect : PdfRenderRect?
   transparent : Bool?
   strictFonts : Bool?
+  profile : @common.RequestProfile?
+  maxImageBytes : @common.RequestInt?
+  maxSceneBytes : @common.RequestInt?
+  deferFlateDecode : Bool?
 }
 
 ///|
@@ -30,6 +34,9 @@ pub extend RenderPdfTargetRequest with @json.FromJson::{from_json}
 pub(all) struct ExtractPdfBlocksRequest {
   page : @common.RequestInt
   includeHidden : Bool?
+  startIndex : @common.RequestInt?
+  limit : @common.RequestInt?
+  maxBytes : @common.RequestInt?
 }
 
 ///|
@@ -43,6 +50,7 @@ pub(all) struct SearchPdfStructuredRequest {
   matchCase : Bool?
   limit : @common.RequestInt?
   startPage : @common.RequestInt?
+  endPage : @common.RequestInt?
 }
 
 ///|
@@ -172,6 +180,7 @@ pub(all) struct PdfRenderTargetImage {
   width : Int32
   height : Int32
   encoding : String
+  rawBytes : Int32?
 }
 
 ///|
@@ -179,6 +188,7 @@ pub(all) struct PdfRenderTargetImage {
 pub(all) struct PdfRenderTargetMeta {
   target : PdfRenderTargetTarget
   revision : Int32
+  layoutId : Int32?
   width : Double
   height : Double
   cropBox : Array[Double]
@@ -244,6 +254,10 @@ pub(all) struct ExtractPdfBlocksResult {
   rotation : Int32
   displayMatrix : PdfMatrix
   blocks : Array[PdfExtractedBlock]
+  nextIndex : @common.RequiredNullable[Int32]
+  hasMore : Bool
+  truncated : Bool
+  endReason : String
   reason : @common.RequiredNullable[String]
   uncertainColumns : Bool
   diagnostics : Array[String]

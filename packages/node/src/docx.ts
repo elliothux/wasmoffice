@@ -6,7 +6,7 @@ import {
   type DocxExtractedBlock,
   type ExtractBlocksOptions,
   type SearchTextOptions,
-  type StructuredSearchHit,
+  type SearchTextStream,
 } from "./extract.js";
 import {
   inspectOpenSession,
@@ -23,7 +23,7 @@ import {
   type NodeSaveTarget,
   type NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle } from "./pool.js";
+import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
 import {
   renderPages,
   renderTarget,
@@ -56,6 +56,7 @@ export class Docx {
 
   private constructor(handle: NodeSessionHandle) {
     this.handle = handle;
+    registerSessionOwner(this, handle);
   }
 
   static async create(options?: NodeCreateOptions): Promise<Docx> {
@@ -102,10 +103,7 @@ export class Docx {
     ) as AsyncIterable<DocxExtractedBlock>;
   }
 
-  searchText(
-    query: string,
-    options?: SearchTextOptions,
-  ): AsyncIterable<StructuredSearchHit> {
+  searchText(query: string, options?: SearchTextOptions): SearchTextStream {
     return streamSearchText(this.handle, query, options);
   }
 

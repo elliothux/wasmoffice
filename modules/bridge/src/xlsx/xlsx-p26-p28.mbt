@@ -4,8 +4,14 @@ let p26_p28_handlers : Map[
   (Context, @model.Session, Json) -> Json raise @failure.Failure,
 ] = {
   "inspectXlsxFull": (_context, session, input) => {
-    let _ : @common.EmptyRequest = @common.request(input)
-    session.inspect_full()
+    let command : @proto.InspectXlsxFullRequest = @common.request(input)
+    session.inspect_full(
+      quick_only=command.quickOnly.unwrap_or(false),
+      max_metadata_inflate_bytes?=command.maxMetadataInflateBytes.map(v => {
+        v.value
+      }),
+      max_read_bytes?=command.maxReadBytes.map(v => v.value),
+    )
   },
   "renderXlsxTarget": (context, session, input) => {
     let command : @proto.RenderXlsxTargetRequest = @common.request(input)
@@ -29,26 +35,51 @@ let p26_p28_handlers : Map[
       strict_fonts?=command.strictFonts,
       max_rows?=command.maxRows.map(v => v.value),
       max_cols?=command.maxCols.map(v => v.value),
+      images=context.images,
     )
     let slot = context.output.add(scene_bytes)
     { "sceneSlot": slot, "meta": meta }
   },
   "decodeXlsxImageRgba": (context, session, input) => {
     let command : @proto.DecodeXlsxImageRequest = @common.request(input)
+    let max_bytes = command.maxBytes.map(v => v.value)
+    if max_bytes is Some(limit) && limit < 0 {
+      @failure.reject("invalid-operation", "maxBytes must be non-negative")
+    }
     if context.images.has_pixels(command.key) {
       let image = context.images.get(command.key)
+      if max_bytes is Some(limit) &&
+        image.rgba.length().to_int64() > limit.to_int64() {
+        @failure.reject(
+          "limit-exceeded",
+          "Decoded image exceeds maxBytes budget",
+          part=command.key,
+        )
+      }
       return {
         "width": image.width,
         "height": image.height,
         "bytes": context.output.add(image.rgba),
       }
     }
-    if context.images.get_by_identity(command.key) is Some(image) &&
-      !image.rgba.is_empty() {
-      return {
-        "width": image.width,
-        "height": image.height,
-        "bytes": context.output.add(image.rgba),
+    if context.images.get_by_identity(command.key) is Some(image) {
+      if max_bytes is Some(limit) &&
+        !image.identity.has_prefix("unavailable:") &&
+        image.width > 0 &&
+        image.height > 0 &&
+        image.width.to_int64() * image.height.to_int64() * 4L > limit.to_int64() {
+        @failure.reject(
+          "limit-exceeded",
+          "Decoded image exceeds maxBytes budget",
+          part=command.key,
+        )
+      }
+      if !image.rgba.is_empty() {
+        return {
+          "width": image.width,
+          "height": image.height,
+          "bytes": context.output.add(image.rgba),
+        }
       }
     }
     let key = context.images.source_key(command.key).unwrap_or(command.key)
@@ -56,6 +87,7 @@ let p26_p28_handlers : Map[
       session.current_revision(),
       key,
       context.images,
+      max_bytes?,
     )
     guard prepared is Some(image) else {
       @failure.reject(
@@ -79,6 +111,7 @@ let p26_p28_handlers : Map[
       batch_size?=command.batchSize.map(v => v.value),
       start_row?=command.startRow.map(v => v.value),
       start_col?=command.startCol.map(v => v.value),
+      start_segment_index?=command.startSegmentIndex.map(v => v.value),
       max_bytes?=command.maxBytes.map(v => v.value),
       allow_hidden?=command.allowHidden,
     )
@@ -89,6 +122,7 @@ let p26_p28_handlers : Map[
       start_sheet_index?=command.startSheetIndex.map(v => v.value),
       start_row?=command.startRow.map(v => v.value),
       start_col?=command.startCol.map(v => v.value),
+      start_segment_index?=command.startSegmentIndex.map(v => v.value),
       limit?=command.limit.map(v => v.value),
       max_bytes?=command.maxBytes.map(v => v.value),
       allow_hidden?=command.allowHidden,

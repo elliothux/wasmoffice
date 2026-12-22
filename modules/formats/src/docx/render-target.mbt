@@ -116,7 +116,7 @@ pub fn Session::render_target(
   probe? : @layout.TextProbe,
   images? : @layout.Images,
 ) -> (Json, Bytes) raise @failure.Failure {
-  let document = self.display_document()
+  let document = self.document()
   guard page_1based >= 1 else {
     @failure.reject("invalid-operation", "Page number must be 1-based and >= 1")
   }
@@ -140,7 +140,7 @@ pub fn Session::render_target(
     flow, profile, render_probe, strict_fonts,
   )
   let active_images = match images {
-    Some(existing) => existing.copy()
+    Some(existing) => existing
     None => @layout.Images::new()
   }
   let degradations : Array[RenderDegradation] = []
@@ -256,6 +256,19 @@ pub fn Session::render_target(
     }
   }
   let scene_bytes = @layout.flat_scene([region], wide=true)
+  let image_dims : Array[Json] = []
+  for id in images_out {
+    if !id.has_prefix("unavailable:") &&
+      active_images.get_by_identity(id) is Some(resource) &&
+      resource.width > 0 &&
+      resource.height > 0 {
+      image_dims.push({
+        "key": Json(id),
+        "width": Json(resource.width),
+        "height": Json(resource.height),
+      })
+    }
+  }
   let target_json : Json = {
     "kind": "page",
     "page": page_1based,
@@ -275,6 +288,7 @@ pub fn Session::render_target(
     "fontSubstitutions": substitutions,
     "degradations": degradations,
     "images": images_out,
+    "imageDimensions": image_dims,
   }
   (meta, scene_bytes)
 }

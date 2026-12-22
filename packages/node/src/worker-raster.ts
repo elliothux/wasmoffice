@@ -9,15 +9,23 @@ import {
 import type { FoundationSession } from "@wasmoffice/docx/core";
 import type { XlsxQuery, XlsxSession } from "@wasmoffice/xlsx/core";
 import type { PptxSession } from "@wasmoffice/pptx/core";
-import type { PdfLayout, PdfQuery, PdfSession } from "@wasmoffice/pdf/core";
+import type { PdfSession } from "@wasmoffice/pdf/core";
 import {
-  decodePngRgba,
-  executeFlatScene,
+  encodePngRgba,
+  estimatePngEncodeReserve,
+  estimateSceneLayerPeakBytes,
+  executeFlatSceneRgba,
   RenderBudgetPool,
+  resolveRenderBudgetLimits,
   validateAndEstimateRender,
-  type DecodedRasterImage,
+  WorkingSetTracker,
   type RenderBudgetLimits,
+  type WorkingSetLease,
 } from "./raster/index.js";
+import {
+  decodeTargetImages,
+  extractImageEntries,
+} from "./worker-raster-images.js";
 
 export interface WorkerRenderRect {
   readonly x: number;
@@ -97,6 +105,7 @@ export interface RenderRasterReply {
   readonly degradations: readonly WorkerRenderDegradation[];
   readonly bytes: Uint8Array;
   readonly totalCount?: number | undefined;
+  readonly trailingMetadataComplete?: boolean | undefined;
 }
 
 export interface WorkerRasterSessionEntry {
@@ -110,6 +119,14 @@ export interface WorkerRasterSessionEntry {
   cachedOutlines?: Map<string, string>;
 }
 
+export interface WorkerBudgetLease {
+  readonly bytes: number;
+  readonly effectiveCap: number;
+  readonly availableBytes: number;
+  expandTo(targetBytes: number): Promise<void>;
+  release(): void;
+}
+
 export interface WorkerRasterHost {
   ensureFonts(
     entry: WorkerRasterSessionEntry,
@@ -120,9 +137,21 @@ export interface WorkerRasterHost {
     signal: AbortSignal,
     fn: () => T,
   ): Promise<T>;
+  acquireBudget?(
+    bytes: number,
+    maxPoolBytes: number,
+    signal: AbortSignal,
+  ): Promise<WorkerBudgetLease>;
 }
 
-const workerRenderBudgetPool = new RenderBudgetPool();
+function checkRenderCancelled(
+  signal: AbortSignal,
+  cancelFlag: Int32Array | undefined,
+): void {
+  if (signal.aborted || (cancelFlag && Atomics.load(cancelFlag, 0) !== 0)) {
+    throw new DocumentError("aborted", "Operation was aborted", "", -1, "draw");
+  }
+}
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -224,25 +253,6 @@ function normalizeDegradations(
       message,
     };
   });
-}
-
-function extractImageKeys(raw: unknown): readonly string[] {
-  if (!Array.isArray(raw)) return [];
-  const keys: string[] = [];
-  for (const item of raw) {
-    if (typeof item === "string" && item.length > 0) {
-      keys.push(item);
-    } else if (
-      typeof item === "object" &&
-      item !== null &&
-      "key" in item &&
-      typeof (item as { key?: unknown }).key === "string"
-    ) {
-      const key = (item as { key: string }).key;
-      if (key.length > 0) keys.push(key);
-    }
-  }
-  return keys;
 }
 
 function mergeOutlines(raw: unknown, dest: Map<string, string>): void {
@@ -436,109 +446,6 @@ async function resolveMissingOutlines(
   }
 }
 
-async function decodeTargetImages(
-  entry: WorkerRasterSessionEntry,
-  imageKeys: readonly string[],
-  metaTarget: Record<string, unknown>,
-  revision: number,
-  profile: Record<string, string>,
-  signal: AbortSignal,
-  host: WorkerRasterHost,
-): Promise<Map<string, DecodedRasterImage>> {
-  const decoded = new Map<string, DecodedRasterImage>();
-  if (imageKeys.length === 0) return decoded;
-  if (entry.format === "docx") {
-    const s = entry.session as FoundationSession;
-    for (const key of imageKeys) {
-      signal.throwIfAborted();
-      const px = await host.runWithRanges(entry, signal, () =>
-        s.execute({ operation: "decodeDocxImageRgba", key }),
-      );
-      decoded.set(key, { width: px.width, height: px.height, rgba: px.bytes });
-    }
-    return decoded;
-  }
-  if (entry.format === "xlsx") {
-    const s = entry.session as XlsxSession;
-    for (const key of imageKeys) {
-      signal.throwIfAborted();
-      const px = await host.runWithRanges(entry, signal, () =>
-        s.execute({ operation: "decodeXlsxImageRgba", key }),
-      );
-      decoded.set(key, { width: px.width, height: px.height, rgba: px.bytes });
-    }
-    return decoded;
-  }
-  if (entry.format === "pptx") {
-    const s = entry.session as PptxSession;
-    for (const key of imageKeys) {
-      signal.throwIfAborted();
-      const px = await host.runWithRanges(entry, signal, () =>
-        s.execute({ operation: "decodePptxImageRgba", key }),
-      );
-      decoded.set(key, { width: px.width, height: px.height, rgba: px.bytes });
-    }
-    return decoded;
-  }
-  const s = entry.session as PdfSession;
-  let pageId = typeof metaTarget.pageId === "string" ? metaTarget.pageId : "";
-  if (!pageId) {
-    const q = await host.runWithRanges(
-      entry,
-      signal,
-      () => s.execute({ operation: "queryPdf" }) as PdfQuery,
-    );
-    const pageIdx =
-      typeof metaTarget.page === "number" ? metaTarget.page - 1 : 0;
-    pageId = q.pages[pageIdx]?.id ?? q.pages[0]?.id ?? "";
-  }
-  const layout = await host.runWithRanges(
-    entry,
-    signal,
-    () =>
-      s.execute({
-        operation: "renderPdfPage",
-        revision,
-        page: pageId,
-        profile,
-        activate: false,
-        reuse: true,
-      }) as PdfLayout,
-  );
-  try {
-    for (const key of imageKeys) {
-      signal.throwIfAborted();
-      const img = await host.runWithRanges(entry, signal, () =>
-        s.execute({ operation: "imagePdf", layoutId: layout.id, key }),
-      );
-      if (img.kind === "rgba") {
-        decoded.set(key, {
-          width: img.width,
-          height: img.height,
-          rgba: img.bytes,
-        });
-      } else {
-        throw new DocumentError(
-          "unsupported-image",
-          `PDF image "${key}" uses ${img.kind} encoding without core RGBA decoding`,
-          key,
-          -1,
-          "image",
-        );
-      }
-    }
-  } finally {
-    if (!layout.reused) {
-      await host
-        .runWithRanges(entry, new AbortController().signal, () =>
-          s.execute({ operation: "releasePdfView", layoutId: layout.id }),
-        )
-        .catch(() => undefined);
-    }
-  }
-  return decoded;
-}
-
 function buildTargetLabel(
   format: OfficeFormat,
   target: Record<string, unknown>,
@@ -557,8 +464,9 @@ export async function renderTargetInWorker(
   request: RenderRasterRequest,
   signal: AbortSignal,
   host: WorkerRasterHost,
+  cancelFlag?: Int32Array,
 ): Promise<RenderRasterReply> {
-  signal.throwIfAborted();
+  checkRenderCancelled(signal, cancelFlag);
   if (request.output !== "png" && request.output !== "rgba") {
     throw new DocumentError(
       "invalid-operation",
@@ -578,8 +486,15 @@ export async function renderTargetInWorker(
     );
   }
 
+  const requestedLimits = resolveRenderBudgetLimits(request.limits);
+  const pdfLimitCap = Math.min(
+    requestedLimits.maxWorkingSetBytes,
+    requestedLimits.poolMaxWorkingSetBytes,
+    0x7fffffff,
+  );
+
   const profile = await host.ensureFonts(entry, true);
-  signal.throwIfAborted();
+  checkRenderCancelled(signal, cancelFlag);
 
   const transparent = request.background === "transparent";
   let xlsxInitSheetId: string | undefined;
@@ -591,7 +506,7 @@ export async function renderTargetInWorker(
       signal,
       host,
     );
-    signal.throwIfAborted();
+    checkRenderCancelled(signal, cancelFlag);
   }
 
   const rawResult = await host.runWithRanges(entry, signal, () => {
@@ -704,185 +619,338 @@ export async function renderTargetInWorker(
             : {}),
           transparent,
           strictFonts: request.strictFonts,
+          profile,
+          maxImageBytes: pdfLimitCap,
+          maxSceneBytes: pdfLimitCap,
+          deferFlateDecode: true,
         });
       }
     }
   });
-  signal.throwIfAborted();
-
-  const scene = rawResult.scene;
-  const meta = asRecord(rawResult.meta, "render target metadata");
-  const metaTarget = asRecord(meta.target, "render target descriptor");
-  const logicalWidth = asFiniteNumber(meta.width, "render width");
-  const logicalHeight = asFiniteNumber(meta.height, "render height");
-  if (logicalWidth <= 0 || logicalHeight <= 0) {
-    throw new DocumentError(
-      "empty-target",
-      "Render target has empty bounds or does not intersect page",
-      "",
-      -1,
-      "draw",
-    );
-  }
-  const revision = asFiniteNumber(meta.revision, "render revision");
-  const metaTransform = normalizeTransform(meta.transform);
-  const fontSubstitutions = normalizeFontSubstitutions(meta.fontSubstitutions);
-  const degradations = normalizeDegradations(meta.degradations);
-  const imageKeys = extractImageKeys(meta.images);
-  const targetLabel = buildTargetLabel(entry.format, metaTarget);
-
-  let pixelWidth: number;
-  let pixelHeight: number;
-  let useExplicitSize = false;
-  let scaleFactor = request.scale ?? 1;
-  if (request.maxEdge !== undefined) {
-    if (!Number.isFinite(request.maxEdge) || request.maxEdge <= 0) {
-      throw new DocumentError(
-        "invalid-operation",
-        `Render maxEdge must be a positive finite number (got ${request.maxEdge})`,
-        "",
-        -1,
-        "draw",
-      );
+  const rawMeta =
+    entry.format === "pdf" &&
+    typeof rawResult.meta === "object" &&
+    rawResult.meta !== null &&
+    !Array.isArray(rawResult.meta)
+      ? (rawResult.meta as Record<string, unknown>)
+      : undefined;
+  const pdfLayoutId =
+    typeof rawMeta?.layoutId === "number" &&
+    Number.isSafeInteger(rawMeta.layoutId) &&
+    rawMeta.layoutId >= 0
+      ? rawMeta.layoutId
+      : undefined;
+  let pdfLayoutReleased = false;
+  const releasePdfLayout = (): void => {
+    if (pdfLayoutId === undefined || pdfLayoutReleased) return;
+    const s = entry.session as PdfSession;
+    try {
+      s.execute({ operation: "releasePdfView", layoutId: pdfLayoutId });
+      pdfLayoutReleased = true;
+    } catch {
+      // Ignore secondary cleanup error.
     }
-    if (
-      request.scale !== undefined &&
-      (!Number.isFinite(request.scale) || request.scale <= 0)
-    ) {
-      throw new DocumentError(
-        "invalid-operation",
-        `Render scale must be a positive finite number (got ${request.scale})`,
-        "",
-        -1,
-        "draw",
-      );
-    }
-    const maxLogical = Math.max(logicalWidth, logicalHeight);
-    scaleFactor = Math.min(request.scale ?? 1, request.maxEdge / maxLogical);
-    const maxEdgeInt = Math.max(1, Math.floor(request.maxEdge));
-    pixelWidth = Math.max(
-      1,
-      Math.min(maxEdgeInt, Math.round(logicalWidth * scaleFactor)),
-    );
-    pixelHeight = Math.max(
-      1,
-      Math.min(maxEdgeInt, Math.round(logicalHeight * scaleFactor)),
-    );
-    useExplicitSize = true;
-  } else {
-    if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) {
-      throw new DocumentError(
-        "invalid-operation",
-        `Render scale must be a positive finite number (got ${scaleFactor})`,
-        "",
-        -1,
-        "draw",
-      );
-    }
-    pixelWidth = Math.max(1, Math.ceil(logicalWidth * scaleFactor));
-    pixelHeight = Math.max(1, Math.ceil(logicalHeight * scaleFactor));
-  }
-
-  const estimate = validateAndEstimateRender(pixelWidth, pixelHeight, {
-    limits: request.limits,
-  });
-  const lease = await workerRenderBudgetPool.acquire(
-    estimate.workingSetBytes,
-    signal,
-  );
+  };
   try {
-    signal.throwIfAborted();
-    const outlinesMap = new Map<string, string>(entry.cachedOutlines);
-    mergeOutlines(meta.outlines, outlinesMap);
-    await resolveMissingOutlines(
-      entry,
-      request,
-      metaTarget,
-      revision,
-      profile,
-      scene,
-      outlinesMap,
-      signal,
-      host,
+    checkRenderCancelled(signal, cancelFlag);
+
+    const scene = rawResult.scene;
+    const meta = asRecord(rawResult.meta, "render target metadata");
+    const metaTarget = asRecord(meta.target, "render target descriptor");
+    const logicalWidth = asFiniteNumber(meta.width, "render width");
+    const logicalHeight = asFiniteNumber(meta.height, "render height");
+    if (logicalWidth <= 0 || logicalHeight <= 0) {
+      throw new DocumentError(
+        "empty-target",
+        "Render target has empty bounds or does not intersect page",
+        "",
+        -1,
+        "draw",
+      );
+    }
+    const revision = asFiniteNumber(meta.revision, "render revision");
+    const metaTransform = normalizeTransform(meta.transform);
+    const fontSubstitutions = normalizeFontSubstitutions(
+      meta.fontSubstitutions,
     );
-    signal.throwIfAborted();
+    const degradations = normalizeDegradations(meta.degradations);
+    const imageEntries = extractImageEntries(meta.images, meta.imageDimensions);
+    const targetLabel = buildTargetLabel(entry.format, metaTarget);
 
-    const images = await decodeTargetImages(
-      entry,
-      imageKeys,
-      metaTarget,
-      revision,
-      profile,
-      signal,
-      host,
-    );
-    signal.throwIfAborted();
-
-    const pngBytes = executeFlatScene(scene, {
-      ...(useExplicitSize
-        ? { width: estimate.width, height: estimate.height }
-        : { scale: scaleFactor }),
-      background: request.background,
-      images,
-      outlines: outlinesMap,
-      target: targetLabel,
-      limits: estimate.limits,
-      signal,
-    });
-    signal.throwIfAborted();
-
-    let bytes: Uint8Array;
-    if (request.output === "png") {
-      bytes = new Uint8Array(pngBytes);
-    } else {
-      const decoded = decodePngRgba(pngBytes);
-      if (decoded.rgba.byteLength > estimate.maxOutputBytes) {
+    let pixelWidth: number;
+    let pixelHeight: number;
+    let useExplicitSize = false;
+    let scaleFactor = request.scale ?? 1;
+    if (request.maxEdge !== undefined) {
+      if (!Number.isFinite(request.maxEdge) || request.maxEdge <= 0) {
         throw new DocumentError(
-          "limit-exceeded",
-          `RGBA output bytes ${decoded.rgba.byteLength} exceeds maxOutputBytes ${estimate.maxOutputBytes}`,
-          targetLabel,
+          "invalid-operation",
+          `Render maxEdge must be a positive finite number (got ${request.maxEdge})`,
+          "",
           -1,
           "draw",
         );
       }
-      bytes = Uint8Array.from(decoded.rgba);
+      if (
+        request.scale !== undefined &&
+        (!Number.isFinite(request.scale) || request.scale <= 0)
+      ) {
+        throw new DocumentError(
+          "invalid-operation",
+          `Render scale must be a positive finite number (got ${request.scale})`,
+          "",
+          -1,
+          "draw",
+        );
+      }
+      const maxLogical = Math.max(logicalWidth, logicalHeight);
+      scaleFactor = Math.min(request.scale ?? 1, request.maxEdge / maxLogical);
+      const maxEdgeInt = Math.max(1, Math.floor(request.maxEdge));
+      pixelWidth = Math.max(
+        1,
+        Math.min(maxEdgeInt, Math.round(logicalWidth * scaleFactor)),
+      );
+      pixelHeight = Math.max(
+        1,
+        Math.min(maxEdgeInt, Math.round(logicalHeight * scaleFactor)),
+      );
+      useExplicitSize = true;
+    } else {
+      if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) {
+        throw new DocumentError(
+          "invalid-operation",
+          `Render scale must be a positive finite number (got ${scaleFactor})`,
+          "",
+          -1,
+          "draw",
+        );
+      }
+      pixelWidth = Math.max(1, Math.ceil(logicalWidth * scaleFactor));
+      pixelHeight = Math.max(1, Math.ceil(logicalHeight * scaleFactor));
     }
 
-    const sx = useExplicitSize ? estimate.width / logicalWidth : scaleFactor;
-    const sy = useExplicitSize ? estimate.height / logicalHeight : scaleFactor;
-    const transform: WorkerRenderTransform = {
-      a: sx * metaTransform.a,
-      b: sy * metaTransform.b,
-      c: sx * metaTransform.c,
-      d: sy * metaTransform.d,
-      e: sx * metaTransform.e,
-      f: sy * metaTransform.f,
-    };
-
-    const totalCount =
-      typeof meta.pageCount === "number"
-        ? meta.pageCount
-        : typeof metaTarget.pageCount === "number"
-          ? metaTarget.pageCount
-          : typeof meta.slideCount === "number"
-            ? meta.slideCount
-            : undefined;
-
-    return {
-      target: metaTarget,
-      revision,
-      width: estimate.width,
-      height: estimate.height,
+    const estimate = validateAndEstimateRender(pixelWidth, pixelHeight, {
+      limits: requestedLimits,
       output: request.output,
-      background: request.background,
-      stride: estimate.stride,
-      transform,
-      fontSubstitutions,
-      degradations,
-      bytes,
-      ...(totalCount !== undefined ? { totalCount } : {}),
-    };
+      extraBytes: scene.byteLength,
+    });
+    const lease: WorkerBudgetLease = host.acquireBudget
+      ? await host.acquireBudget(
+          estimate.workingSetBytes,
+          estimate.limits.poolMaxWorkingSetBytes,
+          signal,
+        )
+      : await (async (): Promise<WorkerBudgetLease> => {
+          const poolLease = await new RenderBudgetPool(
+            estimate.limits.poolMaxWorkingSetBytes,
+          ).acquire(estimate.workingSetBytes, signal);
+          return {
+            get bytes(): number {
+              return poolLease.bytes;
+            },
+            get effectiveCap(): number {
+              return poolLease.effectiveCap;
+            },
+            get availableBytes(): number {
+              return Math.max(0, poolLease.effectiveCap - poolLease.bytes);
+            },
+            async expandTo(targetBytes: number): Promise<void> {
+              if (targetBytes <= poolLease.bytes) return;
+              poolLease.expand(targetBytes - poolLease.bytes);
+            },
+            release(): void {
+              poolLease.release();
+            },
+          };
+        })();
+    const effectiveWorkingSetLimit = Math.min(
+      estimate.limits.maxWorkingSetBytes,
+      estimate.limits.poolMaxWorkingSetBytes,
+      lease.effectiveCap,
+    );
+    const tracker = new WorkingSetTracker(
+      effectiveWorkingSetLimit,
+      targetLabel,
+    );
+    let sceneLease: WorkingSetLease | undefined;
+    const imageLeases: WorkingSetLease[] = [];
+    try {
+      sceneLease = tracker.reserve(scene.byteLength, "scene");
+      checkRenderCancelled(signal, cancelFlag);
+      const outlinesMap = new Map<string, string>(entry.cachedOutlines);
+      mergeOutlines(meta.outlines, outlinesMap);
+      await resolveMissingOutlines(
+        entry,
+        request,
+        metaTarget,
+        revision,
+        profile,
+        scene,
+        outlinesMap,
+        signal,
+        host,
+      );
+      checkRenderCancelled(signal, cancelFlag);
+
+      const images = await decodeTargetImages(
+        entry,
+        imageEntries,
+        metaTarget,
+        revision,
+        profile,
+        signal,
+        host,
+        tracker,
+        lease,
+        estimate.surfaceBytes,
+        imageLeases,
+        cancelFlag,
+        pdfLayoutId,
+      );
+      releasePdfLayout();
+      checkRenderCancelled(signal, cancelFlag);
+
+      const layerPeakBytes = estimateSceneLayerPeakBytes(
+        scene,
+        estimate.width,
+        estimate.height,
+        useExplicitSize
+          ? undefined
+          : { scaleX: scaleFactor, scaleY: scaleFactor },
+      );
+      const preExecBase =
+        tracker.liveBytes > Number.MAX_SAFE_INTEGER - estimate.surfaceBytes
+          ? Number.MAX_SAFE_INTEGER
+          : tracker.liveBytes + estimate.surfaceBytes;
+      const preExecNeeded =
+        preExecBase > Number.MAX_SAFE_INTEGER - layerPeakBytes
+          ? Number.MAX_SAFE_INTEGER
+          : preExecBase + layerPeakBytes;
+      await lease.expandTo(preExecNeeded);
+      checkRenderCancelled(signal, cancelFlag);
+
+      const rendered = executeFlatSceneRgba(scene, {
+        ...(useExplicitSize
+          ? { width: estimate.width, height: estimate.height }
+          : { scale: scaleFactor }),
+        background: request.background,
+        images,
+        outlines: outlinesMap,
+        target: targetLabel,
+        limits: estimate.limits,
+        output: request.output,
+        tracker,
+        sceneAlreadyTracked: true,
+        signal,
+        cancelFlag,
+      });
+      let bytes: Uint8Array;
+      try {
+        checkRenderCancelled(signal, cancelFlag);
+        if (request.output === "png") {
+          let pngReserve: number;
+          try {
+            pngReserve = estimatePngEncodeReserve(
+              rendered.width,
+              rendered.height,
+            );
+          } catch (error) {
+            throw new DocumentError(
+              "limit-exceeded",
+              error instanceof Error
+                ? error.message
+                : "PNG working-set reserve overflows budget",
+              targetLabel,
+              -1,
+              "draw",
+            );
+          }
+          const pngNeeded =
+            tracker.liveBytes > Number.MAX_SAFE_INTEGER - pngReserve
+              ? Number.MAX_SAFE_INTEGER
+              : tracker.liveBytes + pngReserve;
+          await lease.expandTo(pngNeeded);
+          const pngBytes = encodePngRgba(
+            rendered.width,
+            rendered.height,
+            rendered.rgba,
+            {
+              checkCancelled: () => checkRenderCancelled(signal, cancelFlag),
+              tracker,
+            },
+          );
+          if (pngBytes.byteLength > estimate.maxOutputBytes) {
+            throw new DocumentError(
+              "limit-exceeded",
+              `Encoded PNG bytes ${pngBytes.byteLength} exceeds maxOutputBytes ${estimate.maxOutputBytes}`,
+              targetLabel,
+              -1,
+              "draw",
+            );
+          }
+          bytes = new Uint8Array(pngBytes);
+        } else {
+          if (rendered.rgba.byteLength > estimate.maxOutputBytes) {
+            throw new DocumentError(
+              "limit-exceeded",
+              `RGBA output bytes ${rendered.rgba.byteLength} exceeds maxOutputBytes ${estimate.maxOutputBytes}`,
+              targetLabel,
+              -1,
+              "draw",
+            );
+          }
+          bytes = rendered.rgba;
+        }
+      } finally {
+        rendered.release();
+      }
+      checkRenderCancelled(signal, cancelFlag);
+
+      const sx = useExplicitSize ? estimate.width / logicalWidth : scaleFactor;
+      const sy = useExplicitSize
+        ? estimate.height / logicalHeight
+        : scaleFactor;
+      const transform: WorkerRenderTransform = {
+        a: sx * metaTransform.a,
+        b: sy * metaTransform.b,
+        c: sx * metaTransform.c,
+        d: sy * metaTransform.d,
+        e: sx * metaTransform.e,
+        f: sy * metaTransform.f,
+      };
+
+      const totalCount =
+        typeof meta.pageCount === "number"
+          ? meta.pageCount
+          : typeof metaTarget.pageCount === "number"
+            ? metaTarget.pageCount
+            : typeof meta.slideCount === "number"
+              ? meta.slideCount
+              : undefined;
+
+      return {
+        target: metaTarget,
+        revision,
+        width: estimate.width,
+        height: estimate.height,
+        output: request.output,
+        background: request.background,
+        stride: estimate.stride,
+        transform,
+        fontSubstitutions,
+        degradations,
+        bytes,
+        ...(totalCount !== undefined ? { totalCount } : {}),
+        ...(typeof meta.trailingMetadataComplete === "boolean"
+          ? { trailingMetadataComplete: meta.trailingMetadataComplete }
+          : {}),
+      };
+    } finally {
+      for (const imgLease of imageLeases) imgLease.release();
+      sceneLease?.release();
+      lease.release();
+    }
   } finally {
-    lease.release();
+    releasePdfLayout();
   }
 }

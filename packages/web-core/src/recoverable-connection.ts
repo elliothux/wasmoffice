@@ -53,6 +53,7 @@ export interface RecoveryStatus {
   readonly savedContentRevision: number;
   readonly blocked: boolean;
   readonly interrupted: boolean;
+  readonly replayed?: boolean;
   readonly copy?: RecoveryCopy;
 }
 
@@ -75,6 +76,7 @@ export class RecoverableConnection<
   private disposed = false;
   private unsafe = false;
   private fallback = false;
+  private replayed = false;
   private copy: RecoveryCopy | undefined;
   private identify: (() => Promise<string>) | undefined;
   private readonly listeners = new Set<() => void>();
@@ -106,6 +108,7 @@ export class RecoverableConnection<
         !this.disposed &&
         !!this.journal &&
         (this.connection.lost || this.unsafe),
+      ...(this.replayed ? { replayed: true } : {}),
       ...(this.copy ? { copy: this.copy } : {}),
     };
   }
@@ -223,6 +226,9 @@ export class RecoverableConnection<
           await this.replace(stored, signal);
           this.stored = stored.head;
           this.journal = stored;
+          this.replayed =
+            stored.head.tail.revision !== stored.head.origin.revision ||
+            stored.head.pending;
           this.identify = undefined;
           return this.recoveryStatus;
         }

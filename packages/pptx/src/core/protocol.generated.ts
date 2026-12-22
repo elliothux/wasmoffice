@@ -90,6 +90,7 @@ export interface ProtocolDateTimePptxRequest {
 
 export interface ProtocolDecodePptxImageRequest {
   readonly key: string;
+  readonly maxBytes?: number | undefined;
 }
 
 export interface ProtocolDecodePptxImageResult {
@@ -147,6 +148,8 @@ export interface ProtocolExtractPptxBlocksRequest {
   readonly includeHidden?: boolean | undefined;
   readonly includeNotes?: boolean | undefined;
   readonly includeMaster?: boolean | undefined;
+  readonly measureRange?: ProtocolPptxMeasureTextRange | undefined;
+  readonly profile?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ProtocolExtractPptxBlocksResult {
@@ -156,6 +159,7 @@ export interface ProtocolExtractPptxBlocksResult {
   readonly truncated: boolean;
   readonly endReason: string;
   readonly revision: number;
+  readonly measuredRects?: readonly (ProtocolPptxMeasuredRect)[] | undefined;
 }
 
 export interface ProtocolFindPptxRequest {
@@ -206,6 +210,12 @@ export interface ProtocolInkShowPptxRequest {
   readonly layoutId: number;
   readonly time: number;
   readonly change: unknown;
+}
+
+export interface ProtocolInspectPptxFullRequest {
+  readonly quickOnly?: boolean | undefined;
+  readonly maxMetadataInflateBytes?: number | undefined;
+  readonly maxReadBytes?: number | undefined;
 }
 
 export interface ProtocolInspectPptxSlidesRequest {
@@ -389,6 +399,9 @@ export interface ProtocolPptxInspectFullResult {
   readonly countSource: string;
   readonly revision: number;
   readonly contentRevision: number;
+  readonly metadata: unknown;
+  readonly metadataInflatedBytes?: number | undefined;
+  readonly missing?: readonly (string)[] | undefined;
   readonly width?: number | undefined;
   readonly height?: number | undefined;
   readonly slideCount: number;
@@ -431,6 +444,20 @@ export interface ProtocolPptxLayout {
   readonly flatScene: ArrayBuffer;
   readonly images: readonly (string)[];
   readonly outlines: readonly (unknown)[];
+}
+
+export interface ProtocolPptxMeasureTextRange {
+  readonly slideIndex: number;
+  readonly objectPath: string;
+  readonly startUtf16: number;
+  readonly endUtf16: number;
+}
+
+export interface ProtocolPptxMeasuredRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface ProtocolPptxPoint {
@@ -512,6 +539,12 @@ export interface ProtocolPptxRenderDegradation {
   readonly message: string;
 }
 
+export interface ProtocolPptxRenderImageDimension {
+  readonly key: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ProtocolPptxRenderRect {
   readonly x: number;
   readonly y: number;
@@ -538,6 +571,7 @@ export interface ProtocolPptxRenderTargetMeta {
   readonly fontSubstitutions: readonly (ProtocolPptxFontSubstitution)[];
   readonly degradations: readonly (ProtocolPptxRenderDegradation)[];
   readonly images: readonly (string)[];
+  readonly imageDimensions?: readonly (ProtocolPptxRenderImageDimension)[] | undefined;
 }
 
 export interface ProtocolPptxRenderTransform {
@@ -999,7 +1033,7 @@ export const pptxOperationMeta: Readonly<Record<PptxPublicOperation | PptxIntern
   controlShowPptx: { wire: "controlShowPptx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ControlShowPptxRequest", result: "PptxShowState", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   editPptxObjects: { wire: "editPptxObjects", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "EditPptxObjectsRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "change.bytes", limit: "imageOrMediaBytes" }, { field: "change.poster", limit: "imageBytes" }, { field: "change.header", limit: "mediaHeaderBytes" }], decode: "JsonValue" },
   imageHeaderPptx: { wire: "imageHeaderPptx", visibility: "InternalTransport", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "PptxResourceKeyRequest", result: "PptxImageHeader", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
-  inspectPptxFull: { wire: "inspectPptxFull", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "PptxInspectFullResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  inspectPptxFull: { wire: "inspectPptxFull", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "InspectPptxFullRequest", result: "PptxInspectFullResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewCropPptx: { wire: "previewCropPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PreviewCropPptxRequest", result: "PptxPrintLayout", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewKeysPptx: { wire: "previewKeysPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PreviewKeysPptxRequest", result: "PptxStringList", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   printLayoutPptx: { wire: "printLayoutPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PrintLayoutPptxRequest", result: "PptxPrintLayout", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1084,7 +1118,7 @@ export interface ProtocolPptxRequestMap {
   readonly controlShowPptx: ProtocolControlShowPptxRequest;
   readonly editPptxObjects: ProtocolEditPptxObjectsRequest;
   readonly imageHeaderPptx: ProtocolPptxResourceKeyRequest;
-  readonly inspectPptxFull: ProtocolEmptyRequest;
+  readonly inspectPptxFull: ProtocolInspectPptxFullRequest;
   readonly previewCropPptx: ProtocolPreviewCropPptxRequest;
   readonly previewKeysPptx: ProtocolPreviewKeysPptxRequest;
   readonly printLayoutPptx: ProtocolPrintLayoutPptxRequest;

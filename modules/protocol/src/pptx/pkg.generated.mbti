@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/protocol/pptx"
 
 import {
@@ -104,6 +104,7 @@ pub fn DateTimePptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self r
 #derive(@json.FromJson)
 pub(all) struct DecodePptxImageRequest {
   key : String
+  maxBytes : @common.RequestInt?
 }
 pub fn DecodePptxImageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -174,6 +175,8 @@ pub(all) struct ExtractPptxBlocksRequest {
   includeHidden : Bool?
   includeNotes : Bool?
   includeMaster : Bool?
+  measureRange : PptxMeasureTextRange?
+  profile : @common.RequestProfile?
 }
 pub fn ExtractPptxBlocksRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -184,6 +187,7 @@ pub(all) struct ExtractPptxBlocksResult {
   truncated : Bool
   endReason : String
   revision : Int32
+  measuredRects : Array[PptxMeasuredRect]?
 }
 
 #derive(@json.FromJson)
@@ -249,6 +253,14 @@ pub(all) struct InkShowPptxRequest {
   change : @json.Json
 }
 pub fn InkShowPptxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct InspectPptxFullRequest {
+  quickOnly : Bool?
+  maxMetadataInflateBytes : @common.RequestInt?
+  maxReadBytes : @common.RequestInt?
+}
+pub fn InspectPptxFullRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct InspectPptxSlidesRequest {
@@ -457,6 +469,9 @@ pub(all) struct PptxInspectFullResult {
   countSource : String
   revision : Int32
   contentRevision : Int32
+  metadata : @json.Json
+  metadataInflatedBytes : Int32?
+  missing : Array[String]?
   width : Double?
   height : Double?
   slideCount : Int32
@@ -499,6 +514,22 @@ pub(all) struct PptxLayout {
   sceneSlot : @common.SceneSlot
   images : Array[String]
   outlines : Array[@json.Json]
+}
+
+#derive(@json.FromJson)
+pub(all) struct PptxMeasureTextRange {
+  slideIndex : @common.RequestInt
+  objectPath : String
+  startUtf16 : @common.RequestInt
+  endUtf16 : @common.RequestInt
+}
+pub fn PptxMeasureTextRange::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct PptxMeasuredRect {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
 }
 
 pub(all) struct PptxPoint {
@@ -582,6 +613,12 @@ pub(all) struct PptxRenderDegradation {
   message : String
 }
 
+pub(all) struct PptxRenderImageDimension {
+  key : String
+  width : Int32
+  height : Int32
+}
+
 #derive(@json.FromJson)
 pub(all) struct PptxRenderRect {
   x : @common.RequestNumber
@@ -610,6 +647,7 @@ pub(all) struct PptxRenderTargetMeta {
   fontSubstitutions : Array[PptxFontSubstitution]
   degradations : Array[PptxRenderDegradation]
   images : Array[String]
+  imageDimensions : Array[PptxRenderImageDimension]?
 }
 
 pub(all) struct PptxRenderTransform {

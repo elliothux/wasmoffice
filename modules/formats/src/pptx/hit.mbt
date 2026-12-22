@@ -347,6 +347,45 @@ pub fn Session::hit(
 }
 
 ///|
+fn text_selection_polygons(
+  text : TextGeometry,
+  start : Int32,
+  end : Int32,
+) -> Array[Array[(Double, Double)]] {
+  let a = start.min(end)
+  let b = start.max(end)
+  let polygons : Array[Array[(Double, Double)]] = []
+  for line in text.lines {
+    for index in 0..<(line.carets.length() - 1) {
+      let first = line.carets[index]
+      let last = line.carets[index + 1]
+      if first.offset >= a && last.offset <= b && first.offset < last.offset {
+        let left = first.after.min(last.before)
+        let right = first.after.max(last.before)
+        if right > left &&
+          text.line_rect(line, {
+            x: line.x + left,
+            y: line.y,
+            width: right - left,
+            height: line.height,
+          })
+          is Some(rect) {
+          polygons.push(
+            [
+              (rect.x, rect.y),
+              (rect.x + rect.width, rect.y),
+              (rect.x + rect.width, rect.y + rect.height),
+              (rect.x, rect.y + rect.height),
+            ].map(point => text.matrix.point(point.0, point.1)),
+          )
+        }
+      }
+    }
+  }
+  polygons
+}
+
+///|
 fn polygon(
   matrix : @layout.Matrix,
   x : Double,
@@ -435,8 +474,6 @@ pub fn Session::selection_geometry(
     } else if selection.mode == "text" &&
       view.texts.iter().find_first(text => text.object == selection.object)
       is Some(text) {
-      let a = selection.anchor.min(selection.focus)
-      let b = selection.anchor.max(selection.focus)
       for line in text.lines {
         let matrix = text.line_matrix(line)
         if line.carets
@@ -456,26 +493,10 @@ pub fn Session::selection_geometry(
             "height": line.height,
           }
         }
-        for index in 0..<(line.carets.length() - 1) {
-          let first = line.carets[index]
-          let last = line.carets[index + 1]
-          if first.offset >= a && last.offset <= b && first.offset < last.offset {
-            let left = first.after.min(last.before)
-            let right = first.after.max(last.before)
-            if right > left &&
-              text.line_rect(line, {
-                x: line.x + left,
-                y: line.y,
-                width: right - left,
-                height: line.height,
-              })
-              is Some(rect) {
-              rects.push(
-                polygon(text.matrix, rect.x, rect.y, rect.width, rect.height),
-              )
-            }
-          }
-        }
+      }
+      for
+        poly in text_selection_polygons(text, selection.anchor, selection.focus) {
+        rects.push(poly.map(point => ({ "x": point.0, "y": point.1 } : Json)))
       }
     }
   }

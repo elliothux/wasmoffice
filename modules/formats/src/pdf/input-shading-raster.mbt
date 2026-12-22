@@ -65,6 +65,10 @@ fn ContentContext::paint_shading_raster(
   if !self.imageKeys.contains(key) {
     self.images.add(key, raster.width, raster.height, bytes)
     self.imageKeys.push(key)
+  } else {
+    self.decoded_image_bytes -= raster.width.to_int64() *
+      raster.height.to_int64() *
+      4L
   }
   self.commands.push(@layout.Style(state.style))
   self.commands.push(
@@ -184,6 +188,9 @@ fn ContentContext::function_shading(
   guard shading_raster(self.page, transform, Some(bounds)) is Some(raster) else {
     return
   }
+  self.reserve_image_bytes(
+    raster.width.to_int64() * raster.height.to_int64() * 4L,
+  )
   let inverse = transform.inverse()
   let bbox = pdf_shading_bbox(document, object)
   let bbox_inverse = state.matrix.inverse()

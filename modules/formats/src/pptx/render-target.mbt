@@ -66,6 +66,83 @@ fn render_degradation(
 }
 
 ///|
+fn raster_effect_variant(key : String) -> String {
+  let (effects, _) = raster_effect_parts(key)
+  if effects.is_empty() {
+    ""
+  } else {
+    "recolor:\{effects}:"
+  }
+}
+
+///|
+/// B-02: Register image header dimensions without eagerly decoding full RGBA pixels.
+fn Session::register_render_image_header(
+  self : Session,
+  slide : Slide,
+  key : String,
+  images : @layout.Images,
+  target_part : String,
+  degradations : Array[Json],
+) -> Unit raise @failure.Failure {
+  if images.contains(key) {
+    return
+  }
+  if slide.shadow(key) is Some(shadow) {
+    let (width, height) = shadow_dimensions(shadow.image.unwrap(), shadow)
+    if images.add_header(key, width, height, identity=key) is Some(_) {
+      return
+    }
+    images.add_unavailable(key)
+    degradations.push(
+      render_degradation(
+        "missing-image", target_part, "", "Shadow image dimensions exceed budget",
+      ),
+    )
+    return
+  }
+  let source = self.image_bytes(key, preview=target_part) catch {
+    @failure.Failure(
+      code="invalid-image"
+      | "unsupported-image"
+      | "missing-image"
+      | "limit-exceeded",
+      message~,
+      ..
+    ) => {
+      images.add_unavailable(key)
+      degradations.push(
+        render_degradation("missing-image", target_part, "", message),
+      )
+      return
+    }
+    error => raise error
+  }
+  let variant = raster_effect_variant(key)
+  if !source.is_empty() && images.add_source(key, source, variant~) is Some(_) {
+    return
+  }
+  if @image.tiff_rgb_dimensions(source) is Some((width, height)) {
+    let part = raster_source_key(key)
+    if !self.media.contains(part) && self.opc.names.contains(part.to_lower()) {
+      self.cache.tiff_sizes[part] = Some((width, height))
+    }
+    if images.add_header(key, width, height, source~, variant~) is Some(_) {
+      return
+    }
+  }
+  images.add_unavailable(key)
+  degradations.push(
+    render_degradation(
+      "missing-image",
+      target_part,
+      "",
+      "Image header could not be inspected without decoding: " + key,
+    ),
+  )
+}
+
+///|
 /// Returns the 1-based index of the first visible slide, or None if all slides are hidden.
 pub fn Session::first_visible_slide_index(self : Session) -> Int32? {
   if self.closed {
@@ -309,6 +386,7 @@ pub fn Session::render_target(
       "fontSubstitutions": Json::array(font_substitutions),
       "degradations": Json::array(degradations),
       "images": Json::array([]),
+      "imageDimensions": Json::array([]),
     }
     return (meta, scene)
   }
@@ -318,27 +396,9 @@ pub fn Session::render_target(
   }
   let visible_keys = slide.image_keys(visible_only=true)
   for key in visible_keys {
-    if !effective_images.contains(key) {
-      ignore(self.prepare_image(key, effective_images, preview=target_part)) catch {
-        @failure.Failure(
-          code="invalid-image"
-          | "unsupported-image"
-          | "missing-image"
-          | "limit-exceeded",
-          message~,
-          ..
-        ) => {
-          effective_images.add_unavailable(key)
-          degradations.push(
-            render_degradation("missing-image", target_part, "", message),
-          )
-        }
-        error => raise error
-      }
-      if !effective_images.contains(key) {
-        effective_images.add_unavailable(key)
-      }
-    }
+    self.register_render_image_header(
+      slide, key, effective_images, target_part, degradations,
+    )
   }
   let render_slide = if has_unloaded_font {
     degradations.push(
@@ -499,10 +559,21 @@ pub fn Session::render_target(
     scene_bytes = @layout.flat_scene(regions, wide=false)
   }
   let image_identities : Array[String] = []
+  let image_dimensions : Array[Json] = []
   for key in visible_keys {
-    let identity = effective_images.get(key).identity
+    let resource = effective_images.get(key)
+    let identity = resource.identity
     if !image_identities.contains(identity) {
       image_identities.push(identity)
+      if !identity.has_prefix("unavailable:") &&
+        resource.width > 0 &&
+        resource.height > 0 {
+        image_dimensions.push({
+          "key": Json(identity),
+          "width": Json(resource.width),
+          "height": Json(resource.height),
+        })
+      }
     }
   }
   let meta : Json = {
@@ -516,6 +587,7 @@ pub fn Session::render_target(
     "fontSubstitutions": Json::array(font_substitutions),
     "degradations": Json::array(degradations),
     "images": Json::array(image_identities.map(id => Json(id))),
+    "imageDimensions": Json::array(image_dimensions),
   }
   (meta, scene_bytes)
 }
