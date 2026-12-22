@@ -118,10 +118,11 @@ pub fn operations() -> Array[@common.OperationSpec] {
     ),
     xop(
       "beginXlsxStream",
-      "EmptyRequest",
+      "RevisionRequest",
       "StreamBeginResult",
       visibility=InternalTransport,
       access=Lifecycle,
+      revision=ExplicitRevision,
     ),
     xop(
       "pullXlsxStream",

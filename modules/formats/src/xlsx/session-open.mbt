@@ -385,8 +385,12 @@ fn Session::from_package(
     ),
     external_bindings: Map([]),
     dynamic_metadata,
+    materialized_sparse_sheets: Set([]),
     random,
     row_blocks: None,
+    materialize: None,
+    xml_load: None,
+    save_compare_cache: (-1, Map([])),
   }
   if lazy_sheets &&
     !session.sheets.is_empty() &&

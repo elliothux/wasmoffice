@@ -46,3 +46,29 @@ pub fn pull_stream_chunk(
     host_bytes: 0,
   }
 }
+
+///|
+pub fn reader_metrics_json(
+  ranges : Int32,
+  metrics : @archive.ReaderMetrics,
+) -> Json {
+  {
+    "peakRangeBytes": ToJson::to_json(ranges),
+    "peakEntryCacheBytes": ToJson::to_json(metrics.peak_entry_cache),
+    "peakInflateBufferBytes": ToJson::to_json(metrics.peak_inflate_buffer),
+    "compressedReadBytes": ToJson::to_json(
+      metrics.compressed_read_bytes.to_double(),
+    ),
+    "inflatedBytes": ToJson::to_json(metrics.inflated_bytes.to_double()),
+    "rereadInflatedBytes": ToJson::to_json(
+      metrics.reread_inflated_bytes.to_double(),
+    ),
+    "peakRowBlockBytes": ToJson::to_json(metrics.peak_row_block_bytes),
+    "peakDictionaryBytes": ToJson::to_json(metrics.peak_dictionary_bytes),
+    "peakOutputBufferBytes": ToJson::to_json(metrics.peak_output_buffer_bytes),
+    "scanBytes": ToJson::to_json(metrics.scan_bytes.to_double()),
+    "residentBytes": ToJson::to_json(metrics.resident_bytes),
+    "materializedSheet": ToJson::to_json(metrics.materialized_sheet),
+    "recoveryHits": ToJson::to_json(metrics.recovery_hits),
+  }
+}

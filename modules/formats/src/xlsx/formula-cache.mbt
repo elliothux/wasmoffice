@@ -4,10 +4,15 @@ fn Session::cache_edits(
   sheets : Array[Sheet],
   calculation : Calculation,
   style_count~ : Int32 = self.styles.length(),
+  allowed_cells~ : Set[(Int32, Address)]? = None,
+  max_payload_bytes~ : Int64? = None,
 ) -> Array[(String, @xml.Edit)] raise @failure.Failure {
   let updates : Map[Int32, Map[String, CellContent]] = Map([])
   let dynamic : Map[Int32, Map[String, Range]] = Map([])
   for (index, address), value in calculation.values {
+    if allowed_cells is Some(allowed) && !allowed.contains((index, address)) {
+      continue
+    }
     let key = address.name()
     let cell = sheets[index].cells.get(key)
     let formula = cell.bind(cell => cell.formula)
@@ -47,6 +52,7 @@ fn Session::cache_edits(
     }
   }
   let edits : Array[(String, @xml.Edit)] = []
+  let mut remaining = max_payload_bytes
   for index, cells in updates {
     let sheet = sheets[index]
     let fragments = Map([])
@@ -62,7 +68,20 @@ fn Session::cache_edits(
         )
       }
     }
-    let (document, edit) = sheet.prepare(cells, fragments~)
+    let (document, edit) = sheet.prepare(
+      cells,
+      fragments~,
+      max_payload_bytes=remaining,
+    )
+    if remaining is Some(rem) {
+      let next_rem = rem - edit.payload_bytes()
+      guard next_rem >= 0L else {
+        @failure.reject(
+          "limit-exceeded", "Materialized history edit exceeds history payload budget",
+        )
+      }
+      remaining = Some(next_rem)
+    }
     sheets[index] = sheet.read_cell_updates(
       document,
       cells,

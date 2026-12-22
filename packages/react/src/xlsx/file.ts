@@ -137,6 +137,8 @@ export async function prepareFile(
       subscribeRecovery: (listener) => connection.subscribeRecovery(listener),
       confirmSave: (...args) => connection.confirmRecoverySave(...args),
       output: (kind) => output(opened.editor, kind),
+      armHostSave: (name: string) =>
+        connection.armHostSave(name, options.onSave !== undefined),
       clipboard: () => clipboard(opened.editor),
       surface,
       inputLimit,

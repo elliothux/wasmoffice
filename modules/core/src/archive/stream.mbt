@@ -1,4 +1,14 @@
 ///|
+/// Producer supplying a streamed replacement entry in bounded chunks.
+/// When `verifies_original` is true, Phase 0 skips redundant pre-verification
+/// because the producer reads the full original entry from offset 0 to EOF.
+pub(all) struct StreamReplacement {
+  next_chunk : () -> (Bytes, Bool) raise @failure.Failure
+  cancel : () -> Unit
+  verifies_original : Bool
+}
+
+///|
 /// Host output boundary. The end records can use ZIP64, while rewritten entry
 /// records must keep sizes and offsets below the reserved ZIP32 sentinel.
 pub fn StreamWriter::write_next(
@@ -15,6 +25,10 @@ pub fn StreamWriter::write_next(
   if self.pending is Some(bytes) {
     let rest = bytes.length() - self.pending_at
     let length = rest.min(EntryChunkBytes)
+    guard self.cursor + length.to_int64() <= self.archive.budget.output_bytes else {
+      self.cancel()
+      @failure.reject("limit-exceeded", "Saved package exceeds output budget")
+    }
     sink(self.cursor, bytes[self.pending_at:self.pending_at + length])
     self.pending_at += length
     self.cursor += length.to_int64()
@@ -32,9 +46,15 @@ pub fn StreamWriter::write_next(
 
 ///|
 pub fn StreamWriter::cancel(self : StreamWriter) -> Unit {
+  if !self.cancelled {
+    for _, producer in self.streamed {
+      (producer.cancel)()
+    }
+  }
   self.cancelled = true
   self.validated = false
   self.pending = None
+  self.pending_at = 0
   self.host_length = 0
 }
 
@@ -48,9 +68,16 @@ pub(all) struct HostSpan {
 
 ///|
 /// The next external payload window. The host copies those file bytes into the package.
-pub fn StreamWriter::take_host(self : StreamWriter) -> HostSpan? {
+pub fn StreamWriter::take_host(
+  self : StreamWriter,
+) -> HostSpan? raise @failure.Failure {
   if self.host_length == 0 {
     return None
+  }
+  guard self.cursor + self.host_length.to_int64() <=
+    self.archive.budget.output_bytes else {
+    self.cancel()
+    @failure.reject("limit-exceeded", "Saved package exceeds output budget")
   }
   let span : HostSpan = {
     offset: self.cursor,
@@ -75,6 +102,8 @@ struct StreamWriter {
   originals : Array[String]
   entries : Array[String]
   replacements : Map[String, Bytes]
+  streamed : Map[String, StreamReplacement]
+  streamed_meta : Map[String, (Int64, UInt32)]
   mut verified : Int64
   mut verify_index : Int32
   mut verifier : EntryVerifier?
@@ -95,6 +124,14 @@ struct StreamWriter {
   mut host_part : String
   mut host_at : Int64
   mut host_length : Int32
+  mut stream_crc : @checksum.Crc32
+  mut stream_size : Int64
+  mut stream_done : Bool
+  mut stream_descriptor : Bool
+  mut streamed_decoded : Int64
+  mut streamed_payload_bytes : Int64
+  fixed_output_bytes : Int64
+  fixed_decoded : Int64
 }
 
 ///|
@@ -103,11 +140,13 @@ pub fn Package::start_stream(
   replacements : Map[String, Bytes],
   removed~ : Array[String] = [],
   external~ : Map[String, (Int64, UInt32)] = Map([]),
+  streamed~ : Map[String, StreamReplacement] = Map([]),
 ) -> StreamWriter raise @failure.Failure {
   self.check()
   let preserve_source = replacements.is_empty() &&
     removed.is_empty() &&
-    external.is_empty()
+    external.is_empty() &&
+    streamed.is_empty()
   let sizes = Map::from_iter(
     replacements.iter().map(pair => (pair.0, pair.1.length().to_int64())),
   )
@@ -121,6 +160,21 @@ pub fn Package::start_stream(
     }
     sizes[name] = value.0
   }
+  for name, _ in streamed {
+    guard !sizes.contains(name) && !removed.contains(name) else {
+      @failure.reject(
+        "invalid-operation",
+        "Streamed part conflicts with another change",
+        part=name,
+      )
+    }
+    guard !name.is_empty() &&
+      !name.contains("\u0000") &&
+      name.length() <= 65535 &&
+      @utf8.encode(name).length() <= 65535 else {
+      @failure.reject("malformed-package", "Invalid entry name", part=name)
+    }
+  }
   ignore(self.validate_change_sizes(sizes, removed~))
   let entries = if preserve_source { [] } else { self.names() }
   for name, _ in replacements {
@@ -133,13 +187,77 @@ pub fn Package::start_stream(
       entries.push(name)
     }
   }
+  for name, _ in streamed {
+    if !self.index.contains(name) && !entries.contains(name) {
+      entries.push(name)
+    }
+  }
   let entries = entries.filter(name => !removed.contains(name))
+  guard entries.length() <= self.budget.entries && entries.length() < 65535 else {
+    @failure.reject("limit-exceeded", "Saved entry count budget exceeded")
+  }
+  let mut fixed_decoded = 0L
+  let mut fixed_output_bytes = 0L
+  for name in entries {
+    let encoded_len = @utf8.encode(name).length().to_int64()
+    let central_len = match self.index.get(name) {
+      Some(entry) => entry.central_size.to_int64()
+      None => 46L + encoded_len
+    }
+    fixed_output_bytes += central_len
+    if streamed.contains(name) {
+      fixed_output_bytes += 30L + encoded_len + 16L
+      continue
+    }
+    fixed_output_bytes += match replacements.get(name) {
+      Some(bytes) => {
+        fixed_decoded += bytes.length().to_int64()
+        30L + encoded_len + bytes.length().to_int64()
+      }
+      None =>
+        match external.get(name) {
+          Some((size, _)) => {
+            fixed_decoded += size
+            30L + encoded_len + size
+          }
+          None => {
+            let entry = self.index[name]
+            fixed_decoded += entry.decoded
+            entry.local_end - entry.local_start
+          }
+        }
+    }
+  }
+  if !preserve_source && !streamed.is_empty() {
+    let end_bytes = if entries.length() > 65534 ||
+      fixed_output_bytes >= 0xffffffffL {
+      98L
+    } else {
+      22L
+    }
+    guard fixed_output_bytes + end_bytes <= self.budget.output_bytes else {
+      @failure.reject("limit-exceeded", "Saved package exceeds output budget")
+    }
+  }
+  let originals = self
+    .names()
+    .filter(name => {
+      if self.cache.contains(name) {
+        return false
+      }
+      if streamed.get(name) is Some(producer) && producer.verifies_original {
+        return false
+      }
+      true
+    })
   {
     archive: self,
     preserve_source,
-    originals: self.names().filter(name => !self.cache.contains(name)),
+    originals,
     entries,
     replacements: replacements.copy(),
+    streamed: streamed.copy(),
+    streamed_meta: Map([]),
     verified: self.inflated.to_int64(),
     verify_index: 0,
     verifier: None,
@@ -160,6 +278,14 @@ pub fn Package::start_stream(
     host_part: "",
     host_at: 0L,
     host_length: 0,
+    stream_crc: @checksum.Crc32(),
+    stream_size: 0L,
+    stream_done: false,
+    stream_descriptor: false,
+    streamed_decoded: 0L,
+    streamed_payload_bytes: 0L,
+    fixed_output_bytes,
+    fixed_decoded,
   }
 }
 
@@ -276,7 +402,64 @@ fn StreamWriter::produce_local(
   if self.local_offset == 0 {
     self.offsets[self.local_index] = self.cursor
   }
-  if self.externals.get(name) is Some((size, crc)) {
+  if self.streamed.get(name) is Some(producer) {
+    if self.local_offset == 0L {
+      self.stream_crc = @checksum.Crc32()
+      self.stream_size = 0L
+      self.stream_done = false
+      self.stream_descriptor = false
+      self.queue_local_header(streamed_local(self.archive, name))
+      return
+    }
+    if !self.stream_done {
+      let (chunk, done) = (producer.next_chunk)()
+      let len = chunk.length().to_int64()
+      let next_size = self.stream_size + len
+      let next_decoded = self.fixed_decoded + self.streamed_decoded + len
+      let next_streamed = self.streamed_payload_bytes + len
+      let projected_before_end = self.fixed_output_bytes + next_streamed
+      let end_bytes = if self.entries.length() > 65534 ||
+        projected_before_end >= 0xffffffffL {
+        98L
+      } else {
+        22L
+      }
+      guard next_size <= self.archive.budget.entry_bytes &&
+        next_decoded <= self.archive.budget.total_bytes &&
+        projected_before_end + end_bytes <= self.archive.budget.output_bytes &&
+        next_size < 0xffffffffL else {
+        self.cancel()
+        @failure.reject(
+          "limit-exceeded",
+          "Streamed entry exceeds output or decode budget",
+          part=name,
+        )
+      }
+      if chunk.length() > 0 {
+        self.stream_crc.update(chunk)
+        self.stream_size = next_size
+        self.streamed_decoded += len
+        self.streamed_payload_bytes = next_streamed
+        self.local_offset += len
+        measure_reader_payload(output_buffer=chunk.length())
+        self.queue(chunk)
+      }
+      if done {
+        let crc = self.stream_crc.finish()
+        self.streamed_meta[name] = (self.stream_size, crc)
+        self.stream_done = true
+        self.stream_descriptor = true
+      }
+      return
+    }
+    if self.stream_descriptor {
+      let (size, crc) = self.streamed_meta[name]
+      self.stream_descriptor = false
+      self.local_offset += 16L
+      self.queue(data_descriptor(crc, size))
+      return
+    }
+  } else if self.externals.get(name) is Some((size, crc)) {
     if self.local_offset == 0L {
       self.queue_local_header(external_local(name, size, crc))
       return
@@ -349,9 +532,42 @@ fn StreamWriter::produce_central(
     self.replacements.get(name),
     self.offsets[self.central_index],
     external=self.externals.get(name),
+    streamed=self.streamed_meta.get(name),
   )
   self.queue(record)
   self.central_index += 1
+}
+
+///|
+fn streamed_local(
+  archive : Package,
+  name : String,
+) -> Bytes raise @failure.Failure {
+  let encoded = @utf8.encode(name)
+  let entry = archive.index.get(name)
+  let timestamp = match entry {
+    Some(entry) => archive.source.read(entry.central + 12, 4)
+    None => b"\x00\x00\x21\x00"[:]
+  }
+  let header = FixedArray::make(30 + encoded.length(), b'\x00')
+  put32(header, 0, 0x04034b50U)
+  put16(header, 4, 20)
+  put16(header, 6, 0x808)
+  header.blit_from_bytesview(10, timestamp)
+  put16(header, 26, encoded.length())
+  header.blit_from_bytesview(30, encoded)
+  Bytes::from_array(header)
+}
+
+///|
+fn data_descriptor(crc : UInt32, size : Int64) -> Bytes raise @failure.Failure {
+  let stored = zip32(size)
+  let record = FixedArray::make(16, b'\x00')
+  put32(record, 0, 0x08074b50U)
+  put32(record, 4, crc)
+  put32(record, 8, stored)
+  put32(record, 12, stored)
+  Bytes::from_array(record)
 }
 
 ///|
@@ -408,6 +624,7 @@ fn central_record(
   payload : Bytes?,
   offset : Int64,
   external~ : (Int64, UInt32)? = None,
+  streamed~ : (Int64, UInt32)? = None,
 ) -> Bytes raise @failure.Failure {
   let record = if archive.index.get(name) is Some(entry) {
     let copied = FixedArray::make(entry.central_size, b'\x00')
@@ -439,6 +656,14 @@ fn central_record(
     let stored = zip32(size)
     put16(record, 6, 20)
     put16(record, 8, 0x800)
+    put16(record, 10, 0)
+    put32(record, 16, crc)
+    put32(record, 20, stored)
+    put32(record, 24, stored)
+  } else if streamed is Some((size, crc)) {
+    let stored = zip32(size)
+    put16(record, 6, 20)
+    put16(record, 8, 0x808)
     put16(record, 10, 0)
     put32(record, 16, crc)
     put32(record, 20, stored)
@@ -497,132 +722,4 @@ fn zip32(value : Int64) -> UInt32 raise @failure.Failure {
     out = out | (byte.reinterpret_as_uint() << (i * 8))
   }
   out
-}
-
-///|
-/// Sequential inflate of one entry. The caller keeps only the slices it still needs.
-struct EntryStream {
-  archive : Package
-  name : String
-  mut offset : Int64
-  inflater : EntryInflater?
-  crc : @checksum.Crc32
-  mut done : Bool
-}
-
-///|
-pub fn Package::open_entry_stream(
-  self : Package,
-  name : String,
-) -> EntryStream raise @failure.Failure {
-  self.check()
-  guard self.index.get(name) is Some(entry) else {
-    @failure.reject("missing-part", "Entry does not exist", part=name)
-  }
-  guard entry.decoded <= self.budget.entry_bytes else {
-    @failure.reject("limit-exceeded", "Entry decode budget exceeded", part=name)
-  }
-  {
-    archive: self,
-    name,
-    offset: 0L,
-    inflater: if entry.compression == 0 {
-      None
-    } else if entry.decoded <= 268435456L {
-      Some(EntryInflater::new(entry.decoded.to_int()))
-    } else {
-      @failure.reject(
-        "limit-exceeded",
-        "Deflated entry exceeds the in-memory inflate budget",
-        part=name,
-      )
-    },
-    crc: @checksum.Crc32(),
-    done: false,
-  }
-}
-
-///|
-/// Returns inflated bytes from the next compressed chunk, and whether the entry ended.
-pub fn EntryStream::pull(
-  self : EntryStream,
-) -> (Bytes, Bool) raise @failure.Failure {
-  guard !self.done else { return (b"", true) }
-  self.archive.check()
-  let entry = self.archive.index[self.name]
-  let ceiling = entry.decoded.min(268435456L).to_int()
-  if self.offset >= entry.compressed {
-    self.finish_crc(entry)
-    return (b"", true)
-  }
-  let length = (entry.compressed - self.offset)
-    .min(EntryChunkBytes.to_int64())
-    .to_int()
-  let input = self.archive.source.read(entry.payload + self.offset, length)
-  let final_chunk = self.offset + length.to_int64() == entry.compressed
-  let parts : Array[Bytes] = []
-  let finished = match self.inflater {
-    Some(inflater) =>
-      inflater.consume(input, final_chunk, entry, ceiling, self.name, (
-        scratch,
-        _,
-        produced,
-      ) => {
-        if produced > 0 {
-          let copy = FixedArray::make(produced, b'\x00')
-          scratch.blit_to(copy, len=produced)
-          let owned = Bytes::from_array(copy)
-          self.crc.update(owned)
-          parts.push(owned)
-        }
-      })
-    None => {
-      let owned = input.to_owned()
-      self.crc.update(owned)
-      parts.push(owned)
-      final_chunk
-    }
-  }
-  self.offset += length.to_int64()
-  if finished {
-    self.finish_crc(entry)
-  }
-  let output = join_bytes(parts)
-  if self.inflater is Some(inflater) {
-    measure_reader_payload(
-      inflate=2 * output.length() + inflater.scratch.length(),
-    )
-  }
-  (output, self.done)
-}
-
-///|
-fn EntryStream::finish_crc(
-  self : EntryStream,
-  entry : Entry,
-) -> Unit raise @failure.Failure {
-  guard !self.done else { return }
-  guard self.crc.finish() == entry.crc else {
-    @failure.reject(
-      "malformed-package",
-      "Entry size or CRC mismatch",
-      part=self.name,
-    )
-  }
-  self.done = true
-}
-
-///|
-fn join_bytes(parts : Array[Bytes]) -> Bytes {
-  let total = parts.fold(init=0, (size, part) => size + part.length())
-  if total == 0 {
-    return b""
-  }
-  let out = FixedArray::make(total, b'\x00')
-  let mut at = 0
-  for part in parts {
-    out.blit_from_bytesview(at, part)
-    at += part.length()
-  }
-  Bytes::from_array(out)
 }

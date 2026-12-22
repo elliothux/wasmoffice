@@ -1,4 +1,5 @@
 import type { WasmExports } from "@wasmoffice/wasm";
+import type { EngineReaderMetrics } from "@wasmoffice/wasm/range-session";
 import { checkImageRectangle } from "./pptx-image-rectangle.js";
 import type { PptxCommand } from "./pptx-command.js";
 import { validPptxShapeAdjustment } from "./pptx-object-edit.js";
@@ -544,11 +545,7 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
   }
 
   /** @internal Used by the file-owning Worker. */
-  readerMetrics(): {
-    peakRangeBytes: number;
-    peakEntryCacheBytes: number;
-    peakInflateBufferBytes: number;
-  } {
+  readerMetrics(): EngineReaderMetrics {
     return this.call({ operation: "readerMetricsPptx" });
   }
 

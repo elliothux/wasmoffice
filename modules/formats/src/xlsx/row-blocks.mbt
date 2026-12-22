@@ -1,55 +1,11 @@
 ///|
-priv struct RowBlock {
-  first : Int32
-  mut last : Int32
-  mut xml : Bytes?
-}
-
-///|
-priv struct RowBlocks {
-  part : String
-  mut stream : @archive.EntryStream?
-  mut carry : Bytes
-  mut carry_at : Int32
-  mut prefix : Bytes
-  mut prefix_done : Bool
-  mut data_closed : Bool
-  mut suffix : Bytes
-  blocks : Array[RowBlock]
-  mut indexed_rows : Int32
-  mut complete : Bool
-  mut focus : Int32
-  mut data_close : String
-  mut sheet_close : String
-}
-
-///|
-const RowBlockRows : Int32 = 256
-
-///|
-const RowBlockBudget : Int32 = 1048576
-
-///|
 fn Session::open_row_blocks(
   self : Session,
   part : String,
 ) -> Unit raise @failure.Failure {
-  self.row_blocks = Some({
-    part,
-    stream: Some(self.opc.open_entry_stream(part)),
-    carry: b"",
-    carry_at: 0,
-    prefix: b"",
-    prefix_done: false,
-    data_closed: false,
-    suffix: b"",
-    blocks: [],
-    indexed_rows: 0,
-    complete: false,
-    focus: 1,
-    data_close: "</sheetData>",
-    sheet_close: "</worksheet>",
-  })
+  let is_stored = self.opc.entry_is_stored(part)
+  let stream = self.opc.open_entry_stream(part)
+  self.row_blocks = Some(RowBlocks::new(part, is_stored, stream))
 }
 
 ///|
@@ -75,8 +31,8 @@ pub fn Session::row_blocks_complete(self : Session) -> Bool {
 }
 
 ///|
-/// Inflates toward `target`. `None` reads the entry to the end for an edit.
-/// A viewport that is still behind the target reports `row-index-required`.
+/// Inflates toward `target`. `None` reads the entry to the end.
+/// A viewport or revisit still behind its goal reports `row-index-required`.
 pub fn Session::pump_rows(
   self : Session,
   target : Int32?,
@@ -95,27 +51,77 @@ pub fn Session::pump_rows(
   guard matched else { return }
   let goal = target.unwrap_or(2147483647)
   blocks.focus = goal
-  if blocks.indexed_rows >= goal &&
-    goal > 0 &&
-    !row_is_resident(blocks, goal.min(blocks.indexed_rows)) {
-    self.rewind_rows(blocks, goal)
+  // Resume an in-progress non-destructive revisit first.
+  if blocks.revisit is Some(_) {
+    let mut steps = 0
+    while blocks.revisit is Some(_) && steps < 8 {
+      ignore(blocks.step_revisit())
+      steps += 1
+    }
+    if blocks.revisit is Some(rev) {
+      @failure.reject(
+        "row-index-required",
+        "Row index required",
+        part="revisit:\{rev.current_idx}:\{rev.stream.decoded_offset()}",
+        offset=goal,
+      )
+    }
+    self.install_row_window(full=false)
+    return
+  }
+  if blocks.max_row >= goal && goal > 0 {
+    if blocks.block_index_for(goal) is Some(idx) &&
+      blocks.blocks[idx].xml is None {
+      if blocks.begin_revisit(self.opc, goal) {
+        let mut steps = 0
+        while blocks.revisit is Some(_) && steps < 8 {
+          ignore(blocks.step_revisit())
+          steps += 1
+        }
+        if blocks.revisit is Some(rev) {
+          @failure.reject(
+            "row-index-required",
+            "Row index required",
+            part="revisit:\{rev.current_idx}:\{rev.stream.decoded_offset()}",
+            offset=goal,
+          )
+        }
+        self.install_row_window(full=false)
+      }
+      return
+    }
+    // Check if the window already has the requested row (or it's a sparse gap).
+    if blocks.complete ||
+      row_is_resident(blocks, goal) ||
+      blocks.block_index_for(goal) is None {
+      self.install_row_window(full=false)
+      return
+    }
   } else if blocks.complete {
+    self.install_row_window(full=false)
     return
   }
   let mut steps = 0
-  while !blocks.complete && blocks.indexed_rows < goal && steps < 8 {
+  while !blocks.complete && blocks.max_row < goal && steps < 8 {
     blocks.pull()
     steps += 1
   }
-  if (blocks.complete || blocks.indexed_rows >= goal) &&
+  if (blocks.complete || blocks.max_row >= goal) &&
     (blocks.indexed_rows > 0 || blocks.complete) {
     self.install_row_window(full=false)
+    if blocks.complete && blocks.all_resident() && self.calculation is None {
+      self.calculate_loaded()
+    }
   }
-  if !blocks.complete && blocks.indexed_rows < goal {
+  if !blocks.complete && blocks.max_row < goal {
+    let stream_pos = match blocks.stream {
+      Some(s) => s.decoded_offset()
+      None => blocks.carry_base + blocks.carry_at.to_int64()
+    }
     @failure.reject(
       "row-index-required",
       "Row index required",
-      part=blocks.indexed_rows.to_string(),
+      part="\{blocks.indexed_rows}:\{stream_pos}",
       offset=goal,
     )
   }
@@ -125,63 +131,42 @@ pub fn Session::pump_rows(
 }
 
 ///|
-pub fn Session::finish_row_blocks(
-  self : Session,
-) -> Unit raise @failure.Failure {
-  guard self.row_blocks is Some(blocks) else { return }
-  let mut found = -1
-  for i, sheet in self.sheets {
-    if sheet.id == blocks.part {
-      found = i
-      break
-    }
-  }
-  guard found >= 0 else { return }
-  let index = found
-  if blocks.complete && !self.sheets[index].deferred {
-    return
-  }
-  if blocks.complete && blocks_resident(blocks) {
-    self.sheets[index] = { ..self.sheets[index], deferred: false, }
-    self.calculate_loaded()
-    return
-  }
-  let stream = self.opc.open_entry_stream(blocks.part)
-  let mut exact = b""
-  for ;; {
-    let (chunk, done) = stream.pull()
-    exact = exact + chunk
-    if done {
-      break
-    }
-  }
-  self.install_sheet_bytes(index, exact, deferred=false)
-  blocks.complete = true
-  blocks.stream = None
-  blocks.carry = b""
-  blocks.carry_at = 0
-  for block in blocks.blocks {
-    block.xml = None
-  }
-  self.calculate_loaded()
-}
-
-///|
 fn RowBlocks::pull(self : RowBlocks) -> Unit raise @failure.Failure {
+  if self.fatal_error is Some((code, msg)) {
+    @failure.reject(code, msg, part=self.part)
+  }
   guard self.stream is Some(stream) else {
     self.complete = true
     return
   }
+  let should_checkpoint = !self.is_stored &&
+    (
+      self.indexed_rows - self.last_checkpoint_rows >= CheckpointRows ||
+      stream.decoded_offset() - self.last_checkpoint_offset >= CheckpointBytes
+    )
+  if should_checkpoint {
+    stream.request_checkpoint()
+  }
   let (chunk, done) = stream.pull()
+  if stream.take_checkpoint() is Some(point) {
+    self.add_checkpoint(point)
+  }
+  if chunk.length() > 0 {
+    @archive.record_stream_io(scan=chunk.length().to_int64())
+  }
   self.append_chunk(chunk)
   self.scan()
   if done {
     if !self.data_closed {
       self.keep_suffix()
     }
+    ignore(self.join_prefix())
+    ignore(self.join_suffix())
     self.complete = true
     self.stream = None
+    self.window_version += 1
   }
+  self.record_metrics()
 }
 
 ///|
@@ -191,24 +176,33 @@ fn RowBlocks::append_chunk(self : RowBlocks, chunk : Bytes) -> Unit {
   }
   if self.carry_at == 0 {
     self.carry = self.carry + chunk
+  } else if self.carry_at >= self.carry.length() {
+    self.carry_base += self.carry_at.to_int64()
+    self.carry = chunk
+    self.carry_at = 0
   } else {
     let rest = self.carry[self.carry_at:].to_owned()
+    self.carry_base += self.carry_at.to_int64()
     self.carry = rest + chunk
     self.carry_at = 0
   }
 }
 
 ///|
-fn RowBlocks::keep_suffix(self : RowBlocks) -> Unit {
+fn RowBlocks::keep_suffix(self : RowBlocks) -> Unit raise @failure.Failure {
   if self.carry_at < self.carry.length() {
-    self.suffix = self.suffix + self.carry[self.carry_at:].to_owned()
+    self.append_suffix(self.carry[self.carry_at:])
   }
+  self.carry_base += self.carry.length().to_int64()
   self.carry = b""
   self.carry_at = 0
 }
 
 ///|
-fn RowBlocks::scan(self : RowBlocks) -> Unit {
+fn RowBlocks::scan(self : RowBlocks) -> Unit raise @failure.Failure {
+  if self.fatal_error is Some((code, msg)) {
+    @failure.reject(code, msg, part=self.part)
+  }
   for ;; {
     if !self.prefix_done {
       guard self.take_prefix() else { break }
@@ -222,133 +216,528 @@ fn RowBlocks::scan(self : RowBlocks) -> Unit {
 }
 
 ///|
-fn RowBlocks::take_prefix(self : RowBlocks) -> Bool {
-  guard find_from(self.carry, b"<sheetData", self.carry_at) is Some(at) else {
-    self.keep_tail(b"<sheetData".length())
-    false
-  }
-  guard tag_end(self.carry, at) is Some(end) else { false }
-  let token = tag_token(self.carry, at)
-  if token.contains(":") {
-    let mut prefix = ""
-    for ch in token {
-      if ch == ':' {
-        break
-      }
-      prefix = prefix + "\{ch}"
+fn RowBlocks::take_prefix(self : RowBlocks) -> Bool raise @failure.Failure {
+  let mut search = self.carry_at
+  while search < self.carry.length() {
+    guard find_from(self.carry, b"<", search) is Some(lt) else {
+      self.append_prefix(self.carry[self.carry_at:])
+      self.carry_at = self.carry.length()
+      return false
     }
-    self.data_close = "</" + prefix + ":sheetData>"
-    self.sheet_close = "</" + prefix + ":worksheet>"
+    if lt > self.carry_at {
+      self.append_prefix(self.carry[self.carry_at:lt])
+      self.carry_at = lt
+    }
+    guard complete_markup_end(self.carry, lt) is Some(end) else {
+      guard self.carry.length() - self.carry_at <= RowBlockBudget else {
+        self.fatal_error = Some(
+          ("limit-exceeded", "Worksheet prefix markup exceeds budget"),
+        )
+        @failure.reject(
+          "limit-exceeded",
+          "Worksheet prefix markup exceeds budget",
+          part=self.part,
+        )
+      }
+      return false
+    }
+    if starts_with(self.carry, lt, b"<!--") ||
+      starts_with(self.carry, lt, b"<?") ||
+      starts_with(self.carry, lt, b"<![CDATA[") {
+      self.append_prefix(self.carry[lt:end])
+      self.carry_at = end
+      search = end
+      continue
+    }
+    if starts_with(self.carry, lt, b"</") {
+      if self.prefix_depth > 0 {
+        self.prefix_depth -= 1
+      }
+      self.append_prefix(self.carry[lt:end])
+      self.carry_at = end
+      search = end
+      continue
+    }
+    let token = tag_token(self.carry, lt)
+    let is_self_closing = end >= 2 && self.carry[end - 2] == b'/'
+    if self.prefix_depth == 0 &&
+      !self.root_seen &&
+      (token == "worksheet" || token.has_suffix(":worksheet")) {
+      self.root_seen = true
+      self.sml_prefixes = scope_sml_prefixes(
+        self.carry,
+        lt + 1,
+        end,
+        self.sml_prefixes,
+      ) catch {
+        @failure.Failure(code~, message~, ..) as err => {
+          self.fatal_error = Some((code, message))
+          raise err
+        }
+      }
+      if self.sml_prefixes.is_empty() ||
+        is_sml_tag(self.carry, lt, end, self.sml_prefixes) {
+        self.sheet_close = "</" + token + ">"
+      }
+    } else if self.prefix_depth == 1 &&
+      (token == "sheetData" || token.has_suffix(":sheetData")) {
+      let is_sml_sd = if self.sml_prefixes.is_empty() {
+        true
+      } else {
+        is_sml_tag(self.carry, lt, end, self.sml_prefixes) catch {
+          @failure.Failure(code~, message~, ..) as err => {
+            self.fatal_error = Some((code, message))
+            raise err
+          }
+        }
+      }
+      if is_sml_sd {
+        self.sml_prefixes = scope_sml_prefixes(
+          self.carry,
+          lt + 1,
+          end,
+          self.sml_prefixes,
+        ) catch {
+          @failure.Failure(code~, message~, ..) as err => {
+            self.fatal_error = Some((code, message))
+            raise err
+          }
+        }
+        self.data_close = "</" + token + ">"
+        self.append_prefix(self.carry[lt:end])
+        ignore(self.join_prefix())
+        self.parse_sheet_format_pr()
+        self.carry_at = end
+        self.prefix_done = true
+        self.sheet_data_depth = 0
+        if is_self_closing {
+          self.data_closed = true
+        }
+        return true
+      }
+    }
+    if !is_self_closing {
+      self.prefix_depth += 1
+    }
+    self.append_prefix(self.carry[lt:end])
+    self.carry_at = end
+    search = end
   }
-  self.prefix = self.prefix + self.carry[self.carry_at:end].to_owned()
-  let closed = end >= 2 && self.carry[end - 2] == b'/'
-  self.carry_at = end
-  self.prefix_done = true
-  if closed {
-    self.data_closed = true
-  }
-  true
+  false
 }
 
 ///|
-fn RowBlocks::keep_tail(self : RowBlocks, width : Int32) -> Unit {
-  let available = self.carry.length() - self.carry_at
-  if available <= width {
-    return
-  }
-  let cut = self.carry.length() - width
-  self.prefix = self.prefix + self.carry[self.carry_at:cut].to_owned()
-  self.carry_at = cut
-}
-
-///|
-fn RowBlocks::take_row(self : RowBlocks) -> Bool {
+fn RowBlocks::take_row(self : RowBlocks) -> Bool raise @failure.Failure {
   let mut cursor = self.carry_at
   while cursor < self.carry.length() {
     guard find_from(self.carry, b"<", cursor) is Some(at) else {
       self.carry_at = self.carry.length()
       return false
     }
-    if self.carry.length() - at < 2 {
+    guard complete_markup_end(self.carry, at) is Some(tag_close) else {
       self.carry_at = at
+      guard self.carry.length() - self.carry_at <= RowBlockBudget else {
+        self.fatal_error = Some(
+          ("limit-exceeded", "Worksheet markup exceeds sparse row cache budget"),
+        )
+        @failure.reject(
+          "limit-exceeded",
+          "Worksheet markup exceeds sparse row cache budget",
+          part=self.part,
+        )
+      }
       return false
     }
-    if is_sheet_data_end(self.carry, at) {
-      guard tag_end(self.carry, at) is Some(_) else {
-        self.carry_at = at
-        return false
-      }
-      self.suffix = self.carry[at:].to_owned()
-      self.carry = b""
-      self.carry_at = 0
-      self.data_closed = true
-      return true
+    if starts_with(self.carry, at, b"<!--") ||
+      starts_with(self.carry, at, b"<?") ||
+      starts_with(self.carry, at, b"<![CDATA[") {
+      self.carry_at = tag_close
+      cursor = tag_close
+      continue
     }
-    if is_row_start(self.carry, at) {
+    if starts_with(self.carry, at, b"</") {
+      if self.sheet_data_depth == 0 && is_sheet_data_end(self.carry, at) {
+        self.append_suffix(self.carry[at:])
+        self.carry_base += self.carry.length().to_int64()
+        self.carry = b""
+        self.carry_at = 0
+        self.data_closed = true
+        return true
+      }
+      if self.sheet_data_depth > 0 {
+        self.sheet_data_depth -= 1
+      }
+      self.carry_at = tag_close
+      cursor = tag_close
+      continue
+    }
+    if self.sheet_data_depth == 0 && is_row_start(self.carry, at) {
+      let is_sml_row = if self.sml_prefixes.is_empty() {
+        true
+      } else {
+        is_sml_tag(self.carry, at, tag_close, self.sml_prefixes) catch {
+          @failure.Failure(code~, message~, ..) as err => {
+            self.fatal_error = Some((code, message))
+            raise err
+          }
+        }
+      }
+      if !is_sml_row {
+        if !(tag_close >= 2 && self.carry[tag_close - 2] == b'/') {
+          self.sheet_data_depth += 1
+        }
+        self.carry_at = tag_close
+        cursor = tag_close
+        continue
+      }
       guard row_element_end(self.carry, at) is Some(end) else {
         self.carry_at = at
+        guard self.carry.length() - self.carry_at <= RowBlockBudget else {
+          self.fatal_error = Some(
+            ("limit-exceeded", "Worksheet row exceeds sparse row cache budget"),
+          )
+          @failure.reject(
+            "limit-exceeded",
+            "Worksheet row exceeds sparse row cache budget",
+            part=self.part,
+          )
+        }
         return false
       }
+      guard end - at <= RowBlockBudget else {
+        self.fatal_error = Some(
+          ("limit-exceeded", "Worksheet row exceeds sparse row cache budget"),
+        )
+        @failure.reject(
+          "limit-exceeded",
+          "Worksheet row exceeds sparse row cache budget",
+          part=self.part,
+        )
+      }
       let row = self.carry[at:end].to_owned()
+      let start_offset = self.carry_base + at.to_int64()
+      let end_offset = self.carry_base + end.to_int64()
+      let row_num = try {
+        let row_scope = scope_sml_prefixes(
+          self.carry,
+          at + 1,
+          tag_close,
+          self.sml_prefixes,
+        )
+        let num = parse_row_number(self.carry, at, self.last_row)
+        self.scan_state.observe_row(row, num, sml_prefixes=row_scope)
+        if self.zero_height {
+          self.record_visible_row_span(num, row)
+        }
+        self.push_row(num, start_offset, end_offset, row)
+        num
+      } catch {
+        @failure.Failure(code~, message~, ..) as err => {
+          self.fatal_error = Some((code, message))
+          raise err
+        }
+      }
       self.carry_at = end
-      self.push_row(row)
+      self.last_row = row_num
+      if row_num > self.max_row {
+        self.max_row = row_num
+      }
       return true
     }
-    cursor = at + 1
+    if !(tag_close >= 2 && self.carry[tag_close - 2] == b'/') {
+      self.sheet_data_depth += 1
+    }
+    self.carry_at = tag_close
+    cursor = tag_close
   }
+  self.carry_at = cursor
   self.carry_at = self.carry.length()
   false
 }
 
 ///|
-fn RowBlocks::push_row(self : RowBlocks, row : Bytes) -> Unit {
+fn RowBlocks::parse_sheet_format_pr(
+  self : RowBlocks,
+) -> Unit raise @failure.Failure {
+  let data = self.prefix
+  let mut cursor = 0
+  while cursor < data.length() {
+    guard find_from(data, b"<", cursor) is Some(lt) else { break }
+    guard complete_markup_end(data, lt) is Some(end) else { break }
+    if starts_with(data, lt, b"<!--") ||
+      starts_with(data, lt, b"<?") ||
+      starts_with(data, lt, b"<![CDATA[") ||
+      starts_with(data, lt, b"</") {
+      cursor = end
+      continue
+    }
+    let name = local_xml_name(tag_token(data, lt))
+    if name == "sheetFormatPr" &&
+      (
+        self.sml_prefixes.is_empty() ||
+        (is_sml_tag(data, lt, end, self.sml_prefixes) catch { _ => false })
+      ) {
+      for (an, av, _) in scan_tag_attributes(data, lt + 1, end) {
+        if an == "zeroHeight" && (av == "1" || av == "true") {
+          self.zero_height = true
+        } else if an == "defaultRowHeight" {
+          self.default_row_height = dimension(av, 409.5)
+        }
+      }
+      return
+    }
+    cursor = end
+  }
+}
+
+///|
+fn RowBlocks::record_visible_row_span(
+  self : RowBlocks,
+  row_num : Int32,
+  row_bytes : Bytes,
+) -> Unit raise @failure.Failure {
+  guard tag_end(row_bytes, 0) is Some(open_end) else { return }
+  let mut hidden = false
+  let mut ht : Double? = None
+  for (an, av, _) in scan_tag_attributes(row_bytes, 1, open_end) {
+    if an == "hidden" && (av == "1" || av == "true") {
+      hidden = true
+    } else if an == "ht" {
+      ht = Some(dimension(av, 409.5))
+    }
+  }
+  if hidden {
+    return
+  }
+  let h = ht.unwrap_or(self.default_row_height)
+  if h <= 0.0 {
+    return
+  }
+  let n = self.visible_row_spans.length()
+  if n > 0 {
+    let last = self.visible_row_spans[n - 1]
+    if last.last >= row_num {
+      return
+    }
+    if last.last + 1 == row_num && last.size == h {
+      self.visible_row_spans[n - 1] = { ..last, last: row_num, }
+      return
+    }
+  }
+  guard n < 65536 else {
+    @failure.reject(
+      "limit-exceeded", "Worksheet explicit visible row spans exceed budget",
+    )
+  }
+  self.visible_row_spans.push({ first: row_num, last: row_num, size: h, })
+}
+
+///|
+fn RowBlocks::push_row(
+  self : RowBlocks,
+  row_num : Int32,
+  start_offset : Int64,
+  end_offset : Int64,
+  row : Bytes,
+) -> Unit raise @failure.Failure {
+  let size = row.length()
+  guard size <= RowBlockBudget else {
+    @failure.reject(
+      "limit-exceeded",
+      "Worksheet row exceeds sparse row cache budget",
+      part=self.part,
+    )
+  }
   self.indexed_rows += 1
-  let number = self.indexed_rows
   if self.blocks.is_empty() ||
-    self.blocks[self.blocks.length() - 1].last -
-    self.blocks[self.blocks.length() - 1].first +
-    1 >=
-    RowBlockRows {
-    self.blocks.push({ first: number, last: number, xml: Some(row), })
+    self.blocks[self.blocks.length() - 1].row_count >= RowBlockRows ||
+    self.blocks[self.blocks.length() - 1].xml is None {
+    self.blocks.push({
+      first_row: row_num,
+      last_row: row_num,
+      start_offset,
+      end_offset,
+      row_count: 1,
+      xml: Some(row),
+    })
+    self.row_bytes_used += size
   } else {
     let block = self.blocks[self.blocks.length() - 1]
-    block.last = number
-    block.xml = Some(block.xml.unwrap_or(b"") + row)
+    let prev = block.xml.unwrap_or(b"")
+    // Only merge into the active block if both XML sum and raw span stay within half the cache budget.
+    if (
+        prev.length() + size > RowBlockBudget / 2 ||
+        end_offset - block.start_offset > RowBlockBudget.to_int64() / 2L
+      ) &&
+      block.row_count > 0 {
+      self.blocks.push({
+        first_row: row_num,
+        last_row: row_num,
+        start_offset,
+        end_offset,
+        row_count: 1,
+        xml: Some(row),
+      })
+      self.row_bytes_used += size
+    } else {
+      block.last_row = row_num
+      block.end_offset = end_offset
+      block.row_count += 1
+      block.xml = Some(prev + row)
+      self.row_bytes_used += size
+    }
   }
+  self.window_version += 1
   self.evict()
 }
 
 ///|
-fn RowBlocks::evict(self : RowBlocks) -> Unit {
-  let mut used = 0
-  for block in self.blocks {
-    used += block.xml.map(bytes => bytes.length()).unwrap_or(0)
-  }
-  while used > RowBlockBudget {
-    let mut choice = -1
-    let mut distance = -1
-    for index, block in self.blocks {
-      guard block.xml is Some(_) else { continue }
-      if index == self.blocks.length() - 1 {
-        continue
-      }
-      let middle = (block.first + block.last) / 2
-      let gap = if middle >= self.focus {
-        middle - self.focus
+fn window_row_bounds(
+  blocks : RowBlocks,
+  span : (Int32, Int32)?,
+) -> (Int32, Int32) {
+  match span {
+    None => (1, WorksheetRows)
+    Some((start, stop)) => {
+      let min_row = if start == 0 {
+        1
       } else {
-        self.focus - middle
+        blocks.blocks[start - 1].last_row + 1
       }
-      if gap > distance {
-        distance = gap
-        choice = index
+      let max_row = if stop == blocks.blocks.length() - 1 && blocks.complete {
+        WorksheetRows
+      } else {
+        blocks.blocks[stop].last_row
       }
+      (min_row, max_row)
     }
-    if choice < 0 {
-      break
-    }
-    used -= self.blocks[choice].xml.unwrap().length()
-    self.blocks[choice].xml = None
   }
+}
+
+///|
+fn resident_span_around(blocks : RowBlocks, focus : Int32) -> (Int32, Int32)? {
+  if blocks.blocks.is_empty() {
+    return None
+  }
+  let anchor = match blocks.block_index_for(focus) {
+    Some(idx) if blocks.blocks[idx].xml is Some(_) => idx
+    _ => {
+      let mut last = -1
+      for idx, blk in blocks.blocks {
+        if blk.xml is Some(_) {
+          last = idx
+        }
+      }
+      last
+    }
+  }
+  if anchor < 0 {
+    return None
+  }
+  let mut start = anchor
+  while start > 0 && blocks.blocks[start - 1].xml is Some(_) {
+    start -= 1
+  }
+  let mut stop = anchor
+  while stop + 1 < blocks.blocks.length() &&
+        blocks.blocks[stop + 1].xml is Some(_) {
+    stop += 1
+  }
+  Some((start, stop))
+}
+
+///|
+fn Session::build_row_window_sheet(
+  self : Session,
+  previous : Sheet,
+  blocks : RowBlocks,
+  full~ : Bool,
+) -> (Sheet, (Int32, Int32)?) raise @failure.Failure {
+  let span = resident_span_around(blocks, blocks.focus)
+  let rows = match span {
+    Some((start, stop)) => {
+      let parts : Array[Bytes] = []
+      for idx in start..<=stop {
+        if blocks.blocks[idx].xml is Some(xml) {
+          parts.push(xml)
+        }
+      }
+      join_raw_bytes(parts)
+    }
+    None => b""
+  }
+  let prefix = blocks.join_prefix()
+  let closing = if blocks.complete && blocks.data_closed {
+    blocks.join_suffix()
+  } else {
+    @utf8.encode(blocks.data_close + blocks.sheet_close)
+  }
+  let bytes = prefix + rows + closing
+  let document = @xml.Document::parse(
+    bytes,
+    previous.id,
+    self.budget.xml_depth,
+    self.budget.entry_bytes,
+  )
+  let initial_row = match span {
+    Some((start, _)) if start > 0 => blocks.blocks[start - 1].last_row
+    _ => 0
+  }
+  let parsed = Sheet::read(
+    previous.id,
+    previous.name,
+    previous.state,
+    document,
+    self.strings,
+    self.styles.length(),
+    initial_row~,
+    known_shared=blocks.scan_state.shared_anchors,
+    partial_window=!full,
+  )
+  // Carry forward sparse edits, cache edits, and audited metadata so newly
+  // loaded row windows NEVER overwrite edited values or lose protection state.
+  let merged_cells_map : Map[String, Cell] = Map([])
+  for name, cell in parsed.cells.iter2() {
+    merged_cells_map[name] = cell
+  }
+  let merged_cols : Map[Int32, Array[Int32]] = Map([])
+  for row, cols in parsed.cell_columns {
+    merged_cols[row] = cols.copy()
+  }
+  let (min_row, max_row) = window_row_bounds(blocks, span)
+  previous.overlay_sparse_onto_grid(
+    merged_cells_map, merged_cols, min_row, max_row,
+  )
+  let sheet : Sheet = if previous.sparse_audit is Some(_) && blocks.complete {
+    {
+      ..parsed,
+      cells: CellGrid::from_cells(merged_cells_map),
+      cell_columns: merged_cols,
+      deferred: !full,
+      locked: previous.locked,
+      protection_reason: previous.protection_reason,
+      merges: previous.merges,
+      has_validation_markup: previous.has_validation_markup,
+      has_hyperlink_markup: previous.has_hyperlink_markup,
+      has_conditional_markup: previous.has_conditional_markup,
+      has_reference_markup: previous.has_reference_markup,
+      column_styles: previous.column_styles,
+      sparse_edits: previous.sparse_edits,
+      sparse_cache_edits: previous.sparse_cache_edits,
+      sparse_audit: previous.sparse_audit,
+    }
+  } else {
+    {
+      ..parsed,
+      cells: CellGrid::from_cells(merged_cells_map),
+      cell_columns: merged_cols,
+      deferred: !full,
+      sparse_edits: previous.sparse_edits,
+      sparse_cache_edits: previous.sparse_cache_edits,
+      sparse_audit: previous.sparse_audit,
+    }
+  }
+  (sheet, span)
 }
 
 ///|
@@ -358,197 +747,43 @@ fn Session::install_row_window(
 ) -> Unit raise @failure.Failure {
   guard self.row_blocks is Some(blocks) else { return }
   guard blocks.prefix_done else { return }
-  let index = self.sheet_index_loaded(blocks.part)
-  if blocks.complete && blocks.suffix.length() > 0 && blocks_resident(blocks) {
-    let mut rows = b""
-    for block in blocks.blocks {
-      rows = rows + block.xml.unwrap_or(b"")
-    }
-    self.install_sheet_bytes(
-      index,
-      blocks.prefix + rows + blocks.suffix,
-      deferred=!full,
-    )
+  let span = resident_span_around(blocks, blocks.focus)
+  if !full &&
+    span is Some(cur_span) &&
+    blocks.installed_span == Some(cur_span) &&
+    blocks.installed_version == blocks.window_version {
     return
   }
-  guard resident_rows(blocks) is Some(rows) else { return }
-  let closing = if blocks.data_closed {
-    blocks.suffix
-  } else {
-    @utf8.encode(blocks.data_close + blocks.sheet_close)
-  }
-  self.install_sheet_bytes(
-    index,
-    blocks.prefix + rows + closing,
-    deferred=!full,
-  )
+  let index = self.sheet_index_loaded(blocks.part)
+  let previous = self.sheets[index]
+  let (sheet, built_span) = self.build_row_window_sheet(previous, blocks, full~)
+  self.sheets[index] = sheet
+  self.grid = None
+  self.measured_rows.remove(blocks.part)
+  blocks.installed_span = built_span
+  blocks.installed_version = blocks.window_version
 }
 
 ///|
 fn row_is_resident(blocks : RowBlocks, goal : Int32) -> Bool {
-  for block in blocks.blocks {
-    if goal >= block.first && goal <= block.last {
-      return block.xml is Some(_)
-    }
+  match blocks.block_index_for(goal) {
+    Some(idx) => blocks.blocks[idx].xml is Some(_)
+    None => false
   }
-  false
 }
 
 ///|
-fn resident_rows(blocks : RowBlocks) -> Bytes? {
-  let mut start = 0
-  for index, block in blocks.blocks {
-    if block.xml is None {
-      start = index + 1
-    }
-  }
-  if start >= blocks.blocks.length() {
+fn find_from_until(
+  data : Bytes,
+  needle : Bytes,
+  from : Int32,
+  until : Int32,
+) -> Int32? {
+  let limit = until.min(data.length())
+  if needle.is_empty() || from >= limit || needle.length() > limit - from {
     return None
   }
-  let mut rows = b""
-  for index in start..<blocks.blocks.length() {
-    match blocks.blocks[index].xml {
-      Some(xml) => rows = rows + xml
-      None => return None
-    }
-  }
-  Some(rows)
-}
-
-///|
-fn Session::rewind_rows(
-  self : Session,
-  blocks : RowBlocks,
-  goal : Int32,
-) -> Unit raise @failure.Failure {
-  blocks.stream = Some(self.opc.open_entry_stream(blocks.part))
-  blocks.carry = b""
-  blocks.carry_at = 0
-  blocks.prefix = b""
-  blocks.prefix_done = false
-  blocks.data_closed = false
-  blocks.suffix = b""
-  blocks.blocks.clear()
-  blocks.indexed_rows = 0
-  blocks.complete = false
-  blocks.focus = goal
-  blocks.data_close = "</sheetData>"
-  blocks.sheet_close = "</worksheet>"
-  self.calculation = None
-}
-
-///|
-fn Session::calculate_loaded(self : Session) -> Unit raise @failure.Failure {
-  if self.row_blocks is Some(blocks) && !blocks.complete {
-    self.calculation = None
-    return
-  }
-  self.calculation = Some(self.calculate(self.sheets, None, [], self.workbook)) catch {
-    @failure.Failure(code~, message~, ..) if code == "unsupported-formula" ||
-      code == "formula-syntax" ||
-      code == "invalid-address" ||
-      code == "circular-reference" => {
-      if self.read_only.is_empty() {
-        self.read_only = message
-      }
-      None
-    }
-    error => raise error
-  }
-}
-
-///|
-fn blocks_resident(blocks : RowBlocks) -> Bool {
-  blocks.blocks.all(block => block.xml is Some(_))
-}
-
-///|
-fn Session::install_sheet_bytes(
-  self : Session,
-  index : Int32,
-  bytes : Bytes,
-  deferred~ : Bool,
-) -> Unit raise @failure.Failure {
-  let current = self.sheets[index]
-  let document = @xml.Document::parse(
-    bytes,
-    current.id,
-    self.budget.xml_depth,
-    self.budget.entry_bytes,
-  )
-  let loaded = Sheet::read(
-    current.id,
-    current.name,
-    current.state,
-    document,
-    self.strings,
-    self.styles.length(),
-  )
-  self.sheets[index] = { ..loaded, deferred, }
-}
-
-///|
-fn Session::sheet_index_loaded(
-  self : Session,
-  part : String,
-) -> Int32 raise @failure.Failure {
-  for index, sheet in self.sheets {
-    if sheet.id == part {
-      return index
-    }
-  }
-  @failure.reject("invalid-sheet", "Unknown worksheet identity")
-}
-
-///|
-fn Session::load_deferred_sheet(
-  self : Session,
-  index : Int32,
-) -> Unit raise @failure.Failure {
-  let current = self.sheets[index]
-  guard current.deferred && current.cells.is_empty() else { return }
-  let document = self.opc.xml(current.id)
-  let loaded = Sheet::read(
-    current.id,
-    current.name,
-    current.state,
-    document,
-    self.strings,
-    self.styles.length(),
-  )
-  self.sheets[index] = loaded
-}
-
-///|
-fn placeholder_sheet(
-  id : String,
-  name : String,
-  state : String,
-  strings : Array[(String, Bool)],
-  style_count : Int32,
-  depth : Int32,
-  limit : Int64,
-) -> Sheet raise @failure.Failure {
-  let document = @xml.Document::parse(
-    @utf8.encode(
-      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/></worksheet>",
-    ),
-    id,
-    depth,
-    limit,
-  )
-  {
-    ..Sheet::read(id, name, state, document, strings, style_count),
-    deferred: true,
-  }
-}
-
-///|
-fn find_from(data : Bytes, needle : Bytes, from : Int32) -> Int32? {
-  if needle.is_empty() || from >= data.length() {
-    return None
-  }
-  let last = data.length() - needle.length()
+  let last = limit - needle.length()
   for at in from..<=last {
     let mut matched = true
     for i in 0..<needle.length() {
@@ -562,6 +797,11 @@ fn find_from(data : Bytes, needle : Bytes, from : Int32) -> Int32? {
     }
   }
   None
+}
+
+///|
+fn find_from(data : Bytes, needle : Bytes, from : Int32) -> Int32? {
+  find_from_until(data, needle, from, data.length())
 }
 
 ///|
@@ -584,7 +824,7 @@ fn tag_end(data : Bytes, at : Int32) -> Int32? {
 fn tag_token(data : Bytes, at : Int32) -> String {
   let mut end = at + 1
   while end < data.length() &&
-        data[end] != b' ' &&
+        !is_xml_space(data[end]) &&
         data[end] != b'>' &&
         data[end] != b'/' {
     end += 1
@@ -609,20 +849,22 @@ fn starts_with(data : Bytes, at : Int32, needle : Bytes) -> Bool {
 
 ///|
 fn is_sheet_data_end(data : Bytes, at : Int32) -> Bool {
-  if starts_with(data, at, b"</sheetData") {
-    return true
-  }
   if !starts_with(data, at, b"</") {
     return false
   }
-  tag_token(data, at).has_suffix(":sheetData")
+  guard complete_markup_end(data, at) is Some(end) else { return false }
+  if starts_with(data, at, b"</sheetData") &&
+    is_close_name_end(data, at + 11, end) {
+    return true
+  }
+  let token = tag_token(data, at + 1)
+  token.has_suffix(":sheetData") &&
+  is_close_name_end(data, at + 2 + @utf8.encode(token).length(), end)
 }
 
 ///|
 fn is_plain_row(data : Bytes, at : Int32) -> Bool {
-  starts_with(data, at, b"<row>") ||
-  starts_with(data, at, b"<row ") ||
-  starts_with(data, at, b"<row/")
+  starts_with(data, at, b"<row") && is_open_name_end(data, at + 4)
 }
 
 ///|
@@ -630,7 +872,10 @@ fn is_row_start(data : Bytes, at : Int32) -> Bool {
   if is_plain_row(data, at) {
     return true
   }
-  if !starts_with(data, at, b"<") || starts_with(data, at, b"</") {
+  if !starts_with(data, at, b"<") ||
+    starts_with(data, at, b"</") ||
+    starts_with(data, at, b"<!") ||
+    starts_with(data, at, b"<?") {
     return false
   }
   let token = tag_token(data, at)
@@ -643,13 +888,35 @@ fn row_element_end(data : Bytes, at : Int32) -> Int32? {
   if start_end >= 2 && data[start_end - 2] == b'/' {
     return Some(start_end)
   }
-  if is_plain_row(data, at) {
-    guard find_from(data, b"</row>", start_end) is Some(found) else {
-      return None
+  let token = if is_plain_row(data, at) { "row" } else { tag_token(data, at) }
+  let open_prefix = @utf8.encode("<" + token)
+  let close_prefix = @utf8.encode("</" + token)
+  let mut depth = 0
+  let mut cursor = start_end
+  while cursor < data.length() {
+    guard find_from(data, b"<", cursor) is Some(lt) else { return None }
+    guard complete_markup_end(data, lt) is Some(end) else { return None }
+    if starts_with(data, lt, b"<!--") ||
+      starts_with(data, lt, b"<?") ||
+      starts_with(data, lt, b"<![CDATA[") {
+      cursor = end
+      continue
     }
-    return Some(found + 6)
+    if starts_with(data, lt, close_prefix) &&
+      is_close_name_end(data, lt + close_prefix.length(), end) {
+      if depth == 0 {
+        return Some(end)
+      }
+      depth -= 1
+      cursor = end
+      continue
+    }
+    if starts_with(data, lt, open_prefix) &&
+      is_open_name_end(data, lt + open_prefix.length()) &&
+      !(end >= 2 && data[end - 2] == b'/') {
+      depth += 1
+    }
+    cursor = end
   }
-  let token = tag_token(data, at)
-  let close = @utf8.encode("</" + token + ">")
-  find_from(data, close, start_end).map(found => found + close.length())
+  None
 }

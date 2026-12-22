@@ -209,6 +209,11 @@ fn Session::commit(
     after: after_selection,
     before_picture: self.drawing_selection,
     after_picture: drawing_selection,
+    sparse_deltas: [],
+    sparse_cache_deltas: [],
+    before_dimension: None,
+    after_dimension: None,
+    materialized_edits: None,
   }
   self.record_history(entry)
   self.workbook = workbook
@@ -244,6 +249,22 @@ fn Session::record_history(self : Session, entry : History) -> Unit {
   }
   self.history.push(entry)
   self.history_bytes += entry.bytes
+}
+
+///|
+fn Session::trim_history_to_budget(
+  self : Session,
+  keep_last_history : Bool,
+) -> Unit {
+  let limit = 4194304 + ImageInputBytes
+  let min_history = if keep_last_history { 1 } else { 0 }
+  let min_redo = if keep_last_history { 0 } else { 1 }
+  while self.history_bytes > limit && self.history.length() > min_history {
+    self.history_bytes -= self.history.remove(0).bytes
+  }
+  while self.history_bytes > limit && self.redo.length() > min_redo {
+    self.history_bytes -= self.redo.remove(0).bytes
+  }
 }
 
 ///|

@@ -16,11 +16,16 @@ priv struct History {
   mut deleted : Sheet?
   removed : Map[String, @xml.Document]
   added_media : Map[String, Bytes]
-  bytes : Int32
+  mut bytes : Int32
   before : SelectionSnapshot
   after : SelectionSnapshot
   before_picture : (String, String)?
   after_picture : (String, String)?
+  sparse_deltas : Array[SparseHistoryDelta]
+  sparse_cache_deltas : Array[SparseCacheDelta]
+  before_dimension : String?
+  after_dimension : String?
+  mut materialized_edits : (Bool, Array[(String, @xml.Edit, Bool)])?
 }
 
 ///|
@@ -70,7 +75,11 @@ struct Session {
   external_links : Array[ExternalLink]
   mut external_bindings : Map[String, ExternalWorkbook]
   dynamic_metadata : DynamicMetadata
+  materialized_sparse_sheets : Set[String]
   mut row_blocks : RowBlocks?
+  mut materialize : MaterializeState?
+  mut xml_load : (String, @archive.EntryStream, Array[Bytes], Int64)?
+  mut save_compare_cache : (Int32, Map[String, Bool])
 }
 
 ///|
@@ -142,7 +151,9 @@ fn Session::sheet_index(
           None => false
         }
         if streamed {
-          self.pump_rows(Some(1))
+          if self.row_blocks is Some(blocks) && !blocks.prefix_done {
+            self.pump_rows(Some(1))
+          }
         } else {
           self.load_deferred_sheet(index)
         }
@@ -159,12 +170,27 @@ pub fn Session::query(
   sheet~ : String? = None,
   range~ : String? = None,
 ) -> Json raise @failure.Failure {
+  self.query_with_prefetched(sheet~, range~, prefetched=None)
+}
+
+///|
+fn Session::query_with_prefetched(
+  self : Session,
+  sheet~ : String? = None,
+  range~ : String? = None,
+  prefetched~ : (Map[(Int32, Int32), Cell], Map[Int32, Int32], Set[Int32])? = None,
+  prefetched_prior~ : (Map[(Int32, Int32), Cell], Set[Int32])? = None,
+) -> Json raise @failure.Failure {
   self.check()
-  if range is Some(value) {
+  if prefetched is None && range is Some(value) {
     self.pump_rows(Some(Range::parse(value).bottom))
   }
   let id = sheet.unwrap_or(self.selection.0)
-  let sheet_index = self.sheet_index(id)
+  let sheet_index = if prefetched is Some(_) {
+    self.sheet_index_loaded(id)
+  } else {
+    self.sheet_index(id)
+  }
   let current = self.sheets[sheet_index]
   let range = range.map(Range::parse).unwrap_or(self.selection.1)
   let prior = if (id, range) == self.selection { self.prior_areas } else { [] }
@@ -175,26 +201,35 @@ pub fn Session::query(
   }
   let cells : Array[QueryCell] = []
   let selected : Array[Cell] = []
-  let area = (range.bottom - range.top + 1).to_int64() *
-    (range.right - range.left + 1).to_int64()
-  // Only enumerate addresses when the rectangle is much smaller than the sheet.
-  if area <= (current.cells.length() / 16).min(256).to_int64() {
-    for row in range.top..<=range.bottom {
-      for column in range.left..<=range.right {
-        let key = Address::{ row, column, }.name()
-        if current.cells.get(key) is Some(cell) {
-          selected.push(cell)
-        }
-      }
+  let mut pref_row_styles : Map[Int32, Int32] = Map([])
+  let mut pref_hidden : Set[Int32] = Set([])
+  let mut resolved_prior = prefetched_prior
+  let mut use_sparse_rect = prefetched is Some(_)
+  if prefetched is Some((rect_cells, r_styles, r_hidden)) {
+    pref_row_styles = r_styles
+    pref_hidden = r_hidden
+    for _, cell in rect_cells {
+      selected.push(cell)
     }
-  } else {
-    for cell in current.cells.values() {
+    selected.sort_by((a, b) => {
+      if a.address.row == b.address.row {
+        a.address.column.compare(b.address.column)
+      } else {
+        a.address.row.compare(b.address.row)
+      }
+    })
+  } else if self.is_sparse_sheet(id) && !prior.is_empty() {
+    let (all_cells, all_styles, all_hidden) = self.read_sparse_areas(
+      sheet_index,
+      [..prior, range],
+      max_cells=4096,
+    )
+    use_sparse_rect = true
+    pref_row_styles = all_styles
+    pref_hidden = all_hidden
+    resolved_prior = Some((all_cells, all_hidden))
+    for _, cell in all_cells {
       if range.contains(cell.address) {
-        guard selected.length() < 4096 else {
-          @failure.reject(
-            "limit-exceeded", "Query exceeds 4096 cells; request a smaller rectangle",
-          )
-        }
         selected.push(cell)
       }
     }
@@ -205,6 +240,57 @@ pub fn Session::query(
         a.address.row.compare(b.address.row)
       }
     })
+  } else if self.is_sparse_sheet(id) && !self.sparse_range_resident(id, range) {
+    use_sparse_rect = true
+    let (rect_cells, r_styles, r_hidden) = self.read_sparse_rect(
+      sheet_index,
+      range,
+      max_cells=4096,
+    )
+    pref_row_styles = r_styles
+    pref_hidden = r_hidden
+    for _, cell in rect_cells {
+      selected.push(cell)
+    }
+    selected.sort_by((a, b) => {
+      if a.address.row == b.address.row {
+        a.address.column.compare(b.address.column)
+      } else {
+        a.address.row.compare(b.address.row)
+      }
+    })
+  } else {
+    let area = (range.bottom - range.top + 1).to_int64() *
+      (range.right - range.left + 1).to_int64()
+    // Only enumerate addresses when the rectangle is much smaller than the sheet.
+    if area <= (current.cells.length() / 16).min(256).to_int64() {
+      for row in range.top..<=range.bottom {
+        for column in range.left..<=range.right {
+          let key = Address::{ row, column, }.name()
+          if current.cells.get(key) is Some(cell) {
+            selected.push(cell)
+          }
+        }
+      }
+    } else {
+      for cell in current.cells.values() {
+        if range.contains(cell.address) {
+          guard selected.length() < 4096 else {
+            @failure.reject(
+              "limit-exceeded", "Query exceeds 4096 cells; request a smaller rectangle",
+            )
+          }
+          selected.push(cell)
+        }
+      }
+      selected.sort_by((a, b) => {
+        if a.address.row == b.address.row {
+          a.address.column.compare(b.address.column)
+        } else {
+          a.address.row.compare(b.address.row)
+        }
+      })
+    }
   }
   let work : FormulaWork = self.formula_work()
   // Formatting diagnostics keep a post-commit query from reporting a failed write.
@@ -243,20 +329,29 @@ pub fn Session::query(
     )
   }
   for cell in selected {
-    let calculated = self.calculation.bind(calculation => {
-      calculation.values.get((sheet_index, cell.address))
-    })
-    let details = current.query_cell(
+    let effective = current.effective_cell(cell.address).unwrap_or(cell)
+    let calculated = match
+      self.calculation.bind(calculation => {
+        calculation.values.get((sheet_index, cell.address))
+      }) {
+      Some(v) => Some(v)
+      None =>
+        current.sparse_cache_edits.get((cell.address.row, cell.address.column))
+    }
+    let details : QueryCell = current.query_cell(
       cell.address,
-      self.cell_edit_reason(current, cell.address),
+      self.cell_edit_reason(current, cell.address, style=Some(effective.style)),
       calculated,
-      hide_formula=self.styles[current.style_at(cell.address)].formula_hidden,
+      hide_formula=self.styles[effective.style].formula_hidden,
       calculation_reason=self.cell_calculation_reason(sheet_index, cell.address),
       spill?=self.query_spill(sheet_index, cell.address),
+      cell_override=if use_sparse_rect { Some(effective) } else { None },
+      style_override=if use_sparse_rect { Some(effective.style) } else { None },
     )
-    let value = calculated.unwrap_or(cell.value)
-    if current.view.formulas || !(cell.formula is Some(_) && value == Blank) {
-      let base = self.styles[cell.style]
+    let value = calculated.unwrap_or(effective.value)
+    if current.view.formulas ||
+      !(effective.formula is Some(_) && value == Blank) {
+      let base = self.styles[effective.style]
       let style = conditional.applied(
         base,
         cell.address,
@@ -289,13 +384,19 @@ pub fn Session::query(
     range.top == range.bottom &&
     range.left == range.right &&
     cells.is_empty() {
+    let empty_addr : Address = { row: range.top, column: range.left, }
+    let empty_style = match current.sparse_edits.get((range.top, range.left)) {
+      Some(edit) => Some(edit.style())
+      None => pref_row_styles.get(range.top)
+    }
     cells.push(
       current.query_cell(
-        { row: range.top, column: range.left, },
-        self.cell_edit_reason(current, { row: range.top, column: range.left, }),
+        empty_addr,
+        self.cell_edit_reason(current, empty_addr, style=empty_style),
         None,
         hide_formula=false,
         calculation_reason="",
+        style_override=empty_style,
       ),
     )
   }
@@ -375,6 +476,8 @@ pub fn Session::query(
       selected,
       prior~,
       addresses~,
+      prefetched_prior=resolved_prior,
+      prefetched_hidden=pref_hidden,
     ),
     filter: self.filter_query(sheet_index, tree=current_tree),
     sparklines: self.sparkline_query(current),
@@ -466,4 +569,7 @@ pub fn Session::close(self : Session) -> Unit {
   self.opc.close()
   self.slicer_scrolls.clear()
   self.row_blocks = None
+  self.materialize = None
+  self.xml_load = None
+  self.save_compare_cache = (-1, Map([]))
 }

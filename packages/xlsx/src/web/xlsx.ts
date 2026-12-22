@@ -1,6 +1,10 @@
+import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
+import type { Budget } from "@wasmoffice/wasm/abi/session";
 import type { EngineHandle } from "@wasmoffice/wasm";
 import type { RequestOptions } from "@wasmoffice/web-core/protocol";
+import { openSaveStream } from "@wasmoffice/web-core/save-stream";
 import { type XlsxCommand, type XlsxResult } from "../core/xlsx-command.js";
+import type { XlsxQuery } from "../core/xlsx.js";
 import { resetCellClipboard } from "./spreadsheet-clipboard.js";
 
 export * from "../core/xlsx-comments.js";
@@ -231,8 +235,98 @@ const viewCommands = new Set<XlsxCommand["operation"]>([
   "threadsXlsx",
 ]);
 
+const maxBlobSaveBytes = 64 * 1024 * 1024;
+const xlsxMime =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export class XlsxClient extends XlsxWorkerSession {
   readOnly = false;
+  private rangeBacked = false;
+  private openedBytes = 0;
+  private hostSaveCallback = false;
+  private requiresHostSave = false;
+  private pendingHandle: Promise<FileSystemFileHandle> | undefined;
+
+  isRangeBacked(): boolean {
+    return this.rangeBacked;
+  }
+
+  wantsHostSave(): boolean {
+    return (
+      this.rangeBacked &&
+      (this.hostSaveCallback ||
+        this.requiresHostSave ||
+        this.openedBytes > maxBlobSaveBytes)
+    );
+  }
+
+  markRequiresHostSave(): void {
+    this.requiresHostSave = true;
+  }
+
+  armHostSave(
+    name: string,
+    hostCallback: boolean,
+  ): Promise<FileSystemFileHandle> | undefined {
+    this.hostSaveCallback = hostCallback;
+    if (
+      !this.rangeBacked ||
+      hostCallback ||
+      (!this.requiresHostSave && this.openedBytes <= maxBlobSaveBytes)
+    )
+      return undefined;
+    const choose = (
+      globalThis as typeof globalThis & {
+        showSaveFilePicker?: (options: {
+          suggestedName: string;
+          types: {
+            description: string;
+            accept: Record<string, readonly string[]>;
+          }[];
+        }) => Promise<FileSystemFileHandle>;
+      }
+    ).showSaveFilePicker;
+    if (!choose) throw new Error("This browser cannot save to a chosen file");
+    this.pendingHandle = undefined;
+    const pending = choose({
+      suggestedName: name,
+      types: [
+        {
+          description: "Excel",
+          accept: { [xlsxMime]: [".xlsx"] },
+        },
+      ],
+    });
+    pending.catch(() => undefined);
+    this.pendingHandle = pending;
+    return pending;
+  }
+
+  takeHostSave(): Promise<FileSystemFileHandle> | undefined {
+    const pending = this.pendingHandle;
+    this.pendingHandle = undefined;
+    return pending;
+  }
+
+  streamSave(revision: number): ReadableStream<Uint8Array> {
+    return openSaveStream((port) => this.postSaveStream(revision, port));
+  }
+
+  override async openFile(
+    file: Blob | HttpRangeFile,
+    budget?: Budget,
+    date?: string,
+    row?: number,
+    signal?: AbortSignal,
+  ): Promise<XlsxQuery> {
+    const result = await super.openFile(file, budget, date, row, signal);
+    this.rangeBacked = true;
+    this.openedBytes = file.size;
+    this.hostSaveCallback = false;
+    this.requiresHostSave = false;
+    this.pendingHandle = undefined;
+    return result;
+  }
 
   protected override checkCommand(command: XlsxCommand): void {
     if (
@@ -255,12 +349,19 @@ export class XlsxClient extends XlsxWorkerSession {
     options?: RequestOptions,
   ): Promise<XlsxResult<C>> {
     this.checkCommand(command);
+    const result = await super.execute(command, options);
     if (
       command.operation === "openXlsx" ||
       command.operation === "createXlsx" ||
       command.operation === "importXlsxDelimited"
-    )
+    ) {
+      this.rangeBacked = false;
+      this.openedBytes = 0;
+      this.hostSaveCallback = false;
+      this.requiresHostSave = false;
+      this.pendingHandle = undefined;
       resetCellClipboard(this);
-    return super.execute(command, options);
+    }
+    return result;
   }
 }

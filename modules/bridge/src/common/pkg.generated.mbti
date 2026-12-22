@@ -47,6 +47,8 @@ pub fn parse_request(String) -> @json.Json raise @failure.Failure
 
 pub fn pull_stream_chunk(OutputBytes, @archive.StreamWriter) -> StreamChunk raise @failure.Failure
 
+pub fn reader_metrics_json(Int32, @archive.ReaderMetrics) -> @json.Json
+
 pub fn[T : @json.FromJson] request(@json.Json) -> T raise @failure.Failure
 
 pub fn request_revision(@json.Json) -> Int32 raise @failure.Failure

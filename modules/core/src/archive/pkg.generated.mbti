@@ -2,6 +2,8 @@
 package "wasmoffice/core/archive"
 
 import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/set",
   "wasmoffice/core/failure",
 }
 
@@ -10,7 +12,13 @@ pub fn encrypted_office_streams(Bytes, Budget) -> (Bytes, Bytes)? raise @failure
 
 pub fn fit_budget_i32(Int64) -> Int32
 
-pub fn reader_metrics() -> (Int32, Int32)
+pub fn mark_sheet_materialized() -> Unit
+
+pub fn measure_reader_payload(cache? : Int32, inflate? : Int32, row_blocks? : Int32, dictionary? : Int32, output_buffer? : Int32, resident? : Int32?) -> Unit
+
+pub fn reader_metrics() -> ReaderMetrics
+
+pub fn record_stream_io(compressed? : Int64, inflated? : Int64, reread? : Int64, scan? : Int64, recovery_hit? : Bool) -> Unit
 
 pub fn start_reader_metrics() -> Unit
 
@@ -32,8 +40,24 @@ pub fn Budget::range_file() -> Self
 
 type Entry
 
+#derive(Eq)
+pub(all) struct EntryIdentity {
+  source_id : Int64
+  part : String
+  crc : UInt32
+  compressed : Int64
+  decoded : Int64
+}
+pub fn EntryIdentity::equal(Self, Self) -> Bool
+pub fn EntryIdentity::not_equal(Self, Self) -> Bool
+
 type EntryStream
+pub fn EntryStream::decoded_offset(Self) -> Int64
+pub fn EntryStream::identity(Self) -> EntryIdentity
+pub fn EntryStream::is_stored(Self) -> Bool
 pub fn EntryStream::pull(Self) -> (Bytes, Bool) raise @failure.Failure
+pub fn EntryStream::request_checkpoint(Self) -> Unit
+pub fn EntryStream::take_checkpoint(Self) -> InflatePoint?
 
 pub(all) struct HostSpan {
   offset : Int64
@@ -42,10 +66,24 @@ pub(all) struct HostSpan {
   part : String
 }
 
+pub(all) struct InflatePoint {
+  identity : EntryIdentity?
+  compressed_offset : Int64
+  bit_buf : Int32
+  bit_count : Int32
+  decoded_offset : Int64
+  window : Bytes
+  crc : UInt32
+  crc_valid : Bool
+}
+
 pub struct Package {
   mut source : Source
+  source_id : Int64
   index : Map[String, Entry]
   cache : Map[String, Bytes]
+  max_decoded : Map[String, Int64]
+  verified_entries : @set.Set[String]
   budget : Budget
   rewrite_size : Int64
   decoded_size : Int64
@@ -55,17 +93,21 @@ pub struct Package {
 pub fn Package::close(Self) -> Unit
 pub fn Package::create(Map[String, Bytes], Budget) -> Self raise @failure.Failure
 pub fn Package::decoded_bytes(Self) -> Int32 raise @failure.Failure
+pub fn Package::entry_identity(Self, String) -> EntryIdentity raise @failure.Failure
+pub fn Package::entry_is_stored(Self, String) -> Bool raise @failure.Failure
 pub fn Package::entry_size(Self, String) -> Int64 raise @failure.Failure
 pub fn Package::names(Self) -> Array[String] raise @failure.Failure
 pub fn Package::open(Bytes, Budget) -> Self raise @failure.Failure
 pub fn Package::open_entry_stream(Self, String) -> EntryStream raise @failure.Failure
+pub fn Package::open_entry_stream_at_offset(Self, String, Int64) -> EntryStream raise @failure.Failure
+pub fn Package::open_entry_stream_at_point(Self, String, InflatePoint) -> EntryStream raise @failure.Failure
 pub fn Package::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
 pub fn Package::part_probe(Self, String) -> (Int64, (Int64, Int32) -> BytesView raise @failure.Failure) raise @failure.Failure
 pub fn Package::read(Self, String) -> Bytes raise @failure.Failure
 pub fn Package::release_cached(Self, String) -> Int32 raise @failure.Failure
 pub fn Package::save(Self, Map[String, Bytes], removed? : Array[String]) -> Bytes raise @failure.Failure
 pub fn Package::start_save(Self, Map[String, Bytes], removed? : Array[String]) -> Writer raise @failure.Failure
-pub fn Package::start_stream(Self, Map[String, Bytes], removed? : Array[String], external? : Map[String, (Int64, UInt32)]) -> StreamWriter raise @failure.Failure
+pub fn Package::start_stream(Self, Map[String, Bytes], removed? : Array[String], external? : Map[String, (Int64, UInt32)], streamed? : Map[String, StreamReplacement]) -> StreamWriter raise @failure.Failure
 pub fn Package::stored_span(Self, String) -> (Int64, Int64) raise @failure.Failure
 pub fn Package::validate_change_sizes(Self, Map[String, Int64], removed? : Array[String]) -> Int64 raise @failure.Failure
 pub fn Package::validate_changes(Self, Map[String, Bytes], removed? : Array[String]) -> Int64 raise @failure.Failure
@@ -74,12 +116,53 @@ type Reader
 pub fn Reader::finish(Self) -> Package raise @failure.Failure
 pub fn Reader::open(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, Budget) -> Self raise @failure.Failure
 
+pub(all) struct ReaderMetrics {
+  mut peak_entry_cache : Int32
+  mut peak_inflate_buffer : Int32
+  mut compressed_read_bytes : Int64
+  mut inflated_bytes : Int64
+  mut reread_inflated_bytes : Int64
+  mut peak_row_block_bytes : Int32
+  mut peak_dictionary_bytes : Int32
+  mut peak_output_buffer_bytes : Int32
+  mut scan_bytes : Int64
+  mut resident_bytes : Int32
+  mut materialized_sheet : Bool
+  mut recovery_hits : Int32
+}
+
+type SeekInflater
+pub fn SeekInflater::decoded_offset(Self) -> Int64
+pub fn SeekInflater::from_point(InflatePoint) -> Self
+pub fn SeekInflater::last_consumed(Self) -> Int32
+pub fn SeekInflater::last_produced(Self) -> Int32
+pub fn SeekInflater::new() -> Self
+pub fn SeekInflater::snapshot(Self, identity? : EntryIdentity?, crc? : UInt32, crc_valid? : Bool) -> InflatePoint?
+pub fn SeekInflater::step(Self, BytesView, FixedArray[Byte], end? : Bool, stop_at_block? : Bool) -> SeekStatus raise @failure.Failure
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SeekStatus {
+  NeedMoreInput
+  NeedMoreOutput
+  BlockBoundary
+  Done
+}
+pub fn SeekStatus::equal(Self, Self) -> Bool
+pub fn SeekStatus::not_equal(Self, Self) -> Bool
+pub fn SeekStatus::to_repr(Self) -> @debug.Repr
+
 type Source
+
+pub(all) struct StreamReplacement {
+  next_chunk : () -> (Bytes, Bool) raise @failure.Failure
+  cancel : () -> Unit
+  verifies_original : Bool
+}
 
 type StreamWriter
 pub fn StreamWriter::cancel(Self) -> Unit
 pub fn StreamWriter::is_validated(Self) -> Bool
-pub fn StreamWriter::take_host(Self) -> HostSpan?
+pub fn StreamWriter::take_host(Self) -> HostSpan? raise @failure.Failure
 pub fn StreamWriter::write_next(Self, (Int64, BytesView) -> Unit raise @failure.Failure) -> Bool raise @failure.Failure
 
 type Writer

@@ -369,6 +369,11 @@ fn Session::commit_split_view(
     after: selection,
     before_picture: self.drawing_selection,
     after_picture: self.drawing_selection,
+    sparse_deltas: [],
+    sparse_cache_deltas: [],
+    before_dimension: None,
+    after_dimension: None,
+    materialized_edits: None,
   })
   self.sheets = sheets
   self.grid = None

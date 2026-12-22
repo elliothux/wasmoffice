@@ -139,6 +139,18 @@ export class XlsxWorkerSession {
     checkXlsxByteInput(command, this.inputLimits());
   }
 
+  postSaveStream(
+    revision: number,
+    port: MessagePort,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    return this.connection.request(
+      { operation: "saveXlsxStream", revision, port },
+      signal ? { signal } : {},
+      [port],
+    );
+  }
+
   async execute<C extends XlsxCommand>(
     command: C,
     options?: RequestOptions,

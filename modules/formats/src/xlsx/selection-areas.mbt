@@ -332,8 +332,9 @@ pub fn Session::navigate(
   direction : String,
   extend_selection : Bool,
 ) -> Json raise @failure.Failure {
-  self.check_revision(revision)
-  let sheet = self.sheets[self.sheet_index(self.selection.0)]
+  self.check_revision(revision, complete=false)
+  let sheet_idx = self.sheet_index(self.selection.0)
+  let sheet = self.sheets[sheet_idx]
   let merged = sheet.cell_range(self.focus)
   let mut focus = self.focus
   let mut step = 1
@@ -353,48 +354,133 @@ pub fn Session::navigate(
       @failure.reject("invalid-operation", "Unknown grid navigation direction")
   }
   let horizontal = ["left", "right", "home"].contains(direction)
-  let axis = if horizontal {
-    sheet.dimensions.columns
+  let mut value = if horizontal {
+    focus.column.max(1).min(sheet.dimensions.columns.limit)
   } else {
-    sheet.dimensions.rows
+    focus.row.max(1).min(sheet.dimensions.rows.limit)
   }
-  let mut value = (if horizontal { focus.column } else { focus.row })
-    .max(1)
-    .min(axis.limit)
-  while axis.size(value) == 0 {
-    let next = if axis.spans
-      .iter()
-      .find_first(span => {
-        span.first <= value && value <= span.last && span.size == 0
-      })
-      is Some(span) {
-      if step > 0 {
-        span.last + 1
-      } else {
-        span.first - 1
-      }
-    } else if axis.default_size == 0 {
-      axis.spans
-      .iter()
-      .filter(span => {
-        span.size > 0 &&
-        (if step > 0 { span.first > value } else { span.last < value })
-      })
-      .map(span => if step > 0 { span.first } else { span.last })
-      .fold(init=if step > 0 { axis.limit + 1 } else { 0 }, (a, b) => {
+  let skip_hidden = (axis : Axis, start : Int32) => {
+    let mut cur = start
+    while axis.size(cur) == 0 {
+      let next = if axis.spans
+        .iter()
+        .find_first(span => {
+          span.first <= cur && cur <= span.last && span.size == 0
+        })
+        is Some(span) {
         if step > 0 {
-          a.min(b)
+          span.last + 1
         } else {
-          a.max(b)
+          span.first - 1
         }
-      })
-    } else {
-      value + step
+      } else if axis.default_size == 0 {
+        axis.spans
+        .iter()
+        .filter(span => {
+          span.size > 0 &&
+          (if step > 0 { span.first > cur } else { span.last < cur })
+        })
+        .map(span => if step > 0 { span.first } else { span.last })
+        .fold(init=if step > 0 { axis.limit + 1 } else { 0 }, (a, b) => {
+          if step > 0 {
+            a.min(b)
+          } else {
+            a.max(b)
+          }
+        })
+      } else {
+        cur + step
+      }
+      if next < 1 || next > axis.limit {
+        return None
+      }
+      cur = next
     }
-    if next < 1 || next > axis.limit {
+    Some(cur)
+  }
+  if horizontal {
+    guard skip_hidden(sheet.dimensions.columns, value) is Some(next) else {
       return self.query()
     }
     value = next
+  } else {
+    let current_window_version = match self.row_blocks {
+      Some(blocks) if blocks.part == sheet.id => blocks.window_version
+      _ => 0
+    }
+    let matching_grid = match self.grid {
+      Some(grid) if grid.revision == self.revision &&
+        grid.window_version == current_window_version &&
+        grid.sheet == sheet.id => Some(grid)
+      _ => None
+    }
+    let mut row_axis = match matching_grid {
+      Some(grid) => grid.dimensions.rows
+      None => sheet.dimensions.rows
+    }
+    if self.row_blocks is Some(blocks) &&
+      blocks.part == sheet.id &&
+      blocks.zero_height {
+      row_axis = dimensions_with_axis_spans(
+          { ..sheet.dimensions, rows: row_axis, },
+          blocks.visible_row_spans,
+        ).rows
+    }
+    let sparse = self.is_sparse_sheet(sheet.id)
+    let mut found = false
+    for _probe in 0..<64 {
+      guard skip_hidden(row_axis, value) is Some(next) else {
+        return self.query()
+      }
+      value = next
+      if !sparse ||
+        self.sparse_range_resident(sheet.id, {
+          top: value,
+          bottom: value,
+          left: 1,
+          right: 1,
+        }) ||
+        (matching_grid is Some(g) && g.visible_cells.any(a => a.row == value)) {
+        found = true
+        break
+      }
+      let probe_range : Range = if step > 0 {
+        {
+          top: value,
+          bottom: (value + 63).min(row_axis.limit),
+          left: 1,
+          right: 1,
+        }
+      } else {
+        { top: (value - 63).max(1), bottom: value, left: 1, right: 1, }
+      }
+      let raw = self.read_sparse_rect_raw(
+        sheet_idx,
+        probe_range,
+        max_cells=1,
+        wanted_coords=Some(Set([])),
+        collect_row_meta=true,
+        cache_tag=8,
+      )
+      if raw.hidden_rows.contains(value) {
+        let hidden_map : Map[Int32, Double] = Map([])
+        for r in raw.hidden_rows {
+          hidden_map[r] = 0.0
+        }
+        row_axis = dimensions_with_row_heights(
+            { ..sheet.dimensions, rows: row_axis, },
+            hidden_map,
+          ).rows
+        continue
+      }
+      found = true
+      break
+    }
+    if !found && row_axis.size(value) == 0 {
+      @failure.reject(
+        "limit-exceeded", "Navigation skipped too many non-resident hidden rows",
+      )
+    }
   }
   focus = if horizontal {
     { ..focus, column: value, }

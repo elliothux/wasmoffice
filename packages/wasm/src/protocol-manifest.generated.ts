@@ -93,6 +93,16 @@ export interface ProtocolReaderMetricsResult {
   readonly peakRangeBytes: number;
   readonly peakEntryCacheBytes: number;
   readonly peakInflateBufferBytes: number;
+  readonly compressedReadBytes: number;
+  readonly inflatedBytes: number;
+  readonly rereadInflatedBytes: number;
+  readonly peakRowBlockBytes: number;
+  readonly peakDictionaryBytes: number;
+  readonly peakOutputBufferBytes: number;
+  readonly scanBytes: number;
+  readonly residentBytes: number;
+  readonly materializedSheet: boolean;
+  readonly recoveryHits: number;
 }
 
 export interface ProtocolRecoveryPointResult {

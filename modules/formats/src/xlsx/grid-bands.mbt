@@ -262,6 +262,8 @@ fn Session::paint_grid(
   editing_shape_text : String?,
   screen_scale : Double?,
   compact_cells : Bool,
+  extra_cells~ : Map[(Int32, Int32), Cell]? = None,
+  extra_row_styles~ : Map[Int32, Int32]? = None,
 ) -> (
   Array[@layout.PositionedPrimitive],
   Array[(PaintedCell, Int32)],
@@ -347,6 +349,8 @@ fn Session::paint_grid(
             conditional,
             work,
             compact=compact_cells,
+            extra_cells~,
+            extra_row_styles~,
           )
         }) {
         let address = item.address

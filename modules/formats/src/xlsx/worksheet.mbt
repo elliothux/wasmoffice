@@ -48,6 +48,9 @@ priv struct Sheet {
   zoom_scale : Int32
   sparklines : Sparklines
   deferred : Bool
+  sparse_edits : @sorted_map.SortedMap[(Int32, Int32), SparseCellEdit]
+  sparse_cache_edits : @sorted_map.SortedMap[(Int32, Int32), Value]
+  sparse_audit : SparseAudit?
 }
 
 ///|
@@ -98,6 +101,9 @@ fn Sheet::read(
   style_count : Int32,
   tree~ : Tree = Tree::new(document),
   dynamic_indices~ : Set[String]? = None,
+  initial_row~ : Int32 = 0,
+  known_shared~ : Map[Int32, (Address, Range, String)] = Map([]),
+  partial_window~ : Bool = false,
 ) -> Sheet raise @failure.Failure {
   if tree.sheet_root().name == "chartsheet" {
     return read_chart_sheet(id, name, state, tree)
@@ -158,7 +164,7 @@ fn Sheet::read(
       }
     }
   }
-  let mut previous_row = 0
+  let mut previous_row = initial_row
   for row in tree.all(data.id, "row") {
     guard rows.length() < 100000 else {
       @failure.reject(
@@ -245,12 +251,12 @@ fn Sheet::read(
   }
   let primary = primary_view(tree)
   let protection_reason = sheet_protection_reason(tree, root.id)
-  let dimensions = read_dimensions(tree, root, data)
+  let dimensions = read_dimensions(tree, root, data, initial_row~)
   let frozen = read_frozen(tree)
   let view = read_view(primary)
   let zoom_scale = view_zoom_scale(primary)
   let sparklines = read_sparklines(tree, name, merges)
-  expand_shared(cells, id, tree)
+  expand_shared(cells, id, tree, known_shared~, partial_window~)
   let mut has_validation_markup = false
   let mut has_hyperlink_markup = false
   let mut has_conditional_markup = false
@@ -291,6 +297,9 @@ fn Sheet::read(
     zoom_scale,
     sparklines,
     deferred: false,
+    sparse_edits: @sorted_map.SortedMap([]),
+    sparse_cache_edits: @sorted_map.SortedMap([]),
+    sparse_audit: None,
   }
 }
 
@@ -352,7 +361,19 @@ fn Tree::read_cell(
       rich = is_rich
       Text(text)
     }
-    "str" => raw.map(value => Value::Text(decode_text(value))).unwrap_or(Blank)
+    "str" =>
+      raw
+      .map(value => {
+        guard value.length() <= MaxEncodedCellTextUnits else {
+          @failure.reject("limit-exceeded", "Cell string exceeds budget")
+        }
+        let decoded = decode_text(value)
+        guard decoded.length() <= 32767 else {
+          @failure.reject("limit-exceeded", "Cell string exceeds budget")
+        }
+        Value::Text(decoded)
+      })
+      .unwrap_or(Blank)
     _ => raw.map(value => Value::Text(value)).unwrap_or(Blank)
   }
   let formula_node = tree.one(node.id, "f")
@@ -460,9 +481,14 @@ fn Sheet::query_cell(
   calculation_reason~ : String,
   hide_formula~ : Bool,
   spill? : QuerySpill,
+  cell_override~ : Cell? = None,
+  style_override~ : Int32? = None,
 ) -> QueryCell raise @failure.Failure {
   let key = address.name()
-  let cell = self.cells.get(key)
+  let cell = match cell_override {
+    Some(_) => cell_override
+    None => self.cells.get(key)
+  }
   let value = cell.map(cell => cell.value).unwrap_or(Blank)
   let formula = cell.bind(cell => cell.formula)
   let hide_formula = self.locked && hide_formula && formula is Some(_)
@@ -471,7 +497,7 @@ fn Sheet::query_cell(
     address: key,
     row: address.row,
     column: address.column,
-    style: self.style_at(address),
+    style: style_override.unwrap_or(self.style_at(address)),
     value,
     input: if spill is Some({ shadow: true, .. }) {
       calculated.unwrap_or(value).display()

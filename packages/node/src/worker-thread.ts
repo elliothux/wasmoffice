@@ -683,10 +683,12 @@ async function handleRequest(
             } else {
               s.beginStream(msg.revision);
             }
-          } else if (entry.format === "pptx") {
-            (entry.session as PptxSession).beginStream(msg.revision);
+          } else if (entry.format === "pptx" || entry.format === "xlsx") {
+            (entry.session as PptxSession | XlsxSession).beginStream(
+              msg.revision,
+            );
           } else {
-            (entry.session as FoundationSession | XlsxSession).beginStream();
+            (entry.session as FoundationSession).beginStream();
           }
           return { ok: true };
         });

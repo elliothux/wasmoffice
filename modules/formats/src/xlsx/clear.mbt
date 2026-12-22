@@ -5,12 +5,16 @@ pub fn Session::clear(
   revision : Int32,
   mode~ : String = "contents",
 ) -> Json raise @failure.Failure {
+  if mode == "contents" {
+    self.check_revision(
+      revision,
+      complete=!self.is_sparse_sheet(self.selection.0),
+    )
+    return self.clear_contents(revision)
+  }
   self.check_revision(revision)
   guard ["contents", "formats", "all"].contains(mode) else {
     @failure.reject("invalid-operation", "Unknown cell clearing mode")
-  }
-  if mode == "contents" {
-    return self.clear_contents(revision)
   }
   let (id, selected) = self.selection
   let index = self.sheet_index(id)

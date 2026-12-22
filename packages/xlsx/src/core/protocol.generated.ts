@@ -1287,7 +1287,7 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   setPictureXlsx: { wire: "setPictureXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetPictureXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setXlsxFormula: { wire: "setXlsxFormula", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "SetXlsxFormulaRequest", result: "XlsxCellEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   applyXlsxFormat: { wire: "applyXlsxFormat", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ApplyXlsxFormatRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
-  beginXlsxStream: { wire: "beginXlsxStream", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "StreamBeginResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  beginXlsxStream: { wire: "beginXlsxStream", visibility: "InternalTransport", access: "Lifecycle", revision: "ExplicitRevision", batchable: false, request: "RevisionRequest", result: "StreamBeginResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   cancelXlsxRange: { wire: "cancelXlsxRange", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "UnitResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deleteShapeXlsx: { wire: "deleteShapeXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxObjectIdRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deleteXlsxChart: { wire: "deleteXlsxChart", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxObjectIdRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1390,7 +1390,7 @@ export interface ProtocolXlsxRequestMap {
   readonly setPictureXlsx: ProtocolSetPictureXlsxRequest;
   readonly setXlsxFormula: ProtocolSetXlsxFormulaRequest;
   readonly applyXlsxFormat: ProtocolApplyXlsxFormatRequest;
-  readonly beginXlsxStream: ProtocolEmptyRequest;
+  readonly beginXlsxStream: ProtocolRevisionRequest;
   readonly cancelXlsxRange: ProtocolEmptyRequest;
   readonly deleteShapeXlsx: ProtocolXlsxObjectIdRequest;
   readonly deleteXlsxChart: ProtocolXlsxObjectIdRequest;

@@ -4,7 +4,10 @@ import {
   DocumentError,
   type Budget,
 } from "@wasmoffice/wasm/abi/session";
-import type { StreamChunk } from "@wasmoffice/wasm/range-session";
+import type {
+  EngineReaderMetrics,
+  StreamChunk,
+} from "@wasmoffice/wasm/range-session";
 import type { XlsxGoalSeekResult } from "./xlsx-what-if.js";
 import { checkXlsxByteInput, type XlsxInputLimits } from "./xlsx.js";
 import {
@@ -66,11 +69,7 @@ export class XlsxSession extends OfficeSession<XlsxInputLimits> {
   }
 
   /** @internal Used by the file-owning Worker. */
-  readerMetrics(): {
-    peakRangeBytes: number;
-    peakEntryCacheBytes: number;
-    peakInflateBufferBytes: number;
-  } {
+  readerMetrics(): EngineReaderMetrics {
     return this.call({ operation: "readerMetricsXlsx" });
   }
 
@@ -85,8 +84,8 @@ export class XlsxSession extends OfficeSession<XlsxInputLimits> {
   }
 
   /** @internal Used by the file-owning Worker. */
-  beginStream(): void {
-    this.call({ operation: "beginXlsxStream" });
+  beginStream(revision: number): void {
+    this.call({ operation: "beginXlsxStream", revision });
   }
 
   /** @internal Used by the file-owning Worker. */

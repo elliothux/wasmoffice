@@ -234,6 +234,9 @@ fn Sheet::style_at(
   self : Sheet,
   address : Address,
 ) -> Int32 raise @failure.Failure {
+  if self.sparse_edits.get((address.row, address.column)) is Some(edit) {
+    return edit.style()
+  }
   self.cells
   .get(address.name())
   .map(cell => cell.style)
