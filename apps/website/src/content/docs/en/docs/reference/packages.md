@@ -3,7 +3,7 @@ title: Packages & Exports
 description: Summary of all public wasmoffice workspace packages, subpath exports, and responsibility boundaries.
 ---
 
-All nine packages below are on npm at `0.0.1`. Pin matching versions while the SDK is a work in progress.
+All nine packages below are on npm at `0.0.2`. Pin matching versions while the SDK is a work in progress.
 
 | Package | Subpaths / Primary Exports | Responsibility |
 | --- | --- | --- |

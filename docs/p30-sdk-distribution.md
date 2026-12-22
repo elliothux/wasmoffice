@@ -140,3 +140,15 @@ React 包名落在已占用的 `@wasmoffice/*` 组织内，不需要额外占名
 - **未执行与延后项**：
   - 尚未发布至 npm、未部署 Cloudflare、未发布 mooncakes `wasmoffice/bridge`（5 个内部私有模块）。
   - 全量循环（`bun run test`）与外部语料原件尚未执行/延后；隔离安装使用本地 `file:` tarball 执行 `npm install`，未执行基于锁文件的 `npm ci` 重装。
+
+## 0.0.2 候选打包与隔离 `npm ci` 验收（2026-12-23）
+
+- **版本与 ABI**：`sdk-release.json`、九个发布包、`devtools`、`apps/website`、`bun.lock` 及中英文安装示例已同步至 `0.0.2`（ABI `19`），保留前述 `0.0.1` 发布记录作为基线对照。
+- **本版相对 `0.0.1` 的核心变更**：纳入 P25–P30 功能（`inspect.wasm`、`inspect`/`openDocument`、无 DOM CPU 绘制、流式提取与 `reveal()`、`probeRuntime`、统一 React `OfficeEditor`/`OfficeViewer`、`host-bridge`、ZIP64 流式写入器）以及多轮评审修复（25,000 行稀疏表零跳行、PDF 延迟解码与软遮罩峰值预算、XLSX 多选区精确回滚、Viewer 不可升级只读锁等）。
+- **本地候选 `pack:sdk`（v`0.0.2`，ABI `19`，9 个 tarball）**：
+  - 引擎体积（`asset-manifest.json`）：`docx.wasm` 5,241,598 B、`xlsx.wasm` 4,686,877 B、`pptx.wasm` 5,168,270 B、`pdf.wasm` 8,876,715 B、`inspect.wasm` 210,236 B。
+  - Tarball（`size` / `unpackedSize` / `files`）：`wasm` 16,280,605 / 37,524,500 / 97；`web-core` 208,450 / 845,790 / 168；`ui` 331,113 / 1,528,695 / 222；`docx` 276,831 / 1,441,752 / 274；`xlsx` 391,385 / 1,861,282 / 277；`pptx` 419,564 / 1,814,334 / 265；`pdf` 220,086 / 1,039,279 / 139；`node` 177,072 / 850,504 / 98；`react` 556,882 / 3,090,443 / 602。
+- **隔离 `npm ci` 与 `test-lab/` 验收**：
+  - 隔离 Node 26 工程完成 `npm install -> rm -rf node_modules -> npm ci`，验证 `Docx.create()` / `openDocument()` 与 `Xlsx` 公式 `=A1+B1`（`42`）。
+  - 隔离 React 19 工程完成 `npm install -> rm -rf node_modules -> npm ci`，`wasmoffice-assets copy --out public/wasmoffice` 复制 20 份资产（`0.0.2`, ABI `19`）。
+  - `test-lab/` 静态检查（1,140 文件，0 警告/0 错误）与集成测试 `p24-local-delivery`、`ui-package`、`node-sdk-regressions`、`p30-distribution` 18/18 通过（3,472 次断言）。

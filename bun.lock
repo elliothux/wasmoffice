@@ -33,7 +33,7 @@
     },
     "apps/website": {
       "name": "@wasmoffice/website",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
         "@wasmoffice/docx": "workspace:*",
         "@wasmoffice/node": "workspace:*",
@@ -75,9 +75,9 @@
     },
     "packages/devtools": {
       "name": "@wasmoffice/devtools",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "devDependencies": {
-        "@wasmoffice/web-core": "0.0.1",
+        "@wasmoffice/web-core": "0.0.2",
       },
       "peerDependencies": {
         "react": "19.3.1",
@@ -86,63 +86,63 @@
     },
     "packages/docx": {
       "name": "@wasmoffice/docx",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
-        "@wasmoffice/wasm": "0.0.1",
-        "@wasmoffice/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.2",
+        "@wasmoffice/web-core": "0.0.2",
       },
     },
     "packages/node": {
       "name": "@wasmoffice/node",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
-        "@wasmoffice/docx": "0.0.1",
-        "@wasmoffice/pdf": "0.0.1",
-        "@wasmoffice/pptx": "0.0.1",
-        "@wasmoffice/wasm": "0.0.1",
-        "@wasmoffice/xlsx": "0.0.1",
+        "@wasmoffice/docx": "0.0.2",
+        "@wasmoffice/pdf": "0.0.2",
+        "@wasmoffice/pptx": "0.0.2",
+        "@wasmoffice/wasm": "0.0.2",
+        "@wasmoffice/xlsx": "0.0.2",
       },
     },
     "packages/pdf": {
       "name": "@wasmoffice/pdf",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
-        "@wasmoffice/wasm": "0.0.1",
-        "@wasmoffice/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.2",
+        "@wasmoffice/web-core": "0.0.2",
       },
     },
     "packages/pptx": {
       "name": "@wasmoffice/pptx",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
-        "@wasmoffice/wasm": "0.0.1",
-        "@wasmoffice/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.2",
+        "@wasmoffice/web-core": "0.0.2",
       },
     },
     "packages/react": {
       "name": "@wasmoffice/react",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
-        "@wasmoffice/docx": "0.0.1",
-        "@wasmoffice/pdf": "0.0.1",
-        "@wasmoffice/pptx": "0.0.1",
-        "@wasmoffice/wasm": "0.0.1",
-        "@wasmoffice/web-core": "0.0.1",
-        "@wasmoffice/xlsx": "0.0.1",
+        "@wasmoffice/docx": "0.0.2",
+        "@wasmoffice/pdf": "0.0.2",
+        "@wasmoffice/pptx": "0.0.2",
+        "@wasmoffice/wasm": "0.0.2",
+        "@wasmoffice/web-core": "0.0.2",
+        "@wasmoffice/xlsx": "0.0.2",
       },
       "peerDependencies": {
-        "@wasmoffice/ui": "0.0.1",
+        "@wasmoffice/ui": "0.0.2",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
     },
     "packages/ui": {
       "name": "@wasmoffice/ui",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
         "@base-ui/react": "1.9.0",
-        "@wasmoffice/wasm": "0.0.1",
-        "@wasmoffice/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.2",
+        "@wasmoffice/web-core": "0.0.2",
       },
       "peerDependencies": {
         "react": "19.3.1",
@@ -151,24 +151,24 @@
     },
     "packages/wasm": {
       "name": "@wasmoffice/wasm",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "bin": {
         "wasmoffice-assets": "./dist/copy-assets.js",
       },
     },
     "packages/web-core": {
       "name": "@wasmoffice/web-core",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
-        "@wasmoffice/wasm": "0.0.1",
+        "@wasmoffice/wasm": "0.0.2",
       },
     },
     "packages/xlsx": {
       "name": "@wasmoffice/xlsx",
-      "version": "0.0.1",
+      "version": "0.0.2",
       "dependencies": {
-        "@wasmoffice/wasm": "0.0.1",
-        "@wasmoffice/web-core": "0.0.1",
+        "@wasmoffice/wasm": "0.0.2",
+        "@wasmoffice/web-core": "0.0.2",
       },
     },
   },
