@@ -5,5 +5,5 @@ import {
   "moonbitlang/x/crypto",
   "moonbit-community/flate",
   "moonbit-community/flate/checksum",
-  "shunge/image" @raster,
+  "wasmoffice/image" @raster,
 }

@@ -1,8 +1,12 @@
 name = "wasmoffice/core"
 
-version = "0.0.1"
+version = "0.0.2"
 
 license = "Apache-2.0"
+
+repository = "https://github.com/elliothux/wasmoffice"
+
+description = "Core bounded archive, XML, OPC, text, failure, and format-probe primitives for wasmoffice."
 
 source = "src"
 

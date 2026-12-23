@@ -173,3 +173,21 @@ React 包名落在已占用的 `@wasmoffice/*` 组织内，不需要额外占名
   - 隔离 Node 26 工程完成 `npm install -> rm -rf node_modules -> npm ci`，验证 `Docx.create()` / `openDocument()` 与 `Xlsx` 公式 `=A1+B1`（`42`）。
   - 隔离 React 19 工程完成 `npm install -> rm -rf node_modules -> npm ci`，`wasmoffice-assets copy --out public/wasmoffice` 复制 20 份资产（`0.0.2`, ABI `19`）。
   - `test-lab/` 静态检查（1,140 文件，0 警告/0 错误）与集成测试 `p24-local-delivery`、`ui-package`、`node-sdk-regressions`、`p30-distribution` 18/18 通过（3,472 次断言）。
+
+## P30.5 mooncakes 边界与补充验收（2026-12-23）
+
+- **P30.5 mooncakes（公开模块发布完成）**：
+  - 使用临时 `MOON_HOME` 写入 `credentials.json` 后，`moon whoami` 返回 `Logged in as wasmoffice`（未修改本机 `~/.moon`）。
+  - 已将全部 8 个 `modules/*/moon.mod` 对齐至 `0.0.2`（`core`/`layout`/`protocol`/`formats`/`sdk`/`bridge` 补充 `repository` 与 `description`，保持 public）。
+  - **已公开发布 3 个 patched 依赖 fork（保留原 `LICENSE`/`NOTICE`）**：`wasmoffice/harfbuzz@0.1.0`（Apache-2.0）、`wasmoffice/pdflite@0.3.8`（Apache-2.0）、`wasmoffice/image@0.2.1`（MIT）。
+  - **消除 legacy `moon.mod.json` 传递依赖**：`modules/layout/moon.mod` 升级至 `Milky2018/moon_cosmic@0.3.10`（移除对旧版 `moonbit-community/harfbuzz@0.1.0` 的依赖）、`Milky2018/moon_skrifa@0.2.0`、`Milky2018/moon_zeno@0.1.6`、`moonbitlang/x@0.5.9`，并适配 [screen-outline.mbt](../modules/layout/src/screen-outline.mbt) 的 raising API；`modules/formats/moon.mod` 通过 MVS 提升 `moonbitlang/quickcheck@0.15.2`（替代 `moonbit-community/html@0.2.1` 传递引入的 `0.14.0`）。已从 [prepare-dependencies.mbtx](../tools/prepare-dependencies.mbtx) 移除上述 4 项已吸收/升级的本地补丁步骤。
+  - **已公开发布全部 6 个 SDK 基础模块**：`wasmoffice/core@0.0.2`、`wasmoffice/protocol@0.0.2`、`wasmoffice/layout@0.0.2`、`wasmoffice/formats@0.0.2`、`wasmoffice/sdk@0.0.2`、`wasmoffice/bridge@0.0.2`。
+  - **校验结果**：9 个模块 `https://mooncakes.io/api/v0/manifest/wasmoffice/<mod>@<ver>` 全部返回 HTTP `200`；`moon test --target wasm-gc -p wasmoffice/layout -p wasmoffice/formats/pdf -p wasmoffice/bridge/inspect` 通过（42/42）；隔离工程 `moon new consumer && moon add wasmoffice/bridge@0.0.2 && moon check` 仅用 registry 模块通过。
+- **线上 `wasmoffice.dev` 与 `npm @wasmoffice/wasm@0.0.2` 负例检查**：
+  - 从 `https://registry.npmjs.org` 隔离安装 `@wasmoffice/wasm@0.0.2` 与 `@wasmoffice/node@0.0.2`（Node.js `26.15.1`）。
+  - 线上 `https://wasmoffice.dev/wasmoffice/asset-manifest.json`（`200`）的版本（`0.0.2`）、ABI（`19`）与五份引擎 SHA-256 与 npm 包逐字节一致，`inspect.wasm`（210,032 B）下载校验通过。
+  - `cdnAssets` 负例全部通过：错版（`0.0.1`）在发请求前拒绝（`engine-load`）、篡改摘要拒绝（`engine-load`）、跨版本清单拒绝（`engine-load`）、离线网络失败正常拒绝，`evictCachedEngine` 正常导出。
+  - **版本化路径修复（待部署 `release` 分支生效）**：线上实测 `https://wasmoffice.dev/wasmoffice/0.0.2/asset-manifest.json` 返回 `404`。已在 [cloudflare.config.ts](../apps/website/cloudflare.config.ts) 增加 `"/wasmoffice/*/*"` `runWorkerFirst`，并在 [worker.ts](../apps/website/src/worker.ts) 将匹配当前 `sdkVersion` 的 `/wasmoffice/<sdkVersion>/*` 请求重写至 `/wasmoffice/*`（非法路径与不匹配版本返回 `404`）。`bun run --filter @wasmoffice/website typecheck` 与 `bun run website:build` 通过（232 页面，Worker bundle 构建成功）。
+- **上游原件往返与保存流首块取消重试（npm `@wasmoffice/node@0.0.2`）**：
+  - `test-lab/cases/p16-p19` 全量原件清单指向外部仓库，本机改用 `test-lab/fixtures/upstream/` 既有四份原件：`tdf134569_nestedTable.docx`（P14）、`Shared_formulas.xlsx`（P14）、`tdf148921.pptx`（P19）、`rotated_text_90.pdf`（P14）。
+  - 四格式全部通过 `inspect(quick)` → `openDocument` → `renderThumbnail` → `blocks()` → `saveTo` 首块取消 → `saveBytes` 重试 → `unzip -tq` / `qpdf --check` → 重开缩略图。

@@ -56,23 +56,7 @@ fn apply_edits(source : String, edits : Array[Json]) -> String raise {
 ///|
 // shortcut: remove these patches when a pinned upstream release covers the documented gaps.
 async fn main {
-  prepare_legacy_dependency("moonbit-community", "harfbuzz", "0.1.0")
   prepare_legacy_dependency("moonbitlang", "quickcheck", "0.14.0")
-  @shell.Cmd("moon", ["check", "--target", "wasm-gc", "--dry-run"])
-  .output()
-  .check()
-  apply_patches(
-    "tools/harfbuzz-patches/", "moonbit-community/harfbuzz@0.1.0", ".mooncakes/moonbit-community/harfbuzz/src/",
-  )
-  apply_patches(
-    "tools/pdflite-patches/", "moonbitlang/pdflite@0.3.8", ".mooncakes/moonbitlang/pdflite/",
-  )
-  apply_patches(
-    "tools/image-patches/", "shunge/image@0.2.1", ".mooncakes/shunge/image/",
-  )
-  apply_patches(
-    "tools/skrifa-patches/", "Milky2018/moon_skrifa@0.1.11", ".mooncakes/Milky2018/moon_skrifa/src/",
-  )
   @shell.Cmd("moon", ["check", "--target", "wasm-gc", "--dry-run"])
   .output()
   .check()

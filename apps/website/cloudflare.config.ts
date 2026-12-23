@@ -12,6 +12,7 @@ export default defineConfig({
       runWorkerFirst: [
         "/",
         "/api/*",
+        "/wasmoffice/*/*",
         "/ja/docs",
         "/ja/docs/*",
         "/ko/docs",

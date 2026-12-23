@@ -51,15 +51,17 @@ fn screen_hints(
   ppem : Double,
   options : @outline.HintingOptions,
 ) -> (@outline.OutlineGlyphCollection, @outline.HintingInstance)? {
-  match
+  try
     @outline.HintingInstance::create(
       outlines,
       @moon_skrifa.Size(ppem),
       @moon_skrifa.LocationRef::default(),
       options,
-    ) {
-    Ok(hints) => Some((outlines, hints))
-    Err(_) => None
+    )
+  catch {
+    _ => None
+  } noraise {
+    hints => Some((outlines, hints))
   }
 }
 
@@ -77,8 +79,10 @@ fn TextProbe::cache_screen_outline(
     return
   }
   let pen = @outline.SvgPen::with_precision(6)
-  guard shape.draw(@outline.DrawSettings::hinted(hints, false), pen) is Ok(_) else {
-    return
+  try shape.draw(@outline.DrawSettings::hinted(hints, false), pen) catch {
+    _ => return
+  } noraise {
+    _ => ()
   }
   let path = pen.to_string()
   if path.length() <= limit - self.outline_bytes {

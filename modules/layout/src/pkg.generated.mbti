@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/layout"
 
 import {
@@ -33,7 +33,7 @@ pub const PageBorderSideCount : Int32 = 4
 
 pub const PageColumnCount : Int32 = 12
 
-pub const RADIAL_GRADIENT_INNER_RADIUS : Double = 2.83464566929
+pub const RADIAL_GRADIENT_INNER_RADIUS : Double = 2.8346456692913389
 
 pub const TabStopCount : Int32 = 64
 
