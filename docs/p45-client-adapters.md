@@ -2,7 +2,7 @@
 
 验证自定义元素及候选桌面和移动宿主。
 
-状态为 `research`。功能优先级 P2。依赖 [P23](implemented/p23-web-commands-and-react.md)、[P29](p29-runtime-embedding.md)、[P31](p31-viewport-interaction.md)，原生另需 [P38](p38-native-raster.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `research`。功能优先级 P2。依赖 [P23](implemented/p23-web-commands-and-react.md)、[P29](implemented/p29-runtime-embedding.md)、[P31](p31-viewport-interaction.md)，原生另需 [P38](p38-native-raster.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 研究目标与决策
 

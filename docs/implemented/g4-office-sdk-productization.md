@@ -239,7 +239,7 @@ flowchart BT
 
 清单不能自动引入远程字体、遥测或转换服务。若宿主选择 CDN，来源由宿主明确配置。打包示例说明 MIME、CSP、Worker URL、资源路径与离线缓存要求。纯逻辑入口导入时不能触发浏览器资源获取。
 
-WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他 JS 运行时见 [P29](../p29-runtime-embedding.md)，原生接口按 [P37](../p37-native-cli.md) 验证，不泛称“任意 WASM runtime 可运行”。
+WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他 JS 运行时见 [P29](p29-runtime-embedding.md)，原生接口按 [P37](../p37-native-cli.md) 验证，不泛称“任意 WASM runtime 可运行”。
 
 ### 6.3 一份命令状态服务所有 UI
 

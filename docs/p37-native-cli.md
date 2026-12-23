@@ -2,7 +2,7 @@
 
 无浏览器批量检查、提取、编辑和转换。
 
-状态为 `planned`。功能优先级 P2。依赖 [R2](implemented/r2-architecture-and-performance.md)、[P21](implemented/p21-typed-command-protocol.md)、[P34](p34-atomic-batches-and-plugins.md)、[P26](p26-unified-document-api.md)、[P28](p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [R2](implemented/r2-architecture-and-performance.md)、[P21](implemented/p21-typed-command-protocol.md)、[P34](p34-atomic-batches-and-plugins.md)、[P26](implemented/p26-unified-document-api.md)、[P28](implemented/p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与目标
 

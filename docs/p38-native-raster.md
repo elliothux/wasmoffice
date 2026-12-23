@@ -2,7 +2,7 @@
 
 同一场景在首个原生宿主中输出图像。
 
-状态为 `planned`。功能优先级 P2。依赖 [P27](p27-headless-rendering.md)、[P37](p37-native-cli.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P27](implemented/p27-headless-rendering.md)、[P37](p37-native-cli.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 

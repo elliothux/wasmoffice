@@ -2,7 +2,7 @@
 
 对照两份 DOCX 并跳转到具体差异。
 
-状态为 `planned`。功能优先级 P2。依赖 [P17](implemented/p17-docx-layout-cjk-and-controls.md)、[P21](implemented/p21-typed-command-protocol.md)、[P28](p28-structured-extraction.md)、[P34](p34-atomic-batches-and-plugins.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P17](implemented/p17-docx-layout-cjk-and-controls.md)、[P21](implemented/p21-typed-command-protocol.md)、[P28](implemented/p28-structured-extraction.md)、[P34](p34-atomic-batches-and-plugins.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 

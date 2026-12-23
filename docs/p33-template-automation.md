@@ -2,7 +2,7 @@
 
 ERP 和自动化任务从一份模板批量生成合同、报表、演示稿与表单副本。
 
-状态为 `planned`。功能优先级 P2。依赖 [P22](implemented/p22-node-sdk.md)、[P26](p26-unified-document-api.md)、[P28](p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P22](implemented/p22-node-sdk.md)、[P26](implemented/p26-unified-document-api.md)、[P28](implemented/p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 调用合同（拟议）
 

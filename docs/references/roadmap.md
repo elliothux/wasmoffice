@@ -57,12 +57,12 @@
 | [P22 Node.js SDK](../implemented/p22-node-sdk.md) | 从 Node.js 打开、编辑、保存与转换四格式文件 | P0 | `implemented`。P21 |
 | [P23 Web 命令与 React SDK](../implemented/p23-web-commands-and-react.md) | 通过稳定的组件、实例和命令接口嵌入编辑器 | P0 | `implemented`。P21 |
 | [P24 Node.js 与 React SDK 本地交付](../implemented/p24-sdk-local-delivery.md) | 在两个独立工程安装归档，用同一份文件跨端往返 | P0 | `implemented`。P22、P23 |
-| [P25 XLSX 大表回访、局部编辑与流式保存](../implemented/p25-xlsx-sparse-streaming.md) | 编辑首屏单元格，回访远行，安全保存并恢复 | P1 | `implemented`。上游定向与新套件通过，待全量 loop 与正式发布。P15、P16 |
-| [P26 统一文档 API 与格式识别](../p26-unified-document-api.md) | 网盘和文档管理系统用同一入口检查文件，按格式进入预览或编辑 | P0 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P21、P22、P23、P24 |
-| [P27 无 DOM 绘制与缩略图](../p27-headless-rendering.md) | 服务端直接从原文件生成缩略图、指定区域和多页图像 | P0 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P22、P26 |
-| [P28 结构化提取、遍历、搜索与定位](../p28-structured-extraction.md) | 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮 | P0 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P25、P26 |
-| [P29 运行时兼容与第三方嵌入](../p29-runtime-embedding.md) | 宿主在加载前探测能力，离线嵌入编辑器并在保存失败后恢复 | P1 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P24、P26、P27、P28 |
-| [P30 npm 分发、快速开始与外部工程验收](../p30-sdk-distribution.md) | 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件 | P0 | 工作树已实现，`test-lab/` 定向与新套件通过；待全量 loop 与正式发布。P24、P29 |
+| [P25 XLSX 大表回访、局部编辑与流式保存](../implemented/p25-xlsx-sparse-streaming.md) | 编辑首屏单元格，回访远行，安全保存并恢复 | P1 | `implemented`（随 `0.0.2` 发布）。P15、P16 |
+| [P26 统一文档 API 与格式识别](../implemented/p26-unified-document-api.md) | 网盘和文档管理系统用同一入口检查文件，按格式进入预览或编辑 | P0 | `implemented`（随 `0.0.2` 发布）。P21、P22、P23、P24 |
+| [P27 无 DOM 绘制与缩略图](../implemented/p27-headless-rendering.md) | 服务端直接从原文件生成缩略图、指定区域和多页图像 | P0 | `implemented`（随 `0.0.2` 发布）。P22、P26 |
+| [P28 结构化提取、遍历、搜索与定位](../implemented/p28-structured-extraction.md) | 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮 | P0 | `implemented`（随 `0.0.2` 发布）。P25、P26 |
+| [P29 运行时兼容与第三方嵌入](../implemented/p29-runtime-embedding.md) | 宿主在加载前探测能力，离线嵌入编辑器并在保存失败后恢复 | P1 | `implemented`（随 `0.0.2` 发布；WebView2/Safari/WKWebView 未测）。P24、P26、P27、P28 |
+| [P30 npm 分发、快速开始与外部工程验收](../p30-sdk-distribution.md) | 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件 | P0 | `implemented`（npm `0.0.2` 与 Cloudflare 自动部署已上线；mooncakes 等延后）。P24、P29 |
 | [P31 分页复用、视口资源与交互](../p31-viewport-interaction.md) | 长文档连续编辑、跨页回访和命中保持一致 | P1 | `planned`。R3、P15、P23 |
 | [P32 Markdown 与 HTML 文件导入](../p32-markup-import.md) | 打开标记文件，编辑并另存为 DOCX | P2 | `planned`。P10、P15、P26 |
 | [P33 跨格式模板与批量生成](../p33-template-automation.md) | ERP 和自动化任务从一份模板批量生成合同、报表、演示稿与表单副本 | P2 | `planned`。P22、P26、P28 |

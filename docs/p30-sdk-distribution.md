@@ -2,7 +2,7 @@
 
 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
 
-状态为 `implemented`（npm 已正式发布 `0.0.2`，见下节发布记录；Cloudflare 部署与 mooncakes `wasmoffice/bridge` 等非 npm 渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（npm `0.0.2` 与 Cloudflare Workers Builds 自动部署均已上线，见[发布说明](releases/0.0.2.md)与下节发布记录；mooncakes `wasmoffice/bridge` 等延后渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## npm 0.0.2 发布记录
 
@@ -23,6 +23,7 @@
 发布后于 2026-12-22 UTC 在隔离目录直接从 `https://registry.npmjs.org` 安装验证：
 - Node.js `26.15.1` 安装 `@wasmoffice/node@0.0.2`（0 漏洞）：`Docx.create()`、`Xlsx` 公式 `=A1+B1` 计算得 `42`，写盘后 `inspect(saved, { mode: "quick" })` 与 `openDocument(saved)` 均返回 `xlsx` / `ok`。
 - React `19.3.1` 安装 `@wasmoffice/react@0.0.2`、`@wasmoffice/ui@0.0.2`、`@wasmoffice/wasm@0.0.2`（0 漏洞）：`wasmoffice-assets copy --out public/wasmoffice` 校验并复制 20 份资产（`version: "0.0.2"`, `abi: 19`）。
+- Cloudflare Workers Builds（`wasmoffice-website` 绑定 `release` 分支）于 `2026-12-22T20:15:22Z` 自动完成部署 `cd737b8b-b345-4741-a485-d8cd2ab3be05`：`https://wasmoffice.dev/wasmoffice/asset-manifest.json` 实测 `version: "0.0.2"`、`abi: 19`，`docx.wasm`/`xlsx.wasm`/`pptx.wasm`/`pdf.wasm`/`inspect.wasm` 体积与 SHA-256 与 npm `@wasmoffice/wasm@0.0.2` 逐字节一致。
 
 ## npm 0.0.1 发布记录（历史基线）
 

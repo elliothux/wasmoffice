@@ -24,15 +24,15 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 
 ## 当前 Wasm 引擎体积
 
-下表精确字节数取自 `0.0.2` 构建产物 `packages/wasm/dist/asset-manifest.json`。这些数值代表 Wasm 产物体积，不同于各 npm 包的 `unpackedSize`。
+下表精确字节数取自已发布的 Linux `0.0.2` `asset-manifest.json`（与 `@wasmoffice/wasm@0.0.2` 及 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 逐字节一致）。这些数值代表 Wasm 产物体积，不同于各 npm 包的 `unpackedSize`。
 
 | 产物 | 精确字节 | 约合体积 | 硬上限预算 |
 | --- | --- | --- | --- |
-| `docx.wasm` | 5,241,598 | 5.00 MiB | 16 MiB（16,777,216 B） |
-| `xlsx.wasm` | 4,686,877 | 4.47 MiB | 16 MiB（16,777,216 B） |
-| `pptx.wasm` | 5,168,270 | 4.93 MiB | 16 MiB（16,777,216 B） |
-| `pdf.wasm` | 8,876,715 | 8.47 MiB | 16 MiB（16,777,216 B） |
-| `inspect.wasm` | 210,236 | 205.3 KiB | 4 MiB（4,194,304 B） |
+| `docx.wasm` | 5,140,963 | 4.90 MiB | 16 MiB（16,777,216 B） |
+| `xlsx.wasm` | 4,582,525 | 4.37 MiB | 16 MiB（16,777,216 B） |
+| `pptx.wasm` | 5,065,654 | 4.83 MiB | 16 MiB（16,777,216 B） |
+| `pdf.wasm` | 8,778,356 | 8.37 MiB | 16 MiB（16,777,216 B） |
+| `inspect.wasm` | 210,032 | 205.1 KiB | 4 MiB（4,194,304 B） |
 
 ## 工作区 P25–P30 验证状态
 

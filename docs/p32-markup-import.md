@@ -2,7 +2,7 @@
 
 打开标记文件，编辑并另存为 DOCX。
 
-状态为 `planned`。功能优先级 P2。依赖 [P10](implemented/p10-docx-core.md)、[P15](implemented/p15-streaming-runtime-and-recovery.md)、[P26](p26-unified-document-api.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P10](implemented/p10-docx-core.md)、[P15](implemented/p15-streaming-runtime-and-recovery.md)、[P26](implemented/p26-unified-document-api.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 

@@ -2,7 +2,7 @@
 
 让扫描页可搜索，按建议修订正文和插入引文。
 
-状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P34](p34-atomic-batches-and-plugins.md)、[P28](p28-structured-extraction.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P34](p34-atomic-batches-and-plugins.md)、[P28](implemented/p28-structured-extraction.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
