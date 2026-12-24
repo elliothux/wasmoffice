@@ -62,6 +62,8 @@
 | P34 | [原子批量编辑与宿主插件](implemented/p34-atomic-batches-and-plugins.md) | `implemented`：四格式原子批次/崩溃重放与三层插件体系（工作树已验证，未发布 npm） |
 | P35 | [文档比较与差异定位](implemented/p35-document-diff.md) | `implemented`：DOCX 只读差异导航、XLSX 同值公式与 PPTX 移动配对（工作树已验证，未发布 npm） |
 | P36 | [本地审计与 AI 修改审阅](implemented/p36-reviewable-ai-edits.md) | `implemented`：四格式只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 插件包（工作树已验证，未发布 npm） |
+| P37 | [原生字节接口与 CLI](implemented/p37-native-cli.md) | `implemented`：C ABI 静态库、12 函数头文件与六子命令 CLI（工作树已验证，未发布二进制） |
+| P38 | [Rust 宿主与原生绘制](implemented/p38-native-raster.md) | `implemented`：`wasmoffice-host`、`tiny-skia` 25/25 操作码栅格器与三方像素对比（工作树已验证，未发布 crates.io） |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
 
@@ -72,8 +74,6 @@
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
 | P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.2` 与 Cloudflare 已上线；mooncakes 等延后） |
-| P37 | [原生字节接口与 CLI](p37-native-cli.md) | `planned` |
-| P38 | [Rust 宿主与原生绘制](p38-native-raster.md) | `planned` |
 | P39 | [Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | `planned` |
 | P40 | [OCR、校对与引文服务](p40-host-providers.md) | `planned` |
 | P41 | [PDF 验签与增量签署](p41-pdf-signatures.md) | `planned` |
@@ -107,7 +107,7 @@
 | --- | --- | --- |
 | G2 | [测试流水线与 Agent 改进闭环](implemented/g2-test-pipeline.md) | `implemented`：授权的本地 A–F、双路径报告、受控恢复、性能及 Docker 验收；不包含远端启用或盲测 |
 
-[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作。Node 无 DOM 绘制见 [P27](implemented/p27-headless-rendering.md)。CLI 与 Rust 原生绘制分别见 [P37](p37-native-cli.md) 和 [P38](p38-native-raster.md)。测试实现、数据与详细证据在私有 `test-lab/`。
+[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作。Node 无 DOM 绘制见 [P27](implemented/p27-headless-rendering.md)。CLI 与 Rust 原生绘制分别见 [P37](implemented/p37-native-cli.md) 和 [P38](implemented/p38-native-raster.md)。测试实现、数据与详细证据在私有 `test-lab/`。
 
 索引只维护入口与状态；产品合同归所属方案，文档规则归维护规范。历史测试结果不代表当前工作树已经验收。
 

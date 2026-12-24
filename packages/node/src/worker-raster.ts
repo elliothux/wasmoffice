@@ -116,6 +116,7 @@ export interface WorkerRasterSessionEntry {
   bundledProfile: Readonly<Record<string, string>> | null;
   customProfile: Record<string, string>;
   xlsxFontContextReady?: boolean;
+  xlsxOutlineFetchSeq?: number;
   cachedOutlines?: Map<string, string>;
 }
 
@@ -412,14 +413,17 @@ async function resolveMissingOutlines(
     const sheetId =
       typeof metaTarget.sheetId === "string" ? metaTarget.sheetId : undefined;
     if (sheetId) {
+      const refetchWidth = 91 + ((entry.xlsxOutlineFetchSeq ?? 0) & 1);
+      entry.xlsxOutlineFetchSeq = (entry.xlsxOutlineFetchSeq ?? 0) + 1;
       const vp = await host.runWithRanges(entry, signal, () =>
         s.execute({
           operation: "viewportXlsx",
           sheet: sheetId,
           scrollX: 0,
           scrollY: 0,
-          width: 90,
+          width: refetchWidth,
           height: 45,
+          reveal: false,
           profile,
         }),
       );

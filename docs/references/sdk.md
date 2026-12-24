@@ -116,7 +116,7 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 ### WasmGC 与传统 WASM
 
 - 传统 WASM 主要在线性内存中表示数据，由模块携带分配器、引用计数或 GC；WasmGC 使用运行时管理的结构体、数组和引用。MoonBit 同时提供相应编译目标。
-- 浏览器与 Node.js 首版共用 WasmGC 构建路径。传统 WASM 是 [P37](../p37-native-cli.md) 跨宿主遇到已证实的限制时再验证的编译选项，不提前建立双后端维护体系。
+- 浏览器与 Node.js 首版共用 WasmGC 构建路径。传统 WASM 是 [P37](../implemented/p37-native-cli.md) 跨宿主遇到已证实的限制时再验证的编译选项，不提前建立双后端维护体系。
 - WasmGC 对象不等于普通 JS 对象，也不能直接作为 C 指针使用；字节输入、字符串和批量结果需要明确的边界转换。
 - 支持 WasmGC 不等于支持 JS string builtins。是否启用后者，以目标浏览器和后续非浏览器运行时实测为依据。
 - 同一份核心源码不等于同一个二进制可在所有宿主直接运行。WASM 特性、imports、导出类型和运行入口必须一起匹配。

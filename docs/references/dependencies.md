@@ -143,3 +143,15 @@ GPOS 的合并补丁身份见上表；原版权头、Apache-2.0 及公开包 not
 | `@tailwindcss/vite` / `@types/node` | 4.3.3 / 24.19.2；预览样式编译与配置类型 | MIT |
 
 GenOffice 固定源码 `5eab98adc8d0ebf6ecea687e42400a791ef58d64` 的设计变量和功能区分组用于 UI。复用文件保留 Mainfunc 2026 版权与 Apache-2.0 来源。工具栏图标使用 Icon MCP 获取的内联 SVG。格式徽标与提示等点缀图标使用 Kubai Icons 0.5.1（MIT）的静态造型，以元素数据内联，不增加运行时依赖。来源见 [UI NOTICE](../../packages/ui/NOTICE)。
+
+## 原生 Rust 宿主与绘制依赖
+
+[P38](../implemented/p38-native-raster.md) 在独立 `native/` Cargo workspace（`edition = "2021"`）中固定版本，由 `native/Cargo.lock` 锁定，不影响公开 npm / WasmGC 构建。
+
+| Crate | 锁定版本与用途 | 许可 |
+| --- | --- | --- |
+| `tiny-skia` / `tiny-skia-path` | `0.12.0`（`std`、`simd`、`png-format`）；ODC2 二进制场景矢量栅格化与 PNG 编码 | BSD-3-Clause |
+| `png` | `0.18.1`；图像编码与解码校验 | MIT OR Apache-2.0 |
+| `serde` / `serde_json` | `1.0.230` / `1.0.157`；协议请求、诊断报告与事务日志序列化 | MIT OR Apache-2.0 |
+| `sha2` | `0.10.9`；源文档、输出与字体指纹 SHA-256 校验 | MIT OR Apache-2.0 |
+| `libc` | `0.2.192`；C ABI 调用、线程与文件系统底层互操作 | MIT OR Apache-2.0 |

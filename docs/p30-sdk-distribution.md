@@ -126,7 +126,7 @@ React 包名落在已占用的 `@wasmoffice/*` 组织内，不需要额外占名
 | Swift | native（C） | 静态库 `pkgtype(kind: "foreign_library")` 与 `#export_name`，宿主调用 `moonbit_init()` |
 | crates.io、PyPI、RubyGems、Hex、NuGet、Maven | native（C）加 `extern "C"` | `extern "C"` 已实测可用 |
 | pub.dev | Web 用 wasm-gc；桌面与移动用 native（C）加 `dart:ffi` | 首批建议只发 Web |
-| 传统 wasm | 暂不规划 | 当前产物不可用，见 [P37](p37-native-cli.md) |
+| 传统 wasm | 暂不规划 | 当前产物不可用，见 [P37](implemented/p37-native-cli.md) |
 | LLVM | 待实测 | 固定工具链上被禁用 |
 
 ### P30.4 静态和远程资源

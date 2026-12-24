@@ -1,0 +1,11 @@
+[package]
+name = "wasmoffice-host"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+wasmoffice-sys = { path = "../wasmoffice-sys" }
+wasmoffice-raster = { path = "../wasmoffice-raster" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

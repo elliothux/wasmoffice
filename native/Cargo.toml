@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wasmoffice-sys",
+    "crates/wasmoffice-host",
+    "crates/wasmoffice-raster",
+    "crates/wasmoffice-cli",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+
+[workspace.dependencies]
+tiny-skia = { version = "0.12.0", features = ["std", "simd", "png-format"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+libc = "0.2"

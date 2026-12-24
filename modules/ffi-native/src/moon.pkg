@@ -1,6 +1,7 @@
 import {
   "wasmoffice/core/failure",
   "wasmoffice/bridge/common",
+  "wasmoffice/bridge/inspect" @bridge_inspect,
   "wasmoffice/bridge/docx" @bridge_docx,
   "wasmoffice/bridge/xlsx" @bridge_xlsx,
   "wasmoffice/bridge/pptx" @bridge_pptx,
@@ -8,6 +9,7 @@ import {
 }
 
 import {
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "wasmoffice/ffi-native" @ffi_native,
 } for "test"

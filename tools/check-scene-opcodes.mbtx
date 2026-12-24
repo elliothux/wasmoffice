@@ -1,0 +1,869 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+struct OpcodeEntry {
+  id : Int32
+  name : String
+  rust_const : String
+}
+
+///|
+struct NamedId {
+  id : Int32
+  name : String
+}
+
+///|
+struct Manifest {
+  magic_hex : String
+  magic_dec : Int32
+  header_bytes : Int32
+  node_entry_bytes : Int32
+  max_state_stack_depth : Int32
+  max_layer_depth : Int32
+  opcodes : Array[OpcodeEntry]
+  path_segments : Array[NamedId]
+  blend_modes : Array[NamedId]
+  raster_modes : Array[NamedId]
+  image_sampling : Array[NamedId]
+}
+
+///|
+let manifest_path : String = "modules/layout/scene-opcodes.json"
+
+///|
+let mbt_scene_path : String = "modules/layout/src/flat-scene.mbt"
+
+///|
+let ts_flat_scene_path : String = "packages/wasm/src/abi/flat-scene.ts"
+
+///|
+let ts_operands_path : String = "packages/wasm/src/abi/scene-operands.ts"
+
+///|
+let ts_cursor_path : String = "packages/wasm/src/abi/scene-cursor.ts"
+
+///|
+let rust_opcodes_path : String = "native/crates/wasmoffice-raster/src/opcodes.rs"
+
+///|
+fn norm_key(s : String, keep_all~ : Bool = false) -> String {
+  let out = StringBuilder()
+  for i in 0..<s.length() {
+    let c = s.code_unit_at(i).to_int()
+    if c >= 65 && c <= 90 {
+      out.write_char((c + 32).unsafe_to_char())
+    } else if keep_all || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) {
+      out.write_char(c.unsafe_to_char())
+    }
+  }
+  out.to_string()
+}
+
+///|
+fn is_ws(c : Int32) -> Bool {
+  c == 32 || c == 9 || c == 13 || c == 10
+}
+
+///|
+fn is_ident(c : Int32) -> Bool {
+  (c >= 65 && c <= 90) ||
+  (c >= 97 && c <= 122) ||
+  (c >= 48 && c <= 57) ||
+  c == 95
+}
+
+///|
+fn skip_ws(s : String, start : Int32) -> Int32 {
+  let mut i = start
+  while i < s.length() && is_ws(s.code_unit_at(i).to_int()) {
+    i += 1
+  }
+  i
+}
+
+///|
+fn find_sub(s : String, needle : String, start : Int32) -> Int32 {
+  let mut i = start
+  while i >= 0 && i + needle.length() <= s.length() {
+    let mut ok = true
+    for j in 0..<needle.length() {
+      if s.code_unit_at(i + j) != needle.code_unit_at(j) {
+        ok = false
+        break
+      }
+    }
+    if ok {
+      return i
+    }
+    i += 1
+  }
+  -1
+}
+
+///|
+fn parse_int(s : String, start : Int32) -> (Int32, Int32)? {
+  let mut i = skip_ws(s, start)
+  let neg = i < s.length() && s.code_unit_at(i).to_int() == 45
+  if neg {
+    i += 1
+  }
+  if i >= s.length() ||
+    s.code_unit_at(i).to_int() < 48 ||
+    s.code_unit_at(i).to_int() > 57 {
+    return None
+  }
+  let mut val = 0L
+  while i < s.length() {
+    let c = s.code_unit_at(i).to_int()
+    if c >= 48 && c <= 57 {
+      val = val * 10L + (c - 48).to_int64()
+    } else if c != 95 {
+      break
+    }
+    i += 1
+  }
+  let signed = if neg { -val } else { val }
+  if signed < -2147483648L || signed > 2147483647L {
+    None
+  } else {
+    Some((signed.to_int(), i))
+  }
+}
+
+///|
+fn parse_hex(s : String) -> Int32? {
+  let lower = norm_key(s.trim().to_owned(), keep_all=true)
+  if !lower.has_prefix("0x") || lower.length() <= 2 {
+    return None
+  }
+  let mut val = 0L
+  for i in 2..<lower.length() {
+    let c = lower.code_unit_at(i).to_int()
+    let d = if c >= 48 && c <= 57 {
+      (c - 48).to_int64()
+    } else if c >= 97 && c <= 102 {
+      (c - 87).to_int64()
+    } else if c == 95 {
+      continue
+    } else {
+      return None
+    }
+    val = val * 16L + d
+    if val > 2147483647L {
+      return None
+    }
+  }
+  Some(val.to_int())
+}
+
+///|
+fn read_quoted(s : String, start : Int32) -> (String, Int32)? {
+  let begin = skip_ws(s, start)
+  if begin >= s.length() {
+    return None
+  }
+  let q = s.code_unit_at(begin).to_int()
+  if q != 34 && q != 39 {
+    return None
+  }
+  let mut i = begin + 1
+  while i < s.length() && s.code_unit_at(i).to_int() != q {
+    i += if s.code_unit_at(i).to_int() == 92 { 2 } else { 1 }
+  }
+  if i >= s.length() {
+    None
+  } else {
+    Some((s[begin + 1:i].to_owned(), i + 1))
+  }
+}
+
+///|
+fn extract_block(s : String, anchor : String) -> String? {
+  let pos = find_sub(s, anchor, 0)
+  let open = if pos < 0 { -1 } else { find_sub(s, "{", pos + anchor.length()) }
+  if open < 0 {
+    return None
+  }
+  let mut depth = 0
+  let mut i = open
+  let mut in_str = 0
+  while i < s.length() {
+    let c = s.code_unit_at(i).to_int()
+    if in_str != 0 {
+      if c == 92 {
+        i += 2
+        continue
+      }
+      if c == in_str {
+        in_str = 0
+      }
+    } else if c == 34 || c == 39 {
+      in_str = c
+    } else if c == 123 {
+      depth += 1
+    } else if c == 125 {
+      depth -= 1
+      if depth == 0 {
+        return Some(s[open + 1:i].to_owned())
+      }
+    }
+    i += 1
+  }
+  None
+}
+
+///|
+fn strip_comments(s : String) -> String {
+  let out = StringBuilder()
+  for idx, raw in s.split("\n") {
+    if idx > 0 {
+      out.write_char('\n')
+    }
+    let line = raw.to_owned()
+    let mut in_str = 0
+    let mut end = line.length()
+    let mut i = 0
+    while i < line.length() {
+      let c = line.code_unit_at(i).to_int()
+      if in_str != 0 {
+        if c == 92 {
+          i += 2
+          continue
+        }
+        if c == in_str {
+          in_str = 0
+        }
+      } else if c == 34 || c == 39 {
+        in_str = c
+      } else if c == 47 &&
+        i + 1 < line.length() &&
+        line.code_unit_at(i + 1).to_int() == 47 {
+        end = i
+        break
+      }
+      i += 1
+    }
+    out.write_string(line[0:end].to_owned())
+  }
+  out.to_string()
+}
+
+///|
+fn json_int(v : Json, field : String) -> Int32 raise {
+  guard v is Number(n, ..) && n.to_int().to_double() == n else {
+    fail("Manifest field '\{field}' must be an exact Int32")
+  }
+  n.to_int()
+}
+
+///|
+fn json_named(v : Json, field : String) -> Array[NamedId] raise {
+  guard v is Array(items) else { fail("Manifest '\{field}' must be an array") }
+  let out : Array[NamedId] = []
+  let ids : Map[Int32, Bool] = Map([])
+  let names : Map[String, Bool] = Map([])
+  for item in items {
+    guard item is { "id": id_j, "name": String(name), .. } else {
+      fail("Invalid entry in '\{field}'")
+    }
+    let id = json_int(id_j, field + ".id")
+    guard !ids.contains(id) && !names.contains(name) else {
+      fail("Duplicate entry (\{id}, '\{name}') in '\{field}'")
+    }
+    ids[id] = true
+    names[name] = true
+    out.push({ id, name, })
+  }
+  out
+}
+
+///|
+async fn load_manifest() -> Manifest {
+  guard @fs.exists(manifest_path) else {
+    fail("Missing manifest: \{manifest_path}")
+  }
+  guard @json.parse(@fs.read_file(manifest_path).text())
+    is {
+      "schema": schema_j,
+      "magicHex": String(magic_hex),
+      "magicDec": magic_j,
+      "headerBytes": hdr_j,
+      "nodeEntryBytes": node_j,
+      "maxStateStackDepth": stack_j,
+      "maxLayerDepth": layer_j,
+      "opcodes": Array(op_items),
+      "pathSegments": path_j,
+      "blendModes": blend_j,
+      "rasterModes": raster_j,
+      "imageSampling": sample_j,
+      ..
+    } &&
+    json_int(schema_j, "schema") == 1 else {
+    fail("Invalid manifest schema in \{manifest_path}")
+  }
+  let magic_dec = json_int(magic_j, "magicDec")
+  guard parse_hex(magic_hex) is Some(h) && h == magic_dec else {
+    fail("magicHex '\{magic_hex}' != magicDec \{magic_dec}")
+  }
+  let opcodes : Array[OpcodeEntry] = []
+  let seen : Map[String, Bool] = Map([])
+  for item in op_items {
+    guard item
+      is { "id": id_j, "name": String(name), "rustConst": String(rc), .. } else {
+      fail("Invalid opcode entry in \{manifest_path}")
+    }
+    let id = json_int(id_j, "opcodes.id")
+    guard !seen.contains("i:\{id}") &&
+      !seen.contains("n:\{name}") &&
+      !seen.contains("c:\{rc}") else {
+      fail("Duplicate opcode (\{id}, \{name}, \{rc})")
+    }
+    seen["i:\{id}"] = true
+    seen["n:\{name}"] = true
+    seen["c:\{rc}"] = true
+    opcodes.push({ id, name, rust_const: rc, })
+  }
+  {
+    magic_hex,
+    magic_dec,
+    header_bytes: json_int(hdr_j, "headerBytes"),
+    node_entry_bytes: json_int(node_j, "nodeEntryBytes"),
+    max_state_stack_depth: json_int(stack_j, "maxStateStackDepth"),
+    max_layer_depth: json_int(layer_j, "maxLayerDepth"),
+    opcodes,
+    path_segments: json_named(path_j, "pathSegments"),
+    blend_modes: json_named(blend_j, "blendModes"),
+    raster_modes: json_named(raster_j, "rasterModes"),
+    image_sampling: json_named(sample_j, "imageSampling"),
+  }
+}
+
+///|
+fn check_named(
+  file : String,
+  label : String,
+  expected : Array[NamedId],
+  actual : Map[String, Int32],
+  errors : Array[String],
+) -> Unit {
+  let keys : Map[String, Bool] = Map([])
+  for e in expected {
+    let k = norm_key(e.name)
+    keys[k] = true
+    match actual.get(k) {
+      None => errors.push("\{file}: missing \{label} '\{e.name}' (id \{e.id})")
+      Some(v) if v != e.id =>
+        errors.push(
+          "\{file}: \{label} '\{e.name}' expected id \{e.id}, got \{v}",
+        )
+      _ => ()
+    }
+  }
+  for k, v in actual {
+    if !keys.contains(k) {
+      errors.push("\{file}: unexpected \{label} '\{k}' (id \{v})")
+    }
+  }
+}
+
+///|
+fn check_ids(
+  file : String,
+  label : String,
+  expected : Map[Int32, String],
+  actual : Map[Int32, Bool],
+  errors : Array[String],
+) -> Unit {
+  for id, name in expected {
+    if !actual.contains(id) {
+      errors.push("\{file}: missing \{label} \{id} (\{name})")
+    }
+  }
+  for id, _ in actual {
+    if !expected.contains(id) {
+      errors.push("\{file}: unexpected extra \{label} \{id}")
+    }
+  }
+}
+
+///|
+fn switch_cases(block : String) -> Map[Int32, Bool] {
+  let out : Map[Int32, Bool] = Map([])
+  let mut pos = 0
+  while find_sub(block, "case ", pos) is idx && idx >= 0 {
+    let ok = idx == 0 || !is_ident(block.code_unit_at(idx - 1).to_int())
+    pos = idx + 5
+    if ok && parse_int(block, pos) is Some((n, after)) {
+      let next = skip_ws(block, after)
+      if next < block.length() && block.code_unit_at(next).to_int() == 58 {
+        out[n] = true
+      }
+      pos = after
+    }
+  }
+  out
+}
+
+///|
+fn mbt_match(
+  src : String,
+  anchor : String,
+  suffix : String,
+) -> Map[String, Int32]? {
+  guard extract_block(src, anchor) is Some(block) else { return None }
+  let out : Map[String, Int32] = Map([])
+  for raw in block.split("\n") {
+    let line = raw.to_owned().trim().to_owned()
+    let arrow = find_sub(line, "=>", 0)
+    if arrow < 0 {
+      continue
+    }
+    let vr = line[0:arrow].to_owned().trim().to_owned()
+    let v = if !suffix.is_empty() && vr.has_suffix(suffix) {
+      vr[0:vr.length() - suffix.length()].to_owned()
+    } else if vr == "None" {
+      "auto"
+    } else if vr == "Some(false)" {
+      "nearest"
+    } else if vr == "Some(true)" {
+      "linear"
+    } else {
+      vr
+    }
+    if parse_int(line, arrow + 2) is Some((id, _)) {
+      out[norm_key(v)] = id
+    }
+  }
+  Some(out)
+}
+
+///|
+fn check_mbt(src : String, m : Manifest, errors : Array[String]) -> Unit {
+  let clean = strip_comments(src)
+  let magic_pat = "header.write_int_le(\{m.magic_hex})"
+  if !norm_key(clean, keep_all=true).contains(
+      norm_key(magic_pat, keep_all=true),
+    ) {
+    errors.push("\{mbt_scene_path}: missing magic '\{magic_pat}'")
+  }
+  if !clean.contains(
+      "let header_bytes = (\{m.header_bytes / 4} + offsets.length()) * 4",
+    ) {
+    errors.push("\{mbt_scene_path}: header_bytes formula != \{m.header_bytes}")
+  }
+  if !clean.contains("* \{m.node_entry_bytes}") {
+    errors.push(
+      "\{mbt_scene_path}: missing nodeEntryBytes * \{m.node_entry_bytes}",
+    )
+  }
+  let emitted : Map[Int32, Bool] = Map([])
+  for
+    fn_name in [
+      "fn SceneWriter::clip_path(", "fn SceneWriter::command_span(", "fn SceneWriter::image_row(",
+    ] {
+    guard extract_block(clean, fn_name) is Some(body) else {
+      errors.push("\{mbt_scene_path}: missing '\{fn_name}'")
+      continue
+    }
+    let skip : Array[(Int32, Int32)] = []
+    let mut p = 0
+    while find_sub(body, ".interpolate {", p) is k && k >= 0 {
+      let o = find_sub(body, "{", k)
+      let c = find_sub(body, "}", o)
+      if o >= 0 && c >= 0 {
+        skip.push((o, c))
+        p = c + 1
+      } else {
+        break
+      }
+    }
+    p = 0
+    while find_sub(body, "self.int(", p) is k && k >= 0 {
+      p = k + 9
+      if !skip.iter().any(r => k >= r.0 && k <= r.1) &&
+        parse_int(body, p) is Some((id, after)) {
+        let next = skip_ws(body, after)
+        if next < body.length() && body.code_unit_at(next).to_int() == 41 {
+          emitted[id] = true
+        }
+      }
+    }
+    p = 0
+    while find_sub(body, "self.paint_path(", p) is k && k >= 0 {
+      let mut i = k + 16
+      let mut depth = 1
+      let mut commas = 0
+      while i < body.length() && depth > 0 {
+        let c = body.code_unit_at(i).to_int()
+        if c == 40 {
+          depth += 1
+        } else if c == 41 {
+          depth -= 1
+        } else if c == 44 && depth == 1 {
+          commas += 1
+          if commas == 4 && parse_int(body, i + 1) is Some((id, _)) {
+            emitted[id] = true
+            break
+          }
+        }
+        i += 1
+      }
+      p = k + 16
+    }
+  }
+  let exp_ops : Map[Int32, String] = Map([])
+  for e in m.opcodes {
+    exp_ops[e.id] = e.name
+  }
+  check_ids(mbt_scene_path, "opcode", exp_ops, emitted, errors)
+
+  if extract_block(clean, "fn SceneWriter::path(") is Some(body) {
+    let segs : Map[String, Int32] = Map([])
+    for
+      (arm, key) in [
+        ("Move(", "move"),
+        ("Line(", "line"),
+        ("Cubic(", "cubic"),
+        ("Close =>", "close"),
+      ] {
+      let pos = find_sub(body, arm, 0)
+      if pos >= 0 &&
+        find_sub(body, "self.int(", pos) is call &&
+        call >= 0 &&
+        parse_int(body, call + 9) is Some((id, _)) {
+        segs[key] = id
+      }
+    }
+    check_named(mbt_scene_path, "pathSegment", m.path_segments, segs, errors)
+  } else {
+    errors.push("\{mbt_scene_path}: missing fn SceneWriter::path")
+  }
+  for
+    (anchor, suffix, label, exp) in [
+      ("match style.blend", "", "blendMode", m.blend_modes),
+      ("match region.strokeRaster", "Stroke", "strokeRaster", m.raster_modes),
+      ("match region.glyphRaster", "Glyphs", "glyphRaster", m.raster_modes),
+      ("match image.interpolate", "", "imageSampling", m.image_sampling),
+      ("match first.interpolate", "", "imageSampling (row)", m.image_sampling),
+    ] {
+    match mbt_match(clean, anchor, suffix) {
+      None => errors.push("\{mbt_scene_path}: missing '\{anchor}'")
+      Some(v) => check_named(mbt_scene_path, label, exp, v, errors)
+    }
+  }
+}
+
+///|
+fn check_ts_flat(
+  src : String,
+  m : Manifest,
+  errors : Array[String],
+) -> Map[Int32, Bool] {
+  let clean = strip_comments(src)
+  let magic_pat = "const magic = \{m.magic_hex};"
+  if !norm_key(clean, keep_all=true).contains(
+      norm_key(magic_pat, keep_all=true),
+    ) {
+    errors.push("\{ts_flat_scene_path}: missing '\{magic_pat}'")
+  }
+  if !clean.contains("const headerBytes = \{m.header_bytes};") {
+    errors.push("\{ts_flat_scene_path}: headerBytes != \{m.header_bytes}")
+  }
+  if !clean.contains("nodeCount * \{m.node_entry_bytes}") {
+    errors.push(
+      "\{ts_flat_scene_path}: nodeEntryBytes != \{m.node_entry_bytes}",
+    )
+  }
+  let rm_pos = find_sub(clean, "const rasterModes = [", 0)
+  if rm_pos >= 0 && find_sub(clean, "]", rm_pos) is close && close >= 0 {
+    let actual : Map[String, Int32] = Map([])
+    let mut idx = 0
+    for raw in clean[rm_pos + 21:close].to_owned().split(",") {
+      let tok = raw.to_owned().trim().to_owned()
+      if !tok.is_empty() {
+        let key = if tok == "undefined" {
+          "integer"
+        } else if tok.has_prefix("\"") && tok.has_suffix("\"") {
+          norm_key(tok[1:tok.length() - 1].to_owned())
+        } else {
+          norm_key(tok)
+        }
+        actual[key] = idx
+        idx += 1
+      }
+    }
+    check_named(
+      ts_flat_scene_path,
+      "rasterMode",
+      m.raster_modes,
+      actual,
+      errors,
+    )
+  } else {
+    errors.push("\{ts_flat_scene_path}: missing rasterModes array")
+  }
+  match extract_block(clean, "switch (this.cursor.peek())") {
+    None => {
+      errors.push("\{ts_flat_scene_path}: missing switch (this.cursor.peek())")
+      Map([])
+    }
+    Some(block) => switch_cases(block)
+  }
+}
+
+///|
+fn check_ts_operands(
+  src : String,
+  replay_ops : Map[Int32, Bool],
+  m : Manifest,
+  errors : Array[String],
+) -> Unit {
+  let clean = strip_comments(src)
+  guard extract_block(clean, "switch (kind)") is Some(read_switch) else {
+    errors.push("\{ts_operands_path}: missing switch (kind) in read()")
+    return
+  }
+  let ops = switch_cases(read_switch)
+  let exp : Map[Int32, String] = Map([])
+  for e in m.opcodes {
+    exp[e.id] = e.name
+  }
+  for id, _ in ops {
+    if !exp.contains(id) {
+      errors.push("\{ts_operands_path}: unexpected extra opcode case \{id}")
+    } else if replay_ops.contains(id) {
+      errors.push(
+        "\{ts_operands_path}: opcode \{id} duplicated with flat-scene.ts",
+      )
+    }
+  }
+  for id, _ in replay_ops {
+    if !exp.contains(id) {
+      errors.push("\{ts_flat_scene_path}: unexpected extra opcode case \{id}")
+    }
+  }
+  for id, name in exp {
+    if !ops.contains(id) && !replay_ops.contains(id) {
+      errors.push(
+        "\{ts_operands_path} / \{ts_flat_scene_path}: missing opcode \{id} (\{name})",
+      )
+    }
+  }
+  let rp_pos = find_sub(clean, "private readPath(", 0)
+  if rp_pos >= 0 &&
+    extract_block(clean[rp_pos:].to_owned(), "switch (kind)") is Some(blk) {
+    for id, _ in switch_cases(blk) {
+      if !ops.contains(id) {
+        errors.push(
+          "\{ts_operands_path}: readPath case \{id} missing from read()",
+        )
+      }
+    }
+  }
+}
+
+///|
+fn check_ts_cursor(
+  src : String,
+  replay_ops : Map[Int32, Bool],
+  m : Manifest,
+  errors : Array[String],
+) -> Unit {
+  let clean = strip_comments(src)
+  let bm_pos = find_sub(clean, "const blendModes", 0)
+  let open = if bm_pos < 0 { -1 } else { find_sub(clean, "= [", bm_pos) }
+  let close = if open < 0 { -1 } else { find_sub(clean, "]", open) }
+  if open >= 0 && close >= 0 {
+    let body = clean[open + 3:close].to_owned()
+    let actual : Map[String, Int32] = Map([])
+    let mut idx = 0
+    let mut pos = 0
+    while pos < body.length() {
+      let c = body.code_unit_at(pos).to_int()
+      if is_ws(c) || c == 44 {
+        pos += 1
+        continue
+      }
+      guard read_quoted(body, pos) is Some((name, next)) else { break }
+      actual[norm_key(name)] = idx
+      idx += 1
+      pos = next
+    }
+    check_named(ts_cursor_path, "blendMode", m.blend_modes, actual, errors)
+  } else {
+    errors.push("\{ts_cursor_path}: missing blendModes array")
+  }
+  if extract_block(clean, "switch (this.int())") is Some(block) {
+    let actual : Map[String, Int32] = Map([])
+    let mut pos = 0
+    while find_sub(block, "case ", pos) is idx && idx >= 0 {
+      pos = idx + 5
+      if parse_int(block, pos) is Some((id, after)) &&
+        find_sub(block, "op:", after) is op_pos &&
+        op_pos >= 0 &&
+        read_quoted(block, op_pos + 3) is Some((name, end)) {
+        actual[norm_key(name)] = id
+        pos = end
+      }
+    }
+    check_named(ts_cursor_path, "pathSegment", m.path_segments, actual, errors)
+  } else {
+    errors.push("\{ts_cursor_path}: missing switch (this.int()) in path()")
+  }
+  let cursor_ops : Map[Int32, Bool] = Map([])
+  let mut pos = 0
+  while find_sub(clean, "kind === ", pos) is idx && idx >= 0 {
+    pos = idx + 9
+    if parse_int(clean, pos) is Some((id, after)) {
+      cursor_ops[id] = true
+      pos = after
+    }
+  }
+  let exp_replay : Map[Int32, String] = Map([])
+  for e in m.opcodes {
+    if replay_ops.contains(e.id) {
+      exp_replay[e.id] = e.name
+    }
+  }
+  check_ids(ts_cursor_path, "replay opcode", exp_replay, cursor_ops, errors)
+}
+
+///|
+fn check_rust(src : String, m : Manifest, errors : Array[String]) -> Unit {
+  let clean = strip_comments(src)
+  let consts : Map[String, Int32] = Map([])
+  let mut pos = 0
+  while find_sub(clean, "pub const ", pos) is idx && idx >= 0 {
+    let start = skip_ws(clean, idx + 10)
+    let mut i = start
+    while i < clean.length() && is_ident(clean.code_unit_at(i).to_int()) {
+      i += 1
+    }
+    let eq = find_sub(clean, "=", i)
+    let semi = find_sub(clean, ";", i)
+    if i == start || eq < 0 || semi < 0 || eq > semi {
+      pos = idx + 10
+      continue
+    }
+    let name = clean[start:i].to_owned()
+    let rhs = clean[eq + 1:semi].to_owned().trim().to_owned()
+    if parse_hex(rhs) is Some(v) {
+      consts[name] = v
+    } else if parse_int(rhs, 0) is Some((v, end)) &&
+      skip_ws(rhs, end) == rhs.length() {
+      consts[name] = v
+    }
+    pos = semi + 1
+  }
+  for
+    (name, exp) in [
+      ("ODC2_MAGIC", m.magic_dec),
+      ("HEADER_BYTES", m.header_bytes),
+      ("NODE_ENTRY_BYTES", m.node_entry_bytes),
+      ("MAX_STATE_STACK_DEPTH", m.max_state_stack_depth),
+      ("MAX_LAYER_DEPTH", m.max_layer_depth),
+    ] {
+    match consts.get(name) {
+      None => errors.push("\{rust_opcodes_path}: missing '\{name}' = \{exp}")
+      Some(v) if v != exp =>
+        errors.push("\{rust_opcodes_path}: '\{name}' expected \{exp}, got \{v}")
+      _ => ()
+    }
+  }
+  let exp_by_const : Map[String, Int32] = Map([])
+  for e in m.opcodes {
+    exp_by_const[e.rust_const] = e.id
+    if !consts.contains(e.rust_const) {
+      errors.push("\{rust_opcodes_path}: missing '\{e.rust_const}' = \{e.id}")
+    }
+  }
+  let seen_ids : Map[Int32, String] = Map([])
+  for name, val in consts {
+    if name.has_prefix("OP_") {
+      if seen_ids.get(val) is Some(prev) {
+        errors.push(
+          "\{rust_opcodes_path}: duplicate opcode id \{val} ('\{prev}' vs '\{name}')",
+        )
+      } else {
+        seen_ids[val] = name
+      }
+      match exp_by_const.get(name) {
+        None =>
+          errors.push("\{rust_opcodes_path}: extra opcode '\{name}' = \{val}")
+        Some(eid) if val != eid =>
+          errors.push(
+            "\{rust_opcodes_path}: '\{name}' expected \{eid}, got \{val}",
+          )
+        _ => ()
+      }
+    }
+  }
+  for
+    (prefix, label, exp) in [
+      ("PATH_", "pathSegment", m.path_segments),
+      ("BLEND_", "blendMode", m.blend_modes),
+      ("RASTER_", "rasterMode", m.raster_modes),
+      ("SAMPLE_", "imageSampling", m.image_sampling),
+    ] {
+    let actual : Map[String, Int32] = Map([])
+    for name, val in consts {
+      if name.has_prefix(prefix) {
+        actual[norm_key(name[prefix.length():].to_owned())] = val
+      }
+    }
+    check_named(rust_opcodes_path, label, exp, actual, errors)
+  }
+}
+
+///|
+async fn read_req(path : String, errors : Array[String]) -> String? {
+  if !@fs.exists(path) {
+    errors.push("Missing required file: \{path}")
+    None
+  } else {
+    Some(@fs.read_file(path).text())
+  }
+}
+
+///|
+async fn main {
+  let m = load_manifest()
+  let errors : Array[String] = []
+  let mbt_src = read_req(mbt_scene_path, errors)
+  let ts_flat_src = read_req(ts_flat_scene_path, errors)
+  let ts_ops_src = read_req(ts_operands_path, errors)
+  let ts_cur_src = read_req(ts_cursor_path, errors)
+  let rust_src = read_req(rust_opcodes_path, errors)
+  if mbt_src is Some(s) {
+    check_mbt(s, m, errors)
+  }
+  let replay_ops = match ts_flat_src {
+    Some(s) => check_ts_flat(s, m, errors)
+    None => Map([])
+  }
+  if ts_ops_src is Some(s) {
+    check_ts_operands(s, replay_ops, m, errors)
+  }
+  if ts_cur_src is Some(s) {
+    check_ts_cursor(s, replay_ops, m, errors)
+  }
+  if rust_src is Some(s) {
+    check_rust(s, m, errors)
+  }
+  if !errors.is_empty() {
+    fail(
+      "Scene opcode parity check failed (\{errors.length()} issue(s)):\n- " +
+      errors.join("\n- "),
+    )
+  }
+  println(
+    "Scene opcode parity OK: \{m.opcodes.length()} opcodes, magic \{m.magic_hex}, header \{m.header_bytes}B, node \{m.node_entry_bytes}B (stack \{m.max_state_stack_depth}, layers \{m.max_layer_depth})",
+  )
+}

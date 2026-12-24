@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "magicHex": "0x3243444f",
+  "magicDec": 843269199,
+  "headerBytes": 28,
+  "nodeEntryBytes": 56,
+  "maxStateStackDepth": 128,
+  "maxLayerDepth": 8,
+  "limits": {
+    "maxEdge": 4096,
+    "maxPixels": 8388608,
+    "maxOutputBytes": 33554432,
+    "maxWorkingSetBytes": 100663296,
+    "maxStreamPages": 100,
+    "poolMaxWorkingSetBytes": 268435456
+  },
+  "opcodes": [
+    { "id": 0, "name": "fillRect", "rustConst": "OP_FILL_RECT" },
+    { "id": 1, "name": "gradientRect", "rustConst": "OP_GRADIENT_RECT" },
+    { "id": 2, "name": "radialGradientRect", "rustConst": "OP_RADIAL_GRADIENT_RECT" },
+    { "id": 3, "name": "patternRect", "rustConst": "OP_PATTERN_RECT" },
+    { "id": 4, "name": "strokeRect", "rustConst": "OP_STROKE_RECT" },
+    { "id": 5, "name": "glyphs", "rustConst": "OP_GLYPHS" },
+    { "id": 6, "name": "image", "rustConst": "OP_IMAGE" },
+    { "id": 7, "name": "path", "rustConst": "OP_PATH" },
+    { "id": 8, "name": "transform", "rustConst": "OP_TRANSFORM" },
+    { "id": 9, "name": "clipRect", "rustConst": "OP_CLIP_RECT" },
+    { "id": 10, "name": "style", "rustConst": "OP_STYLE" },
+    { "id": 11, "name": "pixelCenters", "rustConst": "OP_PIXEL_CENTERS" },
+    { "id": 12, "name": "integerScreenGlyphs", "rustConst": "OP_INTEGER_SCREEN_GLYPHS" },
+    { "id": 13, "name": "restore", "rustConst": "OP_RESTORE" },
+    { "id": 15, "name": "clipPath", "rustConst": "OP_CLIP_PATH" },
+    { "id": 16, "name": "layer", "rustConst": "OP_LAYER" },
+    { "id": 17, "name": "mask", "rustConst": "OP_MASK" },
+    { "id": 18, "name": "tile", "rustConst": "OP_TILE" },
+    { "id": 19, "name": "chartTile", "rustConst": "OP_CHART_TILE" },
+    { "id": 20, "name": "outlinedPath", "rustConst": "OP_OUTLINED_PATH" },
+    { "id": 21, "name": "dashedPath", "rustConst": "OP_DASHED_PATH" },
+    { "id": 22, "name": "rectangleDashedPath", "rustConst": "OP_RECTANGLE_DASHED_PATH" },
+    { "id": 23, "name": "textRule", "rustConst": "OP_TEXT_RULE" },
+    { "id": 24, "name": "imageRow", "rustConst": "OP_IMAGE_ROW" },
+    { "id": 25, "name": "imageFrame", "rustConst": "OP_IMAGE_FRAME" }
+  ],
+  "pathSegments": [
+    { "id": 0, "name": "move" },
+    { "id": 1, "name": "line" },
+    { "id": 2, "name": "cubic" },
+    { "id": 3, "name": "close" }
+  ],
+  "blendModes": [
+    { "id": 0, "name": "normal" },
+    { "id": 1, "name": "multiply" },
+    { "id": 2, "name": "difference" },
+    { "id": 3, "name": "overlay" },
+    { "id": 4, "name": "darken" },
+    { "id": 5, "name": "soft-light" },
+    { "id": 6, "name": "color" }
+  ],
+  "rasterModes": [
+    { "id": 0, "name": "integer" },
+    { "id": 1, "name": "fractional" },
+    { "id": 2, "name": "coverage" }
+  ],
+  "imageSampling": [
+    { "id": -1, "name": "auto" },
+    { "id": 0, "name": "nearest" },
+    { "id": 1, "name": "linear" }
+  ]
+}

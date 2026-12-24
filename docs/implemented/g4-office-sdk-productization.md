@@ -239,7 +239,7 @@ flowchart BT
 
 清单不能自动引入远程字体、遥测或转换服务。若宿主选择 CDN，来源由宿主明确配置。打包示例说明 MIME、CSP、Worker URL、资源路径与离线缓存要求。纯逻辑入口导入时不能触发浏览器资源获取。
 
-WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他 JS 运行时见 [P29](p29-runtime-embedding.md)，原生接口按 [P37](../p37-native-cli.md) 验证，不泛称“任意 WASM runtime 可运行”。
+WasmGC、JS string builtins、宿主的编译选项和字体输入仍是运行条件。Node 支持应指向已验证版本；其他 JS 运行时见 [P29](p29-runtime-embedding.md)，原生接口按 [P37](p37-native-cli.md) 验证，不泛称“任意 WASM runtime 可运行”。
 
 ### 6.3 一份命令状态服务所有 UI
 
@@ -330,7 +330,7 @@ PPTX 排列面板用带标签的图标展示六种对齐、两种分布和四种
 | 原生输入、历史及输出保持一致 | DOCX 组合输入、XLSX 草稿和计算、PPTX 对象和页面、PDF 字段和页面都用受影响任务核对。保存重开及精确撤销按各格式条目记录。 |
 | 公开 API 明确支持面 | [开发说明](../references/development.md)给出入口和资源配置。[格式合同](../references/formats.md)记录读取、显示、编辑、保真、保存和转换的边界。 |
 
-范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [P15–P19](../references/roadmap.md#后续阶段与顺序)，CLI 与原生宿主分别见 [P37](../p37-native-cli.md) 和 [P38](../p38-native-raster.md)。
+范围为现有核心能力的 SDK 封装和本文列出的 UI 流程。兼容语料扩充归 [P15–P19](../references/roadmap.md#后续阶段与顺序)，CLI 与原生宿主分别见 [P37](p37-native-cli.md) 和 [P38](p38-native-raster.md)。
 
 ## 8. 界面观察与复查路径
 

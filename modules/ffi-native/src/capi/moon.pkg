@@ -1,0 +1,12 @@
+import {
+  "wasmoffice/ffi-native" @ffi_native,
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "foreign_library")
+
+options(
+  "native-stub": [ "wasmoffice_capi.c" ],
+)

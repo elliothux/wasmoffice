@@ -1,0 +1,9 @@
+[package]
+name = "wasmoffice-raster"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+tiny-skia.workspace = true
+png.workspace = true
+sha2.workspace = true

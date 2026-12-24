@@ -13,3 +13,5 @@ apps/website/.cloudflare/
 apps/website/public/wasmoffice/
 
 .env
+native/target/
+modules/ffi-native/_build/

@@ -34,6 +34,10 @@ P15.3 PDF 验收使用 `tests/browser/p15-3-pdf-range.spec.ts` 和已安装的 C
 
 P25 XLSX 稀疏大表与流式保存验收扩展 `tests/browser/p15-2-stream.spec.ts`、`tests/browser/p15-http-range.spec.ts`、`tests/browser/wasmoffice-p15-4-checkpoint.spec.ts` 和 `tests/browser/wasmoffice-p15-4-crash-replay.spec.ts`。在根目录完成 `bun run build` 后，于 `test-lab/` 使用 `WASMOFFICE_PW_SHARD_MODE=1 bunx playwright test <spec-files>`（或 `bun run test:browser -- <spec-files> --reporter=list`）在 Chrome/Chromium 执行，覆盖 5 万/10 万行压缩与存储远行回访、稀疏局部编辑与重算撤销重做、256 KiB 分块流式写回、固定版本 HTTP 取消、检查点与崩溃重放。
 
+P37 原生 C 接口与 CLI 验收运行 `bun test tests/integration/p37-native-cli.test.ts`（需先完成 `bun run build:native` 与 `cargo build --release --manifest-path native/Cargo.toml`）。用例以 `gcc -std=c11 -Wall -Wextra -Werror` 编译并运行 `tests/native/c_consumer.c`，检查零长度/错误槽/超预算/50 次创建释放/并发字体隔离/64 位大偏移与中断写回，并校验 CLI 的 `version`、`inspect`、`extract`、`exec`、`convert`（全部 12 组支持组合、别名与覆盖拒绝、混合批处理）和与 `@wasmoffice/node` 的同字体交叉核对。
+
+P38 Rust 宿主与 `tiny-skia` 原生绘制验收运行 `cargo test --manifest-path native/Cargo.toml`、`bun test tests/integration/p38-native-raster.test.ts` 与 `WASMOFFICE_PW_SHARD_MODE=1 bunx playwright test tests/browser/p38-native-raster-parity.spec.ts --reporter=list`。覆盖独立无 DOM Rust 消费工程往返、ODC2 25 项操作码、PNG/直通 RGBA 一致性、分块 `tile_size` 零差异、预算与严格字体负向控制，以及混排 DOCX、合并样式 XLSX、裁剪透明 PPTX、渐变软遮罩 PDF 在 Rust `tiny-skia`、P27 Node CPU 与 Chromium Canvas 之间的三方像素对比。
+
 P17 原件专项使用 `tests/browser/docx-p17-originals.spec.ts`。用 `WASMOFFICE_P17_ORIGINALS` 指定按 SHA-256 命名的只读原件目录，然后用 `--reporter=list` 运行。该专项校验固定源身份、Word 原生属性、无关部件、精确历史及重开后 PDF。
 
 测试过程自动化使用 `.mbtx`，TypeScript 用例使用 Bun/Playwright。私有 `cases/` 清单登记来源、许可、固定输入 hash、操作、独立预期、支持范围与验证状态。路径从私有仓库根目录解析：
