@@ -25,6 +25,16 @@ import {
   type PdfP26P28Command,
   type PdfP26P28Result,
 } from "./pdf-p26-p28.js";
+import {
+  pdfP31P35Commands,
+  type PdfP31P35Command,
+  type PdfP31P35Result,
+} from "./pdf-p31-p35.js";
+import {
+  pdfP36Commands,
+  type PdfP36Command,
+  type PdfP36Result,
+} from "./pdf-p36.js";
 export type {
   PdfOfficeBudget,
   PdfBudget,
@@ -73,17 +83,26 @@ export interface PdfRuntime {
 
 export const pdfCommands = {
   ...pdfP26P28Commands,
+  ...pdfP31P35Commands,
+  ...pdfP36Commands,
 };
 
-export type PdfCommand = LegacyPdfCommand | PdfP26P28Command;
+export type PdfCommand =
+  LegacyPdfCommand | PdfP26P28Command | PdfP31P35Command | PdfP36Command;
 
 export type PdfResult<C extends PdfCommand> = C extends PdfP26P28Command
   ? PdfP26P28Result<C>
-  : C extends LegacyPdfCommand
-    ? LegacyPdfResult<C>
-    : never;
+  : C extends PdfP31P35Command
+    ? PdfP31P35Result<C>
+    : C extends PdfP36Command
+      ? PdfP36Result<C>
+      : C extends LegacyPdfCommand
+        ? LegacyPdfResult<C>
+        : never;
 
-function isP26P28Command(command: PdfCommand): command is PdfP26P28Command {
+function isWrappedPdfCommand(
+  command: PdfCommand,
+): command is PdfP26P28Command | PdfP31P35Command | PdfP36Command {
   return Object.hasOwn(pdfCommands, command.operation);
 }
 
@@ -189,6 +208,10 @@ const operations: ReadonlySet<string> = new Set([
   "renderPdfTarget",
   "extractPdfBlocks",
   "searchPdfStructured",
+  "pdfPageGeometryIndex",
+  "compilePdfTemplate",
+  "generatePdfTemplate",
+  "executeBatchPdf",
 ]);
 export function isPdfCommand(value: {
   operation: string;
@@ -317,7 +340,7 @@ export class PdfSession extends WasmSession<PdfInputLimits> {
     this.call({ operation: "cancelPdfStream" });
   }
   execute<C extends PdfCommand>(command: C): PdfResult<C> {
-    if (isP26P28Command(command)) {
+    if (isWrappedPdfCommand(command)) {
       const handler = pdfCommands[command.operation] as (
         runtime: PdfRuntime,
         command: C,

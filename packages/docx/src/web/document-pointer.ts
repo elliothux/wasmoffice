@@ -17,6 +17,15 @@ import { pointerDocxSelection } from "./document-selection.js";
 import { positionDocumentInput } from "./document-elements.js";
 import { DocxDrawingGesture } from "./document-drawing-gesture.js";
 import { DocumentInkGesture } from "./document-ink.js";
+import {
+  PageGeometryIndexCache,
+  isPageGeometryIndex,
+  type GeometryCaretHit,
+  type GeometryTableCellHit,
+  type PageGeometryBinding,
+  type ProtocolGeometryObject,
+  type ProtocolPageGeometryIndex,
+} from "@wasmoffice/web-core/page-geometry-index";
 import type { PageCanvas } from "./page-canvas.js";
 
 export interface DocxPointerHost {
@@ -24,6 +33,10 @@ export interface DocxPointerHost {
   ink(): { options: DocxInkTool; profile: Record<string, string> };
   available(): boolean;
   finishComposition(): boolean;
+  documentId?(): string;
+  fetchPageGeometryIndex?(
+    binding: PageGeometryBinding,
+  ): Promise<ProtocolPageGeometryIndex | undefined>;
   current(): {
     state: EditState;
     layout: PageLayout;
@@ -42,12 +55,20 @@ export interface DocxPointerHost {
 
 /** Owns document pointer gestures; all document candidates and geometry stay in the core. */
 export class DocumentPointer {
+  readonly geometryIndexCache = new PageGeometryIndexCache({
+    objectTransformSpace: "page",
+    tableBoundsSpace: "page",
+  });
   private readonly text: PointerSelection;
   private readonly drawing: DocxDrawingGesture;
   private readonly ink: DocumentInkGesture;
   private readonly canvas: HTMLCanvasElement;
   private pageTime = 0;
   private pendingComment: string | undefined;
+  private geometryFetch:
+    | { key: string; promise: Promise<ProtocolPageGeometryIndex | undefined> }
+    | undefined;
+  private geometryGeneration = 0;
   constructor(
     private readonly surface: PageCanvas,
     private readonly viewport: HTMLElement,
@@ -129,6 +150,124 @@ export class DocumentPointer {
     if (caret && reveal) revealInput(this.input, this.viewport);
   }
 
+  syncGeometryIndex(layout: PageLayout, page: number): void {
+    const documentId = this.host.documentId?.() ?? "docx";
+    const current = this.geometryIndexCache.currentBinding;
+    if (
+      current &&
+      (current.documentId !== documentId ||
+        current.revision !== layout.revision ||
+        current.layoutId !== layout.id)
+    ) {
+      this.invalidateGeometryIndex();
+    }
+    const embedded =
+      "pageGeometryIndex" in layout ? layout.pageGeometryIndex : undefined;
+    const entries = Array.isArray(embedded)
+      ? embedded
+      : embedded !== undefined
+        ? [embedded]
+        : [];
+    for (const entry of entries) {
+      if (!isPageGeometryIndex(entry)) continue;
+      if (entry.revision !== layout.revision || entry.layoutId !== layout.id)
+        continue;
+      const embeddedBinding: PageGeometryBinding = {
+        documentId,
+        revision: entry.revision,
+        layoutId: entry.layoutId,
+        page: entry.page,
+      };
+      this.geometryIndexCache.set(embeddedBinding, entry);
+    }
+    if (
+      this.geometryIndexCache.isFresh({
+        documentId,
+        revision: layout.revision,
+        layoutId: layout.id,
+        page,
+      })
+    ) {
+      this.geometryIndexCache.setActivePage(page);
+    }
+  }
+  invalidateGeometryIndex(page?: number): void {
+    this.geometryGeneration++;
+    this.geometryFetch = undefined;
+    this.geometryIndexCache.invalidate(page);
+  }
+  ensurePageGeometryIndex(
+    page?: number,
+  ): Promise<ProtocolPageGeometryIndex | undefined> {
+    const { layout, page: activePage } = this.host.current();
+    const targetPage = page ?? activePage;
+    this.syncGeometryIndex(layout, targetPage);
+    const binding: PageGeometryBinding = {
+      documentId: this.host.documentId?.() ?? "docx",
+      revision: layout.revision,
+      layoutId: layout.id,
+      page: targetPage,
+    };
+    const cached = this.geometryIndexCache.get(binding);
+    if (cached) return Promise.resolve(cached);
+    const fetcher = this.host.fetchPageGeometryIndex;
+    if (!fetcher) return Promise.resolve(undefined);
+    const key = `${binding.documentId}:${binding.revision}:${binding.layoutId}:${binding.page}`;
+    if (this.geometryFetch?.key === key) return this.geometryFetch.promise;
+    const generation = this.geometryGeneration;
+    const promise = fetcher(binding)
+      .then((index) => {
+        if (!index || generation !== this.geometryGeneration) return undefined;
+        const latest = this.host.current().layout;
+        if (
+          latest.revision !== binding.revision ||
+          latest.id !== binding.layoutId ||
+          index.revision !== binding.revision ||
+          index.layoutId !== binding.layoutId ||
+          index.page !== binding.page
+        ) {
+          return undefined;
+        }
+        this.geometryIndexCache.set(binding, index);
+        return index;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.geometryFetch?.promise === promise) {
+          this.geometryFetch = undefined;
+        }
+      });
+    this.geometryFetch = { key, promise };
+    return promise;
+  }
+  hitTestObjectLocal(
+    pageX: number,
+    pageY: number,
+    page = this.host.current().page,
+  ): ProtocolGeometryObject | undefined {
+    const { layout } = this.host.current();
+    this.syncGeometryIndex(layout, page);
+    return this.geometryIndexCache.hitTestObject(pageX, pageY, page);
+  }
+  hitTestTextCaretLocal(
+    pageX: number,
+    pageY: number,
+    page = this.host.current().page,
+  ): GeometryCaretHit | undefined {
+    const { layout } = this.host.current();
+    this.syncGeometryIndex(layout, page);
+    return this.geometryIndexCache.hitTestTextCaret(pageX, pageY, page);
+  }
+  hitTestTableCellLocal(
+    pageX: number,
+    pageY: number,
+    page = this.host.current().page,
+  ): GeometryTableCellHit | undefined {
+    const { layout } = this.host.current();
+    this.syncGeometryIndex(layout, page);
+    return this.geometryIndexCache.hitTestTableCell(pageX, pageY, page);
+  }
+
   private select(
     client: FoundationClient,
     point: PointerPoint,
@@ -139,8 +278,12 @@ export class DocumentPointer {
   ): Promise<void> {
     const start = this.host.current(),
       rect = this.canvas.getBoundingClientRect();
-    const x = (point.x - rect.left) / start.scale,
-      y = (point.y - rect.top) / start.scale;
+    this.syncGeometryIndex(start.layout, start.page);
+    const { x, y } = this.geometryIndexCache.screenToPage(point.x, point.y, {
+      zoom: start.scale,
+      originX: rect.left,
+      originY: rect.top,
+    });
     this.pendingComment =
       initial && !extend
         ? start.layout.comments.items.find((item) =>

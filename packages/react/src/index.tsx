@@ -19,7 +19,7 @@ import {
   computeBytesDigest,
   type RevealOptions,
 } from "@wasmoffice/web-core/reveal";
-import { readFile } from "@wasmoffice/ui/file";
+import { isMarkupFileName, readFile } from "@wasmoffice/ui/file";
 import type {
   CommonOptions,
   EditorEvents,
@@ -40,8 +40,11 @@ export type {
   EditorMode,
   EditorResources,
   Locale,
+  MarkupImportOptions,
   MountedSnapshot,
   OfficeDocument,
+  PluginErrorHandler,
+  ReactEditorPlugin,
   RevealHostPolicy,
   SavedDocument,
   Theme,
@@ -147,11 +150,82 @@ function assignRef<T>(
   return typeof cleanup === "function" ? cleanup : undefined;
 }
 
-const isSupportedFormat = (format: InspectFormat): format is OfficeFormat =>
+const isNativeOfficeFormat = (format: InspectFormat): format is OfficeFormat =>
   format === "docx" ||
   format === "xlsx" ||
   format === "pptx" ||
   format === "pdf";
+
+const isMarkupFormat = (format: InspectFormat): format is "markdown" | "html" =>
+  format === "markdown" || format === "html";
+
+function isMarkupHint(name: string, mime?: string): boolean {
+  if (isMarkupFileName(name)) return true;
+  const normalized = mime?.split(";", 1)[0]?.trim().toLowerCase();
+  return (
+    normalized === "text/markdown" ||
+    normalized === "text/x-markdown" ||
+    normalized === "text/html" ||
+    normalized === "application/xhtml+xml"
+  );
+}
+
+function resolveProbedRoute(
+  report: InspectReport,
+  name: string,
+  explicitKind: "markdown" | "html" | undefined,
+  mime?: string,
+): {
+  format: OfficeFormat;
+  detectedFormat: OfficeFormat | "markdown" | "html";
+} {
+  if (
+    report.status === "conflict" ||
+    report.status === "corrupt" ||
+    report.status === "encrypted"
+  ) {
+    throw inspectFailureError(report);
+  }
+  if (isNativeOfficeFormat(report.format)) {
+    if (report.status !== "ok") throw inspectFailureError(report);
+    if (explicitKind !== undefined) {
+      throw new DocumentError(
+        "conflict",
+        `Declared markup kind "${explicitKind}" conflicts with detected format "${report.format}"`,
+        "",
+        -1,
+        "container",
+      );
+    }
+    return { format: report.format, detectedFormat: report.format };
+  }
+  if (isMarkupFormat(report.format)) {
+    if (report.status !== "ok") throw inspectFailureError(report);
+    if (explicitKind !== undefined && explicitKind !== report.format) {
+      throw new DocumentError(
+        "conflict",
+        `Declared markup kind "${explicitKind}" conflicts with detected format "${report.format}"`,
+        "",
+        -1,
+        "container",
+      );
+    }
+    if (explicitKind === undefined && !isMarkupHint(name, mime)) {
+      throw new DocumentError(
+        "unsupported",
+        `Ambiguous text input requires explicit markup kind ("markdown" or "html") (${name})`,
+        "",
+        -1,
+        "container",
+      );
+    }
+    return { format: "docx", detectedFormat: explicitKind ?? report.format };
+  }
+  if (report.format === "unknown" && explicitKind !== undefined) {
+    return { format: "docx", detectedFormat: explicitKind };
+  }
+  throw inspectFailureError(report);
+}
 
 function inspectFailureError(report: InspectReport): DocumentError {
   const status = report.status !== "ok" ? report.status : "unsupported";
@@ -201,10 +275,14 @@ async function probeDocumentSource(
   }
   const handle = await loadInspectWasm(resources, signal);
   signal?.throwIfAborted();
-  const hint =
-    isFileInput(document) && document.type
-      ? { filename: name, mime: document.type }
-      : { filename: name };
+  const explicitKind = !isFileInput(document)
+    ? document.markup?.kind
+    : undefined;
+  const fileMime =
+    isFileInput(document) && document.type ? document.type : undefined;
+  const hint = fileMime
+    ? { filename: name, mime: fileMime }
+    : { filename: name };
   const opts = signal ? { hint, signal } : { hint };
   let report: InspectReport;
   let resolved: ResolvedDocumentInput;
@@ -215,31 +293,28 @@ async function probeDocumentSource(
       signal?.throwIfAborted();
       report = await inspectBytes(handle, snapshot, opts);
       signal?.throwIfAborted();
-      if (report.status !== "ok" || !isSupportedFormat(report.format)) {
-        throw inspectFailureError(report);
-      }
+      const route = resolveProbedRoute(report, name, explicitKind, fileMime);
+      const isMarkup = isMarkupFormat(route.detectedFormat);
       const contentVersion = await computeBytesDigest(snapshot);
       signal?.throwIfAborted();
       resolved = {
         source: snapshot,
         bytes: snapshot,
-        originalBytes: snapshot,
+        ...(isMarkup ? {} : { originalBytes: snapshot }),
         contentVersion,
-        detectedFormat: report.format,
+        detectedFormat: route.detectedFormat,
       };
-      return { format: report.format, resolved };
+      return { format: route.format, resolved };
     }
     report = await inspectRangeSource(handle, blobRangeSource(document), opts);
     signal?.throwIfAborted();
-    if (report.status !== "ok" || !isSupportedFormat(report.format)) {
-      throw inspectFailureError(report);
-    }
+    const route = resolveProbedRoute(report, name, explicitKind, fileMime);
     resolved = {
       source: document,
       ranged: document,
-      detectedFormat: report.format,
+      detectedFormat: route.detectedFormat,
     };
-    return { format: report.format, resolved };
+    return { format: route.format, resolved };
   }
   if (document.url !== undefined) {
     const remote = await openHttpRange(
@@ -253,48 +328,44 @@ async function probeDocumentSource(
       const snapshot = remote.slice();
       report = await inspectBytes(handle, snapshot, opts);
       signal?.throwIfAborted();
-      if (report.status !== "ok" || !isSupportedFormat(report.format)) {
-        throw inspectFailureError(report);
-      }
+      const route = resolveProbedRoute(report, name, explicitKind);
+      const isMarkup = isMarkupFormat(route.detectedFormat);
       const contentVersion = await computeBytesDigest(snapshot);
       signal?.throwIfAborted();
       resolved = {
         source: snapshot,
         bytes: snapshot,
-        originalBytes: snapshot,
+        ...(isMarkup ? {} : { originalBytes: snapshot }),
         contentVersion,
-        detectedFormat: report.format,
+        detectedFormat: route.detectedFormat,
       };
-      return { format: report.format, resolved };
+      return { format: route.format, resolved };
     }
     report = await inspectRangeSource(handle, httpRangeSource(remote), opts);
     signal?.throwIfAborted();
-    if (report.status !== "ok" || !isSupportedFormat(report.format)) {
-      throw inspectFailureError(report);
-    }
+    const route = resolveProbedRoute(report, name, explicitKind);
     resolved = {
       source: remote,
       ranged: remote,
-      detectedFormat: report.format,
+      detectedFormat: route.detectedFormat,
     };
-    return { format: report.format, resolved };
+    return { format: route.format, resolved };
   }
   if (copiedInputBytes !== undefined) {
     report = await inspectBytes(handle, copiedInputBytes, opts);
     signal?.throwIfAborted();
-    if (report.status !== "ok" || !isSupportedFormat(report.format)) {
-      throw inspectFailureError(report);
-    }
+    const route = resolveProbedRoute(report, name, explicitKind);
+    const isMarkup = isMarkupFormat(route.detectedFormat);
     const contentVersion = await computeBytesDigest(copiedInputBytes);
     signal?.throwIfAborted();
     resolved = {
       source: copiedInputBytes,
       bytes: copiedInputBytes,
-      originalBytes: copiedInputBytes,
+      ...(isMarkup ? {} : { originalBytes: copiedInputBytes }),
       contentVersion,
-      detectedFormat: report.format,
+      detectedFormat: route.detectedFormat,
     };
-    return { format: report.format, resolved };
+    return { format: route.format, resolved };
   }
   throw new DocumentError(
     "unsupported",

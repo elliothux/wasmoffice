@@ -186,6 +186,9 @@ export class DocumentEditor {
         this.shownRevision = id;
       },
       paste: (text) => this.paste(text),
+      subscribe: (listener) => this.subscribe(listener),
+      setZoom: (zoom) => this.setZoom(zoom),
+      restoreFocus: () => this.focus(),
     };
     ({
       formatting: this.formatting,
@@ -305,6 +308,14 @@ export class DocumentEditor {
         available: () => this.available && !this.inputEvents.active,
         finishComposition: () =>
           this.available && this.inputEvents.finishForPointer(),
+        documentId: () => this.contentVersion ?? "docx",
+        fetchPageGeometryIndex: (binding) =>
+          this.client.execute({
+            operation: "docxPageGeometryIndex",
+            revision: binding.revision,
+            layoutId: binding.layoutId,
+            page: binding.page,
+          }),
         current: () => ({
           state: this.state,
           layout: this.currentLayout,
@@ -395,6 +406,12 @@ export class DocumentEditor {
   }
   get pictureSelected(): boolean {
     return this.pointerSelection.pictureSelected;
+  }
+  get geometryIndexCache() {
+    return this.pointerSelection.geometryIndexCache;
+  }
+  ensurePageGeometryIndex(page?: number) {
+    return this.pointerSelection.ensurePageGeometryIndex(page);
   }
   readonly getSnapshot = (): EditorSnapshot<EditState> =>
     this.observable.getSnapshot();
@@ -709,6 +726,7 @@ export class DocumentEditor {
     );
     this.currentLayout = layout;
     this.layoutDirty = false;
+    this.pointerSelection.syncGeometryIndex(layout, this.page);
     return selectionView;
   }
   private async flushDeferredLayout(): Promise<void> {
@@ -736,6 +754,7 @@ export class DocumentEditor {
         const layout = this.surface.applyPresentation(frameScene(frame));
         this.currentLayout = layout;
         this.layoutDirty = false;
+        this.pointerSelection.syncGeometryIndex(layout, this.page);
         await this.presentSelection(reveal, layout.selectionView);
         return;
       }
@@ -799,6 +818,7 @@ export class DocumentEditor {
     const layout = await this.surface.preparePage(current, this.page, zoom);
     this.assertOpen();
     this.currentLayout = layout;
+    this.pointerSelection.syncGeometryIndex(layout, this.page);
     this.cssScale = await this.surface.drawRetained(
       this.client,
       layout,
@@ -879,6 +899,7 @@ export class DocumentEditor {
     this.semantics.dispose();
     this.revealController?.dispose();
     this.revealOverlay?.dispose();
+    this.pointerSelection.invalidateGeometryIndex();
     this.selectionDescription = "";
     this.input.removeAttribute("aria-description");
     this.observable.close();

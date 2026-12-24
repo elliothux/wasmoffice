@@ -54,6 +54,54 @@ pub fn AttachmentSlot::from_json(@json.Json, @json.DecodeContext) -> Self raise 
 pub impl @json.FromJson for AttachmentSlot
 pub impl @json.ToJson for AttachmentSlot
 
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct AuditBudget {
+  maxFindings : RequestInt?
+  maxObjects : RequestInt?
+  maxBytes : RequestInt?
+}
+pub fn AuditBudget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn AuditBudget::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct AuditFinding {
+  id : String
+  code : String
+  severity : String
+  classification : String
+  objectId : String
+  location : @json.Json
+  unit : String
+  reason : String
+  evidence : @json.Json
+  hiddenTainted : Bool
+  taintedSources : Array[String]
+  suggestedBatch : @json.Json?
+}
+pub fn AuditFinding::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct AuditReport {
+  revision : Int32
+  unit : String
+  findings : Array[AuditFinding]
+  truncated : Bool
+  scannedObjects : Int32
+}
+pub fn AuditReport::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct BatchStepError {
+  stepIndex : RequestInt
+  operation : String
+  code : String
+  message : String
+  part : String
+  offset : Int32
+}
+pub fn BatchStepError::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn BatchStepError::to_json(Self) -> @json.Json
+
 pub(all) struct BytesOutput {
   bytes : OutputSlot
 }
@@ -83,6 +131,44 @@ pub(all) enum DecodeStrategy {
   CompactPdfSpans
 }
 
+#derive(@json.ToJson)
+pub(all) struct DiffItem {
+  id : String
+  kind : String
+  summary : String
+  leftAnchor : @json.Json?
+  rightAnchor : @json.Json?
+  locatable : Bool
+  recalcImpact : Bool
+  details : @json.Json?
+}
+pub fn DiffItem::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct DiffPageResult {
+  diffId : String
+  total : Int32
+  offset : Int32
+  limit : Int32
+  truncated : Bool
+  unrefinedRanges : Array[@json.Json]
+  leftRevision : Int32
+  rightRevision : Int32
+  items : Array[DiffItem]
+}
+pub fn DiffPageResult::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct DocumentOutlineResult {
+  format : String
+  revision : Int32
+  contentRevision : Int32
+  entries : Array[@json.Json]
+  counts : @json.Json
+  hiddenSummary : @json.Json
+}
+pub fn DocumentOutlineResult::to_json(Self) -> @json.Json
+
 #derive(@json.FromJson)
 pub(all) struct EmptyRequest {
   placeholder : Unit?
@@ -96,6 +182,86 @@ pub(all) enum Format {
   Pptx
   Pdf
 }
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct GeometryCaret {
+  offset : RequestInt
+  x : RequestNumber
+  y : RequestNumber
+  height : RequestNumber
+  affinity : String
+  bidiLevel : RequestInt?
+  frameStart : RequestInt?
+}
+pub fn GeometryCaret::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GeometryCaret::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct GeometryLine {
+  paragraph : Int32
+  lineIndex : RequestInt
+  x : RequestNumber
+  y : RequestNumber
+  width : RequestNumber
+  height : RequestNumber
+  vertical : Array[RequestNumber]?
+  baseLevel : Int32
+  cellClip : GeometryRect?
+  readOnlyReason : String
+  carets : Array[GeometryCaret]
+}
+pub fn GeometryLine::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GeometryLine::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct GeometryMergedCell {
+  row : RequestInt
+  col : RequestInt
+  rowSpan : RequestInt
+  colSpan : RequestInt
+  bounds : GeometryRect
+}
+pub fn GeometryMergedCell::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GeometryMergedCell::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct GeometryObject {
+  id : String
+  kind : String
+  x : RequestNumber
+  y : RequestNumber
+  width : RequestNumber
+  height : RequestNumber
+  transform : Array[RequestNumber]
+  zIndex : Int32
+  readOnly : Bool
+}
+pub fn GeometryObject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GeometryObject::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct GeometryRect {
+  x : RequestNumber
+  y : RequestNumber
+  width : RequestNumber
+  height : RequestNumber
+}
+pub fn GeometryRect::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GeometryRect::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct GeometryTable {
+  id : String
+  x : RequestNumber
+  y : RequestNumber
+  width : RequestNumber
+  height : RequestNumber
+  rowBounds : Array[RequestNumber]
+  colBounds : Array[RequestNumber]
+  mergedCells : Array[GeometryMergedCell]
+}
+pub fn GeometryTable::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn GeometryTable::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson)
 pub(all) struct LayoutIdRequest {
@@ -153,6 +319,20 @@ pub(all) struct OutputSlot {
   slot : Int32
 }
 pub impl @json.ToJson for OutputSlot
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct PageGeometryIndex {
+  revision : RequestInt
+  layoutId : RequestInt
+  page : RequestInt
+  width : RequestNumber
+  height : RequestNumber
+  objects : Array[GeometryObject]
+  lines : Array[GeometryLine]
+  tables : Array[GeometryTable]
+}
+pub fn PageGeometryIndex::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PageGeometryIndex::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct PdfBudget {
@@ -294,6 +474,51 @@ pub(all) struct SceneSlot {
 }
 pub impl @json.ToJson for SceneSlot
 
+#derive(@json.ToJson)
+pub(all) struct ScopeItem {
+  objectId : String
+  kind : String
+  location : @json.Json
+  unit : String
+  hidden : Bool
+  hiddenTainted : Bool
+  taintedSources : Array[String]
+  effectiveStyles : Array[ScopeStyleSource]
+  content : @json.Json
+  notes : Array[@json.Json]
+  media : Array[@json.Json]
+}
+pub fn ScopeItem::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct ScopePagination {
+  maxObjects : RequestInt?
+  maxBytes : RequestInt?
+  cursor : String?
+}
+pub fn ScopePagination::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ScopePagination::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct ScopeReadResult {
+  revision : Int32
+  unit : String
+  items : Array[ScopeItem]
+  nextCursor : String?
+  truncated : Bool
+  bytesUsed : Int32
+}
+pub fn ScopeReadResult::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct ScopeStyleSource {
+  property : String
+  value : @json.Json
+  source : String
+}
+pub fn ScopeStyleSource::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ScopeStyleSource::to_json(Self) -> @json.Json
+
 #derive(@json.FromJson)
 pub(all) struct StartReaderRequest {
   size : RequestInt64
@@ -329,6 +554,38 @@ pub(all) struct TargetReaderRequest {
   row : RequestInt?
 }
 pub fn TargetReaderRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct TemplateDiagnostic {
+  code : String
+  severity : String
+  field : String
+  message : String
+  startUtf16 : Int32
+  endUtf16 : Int32
+}
+pub fn TemplateDiagnostic::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TemplateDiagnostic::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct TemplateLimits {
+  maxDepth : RequestInt?
+  maxExpandedUnits : RequestInt?
+  maxDecodedImageBytes : RequestInt?
+  maxOutputBytes : RequestInt?
+}
+pub fn TemplateLimits::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TemplateLimits::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct TemplateSchemaField {
+  path : String
+  kind : String
+  required : Bool
+  spans : Array[@json.Json]
+}
+pub fn TemplateSchemaField::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn TemplateSchemaField::to_json(Self) -> @json.Json
 
 pub(all) struct UnitResult {
   placeholder : Unit?

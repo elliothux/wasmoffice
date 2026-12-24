@@ -6,7 +6,7 @@
 
 ## 起点与边界
 
-[EditorStore](../../packages/web-core/src/editor-store.ts) 已管理版本和订阅。[EditorCommands](../../packages/ui/src/commands.tsx) 已有快照与目标检查。[控制器](../../packages/ui/src/controller.ts)持有候选文件和离开提示。先沿用现有编辑队列与原生输入。命令注册在本阶段完成，[P34](../p34-atomic-batches-and-plugins.md) 复用它。这里的 Web 命令用于交互，文档操作类型归 [P21](p21-typed-command-protocol.md)。
+[EditorStore](../../packages/web-core/src/editor-store.ts) 已管理版本和订阅。[EditorCommands](../../packages/ui/src/commands.tsx) 已有快照与目标检查。[控制器](../../packages/ui/src/controller.ts)持有候选文件和离开提示。先沿用现有编辑队列与原生输入。命令注册在本阶段完成，[P34](p34-atomic-batches-and-plugins.md) 复用它。这里的 Web 命令用于交互，文档操作类型归 [P21](p21-typed-command-protocol.md)。
 
 ## 实施批次
 

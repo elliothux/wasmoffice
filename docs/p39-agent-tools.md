@@ -2,11 +2,11 @@
 
 跨入口使用同一套授权工具，按步骤生成与复核。
 
-状态为 `planned`。功能优先级 P2。依赖 [P36](p36-reviewable-ai-edits.md)、[P37](p37-native-cli.md)。对应 [#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P36](implemented/p36-reviewable-ai-edits.md)、[P37](p37-native-cli.md)。对应 [#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
-在 [P36](p36-reviewable-ai-edits.md) 的权限、审计和确认基础上接入工具。先做本地 CLI 与 MCP 标准输入输出。定位和引用沿用 P28，Node 图片工具使用 [P27](implemented/p27-headless-rendering.md)，其他宿主使用 [P38](p38-native-raster.md) 或 [Web Worker 绘制](../packages/web-core/src/worker-raster.ts)，AI 公式待 [P43](p43-functions-and-objects.md) 交付后选配，不阻塞本阶段。缺少能力时从工具清单移除。网络服务、外部 Agent 安装与真实模型调用都不是默认动作。
+在 [P36](implemented/p36-reviewable-ai-edits.md) 的权限、审计和确认基础上接入工具。先做本地 CLI 与 MCP 标准输入输出。定位和引用沿用 P28，Node 图片工具使用 [P27](implemented/p27-headless-rendering.md)，其他宿主使用 [P38](p38-native-raster.md) 或 [Web Worker 绘制](../packages/web-core/src/worker-raster.ts)，AI 公式待 [P43](p43-functions-and-objects.md) 交付后选配，不阻塞本阶段。缺少能力时从工具清单移除。网络服务、外部 Agent 安装与真实模型调用都不是默认动作。
 
 ### 实现归属
 

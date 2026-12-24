@@ -16,7 +16,18 @@ import {
   documentFailure,
   registerFonts,
 } from "@wasmoffice/web-core/connection";
-import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  type DocumentStage,
+} from "@wasmoffice/wasm/abi/session";
+import {
+  buildCommitEventFromResult,
+  toCommandRecord,
+  validateRewrittenSessionCommand,
+  type PluginHost,
+} from "@wasmoffice/web-core/plugins";
+import type { RequestOptions } from "@wasmoffice/web-core/protocol";
+import type { PdfCommand, PdfResult } from "@wasmoffice/pdf/headless";
 
 export async function prepareFile(
   options: EditorOptions,
@@ -150,6 +161,81 @@ export async function prepareFile(
       },
       recoveryStatus: () => connection.recoveryStatus(),
       subscribeRecovery: (listener) => connection.subscribeRecovery(listener),
+      isReplaying: () => connection.isReplaying,
+      queryReadOnly: async <R = unknown>(
+        command: Readonly<Record<string, unknown>>,
+      ): Promise<R> => {
+        const raw = await connection.execute(
+          command as Parameters<typeof connection.execute>[0],
+        );
+        return raw as R;
+      },
+      previewTransaction: (label, fn) =>
+        connection.previewTransaction(label, fn, {
+          revision: opened.editor.getSnapshot().revision,
+        }),
+      commitPreview: async (preview) => {
+        const result = await connection.commitPreview(preview, {
+          revision: opened.editor.getSnapshot().revision,
+        });
+        if (result.committed && result.changed) await opened.editor.refresh();
+        return result;
+      },
+      attachPluginBridge: (host: PluginHost) => {
+        let active = true;
+        const previousExecute = connection.execute;
+        const boundExecute = previousExecute.bind(connection);
+        const wrappedExecute = async <C extends PdfCommand>(
+          command: C,
+          requestOptions?: RequestOptions,
+        ): Promise<PdfResult<C>> => {
+          let effective: C = command;
+          if (!connection.isReplaying && host.hasBeforeCommand) {
+            const decision = await host.runBeforeCommand(
+              toCommandRecord(command),
+              (rewritten) =>
+                validateRewrittenSessionCommand(
+                  "pdf",
+                  command.operation,
+                  rewritten,
+                ),
+            );
+            if (decision.action === "reject") {
+              throw new DocumentError(
+                "forbidden-operation",
+                decision.reason,
+                "",
+                -1,
+              );
+            }
+            const validated: { readonly operation: string } =
+              validateRewrittenSessionCommand(
+                "pdf",
+                command.operation,
+                decision.command,
+              );
+            effective = validated as C;
+          }
+          const result = await boundExecute(effective, requestOptions);
+          if (!connection.isReplaying && host.hasOnCommit) {
+            const event = buildCommitEventFromResult(
+              "pdf",
+              effective.operation,
+              result,
+            );
+            if (event) host.emitCommit(event);
+          }
+          return result;
+        };
+        connection.execute = wrappedExecute;
+        return () => {
+          if (!active) return;
+          active = false;
+          if (connection.execute === wrappedExecute) {
+            connection.execute = previousExecute;
+          }
+        };
+      },
       confirmSave: (...args) => connection.confirmRecoverySave(...args),
       output: (kind) => output(opened.editor, kind),
       armHostSave: (name: string) =>

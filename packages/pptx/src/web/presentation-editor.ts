@@ -30,6 +30,7 @@ import { PresentationInput } from "./presentation-input.js";
 import { PresentationPointer } from "./presentation-pointer-events.js";
 import { PresentationGestures } from "./presentation-pointer.js";
 import { createPresentationObjectEdits } from "./presentation-object-edit.js";
+import { PresentationMediaBudget } from "./presentation-media.js";
 import { createPresentationTransforms } from "./presentation-transform.js";
 import { PresentationShow } from "./presentation-show.js";
 export type { PresentationShowLabels } from "./presentation-show.js";
@@ -104,6 +105,7 @@ export class PresentationEditor {
     typeof createPresentationObjectEdits
   >["edit"];
   private readonly gestures: PresentationGestures;
+  private readonly mediaBudget = new PresentationMediaBudget();
   private readonly output = createPresentationOutputs((...args) =>
     this.outputs(...args),
   );
@@ -271,6 +273,13 @@ export class PresentationEditor {
       geometry: () => this.surface.geometry,
       layoutId: () => this.layout.id,
       scale: () => this.surface.scale,
+      documentId: () => this.contentVersion ?? "pptx",
+      fetchPageGeometryIndex: (binding) =>
+        client.execute({
+          operation: "pptxPageGeometryIndex",
+          revision: binding.revision,
+          page: binding.page,
+        }),
       select: (selection, signal) =>
         this.selectNow(selection, () => !signal?.aborted),
       focus: () => this.input.focus({ preventScroll: true }),
@@ -354,7 +363,35 @@ export class PresentationEditor {
     this.assertOpen();
     if (this.state.revision !== request.revision)
       return Promise.reject(new Error("Slide preview is stale"));
-    return this.surface.preview(this.client, this.profile, request, signal);
+    const slideIndex = Math.max(
+      0,
+      this.state.slides.findIndex((item) => item.id === request.slide),
+    );
+    const key = `preview:${request.revision}:${request.slide}`;
+    return this.mediaBudget.prefetchPreview(
+      key,
+      slideIndex,
+      signal,
+      (combined) =>
+        this.surface.preview(
+          this.client,
+          this.profile,
+          { ...request, signal: combined },
+          combined,
+        ),
+    );
+  }
+  get geometryIndexCache() {
+    return this.gestures.geometryIndexCache;
+  }
+  mediaDiagnostics() {
+    return this.mediaBudget.diagnostics();
+  }
+  async retryMedia(key: string): Promise<ImageBitmap> {
+    this.assertOpen();
+    const bitmap = await this.mediaBudget.retry(key);
+    this.publish();
+    return createImageBitmap(bitmap);
   }
   get pendingDocumentCommands(): number {
     return this.queue.pendingDocumentCommands;
@@ -472,12 +509,10 @@ export class PresentationEditor {
       ...presentationSnapshot(
         this.state,
         this.objectList.lang,
-        this.surface.exportDiagnostics.length
-          ? [
-              ...(this.drawing?.diagnostics ?? this.state.diagnostics),
-              ...this.surface.exportDiagnostics,
-            ]
-          : (this.drawing?.diagnostics ?? this.state.diagnostics),
+        this.mediaBudget.mergeDiagnostics(
+          this.drawing?.diagnostics ?? this.state.diagnostics,
+          this.surface.exportDiagnostics,
+        ),
         this.errorMessage,
         this.surface.dragOffset,
       ),
@@ -565,6 +600,8 @@ export class PresentationEditor {
       try {
         const presented = frameScene(frame);
         this.drawing = this.surface.applyPresentation(presented);
+        if (content) this.syncMediaBudget();
+        this.gestures.syncGeometryIndex(this.state, this.drawing.id);
         if (!this.gestures.dragging) this.updateSemantics();
         return this.paint("slide", presented.selection);
       } catch (error) {
@@ -591,6 +628,8 @@ export class PresentationEditor {
         this.drawing.slide !== this.state.slide
       )
         throw new Error("Slide changed while preparing layout");
+      this.syncMediaBudget();
+      this.gestures.syncGeometryIndex(this.state, this.drawing.id);
       if (!this.gestures.dragging) this.updateSemantics();
       await this.paint("slide", presentation.selection, initial);
     } catch (error) {
@@ -634,6 +673,17 @@ export class PresentationEditor {
       if (initial) throw error;
       this.viewFailed(error);
     }
+  }
+  private syncMediaBudget(): void {
+    this.mediaBudget.syncSlideWindowAndPins(
+      this.state.slides,
+      this.state.slide,
+      () =>
+        this.client
+          .execute({ operation: "pptxPinnedImages" })
+          .then((result) => result.keys),
+      this.drawing?.images,
+    );
   }
   private updateSemantics(): void {
     this.semantics.schedule(this.state, this.client.readOnly);
@@ -869,6 +919,8 @@ export class PresentationEditor {
     this.revealOverlay?.dispose();
     this.revealOverlay = undefined;
     this.appearancePreview.dispose();
+    this.mediaBudget.dispose();
+    this.gestures.invalidateGeometryIndex();
     this.semantics.dispose();
     this.listeners.abort();
     this.pointer.reset();

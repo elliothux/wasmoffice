@@ -43,6 +43,10 @@ function mergeOptions(
       : {}),
     ...(next.slots !== undefined ? { slots: next.slots } : {}),
     ...(next.commands !== undefined ? { commands: next.commands } : {}),
+    ...(next.plugins !== undefined ? { plugins: next.plugins } : {}),
+    ...(next.onPluginError !== undefined
+      ? { onPluginError: next.onPluginError }
+      : {}),
     ...(next.revealPolicy !== undefined
       ? { revealPolicy: next.revealPolicy }
       : {}),

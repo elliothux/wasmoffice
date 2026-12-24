@@ -51,6 +51,7 @@ export function mountWebEditor(
   },
 ): Promise<MountedWebEditor<PdfEditor, PdfWebDocument>> {
   return mountWebHost(container, options, {
+    format: "pdf",
     async prepare(document, surface, signal) {
       const resources = await resolveBrowserResources(
         "pdf",
@@ -86,6 +87,53 @@ export function mountWebEditor(
           undo: (verify) => editor.undo(verify),
           redo: (verify) => editor.redo(verify),
           copy: () => editor.copy(),
+          isReplaying: () => client.isReplaying,
+          queryReadOnly: async <R = unknown>(
+            command: Readonly<Record<string, unknown>>,
+          ): Promise<R> => {
+            const raw = await client.execute(
+              command as Parameters<typeof client.execute>[0],
+            );
+            return raw as R;
+          },
+          reveal: (location, revealOptions) =>
+            editor.reveal(location, revealOptions),
+          transaction: async (label, fn, hooks) => {
+            const result = await client.transaction(label, fn, {
+              revision: editor.getSnapshot().revision,
+              ...(hooks?.onBeforeCommand !== undefined
+                ? { onBeforeCommand: hooks.onBeforeCommand }
+                : {}),
+              ...(hooks?.onCommit !== undefined
+                ? { onCommit: hooks.onCommit }
+                : {}),
+            });
+            if (result.committed && result.changed) await editor.refresh();
+            return result;
+          },
+          previewTransaction: (label, fn, hooks) =>
+            client.previewTransaction(label, fn, {
+              revision: editor.getSnapshot().revision,
+              ...(hooks?.onBeforeCommand !== undefined
+                ? { onBeforeCommand: hooks.onBeforeCommand }
+                : {}),
+              ...(hooks?.onCommit !== undefined
+                ? { onCommit: hooks.onCommit }
+                : {}),
+            }),
+          commitPreview: async (preview, hooks) => {
+            const result = await client.commitPreview(preview, {
+              revision: editor.getSnapshot().revision,
+              ...(hooks?.onBeforeCommand !== undefined
+                ? { onBeforeCommand: hooks.onBeforeCommand }
+                : {}),
+              ...(hooks?.onCommit !== undefined
+                ? { onCommit: hooks.onCommit }
+                : {}),
+            });
+            if (result.committed && result.changed) await editor.refresh();
+            return result;
+          },
           dispose: async () => {
             await editor.dispose();
             client.dispose();

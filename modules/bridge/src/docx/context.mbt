@@ -7,7 +7,7 @@ let session_handlers : Map[
   for
     domain in [
       view_handlers, clipboard_handlers, search_handlers, format_handlers, page_handlers,
-      domain_handlers, note_handlers, p26_p28_handlers,
+      domain_handlers, note_handlers, p26_p28_handlers, p31_p35_handlers, p36_handlers,
     ] {
     for name, handler in domain {
       handlers[name] = handler
@@ -36,6 +36,11 @@ struct Context {
     Array[@layout.PageFrame],
     Array[Json],
   )?
+  candidates : @common.CandidateCache
+  templates : Array[(String, @model.DocxTemplatePlan)]
+  mut next_template_id : Int32
+  diffs : Array[@model.DocxDiffSession]
+  mut next_diff_id : Int32
 }
 
 ///|
@@ -55,6 +60,11 @@ pub fn new_context() -> Context {
     layout_id: 0,
     layout: None,
     semantic_pages: None,
+    candidates: @common.CandidateCache::new(),
+    templates: [],
+    next_template_id: 1,
+    diffs: [],
+    next_diff_id: 1,
   }
 }
 
@@ -126,6 +136,12 @@ pub fn close(context : Context) -> Unit {
   context.layout = None
   context.semantic_pages = None
   context.images.clear()
+  context.candidates.clear()
+  context.templates.clear()
+  for diff in context.diffs {
+    diff.close()
+  }
+  context.diffs.clear()
 }
 
 ///|

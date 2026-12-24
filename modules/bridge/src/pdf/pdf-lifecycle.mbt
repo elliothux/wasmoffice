@@ -27,6 +27,8 @@ fn Context::replace_pdf(
   self.clear_pdf_ranges()
   self.source_candidate = None
   self.images.clear()
+  self.candidates.clear()
+  self.templates.clear()
   self.pdf = Some(candidate)
   result.stringify()
 }

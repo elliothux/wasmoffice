@@ -2,11 +2,11 @@
 
 批量求值，缺少插件时仍能阅读并保存。
 
-状态为 `planned`。功能优先级 P2。依赖 [P34](p34-atomic-batches-and-plugins.md)。对应 [#2](https://github.com/elliothux/wasmoffice/issues/2)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P34](implemented/p34-atomic-batches-and-plugins.md)。对应 [#2](https://github.com/elliothux/wasmoffice/issues/2)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与边界
 
-扩展 [P34](p34-atomic-batches-and-plugins.md) 已验证的受信任插件。先交付 XLSX 自定义函数，再交付 DOCX/PPTX 可编辑图形。无插件时仍能看到标准内容并安全另存。自定义函数的外部执行由宿主安排，核心只处理结构化数据。禁止在公式或文档中执行任意脚本。
+扩展 [P34](implemented/p34-atomic-batches-and-plugins.md) 已验证的受信任插件。先交付 XLSX 自定义函数，再交付 DOCX/PPTX 可编辑图形。无插件时仍能看到标准内容并安全另存。自定义函数的外部执行由宿主安排，核心只处理结构化数据。禁止在公式或文档中执行任意脚本。
 
 ### 实现归属
 

@@ -40,7 +40,10 @@ export {
 } from "@wasmoffice/wasm";
 export {
   Docx,
+  type DocxCreateOptions,
   type DocxExportPdfOptions,
+  type DocxImportMarkupOptions,
+  type DocxOpenOptions,
   type DocxReplaceOptions,
   type DocxReplaceResult,
 } from "./docx.js";
@@ -48,20 +51,26 @@ export {
   Xlsx,
   type XlsxCellInput,
   type XlsxCellSnapshot,
+  type XlsxCreateOptions,
   type XlsxExportPdfOptions,
+  type XlsxOpenOptions,
   type XlsxRecalculateOptions,
   type XlsxSheetInfo,
 } from "./xlsx.js";
 export {
   Pptx,
+  type PptxCreateOptions,
   type PptxExportPdfOptions,
+  type PptxOpenOptions,
   type PptxReplaceImageInput,
   type PptxReplaceOptions,
   type PptxSlideSummary,
 } from "./pptx.js";
 export {
   Pdf,
+  type PdfCreateOptions,
   type PdfExtractTextOptions,
+  type PdfOpenOptions,
   type PdfPageInfo,
   type PdfSearchHit,
   type PdfSearchOptions,
@@ -69,10 +78,70 @@ export {
 export {
   inspect,
   openDocument,
+  type MarkupKind,
   type NodeInspectOptions,
+  type NodeOpenDocumentOptions,
   type NodeSessionInspectOptions,
   type OfficeDocumentSession,
 } from "./inspect.js";
+export {
+  CORE_PLUGIN_CAPABILITIES,
+  NodePluginHost,
+  validateCorePlugins,
+  type CorePlugin,
+  type CorePluginCapability,
+  type CorePluginContext,
+  type NodePluginOptions,
+  type PluginCommandDecision,
+  type PluginCommandRecord,
+  type PluginCommitEvent,
+  type PluginErrorEvent,
+  type PluginErrorHandler,
+  type PluginFormat,
+  type PluginTeardown,
+} from "./plugins.js";
+export type {
+  NodeCreateWithPluginsOptions,
+  NodeImportMarkupOptions,
+  NodeOpenWithPluginsOptions,
+  TransactionBuilder,
+  TransactionOptions,
+  TransactionPreview,
+  TransactionResult,
+} from "./pool.js";
+export {
+  assertPureTemplateData,
+  CompiledTemplate,
+  compileTemplate,
+  type CompileTemplateOptions,
+  type TemplateBatchItem,
+  type TemplateFormat,
+  type TemplateGenerateManyOptions,
+  type TemplateGenerateOptions,
+  type TemplateGenerateResult,
+  type TemplateMissingPolicy,
+} from "./template.js";
+export {
+  compareDocuments,
+  diffCandidate,
+  type CompareDocumentsOptions,
+  type DiffBudgetOptions,
+  type DiffCandidateOptions,
+  type DiffFormat,
+  type DiffHandle,
+  type DiffInput,
+  type DiffResult,
+  type DiffSession,
+} from "./diff.js";
+export type {
+  ProtocolArchiveBudget,
+  ProtocolBatchStepError,
+  ProtocolDiffItem,
+  ProtocolDiffPageResult,
+  ProtocolTemplateDiagnostic,
+  ProtocolTemplateLimits,
+  ProtocolTemplateSchemaField,
+} from "@wasmoffice/wasm/protocol-manifest";
 export type {
   RenderedImage,
   RenderDegradation,

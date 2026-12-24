@@ -11,6 +11,10 @@ import {
 // Values
 pub const InputByteBudget : Int32 = 268435456
 
+pub const MaxPackedAttachments : Int32 = 256
+
+pub const MaxPackedTotalBytes : Int32 = 67108864
+
 pub fn abi_byte_length(Bytes) -> Int32
 
 pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
@@ -55,9 +59,31 @@ pub fn request_revision(@json.Json) -> Int32 raise @failure.Failure
 
 pub fn response(() -> @json.Json raise @failure.Failure) -> String
 
+pub fn unpack_indexed_attachments(Bytes, max_count? : Int32, max_total_bytes? : Int32) -> Array[Bytes] raise @failure.Failure
+
+pub fn unpack_named_attachments(Bytes, max_count? : Int32, max_total_bytes? : Int32) -> Map[String, Bytes] raise @failure.Failure
+
 // Errors
 
 // Types and methods
+pub struct CachedCandidate {
+  id : String
+  base_revision : Int32
+  bytes : Bytes
+  summary : @json.Json
+}
+
+pub struct CandidateCache {
+  max_entries : Int32
+  mut next_id : Int32
+  entries : Array[CachedCandidate]
+}
+pub fn CandidateCache::clear(Self) -> Unit
+pub fn CandidateCache::get(Self, String) -> CachedCandidate?
+pub fn CandidateCache::new(max_entries? : Int32) -> Self
+pub fn CandidateCache::store(Self, Int32, Bytes, @json.Json) -> String
+pub fn CandidateCache::take(Self, String, Int32) -> CachedCandidate raise @failure.Failure
+
 pub struct DomainDelta {
   entries : Map[String, (Int32, @json.Json)]
 }

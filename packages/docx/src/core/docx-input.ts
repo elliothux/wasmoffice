@@ -83,7 +83,10 @@ export function checkDocxByteInput(
   command: DocxCommand,
   limits: DocxInputLimits,
 ): void {
-  if (command.operation === "openDocx")
+  if (
+    command.operation === "openDocx" ||
+    command.operation === "importDocxMarkup"
+  )
     checkByteInput(
       command.bytes,
       Math.min(command.budget.fileBytes, command.budget.retainedBytes),

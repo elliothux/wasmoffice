@@ -1,0 +1,26 @@
+///|
+fn p36_operations() -> Array[@common.OperationSpec] {
+  [
+    fop(
+      "outlinePdf",
+      "OutlinePdfRequest",
+      "DocumentOutlineResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "readPdfScope",
+      "ReadPdfScopeRequest",
+      "ScopeReadResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "auditPdf",
+      "AuditPdfRequest",
+      "AuditReport",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+  ]
+}

@@ -7,6 +7,7 @@ import {
   "wasmoffice/core/archive",
   "wasmoffice/core/failure",
   "wasmoffice/core/opc",
+  "wasmoffice/formats/internal/template",
   "wasmoffice/layout",
 }
 
@@ -82,6 +83,8 @@ pub const TextFrameParagraphs : Int32 = 256
 pub const TextFrameUnits : Int32 = 32767
 
 pub const TextParagraphUnits : Int32 = 4096
+
+pub fn compare_pptx_session(Session, Session, diff_budget? : PptxDiffBudget, same_origin? : Bool) -> PptxDiffSession raise @failure.Failure
 
 pub fn media_checksum(Int64) -> UInt32 raise @failure.Failure
 
@@ -422,6 +425,148 @@ pub(all) enum PictureRecolor {
 }
 pub impl @json.ToJson for PictureRecolor
 
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PptxBatchResult {
+  committed : Bool
+  dryRun : Bool
+  changed : Bool
+  revision : Int32
+  contentRevision : Int32
+  appliedSteps : Int32
+  candidateBytes : Bytes?
+  summary : @json.Json
+  state : @json.Json
+  error : PptxBatchStepError?
+}
+pub fn PptxBatchResult::to_json(Self) -> @json.Json
+pub fn PptxBatchResult::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PptxBatchStepError {
+  stepIndex : Int32
+  operation : String
+  code : String
+  message : String
+  part : String
+  offset : Int32
+}
+pub fn PptxBatchStepError::to_json(Self) -> @json.Json
+pub fn PptxBatchStepError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PptxDiffBudget {
+  max_objects : Int32
+  max_diffs : Int32
+}
+pub fn PptxDiffBudget::default() -> Self
+pub fn PptxDiffBudget::equal(Self, Self) -> Bool
+pub fn PptxDiffBudget::new(max_objects? : Int32, max_diffs? : Int32) -> Self raise @failure.Failure
+pub fn PptxDiffBudget::not_equal(Self, Self) -> Bool
+pub fn PptxDiffBudget::to_json(Self) -> @json.Json
+pub fn PptxDiffBudget::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PptxDiffItem {
+  id : String
+  kind : String
+  summary : String
+  leftAnchor : @json.Json?
+  rightAnchor : @json.Json?
+  locatable : Bool
+  recalcImpact : Bool
+  details : @json.Json?
+}
+pub fn PptxDiffItem::to_json(Self) -> @json.Json
+pub fn PptxDiffItem::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PptxDiffPage {
+  diffId : String
+  total : Int32
+  offset : Int32
+  limit : Int32
+  truncated : Bool
+  unrefinedRanges : Array[@json.Json]
+  leftRevision : Int32
+  rightRevision : Int32
+  items : Array[PptxDiffItem]
+}
+pub fn PptxDiffPage::to_json(Self) -> @json.Json
+pub fn PptxDiffPage::to_repr(Self) -> @debug.Repr
+
+pub struct PptxDiffSession {
+  items : Array[PptxDiffItem]
+  truncated : Bool
+  unrefined_ranges : Array[@json.Json]
+  left_revision : Int32
+  right_revision : Int32
+}
+pub fn PptxDiffSession::is_truncated(Self) -> Bool
+pub fn PptxDiffSession::left_revision(Self) -> Int32
+pub fn PptxDiffSession::page(Self, Int32, Int32, diff_id? : String) -> PptxDiffPage raise @failure.Failure
+pub fn PptxDiffSession::right_revision(Self) -> Int32
+pub fn PptxDiffSession::total(Self) -> Int32
+pub fn PptxDiffSession::unrefined_ranges(Self) -> Array[@json.Json]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PptxTemplateAnchor {
+  slidePart : String
+  slideIndex : Int32
+  objectPath : String
+  paragraphIndex : Int32
+  startUtf16 : Int32
+  endUtf16 : Int32
+  kind : String
+}
+pub fn PptxTemplateAnchor::equal(Self, Self) -> Bool
+pub fn PptxTemplateAnchor::not_equal(Self, Self) -> Bool
+pub fn PptxTemplateAnchor::to_json(Self) -> @json.Json
+pub fn PptxTemplateAnchor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PptxTemplateImageBinding {
+  name : String
+  slideIndex : Int32
+  slidePart : String
+  objectId : String
+  objectPath : String
+  altText : String
+}
+pub fn PptxTemplateImageBinding::equal(Self, Self) -> Bool
+pub fn PptxTemplateImageBinding::not_equal(Self, Self) -> Bool
+pub fn PptxTemplateImageBinding::to_json(Self) -> @json.Json
+pub fn PptxTemplateImageBinding::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PptxTemplatePlan {
+  source_bytes : Bytes
+  schema : Array[@template.TemplateSchemaField]
+  slide_bindings : Array[PptxTemplateSlideBinding]
+  image_bindings : Array[PptxTemplateImageBinding]
+  anchors : Array[PptxTemplateAnchor]
+  diagnostics : Array[@template.TemplateDiagnostic]
+  missing : @template.MissingPolicy
+  limits : @template.TemplateLimits
+  output_budget : Int64
+}
+pub fn PptxTemplatePlan::diagnostics_json(Self) -> @json.Json
+pub fn PptxTemplatePlan::generate(Self, @json.Json, images? : Map[String, Bytes], budget? : @archive.Budget, missing? : @template.MissingPolicy, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, Array[@template.TemplateDiagnostic]) raise @failure.Failure
+pub fn PptxTemplatePlan::generate_json(Self, @json.Json, images? : Map[String, Bytes], budget? : @archive.Budget, missing? : String, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, @json.Json) raise @failure.Failure
+pub fn PptxTemplatePlan::schema_json(Self) -> @json.Json
+pub fn PptxTemplatePlan::to_json(Self) -> @json.Json
+pub fn PptxTemplatePlan::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PptxTemplateSlideBinding {
+  slideIndex : Int32
+  slidePart : String
+  path : String
+}
+pub fn PptxTemplateSlideBinding::equal(Self, Self) -> Bool
+pub fn PptxTemplateSlideBinding::not_equal(Self, Self) -> Bool
+pub fn PptxTemplateSlideBinding::to_json(Self) -> @json.Json
+pub fn PptxTemplateSlideBinding::to_repr(Self) -> @debug.Repr
+
 type PresentationReader
 pub fn PresentationReader::finish(Self, checkpoint? : () -> Unit raise @failure.Failure) -> Session raise @failure.Failure
 pub fn PresentationReader::open(@opc.Package, @archive.Budget, date_time? : String) -> Self raise @failure.Failure
@@ -442,14 +587,19 @@ pub fn PrintPaper::equal(Self, Self) -> Bool
 pub fn PrintPaper::not_equal(Self, Self) -> Bool
 
 type Session
+pub fn Session::audit(Self, Int32, slide_id? : String?, probe? : @layout.TextProbe?, profile? : Map[String, String], max_findings? : Int32, max_objects? : Int32, max_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::begin(Self, Int32, String, candidate_only? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::begin_drag(Self, Int32, String, Double, Double, Int32, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?, candidate_only? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::begin_guide(Self, Int32, Double, Double, Double) -> @json.Json raise @failure.Failure
 pub fn Session::begin_table_divider(Self, Int32, Int32, Double, Double, Double) -> @json.Json raise @failure.Failure
 pub fn Session::cancel(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::check_idle(Self) -> Unit raise @failure.Failure
+pub fn Session::clone_candidate(Self) -> Self raise @failure.Failure
 pub fn Session::close(Self) -> Unit
 pub fn Session::commit_pointer_drag(Self, Int32, String, Double, Double, Int32, Double, Bool, Bool, (Double, Double)?, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::compare_pptx(Self, Bytes, @archive.Budget, diff_budget? : PptxDiffBudget, same_origin? : Bool) -> PptxDiffSession raise @failure.Failure
+pub fn Session::compile_template(Self, missing? : @template.MissingPolicy, limits? : @template.TemplateLimits, bindings? : @json.Json) -> PptxTemplatePlan raise @failure.Failure
+pub fn Session::compile_template_options(Self, missing? : String, max_depth? : Int32, max_expanded_units? : Int32, max_decoded_image_bytes? : Int32, max_output_bytes? : Int32, bindings? : @json.Json) -> PptxTemplatePlan raise @failure.Failure
 pub fn Session::control_show(Self, Int32, String, String, Double, custom? : String?, layout? : Int32?, point? : (Double, Double)?) -> @json.Json raise @failure.Failure
 pub fn Session::copy(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::create(@archive.Budget, date_time? : String) -> Self raise @failure.Failure
@@ -461,6 +611,7 @@ pub fn Session::drag(Self, Int32, Int32, Double, Double, Int32, tolerance? : Dou
 pub fn Session::edit_objects(Self, Int32, ObjectEdit, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::edit_slides(Self, Int32, String, SlideEdit, probe? : @layout.TextProbe, profile? : Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::edit_without_query(Self, () -> @json.Json raise @failure.Failure) -> @json.Json raise @failure.Failure
+pub fn Session::execute_batch(Self, Int32, String, Array[@json.Json], probe? : @layout.TextProbe?, profile? : Map[String, String], attachments? : Array[Bytes], dry_run? : Bool) -> PptxBatchResult raise @failure.Failure
 pub fn Session::extract_blocks(Self, start_slide? : Int32, limit? : Int32, max_bytes? : Int32, include_hidden? : Bool, include_notes? : Bool, include_master? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::find(Self, Int32, String, String, FindOptions) -> @json.Json raise @failure.Failure
 pub fn Session::finish(Self, Int32, Int32, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
@@ -486,8 +637,11 @@ pub fn Session::object_fragment_media(Self, Int32, String, encode_media? : (Byte
 pub fn Session::object_fragment_resources(Self, Int32, String, (Bytes) -> @json.Json, (Bytes) -> @json.Json) -> @json.Json raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, date_time? : String) -> Self raise @failure.Failure
 pub fn Session::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, @archive.Budget, date_time? : String) -> Self raise @failure.Failure
+pub fn Session::outline(Self, Int32, max_entries? : Int32) -> @json.Json raise @failure.Failure
+pub fn Session::page_geometry_index(Self, Int32, slide? : String?, page? : Int32?) -> @layout.PageGeometryIndex raise @failure.Failure
 pub fn Session::paste_object_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::paste_text_fragment(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::pinned_image_keys(Self) -> Array[String]
 pub fn Session::prepare_image(Self, String, @layout.Images, preview? : String, batch? : Array[String], max_bytes? : Int32) -> (Bytes, @layout.ImageResource?) raise @failure.Failure
 pub fn Session::preview_crop(Self, Int32, String, Array[Double], @layout.TextProbe, Map[String, String], @layout.Images, resize_frame? : Bool, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::preview_drawing(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
@@ -501,6 +655,7 @@ pub fn Session::preview_transform_drag(Self, Int32, Double, Double, Int32, candi
 pub fn Session::print_drawing(Self, Int32, Bool, Bool, @layout.TextProbe, Map[String, String], @layout.Images, paper? : PrintPaper, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::print_layout(Self, Int32, Bool, Bool, @layout.TextProbe, Map[String, String], paper? : PrintPaper) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::query(Self) -> @json.Json raise @failure.Failure
+pub fn Session::read_scope(Self, Int32, slide_id? : String?, slide_index? : Int32?, object_id? : String?, use_selection? : Bool, include_hidden? : Bool, max_objects? : Int32, max_bytes? : Int32, cursor? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::register_image(Self, @layout.Images, String, Int32, Int32, Bytes, preview~ : Bool, batch? : Array[String], host_decoded? : Bool) -> @layout.ImageResource raise @failure.Failure
 pub fn Session::render_target(Self, Int32, rect? : (Double, Double, Double, Double), allow_hidden? : Bool, transparent? : Bool, strict_fonts? : Bool, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
 pub fn Session::replace(Self, Int32, String, @layout.TextProbe, Map[String, String], candidate_id? : Int32?, input_group? : Int32?) -> @json.Json raise @failure.Failure

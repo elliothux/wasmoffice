@@ -1,0 +1,187 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/formats/internal/template"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "wasmoffice/core/failure",
+}
+
+// Values
+pub fn extract_schema(Array[TemplateToken]) -> Array[TemplateSchemaField]
+
+pub fn has_template_error_span(@failure.Failure) -> Bool
+
+pub fn has_template_syntax(String) -> Bool
+
+pub fn parse_expr(String, TemplateSpan) -> TemplateExpr raise @failure.Failure
+
+pub fn parse_template(String, limits? : TemplateLimits) -> Array[TemplateNode] raise @failure.Failure
+
+pub fn parse_tokens(String, limits? : TemplateLimits) -> Array[TemplateToken] raise @failure.Failure
+
+pub fn render_template(String, @json.Json, missing? : MissingPolicy, limits? : TemplateLimits, timezone_offset_minutes? : Int32) -> (String, Array[TemplateDiagnostic]) raise @failure.Failure
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum MissingPolicy {
+  Error
+  Empty
+}
+pub fn MissingPolicy::equal(Self, Self) -> Bool
+pub fn MissingPolicy::not_equal(Self, Self) -> Bool
+pub fn MissingPolicy::to_json(Self) -> @json.Json
+pub fn MissingPolicy::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum TemplateCompareOp {
+  Eq
+  Ne
+  Lt
+  Le
+  Gt
+  Ge
+}
+pub fn TemplateCompareOp::equal(Self, Self) -> Bool
+pub fn TemplateCompareOp::not_equal(Self, Self) -> Bool
+pub fn TemplateCompareOp::to_json(Self) -> @json.Json
+pub fn TemplateCompareOp::to_repr(Self) -> @debug.Repr
+
+pub struct TemplateContext {
+  scopes : Array[@json.Json]
+  missing : MissingPolicy
+  timezone_offset_minutes : Int32
+  default_date : String?
+  limits : TemplateLimits
+  mut expanded_units : Int32
+  mut output_bytes : Int64
+  diagnostics : Array[TemplateDiagnostic]
+}
+pub fn TemplateContext::eval_bool(Self, TemplateExpr, TemplateSpan) -> Bool raise @failure.Failure
+pub fn TemplateContext::format_value(Self, @json.Json, TemplateFormatSpec?, TemplateSpan) -> String raise @failure.Failure
+pub fn TemplateContext::new(@json.Json, missing? : MissingPolicy, timezone_offset_minutes? : Int32, default_date? : String, limits? : TemplateLimits) -> Self raise @failure.Failure
+pub fn TemplateContext::render_nodes(Self, Array[TemplateNode]) -> String raise @failure.Failure
+pub fn TemplateContext::resolve(Self, Array[String]) -> @json.Json?
+pub fn TemplateContext::spend_bytes(Self, Int64, TemplateSpan) -> Unit raise @failure.Failure
+pub fn TemplateContext::spend_unit(Self, count? : Int32) -> Unit raise @failure.Failure
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TemplateDiagnostic {
+  code : String
+  severity : String
+  field : String
+  message : String
+  startUtf16 : Int32
+  endUtf16 : Int32
+}
+pub fn TemplateDiagnostic::equal(Self, Self) -> Bool
+pub fn TemplateDiagnostic::not_equal(Self, Self) -> Bool
+pub fn TemplateDiagnostic::to_json(Self) -> @json.Json
+pub fn TemplateDiagnostic::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum TemplateExpr {
+  Path(Array[String])
+  Literal(TemplateLiteral)
+  Not(TemplateExpr)
+  And(TemplateExpr, TemplateExpr)
+  Or(TemplateExpr, TemplateExpr)
+  Compare(TemplateCompareOp, TemplateExpr, TemplateLiteral)
+}
+pub fn TemplateExpr::equal(Self, Self) -> Bool
+pub fn TemplateExpr::not_equal(Self, Self) -> Bool
+pub fn TemplateExpr::to_json(Self) -> @json.Json
+pub fn TemplateExpr::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TemplateFormatSpec {
+  name : String
+  arg : String?
+}
+pub fn TemplateFormatSpec::equal(Self, Self) -> Bool
+pub fn TemplateFormatSpec::not_equal(Self, Self) -> Bool
+pub fn TemplateFormatSpec::to_json(Self) -> @json.Json
+pub fn TemplateFormatSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TemplateLimits {
+  maxDepth : Int32
+  maxExpandedUnits : Int32
+  maxDecodedImageBytes : Int32
+  maxOutputBytes : Int32
+}
+pub fn TemplateLimits::default() -> Self
+pub fn TemplateLimits::equal(Self, Self) -> Bool
+pub fn TemplateLimits::not_equal(Self, Self) -> Bool
+pub fn TemplateLimits::to_json(Self) -> @json.Json
+pub fn TemplateLimits::to_repr(Self) -> @debug.Repr
+pub fn TemplateLimits::validate(Self) -> Unit raise @failure.Failure
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum TemplateLiteral {
+  LitString(String)
+  LitNumber(Double)
+  LitBool(Bool)
+  LitNull
+}
+pub fn TemplateLiteral::equal(Self, Self) -> Bool
+pub fn TemplateLiteral::not_equal(Self, Self) -> Bool
+pub fn TemplateLiteral::to_json(Self) -> @json.Json
+pub fn TemplateLiteral::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum TemplateNode {
+  LiteralText(String)
+  Interp(Array[String], TemplateFormatSpec?, TemplateSpan)
+  ImageRef(String, TemplateSpan)
+  If(TemplateExpr, Array[TemplateNode], Array[TemplateNode], TemplateSpan)
+  Each(Array[String], Array[TemplateNode], TemplateSpan)
+}
+pub fn TemplateNode::equal(Self, Self) -> Bool
+pub fn TemplateNode::not_equal(Self, Self) -> Bool
+pub fn TemplateNode::to_json(Self) -> @json.Json
+pub fn TemplateNode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TemplateSchemaField {
+  path : String
+  kind : String
+  required : Bool
+  spans : Array[TemplateSpan]
+}
+pub fn TemplateSchemaField::equal(Self, Self) -> Bool
+pub fn TemplateSchemaField::not_equal(Self, Self) -> Bool
+pub fn TemplateSchemaField::to_json(Self) -> @json.Json
+pub fn TemplateSchemaField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct TemplateSpan {
+  startUtf16 : Int32
+  endUtf16 : Int32
+}
+pub fn TemplateSpan::equal(Self, Self) -> Bool
+pub fn TemplateSpan::not_equal(Self, Self) -> Bool
+pub fn TemplateSpan::to_json(Self) -> @json.Json
+pub fn TemplateSpan::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum TemplateToken {
+  Text(String, TemplateSpan)
+  Value(Array[String], TemplateFormatSpec?, TemplateSpan)
+  Image(String, TemplateSpan)
+  IfOpen(TemplateExpr, TemplateSpan)
+  Else(TemplateSpan)
+  IfClose(TemplateSpan)
+  EachOpen(Array[String], TemplateSpan)
+  EachClose(TemplateSpan)
+}
+pub fn TemplateToken::equal(Self, Self) -> Bool
+pub fn TemplateToken::not_equal(Self, Self) -> Bool
+pub fn TemplateToken::to_json(Self) -> @json.Json
+pub fn TemplateToken::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

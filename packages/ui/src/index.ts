@@ -34,3 +34,8 @@ export {
   type EditorFontControlsProps,
   type EditorFontChange,
 } from "./font-controls.js";
+export {
+  REACT_PLUGIN_CAPABILITIES,
+  type PluginHost,
+  type ReactEditorPluginAdditions,
+} from "./plugin-react.js";

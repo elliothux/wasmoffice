@@ -34,6 +34,9 @@ const viewCommands = new Set<PdfCommand["operation"]>([
   "renderPdfTarget",
   "extractPdfBlocks",
   "searchPdfStructured",
+  "pdfPageGeometryIndex",
+  "compilePdfTemplate",
+  "generatePdfTemplate",
 ]);
 
 export class PdfClient extends PdfWorkerSession {

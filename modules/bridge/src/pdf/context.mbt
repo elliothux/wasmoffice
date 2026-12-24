@@ -7,7 +7,7 @@ let operation_handlers : Map[
   for
     domain in [
       page_handlers, annotation_handlers, field_handlers, object_handlers, conversion_handlers,
-      redaction_handlers, p26_p28_handlers,
+      redaction_handlers, p26_p28_handlers, p31_p35_handlers, p36_handlers,
     ] {
     for name, handler in domain {
       handlers[name] = handler
@@ -24,6 +24,9 @@ struct Context {
   mut inputs : @common.InputBytes
   outlines : @common.OutlineDelta
   domains : @common.DomainDelta
+  candidates : @common.CandidateCache
+  templates : Array[PdfTemplateEntry]
+  mut next_template_id : Int32
   mut pdf : @sdk_host.PdfHost?
   mut ranged : @common.RangeInput?
   mut range_save : @model.PdfRangeSave?
@@ -41,6 +44,9 @@ pub fn new_context() -> Context {
     inputs: @common.abi_new_inputs(),
     outlines: @common.OutlineDelta::new(),
     domains: @common.DomainDelta::new(),
+    candidates: @common.CandidateCache::new(),
+    templates: [],
+    next_template_id: 1,
     pdf: None,
     ranged: None,
     range_save: None,
@@ -143,6 +149,8 @@ pub fn close(context : Context) -> Unit {
   context.output.clear()
   context.outlines.clear()
   context.domains.clear()
+  context.candidates.clear()
+  context.templates.clear()
   context.probe.close()
   if context.pdf is Some(host) {
     host.close()

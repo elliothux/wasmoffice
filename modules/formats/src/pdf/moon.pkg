@@ -3,6 +3,7 @@ import {
   "wasmoffice/core/xml",
   "wasmoffice/layout",
   "wasmoffice/formats/internal/image",
+  "wasmoffice/formats/internal/template",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/json",
   "wasmoffice/pdflite",

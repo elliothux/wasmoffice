@@ -1,0 +1,296 @@
+import { createHash } from "node:crypto";
+import { DocumentError } from "@wasmoffice/wasm";
+import type { OfficeFormat } from "@wasmoffice/wasm/assets";
+import {
+  abortedError,
+  assertValidByteBudget,
+  assertValidStreamChunk,
+  checkAborted,
+  cloneSlice,
+  type NodeCallOptions,
+  type NodeCreateOptions,
+  type NodeFontSource,
+  type NodeOpenOptions,
+  type NodeStreamChunk,
+} from "./io.js";
+import {
+  NodePluginHost,
+  type CorePlugin,
+  type NodePluginOptions,
+  type PluginErrorHandler,
+} from "./plugins.js";
+import { rpc, type WorkerSlot } from "./pool-worker.js";
+
+export type NodeCreateWithPluginsOptions = NodeCreateOptions &
+  NodePluginOptions;
+export type NodeOpenWithPluginsOptions = NodeOpenOptions & NodePluginOptions;
+
+export interface NodeImportMarkupOptions
+  extends NodeCallOptions, NodePluginOptions {
+  readonly kind?: "markdown" | "html" | undefined;
+  readonly filename?: string | undefined;
+  readonly maxBytes?: number | undefined;
+  readonly maxChars?: number | undefined;
+  readonly maxDepth?: number | undefined;
+  readonly maxNodes?: number | undefined;
+  readonly maxParagraphs?: number | undefined;
+  readonly maxImages?: number | undefined;
+  readonly maxImageBytes?: number | undefined;
+  readonly fonts?: readonly NodeFontSource[] | undefined;
+  readonly profile?: Readonly<Record<string, string>> | undefined;
+}
+
+export interface ExclusiveSession {
+  readonly revision: number;
+  setRevision(next: number): void;
+  executeRaw<T>(
+    command: unknown,
+    options?: NodeCallOptions & {
+      ensureBundledFonts?: boolean;
+      runPlugins?: boolean;
+    },
+  ): Promise<T>;
+}
+
+export function sha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function hasProfileOverride(command: unknown): boolean {
+  return (
+    typeof command === "object" &&
+    command !== null &&
+    "profile" in command &&
+    (command as { readonly profile?: unknown }).profile !== undefined
+  );
+}
+
+export function waitForQueueTurn(
+  prev: Promise<void>,
+  callSignal?: AbortSignal,
+): Promise<void> {
+  if (callSignal?.aborted) return Promise.reject(abortedError());
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      callSignal?.removeEventListener("abort", onAbort);
+      if (error) reject(error);
+      else if (callSignal?.aborted) reject(abortedError());
+      else resolve();
+    };
+    const onAbort = () => finish(abortedError());
+    callSignal?.addEventListener("abort", onAbort, { once: true });
+    prev.then(
+      () => finish(),
+      () => finish(),
+    );
+  });
+}
+
+export async function finalizeOpenedPlugins(
+  slot: WorkerSlot,
+  sessionId: number,
+  format: OfficeFormat,
+  plugins: readonly CorePlugin[] | undefined,
+  signal?: AbortSignal,
+  onPluginError?: PluginErrorHandler,
+): Promise<NodePluginHost | undefined> {
+  let pluginHost: NodePluginHost | undefined;
+  try {
+    checkAborted(signal);
+    if (plugins && plugins.length > 0) {
+      pluginHost = await NodePluginHost.create(
+        format,
+        plugins,
+        sessionId,
+        onPluginError,
+      );
+    }
+    checkAborted(signal);
+    return pluginHost;
+  } catch (error) {
+    await pluginHost?.close();
+    await rpc(slot, { action: "close", sessionId }).catch(() => undefined);
+    throw error;
+  }
+}
+
+export function buildImportMarkupPayload(
+  sessionId: number,
+  input: Uint8Array,
+  options?: NodeImportMarkupOptions,
+): { readonly copy: Uint8Array; readonly payload: Record<string, unknown> } {
+  if (!(input instanceof Uint8Array)) {
+    throw new DocumentError(
+      "invalid-operation",
+      "Markup input must be a Uint8Array",
+      "",
+      -1,
+      "input",
+    );
+  }
+  if (
+    options?.kind !== undefined &&
+    options.kind !== "markdown" &&
+    options.kind !== "html"
+  ) {
+    throw new DocumentError(
+      "invalid-operation",
+      `Unsupported markup kind: ${String(options.kind)}`,
+      "",
+      -1,
+      "input",
+    );
+  }
+  if (options?.maxBytes !== undefined) {
+    const cap = assertValidByteBudget(options.maxBytes, "maxBytes");
+    if (input.byteLength > cap) {
+      throw new DocumentError(
+        "limit-exceeded",
+        `Markup input exceeds maxBytes limit (${cap} bytes)`,
+        "",
+        -1,
+        "open",
+      );
+    }
+  }
+  const copy = Uint8Array.from(input);
+  return {
+    copy,
+    payload: {
+      action: "importMarkup",
+      sessionId,
+      format: "docx",
+      bytes: cloneSlice(copy),
+      ...(options?.kind !== undefined ? { kind: options.kind } : {}),
+      ...(options?.filename !== undefined
+        ? { filename: options.filename }
+        : {}),
+      ...(options?.maxBytes !== undefined
+        ? { maxBytes: options.maxBytes }
+        : {}),
+      ...(options?.maxChars !== undefined
+        ? { maxChars: options.maxChars }
+        : {}),
+      ...(options?.maxDepth !== undefined
+        ? { maxDepth: options.maxDepth }
+        : {}),
+      ...(options?.maxNodes !== undefined
+        ? { maxNodes: options.maxNodes }
+        : {}),
+      ...(options?.maxParagraphs !== undefined
+        ? { maxParagraphs: options.maxParagraphs }
+        : {}),
+      ...(options?.maxImages !== undefined
+        ? { maxImages: options.maxImages }
+        : {}),
+      ...(options?.maxImageBytes !== undefined
+        ? { maxImageBytes: options.maxImageBytes }
+        : {}),
+      ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
+      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
+    },
+  };
+}
+
+export async function pullStreamBytes(
+  slot: WorkerSlot,
+  sessionId: number,
+  revision: number,
+  maxBytes: number,
+  assertReaderVersion: () => void,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  assertReaderVersion();
+  await rpc(
+    slot,
+    {
+      action: "beginStream",
+      sessionId,
+      revision,
+      maxBytes,
+    },
+    { signal },
+  );
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      checkAborted(signal);
+      assertReaderVersion();
+      const chunk = await rpc<NodeStreamChunk>(
+        slot,
+        { action: "pullStream", sessionId },
+        { signal },
+      );
+      assertReaderVersion();
+      const nextTotal = assertValidStreamChunk(chunk, total);
+      if (chunk.bytes.byteLength > 0) {
+        total = nextTotal;
+        if (total > maxBytes) {
+          throw new DocumentError(
+            "limit-exceeded",
+            `Saved document exceeds saveBytes limit (${maxBytes} bytes)`,
+            "",
+            -1,
+            "save",
+          );
+        }
+        chunks.push(chunk.bytes);
+      }
+      if (!chunk.more) {
+        if (!chunk.validated) {
+          throw new DocumentError(
+            "invalid-operation",
+            "Save was not validated",
+            "",
+            -1,
+            "save",
+          );
+        }
+        break;
+      }
+    }
+  } catch (error) {
+    await rpc(slot, { action: "cancelStream", sessionId }).catch(
+      () => undefined,
+    );
+    throw error;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+export async function openStreamCallbacks(
+  slot: WorkerSlot,
+  sessionId: number,
+  revision: number,
+  assertReaderVersion: () => void,
+  signal?: AbortSignal,
+): Promise<{
+  pull: () => Promise<NodeStreamChunk>;
+  cancel: () => Promise<void>;
+}> {
+  await rpc(slot, { action: "beginStream", sessionId, revision }, { signal });
+  return {
+    pull: async () => {
+      assertReaderVersion();
+      const chunk = await rpc<NodeStreamChunk>(
+        slot,
+        { action: "pullStream", sessionId },
+        { signal },
+      );
+      assertReaderVersion();
+      return chunk;
+    },
+    cancel: () =>
+      rpc(slot, { action: "cancelStream", sessionId }).then(() => undefined),
+  };
+}

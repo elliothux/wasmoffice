@@ -1,0 +1,26 @@
+///|
+fn p36_operations() -> Array[@common.OperationSpec] {
+  [
+    pop(
+      "outlinePptx",
+      "OutlinePptxRequest",
+      "DocumentOutlineResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    pop(
+      "readPptxScope",
+      "ReadPptxScopeRequest",
+      "ScopeReadResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    pop(
+      "auditPptx",
+      "AuditPptxRequest",
+      "AuditReport",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+  ]
+}

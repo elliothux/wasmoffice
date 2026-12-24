@@ -17,3 +17,12 @@ export type {
   PdfStructuredSearchAnchor,
   PdfStructuredSearchHit,
 } from "./pdf-p26-p28.js";
+export type {
+  PdfCompileTemplateRequest,
+  PdfCompileTemplateResult,
+  PdfExecuteBatchRequest,
+  PdfExecuteBatchResult,
+  PdfGenerateTemplateRequest,
+  PdfGenerateTemplateResult,
+  PdfPageGeometryIndexRequest,
+} from "./pdf-p31-p35.js";

@@ -60,6 +60,12 @@ async fn main {
   @shell.Cmd("moon", ["check", "--target", "wasm-gc", "--dry-run"])
   .output()
   .check()
+  apply_patches(
+    "tools/skrifa-patches/", "Milky2018/moon_skrifa@0.2.0", ".mooncakes/Milky2018/moon_skrifa/src/",
+  )
+  @shell.Cmd("moon", ["check", "--target", "wasm-gc", "--dry-run"])
+  .output()
+  .check()
 }
 
 ///|

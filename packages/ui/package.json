@@ -93,6 +93,10 @@
       "types": "./dist/types/panels.d.ts",
       "default": "./dist/panels.js"
     },
+    "./plugin-react": {
+      "types": "./dist/types/plugin-react.d.ts",
+      "default": "./dist/plugin-react.js"
+    },
     "./ribbon": {
       "types": "./dist/types/ribbon.d.ts",
       "default": "./dist/ribbon.js"

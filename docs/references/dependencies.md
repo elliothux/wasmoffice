@@ -15,15 +15,15 @@ MoonBit 0.10.20 使用新配置格式。[依赖准备工具](../../tools/prepare
 | [moonbit-community/harfbuzz](https://github.com/moonbit-community/harfbuzz.mbt) 0.1.0 | OpenType shaping、glyf DrawFuncs；MoonBit 代码 Apache-2.0，上游附 Old MIT 等完整 notices | 该版 Face metrics getter 在目录准备后仍返回未加载值；直接复用 HeadTable::parse 取 upem。RTL buffer 输出逻辑顺序，核心按 BiDi run 输出视觉顺序。draw 不支持 CFF，入口明确拒绝而不回退成空白字形 |
 | [moonbit-community/bidi](https://github.com/moonbit-community/tonyfettes-unicode) 0.5.2 | UAX #9，目标 Unicode 16.0.0；Apache-2.0 与 Unicode 数据许可 | 复用顺序/镜像 API；不重写 Unicode 表，不扩展到完整字素导航 |
 | [moonbit-community/ucd](https://github.com/moonbit-community/ucd) 0.5.2 | Unicode 16.0.0 完整大小写与 General_Category；Apache-2.0 与 Unicode 数据许可 | P11 文本函数复用完整映射；DOCX 大写显示复用同一数据，按 Office 规则取首个大写字符；词尾 Sigma 所需属性差集来自固定 Unicode 数据，不另建字符数据库 |
-| Milky2018/moon_cosmic 0.3.7 | 仅 unicode_linebreak 的断行与字素分段；Apache-2.0 与 Unicode 数据许可 | 复用换行位置和 Unicode 13.0.0 扩展字素，不使用其 editor、排版或字体 owner；断行的 Unicode 15 向量沿用上游 tailoring；字素单独检查完整 Unicode 13 的 602 条标准向量，不声明较新版本 |
-| [Milky2018/moon_skrifa](https://github.com/moonbit-community/moon_skrifa) 0.1.11 | Fontations 的 MoonBit 移植。为屏幕字形提供轻度调整轮廓，使用 Apache-2.0 | 固定现有间接依赖的版本。[补丁](../../tools/skrifa-patches/tt-hint-engine.mbt.json)移除 TrueType 解释器的调试日志，保留错误返回，使 Worker 可继续用空导入实例化 Wasm |
+| Milky2018/moon_cosmic 0.3.10 | 仅 unicode_linebreak 的断行与字素分段；Apache-2.0 与 Unicode 数据许可 | 复用换行位置和 Unicode 13.0.0 扩展字素，不使用其 editor、排版或字体 owner；断行的 Unicode 15 向量沿用上游 tailoring；字素单独检查完整 Unicode 13 的 602 条标准向量，不声明较新版本 |
+| [Milky2018/moon_skrifa](https://github.com/moonbit-community/moon_skrifa) 0.2.0 | Fontations 的 MoonBit 移植。为屏幕字形提供轻度调整轮廓，使用 Apache-2.0 | 固定在 `modules/layout/moon.mod`。[补丁清单](../../tools/skrifa-patches/index.json)与[补丁](../../tools/skrifa-patches/tt-hint-engine.mbt.json)由 [prepare-dependencies.mbtx](../../tools/prepare-dependencies.mbtx) 应用，移除 `outline/tt_hint_engine.mbt` 的调试 `println` 调用，消除 `console:log` 宿主导入并保持五份 `.wasm` 可用空导入实例化 |
 | moonbitlang/x 0.5.5 | SHA-256/SHA-512、Unicode 简单小写映射与字符分类；Apache-2.0 | 字体字节身份、构建补丁核验、P10 字面查找及 P11 工作表保护；复用固定字符数据 |
 | moonbitlang/pdflite 0.3.8 | 严格 reader、源对象、内容/字体映射、序列化、字体子集；Apache-2.0，Typst subsetter 0.2.6 为 MIT OR Apache-2.0 | Office 输出复用 PositionedDocument；PDF 输入复用严格 reader 与源位置，编辑复用对象 writer |
 | [shunge/image](https://github.com/buildliming/moonbit_image/tree/61a8c64c90231f41bfec6cad8cc7ffb7d95a7f53) 0.2.1 | 纯 MoonBit PNG 和 JPEG 解码；MIT，Copyright 2025 lws | DOCX 核心解码符合像素保真条件的 PNG。C0 补丁开放 JPEG baseline 四分量原始样本入口，PDF 核心负责 CMYK/YCCK、Decode、遮罩和预算 |
 
 公开 Wasm 包分发项目 Apache LICENSE、完整 HarfBuzz、shunge/image 和 PDFium 的 NOTICE，以及 UNICODE-LICENSE。固定 Noto 字体、W3C XML 和 POI 测试材料仅保存在私有语料库，保留各自许可和来源；公开 SDK 不打包字体或 fixtures。
 
-P1 使用 harfbuzz/bidi；P3 才因断行需要引入 moon_cosmic 的 unicode_linebreak。传递依赖为 moon_swash 0.1.13、moon_skrifa 0.1.11、moon_yazi 0.1.3、moon_zeno 0.1.4（Apache-2.0；swash Unicode 表为 13.0.0）、async 0.22.4，以及已固定的 harfbuzz/x/flate。解析到 module 不代表全部子包进入浏览器产物；最终 imports 由实际 Wasm 检查。
+P1 使用 harfbuzz/bidi；P3 才因断行需要引入 moon_cosmic 的 unicode_linebreak。当前 `modules/layout/moon.mod` 固定 `moon_cosmic@0.3.10`、`moon_skrifa@0.2.0`、`moon_zeno@0.1.6`（Apache-2.0），传递依赖包含 moon_swash、moon_yazi、async 与已固定的 harfbuzz/x/flate。解析到 module 不代表全部子包进入浏览器产物；最终 imports 由实际 Wasm 检查。
 
 C0 的 DOCX 存储元文件预览直接固定并复用已安装的 `Milky2018/moon_zeno@0.1.4`（Apache-2.0）。布局核心使用它的填充、描边和路径遮罩，沿既有字体轮廓生成有界 RGBA；格式层复用现有无损 PNG 编码。没有新增栅格器、字体提示解释器或 JPEG 编码器。预览范围与预算归[格式合同](formats/docx-content.md#docx-内嵌-ole-预览)。
 

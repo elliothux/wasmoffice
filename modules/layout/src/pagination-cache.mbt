@@ -15,6 +15,24 @@ priv struct PagePosition {
 }
 
 ///|
+priv struct TailPositionShift {
+  base : Array[PagePosition]
+  start : Int32
+  old_start : Int32
+  old_anchor : PagePosition
+  new_anchor : PagePosition
+  page_delta : Int32
+}
+
+///|
+fn TailPositionShift::has_inline_deltas(self : TailPositionShift) -> Bool {
+  self.new_anchor.lines != self.old_anchor.lines ||
+  self.new_anchor.borders != self.old_anchor.borders ||
+  self.new_anchor.fills != self.old_anchor.fills ||
+  self.new_anchor.cellAreas != self.old_anchor.cellAreas
+}
+
+///|
 struct PaginationCache {
   units : Int32
   context : String
@@ -25,6 +43,169 @@ struct PaginationCache {
   outlines : Map[String, (String, Int32)]
   outline_units : Int32
   anchors : Array[AnchorPlacement]
+  blockIndex : BlockIndex?
+  tail_shift : TailPositionShift?
+}
+
+///|
+fn PaginationCache::position_count(self : PaginationCache) -> Int32 {
+  match self.tail_shift {
+    Some(shift) => shift.start + (shift.base.length() - shift.old_start)
+    None => self.positions.length()
+  }
+}
+
+///|
+fn PaginationCache::position_at(
+  self : PaginationCache,
+  index : Int32,
+) -> (PagePosition, Int32) {
+  match self.tail_shift {
+    Some(shift) if index >= shift.start =>
+      (
+        translated_position(
+          shift.base[shift.old_start + (index - shift.start)],
+          shift.old_anchor,
+          shift.new_anchor,
+        ),
+        1,
+      )
+    _ => (self.positions[index], 0)
+  }
+}
+
+///|
+fn PaginationCache::last_position(
+  self : PaginationCache,
+) -> (PagePosition, Int32) {
+  match self.tail_shift {
+    Some(shift) if shift.old_start < shift.base.length() =>
+      (
+        translated_position(
+          shift.base.last().unwrap(),
+          shift.old_anchor,
+          shift.new_anchor,
+        ),
+        1,
+      )
+    _ => (self.positions.last().unwrap(), 0)
+  }
+}
+
+///|
+fn PaginationCache::retain_position(
+  self : PaginationCache,
+  index : Int32,
+  extra_page_delta : Int32,
+) -> PagePosition {
+  match self.tail_shift {
+    Some(shift) if index >= shift.start => {
+      let base = shift.base[shift.old_start + (index - shift.start)]
+      let tree_delta = self.blockIndex
+        .map(idx => idx.delta_at(index - 1).0)
+        .unwrap_or(shift.page_delta)
+      let page_delta = tree_delta + extra_page_delta
+      if page_delta == 0 {
+        base
+      } else {
+        { ..base, page: base.page + page_delta, }
+      }
+    }
+    _ => {
+      let pos = self.positions[index]
+      if extra_page_delta == 0 {
+        pos
+      } else {
+        { ..pos, page: pos.page + extra_page_delta, }
+      }
+    }
+  }
+}
+
+///|
+fn PaginationCache::materialize_positions(
+  self : PaginationCache,
+) -> (Array[PagePosition], Int32) {
+  match self.tail_shift {
+    None => (self.positions, 0)
+    Some(shift) => {
+      let count = shift.base.length() - shift.old_start
+      let out : Array[PagePosition] = Array(capacity=shift.start + count)
+      out.append(self.positions[0:shift.start].to_owned())
+      if !shift.has_inline_deltas() && self.blockIndex is Some(idx) {
+        out.append(shift.base[shift.old_start:].to_owned())
+        idx.materialize_tail(shift.start - 1, shift.base, shift.old_start, out)
+      } else {
+        for offset in 0..<count {
+          let base_pos = shift.base[shift.old_start + offset]
+          out.push(
+            translated_position(base_pos, shift.old_anchor, shift.new_anchor),
+          )
+        }
+      }
+      (out, count)
+    }
+  }
+}
+
+///|
+fn build_tail_shift(
+  old : PaginationCache,
+  old_pos_index : Int32,
+  new_start : Int32,
+  before : PagePosition,
+  now : PagePosition,
+) -> (TailPositionShift?, Int32) {
+  if old_pos_index + 1 >= old.position_count() {
+    return (None, 0)
+  }
+  match old.tail_shift {
+    None =>
+      (
+        Some({
+          base: old.positions,
+          start: new_start,
+          old_start: old_pos_index + 1,
+          old_anchor: before,
+          new_anchor: now,
+          page_delta: now.page - before.page,
+        }),
+        0,
+      )
+    Some(shift) if old_pos_index + 1 >= shift.start => {
+      let base_before = if old_pos_index == shift.start - 1 {
+        shift.old_anchor
+      } else {
+        shift.base[shift.old_start + (old_pos_index - shift.start)]
+      }
+      let new_old_start = shift.old_start + (old_pos_index + 1 - shift.start)
+      (
+        Some({
+          base: shift.base,
+          start: new_start,
+          old_start: new_old_start,
+          old_anchor: base_before,
+          new_anchor: now,
+          page_delta: now.page - base_before.page,
+        }),
+        0,
+      )
+    }
+    Some(_) => {
+      let (old_all, materialized) = old.materialize_positions()
+      (
+        Some({
+          base: old_all,
+          start: new_start,
+          old_start: old_pos_index + 1,
+          old_anchor: before,
+          new_anchor: now,
+          page_delta: now.page - before.page,
+        }),
+        materialized,
+      )
+    }
+  }
 }
 
 ///|
@@ -138,7 +319,8 @@ fn Pagination::append_tail(
   share_geometry : Bool,
   share_frames : Bool,
 ) -> Unit raise @failure.Failure {
-  let end = old.positions.last().unwrap()
+  let (end, end_translated) = old.last_position()
+  self.translatedPositions += end_translated
   let count = self.count + end.count - position.count
   guard count <= 32768 &&
     self.pages.length() + old.pages.length() - position.page - 1 <=
@@ -257,11 +439,14 @@ fn PaginationCache::capture(
   anchors : Array[AnchorPlacement],
   reuse : PaginationReuse?,
   share_geometry : Bool,
+  block_index : BlockIndex?,
+  tail_shift : TailPositionShift?,
 ) -> PaginationCache? {
   let mut units = context.length() +
     positions.length() * 11 +
     pages.length() * 2 +
-    anchors.length() * 16
+    anchors.length() * 16 +
+    block_index.map(idx => idx.units()).unwrap_or(0)
   for anchor in anchors {
     if anchor.wrap is Some(rect) {
       units += rect.contour.length() * 2
@@ -272,6 +457,12 @@ fn PaginationCache::capture(
   }
   for position in positions {
     units += position.tableWidths.length()
+  }
+  if tail_shift is Some(shift) {
+    units += 16 + shift.base.length() * 11
+    for position in shift.base {
+      units += position.tableWidths.length()
+    }
   }
   for key in keys {
     units += key.length()
@@ -325,6 +516,8 @@ fn PaginationCache::capture(
     outlines,
     outline_units,
     anchors: anchors.copy(),
+    blockIndex: block_index,
+    tail_shift,
   })
 }
 

@@ -64,6 +64,8 @@ pub(all) enum ProbeFormat {
   Xlsx
   Pptx
   Pdf
+  Markdown
+  Html
   Unknown
 }
 pub fn ProbeFormat::as_string(Self) -> String

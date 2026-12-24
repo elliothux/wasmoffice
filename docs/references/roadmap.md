@@ -63,12 +63,12 @@
 | [P28 结构化提取、遍历、搜索与定位](../implemented/p28-structured-extraction.md) | 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮 | P0 | `implemented`（随 `0.0.2` 发布）。P25、P26 |
 | [P29 运行时兼容与第三方嵌入](../implemented/p29-runtime-embedding.md) | 宿主在加载前探测能力，离线嵌入编辑器并在保存失败后恢复 | P1 | `implemented`（随 `0.0.2` 发布；WebView2/Safari/WKWebView 未测）。P24、P26、P27、P28 |
 | [P30 npm 分发、快速开始与外部工程验收](../p30-sdk-distribution.md) | 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件 | P0 | `implemented`（npm `0.0.2` 与 Cloudflare 自动部署已上线；mooncakes 等延后）。P24、P29 |
-| [P31 分页复用、视口资源与交互](../p31-viewport-interaction.md) | 长文档连续编辑、跨页回访和命中保持一致 | P1 | `planned`。R3、P15、P23 |
-| [P32 Markdown 与 HTML 文件导入](../p32-markup-import.md) | 打开标记文件，编辑并另存为 DOCX | P2 | `planned`。P10、P15、P26 |
-| [P33 跨格式模板与批量生成](../p33-template-automation.md) | ERP 和自动化任务从一份模板批量生成合同、报表、演示稿与表单副本 | P2 | `planned`。P22、P26、P28 |
-| [P34 原子批量编辑与宿主插件](../p34-atomic-batches-and-plugins.md) | 组合编辑一次提交、撤销和恢复，接入受信任插件 | P2 | `planned`。P23、P21 |
-| [P35 文档比较与差异定位](../p35-document-diff.md) | 对照两份 DOCX 并跳转到具体差异 | P2 | `planned`。P17、P21、P28、P34 |
-| [P36 本地审计与 AI 修改审阅](../p36-reviewable-ai-edits.md) | 定位问题、预览改动，确认后一次写入 | P2 | `planned`。P35、P34 |
+| [P31 分页复用、视口资源与交互](../implemented/p31-viewport-interaction.md) | 长文档连续编辑、跨页回访和命中保持一致 | P1 | `implemented`（工作树已验证，未发布 npm）。R3、P15、P23 |
+| [P32 Markdown 与 HTML 文件导入](../implemented/p32-markup-import.md) | 打开标记文件，编辑并另存为 DOCX | P2 | `implemented`（工作树已验证，未发布 npm）。P10、P15、P26 |
+| [P33 跨格式模板与批量生成](../implemented/p33-template-automation.md) | ERP 和自动化任务从一份模板批量生成合同、报表、演示稿与表单副本 | P2 | `implemented`（工作树已验证，未发布 npm）。P22、P26、P28 |
+| [P34 原子批量编辑与宿主插件](../implemented/p34-atomic-batches-and-plugins.md) | 组合编辑一次提交、撤销和恢复，接入受信任插件 | P2 | `implemented`（工作树已验证，未发布 npm）。P23、P21 |
+| [P35 文档比较与差异定位](../implemented/p35-document-diff.md) | 对照两份 DOCX 并跳转到具体差异 | P2 | `implemented`（工作树已验证，未发布 npm）。P17、P21、P28、P34 |
+| [P36 本地审计与 AI 修改审阅](../implemented/p36-reviewable-ai-edits.md) | 定位问题、预览改动，确认后一次写入 | P2 | `implemented`（工作树已验证，未发布 npm）。P35、P34 |
 | [P37 原生字节接口与 CLI](../p37-native-cli.md) | 无浏览器批量检查、提取、编辑和转换 | P2 | `planned`。R2、P21、P34、P26、P28 |
 | [P38 Rust 宿主与原生绘制](../p38-native-raster.md) | 同一场景在首个原生宿主中输出图像 | P2 | `planned`。P27、P37 |
 | [P39 Agent 工具、MCP 与 Copilot](../p39-agent-tools.md) | 跨入口使用同一套授权工具，按步骤生成与复核 | P2 | `planned`。P36、P37 |

@@ -45,6 +45,9 @@ export interface DocumentSubsystemHost extends DocumentHost {
     geometry: DocxSelectionGeometry,
   ): Promise<void>;
   paste(text: string): Promise<void>;
+  subscribe?: ((listener: () => void) => () => void) | undefined;
+  setZoom?: ((zoom: number) => Promise<void>) | undefined;
+  restoreFocus?: (() => void) | undefined;
 }
 
 export function createDocumentSubsystems(

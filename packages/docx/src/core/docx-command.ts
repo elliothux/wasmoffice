@@ -16,6 +16,8 @@ import { docxFieldsCommands } from "./docx-command-fields.js";
 import { docxPageCommands } from "./docx-command-page.js";
 import { docxReviewCommands } from "./docx-command-review.js";
 import { docxP26P28Commands } from "./docx-p26-p28.js";
+import { docxP31P35Commands } from "./docx-p31-p35.js";
+import { docxP36Commands } from "./docx-p36.js";
 import type { PageLayout, LayoutPreparation } from "./preview.js";
 
 export const docxCommands = {
@@ -30,6 +32,8 @@ export const docxCommands = {
   ...docxPageCommands,
   ...docxReviewCommands,
   ...docxP26P28Commands,
+  ...docxP31P35Commands,
+  ...docxP36Commands,
 };
 
 export type DocxCommand = {

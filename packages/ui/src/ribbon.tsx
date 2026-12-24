@@ -18,6 +18,11 @@ import type { EditorHost, PanelProps, RibbonTab } from "./types.js";
 import { getPanel } from "./panel-state.js";
 import { equalFields, useEditorSlice } from "./use-editor-slice.js";
 import { PanelTitleContext } from "./panel-heading.js";
+import {
+  PluginContextMenuItems,
+  PluginRibbonActions,
+  PluginRibbonWidgets,
+} from "./plugin-host.js";
 
 export interface RibbonAction {
   readonly label: string;
@@ -310,6 +315,27 @@ export function EditorRibbon<E extends EditorHost>({
                     ? panel.disabled || !!snapshot?.recoveryNeeded
                     : editDisabled,
             })}
+          {active === "edit" && (
+            <>
+              <PluginRibbonActions
+                controller={controller}
+                disabled={
+                  panel.disabled ||
+                  state.mode === "view" ||
+                  !!snapshot?.recoveryNeeded
+                }
+              />
+              <PluginRibbonWidgets
+                controller={controller}
+                portal={portal}
+                disabled={
+                  panel.disabled ||
+                  state.mode === "view" ||
+                  !!snapshot?.recoveryNeeded
+                }
+              />
+            </>
+          )}
           {active === "view" && (
             <Group label={t.refresh}>
               <Command
@@ -658,6 +684,11 @@ export function EditorSurface<E extends EditorHost>({
                 {action.label}
               </ContextMenu.Item>
             ))}
+            <PluginContextMenuItems
+              controller={controller}
+              disabled={!!menuPanel?.disabled || !!snapshot?.busy}
+              target={target.current}
+            />
           </ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>

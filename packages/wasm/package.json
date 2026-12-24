@@ -60,6 +60,10 @@
       "types": "./dist/types/loader.d.ts",
       "default": "./dist/loader.js"
     },
+    "./plugins": {
+      "types": "./dist/types/plugins.d.ts",
+      "default": "./dist/plugins.js"
+    },
     "./probe-runtime": {
       "types": "./dist/types/probe-runtime.d.ts",
       "default": "./dist/probe-runtime.js"
@@ -75,6 +79,10 @@
     "./range-source": {
       "types": "./dist/types/range-source.d.ts",
       "default": "./dist/range-source.js"
+    },
+    "./abi/attachment-pack": {
+      "types": "./dist/types/abi/attachment-pack.d.ts",
+      "default": "./dist/abi/attachment-pack.js"
     },
     "./abi/byte-transport": {
       "types": "./dist/types/abi/byte-transport.d.ts",

@@ -2,11 +2,13 @@
 package "wasmoffice/formats/docx"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/set",
   "wasmoffice/core/archive",
   "wasmoffice/core/failure",
   "wasmoffice/core/opc",
+  "wasmoffice/formats/internal/template",
   "wasmoffice/layout",
 }
 
@@ -183,6 +185,90 @@ pub(all) struct DocumentGrid {
 pub fn DocumentGrid::to_json(Self) -> @json.Json
 pub impl @json.ToJson for DocumentGrid
 
+pub(all) struct DocxBatchResult {
+  committed : Bool
+  dryRun : Bool
+  changed : Bool
+  revision : Int32
+  contentRevision : Int32
+  appliedSteps : Int32
+  candidateBytes : Bytes?
+  summary : @json.Json
+  state : @json.Json
+  error : DocxBatchStepError?
+}
+pub fn DocxBatchResult::to_json(Self) -> @json.Json
+pub fn DocxBatchResult::to_repr(Self) -> @debug.Repr
+pub impl @debug.Debug for DocxBatchResult
+pub impl @json.ToJson for DocxBatchResult
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct DocxBatchStepError {
+  stepIndex : Int32
+  operation : String
+  code : String
+  message : String
+  part : String
+  offset : Int32
+}
+pub fn DocxBatchStepError::to_json(Self) -> @json.Json
+pub fn DocxBatchStepError::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct DocxDiffBudget {
+  max_blocks : Int32
+  max_gap_lcs : Int32
+  max_diffs : Int32
+}
+pub fn DocxDiffBudget::default() -> Self
+pub fn DocxDiffBudget::to_json(Self) -> @json.Json
+pub fn DocxDiffBudget::to_repr(Self) -> @debug.Repr
+pub fn DocxDiffBudget::validate(Self) -> Unit raise @failure.Failure
+
+pub(all) struct DocxDiffItem {
+  id : String
+  kind : String
+  summary : String
+  leftAnchor : @json.Json?
+  rightAnchor : @json.Json?
+  locatable : Bool
+  recalcImpact : Bool
+  details : @json.Json?
+}
+pub fn DocxDiffItem::to_json(Self) -> @json.Json
+pub impl @json.ToJson for DocxDiffItem
+
+pub struct DocxDiffSession {
+  diff_id : String
+  left_revision : Int32
+  right_revision : Int32
+  total : Int32
+  truncated : Bool
+  unrefined_ranges : Array[@json.Json]
+  // private fields
+}
+pub fn DocxDiffSession::close(Self) -> Unit
+pub fn DocxDiffSession::diff_geometry(Self, String, Session, @layout.Layout, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn DocxDiffSession::page(Self, Int32, Int32) -> @json.Json raise @failure.Failure
+
+pub struct DocxTemplatePlan {
+  format : String
+  version : Int32
+  schema : Array[@template.TemplateSchemaField]
+  diagnostics : Array[@template.TemplateDiagnostic]
+  missing : @template.MissingPolicy
+  limits : @template.TemplateLimits
+  // private fields
+}
+pub fn DocxTemplatePlan::diagnostics_json(Self) -> @json.Json
+pub fn DocxTemplatePlan::generate(Self, @json.Json, images? : Map[String, Bytes], budget? : @archive.Budget, missing? : @template.MissingPolicy, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, Array[@template.TemplateDiagnostic]) raise @failure.Failure
+pub fn DocxTemplatePlan::generate_options(Self, @json.Json, images? : Map[String, Bytes], budget? : @archive.Budget, missing? : String, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, @json.Json) raise @failure.Failure
+pub fn DocxTemplatePlan::schema_json(Self) -> @json.Json
+pub fn DocxTemplatePlan::to_json(Self) -> @json.Json
+pub fn DocxTemplatePlan::to_repr(Self) -> @debug.Repr
+pub impl @debug.Debug for DocxTemplatePlan
+pub impl @json.ToJson for DocxTemplatePlan
+
 pub struct EditState {
   formatting : FormattingQuery?
   // private fields
@@ -247,6 +333,29 @@ pub(all) struct ListLevelFormat {
   character : CharacterFormat
 }
 pub fn ListLevelFormat::new(String, String, start? : Int32, restart? : Int32?, align? : String, suffix? : String, left? : FormatChange[Double], first? : FormatChange[Double], character? : CharacterFormat) -> Self
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct MarkupImportDiagnostic {
+  code : String
+  severity : String
+  message : String
+  offsetUtf16 : Int32
+  line : Int32
+  column : Int32
+  action : String
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct MarkupImportLimits {
+  maxBytes : Int32
+  maxChars : Int32
+  maxDepth : Int32
+  maxNodes : Int32
+  maxParagraphs : Int32
+  maxImages : Int32
+  maxImageBytes : Int32
+}
+pub fn MarkupImportLimits::default() -> Self
 
 pub struct NavigationResult {
   hit : @layout.Hit
@@ -338,6 +447,7 @@ pub fn Selection::to_json(Self) -> @json.Json
 
 type Session
 pub fn Session::apply_format(Self, Int32, Selection, CharacterFormat, ParagraphFormat, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::audit(Self, Int32, max_findings? : Int32, max_objects? : Int32, max_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::begin_composition(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::begin_drawing_gesture(Self, Int32, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::bibliography_sources(Self, Int32) -> @json.Json raise @failure.Failure
@@ -351,10 +461,15 @@ pub fn Session::charts(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::check_idle(Self) -> Unit raise @failure.Failure
 pub fn Session::check_position(Self, Position) -> Unit raise @failure.Failure
 pub fn Session::clipboard(Self, Int32, Selection, cut? : Bool, layout? : @layout.Layout) -> @json.Json raise @failure.Failure
+pub fn Session::clone_candidate(Self) -> Self raise @failure.Failure
 pub fn Session::close(Self) -> Unit
 pub fn Session::comment_overlays(Self, @layout.Layout) -> @json.Json raise @failure.Failure
 pub fn Session::comments(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::commit_composition(Self, Int32, Int32, String) -> @json.Json raise @failure.Failure
+pub fn Session::compare_docx(Self, Bytes, @archive.Budget, review_view? : String, diff_budget? : DocxDiffBudget, diff_id? : String) -> DocxDiffSession raise @failure.Failure
+pub fn Session::compare_docx_session(Self, Self, review_view? : String, diff_budget? : DocxDiffBudget, diff_id? : String, owns_right? : Bool) -> DocxDiffSession raise @failure.Failure
+pub fn Session::compile_template(Self, missing? : @template.MissingPolicy, limits? : @template.TemplateLimits, bindings? : @json.Json) -> DocxTemplatePlan raise @failure.Failure
+pub fn Session::compile_template_options(Self, missing? : String, max_depth? : Int32, max_expanded_units? : Int32, max_decoded_image_bytes? : Int32, max_output_bytes? : Int32, bindings? : @json.Json) -> DocxTemplatePlan raise @failure.Failure
 pub fn Session::content_controls(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::create(@archive.Budget) -> Self raise @failure.Failure
 pub fn Session::create_content(Array[ContentBlock], @layout.PageSetup, @archive.Budget, @layout.TextProbe, Map[String, String]) -> (Self, Array[Int32]) raise @failure.Failure
@@ -386,6 +501,7 @@ pub fn Session::edit_table_of_contents(Self, Int32, TocEdit, probe~ : @layout.Te
 pub fn Session::edit_text_box(Self, Int32, Int32, @layout.DrawingTextBoxProperties, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::enter(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::erase_ink(Self, Int32, @layout.Layout, Int32, Double, Double) -> @json.Json raise @failure.Failure
+pub fn Session::execute_batch(Self, Int32, String, Array[@json.Json], @layout.TextProbe, Map[String, String], images? : @layout.Images?, attachments? : Array[Bytes], dry_run? : Bool, tracking_author? : String?, tracking_date? : String?) -> DocxBatchResult raise @failure.Failure
 pub fn Session::export_markup(Self, Int32, String, Int32, layout? : @layout.Layout) -> Bytes raise @failure.Failure
 pub fn Session::extract_blocks(Self, start_index? : Int32, limit? : Int32, max_bytes? : Int32, include_headers_footers? : Bool, include_footnotes? : Bool, include_comments? : Bool, include_deleted? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::fill_template(Self, Int32, Array[(String, String)]) -> (Int32, @json.Json) raise @failure.Failure
@@ -395,6 +511,7 @@ pub fn Session::flow(Self, retain_text? : Bool) -> @layout.Flow raise @failure.F
 pub fn Session::formatting_on_layout(Self, FormattingQuery, @layout.Layout) -> FormattingQuery raise @failure.Failure
 pub fn Session::formatting_query(Self, Int32, Selection, layout? : @layout.Layout) -> FormattingQuery raise @failure.Failure
 pub fn Session::image_bytes(Self, String) -> Bytes raise @failure.Failure
+pub fn Session::import_markup(Bytes, String, @archive.Budget, limits? : MarkupImportLimits) -> (Self, Array[MarkupImportDiagnostic]) raise @failure.Failure
 pub fn Session::indexes(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::insert_body_page_field(Self, Int32, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_caption(Self, Int32, String, String, Bool, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images, chapterLevel? : Int32, separator? : String) -> @json.Json raise @failure.Failure
@@ -419,6 +536,7 @@ pub fn Session::notes(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, password? : String) -> Self raise @failure.Failure
 pub fn Session::open_package(@opc.Package) -> Self raise @failure.Failure
 pub fn Session::open_reader(Int64, (Int64, Int32) -> BytesView raise @failure.Failure, @archive.Budget, password? : String) -> Self raise @failure.Failure
+pub fn Session::outline(Self, Int32, max_entries? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::overview(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::page_links(Self, @layout.Layout) -> Array[@layout.PageLink] raise @failure.Failure
 pub fn Session::page_positioned(Self, @layout.Layout, @layout.TextProbe, window? : @set.Set[Int32]?) -> @layout.PositionedDocument raise @failure.Failure
@@ -432,6 +550,7 @@ pub fn Session::prepare_image(Self, String, @layout.Images, max_bytes? : Int32) 
 pub fn Session::preview_ink(Self, Int32, @layout.Layout, Int32, InkStroke) -> @json.Json raise @failure.Failure
 pub fn Session::query(Self) -> @json.Json raise @failure.Failure
 pub fn Session::query_formatting(Self, Int32, Selection, layout? : @layout.Layout) -> @json.Json raise @failure.Failure
+pub fn Session::read_scope(Self, Int32, use_selection? : Bool, story? : String?, block_start? : Int32?, block_end? : Int32?, bookmark? : String?, max_objects? : Int32, max_bytes? : Int32, cursor? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::redo_edit(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::remove_content_control(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::remove_note(Self, Int32, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure

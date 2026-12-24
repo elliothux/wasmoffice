@@ -2,10 +2,12 @@
 package "wasmoffice/formats/xlsx"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "wasmoffice/core/archive",
   "wasmoffice/core/failure",
   "wasmoffice/core/opc",
+  "wasmoffice/formats/internal/template",
   "wasmoffice/layout",
 }
 
@@ -163,6 +165,8 @@ pub const WorksheetRows : Int32 = 1048576
 pub fn chart_data(String, String, Bytes, @archive.Budget, hole_size? : Int32?, legend? : String?) -> @layout.ChartData raise @failure.Failure
 
 pub fn chart_workbook(@layout.ChartData, @archive.Budget) -> Bytes raise @failure.Failure
+
+pub fn compare_xlsx_session(Session, Session, diff_budget? : XlsxDiffBudget, right_revision? : Int32) -> XlsxDiffSession raise @failure.Failure
 
 // Errors
 
@@ -685,6 +689,8 @@ pub(all) enum SeriesMode {
 
 type Session
 pub fn Session::apply_format(Self, Int32, Array[Array[CellFormat]], Array[Range]) -> @json.Json raise @failure.Failure
+pub fn Session::archive_budget(Self) -> @archive.Budget
+pub fn Session::audit(Self, Int32, sheet_selector? : String?, max_findings? : Int32, max_objects? : Int32, max_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::auto_fit(Self, Int32, String, Int32, Int32, @layout.TextProbe, Map[String, String], rows~ : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::bind_external_workbook(Self, Int32, String, Bytes?) -> @json.Json raise @failure.Failure
 pub fn Session::capture_cells(Self, Int32) -> CopiedCells raise @failure.Failure
@@ -695,7 +701,11 @@ pub fn Session::chart_cache_values(Self, String, Bool) -> Array[String] raise @f
 pub fn Session::chart_series_at(Self, Int32, Int32, String, Double, Double) -> Int32? raise @failure.Failure
 pub fn Session::charts(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::clear(Self, Int32, mode? : String) -> @json.Json raise @failure.Failure
+pub fn Session::clone_candidate(Self) -> Self raise @failure.Failure
 pub fn Session::close(Self) -> Unit
+pub fn Session::compare_xlsx(Self, Bytes, @archive.Budget, diff_budget? : XlsxDiffBudget, right_revision? : Int32) -> XlsxDiffSession raise @failure.Failure
+pub fn Session::compile_template(Self, missing? : @template.MissingPolicy, limits? : @template.TemplateLimits, bindings? : @json.Json) -> XlsxTemplatePlan raise @failure.Failure
+pub fn Session::compile_template_opts(Self, missing? : String, max_depth? : Int32, max_expanded_units? : Int32, max_decoded_image_bytes? : Int32, max_output_bytes? : Int32, bindings? : @json.Json) -> XlsxTemplatePlan raise @failure.Failure
 pub fn Session::consolidation(Self, Int32, String, ConsolidateSettings) -> @json.Json raise @failure.Failure
 pub fn Session::copy(Self, Int32) -> String raise @failure.Failure
 pub fn Session::create(@archive.Budget, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
@@ -714,6 +724,7 @@ pub fn Session::duplicates(Self, Int32, String, DuplicateSettings) -> @json.Json
 pub fn Session::edit_rich_text(Self, Int32, String, String, String, Int32, Int32, CellFormat?, accept_warnings? : Bool, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::edit_sheet(Self, Int32, String, SheetEdit, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::edit_thread(Self, Int32, String, ThreadEdit) -> @json.Json raise @failure.Failure
+pub fn Session::execute_batch(Self, Int32, String, Array[@json.Json], font_context? : (@layout.TextProbe, Map[String, String])?, attachments? : Array[Bytes], dry_run? : Bool) -> XlsxBatchResult raise @failure.Failure
 pub fn Session::export_csv(Self, Int32, selection? : Bool) -> Bytes raise @failure.Failure
 pub fn Session::extract_blocks(Self, start_sheet_index? : Int32, start_row? : Int32, start_col? : Int32, start_segment_index? : Int32, limit? : Int32, max_bytes? : Int32, allow_hidden? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::extract_rows_batch(Self, String, range? : String, sparse? : Bool, batch_size? : Int32, start_row? : Int32, start_col? : Int32, start_segment_index? : Int32, max_bytes? : Int32, allow_hidden? : Bool) -> @json.Json raise @failure.Failure
@@ -741,6 +752,8 @@ pub fn Session::navigate(Self, Int32, String, Bool) -> @json.Json raise @failure
 pub fn Session::number_format_samples(Self, Array[String]) -> Array[String] raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
 pub fn Session::open_indexed(@opc.Package, @archive.Budget, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
+pub fn Session::outline(Self, Int32, max_entries? : Int32) -> @json.Json raise @failure.Failure
+pub fn Session::page_geometry_index(Self, Int32, layout_id? : Int32, sheet_id? : String, page? : Int32, print_doc? : @layout.PositionedDocument) -> @json.Json raise @failure.Failure
 pub fn Session::paste(Self, Int32, String, accept_warnings? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::paste_cells(Self, Int32, CopiedCells, String, transpose? : Bool, accept_warnings? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::paste_drawing(Self, Int32, String, String, @layout.TextProbe, Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
@@ -754,6 +767,7 @@ pub fn Session::prepare_picture_image(Self, Int32, String, @layout.Images, max_b
 pub fn Session::print_layout(Self, Int32, String, String?, @layout.TextProbe, Map[String, String], setup? : @layout.PageSetup, sheets? : PrintSheets) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::pump_rows(Self, Int32?) -> Unit raise @failure.Failure
 pub fn Session::query(Self, sheet? : String?, range? : String?) -> @json.Json raise @failure.Failure
+pub fn Session::read_scope(Self, Int32, sheet_selector? : String?, range_text? : String?, use_selection? : Bool, include_hidden? : Bool, probe? : @layout.TextProbe?, profile? : Map[String, String], max_objects? : Int32, max_bytes? : Int32, cursor? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::recalculate(Self, Int32, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::refresh_pivot(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::register_picture_image(Self, Int32, String, Int32, Int32, Bytes, @layout.Images) -> Unit raise @failure.Failure
@@ -1010,6 +1024,158 @@ pub(all) struct ViewSettings {
 }
 pub fn ViewSettings::equal(Self, Self) -> Bool
 pub fn ViewSettings::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct XlsxAnchor {
+  sheetId : String
+  row : Int32
+  col : Int32
+  a1 : String
+}
+pub fn XlsxAnchor::equal(Self, Self) -> Bool
+pub fn XlsxAnchor::not_equal(Self, Self) -> Bool
+pub fn XlsxAnchor::to_json(Self) -> @json.Json
+pub fn XlsxAnchor::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct XlsxBatchResult {
+  committed : Bool
+  dryRun : Bool
+  changed : Bool
+  revision : Int32
+  contentRevision : Int32
+  appliedSteps : Int32
+  candidateBytes : Bytes?
+  summary : @json.Json
+  state : @json.Json
+  error : XlsxBatchStepError?
+}
+pub fn XlsxBatchResult::to_json(Self) -> @json.Json
+pub fn XlsxBatchResult::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct XlsxBatchStepError {
+  stepIndex : Int32
+  operation : String
+  code : String
+  message : String
+  part : String
+  offset : Int32
+}
+pub fn XlsxBatchStepError::to_json(Self) -> @json.Json
+pub fn XlsxBatchStepError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct XlsxDiffBudget {
+  max_cells : Int32
+  max_diffs : Int32
+}
+pub fn XlsxDiffBudget::default() -> Self
+pub fn XlsxDiffBudget::equal(Self, Self) -> Bool
+pub fn XlsxDiffBudget::new(max_cells? : Int32, max_diffs? : Int32) -> Self raise @failure.Failure
+pub fn XlsxDiffBudget::not_equal(Self, Self) -> Bool
+pub fn XlsxDiffBudget::to_json(Self) -> @json.Json
+pub fn XlsxDiffBudget::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct XlsxDiffItem {
+  id : String
+  kind : String
+  summary : String
+  leftAnchor : @json.Json?
+  rightAnchor : @json.Json?
+  locatable : Bool
+  recalcImpact : Bool
+  details : @json.Json?
+}
+pub fn XlsxDiffItem::to_json(Self) -> @json.Json
+pub fn XlsxDiffItem::to_repr(Self) -> @debug.Repr
+
+pub struct XlsxDiffSession {
+  left_revision : Int32
+  right_revision : Int32
+  truncated : Bool
+  unrefined_ranges : Array[@json.Json]
+  items : Array[XlsxDiffItem]
+  mut closed : Bool
+}
+pub fn XlsxDiffSession::close(Self) -> Unit
+pub fn XlsxDiffSession::is_truncated(Self) -> Bool
+pub fn XlsxDiffSession::items_slice(Self, Int32, Int32) -> Array[XlsxDiffItem] raise @failure.Failure
+pub fn XlsxDiffSession::page(Self, Int32, Int32, diff_id? : String) -> @json.Json raise @failure.Failure
+pub fn XlsxDiffSession::summary_json(Self, diff_id? : String) -> @json.Json raise @failure.Failure
+pub fn XlsxDiffSession::total(Self) -> Int32
+pub fn XlsxDiffSession::unrefined_ranges(Self) -> Array[@json.Json]
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct XlsxTemplateCell {
+  anchor : XlsxAnchor
+  source : String
+  nodes : Array[@template.TemplateNode]
+  isWholeCellValue : Bool
+  wholePath : Array[String]
+  wholeScopePath : String
+  wholeFormat : @template.TemplateFormatSpec?
+  wholeSpan : @template.TemplateSpan?
+}
+pub fn XlsxTemplateCell::to_json(Self) -> @json.Json
+pub fn XlsxTemplateCell::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct XlsxTemplateLoop {
+  sheetId : String
+  path : Array[String]
+  scopePath : String
+  openRow : Int32
+  closeRow : Int32
+  openAnchor : XlsxAnchor
+  closeAnchor : XlsxAnchor
+  bodyStartRow : Int32
+  bodyEndRow : Int32
+  depth : Int32
+  children : Array[XlsxTemplateLoop]
+  openSpan : @template.TemplateSpan
+  closeSpan : @template.TemplateSpan
+}
+pub fn XlsxTemplateLoop::to_json(Self) -> @json.Json
+pub fn XlsxTemplateLoop::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct XlsxTemplatePlan {
+  sourceBytes : Bytes
+  date1904 : Bool
+  sheets : Array[XlsxTemplateSheet]
+  schema : Array[@template.TemplateSchemaField]
+  diagnostics : Array[@template.TemplateDiagnostic]
+  missing : @template.MissingPolicy
+  limits : @template.TemplateLimits
+  bindings : @json.Json?
+  budgetFileBytes : Int64
+  budgetEntryBytes : Int64
+  budgetTotalBytes : Int64
+  budgetRetainedBytes : Int32
+  budgetEntries : Int32
+  budgetXmlDepth : Int32
+  budgetOutputBytes : Int64
+}
+pub fn XlsxTemplatePlan::diagnostics_json(Self) -> @json.Json
+pub fn XlsxTemplatePlan::generate(Self, @json.Json, images? : Map[String, Bytes], budget? : @archive.Budget, missing? : @template.MissingPolicy, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, Array[@template.TemplateDiagnostic]) raise @failure.Failure
+pub fn XlsxTemplatePlan::generate_opts(Self, @json.Json, images? : Map[String, Bytes], missing? : String, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, @json.Json) raise @failure.Failure
+pub fn XlsxTemplatePlan::schema_json(Self) -> @json.Json
+pub fn XlsxTemplatePlan::to_json(Self) -> @json.Json
+pub fn XlsxTemplatePlan::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct XlsxTemplateSheet {
+  sheetId : String
+  name : String
+  locked : Bool
+  cells : Array[XlsxTemplateCell]
+  loops : Array[XlsxTemplateLoop]
+  controlRows : Array[Int32]
+}
+pub fn XlsxTemplateSheet::to_json(Self) -> @json.Json
+pub fn XlsxTemplateSheet::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

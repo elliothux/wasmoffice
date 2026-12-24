@@ -15,15 +15,24 @@ import {
 import {
   assertValidByteBudget,
   type NodeCallOptions,
-  type NodeCreateOptions,
   type NodeOpenInput,
-  type NodeOpenOptions,
   type NodeSaveBytesOptions,
   type NodeSaveOptions,
   type NodeSaveTarget,
   type NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
+import {
+  NodeSessionHandle,
+  registerSessionOwner,
+  type NodeCreateWithPluginsOptions,
+  type NodeImportMarkupOptions,
+  type NodeOpenWithPluginsOptions,
+  type TransactionBuilder,
+  type TransactionOptions,
+  type TransactionPreview,
+  type TransactionResult,
+} from "./pool.js";
+import type { PluginCommandRecord } from "./plugins.js";
 import {
   renderPages,
   renderTarget,
@@ -49,27 +58,58 @@ export interface DocxExportPdfOptions extends NodeCallOptions {
   readonly maxBytes?: number;
 }
 
+export type DocxCreateOptions = NodeCreateWithPluginsOptions;
+export type DocxOpenOptions = NodeOpenWithPluginsOptions;
+export type DocxImportMarkupOptions = NodeImportMarkupOptions;
+
 /** High-level Node.js SDK session for Word (DOCX) documents. */
 export class Docx {
   readonly format = "docx" as const;
+  readonly imported: boolean;
+  readonly diagnostics: readonly unknown[];
   private readonly handle: NodeSessionHandle;
 
-  private constructor(handle: NodeSessionHandle) {
+  private constructor(
+    handle: NodeSessionHandle,
+    imported = false,
+    diagnostics: readonly unknown[] = [],
+  ) {
     this.handle = handle;
+    this.imported = imported;
+    this.diagnostics = diagnostics;
     registerSessionOwner(this, handle);
   }
 
-  static async create(options?: NodeCreateOptions): Promise<Docx> {
+  static async create(options?: DocxCreateOptions): Promise<Docx> {
     const { handle } = await NodeSessionHandle.create("docx", options);
     return new Docx(handle);
   }
 
   static async open(
     input: NodeOpenInput,
-    options?: NodeOpenOptions,
+    options?: DocxOpenOptions,
   ): Promise<Docx> {
     const { handle } = await NodeSessionHandle.open("docx", input, options);
     return new Docx(handle);
+  }
+
+  static async importMarkup(
+    input: Uint8Array,
+    options?: DocxImportMarkupOptions,
+  ): Promise<Docx> {
+    const { handle, initial } = await NodeSessionHandle.importMarkup(
+      input,
+      options,
+    );
+    const raw =
+      typeof initial === "object" && initial !== null
+        ? (initial as {
+            readonly imported?: unknown;
+            readonly diagnostics?: unknown;
+          })
+        : {};
+    const diagnostics = Array.isArray(raw.diagnostics) ? raw.diagnostics : [];
+    return new Docx(handle, raw.imported === true, diagnostics);
   }
 
   get revision(): number {
@@ -161,7 +201,7 @@ export class Docx {
             ? { wholeWord: options.wholeWord }
             : {}),
         },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(res.state.revision);
       return {
@@ -220,11 +260,36 @@ export class Docx {
     );
   }
 
+  transaction<TCommand extends PluginCommandRecord = PluginCommandRecord>(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.transaction<TCommand>(label, fn, options);
+  }
+
+  previewTransaction<
+    TCommand extends PluginCommandRecord = PluginCommandRecord,
+  >(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionPreview> {
+    return this.handle.previewTransaction<TCommand>(label, fn, options);
+  }
+
+  commitPreview(
+    preview: TransactionPreview,
+    options?: NodeCallOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.commitPreview(preview, options);
+  }
+
   undo(options?: NodeCallOptions): Promise<number> {
     return this.handle.runExclusive(async (tx) => {
       const state = await tx.executeRaw<EditState>(
         { operation: "undoDocx", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(state.revision);
       return state.revision;
@@ -235,7 +300,7 @@ export class Docx {
     return this.handle.runExclusive(async (tx) => {
       const state = await tx.executeRaw<EditState>(
         { operation: "redoDocx", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(state.revision);
       return state.revision;

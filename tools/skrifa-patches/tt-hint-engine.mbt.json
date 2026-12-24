@@ -1,6 +1,6 @@
 {
   "file": "outline/tt_hint_engine.mbt",
-  "originalSha256": "a2f28372525855e57b4407216a1b5b79a76151fc3cdf178dac5f8ec7db8e607c",
-  "patchedSha256": "428a949065425ff53e770849262ba6520149a358b0a2d2f4a4056c0de80d2af0",
-  "lineEdits": [[215, 20, ["      Err(e) => return Err(e)"]]]
+  "originalSha256": "554cd667c3d35377906ede9bf9c45e6f66b3b9fb918b523f55c5fdba2b5d2c36",
+  "patchedSha256": "b1fc767354db9330811216e9033ede07fcc9253925d8823b579631c8942a57c0",
+  "lineEdits": [[210, 20, []]]
 }

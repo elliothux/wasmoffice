@@ -104,6 +104,14 @@
       "types": "./dist/types/marquee-ink-session.d.ts",
       "default": "./dist/marquee-ink-session.js"
     },
+    "./page-geometry-index": {
+      "types": "./dist/types/page-geometry-index.d.ts",
+      "default": "./dist/page-geometry-index.js"
+    },
+    "./plugins": {
+      "types": "./dist/types/plugins.d.ts",
+      "default": "./dist/plugins.js"
+    },
     "./pointer-selection": {
       "types": "./dist/types/pointer-selection.d.ts",
       "default": "./dist/pointer-selection.js"
@@ -144,9 +152,17 @@
       "types": "./dist/types/thumbnail-revisions.d.ts",
       "default": "./dist/thumbnail-revisions.js"
     },
+    "./transaction": {
+      "types": "./dist/types/transaction.d.ts",
+      "default": "./dist/transaction.js"
+    },
     "./view-mode": {
       "types": "./dist/types/view-mode.d.ts",
       "default": "./dist/view-mode.js"
+    },
+    "./viewport-resource-budget": {
+      "types": "./dist/types/viewport-resource-budget.d.ts",
+      "default": "./dist/viewport-resource-budget.js"
     },
     "./viewport-zoom": {
       "types": "./dist/types/viewport-zoom.d.ts",

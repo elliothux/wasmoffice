@@ -2,11 +2,11 @@
 
 无浏览器批量检查、提取、编辑和转换。
 
-状态为 `planned`。功能优先级 P2。依赖 [R2](implemented/r2-architecture-and-performance.md)、[P21](implemented/p21-typed-command-protocol.md)、[P34](p34-atomic-batches-and-plugins.md)、[P26](implemented/p26-unified-document-api.md)、[P28](implemented/p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [R2](implemented/r2-architecture-and-performance.md)、[P21](implemented/p21-typed-command-protocol.md)、[P34](implemented/p34-atomic-batches-and-plugins.md)、[P26](implemented/p26-unified-document-api.md)、[P28](implemented/p28-structured-extraction.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)、[#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与目标
 
-沿用 [R2.3 无浏览器探针](implemented/r2-architecture-and-performance.md#无浏览器核心验证)。先用 CLI 验证四格式诊断、提取、编辑与转换，再给 [P38](p38-native-raster.md) 接入宿主。CLI 复用 [P21](implemented/p21-typed-command-protocol.md) 的命令和 [P34](p34-atomic-batches-and-plugins.md) 的批次。`inspect` 与 `extract` 分别沿用 P26 的风险诊断和 P28 的结构、版本与位置，不另建 CLI 数据模型。普通转换无需 AI、React 或浏览器。参考 [ONLYOFFICE x2t](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/X2tConverter/src/main.cpp)。
+沿用 [R2.3 无浏览器探针](implemented/r2-architecture-and-performance.md#无浏览器核心验证)。先用 CLI 验证四格式诊断、提取、编辑与转换，再给 [P38](p38-native-raster.md) 接入宿主。CLI 复用 [P21](implemented/p21-typed-command-protocol.md) 的命令和 [P34](implemented/p34-atomic-batches-and-plugins.md) 的批次。`inspect` 与 `extract` 分别沿用 P26 的风险诊断和 P28 的结构、版本与位置，不另建 CLI 数据模型。普通转换无需 AI、React 或浏览器。参考 [ONLYOFFICE x2t](https://github.com/ONLYOFFICE/core/blob/3250a848ee4ef20c2fb8c38dc86350ec579124b8/X2tConverter/src/main.cpp)。
 
 ### 实现归属
 

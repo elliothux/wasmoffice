@@ -16,6 +16,44 @@ export interface ProtocolArchiveBudget {
   readonly outputBytes: number;
 }
 
+export interface ProtocolAuditBudget {
+  readonly maxFindings?: number | undefined;
+  readonly maxObjects?: number | undefined;
+  readonly maxBytes?: number | undefined;
+}
+
+export interface ProtocolAuditFinding {
+  readonly id: string;
+  readonly code: string;
+  readonly severity: string;
+  readonly classification: string;
+  readonly objectId: string;
+  readonly location: unknown;
+  readonly unit: string;
+  readonly reason: string;
+  readonly evidence: unknown;
+  readonly hiddenTainted: boolean;
+  readonly taintedSources: readonly (string)[];
+  readonly suggestedBatch?: unknown | undefined;
+}
+
+export interface ProtocolAuditReport {
+  readonly revision: number;
+  readonly unit: string;
+  readonly findings: readonly (ProtocolAuditFinding)[];
+  readonly truncated: boolean;
+  readonly scannedObjects: number;
+}
+
+export interface ProtocolBatchStepError {
+  readonly stepIndex: number;
+  readonly operation: string;
+  readonly code: string;
+  readonly message: string;
+  readonly part: string;
+  readonly offset: number;
+}
+
 export interface ProtocolBytesOutput {
   readonly bytes: Uint8Array;
 }
@@ -24,7 +62,101 @@ export interface ProtocolBytesRequest {
   readonly bytes: number;
 }
 
+export interface ProtocolDiffItem {
+  readonly id: string;
+  readonly kind: string;
+  readonly summary: string;
+  readonly leftAnchor?: unknown | undefined;
+  readonly rightAnchor?: unknown | undefined;
+  readonly locatable: boolean;
+  readonly recalcImpact: boolean;
+  readonly details?: unknown | undefined;
+}
+
+export interface ProtocolDiffPageResult {
+  readonly diffId: string;
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+  readonly truncated: boolean;
+  readonly unrefinedRanges: readonly (unknown)[];
+  readonly leftRevision: number;
+  readonly rightRevision: number;
+  readonly items: readonly (ProtocolDiffItem)[];
+}
+
+export interface ProtocolDocumentOutlineResult {
+  readonly format: string;
+  readonly revision: number;
+  readonly contentRevision: number;
+  readonly entries: readonly (unknown)[];
+  readonly counts: unknown;
+  readonly hiddenSummary: unknown;
+}
+
 export interface ProtocolEmptyRequest {
+}
+
+export interface ProtocolGeometryCaret {
+  readonly offset: number;
+  readonly x: number;
+  readonly y: number;
+  readonly height: number;
+  readonly affinity: string;
+  readonly bidiLevel?: number | undefined;
+  readonly frameStart?: number | undefined;
+}
+
+export interface ProtocolGeometryLine {
+  readonly paragraph: number;
+  readonly lineIndex: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly vertical?: readonly (number)[] | undefined;
+  readonly baseLevel: number;
+  readonly cellClip?: ProtocolGeometryRect | undefined;
+  readonly readOnlyReason: string;
+  readonly carets: readonly (ProtocolGeometryCaret)[];
+}
+
+export interface ProtocolGeometryMergedCell {
+  readonly row: number;
+  readonly col: number;
+  readonly rowSpan: number;
+  readonly colSpan: number;
+  readonly bounds: ProtocolGeometryRect;
+}
+
+export interface ProtocolGeometryObject {
+  readonly id: string;
+  readonly kind: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly transform: readonly (number)[];
+  readonly zIndex: number;
+  readonly readOnly: boolean;
+}
+
+export interface ProtocolGeometryRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ProtocolGeometryTable {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rowBounds: readonly (number)[];
+  readonly colBounds: readonly (number)[];
+  readonly mergedCells: readonly (ProtocolGeometryMergedCell)[];
 }
 
 export interface ProtocolLayoutIdRequest {
@@ -33,6 +165,17 @@ export interface ProtocolLayoutIdRequest {
 
 export interface ProtocolOperationRequest {
   readonly operation: string;
+}
+
+export interface ProtocolPageGeometryIndex {
+  readonly revision: number;
+  readonly layoutId: number;
+  readonly page: number;
+  readonly width: number;
+  readonly height: number;
+  readonly objects: readonly (ProtocolGeometryObject)[];
+  readonly lines: readonly (ProtocolGeometryLine)[];
+  readonly tables: readonly (ProtocolGeometryTable)[];
 }
 
 export interface ProtocolPdfBudget {
@@ -119,6 +262,41 @@ export interface ProtocolRevisionRequest {
   readonly revision: number;
 }
 
+export interface ProtocolScopeItem {
+  readonly objectId: string;
+  readonly kind: string;
+  readonly location: unknown;
+  readonly unit: string;
+  readonly hidden: boolean;
+  readonly hiddenTainted: boolean;
+  readonly taintedSources: readonly (string)[];
+  readonly effectiveStyles: readonly (ProtocolScopeStyleSource)[];
+  readonly content: unknown;
+  readonly notes: readonly (unknown)[];
+  readonly media: readonly (unknown)[];
+}
+
+export interface ProtocolScopePagination {
+  readonly maxObjects?: number | undefined;
+  readonly maxBytes?: number | undefined;
+  readonly cursor?: string | undefined;
+}
+
+export interface ProtocolScopeReadResult {
+  readonly revision: number;
+  readonly unit: string;
+  readonly items: readonly (ProtocolScopeItem)[];
+  readonly nextCursor?: string | undefined;
+  readonly truncated: boolean;
+  readonly bytesUsed: number;
+}
+
+export interface ProtocolScopeStyleSource {
+  readonly property: string;
+  readonly value: unknown;
+  readonly source: string;
+}
+
 export interface ProtocolStartReaderRequest {
   readonly size: number;
   readonly budget: ProtocolArchiveBudget;
@@ -149,6 +327,29 @@ export interface ProtocolTargetReaderRequest {
   readonly row?: number | undefined;
 }
 
+export interface ProtocolTemplateDiagnostic {
+  readonly code: string;
+  readonly severity: string;
+  readonly field: string;
+  readonly message: string;
+  readonly startUtf16: number;
+  readonly endUtf16: number;
+}
+
+export interface ProtocolTemplateLimits {
+  readonly maxDepth?: number | undefined;
+  readonly maxExpandedUnits?: number | undefined;
+  readonly maxDecodedImageBytes?: number | undefined;
+  readonly maxOutputBytes?: number | undefined;
+}
+
+export interface ProtocolTemplateSchemaField {
+  readonly path: string;
+  readonly kind: string;
+  readonly required: boolean;
+  readonly spans: readonly (unknown)[];
+}
+
 export type ProtocolUnitResult = null;
 
 export type ProtocolVisibility = "PublicCommand" | "InternalTransport";
@@ -175,8 +376,8 @@ export interface ProtocolOperationMeta {
 }
 
 export const protocolSummary = {
-  xlsx: { publicCount: 87, internalCount: 19, batchableCount: 31, typedResultCount: 106 },
-  docx: { publicCount: 146, internalCount: 15, batchableCount: 68, typedResultCount: 157 },
-  pptx: { publicCount: 66, internalCount: 16, batchableCount: 9, typedResultCount: 74 },
-  pdf: { publicCount: 76, internalCount: 13, batchableCount: 33, typedResultCount: 89 },
+  xlsx: { publicCount: 97, internalCount: 19, batchableCount: 31, typedResultCount: 116 },
+  docx: { publicCount: 158, internalCount: 15, batchableCount: 68, typedResultCount: 169 },
+  pptx: { publicCount: 77, internalCount: 16, batchableCount: 9, typedResultCount: 85 },
+  pdf: { publicCount: 83, internalCount: 13, batchableCount: 33, typedResultCount: 96 },
 } as const;

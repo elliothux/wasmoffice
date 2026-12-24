@@ -511,6 +511,80 @@ pub fn FontInfo::not_equal(Self, Self) -> Bool
 pub fn FontInfo::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
+pub(all) struct GeometryCaret {
+  offset : Int32
+  x : Double
+  y : Double
+  height : Double
+  affinity : String
+  bidiLevel : Int32?
+  frameStart : Int32?
+}
+pub fn GeometryCaret::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct GeometryLine {
+  paragraph : Int32
+  lineIndex : Int32
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  vertical : Array[Double]?
+  baseLevel : Int32
+  cellClip : GeometryRect?
+  readOnlyReason : String
+  carets : Array[GeometryCaret]
+}
+pub fn GeometryLine::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct GeometryMergedCell {
+  row : Int32
+  col : Int32
+  rowSpan : Int32
+  colSpan : Int32
+  bounds : GeometryRect
+}
+pub fn GeometryMergedCell::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct GeometryObject {
+  id : String
+  kind : String
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  transform : Array[Double]
+  zIndex : Int32
+  readOnly : Bool
+}
+pub fn GeometryObject::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct GeometryRect {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+}
+pub fn GeometryRect::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct GeometryTable {
+  id : String
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  rowBounds : Array[Double]
+  colBounds : Array[Double]
+  mergedCells : Array[GeometryMergedCell]
+}
+pub fn GeometryTable::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
 pub(all) struct Glyph {
   id : UInt32
   cluster : Int32
@@ -624,6 +698,8 @@ pub(all) struct Layout {
   reusedParagraphs : Int32
   reflowedPages : Int32
   reusedPages : Int32
+  comparedBlocks : Int32
+  translatedPositions : Int32
   profile : Map[String, String]
   pages : Array[PageFrame]
   running : Array[PageFrame]
@@ -641,6 +717,7 @@ pub fn Layout::drawing_images(Self, Images) -> Array[String] raise @failure.Fail
 pub fn Layout::hit_test(Self, Int32, Double, Double, text_only? : Bool) -> Hit raise @failure.Failure
 pub fn Layout::move_caret(Self, (Int32, Int32, String), String, goal_x? : Double, bidi_level? : Int32, frame_start? : Int32) -> Hit raise @failure.Failure
 pub fn Layout::move_drawing(Self, PageSetup, Int32, Int32, Double, Double, Int32) -> (DrawingAnchor, Hit?) raise @failure.Failure
+pub fn Layout::page_geometry_index(Self, Int32, Int32) -> PageGeometryIndex raise @failure.Failure
 pub fn Layout::positioned(Self, window? : @set.Set[Int32]?) -> PositionedDocument
 pub fn Layout::selection_rects(Self, (Int32, Int32, String), (Int32, Int32, String)) -> Array[SelectionRect] raise @failure.Failure
 pub fn Layout::semantic_json(Self, (Array[PageFrame], Array[PageFrame], Array[@json.Json])?) -> Array[@json.Json]
@@ -864,6 +941,19 @@ pub(all) struct PageFrame {
   cellAreas : Array[CellArea]
 }
 pub fn PageFrame::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct PageGeometryIndex {
+  revision : Int32
+  layoutId : Int32
+  page : Int32
+  width : Double
+  height : Double
+  objects : Array[GeometryObject]
+  lines : Array[GeometryLine]
+  tables : Array[GeometryTable]
+}
+pub fn PageGeometryIndex::to_json(Self) -> @json.Json
 
 pub(all) struct PageLink {
   rect : SelectionRect

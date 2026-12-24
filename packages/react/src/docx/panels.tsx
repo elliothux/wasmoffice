@@ -6,6 +6,7 @@ import { messages, type MessageKey } from "@wasmoffice/ui/messages";
 import { EditorTablePicker } from "@wasmoffice/ui";
 import { RibbonActions, type RibbonAction } from "@wasmoffice/ui/ribbon";
 import type { RibbonTab } from "@wasmoffice/ui/types";
+import { DocxDiffPanel } from "./docx-diff-panel.js";
 import { DocxFormatCommands } from "./docx-format.js";
 import { DocxProperties } from "./docx-properties.js";
 import {
@@ -18,7 +19,7 @@ const tabs: readonly RibbonTab[] = [
   { id: "edit", label: "homeTab" },
   { id: "insert", label: "insertTabLabel" },
   { id: "layout", label: "layoutTab" },
-  { id: "review", label: "reviewTab" },
+  { id: "review", label: "reviewTab", readOnly: true },
   { id: "view", label: "view", readOnly: true },
 ];
 
@@ -341,16 +342,33 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
           ]}
         />
       );
-    case "review":
+    case "review": {
+      const compareAction: RibbonAction = {
+        label: state.locale === "zh-CN" ? "比较文档" : "Compare",
+        icon: "file-stack",
+        disabled: state.loading,
+        pressed: workspace.task === "compare",
+        run: () => workspace.showTask("compare"),
+      };
+      if (state.mode === "view") {
+        return (
+          <TaskCommands label={t.reviewTab} actions={[compareAction, find]} />
+        );
+      }
       return (
         <>
           <DocxReviewQuick {...props} />
           <TaskCommands
             label={t.reviewTab}
-            actions={[action("review", "reviewTab", "comment-count"), find]}
+            actions={[
+              action("review", "reviewTab", "comment-count"),
+              compareAction,
+              find,
+            ]}
           />
         </>
       );
+    }
     case "table":
       return (
         <TaskCommands
@@ -392,7 +410,25 @@ export function Properties({
   workspace,
 }: PanelProps) {
   const task = workspace?.task;
-  if (!task || (state.mode === "view" && task !== "find")) return null;
+  if (!task || (state.mode === "view" && task !== "find" && task !== "compare"))
+    return null;
+  const close = () => {
+    workspace.showTask(undefined);
+    file.editor.focus();
+  };
+  if (task === "compare") {
+    return (
+      <DocxDiffPanel
+        key={file.editor.getSnapshot().documentId + ":compare"}
+        controller={controller}
+        state={state}
+        file={file}
+        editor={file.editor}
+        disabled={disabled && state.mode !== "view"}
+        close={close}
+      />
+    );
+  }
   return (
     <DocxProperties
       key={file.editor.getSnapshot().documentId + ":" + task}
@@ -401,10 +437,7 @@ export function Properties({
       editor={file.editor}
       disabled={disabled && state.mode !== "view"}
       task={task}
-      close={() => {
-        workspace.showTask(undefined);
-        file.editor.focus();
-      }}
+      close={close}
     />
   );
 }

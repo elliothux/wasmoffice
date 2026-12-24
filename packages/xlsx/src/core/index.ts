@@ -17,3 +17,17 @@ export type {
   XlsxSearchStructuredRequest,
   XlsxSearchStructuredResult,
 } from "./xlsx-p26-p28.js";
+export type {
+  XlsxCloseDiffRequest,
+  XlsxCloseDiffResult,
+  XlsxCompareRequest,
+  XlsxCompareResult,
+  XlsxCompileTemplateRequest,
+  XlsxCompileTemplateResult,
+  XlsxExecuteBatchRequest,
+  XlsxExecuteBatchResult,
+  XlsxGenerateTemplateRequest,
+  XlsxGenerateTemplateResult,
+  XlsxGetDiffPageRequest,
+  XlsxPageGeometryIndexRequest,
+} from "./xlsx-p31-p35.js";

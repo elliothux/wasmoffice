@@ -15,6 +15,8 @@ fn filename_hint_format(filename : String) -> ProbeFormat? {
     "xlsx" | "xlsm" | "xltx" | "xltm" => Some(Xlsx)
     "pptx" | "pptm" | "potx" | "potm" | "ppsx" | "ppsm" => Some(Pptx)
     "pdf" => Some(Pdf)
+    "md" | "markdown" => Some(Markdown)
+    "html" | "htm" => Some(Html)
     _ => None
   }
 }
@@ -41,6 +43,8 @@ fn mime_hint_format(mime : String) -> ProbeFormat? {
     | "application/vnd.ms-powerpoint.template.macroenabled.12"
     | "application/vnd.openxmlformats-officedocument.presentationml.slideshow"
     | "application/vnd.ms-powerpoint.slideshow.macroenabled.12" => Some(Pptx)
+    "text/markdown" => Some(Markdown)
+    "text/html" => Some(Html)
     _ => None
   }
 }
@@ -64,7 +68,11 @@ fn apply_hint_checks(report : ProbeReport, hint : ProbeHint) -> ProbeReport {
     match expected {
       Some(fmt) =>
         (report.format != Unknown && fmt != report.format) ||
-        (report.format == Unknown && report.status == Unsupported)
+        (report.format == Unknown && report.status == Unsupported) ||
+        (
+          is_markup_format(fmt) &&
+          ["pdf", "ole", "zip"].contains(report.container)
+        )
       None => false
     }
   }
@@ -176,25 +184,21 @@ pub fn probe_source(
   }
   reader.header = Some(header)
   let report = if header.length() >= 5 && header[:5] == b"%PDF-" {
-    probe_pdf(reader, header)
+    apply_hint_checks(probe_pdf(reader, header), hint)
   } else if header.length() >= 8 &&
     header[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" {
-    probe_ole(reader, header)
+    apply_hint_checks(probe_ole(reader, header), hint)
   } else if header.length() >= 4 &&
     (
       u32_le(header, 0) == 0x04034b50U ||
       u32_le(header, 0) == 0x06054b50U ||
       u32_le(header, 0) == 0x08074b50U
     ) {
-    probe_ooxml(reader)
+    apply_hint_checks(probe_ooxml(reader), hint)
   } else if find_bytes(header, b"%PDF-") is Some(_) {
-    probe_pdf(reader, header)
+    apply_hint_checks(probe_pdf(reader, header), hint)
   } else {
-    reader.add_diagnostic(
-      "unknown-format", "info", "", "Input header does not match PDF, OLE, or ZIP signatures",
-      "reject",
-    )
-    reader.report(Unknown, Unsupported, None, "unknown", ProbeMetadata::empty())
+    probe_markup(reader, header, hint)
   }
-  apply_hint_checks(report, hint)
+  report
 }

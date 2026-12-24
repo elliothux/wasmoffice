@@ -3,6 +3,7 @@ import {
   "wasmoffice/formats/internal/protection",
   "wasmoffice/formats/internal/image",
   "wasmoffice/formats/internal/chart",
+  "wasmoffice/formats/internal/template",
   "wasmoffice/core/archive",
   "wasmoffice/core/opc",
   "wasmoffice/core/xml",

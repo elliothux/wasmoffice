@@ -19,6 +19,7 @@ import {
 } from "./commands.js";
 import { equalProjection, type InspectorTask } from "./editor-slices.js";
 import { getPanel } from "./panel-state.js";
+import { useHasMatchingPluginPanel, PluginTaskPanel } from "./plugin-host.js";
 import { equalFields, identity, useEditorSlice } from "./use-editor-slice.js";
 
 export interface ShellProps<E extends EditorHost> {
@@ -190,8 +191,21 @@ export function InspectorRegion<E extends EditorHost>(props: ShellProps<E>) {
     });
     return () => cancelAnimationFrame(frame);
   }, [controller, task, visible]);
+  const hasPluginPanel = useHasMatchingPluginPanel(
+    controller,
+    visible?.id ?? "",
+  );
   return (
-    visible && <ProductRegion {...props} slot="properties" task={visible} />
+    visible &&
+    (hasPluginPanel ? (
+      <PluginTaskPanel
+        controller={controller}
+        portal={props.portal}
+        task={visible}
+      />
+    ) : (
+      <ProductRegion {...props} slot="properties" task={visible} />
+    ))
   );
 }
 

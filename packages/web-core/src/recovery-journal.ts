@@ -17,6 +17,7 @@ const sourceOperations = new Set([
   "openDocx",
   "openDocxFile",
   "createDocx",
+  "importDocxMarkup",
   "openXlsx",
   "openXlsxFile",
   "createXlsx",
@@ -46,19 +47,31 @@ const readOnlyOperations = new Set([
   "chartSeriesAtXlsx",
   "charts",
   "clipboard",
+  "closeDocxDiff",
+  "closePptxDiff",
+  "closeXlsxDiff",
   "comments",
+  "compareDocx",
+  "comparePptx",
+  "compareXlsx",
+  "compileDocxTemplate",
+  "compilePdfTemplate",
+  "compilePptxTemplate",
+  "compileXlsxTemplate",
   "consolidationXlsx",
   "contentControls",
   "documentProtection",
   "docxCharts",
   "docxComments",
   "docxContentControls",
+  "docxDiffGeometry",
   "docxIndexes",
   "docxMathExpressions",
   "docxMathFractions",
   "docxMathScripts",
   "docxNotes",
   "docxOverview",
+  "docxPageGeometryIndex",
   "docxPictures",
   "docxReviewView",
   "docxRevisionGeometry",
@@ -88,8 +101,15 @@ const readOnlyOperations = new Set([
   "flow",
   "followPptxHyperlink",
   "formulaAssistXlsx",
+  "generateDocxTemplate",
+  "generatePdfTemplate",
+  "generatePptxTemplate",
+  "generateXlsxTemplate",
+  "getDocxDiffPage",
+  "getPptxDiffPage",
   "getXlsxCell",
   "getXlsxChart",
+  "getXlsxDiffPage",
   "indexes",
   "inspectDocxFull",
   "inspectPdfFull",
@@ -121,11 +141,14 @@ const readOnlyOperations = new Set([
   "pdfMetadata",
   "pdfNavigation",
   "pdfObjects",
+  "pdfPageGeometryIndex",
   "pictureResourceXlsx",
   "pictures",
   "picturesXlsx",
   "pivotPreviewXlsx",
   "pivotsXlsx",
+  "pptxPageGeometryIndex",
+  "pptxPinnedImages",
   "presentDocx",
   "presentPptx",
   "printLayoutPptx",
@@ -168,6 +191,7 @@ const readOnlyOperations = new Set([
   "tracking",
   "viewportXlsx",
   "watermark",
+  "xlsxPageGeometryIndex",
 ]);
 const contextOperations = new Set([
   "beginComposition",
@@ -189,6 +213,31 @@ const contextOperations = new Set([
   "setTracking",
 ]);
 const transient = new Set(["updateComposition", "previewTableDividerPptx"]);
+const batchOperations = new Set([
+  "executeBatchDocx",
+  "executeBatchXlsx",
+  "executeBatchPptx",
+  "executeBatchPdf",
+]);
+
+/** Removes ephemeral in-memory `candidateId` from cloned `executeBatch*` commands before journaling so fresh-Worker replay succeeds. */
+export function stripEphemeralJournalFields<T extends object>(command: T): T {
+  const rec = command as Record<string, unknown>;
+  const op = rec["operation"];
+  if (typeof op === "string" && batchOperations.has(op)) {
+    if (!("candidateId" in rec)) return command;
+    const copy: Record<string, unknown> = { ...rec };
+    delete copy["candidateId"];
+    return copy as T;
+  }
+  if (op === "dispatchFrame" && isCommand(rec["command"])) {
+    const inner = rec["command"] as Record<string, unknown>;
+    const stripped = stripEphemeralJournalFields(inner);
+    if (stripped === inner) return command;
+    return { ...rec, command: stripped } as T;
+  }
+  return command;
+}
 
 export function recoveryMode(
   command: RecoveryOperation,
@@ -201,6 +250,9 @@ export function recoveryMode(
   )
     return recoveryMode(command.command);
   if (transient.has(operation)) return "skip";
+  if (batchOperations.has(operation)) {
+    return "dryRun" in command && command.dryRun === true ? "skip" : "edit";
+  }
   if (
     operation === "docxInk" &&
     "action" in command &&

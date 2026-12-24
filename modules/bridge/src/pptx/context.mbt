@@ -7,7 +7,7 @@ let session_handlers : Map[
   for
     domain in [
       view_handlers, gesture_handlers, show_handlers, import_handlers, search_handlers,
-      p26_p28_handlers,
+      p26_p28_handlers, p31_p35_handlers, p36_handlers,
     ] {
     for name, handler in domain {
       handlers[name] = handler
@@ -31,6 +31,13 @@ struct Context {
   images : @layout.Images
   preview_images : @layout.Images
   mut image_batch : Array[String]?
+  candidates : @common.CandidateCache
+  templates : Map[String, @model.PptxTemplatePlan]
+  template_order : Array[String]
+  mut next_template_id : Int32
+  diffs : Map[String, @model.PptxDiffSession]
+  diff_order : Array[String]
+  mut next_diff_id : Int32
 }
 
 ///|
@@ -49,6 +56,13 @@ pub fn new_context() -> Context {
     images: @layout.Images::new(cache_bytes=67_108_864),
     preview_images: @layout.Images::new(),
     image_batch: None,
+    candidates: @common.CandidateCache::new(),
+    templates: Map([]),
+    template_order: [],
+    next_template_id: 1,
+    diffs: Map([]),
+    diff_order: [],
+    next_diff_id: 1,
   }
 }
 
@@ -118,7 +132,14 @@ pub fn call(
         | "previewPptx"
         | "previewShapeAdjustmentPptx"
         | "previewPointerPptx"
-        | "queryPptx" => ()
+        | "queryPptx"
+        | "pptxPinnedImages"
+        | "pptxPageGeometryIndex"
+        | "compilePptxTemplate"
+        | "generatePptxTemplate"
+        | "comparePptx"
+        | "getPptxDiffPage"
+        | "closePptxDiff" => ()
         _ => context.image_batch = None
       }
       return context.domains.presentation(context.outlines.drawing(value))
@@ -173,6 +194,11 @@ pub fn close(context : Context) -> Unit {
   context.images.clear()
   context.preview_images.clear()
   context.image_batch = None
+  context.candidates.clear()
+  context.templates.clear()
+  context.template_order.clear()
+  context.diffs.clear()
+  context.diff_order.clear()
 }
 
 ///|
