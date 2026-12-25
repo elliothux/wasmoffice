@@ -71,7 +71,7 @@
 | [P36 本地审计与 AI 修改审阅](../implemented/p36-reviewable-ai-edits.md) | 定位问题、预览改动，确认后一次写入 | P2 | `implemented`（工作树已验证，未发布 npm）。P35、P34 |
 | [P37 原生字节接口与 CLI](../implemented/p37-native-cli.md) | 无浏览器批量检查、提取、编辑和转换 | P2 | `implemented`（工作树已验证，未发布二进制）。R2、P21、P34、P26、P28 |
 | [P38 Rust 宿主与原生绘制](../implemented/p38-native-raster.md) | 同一场景在首个原生宿主中输出图像 | P2 | `implemented`（工作树已验证，未发布 crates.io）。P27、P37 |
-| [P39 Agent 工具、MCP 与 Copilot](../p39-agent-tools.md) | 跨入口使用同一套授权工具，按步骤生成与复核 | P2 | `planned`。P36、P37 |
+| [P39 Agent 工具、MCP 与 Copilot](../implemented/p39-agent-tools.md) | 跨入口使用同一套授权工具，按步骤生成与复核 | P2 | `implemented`（工作树已验证，AI 公式待 P43）。P36、P37 |
 | [P40 OCR、校对与引文服务](../p40-host-providers.md) | 让扫描页可搜索，按建议修订正文和插入引文 | P2 | `planned`。P18、P34、P28 |
 | [P41 PDF 验签与增量签署](../p41-pdf-signatures.md) | 查看签名覆盖范围，通过宿主签名器另存签署副本 | P2 | `planned`。P18、P21 |
 | [P42 按需导入器与外部格式](../p42-external-importers.md) | 按格式加载导入器，区分预览、可编辑内容与损失 | P2 | `planned`。P24、P32 |

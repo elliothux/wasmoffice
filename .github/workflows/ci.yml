@@ -74,6 +74,8 @@ jobs:
           bun run pack:sdk
           (cd examples/node-sdk && bun x tsc --noEmit)
           (cd examples/react-sdk && bun x tsc --noEmit)
+          bun run website:prepare
+          bun run website:build
 
       - name: Build test-lab browser & probe artifacts
         run: |
@@ -131,6 +133,7 @@ jobs:
             .temp/p24/tarballs-manifest.json
             test-lab/.temp/ci-prep/artifacts
             test-lab/.temp/ci-prep/*-node.json
+            apps/website/.cloudflare/output/v1/workers/default/bundle
 
   moon-tests:
     needs: build-and-prepare
@@ -218,7 +221,7 @@ jobs:
           bun run test:unit
           bun run test:node-engine
           bun run test:p16-core
-          bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts
+          bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts tests/integration/p39-agent-tools.test.ts tests/integration/p39-dsh-and-http.test.ts
 
   quality-visual-chaos:
     needs: build-and-prepare

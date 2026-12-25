@@ -45,4 +45,4 @@
 - **零默认模型/网络**：`@wasmoffice/ai-review` 不内置任何 LLM SDK、API key 或默认网络请求，需由宿主注入 `AiTransport`。
 - **PDF 只读**：PDF 首批仅支持只读定位与审计，拒绝写入提案。
 - **验收范围**：浏览器验收仅限 Chrome/Chromium；未执行外部 Office、其他浏览器引擎、全量套件、npm 发布或 `git commit`/`push`。
-- **后续编排**：多入口 CLI/MCP 与 Agent 工具编排归 [P39](../p39-agent-tools.md)。
+- **后续编排**：多入口 CLI/MCP 与 Agent 工具编排归 [P39](p39-agent-tools.md)。

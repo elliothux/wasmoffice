@@ -64,6 +64,7 @@
 | P36 | [本地审计与 AI 修改审阅](implemented/p36-reviewable-ai-edits.md) | `implemented`：四格式只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 插件包（工作树已验证，未发布 npm） |
 | P37 | [原生字节接口与 CLI](implemented/p37-native-cli.md) | `implemented`：C ABI 静态库、12 函数头文件与六子命令 CLI（工作树已验证，未发布二进制） |
 | P38 | [Rust 宿主与原生绘制](implemented/p38-native-raster.md) | `implemented`：`wasmoffice-host`、`tiny-skia` 25/25 操作码栅格器与三方像素对比（工作树已验证，未发布 crates.io） |
+| P39 | [Agent 工具、MCP 与 Copilot](implemented/p39-agent-tools.md) | `implemented`：四生态包、5 份技能、Worker `/mcp` 与演示稿出图审计（工作树已验证，未发布 npm/部署；AI 公式待 P43） |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
 
@@ -74,7 +75,6 @@
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
 | P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.2` 与 Cloudflare 已上线；mooncakes 等延后） |
-| P39 | [Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | `planned` |
 | P40 | [OCR、校对与引文服务](p40-host-providers.md) | `planned` |
 | P41 | [PDF 验签与增量签署](p41-pdf-signatures.md) | `planned` |
 | P42 | [按需导入器与外部格式](p42-external-importers.md) | `planned` |

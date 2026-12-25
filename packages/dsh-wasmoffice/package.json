@@ -1,0 +1,52 @@
+{
+  "name": "@wasmoffice/dsh-wasmoffice",
+  "version": "0.0.2",
+  "description": "Decoupled DSH plugin adapter bridging WasmOffice P39 tool catalogs, delayed-disclosure skill routing, and reviewable approvals.",
+  "keywords": [
+    "wasmoffice",
+    "dsh",
+    "dsh-plugin",
+    "office",
+    "agent",
+    "skills",
+    "slides"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/dsh-wasmoffice"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "files": [
+    "src",
+    "dist",
+    "cordis.patch.yml"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "entry": "./dist/index.js",
+      "panelId": "wasmoffice.dsh.panel"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/agent-core": "0.0.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

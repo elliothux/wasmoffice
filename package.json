@@ -34,8 +34,12 @@
     "website:preview": "bun run --filter @wasmoffice/website preview"
   },
   "devDependencies": {
+    "@wasmoffice/agent-core": "workspace:*",
+    "@wasmoffice/agent-mcp": "workspace:*",
     "@wasmoffice/ai-review": "workspace:*",
+    "@wasmoffice/copilot": "workspace:*",
     "@wasmoffice/devtools": "workspace:*",
+    "@wasmoffice/dsh-wasmoffice": "workspace:*",
     "@wasmoffice/ui": "workspace:*",
     "@tailwindcss/cli": "4.3.3",
     "@tailwindcss/vite": "4.3.3",

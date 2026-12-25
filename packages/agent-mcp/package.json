@@ -1,0 +1,62 @@
+{
+  "name": "@wasmoffice/agent-mcp",
+  "version": "0.0.2",
+  "description": "Local stdio MCP server, CLI, workspace guard, skill loader, and Node.js document/deck runtime adapter for WasmOffice.",
+  "keywords": [
+    "wasmoffice",
+    "mcp",
+    "agent",
+    "cli",
+    "office",
+    "pptx",
+    "docx",
+    "xlsx",
+    "pdf"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/agent-mcp"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "bin": {
+    "wasmoffice-agent": "./bin/wasmoffice-agent.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/types/mcp-server.d.ts",
+      "default": "./dist/mcp-server.js"
+    },
+    "./cli": {
+      "types": "./dist/types/cli.d.ts",
+      "default": "./dist/cli.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/agent-core": "0.0.2",
+    "@wasmoffice/node": "0.0.2",
+    "@wasmoffice/wasm": "0.0.2",
+    "@wasmoffice/pptx": "0.0.2",
+    "@wasmoffice/docx": "0.0.2",
+    "@wasmoffice/xlsx": "0.0.2",
+    "@wasmoffice/pdf": "0.0.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

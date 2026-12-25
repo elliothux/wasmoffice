@@ -1,0 +1,50 @@
+{
+  "name": "@wasmoffice/agent-core",
+  "version": "0.0.2",
+  "description": "Zero-DOM Agent tool catalog, skill registry, streaming OpenAI-compatible transport, and receipt-verified orchestrator for WasmOffice SDK.",
+  "keywords": [
+    "wasmoffice",
+    "agent",
+    "mcp",
+    "tools",
+    "copilot",
+    "office",
+    "wasm"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/agent-core"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "files": [
+    "src",
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./deck": {
+      "types": "./dist/types/deck/index.d.ts",
+      "default": "./dist/deck/index.js"
+    },
+    "./mcp-http": {
+      "types": "./dist/types/mcp-http.d.ts",
+      "default": "./dist/mcp-http.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/wasm": "0.0.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

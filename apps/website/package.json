@@ -13,6 +13,7 @@
     "typecheck": "astro sync && cf workers types --mode production && tsc --project tsconfig.json --noEmit && tsc --project tsconfig.worker.json --noEmit"
   },
   "dependencies": {
+    "@wasmoffice/agent-core": "workspace:*",
     "@wasmoffice/docx": "workspace:*",
     "@wasmoffice/node": "workspace:*",
     "@wasmoffice/pdf": "workspace:*",

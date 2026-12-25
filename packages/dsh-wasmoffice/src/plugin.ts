@@ -1,0 +1,345 @@
+import {
+  AgentError,
+  toAgentError,
+  type ProjectedToolDescriptor,
+} from "@wasmoffice/agent-core";
+import { createDshSkillProvider } from "./skills-loader.js";
+import type {
+  DshActivationGate,
+  DshActivationReason,
+  DshAgentHandle,
+  DshAgentTool,
+  DshApprovalHandler,
+  DshClientPanelDescriptor,
+  DshToolCallContext,
+  DshToolResult,
+  DshWasmofficePluginHandle,
+  DshWasmofficePluginOptions,
+} from "./types.js";
+
+export const WASMOFFICE_SKILLS_SERVICE = "wasmoffice-skills";
+export const WASMOFFICE_TOOLS_SERVICE = "wasmoffice-tools";
+export const WASMOFFICE_CLIENT_PANEL_ID = "wasmoffice.dsh.panel";
+
+/** Declarative Cordis service metadata referenced by `cordis.patch.yml`. */
+export const wasmofficeSkillsService = Object.freeze({
+  name: WASMOFFICE_SKILLS_SERVICE,
+  inject: Object.freeze(["skills"] as const),
+});
+
+/** Declarative Cordis service metadata referenced by `cordis.patch.yml`. */
+export const wasmofficeToolsService = Object.freeze({
+  name: WASMOFFICE_TOOLS_SERVICE,
+  inject: Object.freeze(["tools", "skills"] as const),
+});
+
+const DEFAULT_TOOL_PREFIX = "wasmoffice_";
+const DEFAULT_ACTIVATION_SKILLS: readonly string[] = Object.freeze([
+  "office",
+  "office-docx",
+  "office-xlsx",
+  "office-pptx",
+  "wasmoffice-slides",
+]);
+const DEFAULT_ACTIVATION_PATTERN =
+  /\b(?:docx|xlsx|pptx|pdf|word|excel|powerpoint|spreadsheet|workbook|presentation|slides?|deck|office)\b/i;
+const DEFAULT_DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
+  "replace_text",
+  "apply_batch",
+  "deck_start",
+  "deck_page",
+  "deck_build",
+  "deck_replace",
+]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function formatErrorResult(error: unknown): DshToolResult {
+  const agentError = toAgentError(error);
+  return {
+    isError: true,
+    content: `Error [${agentError.code}]: ${agentError.message}`,
+    structured: agentError.toJSON(),
+  };
+}
+
+function createActivationGate(
+  toolNames: readonly string[],
+  delayedDisclosure: boolean,
+  activationSkills: readonly string[],
+  activationPattern: RegExp,
+  setAgentTools:
+    ((agent: DshAgentHandle, names: readonly string[]) => void) | undefined,
+): DshActivationGate {
+  const skillSet = new Set(activationSkills);
+  const toolSet = new Set(toolNames);
+  const activeAgents = new WeakMap<DshAgentHandle, DshActivationReason>();
+
+  const isActive = (agent: DshAgentHandle): boolean =>
+    !delayedDisclosure || activeAgents.has(agent);
+
+  const activate = (
+    agent: DshAgentHandle,
+    reason: DshActivationReason,
+  ): void => {
+    activeAgents.set(agent, reason);
+    setAgentTools?.(agent, toolNames);
+  };
+
+  return {
+    isActive,
+    activate,
+    handleSkillLoaded(agent: DshAgentHandle, skillName: string): boolean {
+      if (!skillSet.has(skillName)) return false;
+      activate(agent, "skill");
+      return true;
+    },
+    handleUserIntent(agent: DshAgentHandle, text: string): boolean {
+      if (!activationPattern.test(text)) return false;
+      activate(agent, "intent");
+      return true;
+    },
+    restoreFromHeader(agent: DshAgentHandle): boolean {
+      if (!agent.declaredTools?.some((name) => toolSet.has(name))) {
+        return false;
+      }
+      activate(agent, "header");
+      return true;
+    },
+    listActiveToolNames(agent: DshAgentHandle): readonly string[] {
+      return isActive(agent) ? toolNames : [];
+    },
+    deactivate(agent: DshAgentHandle): void {
+      activeAgents.delete(agent);
+      setAgentTools?.(agent, []);
+    },
+  };
+}
+
+function buildDshTool(
+  descriptor: ProjectedToolDescriptor,
+  prefixedName: string,
+  options: DshWasmofficePluginOptions,
+  activationGate: DshActivationGate,
+  destructiveSet: ReadonlySet<string>,
+  approvalHandler: DshApprovalHandler | undefined,
+  isDisposed: () => boolean,
+): DshAgentTool {
+  const isWrite = descriptor.access === "write";
+  const isDestructive =
+    destructiveSet.has(descriptor.name) || destructiveSet.has(prefixedName);
+  const requiresApproval = isWrite || isDestructive;
+
+  return {
+    name: prefixedName,
+    description: descriptor.description,
+    access: descriptor.access,
+    parameters: descriptor.parameters,
+    ...(isWrite ? { requiresWrite: true } : {}),
+    async execute(
+      args: unknown,
+      callContext: DshToolCallContext,
+    ): Promise<DshToolResult> {
+      if (isDisposed()) {
+        return formatErrorResult(
+          new AgentError("CANCELLED", "WasmOffice DSH plugin is disposed", {
+            retryable: false,
+          }),
+        );
+      }
+      if (callContext.agent && !activationGate.isActive(callContext.agent)) {
+        return formatErrorResult(
+          new AgentError(
+            "FORBIDDEN",
+            `Tool "${prefixedName}" is not yet activated for agent "${callContext.agent.id}". Load an Office skill first.`,
+            { details: { tool: prefixedName }, retryable: false },
+          ),
+        );
+      }
+      try {
+        if (requiresApproval && approvalHandler) {
+          const decision = await approvalHandler({
+            toolName: prefixedName,
+            sourceToolName: descriptor.name,
+            access: descriptor.access,
+            destructive: isDestructive,
+            args: isPlainRecord(args) ? args : {},
+            reason: isDestructive
+              ? `Approval required before destructive tool "${prefixedName}".`
+              : `Approval required before mutating tool "${prefixedName}".`,
+            ...(callContext.agent !== undefined
+              ? { agent: callContext.agent }
+              : {}),
+            ...(callContext.signal !== undefined
+              ? { signal: callContext.signal }
+              : {}),
+          });
+          if (!decision.approved) {
+            throw new AgentError(
+              "FORBIDDEN",
+              decision.reason ??
+                `Tool "${prefixedName}" denied by approval policy`,
+              { details: { tool: prefixedName }, retryable: false },
+            );
+          }
+        }
+        const result = await options.catalog.execute(descriptor.name, args, {
+          policy: options.context.policy,
+          ...(callContext.signal !== undefined
+            ? { signal: callContext.signal }
+            : {}),
+          ...(callContext.callId !== undefined
+            ? { callId: callContext.callId }
+            : {}),
+          ...(callContext.documentId !== undefined
+            ? { documentId: callContext.documentId }
+            : {}),
+          ...(options.context.policy.workspaceRoot !== undefined
+            ? { workspaceRoot: options.context.policy.workspaceRoot }
+            : {}),
+          ...(callContext.revision !== undefined
+            ? { revision: callContext.revision }
+            : {}),
+          ...(callContext.contentRevision !== undefined
+            ? { contentRevision: callContext.contentRevision }
+            : {}),
+        });
+        return {
+          isError: false,
+          content: result.data,
+          structured: {
+            tool: prefixedName,
+            sourceTool: descriptor.name,
+            ...(result.receipt !== undefined
+              ? { receipt: result.receipt }
+              : {}),
+            ...(result.outputBytes !== undefined
+              ? { outputBytes: result.outputBytes }
+              : {}),
+            ...(result.untrustedContent !== undefined
+              ? { untrustedContent: result.untrustedContent }
+              : {}),
+          },
+        };
+      } catch (error) {
+        return formatErrorResult(error);
+      }
+    },
+  };
+}
+
+/**
+ * Create and register the decoupled DSH WasmOffice plugin (`wasmoffice-skills`
+ * and `wasmoffice-tools`) over a `ToolCatalog` and DSH host context.
+ */
+export function createDshWasmofficePlugin(
+  options: DshWasmofficePluginOptions,
+): DshWasmofficePluginHandle {
+  const { context, catalog } = options;
+  const prefix = options.toolPrefix ?? DEFAULT_TOOL_PREFIX;
+  const delayedDisclosure = options.delayedDisclosure ?? true;
+  const activationSkills =
+    options.activationSkills ?? DEFAULT_ACTIVATION_SKILLS;
+  const activationPattern =
+    options.activationPattern ?? DEFAULT_ACTIVATION_PATTERN;
+  const destructiveSet = new Set(
+    options.destructiveTools ?? DEFAULT_DESTRUCTIVE_TOOLS,
+  );
+  const approvalHandler = options.approvalHandler ?? context.approvalHandler;
+
+  const descriptors = catalog.list(context.policy, "full");
+  const prefixedEntries = descriptors.map((descriptor) => ({
+    descriptor,
+    prefixedName: descriptor.name.startsWith(prefix)
+      ? descriptor.name
+      : `${prefix}${descriptor.name}`,
+  }));
+
+  const seenNames = new Set<string>();
+  for (const { prefixedName } of prefixedEntries) {
+    if (seenNames.has(prefixedName)) {
+      throw new AgentError(
+        "DUPLICATE_TOOL",
+        `Duplicate projected tool name "${prefixedName}"`,
+        { details: { tool: prefixedName }, retryable: false },
+      );
+    }
+    seenNames.add(prefixedName);
+  }
+
+  const toolNames = Object.freeze(
+    prefixedEntries.map((entry) => entry.prefixedName),
+  );
+  const activationGate = createActivationGate(
+    toolNames,
+    delayedDisclosure,
+    activationSkills,
+    activationPattern,
+    context.tools.setAgentTools?.bind(context.tools),
+  );
+
+  const skillProvider = createDshSkillProvider({
+    skillsDir: options.skillsDir,
+  });
+  const disposers: Array<() => void> = [];
+  let disposed = false;
+
+  const rollback = (): void => {
+    for (let i = disposers.length - 1; i >= 0; i--) {
+      try {
+        disposers[i]?.();
+      } catch {
+        /* Complete remaining teardowns even if one host disposer throws. */
+      }
+    }
+    disposers.length = 0;
+  };
+
+  try {
+    disposers.push(context.skills.registerProvider(skillProvider));
+    for (const { descriptor, prefixedName } of prefixedEntries) {
+      const tool = buildDshTool(
+        descriptor,
+        prefixedName,
+        options,
+        activationGate,
+        destructiveSet,
+        approvalHandler,
+        () => disposed,
+      );
+      disposers.push(context.tools.register(tool));
+    }
+  } catch (error) {
+    disposed = true;
+    rollback();
+    throw error;
+  }
+
+  const getClientPanelDescriptor = (): DshClientPanelDescriptor =>
+    Object.freeze({
+      id: WASMOFFICE_CLIENT_PANEL_ID,
+      title: "WasmOffice Preview & Review",
+      entry: "./dist/index.js",
+      capabilities: Object.freeze(["preview", "diff", "thumbnails", "audit"]),
+      supportedFormats: Object.freeze([...context.policy.allowedFormats]),
+    });
+
+  return {
+    serviceIds: Object.freeze([
+      WASMOFFICE_SKILLS_SERVICE,
+      WASMOFFICE_TOOLS_SERVICE,
+    ]),
+    toolNames,
+    skillProvider,
+    activationGate,
+    loadSkills: () => skillProvider.list(),
+    getClientPanelDescriptor,
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      rollback();
+    },
+  };
+}

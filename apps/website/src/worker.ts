@@ -1,10 +1,13 @@
 import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { onRequestGet as getGitHubStars } from "../functions/api/github-stars";
+import { handleMcpRequest } from "../functions/api/mcp";
 import { onRequestGet as getGitHubReleases } from "../functions/api/releases";
 import { detectAcceptLanguage, parseLocaleCookie } from "./i18n/negotiate";
 
 type WorkerEnvironment = Cloudflare.Env & {
   GITHUB_TOKEN?: string;
+  MCP_AUTH_TOKEN?: string;
+  MCP_ALLOWED_ORIGINS?: string;
 };
 
 type ApiHandler = (context: { env: WorkerEnvironment }) => Promise<Response>;
@@ -88,6 +91,10 @@ export default {
     }
 
     const pathname = url.pathname.replace(/\/+$/, "");
+    if (pathname === "/mcp" || pathname === "/api/mcp") {
+      return handleMcpRequest(request, env);
+    }
+
     const handler = apiRoutes[pathname];
 
     if (!handler) return env.ASSETS.fetch(request);

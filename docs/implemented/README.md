@@ -40,6 +40,7 @@
 | [P36 本地审计与 AI 修改审阅](p36-reviewable-ai-edits.md) | 四格式确定性只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 生态包（工作树已验证，未发布 npm） |
 | [P37 原生字节接口与 CLI](p37-native-cli.md) | C ABI 静态库、12 函数头文件与 `version`/`inspect`/`extract`/`exec`/`convert`/`render` CLI（工作树已验证，未发布二进制） |
 | [P38 Rust 宿主与原生绘制](p38-native-raster.md) | `wasmoffice-host`、`tiny-skia` 25/25 ODC2 操作码栅格器、分块零差异与三方像素对比（工作树已验证，未发布 crates.io） |
+| [P39 Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | 四生态包（`agent-core`/`agent-mcp`/`copilot`/`dsh-wasmoffice`）、5 份捆绑技能、Worker Streamable HTTP `/mcp` 与 5 页 PPT 端到端审计（工作树已验证，未发布 npm/部署；AI 公式待 P43） |
 | [C0 真实文件可用性与兼容补齐](c0-real-file-compatibility.md) | 首批 51 份候选按登记范围通过打开、内容显示、编辑与保存重开，含 3 份拒绝控制 |
 | [R0 通用渲染架构与薄 Renderer](r0-renderer-foundation.md) | DOCX/XLSX/PPTX/PDF Web 接入；有序路径/矩阵/样式与核心指令、共用 Canvas 表面、独立覆盖层与资源身份；其他平台待需求 |
 | [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、共享加载与独立会话 |

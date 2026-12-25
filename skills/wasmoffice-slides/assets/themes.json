@@ -1,0 +1,185 @@
+{
+  "version": "1.0.0",
+  "canvas": {
+    "widthPx": 1280,
+    "heightPx": 720,
+    "widthPt": 960,
+    "heightPt": 540,
+    "marginsPx": {
+      "top": 48,
+      "right": 64,
+      "bottom": 48,
+      "left": 64
+    },
+    "gutterPx": 32
+  },
+  "fonts": {
+    "display": "Liberation Sans",
+    "title": "Liberation Sans",
+    "body": "Liberation Sans",
+    "cjk": "Noto Sans SC",
+    "math": "DejaVu Math TeX Gyre"
+  },
+  "presets": {
+    "editorial-lime": {
+      "label": "Editorial Lime",
+      "description": "High-contrast editorial aesthetic: crisp white content slides, obsidian hero covers and focal cards, restrained electric lime accents for key numbers and callouts, sharp geometric hierarchy, generous negative space.",
+      "colors": {
+        "background": "#FFFFFF",
+        "surface": "#F4F4F5",
+        "surfaceAlt": "#0A0A0A",
+        "border": "#E4E4E7",
+        "text": "#0A0A0A",
+        "muted": "#6B7280",
+        "inverseText": "#FFFFFF",
+        "primary": "#0A0A0A",
+        "accent": "#B6F028",
+        "accentLight": "#B6F028",
+        "accentInk": "#0A0A0A",
+        "accent2": "#16A34A",
+        "positive": "#16A34A",
+        "positiveBg": "#ECFDF5",
+        "positiveBorder": "#A7F3D0",
+        "positiveText": "#047857",
+        "infoBg": "#EFF6FF",
+        "infoBorder": "#BFDBFE",
+        "infoText": "#1D4ED8",
+        "decorStroke": "#3F3F46",
+        "danger": "#DC2626"
+      },
+      "backgrounds": {
+        "cover": "#0A0A0A",
+        "section": "#0A0A0A",
+        "closing": "#0A0A0A"
+      }
+    },
+    "executive-navy": {
+      "label": "Executive Navy",
+      "description": "Authoritative boardroom aesthetic: deep navy anchor slides, clean cool-slate canvas, crisp white bordered cards, cobalt blue primary accents, emerald positive deltas, disciplined alignment.",
+      "colors": {
+        "background": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "surfaceAlt": "#0F172A",
+        "border": "#CBD5E1",
+        "text": "#0F172A",
+        "muted": "#475569",
+        "inverseText": "#FFFFFF",
+        "primary": "#0F172A",
+        "accent": "#2563EB",
+        "accentLight": "#93C5FD",
+        "accentInk": "#FFFFFF",
+        "accent2": "#059669",
+        "positive": "#059669",
+        "positiveBg": "#ECFDF5",
+        "positiveBorder": "#A7F3D0",
+        "positiveText": "#047857",
+        "infoBg": "#EFF6FF",
+        "infoBorder": "#BFDBFE",
+        "infoText": "#1D4ED8",
+        "decorStroke": "#334155",
+        "danger": "#DC2626"
+      },
+      "backgrounds": {
+        "cover": "#0F172A",
+        "section": "#0F172A",
+        "closing": "#0F172A"
+      }
+    },
+    "warm-editorial": {
+      "label": "Warm Editorial",
+      "description": "Warm magazine editorial tone: ivory paper background, espresso ink, sand cards with delicate rules, terracotta accents for narrative highlights and numbers.",
+      "colors": {
+        "background": "#FAF7F2",
+        "surface": "#EFEAE2",
+        "surfaceAlt": "#1C1917",
+        "border": "#D6CFC4",
+        "text": "#1C1917",
+        "muted": "#57534E",
+        "inverseText": "#FAF7F2",
+        "primary": "#1C1917",
+        "accent": "#C2410C",
+        "accentLight": "#FDBA74",
+        "accentInk": "#FFFFFF",
+        "accent2": "#15803D",
+        "positive": "#15803D",
+        "positiveBg": "#ECFDF5",
+        "positiveBorder": "#A7F3D0",
+        "positiveText": "#047857",
+        "infoBg": "#EFF6FF",
+        "infoBorder": "#BFDBFE",
+        "infoText": "#1D4ED8",
+        "decorStroke": "#44403C",
+        "danger": "#B91C1C"
+      },
+      "backgrounds": {
+        "cover": "#1C1917",
+        "section": "#EFEAE2",
+        "closing": "#1C1917"
+      }
+    },
+    "midnight-signal": {
+      "label": "Midnight Signal",
+      "description": "Dark technical keynote style: deep midnight canvas, elevated slate cards, sky-blue primary signal color, lime secondary highlight, high luminance contrast for all body text.",
+      "colors": {
+        "background": "#0B1120",
+        "surface": "#131C31",
+        "surfaceAlt": "#1E293B",
+        "border": "#263449",
+        "text": "#F8FAFC",
+        "muted": "#94A3B8",
+        "inverseText": "#0B1120",
+        "primary": "#38BDF8",
+        "accent": "#38BDF8",
+        "accentLight": "#7DD3FC",
+        "accentInk": "#0B1120",
+        "accent2": "#A3E635",
+        "positive": "#A3E635",
+        "positiveBg": "#0F2A1F",
+        "positiveBorder": "#14532D",
+        "positiveText": "#86EFAC",
+        "infoBg": "#0F2540",
+        "infoBorder": "#1E3A8A",
+        "infoText": "#93C5FD",
+        "decorStroke": "#334155",
+        "danger": "#F87171"
+      },
+      "backgrounds": {
+        "cover": "#0B1120",
+        "section": "#131C31",
+        "closing": "#0B1120"
+      }
+    },
+    "clean-slate": {
+      "label": "Clean Slate",
+      "description": "Modern minimalist product aesthetic: pure white canvas, zinc typography, subtle neutral surfaces, focused indigo accents, airy spacing.",
+      "colors": {
+        "background": "#FFFFFF",
+        "surface": "#F4F4F5",
+        "surfaceAlt": "#18181B",
+        "border": "#E4E4E7",
+        "text": "#18181B",
+        "muted": "#71717A",
+        "inverseText": "#FFFFFF",
+        "primary": "#18181B",
+        "accent": "#4F46E5",
+        "accentLight": "#A5B4FC",
+        "accentInk": "#FFFFFF",
+        "accent2": "#10B981",
+        "positive": "#10B981",
+        "positiveBg": "#ECFDF5",
+        "positiveBorder": "#A7F3D0",
+        "positiveText": "#047857",
+        "infoBg": "#EFF6FF",
+        "infoBorder": "#BFDBFE",
+        "infoText": "#1D4ED8",
+        "decorStroke": "#3F3F46",
+        "danger": "#EF4444"
+      },
+      "backgrounds": {
+        "cover": "#18181B",
+        "section": "#F4F4F5",
+        "closing": "#18181B"
+      }
+    }
+  }
+}
