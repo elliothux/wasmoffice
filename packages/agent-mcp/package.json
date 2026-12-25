@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/agent-mcp",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Local stdio MCP server, CLI, workspace guard, skill loader, and Node.js document/deck runtime adapter for WasmOffice.",
   "keywords": [
     "wasmoffice",
@@ -48,13 +48,13 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/agent-core": "0.0.2",
-    "@wasmoffice/node": "0.0.2",
-    "@wasmoffice/wasm": "0.0.2",
-    "@wasmoffice/pptx": "0.0.2",
-    "@wasmoffice/docx": "0.0.2",
-    "@wasmoffice/xlsx": "0.0.2",
-    "@wasmoffice/pdf": "0.0.2"
+    "@wasmoffice/agent-core": "0.0.3",
+    "@wasmoffice/node": "0.0.3",
+    "@wasmoffice/wasm": "0.0.3",
+    "@wasmoffice/pptx": "0.0.3",
+    "@wasmoffice/docx": "0.0.3",
+    "@wasmoffice/xlsx": "0.0.3",
+    "@wasmoffice/pdf": "0.0.3"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

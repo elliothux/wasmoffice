@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/ai-review",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Decoupled local audit, privacy redaction, and reviewable AI edit workflow plugin for WasmOffice SDK.",
   "keywords": [
     "wasmoffice",
@@ -38,9 +38,9 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.2",
-    "@wasmoffice/web-core": "0.0.2",
-    "@wasmoffice/ui": "0.0.2"
+    "@wasmoffice/wasm": "0.0.3",
+    "@wasmoffice/web-core": "0.0.3",
+    "@wasmoffice/ui": "0.0.3"
   },
   "peerDependencies": {
     "react": "19.3.1",

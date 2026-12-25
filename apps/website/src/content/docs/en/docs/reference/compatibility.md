@@ -12,7 +12,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 | Bun (headless server) | **Headless server verified** | Verified on Bun `1.5.0` (24/24 P25–P29 checks); browser/bundler/production app integration not yet claimed |
 | WebView2, Safari, WKWebView | **Unverified** | No host-specific verification or support claim yet |
 | Firefox | Out of scope | No maintained test matrix |
-| Standalone native CLI | Planned (P37) | Not yet released |
+| Standalone native CLI | Implemented in repo (P37) | Binary release not yet published |
 | Go / Rust / Python / Swift bindings | Planned (P44) | Built on the same MoonBit core + native C ABI |
 
 ## Build & Protocol Constraints
@@ -24,7 +24,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 
 ## Current Wasm Engine Sizes
 
-The exact byte counts below come from the published Linux `0.0.2` `asset-manifest.json` (matching both `@wasmoffice/wasm@0.0.2` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json` byte-for-byte). They represent Wasm artifact sizes, distinct from each npm package's `unpackedSize`.
+The exact byte counts below are **historical published Linux `0.0.2` baseline sizes** from `asset-manifest.json` until `0.0.3` publishes on Linux CI and Cloudflare Workers Builds (the table will be refreshed with published Linux `0.0.3` sizes post-publish). They represent Wasm artifact sizes, distinct from each npm package's `unpackedSize`.
 
 | Artifact | Size (Bytes) | Size | Hard Budget |
 | --- | --- | --- | --- |
@@ -51,10 +51,10 @@ The exact byte counts below come from the published Linux `0.0.2` `asset-manifes
   - Full private loop (`bun run test`) and external upstream corpus originals.
   - `WebView2`, `Safari`, `WKWebView`, and Bun browser/bundler app integration.
   - `mooncakes` `wasmoffice/bridge` publishing (depends on 5 private internal modules).
-  - Cloudflare deploy and non-npm distribution channels beyond `0.0.2`.
+  - Cloudflare deploy and non-npm distribution channels beyond `0.0.3`.
   - Reader-side ZIP64 data-descriptor guard in `modules/core/src/archive/package.mbt`.
 
 ## Explicitly Out of Scope (Current)
 
 - VBA macro execution and legacy binary formats (`.doc` / `.xls` / `.ppt`).
-- OCR (P40), PDF certificate verification/signing (P41), review-based AI editing (P36), and real-time multi-user sync (P46 / P47).
+- OCR (P40), PDF certificate verification/signing (P41), and real-time multi-user sync (P46 / P47).

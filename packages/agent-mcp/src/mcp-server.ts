@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import {
   AgentError,
+  DEFAULT_MCP_SERVER_VERSION,
   toAgentError,
   type ProjectedToolDescriptor,
   type SkillRegistry,
@@ -140,7 +141,7 @@ export class McpServer {
     this.maxResourceBytes =
       options.maxResourceBytes ?? DEFAULT_MAX_RESOURCE_BYTES;
     this.serverName = options.serverName ?? "wasmoffice-agent-mcp";
-    this.serverVersion = options.serverVersion ?? "0.0.2";
+    this.serverVersion = options.serverVersion ?? DEFAULT_MCP_SERVER_VERSION;
     this.onDispose = options.onDispose;
     this.errorOutput = options.errorOutput ?? process.stderr;
   }

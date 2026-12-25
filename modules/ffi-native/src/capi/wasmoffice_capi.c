@@ -51,7 +51,7 @@ struct wasmoffice_context {
 static pthread_once_t g_init_once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t g_mbt_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_initialized = 0;
-static char g_sdk_version[64] = "0.0.2";
+static char g_sdk_version[64] = "0.0.3";
 
 static void init_runtime(void) {
   moonbit_init();

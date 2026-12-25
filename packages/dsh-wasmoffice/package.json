@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/dsh-wasmoffice",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Decoupled DSH plugin adapter bridging WasmOffice P39 tool catalogs, delayed-disclosure skill routing, and reviewable approvals.",
   "keywords": [
     "wasmoffice",
@@ -44,7 +44,7 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/agent-core": "0.0.2"
+    "@wasmoffice/agent-core": "0.0.3"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

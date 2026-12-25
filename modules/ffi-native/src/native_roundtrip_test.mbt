@@ -146,7 +146,7 @@ fn parse_needed_range(error : Json) -> (Int64, Int32) raise {
 
 ///|
 test "ffi-native supports Inspect bytes, ranged reader, add_font rejection, close, and budget" {
-  assert_eq(@ffi_native.native_sdk_version(), "0.0.2")
+  assert_eq(@ffi_native.native_sdk_version(), "0.0.3")
 
   // Create real DOCX bytes through the native DOCX handle.
   let docx = @ffi_native.native_new(@ffi_native.Docx)

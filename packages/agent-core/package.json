@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/agent-core",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Zero-DOM Agent tool catalog, skill registry, streaming OpenAI-compatible transport, and receipt-verified orchestrator for WasmOffice SDK.",
   "keywords": [
     "wasmoffice",
@@ -42,7 +42,7 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.2"
+    "@wasmoffice/wasm": "0.0.3"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

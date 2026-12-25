@@ -7,6 +7,7 @@
  * read-only defaults for unauthenticated public traffic.
  */
 
+import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { ToolCatalog, type ToolMode, type ToolPolicy } from "./catalog.js";
 import { DECK_STYLE_PRESETS, DeckSessionManager } from "./deck/index.js";
 import { toAgentError } from "./errors.js";
@@ -36,7 +37,7 @@ import {
 import { SkillRegistry, type SkillEntry } from "./skills.js";
 
 export const DEFAULT_MCP_SERVER_NAME = "wasmoffice-mcp";
-export const DEFAULT_MCP_SERVER_VERSION = "0.0.2";
+export const DEFAULT_MCP_SERVER_VERSION = sdkVersion;
 export const DEFAULT_MCP_PROTOCOL_VERSION = "2025-03-26";
 export const DEFAULT_MCP_MAX_SESSIONS = 128;
 export const DEFAULT_MCP_SESSION_TTL_MS = 30 * 60 * 1000;

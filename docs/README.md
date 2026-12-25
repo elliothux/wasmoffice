@@ -1,6 +1,6 @@
 # 文档索引
 
-项目处于 WIP。npm 已发布 [九包 `0.0.2`](p30-sdk-distribution.md#npm-002-发布记录)。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
+项目处于 WIP。当前发布候选为 [14 包 `0.0.3`](p30-sdk-distribution.md#npm-003-发布记录)（上一已发布基线为 [九包 `0.0.2`](p30-sdk-distribution.md#npm-002-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
 阶段 P0–P25 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
@@ -70,11 +70,11 @@
 
 ## 待实现产品阶段
 
-[P30](p30-sdk-distribution.md) 的 npm 九包（`0.0.2`）与 Cloudflare 自动部署已上线；mooncakes `wasmoffice/bridge` 与其他语言渠道仍延后。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
+[P30](p30-sdk-distribution.md) 的 npm 九包 `0.0.2` 与 Cloudflare 自动部署已上线，14 包 `0.0.3` 候选待发布；其他语言渠道仍延后。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.2` 与 Cloudflare 已上线；mooncakes 等延后） |
+| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.2` 与 Cloudflare 已上线，`0.0.3` 候选中；其他渠道延后） |
 | P40 | [OCR、校对与引文服务](p40-host-providers.md) | `planned` |
 | P41 | [PDF 验签与增量签署](p41-pdf-signatures.md) | `planned` |
 | P42 | [按需导入器与外部格式](p42-external-importers.md) | `planned` |

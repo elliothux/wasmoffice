@@ -4,6 +4,10 @@
 
 状态为 `implemented`（npm `0.0.2` 与 Cloudflare Workers Builds 自动部署均已上线，见[发布说明](releases/0.0.2.md)与下节发布记录；mooncakes `wasmoffice/bridge` 等延后渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
+## npm 0.0.3 发布记录
+
+14 包（`wasm`、`web-core`、`ui`、`docx`、`xlsx`、`pptx`、`pdf`、`node`、`react`、`ai-review`、`agent-core`、`agent-mcp`、`copilot`、`dsh-wasmoffice`；`devtools` 保持私有）的 `0.0.3` 候选（ABI `19`）正在准备发布；正式发布与线上核验前暂不声明 registry 可用状态。
+
 ## npm 0.0.2 发布记录
 
 九包均于 2026-12-22 UTC 经 PR #9（merge commit `9818b2ad78831642cfce7c0dca48cb490823cb7b`，Full CI run `51152301749` 全绿，annotated tag `v0.0.2`）由 [Release SDK run `51158362102`](https://github.com/elliothux/wasmoffice/actions/runs/51158362102) 携 provenance 签名发布（`dist-tags.latest` 均为 `0.0.2`，ABI `19`）。注：tag 推送触发的 `51158186358` 因 `actions/checkout@v4` 将 tag 拉成 dereferenced commit 触发本地 `git cat-file -t` 误报，实际改由 `release` 分支 `workflow_dispatch`（`dry_run=false`）完成发布，并已修复工作流改为校验远端 Git ref 对象类型。
@@ -50,11 +54,11 @@
 在两个空工程分别执行对应安装命令。Node 工程使用 ESM，React 工程使用 React 19 和生产构建。均锁定版本。复制工具在 React 工程执行。
 
 ```sh
-npm install --save-exact @wasmoffice/node@0.0.2
+npm install --save-exact @wasmoffice/node@0.0.3
 ```
 
 ```sh
-npm install --save-exact @wasmoffice/react@0.0.2 @wasmoffice/ui@0.0.2 @wasmoffice/wasm@0.0.2 react@19.3.1 react-dom@19.3.1
+npm install --save-exact @wasmoffice/react@0.0.3 @wasmoffice/ui@0.0.3 @wasmoffice/wasm@0.0.3 react@19.3.1 react-dom@19.3.1
 npx wasmoffice-assets copy --out public/wasmoffice
 ```
 
