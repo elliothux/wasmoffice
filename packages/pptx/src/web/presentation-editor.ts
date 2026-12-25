@@ -363,23 +363,7 @@ export class PresentationEditor {
     this.assertOpen();
     if (this.state.revision !== request.revision)
       return Promise.reject(new Error("Slide preview is stale"));
-    const slideIndex = Math.max(
-      0,
-      this.state.slides.findIndex((item) => item.id === request.slide),
-    );
-    const key = `preview:${request.revision}:${request.slide}`;
-    return this.mediaBudget.prefetchPreview(
-      key,
-      slideIndex,
-      signal,
-      (combined) =>
-        this.surface.preview(
-          this.client,
-          this.profile,
-          { ...request, signal: combined },
-          combined,
-        ),
-    );
+    return this.surface.preview(this.client, this.profile, request, signal);
   }
   get geometryIndexCache() {
     return this.gestures.geometryIndexCache;
@@ -590,6 +574,8 @@ export class PresentationEditor {
   }
   private async changed(state: PptxQuery, relayout = false): Promise<void> {
     if (!this.blocked) this.errorMessage = "";
+    const previousSlide = this.state.slide;
+    const previousImagesKey = (this.drawing?.images ?? []).join("\0");
     const content =
       relayout ||
       this.state.revision !== state.revision ||
@@ -600,10 +586,17 @@ export class PresentationEditor {
       try {
         const presented = frameScene(frame);
         this.drawing = this.surface.applyPresentation(presented);
-        if (content) this.syncMediaBudget();
+        if (content) this.syncSlideWindow();
         this.gestures.syncGeometryIndex(this.state, this.drawing.id);
         if (!this.gestures.dragging) this.updateSemantics();
-        return this.paint("slide", presented.selection);
+        await this.paint("slide", presented.selection);
+        if (content) {
+          const slideChanged = previousSlide !== this.state.slide;
+          const imagesChanged =
+            previousImagesKey !== (this.drawing?.images ?? []).join("\0");
+          if (slideChanged || imagesChanged) this.syncPinnedImagesIfNeeded();
+        }
+        return;
       } catch (error) {
         return this.viewFailed(error);
       }
@@ -628,10 +621,11 @@ export class PresentationEditor {
         this.drawing.slide !== this.state.slide
       )
         throw new Error("Slide changed while preparing layout");
-      this.syncMediaBudget();
+      this.syncSlideWindow();
       this.gestures.syncGeometryIndex(this.state, this.drawing.id);
       if (!this.gestures.dragging) this.updateSemantics();
       await this.paint("slide", presentation.selection, initial);
+      this.syncPinnedImagesIfNeeded();
     } catch (error) {
       if (initial) throw error;
       this.viewFailed(error);
@@ -674,16 +668,33 @@ export class PresentationEditor {
       this.viewFailed(error);
     }
   }
-  private syncMediaBudget(): void {
-    this.mediaBudget.syncSlideWindowAndPins(
-      this.state.slides,
-      this.state.slide,
-      () =>
-        this.client
-          .execute({ operation: "pptxPinnedImages" })
-          .then((result) => result.keys),
-      this.drawing?.images,
+  private syncSlideWindow(): void {
+    const active = Math.max(
+      0,
+      this.state.slides.findIndex((item) => item.id === this.state.slide),
     );
+    const neighbors = [active - 1, active + 1].filter(
+      (i) => i >= 0 && i < this.state.slides.length && i !== active,
+    );
+    this.mediaBudget.setSlideWindow(active, neighbors);
+    this.mediaBudget.setExtraPinnedKeys(this.drawing?.images ?? []);
+  }
+  private syncPinnedImagesIfNeeded(): void {
+    if (
+      (this.drawing?.images.length ?? 0) === 0 &&
+      this.mediaBudget.budget.stats().pinned === 0
+    ) {
+      return;
+    }
+    void this.mediaBudget
+      .syncPinnedKeys(
+        () =>
+          this.client
+            .execute({ operation: "pptxPinnedImages" })
+            .then((result) => result.keys),
+        this.drawing?.images,
+      )
+      .catch(() => {});
   }
   private updateSemantics(): void {
     this.semantics.schedule(this.state, this.client.readOnly);

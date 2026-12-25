@@ -487,7 +487,7 @@ export class EditorController<E extends EditorHost = EditorHost> {
       theme: nextTheme,
       locale: nextLocale,
       mode: nextMode,
-      loading: false,
+      loading: Boolean(this.changing),
       feedback: undefined,
       error: "",
     });

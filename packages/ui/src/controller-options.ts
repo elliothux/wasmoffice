@@ -357,6 +357,7 @@ export function runChangeBatch<E extends EditorHost>(
         if (!host.isDisposed()) {
           await host.activeFile()?.editor.setPaused(false);
           if (host.hasPending()) continue;
+          host.clearChanging();
           host.publishLoaded();
           if (
             previous &&
