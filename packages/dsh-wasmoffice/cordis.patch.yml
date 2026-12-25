@@ -1,0 +1,8 @@
+# Decoupled DSH × WasmOffice integration: bundled skills + delayed-disclosure tool host.
+- insert:
+    - id: wasmoffice-skills
+      name: "@wasmoffice/dsh-wasmoffice"
+      export: wasmofficeSkillsService
+    - id: wasmoffice-tools
+      name: "@wasmoffice/dsh-wasmoffice"
+      export: wasmofficeToolsService

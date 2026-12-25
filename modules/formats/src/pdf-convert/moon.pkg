@@ -9,5 +9,5 @@ import {
   "wasmoffice/layout",
   "moonbitlang/core/math",
   "moonbitlang/core/string",
-  "moonbitlang/pdflite/core" @pdfcore,
+  "wasmoffice/pdflite/core" @pdfcore,
 }

@@ -2,11 +2,11 @@
 
 按格式加载导入器，区分预览、可编辑内容与损失。
 
-状态为 `planned`。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P32](p32-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P32](implemented/p32-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
-扩展 P26 统一识别、能力和保真风险报告。复用 [P32](p32-markup-import.md) 的导入身份与另存流程。首个独立模块交付 ODT，再逐个格式扩展。原件始终只读。识别、嵌入预览、语义导入与目标格式保存分别登记。不同文件族不能互相代替验收。
+扩展 P26 统一识别、能力和保真风险报告。复用 [P32](implemented/p32-markup-import.md) 的导入身份与另存流程。首个独立模块交付 ODT，再逐个格式扩展。原件始终只读。识别、嵌入预览、语义导入与目标格式保存分别登记。不同文件族不能互相代替验收。
 
 ### 实现归属
 

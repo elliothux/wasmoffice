@@ -154,6 +154,13 @@ export interface SourceFileIdentity {
   readonly size: number;
 }
 
+export interface ImportedSourceIdentity {
+  readonly path: string;
+  readonly realPath: string;
+  readonly dev: number;
+  readonly ino: number;
+}
+
 export interface StatSnapshot {
   readonly dev: number;
   readonly ino: number;
@@ -326,7 +333,7 @@ export function resolveLocalPath(input: string | URL): string {
   return resolve(input);
 }
 
-function isFileHandle(value: unknown): value is FileHandle {
+export function isFileHandle(value: unknown): value is FileHandle {
   return (
     typeof value === "object" &&
     value !== null &&

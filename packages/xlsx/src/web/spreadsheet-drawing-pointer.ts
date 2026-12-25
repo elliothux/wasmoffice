@@ -1,5 +1,11 @@
 import type { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
 import { GestureOverlay } from "@wasmoffice/web-core/gesture-overlay";
+import {
+  LocalDragPreview,
+  PageGeometryIndexCache,
+  type PageGeometryBinding,
+  type ProtocolPageGeometryIndex,
+} from "@wasmoffice/web-core/page-geometry-index";
 import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 import type { XlsxQuery, XlsxViewport } from "../core/xlsx.js";
 import type {
@@ -63,6 +69,16 @@ export type ShapeTextSelection = {
 
 /** Core selection and candidate drawing; pointer input is handled here. */
 export class SpreadsheetDrawingPointer {
+  readonly geometryIndexCache = new PageGeometryIndexCache({
+    objectTransformSpace: "page",
+    tableBoundsSpace: "page",
+  });
+  private readonly localDrag = new LocalDragPreview();
+  private geometryFetch:
+    | { key: string; promise: Promise<ProtocolPageGeometryIndex | undefined> }
+    | undefined;
+  private geometryGeneration = 0;
+  private geometrySheet: string | undefined;
   private readonly controls = document.createElement("div");
   private readonly targets = new Map<
     string,
@@ -156,6 +172,75 @@ export class SpreadsheetDrawingPointer {
   }
   private get holdingPointer(): boolean {
     return this.gesture !== undefined && !this.ending;
+  }
+  syncGeometryIndex(query: XlsxQuery, layout: XlsxViewport | undefined): void {
+    const documentId = this.host.documentId?.() ?? "xlsx";
+    const current = this.geometryIndexCache.currentBinding;
+    if (
+      !layout ||
+      (this.geometrySheet !== undefined &&
+        this.geometrySheet !== query.sheet) ||
+      (current &&
+        (current.documentId !== documentId ||
+          current.revision !== query.revision ||
+          current.layoutId !== layout.id))
+    ) {
+      this.invalidateGeometryIndex();
+    }
+    this.geometrySheet = query.sheet;
+  }
+  invalidateGeometryIndex(page?: number): void {
+    this.geometryGeneration++;
+    this.geometryFetch = undefined;
+    this.geometryIndexCache.invalidate(page);
+  }
+  ensurePageGeometryIndex(
+    page = 0,
+  ): Promise<ProtocolPageGeometryIndex | undefined> {
+    const { query, layout } = this.host.current();
+    this.syncGeometryIndex(query, layout);
+    if (!layout) return Promise.resolve(undefined);
+    const binding: PageGeometryBinding = {
+      documentId: this.host.documentId?.() ?? "xlsx",
+      revision: query.revision,
+      layoutId: layout.id,
+      page,
+    };
+    const cached = this.geometryIndexCache.get(binding);
+    if (cached) return Promise.resolve(cached);
+    const fetcher = this.host.fetchPageGeometryIndex;
+    if (!fetcher) return Promise.resolve(undefined);
+    const key = `${binding.documentId}:${query.sheet}:${binding.revision}:${binding.layoutId}:${binding.page}`;
+    if (this.geometryFetch?.key === key) return this.geometryFetch.promise;
+    const generation = this.geometryGeneration;
+    const sheet = query.sheet;
+    const promise = fetcher(binding)
+      .then((index) => {
+        if (!index || generation !== this.geometryGeneration) return undefined;
+        const latest = this.host.current();
+        if (
+          !latest.layout ||
+          latest.query.sheet !== sheet ||
+          latest.query.revision !== binding.revision ||
+          index.revision !== binding.revision ||
+          index.page !== binding.page
+        ) {
+          return undefined;
+        }
+        this.geometryIndexCache.set(
+          { ...binding, layoutId: index.layoutId },
+          index,
+        );
+        return index;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.geometryFetch?.promise === promise) {
+          this.geometryFetch = undefined;
+        }
+      });
+    this.geometryFetch = { key, promise };
+    return promise;
   }
   ownsScroll(): boolean {
     const gesture = this.gesture;
@@ -268,6 +353,18 @@ export class SpreadsheetDrawingPointer {
               snap: shiftKey,
             };
           }
+          const startPage = this.geometryIndexCache.screenToPage(
+            point.x,
+            point.y,
+            { zoom: now.scale, originX: rect.left, originY: rect.top },
+          );
+          const frame = region?.frame ?? region?.rect;
+          this.localDrag.begin(
+            object,
+            startPage.x,
+            startPage.y,
+            frame ? [1, 0, 0, 1, frame.x, frame.y] : undefined,
+          );
           // Blurring a property field may commit it and cancel the previous gesture.
           button.focus({ preventScroll: true });
           this.gesture = gesture;
@@ -352,12 +449,35 @@ export class SpreadsheetDrawingPointer {
                 selectedOnly = true;
               }
             } else if (!gesture.cancelled && !gesture.selectOnly && moved) {
+              const latest = this.host.current();
+              if (
+                !latest.layout ||
+                latest.query.sheet !== gesture.sheet ||
+                latest.query.revision !== gesture.revision ||
+                latest.layout.id !== gesture.layout
+              ) {
+                this.localDrag.cancel();
+                throw new Error(
+                  "Worksheet drawing layout became stale before commit",
+                );
+              }
+              const delta = drawingDragDelta(gesture);
+              this.localDrag.updateDelta(delta.dx, delta.dy);
+              const committedPreview = this.localDrag.commit();
+              const finalDelta =
+                !gesture.rotation && committedPreview
+                  ? {
+                      ...delta,
+                      dx: committedPreview.dx,
+                      dy: committedPreview.dy,
+                    }
+                  : delta;
               const result = await this.client.execute({
                 operation: "drawingGestureXlsx",
                 revision: gesture.revision,
                 layout: gesture.layout,
-                gesture: { handle, ...drawingDragDelta(gesture), commit: true },
-                profile: this.host.current().profile,
+                gesture: { handle, ...finalDelta, commit: true },
+                profile: latest.profile,
               });
               if (result.query) {
                 this.host.carryPictures?.(
@@ -371,6 +491,7 @@ export class SpreadsheetDrawingPointer {
             } else if (!gesture.cancelled && !moved) {
               selectedOnly = true;
             }
+            this.localDrag.cancel();
             this.gesture = undefined;
             this.ending = false;
             this.controls.style.opacity = "";
@@ -392,6 +513,7 @@ export class SpreadsheetDrawingPointer {
           this.report(error);
         } finally {
           this.overlay.paint(undefined, gesture.scale);
+          this.localDrag.cancel();
           this.gesture = undefined;
           this.ending = false;
           this.controls.style.opacity = "";
@@ -617,6 +739,7 @@ export class SpreadsheetDrawingPointer {
     const initial = gesture.frame;
     if (!initial) return;
     const { dx, dy, rotation = gesture.angle } = drawingDragDelta(gesture);
+    this.localDrag.updateDelta(dx, dy);
     const frame = { ...initial };
     const handle = resizeHandles[gesture.handle - 1];
     if (!gesture.handle) {
@@ -785,6 +908,7 @@ export class SpreadsheetDrawingPointer {
     return selected;
   }
   cancel(): void {
+    this.localDrag.cancel();
     if (!this.gesture) return;
     this.gesture.cancelled = true;
     for (const target of this.targets.values()) target.pointer.finish(true);

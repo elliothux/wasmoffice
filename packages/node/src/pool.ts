@@ -1,29 +1,56 @@
-import { createHash } from "node:crypto";
 import { DocumentError, type InspectReport } from "@wasmoffice/wasm";
+import { packIndexedAttachments } from "@wasmoffice/wasm/abi/attachment-pack";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
   abortedError,
   assertValidByteBudget,
-  assertValidStreamChunk,
   checkAborted,
   cloneSlice,
+  maxNodeByteBudget,
   prepareOpenInput,
   readReaderContentVersion,
   saveChunksAtomically,
   validateSaveDestination,
   writeChunksToTarget,
+  type ImportedSourceIdentity,
   type NodeCallOptions,
-  type NodeCreateOptions,
   type NodeOpenInput,
-  type NodeOpenOptions,
   type NodeSaveBytesOptions,
   type NodeSaveOptions,
   type NodeSaveTarget,
-  type NodeStreamChunk,
   type NodeStreamSaveOptions,
   type SourceFileIdentity,
   type StatSnapshot,
 } from "./io.js";
+import {
+  batchFailedError,
+  buildBatchWireCommand,
+  collectBatchCommands,
+  NodePluginHost,
+  normalizeBatchResult,
+  singleChunkPuller,
+  validateCorePlugins,
+  validatePreviewForCommit,
+  type PluginCommandRecord,
+  type TransactionBuilder,
+  type TransactionOptions,
+  type TransactionPreview,
+  type TransactionResult,
+} from "./plugins.js";
+import {
+  buildImportMarkupPayload,
+  finalizeOpenedPlugins,
+  hasProfileOverride,
+  openStreamCallbacks,
+  pullStreamBytes,
+  runEntryWithRangeRequestLimit,
+  sha256Hex,
+  waitForQueueTurn,
+  type ExclusiveSession,
+  type NodeCreateWithPluginsOptions,
+  type NodeImportMarkupOptions,
+  type NodeOpenWithPluginsOptions,
+} from "./pool-helpers.js";
 import {
   allocateSessionId,
   assertReaderVersionUnchanged,
@@ -39,69 +66,18 @@ import type {
   RenderRasterRequest,
 } from "./worker-raster.js";
 
-export interface ExclusiveSession {
-  readonly revision: number;
-  setRevision(next: number): void;
-  executeRaw<T>(
-    command: unknown,
-    options?: NodeCallOptions & { ensureBundledFonts?: boolean },
-  ): Promise<T>;
-}
-
-function sha256Hex(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-function hasProfileOverride(command: unknown): boolean {
-  return (
-    typeof command === "object" &&
-    command !== null &&
-    "profile" in command &&
-    (command as { readonly profile?: unknown }).profile !== undefined
-  );
-}
-
-function waitForQueueTurn(
-  prev: Promise<void>,
-  callSignal?: AbortSignal,
-): Promise<void> {
-  if (callSignal?.aborted) return Promise.reject(abortedError());
-  return new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const cleanup = () => {
-      callSignal?.removeEventListener("abort", onCallAbort);
-    };
-    const onCallAbort = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(abortedError());
-    };
-    callSignal?.addEventListener("abort", onCallAbort, { once: true });
-    prev.then(
-      () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        if (callSignal?.aborted) {
-          reject(abortedError());
-        } else {
-          resolve();
-        }
-      },
-      () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        if (callSignal?.aborted) {
-          reject(abortedError());
-        } else {
-          resolve();
-        }
-      },
-    );
-  });
-}
+export type {
+  TransactionBuilder,
+  TransactionOptions,
+  TransactionPreview,
+  TransactionResult,
+} from "./plugins.js";
+export type {
+  ExclusiveSession,
+  NodeCreateWithPluginsOptions,
+  NodeImportMarkupOptions,
+  NodeOpenWithPluginsOptions,
+};
 
 const sessionOwnerHandles = new WeakMap<object, NodeSessionHandle>();
 
@@ -112,11 +88,22 @@ export function registerSessionOwner(
   sessionOwnerHandles.set(owner, handle);
 }
 
+export function getSessionHandle(owner: object): NodeSessionHandle | undefined {
+  return sessionOwnerHandles.get(owner);
+}
+
 export function attachSessionQuickReport(
   owner: object,
   report: InspectReport,
 ): void {
   sessionOwnerHandles.get(owner)?.setQuickReport(report);
+}
+
+export function attachSessionImportedSourceIdentity(
+  owner: object,
+  identity: ImportedSourceIdentity,
+): void {
+  sessionOwnerHandles.get(owner)?.setImportedSourceIdentity(identity);
 }
 
 /** Per-session FIFO queue and lifecycle manager backed by the bounded worker pool. */
@@ -129,8 +116,10 @@ export class NodeSessionHandle {
   readonly sourceSize: number | undefined;
   private readonly readerEntry: RegisteredReader | undefined;
   private readonly sourceIdentity: SourceFileIdentity | undefined;
+  private _importedSourceIdentity: ImportedSourceIdentity | undefined;
   private readonly savedIdentities = new Map<string, StatSnapshot>();
   private readonly cleanupInput: (() => Promise<void>) | undefined;
+  private readonly pluginHost: NodePluginHost | undefined;
   private queue: Promise<void> = Promise.resolve();
   private closing = false;
   private closed = false;
@@ -149,6 +138,7 @@ export class NodeSessionHandle {
     readerEntry?: RegisteredReader,
     sourceIdentity?: SourceFileIdentity,
     cleanupInput?: () => Promise<void>,
+    pluginHost?: NodePluginHost,
   ) {
     this.slot = slot;
     this.sessionId = sessionId;
@@ -160,6 +150,7 @@ export class NodeSessionHandle {
     this.readerEntry = readerEntry;
     this.sourceIdentity = sourceIdentity;
     this.cleanupInput = cleanupInput;
+    this.pluginHost = pluginHost;
     this.slot.activeSessions++;
   }
 
@@ -183,6 +174,19 @@ export class NodeSessionHandle {
     this._quickReport = report;
   }
 
+  setImportedSourceIdentity(identity: ImportedSourceIdentity): void {
+    if (this._importedSourceIdentity !== undefined) {
+      throw new DocumentError(
+        "invalid-operation",
+        "Imported source identity is already set and cannot be changed",
+        "",
+        -1,
+        "open",
+      );
+    }
+    this._importedSourceIdentity = Object.freeze({ ...identity });
+  }
+
   get isRanged(): boolean {
     return this.readerEntry !== undefined;
   }
@@ -197,51 +201,22 @@ export class NodeSessionHandle {
     };
   }
 
-  async runWithRangeRequestLimit<T>(
+  runWithRangeRequestLimit<T>(
     limit: number,
     fn: () => Promise<T>,
   ): Promise<
     | { readonly exceeded: false; readonly value: T }
     | { readonly exceeded: true; readonly error: DocumentError }
   > {
-    const entry = this.readerEntry;
-    if (!entry) {
-      return { exceeded: false, value: await fn() };
-    }
-    const prevLimit = entry.rangeRequestLimit;
-    const prevUsed = entry.rangeRequestUsed;
-    const prevExceeded = entry.rangeRequestExceeded;
-    entry.rangeRequestLimit = limit;
-    entry.rangeRequestUsed = 0;
-    entry.rangeRequestExceeded = false;
-    try {
-      return { exceeded: false, value: await fn() };
-    } catch (error) {
-      if (
-        entry.rangeRequestExceeded &&
-        error instanceof DocumentError &&
-        error.code === "probe-budget-exceeded"
-      ) {
-        return { exceeded: true, error };
-      }
-      throw error;
-    } finally {
-      entry.rangeRequestLimit = prevLimit;
-      entry.rangeRequestUsed = prevUsed;
-      entry.rangeRequestExceeded = prevExceeded;
-    }
+    return runEntryWithRangeRequestLimit(this.readerEntry, limit, fn);
   }
 
   assertOpen(): void {
-    if (this.closing || this.closed) {
-      throw closedSessionError();
-    }
+    if (this.closing || this.closed) throw closedSessionError();
   }
 
   assertReaderVersion(): void {
-    if (this.readerEntry) {
-      assertReaderVersionUnchanged(this.readerEntry);
-    }
+    if (this.readerEntry) assertReaderVersionUnchanged(this.readerEntry);
   }
 
   get isClosed(): boolean {
@@ -250,9 +225,10 @@ export class NodeSessionHandle {
 
   static async create(
     format: OfficeFormat,
-    options?: NodeCreateOptions,
+    options?: NodeCreateWithPluginsOptions,
   ): Promise<{ handle: NodeSessionHandle; initial: unknown }> {
     checkAborted(options?.signal);
+    if (options?.plugins) validateCorePlugins(options.plugins, format);
     const slot = pickSlot();
     const sessionId = allocateSessionId();
     const reply = await rpc<{
@@ -272,12 +248,14 @@ export class NodeSessionHandle {
       },
       { signal: options?.signal },
     );
-    if (options?.signal?.aborted) {
-      await rpc(slot, { action: "close", sessionId: reply.sessionId }).catch(
-        () => undefined,
-      );
-      throw abortedError();
-    }
+    const pluginHost = await finalizeOpenedPlugins(
+      slot,
+      reply.sessionId,
+      format,
+      options?.plugins,
+      options?.signal,
+      options?.onPluginError,
+    );
     const rev = extractRevision(reply.result) ?? 0;
     return {
       handle: new NodeSessionHandle(
@@ -287,6 +265,54 @@ export class NodeSessionHandle {
         rev,
         undefined,
         undefined,
+        undefined,
+        undefined,
+        undefined,
+        pluginHost,
+      ),
+      initial: reply.result,
+    };
+  }
+
+  static async importMarkup(
+    input: Uint8Array,
+    options?: NodeImportMarkupOptions,
+  ): Promise<{ handle: NodeSessionHandle; initial: unknown }> {
+    checkAborted(options?.signal);
+    if (options?.plugins) validateCorePlugins(options.plugins, "docx");
+    const slot = pickSlot();
+    const sessionId = allocateSessionId();
+    const { copy, payload } = buildImportMarkupPayload(
+      sessionId,
+      input,
+      options,
+    );
+    const reply = await rpc<{
+      sessionId: number;
+      result: { query?: { revision?: number } };
+    }>(slot, payload, { signal: options?.signal });
+    const pluginHost = await finalizeOpenedPlugins(
+      slot,
+      reply.sessionId,
+      "docx",
+      options?.plugins,
+      options?.signal,
+      options?.onPluginError,
+    );
+    const rev = extractRevision(reply.result?.query) ?? 0;
+    return {
+      handle: new NodeSessionHandle(
+        // Imported markup has no writable sourceIdentity; openDocument attaches immutable importedSourceIdentity.
+        slot,
+        reply.sessionId,
+        "docx",
+        rev,
+        sha256Hex(copy),
+        copy.byteLength,
+        undefined,
+        undefined,
+        undefined,
+        pluginHost,
       ),
       initial: reply.result,
     };
@@ -295,9 +321,10 @@ export class NodeSessionHandle {
   static async open(
     format: OfficeFormat,
     input: NodeOpenInput,
-    options?: NodeOpenOptions,
+    options?: NodeOpenWithPluginsOptions,
   ): Promise<{ handle: NodeSessionHandle; initial: unknown }> {
     checkAborted(options?.signal);
+    if (options?.plugins) validateCorePlugins(options.plugins, format);
     const hasPassword = options?.password !== undefined;
     if (hasPassword && format !== "docx" && format !== "pdf") {
       throw new DocumentError(
@@ -326,7 +353,6 @@ export class NodeSessionHandle {
     const sessionId = allocateSessionId();
     if (prepared.kind === "bytes") {
       const bytes = prepared.bytes!;
-      const contentVersion = sha256Hex(bytes);
       const reply = await rpc<{
         sessionId: number;
         result: { revision?: number };
@@ -344,30 +370,32 @@ export class NodeSessionHandle {
         },
         { signal: options?.signal },
       );
-      if (options?.signal?.aborted) {
-        await rpc(slot, { action: "close", sessionId: reply.sessionId }).catch(
-          () => undefined,
-        );
-        throw abortedError();
-      }
-      const rev = extractRevision(reply.result) ?? 0;
+      const pluginHost = await finalizeOpenedPlugins(
+        slot,
+        reply.sessionId,
+        format,
+        options?.plugins,
+        options?.signal,
+        options?.onPluginError,
+      );
       return {
         handle: new NodeSessionHandle(
           slot,
           reply.sessionId,
           format,
-          rev,
-          contentVersion,
+          extractRevision(reply.result) ?? 0,
+          sha256Hex(bytes),
           bytes.byteLength,
           undefined,
           prepared.sourceIdentity,
+          undefined,
+          pluginHost,
         ),
         initial: reply.result,
       };
     }
 
     const reader = prepared.reader!;
-    const contentVersion = readReaderContentVersion(reader);
     const readerEntry: RegisteredReader = {
       reader,
       contentVersion: reader.contentVersion,
@@ -379,6 +407,7 @@ export class NodeSessionHandle {
     slot.readers.set(sessionId, readerEntry);
     let workerSessionOpened = false;
     let openedSessionId = sessionId;
+    let pluginHost: NodePluginHost | undefined;
     try {
       const reply = await rpc<{
         sessionId: number;
@@ -400,25 +429,33 @@ export class NodeSessionHandle {
       workerSessionOpened = true;
       openedSessionId = reply.sessionId;
       assertReaderVersionUnchanged(readerEntry);
-      if (options?.signal?.aborted) {
-        throw abortedError();
+      checkAborted(options?.signal);
+      if (options?.plugins && options.plugins.length > 0) {
+        pluginHost = await NodePluginHost.create(
+          format,
+          options.plugins,
+          reply.sessionId,
+          options.onPluginError,
+        );
       }
-      const rev = extractRevision(reply.result) ?? 0;
+      checkAborted(options?.signal);
       return {
         handle: new NodeSessionHandle(
           slot,
           reply.sessionId,
           format,
-          rev,
-          contentVersion,
+          extractRevision(reply.result) ?? 0,
+          readReaderContentVersion(reader),
           reader.size,
           readerEntry,
           prepared.sourceIdentity,
           prepared.cleanup,
+          pluginHost,
         ),
         initial: reply.result,
       };
     } catch (error) {
+      await pluginHost?.close();
       if (workerSessionOpened && !slot.terminated) {
         await rpc(slot, { action: "close", sessionId: openedSessionId }).catch(
           () => undefined,
@@ -431,18 +468,15 @@ export class NodeSessionHandle {
   }
 
   enqueue<T>(task: () => Promise<T>, options?: NodeCallOptions): Promise<T> {
-    if (this.closing || this.closed) {
+    if (this.closing || this.closed)
       return Promise.reject(closedSessionError());
-    }
-    if (options?.signal?.aborted) {
-      return Promise.reject(abortedError());
-    }
+    if (options?.signal?.aborted) return Promise.reject(abortedError());
     const prev = this.queue;
     let release!: () => void;
     this.queue = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const run = (async () => {
+    return (async () => {
       try {
         await waitForQueueTurn(prev, options?.signal);
       } catch (error) {
@@ -463,27 +497,65 @@ export class NodeSessionHandle {
         release();
       }
     })();
-    return run;
   }
 
   private async execInLock<T>(
     command: unknown,
-    options?: NodeCallOptions & { ensureBundledFonts?: boolean },
+    options?: NodeCallOptions & {
+      ensureBundledFonts?: boolean;
+      runPlugins?: boolean;
+    },
   ): Promise<T> {
+    const pluginHost =
+      options?.runPlugins === true ? this.pluginHost : undefined;
+    let effectiveCommand = command;
+    if (
+      pluginHost?.hasBeforeCommand &&
+      typeof effectiveCommand === "object" &&
+      effectiveCommand !== null &&
+      "operation" in effectiveCommand &&
+      typeof (effectiveCommand as { readonly operation?: unknown })
+        .operation === "string"
+    ) {
+      effectiveCommand = await pluginHost.runBeforeCommand(
+        effectiveCommand as PluginCommandRecord,
+        this._revision,
+      );
+    }
     this.assertReaderVersion();
+    const prevRev = this._revision;
     const result = await rpc<T>(
       this.slot,
       {
         action: "execute",
         sessionId: this.sessionId,
-        command,
+        command: effectiveCommand,
         ensureBundledFonts: options?.ensureBundledFonts ?? false,
       },
       { signal: options?.signal },
     );
     this.assertReaderVersion();
-    if (hasProfileOverride(command)) {
-      this._fontGeneration += 1;
+    if (hasProfileOverride(effectiveCommand)) this._fontGeneration += 1;
+    if (pluginHost?.hasOnCommit) {
+      const nextRev = extractRevision(result);
+      if (nextRev !== undefined && nextRev !== prevRev) {
+        const operation =
+          typeof effectiveCommand === "object" &&
+          effectiveCommand !== null &&
+          "operation" in effectiveCommand &&
+          typeof (effectiveCommand as { readonly operation?: unknown })
+            .operation === "string"
+            ? (effectiveCommand as { readonly operation: string }).operation
+            : "command";
+        await pluginHost.runOnCommit({
+          format: this.format,
+          operation,
+          revision: nextRev,
+          changed: true,
+          commandCount: 1,
+          source: "command",
+        });
+      }
     }
     return result;
   }
@@ -493,12 +565,241 @@ export class NodeSessionHandle {
     options?: NodeCallOptions & { ensureBundledFonts?: boolean },
   ): Promise<T> {
     return await this.enqueue(async () => {
-      const result = await this.execInLock<T>(command, options);
+      const result = await this.execInLock<T>(command, {
+        ...options,
+        runPlugins: true,
+      });
       const nextRev = extractRevision(result);
-      if (nextRev !== undefined) {
-        this._revision = nextRev;
-      }
+      if (nextRev !== undefined) this._revision = nextRev;
       return result;
+    }, options);
+  }
+
+  private async dispatchBatch(
+    label: string,
+    baseRevision: number,
+    commands: readonly PluginCommandRecord[],
+    attachments: readonly Uint8Array[],
+    dryRun: boolean,
+    candidateId: string | undefined,
+    profile: Readonly<Record<string, string>> | undefined,
+    signal?: AbortSignal,
+    trackingAuthor?: string | undefined,
+    trackingDate?: string | undefined,
+  ): Promise<TransactionResult> {
+    const packed =
+      attachments.length > 0 ? packIndexedAttachments(attachments) : undefined;
+    const wire = buildBatchWireCommand(
+      this.format,
+      label,
+      baseRevision,
+      commands,
+      packed,
+      dryRun,
+      candidateId,
+      profile,
+      trackingAuthor,
+      trackingDate,
+    );
+    const raw = await this.execInLock<unknown>(wire, {
+      ...(signal !== undefined ? { signal } : {}),
+      ensureBundledFonts: this.format === "docx" || this.format === "pptx",
+    });
+    return normalizeBatchResult(raw);
+  }
+
+  private async commitBatchAndNotify(
+    label: string,
+    baseRevision: number,
+    commands: readonly PluginCommandRecord[],
+    attachments: readonly Uint8Array[],
+    candidateId: string | undefined,
+    profile: Readonly<Record<string, string>> | undefined,
+    signal?: AbortSignal,
+    trackingAuthor?: string | undefined,
+    trackingDate?: string | undefined,
+  ): Promise<TransactionResult> {
+    const result = await this.dispatchBatch(
+      label,
+      baseRevision,
+      commands,
+      attachments,
+      false,
+      candidateId,
+      profile,
+      signal,
+      trackingAuthor,
+      trackingDate,
+    );
+    if (!result.committed || result.error)
+      throw batchFailedError(result.error, label);
+    this._revision = result.revision;
+    const operation =
+      this.format === "docx"
+        ? "executeBatchDocx"
+        : this.format === "xlsx"
+          ? "executeBatchXlsx"
+          : this.format === "pptx"
+            ? "executeBatchPptx"
+            : "executeBatchPdf";
+    if (result.changed && this.pluginHost?.hasOnCommit) {
+      await this.pluginHost.runOnCommit({
+        format: this.format,
+        operation,
+        revision: result.revision,
+        ...(result.contentRevision !== undefined
+          ? { contentRevision: result.contentRevision }
+          : {}),
+        label,
+        changed: result.changed,
+        ...(result.summary !== undefined ? { summary: result.summary } : {}),
+        commandCount: commands.length,
+        appliedSteps: result.appliedSteps,
+        source: "transaction",
+      });
+    }
+    return result;
+  }
+
+  transaction<TCommand extends PluginCommandRecord = PluginCommandRecord>(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionResult> {
+    const callOpts =
+      options?.signal !== undefined ? { signal: options.signal } : undefined;
+    return this.enqueue(async () => {
+      const batch = await collectBatchCommands(
+        this.format,
+        this._revision,
+        this.sessionId,
+        this.pluginHost,
+        label,
+        fn as (
+          tx: TransactionBuilder<PluginCommandRecord>,
+        ) => void | Promise<void>,
+        options,
+      );
+      checkAborted(options?.signal);
+      return await this.commitBatchAndNotify(
+        label,
+        batch.baseRevision,
+        batch.commands,
+        batch.attachments,
+        undefined,
+        batch.profile,
+        options?.signal,
+        batch.trackingAuthor,
+        batch.trackingDate,
+      );
+    }, callOpts);
+  }
+
+  previewTransaction<
+    TCommand extends PluginCommandRecord = PluginCommandRecord,
+  >(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionPreview> {
+    const callOpts =
+      options?.signal !== undefined ? { signal: options.signal } : undefined;
+    return this.enqueue(async () => {
+      const batch = await collectBatchCommands(
+        this.format,
+        this._revision,
+        this.sessionId,
+        this.pluginHost,
+        label,
+        fn as (
+          tx: TransactionBuilder<PluginCommandRecord>,
+        ) => void | Promise<void>,
+        options,
+      );
+      checkAborted(options?.signal);
+      const result = await this.dispatchBatch(
+        label,
+        batch.baseRevision,
+        batch.commands,
+        batch.attachments,
+        true,
+        undefined,
+        batch.profile,
+        options?.signal,
+        batch.trackingAuthor,
+        batch.trackingDate,
+      );
+      return {
+        ...result,
+        format: this.format,
+        label,
+        baseRevision: batch.baseRevision,
+        commands: batch.commands,
+        attachments: batch.attachments,
+        ...(batch.profile !== undefined ? { profile: batch.profile } : {}),
+        ...(batch.trackingAuthor !== undefined
+          ? { trackingAuthor: batch.trackingAuthor }
+          : {}),
+        ...(batch.trackingDate !== undefined
+          ? { trackingDate: batch.trackingDate }
+          : {}),
+      };
+    }, callOpts);
+  }
+
+  commitPreview(
+    preview: TransactionPreview,
+    options?: NodeCallOptions,
+  ): Promise<TransactionResult> {
+    try {
+      validatePreviewForCommit(this.format, preview);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    return this.enqueue(async () => {
+      if (this._revision !== preview.baseRevision) {
+        throw new DocumentError(
+          "stale-revision",
+          "Document changed since preview; preview again",
+          "",
+          -1,
+          "input",
+        );
+      }
+      if (preview.candidateId === undefined) {
+        if (preview.changed) {
+          throw new DocumentError(
+            "stale-candidate",
+            "Preview candidate is missing; preview again",
+            "",
+            -1,
+            "input",
+          );
+        }
+        return {
+          committed: true,
+          dryRun: false,
+          changed: false,
+          revision: this._revision,
+          ...(preview.contentRevision !== undefined
+            ? { contentRevision: preview.contentRevision }
+            : {}),
+          appliedSteps: preview.appliedSteps,
+          summary: preview.summary,
+          state: preview.state,
+        };
+      }
+      return await this.commitBatchAndNotify(
+        preview.label,
+        preview.baseRevision,
+        preview.commands,
+        preview.attachments,
+        preview.candidateId,
+        preview.profile,
+        options?.signal,
+        preview.trackingAuthor,
+        preview.trackingDate,
+      );
     }, options);
   }
 
@@ -524,7 +825,10 @@ export class NodeSessionHandle {
 
   executeRaw<T>(
     command: unknown,
-    options?: NodeCallOptions & { ensureBundledFonts?: boolean },
+    options?: NodeCallOptions & {
+      ensureBundledFonts?: boolean;
+      runPlugins?: boolean;
+    },
   ): Promise<T> {
     return this.enqueue(() => this.execInLock<T>(command, options), options);
   }
@@ -537,16 +841,36 @@ export class NodeSessionHandle {
       this.assertReaderVersion();
       const reply = await rpc<RenderRasterReply>(
         this.slot,
-        {
-          action: "renderRaster",
-          sessionId: this.sessionId,
-          request,
-        },
+        { action: "renderRaster", sessionId: this.sessionId, request },
         { signal: options?.signal, withCancelFlag: true },
       );
       this.assertReaderVersion();
       return reply;
     }, options);
+  }
+
+  private pullBytesUnlocked(
+    maxBytes: number,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array> {
+    return pullStreamBytes(
+      this.slot,
+      this.sessionId,
+      this._revision,
+      maxBytes,
+      () => this.assertReaderVersion(),
+      signal,
+    );
+  }
+
+  private streamCallbacks(signal?: AbortSignal) {
+    return openStreamCallbacks(
+      this.slot,
+      this.sessionId,
+      this._revision,
+      () => this.assertReaderVersion(),
+      signal,
+    );
   }
 
   saveBytes(options?: NodeSaveBytesOptions): Promise<Uint8Array> {
@@ -560,109 +884,58 @@ export class NodeSessionHandle {
       return Promise.reject(error);
     }
     return this.enqueue(async () => {
-      this.assertReaderVersion();
-      await rpc(
-        this.slot,
-        {
-          action: "beginStream",
-          sessionId: this.sessionId,
-          revision: this._revision,
-          maxBytes,
-        },
-        { signal: options?.signal },
+      const bytes = await this.pullBytesUnlocked(maxBytes, options?.signal);
+      if (!this.pluginHost?.hasBeforeSave) return bytes;
+      const transformed = await this.pluginHost.runBeforeSave(
+        bytes,
+        this._revision,
       );
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      try {
-        while (true) {
-          checkAborted(options?.signal);
-          this.assertReaderVersion();
-          const chunk = await rpc<NodeStreamChunk>(
-            this.slot,
-            { action: "pullStream", sessionId: this.sessionId },
-            { signal: options?.signal },
-          );
-          this.assertReaderVersion();
-          const nextTotal = assertValidStreamChunk(chunk, total);
-          if (chunk.bytes.byteLength > 0) {
-            total = nextTotal;
-            if (total > maxBytes) {
-              throw new DocumentError(
-                "limit-exceeded",
-                `Saved document exceeds saveBytes limit (${maxBytes} bytes)`,
-                "",
-                -1,
-                "save",
-              );
-            }
-            chunks.push(chunk.bytes);
-          }
-          if (!chunk.more) {
-            if (!chunk.validated) {
-              throw new DocumentError(
-                "invalid-operation",
-                "Save was not validated",
-                "",
-                -1,
-                "save",
-              );
-            }
-            break;
-          }
-        }
-      } catch (error) {
-        await rpc(this.slot, {
-          action: "cancelStream",
-          sessionId: this.sessionId,
-        }).catch(() => undefined);
-        throw error;
+      if (transformed.byteLength > maxBytes) {
+        throw new DocumentError(
+          "limit-exceeded",
+          `Saved document exceeds saveBytes limit (${maxBytes} bytes)`,
+          "",
+          -1,
+          "save",
+        );
       }
-      const out = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) {
-        out.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return out;
+      return transformed;
     }, options);
   }
 
   save(path: string | URL, options?: NodeSaveOptions): Promise<string> {
     return this.enqueue(async () => {
       this.assertReaderVersion();
-      const overwrite = options?.overwrite ?? false;
       const destination = await validateSaveDestination(
         path,
-        overwrite,
+        options?.overwrite ?? false,
         this.sourceIdentity,
         this.savedIdentities,
+        this._importedSourceIdentity,
       );
-      await rpc(
-        this.slot,
-        {
-          action: "beginStream",
-          sessionId: this.sessionId,
-          revision: this._revision,
-        },
-        { signal: options?.signal },
-      );
+      if (this.pluginHost?.hasBeforeSave) {
+        const bytes = await this.pullBytesUnlocked(
+          maxNodeByteBudget,
+          options?.signal,
+        );
+        const transformed = await this.pluginHost.runBeforeSave(
+          bytes,
+          this._revision,
+        );
+        const saved = await saveChunksAtomically(
+          destination,
+          singleChunkPuller(transformed),
+          () => Promise.resolve(),
+          options,
+        );
+        this.savedIdentities.set(saved.destPath, saved.committed);
+        return saved.destPath;
+      }
+      const stream = await this.streamCallbacks(options?.signal);
       const saved = await saveChunksAtomically(
         destination,
-        async () => {
-          this.assertReaderVersion();
-          const chunk = await rpc<NodeStreamChunk>(
-            this.slot,
-            { action: "pullStream", sessionId: this.sessionId },
-            { signal: options?.signal },
-          );
-          this.assertReaderVersion();
-          return chunk;
-        },
-        () =>
-          rpc(this.slot, {
-            action: "cancelStream",
-            sessionId: this.sessionId,
-          }).then(() => undefined),
+        stream.pull,
+        stream.cancel,
         options,
       );
       this.savedIdentities.set(saved.destPath, saved.committed);
@@ -676,31 +949,27 @@ export class NodeSessionHandle {
   ): Promise<void> {
     return this.enqueue(async () => {
       this.assertReaderVersion();
-      await rpc(
-        this.slot,
-        {
-          action: "beginStream",
-          sessionId: this.sessionId,
-          revision: this._revision,
-        },
-        { signal: options?.signal },
-      );
+      if (this.pluginHost?.hasBeforeSave) {
+        const bytes = await this.pullBytesUnlocked(
+          maxNodeByteBudget,
+          options?.signal,
+        );
+        const transformed = await this.pluginHost.runBeforeSave(
+          bytes,
+          this._revision,
+        );
+        await writeChunksToTarget(
+          singleChunkPuller(transformed),
+          () => Promise.resolve(),
+          target,
+          options?.signal,
+        );
+        return;
+      }
+      const stream = await this.streamCallbacks(options?.signal);
       await writeChunksToTarget(
-        async () => {
-          this.assertReaderVersion();
-          const chunk = await rpc<NodeStreamChunk>(
-            this.slot,
-            { action: "pullStream", sessionId: this.sessionId },
-            { signal: options?.signal },
-          );
-          this.assertReaderVersion();
-          return chunk;
-        },
-        () =>
-          rpc(this.slot, {
-            action: "cancelStream",
-            sessionId: this.sessionId,
-          }).then(() => undefined),
+        stream.pull,
+        stream.cancel,
         target,
         options?.signal,
       );
@@ -718,12 +987,10 @@ export class NodeSessionHandle {
       this.slot.activeSessions = Math.max(0, this.slot.activeSessions - 1);
       try {
         if (!this.slot.terminated) {
-          await rpc(this.slot, {
-            action: "close",
-            sessionId: this.sessionId,
-          });
+          await rpc(this.slot, { action: "close", sessionId: this.sessionId });
         }
       } finally {
+        await this.pluginHost?.close();
         await this.cleanupInput?.();
       }
     })();

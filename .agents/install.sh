@@ -37,7 +37,6 @@ tmpdir="$(mktemp -d)"
 trap 'rm -rf "${tmpdir}"' EXIT
 
 touch "${HOME}/.bashrc"
-sed -i '/case \$- in/,/esac/d' "${HOME}/.bashrc" 2>/dev/null || true
 
 mkdir -p "${HOME}/.local"
 
@@ -87,8 +86,21 @@ if [ "$(cat "${MOON_HOME}/.wasmoffice-toolchain-version" 2>/dev/null || true)" !
   printf '%s\n' "${MOONBIT_ARCHIVE_VERSION}" > "${MOON_HOME}/.wasmoffice-toolchain-version"
 fi
 
-grep -qxF 'export MOON_HOME="$HOME/.moon"' "${HOME}/.bashrc" || echo 'export MOON_HOME="$HOME/.moon"' >> "${HOME}/.bashrc"
-grep -qxF 'export PATH="$HOME/.moon/bin:$HOME/.local/bun/bin:$HOME/.local/node/bin:$PATH"' "${HOME}/.bashrc" || echo 'export PATH="$HOME/.moon/bin:$HOME/.local/bun/bin:$HOME/.local/node/bin:$PATH"' >> "${HOME}/.bashrc"
+# Append idempotent project-delimited exports without modifying existing ~/.bashrc content.
+if ! grep -qxF '# >>> wasmoffice toolchain >>>' "${HOME}/.bashrc"; then
+  missing_moon=0
+  missing_path=0
+  grep -qxF 'export MOON_HOME="$HOME/.moon"' "${HOME}/.bashrc" || missing_moon=1
+  grep -qxF 'export PATH="$HOME/.moon/bin:$HOME/.local/bun/bin:$HOME/.local/node/bin:$PATH"' "${HOME}/.bashrc" || missing_path=1
+  if [ "${missing_moon}" -eq 1 ] || [ "${missing_path}" -eq 1 ]; then
+    {
+      echo '# >>> wasmoffice toolchain >>>'
+      [ "${missing_moon}" -eq 1 ] && echo 'export MOON_HOME="$HOME/.moon"'
+      [ "${missing_path}" -eq 1 ] && echo 'export PATH="$HOME/.moon/bin:$HOME/.local/bun/bin:$HOME/.local/node/bin:$PATH"'
+      echo '# <<< wasmoffice toolchain <<<'
+    } >> "${HOME}/.bashrc"
+  fi
+fi
 
 export PATH="${MOON_HOME}/bin:${HOME}/.local/bun/bin:${HOME}/.local/node/bin:${PATH}"
 

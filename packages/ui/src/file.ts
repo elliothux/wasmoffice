@@ -176,6 +176,19 @@ function nativeBlob(bytes: Uint8Array): Blob {
   return new Blob([source]);
 }
 
+const markupFileNamePattern = /\.(md|markdown|html|htm)$/i;
+
+export function isMarkupFileName(name: string): boolean {
+  return markupFileNamePattern.test(name);
+}
+
+export function importedDocxName(name: string): string {
+  if (isMarkupFileName(name)) {
+    return name.replace(markupFileNamePattern, ".docx");
+  }
+  return /\.docx$/i.test(name) ? name : `${name}.docx`;
+}
+
 export function exportedFileName(name: string, kind: string): string {
   const extension =
     kind === "html" || kind === "png"

@@ -25,3 +25,4 @@ export {
   type PptxRenderTargetResult,
   type PptxDecodeImageRgbaResult,
 } from "./pptx-p26-p28.js";
+export { pptxP31P35Commands, type PptxP31P35Command } from "./pptx-p31-p35.js";

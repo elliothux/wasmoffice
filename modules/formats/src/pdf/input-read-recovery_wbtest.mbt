@@ -106,7 +106,7 @@ test "PDF recovery distinguishes a header-only source from a missing Catalog" {
     try PdfSession::open(input, budget) catch {
       @failure.Failure(code="invalid-pdf", message~, ..) =>
         assert_eq(
-          message, "PDF operation failed: moonbitlang/pdflite/core.PdfError.StartXRefExpected",
+          message, "PDF operation failed: wasmoffice/pdflite/core.PdfError.StartXRefExpected",
         )
       error => raise error
     } noraise {

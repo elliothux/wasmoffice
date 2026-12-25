@@ -44,4 +44,4 @@ R2.3 的无浏览器核心探针在 Node 和 `moonrun` 中通过。Node 检查 `
 
 构建包后，在 `test-lab/` 运行 `bun run test:p16-core`。Node 通过构建后的单格式入口执行，`moonrun` 通过 MoonBit 核心测试执行。探针显式注入常规和粗体字体。输入和日志归私有测试记录。
 
-这些记录仅证明当时的核心读写和输出。原生接口与 CLI 见 [P37](../p37-native-cli.md)，Node 无 DOM 绘制见 [P27](../p27-headless-rendering.md)，Rust 原生绘制见 [P38](../p38-native-raster.md)。
+这些记录仅证明当时的核心读写和输出。原生接口与 CLI 见 [P37](p37-native-cli.md)，Node 无 DOM 绘制见 [P27](p27-headless-rendering.md)，Rust 原生绘制见 [P38](p38-native-raster.md)。

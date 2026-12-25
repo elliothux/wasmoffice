@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/ui",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Shared Shadow DOM editor shell, controls, localization, and theming primitives for @wasmoffice/react.",
   "keywords": [
     "wasmoffice",
@@ -93,6 +93,10 @@
       "types": "./dist/types/panels.d.ts",
       "default": "./dist/panels.js"
     },
+    "./plugin-react": {
+      "types": "./dist/types/plugin-react.d.ts",
+      "default": "./dist/plugin-react.js"
+    },
     "./ribbon": {
       "types": "./dist/types/ribbon.d.ts",
       "default": "./dist/ribbon.js"
@@ -127,8 +131,8 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.2",
-    "@wasmoffice/web-core": "0.0.2",
+    "@wasmoffice/wasm": "0.0.3",
+    "@wasmoffice/web-core": "0.0.3",
     "@base-ui/react": "1.9.0"
   },
   "scripts": {

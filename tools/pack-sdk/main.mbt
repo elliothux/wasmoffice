@@ -14,6 +14,7 @@ async fn read_release_meta(repo : String) -> (String, Int32) {
 ///|
 let scoped_packages : Array[String] = [
   "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+  "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice",
 ]
 
 ///|

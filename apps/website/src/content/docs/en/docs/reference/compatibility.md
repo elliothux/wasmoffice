@@ -12,7 +12,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 | Bun (headless server) | **Headless server verified** | Verified on Bun `1.5.0` (24/24 P25–P29 checks); browser/bundler/production app integration not yet claimed |
 | WebView2, Safari, WKWebView | **Unverified** | No host-specific verification or support claim yet |
 | Firefox | Out of scope | No maintained test matrix |
-| Standalone native CLI | Planned (P37) | Not yet released |
+| Standalone native CLI | Implemented in repo (P37) | Binary release not yet published |
 | Go / Rust / Python / Swift bindings | Planned (P44) | Built on the same MoonBit core + native C ABI |
 
 ## Build & Protocol Constraints
@@ -24,15 +24,15 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 
 ## Current Wasm Engine Sizes
 
-The exact byte counts below come from the local working-tree build in `packages/wasm/dist/asset-manifest.json`. They represent local Wasm artifact sizes, distinct from the npm `0.0.1` baseline `unpackedSize`.
+The exact byte counts below are **historical published Linux `0.0.2` baseline sizes** from `asset-manifest.json` until `0.0.3` publishes on Linux CI and Cloudflare Workers Builds (the table will be refreshed with published Linux `0.0.3` sizes post-publish). They represent Wasm artifact sizes, distinct from each npm package's `unpackedSize`.
 
 | Artifact | Size (Bytes) | Size | Hard Budget |
 | --- | --- | --- | --- |
-| `docx.wasm` | 5,241,598 | 5.00 MiB | 16 MiB (16,777,216 B) |
-| `xlsx.wasm` | 4,686,877 | 4.47 MiB | 16 MiB (16,777,216 B) |
-| `pptx.wasm` | 5,168,270 | 4.93 MiB | 16 MiB (16,777,216 B) |
-| `pdf.wasm` | 8,876,715 | 8.47 MiB | 16 MiB (16,777,216 B) |
-| `inspect.wasm` | 210,236 | 205.3 KiB | 4 MiB (4,194,304 B) |
+| `docx.wasm` | 5,140,963 | 4.90 MiB | 16 MiB (16,777,216 B) |
+| `xlsx.wasm` | 4,582,525 | 4.37 MiB | 16 MiB (16,777,216 B) |
+| `pptx.wasm` | 5,065,654 | 4.83 MiB | 16 MiB (16,777,216 B) |
+| `pdf.wasm` | 8,778,356 | 8.37 MiB | 16 MiB (16,777,216 B) |
+| `inspect.wasm` | 210,032 | 205.1 KiB | 4 MiB (4,194,304 B) |
 
 ## Working-Tree P25–P30 Verification Status
 
@@ -51,10 +51,10 @@ The exact byte counts below come from the local working-tree build in `packages/
   - Full private loop (`bun run test`) and external upstream corpus originals.
   - `WebView2`, `Safari`, `WKWebView`, and Bun browser/bundler app integration.
   - `mooncakes` `wasmoffice/bridge` publishing (depends on 5 private internal modules).
-  - Publishing new npm versions beyond baseline `0.0.1` and Cloudflare deploy.
+  - Cloudflare deploy and non-npm distribution channels beyond `0.0.3`.
   - Reader-side ZIP64 data-descriptor guard in `modules/core/src/archive/package.mbt`.
 
 ## Explicitly Out of Scope (Current)
 
 - VBA macro execution and legacy binary formats (`.doc` / `.xls` / `.ppt`).
-- OCR (P40), PDF certificate verification/signing (P41), review-based AI editing (P36), and real-time multi-user sync (P46 / P47).
+- OCR (P40), PDF certificate verification/signing (P41), and real-time multi-user sync (P46 / P47).

@@ -1,0 +1,36 @@
+export {
+  BUNDLED_SKILL_RANK,
+  OFFICE_ROUTE_RANK,
+  type DshActivationGate,
+  type DshActivationReason,
+  type DshAgentHandle,
+  type DshAgentTool,
+  type DshApprovalDecision,
+  type DshApprovalHandler,
+  type DshApprovalRequest,
+  type DshClientPanelDescriptor,
+  type DshPluginContext,
+  type DshSkillProvider,
+  type DshSkillRecord,
+  type DshSkillRegistry,
+  type DshSkillResource,
+  type DshToolCallContext,
+  type DshToolRegistry,
+  type DshToolResult,
+  type DshWasmofficePluginHandle,
+  type DshWasmofficePluginOptions,
+} from "./types.js";
+export {
+  createDshSkillProvider,
+  loadDshSkills,
+  type LoadDshSkillsOptions,
+  type LoadedDshSkills,
+} from "./skills-loader.js";
+export {
+  WASMOFFICE_CLIENT_PANEL_ID,
+  WASMOFFICE_SKILLS_SERVICE,
+  WASMOFFICE_TOOLS_SERVICE,
+  createDshWasmofficePlugin,
+  wasmofficeSkillsService,
+  wasmofficeToolsService,
+} from "./plugin.js";

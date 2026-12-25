@@ -74,6 +74,26 @@ jobs:
           bun run pack:sdk
           (cd examples/node-sdk && bun x tsc --noEmit)
           (cd examples/react-sdk && bun x tsc --noEmit)
+          bun run website:prepare
+          bun run website:build
+          test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
+
+      - name: Ensure Rust toolchain is available
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            export RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"
+            export CARGO_HOME="${CARGO_HOME:-/opt/cargo}"
+            rustup_tmp="$(mktemp)"
+            trap 'rm -f "${rustup_tmp}"' EXIT
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://sh.rustup.rs -o "${rustup_tmp}"
+            sh "${rustup_tmp}" -y --profile minimal --default-toolchain 1.98.0 --no-modify-path
+            echo "RUSTUP_HOME=${RUSTUP_HOME}" >> "${GITHUB_ENV}"
+            echo "CARGO_HOME=${CARGO_HOME}" >> "${GITHUB_ENV}"
+            echo "${CARGO_HOME}/bin" >> "${GITHUB_PATH}"
+            export PATH="${CARGO_HOME}/bin:${PATH}"
+          fi
+          rustc --version
+          cargo --version
 
       - name: Build test-lab browser & probe artifacts
         run: |
@@ -117,6 +137,14 @@ jobs:
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
             bun test tests/integration/editing.test.ts tests/integration/performance.test.ts)
 
+      - name: Build native CLI and generate P38 parity artifacts
+        run: |
+          moon run tools/build-native.mbtx
+          cargo build --release --locked --manifest-path native/Cargo.toml
+          test -x native/target/release/wasmoffice
+          (cd test-lab && bun test tests/integration/p38-native-raster.test.ts)
+          test -f .temp/p38/parity/manifest.json
+
       - name: Upload built artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -129,8 +157,10 @@ jobs:
             test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
             .temp/p24/tarballs
             .temp/p24/tarballs-manifest.json
+            .temp/p38/parity
             test-lab/.temp/ci-prep/artifacts
             test-lab/.temp/ci-prep/*-node.json
+            apps/website/.cloudflare/output/v1/workers/default/bundle
 
   moon-tests:
     needs: build-and-prepare
@@ -218,7 +248,7 @@ jobs:
           bun run test:unit
           bun run test:node-engine
           bun run test:p16-core
-          bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts
+          bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts tests/integration/p30-distribution.test.ts tests/integration/p39-agent-tools.test.ts tests/integration/p39-dsh-and-http.test.ts tests/integration/p39-runtime-regressions.test.ts
 
   quality-visual-chaos:
     needs: build-and-prepare
@@ -269,7 +299,7 @@ jobs:
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -299,8 +329,7 @@ jobs:
           cp -r test-lab/.temp/ci-prep/artifacts/* "test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
           cp test-lab/.temp/ci-prep/*-node.json "test-lab/.temp/shard-${{ matrix.shard }}/"
           P24_DIR="$(pwd)/.temp/p24"
-          PW_WORKERS="${WASMOFFICE_PW_WORKERS:-2}"
-          if [ "${{ matrix.shard }}" = "12" ]; then PW_WORKERS=1; fi
+          PW_WORKERS="${WASMOFFICE_PW_WORKERS:-1}"
           echo "Running shard ${{ matrix.shard }}/12 with PW_WORKERS=${PW_WORKERS}"
           cd test-lab
           WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_PW_WORKERS="${PW_WORKERS}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \

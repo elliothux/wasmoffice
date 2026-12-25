@@ -14,7 +14,11 @@
 | `modules/bridge/src/common` | 复用 `wasmoffice/protocol/common` 的有界字段/字节解析、字体输入、错误响应；目标无关 |
 | `modules/bridge/src/docx`、`xlsx`、`pptx`、`pdf` | 各格式独立上下文、命令、资源与关闭 |
 | `modules/ffi-wasm` | 四格式 Wasm 导出、64 KiB 线性内存暂存页与文本 `probe` |
-| `modules/ffi-native` | 复用 `bridge` 的原生 C 后端目标与字节探针 |
+| `modules/ffi-native` | 复用 `bridge` 的原生 C 后端目标、五格式上下文（含 `Inspect`）、公开 C 头文件 `include/wasmoffice.h` 与 `libwasmoffice_native.a` |
+| `native/crates/wasmoffice-sys` | 绑定 `wasmoffice.h` 的 12 个 C 函数并静态链接 `libwasmoffice_native.a` |
+| `native/crates/wasmoffice-host` | Rust 会话宿主、字体目录、64 位区间读取、原子写回、事务日志与错误分类 |
+| `native/crates/wasmoffice-raster` | 独立于 `wasmoffice-sys` 的 `tiny-skia` ODC2 场景解码与栅格化库 |
+| `native/crates/wasmoffice-cli` | `wasmoffice` 原生 CLI（`version`、`inspect`、`extract`、`exec`、`convert`、`render`） |
 | `packages/wasm` | 共享 Wasm、构建身份、Loader、基础 ABI、`resolveBrowserResources` 与 `wasmoffice-assets` CLI |
 | `packages/web-core` | 通用连接、共享命令注册表、无框架 `mountWebHost`、保存屏障、原生输入、Renderer 与 Canvas |
 | `packages/ui` | 共用产品外壳、控件、本地化、样式、单实例守卫与文件生命周期 |
@@ -218,8 +222,33 @@ Vite 直接加载编辑器及公共 TS 源码，dedupe 共享包与 React。开�
 
 DEV 宿主动态导入 `@wasmoffice/devtools` 并调用 `setupDevTools(editor)`，替换或关闭时清理。面板只依赖 `getSnapshot`/`subscribe` 合同。产品包不引用它，生产 Vite 构建排除 DEV 分支。生产预览命令为 `bun node_modules/vite/bin/vite.js build --config examples/dev/vite.config.ts`。
 
-npm `0.0.1` 的安装命令见[快速开始](../../apps/website/src/content/docs/zh/docs/get-started.mdx)。[P30](../p30-sdk-distribution.md) 区分已发布版本和工作树候选。
+`0.0.3`（14 包）的安装命令见[快速开始](../../apps/website/src/content/docs/zh/docs/get-started.mdx)。[P30](../p30-sdk-distribution.md) 区分已发布版本和工作树候选。
 
-本地消费可执行 `bun run pack:sdk` 生成九个同版 `0.0.1` 归档至 `.temp/p24/tarballs/`（安装映射见 `.temp/p24/tarballs-manifest.json`，排除 `devtools`）。消费项目将内部包的 `dependencies`/`overrides` 指向同一份本地归档；浏览器端可运行 `wasmoffice-assets copy --out public/wasmoffice` 复制经校验的静态资源。直接加载原生浏览器 ESM 时，import map 的公开子路径和相对 `.js` 导入应指向相同的规范 URL；Worker 已独立 bundle。
+本地消费可执行 `bun run pack:sdk` 生成 14 个同版 `0.0.3` 归档至 `.temp/p24/tarballs/`（安装映射见 `.temp/p24/tarballs-manifest.json`，排除 `devtools`）。消费项目将内部包的 `dependencies`/`overrides` 指向同一份本地归档；浏览器端可运行 `wasmoffice-assets copy --out public/wasmoffice` 复制经校验的静态资源。直接加载原生浏览器 ESM 时，import map 的公开子路径和相对 `.js` 导入应指向相同的规范 URL；Worker 已独立 bundle。
 
 检查按[测试说明](testing.md)选择相关用例，不因目录迁移重跑全量格式语料或性能矩阵。
+
+## 原生 C 接口、Rust 宿主与 CLI
+
+[P37](../implemented/p37-native-cli.md) 与 [P38](../implemented/p38-native-raster.md) 提供无浏览器的原生 C 静态库、Rust 宿主、`tiny-skia` 场景栅格化器与 `wasmoffice` CLI。公开构建与 npm 包不依赖 `native/`。
+
+```sh
+bun run check:scene-opcodes
+bun run build:native
+cargo test --manifest-path native/Cargo.toml
+cargo build --release --manifest-path native/Cargo.toml
+```
+
+- `check:scene-opcodes` 运行 `tools/check-scene-opcodes.mbtx`，校验 `modules/layout/scene-opcodes.json`（ODC2，magic `0x3243444f`，header 28B，node 56B，stack 128，layers 8，25 项操作码 `0..13, 15..25`）在 MoonBit、TS 与 Rust 间保持一致。
+- `build:native` 运行 `tools/build-native.mbtx`，使用 MoonBit native C 后端生成静态库 `modules/ffi-native/_build/native/release/libwasmoffice_native.a`（头文件为 `modules/ffi-native/include/wasmoffice.h`）。`capi.c` 体积约 318 MiB，首次 `-O2` 编译较慢。
+- `native/target/release/wasmoffice` 支持 `version`、`inspect`、`extract`、`exec`、`convert`、`render` 子命令，均通过 `--font-dir` 显式注入字体，默认拒绝覆盖已有输出和输入输出同路径/别名。
+
+| 退出码 | 类别 | 说明 |
+| --- | --- | --- |
+| `0` | `OK` | 执行成功 |
+| `2` | `USAGE` | 参数错误、不支持的转换组合、禁止的批操作、覆盖被拒或同路径/符号链接/硬链接别名 |
+| `3` | `INPUT` | 缺失、不可读、损坏、格式不支持、`malformed*`、`conversion-failed` 或无效 UTF-8 |
+| `4` | `PROTECTION` | 加密、缺少密码、密码错误或受保护内容（如 `pdf-password-required`、`docx-password-required`、`protected-*`） |
+| `5` | `BUDGET` | 内存、像素、边长、工作集、输出字节或区间读取预算超限 |
+| `6` | `OUTPUT` | 输出写入、独立校验或事务日志读写失败 |
+| `7` | `INTERNAL` | 取消、关闭会话、内部宿主或 ABI 意外错误 |

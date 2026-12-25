@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import {
   DocumentError,
@@ -6,6 +6,7 @@ import {
   inspectRangeSource,
   type InspectBudget,
   type InspectCapabilityAction,
+  type InspectHint,
   type InspectMode,
   type InspectOptions,
   type InspectReport,
@@ -13,7 +14,7 @@ import {
 } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import { loadNodeInspectHandle } from "./assets.js";
-import { Docx } from "./docx.js";
+import { Docx, type DocxImportMarkupOptions } from "./docx.js";
 import {
   asRecord,
   canOpenQuickReport,
@@ -32,21 +33,40 @@ import {
   assertReaderVersionSnapshot,
   assertValidByteBudget,
   checkAborted,
+  isFileHandle,
   isRandomAccessReader,
   maxNodeByteBudget,
   prepareOpenInput,
   resolveLocalPath,
   snapshotReaderVersion,
   wrapVersionedReader,
+  type ImportedSourceIdentity,
   type NodeCallOptions,
   type NodeFontSource,
   type NodeOpenInput,
-  type NodeOpenOptions,
 } from "./io.js";
 import { Pdf } from "./pdf.js";
-import { attachSessionQuickReport, type NodeSessionHandle } from "./pool.js";
+import {
+  attachSessionImportedSourceIdentity,
+  attachSessionQuickReport,
+  type NodeOpenWithPluginsOptions,
+  type NodeSessionHandle,
+} from "./pool.js";
 import { Pptx } from "./pptx.js";
 import { Xlsx } from "./xlsx.js";
+
+export type MarkupKind = "markdown" | "html";
+
+export interface NodeOpenDocumentOptions extends NodeOpenWithPluginsOptions {
+  readonly kind?: MarkupKind | undefined;
+  readonly hint?: InspectHint | undefined;
+  readonly maxChars?: number | undefined;
+  readonly maxDepth?: number | undefined;
+  readonly maxNodes?: number | undefined;
+  readonly maxParagraphs?: number | undefined;
+  readonly maxImages?: number | undefined;
+  readonly maxImageBytes?: number | undefined;
+}
 
 export type OfficeDocumentSession = Docx | Xlsx | Pptx | Pdf;
 
@@ -451,8 +471,9 @@ export async function inspectOpenSession(
 }
 
 function buildOpenOptions(
-  options?: NodeInspectOptions | NodeOpenOptions,
-): NodeOpenOptions {
+  options?: NodeInspectOptions | NodeOpenWithPluginsOptions,
+): NodeOpenWithPluginsOptions {
+  const plugins = options && "plugins" in options ? options.plugins : undefined;
   return {
     ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
     ...(options?.profile !== undefined ? { profile: options.profile } : {}),
@@ -463,13 +484,69 @@ function buildOpenOptions(
       ? { rangedThresholdBytes: options.rangedThresholdBytes }
       : {}),
     ...(options?.maxBytes !== undefined ? { maxBytes: options.maxBytes } : {}),
+    ...(plugins !== undefined ? { plugins } : {}),
   };
+}
+
+function inferMarkupKindFromHint(
+  filename?: string,
+  mime?: string,
+): MarkupKind | undefined {
+  if (typeof filename === "string") {
+    const lower = filename.toLowerCase();
+    if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
+      return "markdown";
+    }
+    if (lower.endsWith(".html") || lower.endsWith(".htm")) {
+      return "html";
+    }
+  }
+  if (typeof mime === "string") {
+    const normalized = mime.split(";", 1)[0]?.trim().toLowerCase();
+    if (normalized === "text/markdown" || normalized === "text/x-markdown") {
+      return "markdown";
+    }
+    if (normalized === "text/html" || normalized === "application/xhtml+xml") {
+      return "html";
+    }
+  }
+  return undefined;
+}
+
+async function readMarkupBytes(
+  input: NodeOpenInput,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const prepared = await prepareOpenInput(input, {
+    forceBytes: true,
+    maxBytes,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+  try {
+    if (prepared.kind === "bytes") {
+      return Uint8Array.from(prepared.bytes!);
+    }
+    const reader = prepared.reader!;
+    if (reader.size > maxBytes) {
+      throw new DocumentError(
+        "limit-exceeded",
+        `Input exceeds maxBytes limit (${maxBytes} bytes)`,
+        "",
+        -1,
+        "open",
+      );
+    }
+    return Uint8Array.from(await reader.read(0, reader.size, signal));
+  } finally {
+    await prepared.cleanup?.();
+  }
 }
 
 async function openByFormat(
   format: OfficeFormat,
   input: NodeOpenInput,
-  options: NodeOpenOptions,
+  options: NodeOpenWithPluginsOptions,
 ): Promise<OfficeDocumentSession> {
   switch (format) {
     case "docx":
@@ -518,7 +595,9 @@ export async function inspect(
   }
   if (
     !canOpenQuickReport(quick, options?.password) ||
-    quick.format === "unknown"
+    quick.format === "unknown" ||
+    quick.format === "markdown" ||
+    quick.format === "html"
   ) {
     return quick;
   }
@@ -558,12 +637,28 @@ function unopenableError(report: InspectReport): DocumentError {
 /**
  * Probe format using bounded `inspect.wasm`, verify source identity for local
  * paths, and open the matching typed `Docx | Xlsx | Pptx | Pdf` session.
+ * Recognizes Markdown and HTML inputs (via `inspect`, explicit `options.kind`,
+ * or `.md`/`.html`/`.htm` hints) and routes them through `Docx.importMarkup`
+ * without auto-sniffing ambiguous plain text.
  */
 export async function openDocument(
   input: NodeOpenInput,
-  options?: NodeOpenOptions,
+  options?: NodeOpenDocumentOptions,
 ): Promise<OfficeDocumentSession> {
   checkAborted(options?.signal);
+  if (
+    options?.kind !== undefined &&
+    options.kind !== "markdown" &&
+    options.kind !== "html"
+  ) {
+    throw new DocumentError(
+      "invalid-operation",
+      `Unsupported markup kind: ${String(options.kind)}`,
+      "",
+      -1,
+      "input",
+    );
+  }
   const localPath =
     typeof input === "string" || input instanceof URL
       ? resolveLocalPath(input)
@@ -580,6 +675,7 @@ export async function openDocument(
       : input;
 
   const quick = await runQuickInspect(effectiveInput, {
+    ...(options?.hint !== undefined ? { hint: options.hint } : {}),
     ...(options?.signal !== undefined ? { signal: options.signal } : {}),
     ...(options?.rangedThresholdBytes !== undefined
       ? { rangedThresholdBytes: options.rangedThresholdBytes }
@@ -609,18 +705,155 @@ export async function openDocument(
     }
   }
 
+  const filename =
+    options?.hint?.filename ??
+    (localPath !== undefined ? basename(localPath) : undefined);
+  const hintedMarkup = inferMarkupKindFromHint(filename, options?.hint?.mime);
+  const explicitKind = options?.kind;
+
+  let markupKind: MarkupKind | undefined;
   if (
-    !canOpenQuickReport(quick, options?.password) ||
-    quick.format === "unknown"
+    quick.status === "conflict" ||
+    quick.status === "corrupt" ||
+    quick.status === "encrypted"
   ) {
-    throw unopenableError(quick);
+    if (!(quick.status === "encrypted" && options?.password !== undefined)) {
+      throw unopenableError(quick);
+    }
+  }
+  if (quick.format === "markdown" || quick.format === "html") {
+    if (explicitKind !== undefined && explicitKind !== quick.format) {
+      throw new DocumentError(
+        "conflict",
+        `Declared markup kind "${explicitKind}" conflicts with detected format "${quick.format}"`,
+        "",
+        -1,
+        "open",
+      );
+    }
+    if (explicitKind === undefined && hintedMarkup === undefined) {
+      // Never auto-sniff ambiguous plain text without an explicit kind or markup hint.
+      throw new DocumentError(
+        "unsupported",
+        `Ambiguous text input requires explicit kind ("markdown" or "html")`,
+        "",
+        -1,
+        "open",
+      );
+    }
+    markupKind = explicitKind ?? quick.format;
+  } else if (quick.format === "unknown") {
+    if (explicitKind !== undefined) {
+      markupKind = explicitKind;
+    } else if (hintedMarkup !== undefined) {
+      markupKind = hintedMarkup;
+    } else {
+      throw unopenableError(quick);
+    }
+  } else if (explicitKind !== undefined) {
+    throw new DocumentError(
+      "conflict",
+      `Declared markup kind "${explicitKind}" conflicts with detected format "${quick.format}"`,
+      "",
+      -1,
+      "open",
+    );
   }
 
-  const doc = await openByFormat(
-    quick.format,
-    effectiveInput,
-    buildOpenOptions(options),
-  );
+  let doc: OfficeDocumentSession;
+  let importedSource: ImportedSourceIdentity | undefined;
+  if (markupKind !== undefined) {
+    if (localPath !== undefined && beforeStat !== undefined) {
+      const realPath = await realpath(localPath);
+      const realStat = await stat(realPath);
+      if (
+        realStat.dev !== beforeStat.dev ||
+        realStat.ino !== beforeStat.ino ||
+        realStat.mtimeMs !== beforeStat.mtimeMs ||
+        realStat.size !== beforeStat.size
+      ) {
+        throw new DocumentError(
+          "conflict",
+          `Source file changed between inspect and open: ${localPath}`,
+          "",
+          -1,
+          "open",
+          { resource: localPath },
+        );
+      }
+      importedSource = {
+        path: localPath,
+        realPath,
+        dev: beforeStat.dev,
+        ino: beforeStat.ino,
+      };
+    } else if (isFileHandle(input)) {
+      const handleStat = await input.stat();
+      importedSource = {
+        path: "",
+        realPath: "",
+        dev: handleStat.dev,
+        ino: handleStat.ino,
+      };
+    }
+    const maxBytes =
+      options?.maxBytes !== undefined
+        ? assertValidByteBudget(options.maxBytes, "maxBytes")
+        : maxNodeByteBudget;
+    const bytes = await readMarkupBytes(
+      effectiveInput,
+      maxBytes,
+      options?.signal,
+    );
+    const importOpts: DocxImportMarkupOptions = {
+      kind: markupKind,
+      ...(filename !== undefined ? { filename } : {}),
+      ...(options?.maxBytes !== undefined
+        ? { maxBytes: options.maxBytes }
+        : {}),
+      ...(options?.maxChars !== undefined
+        ? { maxChars: options.maxChars }
+        : {}),
+      ...(options?.maxDepth !== undefined
+        ? { maxDepth: options.maxDepth }
+        : {}),
+      ...(options?.maxNodes !== undefined
+        ? { maxNodes: options.maxNodes }
+        : {}),
+      ...(options?.maxParagraphs !== undefined
+        ? { maxParagraphs: options.maxParagraphs }
+        : {}),
+      ...(options?.maxImages !== undefined
+        ? { maxImages: options.maxImages }
+        : {}),
+      ...(options?.maxImageBytes !== undefined
+        ? { maxImageBytes: options.maxImageBytes }
+        : {}),
+      ...(options?.fonts !== undefined ? { fonts: options.fonts } : {}),
+      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
+      ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+      ...(options?.plugins !== undefined ? { plugins: options.plugins } : {}),
+    };
+    doc = await Docx.importMarkup(bytes, importOpts);
+    if (importedSource !== undefined) {
+      attachSessionImportedSourceIdentity(doc, importedSource);
+    }
+  } else {
+    if (
+      !canOpenQuickReport(quick, options?.password) ||
+      quick.format === "unknown" ||
+      quick.format === "markdown" ||
+      quick.format === "html"
+    ) {
+      throw unopenableError(quick);
+    }
+    doc = await openByFormat(
+      quick.format,
+      effectiveInput,
+      buildOpenOptions(options),
+    );
+  }
+
   attachSessionQuickReport(doc, quick);
   if (readerSnapshot && isRandomAccessReader(input)) {
     try {
@@ -632,12 +865,17 @@ export async function openDocument(
   }
   if (localPath !== undefined && beforeStat !== undefined) {
     const postStat = await stat(localPath).catch(() => undefined);
+    const postRealPath =
+      importedSource !== undefined
+        ? await realpath(localPath).catch(() => undefined)
+        : undefined;
     if (
       !postStat ||
       postStat.dev !== beforeStat.dev ||
       postStat.ino !== beforeStat.ino ||
       postStat.mtimeMs !== beforeStat.mtimeMs ||
-      postStat.size !== beforeStat.size
+      postStat.size !== beforeStat.size ||
+      (importedSource !== undefined && postRealPath !== importedSource.realPath)
     ) {
       await doc.close().catch(() => undefined);
       throw new DocumentError(

@@ -1,0 +1,46 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/async@0.22.4/shell",
+}
+----
+
+///|
+async fn main {
+  @shell.Cmd("moon", ["run", "tools/prepare-dependencies.mbtx"])
+  .output()
+  .check()
+  @shell.Cmd(
+    "moon",
+    ["build", "--target", "native", "--release", "src/capi"],
+    cwd="modules/ffi-native",
+  )
+  .output()
+  .check()
+  let candidates = [
+    "_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
+    "_build/native/release/build/wasmoffice/ffi-native/capi/libcapi.a",
+    "modules/ffi-native/_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
+    "modules/ffi-native/_build/native/release/build/capi/capi.a",
+    "modules/ffi-native/_build/native/release/build/ffi-native/capi/capi.a",
+    "modules/ffi-native/_build/native/release/build/capi/libcapi.a",
+    "modules/ffi-native/_build/native/release/build/ffi-native/capi/libcapi.a",
+  ]
+  let mut found : String? = None
+  for path in candidates {
+    if @fs.exists(path) {
+      found = Some(path)
+      break
+    }
+  }
+  guard found is Some(src_path) else {
+    fail("Could not find built native capi archive under modules/ffi-native/_build/native/release/build")
+  }
+  let out_dir = "modules/ffi-native/_build/native/release"
+  let out_path = out_dir + "/libwasmoffice_native.a"
+  @fs.mkdir(out_dir, recursive=true, allow_exist=true)
+  let bytes = @fs.read_file(src_path).binary()
+  @fs.write_file(out_path, bytes)
+  println("Built native archive: \{out_path} (\{bytes.length()} bytes) from \{src_path}")
+}

@@ -260,6 +260,14 @@ export class SpreadsheetEditor {
       this.listeners.signal,
       {
         zoom: this,
+        documentId: () => this.contentVersion ?? "xlsx",
+        fetchPageGeometryIndex: (binding) =>
+          client.execute({
+            operation: "xlsxPageGeometryIndex",
+            revision: binding.revision,
+            sheet: this.state.sheet,
+            page: binding.page,
+          }),
         shapeTextSelected: (selection) => this.shapeText.seed(selection),
         current: () => ({
           query: this.state,

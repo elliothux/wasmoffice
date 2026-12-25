@@ -1,6 +1,6 @@
 # 文档索引
 
-项目处于 WIP。npm 已发布 [九包 `0.0.1`](p30-sdk-distribution.md#npm-001-发布记录)。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
+项目处于 WIP。当前发布候选为 [14 包 `0.0.3`](p30-sdk-distribution.md#npm-003-发布记录)（上一已发布基线为 [九包 `0.0.2`](p30-sdk-distribution.md#npm-002-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
 阶段 P0–P25 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
@@ -52,29 +52,29 @@
 | P23 | [Web 命令与 React SDK](implemented/p23-web-commands-and-react.md) | `implemented`。共享命令注册表、统一 `mountWebEditor`、React 19 `ref`/StrictMode 与保存确认屏障 |
 | P24 | [Node.js 与 React SDK 本地交付](implemented/p24-sdk-local-delivery.md) | `implemented`。9 个同版 `0.0.1` 归档、隔离安装、`wasmoffice-assets` 校验与四格式跨端往返 |
 | P25 | [XLSX 大表回访、局部编辑与流式保存](implemented/p25-xlsx-sparse-streaming.md) | `implemented`。压缩/存储远行恢复点、稀疏局部编辑与重算、256 KiB 分块流式写回及 HTTP/崩溃恢复 |
+| P26 | [统一文档 API 与格式识别](implemented/p26-unified-document-api.md) | `implemented`。`inspect.wasm`、`inspect`/`openDocument`、统一 `OfficeEditor`/`OfficeViewer`（已随 `0.0.2` 发布） |
+| P27 | [无 DOM 绘制与缩略图](implemented/p27-headless-rendering.md) | `implemented`。纯 CPU `render`、`renderThumbnail` 与 `renderPages`（已随 `0.0.2` 发布） |
+| P28 | [结构化提取、遍历、搜索与定位](implemented/p28-structured-extraction.md) | `implemented`。流式 `blocks`/`rows`/`searchText` 与四格式 `reveal()`（已随 `0.0.2` 发布） |
+| P29 | [运行时兼容与第三方嵌入](implemented/p29-runtime-embedding.md) | `implemented`：`probeRuntime`、`staticAssets`/`cdnAssets`、`host-bridge` 与 `contentVersion`（WebView2/Safari/WKWebView 未测） |
+| P31 | [分页复用、视口资源与交互](implemented/p31-viewport-interaction.md) | `implemented`：500 页局部收敛、PPTX/PDF 视口预算固定与四格式 `PageGeometryIndex`（工作树已验证，未发布 npm） |
+| P32 | [Markdown 与 HTML 文件导入](implemented/p32-markup-import.md) | `implemented`：UTF-8 `.md`/`.html`/`.htm` 安全导入、诊断定位与另存 DOCX（工作树已验证，未发布 npm） |
+| P33 | [跨格式模板与批量生成](implemented/p33-template-automation.md) | `implemented`：四格式编译模板、共享 `notesSlide` 保留与 Node 有界并发批量生成（工作树已验证，未发布 npm） |
+| P34 | [原子批量编辑与宿主插件](implemented/p34-atomic-batches-and-plugins.md) | `implemented`：四格式原子批次/崩溃重放与三层插件体系（工作树已验证，未发布 npm） |
+| P35 | [文档比较与差异定位](implemented/p35-document-diff.md) | `implemented`：DOCX 只读差异导航、XLSX 同值公式与 PPTX 移动配对（工作树已验证，未发布 npm） |
+| P36 | [本地审计与 AI 修改审阅](implemented/p36-reviewable-ai-edits.md) | `implemented`：四格式只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 插件包（工作树已验证，未发布 npm） |
+| P37 | [原生字节接口与 CLI](implemented/p37-native-cli.md) | `implemented`：C ABI 静态库、12 函数头文件与六子命令 CLI（工作树已验证，未发布二进制） |
+| P38 | [Rust 宿主与原生绘制](implemented/p38-native-raster.md) | `implemented`：`wasmoffice-host`、`tiny-skia` 25/25 操作码栅格器与三方像素对比（工作树已验证，未发布 crates.io） |
+| P39 | [Agent 工具、MCP 与 Copilot](implemented/p39-agent-tools.md) | `implemented`：四生态包、5 份技能、Worker `/mcp` 与演示稿出图审计（工作树已验证，未发布 npm/部署；AI 公式待 P43） |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
 
 ## 待实现产品阶段
 
-从 [P26](p26-unified-document-api.md) 开始统一 Node 与 Web 入口。P24 尚未覆盖的四格式全量默认资源浏览器编辑、真实会话部分消费保存流由 [P30](p30-sdk-distribution.md) 补验。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
+[P30](p30-sdk-distribution.md) 的 npm 九包 `0.0.2` 与 Cloudflare 自动部署已上线，14 包 `0.0.3` 候选待发布；其他语言渠道仍延后。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P26 | [统一文档 API 与格式识别](p26-unified-document-api.md) | `planned` |
-| P27 | [无 DOM 绘制与缩略图](p27-headless-rendering.md) | `planned` |
-| P28 | [结构化提取、遍历、搜索与定位](p28-structured-extraction.md) | `planned` |
-| P29 | [运行时兼容与第三方嵌入](p29-runtime-embedding.md) | `planned` |
-| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `planned` |
-| P31 | [分页复用、视口资源与交互](p31-viewport-interaction.md) | `planned` |
-| P32 | [Markdown 与 HTML 文件导入](p32-markup-import.md) | `planned` |
-| P33 | [跨格式模板与批量生成](p33-template-automation.md) | `planned` |
-| P34 | [原子批量编辑与宿主插件](p34-atomic-batches-and-plugins.md) | `planned` |
-| P35 | [文档比较与差异定位](p35-document-diff.md) | `planned` |
-| P36 | [本地审计与 AI 修改审阅](p36-reviewable-ai-edits.md) | `planned` |
-| P37 | [原生字节接口与 CLI](p37-native-cli.md) | `planned` |
-| P38 | [Rust 宿主与原生绘制](p38-native-raster.md) | `planned` |
-| P39 | [Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | `planned` |
+| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.2` 与 Cloudflare 已上线，`0.0.3` 候选中；其他渠道延后） |
 | P40 | [OCR、校对与引文服务](p40-host-providers.md) | `planned` |
 | P41 | [PDF 验签与增量签署](p41-pdf-signatures.md) | `planned` |
 | P42 | [按需导入器与外部格式](p42-external-importers.md) | `planned` |
@@ -107,7 +107,7 @@
 | --- | --- | --- |
 | G2 | [测试流水线与 Agent 改进闭环](implemented/g2-test-pipeline.md) | `implemented`：授权的本地 A–F、双路径报告、受控恢复、性能及 Docker 验收；不包含远端启用或盲测 |
 
-[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作。Node 无 DOM 绘制见 [P27](p27-headless-rendering.md)。CLI 与 Rust 原生绘制分别见 [P37](p37-native-cli.md) 和 [P38](p38-native-raster.md)。测试实现、数据与详细证据在私有 `test-lab/`。
+[P7](implemented/p7-pdf-input.md) 与 [P8](implemented/p8-pdf-operations.md) 已完成限定 PDF 输入和操作。Node 无 DOM 绘制见 [P27](implemented/p27-headless-rendering.md)。CLI 与 Rust 原生绘制分别见 [P37](implemented/p37-native-cli.md) 和 [P38](implemented/p38-native-raster.md)。测试实现、数据与详细证据在私有 `test-lab/`。
 
 索引只维护入口与状态；产品合同归所属方案，文档规则归维护规范。历史测试结果不代表当前工作树已经验收。
 

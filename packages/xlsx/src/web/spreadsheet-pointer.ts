@@ -16,9 +16,18 @@ import {
 } from "./spreadsheet-drawing-pointer.js";
 import { SpreadsheetSlicers } from "./spreadsheet-slicers.js";
 import { SpreadsheetHeaders } from "./spreadsheet-headers.js";
+import type {
+  PageGeometryBinding,
+  PageGeometryIndexCache,
+  ProtocolPageGeometryIndex,
+} from "@wasmoffice/web-core/page-geometry-index";
 
 export interface PointerHost {
   zoom: Parameters<typeof bindViewportPinch>[1];
+  documentId?(): string;
+  fetchPageGeometryIndex?(
+    binding: PageGeometryBinding,
+  ): Promise<ProtocolPageGeometryIndex | undefined>;
   current(): {
     query: XlsxQuery;
     layout: XlsxViewport | undefined;
@@ -61,6 +70,12 @@ interface Drag {
 export class SpreadsheetPointer {
   get slicerHover(): { object: string; index: number } | undefined {
     return this.dragging ? undefined : this.slicers.hover;
+  }
+  get geometryIndexCache(): PageGeometryIndexCache {
+    return this.drawings.geometryIndexCache;
+  }
+  ensurePageGeometryIndex(page?: number) {
+    return this.drawings.ensurePageGeometryIndex(page);
   }
   get dragging(): boolean {
     return (
@@ -421,6 +436,7 @@ export class SpreadsheetPointer {
       );
   }
   drawAngleSelection(layout: XlsxViewport): void {
+    this.drawings.syncGeometryIndex(this.host.current().query, layout);
     if (this.drawings.update(this.slicers.active, layout)) {
       this.handle.hidden = true;
     } else if (this.geometry) {
@@ -428,6 +444,8 @@ export class SpreadsheetPointer {
     }
   }
   syncDrawingLayout(): void {
+    const now = this.host.current();
+    this.drawings.syncGeometryIndex(now.query, now.layout);
     this.cells.viewChanged();
     this.headers.update();
     this.slicers.update(this.drawings.active);
@@ -436,6 +454,8 @@ export class SpreadsheetPointer {
     else if (this.geometry) this.update(this.geometry);
   }
   update(geometry: XlsxSelectionGeometry): void {
+    const now = this.host.current();
+    this.drawings.syncGeometryIndex(now.query, now.layout);
     this.cells.viewChanged();
     this.headers.update();
     this.slicers.update(this.drawings.active);
@@ -445,7 +465,6 @@ export class SpreadsheetPointer {
       this.handle.hidden = true;
       return;
     }
-    const now = this.host.current();
     if (this.drag) {
       if (
         this.drag.source &&

@@ -1,0 +1,73 @@
+///|
+fn p31_p35_operations() -> Array[@common.OperationSpec] {
+  [
+    dop(
+      "docxPageGeometryIndex",
+      "DocxPageGeometryIndexRequest",
+      "PageGeometryIndex",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "importDocxMarkup",
+      "ImportDocxMarkupRequest",
+      "ImportDocxMarkupResult",
+      access=Lifecycle,
+      revision=NoRevision,
+      attachments=[{ field: "bytes", limit: "fileBytes", }],
+    ),
+    dop(
+      "compileDocxTemplate",
+      "CompileDocxTemplateRequest",
+      "CompileDocxTemplateResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "generateDocxTemplate",
+      "GenerateDocxTemplateRequest",
+      "GenerateDocxTemplateResult",
+      access=ReadOnly,
+      revision=NoRevision,
+      attachments=[{ field: "images", limit: "imageBytes", }],
+      decode=OutputBytesField("bytes"),
+    ),
+    dop(
+      "executeBatchDocx",
+      "ExecuteBatchDocxRequest",
+      "ExecuteBatchDocxResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+      attachments=[{ field: "attachments", limit: "imageBytes", }],
+    ),
+    dop(
+      "compareDocx",
+      "CompareDocxRequest",
+      "CompareDocxResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+      attachments=[{ field: "rightBytes", limit: "fileBytes", }],
+    ),
+    dop(
+      "getDocxDiffPage",
+      "GetDocxDiffPageRequest",
+      "DiffPageResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+    dop(
+      "docxDiffGeometry",
+      "DocxDiffGeometryRequest",
+      "DocxDiffGeometryResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "closeDocxDiff",
+      "CloseDocxDiffRequest",
+      "CloseDocxDiffResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+  ]
+}

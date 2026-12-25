@@ -14,15 +14,23 @@ import {
 } from "./inspect.js";
 import type {
   NodeCallOptions,
-  NodeCreateOptions,
   NodeOpenInput,
-  NodeOpenOptions,
   NodeSaveBytesOptions,
   NodeSaveOptions,
   NodeSaveTarget,
   NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
+import {
+  NodeSessionHandle,
+  registerSessionOwner,
+  type NodeCreateWithPluginsOptions,
+  type NodeOpenWithPluginsOptions,
+  type TransactionBuilder,
+  type TransactionOptions,
+  type TransactionPreview,
+  type TransactionResult,
+} from "./pool.js";
+import type { PluginCommandRecord } from "./plugins.js";
 import {
   renderPages,
   renderTarget,
@@ -60,6 +68,9 @@ export interface PdfSearchHit {
   readonly quads: readonly (readonly number[])[];
 }
 
+export type PdfCreateOptions = NodeCreateWithPluginsOptions;
+export type PdfOpenOptions = NodeOpenWithPluginsOptions;
+
 /** High-level Node.js SDK session for PDF documents. */
 export class Pdf {
   readonly format = "pdf" as const;
@@ -70,14 +81,14 @@ export class Pdf {
     registerSessionOwner(this, handle);
   }
 
-  static async create(options?: NodeCreateOptions): Promise<Pdf> {
+  static async create(options?: PdfCreateOptions): Promise<Pdf> {
     const { handle } = await NodeSessionHandle.create("pdf", options);
     return new Pdf(handle);
   }
 
   static async open(
     input: NodeOpenInput,
-    options?: NodeOpenOptions,
+    options?: PdfOpenOptions,
   ): Promise<Pdf> {
     const { handle } = await NodeSessionHandle.open("pdf", input, options);
     return new Pdf(handle);
@@ -201,18 +212,43 @@ export class Pdf {
           pages,
           degrees,
         },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(next.revision);
       return next.revision;
     }, options);
   }
 
+  transaction<TCommand extends PluginCommandRecord = PluginCommandRecord>(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.transaction<TCommand>(label, fn, options);
+  }
+
+  previewTransaction<
+    TCommand extends PluginCommandRecord = PluginCommandRecord,
+  >(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionPreview> {
+    return this.handle.previewTransaction<TCommand>(label, fn, options);
+  }
+
+  commitPreview(
+    preview: TransactionPreview,
+    options?: NodeCallOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.commitPreview(preview, options);
+  }
+
   undo(options?: NodeCallOptions): Promise<number> {
     return this.handle.runExclusive(async (tx) => {
       const query = await tx.executeRaw<PdfQuery>(
         { operation: "undoPdf", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(query.revision);
       return query.revision;
@@ -223,7 +259,7 @@ export class Pdf {
     return this.handle.runExclusive(async (tx) => {
       const query = await tx.executeRaw<PdfQuery>(
         { operation: "redoPdf", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(query.revision);
       return query.revision;

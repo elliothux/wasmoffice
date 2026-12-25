@@ -2,6 +2,11 @@ import { memo, useRef } from "react";
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { EditorCommandProvider } from "./commands.js";
 import { messages } from "./messages.js";
+import {
+  dispatchPluginShortcut,
+  PluginCanvasOverlay,
+  PluginLifecycleBridge,
+} from "./plugin-host.js";
 import type { EditorHost } from "./types.js";
 import { useEditorSlice } from "./use-editor-slice.js";
 import {
@@ -126,7 +131,6 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
               snapshot?.composition
             )
               return;
-            if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
             const target = event.nativeEvent.composedPath()[0];
             if (!(target instanceof HTMLElement)) return;
             const root = target.getRootNode();
@@ -136,6 +140,8 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
               root.activeElement !== target
             )
               return;
+            if (dispatchPluginShortcut(controller, event.nativeEvent)) return;
+            if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
             const key = event.key.toLowerCase();
             if (key === "s") {
               event.preventDefault();
@@ -217,6 +223,11 @@ export const EditorShell = memo(function EditorShell<E extends EditorHost>(
               <ProductRegion {...props} slot="before-surface" />
               <SurfaceRegion {...props} />
               <ProductRegion {...props} slot="below-surface" />
+              <PluginCanvasOverlay
+                controller={controller}
+                portal={props.portal}
+              />
+              <PluginLifecycleBridge controller={controller} />
               <Loading controller={controller} />
             </div>
             <ShellSlot {...props} name="properties">

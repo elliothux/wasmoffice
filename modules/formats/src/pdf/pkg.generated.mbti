@@ -4,10 +4,11 @@ package "wasmoffice/formats/pdf"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
-  "moonbitlang/pdflite",
-  "moonbitlang/pdflite/syntax",
   "wasmoffice/core/failure",
+  "wasmoffice/formats/internal/template",
   "wasmoffice/layout",
+  "wasmoffice/pdflite",
+  "wasmoffice/pdflite/syntax",
 }
 
 // Values
@@ -108,6 +109,33 @@ pub struct PdfAnnotationThread {
   entries : Array[PdfAnnotationReply]
 }
 pub fn PdfAnnotationThread::to_json(Self) -> @json.Json
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PdfBatchResult {
+  committed : Bool
+  dryRun : Bool
+  changed : Bool
+  revision : Int32
+  appliedSteps : Int32
+  candidateBytes : Bytes?
+  summary : @json.Json
+  state : @json.Json
+  error : PdfBatchStepError?
+}
+pub fn PdfBatchResult::to_json(Self) -> @json.Json
+pub fn PdfBatchResult::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PdfBatchStepError {
+  stepIndex : Int32
+  operation : String
+  code : String
+  message : String
+  part : String
+  offset : Int32
+}
+pub fn PdfBatchStepError::to_json(Self) -> @json.Json
+pub fn PdfBatchStepError::to_repr(Self) -> @debug.Repr
 
 #derive(@json.ToJson)
 pub(all) struct PdfBudget {
@@ -561,11 +589,15 @@ pub fn PdfSession::add_stamp_annotation(Self, Int32, String, PdfAnnotationStyle,
 pub fn PdfSession::add_text(Self, Int32, Array[String], PdfTextSpec, @layout.TextProbe, Map[String, String], replace_numbers? : Bool) -> @json.Json raise @failure.Failure
 pub fn PdfSession::annotation_details(Self, Int32, String, String) -> PdfAnnotationDetails raise @failure.Failure
 pub fn PdfSession::annotation_thread(Self, Int32, String, String) -> PdfAnnotationThread raise @failure.Failure
+pub fn PdfSession::audit(Self, Int32, page? : Int32?, max_findings? : Int32, max_objects? : Int32, max_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn PdfSession::begin_range_save(Self, Int32) -> PdfRangeSave raise @failure.Failure
 pub fn PdfSession::cancel_preview_read(Self) -> Unit
 pub fn PdfSession::change_annotation(Self, Int32, String, String, String, Bool) -> @json.Json raise @failure.Failure
 pub fn PdfSession::change_source_object(Self, Int32, String, String, PdfPlacement?, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn PdfSession::clone_candidate(Self) -> Self raise @failure.Failure
 pub fn PdfSession::close(Self) -> Unit
+pub fn PdfSession::compile_template(Self, missing? : @template.MissingPolicy, limits? : @template.TemplateLimits, bindings? : @json.Json) -> PdfTemplatePlan raise @failure.Failure
+pub fn PdfSession::compile_template_opts(Self, missing? : String, max_depth? : Int32, max_expanded_units? : Int32, max_decoded_image_bytes? : Int32, max_output_bytes? : Int32, bindings? : @json.Json) -> PdfTemplatePlan raise @failure.Failure
 pub fn PdfSession::create(Double, Double, PdfBudget) -> Self raise @failure.Failure
 pub fn PdfSession::create_field(Self, Int32, String, PdfFieldDesign, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::crop_image(Self, Int32, String, String, PdfImageCrop, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
@@ -578,6 +610,7 @@ pub fn PdfSession::delete_object(Self, Int32, String, String, @layout.TextProbe,
 pub fn PdfSession::delete_pages(Self, Int32, Array[String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::duplicate_field(Self, Int32, String, String, Double, Double) -> @json.Json raise @failure.Failure
 pub fn PdfSession::edit_annotation(Self, Int32, String, String, PdfAnnotationStyle, appearance? : PdfAnnotationAppearance) -> @json.Json raise @failure.Failure
+pub fn PdfSession::execute_batch(Self, Int32, String, Array[@json.Json], attachments? : Array[Bytes], dry_run? : Bool) -> PdfBatchResult raise @failure.Failure
 pub fn PdfSession::export_redaction(Self, Int32, Array[PdfRedactionRegion], @layout.TextProbe, Map[String, String], decoded? : @layout.Images) -> (Bytes, Array[String]) raise @failure.Failure
 pub fn PdfSession::export_text(Self, Int32, Array[String], String, @layout.TextProbe, Map[String, String], decoded? : @layout.Images) -> (Bytes, Array[String]) raise @failure.Failure
 pub fn PdfSession::extract(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> PdfText raise @failure.Failure
@@ -598,9 +631,11 @@ pub fn PdfSession::nup_pages(Self, Int32, Array[String], Int32, Int32, Double, D
 pub fn PdfSession::objects(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> PdfObjects raise @failure.Failure
 pub fn PdfSession::open(Bytes, PdfBudget, password? : String?) -> Self raise @failure.Failure
 pub fn PdfSession::open_range_recovery(Bytes, PdfBudget) -> Self raise @failure.Failure
+pub fn PdfSession::outline(Self, Int32, max_entries? : Int32) -> @json.Json raise @failure.Failure
 pub fn PdfSession::permissions(Self) -> PdfPermissions
 pub fn PdfSession::preview_redaction(Self, Int32, Array[PdfRedactionRegion], @layout.TextProbe, Map[String, String], decoded? : @layout.Images) -> PdfRedactionPreview raise @failure.Failure
 pub fn PdfSession::query(Self) -> @json.Json raise @failure.Failure
+pub fn PdfSession::read_scope(Self, Int32, page? : Int32?, page_id? : String?, max_objects? : Int32, max_bytes? : Int32, cursor? : String?) -> @json.Json raise @failure.Failure
 pub fn PdfSession::release_view(Self, Int32) -> Unit
 pub fn PdfSession::rename_field(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn PdfSession::render_response(Self, Int32, String, @layout.TextProbe, Map[String, String], @layout.Images, activate? : Bool, reuse? : Bool, save_scene~ : (Bytes) -> Int32, outline_delta? : (@json.Json) -> String) -> String raise @failure.Failure
@@ -626,6 +661,36 @@ pub fn PdfSession::split_page(Self, Int32, String, Array[PdfPlacement]) -> @json
 pub fn PdfSession::split_page_grid(Self, Int32, String, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn PdfSession::undo_edit(Self, Int32, Bool) -> @json.Json raise @failure.Failure
 pub fn PdfSession::update_field_design(Self, Int32, String, PdfFieldDesign, Array[PdfFieldWidgetDesign], @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PdfTemplateBinding {
+  field : String
+  fieldId : String
+  path : String
+  segments : Array[String]
+  kind : String
+  required : Bool
+  page : String
+  widget : Int32
+}
+pub fn PdfTemplateBinding::to_json(Self) -> @json.Json
+pub fn PdfTemplateBinding::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct PdfTemplatePlan {
+  sourceBytes : Bytes
+  bindings : Array[PdfTemplateBinding]
+  schema : Array[@template.TemplateSchemaField]
+  diagnostics : Array[@template.TemplateDiagnostic]
+  missing : @template.MissingPolicy
+  limits : @template.TemplateLimits
+}
+pub fn PdfTemplatePlan::diagnostics_json(Self) -> @json.Json
+pub fn PdfTemplatePlan::generate(Self, @json.Json, images? : Map[String, Bytes], budget? : PdfBudget, missing? : @template.MissingPolicy, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, Array[@template.TemplateDiagnostic]) raise @failure.Failure
+pub fn PdfTemplatePlan::generate_opts(Self, @json.Json, missing? : String, max_depth? : Int32, max_expanded_units? : Int32, max_decoded_image_bytes? : Int32, max_output_bytes? : Int32, timezone_offset_minutes? : Int32, default_date? : String) -> (Bytes, @json.Json) raise @failure.Failure
+pub fn PdfTemplatePlan::schema_json(Self) -> @json.Json
+pub fn PdfTemplatePlan::to_json(Self) -> @json.Json
+pub fn PdfTemplatePlan::to_repr(Self) -> @debug.Repr
 
 #derive(@json.ToJson)
 pub struct PdfText {

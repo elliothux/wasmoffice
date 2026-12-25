@@ -70,6 +70,24 @@ type ParentRpcMessage =
       readonly date?: string;
     }
   | {
+      readonly id: number;
+      readonly action: "importMarkup";
+      readonly sessionId: number;
+      readonly format: "docx";
+      readonly bytes: Uint8Array;
+      readonly kind?: "markdown" | "html";
+      readonly filename?: string;
+      readonly maxBytes?: number;
+      readonly maxChars?: number;
+      readonly maxDepth?: number;
+      readonly maxNodes?: number;
+      readonly maxParagraphs?: number;
+      readonly maxImages?: number;
+      readonly maxImageBytes?: number;
+      readonly fonts?: readonly FontPayload[];
+      readonly profile?: Readonly<Record<string, string>>;
+    }
+  | {
       readonly kind?: "rpc";
       readonly id: number;
       readonly action: "openRanged";
@@ -560,6 +578,54 @@ async function handleRequest(
             ...(msg.password !== undefined ? { password: msg.password } : {}),
           });
         }
+        return { sessionId: msg.sessionId, result };
+      } catch (error) {
+        sessions.delete(msg.sessionId);
+        session.close();
+        throw error;
+      }
+    }
+    case "importMarkup": {
+      const session = await instantiateFormat(msg.format);
+      if (signal.aborted || cancelledRpcs.has(msg.id)) {
+        session.close();
+        throw abortedError();
+      }
+      const entry: SessionEntry = {
+        format: msg.format,
+        session,
+        sourceSize: undefined,
+        bundledFontsLoaded: false,
+        bundledProfile: null,
+        customProfile: {},
+        queue: Promise.resolve(),
+        bufferedSaveChunk: null,
+      };
+      registerSession(msg.sessionId, entry);
+      try {
+        await ensureFonts(entry, msg.fonts, msg.profile, false);
+        if (signal.aborted || cancelledRpcs.has(msg.id)) {
+          throw abortedError();
+        }
+        const s = session as FoundationSession;
+        const result = s.execute({
+          operation: "importDocxMarkup",
+          budget: s.defaultBudget(),
+          bytes: msg.bytes,
+          ...(msg.kind !== undefined ? { kind: msg.kind } : {}),
+          ...(msg.filename !== undefined ? { filename: msg.filename } : {}),
+          ...(msg.maxBytes !== undefined ? { maxBytes: msg.maxBytes } : {}),
+          ...(msg.maxChars !== undefined ? { maxChars: msg.maxChars } : {}),
+          ...(msg.maxDepth !== undefined ? { maxDepth: msg.maxDepth } : {}),
+          ...(msg.maxNodes !== undefined ? { maxNodes: msg.maxNodes } : {}),
+          ...(msg.maxParagraphs !== undefined
+            ? { maxParagraphs: msg.maxParagraphs }
+            : {}),
+          ...(msg.maxImages !== undefined ? { maxImages: msg.maxImages } : {}),
+          ...(msg.maxImageBytes !== undefined
+            ? { maxImageBytes: msg.maxImageBytes }
+            : {}),
+        });
         return { sessionId: msg.sessionId, result };
       } catch (error) {
         sessions.delete(msg.sessionId);

@@ -1,5 +1,11 @@
 import type { GestureOutline } from "@wasmoffice/web-core/gesture-overlay";
 import {
+  LocalDragPreview,
+  PageGeometryIndexCache,
+  type PageGeometryBinding,
+  type ProtocolPageGeometryIndex,
+} from "@wasmoffice/web-core/page-geometry-index";
+import {
   PresentationDragPreview,
   presentationGesturePreview,
   tableDividerLine,
@@ -21,6 +27,8 @@ import {
 } from "./presentation-marquee.js";
 export { presentationGestureKind, presentationHandle };
 import type {
+  PptxHit,
+  PptxObject,
   PptxPoint,
   PptxPointerPreview,
   PptxGeometry,
@@ -64,6 +72,10 @@ interface GestureHost {
   geometry(): PptxGeometry | undefined;
   layoutId(): number;
   scale(): number;
+  documentId?(): string;
+  fetchPageGeometryIndex?(
+    binding: PageGeometryBinding,
+  ): Promise<ProtocolPageGeometryIndex | undefined>;
   select(selection: PptxSelection, signal?: AbortSignal): Promise<void>;
   focus(): void;
   changed(state: PptxQuery, relayout?: boolean): Promise<void>;
@@ -82,8 +94,17 @@ interface GestureHost {
 
 /** Share the editor queue and core candidates across text, objects and guides. */
 export class PresentationGestures {
+  readonly geometryIndexCache = new PageGeometryIndexCache({
+    objectTransformSpace: "object-local",
+    tableBoundsSpace: "table-local",
+  });
+  private readonly localDrag = new LocalDragPreview();
   private gesture: PresentationGesture | undefined;
   private readonly nativePreview: PresentationDragPreview;
+  private geometryFetch:
+    | { key: string; promise: Promise<ProtocolPageGeometryIndex | undefined> }
+    | undefined;
+  private geometryGeneration = 0;
   constructor(
     private readonly client: PptxClient,
     private readonly profile: Record<string, string>,
@@ -114,11 +135,78 @@ export class PresentationGestures {
   reset(restorePreview = true): void {
     const dragging = this.dragging;
     this.nativePreview.reset();
+    this.localDrag.cancel();
     if (restorePreview) void this.host.paintNative().catch(this.host.fail);
     this.gesture = undefined;
     this.host.setMarquee?.(undefined);
     this.host.setPreview(undefined);
     if (dragging) this.host.publish();
+  }
+  syncGeometryIndex(state: PptxQuery, layoutId: number): void {
+    const documentId = this.host.documentId?.() ?? "pptx";
+    const current = this.geometryIndexCache.currentBinding;
+    if (
+      current &&
+      (current.documentId !== documentId ||
+        current.revision !== state.revision ||
+        current.layoutId !== layoutId)
+    ) {
+      this.invalidateGeometryIndex();
+    }
+  }
+  invalidateGeometryIndex(page?: number): void {
+    this.geometryGeneration++;
+    this.geometryFetch = undefined;
+    this.geometryIndexCache.invalidate(page);
+  }
+  ensurePageGeometryIndex(
+    slide = this.host.state().slide,
+  ): Promise<ProtocolPageGeometryIndex | undefined> {
+    const state = this.host.state();
+    const layoutId = this.host.layoutId();
+    this.syncGeometryIndex(state, layoutId);
+    const pageIndex = Math.max(
+      0,
+      state.slides.findIndex((item) => item.id === slide),
+    );
+    const binding: PageGeometryBinding = {
+      documentId: this.host.documentId?.() ?? "pptx",
+      revision: state.revision,
+      layoutId,
+      page: pageIndex,
+    };
+    const cached = this.geometryIndexCache.get(binding);
+    if (cached) return Promise.resolve(cached);
+    const fetcher = this.host.fetchPageGeometryIndex;
+    if (!fetcher) return Promise.resolve(undefined);
+    const key = `${binding.documentId}:${binding.revision}:${binding.layoutId}:${binding.page}`;
+    if (this.geometryFetch?.key === key) return this.geometryFetch.promise;
+    const generation = this.geometryGeneration;
+    const promise = fetcher(binding)
+      .then((index) => {
+        if (!index || generation !== this.geometryGeneration) return undefined;
+        const latest = this.host.state();
+        if (
+          latest.revision !== binding.revision ||
+          index.revision !== binding.revision ||
+          index.page !== binding.page
+        ) {
+          return undefined;
+        }
+        this.geometryIndexCache.set(
+          { ...binding, layoutId: index.layoutId },
+          index,
+        );
+        return index;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.geometryFetch?.promise === promise) {
+          this.geometryFetch = undefined;
+        }
+      });
+    this.geometryFetch = { key, promise };
+    return promise;
   }
   private displayedGeometry(state: PptxQuery): PptxGeometry | undefined {
     const geometry = this.host.geometry();
@@ -234,15 +322,151 @@ export class PresentationGestures {
               point,
               scale,
             );
-      const hit = handle
-        ? undefined
-        : await this.client.execute({
+      const tolerance = Math.min(72, 4 / scale);
+      const nearGuide =
+        !this.client.readOnly &&
+        !text &&
+        !extend &&
+        state.guides.visible &&
+        !state.guides.reason &&
+        state.guides.items.some(
+          ({ orientation, position }) =>
+            Math.abs(position - (orientation === "horz" ? point.y : point.x)) <=
+            Math.min(64, 4 / scale),
+        );
+      let hit: PptxHit | undefined;
+      if (!handle) {
+        const geometryIndex = await this.ensurePageGeometryIndex(state.slide);
+        if (
+          geometryIndex &&
+          !text &&
+          state.selection.mode !== "text" &&
+          !nearGuide &&
+          !state.readOnlyReason
+        ) {
+          const localTable = this.geometryIndexCache.hitTestTableCell(
+            point.x,
+            point.y,
+            geometryIndex.page,
+          );
+          if (!localTable) {
+            const slideById = new Map(
+              state.objects.map((item) => [item.id, item]),
+            );
+            const activeSelection = state.selection.object
+              ? slideById.get(state.selection.object)
+              : undefined;
+            const hasGroupContext =
+              state.selection.mode === "object" &&
+              Boolean(activeSelection?.parent);
+            const visibleWithGeometry = state.objects.filter(
+              (item) => !item.hidden && item.geometry !== null,
+            );
+            const visibleTargets = state.objects.filter(
+              (item) => !item.hidden && item.canvasSelectable,
+            );
+            const indexCoversVisible =
+              geometryIndex.objects.length === visibleWithGeometry.length;
+            if (!hasGroupContext && indexCoversVisible) {
+              const maxStrokeHalf = visibleTargets.reduce(
+                (max, obj) =>
+                  obj.appearance.stroke
+                    ? Math.max(max, obj.appearance.width / 2)
+                    : max,
+                0,
+              );
+              const broadTolerance = tolerance + maxStrokeHalf;
+              const broadObjects = this.geometryIndexCache.hitTestObjects(
+                point.x,
+                point.y,
+                geometryIndex.page,
+                broadTolerance,
+              );
+              const isExactObb = (obj: PptxObject): boolean => {
+                if (
+                  obj.parent ||
+                  !obj.canvasSelectable ||
+                  obj.connector ||
+                  obj.textFrame.upright
+                ) {
+                  return false;
+                }
+                if (obj.kind === "image") {
+                  return !obj.shapeAdjustments.preset;
+                }
+                if (obj.kind === "shape") {
+                  const hasVisibleFill = Boolean(
+                    obj.appearance.fill ||
+                    obj.appearance.gradient ||
+                    obj.appearance.imageFill,
+                  );
+                  return (
+                    obj.shapeAdjustments.preset === "rect" && hasVisibleFill
+                  );
+                }
+                return false;
+              };
+              const isSafeMissObject = (obj: PptxObject): boolean => {
+                if (obj.geometry === null || obj.connector) return false;
+                if (obj.textFrame.upright) return false;
+                if (obj.kind === "group" || obj.kind === "diagram") {
+                  return false;
+                }
+                if (obj.kind === "shape") {
+                  return (
+                    obj.shapeAdjustments.preset === "rect" ||
+                    obj.shapeAdjustments.preset === "ellipse"
+                  );
+                }
+                return obj.kind === "image" || obj.kind === "table";
+              };
+              if (broadObjects.length === 0) {
+                if (visibleTargets.every(isSafeMissObject)) {
+                  hit = {
+                    object: "",
+                    offset: 0,
+                    readOnlyReason: "",
+                    textReadOnlyReason: "",
+                  };
+                }
+              } else if (
+                broadObjects.every((candidate) => {
+                  if (candidate.kind === "table") return false;
+                  const slideObj = slideById.get(candidate.id);
+                  return slideObj !== undefined && isExactObb(slideObj);
+                })
+              ) {
+                const topExact = this.geometryIndexCache.hitTestObject(
+                  point.x,
+                  point.y,
+                  geometryIndex.page,
+                  0,
+                );
+                const slideObj = topExact
+                  ? slideById.get(topExact.id)
+                  : undefined;
+                if (slideObj && isExactObb(slideObj)) {
+                  hit = {
+                    object: slideObj.id,
+                    offset: 0,
+                    readOnlyReason: slideObj.readOnlyReason,
+                    textReadOnlyReason: slideObj.textReadOnlyReason,
+                  };
+                }
+              }
+            }
+          }
+        }
+        if (!hit) {
+          hit = await this.client.execute({
             operation: "hitPptx",
             layoutId: this.host.layoutId(),
             ...point,
-            tolerance: Math.min(72, 4 / scale),
+            tolerance,
             text: text || state.selection.mode === "text",
           });
+        }
+      }
       if (
         !this.client.readOnly &&
         !text &&
@@ -288,6 +512,7 @@ export class PresentationGestures {
                   ],
             token: { revision: next.revision, id: next.candidateId },
           };
+          this.localDrag.begin("guide", point.x, point.y);
           this.host.focus();
           return;
         }
@@ -327,6 +552,7 @@ export class PresentationGestures {
             state.objects.find((object) => object.id === hit.object),
           ),
         };
+        this.localDrag.begin(hit.object, point.x, point.y);
         return;
       }
       const selection = hit
@@ -397,6 +623,22 @@ export class PresentationGestures {
           this.host.canPreviewGroupRotation(),
         translationNode: standaloneShape ? object.id : pictureNode,
       };
+      const baseMatrix = object?.geometry?.matrix;
+      this.localDrag.begin(
+        object?.id ?? selected.selection.object,
+        point.x,
+        point.y,
+        baseMatrix
+          ? [
+              baseMatrix.a,
+              baseMatrix.b,
+              baseMatrix.c,
+              baseMatrix.d,
+              baseMatrix.e,
+              baseMatrix.f,
+            ]
+          : undefined,
+      );
     });
   }
   private moving(point: PptxPoint, gesture: PresentationGesture): boolean {
@@ -423,6 +665,7 @@ export class PresentationGestures {
       gesture.dragging = true;
       this.host.publish();
     }
+    this.localDrag.update(point.x, point.y);
     if (gesture.kind === "marquee") {
       this.host.setMarquee?.(marqueeRect(gesture.start, point));
     } else if (gesture.kind === "guide" || gesture.kind === "divider") {
@@ -598,8 +841,10 @@ export class PresentationGestures {
         return;
       }
       gesture.dragging = true;
-      const dx = point.x - start.x,
-        dy = point.y - start.y;
+      const previewDelta =
+        this.localDrag.update(point.x, point.y) && this.localDrag.commit();
+      const dx = previewDelta ? previewDelta.dx : point.x - start.x;
+      const dy = previewDelta ? previewDelta.dy : point.y - start.y;
       const revision = token?.revision ?? state.revision;
       gesture.token = undefined;
       const next =

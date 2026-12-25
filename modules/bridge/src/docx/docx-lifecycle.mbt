@@ -126,4 +126,5 @@ let lifecycle_handlers : Map[
       ),
     )
   },
+  "importDocxMarkup": (context, input) => context.import_docx_markup(input),
 }

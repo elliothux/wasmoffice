@@ -238,6 +238,15 @@ const viewCommands = new Set<XlsxCommand["operation"]>([
   "slicersXlsx",
   "timelinesXlsx",
   "threadsXlsx",
+  "xlsxPageGeometryIndex",
+  "compileXlsxTemplate",
+  "generateXlsxTemplate",
+  "compareXlsx",
+  "getXlsxDiffPage",
+  "closeXlsxDiff",
+  "outlineXlsx",
+  "readXlsxScope",
+  "auditXlsx",
 ]);
 
 const maxBlobSaveBytes = 64 * 1024 * 1024;

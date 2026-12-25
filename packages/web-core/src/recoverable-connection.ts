@@ -7,7 +7,12 @@ import type {
   WorkerControl,
 } from "./protocol.js";
 import type { SceneRasterClient } from "./raster-frame.js";
-import { isSource, readJournal, recoveryMode } from "./recovery-journal.js";
+import {
+  isSource,
+  readJournal,
+  recoveryMode,
+  stripEphemeralJournalFields,
+} from "./recovery-journal.js";
 import {
   checkpointInterval,
   packCheckpoint,
@@ -77,6 +82,7 @@ export class RecoverableConnection<
   private unsafe = false;
   private fallback = false;
   private replayed = false;
+  private replaying = false;
   private copy: RecoveryCopy | undefined;
   private identify: (() => Promise<string>) | undefined;
   private readonly listeners = new Set<() => void>();
@@ -96,6 +102,10 @@ export class RecoverableConnection<
 
   inputLimits(): Limits {
     return this.limits;
+  }
+
+  get isReplaying(): boolean {
+    return this.replaying;
   }
 
   get recoveryStatus(): RecoveryStatus {
@@ -330,7 +340,7 @@ export class RecoverableConnection<
       throw recoveryError("The command is unavailable during recovery");
     options?.signal?.throwIfAborted();
     const clock = new Date().toISOString();
-    const owned = structuredClone(command);
+    const owned = stripEphemeralJournalFields(structuredClone(command));
     const size = (await fingerprint(owned, options?.signal)).bytes;
     if (mode === "edit") {
       this.checkJournalBudget(
@@ -594,45 +604,55 @@ export class RecoverableConnection<
     journal: Journal,
     signal?: AbortSignal,
   ): Promise<Connection<Operation, Limits>> {
-    const candidate = await this.connect(signal);
+    this.replaying = true;
     try {
-      this.assertActive();
-      if (!this.source) throw recoveryError("Recovery source is unavailable");
-      const options = signal ? { signal } : undefined;
-      await candidate.request(
-        sourceAtClock(this.source, journal.head.sourceTime),
-        options,
-      );
-      for (const font of this.fonts) await candidate.request(font, options);
-      const origin = await this.readPoint(candidate);
-      if (!samePoint(origin, journal.head.origin))
-        throw recoveryError(
-          "Original document revision does not match the recovery checkpoint",
+      const candidate = await this.connect(signal);
+      try {
+        this.assertActive();
+        if (!this.source) throw recoveryError("Recovery source is unavailable");
+        const options = signal ? { signal } : undefined;
+        await candidate.request(
+          sourceAtClock(this.source, journal.head.sourceTime),
+          options,
         );
-      for (const { before, after, clock, command: edit } of journal.entries) {
-        signal?.throwIfAborted();
-        const point = await candidate.request(edit as Operation, options, [], {
-          before,
-          expected: after,
-          clock,
-        });
-        if (!validPoint(point) || !samePoint(point, after))
+        for (const font of this.fonts) await candidate.request(font, options);
+        const origin = await this.readPoint(candidate);
+        if (!samePoint(origin, journal.head.origin))
           throw recoveryError(
-            "Replayed command did not match its recovery receipt",
+            "Original document revision does not match the recovery checkpoint",
           );
-      }
-      if (!samePoint(await this.readPoint(candidate), journal.head.tail))
+        for (const { before, after, clock, command: edit } of journal.entries) {
+          signal?.throwIfAborted();
+          const point = await candidate.request(
+            edit as Operation,
+            options,
+            [],
+            {
+              before,
+              expected: after,
+              clock,
+            },
+          );
+          if (!validPoint(point) || !samePoint(point, after))
+            throw recoveryError(
+              "Replayed command did not match its recovery receipt",
+            );
+        }
+        if (!samePoint(await this.readPoint(candidate), journal.head.tail))
+          throw recoveryError(
+            "Candidate did not reach the confirmed recovery checkpoint",
+          );
+        this.assertActive();
+        return candidate;
+      } catch {
+        candidate.dispose(false);
+        signal?.throwIfAborted();
         throw recoveryError(
-          "Candidate did not reach the confirmed recovery checkpoint",
+          "Recovery validation failed. The original and recovery material were preserved.",
         );
-      this.assertActive();
-      return candidate;
-    } catch {
-      candidate.dispose(false);
-      signal?.throwIfAborted();
-      throw recoveryError(
-        "Recovery validation failed. The original and recovery material were preserved.",
-      );
+      }
+    } finally {
+      this.replaying = false;
     }
   }
 

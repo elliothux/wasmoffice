@@ -1,5 +1,11 @@
 import type { PdfPlacement } from "../core/pdf.js";
 import { PointerTransformSession } from "@wasmoffice/web-core/interaction-session";
+import {
+  LocalDragPreview,
+  PageGeometryIndexCache,
+  type PageGeometryBinding,
+  type ProtocolPageGeometryIndex,
+} from "@wasmoffice/web-core/page-geometry-index";
 
 export interface PdfObjectDragView {
   canvas: HTMLCanvasElement;
@@ -13,6 +19,9 @@ export interface PdfObjectDragOptions {
   /** Validate the draft and switch text objects to geometry editing. */
   beforeStart(): boolean;
   change(): void;
+  revision?(): number;
+  layoutId?(): number;
+  geometryIndex?(): PageGeometryIndexCache | undefined;
 }
 interface Gesture {
   pointer: number;
@@ -21,11 +30,18 @@ interface Gesture {
   startY: number;
   x: number;
   y: number;
+  revision: number | undefined;
+  layoutId: number | undefined;
 }
 
-/** A movable candidate box that commits on pointer release. */
+/** A movable candidate box that previews locally and commits once on pointer release. */
 export class PdfObjectDrag {
   readonly element = document.createElement("div");
+  readonly geometryIndexCache = new PageGeometryIndexCache({
+    objectTransformSpace: "page",
+    tableBoundsSpace: "page",
+  });
+  private readonly localDrag = new LocalDragPreview();
   private readonly events = new AbortController();
   private selected: { page: string; object: string } | undefined;
   private gesture: Gesture | undefined;
@@ -72,14 +88,29 @@ export class PdfObjectDrag {
         event.preventDefault();
         event.stopPropagation();
         const bounds = view.canvas.getBoundingClientRect();
+        const start = this.activeGeometryCache().screenToPage(
+          event.clientX,
+          event.clientY,
+          { zoom: view.scale, originX: bounds.left, originY: bounds.top },
+        );
         this.gesture = {
           pointer: event.pointerId,
           view,
-          startX: (event.clientX - bounds.left) / view.scale,
-          startY: (event.clientY - bounds.top) / view.scale,
+          startX: start.x,
+          startY: start.y,
           x: placement.x,
           y: placement.y,
+          revision: options.revision?.(),
+          layoutId: options.layoutId?.(),
         };
+        this.localDrag.begin(this.selected.object, start.x, start.y, [
+          1,
+          0,
+          0,
+          1,
+          placement.x,
+          placement.y,
+        ]);
         this.element.focus({ preventScroll: true });
         this.element.setPointerCapture(event.pointerId);
         options.change();
@@ -94,16 +125,38 @@ export class PdfObjectDrag {
       (event) => {
         if (event.pointerId !== this.gesture?.pointer) return;
         this.move(event);
-        const placement = this.preview.finish();
         const gesture = this.gesture;
+        const stale =
+          gesture !== undefined &&
+          ((gesture.revision !== undefined &&
+            options.revision !== undefined &&
+            options.revision() !== gesture.revision) ||
+            (gesture.layoutId !== undefined &&
+              options.layoutId !== undefined &&
+              options.layoutId() !== gesture.layoutId));
+        const committed = this.localDrag.commit();
+        const placement = this.preview.finish();
         this.release();
         if (
+          !stale &&
+          gesture &&
+          committed &&
+          (committed.dx !== 0 || committed.dy !== 0)
+        ) {
+          options.commit({
+            x: String(gesture.x + committed.dx),
+            y: String(gesture.y + committed.dy),
+          });
+        } else if (
+          !stale &&
           placement &&
           gesture &&
           (placement.x !== gesture.x || placement.y !== gesture.y)
-        )
+        ) {
           options.commit({ x: String(placement.x), y: String(placement.y) });
-        else this.cancel();
+        } else {
+          this.cancel();
+        }
       },
       { signal },
     );
@@ -163,6 +216,35 @@ export class PdfObjectDrag {
       placement.height > 0
     );
   }
+  syncPageGeometryIndex(binding: {
+    readonly documentId: string;
+    readonly revision: number;
+    readonly layoutId: number;
+  }): boolean {
+    const current = this.geometryIndexCache.currentBinding;
+    if (
+      current &&
+      (current.documentId !== binding.documentId ||
+        current.revision !== binding.revision ||
+        current.layoutId !== binding.layoutId)
+    ) {
+      this.geometryIndexCache.invalidate();
+      return true;
+    }
+    return false;
+  }
+  setPageGeometryIndex(
+    binding: PageGeometryBinding,
+    index: ProtocolPageGeometryIndex,
+  ): void {
+    this.geometryIndexCache.set(binding, index);
+  }
+  invalidatePageGeometryIndex(page?: number): void {
+    this.geometryIndexCache.invalidate(page);
+  }
+  private activeGeometryCache(): PageGeometryIndexCache {
+    return this.options.geometryIndex?.() ?? this.geometryIndexCache;
+  }
   private move(event: PointerEvent): void {
     const gesture = this.gesture;
     if (!gesture || gesture.pointer !== event.pointerId) return;
@@ -172,7 +254,13 @@ export class PdfObjectDrag {
       view.canvas !== gesture.view.canvas ||
       view.page !== gesture.view.page ||
       view.scale !== gesture.view.scale ||
-      !view.canvas.isConnected
+      !view.canvas.isConnected ||
+      (gesture.revision !== undefined &&
+        this.options.revision !== undefined &&
+        this.options.revision() !== gesture.revision) ||
+      (gesture.layoutId !== undefined &&
+        this.options.layoutId !== undefined &&
+        this.options.layoutId() !== gesture.layoutId)
     ) {
       this.cancel();
       return;
@@ -180,8 +268,14 @@ export class PdfObjectDrag {
     event.preventDefault();
     event.stopPropagation();
     const bounds = view.canvas.getBoundingClientRect();
-    const dx = (event.clientX - bounds.left) / view.scale - gesture.startX;
-    const dy = (event.clientY - bounds.top) / view.scale - gesture.startY;
+    const pagePoint = this.activeGeometryCache().screenToPage(
+      event.clientX,
+      event.clientY,
+      { zoom: view.scale, originX: bounds.left, originY: bounds.top },
+    );
+    const local = this.localDrag.update(pagePoint.x, pagePoint.y);
+    const dx = local ? local.dx : pagePoint.x - gesture.startX;
+    const dy = local ? local.dy : pagePoint.y - gesture.startY;
     this.preview.update({
       ...this.options.placement(),
       x: gesture.x + dx,
@@ -215,6 +309,7 @@ export class PdfObjectDrag {
   }
   private release(): void {
     this.preview.finish();
+    this.localDrag.cancel();
     const gesture = this.gesture;
     this.gesture = undefined;
     if (gesture && this.element.hasPointerCapture(gesture.pointer))
@@ -227,6 +322,7 @@ export class PdfObjectDrag {
   }
   dispose(): void {
     this.release();
+    this.geometryIndexCache.clear();
     this.events.abort();
     this.selected = undefined;
     this.element.remove();

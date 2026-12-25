@@ -1,9 +1,13 @@
+import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { onRequestGet as getGitHubStars } from "../functions/api/github-stars";
+import { handleMcpRequest } from "../functions/api/mcp";
 import { onRequestGet as getGitHubReleases } from "../functions/api/releases";
 import { detectAcceptLanguage, parseLocaleCookie } from "./i18n/negotiate";
 
 type WorkerEnvironment = Cloudflare.Env & {
   GITHUB_TOKEN?: string;
+  MCP_AUTH_TOKEN?: string;
+  MCP_ALLOWED_ORIGINS?: string;
 };
 
 type ApiHandler = (context: { env: WorkerEnvironment }) => Promise<Response>;
@@ -60,7 +64,37 @@ export default {
       });
     }
 
+    const versionedAssets = url.pathname.match(
+      /^\/wasmoffice\/(\d+\.\d+\.\d+)\/(.+)$/,
+    );
+    if (versionedAssets) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return methodNotAllowed();
+      }
+      const version = versionedAssets[1];
+      const rest = versionedAssets[2];
+      if (
+        !version ||
+        !rest ||
+        version !== sdkVersion ||
+        rest.includes("..") ||
+        rest.includes("\\") ||
+        rest.includes("\0")
+      ) {
+        return new Response("Not found", {
+          status: 404,
+          headers: { "cache-control": "no-store" },
+        });
+      }
+      const assetUrl = new URL(`/wasmoffice/${rest}${url.search}`, url);
+      return env.ASSETS.fetch(new Request(assetUrl, request));
+    }
+
     const pathname = url.pathname.replace(/\/+$/, "");
+    if (pathname === "/mcp" || pathname === "/api/mcp") {
+      return handleMcpRequest(request, env);
+    }
+
     const handler = apiRoutes[pathname];
 
     if (!handler) return env.ASSETS.fetch(request);

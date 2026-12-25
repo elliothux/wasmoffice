@@ -10,11 +10,14 @@ pub fn native_abi_version() -> Int32
 
 pub fn native_new(NativeFormat) -> NativeHandle
 
+pub fn native_sdk_version() -> String
+
 // Errors
 
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum NativeFormat {
+  Inspect
   Docx
   Xlsx
   Pptx

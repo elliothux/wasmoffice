@@ -66,6 +66,33 @@ pub(all) struct AddPdfStampAnnotationRequest {
 pub fn AddPdfStampAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct AuditPdfRequest {
+  revision : @common.RequestInt
+  page : @common.RequestInt?
+  profile : @common.RequestProfile?
+  budget : @common.AuditBudget?
+}
+pub fn AuditPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CompilePdfTemplateRequest {
+  revision : @common.RequestInt
+  missing : String?
+  limits : @common.TemplateLimits?
+  bindings : @json.Json?
+}
+pub fn CompilePdfTemplateRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct CompilePdfTemplateResult {
+  templateId : String
+  revision : Int32
+  schema : Array[@common.TemplateSchemaField]
+  diagnostics : Array[@common.TemplateDiagnostic]
+}
+pub fn CompilePdfTemplateResult::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
 pub(all) struct ConvertPdfOfficeRequest {
   revision : @common.RequestInt
   pages : Array[String]
@@ -153,6 +180,31 @@ pub(all) struct EditPdfAnnotationRequest {
 pub fn EditPdfAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct ExecuteBatchPdfRequest {
+  revision : @common.RequestInt
+  label : String
+  commands : Array[@json.Json]
+  attachments : @common.AttachmentSlot?
+  dryRun : Bool?
+  candidateId : String?
+}
+pub fn ExecuteBatchPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct ExecuteBatchPdfResult {
+  committed : Bool
+  dryRun : Bool
+  changed : Bool
+  revision : Int32
+  appliedSteps : Int32
+  candidateId : @common.RequiredNullable[String]
+  summary : @json.Json
+  state : @json.Json
+  error : @common.RequiredNullable[@common.BatchStepError]
+}
+pub fn ExecuteBatchPdfResult::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
 pub(all) struct ExportPdfTextRequest {
   revision : @common.RequestInt
   pages : Array[String]
@@ -212,6 +264,24 @@ pub(all) struct ExtractPdfTextRequest {
   profile : @common.RequestProfile
 }
 pub fn ExtractPdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct GeneratePdfTemplateRequest {
+  templateId : String
+  data : @json.Json
+  missing : String?
+  timezoneOffsetMinutes : @common.RequestNumber?
+  defaultDate : String?
+  limits : @common.TemplateLimits?
+}
+pub fn GeneratePdfTemplateRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct GeneratePdfTemplateResult {
+  bytes : @common.OutputSlot
+  diagnostics : Array[@common.TemplateDiagnostic]
+}
+pub fn GeneratePdfTemplateResult::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson)
 pub(all) struct HighlightPdfTextRequest {
@@ -310,6 +380,13 @@ pub(all) struct OpenPdfRequest {
   password : String?
 }
 pub fn OpenPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct OutlinePdfRequest {
+  revision : @common.RequestInt
+  maxEntries : @common.RequestInt?
+}
+pub fn OutlinePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct PdfAddTextRequest {
@@ -635,6 +712,14 @@ pub(all) struct PdfOfficeConversion {
   bytes : @common.NullableOutputSlot
 }
 
+#derive(@json.FromJson)
+pub(all) struct PdfPageGeometryIndexRequest {
+  revision : @common.RequestInt
+  page : @common.RequestInt
+  layoutId : @common.RequestInt?
+}
+pub fn PdfPageGeometryIndexRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
 pub(all) struct PdfPageInfo {
   id : String
   object : Int32
@@ -924,6 +1009,16 @@ pub(all) struct PdfTextSpecInput {
   foreground : Bool
 }
 pub fn PdfTextSpecInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReadPdfScopeRequest {
+  revision : @common.RequestInt
+  page : @common.RequestInt?
+  pageId : String?
+  profile : @common.RequestProfile?
+  pagination : @common.ScopePagination?
+}
+pub fn ReadPdfScopeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct RenamePdfFieldRequest {

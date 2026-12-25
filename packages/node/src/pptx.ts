@@ -16,15 +16,23 @@ import {
   assertValidByteBudget,
   maxNodePptxReplaceImageBytes,
   type NodeCallOptions,
-  type NodeCreateOptions,
   type NodeOpenInput,
-  type NodeOpenOptions,
   type NodeSaveBytesOptions,
   type NodeSaveOptions,
   type NodeSaveTarget,
   type NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
+import {
+  NodeSessionHandle,
+  registerSessionOwner,
+  type NodeCreateWithPluginsOptions,
+  type NodeOpenWithPluginsOptions,
+  type TransactionBuilder,
+  type TransactionOptions,
+  type TransactionPreview,
+  type TransactionResult,
+} from "./pool.js";
+import type { PluginCommandRecord } from "./plugins.js";
 import {
   renderPages,
   renderTarget,
@@ -68,6 +76,9 @@ export interface PptxExportPdfOptions extends NodeCallOptions {
   readonly maxBytes?: number;
 }
 
+export type PptxCreateOptions = NodeCreateWithPluginsOptions;
+export type PptxOpenOptions = NodeOpenWithPluginsOptions;
+
 /** High-level Node.js SDK session for PowerPoint (PPTX) presentations. */
 export class Pptx {
   readonly format = "pptx" as const;
@@ -78,14 +89,14 @@ export class Pptx {
     registerSessionOwner(this, handle);
   }
 
-  static async create(options?: NodeCreateOptions): Promise<Pptx> {
+  static async create(options?: PptxCreateOptions): Promise<Pptx> {
     const { handle } = await NodeSessionHandle.create("pptx", options);
     return new Pptx(handle);
   }
 
   static async open(
     input: NodeOpenInput,
-    options?: NodeOpenOptions,
+    options?: PptxOpenOptions,
   ): Promise<Pptx> {
     const { handle } = await NodeSessionHandle.open("pptx", input, options);
     return new Pptx(handle);
@@ -184,7 +195,7 @@ export class Pptx {
             ? { profile: options.profile }
             : {}),
         },
-        { ...options, ensureBundledFonts: true },
+        { ...options, ensureBundledFonts: true, runPlugins: true },
       );
       tx.setRevision(res.state.revision);
       return {
@@ -231,7 +242,7 @@ export class Pptx {
           object: target.object,
           bytes,
         },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(next.revision);
       return next.revision;
@@ -264,11 +275,36 @@ export class Pptx {
     }, options);
   }
 
+  transaction<TCommand extends PluginCommandRecord = PluginCommandRecord>(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.transaction<TCommand>(label, fn, options);
+  }
+
+  previewTransaction<
+    TCommand extends PluginCommandRecord = PluginCommandRecord,
+  >(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionPreview> {
+    return this.handle.previewTransaction<TCommand>(label, fn, options);
+  }
+
+  commitPreview(
+    preview: TransactionPreview,
+    options?: NodeCallOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.commitPreview(preview, options);
+  }
+
   undo(options?: NodeCallOptions): Promise<number> {
     return this.handle.runExclusive(async (tx) => {
       const query = await tx.executeRaw<PptxQuery>(
         { operation: "undoPptx", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(query.revision);
       return query.revision;
@@ -279,7 +315,7 @@ export class Pptx {
     return this.handle.runExclusive(async (tx) => {
       const query = await tx.executeRaw<PptxQuery>(
         { operation: "redoPptx", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(query.revision);
       return query.revision;

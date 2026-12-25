@@ -814,3 +814,178 @@ test "probe A-24 preserves cumulative bytes_read and range_requests across retri
   assert_eq(inc.status, @probe.Incomplete)
   assert_eq(inc.metrics.range_requests, tight_budget.max_range_requests)
 }
+
+///|
+fn find_capability(
+  report : @probe.ProbeReport,
+  action : String,
+) -> @probe.ProbeCapability? {
+  report.capabilities.iter().find_first(c => c.action == action)
+}
+
+///|
+test "probe detects markdown and html with BOM, CJK, capabilities, and risks" {
+  let md_src = "\u{feff}# 标题 Title\n\nVisit https://example.com and `\\\\server\\share`.\n"
+  let md = @probe.probe_bytes(@utf8.encode(md_src), hint={
+    filename: Some("notes.MD"),
+    mime: Some("text/markdown; charset=utf-8"),
+  })
+  assert_eq(md.format, @probe.Markdown)
+  assert_eq(md.format.as_string(), "markdown")
+  assert_eq(md.status, @probe.Ok)
+  assert_eq(md.encrypted, Some(false))
+  assert_eq(md.container, "text")
+  assert_eq(find_capability(md, "view").unwrap().status, "limited")
+  assert_eq(find_capability(md, "edit").unwrap().status, "limited")
+  let md_save = find_capability(md, "save").unwrap()
+  assert_eq(md_save.status, "denied")
+  assert_eq(md_save.reason, Some("cannot-overwrite-source-format"))
+  assert_eq(find_capability(md, "extract").unwrap().status, "limited")
+  assert_eq(find_capability(md, "render").unwrap().status, "limited")
+  assert_eq(find_capability(md, "export").unwrap().status, "supported")
+  assert_true(md.risks.iter().any(r => r.kind == "external-resource"))
+  assert_true(!md.risks.iter().any(r => r.kind == "active-content"))
+
+  // Long valid CJK Markdown (> 1024 bytes) crossing the header boundary mid-character
+  let long_md = StringBuilder()
+  long_md.write_string("# ")
+  for _ in 0..<400 {
+    long_md.write_string("你好世界")
+  }
+  long_md.write_string("\n")
+  let long_md_bytes = @utf8.encode(long_md.to_string())
+  assert_true(long_md_bytes.length() > 1024)
+  let long_ok = @probe.probe_bytes(
+    long_md_bytes,
+    budget={
+      max_read_bytes: 1024L,
+      max_range_requests: 1,
+      max_metadata_inflate_bytes: 262_144,
+    },
+    hint={ filename: Some("long.markdown"), mime: None, },
+  )
+  assert_eq(long_ok.format, @probe.Markdown)
+  assert_eq(long_ok.status, @probe.Ok)
+
+  // HTML sniff without extension/MIME, with BOM, whitespace, and risks
+  let html_src = "\u{feff}  \n<!DocType HTML><html><body><p onclick=\"x()\">中文</p><script>1</script><a href=\"javascript:void(0)\">x</a><img src=\"file:///a.png\"></body></html>"
+  let html = @probe.probe_bytes(@utf8.encode(html_src))
+  assert_eq(html.format, @probe.Html)
+  assert_eq(html.format.as_string(), "html")
+  assert_eq(html.status, @probe.Ok)
+  assert_eq(find_capability(html, "save").unwrap().status, "denied")
+  assert_eq(
+    find_capability(html, "save").unwrap().reason,
+    Some("cannot-overwrite-source-format"),
+  )
+  assert_true(html.risks.iter().any(r => r.kind == "active-content"))
+  assert_true(html.risks.iter().any(r => r.kind == "external-resource"))
+
+  // Plain HTML tag prefix without doctype and event attribute detection avoids prose false positive
+  let html_tag = @probe.probe_bytes(
+    @utf8.encode(
+      "<HTML lang=\"en\"><body><p>button=1 section=2</p></body></HTML>",
+    ),
+  )
+  assert_eq(html_tag.format, @probe.Html)
+  assert_eq(html_tag.status, @probe.Ok)
+  assert_true(!html_tag.risks.iter().any(r => r.kind == "active-content"))
+}
+
+///|
+test "probe rejects invalid UTF-8, binary masquerading, hint conflicts, and ambiguous text" {
+  let bad_cases : Array[Bytes] = [
+    b"\xc0\xaf", b"\xe4\xb8", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\x80abc",
+  ]
+  for bad in bad_cases {
+    let report = @probe.probe_bytes(bad, hint={
+      filename: Some("broken.md"),
+      mime: None,
+    })
+    assert_eq(report.format, @probe.Unknown)
+    assert_eq(report.status, @probe.Corrupt)
+    assert_true(report.diagnostics.iter().any(d => d.code == "invalid-utf8"))
+  }
+
+  let binary_cases : Array[Bytes] = [
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR", b"\xff\xd8\xff\xe0hello", b"GIF89a\x01\x00",
+    b"\x7fELF\x02\x01\x01", b"abc\x00def",
+  ]
+  for bin in binary_cases {
+    let report = @probe.probe_bytes(bin, hint={
+      filename: Some("fake.html"),
+      mime: None,
+    })
+    assert_eq(report.format, @probe.Unknown)
+    assert_eq(report.status, @probe.Conflict)
+    assert_true(
+      report.diagnostics
+      .iter()
+      .any(d => d.code == "binary-masquerading-as-text"),
+    )
+  }
+
+  // Binary containers renamed .md / .html must report extension-mismatch
+  let zip_as_md = @probe.probe_bytes(make_docx_bytes(), hint={
+    filename: Some("doc.md"),
+    mime: None,
+  })
+  assert_eq(zip_as_md.format, @probe.Docx)
+  assert_true(
+    zip_as_md.diagnostics.iter().any(d => d.code == "extension-mismatch"),
+  )
+  let pdf_as_html = @probe.probe_bytes(make_pdf_bytes(), hint={
+    filename: Some("page.html"),
+    mime: None,
+  })
+  assert_eq(pdf_as_html.format, @probe.Pdf)
+  assert_true(
+    pdf_as_html.diagnostics.iter().any(d => d.code == "extension-mismatch"),
+  )
+  let ole_as_md = @probe.probe_bytes(make_ole_v3_bytes(["WordDocument"]), hint={
+    filename: Some("old.md"),
+    mime: None,
+  })
+  assert_true(
+    ole_as_md.diagnostics.iter().any(d => d.code == "extension-mismatch"),
+  )
+
+  // Conflicting extension and MIME hints
+  let conflict = @probe.probe_bytes(@utf8.encode("# Hello"), hint={
+    filename: Some("note.md"),
+    mime: Some("text/html"),
+  })
+  assert_eq(conflict.format, @probe.Unknown)
+  assert_eq(conflict.status, @probe.Conflict)
+  assert_true(
+    conflict.diagnostics.iter().any(d => d.code == "extension-mismatch"),
+  )
+
+  // Ambiguous plain text (even Markdown-like) must never auto-detect as Markdown
+  let txt = @probe.probe_bytes(
+    @utf8.encode("# Heading\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"),
+    hint={ filename: Some("readme.txt"), mime: None, },
+  )
+  assert_eq(txt.format, @probe.Unknown)
+  assert_eq(txt.status, @probe.Unsupported)
+  assert_true(
+    txt.diagnostics.iter().any(d => d.code == "explicit-import-required"),
+  )
+  let no_ext = @probe.probe_bytes(@utf8.encode("# Plain markdown without hint"))
+  assert_eq(no_ext.format, @probe.Unknown)
+  assert_eq(no_ext.status, @probe.Unsupported)
+  assert_true(
+    no_ext.diagnostics.iter().any(d => d.code == "explicit-import-required"),
+  )
+
+  // Conflicting binary extension on HTML doctype
+  let html_as_docx = @probe.probe_bytes(
+    @utf8.encode("<!doctype html><html><body>hi</body></html>"),
+    hint={ filename: Some("fake.docx"), mime: None, },
+  )
+  assert_eq(html_as_docx.format, @probe.Unknown)
+  assert_eq(html_as_docx.status, @probe.Conflict)
+  assert_true(
+    html_as_docx.diagnostics.iter().any(d => d.code == "extension-mismatch"),
+  )
+}

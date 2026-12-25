@@ -19,8 +19,23 @@ import {
   type PptxRuntime,
 } from "./pptx-p26-p28.js";
 import type {
+  ProtocolAuditReport,
+  ProtocolDiffPageResult,
+  ProtocolDocumentOutlineResult,
+  ProtocolPageGeometryIndex,
+  ProtocolScopeReadResult,
+} from "@wasmoffice/wasm/protocol-manifest";
+import { pptxP31P35Commands } from "./pptx-p31-p35.js";
+import { pptxP36Commands } from "./pptx-p36.js";
+import type {
+  ProtocolClosePptxDiffResult,
+  ProtocolComparePptxResult,
+  ProtocolCompilePptxTemplateResult,
+  ProtocolExecuteBatchPptxResult,
   ProtocolExtractPptxBlocksResult,
+  ProtocolGeneratePptxTemplateResult,
   ProtocolPptxInspectFullResult,
+  ProtocolPptxPinnedImagesResult,
   ProtocolSearchPptxStructuredResult,
 } from "./protocol.generated.js";
 export {
@@ -312,7 +327,29 @@ type Result<C extends PptxCommand> = C["operation"] extends "inspectPptxSlides"
                                         ? ProtocolExtractPptxBlocksResult
                                         : C["operation"] extends "searchPptxStructured"
                                           ? ProtocolSearchPptxStructuredResult
-                                          : PptxQuery;
+                                          : C["operation"] extends "pptxPinnedImages"
+                                            ? ProtocolPptxPinnedImagesResult
+                                            : C["operation"] extends "pptxPageGeometryIndex"
+                                              ? ProtocolPageGeometryIndex
+                                              : C["operation"] extends "compilePptxTemplate"
+                                                ? ProtocolCompilePptxTemplateResult
+                                                : C["operation"] extends "generatePptxTemplate"
+                                                  ? ProtocolGeneratePptxTemplateResult
+                                                  : C["operation"] extends "executeBatchPptx"
+                                                    ? ProtocolExecuteBatchPptxResult
+                                                    : C["operation"] extends "comparePptx"
+                                                      ? ProtocolComparePptxResult
+                                                      : C["operation"] extends "getPptxDiffPage"
+                                                        ? ProtocolDiffPageResult
+                                                        : C["operation"] extends "closePptxDiff"
+                                                          ? ProtocolClosePptxDiffResult
+                                                          : C["operation"] extends "outlinePptx"
+                                                            ? ProtocolDocumentOutlineResult
+                                                            : C["operation"] extends "readPptxScope"
+                                                              ? ProtocolScopeReadResult
+                                                              : C["operation"] extends "auditPptx"
+                                                                ? ProtocolAuditReport
+                                                                : PptxQuery;
 export type PptxResult<C extends PptxCommand> = C extends {
   operation: "replaceAllPptx";
 }
@@ -764,6 +801,28 @@ export class PptxSession extends OfficeSession<PptxInputLimits> {
       value = pptxP26P28Commands.extractPptxBlocks(this.runtime, command);
     else if (command.operation === "searchPptxStructured")
       value = pptxP26P28Commands.searchPptxStructured(this.runtime, command);
+    else if (command.operation === "pptxPinnedImages")
+      value = pptxP31P35Commands.pptxPinnedImages(this.runtime);
+    else if (command.operation === "pptxPageGeometryIndex")
+      value = pptxP31P35Commands.pptxPageGeometryIndex(this.runtime, command);
+    else if (command.operation === "compilePptxTemplate")
+      value = pptxP31P35Commands.compilePptxTemplate(this.runtime, command);
+    else if (command.operation === "generatePptxTemplate")
+      value = pptxP31P35Commands.generatePptxTemplate(this.runtime, command);
+    else if (command.operation === "executeBatchPptx")
+      value = pptxP31P35Commands.executeBatchPptx(this.runtime, command);
+    else if (command.operation === "comparePptx")
+      value = pptxP31P35Commands.comparePptx(this.runtime, command);
+    else if (command.operation === "getPptxDiffPage")
+      value = pptxP31P35Commands.getPptxDiffPage(this.runtime, command);
+    else if (command.operation === "closePptxDiff")
+      value = pptxP31P35Commands.closePptxDiff(this.runtime, command);
+    else if (command.operation === "outlinePptx")
+      value = pptxP36Commands.outlinePptx(this.runtime, command);
+    else if (command.operation === "readPptxScope")
+      value = pptxP36Commands.readPptxScope(this.runtime, command);
+    else if (command.operation === "auditPptx")
+      value = pptxP36Commands.auditPptx(this.runtime, command);
     else if (command.operation === "layoutPptx") value = this.call(command);
     else value = this.call(command);
     return value as PptxResult<C>;

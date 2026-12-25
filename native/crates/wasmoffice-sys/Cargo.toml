@@ -1,0 +1,10 @@
+[package]
+name = "wasmoffice-sys"
+version.workspace = true
+edition.workspace = true
+links = "wasmoffice_native"
+
+[build-dependencies]
+
+[dependencies]
+libc.workspace = true

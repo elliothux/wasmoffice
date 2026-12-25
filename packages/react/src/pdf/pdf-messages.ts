@@ -18,7 +18,7 @@ const reasons: Readonly<Record<string, string>> = {
     "页码标签缺少从第一页开始的编号范围。",
   "Page label sequence overflows": "页码标签的编号超出支持范围。",
   "Range-backed PDF is read-only": "此 PDF 按需分段读取，仅可查看。",
-  "PDF operation failed: moonbitlang/pdflite/core.PdfError.StartXRefExpected":
+  "PDF operation failed: wasmoffice/pdflite/core.PdfError.StartXRefExpected":
     "找不到 PDF 交叉引用表的起始位置",
   "Finish PDF field composition before saving":
     "请先完成当前字段的输入，再保存。",

@@ -27,6 +27,7 @@ struct Session {
   history : Array[History]
   redo : Array[History]
   mut history_bytes : Int32
+  capture_batch_history : Bool
   mut input_group : Int32?
   mut candidate : Candidate?
   mut relationship_snapshot : RelationshipSnapshot?
@@ -261,6 +262,7 @@ pub fn PresentationReader::finish(
     history: [],
     redo: [],
     history_bytes: 0,
+    capture_batch_history: false,
     input_group: None,
     candidate: None,
     relationship_snapshot: None,

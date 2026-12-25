@@ -26,3 +26,21 @@ export type {
   DocxSearchStructuredRequest,
   DocxSearchStructuredResult,
 } from "./docx-p26-p28.js";
+export type {
+  DocxCloseDiffRequest,
+  DocxCloseDiffResult,
+  DocxCompareRequest,
+  DocxCompareResult,
+  DocxCompileTemplateRequest,
+  DocxCompileTemplateResult,
+  DocxDiffGeometryRequest,
+  DocxDiffGeometryResult,
+  DocxExecuteBatchRequest,
+  DocxExecuteBatchResult,
+  DocxGenerateTemplateRequest,
+  DocxGenerateTemplateResult,
+  DocxGetDiffPageRequest,
+  DocxImportMarkupRequest,
+  DocxImportMarkupResult,
+  DocxPageGeometryIndexRequest,
+} from "./docx-p31-p35.js";

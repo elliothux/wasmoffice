@@ -170,7 +170,7 @@ fn Pagination::floating_table(
     profile,
     additive,
   )
-  let obstacle = { x, y, width, height: first_height.max(height), }
+  let obstacle : Border = { x, y, width, height: first_height.max(height), }
   let (start, dx, dy) = self.anchor_slot(
     initial,
     obstacle,

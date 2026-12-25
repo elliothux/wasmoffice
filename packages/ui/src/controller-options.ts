@@ -9,6 +9,7 @@ import { shallowEqual } from "@wasmoffice/web-core/editor-store";
 import type { EditorFormat } from "@wasmoffice/web-core/editor-state";
 import type { CommandDefinition, EditorCommandApi } from "./commands.js";
 import { readFile } from "./file.js";
+import { syncPluginConfigLink } from "./plugin-host.js";
 import type {
   CommonOptions,
   EditorHost,
@@ -356,6 +357,7 @@ export function runChangeBatch<E extends EditorHost>(
         if (!host.isDisposed()) {
           await host.activeFile()?.editor.setPaused(false);
           if (host.hasPending()) continue;
+          host.clearChanging();
           host.publishLoaded();
           if (
             previous &&
@@ -394,7 +396,7 @@ export function buildHostConfig<E extends EditorHost>(
   document?: OfficeDocument | File,
   resolved?: ResolvedDocumentInput,
 ): EditorOptions<E> {
-  return {
+  const result: EditorOptions<E> = {
     document: document ?? previous.document,
     ...(resolved !== undefined ? { resolved } : {}),
     ...(readOnlyLocked ? { readOnlyLocked: true } : {}),
@@ -412,6 +414,10 @@ export function buildHostConfig<E extends EditorHost>(
         }),
     ...(next.slots !== undefined ? { slots: next.slots } : {}),
     ...(next.commands !== undefined ? { commands: next.commands } : {}),
+    ...(next.plugins !== undefined ? { plugins: next.plugins } : {}),
+    ...(next.onPluginError !== undefined
+      ? { onPluginError: next.onPluginError }
+      : {}),
     ...(next.revealPolicy !== undefined
       ? { revealPolicy: next.revealPolicy }
       : {}),
@@ -429,6 +435,8 @@ export function buildHostConfig<E extends EditorHost>(
       ? { commentAuthor: next.commentAuthor }
       : {}),
   };
+  syncPluginConfigLink(previous, result);
+  return result;
 }
 
 export function mergePresentationConfig<E extends EditorHost>(
@@ -444,21 +452,29 @@ export function mergePresentationConfig<E extends EditorHost>(
     allowDropOpen: _allowDropOpen,
     revealPolicy: _revealPolicy,
     commands: _commands,
+    plugins: _plugins,
+    onPluginError: _onPluginError,
     ...initial
   } = current;
   const allowDropOpen = readOnlyLocked ? false : options.allowDropOpen;
-  return {
+  const next: EditorOptions<E> = {
     ...initial,
     ...(allowDropOpen !== undefined ? { allowDropOpen } : {}),
     ...(!readOnlyLocked && options.onSave ? { onSave: options.onSave } : {}),
     ...(options.onOpen ? { onOpen: options.onOpen } : {}),
     ...(options.slots ? { slots: options.slots } : {}),
     ...(options.commands !== undefined ? { commands: options.commands } : {}),
+    ...(options.plugins !== undefined ? { plugins: options.plugins } : {}),
+    ...(options.onPluginError !== undefined
+      ? { onPluginError: options.onPluginError }
+      : {}),
     ...(options.revealPolicy !== undefined
       ? { revealPolicy: options.revealPolicy }
       : {}),
     ...(options.commentAuthor ? { commentAuthor: options.commentAuthor } : {}),
   };
+  syncPluginConfigLink(current, next);
+  return next;
 }
 
 export function linkAbortSignal(externalSignal?: AbortSignal): {

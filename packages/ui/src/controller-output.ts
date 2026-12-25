@@ -2,6 +2,7 @@ import { deliverPackage } from "@wasmoffice/web-core/download";
 import { documentFailure } from "@wasmoffice/web-core/connection";
 import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
 import type { OutputProgress } from "./editor-slices.js";
+import { runUiBeforeSave } from "./plugin-host.js";
 import type { PdfPrinter } from "./print.js";
 import { mime } from "./types.js";
 import type {
@@ -69,15 +70,28 @@ export async function runEditorOutput<E extends EditorHost>(
     if (!result) throw new Error("The document has no page images");
     return result;
   }
-  const output = await file.output(kind).catch((error: unknown) => {
+  const rawOutput = await file.output(kind).catch((error: unknown) => {
     throw kind === "original" ? documentFailure("save", error) : error;
   });
+  const output =
+    kind === "original" && !rawOutput.stream && !rawOutput.blob
+      ? await runUiBeforeSave(file, rawOutput)
+      : rawOutput;
   if (kind === "print") {
     host.assertOpen();
     await host.print(output.bytes, name);
     return Object.freeze({ ...output, name });
   }
-  return deliverEditorOutput(host, output, name, kind, file, onSave);
+  return deliverEditorOutput(
+    host,
+    output,
+    name,
+    kind,
+    file,
+    onSave,
+    undefined,
+    rawOutput,
+  );
 }
 
 export async function deliverEditorOutput<E extends EditorHost>(
@@ -88,6 +102,7 @@ export async function deliverEditorOutput<E extends EditorHost>(
   file: OwnedFile<E>,
   onSave: EditorOptions["onSave"],
   pages?: OutputProgress,
+  receipt: EditorOutput = output,
 ): Promise<SavedDocument> {
   host.assertOpen();
   const result = Object.freeze({ ...output, name });
@@ -106,10 +121,10 @@ export async function deliverEditorOutput<E extends EditorHost>(
       source ? { source, name } : undefined,
     );
     if (!host.isActive(file)) return result;
-    file.editor.markSaved(output);
+    file.editor.markSaved(receipt);
     host.onOriginalSaved(output.revision);
   } else if (!onSave && kind !== "confirmed") {
-    file.editor.markDownloaded(output);
+    file.editor.markDownloaded(receipt);
   }
   if (source) host.markConfirmed(output, source, name);
   host.publishOutput(name, kind, delivered.destination, pages);

@@ -1,0 +1,35 @@
+///|
+fn p31_p35_operations() -> Array[@common.OperationSpec] {
+  [
+    fop(
+      "pdfPageGeometryIndex",
+      "PdfPageGeometryIndexRequest",
+      "PageGeometryIndex",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "compilePdfTemplate",
+      "CompilePdfTemplateRequest",
+      "CompilePdfTemplateResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "generatePdfTemplate",
+      "GeneratePdfTemplateRequest",
+      "GeneratePdfTemplateResult",
+      access=ReadOnly,
+      revision=NoRevision,
+      decode=OutputBytesField("bytes"),
+    ),
+    fop(
+      "executeBatchPdf",
+      "ExecuteBatchPdfRequest",
+      "ExecuteBatchPdfResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+      attachments=[{ field: "attachments", limit: "fileBytes", }],
+    ),
+  ]
+}

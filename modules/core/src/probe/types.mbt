@@ -37,6 +37,8 @@ pub(all) enum ProbeFormat {
   Xlsx
   Pptx
   Pdf
+  Markdown
+  Html
   Unknown
 }
 
@@ -47,6 +49,8 @@ pub fn ProbeFormat::as_string(self : ProbeFormat) -> String {
     Xlsx => "xlsx"
     Pptx => "pptx"
     Pdf => "pdf"
+    Markdown => "markdown"
+    Html => "html"
     Unknown => "unknown"
   }
 }
@@ -378,11 +382,41 @@ fn ProbeReader::metrics(self : ProbeReader) -> ProbeMetrics {
 
 ///|
 fn quick_capabilities(
+  format : ProbeFormat,
   status : ProbeStatus,
   macro_enabled : Bool,
 ) -> Array[ProbeCapability] {
   let actions = ["view", "edit", "save", "extract", "render", "export"]
   match status {
+    Ok if format == Markdown || format == Html =>
+      actions.map(action => {
+        match action {
+          "save" =>
+            {
+              action,
+              status: "denied",
+              reason: Some("cannot-overwrite-source-format"),
+              scope: Some("document"),
+              required_resources: [],
+            }
+          "export" =>
+            {
+              action,
+              status: "supported",
+              reason: None,
+              scope: None,
+              required_resources: [],
+            }
+          _ =>
+            {
+              action,
+              status: "limited",
+              reason: Some("markup-import-required"),
+              scope: Some("document"),
+              required_resources: ["import-as-docx"],
+            }
+        }
+      })
     Ok =>
       actions.map(action => {
         if macro_enabled && (action == "edit" || action == "save") {
@@ -463,7 +497,7 @@ fn ProbeReader::report(
     encrypted,
     container,
     metadata,
-    capabilities: quick_capabilities(status, macro_enabled),
+    capabilities: quick_capabilities(format, status, macro_enabled),
     risks: self.risks,
     diagnostics: self.diagnostics,
     diagnostics_truncated: self.diagnostics_truncated,

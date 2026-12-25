@@ -70,6 +70,7 @@ pub(all) struct LayoutRequest {
   selectionView : DocxSelectionViewRequest?
   viewPage : @common.RequestInt?
   reuseLayoutId : @common.RequestInt?
+  includeGeometryIndex : Bool?
 }
 
 ///|

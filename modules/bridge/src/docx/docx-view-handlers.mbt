@@ -7,6 +7,9 @@ priv struct LayoutResponse {
   reusedParagraphs : Int32
   reflowedPages : Int32
   reusedPages : Int32
+  comparedBlocks : Int32
+  translatedPositions : Int32
+  generatedSceneBytes : Int32
   profile : Map[String, String]
   sceneSlot : Int32
   images : Array[String]
@@ -114,6 +117,14 @@ fn Context::layout_document(
     self.layout_id += 1
   }
   let semantics = result.semantic_json(self.semantic_pages)
+  let scene_bytes = @layout.flat_scene(
+    positioned.drawing(
+      self.images,
+      stroke_raster=FractionalStroke,
+      share_empty=window is Some(_),
+    ),
+    wide=true,
+  )
   let response : LayoutResponse = {
     id: self.layout_id,
     revision: result.revision,
@@ -121,17 +132,11 @@ fn Context::layout_document(
     reusedParagraphs: result.reusedParagraphs,
     reflowedPages: result.reflowedPages,
     reusedPages: result.reusedPages,
+    comparedBlocks: result.comparedBlocks,
+    translatedPositions: result.translatedPositions,
+    generatedSceneBytes: scene_bytes.length(),
     profile: result.profile,
-    sceneSlot: self.output.add(
-      @layout.flat_scene(
-        positioned.drawing(
-          self.images,
-          stroke_raster=FractionalStroke,
-          share_empty=window is Some(_),
-        ),
-        wide=true,
-      ),
-    ),
+    sceneSlot: self.output.add(scene_bytes),
     images: positioned.drawing_images(self.images),
     semantics: Json::array(semantics),
     comments: session.comment_overlays(result),
@@ -141,6 +146,17 @@ fn Context::layout_document(
   }
   let encoded = ToJson::to_json(response)
   if encoded is Object(fields) {
+    if input is { "includeGeometryIndex": True, .. } {
+      let pages = match window {
+        Some(w) => w.to_array()
+        None => if result.pages.is_empty() { [] } else { [0] }
+      }
+      fields["pageGeometryIndex"] = Json::array(
+        pages.map(p => {
+          ToJson::to_json(result.page_geometry_index(self.layout_id, p))
+        }),
+      )
+    }
     if window is Some(window) {
       fields["paintedPages"] = Json(window.to_array())
     }

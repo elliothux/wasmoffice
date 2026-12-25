@@ -13,11 +13,68 @@ pub fn operations() -> Array[@common.OperationSpec]
 
 // Types and methods
 #derive(@json.FromJson)
+pub(all) struct AuditDocxRequest {
+  revision : @common.RequestInt
+  budget : @common.AuditBudget?
+}
+pub fn AuditDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct CaretRequest {
   layoutId : @common.RequestInt
   position : DocxPosition
 }
 pub fn CaretRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CloseDocxDiffRequest {
+  diffId : String
+}
+pub fn CloseDocxDiffRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct CloseDocxDiffResult {
+  closed : Bool
+}
+
+#derive(@json.FromJson)
+pub(all) struct CompareDocxRequest {
+  revision : @common.RequestInt
+  rightBytes : @common.AttachmentSlot?
+  candidateId : String?
+  reviewView : String?
+  maxBlocks : @common.RequestInt?
+  maxGapLcs : @common.RequestInt?
+  maxDiffs : @common.RequestInt?
+}
+pub fn CompareDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct CompareDocxResult {
+  diffId : String
+  total : Int32
+  truncated : Bool
+  unrefinedRanges : Array[@json.Json]
+  leftRevision : Int32
+  rightRevision : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct CompileDocxTemplateRequest {
+  revision : @common.RequestInt
+  missing : String?
+  limits : @common.TemplateLimits?
+  bindings : @json.Json?
+}
+pub fn CompileDocxTemplateRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct CompileDocxTemplateResult {
+  templateId : String
+  revision : Int32
+  schema : Array[@common.TemplateSchemaField]
+  diagnostics : Array[@common.TemplateDiagnostic]
+}
 
 #derive(@json.FromJson)
 pub(all) struct CompositionRequest {
@@ -152,6 +209,25 @@ pub(all) struct DocxCoverPageInput {
   subtitle : String
 }
 pub fn DocxCoverPageInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxDiffGeometryRequest {
+  diffId : String
+  itemId : String
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+}
+pub fn DocxDiffGeometryRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DocxDiffGeometryResult {
+  itemId : String
+  leftPage : @common.RequiredNullable[Int32]
+  leftRects : Array[DocxSelectionRect]
+  rightPage : @common.RequiredNullable[Int32]
+  rightRects : Array[DocxSelectionRect]
+  locatable : Bool
+}
 
 #derive(@json.FromJson)
 pub(all) struct DocxDirectionRequest {
@@ -431,6 +507,14 @@ pub(all) struct DocxPageColumnsInput {
   custom : Array[DocxColumnInput]
 }
 pub fn DocxPageColumnsInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct DocxPageGeometryIndexRequest {
+  revision : @common.RequestInt
+  layoutId : @common.RequestInt
+  page : @common.RequestInt
+}
+pub fn DocxPageGeometryIndexRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct DocxPageNumberingInput {
@@ -844,6 +928,34 @@ pub(all) struct EraseDocxInkRequest {
 pub fn EraseDocxInkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct ExecuteBatchDocxRequest {
+  revision : @common.RequestInt
+  label : String
+  commands : Array[@json.Json]
+  profile : @common.RequestProfile?
+  attachments : @common.AttachmentSlot?
+  dryRun : Bool?
+  candidateId : String?
+  trackingAuthor : String?
+  trackingDate : String?
+}
+pub fn ExecuteBatchDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct ExecuteBatchDocxResult {
+  committed : Bool
+  dryRun : Bool
+  changed : Bool
+  revision : Int32
+  contentRevision : Int32
+  appliedSteps : Int32
+  candidateId : String?
+  summary : @json.Json
+  state : @json.Json
+  error : @common.BatchStepError?
+}
+
+#derive(@json.FromJson)
 pub(all) struct ExportDocxDocumentPdfRequest {
   profile : @common.RequestProfile?
   outputBytes : @common.RequestInt?
@@ -918,6 +1030,31 @@ pub(all) struct FormatSelectionRequest {
 pub fn FormatSelectionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct GenerateDocxTemplateRequest {
+  templateId : String
+  data : @json.Json
+  images : @common.AttachmentSlot?
+  missing : String?
+  timezoneOffsetMinutes : Int32?
+  defaultDate : String?
+}
+pub fn GenerateDocxTemplateRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct GenerateDocxTemplateResult {
+  bytes : @common.OutputSlot
+  diagnostics : Array[@common.TemplateDiagnostic]
+}
+
+#derive(@json.FromJson)
+pub(all) struct GetDocxDiffPageRequest {
+  diffId : String
+  offset : @common.RequestInt
+  limit : @common.RequestInt
+}
+pub fn GetDocxDiffPageRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct HitTestRequest {
   layoutId : @common.RequestInt
   page : @common.RequestInt
@@ -948,6 +1085,28 @@ pub(all) struct ImageSourceRequest {
   header : Bool?
 }
 pub fn ImageSourceRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ImportDocxMarkupRequest {
+  budget : @common.ArchiveBudget
+  bytes : @common.AttachmentSlot
+  kind : String?
+  filename : String?
+  maxBytes : @common.RequestInt?
+  maxChars : @common.RequestInt?
+  maxDepth : @common.RequestInt?
+  maxNodes : @common.RequestInt?
+  maxParagraphs : @common.RequestInt?
+  maxImages : @common.RequestInt?
+  maxImageBytes : @common.RequestInt?
+}
+pub fn ImportDocxMarkupRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct ImportDocxMarkupResult {
+  query : DocxQuery
+  diagnostics : Array[@json.Json]
+  imported : Bool
+}
 
 #derive(@json.FromJson)
 pub(all) struct InsertBodyPageFieldRequest {
@@ -1020,6 +1179,7 @@ pub(all) struct LayoutRequest {
   selectionView : DocxSelectionViewRequest?
   viewPage : @common.RequestInt?
   reuseLayoutId : @common.RequestInt?
+  includeGeometryIndex : Bool?
 }
 pub fn LayoutRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -1050,6 +1210,13 @@ pub(all) struct OpenDocxRequest {
   password : String?
 }
 pub fn OpenDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct OutlineDocxRequest {
+  revision : @common.RequestInt
+  maxEntries : @common.RequestInt?
+}
+pub fn OutlineDocxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct PasteBodyFragmentRequest {
@@ -1089,6 +1256,18 @@ pub(all) struct PreviewDocxInkRequest {
   stroke : DocxInkStroke
 }
 pub fn PreviewDocxInkRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ReadDocxScopeRequest {
+  revision : @common.RequestInt
+  selection : Bool?
+  story : String?
+  blockStart : @common.RequestInt?
+  blockEnd : @common.RequestInt?
+  bookmark : String?
+  pagination : @common.ScopePagination?
+}
+pub fn ReadDocxScopeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct RemoveDocxContentControlRequest {

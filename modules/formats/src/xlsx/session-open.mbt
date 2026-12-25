@@ -371,6 +371,7 @@ fn Session::from_package(
     history: [],
     redo: [],
     history_bytes: 0,
+    capture_batch_history: false,
     read_only,
     closed: false,
     diagnostics,

@@ -138,6 +138,16 @@ const viewCommands = new Set<PptxCommand["operation"]>([
   "mediaShowPptx",
   "controlShowPptx",
   "cancelPptx",
+  "pptxPinnedImages",
+  "pptxPageGeometryIndex",
+  "compilePptxTemplate",
+  "generatePptxTemplate",
+  "comparePptx",
+  "getPptxDiffPage",
+  "closePptxDiff",
+  "outlinePptx",
+  "readPptxScope",
+  "auditPptx",
 ]);
 
 export class PptxClient extends PptxWorkerSession {

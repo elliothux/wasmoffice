@@ -28,6 +28,19 @@
 | [P23 Web 命令与 React SDK](p23-web-commands-and-react.md) | 共享命令注册表、统一 `mountWebEditor`、React 19 `ref`/StrictMode、默认清单与保存屏障 |
 | [P24 Node.js 与 React SDK 本地交付](p24-sdk-local-delivery.md) | `tools/pack-sdk` 打包 9 个 `0.0.1` 归档、隔离消费与四格式跨端往返验证 |
 | [P25 XLSX 大表回访、局部编辑与流式保存](p25-xlsx-sparse-streaming.md) | 压缩/存储远行恢复点、1 MiB 行块与 2 MiB 字典预算、稀疏局部编辑/依赖审计/历史、256 KiB 分块流式写回及 HTTP/崩溃恢复 |
+| [P26 统一文档 API 与格式识别](p26-unified-document-api.md) | `inspect.wasm`、`inspect`/`openDocument` 与统一 `OfficeEditor`/`OfficeViewer`（随 `0.0.2` 发布） |
+| [P27 无 DOM 绘制与缩略图](p27-headless-rendering.md) | 纯 CPU `render`/`renderThumbnail`/`renderPages` 与有界工作集（随 `0.0.2` 发布） |
+| [P28 结构化提取、遍历、搜索与定位](p28-structured-extraction.md) | 流式 `blocks`/`rows`/`searchText`、`DocumentLocation` 与四格式 Web `reveal()`（随 `0.0.2` 发布） |
+| [P29 运行时兼容与第三方嵌入](p29-runtime-embedding.md) | `probeRuntime`、`staticAssets`/`cdnAssets`、`host-bridge` 与 `contentVersion`（随 `0.0.2` 发布；WebView2/Safari/WKWebView 未测） |
+| [P31 分页复用、视口资源与交互](p31-viewport-interaction.md) | 500 页局部收敛、PPTX/PDF 视口预算固定与四格式 `PageGeometryIndex`（工作树已验证，未发布 npm） |
+| [P32 Markdown 与 HTML 文件导入](p32-markup-import.md) | UTF-8 `.md`/`.html`/`.htm` 安全导入、定位诊断与另存 DOCX（工作树已验证，未发布 npm） |
+| [P33 跨格式模板与批量生成](p33-template-automation.md) | 四格式编译模板、共享 `notesSlide` 保留与 Node 有界并发批量生成（工作树已验证，未发布 npm） |
+| [P34 原子批量编辑与宿主插件](p34-atomic-batches-and-plugins.md) | 四格式原子批次/崩溃重放、三层插件与 `web-mount` 提交后同步（工作树已验证，未发布 npm） |
+| [P35 文档比较与差异定位](p35-document-diff.md) | DOCX 只读差异导航、XLSX 同值公式与 PPTX 移动配对（工作树已验证，未发布 npm） |
+| [P36 本地审计与 AI 修改审阅](p36-reviewable-ai-edits.md) | 四格式确定性只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 生态包（工作树已验证，未发布 npm） |
+| [P37 原生字节接口与 CLI](p37-native-cli.md) | C ABI 静态库、12 函数头文件与 `version`/`inspect`/`extract`/`exec`/`convert`/`render` CLI（工作树已验证，未发布二进制） |
+| [P38 Rust 宿主与原生绘制](p38-native-raster.md) | `wasmoffice-host`、`tiny-skia` 25/25 ODC2 操作码栅格器、分块零差异与三方像素对比（工作树已验证，未发布 crates.io） |
+| [P39 Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | 四生态包（`agent-core`/`agent-mcp`/`copilot`/`dsh-wasmoffice`）、5 份捆绑技能、Worker Streamable HTTP `/mcp` 与 5 页 PPT 端到端审计（工作树已验证，未发布 npm/部署；AI 公式待 P43） |
 | [C0 真实文件可用性与兼容补齐](c0-real-file-compatibility.md) | 首批 51 份候选按登记范围通过打开、内容显示、编辑与保存重开，含 3 份拒绝控制 |
 | [R0 通用渲染架构与薄 Renderer](r0-renderer-foundation.md) | DOCX/XLSX/PPTX/PDF Web 接入；有序路径/矩阵/样式与核心指令、共用 Canvas 表面、独立覆盖层与资源身份；其他平台待需求 |
 | [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、共享加载与独立会话 |

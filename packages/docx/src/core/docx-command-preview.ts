@@ -43,6 +43,7 @@ export const docxPreviewCommands = {
       selectionView,
       viewPage,
       reuseLayoutId,
+      includeGeometryIndex,
     }: {
       profile: Record<string, string>;
       prepareImages?: boolean | undefined;
@@ -51,6 +52,7 @@ export const docxPreviewCommands = {
       selectionView?: DocxSelectionViewRequest | undefined;
       viewPage?: number | undefined;
       reuseLayoutId?: number | undefined;
+      includeGeometryIndex?: boolean | undefined;
     },
   ): LayoutPreparation {
     return session.call<LayoutPreparation>({
@@ -62,6 +64,7 @@ export const docxPreviewCommands = {
       selectionView,
       viewPage,
       reuseLayoutId,
+      ...(includeGeometryIndex !== undefined ? { includeGeometryIndex } : {}),
     });
   },
   docxSelectionView(

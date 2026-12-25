@@ -12,7 +12,7 @@
   The Office engine built for the future — a zero-dependency, embeddable, extensible open-source Office SDK.
 </p>
 
-> **WIP — Work in progress.** Nine [npm packages](docs/p30-sdk-distribution.md#npm-001-发布记录) are available at `0.0.1`. Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js 26 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
+> **WIP — Work in progress.** Fourteen [npm packages](docs/p30-sdk-distribution.md#npm-003-发布记录) target `0.0.3` ([release notes](docs/releases/0.0.3.md); previous published baseline: `0.0.2`). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js 26 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
 
 ## Introduction
 

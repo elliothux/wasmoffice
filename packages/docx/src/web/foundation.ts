@@ -83,6 +83,16 @@ const viewCommands = new Set<DocxCommand["operation"]>([
   "imageSource",
   "cancelComposition",
   "addImage",
+  "docxPageGeometryIndex",
+  "compileDocxTemplate",
+  "generateDocxTemplate",
+  "compareDocx",
+  "getDocxDiffPage",
+  "docxDiffGeometry",
+  "closeDocxDiff",
+  "outlineDocx",
+  "readDocxScope",
+  "auditDocx",
 ]);
 
 export class FoundationClient extends DocxWorkerSession {

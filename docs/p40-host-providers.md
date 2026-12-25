@@ -2,11 +2,11 @@
 
 让扫描页可搜索，按建议修订正文和插入引文。
 
-状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P34](p34-atomic-batches-and-plugins.md)、[P28](p28-structured-extraction.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P34](implemented/p34-atomic-batches-and-plugins.md)、[P28](implemented/p28-structured-extraction.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
-宿主分别注入 `OcrProvider`、`ProofingProvider`、`CitationProvider`。校对和 OCR 结果复用 P28 版本化位置，修订变化后拒绝回填。首批支持扫描 PDF、DOCX 正文校对和引文插入。复用 [PDF 文本选择](../modules/formats/src/pdf/input-text-selection.mbt)、[DOCX 修订](../modules/formats/src/docx/revisions.mbt)及 [P34](p34-atomic-batches-and-plugins.md) 的事务。凭据、账号和远程服务由宿主管理。
+宿主分别注入 `OcrProvider`、`ProofingProvider`、`CitationProvider`。校对和 OCR 结果复用 P28 版本化位置，修订变化后拒绝回填。首批支持扫描 PDF、DOCX 正文校对和引文插入。复用 [PDF 文本选择](../modules/formats/src/pdf/input-text-selection.mbt)、[DOCX 修订](../modules/formats/src/docx/revisions.mbt)及 [P34](implemented/p34-atomic-batches-and-plugins.md) 的事务。凭据、账号和远程服务由宿主管理。
 
 ### 实现归属
 

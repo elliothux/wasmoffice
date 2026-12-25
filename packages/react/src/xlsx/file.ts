@@ -12,7 +12,18 @@ import {
   documentFailure,
   registerFonts,
 } from "@wasmoffice/web-core/connection";
-import type { DocumentStage } from "@wasmoffice/wasm/abi/session";
+import {
+  DocumentError,
+  type DocumentStage,
+} from "@wasmoffice/wasm/abi/session";
+import {
+  buildCommitEventFromResult,
+  toCommandRecord,
+  validateRewrittenSessionCommand,
+  type PluginHost,
+} from "@wasmoffice/web-core/plugins";
+import type { RequestOptions } from "@wasmoffice/web-core/protocol";
+import type { XlsxCommand, XlsxResult } from "@wasmoffice/xlsx/headless";
 
 export async function prepareFile(
   options: EditorOptions,
@@ -154,6 +165,83 @@ export async function prepareFile(
       },
       recoveryStatus: () => connection.recoveryStatus(),
       subscribeRecovery: (listener) => connection.subscribeRecovery(listener),
+      isReplaying: () => connection.isReplaying,
+      queryReadOnly: async <R = unknown>(
+        command: Readonly<Record<string, unknown>>,
+        queryOptions?: { readonly signal?: AbortSignal | undefined },
+      ): Promise<R> => {
+        const raw = await connection.execute(
+          command as Parameters<typeof connection.execute>[0],
+          queryOptions?.signal ? { signal: queryOptions.signal } : undefined,
+        );
+        return raw as R;
+      },
+      previewTransaction: (label, fn) =>
+        connection.previewTransaction(label, fn, {
+          revision: opened.editor.getSnapshot().revision,
+        }),
+      commitPreview: async (preview) => {
+        const result = await connection.commitPreview(preview, {
+          revision: opened.editor.getSnapshot().revision,
+        });
+        if (result.committed && result.changed) await opened.editor.refresh();
+        return result;
+      },
+      attachPluginBridge: (host: PluginHost) => {
+        let active = true;
+        const previousExecute = connection.execute;
+        const boundExecute = previousExecute.bind(connection);
+        const wrappedExecute = async <C extends XlsxCommand>(
+          command: C,
+          requestOptions?: RequestOptions,
+        ): Promise<XlsxResult<C>> => {
+          let effective: C = command;
+          if (!connection.isReplaying && host.hasBeforeCommand) {
+            const decision = await host.runBeforeCommand(
+              toCommandRecord(command),
+              (rewritten) =>
+                validateRewrittenSessionCommand(
+                  "xlsx",
+                  command.operation,
+                  rewritten,
+                ),
+            );
+            if (decision.action === "reject") {
+              throw new DocumentError(
+                "forbidden-operation",
+                decision.reason,
+                "",
+                -1,
+              );
+            }
+            const validated: { readonly operation: string } =
+              validateRewrittenSessionCommand(
+                "xlsx",
+                command.operation,
+                decision.command,
+              );
+            effective = validated as C;
+          }
+          const result = await boundExecute(effective, requestOptions);
+          if (!connection.isReplaying && host.hasOnCommit) {
+            const event = buildCommitEventFromResult(
+              "xlsx",
+              effective.operation,
+              result,
+            );
+            if (event) host.emitCommit(event);
+          }
+          return result;
+        };
+        connection.execute = wrappedExecute;
+        return () => {
+          if (!active) return;
+          active = false;
+          if (connection.execute === wrappedExecute) {
+            connection.execute = previousExecute;
+          }
+        };
+      },
       confirmSave: (...args) => connection.confirmRecoverySave(...args),
       output: (kind) => output(opened.editor, kind),
       armHostSave: (name: string) =>

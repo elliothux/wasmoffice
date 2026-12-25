@@ -1,0 +1,52 @@
+{
+  "name": "@wasmoffice/copilot",
+  "version": "0.0.3",
+  "description": "Decoupled GenOffice-style Web/React AI Copilot plugin for WasmOffice SDK.",
+  "keywords": [
+    "wasmoffice",
+    "office",
+    "ai",
+    "copilot",
+    "react",
+    "plugin"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/copilot"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/react/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "files": [
+    "src",
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./plugin": {
+      "types": "./dist/types/plugin.d.ts",
+      "default": "./dist/plugin.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/agent-core": "0.0.3",
+    "@wasmoffice/wasm": "0.0.3",
+    "@wasmoffice/web-core": "0.0.3",
+    "@wasmoffice/ui": "0.0.3"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

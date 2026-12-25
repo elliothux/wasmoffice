@@ -1,6 +1,7 @@
 import {
   "wasmoffice/formats/internal/omml",
   "wasmoffice/formats/internal/chart",
+  "wasmoffice/formats/internal/template",
   "wasmoffice/formats/xlsx",
   "moonbit-community/html" @html5,
   "moonbit-community/cmark/cmark",

@@ -20,6 +20,25 @@ import type {
   RevealHostPolicy,
   RevealOptions,
 } from "@wasmoffice/web-core/reveal";
+import type {
+  PluginErrorHandler,
+  PluginHost,
+  ReactEditorPlugin,
+} from "./plugin-react.js";
+import type {
+  TransactionBuilder,
+  TransactionPreview,
+  TransactionResult,
+} from "@wasmoffice/web-core/transaction";
+export type {
+  PluginErrorHandler,
+  ReactEditorPlugin,
+  ReactPluginCapability,
+  ReactPluginOverlayContext,
+  ReactPluginPanelContext,
+  ReactPluginPanelDef,
+  ReactPluginWidgetContext,
+} from "./plugin-react.js";
 export type { RevealHostPolicy };
 
 export type Locale = "en-US" | "zh-CN";
@@ -59,12 +78,23 @@ export interface DelimitedOptions {
   dates?: boolean;
   formulas?: boolean;
 }
+export interface MarkupImportOptions {
+  readonly kind?: "markdown" | "html" | undefined;
+  readonly maxBytes?: number | undefined;
+  readonly maxChars?: number | undefined;
+  readonly maxDepth?: number | undefined;
+  readonly maxNodes?: number | undefined;
+  readonly maxParagraphs?: number | undefined;
+  readonly maxImages?: number | undefined;
+  readonly maxImageBytes?: number | undefined;
+}
 export interface EditorDocument {
   readonly name: string;
   readonly bytes: Uint8Array;
   readonly url?: never;
   readonly blank?: never;
   readonly delimited?: DelimitedOptions;
+  readonly markup?: MarkupImportOptions;
 }
 export type OfficeDocument =
   | EditorDocument
@@ -74,6 +104,7 @@ export type OfficeDocument =
       readonly bytes?: never;
       readonly blank?: never;
       readonly delimited?: never;
+      readonly markup?: never;
     }
   | {
       readonly name: string;
@@ -81,6 +112,7 @@ export type OfficeDocument =
       readonly bytes?: never;
       readonly url?: never;
       readonly delimited?: never;
+      readonly markup?: never;
     };
 export interface EditorResources {
   readonly engine: EngineHandle;
@@ -107,6 +139,8 @@ export interface CommonOptions<
   readonly allowDropOpen?: boolean;
   readonly slots?: EditorSlots<E, F>;
   readonly commands?: readonly CommandDefinition[];
+  readonly plugins?: readonly ReactEditorPlugin[] | undefined;
+  readonly onPluginError?: PluginErrorHandler | undefined;
   readonly revealPolicy?: Partial<RevealHostPolicy> | undefined;
   readonly onSave?: (document: SavedDocument) => Promise<void> | void;
   readonly onOpen?: () => Promise<void> | void;
@@ -127,7 +161,7 @@ export interface ResolvedDocumentInput {
   readonly bytes?: Uint8Array | undefined;
   readonly originalBytes?: Uint8Array | undefined;
   readonly contentVersion?: string | undefined;
-  readonly detectedFormat?: EditorFormat | undefined;
+  readonly detectedFormat?: EditorFormat | "markdown" | "html" | undefined;
 }
 export interface OpenDocumentOptions {
   readonly signal?: AbortSignal | undefined;
@@ -259,6 +293,21 @@ export interface OwnedFile<E extends EditorHost = EditorHost> {
   recover(): Promise<void>;
   recoveryStatus?(): RecoveryStatus;
   subscribeRecovery?(listener: () => void): () => void;
+  attachPluginBridge?(host: PluginHost): () => void;
+  queryReadOnly?<R = unknown>(
+    command: Readonly<Record<string, unknown>>,
+    options?: { readonly signal?: AbortSignal | undefined },
+  ): Promise<R>;
+  previewTransaction?(
+    label: string,
+    fn: (tx: TransactionBuilder) => void,
+    options?: {
+      readonly trackingAuthor?: string | undefined;
+      readonly trackingDate?: string | undefined;
+    },
+  ): Promise<TransactionPreview>;
+  commitPreview?(preview: TransactionPreview): Promise<TransactionResult>;
+  isReplaying?(): boolean;
   confirmSave?(
     revision: number,
     contentRevision: number,

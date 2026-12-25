@@ -2,11 +2,11 @@
 
 两端交换已确认事务，保护离线分支。
 
-状态为 `planned`。功能优先级 P2。依赖 [P34](p34-atomic-batches-and-plugins.md)。对应 [#6](https://github.com/elliothux/wasmoffice/issues/6)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P34](implemented/p34-atomic-batches-and-plugins.md)。对应 [#6](https://github.com/elliothux/wasmoffice/issues/6)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与边界
 
-实现单一确认顺序下的双会话同步。沿用 [本地恢复](references/sdk.md#worker-丢失与跨会话恢复)和 [P34](p34-atomic-batches-and-plugins.md)。协作基线标识、远端版本、本地修订和恢复序号分别管理。[恢复存储](../packages/web-core/src/recovery-storage.ts)只对本地确认负责。协作待发记录通过事务 ID 关联本地确认，避免进程中断后漏发或重发。网络、鉴权和持久存储由宿主提供。第一版保留冲突分支。并发自动合并另见 [P47](p47-concurrent-merge.md)。
+实现单一确认顺序下的双会话同步。沿用 [本地恢复](references/sdk.md#worker-丢失与跨会话恢复)和 [P34](implemented/p34-atomic-batches-and-plugins.md)。协作基线标识、远端版本、本地修订和恢复序号分别管理。[恢复存储](../packages/web-core/src/recovery-storage.ts)只对本地确认负责。协作待发记录通过事务 ID 关联本地确认，避免进程中断后漏发或重发。网络、鉴权和持久存储由宿主提供。第一版保留冲突分支。并发自动合并另见 [P47](p47-concurrent-merge.md)。
 
 ### 实现归属
 

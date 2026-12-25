@@ -11,10 +11,10 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 ```sh
 # Node.js
-npm install --save-exact @wasmoffice/node@0.0.2
+npm install --save-exact @wasmoffice/node@0.0.3
 
 # React
-npm install --save-exact @wasmoffice/react@0.0.2 @wasmoffice/ui@0.0.2 @wasmoffice/wasm@0.0.2 react@19.3.1 react-dom@19.3.1
+npm install --save-exact @wasmoffice/react@0.0.3 @wasmoffice/ui@0.0.3 @wasmoffice/wasm@0.0.3 react@19.3.1 react-dom@19.3.1
 ```
 
 ## 2. 可选的本地构建
@@ -27,7 +27,7 @@ bun run build
 bun run pack:sdk
 ```
 
-`bun run pack:sdk` 会审计并输出 9 个同版归档至 `.temp/p24/tarballs/`，安装映射写入 `.temp/p24/tarballs-manifest.json`。
+`bun run pack:sdk` 会审计并输出 14 个同版归档至 `.temp/p24/tarballs/`，安装映射写入 `.temp/p24/tarballs-manifest.json`。
 
 在消费项目的 `package.json` 中将 `@wasmoffice/*` 依赖与 `overrides` 指向同一组归档后，使用你习惯的包管理器安装：
 

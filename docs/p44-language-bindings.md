@@ -2,11 +2,11 @@
 
 从 Python 复用核心与二进制附件，按宿主扩展。
 
-状态为 `planned`。功能优先级 P2。依赖 [P37](p37-native-cli.md)、[P38](p38-native-raster.md)、[P30](p30-sdk-distribution.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `planned`。功能优先级 P2。依赖 [P37](implemented/p37-native-cli.md)、[P38](implemented/p38-native-raster.md)、[P30](p30-sdk-distribution.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与限制
 
-使用 [P37](p37-native-cli.md) 的原生接口、[P38](p38-native-raster.md) 的 Rust 消费结果、[P21](implemented/p21-typed-command-protocol.md) 的公开操作描述。先交付一个外部 Python 工程，确认第二种宿主能复用同一数据合同。首批支持查询、编辑、批次、区间读写与释放。新增语言逐个验收。业务逻辑与格式保护始终归 MoonBit。
+使用 [P37](implemented/p37-native-cli.md) 的原生接口、[P38](implemented/p38-native-raster.md) 的 Rust 消费结果、[P21](implemented/p21-typed-command-protocol.md) 的公开操作描述。先交付一个外部 Python 工程，确认第二种宿主能复用同一数据合同。首批支持查询、编辑、批次、区间读写与释放。新增语言逐个验收。业务逻辑与格式保护始终归 MoonBit。
 
 ### 实现归属
 

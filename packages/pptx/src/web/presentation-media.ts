@@ -1,5 +1,167 @@
+import {
+  ViewportResourceBudget,
+  type ResourceReloadDiagnostic,
+  type ViewportResourceLoader,
+} from "@wasmoffice/web-core/viewport-resource-budget";
 import type { PptxInputLimits } from "../core/pptx.js";
 import { memoryMediaBytes, storedMediaBytes } from "../core/pptx-media.js";
+
+const defaultMediaBudgetBytes = 64 * 1024 * 1024;
+
+export interface PresentationMediaBudgetOptions {
+  readonly maxBytes?: number | undefined;
+}
+
+/**
+ * Coordinates PPTX decoded media retention, `pptxPinnedImages` pinning,
+ * active-slide prefetch cancellation, and retryable reload diagnostics.
+ */
+export class PresentationMediaBudget {
+  readonly budget: ViewportResourceBudget<ImageBitmap>;
+  private corePinned = new Set<string>();
+  private extraPinned = new Set<string>();
+  private pinGeneration = 0;
+
+  constructor(options: PresentationMediaBudgetOptions = {}) {
+    this.budget = new ViewportResourceBudget<ImageBitmap>({
+      maxBytes: options.maxBytes ?? defaultMediaBudgetBytes,
+      dispose: (bitmap) => bitmap.close(),
+    });
+  }
+
+  private applyPins(): void {
+    const merged = new Set<string>(this.corePinned);
+    for (const key of this.extraPinned) merged.add(key);
+    this.budget.setPinnedKeys(merged);
+  }
+
+  setExtraPinnedKeys(keys: Iterable<string>): void {
+    this.extraPinned = new Set(keys);
+    this.applyPins();
+  }
+
+  /** Fetch and apply pinned master/layout/active/unsaved image keys without failing read-only views. */
+  async syncPinnedKeys(
+    fetchPinned: () => Promise<readonly string[]>,
+    extraKeys?: Iterable<string> | undefined,
+  ): Promise<readonly string[]> {
+    if (extraKeys !== undefined) {
+      this.extraPinned = new Set(extraKeys);
+    }
+    const generation = ++this.pinGeneration;
+    try {
+      const keys = await fetchPinned();
+      if (generation !== this.pinGeneration || this.budget.isDisposed) {
+        return [...this.corePinned];
+      }
+      this.corePinned = new Set(keys);
+      this.applyPins();
+      return keys;
+    } catch {
+      if (generation === this.pinGeneration && !this.budget.isDisposed) {
+        this.applyPins();
+      }
+      return [...this.corePinned];
+    }
+  }
+
+  /** Update retained slide window and abort in-flight prefetches for out-of-window slides. */
+  setSlideWindow(
+    activeSlideIndex: number,
+    neighborSlideIndices: Iterable<number> = [],
+  ): number {
+    const previousInflight = this.budget.stats().inflight;
+    this.budget.setActiveWindow(activeSlideIndex, neighborSlideIndices);
+    return Math.max(0, previousInflight - this.budget.stats().inflight);
+  }
+
+  /**
+   * Prefetch and cache a slide preview bitmap under the byte budget.
+   * Aborts automatically when the slide leaves the active window or `signal` aborts.
+   */
+  async prefetchPreview(
+    key: string,
+    slideIndex: number,
+    requestSignal: AbortSignal,
+    load: (signal: AbortSignal) => Promise<ImageBitmap>,
+  ): Promise<ImageBitmap> {
+    const loader: ViewportResourceLoader<ImageBitmap> = async (
+      budgetSignal,
+    ) => {
+      const combined = AbortSignal.any([requestSignal, budgetSignal]);
+      try {
+        const bitmap = await load(combined);
+        const bytes = Math.max(0, bitmap.width * bitmap.height * 4);
+        return { resource: bitmap, bytes };
+      } catch (error: unknown) {
+        if (requestSignal.aborted) {
+          throw new DOMException("Slide preview cancelled", "AbortError");
+        }
+        throw error;
+      }
+    };
+    const cached = await this.budget.acquire(key, slideIndex, loader);
+    requestSignal.throwIfAborted();
+    return createImageBitmap(cached);
+  }
+
+  retry(key: string): Promise<ImageBitmap> {
+    return this.budget.retry(key);
+  }
+
+  diagnostics(): readonly ResourceReloadDiagnostic[] {
+    return this.budget.diagnostics();
+  }
+
+  diagnosticMessages(): readonly string[] {
+    return this.budget
+      .diagnostics()
+      .map((diag) =>
+        diag.retryable
+          ? `Media reload failed for ${diag.key} (attempt ${diag.attempts}, retryable): ${diag.message}`
+          : `Media budget pressure: ${diag.message}`,
+      );
+  }
+
+  clearDiagnostics(): void {
+    this.budget.clearDiagnostics();
+  }
+
+  /** Update slide window from presentation state and refresh pinned keys in the background. */
+  syncSlideWindowAndPins(
+    slides: readonly { readonly id: string }[],
+    activeSlide: string,
+    fetchPinned: () => Promise<readonly string[]>,
+    extraKeys?: Iterable<string> | undefined,
+  ): void {
+    const active = Math.max(
+      0,
+      slides.findIndex((item) => item.id === activeSlide),
+    );
+    const neighbors = [active - 1, active + 1].filter(
+      (i) => i >= 0 && i < slides.length && i !== active,
+    );
+    this.setSlideWindow(active, neighbors);
+    void this.syncPinnedKeys(fetchPinned, extraKeys).catch(() => {});
+  }
+
+  mergeDiagnostics(
+    base: readonly string[],
+    exportDiagnostics: readonly string[],
+  ): readonly string[] {
+    const media = this.diagnosticMessages();
+    return exportDiagnostics.length || media.length
+      ? [...base, ...exportDiagnostics, ...media]
+      : base;
+  }
+
+  dispose(): void {
+    this.pinGeneration++;
+    this.corePinned.clear();
+    this.extraPinned.clear();
+    this.budget.dispose();
+  }
+}
 
 /** Decode local bytes or a file. No source URL from a document enters this path. */
 async function decodeMedia<T>(

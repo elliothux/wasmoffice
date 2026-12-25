@@ -1,0 +1,61 @@
+///|
+fn p31_p35_operations() -> Array[@common.OperationSpec] {
+  [
+    pop(
+      "pptxPinnedImages",
+      "EmptyRequest",
+      "PptxPinnedImagesResult",
+      access=ReadOnly,
+    ),
+    pop(
+      "pptxPageGeometryIndex",
+      "PptxPageGeometryIndexRequest",
+      "PageGeometryIndex",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    pop(
+      "compilePptxTemplate",
+      "CompilePptxTemplateRequest",
+      "CompilePptxTemplateResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    pop(
+      "generatePptxTemplate",
+      "GeneratePptxTemplateRequest",
+      "GeneratePptxTemplateResult",
+      access=ReadOnly,
+      attachments=[{ field: "images", limit: "imageBytes", }],
+      decode=OutputBytesField("bytes"),
+    ),
+    pop(
+      "executeBatchPptx",
+      "ExecuteBatchPptxRequest",
+      "ExecuteBatchPptxResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+      attachments=[{ field: "attachments", limit: "imageBytes", }],
+    ),
+    pop(
+      "comparePptx",
+      "ComparePptxRequest",
+      "ComparePptxResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+      attachments=[{ field: "rightBytes", limit: "fileBytes", }],
+    ),
+    pop(
+      "getPptxDiffPage",
+      "GetPptxDiffPageRequest",
+      "DiffPageResult",
+      access=ReadOnly,
+    ),
+    pop(
+      "closePptxDiff",
+      "ClosePptxDiffRequest",
+      "ClosePptxDiffResult",
+      access=ReadOnly,
+    ),
+  ]
+}

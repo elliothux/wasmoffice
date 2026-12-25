@@ -1,6 +1,7 @@
 import {
   "wasmoffice/formats/internal/omml",
   "wasmoffice/formats/internal/chart",
+  "wasmoffice/formats/internal/template",
   "wasmoffice/formats/internal/image",
   "wasmoffice/formats/xlsx",
   "wasmoffice/core/archive",

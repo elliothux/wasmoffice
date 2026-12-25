@@ -18,15 +18,23 @@ import {
 import {
   assertValidByteBudget,
   type NodeCallOptions,
-  type NodeCreateOptions,
   type NodeOpenInput,
-  type NodeOpenOptions,
   type NodeSaveBytesOptions,
   type NodeSaveOptions,
   type NodeSaveTarget,
   type NodeStreamSaveOptions,
 } from "./io.js";
-import { NodeSessionHandle, registerSessionOwner } from "./pool.js";
+import {
+  NodeSessionHandle,
+  registerSessionOwner,
+  type NodeCreateWithPluginsOptions,
+  type NodeOpenWithPluginsOptions,
+  type TransactionBuilder,
+  type TransactionOptions,
+  type TransactionPreview,
+  type TransactionResult,
+} from "./pool.js";
+import type { PluginCommandRecord } from "./plugins.js";
 import {
   renderPages,
   renderTarget,
@@ -63,6 +71,9 @@ export interface XlsxExportPdfOptions extends NodeCallOptions {
   readonly maxBytes?: number;
 }
 
+export type XlsxCreateOptions = NodeCreateWithPluginsOptions;
+export type XlsxOpenOptions = NodeOpenWithPluginsOptions;
+
 /** High-level Node.js SDK session for Excel (XLSX) workbooks. */
 export class Xlsx {
   readonly format = "xlsx" as const;
@@ -73,14 +84,14 @@ export class Xlsx {
     registerSessionOwner(this, handle);
   }
 
-  static async create(options?: NodeCreateOptions): Promise<Xlsx> {
+  static async create(options?: XlsxCreateOptions): Promise<Xlsx> {
     const { handle } = await NodeSessionHandle.create("xlsx", options);
     return new Xlsx(handle);
   }
 
   static async open(
     input: NodeOpenInput,
-    options?: NodeOpenOptions,
+    options?: XlsxOpenOptions,
   ): Promise<Xlsx> {
     const { handle } = await NodeSessionHandle.open("xlsx", input, options);
     return new Xlsx(handle);
@@ -204,7 +215,7 @@ export class Xlsx {
           value: text,
           literal,
         },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(res.revision);
       return res.cell;
@@ -229,7 +240,7 @@ export class Xlsx {
           address,
           formula,
         },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(res.revision);
       return res.cell;
@@ -244,7 +255,7 @@ export class Xlsx {
           revision: tx.revision,
           ...(options?.date !== undefined ? { date: options.date } : {}),
         },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(query.revision);
       return query.revision;
@@ -278,11 +289,36 @@ export class Xlsx {
     }, options);
   }
 
+  transaction<TCommand extends PluginCommandRecord = PluginCommandRecord>(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.transaction<TCommand>(label, fn, options);
+  }
+
+  previewTransaction<
+    TCommand extends PluginCommandRecord = PluginCommandRecord,
+  >(
+    label: string,
+    fn: (tx: TransactionBuilder<TCommand>) => void | Promise<void>,
+    options?: TransactionOptions,
+  ): Promise<TransactionPreview> {
+    return this.handle.previewTransaction<TCommand>(label, fn, options);
+  }
+
+  commitPreview(
+    preview: TransactionPreview,
+    options?: NodeCallOptions,
+  ): Promise<TransactionResult> {
+    return this.handle.commitPreview(preview, options);
+  }
+
   undo(options?: NodeCallOptions): Promise<number> {
     return this.handle.runExclusive(async (tx) => {
       const query = await tx.executeRaw<XlsxQuery>(
         { operation: "undoXlsx", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(query.revision);
       return query.revision;
@@ -293,7 +329,7 @@ export class Xlsx {
     return this.handle.runExclusive(async (tx) => {
       const query = await tx.executeRaw<XlsxQuery>(
         { operation: "redoXlsx", revision: tx.revision },
-        options,
+        { ...options, runPlugins: true },
       );
       tx.setRevision(query.revision);
       return query.revision;

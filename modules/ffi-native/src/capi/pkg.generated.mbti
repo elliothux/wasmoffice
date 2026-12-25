@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wasmoffice/ffi-native/capi"
+
+// Values
+pub fn wo_mbt_abi_version() -> Int32
+
+pub fn wo_mbt_ctx_add_font(Int32, Bytes, Bytes) -> Bytes
+
+pub fn wo_mbt_ctx_call_staged(Int32, Bytes) -> Bytes
+
+pub fn wo_mbt_ctx_close(Int32) -> Int32
+
+pub fn wo_mbt_ctx_destroy(Int32) -> Unit
+
+pub fn wo_mbt_ctx_is_closed(Int32) -> Int32
+
+pub fn wo_mbt_ctx_new(Int32) -> Int32
+
+pub fn wo_mbt_ctx_take_output(Int32, Int32) -> Bytes
+
+pub fn wo_mbt_sdk_version() -> Bytes
+
+pub fn wo_mbt_stage_begin() -> Unit
+
+pub fn wo_mbt_stage_clear() -> Unit
+
+pub fn wo_mbt_stage_push(Bytes) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

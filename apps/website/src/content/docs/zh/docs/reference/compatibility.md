@@ -12,7 +12,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 | Bun（无头服务端） | **无头服务端已验证** | 已在 Bun `1.5.0` 通过 24/24 项 P25–P29 检查；暂未声明浏览器、打包器或生产应用集成支持 |
 | WebView2、Safari、WKWebView | **未验证** | 尚无对应宿主验证或支持结论 |
 | Firefox | 暂不在范围内 | 未维护测试矩阵 |
-| 独立 CLI（native） | 规划中（P37） | 尚未发布 |
+| 独立 CLI（native） | 仓库已实现（P37） | 尚未发布独立二进制 |
 | Go / Rust / Python / Swift 绑定 | 规划中（P44） | 基于同一 MoonBit 核心 + native C ABI |
 
 ## 构建与协议约束
@@ -24,15 +24,15 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 
 ## 当前 Wasm 引擎体积
 
-下表精确字节数取自工作区本地构建产物 `packages/wasm/dist/asset-manifest.json`。这些数值代表本地工作区构建体积，不同于已发布 npm `0.0.1` 基线的 `unpackedSize`。
+下表精确字节数暂为已发布的 **Linux `0.0.2` 历史基线**，待 `0.0.3` 经 Linux CI 与 Cloudflare Workers Builds 发布后替换为实测 Linux `0.0.3` 数值。这些数值代表 Wasm 产物体积，不同于各 npm 包的 `unpackedSize`。
 
 | 产物 | 精确字节 | 约合体积 | 硬上限预算 |
 | --- | --- | --- | --- |
-| `docx.wasm` | 5,241,598 | 5.00 MiB | 16 MiB（16,777,216 B） |
-| `xlsx.wasm` | 4,686,877 | 4.47 MiB | 16 MiB（16,777,216 B） |
-| `pptx.wasm` | 5,168,270 | 4.93 MiB | 16 MiB（16,777,216 B） |
-| `pdf.wasm` | 8,876,715 | 8.47 MiB | 16 MiB（16,777,216 B） |
-| `inspect.wasm` | 210,236 | 205.3 KiB | 4 MiB（4,194,304 B） |
+| `docx.wasm` | 5,140,963 | 4.90 MiB | 16 MiB（16,777,216 B） |
+| `xlsx.wasm` | 4,582,525 | 4.37 MiB | 16 MiB（16,777,216 B） |
+| `pptx.wasm` | 5,065,654 | 4.83 MiB | 16 MiB（16,777,216 B） |
+| `pdf.wasm` | 8,778,356 | 8.37 MiB | 16 MiB（16,777,216 B） |
+| `inspect.wasm` | 210,032 | 205.1 KiB | 4 MiB（4,194,304 B） |
 
 ## 工作区 P25–P30 验证状态
 
@@ -51,10 +51,10 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
   - 全量私有闭环（`bun run test`）与外部上游语料原件。
   - `WebView2`、`Safari`、`WKWebView` 与 Bun 浏览器/打包器应用集成。
   - `mooncakes` 发布 `wasmoffice/bridge`（依赖 5 个私有内部模块）。
-  - 超越 `0.0.1` 基线的 npm 新版本发布与 Cloudflare 部署。
+  - `0.0.3` 之后的 Cloudflare 部署与非 npm 分发渠道。
   - `modules/core/src/archive/package.mbt` 读取侧 ZIP64 data-descriptor 防护。
 
 ## 明确暂不包含的能力
 
 - VBA 宏执行、完整历史二进制格式（`.doc` / `.xls` / `.ppt`）。
-- OCR（P40）、PDF 数字证书验签与签名（P41）、审阅式 AI 编辑（P36）、多人协同合并（P46 / P47）。
+- OCR（P40）、PDF 数字证书验签与签名（P41）、多人协同合并（P46 / P47）。

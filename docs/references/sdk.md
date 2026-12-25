@@ -36,9 +36,9 @@ P16 的计算、透视和视图状态由 XLSX 核心管理。Web 宿主传递拆
 
 ### 首版 SDK 与公开接口
 
-首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。npm 已发布九包 `0.0.1`。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
+首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。当前发布候选为 14 包 `0.0.3`（见[发布说明](../releases/0.0.3.md)；上一已发布基线为九包 `0.0.2`，见[`0.0.2` 发布说明](../releases/0.0.2.md)）。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
 
-后续在现有格式入口上增加 [P26 通用入口](../p26-unified-document-api.md)。[P27 无 DOM 绘制](../p27-headless-rendering.md)与 Web 共用场景语义。[P28 结构化读取](../p28-structured-extraction.md)统一跨端定位。[P29](../p29-runtime-embedding.md) 按环境记录实测范围。这些接口均为计划，不能据此推断 `0.0.1` 已提供。
+`0.0.2` 已随统一接口交付 [P26 通用入口](../implemented/p26-unified-document-api.md)、[P27 无 DOM 绘制](../implemented/p27-headless-rendering.md)、[P28 结构化读取与跨端定位](../implemented/p28-structured-extraction.md)及 [P29 运行时探测与嵌入防护](../implemented/p29-runtime-embedding.md)（浏览器验收仍限 Chrome/Chromium；WebView2/Safari/WKWebView 未测）。
 
 从业务调用方核对包名、子路径、同步或异步约定、输入输出、资源、保存与错误。内部布局、生成器和传输变化应保持业务调用方式稳定。新增能力优先使用可选参数或新增入口。必要的破坏性调整须列出受影响调用并一次迁完，不维护旧 API 垫片。
 
@@ -116,7 +116,7 @@ UI 与交互以 `references/genoffice` 源码为第一参考。GenOffice App 仅
 ### WasmGC 与传统 WASM
 
 - 传统 WASM 主要在线性内存中表示数据，由模块携带分配器、引用计数或 GC；WasmGC 使用运行时管理的结构体、数组和引用。MoonBit 同时提供相应编译目标。
-- 浏览器与 Node.js 首版共用 WasmGC 构建路径。传统 WASM 是 [P37](../p37-native-cli.md) 跨宿主遇到已证实的限制时再验证的编译选项，不提前建立双后端维护体系。
+- 浏览器与 Node.js 首版共用 WasmGC 构建路径。传统 WASM 是 [P37](../implemented/p37-native-cli.md) 跨宿主遇到已证实的限制时再验证的编译选项，不提前建立双后端维护体系。
 - WasmGC 对象不等于普通 JS 对象，也不能直接作为 C 指针使用；字节输入、字符串和批量结果需要明确的边界转换。
 - 支持 WasmGC 不等于支持 JS string builtins。是否启用后者，以目标浏览器和后续非浏览器运行时实测为依据。
 - 同一份核心源码不等于同一个二进制可在所有宿主直接运行。WASM 特性、imports、导出类型和运行入口必须一起匹配。

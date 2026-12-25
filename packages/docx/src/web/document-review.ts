@@ -6,6 +6,12 @@ import {
   headingSelection,
   type DocumentOverview,
 } from "./document-selection.js";
+import {
+  createDocxDiffController,
+  type DocxCompareOptions,
+  type DocxCompareTarget,
+  type DocxDiffController,
+} from "./document-diff.js";
 
 import {
   checkDocxBookmark,
@@ -57,6 +63,9 @@ export function createDocumentReview(
       id: string,
       geometry: DocxSelectionGeometry,
     ): Promise<void>;
+    subscribe?: ((listener: () => void) => () => void) | undefined;
+    setZoom?: ((zoom: number) => Promise<void>) | undefined;
+    restoreFocus?: (() => void) | undefined;
   },
 ) {
   let commentFocus: Readonly<{ id: string }> | undefined;
@@ -507,6 +516,12 @@ export function createDocumentReview(
             : Object.freeze({ id: result.comment });
         return result.state;
       });
+    },
+    compare(
+      target: DocxCompareTarget,
+      options?: DocxCompareOptions,
+    ): Promise<DocxDiffController> {
+      return createDocxDiffController(client, host, target, options);
     },
   };
 }

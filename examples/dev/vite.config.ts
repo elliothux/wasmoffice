@@ -54,7 +54,7 @@ export default defineConfig({
           replacement: `${path(`../../packages/${domain}/src/`)}`,
         },
       ]),
-      ...["ui", "wasm", "web-core", "devtools"].flatMap((name) => [
+      ...["ui", "wasm", "web-core", "ai-review", "devtools"].flatMap((name) => [
         {
           find: new RegExp(`^@wasmoffice/${name}$`),
           replacement: path(`../../packages/${name}/src/index.ts`),

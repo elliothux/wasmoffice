@@ -5,7 +5,7 @@ description: 零依赖、高性能的可嵌入 Office SDK 文档入口，覆盖 
 
 wasmoffice 是一个由单一 **MoonBit + WasmGC** 核心驱动的开源嵌入式 Office SDK。它将文档解析、编辑语义、公式重算、字体塑形、分页布局、绘制指令与 PDF 导出全部收敛在同一核心内，在浏览器与 Node.js 中**零外部渲染服务依赖**本地运行。
 
-> **状态声明**：npm 已发布 `0.0.1`，项目仍为 WIP。浏览器端优先支持 **Chrome / Chromium**，服务端提供 **Node.js 26 ESM** SDK。Go、Rust、Python、Swift 绑定与独立 CLI 处于路线图规划中。
+> **状态声明**：`0.0.3`（14 个 npm 包）为待发布候选，项目仍为 WIP。浏览器端优先支持 **Chrome / Chromium**，服务端提供 **Node.js 26 ESM** SDK。原生 C ABI、CLI（P37）与 Rust `tiny-skia` 栅格器（P38）已在仓库实现；Go、Python、Swift 绑定仍处于路线图规划中。
 
 ## 核心特点
 

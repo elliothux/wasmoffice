@@ -1,5 +1,5 @@
+import { DocumentError, type EngineHandle } from "@wasmoffice/wasm";
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
-import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
   RecoverableConnection,
   RecoveryOptions,
@@ -12,6 +12,30 @@ import type {
 import type { Budget } from "@wasmoffice/wasm/abi/session";
 import type { FrameCommit } from "@wasmoffice/web-core/frame";
 import type { RequestOptions } from "@wasmoffice/web-core/protocol";
+import {
+  PluginHost,
+  applySaveBytesTransform,
+  buildCommitEventFromResult,
+  isSaveCommandOperation,
+  toCommandRecord,
+  validateRewrittenSessionCommand,
+  type CorePlugin,
+  type PluginTeardown,
+  type SessionPluginOptions,
+} from "@wasmoffice/web-core/plugins";
+import {
+  assertValidBatchWireCommand,
+  commitPreview,
+  previewTransaction,
+  runTransaction,
+  type SessionTransactionOptions,
+  type TransactionBuilder,
+  type TransactionCommitMeta,
+  type TransactionOptions,
+  type TransactionPreview,
+  type TransactionResult,
+  type TransactionWireCommand,
+} from "@wasmoffice/web-core/transaction";
 import type {
   PptxBitmapRequest,
   PptxBitmaps,
@@ -25,6 +49,7 @@ import type { PptxFileCommand } from "./worker/file.js";
 import type { RangeReadStats } from "@wasmoffice/wasm/range-session";
 import type { PptxQuery } from "./core/pptx.js";
 import { type PptxCommand, type PptxResult } from "./core/pptx.js";
+import type { ProtocolExecuteBatchPptxRequest } from "./core/protocol.generated.js";
 import { presentationDateTime } from "./core/pptx-clock.js";
 import {
   checkPptxInput,
@@ -32,6 +57,10 @@ import {
   type PptxInputLimits,
 } from "./core/pptx.js";
 export type { PptxCommand, PptxResult } from "./core/pptx.js";
+
+type PptxBatchRequest = {
+  operation: "executeBatchPptx";
+} & ProtocolExecuteBatchPptxRequest;
 
 type Operation = WorkerOperation<
   OfficeCommand<
@@ -41,17 +70,50 @@ type Operation = WorkerOperation<
     | PptxPresentationRequest
     | PptxBitmapRequest
     | PptxPreviewRequest
+    | PptxBatchRequest
   >
 >;
 
+export interface PptxTransactionOptions extends SessionTransactionOptions {
+  readonly onBeforeCommand?: (
+    command: TransactionWireCommand,
+  ) => TransactionWireCommand | Promise<TransactionWireCommand>;
+  readonly onCommit?: (
+    result: TransactionResult,
+    meta: TransactionCommitMeta,
+  ) => void;
+}
+
 /** An asynchronous presentation session with bytes and Blob input. */
 export class PptxWorkerSession {
+  private lastRevision = 0;
+  protected readonly pluginHost: PluginHost;
+
   protected constructor(
     private readonly connection: RecoverableConnection<
       Operation,
       PptxInputLimits
     >,
-  ) {}
+  ) {
+    this.pluginHost = new PluginHost({
+      format: "pptx",
+      tier: "core",
+      isReplaying: () => this.connection.isReplaying,
+      getRevision: () => this.lastRevision,
+    });
+  }
+
+  get isReplaying(): boolean {
+    return this.connection.isReplaying;
+  }
+
+  get plugins(): PluginHost {
+    return this.pluginHost;
+  }
+
+  usePlugins(plugins: readonly CorePlugin[]): Promise<PluginTeardown> {
+    return this.pluginHost.install(plugins);
+  }
 
   enableRecovery(options: RecoveryOptions) {
     return this.connection.enableRecovery(options);
@@ -85,8 +147,23 @@ export class PptxWorkerSession {
     engine: EngineHandle,
     workerUrl: URL,
     signal?: AbortSignal,
+    pluginOptions?: SessionPluginOptions,
   ): Promise<PptxWorkerSession> {
-    return new PptxWorkerSession(await this.connect(engine, workerUrl, signal));
+    const session = new PptxWorkerSession(
+      await this.connect(engine, workerUrl, signal),
+    );
+    if (pluginOptions?.onPluginError) {
+      session.pluginHost.setErrorHandler(pluginOptions.onPluginError);
+    }
+    if (pluginOptions?.plugins?.length) {
+      try {
+        await session.usePlugins(pluginOptions.plugins);
+      } catch (error) {
+        session.dispose();
+        throw error;
+      }
+    }
+    return session;
   }
 
   protected static connect(
@@ -123,7 +200,7 @@ export class PptxWorkerSession {
     dateTime?: string,
     signal?: AbortSignal,
   ): Promise<PptxQuery> {
-    return (await this.connection.request(
+    const query = (await this.connection.request(
       {
         operation: "openPptxFile",
         file,
@@ -132,6 +209,8 @@ export class PptxWorkerSession {
       },
       signal ? { signal } : undefined,
     )) as PptxQuery;
+    this.lastRevision = query.revision;
+    return query;
   }
 
   async addFont(bytes: Uint8Array, identity: string): Promise<void> {
@@ -151,12 +230,14 @@ export class PptxWorkerSession {
     present: PptxViewRequest,
     compositionText?: string,
   ): Promise<FrameCommit<PptxQuery, PptxPresentation>> {
-    return (await this.connection.request({
+    const frame = (await this.connection.request({
       operation: "dispatchFrame",
       command,
       present,
       ...(compositionText === undefined ? {} : { compositionText }),
     })) as FrameCommit<PptxQuery, PptxPresentation>;
+    this.lastRevision = frame.state.revision;
+    return frame;
   }
 
   async presentPptx(present: PptxViewRequest): Promise<PptxPresentation> {
@@ -194,26 +275,188 @@ export class PptxWorkerSession {
     );
   }
 
+  private async currentRevision(): Promise<number> {
+    const state = (await this.connection.request({
+      operation: "queryPptx",
+    })) as PptxQuery;
+    this.lastRevision = state.revision;
+    return state.revision;
+  }
+
+  private transactionOptions(
+    options?: PptxTransactionOptions,
+  ): TransactionOptions {
+    const onBeforeCommand =
+      options?.onBeforeCommand ??
+      (this.pluginHost.hasBeforeCommand
+        ? async (wire: TransactionWireCommand) => {
+            const decision = await this.pluginHost.runBeforeCommand(
+              { ...wire },
+              (rewritten) => ({
+                ...assertValidBatchWireCommand("pptx", rewritten),
+              }),
+            );
+            if (decision.action === "reject") {
+              throw new DocumentError(
+                "forbidden-operation",
+                decision.reason,
+                "",
+                -1,
+              );
+            }
+            return assertValidBatchWireCommand("pptx", decision.command);
+          }
+        : undefined);
+    const onCommit =
+      options?.onCommit ??
+      (this.pluginHost.hasOnCommit
+        ? (result: TransactionResult, meta: TransactionCommitMeta) => {
+            this.pluginHost.emitCommit({
+              format: meta.format,
+              operation: "executeBatchPptx",
+              revision: result.revision,
+              contentRevision: result.contentRevision,
+              changed: result.changed,
+              label: meta.label,
+              summary: result.summary,
+              source: "transaction",
+            });
+          }
+        : undefined);
+    return {
+      format: "pptx",
+      revision: options?.revision ?? (() => this.currentRevision()),
+      ...(options?.profile !== undefined ? { profile: options.profile } : {}),
+      ...(options?.requestOptions !== undefined
+        ? { requestOptions: options.requestOptions }
+        : {}),
+      isReplaying: () => this.connection.isReplaying,
+      ...(onBeforeCommand !== undefined ? { onBeforeCommand } : {}),
+      ...(onCommit !== undefined ? { onCommit } : {}),
+      execute: async (command, requestOptions) => {
+        const result = await this.connection.request(
+          {
+            operation: "executeBatchPptx",
+            revision: command.revision,
+            label: command.label,
+            commands: command.commands,
+            ...(command.profile !== undefined
+              ? { profile: command.profile }
+              : {}),
+            ...(command.attachments !== undefined
+              ? { attachments: command.attachments }
+              : {}),
+            ...(command.dryRun !== undefined ? { dryRun: command.dryRun } : {}),
+            ...(command.candidateId !== undefined
+              ? { candidateId: command.candidateId }
+              : {}),
+          },
+          requestOptions,
+        );
+        if (
+          result !== null &&
+          typeof result === "object" &&
+          "revision" in result &&
+          typeof result.revision === "number"
+        ) {
+          this.lastRevision = result.revision;
+        }
+        return result;
+      },
+    };
+  }
+
+  transaction(
+    label: string,
+    fn: (tx: TransactionBuilder) => void,
+    options?: PptxTransactionOptions,
+  ): Promise<TransactionResult> {
+    return runTransaction(this.transactionOptions(options), label, fn);
+  }
+
+  previewTransaction(
+    label: string,
+    fn: (tx: TransactionBuilder) => void,
+    options?: PptxTransactionOptions,
+  ): Promise<TransactionPreview> {
+    return previewTransaction(this.transactionOptions(options), label, fn);
+  }
+
+  commitPreview(
+    preview: TransactionPreview,
+    options?: PptxTransactionOptions,
+  ): Promise<TransactionResult> {
+    return commitPreview(this.transactionOptions(options), preview);
+  }
+
   async execute<C extends PptxCommand>(
     command: C,
     options?: RequestOptions,
   ): Promise<PptxResult<C>> {
-    this.checkCommand(command);
+    let effective: C = command;
+    if (!this.connection.isReplaying && this.pluginHost.hasBeforeCommand) {
+      const decision = await this.pluginHost.runBeforeCommand(
+        toCommandRecord(command),
+        (rewritten) =>
+          validateRewrittenSessionCommand("pptx", command.operation, rewritten),
+      );
+      if (decision.action === "reject") {
+        throw new DocumentError("forbidden-operation", decision.reason, "", -1);
+      }
+      const validated: { readonly operation: string } =
+        validateRewrittenSessionCommand(
+          "pptx",
+          command.operation,
+          decision.command,
+        );
+      effective = validated as C;
+    }
+    this.checkCommand(effective);
     const request =
-      command.operation === "findPptx" ||
-      command.operation === "replacePptxMatches"
-        ? preparePptxSearch(command)
-        : command.operation === "openPptx" ||
-            command.operation === "createPptx" ||
-            command.operation === "dateTimePptx"
-          ? command.dateTime === undefined
-            ? command
-            : { ...command, dateTime: presentationDateTime(command.dateTime) }
-          : command;
-    return (await this.connection.request(request, options)) as PptxResult<C>;
+      effective.operation === "findPptx" ||
+      effective.operation === "replacePptxMatches"
+        ? preparePptxSearch(effective)
+        : effective.operation === "openPptx" ||
+            effective.operation === "createPptx" ||
+            effective.operation === "dateTimePptx"
+          ? effective.dateTime === undefined
+            ? effective
+            : {
+                ...effective,
+                dateTime: presentationDateTime(effective.dateTime),
+              }
+          : effective;
+    let result = await this.connection.request(request, options);
+    if (
+      result !== null &&
+      typeof result === "object" &&
+      "revision" in result &&
+      typeof result.revision === "number"
+    ) {
+      this.lastRevision = result.revision;
+    }
+    if (
+      !this.connection.isReplaying &&
+      this.pluginHost.hasBeforeSave &&
+      isSaveCommandOperation(effective.operation)
+    ) {
+      result = await applySaveBytesTransform(result, (bytes) =>
+        this.pluginHost.runBeforeSave(bytes),
+      );
+    }
+    if (!this.connection.isReplaying && this.pluginHost.hasOnCommit) {
+      const event = buildCommitEventFromResult(
+        "pptx",
+        effective.operation,
+        result,
+      );
+      if (event) this.pluginHost.emitCommit(event);
+    }
+    return result as PptxResult<C>;
   }
 
   dispose(): void {
+    this.pluginHost.dispose();
     this.connection.dispose();
   }
 }

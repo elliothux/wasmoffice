@@ -1,5 +1,5 @@
+import { DocumentError, type EngineHandle } from "@wasmoffice/wasm";
 import type { HttpRangeFile } from "@wasmoffice/wasm/range-source";
-import type { EngineHandle } from "@wasmoffice/wasm";
 import type {
   RecoverableConnection,
   RecoveryOptions,
@@ -12,10 +12,35 @@ import type {
 } from "@wasmoffice/web-core/protocol";
 import type { Budget } from "@wasmoffice/wasm/abi/session";
 import {
+  PluginHost,
+  applySaveBytesTransform,
+  buildCommitEventFromResult,
+  isSaveCommandOperation,
+  toCommandRecord,
+  validateRewrittenSessionCommand,
+  type CorePlugin,
+  type PluginTeardown,
+  type SessionPluginOptions,
+} from "@wasmoffice/web-core/plugins";
+import {
+  assertValidBatchWireCommand,
+  commitPreview,
+  previewTransaction,
+  runTransaction,
+  type SessionTransactionOptions,
+  type TransactionBuilder,
+  type TransactionCommitMeta,
+  type TransactionOptions,
+  type TransactionPreview,
+  type TransactionResult,
+  type TransactionWireCommand,
+} from "@wasmoffice/web-core/transaction";
+import {
   decodeXlsxResult,
   type XlsxCommand,
   type XlsxResult,
 } from "./core/xlsx-command.js";
+import type { ProtocolExecuteBatchXlsxRequest } from "./core/protocol.generated.js";
 import { checkXlsxByteInput, type XlsxInputLimits } from "./core/xlsx.js";
 import { spreadsheetDate } from "./core/xlsx-filter.js";
 import type { FrameCommit } from "@wasmoffice/web-core/frame";
@@ -33,20 +58,56 @@ export type {
   XlsxSpill,
 } from "./core/xlsx.js";
 
+type XlsxBatchRequest = {
+  operation: "executeBatchXlsx";
+} & ProtocolExecuteBatchXlsxRequest;
+
 type XlsxOperation = WorkerOperation<
-  | OfficeCommand<XlsxCommand | XlsxFileCommand>
+  | OfficeCommand<XlsxCommand | XlsxFileCommand | XlsxBatchRequest>
   | XlsxFrameRequest
   | XlsxMediaRequest
 >;
 
+export interface XlsxTransactionOptions extends SessionTransactionOptions {
+  readonly onBeforeCommand?: (
+    command: TransactionWireCommand,
+  ) => TransactionWireCommand | Promise<TransactionWireCommand>;
+  readonly onCommit?: (
+    result: TransactionResult,
+    meta: TransactionCommitMeta,
+  ) => void;
+}
+
 /** An asynchronous Xlsx session. File I/O and platform resources belong to the caller. */
 export class XlsxWorkerSession {
+  private lastRevision = 0;
+  protected readonly pluginHost: PluginHost;
+
   protected constructor(
     private readonly connection: RecoverableConnection<
       XlsxOperation,
       XlsxInputLimits
     >,
-  ) {}
+  ) {
+    this.pluginHost = new PluginHost({
+      format: "xlsx",
+      tier: "core",
+      isReplaying: () => this.connection.isReplaying,
+      getRevision: () => this.lastRevision,
+    });
+  }
+
+  get isReplaying(): boolean {
+    return this.connection.isReplaying;
+  }
+
+  get plugins(): PluginHost {
+    return this.pluginHost;
+  }
+
+  usePlugins(plugins: readonly CorePlugin[]): Promise<PluginTeardown> {
+    return this.pluginHost.install(plugins);
+  }
 
   enableRecovery(options: RecoveryOptions) {
     return this.connection.enableRecovery(options);
@@ -76,8 +137,23 @@ export class XlsxWorkerSession {
     engine: EngineHandle,
     workerUrl: URL,
     signal?: AbortSignal,
+    pluginOptions?: SessionPluginOptions,
   ): Promise<XlsxWorkerSession> {
-    return new XlsxWorkerSession(await this.connect(engine, workerUrl, signal));
+    const session = new XlsxWorkerSession(
+      await this.connect(engine, workerUrl, signal),
+    );
+    if (pluginOptions?.onPluginError) {
+      session.pluginHost.setErrorHandler(pluginOptions.onPluginError);
+    }
+    if (pluginOptions?.plugins?.length) {
+      try {
+        await session.usePlugins(pluginOptions.plugins);
+      } catch (error) {
+        session.dispose();
+        throw error;
+      }
+    }
+    return session;
   }
 
   protected static connect(
@@ -109,7 +185,7 @@ export class XlsxWorkerSession {
     row?: number,
     signal?: AbortSignal,
   ): Promise<XlsxQuery> {
-    return (await this.connection.request(
+    const query = (await this.connection.request(
       {
         operation: "openXlsxFile",
         file,
@@ -119,6 +195,8 @@ export class XlsxWorkerSession {
       },
       signal ? { signal } : undefined,
     )) as XlsxQuery;
+    this.lastRevision = query.revision;
+    return query;
   }
 
   async rangeStats(): Promise<RangeReadStats | null> {
@@ -151,27 +229,179 @@ export class XlsxWorkerSession {
     );
   }
 
+  private async currentRevision(): Promise<number> {
+    const state = (await this.connection.request({
+      operation: "queryXlsx",
+    })) as XlsxQuery;
+    this.lastRevision = state.revision;
+    return state.revision;
+  }
+
+  private transactionOptions(
+    options?: XlsxTransactionOptions,
+  ): TransactionOptions {
+    const onBeforeCommand =
+      options?.onBeforeCommand ??
+      (this.pluginHost.hasBeforeCommand
+        ? async (wire: TransactionWireCommand) => {
+            const decision = await this.pluginHost.runBeforeCommand(
+              { ...wire },
+              (rewritten) => ({
+                ...assertValidBatchWireCommand("xlsx", rewritten),
+              }),
+            );
+            if (decision.action === "reject") {
+              throw new DocumentError(
+                "forbidden-operation",
+                decision.reason,
+                "",
+                -1,
+              );
+            }
+            return assertValidBatchWireCommand("xlsx", decision.command);
+          }
+        : undefined);
+    const onCommit =
+      options?.onCommit ??
+      (this.pluginHost.hasOnCommit
+        ? (result: TransactionResult, meta: TransactionCommitMeta) => {
+            this.pluginHost.emitCommit({
+              format: meta.format,
+              operation: "executeBatchXlsx",
+              revision: result.revision,
+              contentRevision: result.contentRevision,
+              changed: result.changed,
+              label: meta.label,
+              summary: result.summary,
+              source: "transaction",
+            });
+          }
+        : undefined);
+    return {
+      format: "xlsx",
+      revision: options?.revision ?? (() => this.currentRevision()),
+      ...(options?.requestOptions !== undefined
+        ? { requestOptions: options.requestOptions }
+        : {}),
+      isReplaying: () => this.connection.isReplaying,
+      ...(onBeforeCommand !== undefined ? { onBeforeCommand } : {}),
+      ...(onCommit !== undefined ? { onCommit } : {}),
+      execute: async (command, requestOptions) => {
+        const result = await this.connection.request(
+          {
+            operation: "executeBatchXlsx",
+            revision: command.revision,
+            label: command.label,
+            commands: command.commands,
+            ...(command.attachments !== undefined
+              ? { attachments: command.attachments }
+              : {}),
+            ...(command.dryRun !== undefined ? { dryRun: command.dryRun } : {}),
+            ...(command.candidateId !== undefined
+              ? { candidateId: command.candidateId }
+              : {}),
+          },
+          requestOptions,
+        );
+        if (
+          result !== null &&
+          typeof result === "object" &&
+          "revision" in result &&
+          typeof result.revision === "number"
+        ) {
+          this.lastRevision = result.revision;
+        }
+        return result;
+      },
+    };
+  }
+
+  transaction(
+    label: string,
+    fn: (tx: TransactionBuilder) => void,
+    options?: XlsxTransactionOptions,
+  ): Promise<TransactionResult> {
+    return runTransaction(this.transactionOptions(options), label, fn);
+  }
+
+  previewTransaction(
+    label: string,
+    fn: (tx: TransactionBuilder) => void,
+    options?: XlsxTransactionOptions,
+  ): Promise<TransactionPreview> {
+    return previewTransaction(this.transactionOptions(options), label, fn);
+  }
+
+  commitPreview(
+    preview: TransactionPreview,
+    options?: XlsxTransactionOptions,
+  ): Promise<TransactionResult> {
+    return commitPreview(this.transactionOptions(options), preview);
+  }
+
   async execute<C extends XlsxCommand>(
     command: C,
     options?: RequestOptions,
   ): Promise<XlsxResult<C>> {
-    this.checkCommand(command);
+    let effective: C = command;
+    if (!this.connection.isReplaying && this.pluginHost.hasBeforeCommand) {
+      const decision = await this.pluginHost.runBeforeCommand(
+        toCommandRecord(command),
+        (rewritten) =>
+          validateRewrittenSessionCommand("xlsx", command.operation, rewritten),
+      );
+      if (decision.action === "reject") {
+        throw new DocumentError("forbidden-operation", decision.reason, "", -1);
+      }
+      const validated: { readonly operation: string } =
+        validateRewrittenSessionCommand(
+          "xlsx",
+          command.operation,
+          decision.command,
+        );
+      effective = validated as C;
+    }
+    this.checkCommand(effective);
     const request =
-      command.operation === "openXlsx" ||
-      command.operation === "createXlsx" ||
-      command.operation === "importXlsxDelimited" ||
-      command.operation === "editXlsxSheet"
-        ? { ...command, date: spreadsheetDate(command.date) }
-        : command;
-    return decodeXlsxResult(
-      command,
-      await this.connection.request(
-        request,
-        command.operation === "goalSeekXlsx" && options?.signal
-          ? { ...options, awaitCancellation: true }
-          : options,
-      ),
+      effective.operation === "openXlsx" ||
+      effective.operation === "createXlsx" ||
+      effective.operation === "importXlsxDelimited" ||
+      effective.operation === "editXlsxSheet"
+        ? { ...effective, date: spreadsheetDate(effective.date) }
+        : effective;
+    let raw = await this.connection.request(
+      request,
+      effective.operation === "goalSeekXlsx" && options?.signal
+        ? { ...options, awaitCancellation: true }
+        : options,
     );
+    if (
+      raw !== null &&
+      typeof raw === "object" &&
+      "revision" in raw &&
+      typeof raw.revision === "number"
+    ) {
+      this.lastRevision = raw.revision;
+    }
+    if (
+      !this.connection.isReplaying &&
+      this.pluginHost.hasBeforeSave &&
+      isSaveCommandOperation(effective.operation)
+    ) {
+      raw = await applySaveBytesTransform(raw, (bytes) =>
+        this.pluginHost.runBeforeSave(bytes),
+      );
+    }
+    const decoded = decodeXlsxResult(effective, raw);
+    if (!this.connection.isReplaying && this.pluginHost.hasOnCommit) {
+      const event = buildCommitEventFromResult(
+        "xlsx",
+        effective.operation,
+        decoded,
+      );
+      if (event) this.pluginHost.emitCommit(event);
+    }
+    return decoded;
   }
 
   async dispatchFrame(
@@ -182,6 +412,7 @@ export class XlsxWorkerSession {
       XlsxQuery,
       XlsxPresentation
     >;
+    this.lastRevision = frame.state.revision;
     if (frame.presentation.ok) {
       const scene = frame.presentation.scene;
       scene.layout = decodeXlsxResult(
@@ -214,6 +445,7 @@ export class XlsxWorkerSession {
   }
 
   dispose(): void {
+    this.pluginHost.dispose();
     this.connection.dispose();
   }
 }

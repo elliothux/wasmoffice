@@ -7,7 +7,7 @@ let session_handlers : Map[
   for
     domain in [
       chart_handlers, shape_handlers, cell_handlers, data_handlers, thread_handlers,
-      sheet_handlers, print_handlers, p26_p28_handlers,
+      sheet_handlers, print_handlers, p26_p28_handlers, p31_p35_handlers, p36_handlers,
     ] {
     for name, handler in domain {
       handlers[name] = handler
@@ -32,6 +32,11 @@ struct Context {
   images : @layout.Images
   mut layout_id : Int32
   mut xlsx_print : (@layout.PositionedDocument, Int32, Int32)?
+  candidates : @common.CandidateCache
+  templates : Array[(String, @model.XlsxTemplatePlan)]
+  mut next_template_id : Int32
+  diffs : Array[(String, @model.XlsxDiffSession)]
+  mut next_diff_id : Int32
 }
 
 ///|
@@ -51,6 +56,11 @@ pub fn new_context() -> Context {
     images: @layout.Images::new(),
     layout_id: 0,
     xlsx_print: None,
+    candidates: @common.CandidateCache::new(),
+    templates: [],
+    next_template_id: 1,
+    diffs: [],
+    next_diff_id: 1,
   }
 }
 
@@ -159,6 +169,12 @@ pub fn close(context : Context) -> Unit {
   context.goal_search = None
   context.xlsx_print = None
   context.images.clear()
+  context.candidates.clear()
+  context.templates.clear()
+  for pair in context.diffs {
+    pair.1.close()
+  }
+  context.diffs.clear()
 }
 
 ///|

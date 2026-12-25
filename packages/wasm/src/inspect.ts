@@ -12,7 +12,8 @@ import { readSourceRanges, type RangeSource } from "./range-source.js";
 const maxInspectInputBytes = 256 * 1024 * 1024;
 
 export type InspectMode = "quick" | "full";
-export type InspectFormat = "docx" | "xlsx" | "pptx" | "pdf" | "unknown";
+export type InspectFormat =
+  "docx" | "xlsx" | "pptx" | "pdf" | "markdown" | "html" | "unknown";
 export type InspectStatus =
   "ok" | "incomplete" | "encrypted" | "corrupt" | "conflict" | "unsupported";
 export type InspectCapabilityAction =
@@ -273,6 +274,10 @@ const formatMap: Readonly<Record<string, InspectFormat>> = {
   pptx: "pptx",
   Pdf: "pdf",
   pdf: "pdf",
+  Markdown: "markdown",
+  markdown: "markdown",
+  Html: "html",
+  html: "html",
   Unknown: "unknown",
   unknown: "unknown",
 };

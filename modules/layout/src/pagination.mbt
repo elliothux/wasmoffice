@@ -12,6 +12,8 @@ priv struct Pagination {
   mut active_table : Int32?
   mut y : Double
   mut count : Int32
+  mut comparedBlocks : Int32
+  mut translatedPositions : Int32
   mut after : Double
   mut gap : Double
   wrapping : Array[WrappingRect]
@@ -75,6 +77,8 @@ fn Pagination::new(
     ],
     y: page.top,
     count: continuation.map(state => state.frame.lines.length()).unwrap_or(0),
+    comparedBlocks: 0,
+    translatedPositions: 0,
     after: continuation.map(state => state.after).unwrap_or(0),
     gap: continuation.map(state => state.gap).unwrap_or(0),
     wrapping,
@@ -668,6 +672,8 @@ pub fn paginate(
       reusedParagraphs: cache.reused,
       reflowedPages: pages.length() - reused,
       reusedPages: reused,
+      comparedBlocks: 0,
+      translatedPositions: 0,
       profile: profile.copy(),
       pages,
       running,
@@ -716,6 +722,8 @@ pub fn paginate(
     reusedParagraphs: cache.reused,
     reflowedPages: reflowed,
     reusedPages: reused,
+    comparedBlocks: pagination.comparedBlocks,
+    translatedPositions: pagination.translatedPositions,
     profile: profile.copy(),
     running,
     pages,

@@ -631,5 +631,7 @@ pub fn operations() -> Array[@common.OperationSpec] {
     ),
   ]
   ops.append(p26_p28_operations())
+  ops.append(p31_p35_operations())
+  ops.append(p36_operations())
   ops
 }

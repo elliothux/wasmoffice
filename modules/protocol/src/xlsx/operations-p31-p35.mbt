@@ -1,0 +1,58 @@
+///|
+fn p31_p35_operations() -> Array[@common.OperationSpec] {
+  [
+    xop(
+      "xlsxPageGeometryIndex",
+      "XlsxPageGeometryIndexRequest",
+      "PageGeometryIndex",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    xop(
+      "compileXlsxTemplate",
+      "CompileXlsxTemplateRequest",
+      "CompileXlsxTemplateResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    xop(
+      "generateXlsxTemplate",
+      "GenerateXlsxTemplateRequest",
+      "GenerateXlsxTemplateResult",
+      access=ReadOnly,
+      revision=NoRevision,
+      attachments=[{ field: "images", limit: "imageBytes", }],
+      decode=OutputBytesField("bytes"),
+    ),
+    xop(
+      "executeBatchXlsx",
+      "ExecuteBatchXlsxRequest",
+      "ExecuteBatchXlsxResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+      attachments=[{ field: "attachments", limit: "imageBytes", }],
+    ),
+    xop(
+      "compareXlsx",
+      "CompareXlsxRequest",
+      "CompareXlsxResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+      attachments=[{ field: "rightBytes", limit: "fileBytes", }],
+    ),
+    xop(
+      "getXlsxDiffPage",
+      "GetXlsxDiffPageRequest",
+      "DiffPageResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+    xop(
+      "closeXlsxDiff",
+      "CloseXlsxDiffRequest",
+      "CloseXlsxDiffResult",
+      access=ReadOnly,
+      revision=NoRevision,
+    ),
+  ]
+}

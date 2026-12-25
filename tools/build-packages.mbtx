@@ -251,7 +251,8 @@ async fn main {
   }
   let sdk_abi = sdk_abi_num.to_int()
   let scoped_packages = [
-    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
+    "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice",
   ]
   for name in scoped_packages {
     guard @fs.read_file("packages/" + name + "/package.json").json()
@@ -271,7 +272,8 @@ async fn main {
   let inspect_id = engine_identity(inspect_wasm)
   for
     name in [
-      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "devtools",
+      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
+      "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "devtools",
     ] {
     if @fs.exists("packages/" + name + "/dist") {
       @shell.Cmd("find", ["packages/" + name + "/dist", "-depth", "-delete"])
@@ -389,7 +391,13 @@ async fn main {
       }
     })
     guard files.length() > 0 else { fail("Package has no source: " + name) }
-    let build_target = if name == "node" { "node" } else { "browser" }
+    let build_target = if name == "node" ||
+      name == "agent-mcp" ||
+      name == "dsh-wasmoffice" {
+      "node"
+    } else {
+      "browser"
+    }
     let target_files = if name == "wasm" {
       files.filter(f => !f.has_suffix("/copy-assets.ts"))
     } else {
@@ -461,6 +469,9 @@ async fn main {
     ])
     .output()
     .check()
+    if name == "agent-mcp" || name == "dsh-wasmoffice" {
+      @shell.Cmd("cp", ["-R", "skills", root + "/dist/skills"]).output().check()
+    }
     @shell.Cmd("cp", ["LICENSE", root + "/dist/LICENSE"]).output().check()
   }
   let engine_entries : Map[String, Json] = Map([])

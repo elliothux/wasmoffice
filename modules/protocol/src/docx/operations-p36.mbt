@@ -1,0 +1,26 @@
+///|
+fn p36_operations() -> Array[@common.OperationSpec] {
+  [
+    dop(
+      "outlineDocx",
+      "OutlineDocxRequest",
+      "DocumentOutlineResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "readDocxScope",
+      "ReadDocxScopeRequest",
+      "ScopeReadResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "auditDocx",
+      "AuditDocxRequest",
+      "AuditReport",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+  ]
+}
