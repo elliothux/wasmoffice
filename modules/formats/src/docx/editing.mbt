@@ -74,6 +74,10 @@ priv struct Edit {
 ///|
 priv struct HistoryEdit {
   edit : Edit
+  removed_parts : Map[String, @xml.Document]
+  removed_media : Map[String, Bytes]
+  before_removed : Array[String]
+  after_removed : Array[String]
   before_content_revision : Int32
   after_content_revision : Int32
 }
@@ -518,6 +522,8 @@ fn Session::commit_edit(
   join_group~ : Bool = false,
   parts~ : Map[String, @xml.Document] = self.parts,
   media~ : Map[String, Bytes] = self.media,
+  removed_parts~ : Map[String, @xml.Document] = Map([]),
+  removed_media~ : Map[String, Bytes] = Map([]),
   bookmark_edit~ : Bool = false,
   comment_edit~ : Bool = false,
   protection_edit~ : Bool = false,
@@ -534,7 +540,22 @@ fn Session::commit_edit(
   if !protection_edit {
     self.check_document_protection()
   }
-  let (edit, candidate, parts) = self.sync_control_bindings(
+  let before_removed = self.removed.copy()
+  let after_removed = self.removed.filter(name => {
+    !parts.contains(name) && !media.contains(name)
+  })
+  for name, _ in removed_parts {
+    if self.opc.names.contains(name.to_lower()) && !after_removed.contains(name) {
+      after_removed.push(name)
+    }
+  }
+  for name, _ in removed_media {
+    if self.opc.names.contains(name.to_lower()) && !after_removed.contains(name) {
+      after_removed.push(name)
+    }
+  }
+  let staged = { ..self, removed: after_removed, }
+  let (edit, candidate, parts) = staged.sync_control_bindings(
     edit, candidate, parts,
   )
   let (candidate, formula_edit) = self.table_formula_caches(candidate)
@@ -543,7 +564,7 @@ fn Session::commit_edit(
   } else {
     edit
   }
-  let (parts, note_edits, note_bytes) = self.note_transition(candidate, parts)
+  let (parts, note_edits, note_bytes) = staged.note_transition(candidate, parts)
   guard note_bytes <= history_byte_limit - edit.bytes else {
     @failure.reject("limit-exceeded", "Note input exceeds history budget")
   }
@@ -564,6 +585,9 @@ fn Session::commit_edit(
     edit.parts.is_empty() &&
     edit.created.is_empty() &&
     edit.created_media.is_empty() &&
+    removed_parts.is_empty() &&
+    removed_media.is_empty() &&
+    before_removed == after_removed &&
     input_group is Some(_) &&
     self.input_group == input_group &&
     self.redo.is_empty() {
@@ -574,6 +598,9 @@ fn Session::commit_edit(
       old.parts.is_empty() &&
       old.created.is_empty() &&
       old.created_media.is_empty() &&
+      entry.removed_parts.is_empty() &&
+      entry.removed_media.is_empty() &&
+      entry.before_removed == entry.after_removed &&
       old.after == edit.before &&
       old.bytes <= history_byte_limit - edit.bytes
     })
@@ -583,7 +610,13 @@ fn Session::commit_edit(
   let before_content_revision = previous
     .map(entry => entry.before_content_revision)
     .unwrap_or(self.content_revision)
-  self.accept_document(candidate, edit.after, parts~, media~)
+  self.accept_document(
+    candidate,
+    edit.after,
+    parts~,
+    media~,
+    removed=after_removed,
+  )
   for old in self.redo {
     self.history_bytes -= old.edit.bytes
   }
@@ -624,6 +657,10 @@ fn Session::commit_edit(
   }
   self.history.push({
     edit,
+    removed_parts,
+    removed_media,
+    before_removed,
+    after_removed,
     before_content_revision,
     after_content_revision: self.content_revision,
   })
@@ -646,6 +683,15 @@ fn Session::apply_edit(
     candidate = candidate.apply(edit.xml[step], forward~)
   }
   let parts = self.parts.copy()
+  let media = self.media.copy()
+  if !forward {
+    for name, doc in entry.removed_parts {
+      parts[name] = doc
+    }
+    for name, bytes in entry.removed_media {
+      media[name] = bytes
+    }
+  }
   for name, steps in edit.parts {
     let mut document = self.part_xml(name)
     for index in 0..<steps.length() {
@@ -675,7 +721,6 @@ fn Session::apply_edit(
       parts.remove(name)
     }
   }
-  let media = self.media.copy()
   for name, bytes in edit.created_media {
     if forward {
       guard !media.contains(name) && !self.opc.names.contains(name.to_lower()) else {
@@ -689,6 +734,14 @@ fn Session::apply_edit(
       media.remove(name)
     }
   }
+  if forward {
+    for name, _ in entry.removed_parts {
+      parts.remove(name)
+    }
+    for name, _ in entry.removed_media {
+      media.remove(name)
+    }
+  }
   self.accept_document(
     candidate,
     if forward {
@@ -698,6 +751,11 @@ fn Session::apply_edit(
     },
     parts~,
     media~,
+    removed=if forward {
+      entry.after_removed.copy()
+    } else {
+      entry.before_removed.copy()
+    },
     content_revision=if forward {
       entry.after_content_revision
     } else {
@@ -719,13 +777,17 @@ fn Session::accept_document(
   selection : Selection?,
   parts~ : Map[String, @xml.Document] = self.parts,
   media~ : Map[String, Bytes] = self.media,
+  removed~ : Array[String] = self.removed,
   content_revision~ : Int32 = self.revision + 1,
 ) -> Unit raise @failure.Failure {
   self.check_encrypted_edit()
   guard self.revision < 0x7fffffff else {
     @failure.reject("limit-exceeded", "Revision exhausted")
   }
-  self.opc.validate_part_updates(self.part_updates(candidate, parts, media))
+  self.opc.validate_part_updates(
+    self.part_updates(candidate, parts, media),
+    removed~,
+  )
   let reused = self.main_story.bind(story => {
     if physical_equal(story.document, self.document()) {
       story.rebase_text(candidate)
@@ -738,10 +800,14 @@ fn Session::accept_document(
     .nodes()
     .any(node => node.uri == word_shape_uri && node.name == "txbx") {
     ignore(
-      { ..self, document: Some(candidate), parts, media, }.flow_from(candidate),
+      { ..self, document: Some(candidate), parts, media, removed, }.flow_from(
+        candidate,
+      ),
     )
   }
-  ignore({ ..self, document: Some(candidate), parts, media, }.default_tab())
+  ignore(
+    { ..self, document: Some(candidate), parts, media, removed, }.default_tab(),
+  )
   let story = reused.unwrap_or_else(() => MainStoryTree::read(candidate))
   let texts = if reused is Some(_) {
     self.texts
@@ -752,6 +818,7 @@ fn Session::accept_document(
   self.main_story = Some(story)
   self.parts = parts
   self.media = media
+  self.removed = removed
   self.texts = texts
   self.selection = selection
   self.typing_text = None

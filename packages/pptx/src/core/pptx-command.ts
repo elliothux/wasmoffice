@@ -20,11 +20,13 @@ import type { PptxImportCommand } from "./pptx-import.js";
 import { pptxP26P28Commands, type PptxP26P28Command } from "./pptx-p26-p28.js";
 import { pptxP31P35Commands, type PptxP31P35Command } from "./pptx-p31-p35.js";
 import { pptxP36Commands, type PptxP36Command } from "./pptx-p36.js";
+import { pptxP43Commands, type PptxP43Command } from "./pptx-p43.js";
 
 export const pptxCommands = {
   ...pptxP26P28Commands,
   ...pptxP31P35Commands,
   ...pptxP36Commands,
+  ...pptxP43Commands,
 };
 
 type DragCoordinates = {
@@ -46,6 +48,7 @@ export type PptxCommand =
   | PptxP26P28Command
   | PptxP31P35Command
   | PptxP36Command
+  | PptxP43Command
   | { operation: "createPptx"; budget: Budget; dateTime?: string }
   | {
       operation: "openPptx";
@@ -314,6 +317,10 @@ const names: ReadonlySet<string> = new Set([
   "comparePptx",
   "getPptxDiffPage",
   "closePptxDiff",
+  "upsertPptxCustomObject",
+  "deletePptxCustomObject",
+  "duplicatePptxCustomObject",
+  "listPptxCustomObjects",
 ]);
 export function isPptxCommand(value: {
   operation: string;

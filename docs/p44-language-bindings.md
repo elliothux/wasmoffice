@@ -2,7 +2,7 @@
 
 从 Python 复用核心与二进制附件，按宿主扩展。
 
-状态为 `planned`。功能优先级 P2。依赖 [P37](implemented/p37-native-cli.md)、[P38](implemented/p38-native-raster.md)、[P30](p30-sdk-distribution.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（工作树已验证，未发布；Swift 因 Linux 缺少工具链标记为未验证）。功能优先级 P2。依赖 [P37](implemented/p37-native-cli.md)、[P38](implemented/p38-native-raster.md)、[P30](p30-sdk-distribution.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与限制
 
@@ -24,3 +24,22 @@
 - Python 与 Rust 外部消费者对同一四格式样本执行查询、修改、保存重开。与核心结果对照修订、公式、文本、错误类别及未改资源。类型检查能拒绝错配结果。
 - 验证空附件、多附件、64 位偏移、无效输入、预算拒绝、取消、异常退出和多会话释放。重复调用不使用悬挂内存。输出失败保留原件。
 - 从干净环境仅安装候选归档完成示例。逐语言列出系统、工具链、已验证操作与未验证能力。缺少某语言的真机或运行时证据时保留该分支待验。
+
+## 交付与验证记录
+
+- 代码生成与原生动态库：`tools/gen-sdk/{codegen-common,emit-rust,emit-python}.mbt` 生成 `native/crates/wasmoffice-host/src/protocol.generated.rs` 与 `bindings/python/src/wasmoffice/protocol_generated.py`；`tools/build-native.mbtx`（支持 `--so-only`）产出 `libwasmoffice_native.a`（61,230,650 B）及 `-fPIC -Wl,-Bsymbolic` 链接的 `libwasmoffice_native.so`（67,467,208 B，12 项导出符号，ABI 19，`0.0.3`）。
+- 绑定矩阵（Linux x86_64；工具版本见下方）：
+
+| 语言 | 目录 | 工具链 | 状态 |
+| --- | --- | --- | --- |
+| Rust | `native/crates/wasmoffice-host` | `rustc 1.100.0` | 已验证（`cargo test`：host 10/10、raster 13/13、cli 1/1，含 `typed_protocol_and_importer_roundtrip`） |
+| Python | `bindings/python` | `Python 3.12.16` | 已验证（独立 `.temp/p44-venv` 安装 wheel，四格式对照 Rust/Node、`mypy --strict` 正负用例、64 位区间/原子写/缺库/ABI 不符） |
+| Go | `bindings/go` | `go 1.24.3` | 已验证（cgo + `runtime.Pinner`，针对 `libwasmoffice_native.so`） |
+| Java | `bindings/java` | `OpenJDK 21.0.13` | 已验证（JDK 21 FFM 冒烟） |
+| .NET | `bindings/dotnet` | `.NET 10.0.115` | 已验证（`SafeHandle` + `IDisposable` 冒烟） |
+| Dart | `bindings/dart` | `Dart 3.14.0` | 已验证（`NativeFinalizer` + `_domain` 增量还原） |
+| Swift | `bindings/swift` | 未安装 | **未验证**（Linux 环境无 Swift 工具链） |
+
+- 集成测试：`bun test tests/integration/p44-language-bindings.test.ts` 4/4 通过（75 断言）。
+- 已修复问题：`tools/gen-sdk/main.mbt` 传播 `common_renames`；`bindings/python/src/wasmoffice/errors.py` 补齐 `source-range-required`/`row-index-required` 分类；`bindings/dart/lib/src/engine.dart` 补齐 `_domain` 增量信封还原。
+- 未覆盖范围：macOS/Windows/arm64 架构产物及 Swift SPM 运行时验证待对应环境补齐。

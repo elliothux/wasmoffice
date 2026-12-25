@@ -69,6 +69,17 @@ pub fn PdfSession::export_text(
         warnings.push("Page \{index + 1}: page drawing is incomplete")
       }
       let lines = read_text_lines(display, families, warnings, index + 1)
+      let ocr_lines = self.ocr_read_lines(id)
+      if !ocr_lines.is_empty() {
+        lines.append(ocr_lines)
+        lines.sort_by((a, b) => {
+          if (a.y - b.y).abs() < 1 {
+            a.x.compare(b.x)
+          } else {
+            a.y.compare(b.y)
+          }
+        })
+      }
       let tables = read_tables(display.paths, lines)
       for pathIndex in 0..<display.paths.length() {
         if !tables.any(table => table.paths.contains(pathIndex)) {

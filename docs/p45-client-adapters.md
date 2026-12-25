@@ -2,7 +2,7 @@
 
 验证自定义元素及候选桌面和移动宿主。
 
-状态为 `research`。功能优先级 P2。依赖 [P23](implemented/p23-web-commands-and-react.md)、[P29](implemented/p29-runtime-embedding.md)、[P31](implemented/p31-viewport-interaction.md)，原生另需 [P38](implemented/p38-native-raster.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `completed`（研究原型已完成：`web-element` 在 Chromium 验证通过；GPUI 与 Flutter 结论均为 `defer`，仅做无头 Linux 验证）。功能优先级 P2。依赖 [P23](implemented/p23-web-commands-and-react.md)、[P29](implemented/p29-runtime-embedding.md)、[P31](implemented/p31-viewport-interaction.md)，原生另需 [P38](implemented/p38-native-raster.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 研究目标与决策
 
@@ -24,3 +24,14 @@ Web 原型以 [编辑器挂载](../packages/ui/src/editor.tsx)与[交互会话](
 - Web 在 Chromium 中完成加载、中文输入、快捷键、插槽按钮、候选替换、取消离开和卸载。检查焦点、无障碍名称及无残留订阅。首屏只加载目标格式。
 - 原生分支若获选，各自在具名设备上记录帧时间、丢帧、命中准确性、缩放后光标位置、内存和释放。与同文档核心结果核对一次编辑、撤销和保存重开。无设备证据不得宣称 120 Hz 或跨平台可用。
 - 若需要复制排版、重算或编辑语义，先回到核心验证缺口。研究结论按客户端列为继续、调整或暂缓，写明依据。
+
+## 研究结论与验证记录
+
+| 客户端分支 | 位置 | 验证结果 | 结论 |
+| --- | --- | --- | --- |
+| `<wasmoffice-editor>`（Vanilla / Vue / Svelte） | `examples/client-adapters/web-element/` | Playwright Chromium `p45-client-adapters.spec.ts` **8/8 通过**（加载、中文输入、快捷键、插槽、候选替换、取消离开、DOM 移动、重连、多实例隔离及首屏单格式 `.wasm` 加载；注意嵌套 open Shadow DOM 中 Radix `hideOthers` 会给外层 `<main>` 添加 `aria-hidden`） | **继续**（可复用现有 React/UI，薄封装成本低） |
+| GPUI 桌面原型 | `examples/client-adapters/gpui-host/` | 无头 Linux `cargo test` 及指标探针通过（`tileRenderMs=61.05`、`tileCount=12`、`zoomedCaretDeltaPx=0`；无 GPU 窗口） | **`defer`**（缺真实 GPU 窗口、IME 与 120 Hz 实机数据，保持隔离示例） |
+| Flutter 移动/桌面原型 | `examples/client-adapters/flutter-host/` | 无头 Linux Dart isolate + 实链 `libwasmoffice_native.so` 测试 5/5 通过（含编辑→撤销→保存→重开对照；无移动端/GPU 设备） | **`defer`**（缺真机触控、软键盘与移动端打包证据，保持隔离示例） |
+
+- 集成测试：`bun test tests/integration/p45-client-adapters.test.ts` 2/2 通过（20 断言）。
+- 已修复问题：`examples/client-adapters/gpui-host/src/worker.rs` 补齐 `Format::Importer` 分支、修复 `reader_box` 借用生命周期并修正 PDF 页字段 `rotate`；`examples/client-adapters/flutter-host/test/flutter_host_test.dart` 修正字段 `rotate`；`test-lab/tools/server.ts` 支持 `/sdk-demo/dist/*.json`。

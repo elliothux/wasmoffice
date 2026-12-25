@@ -120,6 +120,7 @@ fn Session::commit_slides(
   changed_workbooks~ : Map[String, (Bytes?, Bytes)] = Map([]),
   deleted~ : Array[Slide] = [],
   removed~ : Map[String, @xml.Document] = Map([]),
+  removed_media~ : Map[String, Bytes] = Map([]),
   normalize_geometry~ : Bool = true,
   input_group~ : Int32? = None,
   local_page~ : String? = None,
@@ -219,9 +220,17 @@ fn Session::commit_slides(
     media_payload <= ImageInputBytes.to_int64() else {
     @failure.reject("limit-exceeded", "Edit exceeds history budget")
   }
-  let removed_parts = self.removed.copy()
+  let before_removed = self.removed.copy()
+  let removed_parts = self.removed.filter(name => {
+    !parts.contains(name) && !media.contains(name)
+  })
   for name in removed.keys() {
-    if self.opc.names.contains(name.to_lower()) {
+    if self.opc.names.contains(name.to_lower()) && !removed_parts.contains(name) {
+      removed_parts.push(name)
+    }
+  }
+  for name in removed_media.keys() {
+    if self.opc.names.contains(name.to_lower()) && !removed_parts.contains(name) {
       removed_parts.push(name)
     }
   }
@@ -248,6 +257,9 @@ fn Session::commit_slides(
         changed_workbooks,
         deleted,
         removed,
+        removed_media,
+        before_removed,
+        after_removed: removed_parts.copy(),
         before: self.selection,
         after,
         bytes: payload.to_int(),
@@ -300,7 +312,11 @@ pub fn Session::undo(
     let slides = self.slides.copy()
     let parts = self.parts.copy()
     let media = self.media.copy()
-    let removed_parts = self.removed.copy()
+    let removed_parts = if redo {
+      entry.after_removed.copy()
+    } else {
+      entry.before_removed.copy()
+    }
     let deleted_documents : Map[String, @xml.Document] = Map([])
     let deleted_slides : Array[Slide] = []
     let removed : Array[(Slide, @xml.Document)] = []
@@ -344,12 +360,23 @@ pub fn Session::undo(
         self.external_media[name] = item
       }
     }
-    if !redo && (!entry.deleted.is_empty() || !entry.removed.is_empty()) {
+    if !redo &&
+      (
+        !entry.deleted.is_empty() ||
+        !entry.removed.is_empty() ||
+        !entry.removed_media.is_empty()
+      ) {
       slides.append(entry.deleted)
       for name, document in entry.removed {
         if !entry.deleted.any(slide => slide.tree.part == name) {
           parts[name] = document
         }
+        if removed_parts.search(name) is Some(index) {
+          ignore(removed_parts.remove(index))
+        }
+      }
+      for name, bytes in entry.removed_media {
+        media[name] = bytes
         if removed_parts.search(name) is Some(index) {
           ignore(removed_parts.remove(index))
         }
@@ -429,7 +456,12 @@ pub fn Session::undo(
         self.external_media.remove(name)
       }
     }
-    if redo && (!entry.deleted.is_empty() || !entry.removed.is_empty()) {
+    if redo &&
+      (
+        !entry.deleted.is_empty() ||
+        !entry.removed.is_empty() ||
+        !entry.removed_media.is_empty()
+      ) {
       for deleted in entry.deleted {
         guard slides.search_by(slide => slide.tree.part == deleted.tree.part)
           is Some(index) else {
@@ -449,7 +481,15 @@ pub fn Session::undo(
           parts.get(name).unwrap_or_else(() => self.opc.xml(name))
         }
         parts.remove(name)
-        if self.opc.names.contains(name.to_lower()) {
+        if self.opc.names.contains(name.to_lower()) &&
+          !removed_parts.contains(name) {
+          removed_parts.push(name)
+        }
+      }
+      for name, _ in entry.removed_media {
+        media.remove(name)
+        if self.opc.names.contains(name.to_lower()) &&
+          !removed_parts.contains(name) {
           removed_parts.push(name)
         }
       }

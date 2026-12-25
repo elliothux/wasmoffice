@@ -16,6 +16,7 @@ struct Session {
   mut document : @xml.Document?
   mut parts : Map[String, @xml.Document]
   mut media : Map[String, Bytes]
+  mut removed : Array[String]
   mut texts : Array[TextNode]
   mut main_story : MainStoryTree?
   mut selection : Selection?
@@ -136,6 +137,7 @@ fn Session::from_package(opc : @opc.Package) -> Session raise @failure.Failure {
     document: Some(document),
     parts: Map([]),
     media: Map([]),
+    removed: [],
     texts: docx_texts(main_story.tree),
     main_story: Some(main_story),
     selection: None,
@@ -355,7 +357,10 @@ pub fn Session::start_stream_save(
     )
   }
   let document = self.document()
-  self.opc.start_stream(self.replacements(document, self.parts))
+  self.opc.start_stream(
+    self.replacements(document, self.parts),
+    removed=self.removed,
+  )
 }
 
 ///|
@@ -371,7 +376,10 @@ pub fn Session::save(self : Session) -> Bytes raise @failure.Failure {
     }
     return bytes
   }
-  let bytes = self.opc.save(self.replacements(document, self.parts))
+  let bytes = self.opc.save(
+    self.replacements(document, self.parts),
+    removed=self.removed,
+  )
   self.input_group = None
   bytes
 }
@@ -390,6 +398,7 @@ pub fn Session::close(self : Session) -> Unit {
   self.extracted_blocks_cache = None
   self.parts.clear()
   self.media.clear()
+  self.removed.clear()
   self.texts.clear()
   self.selection = None
   self.typing_text = None

@@ -5,6 +5,7 @@ import type {
   InspectDetails,
   InspectDiagnostic,
   InspectDocxPageCountDetail,
+  InspectFormat,
   InspectMetadata,
   InspectMetadataField,
   InspectPptxSlideDetail,
@@ -24,7 +25,22 @@ const capabilityActionSet = new Set<InspectCapabilityAction>([
   "extract",
   "render",
   "export",
+  "identify",
+  "embedded-preview",
+  "semantic-import",
+  "save-as-target",
 ]);
+
+export function isNativeOfficeFormat(
+  format: InspectFormat,
+): format is OfficeFormat {
+  return (
+    format === "docx" ||
+    format === "xlsx" ||
+    format === "pptx" ||
+    format === "pdf"
+  );
+}
 
 export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)

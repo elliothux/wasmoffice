@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/formats/pptx"
 
 import {
@@ -184,6 +184,26 @@ pub(all) struct ContentText {
   width : Double
   height : Double
   rotation : Double
+}
+
+pub(all) struct CustomObjectGeometry {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  rotation : Double
+  target : String
+  anchor : String
+}
+
+pub(all) struct CustomObjectSpec {
+  pluginId : String
+  ns : String
+  objectId : String
+  version : String
+  payloadJson : String
+  geometry : CustomObjectGeometry
+  vectorScene : @json.Json?
 }
 
 #derive(Eq, @json.FromJson, @json.ToJson)
@@ -607,7 +627,9 @@ pub fn Session::create_content(Array[ContentSlide], Double, Double, @archive.Bud
 pub fn Session::current_revision(Self) -> Int32 raise @failure.Failure
 pub fn Session::decode_image_for_export(Self, String) -> @layout.ImageResource? raise @failure.Failure
 pub fn Session::delete(Self, Int32, Bool, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::delete_custom_object(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::drag(Self, Int32, Int32, Double, Double, Int32, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?, candidate_only? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::duplicate_custom_object(Self, Int32, String, String, new_object_id? : String?, offset_x? : Double, offset_y? : Double) -> @json.Json raise @failure.Failure
 pub fn Session::edit_objects(Self, Int32, ObjectEdit, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::edit_slides(Self, Int32, String, SlideEdit, probe? : @layout.TextProbe, profile? : Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::edit_without_query(Self, () -> @json.Json raise @failure.Failure) -> @json.Json raise @failure.Failure
@@ -627,6 +649,7 @@ pub fn Session::ink_show(Self, Int32, Int32, Double, ShowInkChange) -> @json.Jso
 pub fn Session::inspect_full(Self, quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::invalidate_geometry(Self) -> Unit
 pub fn Session::layout(Self, @layout.TextProbe, Map[String, String], @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
+pub fn Session::list_custom_objects(Self, revision? : Int32, ns? : String) -> @json.Json raise @failure.Failure
 pub fn Session::measure_text_range(Self, Int32, String, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String]) -> Array[@json.Json] raise @failure.Failure
 pub fn Session::media_bytes(Self, String) -> Bytes raise @failure.Failure
 pub fn Session::media_show(Self, Int32, Int32?, Double, ShowMediaChange) -> @json.Json raise @failure.Failure
@@ -674,6 +697,7 @@ pub fn Session::start_stream_save(Self, Int32) -> @archive.StreamWriter raise @f
 pub fn Session::stored_image_header(Self, String) -> (Int32, Int32) raise @failure.Failure
 pub fn Session::transform(Self, Int32, Int32, Double, Double, Double, Double, slide_position? : Bool, compact? : Bool, query? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::undo(Self, Int32, redo? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::upsert_custom_object(Self, Int32, CustomObjectSpec, Bytes) -> @json.Json raise @failure.Failure
 
 pub(all) enum ShowInkChange {
   AddInk(String, Double, Array[(Double, Double)])

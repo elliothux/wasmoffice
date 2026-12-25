@@ -394,6 +394,7 @@ fn Session::from_package(
     save_compare_cache: (-1, Map([])),
     protection_cache: Map([]),
     protection_scans: Map([]),
+    udf: UdfState::new(udf_session_id(main, sheets)),
   }
   if lazy_sheets &&
     !session.sheets.is_empty() &&

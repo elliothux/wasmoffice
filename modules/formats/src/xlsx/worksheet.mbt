@@ -483,6 +483,7 @@ fn Sheet::query_cell(
   spill? : QuerySpill,
   cell_override~ : Cell? = None,
   style_override~ : Int32? = None,
+  udf_cache_state~ : String? = None,
 ) -> QueryCell raise @failure.Failure {
   let key = address.name()
   let cell = match cell_override {
@@ -544,5 +545,6 @@ fn Sheet::query_cell(
     },
     richText: reason == rich_cell_reason && cell_reason == rich_cell_reason,
     spill: { value: spill, },
+    udfCacheState: { value: udf_cache_state, },
   }
 }

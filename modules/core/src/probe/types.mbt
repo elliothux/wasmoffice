@@ -39,6 +39,29 @@ pub(all) enum ProbeFormat {
   Pdf
   Markdown
   Html
+  Odt
+  Ott
+  Ods
+  Ots
+  Odp
+  Otp
+  Hwpx
+  Vsdx
+  Epub
+  Mhtml
+  Eml
+  Doc
+  Xls
+  Xlsb
+  Ppt
+  Rtf
+  Word2003Xml
+  Excel2003Xml
+  Hwp
+  Msg
+  Pages
+  Numbers
+  Keynote
   Unknown
 }
 
@@ -51,7 +74,74 @@ pub fn ProbeFormat::as_string(self : ProbeFormat) -> String {
     Pdf => "pdf"
     Markdown => "markdown"
     Html => "html"
+    Odt => "odt"
+    Ott => "ott"
+    Ods => "ods"
+    Ots => "ots"
+    Odp => "odp"
+    Otp => "otp"
+    Hwpx => "hwpx"
+    Vsdx => "vsdx"
+    Epub => "epub"
+    Mhtml => "mhtml"
+    Eml => "eml"
+    Doc => "doc"
+    Xls => "xls"
+    Xlsb => "xlsb"
+    Ppt => "ppt"
+    Rtf => "rtf"
+    Word2003Xml => "word2003xml"
+    Excel2003Xml => "excel2003xml"
+    Hwp => "hwp"
+    Msg => "msg"
+    Pages => "pages"
+    Numbers => "numbers"
+    Keynote => "keynote"
     Unknown => "unknown"
+  }
+}
+
+///|
+/// Importer module family responsible for converting an external format.
+pub fn ProbeFormat::importer_family(self : ProbeFormat) -> String? {
+  match self {
+    Odt | Ott | Ods | Ots | Odp | Otp => Some("odf")
+    Hwpx | Vsdx => Some("xml-packages")
+    Epub | Mhtml | Eml => Some("publication")
+    Doc | Xls | Xlsb | Ppt | Rtf | Word2003Xml | Excel2003Xml | Hwp | Msg =>
+      Some("legacy")
+    Pages | Numbers | Keynote => Some("iwork")
+    _ => None
+  }
+}
+
+///|
+/// Editable native target format produced when importing this format.
+pub fn ProbeFormat::target_format(self : ProbeFormat) -> String? {
+  match self {
+    Odt
+    | Ott
+    | Hwpx
+    | Epub
+    | Mhtml
+    | Eml
+    | Doc
+    | Rtf
+    | Word2003Xml
+    | Hwp
+    | Msg
+    | Pages => Some("docx")
+    Ods | Ots | Xls | Xlsb | Excel2003Xml | Numbers => Some("xlsx")
+    Odp | Otp | Vsdx | Ppt | Keynote => Some("pptx")
+    _ => None
+  }
+}
+
+///|
+fn is_iwork_format(format : ProbeFormat) -> Bool {
+  match format {
+    Pages | Numbers | Keynote => true
+    _ => false
   }
 }
 
@@ -147,6 +237,8 @@ pub(all) struct ProbeReport {
   status : ProbeStatus
   encrypted : Bool?
   container : String
+  importer_family : String?
+  target_format : String?
   metadata : ProbeMetadata
   capabilities : Array[ProbeCapability]
   risks : Array[ProbeRisk]
@@ -381,13 +473,167 @@ fn ProbeReader::metrics(self : ProbeReader) -> ProbeMetrics {
 }
 
 ///|
+fn p42_capabilities(
+  format : ProbeFormat,
+  status : ProbeStatus,
+  has_preview : Bool,
+) -> Array[ProbeCapability] {
+  let identify : ProbeCapability = {
+    action: "identify",
+    status: if status == Incomplete {
+      "unknown"
+    } else if format != Unknown {
+      "supported"
+    } else {
+      "limited"
+    },
+    reason: if format == Unknown {
+      Some("unrecognized-format")
+    } else {
+      None
+    },
+    scope: Some("container"),
+    required_resources: [],
+  }
+  let embedded_preview : ProbeCapability = if status == Ok &&
+    has_preview &&
+    is_iwork_format(format) {
+    {
+      action: "embedded-preview",
+      status: "supported",
+      reason: None,
+      scope: Some("preview"),
+      required_resources: [],
+    }
+  } else {
+    {
+      action: "embedded-preview",
+      status: "denied",
+      reason: Some(
+        if status == Encrypted {
+          "encrypted-source"
+        } else if is_iwork_format(format) {
+          "no-embedded-preview"
+        } else {
+          "not-applicable"
+        },
+      ),
+      scope: Some("preview"),
+      required_resources: [],
+    }
+  }
+  let semantic_import : ProbeCapability = match status {
+    Ok if format.importer_family() is Some(family) =>
+      {
+        action: "semantic-import",
+        status: "limited",
+        reason: Some("external-importer-required"),
+        scope: Some("document"),
+        required_resources: ["\{family}-import.wasm"],
+      }
+    Ok if format == Markdown || format == Html =>
+      {
+        action: "semantic-import",
+        status: "limited",
+        reason: Some("markup-import-required"),
+        scope: Some("document"),
+        required_resources: ["import-as-docx"],
+      }
+    Ok =>
+      {
+        action: "semantic-import",
+        status: "denied",
+        reason: Some("native-format"),
+        scope: Some("document"),
+        required_resources: [],
+      }
+    Encrypted =>
+      {
+        action: "semantic-import",
+        status: "denied",
+        reason: Some("encrypted-source"),
+        scope: Some("document"),
+        required_resources: ["decryption-credential"],
+      }
+    Incomplete =>
+      {
+        action: "semantic-import",
+        status: "unknown",
+        reason: Some("probe-budget-exceeded"),
+        scope: Some("container"),
+        required_resources: ["more-bytes"],
+      }
+    _ =>
+      {
+        action: "semantic-import",
+        status: "denied",
+        reason: Some("unsupported-or-invalid-source"),
+        scope: Some("document"),
+        required_resources: [],
+      }
+  }
+  let save_as_target : ProbeCapability = match status {
+    Ok if format.importer_family() is Some(family) =>
+      {
+        action: "save-as-target",
+        status: "limited",
+        reason: Some("external-importer-required"),
+        scope: Some("document"),
+        required_resources: ["\{family}-import.wasm"],
+      }
+    Ok if format == Markdown || format == Html =>
+      {
+        action: "save-as-target",
+        status: "supported",
+        reason: None,
+        scope: Some("document"),
+        required_resources: ["import-as-docx"],
+      }
+    Ok =>
+      {
+        action: "save-as-target",
+        status: "supported",
+        reason: None,
+        scope: None,
+        required_resources: [],
+      }
+    Encrypted =>
+      {
+        action: "save-as-target",
+        status: "denied",
+        reason: Some("encrypted-source"),
+        scope: Some("document"),
+        required_resources: ["decryption-credential"],
+      }
+    Incomplete =>
+      {
+        action: "save-as-target",
+        status: "unknown",
+        reason: Some("probe-budget-exceeded"),
+        scope: Some("container"),
+        required_resources: ["more-bytes"],
+      }
+    _ =>
+      {
+        action: "save-as-target",
+        status: "denied",
+        reason: Some("unsupported-or-invalid-source"),
+        scope: Some("document"),
+        required_resources: [],
+      }
+  }
+  [identify, embedded_preview, semantic_import, save_as_target]
+}
+
+///|
 fn quick_capabilities(
   format : ProbeFormat,
   status : ProbeStatus,
   macro_enabled : Bool,
+  has_preview : Bool,
 ) -> Array[ProbeCapability] {
   let actions = ["view", "edit", "save", "extract", "render", "export"]
-  match status {
+  let base = match status {
     Ok if format == Markdown || format == Html =>
       actions.map(action => {
         match action {
@@ -414,6 +660,35 @@ fn quick_capabilities(
               reason: Some("markup-import-required"),
               scope: Some("document"),
               required_resources: ["import-as-docx"],
+            }
+        }
+      })
+    Ok if format.importer_family() is Some(family) =>
+      actions.map(action => {
+        match action {
+          "save" =>
+            {
+              action,
+              status: "denied",
+              reason: Some("cannot-overwrite-source-format"),
+              scope: Some("document"),
+              required_resources: [],
+            }
+          "view" if has_preview && is_iwork_format(format) =>
+            {
+              action,
+              status: "supported",
+              reason: Some("embedded-preview-only"),
+              scope: Some("preview"),
+              required_resources: [],
+            }
+          _ =>
+            {
+              action,
+              status: "limited",
+              reason: Some("external-importer-required"),
+              scope: Some("document"),
+              required_resources: ["\{family}-import.wasm"],
             }
         }
       })
@@ -478,6 +753,8 @@ fn quick_capabilities(
         required_resources: [],
       })
   }
+  base.append(p42_capabilities(format, status, has_preview))
+  base
 }
 
 ///|
@@ -489,6 +766,7 @@ fn ProbeReader::report(
   container : String,
   metadata : ProbeMetadata,
   macro_enabled~ : Bool = false,
+  has_preview~ : Bool = false,
 ) -> ProbeReport {
   {
     mode: "quick",
@@ -496,8 +774,10 @@ fn ProbeReader::report(
     status,
     encrypted,
     container,
+    importer_family: format.importer_family(),
+    target_format: format.target_format(),
     metadata,
-    capabilities: quick_capabilities(format, status, macro_enabled),
+    capabilities: quick_capabilities(format, status, macro_enabled, has_preview),
     risks: self.risks,
     diagnostics: self.diagnostics,
     diagnostics_truncated: self.diagnostics_truncated,

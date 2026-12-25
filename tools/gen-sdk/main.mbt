@@ -9,7 +9,38 @@ async fn write_or_check(
       fail("Generated file drifted or missing (run `bun run gen:sdk`): \{path}")
     }
   } else {
+    if parent_dir(path) is Some(dir) {
+      @fs.mkdir(dir, recursive=true, allow_exist=true)
+    }
     @fs.write_file(path, content)
+  }
+}
+
+///|
+fn parse_out_dir(args : Array[String]) -> String? raise {
+  let mut i = 0
+  while i < args.length() {
+    if args[i] == "--out-dir" {
+      guard i + 1 < args.length() && args[i + 1] != "" else {
+        fail("Missing value for --out-dir")
+      }
+      return Some(args[i + 1].trim_end(chars="/").to_owned())
+    }
+    if args[i].strip_prefix("--out-dir=") is Some(val) {
+      let dir = val.to_owned().trim_end(chars="/").to_owned()
+      guard dir != "" else { fail("Missing value for --out-dir") }
+      return Some(dir)
+    }
+    i += 1
+  }
+  None
+}
+
+///|
+fn resolve_output_path(out_dir : String?, rel : String) -> String {
+  match out_dir {
+    Some(dir) => "\{dir}/\{rel}"
+    None => rel
   }
 }
 
@@ -33,7 +64,9 @@ fn verify_abi_version(scalars : String, sdk_abi : Int32) -> Unit raise {
 
 ///|
 async fn main {
-  let check_only = @env.args().contains("--check")
+  let args = @env.args()
+  let check_only = args.contains("--check")
+  let out_dir = parse_out_dir(args)
   guard @fs.read_file("sdk-release.json").json()
     is { "abi": Number(abi_num, ..), .. } else {
     fail("sdk-release.json must specify numeric abi")
@@ -49,9 +82,11 @@ async fn main {
   let recovery_ops = parse_recovery_ops(
     @fs.read_file("modules/bridge/src/common/recovery.mbt").text(),
   )
-  let common_structs = parse_mbti_structs(
-    @fs.read_file("modules/protocol/src/common/pkg.generated.mbti").text(),
-  )
+  let common_mbti = @fs.read_file(
+    "modules/protocol/src/common/pkg.generated.mbti",
+  ).text()
+  let common_structs = parse_mbti_structs(common_mbti)
+  let common_enums = parse_mbti_enums(common_mbti)
   let common_known : Map[String, Bool] = Map([])
   let common_by_name : Map[String, StructSpec] = Map([])
   for s in common_structs {
@@ -69,6 +104,8 @@ async fn main {
   }
   let common_visited : Map[String, Bool] = Map([])
   let counts : Array[(String, Int32, Int32, Int32, Int32)] = []
+  let summaries : Array[SummaryEntry] = []
+  let entries : Array[FormatEntry] = []
   let outputs : Array[(String, String)] = []
   for
     triple in [
@@ -79,10 +116,13 @@ async fn main {
     ] {
     let (fmt, helper, cap) = triple
     let dir = "modules/protocol/src/\{fmt}"
-    let structs = parse_mbti_structs(
-      @fs.read_file("\{dir}/pkg.generated.mbti").text(),
-    )
+    let mbti = @fs.read_file("\{dir}/pkg.generated.mbti").text()
+    let structs = parse_mbti_structs(mbti)
+    let enums = parse_mbti_enums(mbti)
     let renames : Map[String, String] = Map([])
+    for key, value in common_renames {
+      renames[key] = value
+    }
     let rows : Array[OpRow] = []
     let seen_ops : Map[String, Bool] = Map([])
     for file in list_mbt_files(dir) {
@@ -106,6 +146,14 @@ async fn main {
       fmt, cap, structs, common_known, renames, rows,
     )
     counts.push((fmt, pub_n, rows.length() - pub_n, bat_n, typed_res_n))
+    summaries.push({
+      fmt,
+      public_count: pub_n,
+      internal_count: rows.length() - pub_n,
+      batchable_count: bat_n,
+      typed_result_count: typed_res_n,
+    })
+    entries.push({ fmt, cap, structs, renames, rows, enums })
     outputs.push(("packages/\{fmt}/src/core/protocol.generated.ts", emitted))
   }
   let common_allowlist = [
@@ -118,12 +166,34 @@ async fn main {
       fail("Orphaned struct in common: \{s.name}")
     }
   }
+  let rust_out = emit_rust_file(
+    sdk_abi, common_structs, common_renames, common_enums, entries,
+  )
+  let python_out = emit_python_file(
+    sdk_abi, common_structs, common_renames, common_enums, entries, summaries,
+  )
   write_or_check(
-    "packages/wasm/src/protocol-manifest.generated.ts",
+    resolve_output_path(
+      out_dir, "packages/wasm/src/protocol-manifest.generated.ts",
+    ),
     emit_manifest_file(sdk_abi, common_structs, common_renames, counts),
     check_only,
   )
   for pair in outputs {
-    write_or_check(pair.0, pair.1, check_only)
+    write_or_check(resolve_output_path(out_dir, pair.0), pair.1, check_only)
   }
+  write_or_check(
+    resolve_output_path(
+      out_dir, "native/crates/wasmoffice-host/src/protocol.generated.rs",
+    ),
+    rust_out,
+    check_only,
+  )
+  write_or_check(
+    resolve_output_path(
+      out_dir, "bindings/python/src/wasmoffice/protocol_generated.py",
+    ),
+    python_out,
+    check_only,
+  )
 }

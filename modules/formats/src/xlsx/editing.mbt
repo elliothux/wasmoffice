@@ -192,11 +192,21 @@ pub fn Session::replace(
   literal~ : Bool = false,
   accept_warnings~ : Bool = false,
   date~ : String? = None,
+  replay_udf_inputs~ : Array[UdfReplayEntry]? = None,
 ) -> Json raise @failure.Failure {
   self.with_command_date(
     revision,
     date,
-    () => self.replace_current(sheet, range, values, literal, accept_warnings),
+    () => {
+      self.replace_current(
+        sheet,
+        range,
+        values,
+        literal,
+        accept_warnings,
+        replay_udf_inputs~,
+      )
+    },
     complete=!self.is_sparse_sheet(sheet),
   )
 }
@@ -209,6 +219,7 @@ fn Session::replace_current(
   values : Array[Array[String]],
   literal : Bool,
   accept_warnings : Bool,
+  replay_udf_inputs~ : Array[UdfReplayEntry]? = None,
 ) -> Json raise @failure.Failure {
   guard self.revision < 2147483647 else {
     @failure.reject("limit-exceeded", "Workbook revision exhausted")
@@ -343,6 +354,7 @@ fn Session::replace_current(
       Some(plan) => Map([(index, plan.indices)])
       None => Map([])
     },
+    replay_udf_inputs~,
   )
 }
 
@@ -547,7 +559,11 @@ pub fn Session::undo(
       media.remove(name)
     }
   }
-  let removed_parts = self.removed.copy()
+  let removed_parts = if redo {
+    entry.after_removed.copy()
+  } else {
+    entry.before_removed.copy()
+  }
   let deleted_documents : Map[String, @xml.Document] = Map([])
   let mut deleted_sheet : Sheet? = None
   let mut removed : Sheet? = None
@@ -574,6 +590,12 @@ pub fn Session::undo(
       if entry.deleted.map(sheet => sheet.id) != Some(name) {
         parts[name] = document
       }
+      if removed_parts.search(name) is Some(index) {
+        ignore(removed_parts.remove(index))
+      }
+    }
+    for name, bytes in entry.removed_media {
+      media[name] = bytes
       if removed_parts.search(name) is Some(index) {
         ignore(removed_parts.remove(index))
       }
@@ -635,7 +657,15 @@ pub fn Session::undo(
         parts.get(name).unwrap_or_else(() => self.opc.xml(name))
       }
       parts.remove(name)
-      if self.opc.names.contains(name.to_lower()) {
+      if self.opc.names.contains(name.to_lower()) &&
+        !removed_parts.contains(name) {
+        removed_parts.push(name)
+      }
+    }
+    for name, _ in entry.removed_media {
+      media.remove(name)
+      if self.opc.names.contains(name.to_lower()) &&
+        !removed_parts.contains(name) {
         removed_parts.push(name)
       }
     }
@@ -721,6 +751,10 @@ pub fn Session::undo(
     entry.before_picture
   }
   self.grid = None
+  self.udf.pending = None
+  if !entry.view_only {
+    self.udf.cell_cache.clear()
+  }
   ignore(source.pop())
   target.push(entry)
   self.content_revision = if redo {

@@ -327,6 +327,9 @@ pub struct PdfSession {
   permissions : PdfPermissions
   priv recoveryDiagnostics : Array[String]
   priv mut sourceWritesChecked : Bool
+  priv ocrLayers : Map[String, PdfOcrPageLayer]
+  priv mut pendingSign : PdfPendingSign?
+  priv mut nextSignRequest : Int32
   mut closed : Bool
 }
 
@@ -427,5 +430,7 @@ pub fn PdfSession::close(self : PdfSession) -> Unit {
   self.display = None
   self.document.sdk_clear()
   self.generations.clear()
+  self.ocrLayers.clear()
+  self.pendingSign = None
   self.historyBytes = 0
 }

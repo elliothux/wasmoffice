@@ -176,6 +176,34 @@
       "types": "./dist/types/worker.d.ts",
       "default": "./dist/worker.js"
     },
+    "./custom-objects": {
+      "types": "./dist/types/custom-objects.d.ts",
+      "default": "./dist/custom-objects.js"
+    },
+    "./pdf-signatures": {
+      "types": "./dist/types/pdf-signatures.d.ts",
+      "default": "./dist/pdf-signatures.js"
+    },
+    "./provider-types": {
+      "types": "./dist/types/provider-types.d.ts",
+      "default": "./dist/provider-types.js"
+    },
+    "./providers": {
+      "types": "./dist/types/providers.d.ts",
+      "default": "./dist/providers.js"
+    },
+    "./recovery-journal": {
+      "types": "./dist/types/recovery-journal.d.ts",
+      "default": "./dist/recovery-journal.js"
+    },
+    "./reference-plugins": {
+      "types": "./dist/types/reference-plugins/index.d.ts",
+      "default": "./dist/reference-plugins/index.js"
+    },
+    "./udf-runtime": {
+      "types": "./dist/types/udf-runtime.d.ts",
+      "default": "./dist/udf-runtime.js"
+    },
     "./worker-connection": {
       "types": "./dist/types/worker-connection.d.ts",
       "default": "./dist/worker-connection.js"

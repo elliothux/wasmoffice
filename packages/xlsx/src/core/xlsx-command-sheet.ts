@@ -1,4 +1,5 @@
 import { type XlsxQuery } from "./xlsx-query.js";
+import type { ProtocolXlsxUdfReplayInput } from "./protocol.generated.js";
 import type {
   XlsxFormulaAssistance,
   XlsxFormulaDraft,
@@ -585,15 +586,17 @@ export const xlsxSheetCommands = {
       acceptWarnings = false,
       date,
       rich,
+      replayUdfInputs,
     }: {
       revision: number;
       sheet: string;
       range: string;
-      values: string[][];
+      values: readonly (readonly string[])[];
       date?: string | undefined;
-      rich?: { start: number; end: number; patch?: XlsxCellFormat };
+      rich?: { start: number; end: number; patch?: XlsxCellFormat } | undefined;
       literal?: boolean | undefined;
       acceptWarnings?: boolean | undefined;
+      replayUdfInputs?: readonly ProtocolXlsxUdfReplayInput[] | undefined;
     },
   ): XlsxQuery {
     if (typeof acceptWarnings !== "boolean")
@@ -606,18 +609,28 @@ export const xlsxSheetCommands = {
       values,
       literal,
       acceptWarnings,
-      rich,
+      ...(rich !== undefined ? { rich } : {}),
       date: date === undefined ? undefined : spreadsheetDate(date),
+      ...(replayUdfInputs !== undefined ? { replayUdfInputs } : {}),
     });
   },
   recalculateXlsx(
     session: XlsxRuntime,
-    { revision, date }: { revision: number; date?: string | undefined },
+    {
+      revision,
+      date,
+      replayUdfInputs,
+    }: {
+      revision: number;
+      date?: string | undefined;
+      replayUdfInputs?: readonly ProtocolXlsxUdfReplayInput[] | undefined;
+    },
   ): XlsxQuery {
     return session.call<XlsxQuery>({
       operation: "recalculateXlsx",
       revision,
       date: date === undefined ? undefined : spreadsheetDate(date),
+      ...(replayUdfInputs !== undefined ? { replayUdfInputs } : {}),
     });
   },
   undoXlsx(

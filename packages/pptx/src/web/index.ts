@@ -9,3 +9,4 @@ export * from "./presentation-selection.js";
 export * from "./presentation-semantics.js";
 export * from "./presentation-transform.js";
 export type { PresentationSearchResult } from "./presentation-search.js";
+export * from "./custom-objects.js";

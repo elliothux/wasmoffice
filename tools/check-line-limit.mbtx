@@ -37,8 +37,13 @@ fn is_ignored_dir(path : String, name : String, depth : Int32) -> Bool {
     return true
   }
   if name == "dist" &&
-    depth == 2 &&
-    (path.has_prefix("packages/") || path.has_prefix("examples/")) {
+    (
+      (
+        depth == 2 &&
+        (path.has_prefix("packages/") || path.has_prefix("examples/"))
+      ) ||
+      path == "examples/client-adapters/web-element/dist"
+    ) {
     return true
   }
   if name == "target" &&

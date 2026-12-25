@@ -123,5 +123,7 @@ fn PdfSession::invalidate_after_edit(
     ) {
     self.clear_base_display()
   }
+  self.ocrLayers.clear()
+  self.pendingSign = None
   self.invalidate_views()
 }

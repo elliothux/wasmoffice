@@ -3,44 +3,159 @@ import {
   "moonbitlang/async@0.22.4",
   "moonbitlang/async@0.22.4/fs",
   "moonbitlang/async@0.22.4/shell",
+  "moonbitlang/core/env",
 }
 ----
 
 ///|
+async fn compile_pic_object(
+  src : String,
+  out : String,
+  args : Array[String],
+) -> Unit {
+  let full_args = [..args, "-c", src, "-o", out]
+  let res = @shell.Cmd("gcc", full_args).output()
+  if res.exit_code() != 0 {
+    fail(
+      "Failed to compile PIC object \{out} from \{src} (exit \{res.exit_code()}): \{res.stderr().trim()}",
+    )
+  }
+}
+
+///|
 async fn main {
-  @shell.Cmd("moon", ["run", "tools/prepare-dependencies.mbtx"])
-  .output()
-  .check()
-  @shell.Cmd(
-    "moon",
-    ["build", "--target", "native", "--release", "src/capi"],
-    cwd="modules/ffi-native",
-  )
-  .output()
-  .check()
-  let candidates = [
-    "_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
-    "_build/native/release/build/wasmoffice/ffi-native/capi/libcapi.a",
-    "modules/ffi-native/_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
-    "modules/ffi-native/_build/native/release/build/capi/capi.a",
-    "modules/ffi-native/_build/native/release/build/ffi-native/capi/capi.a",
-    "modules/ffi-native/_build/native/release/build/capi/libcapi.a",
-    "modules/ffi-native/_build/native/release/build/ffi-native/capi/libcapi.a",
-  ]
-  let mut found : String? = None
-  for path in candidates {
-    if @fs.exists(path) {
-      found = Some(path)
-      break
-    }
-  }
-  guard found is Some(src_path) else {
-    fail("Could not find built native capi archive under modules/ffi-native/_build/native/release/build")
-  }
+  let so_only = @env.args().any(arg => arg == "--so-only")
   let out_dir = "modules/ffi-native/_build/native/release"
   let out_path = out_dir + "/libwasmoffice_native.a"
-  @fs.mkdir(out_dir, recursive=true, allow_exist=true)
-  let bytes = @fs.read_file(src_path).binary()
-  @fs.write_file(out_path, bytes)
-  println("Built native archive: \{out_path} (\{bytes.length()} bytes) from \{src_path}")
+  let so_path = out_dir + "/libwasmoffice_native.so"
+  let so_tmp = so_path + ".tmp"
+  let capi_c = "_build/native/release/build/wasmoffice/ffi-native/capi/capi.c"
+  if !so_only {
+    @shell.Cmd("moon", ["run", "tools/prepare-dependencies.mbtx"])
+    .output()
+    .check()
+    @shell.Cmd(
+      "moon",
+      ["build", "--target", "native", "--release", "src/capi"],
+      cwd="modules/ffi-native",
+    )
+    .output()
+    .check()
+    let candidates = [
+      "_build/native/release/build/wasmoffice/ffi-native/capi/capi.a", "_build/native/release/build/wasmoffice/ffi-native/capi/libcapi.a",
+      "modules/ffi-native/_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
+      "modules/ffi-native/_build/native/release/build/capi/capi.a", "modules/ffi-native/_build/native/release/build/ffi-native/capi/capi.a",
+      "modules/ffi-native/_build/native/release/build/capi/libcapi.a", "modules/ffi-native/_build/native/release/build/ffi-native/capi/libcapi.a",
+    ]
+    let mut found : String? = None
+    for path in candidates {
+      if @fs.exists(path) {
+        found = Some(path)
+        break
+      }
+    }
+    guard found is Some(src_path) else {
+      fail(
+        "Could not find built native capi archive under _build/native/release/build",
+      )
+    }
+    @fs.mkdir(out_dir, recursive=true, allow_exist=true)
+    let bytes = @fs.read_file(src_path).binary()
+    @fs.write_file(out_path, bytes)
+    println(
+      "Built native archive: \{out_path} (\{bytes.length()} bytes) from \{src_path}",
+    )
+  } else {
+    guard @fs.exists(out_path) else {
+      fail("Missing \{out_path}; run build-native.mbtx without --so-only first")
+    }
+    guard @fs.exists(capi_c) else {
+      fail("Missing \{capi_c}; run build-native.mbtx without --so-only first")
+    }
+  }
+  let moon_home = match @env.get_env_var("MOON_HOME") {
+    Some(value) if !value.is_empty() => value
+    _ =>
+      match @env.get_env_var("HOME") {
+        Some(home) if !home.is_empty() => home + "/.moon"
+        _ =>
+          fail(
+            "MOON_HOME or HOME must be set to locate MoonBit runtime C sources",
+          )
+      }
+  }
+  let moon_include = "-I" + moon_home + "/include"
+  let pic_dir = "_build/native/release/so-pic"
+  if @fs.exists(pic_dir) {
+    @shell.Cmd("rm", ["-rf", pic_dir]).output().check()
+  }
+  @fs.mkdir(pic_dir, recursive=true, allow_exist=true)
+  if @fs.exists(so_tmp) {
+    @fs.remove(so_tmp)
+  }
+  // Unpack the static archive into a clean directory, then replace the 7
+  // non-PIC objects (capi.o, pdf_clip_native.o, and 5 MoonBit runtime objects)
+  // with -fPIC builds while reusing all already-PIC archive members.
+  @shell.Cmd("ar", ["x", "../../../../" + out_path], cwd=pic_dir)
+  .output()
+  .check()
+  println("Recompiling 7 non-PIC objects with -fPIC into \{pic_dir}...")
+  let capi_opt = match @env.get_env_var("WASMOFFICE_NATIVE_CAPI_OPT") {
+    Some(opt) if opt == "-O0" || opt == "-O1" || opt == "-O2" => opt
+    _ => "-O0"
+  }
+  compile_pic_object(capi_c, pic_dir + "/capi.o", [
+    moon_include, capi_opt, "-fPIC", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off",
+    "-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC",
+  ])
+  compile_pic_object(
+    ".mooncakes/wasmoffice/pdflite/pdf_clip_native.c",
+    pic_dir + "/pdf_clip_native.o",
+    [
+      moon_include, "-I.mooncakes/wasmoffice/pdflite", "-O2", "-fPIC", "-fwrapv",
+      "-fno-strict-aliasing",
+    ],
+  )
+  let runtime_flags = [
+    moon_include, "-O2", "-fPIC", "-fwrapv", "-fno-strict-aliasing", "-ffp-contract=off",
+    "-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC",
+  ]
+  for name in ["backtrace", "env", "process", "runtime", "thread_pool"] {
+    compile_pic_object(
+      moon_home + "/lib/runtime/" + name + ".c",
+      pic_dir + "/runtime-" + name + ".o",
+      runtime_flags,
+    )
+  }
+  let objects : Array[String] = []
+  @fs.walk(pic_dir, (directory, entries) => {
+    for entry in entries {
+      if entry.has_suffix(".o") {
+        objects.push(directory + "/" + entry)
+      }
+    }
+  })
+  objects.sort()
+  guard !objects.is_empty() else {
+    fail("No object files found under \{pic_dir}")
+  }
+  let link_args : Array[String] = [
+    "-shared", "-Wl,-Bsymbolic", "-Wl,-soname,libwasmoffice_native.so", "-o", so_tmp,
+    ..objects, "-lpthread", "-lm", "-ldl",
+  ]
+  let link = @shell.Cmd("gcc", link_args).output()
+  if link.exit_code() != 0 {
+    if @fs.exists(so_tmp) {
+      @fs.remove(so_tmp)
+    }
+    fail(
+      "Failed to link shared library \{so_path} (exit \{link.exit_code()}): \{link.stderr().trim()}",
+    )
+  }
+  @fs.rename(so_tmp, so_path, replace=true)
+  @shell.Cmd("rm", ["-rf", pic_dir]).output().check()
+  let so_bytes = @fs.read_file(so_path).binary()
+  println(
+    "Built native shared library: \{so_path} (\{so_bytes.length()} bytes)",
+  )
 }

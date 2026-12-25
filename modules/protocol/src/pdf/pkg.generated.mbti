@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/protocol/pdf"
 
 import {
@@ -66,6 +66,25 @@ pub(all) struct AddPdfStampAnnotationRequest {
 pub fn AddPdfStampAnnotationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct ApplyPdfOcrLayerRequest {
+  revision : @common.RequestInt
+  pageId : String
+  items : Array[PdfOcrItemInput]
+  profile : @common.RequestProfile
+  language : String?
+}
+pub fn ApplyPdfOcrLayerRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct ApplyPdfOcrLayerResult {
+  pageId : String
+  revision : Int32
+  acceptedCount : Int32
+  droppedDuplicates : Int32
+  totalItems : Int32
+}
+
+#derive(@json.FromJson)
 pub(all) struct AuditPdfRequest {
   revision : @common.RequestInt
   page : @common.RequestInt?
@@ -73,6 +92,50 @@ pub(all) struct AuditPdfRequest {
   budget : @common.AuditBudget?
 }
 pub fn AuditPdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CancelPdfIncrementalSignRequest {
+  revision : @common.RequestInt?
+  requestId : String?
+}
+pub fn CancelPdfIncrementalSignRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct CancelPdfIncrementalSignResult {
+  cancelled : Bool
+}
+
+#derive(@json.FromJson)
+pub(all) struct ClearPdfOcrLayerRequest {
+  revision : @common.RequestInt
+  pageId : String?
+}
+pub fn ClearPdfOcrLayerRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct ClearPdfOcrLayerResult {
+  revision : Int32
+  clearedPages : Int32
+}
+
+#derive(@json.FromJson)
+pub(all) struct CommitPdfIncrementalSignRequest {
+  revision : @common.RequestInt
+  requestId : String
+  sourceDigest : String
+  signatureDer : @common.AttachmentSlot
+}
+pub fn CommitPdfIncrementalSignRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct CommitPdfIncrementalSignResult {
+  requestId : String
+  sourceDigest : String
+  revision : Int32
+  byteRange : Array[Int32]
+  contentsLength : Int32
+  bytes : @common.OutputSlot
+}
 
 #derive(@json.FromJson)
 pub(all) struct CompilePdfTemplateRequest {
@@ -214,6 +277,20 @@ pub(all) struct ExportPdfTextRequest {
 pub fn ExportPdfTextRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct ExportSearchablePdfRequest {
+  revision : @common.RequestInt
+}
+pub fn ExportSearchablePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct ExportSearchablePdfResult {
+  revision : Int32
+  bytes : @common.OutputSlot
+  addedItems : Int32
+  warnings : Array[String]
+}
+
+#derive(@json.FromJson)
 pub(all) struct ExtractPdfBlocksRequest {
   page : @common.RequestInt
   includeHidden : Bool?
@@ -255,6 +332,40 @@ pub fn ExtractPdfDocumentTextRequest::from_json(@json.Json, @json.DecodeContext)
 
 pub(all) struct ExtractPdfDocumentTextResult {
   text : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct ExtractPdfSignatureMaterialRequest {
+  revision : @common.RequestInt
+  signatureId : String?
+  index : @common.RequestInt?
+  digestOnly : Bool?
+  maxBytes : @common.RequestInt?
+}
+pub fn ExtractPdfSignatureMaterialRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct ExtractPdfSignatureMaterialResult {
+  signatureId : String
+  index : Int32
+  filter : @common.RequiredNullable[String]
+  subFilter : @common.RequiredNullable[String]
+  name : @common.RequiredNullable[String]
+  signingReason : @common.RequiredNullable[String]
+  location : @common.RequiredNullable[String]
+  signingTime : @common.RequiredNullable[String]
+  byteRange : Array[Int32]
+  coveredLength : Int32
+  coversFullDocument : Bool
+  incrementalUpdatesAfter : Bool
+  permissionLevel : String
+  structureStatus : String
+  reason : String
+  digestSha256 : String
+  digestOnly : Bool
+  contentsSlot : @common.OutputSlot
+  signedDataSlot : @common.OutputSlot
+  contentsBytes : Int32
+  signedDataBytes : Int32
 }
 
 #derive(@json.FromJson)
@@ -343,6 +454,12 @@ pub(all) struct InspectPdfFullResult {
   diagnostics : Array[PdfInspectDiagnostic]
   diagnosticsTruncated : Bool
 }
+
+#derive(@json.FromJson)
+pub(all) struct InspectPdfSignaturesRequest {
+  revision : @common.RequestInt
+}
+pub fn InspectPdfSignaturesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct MarkPdfTextRequest {
@@ -701,6 +818,20 @@ pub(all) struct PdfObjectsResult {
   objects : Array[@json.Json]
 }
 
+#derive(@json.FromJson)
+pub(all) struct PdfOcrItemInput {
+  pageId : String
+  text : String
+  readingOrder : @common.RequestInt
+  confidence : @common.RequestNumber
+  quad : Array[@common.RequestNumber]
+  coordSpace : String?
+  imageWidth : @common.RequestNumber?
+  imageHeight : @common.RequestNumber?
+  language : String?
+}
+pub fn PdfOcrItemInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
 pub(all) struct PdfOfficeConversion {
   revision : Int32
   format : String
@@ -950,6 +1081,47 @@ pub(all) struct PdfSelectionResult {
   quads : Array[Array[Double]]
 }
 
+pub(all) struct PdfSignatureInfo {
+  id : String
+  index : Int32
+  kind : String
+  fieldName : String
+  pageId : @common.RequiredNullable[String]
+  rect : @common.RequiredNullable[Array[Double]]
+  filter : @common.RequiredNullable[String]
+  subFilter : @common.RequiredNullable[String]
+  name : @common.RequiredNullable[String]
+  signingReason : @common.RequiredNullable[String]
+  location : @common.RequiredNullable[String]
+  signingTime : @common.RequiredNullable[String]
+  byteRange : @common.RequiredNullable[Array[Int32]]
+  contentsLength : Int32
+  coveredLength : Int32
+  coversFullDocument : Bool
+  incrementalUpdatesAfter : Bool
+  uncoveredTailBytes : Int32
+  permissionLevel : String
+  hasDocMdp : Bool
+  docMdpP : @common.RequiredNullable[Int32]
+  hasFieldMdp : Bool
+  fieldMdpAction : @common.RequiredNullable[String]
+  hasPermsRef : Bool
+  structureStatus : String
+  reason : String
+}
+
+pub(all) struct PdfSignatureReportResult {
+  revision : Int32
+  fileSize : Int32
+  sourceDigest : String
+  hasUnsavedEdits : Bool
+  encrypted : Bool
+  certified : Bool
+  hasSignature : Bool
+  signatures : Array[PdfSignatureInfo]
+  warnings : Array[String]
+}
+
 #derive(@json.ToJson)
 pub(all) struct PdfSplitFileOutput {
   name : String
@@ -1009,6 +1181,36 @@ pub(all) struct PdfTextSpecInput {
   foreground : Bool
 }
 pub fn PdfTextSpecInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PreparePdfIncrementalSignRequest {
+  revision : @common.RequestInt
+  fieldName : String?
+  pageId : String?
+  rect : Array[@common.RequestNumber]?
+  reason : String?
+  location : String?
+  signerName : String?
+  signingTime : String?
+  filter : String?
+  subFilter : String?
+  docMdpP : @common.RequestInt?
+  reservedContentsBytes : @common.RequestInt?
+  requestId : String?
+}
+pub fn PreparePdfIncrementalSignRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct PreparePdfIncrementalSignResult {
+  requestId : String
+  sourceDigest : String
+  revision : Int32
+  byteRange : Array[Int32]
+  reservedContentsBytes : Int32
+  digestSha256 : String
+  signedDataSlot : @common.OutputSlot
+  signedDataBytes : Int32
+}
 
 #derive(@json.FromJson)
 pub(all) struct ReadPdfScopeRequest {

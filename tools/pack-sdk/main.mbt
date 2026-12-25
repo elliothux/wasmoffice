@@ -304,6 +304,33 @@ async fn verify_asset_manifest(
   }
   engine_shas[inspect_file] = inspect_expected
   engine_sizes["inspect"] = Json(inspect_bytes.length().to_double())
+  guard obj.get("importers") is Some(Object(importers)) else {
+    fail("asset-manifest.json missing importers")
+  }
+  for family in ["odf", "xml-packages", "publication", "legacy", "iwork"] {
+    guard importers.get(family)
+      is Some(
+        {
+          "file": String(imp_file),
+          "sha256": String(imp_expected),
+          "size": Number(imp_expected_size, ..),
+          ..
+        }
+      ) else {
+      fail("asset-manifest.json missing importer entry: \{family}")
+    }
+    let imp_bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{imp_file}").binary()
+    assert_manifest_size(
+      imp_expected_size,
+      imp_bytes.length(),
+      "importer \{family} (\{imp_file})",
+    )
+    guard sha256_hex(imp_bytes) == imp_expected else {
+      fail("Importer SHA-256 mismatch for \{family} (\{imp_file})")
+    }
+    engine_shas[imp_file] = imp_expected
+    engine_sizes["importer-" + family] = Json(imp_bytes.length().to_double())
+  }
   let expected_js = "export const assetManifest = Object.freeze(" +
     manifest_json.stringify() +
     ");\n"
@@ -311,6 +338,7 @@ async fn verify_asset_manifest(
     "version": sdk_version,
     "abi": sdk_abi,
     "enginesCount": 4,
+    "importersCount": 5,
     "hasInspect": true,
     "workersCount": 4,
     "fontsCount": fonts.length().to_double(),

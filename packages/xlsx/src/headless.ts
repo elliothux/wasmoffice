@@ -49,6 +49,36 @@ import type { XlsxFrameRequest, XlsxPresentation } from "./core/xlsx-frame.js";
 import type { XlsxBitmaps, XlsxMediaRequest } from "./core/xlsx-media.js";
 import type { XlsxFileCommand } from "./worker/file.js";
 import type { RangeReadStats } from "@wasmoffice/wasm/range-session";
+import {
+  UdfRuntime,
+  type UdfArg,
+  type UdfBudgets,
+  type UdfCachePolicyUpdate,
+  type UdfCacheState,
+  type UdfCallResult,
+  type UdfCellValue,
+  type UdfDriveOptions,
+  type UdfDriveResult,
+  type UdfErrorCode,
+  type UdfEvaluationContext,
+  type UdfFunctionSpec,
+  type UdfHandler,
+  type UdfPendingCall,
+  type UdfPlugin,
+  type UdfReplayInput,
+  type UdfResult,
+  type UdfReturnKind,
+  type UdfRuntimeSnapshot,
+  type UdfSessionTransport,
+} from "@wasmoffice/web-core/udf-runtime";
+import {
+  createXlsxUdfHost,
+  createXlsxUdfTransport,
+  type XlsxUdfHost,
+  type XlsxUdfRecalculateRequest,
+  type XlsxUdfReplaceRequest,
+  type XlsxUdfWireCommand,
+} from "./web/udf-host.js";
 export type { XlsxCommand, XlsxResult } from "./core/xlsx-command.js";
 export type {
   XlsxExternalWorkbook,
@@ -57,13 +87,43 @@ export type {
   XlsxIterationSettings,
   XlsxSpill,
 } from "./core/xlsx.js";
+export {
+  UdfRuntime,
+  createXlsxUdfHost,
+  createXlsxUdfTransport,
+  type UdfArg,
+  type UdfBudgets,
+  type UdfCachePolicyUpdate,
+  type UdfCacheState,
+  type UdfCallResult,
+  type UdfCellValue,
+  type UdfDriveOptions,
+  type UdfDriveResult,
+  type UdfErrorCode,
+  type UdfEvaluationContext,
+  type UdfFunctionSpec,
+  type UdfHandler,
+  type UdfPendingCall,
+  type UdfPlugin,
+  type UdfReplayInput,
+  type UdfResult,
+  type UdfReturnKind,
+  type UdfRuntimeSnapshot,
+  type UdfSessionTransport,
+  type XlsxUdfHost,
+  type XlsxUdfRecalculateRequest,
+  type XlsxUdfReplaceRequest,
+  type XlsxUdfWireCommand,
+};
 
 type XlsxBatchRequest = {
   operation: "executeBatchXlsx";
 } & ProtocolExecuteBatchXlsxRequest;
 
 type XlsxOperation = WorkerOperation<
-  | OfficeCommand<XlsxCommand | XlsxFileCommand | XlsxBatchRequest>
+  | OfficeCommand<
+      XlsxCommand | XlsxFileCommand | XlsxBatchRequest | XlsxUdfWireCommand
+    >
   | XlsxFrameRequest
   | XlsxMediaRequest
 >;
@@ -82,6 +142,7 @@ export interface XlsxTransactionOptions extends SessionTransactionOptions {
 export class XlsxWorkerSession {
   private lastRevision = 0;
   protected readonly pluginHost: PluginHost;
+  readonly udf: XlsxUdfHost;
 
   protected constructor(
     private readonly connection: RecoverableConnection<
@@ -94,6 +155,20 @@ export class XlsxWorkerSession {
       tier: "core",
       isReplaying: () => this.connection.isReplaying,
       getRevision: () => this.lastRevision,
+    });
+    this.udf = createXlsxUdfHost({
+      executeRaw: (command) => this.connection.request(command),
+      isReplaying: () => this.connection.isReplaying,
+      onQuery: (query) => {
+        if (
+          query !== null &&
+          typeof query === "object" &&
+          "revision" in query &&
+          typeof query.revision === "number"
+        ) {
+          this.lastRevision = query.revision;
+        }
+      },
     });
   }
 
@@ -185,6 +260,7 @@ export class XlsxWorkerSession {
     row?: number,
     signal?: AbortSignal,
   ): Promise<XlsxQuery> {
+    await this.udf.onFileSwitch();
     const query = (await this.connection.request(
       {
         operation: "openXlsxFile",
@@ -339,11 +415,48 @@ export class XlsxWorkerSession {
     return commitPreview(this.transactionOptions(options), preview);
   }
 
+  recalculateWithUdf<TQuery = XlsxQuery>(
+    request: XlsxUdfRecalculateRequest,
+    options?: UdfDriveOptions,
+  ): Promise<UdfDriveResult<TQuery>> {
+    return this.udf.recalculate<TQuery>(request, options);
+  }
+
+  replaceWithUdf<TQuery = XlsxQuery>(
+    request: XlsxUdfReplaceRequest,
+    options?: UdfDriveOptions,
+  ): Promise<UdfDriveResult<TQuery>> {
+    return this.udf.replace<TQuery>(request, options);
+  }
+
   async execute<C extends XlsxCommand>(
     command: C,
     options?: RequestOptions,
   ): Promise<XlsxResult<C>> {
     let effective: C = command;
+    if (
+      effective.operation === "openXlsx" ||
+      effective.operation === "createXlsx" ||
+      effective.operation === "importXlsxDelimited"
+    ) {
+      await this.udf.onFileSwitch();
+    } else if (
+      effective.operation === "undoXlsx" ||
+      effective.operation === "redoXlsx"
+    ) {
+      await this.udf.onUndo();
+    } else if (
+      effective.operation === "replaceXlsx" ||
+      effective.operation === "setXlsxCell" ||
+      effective.operation === "setXlsxFormula" ||
+      effective.operation === "clearXlsx" ||
+      effective.operation === "pasteXlsx" ||
+      effective.operation === "pasteXlsxCells" ||
+      effective.operation === "editXlsxSheet" ||
+      effective.operation === "recalculateXlsx"
+    ) {
+      await this.udf.onEdit();
+    }
     if (!this.connection.isReplaying && this.pluginHost.hasBeforeCommand) {
       const decision = await this.pluginHost.runBeforeCommand(
         toCommandRecord(command),
@@ -445,6 +558,7 @@ export class XlsxWorkerSession {
   }
 
   dispose(): void {
+    this.udf.dispose();
     this.pluginHost.dispose();
     this.connection.dispose();
   }

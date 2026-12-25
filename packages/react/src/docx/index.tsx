@@ -32,6 +32,7 @@ function mergeOptions(
   return {
     document: base.document,
     ...(base.budget !== undefined ? { budget: base.budget } : {}),
+    ...(base.providers !== undefined ? { providers: base.providers } : {}),
     ...(next.resources !== undefined ? { resources: next.resources } : {}),
     ...(next.recovery !== undefined ? { recovery: next.recovery } : {}),
     ...(next.theme !== undefined ? { theme: next.theme } : {}),

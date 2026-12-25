@@ -2,7 +2,7 @@
 
 查看签名覆盖范围，通过宿主签名器另存签署副本。
 
-状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P21](implemented/p21-typed-command-protocol.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（工作树已验证，未发布）。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P21](implemented/p21-typed-command-protocol.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与保护范围
 
@@ -24,3 +24,15 @@
 - 准备未签名、可视标记、空域、有效签名、签后追加、内容损坏、越界区间和未知信任链样本。对照独立签名工具逐项核对覆盖与信任状态。缺验证器不能标为有效。
 - 用本地测试签名器完成一次签署。输出前缀与源文件逐字节相同。独立工具验证签名，qpdf 检查结构，Poppler 检查页数及正文。重开后原保护仍生效。
 - 对已有禁止修改的签名、加密输入、取消、过大响应和断流进行拒绝检查。源文件、当前会话与确认保存点保持不变。扩展 `p15-3-pdf-range.spec.ts` 与 `p13-field-lifecycle.spec.ts`。
+
+## 交付与验证记录
+
+- 实现模块：`modules/formats/src/pdf/{input-signatures,input-signatures-helpers,input-sign-incremental}.mbt`、`modules/protocol/src/pdf/{types-p41,operations-p41}.mbt`、`modules/bridge/src/pdf/pdf-p41.mbt`；TS 层位于 `packages/web-core/src/pdf-signatures.ts`、`packages/pdf/src/web/ocr-signatures.ts`、`packages/node/src/pdf-signatures.ts` 及 `packages/react/src/pdf/pdf-signatures.tsx`。
+- 公开操作（5 项）：`inspectPdfSignatures`、`extractPdfSignatureMaterial`、`preparePdfIncrementalSign`、`commitPdfIncrementalSign`、`cancelPdfIncrementalSign`。
+- 验证结果（工具：`OpenSSL 3.0.13`、`poppler 24.02.0`、`qpdf 11.9.0`、`Chromium 153.0.8010.12`）：
+  - MoonBit 单测：`wasmoffice/formats/pdf` 43/43 通过；经典 xref 与 xref-stream 签署输出通过 `qpdf --check`。
+  - 集成测试：`test-lab/tests/integration/p41-pdf-signatures.test.ts` 4/4 通过（93 断言），覆盖 8 类样本、缺验证器 `unknown`、真实增量签署逐字节前缀一致、`pdfsig`/`openssl cms -verify` 交叉核对及 `/DocMDP /P 1`、加密、取消、超限、断流拒绝。
+  - 浏览器 E2E：`p41-pdf-signatures.spec.ts` 3/3、`p15-3-pdf-range.spec.ts` 5/5、`p13-field-lifecycle.spec.ts` 2/2 通过。
+- 已修复问题：`modules/formats/src/pdf/input-signatures.mbt` 新增 `with_signature_read`，为区间源 PDF 挂载对象加载器且避免在 `read_source` 外层重复包裹 `pdf_bound`（防止 `source-range-required` 被覆盖为 `limit-exceeded`）。
+- Wasm 体积：`pdf.wasm` 8,988,653 B（8.57 MiB，0 自定义宿主导入）。
+- 未覆盖范围：仅使用本地 `openssl` 测试 CA/证书，未对接外部 KMS/HSM 或在线 OCSP/CRL 吊销服务。

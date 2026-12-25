@@ -2,7 +2,7 @@
 
 让扫描页可搜索，按建议修订正文和插入引文。
 
-状态为 `planned`。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P34](implemented/p34-atomic-batches-and-plugins.md)、[P28](implemented/p28-structured-extraction.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（工作树已验证，未发布）。功能优先级 P2。依赖 [P18](implemented/p18-pdf-rendering-editing-and-conversion.md)、[P34](implemented/p34-atomic-batches-and-plugins.md)、[P28](implemented/p28-structured-extraction.md)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
@@ -23,4 +23,16 @@ Provider 生命周期和取消归 web-core。PDF 核心负责文字映射、[文
 
 - 同一 PDF 包含扫描页、旋转裁剪页与已有文字页。模拟 OCR 后分别搜索、复制和转 DOCX，核对顺序、位置和无重复。另存后用 qpdf、Poppler 检查结构、文本和原图。验证脱敏后目标文字不可提取。
 - 用含组合字符、中文、受保护控件的 DOCX 检查建议定位、替换、撤销、引文去重与保存重开。独立核对正文与字段。
-- 无服务、请求取消、非法坐标、迟到响应或服务失败时原稿与历史不变。检查实际请求中无未选页面、整篇正文或密钥。按风险扩展私有 `p13-conversions.spec.ts`、`p13-redaction.spec.ts` 和 `docx-p17-controls.spec.ts`。
+- 无服务、请求取消、非法坐标、迟到响应或服务失败时原稿与历史不变。检查实际请求中无未选页面、整篇正文或密钥。按风险扩展私有 `p13-outputs.spec.ts`、`p13-redaction.spec.ts` 和 `docx-p17-controls.spec.ts`（注：仓库内实际文件为 `p13-outputs.spec.ts`，无 `p13-conversions.spec.ts`）。
+
+## 交付与验证记录
+
+- 实现模块：`modules/formats/src/pdf/{input-ocr,input-ocr-write}.mbt`、`modules/formats/src/docx/{proofing-ops,citation-provider}.mbt`、`modules/protocol/src/{pdf,docx}/*-p40.mbt`、`modules/bridge/src/{pdf/pdf-p40,docx/docx-p40}.mbt`；TS 层位于 `packages/web-core/src/{provider-types,providers}.ts`、`packages/docx/src/web/proofing-citation.ts`、`packages/pdf/src/web/ocr-signatures.ts`、`packages/node/src/providers.ts` 及 `packages/react/src/{docx,pdf}/*`。
+- 公开操作（7 项）：`applyPdfOcrLayer`、`clearPdfOcrLayer`、`exportSearchablePdf`、`prepareDocxProofingScope`、`validateDocxProofingSuggestions`、`applyDocxProofingSuggestion`、`insertDocxProviderCitation`。
+- 验证结果（工具：`moon 0.1.20261218`、`bun 1.5.0`、`qpdf 11.9.0`、`poppler 24.02.0`、`Chromium 153.0.8010.12`）：
+  - MoonBit 单测：`wasmoffice/formats/pdf` 43/43、`wasmoffice/formats/pdf-convert` 1/1、`wasmoffice/formats/docx` 35/35 通过。
+  - 集成测试：`test-lab/tests/integration/p40-host-providers.test.ts` 5/5 通过（94 断言），核对 `qpdf --check`、`pdftotext`、脱敏清除 OCR 文本、受保护控件拒绝及引文 `sourceId` 去重。
+  - 浏览器 E2E：`p40-host-providers.spec.ts` 3/3、`docx-p17-controls.spec.ts` 11/11、`p13-outputs.spec.ts` 3/3、`p13-redaction.spec.ts` 5/5 通过。
+- 已修复问题：`packages/docx/src/web/editor.ts` 调整 `proofingCitation` 初始化至 `observable` 之后；`packages/pdf/src/web/ocr-signatures.ts` 与 `packages/node/src/providers.ts` 改为跨页累加 `totalItems`；`configure()` 克隆状态快照以触发 React `useSyncExternalStore` 更新。
+- Wasm 体积（`moon-wasm-opt -Oz`，0 自定义宿主导入）：`docx.wasm` 5,454,544 B（5.20 MiB）、`pdf.wasm` 8,988,653 B（8.57 MiB）。
+- 未覆盖范围：未接入真实远程 OCR、校对或 Zotero 服务，均由本地模拟宿主验证。

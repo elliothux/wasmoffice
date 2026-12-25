@@ -9,25 +9,28 @@
 | `modules/core` | text、failure、archive、XML 与 OPC；不依赖浏览器 |
 | `modules/layout` | 字体塑形、分页、几何、图表/数学及绘制结果 |
 | `modules/formats/src/docx`、`xlsx`、`pptx`、`pdf` | 各格式的权威状态、事务、读写与编辑语义 |
-| `modules/protocol` | 公共与四格式全部 418 项操作（355 公开 + 63 内部含 12 项恢复分发）的请求/结果结构与校验策略；418 项 `typedRequest: true`、409 项 `typedResult: true`、9 项显式不透明 JSON 别名 |
+| `modules/protocol` | 公共与四格式全部 512 项操作（449 公开 + 63 内部含 12 项恢复分发）的请求/结果结构与校验策略；512 项 `typedRequest: true`、500 项 `typedResult: true`、12 项显式不透明 JSON 别名 |
 | `modules/sdk` | `internal/*` 共享内核、`wasmoffice/sdk/host` 宿主入口与 MoonBit 类型化会话（统一 `DefaultExportPdfBytes`）；不公开格式内部 AST |
 | `modules/bridge/src/common` | 复用 `wasmoffice/protocol/common` 的有界字段/字节解析、字体输入、错误响应；目标无关 |
 | `modules/bridge/src/docx`、`xlsx`、`pptx`、`pdf` | 各格式独立上下文、命令、资源与关闭 |
-| `modules/ffi-wasm` | 四格式 Wasm 导出、64 KiB 线性内存暂存页与文本 `probe` |
-| `modules/ffi-native` | 复用 `bridge` 的原生 C 后端目标、五格式上下文（含 `Inspect`）、公开 C 头文件 `include/wasmoffice.h` 与 `libwasmoffice_native.a` |
+| `modules/importers` | 独立外部格式导入器（`common`、`odf`、`xml-packages`、`publication`、`legacy`、`iwork`），不链接进普通四格式核心 |
+| `modules/ffi-wasm` | 四格式 Wasm、`inspect` 及 5 个按需 `<family>-import.wasm` 导出、64 KiB 线性内存暂存页与文本 `probe` |
+| `modules/ffi-native` | 复用 `bridge` 的原生 C 后端目标、六格式上下文（含 `Inspect` 与 `Importer = 5`）、公开 C 头文件 `include/wasmoffice.h`、`libwasmoffice_native.a` 与 `-fPIC` 动态库 `libwasmoffice_native.so` |
 | `native/crates/wasmoffice-sys` | 绑定 `wasmoffice.h` 的 12 个 C 函数并静态链接 `libwasmoffice_native.a` |
-| `native/crates/wasmoffice-host` | Rust 会话宿主、字体目录、64 位区间读取、原子写回、事务日志与错误分类 |
+| `native/crates/wasmoffice-host` | Rust 会话宿主、生成协议 `protocol.generated.rs`（`execute_typed`）、字体目录、64 位区间读取、原子写回、事务日志与错误分类 |
 | `native/crates/wasmoffice-raster` | 独立于 `wasmoffice-sys` 的 `tiny-skia` ODC2 场景解码与栅格化库 |
 | `native/crates/wasmoffice-cli` | `wasmoffice` 原生 CLI（`version`、`inspect`、`extract`、`exec`、`convert`、`render`） |
-| `packages/wasm` | 共享 Wasm、构建身份、Loader、基础 ABI、`resolveBrowserResources` 与 `wasmoffice-assets` CLI |
-| `packages/web-core` | 通用连接、共享命令注册表、无框架 `mountWebHost`、保存屏障、原生输入、Renderer 与 Canvas |
+| `bindings/` | 多语言 SDK 绑定（`python`、`go`、`java`、`dotnet`、`dart` 已在 Linux x86_64 验证，`swift` 未验证） |
+| `examples/client-adapters/` | 隔离的 P45 适配原型（`web-element`、`gpui-host`、`flutter-host`），不进入默认 SDK 依赖树 |
+| `packages/wasm` | 共享 Wasm、5 个按需导入器 Wasm、构建身份、Loader、基础 ABI、`resolveBrowserResources`、`resolveImporterAsset` 与 `wasmoffice-assets` CLI |
+| `packages/web-core` | 通用连接、共享命令注册表、Provider/签名/UDF/自定义对象/恢复日志运行时、无框架 `mountWebHost`、保存屏障、原生输入、Renderer 与 Canvas |
 | `packages/ui` | 共用产品外壳、控件、本地化、样式、单实例守卫与文件生命周期 |
-| `packages/docx`、`xlsx`、`pptx`、`pdf` | 各自的 `core`、`headless`、`web`（含 `mountWebEditor`）与 `worker` 入口 |
-| `packages/node` | Node 26 ESM SDK（`Docx`、`Xlsx`、`Pptx`、`Pdf`），有界 `node:worker_threads` 池 |
-| `packages/react` | 统一的四格式 React 19 编辑器入口 `@wasmoffice/react/<format>` |
+| `packages/docx`、`xlsx`、`pptx`、`pdf` | 各自的 `core`、`headless`、`web`（含 `mountWebEditor` 与 XLSX DOM-free `udf-host`）与 `worker` 入口 |
+| `packages/node` | Node 26 ESM SDK（`Docx`、`Xlsx`、`Pptx`、`Pdf`、外部导入、Provider、签名与 UDF 宿主），有界 `node:worker_threads` 池 |
+| `packages/react` | 统一的四格式 React 19 编辑器入口 `@wasmoffice/react/<format>` 与 `OfficeEditor` / `CustomObjectHostView` |
 | `packages/devtools` | 独立快照检查面板；产品包与发布归档不依赖它 |
 
-MoonBit workspace 分为 `core`、`layout`、`formats`、`protocol`、`sdk`、`bridge`、`ffi-wasm`、`ffi-native` 八个无环 module。DOCX/PPTX 的嵌入工作簿继续复用 XLSX 核心，Office PDF 输出继续复用 PDF writer；这不引入其他格式的前端编辑器。公开类型留在其所属公共 package，跨包移动后的接口由 `moon info` 生成。
+MoonBit workspace 分为 `core`、`layout`、`formats`、`protocol`、`sdk`、`bridge`、`importers`、`ffi-wasm`、`ffi-native` 九个无环 module。DOCX/PPTX 的嵌入工作簿继续复用 XLSX 核心，Office PDF 输出继续复用 PDF writer；这不引入其他格式的前端编辑器。公开类型留在其所属公共 package，跨包移动后的接口由 `moon info` 生成。
 
 四个编辑宿主使用 `web-core/command-queue` 共用有界排队、空闲屏障和代次管理，每个编辑器持有自己的实例。输入法、草稿、错误恢复、后台重绘和关闭策略归领域宿主；DOCX 的恢复屏障在已接受工作之后执行。Office 队列上限为 64 项，PDF 为 128 项。
 
@@ -210,7 +213,7 @@ bun run api
 bun run preview
 ```
 
-`gen:sdk` 运行 `tools/gen-sdk`（已按 `parse.mbt`、`verify.mbt`、`emit.mbt`、`main.mbt` 拆分），从 `sdk-release.json`、`modules/protocol`（含 `operations*.mbt`、`types*.mbt`、`results.mbt`）、`modules/bridge/src/common/recovery.mbt` 与 `.mbti` 生成 `packages/wasm/src/protocol-manifest.generated.ts` 和四格式 `packages/{docx,xlsx,pptx,pdf}/src/core/protocol.generated.ts`（`check:sdk` 以 `--check` 校验漂移；这 5 个文件在 `.prettierignore` 中显式列出，`*.generated.*` 仅在 `tools/check-line-limit.mbtx` 与 `.oxlintrc.json` 中豁免 1000 行硬上限，仍受 `oxlint` 其余规则校验）。当前 418 条逻辑操作（去重后 415 个独立 wire）均为 `typedRequest: true`，409 项标为 `typedResult: true`（含若干 `unknown` 字段），其余 9 项（DOCX `layout` 与 PPTX 8 项手势操作）标为 `typedResult: false`。`check:lines` 校验 `modules/`、`packages/`、`tools/`、`examples/`（缺失显式根目录即失败；覆盖 CSS/JS/TS/MoonBit、CR-only 换行与意外符号链接）不超过 1000 行；`.oxlintrc.json` 同步限定 `packages/*/dist/**` 与 `examples/*/dist/**` 忽略范围，`test-lab/package.json` 及 `test-lab/tools/loop.mbtx` 均接入独立 `check:lines` 与 `--config ../.oxlintrc.json` 的 `lint`。`pack:sdk` 运行 `tools/pack-sdk`（已按 `scan.mbt`、`main.mbt` 拆分），在每轮独立暂存目录审计 9 个同版归档后通过原子锁与 `errdefer` 成对切换 `.temp/p24/tarballs/` 与 `tarballs-manifest.json`。浏览器端 `resolveBrowserResources` 对清单执行结构校验并有界读取 Wasm、Worker 与字体，再与随包 `assetManifest` 摘要核对；为兼容 CSP `worker-src 'self'`（`new Worker` 缺乏原生 SRI），同源 Worker 保持 URL 加载并做预检校验，依赖不可变可信同源部署。
+`gen:sdk` 运行 `tools/gen-sdk`（已按 `parse.mbt`、`verify.mbt`、`codegen-common.mbt`、`emit.mbt`、`emit-rust.mbt`、`emit-python.mbt`、`main.mbt` 拆分），从 `sdk-release.json`、`modules/protocol`（含 `operations*.mbt`、`types*.mbt`、`results.mbt`）、`modules/bridge/src/common/recovery.mbt` 与 `.mbti` 生成 `packages/wasm/src/protocol-manifest.generated.ts`、四格式 `packages/{docx,xlsx,pptx,pdf}/src/core/protocol.generated.ts`、`native/crates/wasmoffice-host/src/protocol.generated.rs` 和 `bindings/python/src/wasmoffice/protocol_generated.py`（`check:sdk` 以 `--check` 校验漂移；TS 生成文件在 `.prettierignore` 中显式列出，`*.generated.*` 仅在 `tools/check-line-limit.mbtx` 与 `.oxlintrc.json` 中豁免 1000 行硬上限，仍受 `oxlint` 其余规则校验）。当前 512 条逻辑操作（449 公开 + 63 内部，均为 `typedRequest: true`）中，500 项标为 `typedResult: true`（含若干 `unknown` 字段），其余 12 项（DOCX 4 项 `layout`、`inspectDocxFull`、`extractDocxBlocks`、`searchDocxStructured` 与 PPTX 8 项手势操作）标为 `typedResult: false`。`check:lines` 校验 `modules/`、`packages/`、`tools/`、`examples/`（缺失显式根目录即失败；覆盖 CSS/JS/TS/MoonBit、CR-only 换行与意外符号链接）不超过 1000 行；`.oxlintrc.json` 同步限定 `packages/*/dist/**` 与 `examples/*/dist/**` 忽略范围，`test-lab/package.json` 及 `test-lab/tools/loop.mbtx` 均接入独立 `check:lines` 与 `--config ../.oxlintrc.json` 的 `lint`。`pack:sdk` 运行 `tools/pack-sdk`（已按 `scan.mbt`、`main.mbt` 拆分），在每轮独立暂存目录审计 14 个同版归档后通过原子锁与 `errdefer` 成对切换 `.temp/p24/tarballs/` 与 `tarballs-manifest.json`。浏览器端 `resolveBrowserResources` 对清单执行结构校验并有界读取 Wasm、Worker 与字体，再与随包 `assetManifest` 摘要核对；为兼容 CSP `worker-src 'self'`（`new Worker` 缺乏原生 SRI），同源 Worker 保持 URL 加载并做预检校验，依赖不可变可信同源部署。
 
 `build` 先准备固定依赖并编译 MoonBit。随后 `tools/build-packages.mbtx` 分发 Wasm、构建公共层和领域层、打包各格式 Worker 并生成声明文件。领域 ESM 保留对共享包的外部导入。普通 JS 示例由 `tools/build-example.mbtx` 生成分块产物。公开构建独立于 `test-lab`。首次构建后执行 TS 检查，发布入口的类型解析到生成的 `.d.ts`。
 
@@ -240,7 +243,7 @@ cargo build --release --manifest-path native/Cargo.toml
 ```
 
 - `check:scene-opcodes` 运行 `tools/check-scene-opcodes.mbtx`，校验 `modules/layout/scene-opcodes.json`（ODC2，magic `0x3243444f`，header 28B，node 56B，stack 128，layers 8，25 项操作码 `0..13, 15..25`）在 MoonBit、TS 与 Rust 间保持一致。
-- `build:native` 运行 `tools/build-native.mbtx`，使用 MoonBit native C 后端生成静态库 `modules/ffi-native/_build/native/release/libwasmoffice_native.a`（头文件为 `modules/ffi-native/include/wasmoffice.h`）。`capi.c` 体积约 318 MiB，首次 `-O2` 编译较慢。
+- `build:native` 运行 `tools/build-native.mbtx`，使用 MoonBit native C 后端生成静态库 `modules/ffi-native/_build/native/release/libwasmoffice_native.a`（头文件为 `modules/ffi-native/include/wasmoffice.h`），并将 7 个非 PIC 对象以 `-fPIC` 重编后链接为动态库 `modules/ffi-native/_build/native/release/libwasmoffice_native.so`（`-shared -Wl,-Bsymbolic -Wl,-soname,libwasmoffice_native.so`）。支持传入 `--so-only` 仅重建 `.so`；`WASMOFFICE_NATIVE_CAPI_OPT` 可选 `-O0`（默认）、`-O1` 或 `-O2`，`capi.c` 体积约 318 MiB，首次 `-O1`/`-O2` 编译较慢。
 - `native/target/release/wasmoffice` 支持 `version`、`inspect`、`extract`、`exec`、`convert`、`render` 子命令，均通过 `--font-dir` 显式注入字体，默认拒绝覆盖已有输出和输入输出同路径/别名。
 
 | 退出码 | 类别 | 说明 |

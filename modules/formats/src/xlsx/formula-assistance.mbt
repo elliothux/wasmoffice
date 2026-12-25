@@ -28,6 +28,7 @@ fn formula_call_hint(
   tokens : Array[Token],
   spans : Array[(Int32, Int32)],
   caret : Int32,
+  udf : UdfRegistry,
 ) -> FormulaCallHint? {
   let stack : Array[(String, Int32)] = []
   for index, token in tokens {
@@ -53,6 +54,9 @@ fn formula_call_hint(
       is Some(signature) {
       return Some({ signature, argument, })
     }
+    if udf.lookup(name) is Some(spec) {
+      return Some({ signature: spec.to_signature(), argument, })
+    }
   }
   None
 }
@@ -63,6 +67,7 @@ fn formula_completion(
   tokens : Array[Token],
   spans : Array[(Int32, Int32)],
   caret : Int32,
+  udf : UdfRegistry,
 ) -> FormulaCompletion? {
   for index, token in tokens {
     let (start, end) = spans[index]
@@ -77,6 +82,17 @@ fn formula_completion(
     }
     let prefix = source[start:caret].to_upper().to_owned()
     let matches = formula_signatures.filter(item => item.name.has_prefix(prefix))
+    for entry in udf.signatures() {
+      let (spec, sig) = entry
+      if sig.name.has_prefix(prefix) {
+        matches.push(sig)
+      } else if spec.qualified_upper().has_prefix(prefix) {
+        matches.push({
+          name: spec.qualified_upper(),
+          parameters: sig.parameters,
+        })
+      }
+    }
     matches.sort_by((a, b) => {
       let length = a.name.length().compare(b.name.length())
       if length == 0 {
@@ -210,13 +226,13 @@ pub fn Session::formula_assistance(
     }
   }
   let completion = if complete {
-    formula_completion(formula, tokens, spans, caret - 1)
+    formula_completion(formula, tokens, spans, caret - 1, self.udf.registry)
   } else {
     None
   }
   {
     "completion": completion.map(item => Json(item)).unwrap_or(Json::null()),
-    "call": formula_call_hint(tokens, spans, caret - 1)
+    "call": formula_call_hint(tokens, spans, caret - 1, self.udf.registry)
     .map(item => Json(item))
     .unwrap_or(Json::null()),
     "references": Json(

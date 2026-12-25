@@ -52,6 +52,10 @@
       "types": "./dist/types/copy-assets.d.ts",
       "default": "./dist/copy-assets.js"
     },
+    "./importers": {
+      "types": "./dist/types/importers.d.ts",
+      "default": "./dist/importers.js"
+    },
     "./inspect": {
       "types": "./dist/types/inspect.d.ts",
       "default": "./dist/inspect.js"
@@ -141,6 +145,11 @@
     "./pptx.wasm": "./dist/pptx.wasm",
     "./pdf.wasm": "./dist/pdf.wasm",
     "./inspect.wasm": "./dist/inspect.wasm",
+    "./odf-import.wasm": "./dist/odf-import.wasm",
+    "./xml-packages-import.wasm": "./dist/xml-packages-import.wasm",
+    "./publication-import.wasm": "./dist/publication-import.wasm",
+    "./legacy-import.wasm": "./dist/legacy-import.wasm",
+    "./iwork-import.wasm": "./dist/iwork-import.wasm",
     "./fonts/LiberationSans-Regular.ttf": "./dist/fonts/LiberationSans-Regular.ttf",
     "./fonts/LiberationSans-Bold.ttf": "./dist/fonts/LiberationSans-Bold.ttf",
     "./fonts/LiberationSans-Italic.ttf": "./dist/fonts/LiberationSans-Italic.ttf",

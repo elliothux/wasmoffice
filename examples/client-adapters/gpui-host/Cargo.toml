@@ -1,0 +1,16 @@
+[package]
+name = "wasmoffice-gpui-host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Isolated P45.3 research prototype pairing a background wasmoffice-host/raster worker with a P31 foreground viewport state model suitable for GPUI."
+
+# Empty workspace table keeps this research prototype completely isolated from
+# native/Cargo.toml and the default SDK dependency tree.
+[workspace]
+
+[dependencies]
+wasmoffice-host = { path = "../../../native/crates/wasmoffice-host" }
+wasmoffice-raster = { path = "../../../native/crates/wasmoffice-raster" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

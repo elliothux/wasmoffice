@@ -22,6 +22,14 @@ import { sdkAbi } from "@wasmoffice/wasm/engine-source";
 import type { OfficeFormat } from "./assets.js";
 
 const allFormats: readonly OfficeFormat[] = ["docx", "xlsx", "pptx", "pdf"];
+const allImporterFamilies = [
+  "odf",
+  "xml-packages",
+  "publication",
+  "legacy",
+  "iwork",
+] as const;
+type ImporterFamily = (typeof allImporterFamilies)[number];
 const sha256Pattern = /^[0-9a-f]{64}$/;
 const maxExistingManifestBytes = 256 * 1024;
 const maxExistingAssetBytes = 32 * 1024 * 1024;
@@ -331,6 +339,31 @@ async function loadVerifiedExistingDeployment(
     }
     owned.set(trustedInspect.file, trustedInspect.sha256);
   }
+  if (parsed.importers !== undefined) {
+    if (!isPlainObject(parsed.importers)) {
+      throw new Error(
+        `Refusing non-empty output directory with invalid importers map in asset-manifest.json: ${outDir}`,
+      );
+    }
+    for (const [key, entry] of Object.entries(parsed.importers)) {
+      if (!allImporterFamilies.includes(key as ImporterFamily)) {
+        throw new Error(
+          `Refusing non-empty output directory with unknown importer "${key}" in asset-manifest.json: ${outDir}`,
+        );
+      }
+      const trustedImporter = assetManifest.importers[key as ImporterFamily];
+      if (
+        !isPlainObject(entry) ||
+        entry.file !== trustedImporter.file ||
+        entry.sha256 !== trustedImporter.sha256
+      ) {
+        throw new Error(
+          `Refusing non-empty output directory with untrusted importer entry "${key}" in asset-manifest.json: ${outDir}`,
+        );
+      }
+      owned.set(trustedImporter.file, trustedImporter.sha256);
+    }
+  }
   const trustedFonts = new Map(
     assetManifest.fonts.map((entry) => [entry.identity, entry]),
   );
@@ -552,6 +585,22 @@ export async function copySdkAssets(
   staged.set(inspectEntry.file, inspectBytes);
   copied.push(inspectEntry.file);
 
+  const filteredImporters: Partial<
+    Record<ImporterFamily, AssetManifest["importers"][ImporterFamily]>
+  > = {};
+  for (const family of allImporterFamilies) {
+    const entry = assetManifest.importers[family];
+    assertSafeRelativePath(entry.file, seenPaths);
+    const bytes = await readVerified(
+      `@wasmoffice/wasm/${entry.file}`,
+      entry.sha256,
+      `${family} importer (${entry.file} @wasmoffice/wasm)`,
+    );
+    staged.set(entry.file, bytes);
+    copied.push(entry.file);
+    filteredImporters[family] = entry;
+  }
+
   const includeFonts = options.includeFonts ?? true;
   const wasmDistDir = dirname(resolvePackageFile("@wasmoffice/wasm/docx.wasm"));
   const copiedFonts = includeFonts ? assetManifest.fonts : [];
@@ -587,6 +636,7 @@ export async function copySdkAssets(
     abi: assetManifest.abi,
     engines: filteredEngines,
     inspect: inspectEntry,
+    importers: filteredImporters,
     workers: filteredWorkers,
     fonts: copiedFonts,
     defaultProfile: assetManifest.defaultProfile,

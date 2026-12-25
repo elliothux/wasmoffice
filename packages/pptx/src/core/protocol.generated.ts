@@ -25,6 +25,13 @@ import type {
   ProtocolRecoveryStepRequest,
   ProtocolTemplateSchemaField,
   ProtocolDocumentOutlineResult,
+  ProtocolCustomObjectListResult,
+  ProtocolCustomObjectDeleteResult,
+  ProtocolListCustomObjectsRequest,
+  ProtocolDeleteCustomObjectRequest,
+  ProtocolUpsertCustomObjectRequest,
+  ProtocolCustomObjectMutationResult,
+  ProtocolDuplicateCustomObjectRequest,
   ProtocolOperationMeta,
 } from "@wasmoffice/wasm/protocol-manifest";
 
@@ -1075,13 +1082,17 @@ export const pptxPublicOperations = [
   "previewTransformPptx",
   "searchPptxStructured",
   "beginTableDividerPptx",
+  "listPptxCustomObjects",
   "pptxPageGeometryIndex",
   "previewAdjustmentPptx",
   "commitPptxTableDivider",
+  "deletePptxCustomObject",
   "replacePptxObjectImage",
+  "upsertPptxCustomObject",
   "objectFragmentMediaPptx",
   "previewTableDividerPptx",
   "objectFragmentImagesPptx",
+  "duplicatePptxCustomObject",
   "previewShapeAdjustmentPptx",
   "objectFragmentResourcesPptx",
 ] as const;
@@ -1208,13 +1219,17 @@ export const pptxOperationMeta: Readonly<Record<PptxPublicOperation | PptxIntern
   previewTransformPptx: { wire: "previewTransformPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "DragPptxRequest", result: "PptxGestureResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   searchPptxStructured: { wire: "searchPptxStructured", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SearchPptxStructuredRequest", result: "SearchPptxStructuredResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   beginTableDividerPptx: { wire: "beginTableDividerPptx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "BeginTableDividerPptxRequest", result: "PptxGestureResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
+  listPptxCustomObjects: { wire: "listPptxCustomObjects", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ListCustomObjectsRequest", result: "CustomObjectListResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   pptxPageGeometryIndex: { wire: "pptxPageGeometryIndex", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PptxPageGeometryIndexRequest", result: "PageGeometryIndex", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewAdjustmentPptx: { wire: "previewAdjustmentPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "DragPptxRequest", result: "PptxGestureResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   commitPptxTableDivider: { wire: "commitPptxTableDivider", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "PptxTableDividerDragRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  deletePptxCustomObject: { wire: "deletePptxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DeleteCustomObjectRequest", result: "CustomObjectDeleteResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   replacePptxObjectImage: { wire: "replacePptxObjectImage", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplacePptxObjectImageRequest", result: "PptxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "pptxReplaceImageBytes" }], decode: "JsonValue" },
+  upsertPptxCustomObject: { wire: "upsertPptxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "UpsertCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "JsonValue" },
   objectFragmentMediaPptx: { wire: "objectFragmentMediaPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ObjectFragmentMediaPptxRequest", result: "PptxFragmentMedia", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewTableDividerPptx: { wire: "previewTableDividerPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PptxTableDividerDragRequest", result: "PptxGestureResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   objectFragmentImagesPptx: { wire: "objectFragmentImagesPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ObjectFragmentImagesPptxRequest", result: "PptxFragmentImages", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  duplicatePptxCustomObject: { wire: "duplicatePptxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DuplicateCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewShapeAdjustmentPptx: { wire: "previewShapeAdjustmentPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PreviewShapeAdjustmentPptxRequest", result: "PptxPrintLayout", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   objectFragmentResourcesPptx: { wire: "objectFragmentResourcesPptx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ObjectFragmentResourcesPptxRequest", result: "PptxFragmentResources", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
 };
@@ -1304,13 +1319,17 @@ export interface ProtocolPptxRequestMap {
   readonly previewTransformPptx: ProtocolDragPptxRequest;
   readonly searchPptxStructured: ProtocolSearchPptxStructuredRequest;
   readonly beginTableDividerPptx: ProtocolBeginTableDividerPptxRequest;
+  readonly listPptxCustomObjects: ProtocolListCustomObjectsRequest;
   readonly pptxPageGeometryIndex: ProtocolPptxPageGeometryIndexRequest;
   readonly previewAdjustmentPptx: ProtocolDragPptxRequest;
   readonly commitPptxTableDivider: ProtocolPptxTableDividerDragRequest;
+  readonly deletePptxCustomObject: ProtocolDeleteCustomObjectRequest;
   readonly replacePptxObjectImage: ProtocolReplacePptxObjectImageRequest;
+  readonly upsertPptxCustomObject: ProtocolUpsertCustomObjectRequest;
   readonly objectFragmentMediaPptx: ProtocolObjectFragmentMediaPptxRequest;
   readonly previewTableDividerPptx: ProtocolPptxTableDividerDragRequest;
   readonly objectFragmentImagesPptx: ProtocolObjectFragmentImagesPptxRequest;
+  readonly duplicatePptxCustomObject: ProtocolDuplicateCustomObjectRequest;
   readonly previewShapeAdjustmentPptx: ProtocolPreviewShapeAdjustmentPptxRequest;
   readonly objectFragmentResourcesPptx: ProtocolObjectFragmentResourcesPptxRequest;
 }
@@ -1400,13 +1419,17 @@ export interface ProtocolPptxResultMap {
   readonly previewTransformPptx: ProtocolPptxGestureResult;
   readonly searchPptxStructured: ProtocolSearchPptxStructuredResult;
   readonly beginTableDividerPptx: ProtocolPptxGestureResult;
+  readonly listPptxCustomObjects: ProtocolCustomObjectListResult;
   readonly pptxPageGeometryIndex: ProtocolPageGeometryIndex;
   readonly previewAdjustmentPptx: ProtocolPptxGestureResult;
   readonly commitPptxTableDivider: ProtocolPptxQuery;
+  readonly deletePptxCustomObject: ProtocolCustomObjectDeleteResult;
   readonly replacePptxObjectImage: ProtocolPptxQuery;
+  readonly upsertPptxCustomObject: ProtocolCustomObjectMutationResult;
   readonly objectFragmentMediaPptx: ProtocolPptxFragmentMedia;
   readonly previewTableDividerPptx: ProtocolPptxGestureResult;
   readonly objectFragmentImagesPptx: ProtocolPptxFragmentImages;
+  readonly duplicatePptxCustomObject: ProtocolCustomObjectMutationResult;
   readonly previewShapeAdjustmentPptx: ProtocolPptxPrintLayout;
   readonly objectFragmentResourcesPptx: ProtocolPptxFragmentResources;
 }

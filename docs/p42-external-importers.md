@@ -2,7 +2,7 @@
 
 按格式加载导入器，区分预览、可编辑内容与损失。
 
-状态为 `planned`。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P32](implemented/p32-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（工作树已验证，未发布）。功能优先级 P2。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P32](implemented/p32-markup-import.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## 起点与范围
 
@@ -10,7 +10,7 @@
 
 ### 实现归属
 
-容器、安全上限与共享编解码归 `modules/core`，独立文件族转换归拟新增的 `modules/importers/<family>`。格式 Worker 调度识别和资源加载。目标会话承担最后的保护检查、编辑与保存。
+容器、安全上限与共享编解码归 `modules/core`，独立文件族转换归 `modules/importers/src/{common,odf,xml-packages,publication,legacy,iwork}`。格式 Worker 调度识别和资源加载。目标会话承担最后的保护检查、编辑与保存。
 
 ## 实施批次
 
@@ -36,3 +36,20 @@
 - 每种声明支持的格式至少覆盖真实正向、未知结构、损坏或超限输入。固定原件和独立内容预期。核对文本、表格或页序、图片及公式，执行一次编辑、撤销、另存和独立重开。预览成功不计可编辑。
 - 测缺失模块、版本不符、中途切换、导入失败与源文件不可用。保留原件、旧会话和未保存修改。损失报告能定位原对象，无法确认的公式不得冒充已重算。
 - 普通四格式打开不请求导入模块。单格式引擎保持 P15.1 的 16 MiB 上限。分别记录导入器体积与运行峰值。
+
+## 交付与验证记录
+
+- 实现模块：`modules/core/src/archive/compound.mbt`、`modules/core/src/probe/ext-{zip,text}-probe.mbt`（新增 23 种 `ProbeFormat`）、`modules/importers/src/{common,odf,xml-packages,publication,legacy,iwork}/`、5 个独立 ABI 19 入口 `modules/ffi-wasm/src/importer-*/` 及原生 `WASMOFFICE_FORMAT_IMPORTER = 5`（`modules/ffi-native/src/importer-bridge.mbt`）；TS 层位于 `packages/wasm/src/{assets-manifest,importers,inspect}.ts`、`packages/node/src/importers.ts` 与 `packages/react/src/probe-source.ts`。
+- 最终优化体积（`moon-wasm-opt -Oz`，全部 `custom=0` 宿主导入，普通四格式引擎均低于 16 MiB）：
+  - `inspect.wasm`: 264,135 B（0.25 MiB）
+  - `odf-import.wasm`: 255,612 B（0.24 MiB）
+  - `xml-packages-import.wasm`: 224,069 B（0.21 MiB）
+  - `publication-import.wasm`: 217,175 B（0.21 MiB）
+  - `legacy-import.wasm`: 331,678 B（0.32 MiB）
+  - `iwork-import.wasm`: 194,047 B（0.19 MiB）
+- 验证结果（工具：`moon 0.1.20261218`、`bun 1.5.0`、`xmllint 20914`、`unzip`、`Chromium 153.0.8010.12`）：
+  - MoonBit 单测：`core/archive` 10/10、`core/probe` 13/13、`importers/common` 4/4、`importers/odf` 5/5、`importers/xml-packages` 2/2、`importers/publication` 4/4、`importers/legacy` 8/8、`importers/iwork` 4/4、`ffi-native` 3/3 通过。
+  - 集成测试：`test-lab/tests/integration/p42-external-importers.test.ts` 16/16 通过（963 断言，分拆重构后复跑仍全过），覆盖全部 23 格式正向转换、`unzip -tq`、`xmllint`、目标 SDK 打开、15 条编辑/撤销/另存/重开链路、iWork 预览与可编辑分支及恶意/损坏/超限/加密/SHA-256 不符矩阵。
+  - 浏览器 E2E：`p42-external-importers.spec.ts` 6/6 通过，确认普通四格式零 `*-import.wasm` 请求且外部格式仅按需加载匹配家族。
+- 已修复问题：`modules/core/src/probe/ext-zip-probe.mbt` 补齐 OASIS `manifest:1.0` 命名空间 URI；`modules/importers/src/xml-packages/hwpx.mbt` 补齐 `content.hpf` `<package>` 根元素校验；`packages/react/src/index.tsx`（现 `probe-source.ts`）修正只读 iWork PDF 预览 `imported: !isPreviewPdf`；`tools/build-example.mbtx` 同步复制 `asset-manifest.json` 及 5 个导入器。
+- 未覆盖范围：样本由测试脚本按规范独立构造，未覆盖真实办公软件生成的复杂闭源大型语料与宏转换。

@@ -62,6 +62,65 @@ export interface ProtocolBytesRequest {
   readonly bytes: number;
 }
 
+export interface ProtocolCustomObjectDeleteResult {
+  readonly revision: number;
+  readonly contentRevision: number;
+  readonly deleted: boolean;
+  readonly objectId: string;
+  readonly objects: readonly (ProtocolCustomObjectInfo)[];
+}
+
+export interface ProtocolCustomObjectGeometryInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rotation: number;
+  readonly target: string;
+  readonly anchor: string;
+}
+
+export interface ProtocolCustomObjectGeometryInput {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rotation?: number | undefined;
+  readonly target?: string | undefined;
+  readonly anchor?: string | undefined;
+}
+
+export interface ProtocolCustomObjectInfo {
+  readonly pluginId: string;
+  readonly namespace: string;
+  readonly objectId: string;
+  readonly version: string;
+  readonly payloadJson: string;
+  readonly geometry: ProtocolCustomObjectGeometryInfo;
+  readonly vectorScene?: unknown | undefined;
+  readonly mediaPart: string;
+  readonly widthPx: number;
+  readonly heightPx: number;
+}
+
+export interface ProtocolCustomObjectListResult {
+  readonly revision: number;
+  readonly objects: readonly (ProtocolCustomObjectInfo)[];
+}
+
+export interface ProtocolCustomObjectMutationResult {
+  readonly revision: number;
+  readonly contentRevision: number;
+  readonly object: ProtocolCustomObjectInfo;
+  readonly objects: readonly (ProtocolCustomObjectInfo)[];
+}
+
+export interface ProtocolDeleteCustomObjectRequest {
+  readonly revision: number;
+  readonly namespace: string;
+  readonly objectId: string;
+}
+
 export interface ProtocolDiffItem {
   readonly id: string;
   readonly kind: string;
@@ -92,6 +151,15 @@ export interface ProtocolDocumentOutlineResult {
   readonly entries: readonly (unknown)[];
   readonly counts: unknown;
   readonly hiddenSummary: unknown;
+}
+
+export interface ProtocolDuplicateCustomObjectRequest {
+  readonly revision: number;
+  readonly namespace: string;
+  readonly objectId: string;
+  readonly newObjectId?: string | undefined;
+  readonly offsetX?: number | undefined;
+  readonly offsetY?: number | undefined;
 }
 
 export interface ProtocolEmptyRequest {
@@ -161,6 +229,11 @@ export interface ProtocolGeometryTable {
 
 export interface ProtocolLayoutIdRequest {
   readonly layoutId: number;
+}
+
+export interface ProtocolListCustomObjectsRequest {
+  readonly revision?: number | undefined;
+  readonly namespace?: string | undefined;
 }
 
 export interface ProtocolOperationRequest {
@@ -352,6 +425,18 @@ export interface ProtocolTemplateSchemaField {
 
 export type ProtocolUnitResult = null;
 
+export interface ProtocolUpsertCustomObjectRequest {
+  readonly revision: number;
+  readonly pluginId: string;
+  readonly namespace: string;
+  readonly objectId: string;
+  readonly version: string;
+  readonly payloadJson: string;
+  readonly geometry: ProtocolCustomObjectGeometryInput;
+  readonly vectorScene?: unknown | undefined;
+  readonly bytes: Uint8Array;
+}
+
 export type ProtocolVisibility = "PublicCommand" | "InternalTransport";
 export type ProtocolAccess = "ReadOnly" | "Mutating" | "Lifecycle";
 export type ProtocolRevisionPolicy = "NoRevision" | "ExplicitRevision" | "OptionalRevision";
@@ -376,8 +461,8 @@ export interface ProtocolOperationMeta {
 }
 
 export const protocolSummary = {
-  xlsx: { publicCount: 97, internalCount: 19, batchableCount: 31, typedResultCount: 116 },
-  docx: { publicCount: 158, internalCount: 15, batchableCount: 68, typedResultCount: 169 },
-  pptx: { publicCount: 77, internalCount: 16, batchableCount: 9, typedResultCount: 85 },
-  pdf: { publicCount: 83, internalCount: 13, batchableCount: 33, typedResultCount: 96 },
+  xlsx: { publicCount: 107, internalCount: 19, batchableCount: 31, typedResultCount: 126 },
+  docx: { publicCount: 166, internalCount: 15, batchableCount: 68, typedResultCount: 177 },
+  pptx: { publicCount: 81, internalCount: 16, batchableCount: 9, typedResultCount: 89 },
+  pdf: { publicCount: 95, internalCount: 13, batchableCount: 33, typedResultCount: 108 },
 } as const;

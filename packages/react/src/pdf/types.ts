@@ -1,4 +1,4 @@
-import type { PdfEditor } from "@wasmoffice/pdf/web";
+import type { PdfEditor, PdfHostProviders } from "@wasmoffice/pdf/web";
 import type {
   CommonOptions,
   EditorSlotContext as BaseSlotContext,
@@ -17,11 +17,13 @@ export type {
   Theme,
   EditorMode,
 } from "@wasmoffice/ui/types";
+export type { PdfHostProviders };
 export type EditorSlotContext = BaseSlotContext<PdfEditor, "pdf">;
 export type EditorSlots = BaseEditorSlots<PdfEditor, "pdf">;
 export interface EditorOptions extends CommonOptions<PdfEditor, "pdf"> {
   readonly document: OfficeDocument | File;
   readonly budget?: PdfBudget;
   readonly fileBudget?: PdfBudget;
+  readonly providers?: PdfHostProviders;
 }
 export type MountedEditor = MountedProduct<PdfEditor, "pdf">;

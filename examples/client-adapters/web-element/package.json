@@ -1,0 +1,10 @@
+{
+  "name": "wasmoffice-web-element-adapter",
+  "private": true,
+  "type": "module",
+  "description": "P45.1/P45.2 standalone <wasmoffice-editor> Custom Element and Vanilla/Vue/Svelte consumer harnesses (outside default SDK dependency tree).",
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json",
+    "build": "bun run build.ts"
+  }
+}

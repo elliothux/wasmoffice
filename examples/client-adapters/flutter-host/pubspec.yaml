@@ -1,0 +1,16 @@
+name: wasmoffice_flutter_host
+description: Isolated P45.4 Flutter/Dart isolate host research prototype for wasmoffice.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  wasmoffice:
+    path: ../../../bindings/dart
+
+# Keeping this standalone package free of Flutter UI engine imports allows
+# headless verification with `dart test` on Linux without a mobile device.
+dev_dependencies:
+  test: ^1.25.0

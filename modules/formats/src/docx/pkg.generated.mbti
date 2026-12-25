@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/formats/docx"
 
 import {
@@ -39,6 +39,14 @@ pub const MarkupSourceUnits : Int32 = 65536
 
 pub const NoteTextUnits : Int32 = 32767
 
+pub const ProofingMaxChars : Int32 = 32768
+
+pub const ProofingMaxParagraphs : Int32 = 64
+
+pub const ProofingMaxSuggestionTextUnits : Int32 = 4096
+
+pub const ProofingMaxSuggestions : Int32 = 256
+
 pub const RevisionAuthorUnits : Int32 = 255
 
 pub const RevisionEntries : Int32 = 4096
@@ -56,6 +64,10 @@ pub const ShapeDimensionPoints : Int32 = 14400
 pub const ShapeStrokePoints : Int32 = 1584
 
 pub const SourceAuthorUnits : Int32 = 1024
+
+pub const SourceDisplayTextUnits : Int32 = 512
+
+pub const SourceIdUnits : Int32 = 220
 
 pub const SourcePublisherUnits : Int32 = 512
 
@@ -174,6 +186,26 @@ pub(all) struct ContentRun {
   color : String
   bold : Bool
   italic : Bool
+}
+
+pub(all) struct CustomObjectGeometry {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  rotation : Double
+  target : String
+  anchor : String
+}
+
+pub(all) struct CustomObjectSpec {
+  pluginId : String
+  ns : String
+  objectId : String
+  version : String
+  payloadJson : String
+  geometry : CustomObjectGeometry
+  vectorScene : @json.Json?
 }
 
 #derive(Eq)
@@ -396,6 +428,63 @@ pub fn Position::not_equal(Self, Self) -> Bool
 pub fn Position::to_json(Self) -> @json.Json
 pub impl @json.ToJson for Position
 
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct ProofingFragmentAnchor {
+  fragmentId : String
+  paragraphId : Int32
+  segments : Array[ProofingOffsetSegment]
+}
+pub fn ProofingFragmentAnchor::equal(Self, Self) -> Bool
+pub fn ProofingFragmentAnchor::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProofingFragmentAnchor::not_equal(Self, Self) -> Bool
+pub fn ProofingFragmentAnchor::to_json(Self) -> @json.Json
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct ProofingOffsetSegment {
+  fragmentStartUtf16 : Int32
+  fragmentEndUtf16 : Int32
+  paragraphStartUtf16 : Int32
+  paragraphEndUtf16 : Int32
+}
+pub fn ProofingOffsetSegment::equal(Self, Self) -> Bool
+pub fn ProofingOffsetSegment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProofingOffsetSegment::not_equal(Self, Self) -> Bool
+pub fn ProofingOffsetSegment::to_json(Self) -> @json.Json
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct ProofingSuggestionInput {
+  id : String
+  fragmentId : String
+  startUtf16 : Int32
+  endUtf16 : Int32
+  originalText : String
+  replacement : String
+  kind : String?
+  message : String?
+}
+pub fn ProofingSuggestionInput::equal(Self, Self) -> Bool
+pub fn ProofingSuggestionInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProofingSuggestionInput::not_equal(Self, Self) -> Bool
+pub fn ProofingSuggestionInput::to_json(Self) -> @json.Json
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct ProviderCitationInput {
+  sourceId : String
+  tag : String?
+  kind : String?
+  author : String
+  title : String
+  year : String
+  publisher : String
+  url : String
+  displayText : String
+  allowStaticFallback : Bool
+}
+pub fn ProviderCitationInput::equal(Self, Self) -> Bool
+pub fn ProviderCitationInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn ProviderCitationInput::not_equal(Self, Self) -> Bool
+pub fn ProviderCitationInput::to_json(Self) -> @json.Json
+
 pub(all) enum RulerEdit {
   RulerIndent(String, Double, Bool)
   RulerMargin(String, Double, Bool)
@@ -447,6 +536,7 @@ pub fn Selection::to_json(Self) -> @json.Json
 
 type Session
 pub fn Session::apply_format(Self, Int32, Selection, CharacterFormat, ParagraphFormat, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::apply_proofing_suggestion(Self, Int32, Int32, Int32, Int32, String, String, track_author? : String?, track_date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::audit(Self, Int32, max_findings? : Int32, max_objects? : Int32, max_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::begin_composition(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::begin_drawing_gesture(Self, Int32, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
@@ -476,10 +566,12 @@ pub fn Session::create_content(Array[ContentBlock], @layout.PageSetup, @archive.
 pub fn Session::create_style(Self, Int32, String, String, based_on? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::current_revision(Self) -> Int32 raise @failure.Failure
 pub fn Session::delete(Self, Int32, String) -> @json.Json raise @failure.Failure
+pub fn Session::delete_custom_object(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::delete_picture(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::delete_shape(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::delete_style(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::document_protection(Self, Int32) -> @json.Json raise @failure.Failure
+pub fn Session::duplicate_custom_object(Self, Int32, String, String, new_object_id? : String?, offset_x? : Double, offset_y? : Double) -> @json.Json raise @failure.Failure
 pub fn Session::edit_bibliography(Self, Int32, BibliographyFieldEdit, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::edit_bibliography_source(Self, Int32, BibliographyEdit) -> @json.Json raise @failure.Failure
 pub fn Session::edit_body_page_field(Self, Int32, Selection, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
@@ -519,12 +611,14 @@ pub fn Session::insert_citation(Self, Int32, String, probe~ : @layout.TextProbe,
 pub fn Session::insert_ink(Self, Int32, @layout.Layout, Int32, InkStroke, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_note(Self, Int32, String, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_picture(Self, Int32, Double, Double, Bytes) -> @json.Json raise @failure.Failure
+pub fn Session::insert_provider_citation(Self, Int32, ProviderCitationInput, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_section_break(Self, Int32, String, probe~ : @layout.TextProbe, profile~ : Map[String, String], images~ : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_shape(Self, Int32, String, Double, Double, String, String, Double, text? : String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_table(Self, Int32, Selection, Int32, Int32, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::insert_word_art(Self, Int32, String, String, probe? : @layout.TextProbe, profile? : Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
 pub fn Session::inspect_full(Self, profile? : Map[String, String], quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::list_catalog(Self, Int32) -> @json.Json raise @failure.Failure
+pub fn Session::list_custom_objects(Self, revision? : Int32, ns? : String) -> @json.Json raise @failure.Failure
 pub fn Session::markup_images(Self, Int32, String, String, mode? : String, encode_image? : (Bytes) -> @json.Json, prepare_pixels? : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::math_expressions(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::math_fractions(Self, Int32) -> @json.Json raise @failure.Failure
@@ -547,6 +641,7 @@ pub fn Session::paste_markdown(Self, Int32, Selection, String, @layout.TextProbe
 pub fn Session::pdf_positioned(Self, @layout.Layout, @layout.TextProbe) -> @layout.PositionedDocument raise @failure.Failure
 pub fn Session::pictures(Self, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::prepare_image(Self, String, @layout.Images, max_bytes? : Int32) -> Bool raise @failure.Failure
+pub fn Session::prepare_proofing_scope(Self, Int32, request_id? : String?, use_selection? : Bool, paragraph_ids? : Array[Int32]?, language? : String?, max_paragraphs? : Int32, max_chars? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::preview_ink(Self, Int32, @layout.Layout, Int32, InkStroke) -> @json.Json raise @failure.Failure
 pub fn Session::query(Self) -> @json.Json raise @failure.Failure
 pub fn Session::query_formatting(Self, Int32, Selection, layout? : @layout.Layout) -> @json.Json raise @failure.Failure
@@ -625,6 +720,8 @@ pub fn Session::update_composition(Self, Int32, Int32, String) -> @json.Json rai
 pub fn Session::update_drawing_gesture(Self, Int32, Int32, Double, Double, page? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::update_list_level(Self, Int32, Int32, Int32, ListLevelFormat) -> @json.Json raise @failure.Failure
 pub fn Session::update_style(Self, Int32, String, CharacterFormat, ParagraphFormat, name? : String?, based_on? : FormatChange[String], reset? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::upsert_custom_object(Self, Int32, CustomObjectSpec, Bytes) -> @json.Json raise @failure.Failure
+pub fn Session::validate_proofing_suggestions(Self, Int32, Array[ProofingFragmentAnchor], Array[ProofingSuggestionInput], request_id? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::watermark(Self, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::watermark_images(Self) -> Array[String] raise @failure.Failure
 

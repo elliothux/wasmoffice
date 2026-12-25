@@ -72,12 +72,12 @@
 | [P37 原生字节接口与 CLI](../implemented/p37-native-cli.md) | 无浏览器批量检查、提取、编辑和转换 | P2 | `implemented`（工作树已验证，未发布二进制）。R2、P21、P34、P26、P28 |
 | [P38 Rust 宿主与原生绘制](../implemented/p38-native-raster.md) | 同一场景在首个原生宿主中输出图像 | P2 | `implemented`（工作树已验证，未发布 crates.io）。P27、P37 |
 | [P39 Agent 工具、MCP 与 Copilot](../implemented/p39-agent-tools.md) | 跨入口使用同一套授权工具，按步骤生成与复核 | P2 | `implemented`（随 `0.0.3` 发布并部署 Cloudflare；AI 公式待 P43）。P36、P37 |
-| [P40 OCR、校对与引文服务](../p40-host-providers.md) | 让扫描页可搜索，按建议修订正文和插入引文 | P2 | `planned`。P18、P34、P28 |
-| [P41 PDF 验签与增量签署](../p41-pdf-signatures.md) | 查看签名覆盖范围，通过宿主签名器另存签署副本 | P2 | `planned`。P18、P21 |
-| [P42 按需导入器与外部格式](../p42-external-importers.md) | 按格式加载导入器，区分预览、可编辑内容与损失 | P2 | `planned`。P24、P32 |
-| [P43 自定义函数与嵌入对象](../p43-functions-and-objects.md) | 批量求值，缺少插件时仍能阅读并保存 | P2 | `planned`。P34 |
-| [P44 多语言 SDK 绑定](../p44-language-bindings.md) | 从 Python 复用核心与二进制附件，按宿主扩展 | P2 | `planned`。P37、P38、P30 |
-| [P45 多框架与原生客户端适配](../p45-client-adapters.md) | 验证自定义元素及候选桌面和移动宿主 | P2 | `research`。P23、P29、P31，原生另需 P38 |
+| [P40 OCR、校对与引文服务](../p40-host-providers.md) | 让扫描页可搜索，按建议修订正文和插入引文 | P2 | `implemented`（工作树已验证，本地模拟宿主）。P18、P34、P28 |
+| [P41 PDF 验签与增量签署](../p41-pdf-signatures.md) | 查看签名覆盖范围，通过宿主签名器另存签署副本 | P2 | `implemented`（工作树已验证，本地 OpenSSL 签名器）。P18、P21 |
+| [P42 按需导入器与外部格式](../p42-external-importers.md) | 按格式加载导入器，区分预览、可编辑内容与损失 | P2 | `implemented`（工作树已验证，23 种格式 / 5 个独立导入器 Wasm）。P24、P32 |
+| [P43 自定义函数与嵌入对象](../p43-functions-and-objects.md) | 批量求值，缺少插件时仍能阅读并保存 | P2 | `implemented`（工作树已验证）。P34 |
+| [P44 多语言 SDK 绑定](../p44-language-bindings.md) | 从 Python 复用核心与二进制附件，按宿主扩展 | P2 | `implemented`（工作树已验证；Rust/Python/Go/Java/.NET/Dart 通过，Swift Linux 未验证）。P37、P38、P30 |
+| [P45 多框架与原生客户端适配](../p45-client-adapters.md) | 验证自定义元素及候选桌面和移动宿主 | P2 | `completed`（研究完成：`web-element` 8/8 通过；GPUI/Flutter 结论 `defer`，仅无头 Linux 验证）。P23、P29、P31，原生另需 P38 |
 | [P46 CRDT 核心、事务与同步协议](../p46-transaction-sync.md) | 同一文档的多个副本可离线编辑、交换增量，保留可恢复的冲突分支 | P2 | `planned`。P21、P25、P34 |
 | [P47 协作客户端与服务端 SDK](../p47-collaboration-sdk.md) | 两个用户从浏览器进入同一工作簿，断线重连后能从服务端保存并重开 | P2 | `planned`。P23、P26、P29、P46 |
 | [P48 XLSX 行列身份、公式与个人撤销](../p48-xlsx-collaboration.md) | 多人同时插行、填值和输入公式，修改仍指向原来的数据 | P2 | `planned`。P16、P25、P47 |

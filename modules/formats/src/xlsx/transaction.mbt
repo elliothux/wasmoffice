@@ -11,6 +11,7 @@ fn Session::commit(
   created_parts~ : Map[String, @xml.Document] = Map([]),
   deleted~ : Sheet? = None,
   removed~ : Map[String, @xml.Document] = Map([]),
+  removed_media~ : Map[String, Bytes] = Map([]),
   media~ : Map[String, Bytes] = self.media,
   added_media~ : Map[String, Bytes] = Map([]),
   drawing_selection~ : (String, String)? = None,
@@ -36,9 +37,17 @@ fn Session::commit(
     @failure.reject("protected-content", self.read_only)
   }
   let parts = parts.copy()
-  let removed_parts = self.removed.copy()
+  let before_removed = self.removed.copy()
+  let removed_parts = self.removed.filter(name => {
+    !parts.contains(name) && !media.contains(name)
+  })
   for name in removed.keys() {
-    if self.opc.names.contains(name.to_lower()) {
+    if self.opc.names.contains(name.to_lower()) && !removed_parts.contains(name) {
+      removed_parts.push(name)
+    }
+  }
+  for name in removed_media.keys() {
+    if self.opc.names.contains(name.to_lower()) && !removed_parts.contains(name) {
       removed_parts.push(name)
     }
   }
@@ -203,6 +212,9 @@ fn Session::commit(
     created_parts,
     deleted,
     removed,
+    removed_media,
+    before_removed,
+    after_removed: removed_parts.copy(),
     added_media,
     bytes: retained.to_int(),
     before: before_selection,
@@ -230,6 +242,7 @@ fn Session::commit(
   self.restore_selection(after_selection)
   self.drawing_selection = drawing_selection
   self.grid = None
+  self.udf.pending = None
   self.revision += 1
   self.content_revision = self.revision
   if previous_reads is Some(previous) {

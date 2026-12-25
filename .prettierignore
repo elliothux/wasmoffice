@@ -3,3 +3,6 @@ packages/docx/src/core/protocol.generated.ts
 packages/xlsx/src/core/protocol.generated.ts
 packages/pptx/src/core/protocol.generated.ts
 packages/pdf/src/core/protocol.generated.ts
+examples/client-adapters/gpui-host/target/
+examples/client-adapters/flutter-host/.dart_tool/
+examples/client-adapters/web-element/dist/

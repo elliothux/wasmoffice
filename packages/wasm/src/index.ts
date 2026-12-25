@@ -15,6 +15,7 @@ export {
   loadDocumentAssets,
   loadInspectWasm,
   resolveBrowserResources,
+  resolveImporterAsset,
   staticAssets,
   type BrowserEditorResources,
   type CdnAssetsConfig,
@@ -25,6 +26,7 @@ export {
   type StaticAssetsConfig,
   type StaticAssetsOptions,
 } from "./assets.js";
+export type { ImporterFamily } from "@wasmoffice/wasm/asset-manifest";
 export {
   InspectSession,
   inspectBytes,

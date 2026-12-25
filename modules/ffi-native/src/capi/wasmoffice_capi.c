@@ -205,7 +205,7 @@ wasmoffice_status_t wasmoffice_context_new(
   }
   *out_ctx = NULL;
   if ((int32_t)format < (int32_t)WASMOFFICE_FORMAT_INSPECT ||
-      (int32_t)format > (int32_t)WASMOFFICE_FORMAT_PDF) {
+      (int32_t)format > (int32_t)WASMOFFICE_FORMAT_IMPORTER) {
     return WASMOFFICE_ERR_INVALID_ARG;
   }
   ensure_init();

@@ -10,6 +10,7 @@ preferred_target = "wasm-gc"
 
 import {
   "wasmoffice/core@0.0.2",
+  "wasmoffice/importers@0.0.2",
   "wasmoffice/protocol@0.0.2",
   "wasmoffice/bridge@0.0.2",
 }

@@ -403,6 +403,7 @@ fn Session::calculate(
   restored_volatile~ : Map[(Int32, Address), VolatileResult] = Map([]),
   force~ : Bool = false,
   reuse_graph~ : Bool = false,
+  udf_eval~ : UdfEvalContext? = None,
 ) -> Calculation raise @failure.Failure {
   Calculation::build(
     self,
@@ -414,5 +415,6 @@ fn Session::calculate(
     restored_volatile~,
     force~,
     reuse_graph~,
+    udf_eval~,
   )
 }

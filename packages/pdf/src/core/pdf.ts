@@ -35,6 +35,11 @@ import {
   type PdfP36Command,
   type PdfP36Result,
 } from "./pdf-p36.js";
+import {
+  pdfP40P43Commands,
+  type PdfP40P43Command,
+  type PdfP40P43Result,
+} from "./pdf-p40-p43.js";
 export type {
   PdfOfficeBudget,
   PdfBudget,
@@ -85,10 +90,15 @@ export const pdfCommands = {
   ...pdfP26P28Commands,
   ...pdfP31P35Commands,
   ...pdfP36Commands,
+  ...pdfP40P43Commands,
 };
 
 export type PdfCommand =
-  LegacyPdfCommand | PdfP26P28Command | PdfP31P35Command | PdfP36Command;
+  | LegacyPdfCommand
+  | PdfP26P28Command
+  | PdfP31P35Command
+  | PdfP36Command
+  | PdfP40P43Command;
 
 export type PdfResult<C extends PdfCommand> = C extends PdfP26P28Command
   ? PdfP26P28Result<C>
@@ -96,13 +106,16 @@ export type PdfResult<C extends PdfCommand> = C extends PdfP26P28Command
     ? PdfP31P35Result<C>
     : C extends PdfP36Command
       ? PdfP36Result<C>
-      : C extends LegacyPdfCommand
-        ? LegacyPdfResult<C>
-        : never;
+      : C extends PdfP40P43Command
+        ? PdfP40P43Result<C>
+        : C extends LegacyPdfCommand
+          ? LegacyPdfResult<C>
+          : never;
 
 function isWrappedPdfCommand(
   command: PdfCommand,
-): command is PdfP26P28Command | PdfP31P35Command | PdfP36Command {
+): command is
+  PdfP26P28Command | PdfP31P35Command | PdfP36Command | PdfP40P43Command {
   return Object.hasOwn(pdfCommands, command.operation);
 }
 
@@ -212,6 +225,18 @@ const operations: ReadonlySet<string> = new Set([
   "compilePdfTemplate",
   "generatePdfTemplate",
   "executeBatchPdf",
+  "applyPdfOcrLayer",
+  "clearPdfOcrLayer",
+  "exportSearchablePdf",
+  "inspectPdfSignatures",
+  "extractPdfSignatureMaterial",
+  "preparePdfIncrementalSign",
+  "commitPdfIncrementalSign",
+  "cancelPdfIncrementalSign",
+  "upsertPdfCustomObject",
+  "deletePdfCustomObject",
+  "duplicatePdfCustomObject",
+  "listPdfCustomObjects",
 ]);
 export function isPdfCommand(value: {
   operation: string;

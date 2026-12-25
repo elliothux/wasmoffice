@@ -44,6 +44,10 @@
       "types": "./dist/types/headless.d.ts",
       "default": "./dist/headless.js"
     },
+    "./udf-host": {
+      "types": "./dist/types/web/udf-host.d.ts",
+      "default": "./dist/web/udf-host.js"
+    },
     "./worker": "./dist/worker/index.js"
   },
   "dependencies": {

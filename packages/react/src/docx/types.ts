@@ -1,4 +1,4 @@
-import type { DocumentEditor } from "@wasmoffice/docx/web";
+import type { DocumentEditor, DocxHostProviders } from "@wasmoffice/docx/web";
 import type {
   CommonOptions,
   EditorSlotContext as BaseSlotContext,
@@ -17,10 +17,12 @@ export type {
   Theme,
   EditorMode,
 } from "@wasmoffice/ui/types";
+export type { DocxHostProviders };
 export type EditorSlotContext = BaseSlotContext<DocumentEditor, "docx">;
 export type EditorSlots = BaseEditorSlots<DocumentEditor, "docx">;
 export interface EditorOptions extends CommonOptions<DocumentEditor, "docx"> {
   readonly document: OfficeDocument | File;
   readonly budget?: Budget;
+  readonly providers?: DocxHostProviders;
 }
 export type MountedEditor = MountedProduct<DocumentEditor, "docx">;

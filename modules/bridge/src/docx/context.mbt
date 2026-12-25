@@ -8,6 +8,7 @@ let session_handlers : Map[
     domain in [
       view_handlers, clipboard_handlers, search_handlers, format_handlers, page_handlers,
       domain_handlers, note_handlers, p26_p28_handlers, p31_p35_handlers, p36_handlers,
+      p40_handlers, p43_object_handlers,
     ] {
     for name, handler in domain {
       handlers[name] = handler

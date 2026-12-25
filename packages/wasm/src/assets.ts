@@ -1,11 +1,13 @@
 import {
   engineBuildIds,
+  importerBuildIds,
   inspectBuildId,
   sdkAbi,
   sdkVersion,
 } from "@wasmoffice/wasm/engine-source";
 import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
 import { DocumentError } from "./abi/session.js";
+import type { ImporterFamily } from "./importers.js";
 import {
   evictCachedEngine,
   loadEngine,
@@ -89,29 +91,14 @@ function setBoundedCache<T>(
   });
 }
 
-export type OfficeFormat = keyof typeof engineBuildIds;
-
-interface StaticManifest {
-  readonly version?: string;
-  readonly abi: number;
-  readonly engines: Record<
-    string,
-    { readonly file: string; readonly sha256: string }
-  >;
-  readonly inspect?: { readonly file: string; readonly sha256: string };
-  readonly workers: Record<
-    string,
-    { readonly file: string; readonly sha256: string }
-  >;
-  readonly fonts: readonly {
-    readonly file: string;
-    readonly identity: string;
-    readonly sha256?: string;
-  }[];
-  readonly defaultProfile?: Readonly<Record<string, string>>;
-  readonly profile?: Readonly<Record<string, string>>;
-}
-
+import {
+  assertManifestHeader,
+  parseStaticManifest,
+  resolveSafeAssetUrl,
+  validateImporterEntry,
+  type OfficeFormat,
+} from "./assets-manifest.js";
+export type { OfficeFormat };
 function directoryUrl(input: string | URL): URL {
   if (input instanceof URL) {
     return input.pathname.endsWith("/")
@@ -132,50 +119,6 @@ function directoryUrl(input: string | URL): URL {
     );
   }
   return new URL(normalized, globalThis.location.href);
-}
-
-function resolveSafeAssetUrl(file: string, base: URL, part: string): URL {
-  if (
-    typeof file !== "string" ||
-    file.length === 0 ||
-    file.startsWith("/") ||
-    file.includes("\\") ||
-    file.includes("\0") ||
-    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(file)
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      `Invalid SDK asset path: ${String(file)}`,
-      part,
-      -1,
-      "engine",
-    );
-  }
-  const segments = file.split("/");
-  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
-    throw new DocumentError(
-      "engine-load",
-      `Unsafe SDK asset path: ${file}`,
-      part,
-      -1,
-      "engine",
-    );
-  }
-  const resolved = new URL(file, base);
-  if (
-    resolved.origin !== base.origin ||
-    !resolved.pathname.startsWith(base.pathname)
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      `SDK asset escaped directory bounds: ${sanitizeResourceUrl(resolved)}`,
-      part,
-      -1,
-      "engine",
-      { resource: sanitizeResourceUrl(resolved) },
-    );
-  }
-  return resolved;
 }
 
 async function sha256Hex(bytes: Uint8Array, resource: string): Promise<string> {
@@ -406,165 +349,6 @@ export async function loadDocumentAssets(
   return { engine: await loadEngine(engineSource, signal), workerUrl };
 }
 
-function parseStaticManifest(
-  raw: unknown,
-  safeManifestHref: string,
-  format: OfficeFormat,
-): StaticManifest {
-  if (!isPlainObject(raw)) {
-    throw new DocumentError(
-      "engine-load",
-      `Invalid SDK asset manifest root at ${safeManifestHref}: expected JSON object.`,
-      "",
-      -1,
-      "engine",
-      { resource: safeManifestHref },
-    );
-  }
-  const engines = raw.engines;
-  const workers = raw.workers;
-  if (
-    raw.version !== sdkVersion ||
-    typeof raw.abi !== "number" ||
-    !Number.isSafeInteger(raw.abi) ||
-    raw.abi !== sdkAbi ||
-    !isPlainObject(engines) ||
-    !isPlainObject(workers)
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      `Incompatible SDK asset manifest at ${safeManifestHref} for ${format} (expected version ${sdkVersion}, ABI ${sdkAbi}).`,
-      "",
-      -1,
-      "engine",
-      { resource: safeManifestHref },
-    );
-  }
-  let inspectEntry:
-    { readonly file: string; readonly sha256: string } | undefined;
-  if (raw.inspect !== undefined) {
-    if (
-      !isPlainObject(raw.inspect) ||
-      typeof raw.inspect.file !== "string" ||
-      typeof raw.inspect.sha256 !== "string" ||
-      raw.inspect.sha256 !== assetManifest.inspect.sha256 ||
-      raw.inspect.sha256 !== inspectBuildId
-    ) {
-      throw new DocumentError(
-        "engine-load",
-        `Incompatible SDK asset manifest inspect entry at ${safeManifestHref}.`,
-        "",
-        -1,
-        "engine",
-        { resource: safeManifestHref },
-      );
-    }
-    inspectEntry = { file: raw.inspect.file, sha256: raw.inspect.sha256 };
-  }
-  const engineEntry = engines[format];
-  const workerEntry = workers[format];
-  if (
-    !isPlainObject(engineEntry) ||
-    typeof engineEntry.file !== "string" ||
-    typeof engineEntry.sha256 !== "string" ||
-    !isPlainObject(workerEntry) ||
-    typeof workerEntry.file !== "string" ||
-    typeof workerEntry.sha256 !== "string"
-  ) {
-    throw new DocumentError(
-      "engine-load",
-      `Incompatible SDK asset manifest at ${safeManifestHref} for ${format} (missing valid engine or worker entry).`,
-      "",
-      -1,
-      "engine",
-      { resource: safeManifestHref },
-    );
-  }
-  const rawFonts = raw.fonts === undefined ? [] : raw.fonts;
-  if (!Array.isArray(rawFonts) || rawFonts.length > maxFontCount) {
-    throw new DocumentError(
-      "engine-load",
-      `Invalid SDK asset manifest fonts at ${safeManifestHref} (expected array with at most ${maxFontCount} entries).`,
-      "font",
-      -1,
-      "font",
-      { resource: safeManifestHref },
-    );
-  }
-  const fonts: { file: string; identity: string; sha256: string }[] = [];
-  for (const entry of rawFonts) {
-    if (
-      !isPlainObject(entry) ||
-      typeof entry.file !== "string" ||
-      typeof entry.identity !== "string" ||
-      typeof entry.sha256 !== "string"
-    ) {
-      throw new DocumentError(
-        "engine-load",
-        `Invalid SDK asset manifest font entry at ${safeManifestHref}.`,
-        "font",
-        -1,
-        "font",
-        { resource: safeManifestHref },
-      );
-    }
-    fonts.push({
-      file: entry.file,
-      identity: entry.identity,
-      sha256: entry.sha256,
-    });
-  }
-  const trustedIdentities = new Set(
-    assetManifest.fonts.map((entry) => entry.identity),
-  );
-  const hasDefaultProfile = Object.hasOwn(raw, "defaultProfile");
-  const hasProfile = Object.hasOwn(raw, "profile");
-  const rawProfile = hasDefaultProfile
-    ? raw.defaultProfile
-    : hasProfile
-      ? raw.profile
-      : undefined;
-  const validatedProfile: Record<string, string> = {};
-  if (hasDefaultProfile || hasProfile) {
-    if (!isPlainObject(rawProfile)) {
-      throw new DocumentError(
-        "engine-load",
-        `Invalid SDK asset manifest profile at ${safeManifestHref}: expected object.`,
-        "font",
-        -1,
-        "font",
-        { resource: safeManifestHref },
-      );
-    }
-    for (const [key, value] of Object.entries(rawProfile)) {
-      if (typeof value !== "string" || !trustedIdentities.has(value)) {
-        throw new DocumentError(
-          "engine-load",
-          `Invalid SDK asset manifest profile entry "${key}" at ${safeManifestHref}.`,
-          "font",
-          -1,
-          "font",
-          { resource: safeManifestHref },
-        );
-      }
-      validatedProfile[key] = value;
-    }
-  }
-  return {
-    version: raw.version,
-    abi: raw.abi,
-    engines: {
-      [format]: { file: engineEntry.file, sha256: engineEntry.sha256 },
-    },
-    ...(inspectEntry !== undefined ? { inspect: inspectEntry } : {}),
-    workers: {
-      [format]: { file: workerEntry.file, sha256: workerEntry.sha256 },
-    },
-    fonts,
-    defaultProfile: validatedProfile,
-  };
-}
-
 async function loadManifestJsonUncached(
   manifestUrl: URL,
   safeManifestHref: string,
@@ -707,6 +491,43 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
   return { base: directoryUrl(input.directory ?? "/wasmoffice/") };
 }
 
+export async function resolveImporterAsset(
+  family: ImporterFamily,
+  input?: InspectResourceInput,
+  signal?: AbortSignal,
+): Promise<EngineSource> {
+  signal?.throwIfAborted();
+  if (!Object.hasOwn(importerBuildIds, family)) {
+    throw new DocumentError(
+      "engine-load",
+      `Unsupported importer family: ${String(family)}`,
+      "",
+      -1,
+      "engine",
+    );
+  }
+  const { base } = resolveResourceBase(input);
+  const { raw, safeManifestHref } = await fetchManifestJson(base, signal);
+  const obj = assertManifestHeader(raw, safeManifestHref, `${family} importer`);
+  if (!isPlainObject(obj.importers) || !Object.hasOwn(obj.importers, family)) {
+    throw new DocumentError(
+      "engine-load",
+      `Missing SDK asset manifest importer entry for ${family} at ${safeManifestHref}.`,
+      "",
+      -1,
+      "engine",
+      { resource: safeManifestHref },
+    );
+  }
+  const validated = validateImporterEntry(
+    family,
+    obj.importers[family],
+    base,
+    safeManifestHref,
+  );
+  return { url: validated.url, build: validated.sha256 };
+}
+
 /**
  * Load and verify ONLY `inspect.wasm` from the SDK asset manifest.
  * Never downloads format engines, workers, or fonts.
@@ -718,15 +539,11 @@ export async function loadInspectWasm(
   signal?.throwIfAborted();
   const { base } = resolveResourceBase(input);
   const { raw, safeManifestHref } = await fetchManifestJson(base, signal);
+  const obj = assertManifestHeader(raw, safeManifestHref, "inspect");
   if (
-    !isPlainObject(raw) ||
-    raw.version !== sdkVersion ||
-    typeof raw.abi !== "number" ||
-    !Number.isSafeInteger(raw.abi) ||
-    raw.abi !== sdkAbi ||
-    !isPlainObject(raw.inspect) ||
-    typeof raw.inspect.file !== "string" ||
-    typeof raw.inspect.sha256 !== "string"
+    !isPlainObject(obj.inspect) ||
+    typeof obj.inspect.file !== "string" ||
+    typeof obj.inspect.sha256 !== "string"
   ) {
     throw new DocumentError(
       "engine-load",
@@ -738,20 +555,20 @@ export async function loadInspectWasm(
     );
   }
   if (
-    raw.inspect.sha256 !== assetManifest.inspect.sha256 ||
-    raw.inspect.sha256 !== inspectBuildId
+    obj.inspect.sha256 !== assetManifest.inspect.sha256 ||
+    obj.inspect.sha256 !== inspectBuildId
   ) {
     throw new DocumentError(
       "engine-load",
-      `Asset manifest build mismatch for inspect: expected ${inspectBuildId}, got ${raw.inspect.sha256}.`,
+      `Asset manifest build mismatch for inspect: expected ${inspectBuildId}, got ${obj.inspect.sha256}.`,
       "",
       -1,
       "engine",
       { resource: safeManifestHref },
     );
   }
-  const inspectUrl = resolveSafeAssetUrl(raw.inspect.file, base, "engine");
-  return loadEngine({ url: inspectUrl, build: raw.inspect.sha256 }, signal);
+  const inspectUrl = resolveSafeAssetUrl(obj.inspect.file, base, "engine");
+  return loadEngine({ url: inspectUrl, build: obj.inspect.sha256 }, signal);
 }
 
 /**
@@ -779,6 +596,7 @@ export async function resolveBrowserResources(
     parsedManifest,
     safeManifestHref,
     format,
+    base,
   );
   const engineEntry = manifest.engines[format]!;
   const workerEntry = manifest.workers[format]!;

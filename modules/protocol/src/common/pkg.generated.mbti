@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/protocol/common"
 
 import {
@@ -112,6 +112,72 @@ pub(all) struct BytesRequest {
 }
 pub fn BytesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
+#derive(@json.ToJson)
+pub(all) struct CustomObjectDeleteResult {
+  revision : Int32
+  contentRevision : Int32
+  deleted : Bool
+  objectId : String
+  objects : Array[CustomObjectInfo]
+}
+pub fn CustomObjectDeleteResult::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct CustomObjectGeometryInfo {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  rotation : Double
+  target : String
+  anchor : String
+}
+pub fn CustomObjectGeometryInfo::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CustomObjectGeometryInput {
+  x : RequestNumber
+  y : RequestNumber
+  width : RequestNumber
+  height : RequestNumber
+  rotation : RequestNumber?
+  target : String?
+  anchor : String?
+}
+pub fn CustomObjectGeometryInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CustomObjectGeometryInput::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct CustomObjectInfo {
+  pluginId : String
+  ns : String
+  objectId : String
+  version : String
+  payloadJson : String
+  geometry : CustomObjectGeometryInfo
+  vectorScene : @json.Json?
+  mediaPart : String
+  widthPx : Int32
+  heightPx : Int32
+}
+pub fn CustomObjectInfo::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct CustomObjectListResult {
+  revision : Int32
+  objects : Array[CustomObjectInfo]
+}
+pub fn CustomObjectListResult::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct CustomObjectMutationResult {
+  revision : Int32
+  contentRevision : Int32
+  object : CustomObjectInfo
+  objects : Array[CustomObjectInfo]
+}
+pub fn CustomObjectMutationResult::to_json(Self) -> @json.Json
+
 pub(all) struct DecimalOffset64 {
   value : String
 }
@@ -130,6 +196,14 @@ pub(all) enum DecodeStrategy {
   ConditionalDocxLayout
   CompactPdfSpans
 }
+
+#derive(@json.FromJson)
+pub(all) struct DeleteCustomObjectRequest {
+  revision : RequestInt
+  ns : String
+  objectId : String
+}
+pub fn DeleteCustomObjectRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.ToJson)
 pub(all) struct DiffItem {
@@ -168,6 +242,17 @@ pub(all) struct DocumentOutlineResult {
   hiddenSummary : @json.Json
 }
 pub fn DocumentOutlineResult::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct DuplicateCustomObjectRequest {
+  revision : RequestInt
+  ns : String
+  objectId : String
+  newObjectId : String?
+  offsetX : RequestNumber?
+  offsetY : RequestNumber?
+}
+pub fn DuplicateCustomObjectRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct EmptyRequest {
@@ -268,6 +353,13 @@ pub(all) struct LayoutIdRequest {
   layoutId : RequestInt
 }
 pub fn LayoutIdRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ListCustomObjectsRequest {
+  revision : RequestInt?
+  ns : String?
+}
+pub fn ListCustomObjectsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub(all) struct NullableAttachmentSlot {
   slot : RequestInt?
@@ -590,6 +682,20 @@ pub fn TemplateSchemaField::to_json(Self) -> @json.Json
 pub(all) struct UnitResult {
   placeholder : Unit?
 }
+
+#derive(@json.FromJson)
+pub(all) struct UpsertCustomObjectRequest {
+  revision : RequestInt
+  pluginId : String
+  ns : String
+  objectId : String
+  version : String
+  payloadJson : String
+  geometry : CustomObjectGeometryInput
+  vectorScene : @json.Json?
+  bytes : AttachmentSlot
+}
+pub fn UpsertCustomObjectRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub(all) struct Utf16Offset {
   value : Int32

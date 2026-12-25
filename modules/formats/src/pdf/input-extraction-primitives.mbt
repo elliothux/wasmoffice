@@ -4,7 +4,7 @@ fn extracted_primitives(
   data : PdfExtractionData,
   effects : Array[(Int32, String)]?,
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
-  guard data.glyphs.all(glyph => glyph.fontIndex >= 0) else {
+  guard data.glyphs.all(glyph => glyph.fontIndex >= 0 || glyph.invisible) else {
     @failure.reject("protected-content", "Extracted glyph has no source font")
   }
   let primitives : Array[@layout.PositionedPrimitive] = []

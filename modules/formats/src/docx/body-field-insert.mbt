@@ -133,19 +133,20 @@ fn Session::paragraph_inline_source(
 }
 
 ///|
-/// Replaces the current range with one page field, caching its actual layout value.
-pub fn Session::insert_body_page_field(
+fn Session::prepare_body_page_field(
   self : Session,
-  revision : Int32,
   field : String,
   probe~ : @layout.TextProbe,
   profile~ : Map[String, String],
   images~ : @layout.Images,
-) -> Json raise @failure.Failure {
-  self.check_revision(revision)
+  parts~ : Map[String, @xml.Document] = self.parts,
+  part_edits~ : Map[String, Array[@xml.Edit]] = Map([]),
+  created~ : Map[String, @xml.Document] = Map([]),
+) -> (Edit, @xml.Document) raise @failure.Failure {
+  let working = { ..self, parts, }
   let instruction = running_field_instruction(field)
   let result = if field.has_prefix("CITATION:") {
-    self.citation_text(field[9:].to_owned())
+    working.citation_text(field[9:].to_owned())
   } else {
     "1"
   }
@@ -154,15 +155,17 @@ pub fn Session::insert_body_page_field(
   }
   let original = self.document()
   WordTree::new(original).check_body_field_target(field)
-  ignore(self.editable_page_section(WordTree::new(original)))
-  let prepared = self.prepare_plain_range(selection, "")
+  ignore(working.editable_page_section(WordTree::new(original)))
+  let prepared = working.prepare_plain_range(selection, "")
   let document = prepared.map(p => p.document).unwrap_or(original)
   let position = prepared
     .bind(p => p.edit.after)
     .map(s => s.focus)
     .unwrap_or(selection.focus)
   let steps = prepared.map(p => p.edit.xml.copy()).unwrap_or([])
-  let change = self.body_field_source(document, position, instruction, result)
+  let change = working.body_field_source(
+    document, position, instruction, result,
+  )
   let (candidate, edit) = document.edit_source([change])
   steps.push(edit)
   let before = WordTree::new(document)
@@ -173,7 +176,7 @@ pub fn Session::insert_body_page_field(
       tree.nodes[id].name == "fldSimple" && !before.nodes.contains(id)
     })
     .unwrap()
-  let flow = { ..self, document: Some(candidate), }.flow()
+  let flow = { ..working, document: Some(candidate), }.flow()
   let layout = @layout.paginate(probe, flow, profile, images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
@@ -181,10 +184,13 @@ pub fn Session::insert_body_page_field(
     )
   }
   let (candidate, edit) = candidate.edit_text(
-    self.field_cache_changes(tree, [inserted], layout),
+    working.field_cache_changes(tree, [inserted], layout),
   )
   steps.push(edit)
-  let mut bytes = 0
+  let mut bytes = xml_part_edit_bytes(part_edits, created)
+  guard bytes <= history_byte_limit else {
+    @failure.reject("limit-exceeded", "Field insertion history exceeds budget")
+  }
   for step in steps {
     let size = edit_bytes(step)
     guard size <= history_byte_limit - bytes else {
@@ -201,15 +207,15 @@ pub fn Session::insert_body_page_field(
     bidiLevel: None,
     frameStart: None,
   }
-  self.check_position_in(candidate, focus)
+  working.check_position_in(candidate, focus)
   let paragraphs = prepared
     .map(p => p.edit.paragraphs)
     .unwrap_or([position.paragraph])
-  self.commit_edit(
+  (
     {
       xml: steps,
-      parts: Map([]),
-      created: Map([]),
+      parts: part_edits,
+      created,
       created_media: Map([]),
       before: self.selection,
       after: Some({ anchor: focus, focus, }),
@@ -218,5 +224,25 @@ pub fn Session::insert_body_page_field(
     },
     candidate,
   )
-  self.edit_result(paragraphs)
+}
+
+///|
+/// Replaces the current range with one page field, caching its actual layout value.
+pub fn Session::insert_body_page_field(
+  self : Session,
+  revision : Int32,
+  field : String,
+  probe~ : @layout.TextProbe,
+  profile~ : Map[String, String],
+  images~ : @layout.Images,
+) -> Json raise @failure.Failure {
+  self.check_revision(revision)
+  let (edit, candidate) = self.prepare_body_page_field(
+    field,
+    probe~,
+    profile~,
+    images~,
+  )
+  self.commit_edit(edit, candidate)
+  self.edit_result(edit.paragraphs)
 }

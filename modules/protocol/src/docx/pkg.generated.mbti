@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/protocol/docx"
 
 import {
@@ -12,6 +12,19 @@ pub fn operations() -> Array[@common.OperationSpec]
 // Errors
 
 // Types and methods
+#derive(@json.FromJson)
+pub(all) struct ApplyDocxProofingSuggestionRequest {
+  revision : @common.RequestInt
+  paragraphId : @common.RequestInt
+  startUtf16 : @common.RequestInt
+  endUtf16 : @common.RequestInt
+  originalText : String
+  replacement : String
+  trackAuthor : String?
+  trackDate : String?
+}
+pub fn ApplyDocxProofingSuggestionRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
 #derive(@json.FromJson)
 pub(all) struct AuditDocxRequest {
   revision : @common.RequestInt
@@ -584,6 +597,95 @@ pub(all) struct DocxPosition {
 }
 pub fn DocxPosition::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
+#derive(@json.ToJson)
+pub(all) struct DocxProofingConflictGroup {
+  groupId : String
+  paragraphId : Int32
+  startUtf16 : Int32
+  endUtf16 : Int32
+  suggestionIds : Array[String]
+}
+
+#derive(@json.ToJson)
+pub(all) struct DocxProofingDuplicate {
+  id : String
+  duplicateOf : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct DocxProofingFragment {
+  fragmentId : String
+  story : String
+  part : String
+  paragraphId : Int32
+  path : Array[Int32]
+  language : String
+  text : String
+  docStartUtf16 : Int32
+  docEndUtf16 : Int32
+  segments : Array[DocxProofingOffsetSegment]
+  editable : Bool
+  protectedReason : String
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxProofingFragmentAnchor {
+  fragmentId : String
+  paragraphId : @common.RequestInt
+  segments : Array[DocxProofingOffsetSegment]
+}
+pub fn DocxProofingFragmentAnchor::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct DocxProofingOffsetSegment {
+  fragmentStartUtf16 : @common.RequestInt
+  fragmentEndUtf16 : @common.RequestInt
+  paragraphStartUtf16 : @common.RequestInt
+  paragraphEndUtf16 : @common.RequestInt
+}
+pub fn DocxProofingOffsetSegment::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DocxProofingScopeResult {
+  revision : Int32
+  requestId : String
+  part : String
+  story : String
+  language : String
+  totalChars : Int32
+  fragments : Array[DocxProofingFragment]
+}
+
+#derive(@json.FromJson)
+pub(all) struct DocxProofingSuggestionInput {
+  id : String
+  fragmentId : String
+  startUtf16 : @common.RequestInt
+  endUtf16 : @common.RequestInt
+  originalText : String
+  replacement : String
+  kind : String?
+  message : String?
+}
+pub fn DocxProofingSuggestionInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct DocxProofingValidatedSuggestion {
+  id : String
+  fragmentId : String
+  paragraphId : Int32
+  docStartUtf16 : Int32
+  docEndUtf16 : Int32
+  originalText : String
+  replacement : String
+  kind : String
+  message : String
+  valid : Bool
+  reasonCode : String
+  reason : String
+  conflictGroup : @common.RequiredNullable[String]
+}
+
 pub(all) struct DocxQuery {
   revision : Int32
   compositionId : @common.RequiredNullable[Int32]
@@ -1144,6 +1246,34 @@ pub(all) struct InsertDocxNoteRequest {
 pub fn InsertDocxNoteRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct InsertDocxProviderCitationRequest {
+  revision : @common.RequestInt
+  sourceId : String
+  tag : String?
+  kind : String?
+  author : String
+  title : String
+  year : String
+  publisher : String
+  url : String
+  displayText : String
+  allowStaticFallback : Bool?
+  profile : @common.RequestProfile
+}
+pub fn InsertDocxProviderCitationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub(all) struct InsertDocxProviderCitationResult {
+  inserted : Bool
+  updatable : Bool
+  deduplicated : Bool
+  sourceId : String
+  tag : String
+  insertedText : String
+  warning : String
+  state : DocxEditResult
+}
+
+#derive(@json.FromJson)
 pub(all) struct InsertDocxTableRequest {
   revision : @common.RequestInt
   selection : DocxSelection
@@ -1246,6 +1376,18 @@ pub(all) struct PasteMarkdownRequest {
   mode : String
 }
 pub fn PasteMarkdownRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct PrepareDocxProofingScopeRequest {
+  revision : @common.RequestInt
+  requestId : String?
+  selection : Bool?
+  paragraphIds : Array[@common.RequestInt]?
+  language : String?
+  maxParagraphs : @common.RequestInt?
+  maxChars : @common.RequestInt?
+}
+pub fn PrepareDocxProofingScopeRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct PreviewDocxInkRequest {
@@ -1588,6 +1730,25 @@ pub(all) struct UpdateStyleRequest {
   format : @json.Json
 }
 pub fn UpdateStyleRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ValidateDocxProofingSuggestionsRequest {
+  revision : @common.RequestInt
+  requestId : String?
+  fragments : Array[DocxProofingFragmentAnchor]
+  suggestions : Array[DocxProofingSuggestionInput]
+}
+pub fn ValidateDocxProofingSuggestionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct ValidateDocxProofingSuggestionsResult {
+  revision : Int32
+  requestId : String
+  duplicateCount : Int32
+  droppedDuplicates : Array[DocxProofingDuplicate]
+  conflictGroups : Array[DocxProofingConflictGroup]
+  suggestions : Array[DocxProofingValidatedSuggestion]
+}
 
 // Type aliases
 pub using @json {type Json as DocxLayoutResult}

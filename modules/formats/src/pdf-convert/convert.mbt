@@ -113,6 +113,33 @@ fn prepare_pages(
       pageIndex + 1,
       structuredGaps=true,
     )
+    let ocr_font_identity = {
+      let fonts = probe.font_info()
+      if fonts.is_empty() {
+        ""
+      } else {
+        fonts[0].identity
+      }
+    }
+    let ocr_font_family = families
+      .values()
+      .find_first(_ => true)
+      .unwrap_or("Arial")
+    let ocr_lines = source.ocr_read_lines(
+      id,
+      font_name=ocr_font_family,
+      font_identity=ocr_font_identity,
+    )
+    if !ocr_lines.is_empty() {
+      lines.append(ocr_lines)
+      lines.sort_by((a, b) => {
+        if (a.y - b.y).abs() < 1 {
+          a.x.compare(b.x)
+        } else {
+          a.y.compare(b.y)
+        }
+      })
+    }
     let visible = lines.map(@pdf.read_line_text).join("").trim().to_owned()
     if visible.is_empty() &&
       extracted.images.any(image => {
@@ -320,6 +347,9 @@ fn prepare_pages(
     }
     for line in lines {
       for run in line.runs {
+        if run.identity.is_empty() {
+          continue
+        }
         targetProfile[run.font] = run.identity
         let primary = probe.font_index(run.identity)
         let shaped = probe.shape(run.text, run.size, "en", primary~)

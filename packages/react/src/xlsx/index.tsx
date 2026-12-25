@@ -178,3 +178,4 @@ export function mountEditor(
 ): Promise<MountedEditor> {
   return mountProduct(container, options, product);
 }
+export { XlsxUdfStatus, useUdfRuntimeSnapshot } from "./xlsx-udf-status.js";

@@ -1,0 +1,269 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/importers/common"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonbitlang/core/ref",
+  "moonbitlang/core/set",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/xml",
+}
+
+// Values
+pub fn append_sanitized_html(String, DocxBuilder, ImportBudget, ImportCollector, String, (String) -> Bytes?, page_break_first? : Bool) -> Unit raise @failure.Failure
+
+pub fn build_zip_package(Map[String, Bytes], ImportBudget) -> Bytes raise @failure.Failure
+
+pub fn decode_base64(String) -> Bytes
+
+pub fn decode_charset(Bytes, String) -> (String, Bool)
+
+pub fn decode_mime_words(String) -> String
+
+pub fn decode_quoted_printable(BytesView, header_mode? : Bool) -> Bytes
+
+pub fn decode_transfer_encoding(Bytes, String) -> Bytes
+
+pub fn decode_xml_entities(StringView) -> String
+
+pub fn escape_xml(String) -> String
+
+pub fn normalize_hex_color(String) -> String?
+
+pub fn parse_dec_u32(StringView) -> Int32?
+
+pub fn parse_double_safe(String) -> Double?
+
+pub fn parse_header_params(String) -> (String, Map[String, String])
+
+pub fn parse_hex_u32(StringView) -> Int32?
+
+pub fn parse_int_safe(String) -> Int32?
+
+pub fn parse_length_emu(String) -> Int64?
+
+pub fn parse_length_pt(String) -> Double?
+
+pub fn resolve_zip_path(String, String) -> String?
+
+pub fn split_mime_message(Bytes) -> (Array[(String, String)], Bytes)
+
+pub fn split_mime_multipart(Bytes, String, ImportBudget) -> Array[Bytes] raise @failure.Failure
+
+pub fn validate_image(Bytes, ImportBudget, part? : String) -> ValidatedImage?
+
+pub fn xlsx_cell_ref(Int32, Int32) -> String
+
+pub fn xlsx_col_letters(Int32) -> String
+
+pub fn xml_attr(@xml.Node, String) -> String?
+
+pub fn xml_children(@xml.Document, Int32) -> Array[@xml.Node]
+
+pub fn xml_collect_text(@xml.Document, @xml.Node) -> String
+
+pub fn xml_first_child(@xml.Document, Int32, String) -> @xml.Node?
+
+pub fn xml_mixed_parts(@xml.Document, @xml.Node) -> Array[(String?, @xml.Node?)]
+
+pub fn zip_parent_dir(String) -> String
+
+// Errors
+
+// Types and methods
+type DocxBuilder
+pub fn DocxBuilder::add_heading(Self, Int32, String, page_break? : Bool) -> Unit
+pub fn DocxBuilder::add_image(Self, Bytes, ImportBudget, width_pt? : Double, height_pt? : Double, alt? : String, page_break? : Bool, part? : String) -> Bool
+pub fn DocxBuilder::add_paragraph(Self, Array[DocxRun], heading? : Int32, list_level? : Int32, ordered? : Bool, align? : String, page_break? : Bool) -> Unit
+pub fn DocxBuilder::add_table(Self, Array[DocxTableRow], col_widths_pt? : Array[Double]) -> Unit
+pub fn DocxBuilder::build(Self, ImportBudget) -> Bytes raise @failure.Failure
+pub fn DocxBuilder::new() -> Self
+pub fn DocxBuilder::set_title(Self, String) -> Unit
+
+pub(all) struct DocxRun {
+  text : String
+  bold : Bool
+  italic : Bool
+  underline : Bool
+  strike : Bool
+  size_pt : Double?
+  color : String?
+  font : String?
+}
+pub fn DocxRun::plain(String) -> Self
+
+pub(all) struct DocxTableCell {
+  row_span : Int32
+  col_span : Int32
+  paragraphs : Array[Array[DocxRun]]
+  fill : String?
+}
+
+pub(all) struct DocxTableRow {
+  cells : Array[DocxTableCell]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImportBudget {
+  file_bytes : Int64
+  entry_bytes : Int64
+  total_inflate_bytes : Int64
+  retained_bytes : Int32
+  entries : Int32
+  xml_depth : Int32
+  max_objects : Int32
+  max_pixels : Int64
+  max_steps : Int32
+  max_output_bytes : Int64
+  max_attachments : Int32
+  max_attachment_bytes : Int64
+  mut inflated_used : Int64
+  mut objects_used : Int32
+  mut pixels_used : Int64
+  mut steps_used : Int32
+  mut output_used : Int64
+}
+pub fn ImportBudget::charge_inflate(Self, Int64, part? : String) -> Unit raise @failure.Failure
+pub fn ImportBudget::charge_objects(Self, Int32, part? : String) -> Unit raise @failure.Failure
+pub fn ImportBudget::charge_output(Self, Int64, part? : String) -> Unit raise @failure.Failure
+pub fn ImportBudget::charge_pixels(Self, Int32, Int32, part? : String) -> Unit raise @failure.Failure
+pub fn ImportBudget::charge_steps(Self, Int32, part? : String) -> Unit raise @failure.Failure
+pub fn ImportBudget::default() -> Self
+pub fn ImportBudget::remaining_inflate(Self) -> Int64
+pub fn ImportBudget::to_archive_budget(Self) -> @archive.Budget
+
+pub struct ImportCollector {
+  diagnostics : Array[ImportDiagnostic]
+  loss_report : Array[ImportLossItem]
+  mut truncated : Bool
+}
+pub fn ImportCollector::finish(Self, String, Bytes, template? : Bool, preview_only? : Bool, preview_pdf_bytes? : Bytes) -> ImportResult
+pub fn ImportCollector::info(Self, String, String, String) -> Unit
+pub fn ImportCollector::loss(Self, String, String, String, String, severity? : String) -> Unit
+pub fn ImportCollector::new() -> Self
+pub fn ImportCollector::warn(Self, String, String, String) -> Unit
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ImportDiagnostic {
+  code : String
+  severity : String
+  part : String
+  message : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ImportLossItem {
+  code : String
+  source_object : String
+  target_part : String
+  reason : String
+  severity : String
+}
+
+pub(all) struct ImportResult {
+  target_format : String
+  package_bytes : Bytes
+  preview_pdf_bytes : Bytes?
+  template : Bool
+  preview_only : Bool
+  diagnostics : Array[ImportDiagnostic]
+  loss_report : Array[ImportLossItem]
+}
+
+pub struct PptxBuilder {
+  slides : Array[PptxSlideBuilder]
+  mut cx_emu : Int64
+  mut cy_emu : Int64
+  theme_colors : Map[String, String]
+  next_image : @ref.Ref[Int32]
+}
+pub fn PptxBuilder::add_slide(Self, name? : String) -> PptxSlideBuilder
+pub fn PptxBuilder::build(Self, ImportBudget) -> Bytes raise @failure.Failure
+pub fn PptxBuilder::new() -> Self
+pub fn PptxBuilder::set_slide_size_emu(Self, Int64, Int64) -> Unit
+pub fn PptxBuilder::set_theme_color(Self, String, String) -> Unit
+
+type PptxSlideBuilder
+pub fn PptxSlideBuilder::add_connector(Self, Int64, Int64, Int64, Int64, stroke? : String, stroke_emu? : Int64, name? : String) -> Unit
+pub fn PptxSlideBuilder::add_image(Self, Bytes, ImportBudget, Int64, Int64, Int64, Int64, name? : String, part? : String) -> Bool
+pub fn PptxSlideBuilder::add_table(Self, Int64, Int64, Int64, Int64, Array[Array[String]], col_widths_emu? : Array[Int64], row_heights_emu? : Array[Int64], name? : String) -> Unit
+pub fn PptxSlideBuilder::add_text_shape(Self, Int64, Int64, Int64, Int64, String, font_size_pt? : Double, color? : String, bold? : Bool, italic? : Bool, fill? : String, stroke? : String, stroke_emu? : Int64, preset? : String, name? : String) -> Unit
+pub fn PptxSlideBuilder::set_notes(Self, String) -> Unit
+
+pub struct SafeZip {
+  pkg : @archive.Package
+  budget : ImportBudget
+  exact : @set.Set[String]
+  lower_map : Map[String, String]
+  charged : @set.Set[String]
+}
+pub fn SafeZip::close(Self) -> Unit
+pub fn SafeZip::find_ci(Self, String) -> String?
+pub fn SafeZip::has(Self, String) -> Bool
+pub fn SafeZip::names(Self) -> Array[String] raise @failure.Failure
+pub fn SafeZip::open(Bytes, ImportBudget) -> Self raise @failure.Failure
+pub fn SafeZip::read(Self, String) -> Bytes raise @failure.Failure
+pub fn SafeZip::read_ci(Self, String) -> Bytes? raise @failure.Failure
+pub fn SafeZip::read_xml(Self, String) -> @xml.Document raise @failure.Failure
+pub fn SafeZip::read_xml_ci(Self, String) -> @xml.Document? raise @failure.Failure
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ValidatedImage {
+  ext : String
+  content_type : String
+  width : Int32
+  height : Int32
+}
+
+pub struct XlsxBuilder {
+  sheets : Array[XlsxSheetBuilder]
+  used_names : @set.Set[String]
+}
+pub fn XlsxBuilder::add_sheet(Self, String) -> XlsxSheetBuilder
+pub fn XlsxBuilder::build(Self, ImportBudget) -> Bytes raise @failure.Failure
+pub fn XlsxBuilder::new() -> Self
+
+pub(all) struct XlsxCell {
+  row : Int32
+  col : Int32
+  kind : XlsxCellKind
+  num_fmt : String?
+  bold : Bool
+  italic : Bool
+  fill : String?
+  color : String?
+}
+
+pub(all) enum XlsxCellKind {
+  Empty
+  Number(Double)
+  Text(String)
+  Bool(Bool)
+  Error(String)
+  Formula(expr~ : String, cached_num~ : Double?, cached_str~ : String?, cached_bool~ : Bool?, cached_err~ : String?)
+}
+
+pub(all) struct XlsxMerge {
+  r1 : Int32
+  c1 : Int32
+  r2 : Int32
+  c2 : Int32
+}
+
+pub struct XlsxSheetBuilder {
+  name : String
+  cells : Array[XlsxCell]
+  merges : Array[XlsxMerge]
+  col_widths : Map[Int32, Double]
+  row_heights : Map[Int32, Double]
+}
+pub fn XlsxSheetBuilder::add_merge(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn XlsxSheetBuilder::set_cell(Self, Int32, Int32, XlsxCellKind, num_fmt? : String, bold? : Bool, italic? : Bool, fill? : String, color? : String) -> Unit
+pub fn XlsxSheetBuilder::set_col_width(Self, Int32, Double) -> Unit
+pub fn XlsxSheetBuilder::set_row_height(Self, Int32, Double) -> Unit
+
+// Type aliases
+
+// Traits

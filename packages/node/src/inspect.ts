@@ -19,6 +19,7 @@ import {
   asRecord,
   canOpenQuickReport,
   extractFullDetails,
+  isNativeOfficeFormat,
   mergeDiagnostics,
   mergeFullMetadata,
   mergeMissing,
@@ -595,9 +596,7 @@ export async function inspect(
   }
   if (
     !canOpenQuickReport(quick, options?.password) ||
-    quick.format === "unknown" ||
-    quick.format === "markdown" ||
-    quick.format === "html"
+    !isNativeOfficeFormat(quick.format)
   ) {
     return quick;
   }
@@ -841,9 +840,7 @@ export async function openDocument(
   } else {
     if (
       !canOpenQuickReport(quick, options?.password) ||
-      quick.format === "unknown" ||
-      quick.format === "markdown" ||
-      quick.format === "html"
+      !isNativeOfficeFormat(quick.format)
     ) {
       throw unopenableError(quick);
     }

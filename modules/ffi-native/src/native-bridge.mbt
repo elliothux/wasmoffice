@@ -7,6 +7,7 @@ pub(all) enum NativeFormat {
   Xlsx
   Pptx
   Pdf
+  Importer
 }
 
 ///|
@@ -16,6 +17,7 @@ priv enum NativeContext {
   Xlsx(@bridge_xlsx.Context)
   Pptx(@bridge_pptx.Context)
   Pdf(@bridge_pdf.Context)
+  Importer(ImporterContext)
 }
 
 ///|
@@ -43,6 +45,7 @@ pub fn native_new(format : NativeFormat) -> NativeHandle {
     Xlsx => Xlsx(@bridge_xlsx.new_context())
     Pptx => Pptx(@bridge_pptx.new_context())
     Pdf => Pdf(@bridge_pdf.new_context())
+    Importer => Importer(ImporterContext::new())
   }
   { format, inner, closed: false, }
 }
@@ -92,6 +95,7 @@ pub fn NativeHandle::call(
     Xlsx(ctx) => @bridge_xlsx.call(ctx, request_json, inputs=Some(inputs))
     Pptx(ctx) => @bridge_pptx.call(ctx, request_json, inputs=Some(inputs))
     Pdf(ctx) => @bridge_pdf.call(ctx, request_json, inputs=Some(inputs))
+    Importer(ctx) => ctx.call(request_json, inputs)
   }
 }
 
@@ -109,6 +113,12 @@ pub fn NativeHandle::add_font(
       @common.response(() => {
         @failure.reject(
           "invalid-operation", "Inspect context does not accept fonts",
+        )
+      })
+    Importer(_) =>
+      @common.response(() => {
+        @failure.reject(
+          "invalid-operation", "Importer context does not accept fonts",
         )
       })
     Docx(ctx) => {
@@ -142,6 +152,7 @@ pub fn NativeHandle::take_output(self : NativeHandle, slot : Int32) -> Bytes? {
     Xlsx(ctx) => @bridge_xlsx.take_output(ctx, slot)
     Pptx(ctx) => @bridge_pptx.take_output(ctx, slot)
     Pdf(ctx) => @bridge_pdf.take_output(ctx, slot)
+    Importer(ctx) => ctx.take_output(slot)
   }
   output.map(bytes => Bytes::makei(bytes.length(), i => bytes[i]))
 }
@@ -158,5 +169,6 @@ pub fn NativeHandle::close(self : NativeHandle) -> Unit {
     Xlsx(ctx) => @bridge_xlsx.close(ctx)
     Pptx(ctx) => @bridge_pptx.close(ctx)
     Pdf(ctx) => @bridge_pdf.close(ctx)
+    Importer(ctx) => ctx.close()
   }
 }

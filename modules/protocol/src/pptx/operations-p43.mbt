@@ -1,0 +1,34 @@
+///|
+fn p43_operations() -> Array[@common.OperationSpec] {
+  [
+    pop(
+      "upsertPptxCustomObject",
+      "UpsertCustomObjectRequest",
+      "CustomObjectMutationResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+      attachments=[{ field: "bytes", limit: "imageBytes", }],
+    ),
+    pop(
+      "deletePptxCustomObject",
+      "DeleteCustomObjectRequest",
+      "CustomObjectDeleteResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    pop(
+      "duplicatePptxCustomObject",
+      "DuplicateCustomObjectRequest",
+      "CustomObjectMutationResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    pop(
+      "listPptxCustomObjects",
+      "ListCustomObjectsRequest",
+      "CustomObjectListResult",
+      access=ReadOnly,
+      revision=OptionalRevision,
+    ),
+  ]
+}

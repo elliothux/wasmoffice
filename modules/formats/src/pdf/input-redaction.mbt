@@ -177,6 +177,10 @@ fn PdfSession::redaction_plan(
           redaction_affected(extraction.page, "text-group", groups[group]),
         )
       }
+      affected.append(self.ocr_redaction_affected(extraction.page, selected))
+      affected.append(
+        self.custom_object_redaction_affected(extraction.page, selected),
+      )
       for path in extraction.paths {
         let bounds = redaction_path_bounds(
           path.path,
@@ -471,7 +475,7 @@ fn PdfSession::verify_redaction(
   for
     key in [
       "Metadata", "Names", "AcroForm", "Outlines", "StructTreeRoot", "OpenAction",
-      "AA", "PieceInfo",
+      "AA", "PieceInfo", "ODCustomObjects",
     ] {
     guard raw(catalog, key) == @syntax.PdfNull else {
       @failure.reject(

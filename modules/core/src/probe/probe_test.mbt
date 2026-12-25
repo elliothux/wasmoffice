@@ -468,9 +468,11 @@ test "probe detects encrypted pdf encrypted ole and legacy ole" {
   )
 
   let legacy_ole = @probe.probe_bytes(make_ole_v3_bytes(["WordDocument"]))
-  assert_eq(legacy_ole.format, @probe.Unknown)
-  assert_eq(legacy_ole.status, @probe.Unsupported)
+  assert_eq(legacy_ole.format, @probe.Doc)
+  assert_eq(legacy_ole.status, @probe.Ok)
   assert_eq(legacy_ole.encrypted, Some(false))
+  assert_eq(legacy_ole.importer_family, Some("legacy"))
+  assert_eq(legacy_ole.target_format, Some("docx"))
   assert_true(
     legacy_ole.diagnostics.iter().any(d => d.code == "legacy-ole-format"),
   )

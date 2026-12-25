@@ -148,6 +148,9 @@ function transferableOutput(operation: string): boolean {
     operation.startsWith("save") ||
     operation.startsWith("export") ||
     operation === "convertPdfOffice" ||
+    operation === "extractPdfSignatureMaterial" ||
+    operation === "preparePdfIncrementalSign" ||
+    operation === "commitPdfIncrementalSign" ||
     operation === "decodePdfRaster" ||
     operation === "rasterHeaderPdf" ||
     operation === "markupImages" ||

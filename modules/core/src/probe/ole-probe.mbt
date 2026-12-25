@@ -167,6 +167,16 @@ fn probe_ole(
   let visited_dir : Set[Int32] = Set([])
   let mut has_encryption_info = false
   let mut has_encrypted_package = false
+  let mut has_word = false
+  let mut has_xls = false
+  let mut has_ppt = false
+  let mut has_hwp_header = false
+  let mut has_hwp_summary = false
+  let mut has_hwp_body = false
+  let mut has_msg = false
+  let mut has_macro = false
+  let mut entry_count = 0
+  let max_entries = 4096
   let mut dir_sector = first_dir_sector
   let mut is_first_sector = true
   for ;; {
@@ -230,7 +240,33 @@ fn probe_ole(
     is_first_sector = false
     for idx in 0..<entries_per_sector {
       let entry_offset = idx * 128
-      if sector_bytes[entry_offset + 66] != b'\x02' {
+      let obj_type = sector_bytes[entry_offset + 66]
+      if obj_type != b'\x01' && obj_type != b'\x02' {
+        continue
+      }
+      entry_count += 1
+      if entry_count > max_entries {
+        reader.add_diagnostic(
+          "probe-budget-exceeded", "warning", "", "OLE directory entry budget exceeded",
+          "increase-budget",
+        )
+        return reader.report(
+          Unknown,
+          Incomplete,
+          None,
+          "ole",
+          ProbeMetadata::empty(),
+        )
+      }
+      if obj_type == b'\x01' {
+        if ole_stream_name_equals(sector_bytes, entry_offset, b"BodyText") {
+          has_hwp_body = true
+        } else if ole_stream_name_equals(sector_bytes, entry_offset, b"Macros") ||
+          ole_stream_name_equals(
+            sector_bytes, entry_offset, b"_VBA_PROJECT_CUR",
+          ) {
+          has_macro = true
+        }
         continue
       }
       if ole_stream_name_equals(sector_bytes, entry_offset, b"EncryptionInfo") {
@@ -239,6 +275,36 @@ fn probe_ole(
           sector_bytes, entry_offset, b"EncryptedPackage",
         ) {
         has_encrypted_package = true
+      } else if ole_stream_name_equals(
+          sector_bytes, entry_offset, b"WordDocument",
+        ) {
+        has_word = true
+      } else if ole_stream_name_equals(sector_bytes, entry_offset, b"Workbook") ||
+        ole_stream_name_equals(sector_bytes, entry_offset, b"Book") {
+        has_xls = true
+      } else if ole_stream_name_equals(
+          sector_bytes, entry_offset, b"PowerPoint Document",
+        ) ||
+        ole_stream_name_equals(sector_bytes, entry_offset, b"Current User") {
+        has_ppt = true
+      } else if ole_stream_name_equals(
+          sector_bytes, entry_offset, b"FileHeader",
+        ) {
+        has_hwp_header = true
+      } else if ole_stream_name_equals(
+          sector_bytes, entry_offset, b"HwpSummaryInformation",
+        ) {
+        has_hwp_summary = true
+      } else if ole_stream_name_equals(
+          sector_bytes, entry_offset, b"__properties_version1.0",
+        ) ||
+        ole_stream_name_equals(
+          sector_bytes, entry_offset, b"__substg1.0_0037001F",
+        ) ||
+        ole_stream_name_equals(
+          sector_bytes, entry_offset, b"__substg1.0_0037001E",
+        ) {
+        has_msg = true
       }
     }
     if has_encryption_info && has_encrypted_package {
@@ -304,6 +370,45 @@ fn probe_ole(
       "reject",
     )
     return reader.report(Unknown, Corrupt, None, "ole", ProbeMetadata::empty())
+  }
+  let detected = if has_word {
+    Some(Doc)
+  } else if has_xls {
+    Some(Xls)
+  } else if has_ppt {
+    Some(Ppt)
+  } else if has_hwp_header && (has_hwp_body || has_hwp_summary) {
+    Some(Hwp)
+  } else if has_msg {
+    Some(Msg)
+  } else {
+    None
+  }
+  if detected is Some(fmt) {
+    if has_macro {
+      reader.add_risk(
+        "macro-ignored", "", "Legacy OLE macros are reported for diagnostics only and never executed",
+      )
+      reader.add_diagnostic(
+        "macro-enabled-ignored", "warning", "", "OLE container includes macro storage; macros are ignored",
+        "preserve",
+      )
+    }
+    reader.add_risk(
+      "fidelity-loss", "", "Legacy binary OLE format requires external importer conversion with possible layout fidelity loss",
+    )
+    reader.add_diagnostic(
+      "legacy-ole-format", "info", "", "Legacy binary OLE compound document requires legacy importer",
+      "import",
+    )
+    return reader.report(
+      fmt,
+      Ok,
+      Some(false),
+      "ole",
+      ProbeMetadata::empty(),
+      macro_enabled=has_macro,
+    )
   }
   reader.add_diagnostic(
     "legacy-ole-format", "info", "", "Legacy binary OLE compound document is unsupported",

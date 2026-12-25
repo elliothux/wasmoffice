@@ -12,6 +12,13 @@ import {
   type JournalHead,
   type RecoveryOperation,
 } from "./recovery-storage.js";
+import { validateReplayUdfInputs, type UdfReplayInput } from "./udf-runtime.js";
+import type { RecoveryPoint } from "./protocol.js";
+
+/** Confirmed journal entry carrying optional bounded UDF inputs for deterministic zero-network replay. */
+export interface ReplayableJournalEntry extends JournalEntry {
+  readonly replayUdfInputs?: readonly UdfReplayInput[] | undefined;
+}
 
 const sourceOperations = new Set([
   "openDocx",
@@ -124,6 +131,11 @@ const readOnlyOperations = new Set([
   "layoutPptx",
   "layoutShowPptx",
   "listCatalog",
+  "listDocxCustomObjects",
+  "listPdfCustomObjects",
+  "listPptxCustomObjects",
+  "listXlsxCustomObjects",
+  "listXlsxFunctions",
   "lists",
   "markupImages",
   "mathExpressions",
@@ -231,6 +243,93 @@ const batchOperations = new Set([
   "executeBatchPptx",
   "executeBatchPdf",
 ]);
+const udfReplayOperations = new Set(["replaceXlsx", "recalculateXlsx"]);
+const udfTransientOperations = new Set([
+  "resumeXlsxUdfCalculation",
+  "cancelXlsxUdfCalculation",
+]);
+
+function unwrapCommand(command: RecoveryOperation): RecoveryOperation {
+  if (
+    command.operation === "dispatchFrame" &&
+    "command" in command &&
+    isCommand(command.command)
+  ) {
+    return command.command;
+  }
+  return command;
+}
+
+/** Returns true when a command accepts deterministic `replayUdfInputs` on crash replay. */
+export function supportsUdfReplay(command: RecoveryOperation): boolean {
+  return udfReplayOperations.has(unwrapCommand(command).operation);
+}
+
+/** Attaches validated `replayUdfInputs` onto `replaceXlsx` or `recalculateXlsx` (unwrapping `dispatchFrame`). */
+export function attachReplayUdfInputs<T extends RecoveryOperation>(
+  command: T,
+  replayUdfInputs: readonly UdfReplayInput[] | undefined,
+): T {
+  if (!replayUdfInputs || replayUdfInputs.length === 0) return command;
+  if (!supportsUdfReplay(command)) {
+    throw recoveryError(
+      `UDF replay inputs are not supported for ${command.operation}`,
+    );
+  }
+  const validated = validateReplayUdfInputs(replayUdfInputs);
+  if (
+    command.operation === "dispatchFrame" &&
+    "command" in command &&
+    isCommand(command.command)
+  ) {
+    return Object.assign({}, command, {
+      command: Object.assign({}, command.command, {
+        replayUdfInputs: validated,
+      }),
+    });
+  }
+  return Object.assign({}, command, { replayUdfInputs: validated });
+}
+
+/** Builds a replay command from a confirmed journal entry without invoking external UDF evaluators. */
+export function resolveReplayCommand<T extends RecoveryOperation>(
+  entry: ReplayableJournalEntry,
+): T {
+  if (entry.replayUdfInputs && entry.replayUdfInputs.length > 0) {
+    return attachReplayUdfInputs(entry.command as T, entry.replayUdfInputs);
+  }
+  const inner = unwrapCommand(entry.command) as Record<string, unknown>;
+  if ("replayUdfInputs" in inner && inner["replayUdfInputs"] !== undefined) {
+    validateReplayUdfInputs(inner["replayUdfInputs"]);
+  }
+  return entry.command as T;
+}
+
+/** Constructs the fingerprinted payload for a confirmed journal entry with optional UDF replay inputs. */
+export function createReplayableJournalPayload<T extends RecoveryOperation>(
+  before: RecoveryPoint,
+  after: RecoveryPoint,
+  clock: string,
+  command: T,
+  replayUdfInputs?: readonly UdfReplayInput[] | undefined,
+): Omit<ReplayableJournalEntry, "digest" | "bytes"> {
+  if (!replayUdfInputs || replayUdfInputs.length === 0) {
+    return { before, after, clock, command };
+  }
+  if (!supportsUdfReplay(command)) {
+    throw recoveryError(
+      `UDF replay inputs cannot be recorded for ${command.operation}`,
+    );
+  }
+  const validated = validateReplayUdfInputs(replayUdfInputs);
+  return {
+    before,
+    after,
+    clock,
+    command: attachReplayUdfInputs(command, validated),
+    replayUdfInputs: validated,
+  };
+}
 
 /** Removes ephemeral in-memory `candidateId` from cloned `executeBatch*` commands before journaling so fresh-Worker replay succeeds. */
 export function stripEphemeralJournalFields<T extends object>(command: T): T {
@@ -261,7 +360,8 @@ export function recoveryMode(
     isCommand(command.command)
   )
     return recoveryMode(command.command);
-  if (transient.has(operation)) return "skip";
+  if (transient.has(operation) || udfTransientOperations.has(operation))
+    return "skip";
   if (batchOperations.has(operation)) {
     return "dryRun" in command && command.dryRun === true ? "skip" : "edit";
   }
@@ -446,7 +546,27 @@ function validCheckpoint(
   );
 }
 
-function validEntry(value: unknown): value is JournalEntry {
+function validReplayUdfAttachment(
+  entry: Record<string, unknown>,
+  command: RecoveryOperation,
+): boolean {
+  const hasEntryInputs =
+    "replayUdfInputs" in entry && entry["replayUdfInputs"] !== undefined;
+  const inner = unwrapCommand(command) as Record<string, unknown>;
+  const hasCommandInputs =
+    "replayUdfInputs" in inner && inner["replayUdfInputs"] !== undefined;
+  if (!hasEntryInputs && !hasCommandInputs) return true;
+  if (!supportsUdfReplay(command)) return false;
+  try {
+    if (hasEntryInputs) validateReplayUdfInputs(entry["replayUdfInputs"]);
+    if (hasCommandInputs) validateReplayUdfInputs(inner["replayUdfInputs"]);
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+function validEntry(value: unknown): value is ReplayableJournalEntry {
   return (
     !!value &&
     typeof value === "object" &&
@@ -461,6 +581,7 @@ function validEntry(value: unknown): value is JournalEntry {
     "digest" in value &&
     typeof value.digest === "string" &&
     "bytes" in value &&
-    boundedNumber(value.bytes, journalBytes)
+    boundedNumber(value.bytes, journalBytes) &&
+    validReplayUdfAttachment(value as Record<string, unknown>, value.command)
   );
 }

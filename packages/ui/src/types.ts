@@ -162,6 +162,7 @@ export interface ResolvedDocumentInput {
   readonly originalBytes?: Uint8Array | undefined;
   readonly contentVersion?: string | undefined;
   readonly detectedFormat?: EditorFormat | "markdown" | "html" | undefined;
+  readonly imported?: boolean | undefined;
 }
 export interface OpenDocumentOptions {
   readonly signal?: AbortSignal | undefined;

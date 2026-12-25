@@ -90,6 +90,7 @@ fn PdfSession::interpret_display(
     !extract &&
     !search_only &&
     !defer_flate_decode &&
+    !self.ocrLayers.contains(id) &&
     !@pdfcore.sdk_active()
   if cacheable &&
     self.baseDisplay is Some(base) &&
@@ -273,6 +274,7 @@ fn PdfSession::interpret_display(
       }
       context.marked.clear()
       context.collectSource = false
+      self.append_ocr_spans(page, context)
       if search_only {
         return {
           response: None,

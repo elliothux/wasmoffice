@@ -1,0 +1,47 @@
+///|
+fn p43_operations() -> Array[@common.OperationSpec] {
+  [
+    xop(
+      "registerXlsxFunctions",
+      "RegisterXlsxFunctionsRequest",
+      "XlsxUdfFunctionListResult",
+      access=Mutating,
+      revision=OptionalRevision,
+    ),
+    xop(
+      "unregisterXlsxFunctions",
+      "UnregisterXlsxFunctionsRequest",
+      "XlsxUdfFunctionListResult",
+      access=Mutating,
+      revision=OptionalRevision,
+    ),
+    xop(
+      "listXlsxFunctions",
+      "ListXlsxFunctionsRequest",
+      "XlsxUdfFunctionListResult",
+      access=ReadOnly,
+      revision=OptionalRevision,
+    ),
+    xop(
+      "setXlsxUdfCachePolicy",
+      "SetXlsxUdfCachePolicyRequest",
+      "XlsxUdfCachePolicyInfo",
+      access=Mutating,
+      revision=OptionalRevision,
+    ),
+    xop(
+      "resumeXlsxUdfCalculation",
+      "ResumeXlsxUdfCalculationRequest",
+      "XlsxUdfCalculationResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    xop(
+      "cancelXlsxUdfCalculation",
+      "CancelXlsxUdfCalculationRequest",
+      "XlsxUdfCancelResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+  ]
+}

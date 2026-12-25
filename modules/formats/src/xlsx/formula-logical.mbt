@@ -83,6 +83,9 @@ fn logical_function(
         }
       } else {
         let value = arg.evaluate(sheets, sheet, values, work, depth + 1)
+        if UdfEvalContext::is_deferred(work) {
+          return Blank
+        }
         // Logical aggregates do not coerce literal text to numbers or booleans.
         if value is Text(_) {
           return Error("#VALUE!")
@@ -109,6 +112,9 @@ fn logical_function(
     depth + 1,
     hyperlink=if name == "IFERROR" || name == "IFNA" { hyperlink } else { None },
   )
+  if UdfEvalContext::is_deferred(work) {
+    return Blank
+  }
   match name {
     "IFERROR" | "IFNA" => {
       let fallback = value is Error(message) &&

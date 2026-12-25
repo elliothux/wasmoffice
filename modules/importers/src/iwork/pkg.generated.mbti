@@ -1,0 +1,24 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/importers/iwork"
+
+import {
+  "wasmoffice/core/failure",
+  "wasmoffice/importers/common",
+}
+
+// Values
+pub fn import_iwork(Bytes, format? : String, prefer_preview? : Bool, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_keynote(Bytes, prefer_preview? : Bool, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_numbers(Bytes, prefer_preview? : Bool, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_pages(Bytes, prefer_preview? : Bool, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

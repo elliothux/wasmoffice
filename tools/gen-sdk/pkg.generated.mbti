@@ -8,11 +8,23 @@ package "wasmoffice/gen-sdk"
 // Types and methods
 type AttachmentRow
 
+type EnumSpec
+
+type EnumVariantSpec
+
 type FieldSpec
+
+type FormatEntry
 
 type OpRow
 
+type SlotKind
+
 type StructSpec
+
+type SummaryEntry
+
+type TypeExpr
 
 // Type aliases
 

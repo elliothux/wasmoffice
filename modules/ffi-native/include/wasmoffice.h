@@ -56,7 +56,8 @@ typedef enum wasmoffice_format_t {
   WASMOFFICE_FORMAT_DOCX = 1,
   WASMOFFICE_FORMAT_XLSX = 2,
   WASMOFFICE_FORMAT_PPTX = 3,
-  WASMOFFICE_FORMAT_PDF = 4
+  WASMOFFICE_FORMAT_PDF = 4,
+  WASMOFFICE_FORMAT_IMPORTER = 5
 } wasmoffice_format_t;
 
 typedef enum wasmoffice_status_t {

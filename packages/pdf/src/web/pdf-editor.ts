@@ -61,9 +61,26 @@ import {
   pdfFieldValueCommand,
   type EditCommand,
 } from "./pdf-draft.js";
+import {
+  createPdfOcrSignatures,
+  type PdfHostProviders,
+} from "./ocr-signatures.js";
+export type {
+  PdfHostProviders,
+  PdfOcrRunOptions,
+  PdfOcrState,
+  PdfSignaturesState,
+} from "./ocr-signatures.js";
+type PdfOcrSignatures = ReturnType<typeof createPdfOcrSignatures>;
 /** Page operations and typed property drafts; PDF body text remains positioned. */
 export class PdfEditor {
   private readonly view: PdfView;
+  private readonly ocrSignatures: PdfOcrSignatures;
+  readonly ocr: PdfOcrSignatures["ocr"];
+  readonly signatures: PdfOcrSignatures["signatures"];
+  readonly configureProviders = (
+    providers: PdfHostProviders | undefined,
+  ): void => this.ocrSignatures.configure(providers);
   get element() {
     return this.view.element;
   }
@@ -78,8 +95,10 @@ export class PdfEditor {
     this.view.restoreSavedRevision(revision, contentRevision);
   readonly markDownloaded = (output: EditorOutput) =>
     this.view.markDownloaded(output);
-  readonly setContentVersion = (version: string | undefined): void =>
+  readonly setContentVersion = (version: string | undefined): void => {
     this.view.setContentVersion(version);
+    this.ocrSignatures.setContentVersion(version);
+  };
   readonly setRecoveredFromJournal = (recovered: boolean): void =>
     this.view.setRecoveredFromJournal(recovered);
   readonly setRevealPolicy = (policy?: Partial<RevealHostPolicy>): void =>
@@ -389,6 +408,17 @@ export class PdfEditor {
         this.view.publish();
       },
     });
+    this.ocrSignatures = createPdfOcrSignatures(this.client, this.profile, {
+      documentId: () => this.getSnapshot().documentId,
+      state: () => this.view.state,
+      hasUnsavedEdits: () => this.getSnapshot().modified,
+      enqueue: (action, output) => this.view.enqueue(action, output),
+      refreshRevision: () => this.view.refresh(),
+      goToPage: (pageId) => this.goToPage(pageId),
+      output: (...args) => this.view.observable.output(...args),
+    });
+    this.ocr = this.ocrSignatures.ocr;
+    this.signatures = this.ocrSignatures.signatures;
     this.inline = new PdfInlineFields(this.view.viewport, this.drafts, {
       state: () => this.view.state,
       page: (id) => this.view.fieldPage(id),
@@ -914,6 +944,7 @@ export class PdfEditor {
   }
   async dispose(): Promise<void> {
     if (!this.view.closed) this.checkClose();
+    this.ocrSignatures.dispose();
     this.marquee.dispose();
     await this.view.dispose();
     this.inline.dispose();
