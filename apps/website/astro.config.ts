@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import react from "@astrojs/react";
 import starlight from "@astrojs/starlight";
 import type { StarlightPlugin } from "@astrojs/starlight/types";
@@ -26,6 +29,84 @@ function docsSidebarComposition(): StarlightPlugin {
             ThemeProvider: "./src/components/docs-theme-provider.astro",
           },
         });
+      },
+    },
+  };
+}
+
+function homePreviewModulePreload(): AstroIntegration {
+  const staticImportRe =
+    /(?:from\s*|(?<![\w$.])import\s*)["'`](\.\/[^"'`]+\.js)["'`]/g;
+  const dynamicXlsxRe = /import\(["'`](\.\/xlsx\.[^"'`]+\.js)["'`]\)/g;
+  const astroPrefix = "/_astro/";
+
+  return {
+    name: "wasmoffice-home-modulepreload",
+    hooks: {
+      "astro:build:done": ({ dir }) => {
+        const outDir = fileURLToPath(dir);
+        const astroDir = join(outDir, "_astro");
+        if (!existsSync(astroDir)) return;
+
+        for (const locale of activeLocales) {
+          const htmlPath = join(outDir, locale, "index.html");
+          if (!existsSync(htmlPath)) continue;
+          const html = readFileSync(htmlPath, "utf8");
+          const alreadyLoaded = new Set<string>();
+          for (const m of html.matchAll(
+            /<script\b[^>]*\bsrc="(\/_astro\/[^"]+\.js)"/g,
+          )) {
+            if (m[1]) alreadyLoaded.add(m[1]);
+          }
+          for (const m of html.matchAll(
+            /<link\b[^>]*\brel="modulepreload"[^>]*\bhref="(\/_astro\/[^"]+\.js)"/g,
+          )) {
+            if (m[1]) alreadyLoaded.add(m[1]);
+          }
+
+          const queue: string[] = [];
+          for (const island of html.matchAll(/<astro-island\b[^>]*>/g)) {
+            const tag = island[0];
+            if (!tag.includes("HomeDemoStage")) {
+              continue;
+            }
+            for (const attr of tag.matchAll(
+              /(?:component-url|renderer-url)="(\/_astro\/[^"]+\.js)"/g,
+            )) {
+              if (attr[1]) queue.push(attr[1]);
+            }
+          }
+
+          const discovered = new Set<string>();
+          while (queue.length > 0) {
+            const href = queue.pop()!;
+            if (discovered.has(href) || !href.startsWith(astroPrefix)) continue;
+            discovered.add(href);
+            const filename = href.slice(astroPrefix.length);
+            const chunkPath = join(astroDir, filename);
+            if (!existsSync(chunkPath)) continue;
+            const code = readFileSync(chunkPath, "utf8");
+            for (const m of code.matchAll(staticImportRe)) {
+              const target = m[1];
+              if (target) queue.push(`${astroPrefix}${target.slice(2)}`);
+            }
+            if (filename.startsWith("LiveEditorStage.")) {
+              for (const m of code.matchAll(dynamicXlsxRe)) {
+                const target = m[1];
+                if (target) queue.push(`${astroPrefix}${target.slice(2)}`);
+              }
+            }
+          }
+
+          const toInject = [...discovered]
+            .filter((href) => !alreadyLoaded.has(href))
+            .sort();
+          if (toInject.length === 0) continue;
+          const tags = toInject
+            .map((href) => `<link rel="modulepreload" href="${href}">`)
+            .join("");
+          writeFileSync(htmlPath, html.replace("</head>", `${tags}</head>`));
+        }
       },
     },
   };
@@ -78,7 +159,7 @@ function wasmofficeAssetMiddleware(): Plugin {
       req.url = `/wasmoffice/${rest}${search}`;
       cacheControl =
         rest === "asset-manifest.json"
-          ? "no-cache"
+          ? "public, max-age=3600"
           : "public, max-age=31536000, immutable";
     } else if (pathname === "/wasmoffice/asset-manifest.json") {
       cacheControl = "no-cache";
@@ -119,6 +200,7 @@ export default defineConfig({
     UnoCSS(),
     react(),
     githubApiDevServer(),
+    homePreviewModulePreload(),
     starlight({
       title: "wasmoffice",
       description:

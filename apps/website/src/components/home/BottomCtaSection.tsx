@@ -35,8 +35,10 @@ export function BottomCtaSection({ locale, messages }: BottomCtaSectionProps) {
           }}
         >
           <img
-            src="/images/cta-dome.png"
+            src="/images/cta-dome.webp"
             alt=""
+            loading="lazy"
+            decoding="async"
             className="h-auto w-full max-w-[1440px] object-contain opacity-90"
           />
         </div>

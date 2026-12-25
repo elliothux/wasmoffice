@@ -1,6 +1,7 @@
 ---
 import { sdkVersion } from "@wasmoffice/wasm/engine-source";
-import { HomeHeaderAndHero, HomeLowerSections } from "../../components/home/HomeApp";
+import { HomeHeaderAndHero } from "../../components/home/HomeApp";
+import { HomeLowerSections } from "../../components/home/HomeLowerSections";
 import { HomeDemoStage } from "../../components/home/HomeDemoStage";
 import { activeLocales, localeConfig, type Locale } from "../../i18n/config";
 import { getHomeMessages } from "../../i18n/home";
@@ -39,7 +40,13 @@ const assetBase = `/wasmoffice/${sdkVersion}`;
   <Fragment slot="head">
     <link
       rel="preload"
-      href={`${assetBase}/xlsx.wasm`}
+      href={`${assetBase}/asset-manifest.json`}
+      as="fetch"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href={`${assetBase}/xlsx-worker.js`}
       as="fetch"
       crossorigin="anonymous"
     />
@@ -54,6 +61,13 @@ const assetBase = `/wasmoffice/${sdkVersion}`;
       href="/samples/financial-model.xlsx"
       as="fetch"
       crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href={`${assetBase}/xlsx.wasm`}
+      as="fetch"
+      crossorigin="anonymous"
+      fetchpriority="low"
     />
   </Fragment>
   <div class="relative min-h-screen w-full overflow-x-clip bg-[#010907] text-[#f4f7f5]">
@@ -97,6 +111,7 @@ const assetBase = `/wasmoffice/${sdkVersion}`;
           <img
             src="/images/hero-dot-grid.png"
             alt=""
+            decoding="async"
             class="block h-full w-full object-cover object-center"
           />
         </div>
@@ -130,6 +145,36 @@ const assetBase = `/wasmoffice/${sdkVersion}`;
       </main>
     </div>
   </div>
+  <script>
+    import { resolveBrowserResources, staticAssets } from "@wasmoffice/wasm/assets";
+    import { sdkVersion } from "@wasmoffice/wasm/engine-source";
+
+    function supportsWasmGc(): boolean {
+      if (typeof WebAssembly !== "object" || typeof Worker !== "function") {
+        return false;
+      }
+      try {
+        return WebAssembly.validate(
+          new Uint8Array([
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01,
+            0x5f, 0x01, 0x7f, 0x00,
+          ]),
+        );
+      } catch {
+        return false;
+      }
+    }
+
+    if (supportsWasmGc()) {
+      void resolveBrowserResources(
+        "xlsx",
+        staticAssets({
+          directory: `/wasmoffice/${sdkVersion}/`,
+          fontIdentities: ["preview-sans"],
+        }),
+      ).catch(() => {});
+    }
+  </script>
   <script is:inline>
     (() => {
       const video = document.getElementById("hero-backdrop-video");

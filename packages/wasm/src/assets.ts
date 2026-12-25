@@ -52,9 +52,14 @@ const maxManifestBytes = 256 * 1024;
 const maxWorkerBytes = 8 * 1024 * 1024;
 const maxFontConcurrency = 4;
 const maxVerifiedWorkerCache = 8;
+const maxVerifiedManifestCache = 4;
 
 const verifiedWorkers = new Map<string, Promise<void>>();
 const verifiedFonts = new Map<string, Promise<Uint8Array>>();
+const verifiedManifests = new Map<
+  string,
+  Promise<{ readonly raw: unknown; readonly safeManifestHref: string }>
+>();
 
 function waitWithSignal<T>(
   pending: Promise<T>,
@@ -560,15 +565,15 @@ function parseStaticManifest(
   };
 }
 
-async function fetchManifestJson(
-  base: URL,
+async function loadManifestJsonUncached(
+  manifestUrl: URL,
+  safeManifestHref: string,
+  cache: RequestCache,
   signal?: AbortSignal,
 ): Promise<{ readonly raw: unknown; readonly safeManifestHref: string }> {
-  const manifestUrl = new URL("asset-manifest.json", base);
-  const safeManifestHref = sanitizeResourceUrl(manifestUrl);
   const response = await fetch(manifestUrl, {
     ...(signal ? { signal } : {}),
-    cache: "no-cache",
+    cache,
     redirect: "error",
   });
   if (!response.ok) {
@@ -604,6 +609,31 @@ async function fetchManifestJson(
       { cause, resource: safeManifestHref },
     );
   }
+}
+
+async function fetchManifestJson(
+  base: URL,
+  signal?: AbortSignal,
+): Promise<{ readonly raw: unknown; readonly safeManifestHref: string }> {
+  signal?.throwIfAborted();
+  const manifestUrl = new URL("asset-manifest.json", base);
+  const safeManifestHref = sanitizeResourceUrl(manifestUrl);
+  const isVersioned = base.pathname.includes(`/${sdkVersion}/`);
+  if (!isVersioned) {
+    return loadManifestJsonUncached(
+      manifestUrl,
+      safeManifestHref,
+      "no-cache",
+      signal,
+    );
+  }
+  const key = manifestUrl.href;
+  let shared = verifiedManifests.get(key);
+  if (!shared) {
+    shared = loadManifestJsonUncached(manifestUrl, safeManifestHref, "default");
+    setBoundedCache(verifiedManifests, key, shared, maxVerifiedManifestCache);
+  }
+  return waitWithSignal(shared, signal);
 }
 
 function resolveResourceBase(input: InspectResourceInput | undefined): {
