@@ -57,4 +57,4 @@ The exact byte counts below are the **published Linux `0.0.3` sizes** from `@was
 ## Explicitly Out of Scope (Current)
 
 - VBA macro execution and legacy binary formats (`.doc` / `.xls` / `.ppt`).
-- OCR (P40), PDF certificate verification/signing (P41), and real-time multi-user sync (P46 / P47).
+- OCR (P40), PDF certificate verification/signing (P41), and real-time collaborative editing (P46–P52).

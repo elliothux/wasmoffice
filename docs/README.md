@@ -2,7 +2,7 @@
 
 项目处于 WIP。npm 已发布 [14 包 `0.0.3`](p30-sdk-distribution.md#npm-003-发布记录)（上一基线：[九包 `0.0.2`](p30-sdk-distribution.md#npm-002-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P25 已完成各自声明范围，四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P39 已完成各自声明范围（P30 的其他分发渠道仍延后，P37、P38 仅在工作树验证），四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -81,8 +81,13 @@
 | P43 | [自定义函数与嵌入对象](p43-functions-and-objects.md) | `planned` |
 | P44 | [多语言 SDK 绑定](p44-language-bindings.md) | `planned` |
 | P45 | [多框架与原生客户端适配](p45-client-adapters.md) | `research` |
-| P46 | [事务同步、冲突与断线恢复](p46-transaction-sync.md) | `planned` |
-| P47 | [多人并发合并与个人撤销](p47-concurrent-merge.md) | `research` |
+| P46 | [CRDT 核心、事务与同步协议](p46-transaction-sync.md) | `planned` |
+| P47 | [协作客户端与服务端 SDK](p47-collaboration-sdk.md) | `planned` |
+| P48 | [XLSX 行列身份、公式与个人撤销](p48-xlsx-collaboration.md) | `planned` |
+| P49 | [DOCX 富文本、修订与批注协作](p49-docx-collaboration.md) | `planned` |
+| P50 | [PPTX 对象与 PDF 批注协作](p50-pptx-pdf-collaboration.md) | `planned` |
+| P51 | [多人光标、选区与冲突处理](p51-collaboration-ui.md) | `planned` |
+| P52 | [协作服务部署、快照与版本恢复](p52-collaboration-service.md) | `planned` |
 
 ## 兼容性专项
 

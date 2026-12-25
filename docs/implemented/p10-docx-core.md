@@ -25,4 +25,4 @@
 
 按受影响用户流程执行定向核心、接口及 Chromium 检查，覆盖原生输入、候选/取消、精确历史、失败恢复、保存重开和独立 XML/PDF；复用已通过且路径未改变的结果。最近的脚注/尾注位置、节编号和逐页编号已有核心、默认控件、布局及输出证据。公开 api/check/build 通过。详细记录归[测试说明](../references/testing.md)、私有 `p10-docx-core.json` 及 `pageNoteNumberingCheckpoint`。
 
-支持范围以格式合同为准。P14 扩展兼容范围。嵌套与浮动表格、CJK、专业布局和内容控件的已实现范围归 [P17](p17-docx-layout-cjk-and-controls.md)。文档比较见 [P35](p35-document-diff.md)，AI 见 [P36](p36-reviewable-ai-edits.md)，校对与引文见 [P40](../p40-host-providers.md)，协作见 [P46](../p46-transaction-sync.md)。HTML/Markdown 是已支持语义与对象的交换输出，完整页面外观使用同布局 PDF/PNG。未执行全量套件、外部 Office 或其他浏览器验收。
+支持范围以格式合同为准。P14 扩展兼容范围。嵌套与浮动表格、CJK、专业布局和内容控件的已实现范围归 [P17](p17-docx-layout-cjk-and-controls.md)。文档比较见 [P35](p35-document-diff.md)，AI 见 [P36](p36-reviewable-ai-edits.md)，校对与引文见 [P40](../p40-host-providers.md)，协作见 [P49](../p49-docx-collaboration.md)。HTML/Markdown 是已支持语义与对象的交换输出，完整页面外观使用同布局 PDF/PNG。未执行全量套件、外部 Office 或其他浏览器验收。

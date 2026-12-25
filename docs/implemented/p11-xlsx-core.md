@@ -24,4 +24,4 @@
 
 按所改用户流程执行定向核心、接口和 Chromium 检查，复用未改变路径的通过结果。最近合并计算与分类汇总检查预览、覆盖或修订保护、源输入重算、结构引用、精确历史、保存重开、独立 XML/PDF；合并计算还检查 Canvas。分类汇总的 4 项核心包含 2 项既有结构引用回归，25 个接口断言和 1 条浏览器流程通过。公开 api/check/build 通过。详细证据归[测试说明](../references/testing.md)、私有 `consolidationCheckpoint` 和 `subtotalCreationCheckpoint`。
 
-复杂资源组合、外部工作簿/动态依赖、数组/溢出、更多函数/格式、其他编码、加密和大表专项归 P14。动态数组、专业公式与数据兼容归 [P16](p16-xlsx-calculation-and-data-parity.md)。大表局部编辑见 [P25](p25-xlsx-sparse-streaming.md)，差异见 [P35](p35-document-diff.md)，公式审计与 AI 见 [P36](p36-reviewable-ai-edits.md)，协作见 [P46](../p46-transaction-sync.md)，旧 XLS/XLSB 导入见 [P42](../p42-external-importers.md)。快速填充仍待单独评估。未知依赖不能证明隔离时保持保护，导入缓存不等于已重算。未执行全量套件、外部 Office 或其他浏览器验收。
+复杂资源组合、外部工作簿/动态依赖、数组/溢出、更多函数/格式、其他编码、加密和大表专项归 P14。动态数组、专业公式与数据兼容归 [P16](p16-xlsx-calculation-and-data-parity.md)。大表局部编辑见 [P25](p25-xlsx-sparse-streaming.md)，差异见 [P35](p35-document-diff.md)，公式审计与 AI 见 [P36](p36-reviewable-ai-edits.md)，协作见 [P48](../p48-xlsx-collaboration.md)，旧 XLS/XLSB 导入见 [P42](../p42-external-importers.md)。快速填充仍待单独评估。未知依赖不能证明隔离时保持保护，导入缓存不等于已重算。未执行全量套件、外部 Office 或其他浏览器验收。

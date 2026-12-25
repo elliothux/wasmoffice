@@ -24,4 +24,6 @@ All four formats encode `FlatSceneBuffer` directly in MoonBit (semantic node IDs
 - P25–P31 cover large sheets, unified APIs, headless rendering, extraction, runtime embedding, npm consumption checks, and viewport interaction.
 - P32–P36 cover markup import, templates, atomic edits and plugins, diff, and AI review.
 - P37–P44 cover the CLI, Rust rendering, agent tools, host services, PDF signatures, importers, functions and objects, and language bindings.
-- P45 evaluates client adapters. P46 plans transaction sync. P47 investigates concurrent merge.
+- P45 evaluates client adapters. Collaboration is planned for P46–P52.
+- P46–P47 cover CRDT merges and client and server SDKs. P48–P50 cover XLSX, DOCX, PPTX, and PDF annotations and forms.
+- P51–P52 cover shared selections, conflict resolution, service deployment, and version recovery.
