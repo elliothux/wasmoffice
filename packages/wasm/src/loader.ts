@@ -200,32 +200,53 @@ export async function readBoundedResponseBytes(
   return bytes;
 }
 
+async function fetchEngineBytes(
+  url: URL,
+  cache: RequestCache,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const response = await fetch(url, {
+    cache,
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return readBoundedResponseBytes(
+    response,
+    maxEngineBytes,
+    "Engine",
+    "engine",
+    url.href,
+  );
+}
+
+async function digestSha256Hex(bytes: Uint8Array): Promise<string> {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Web Crypto SHA-256 unavailable for engine check");
+  }
+  const copy =
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+      ? (bytes as Uint8Array<ArrayBuffer>)
+      : new Uint8Array(bytes);
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", copy)),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 async function compile(source: EngineSource): Promise<EngineHandle> {
   try {
-    const response = await fetch(source.url, {
-      cache: "no-store",
-      redirect: "error",
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const bytes = await readBoundedResponseBytes(
-      response,
-      maxEngineBytes,
-      "Engine",
-      "engine",
-      source.url.href,
-    );
+    let bytes = await fetchEngineBytes(source.url, "default");
     if (sha256Pattern.test(source.build)) {
-      if (!globalThis.crypto?.subtle) {
-        throw new Error("Web Crypto SHA-256 unavailable for engine check");
-      }
-      const actual = Array.from(
-        new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-        (byte) => byte.toString(16).padStart(2, "0"),
-      ).join("");
+      let actual = await digestSha256Hex(bytes);
       if (actual !== source.build) {
-        throw new Error(
-          `SHA-256 mismatch: expected ${source.build}, got ${actual}`,
-        );
+        bytes = await fetchEngineBytes(source.url, "reload");
+        actual = await digestSha256Hex(bytes);
+        if (actual !== source.build) {
+          throw new Error(
+            `SHA-256 mismatch: expected ${source.build}, got ${actual}`,
+          );
+        }
       }
     }
     const handle = await compileBytes(bytes);

@@ -1,3 +1,5 @@
+import { staticAssets } from "@wasmoffice/wasm/assets";
+import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { useEffect, useRef, useState } from "react";
 import type {
   CommonOptions,
@@ -15,7 +17,16 @@ export type DemoSource =
   | { readonly kind: "blank"; readonly name: string }
   | { readonly kind: "file"; readonly file: File };
 
+const LATIN_SAMPLE_FONT_IDENTITIES = [
+  "preview-sans",
+  "preview-bold",
+  "preview-italic",
+  "preview-bold-italic",
+] as const;
+
 interface LiveEditorInstance {
+  setTheme(theme: Theme): void;
+  setMode(mode: EditorMode): void;
   dispose(): Promise<void>;
 }
 
@@ -212,6 +223,11 @@ export function LiveEditorStage({
 }: LiveEditorStageProps) {
   const ui = getUiMessages(locale).liveEditor;
   const hostRef = useRef<HTMLDivElement>(null);
+  const instanceRef = useRef<LiveEditorInstance | undefined>(undefined);
+  const themeRef = useRef<Theme>(theme);
+  const modeRef = useRef<EditorMode>(mode);
+  themeRef.current = theme;
+  modeRef.current = mode;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
@@ -222,6 +238,14 @@ export function LiveEditorStage({
       : source.kind === "blank"
         ? `blank:${source.name}`
         : `file:${source.file.name}:${source.file.size}:${source.file.lastModified}`;
+
+  useEffect(() => {
+    instanceRef.current?.setTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    instanceRef.current?.setMode(mode);
+  }, [mode]);
 
   useEffect(() => {
     const container = hostRef.current;
@@ -250,30 +274,41 @@ export function LiveEditorStage({
       setError(null);
       onStatusChange?.({ loading: true, error: null });
 
-      let docInput:
+      const loadInput = async (): Promise<
         | { name: string; bytes: Uint8Array }
         | { name: string; blank: true }
-        | File;
-
-      if (source.kind === "file") {
-        docInput = source.file;
-      } else if (source.kind === "blank") {
-        docInput = { name: source.name, blank: true };
-      } else {
+        | File
+      > => {
+        if (source.kind === "file") {
+          return source.file;
+        }
+        if (source.kind === "blank") {
+          return { name: source.name, blank: true };
+        }
         const res = await fetch(source.url, { signal: abort.signal });
         if (!res.ok) {
           throw new Error(ui.sampleFetchFailed(res.status, source.name));
         }
         const buf = new Uint8Array(await res.arrayBuffer());
-        docInput = { name: source.name, bytes: buf };
-      }
+        return { name: source.name, bytes: buf };
+      };
 
-      abort.signal.throwIfAborted();
+      const initialTheme = themeRef.current;
+      const initialMode = modeRef.current;
+      const assetDirectory = `/wasmoffice/${sdkVersion}/`;
+      const resources =
+        source.kind === "url" && source.url.startsWith("/samples/")
+          ? staticAssets({
+              directory: assetDirectory,
+              fontIdentities: LATIN_SAMPLE_FONT_IDENTITIES,
+            })
+          : staticAssets({ directory: assetDirectory });
 
       const commonOpts: CommonOptions = {
-        theme,
+        resources,
+        theme: initialTheme,
         locale: editorLocaleFor(locale),
-        mode,
+        mode: initialMode,
         recovery: false,
         signal: abort.signal,
         onSave: (saved) => {
@@ -295,10 +330,14 @@ export function LiveEditorStage({
           : {}),
       };
 
-      // Dynamic browser-only import keeps Astro SSR free of Wasm/Worker modules
+      // Dynamic browser-only import runs in parallel with sample download
       let instance: LiveEditorInstance;
       if (format === "docx") {
-        const mod = await import("@wasmoffice/react/docx");
+        const [docInput, mod] = await Promise.all([
+          loadInput(),
+          import("@wasmoffice/react/docx"),
+        ]);
+        abort.signal.throwIfAborted();
         instance = await mod.mountEditor(container, {
           ...commonOpts,
           document:
@@ -310,7 +349,11 @@ export function LiveEditorStage({
               : docInput,
         });
       } else if (format === "xlsx") {
-        const mod = await import("@wasmoffice/react/xlsx");
+        const [docInput, mod] = await Promise.all([
+          loadInput(),
+          import("@wasmoffice/react/xlsx"),
+        ]);
+        abort.signal.throwIfAborted();
         instance = await mod.mountEditor(container, {
           ...commonOpts,
           document:
@@ -322,13 +365,21 @@ export function LiveEditorStage({
               : docInput,
         });
       } else if (format === "pptx") {
-        const mod = await import("@wasmoffice/react/pptx");
+        const [docInput, mod] = await Promise.all([
+          loadInput(),
+          import("@wasmoffice/react/pptx"),
+        ]);
+        abort.signal.throwIfAborted();
         instance = await mod.mountEditor(container, {
           ...commonOpts,
           document: docInput,
         });
       } else {
-        const mod = await import("@wasmoffice/react/pdf");
+        const [docInput, mod] = await Promise.all([
+          loadInput(),
+          import("@wasmoffice/react/pdf"),
+        ]);
+        abort.signal.throwIfAborted();
         instance = await mod.mountEditor(container, {
           ...commonOpts,
           document: docInput,
@@ -341,9 +392,17 @@ export function LiveEditorStage({
       }
 
       mounted = instance;
+      instanceRef.current = instance;
+      if (themeRef.current !== initialTheme) {
+        instance.setTheme(themeRef.current);
+      }
+      if (modeRef.current !== initialMode) {
+        instance.setMode(modeRef.current);
+      }
       hideNoticeInShadowRoot(container);
       setLoading(false);
       onStatusChange?.({ loading: false, error: null });
+      window.dispatchEvent(new CustomEvent("wasmoffice:preview-ready"));
     };
 
     void run().catch((err: unknown) => {
@@ -360,13 +419,16 @@ export function LiveEditorStage({
       shadowObserver.disconnect();
       const target = mounted;
       mounted = undefined;
+      if (instanceRef.current === target) {
+        instanceRef.current = undefined;
+      }
       if (target) {
         void target.dispose().catch(() => {});
       }
       container.replaceChildren();
     };
-    // Re-mount cleanly whenever format, source, theme, mode, or slot preset changes
-  }, [locale, format, sourceKey, theme, mode, customToolbar]);
+    // Re-mount cleanly whenever format, source, or slot preset changes; theme/mode update in place
+  }, [locale, format, sourceKey, customToolbar]);
 
   const cssVars: Record<string, string> = {
     "--wasmoffice-editor-accent": "#09bc8a",

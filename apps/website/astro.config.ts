@@ -3,7 +3,9 @@ import starlight from "@astrojs/starlight";
 import type { StarlightPlugin } from "@astrojs/starlight/types";
 import tailwindcss from "@tailwindcss/vite";
 import type { AstroIntegration } from "astro";
+import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { defineConfig } from "astro/config";
+import type { Connect, Plugin } from "vite";
 import starlightLinksValidator from "starlight-links-validator";
 import starlightSidebarTopics from "starlight-sidebar-topics";
 import starlightThemeBlack from "starlight-theme-black";
@@ -43,6 +45,68 @@ function githubApiDevServer(): AstroIntegration {
           });
         }
       },
+    },
+  };
+}
+
+function wasmofficeAssetMiddleware(): Plugin {
+  const versionPrefix = `/wasmoffice/${sdkVersion}/`;
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const rawUrl = req.url;
+    if (!rawUrl || (req.method !== "GET" && req.method !== "HEAD")) {
+      next();
+      return;
+    }
+    const qIndex = rawUrl.indexOf("?");
+    const pathname = qIndex === -1 ? rawUrl : rawUrl.slice(0, qIndex);
+    const search = qIndex === -1 ? "" : rawUrl.slice(qIndex);
+
+    let cacheControl: string | undefined;
+    if (pathname.startsWith(versionPrefix)) {
+      const rest = pathname.slice(versionPrefix.length);
+      if (
+        rest.length === 0 ||
+        rest.includes("..") ||
+        rest.includes("\\") ||
+        rest.includes("\0")
+      ) {
+        res.statusCode = 404;
+        res.setHeader("Cache-Control", "no-store");
+        res.end("Not found");
+        return;
+      }
+      req.url = `/wasmoffice/${rest}${search}`;
+      cacheControl =
+        rest === "asset-manifest.json"
+          ? "no-cache"
+          : "public, max-age=31536000, immutable";
+    } else if (pathname === "/wasmoffice/asset-manifest.json") {
+      cacheControl = "no-cache";
+    } else if (
+      pathname.startsWith("/wasmoffice/fonts/") ||
+      /^\/wasmoffice\/[^/]+-worker\.js$/.test(pathname) ||
+      pathname.endsWith(".wasm") ||
+      pathname.startsWith("/samples/")
+    ) {
+      cacheControl = "public, max-age=3600";
+    } else if (pathname.startsWith("/videos/") || pathname.startsWith("/images/")) {
+      cacheControl = "public, max-age=86400";
+    } else if (pathname.startsWith("/fonts/")) {
+      cacheControl = "public, max-age=31536000, immutable";
+    }
+
+    if (cacheControl) {
+      res.setHeader("Cache-Control", cacheControl);
+    }
+    next();
+  };
+  return {
+    name: "wasmoffice-versioned-assets",
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
     },
   };
 }
@@ -114,7 +178,7 @@ export default defineConfig({
     }),
   ],
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), wasmofficeAssetMiddleware()],
     build: {
       rollupOptions: {
         external: ["satteri"],

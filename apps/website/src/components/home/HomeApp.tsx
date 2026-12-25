@@ -3,37 +3,56 @@ import type { HomeMessages } from "../../i18n/types";
 import { BottomCtaSection } from "./BottomCtaSection";
 import { FeaturesSection } from "./FeaturesSection";
 import { FormatsBentoSection } from "./FormatsBentoSection";
-import { HeroSection } from "./HeroSection";
+import { HeroSection, type InstallSnippet } from "./HeroSection";
 import { IntegrationSection } from "./IntegrationSection";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 
-interface HomeAppProps {
+interface HomeHeaderAndHeroProps {
   locale: Locale;
-  messages: HomeMessages;
+  nav: HomeMessages["nav"];
+  hero: HomeMessages["hero"];
+  installSnippets: readonly InstallSnippet[];
 }
 
-export function HomeHeaderAndHero({ locale, messages }: HomeAppProps) {
+interface HomeLowerSectionsProps {
+  locale: Locale;
+  integration: HomeMessages["integration"];
+  formats: HomeMessages["formats"];
+  features: HomeMessages["features"];
+  cta: HomeMessages["cta"];
+  footer: HomeMessages["footer"];
+}
+
+export function HomeHeaderAndHero({
+  locale,
+  nav,
+  hero,
+  installSnippets,
+}: HomeHeaderAndHeroProps) {
   return (
     <>
-      <SiteHeader locale={locale} messages={messages.nav} activeRoute="home" />
-      <HeroSection
-        locale={locale}
-        messages={messages.hero}
-        snippets={messages.integration.snippets}
-      />
+      <SiteHeader locale={locale} messages={nav} activeRoute="home" />
+      <HeroSection locale={locale} messages={hero} snippets={installSnippets} />
     </>
   );
 }
 
-export function HomeLowerSections({ locale, messages }: HomeAppProps) {
+export function HomeLowerSections({
+  locale,
+  integration,
+  formats,
+  features,
+  cta,
+  footer,
+}: HomeLowerSectionsProps) {
   return (
     <>
-      <IntegrationSection messages={messages.integration} />
-      <FormatsBentoSection messages={messages.formats} />
-      <FeaturesSection messages={messages.features} />
-      <BottomCtaSection locale={locale} messages={messages.cta} />
-      <SiteFooter locale={locale} messages={messages.footer} />
+      <IntegrationSection messages={integration} />
+      <FormatsBentoSection messages={formats} />
+      <FeaturesSection messages={features} />
+      <BottomCtaSection locale={locale} messages={cta} />
+      <SiteFooter locale={locale} messages={footer} />
     </>
   );
 }

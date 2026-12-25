@@ -87,7 +87,17 @@ export default {
         });
       }
       const assetUrl = new URL(`/wasmoffice/${rest}${url.search}`, url);
-      return env.ASSETS.fetch(new Request(assetUrl, request));
+      const assetRes = await env.ASSETS.fetch(new Request(assetUrl, request));
+      if (assetRes.status === 200 && rest !== "asset-manifest.json") {
+        const headers = new Headers(assetRes.headers);
+        headers.set("cache-control", "public, max-age=31536000, immutable");
+        return new Response(assetRes.body, {
+          status: assetRes.status,
+          statusText: assetRes.statusText,
+          headers,
+        });
+      }
+      return assetRes;
     }
 
     const pathname = url.pathname.replace(/\/+$/, "");

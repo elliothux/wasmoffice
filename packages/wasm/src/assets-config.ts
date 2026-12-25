@@ -19,6 +19,7 @@ export interface BrowserEditorResources {
 export interface StaticAssetsOptions {
   readonly directory: string | URL;
   readonly fonts?: BrowserEditorResources["fonts"];
+  readonly fontIdentities?: readonly string[];
   readonly profile?: Readonly<Record<string, string>>;
 }
 
@@ -29,6 +30,7 @@ export interface CdnAssetsOptions {
   /** Optional same-origin Worker script URL when loading engines/fonts from a cross-origin CDN. */
   readonly workerUrl?: string | URL;
   readonly fonts?: BrowserEditorResources["fonts"];
+  readonly fontIdentities?: readonly string[];
   readonly profile?: Readonly<Record<string, string>>;
 }
 
@@ -36,6 +38,7 @@ export interface StaticAssetsConfig {
   readonly kind: "static";
   readonly directory: string | URL;
   readonly fonts?: BrowserEditorResources["fonts"];
+  readonly fontIdentities?: readonly string[];
   readonly profile?: Readonly<Record<string, string>>;
 }
 
@@ -48,6 +51,7 @@ export interface CdnAssetsConfig {
   /** Optional validated same-origin Worker script URL override for cross-origin CDN setups. */
   readonly workerUrl?: URL;
   readonly fonts?: BrowserEditorResources["fonts"];
+  readonly fontIdentities?: readonly string[];
   readonly profile?: Readonly<Record<string, string>>;
 }
 
@@ -213,6 +217,50 @@ export function validateOverrideProfile(
   }
 }
 
+export function validateFontIdentities(
+  identities: readonly string[] | undefined,
+): readonly string[] | undefined {
+  if (identities === undefined) return undefined;
+  if (
+    !Array.isArray(identities) ||
+    identities.length === 0 ||
+    identities.length > maxFontCount
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `fontIdentities must be a non-empty array with at most ${maxFontCount} entries.`,
+      "font",
+      -1,
+      "font",
+    );
+  }
+  const seen = new Set<string>();
+  const copy: string[] = [];
+  for (const identity of identities) {
+    if (typeof identity !== "string" || identity.length === 0) {
+      throw new DocumentError(
+        "engine-load",
+        "fontIdentities entries must be non-empty strings.",
+        "font",
+        -1,
+        "font",
+      );
+    }
+    if (seen.has(identity)) {
+      throw new DocumentError(
+        "engine-load",
+        `Duplicate font identity "${identity}" in fontIdentities.`,
+        "font",
+        -1,
+        "font",
+      );
+    }
+    seen.add(identity);
+    copy.push(identity);
+  }
+  return Object.freeze(copy);
+}
+
 /** Configure explicit local/same-origin static SDK assets without contacting any remote CDN. */
 export function staticAssets(options: StaticAssetsOptions): StaticAssetsConfig {
   const dir = options.directory;
@@ -225,12 +273,23 @@ export function staticAssets(options: StaticAssetsOptions): StaticAssetsConfig {
       "engine",
     );
   }
+  if (options.fonts !== undefined && options.fontIdentities !== undefined) {
+    throw new DocumentError(
+      "engine-load",
+      "Cannot specify both fonts and fontIdentities.",
+      "font",
+      -1,
+      "font",
+    );
+  }
   validateOverrideFonts(options.fonts);
+  const fontIdentities = validateFontIdentities(options.fontIdentities);
   validateOverrideProfile(options.profile);
   return Object.freeze({
     kind: "static",
     directory: dir,
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
+    ...(fontIdentities !== undefined ? { fontIdentities } : {}),
     ...(options.profile !== undefined ? { profile: options.profile } : {}),
   });
 }
@@ -325,7 +384,17 @@ export function cdnAssets(options: CdnAssetsOptions): CdnAssetsConfig {
     options.workerUrl !== undefined
       ? validateSameOriginWorkerUrl(options.workerUrl, "CDN workerUrl")
       : undefined;
+  if (options.fonts !== undefined && options.fontIdentities !== undefined) {
+    throw new DocumentError(
+      "engine-load",
+      "Cannot specify both fonts and fontIdentities.",
+      "font",
+      -1,
+      "font",
+    );
+  }
   validateOverrideFonts(options.fonts);
+  const fontIdentities = validateFontIdentities(options.fontIdentities);
   validateOverrideProfile(options.profile);
   return Object.freeze({
     kind: "cdn",
@@ -335,6 +404,7 @@ export function cdnAssets(options: CdnAssetsOptions): CdnAssetsConfig {
     directory,
     ...(workerUrl !== undefined ? { workerUrl } : {}),
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),
+    ...(fontIdentities !== undefined ? { fontIdentities } : {}),
     ...(options.profile !== undefined ? { profile: options.profile } : {}),
   });
 }

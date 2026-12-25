@@ -1,4 +1,5 @@
 ---
+import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { HomeHeaderAndHero, HomeLowerSections } from "../../components/home/HomeApp";
 import { HomeDemoStage } from "../../components/home/HomeDemoStage";
 import { activeLocales, localeConfig, type Locale } from "../../i18n/config";
@@ -19,6 +20,15 @@ interface Props {
 const { locale } = Astro.props;
 const messages = getHomeMessages(locale);
 const htmlLang = localeConfig[locale].htmlLang;
+const installSnippets = messages.integration.snippets.map(
+  ({ id, label, installCmd, installPrefix }) => ({
+    id,
+    label,
+    installCmd,
+    ...(installPrefix !== undefined ? { installPrefix } : {}),
+  }),
+);
+const assetBase = `/wasmoffice/${sdkVersion}`;
 ---
 
 <WebsiteLayout
@@ -26,6 +36,26 @@ const htmlLang = localeConfig[locale].htmlLang;
   description={messages.metadata.description}
   lang={htmlLang}
 >
+  <Fragment slot="head">
+    <link
+      rel="preload"
+      href={`${assetBase}/xlsx.wasm`}
+      as="fetch"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href={`${assetBase}/fonts/LiberationSans-Regular.ttf`}
+      as="fetch"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href="/samples/financial-model.xlsx"
+      as="fetch"
+      crossorigin="anonymous"
+    />
+  </Fragment>
   <div class="relative min-h-screen w-full overflow-x-clip bg-[#010907] text-[#f4f7f5]">
     {/* Seamless full-bleed atmospheric backdrop spanning header, hero, pills, and top of editor */}
     <div
@@ -38,17 +68,17 @@ const htmlLang = localeConfig[locale].htmlLang;
         style="mask-image: linear-gradient(180deg, #000 0%, #000 48%, rgba(0,0,0,0.58) 74%, rgba(0,0,0,0) 100%); -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 48%, rgba(0,0,0,0.58) 74%, rgba(0,0,0,0) 100%);"
       >
         <video
+          id="hero-backdrop-video"
           class="absolute inset-0 h-full w-full object-cover object-center"
           style="filter: grayscale(1) brightness(0.84) contrast(1.24); opacity: 0.78;"
           autoplay
           loop
           muted
           playsinline
-          preload="auto"
-          poster="/images/hero-poster.png"
-        >
-          <source src="/videos/hero-beams.mp4" type="video/mp4" />
-        </video>
+          preload="none"
+          poster="/images/hero-poster.webp"
+          data-deferred-src="/videos/hero-beams.mp4"
+        />
 
         <div
           class="absolute inset-0"
@@ -79,11 +109,48 @@ const htmlLang = localeConfig[locale].htmlLang;
     </div>
 
     <div class="relative z-10">
-      <HomeHeaderAndHero locale={locale} messages={messages} client:load />
+      <HomeHeaderAndHero
+        locale={locale}
+        nav={messages.nav}
+        hero={messages.hero}
+        installSnippets={installSnippets}
+        client:load
+      />
       <main>
         <HomeDemoStage locale={locale} messages={messages.demo} client:load />
-        <HomeLowerSections locale={locale} messages={messages} client:visible />
+        <HomeLowerSections
+          locale={locale}
+          integration={messages.integration}
+          formats={messages.formats}
+          features={messages.features}
+          cta={messages.cta}
+          footer={messages.footer}
+          client:visible
+        />
       </main>
     </div>
   </div>
+  <script is:inline>
+    (() => {
+      const video = document.getElementById("hero-backdrop-video");
+      if (!(video instanceof HTMLVideoElement)) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+      const src = video.dataset.deferredSrc;
+      if (!src) return;
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        window.removeEventListener("wasmoffice:preview-ready", start);
+        window.clearTimeout(timer);
+        video.src = src;
+        video.load();
+        void video.play().catch(() => {});
+      };
+      const timer = window.setTimeout(start, 3500);
+      window.addEventListener("wasmoffice:preview-ready", start, { once: true });
+    })();
+  </script>
 </WebsiteLayout>
