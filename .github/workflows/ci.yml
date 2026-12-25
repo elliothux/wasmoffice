@@ -299,7 +299,7 @@ jobs:
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -329,8 +329,7 @@ jobs:
           cp -r test-lab/.temp/ci-prep/artifacts/* "test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
           cp test-lab/.temp/ci-prep/*-node.json "test-lab/.temp/shard-${{ matrix.shard }}/"
           P24_DIR="$(pwd)/.temp/p24"
-          PW_WORKERS="${WASMOFFICE_PW_WORKERS:-2}"
-          if [ "${{ matrix.shard }}" = "12" ]; then PW_WORKERS=1; fi
+          PW_WORKERS="${WASMOFFICE_PW_WORKERS:-1}"
           echo "Running shard ${{ matrix.shard }}/12 with PW_WORKERS=${PW_WORKERS}"
           cd test-lab
           WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_PW_WORKERS="${PW_WORKERS}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
