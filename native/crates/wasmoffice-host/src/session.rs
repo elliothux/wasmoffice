@@ -2,8 +2,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::CStr;
-use std::fs;
-use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -19,11 +17,9 @@ use wasmoffice_sys::{
 
 use crate::error::{CancelToken, HostError};
 use crate::fonts::load_font_dir;
-use crate::io::{atomic_write_bytes, check_output_path, verify_output_file, TempOutputFile, WriteOptions};
 use crate::range::{parse_range_required, RangeReader};
 
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
-static SEED_COUNTER: AtomicU64 = AtomicU64::new(1);
 pub(crate) const MAX_RANGE_STEPS: usize = 4096;
 const DEFAULT_PDF_LIMIT_CAP: i32 = i32::MAX;
 
@@ -193,7 +189,7 @@ impl Drop for OwnedBytesGuard {
     }
 }
 
-struct SessionInner {
+pub(crate) struct SessionInner {
     ctx: *mut wasmoffice_context_t,
     resource_generation: u64,
     profile: BTreeMap<String, String>,
@@ -327,7 +323,7 @@ impl SessionInner {
         }
     }
 
-    fn call_json(&mut self, req: &Value, attachments: &[&[u8]]) -> Result<Value, HostError> {
+    pub(crate) fn call_json(&mut self, req: &Value, attachments: &[&[u8]]) -> Result<Value, HostError> {
         let ctx = self.ensure_open()?;
         let req_bytes = serde_json::to_vec(req).map_err(|e| {
             HostError::internal("request-serialize", format!("Failed to serialize request: {e}"))
@@ -374,6 +370,92 @@ impl SessionInner {
         Ok(val)
     }
 
+    fn supply_range_op(format: Format) -> Result<&'static str, HostError> {
+        match format {
+            Format::Inspect => Ok("supplyInspectRange"),
+            Format::Docx => Ok("supplyDocxRange"),
+            Format::Xlsx => Ok("supplyXlsxRange"),
+            Format::Pptx => Ok("supplyPptxRange"),
+            Format::Pdf => Ok("supplyPdfRange"),
+        }
+    }
+
+    fn call_with_ranges<'r>(
+        &mut self,
+        format: Format,
+        req: &Value,
+        attachments: &[&[u8]],
+        reader: &mut (dyn RangeReader + 'r),
+        cancel: Option<&CancelToken>,
+    ) -> Result<Value, HostError> {
+        let supply_op = Self::supply_range_op(format)?;
+        let mut prev_progress = String::new();
+        for _ in 0..MAX_RANGE_STEPS {
+            if let Some(tok) = cancel {
+                tok.check()?;
+            }
+            match self.call_json(req, attachments) {
+                Ok(val) => return Ok(val),
+                Err(err) if err.code == "source-range-required" => {
+                    let err_json = json!({
+                        "code": err.code,
+                        "part": err.part,
+                        "offset": err.offset,
+                        "message": err.message,
+                    });
+                    let (offset, len) = parse_range_required(&err_json)?;
+                    let slice = reader.read_at(offset, len)?;
+                    if let Some(tok) = cancel {
+                        tok.check()?;
+                    }
+                    let supply_req = if format == Format::Inspect {
+                        json!({
+                            "operation": supply_op,
+                            "offset": offset,
+                            "bytes": 0,
+                        })
+                    } else {
+                        json!({
+                            "operation": supply_op,
+                            "bytes": 0,
+                        })
+                    };
+                    self.call_json(&supply_req, &[&slice])?;
+                }
+                Err(err) if err.code == "row-index-required" => {
+                    let key = format!("{}:{}", err.part, err.offset);
+                    if key == prev_progress {
+                        return Err(err);
+                    }
+                    prev_progress = key;
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(HostError::budget(
+            "limit-exceeded",
+            "Exceeded maximum source range retry steps",
+        ))
+    }
+
+    pub(crate) fn call_maybe_ranged<'r>(
+        &mut self,
+        format: Format,
+        req: &Value,
+        attachments: &[&[u8]],
+        source_reader: Option<&mut (dyn RangeReader + 'r)>,
+        cancel: Option<&CancelToken>,
+    ) -> Result<Value, HostError> {
+        if let Some(reader) = source_reader {
+            self.call_with_ranges(format, req, attachments, reader, cancel)
+        } else {
+            if let Some(tok) = cancel {
+                tok.check()?;
+            }
+            self.call_json(req, attachments)
+        }
+    }
+
     fn take_output(&self, slot: i32) -> Result<Option<Vec<u8>>, HostError> {
         if slot < 0 {
             return Err(HostError::invalid_arg(format!("Negative output slot: {slot}")));
@@ -391,6 +473,53 @@ impl SessionInner {
         } else {
             Ok(Some(out_bytes.copy_to_vec()))
         }
+    }
+
+    pub(crate) fn take_required_output(&self, slot: i32, context: &str) -> Result<Vec<u8>, HostError> {
+        self.take_output(slot)?.ok_or_else(|| {
+            HostError::internal(
+                "missing-output-bytes",
+                format!("{context} output slot {slot} was empty or already consumed"),
+            )
+        })
+    }
+
+    pub(crate) fn bump_generation_after_open(&mut self) {
+        self.resource_generation = self.resource_generation.wrapping_add(1);
+        self.xlsx_font_context_ready = false;
+        self.cached_outlines.clear();
+    }
+
+    pub(crate) fn extract_output_slot(
+        reply: &Value,
+        slot_field: &str,
+        context: &str,
+    ) -> Result<i32, HostError> {
+        reply
+            .get(slot_field)
+            .and_then(Value::as_i64)
+            .and_then(|n| i32::try_from(n).ok())
+            .ok_or_else(|| {
+                HostError::internal(
+                    "missing-output-slot",
+                    format!("{context} response missing output slot field \"{slot_field}\""),
+                )
+            })
+    }
+
+    pub(crate) fn save_bytes(&mut self, format: Format, revision: i64) -> Result<Vec<u8>, HostError> {
+        let req = match format {
+            Format::Inspect => {
+                return Err(HostError::invalid_arg("Inspect session cannot be saved"));
+            }
+            Format::Docx => json!({ "operation": "saveDocx" }),
+            Format::Xlsx => json!({ "operation": "saveXlsx" }),
+            Format::Pptx => json!({ "operation": "savePptx", "revision": revision }),
+            Format::Pdf => json!({ "operation": "savePdf", "revision": revision }),
+        };
+        let reply = self.call_json(&req, &[])?;
+        let slot = Self::extract_output_slot(&reply, "bytes", "Save")?;
+        self.take_required_output(slot, "Save")
     }
 
     fn add_font(&mut self, bytes: &[u8], identity: &str) -> Result<Value, HostError> {
@@ -525,6 +654,37 @@ impl Session {
         self.lock_inner()?.call_json(req, attachments)
     }
 
+    /// Execute a bridge request and consume its output slot atomically under the session lock.
+    pub fn call_json_take_output(
+        &self,
+        req: &Value,
+        attachments: &[&[u8]],
+        slot_field: &str,
+    ) -> Result<(Value, Vec<u8>), HostError> {
+        let mut inner = self.lock_inner()?;
+        let reply = inner.call_json(req, attachments)?;
+        let slot = SessionInner::extract_output_slot(&reply, slot_field, "Bridge")?;
+        let bytes = inner.take_required_output(slot, "Bridge")?;
+        Ok((reply, bytes))
+    }
+
+    /// Execute a bridge request and consume its output slot atomically when the slot field is present and non-null.
+    pub fn call_json_take_output_optional(
+        &self,
+        req: &Value,
+        attachments: &[&[u8]],
+        slot_field: &str,
+    ) -> Result<(Value, Option<Vec<u8>>), HostError> {
+        let mut inner = self.lock_inner()?;
+        let reply = inner.call_json(req, attachments)?;
+        if matches!(reply.get(slot_field), None | Some(Value::Null)) {
+            return Ok((reply, None));
+        }
+        let slot = SessionInner::extract_output_slot(&reply, slot_field, "Bridge")?;
+        let bytes = inner.take_required_output(slot, "Bridge")?;
+        Ok((reply, Some(bytes)))
+    }
+
     /// Execute a bridge request while satisfying any `source-range-required` retries from `reader`.
     pub fn call_with_ranges<'r>(
         &self,
@@ -533,54 +693,8 @@ impl Session {
         reader: &mut (dyn RangeReader + 'r),
         cancel: Option<&CancelToken>,
     ) -> Result<Value, HostError> {
-        let supply_op = self.supply_range_op()?;
-        let mut prev_progress = String::new();
-        for _ in 0..MAX_RANGE_STEPS {
-            if let Some(tok) = cancel {
-                tok.check()?;
-            }
-            match self.call_json(req, attachments) {
-                Ok(val) => return Ok(val),
-                Err(err) if err.code == "source-range-required" => {
-                    let err_json = json!({
-                        "code": err.code,
-                        "part": err.part,
-                        "offset": err.offset,
-                        "message": err.message,
-                    });
-                    let (offset, len) = parse_range_required(&err_json)?;
-                    let slice = reader.read_at(offset, len)?;
-                    if let Some(tok) = cancel {
-                        tok.check()?;
-                    }
-                    let supply_req = if self.format == Format::Inspect {
-                        json!({
-                            "operation": supply_op,
-                            "offset": offset,
-                            "bytes": 0,
-                        })
-                    } else {
-                        json!({
-                            "operation": supply_op,
-                            "bytes": 0,
-                        })
-                    };
-                    self.call_json(&supply_req, &[&slice])?;
-                }
-                Err(err) if err.code == "row-index-required" => {
-                    let key = format!("{}:{}", err.part, err.offset);
-                    if key == prev_progress {
-                        return Err(err);
-                    }
-                    prev_progress = key;
-                }
-                Err(err) => return Err(err),
-            }
-        }
-        Err(HostError::budget(
-            "limit-exceeded",
-            "Exceeded maximum source range retry steps",
-        ))
+        self.lock_inner()?
+            .call_with_ranges(self.format, req, attachments, reader, cancel)
     }
 
     pub fn take_output(&self, slot: i32) -> Result<Option<Vec<u8>>, HostError> {
@@ -604,265 +718,6 @@ impl Session {
         }
     }
 
-    /// Open a document payload from memory using the format's default budget and optional password.
-    pub fn open_bytes(
-        &self,
-        bytes: &[u8],
-        options: &OpenSessionOptions,
-    ) -> Result<Value, HostError> {
-        if let Some(tok) = &options.cancel {
-            tok.check()?;
-        }
-        if bytes.len() > WASMOFFICE_INPUT_BYTE_BUDGET {
-            return Err(HostError::budget(
-                "limit-exceeded",
-                format!(
-                    "Input bytes ({}) exceed 256 MiB budget",
-                    bytes.len()
-                ),
-            ));
-        }
-        if !options.profile.is_empty() {
-            self.set_profile(options.profile.clone())?;
-        }
-        let result = match self.format {
-            Format::Inspect => {
-                return Err(HostError::invalid_arg(
-                    "Use inspect_bytes/inspect_path for Inspect sessions",
-                ));
-            }
-            Format::Docx => {
-                let budget = self.call_json(&json!({ "operation": "budget" }), &[])?;
-                let mut req = json!({
-                    "operation": "openDocx",
-                    "bytes": 0,
-                    "budget": budget,
-                });
-                if let Some(pw) = &options.password {
-                    req["password"] = Value::String(pw.clone());
-                }
-                self.call_json(&req, &[bytes])?
-            }
-            Format::Xlsx => {
-                let budget = self.call_json(&json!({ "operation": "budget" }), &[])?;
-                let seed = random_seed_32();
-                let req = json!({
-                    "operation": "openXlsx",
-                    "bytes": 0,
-                    "randomSeed": 1,
-                    "budget": budget,
-                });
-                self.call_json(&req, &[bytes, &seed])?
-            }
-            Format::Pptx => {
-                let budget = self.call_json(&json!({ "operation": "budget" }), &[])?;
-                let req = json!({
-                    "operation": "openPptx",
-                    "bytes": 0,
-                    "budget": budget,
-                });
-                self.call_json(&req, &[bytes])?
-            }
-            Format::Pdf => {
-                let budget = self.call_json(&json!({ "operation": "defaultPdfBudget" }), &[])?;
-                let mut req = json!({
-                    "operation": "openPdf",
-                    "bytes": 0,
-                    "budget": budget,
-                });
-                if let Some(pw) = &options.password {
-                    req["password"] = Value::String(pw.clone());
-                }
-                self.call_json(&req, &[bytes])?
-            }
-        };
-        if let Ok(mut inner) = self.inner.lock() {
-            inner.resource_generation = inner.resource_generation.wrapping_add(1);
-            inner.xlsx_font_context_ready = false;
-            inner.cached_outlines.clear();
-        }
-        Ok(result)
-    }
-
-    /// Read a document file within the 256 MiB input budget and open it into this session.
-    pub fn open_file(
-        &self,
-        path: &Path,
-        options: &OpenSessionOptions,
-    ) -> Result<Value, HostError> {
-        if let Some(tok) = &options.cancel {
-            tok.check()?;
-        }
-        let meta = fs::metadata(path).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                HostError::not_found(format!("Input file not found: {}", path.display()))
-            } else {
-                HostError::input("open-failed", format!("Failed to stat {}: {e}", path.display()))
-            }
-        })?;
-        if !meta.is_file() {
-            return Err(HostError::input(
-                "invalid-source",
-                format!("Input path is not a regular file: {}", path.display()),
-            ));
-        }
-        if meta.len() > WASMOFFICE_INPUT_BYTE_BUDGET as u64 {
-            return Err(HostError::budget(
-                "limit-exceeded",
-                format!(
-                    "Input file {} ({} bytes) exceeds 256 MiB budget",
-                    path.display(),
-                    meta.len()
-                ),
-            ));
-        }
-        let bytes = fs::read(path).map_err(|e| {
-            HostError::input("open-failed", format!("Failed to read {}: {e}", path.display()))
-        })?;
-        let mut opts = options.clone();
-        if opts.filename.is_none() {
-            opts.filename = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .map(ToOwned::to_owned);
-        }
-        self.open_bytes(&bytes, &opts)
-    }
-
-    /// Serialize the current document state and consume the output slot exactly once.
-    pub fn save_bytes(&self, revision: i64) -> Result<Vec<u8>, HostError> {
-        let req = match self.format {
-            Format::Inspect => {
-                return Err(HostError::invalid_arg("Inspect session cannot be saved"));
-            }
-            Format::Docx => json!({ "operation": "saveDocx" }),
-            Format::Xlsx => json!({ "operation": "saveXlsx" }),
-            Format::Pptx => json!({ "operation": "savePptx", "revision": revision }),
-            Format::Pdf => json!({ "operation": "savePdf", "revision": revision }),
-        };
-        let reply = self.call_json(&req, &[])?;
-        let slot = reply
-            .get("bytes")
-            .and_then(Value::as_i64)
-            .and_then(|n| i32::try_from(n).ok())
-            .ok_or_else(|| {
-                HostError::internal("missing-output-slot", "Save response missing byte slot")
-            })?;
-        self.take_output(slot)?
-            .ok_or_else(|| HostError::internal("missing-output-bytes", "Save output slot was empty"))
-    }
-
-    /// Stream-save the current document to `dest` atomically, falling back to `save_bytes`
-    /// only when the format explicitly requires the byte entry (e.g. encrypted DOCX or non-ranged PDF).
-    pub fn save_stream_to_path(
-        &self,
-        dest: &Path,
-        revision: i64,
-        mut source_reader: Option<&mut dyn RangeReader>,
-        options: &WriteOptions,
-    ) -> Result<(), HostError> {
-        check_output_path(None, dest, options.force)?;
-        let (begin_req, pull_op, cancel_op) = match self.format {
-            Format::Inspect => {
-                return Err(HostError::invalid_arg("Inspect session cannot be saved"));
-            }
-            Format::Docx => (
-                json!({ "operation": "beginDocxStream" }),
-                "pullDocxStream",
-                "cancelDocxStream",
-            ),
-            Format::Xlsx => (
-                json!({ "operation": "beginXlsxStream", "revision": revision }),
-                "pullXlsxStream",
-                "cancelXlsxStream",
-            ),
-            Format::Pptx => (
-                json!({ "operation": "beginPptxStream", "revision": revision }),
-                "pullPptxStream",
-                "cancelPptxStream",
-            ),
-            Format::Pdf => (
-                json!({ "operation": "beginPdfStream", "revision": revision }),
-                "pullPdfStream",
-                "cancelPdfStream",
-            ),
-        };
-
-        let begin_res = if let Some(reader) = source_reader.as_deref_mut() {
-            self.call_with_ranges(&begin_req, &[], reader, None)
-        } else {
-            self.call_json(&begin_req, &[])
-        };
-        if let Err(err) = begin_res {
-            let can_fallback = (self.format == Format::Pdf && err.code == "invalid-operation")
-                || (self.format == Format::Docx && err.code == "unsupported-package");
-            if can_fallback {
-                let bytes = self.save_bytes(revision)?;
-                return atomic_write_bytes(None, dest, &bytes, self.format.as_str(), options);
-            }
-            return Err(err);
-        }
-
-        let stream_res = (|| -> Result<TempOutputFile, HostError> {
-            let mut tmp = TempOutputFile::create_for(dest)?;
-            let pull_req = json!({ "operation": pull_op });
-            loop {
-                let piece = if let Some(reader) = source_reader.as_deref_mut() {
-                    self.call_with_ranges(&pull_req, &[], reader, None)?
-                } else {
-                    self.call_json(&pull_req, &[])?
-                };
-                if piece.get("host").and_then(Value::as_bool) == Some(true) {
-                    return Err(HostError::input(
-                        "unsupported-external-media",
-                        "Streaming save requested unsupported external host media span",
-                    ));
-                }
-                let slot = piece
-                    .get("bytes")
-                    .and_then(Value::as_i64)
-                    .and_then(|n| i32::try_from(n).ok())
-                    .ok_or_else(|| {
-                        HostError::internal("missing-output-slot", "Stream chunk missing byte slot")
-                    })?;
-                let chunk = self.take_output(slot)?.unwrap_or_default();
-                if !chunk.is_empty() {
-                    tmp.file_mut()?.write_all(&chunk).map_err(|e| {
-                        HostError::output(
-                            "output-write-failed",
-                            format!("Failed writing streamed chunk to {}: {e}", tmp.path().display()),
-                        )
-                    })?;
-                }
-                let more = piece.get("more").and_then(Value::as_bool).unwrap_or(false);
-                if !more {
-                    let validated = piece
-                        .get("validated")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false);
-                    if !validated {
-                        return Err(HostError::output(
-                            "output-unvalidated",
-                            "Streaming save completed without validation",
-                        ));
-                    }
-                    break;
-                }
-            }
-            tmp.sync_and_close()?;
-            verify_output_file(self.format.as_str(), tmp.path())?;
-            Ok(tmp)
-        })();
-
-        match stream_res {
-            Ok(tmp) => tmp.commit(dest),
-            Err(err) => {
-                let _ = self.call_json(&json!({ "operation": cancel_op }), &[]);
-                Err(err)
-            }
-        }
-    }
-
     pub(crate) fn default_pdf_limit_cap() -> i32 {
         DEFAULT_PDF_LIMIT_CAP
     }
@@ -874,14 +729,24 @@ impl Session {
         source_reader: Option<&mut (dyn RangeReader + 'r)>,
         cancel: Option<&CancelToken>,
     ) -> Result<Value, HostError> {
-        if let Some(reader) = source_reader {
-            self.call_with_ranges(req, attachments, reader, cancel)
-        } else {
-            if let Some(tok) = cancel {
-                tok.check()?;
-            }
-            self.call_json(req, attachments)
-        }
+        self.lock_inner()?
+            .call_maybe_ranged(self.format, req, attachments, source_reader, cancel)
+    }
+
+    pub(crate) fn call_maybe_ranged_take_output<'r>(
+        &self,
+        req: &Value,
+        attachments: &[&[u8]],
+        source_reader: Option<&mut (dyn RangeReader + 'r)>,
+        cancel: Option<&CancelToken>,
+        slot_field: &str,
+        context: &str,
+    ) -> Result<(Value, Vec<u8>), HostError> {
+        let mut inner = self.lock_inner()?;
+        let reply = inner.call_maybe_ranged(self.format, req, attachments, source_reader, cancel)?;
+        let slot = SessionInner::extract_output_slot(&reply, slot_field, context)?;
+        let bytes = inner.take_required_output(slot, context)?;
+        Ok((reply, bytes))
     }
 
     pub(crate) fn xlsx_font_context_ready(&self) -> bool {
@@ -915,41 +780,9 @@ impl Session {
         }
     }
 
-    fn lock_inner(&self) -> Result<std::sync::MutexGuard<'_, SessionInner>, HostError> {
+    pub(crate) fn lock_inner(&self) -> Result<std::sync::MutexGuard<'_, SessionInner>, HostError> {
         self.inner
             .lock()
             .map_err(|_| HostError::internal("poisoned-mutex", "Session mutex poisoned"))
     }
-
-    fn supply_range_op(&self) -> Result<&'static str, HostError> {
-        match self.format {
-            Format::Inspect => Ok("supplyInspectRange"),
-            Format::Docx => Ok("supplyDocxRange"),
-            Format::Xlsx => Ok("supplyXlsxRange"),
-            Format::Pptx => Ok("supplyPptxRange"),
-            Format::Pdf => Ok("supplyPdfRange"),
-        }
-    }
-}
-
-fn random_seed_32() -> [u8; 32] {
-    let mut seed = [0u8; 32];
-    #[cfg(unix)]
-    {
-        use std::io::Read;
-        if let Ok(mut f) = fs::File::open("/dev/urandom") {
-            if f.read_exact(&mut seed).is_ok() {
-                return seed;
-            }
-        }
-    }
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(std::process::id().to_le_bytes());
-    hasher.update(SEED_COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    if let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-        hasher.update(now.as_nanos().to_le_bytes());
-    }
-    seed.copy_from_slice(&hasher.finalize());
-    seed
 }

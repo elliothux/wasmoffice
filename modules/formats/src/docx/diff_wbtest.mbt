@@ -351,4 +351,48 @@ test "p35 diff preserves zero-write invariant and resolves diff_geometry" {
   assert_eq(left.history.length(), hist_before)
   assert_true(left.selection == sel_before)
   assert_eq(left.save(), saved_before)
+
+  // Editing left invalidates the diff session for geometry queries.
+  ignore(left.select_all(left.revision))
+  ignore(left.replace_range(left.revision, left.selection.unwrap(), "Edited"))
+  let mut stale_code = ""
+  ignore(diff.diff_geometry(diff.items[0].id, left, layout, probe, profile)) catch {
+    @failure.Failure(code~, ..) => stale_code = code
+  }
+  assert_eq(stale_code, "stale-diff")
+}
+
+///|
+test "p35 diff detects replaced same-size same-alt image and flags unreadable media" {
+  let drawing_xml = "<w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"914400\" cy=\"914400\"/><wp:docPr id=\"1\" name=\"Pic1\" descr=\"Logo\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:blipFill><a:blip r:embed=\"img1\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+  let img_rel = "<Relationship Id=\"img1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/img1.png\"/>"
+  let ct_png = "<Override PartName=\"/word/media/img1.png\" ContentType=\"image/png\"/>"
+  let left = p33_build_docx(
+    drawing_xml,
+    extra_parts=[("word/media/img1.png", b"AAAA")],
+    doc_rels_extra=img_rel,
+    ct_extra=ct_png,
+  )
+  defer left.close()
+  let right = p33_build_docx(
+    drawing_xml,
+    extra_parts=[("word/media/img1.png", b"BBBB")],
+    doc_rels_extra=img_rel,
+    ct_extra=ct_png,
+  )
+  defer right.close()
+  let diff = left.compare_docx(right.save(), @archive.Budget::default())
+  defer diff.close()
+  assert_true(diff.total >= 1)
+
+  let missing_rel = "<Relationship Id=\"img1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"https://example.com/logo.png\" TargetMode=\"External\"/>"
+  let missing_left = p33_build_docx(drawing_xml, doc_rels_extra=missing_rel)
+  defer missing_left.close()
+  let missing_diff = missing_left.compare_docx(
+    missing_left.save(),
+    @archive.Budget::default(),
+  )
+  defer missing_diff.close()
+  assert_true(missing_diff.truncated)
+  assert_false(missing_diff.unrefined_ranges.is_empty())
 }

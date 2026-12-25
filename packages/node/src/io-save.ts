@@ -3,16 +3,19 @@ import {
   link,
   lstat,
   open as fsOpen,
+  realpath,
   rename,
+  stat,
   unlink,
   type FileHandle,
 } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DocumentError } from "@wasmoffice/wasm";
 import {
   abortedError,
   checkAborted,
   resolveLocalPath,
+  type ImportedSourceIdentity,
   type NodeSaveOptions,
   type NodeSaveTarget,
   type SaveDestinationSnapshot,
@@ -396,6 +399,15 @@ function isEnoent(error: unknown): boolean {
   );
 }
 
+function isEloop(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as NodeJS.ErrnoException).code === "ELOOP"
+  );
+}
+
 function isEexist(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -403,6 +415,63 @@ function isEexist(error: unknown): boolean {
     "code" in error &&
     (error as NodeJS.ErrnoException).code === "EEXIST"
   );
+}
+
+function importedSourceError(destPath: string): DocumentError {
+  return new DocumentError(
+    "invalid-source",
+    `Refusing to overwrite imported markup source: ${destPath}`,
+    "",
+    -1,
+    "save",
+    { resource: destPath },
+  );
+}
+
+async function resolveDestRealPath(destPath: string): Promise<string | null> {
+  try {
+    return await realpath(destPath);
+  } catch (error) {
+    if (!isEnoent(error) && !isEloop(error)) throw error;
+    if (isEloop(error)) return null;
+  }
+  try {
+    const parentReal = await realpath(dirname(destPath));
+    return join(parentReal, basename(destPath));
+  } catch (error) {
+    if (isEnoent(error) || isEloop(error)) return null;
+    throw error;
+  }
+}
+
+async function assertNotImportedSource(
+  destPath: string,
+  importedSource: ImportedSourceIdentity,
+): Promise<void> {
+  if (importedSource.path !== "" && destPath === importedSource.path) {
+    throw importedSourceError(destPath);
+  }
+  const destRealPath = await resolveDestRealPath(destPath);
+  if (
+    destRealPath !== null &&
+    importedSource.realPath !== "" &&
+    destRealPath === importedSource.realPath
+  ) {
+    throw importedSourceError(destPath);
+  }
+  if (destRealPath !== null) {
+    try {
+      const targetInfo = await stat(destPath);
+      if (
+        targetInfo.dev === importedSource.dev &&
+        targetInfo.ino === importedSource.ino
+      ) {
+        throw importedSourceError(destPath);
+      }
+    } catch (error) {
+      if (!isEnoent(error) && !isEloop(error)) throw error;
+    }
+  }
 }
 
 export interface SaveCommitResult {
@@ -465,8 +534,12 @@ export async function validateSaveDestination(
   overwrite: boolean,
   sourceIdentity?: SourceFileIdentity,
   savedIdentities?: ReadonlyMap<string, StatSnapshot>,
+  importedSourceIdentity?: ImportedSourceIdentity,
 ): Promise<SaveDestinationSnapshot> {
   const destPath = resolveLocalPath(destInput);
+  if (importedSourceIdentity !== undefined) {
+    await assertNotImportedSource(destPath, importedSourceIdentity);
+  }
   const existing = await inspectDestination(destPath);
   if (existing !== null && !overwrite) {
     const err = new Error(

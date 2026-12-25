@@ -18,6 +18,8 @@ mod surface_paint;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_regression;
 
 pub use budget::{
     DEFAULT_MAX_EDGE, DEFAULT_MAX_OUTPUT_BYTES, DEFAULT_MAX_PIXELS,

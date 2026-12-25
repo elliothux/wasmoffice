@@ -283,6 +283,25 @@ fn MarkupImporter::collect_html_rows(
 }
 
 ///|
+fn MarkupImporter::emit_html_captions(
+  self : MarkupImporter,
+  doc : @html5.Document,
+  table : @html5.Element,
+  base_ctx : HtmlContext,
+  depth : Int32,
+) -> Unit raise @failure.Failure {
+  for child in table.children {
+    guard doc.get_node(child) is Some(ElementNode(el)) else { continue }
+    if el.tag_name.to_lower() == "caption" {
+      let cctx = self.html_context(doc, child, "caption", base_ctx)
+      if !cctx.hidden && !doc.has_attribute(child, "hidden") {
+        self.html_walk(doc, child, { ..base_ctx, keepNext: true, }, depth + 1)
+      }
+    }
+  }
+}
+
+///|
 fn MarkupImporter::html_table(
   self : MarkupImporter,
   doc : @html5.Document,
@@ -312,6 +331,7 @@ fn MarkupImporter::html_table(
   }
   let rows = self.collect_html_rows(doc, table, base_ctx, depth)
   if rows.is_empty() {
+    self.emit_html_captions(doc, table, base_ctx, depth)
     return
   }
   let slots = Array::makei(rows.length(), _ => Array::make(TableGridColumns, -1))
@@ -337,14 +357,19 @@ fn MarkupImporter::html_table(
         col += 1
       }
       if col >= TableGridColumns {
-        continue
+        @failure.reject("limit-exceeded", "HTML table exceeds column budget")
       }
       let across = try
-        html_table_span(doc, cid, "colspan", TableGridColumns - col)
+        html_table_span(doc, cid, "colspan", TableGridColumns)
       catch {
+        @failure.Failure(code="limit-exceeded", message~, part~, offset~) =>
+          @failure.reject("limit-exceeded", message, part~, offset~)
         _ => 1
       } noraise {
         v => v
+      }
+      guard col + across <= TableGridColumns else {
+        @failure.reject("limit-exceeded", "HTML table exceeds column budget")
       }
       let raw_down = try
         html_table_span(doc, cid, "rowspan", TableGridRows)
@@ -384,6 +409,7 @@ fn MarkupImporter::html_table(
     rows.length().to_int64() * columns.to_int64() <= TableGridCells.to_int64() else {
     @failure.reject("limit-exceeded", "HTML table exceeds cell budget")
   }
+  self.emit_html_captions(doc, table, base_ctx, depth)
   let widths = self.emit_table_open(columns)
   self.in_table = true
   for r in 0..<rows.length() {

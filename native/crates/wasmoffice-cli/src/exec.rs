@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use wasmoffice_host::{
-    atomic_write_bytes, check_output_path, font_fingerprint, load_font_dir, sha256_file_hex,
-    sha256_hex, Engine, Format, HostError, OpenSessionOptions, TransactionJournal, WriteOptions,
-    JOURNAL_SCHEMA,
+    atomic_write_bytes, check_output_path, font_fingerprint, load_font_dir, paths_overlap,
+    sha256_file_hex, sha256_hex, Engine, Format, HostError, OpenSessionOptions,
+    TransactionJournal, WriteOptions, JOURNAL_SCHEMA,
 };
 
 use crate::args::{BatchSource, ExecArgs};
@@ -344,10 +344,7 @@ fn validate_batch(format: Format, raw: Value) -> Result<BatchSpec, CliError> {
     })
 }
 
-fn resolve_exec_output(input: &Path, args: &ExecArgs) -> Result<Option<PathBuf>, CliError> {
-    if args.dry_run {
-        return Ok(None);
-    }
+fn resolve_requested_output(input: &Path, args: &ExecArgs) -> Result<Option<PathBuf>, CliError> {
     if let Some(out) = &args.out {
         return Ok(Some(out.clone()));
     }
@@ -361,6 +358,71 @@ fn resolve_exec_output(input: &Path, args: &ExecArgs) -> Result<Option<PathBuf>,
         return Ok(Some(dir.join(name)));
     }
     Ok(None)
+}
+
+fn resolve_exec_output(input: &Path, args: &ExecArgs) -> Result<Option<PathBuf>, CliError> {
+    if args.dry_run {
+        return Ok(None);
+    }
+    resolve_requested_output(input, args)
+}
+
+fn validate_journal_path(
+    label: &str,
+    journal_path: &Path,
+    inputs: &[PathBuf],
+    outputs: &[PathBuf],
+) -> Result<(), CliError> {
+    for input in inputs {
+        if paths_overlap(journal_path, input).map_err(CliError::from)? {
+            return Err(CliError::usage(
+                "journal-path-overlap",
+                format!(
+                    "{label} path \"{}\" must not overlap with input document \"{}\"",
+                    journal_path.display(),
+                    input.display()
+                ),
+            ));
+        }
+    }
+    for output in outputs {
+        if paths_overlap(journal_path, output).map_err(CliError::from)? {
+            return Err(CliError::usage(
+                "journal-path-overlap",
+                format!(
+                    "{label} path \"{}\" must not overlap with output document \"{}\"",
+                    journal_path.display(),
+                    output.display()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_exec_paths(args: &ExecArgs) -> Result<(), CliError> {
+    let mut resolved_outputs: Vec<PathBuf> = Vec::new();
+    for input in &args.files {
+        if let Some(out_path) = resolve_requested_output(input, args)? {
+            if !args.dry_run {
+                check_output_path(Some(input), &out_path, args.force).map_err(CliError::from)?;
+            }
+            resolved_outputs.push(out_path);
+        }
+    }
+    if let Some(ref journal_path) = args.journal {
+        validate_journal_path("--journal", journal_path, &args.files, &resolved_outputs)?;
+        check_output_path(None, journal_path, args.force).map_err(CliError::from)?;
+    }
+    if let Some(ref replay_path) = args.replay_journal {
+        validate_journal_path(
+            "--replay-journal",
+            replay_path,
+            &args.files,
+            &resolved_outputs,
+        )?;
+    }
+    Ok(())
 }
 
 fn exec_one(
@@ -510,7 +572,9 @@ fn exec_one(
             committed_revision: Some(committed_rev),
             output_sha256: output_sha.clone(),
         };
-        journal.write_atomic(journal_path).map_err(CliError::from)?;
+        journal
+            .write_atomic(journal_path, args.force)
+            .map_err(CliError::from)?;
     }
 
     let mut reply = json!({
@@ -538,6 +602,7 @@ fn exec_one(
 }
 
 pub fn run(engine: &Engine, args: &ExecArgs) -> Result<(Value, i32), CliError> {
+    validate_exec_paths(args)?;
     if args.files.len() == 1 {
         let out = exec_one(engine, &args.files[0], args, None)?;
         return Ok((out, EXIT_OK));
@@ -586,4 +651,112 @@ pub fn run(engine: &Engine, args: &ExecArgs) -> Result<(Value, i32), CliError> {
     let ok = first_fail.is_none();
     let exit_code = first_fail.unwrap_or(EXIT_OK);
     Ok((json!({ "ok": ok, "results": results }), exit_code))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "wasmoffice-cli-exec-test-{label}-{}-{seq}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn base_args(input: PathBuf) -> ExecArgs {
+        ExecArgs {
+            files: vec![input],
+            batch: Some(BatchSource::File(PathBuf::from("batch.json"))),
+            dry_run: false,
+            out: None,
+            out_dir: None,
+            force: false,
+            journal: None,
+            replay_journal: None,
+            password: None,
+            font_dir: None,
+        }
+    }
+
+    #[test]
+    fn validate_exec_paths_rejects_journal_and_replay_overlap() {
+        let dir = TempDir::new("journal-overlap");
+        let input = dir.0.join("doc.docx");
+        let output = dir.0.join("out.docx");
+        let journal = dir.0.join("tx.json");
+        fs::write(&input, b"orig").unwrap();
+
+        // journal == input (normal and dry-run)
+        let mut a = base_args(input.clone());
+        a.journal = Some(input.clone());
+        a.force = true;
+        assert_eq!(validate_exec_paths(&a).unwrap_err().code, "journal-path-overlap");
+        a.dry_run = true;
+        assert_eq!(validate_exec_paths(&a).unwrap_err().code, "journal-path-overlap");
+
+        // journal == output (normal and dry-run, --out and --out-dir)
+        let mut b = base_args(input.clone());
+        b.out = Some(output.clone());
+        b.journal = Some(output.clone());
+        b.force = true;
+        assert_eq!(validate_exec_paths(&b).unwrap_err().code, "journal-path-overlap");
+        b.dry_run = true;
+        assert_eq!(validate_exec_paths(&b).unwrap_err().code, "journal-path-overlap");
+
+        let out_dir = dir.0.join("out-dir");
+        fs::create_dir_all(&out_dir).unwrap();
+        let mut c = base_args(input.clone());
+        c.out_dir = Some(out_dir.clone());
+        c.journal = Some(out_dir.join("doc.docx"));
+        assert_eq!(validate_exec_paths(&c).unwrap_err().code, "journal-path-overlap");
+
+        // replay-journal == input and replay-journal == output
+        let mut d = base_args(input.clone());
+        d.replay_journal = Some(input.clone());
+        assert_eq!(validate_exec_paths(&d).unwrap_err().code, "journal-path-overlap");
+
+        let mut e = base_args(input.clone());
+        e.out = Some(output.clone());
+        e.replay_journal = Some(output.clone());
+        assert_eq!(validate_exec_paths(&e).unwrap_err().code, "journal-path-overlap");
+
+        // Existing journal rejected without --force, allowed with --force
+        fs::write(&journal, b"{}").unwrap();
+        let mut f = base_args(input.clone());
+        f.out = Some(output.clone());
+        f.journal = Some(journal.clone());
+        assert!(validate_exec_paths(&f).is_err());
+        f.force = true;
+        assert!(validate_exec_paths(&f).is_ok());
+
+        // Symlinked journal directory targeting non-existent output is rejected.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let link_dir = dir.0.join("link-out");
+            symlink(&out_dir, &link_dir).unwrap();
+            let mut g = base_args(input.clone());
+            g.out_dir = Some(out_dir.clone());
+            g.journal = Some(link_dir.join("doc.docx"));
+            g.force = true;
+            assert_eq!(validate_exec_paths(&g).unwrap_err().code, "journal-path-overlap");
+        }
+    }
 }

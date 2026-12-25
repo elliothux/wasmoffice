@@ -35,6 +35,9 @@ const viewCommands = new Set<PdfCommand["operation"]>([
   "extractPdfBlocks",
   "searchPdfStructured",
   "pdfPageGeometryIndex",
+  "outlinePdf",
+  "readPdfScope",
+  "auditPdf",
   "compilePdfTemplate",
   "generatePdfTemplate",
 ]);

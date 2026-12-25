@@ -12,6 +12,12 @@ function toolChipColors(state: CopilotToolActivity["state"]): {
   border: string;
 } {
   switch (state) {
+    case "pending":
+      return {
+        color: palette.inkMuted,
+        bg: palette.surfaceSubtle,
+        border: palette.borderStrong,
+      };
     case "running":
       return {
         color: palette.accent,
@@ -111,11 +117,13 @@ export function CopilotMessageItem({
                   fontWeight: 500,
                 }}
               >
-                {tool.state === "running"
-                  ? "…"
-                  : tool.state === "error"
-                    ? "!"
-                    : "✓"}{" "}
+                {tool.state === "pending"
+                  ? "○"
+                  : tool.state === "running"
+                    ? "…"
+                    : tool.state === "error"
+                      ? "!"
+                      : "✓"}{" "}
                 {tool.name}
               </span>
             );

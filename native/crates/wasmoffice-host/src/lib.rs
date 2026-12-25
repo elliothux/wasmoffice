@@ -12,6 +12,7 @@ pub mod journal;
 pub mod range;
 pub mod render;
 pub mod session;
+mod session_io;
 
 pub use error::{CancelToken, ErrorKind, HostError};
 pub use fonts::{
@@ -20,8 +21,8 @@ pub use fonts::{
 };
 pub use inspect::{inspect_bytes, inspect_path, InspectOptions};
 pub use io::{
-    atomic_write_bytes, check_output_path, sha256_file_hex, sha256_hex, verify_output_bytes,
-    WriteOptions,
+    atomic_write_bytes, check_output_path, paths_overlap, sha256_file_hex, sha256_hex,
+    verify_output_bytes, WriteOptions,
 };
 pub use journal::{TransactionJournal, JOURNAL_SCHEMA};
 pub use range::{parse_range_required, BytesRangeReader, FileRangeReader, RangeReader};
@@ -259,7 +260,14 @@ mod tests {
             committed_revision: Some(2),
             output_sha256: Some("def456".to_string()),
         };
-        journal.write_atomic(&path).unwrap();
+        journal.write_atomic(&path, false).unwrap();
+
+        // Refuses overwriting an existing journal without force=true.
+        let overwrite_err = journal.write_atomic(&path, false).unwrap_err();
+        assert_eq!(overwrite_err.kind, ErrorKind::InvalidArg);
+
+        // Allows overwriting when force=true is explicitly passed.
+        journal.write_atomic(&path, true).unwrap();
 
         let loaded =
             TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.2", "ff00", "docx")
@@ -445,5 +453,132 @@ mod tests {
             let err = s.call_json(&json!({ "operation": "queryPdf" }), &[]).unwrap_err();
             assert_eq!(err.kind, ErrorKind::Closed);
         }
+    }
+
+    #[test]
+    fn paths_overlap_catches_normalization_symlinks_hardlinks_and_missing_outputs() {
+        let dir = TestDir::new("overlap");
+        let input = dir.path().join("input.docx");
+        fs::write(&input, b"docx-content").unwrap();
+
+        assert!(paths_overlap(&input, &input).unwrap());
+
+        let sub = dir.path().join("sub");
+        fs::create_dir_all(&sub).unwrap();
+        let dotdot = sub.join("..").join("input.docx");
+        assert!(paths_overlap(&input, &dotdot).unwrap());
+
+        let other = dir.path().join("other.docx");
+        assert!(!paths_overlap(&input, &other).unwrap());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let sym = dir.path().join("sym.docx");
+            symlink(&input, &sym).unwrap();
+            assert!(paths_overlap(&input, &sym).unwrap());
+
+            let hard = dir.path().join("hard.docx");
+            fs::hard_link(&input, &hard).unwrap();
+            assert!(paths_overlap(&input, &hard).unwrap());
+
+            // Non-existent output inside a symlinked directory.
+            let dir_link = dir.path().join("sub-link");
+            symlink(&sub, &dir_link).unwrap();
+            assert!(paths_overlap(&sub.join("future.docx"), &dir_link.join("future.docx")).unwrap());
+            assert!(!paths_overlap(&sub.join("future-a.docx"), &dir_link.join("future-b.docx")).unwrap());
+
+            // Dangling symlink pointing to a not-yet-created output.
+            let missing_out = dir.path().join("pending.docx");
+            let dangling_journal = dir.path().join("journal.json");
+            symlink(&missing_out, &dangling_journal).unwrap();
+            assert!(paths_overlap(&dangling_journal, &missing_out).unwrap());
+        }
+    }
+
+    #[test]
+    fn concurrent_cloned_session_outputs_never_collide() {
+        let engine = Engine::init().expect("engine init");
+        let docx_bytes = create_sample_docx(&engine);
+        let session = engine.open_session(Format::Docx).unwrap();
+        session
+            .open_bytes(&docx_bytes, &OpenSessionOptions::default())
+            .unwrap();
+
+        let expected_save = session.save_bytes(0).unwrap();
+        verify_output_bytes("docx", &expected_save).unwrap();
+        let (_, expected_html) = session
+            .call_json_take_output(
+                &json!({
+                    "operation": "exportDocxMarkup",
+                    "revision": 0,
+                    "format": "html",
+                    "outputBytes": 16 * 1024 * 1024
+                }),
+                &[],
+                "bytes",
+            )
+            .unwrap();
+        assert!(!expected_html.is_empty());
+
+        let dir = TestDir::new("cloned-session");
+        let mut handles = Vec::new();
+        for tid in 0..4usize {
+            let s = session.clone();
+            let exp_save = expected_save.clone();
+            let exp_html = expected_html.clone();
+            let stream_path = dir.path().join(format!("stream-{tid}.docx"));
+            handles.push(thread::spawn(move || {
+                for iter in 0..6usize {
+                    let saved = s.save_bytes(0).expect("save_bytes");
+                    assert!(!saved.is_empty(), "empty save on thread {tid} iter {iter}");
+                    verify_output_bytes("docx", &saved).expect("valid docx zip");
+                    assert_eq!(saved, exp_save, "save bytes collided on thread {tid} iter {iter}");
+
+                    let (_, html) = s
+                        .call_json_take_output(
+                            &json!({
+                                "operation": "exportDocxMarkup",
+                                "revision": 0,
+                                "format": "html",
+                                "outputBytes": 16 * 1024 * 1024
+                            }),
+                            &[],
+                            "bytes",
+                        )
+                        .expect("exportDocxMarkup");
+                    assert_eq!(html, exp_html, "html output collided on thread {tid} iter {iter}");
+
+                    if iter % 2 == 0 {
+                        s.save_stream_to_path(
+                            &stream_path,
+                            0,
+                            None,
+                            &WriteOptions { force: true },
+                        )
+                        .expect("save_stream_to_path");
+                        let streamed = fs::read(&stream_path).expect("read streamed");
+                        assert!(!streamed.is_empty(), "empty streamed file");
+                        verify_output_bytes("docx", &streamed).expect("valid streamed docx");
+                        assert_eq!(streamed, exp_save);
+                    } else {
+                        let _ = s
+                            .call_json(&json!({ "operation": "extractDocxText" }), &[])
+                            .expect("extractDocxText");
+                    }
+                }
+            }));
+        }
+        for h in handles {
+            h.join().expect("cloned session thread join");
+        }
+
+        // Missing output slot returns an explicit error instead of empty bytes.
+        let missing_slot = session
+            .call_json_take_output(&json!({ "operation": "extractDocxText" }), &[], "bytes")
+            .unwrap_err();
+        assert_eq!(missing_slot.code, "missing-output-slot");
+
+        session.close().unwrap();
     }
 }

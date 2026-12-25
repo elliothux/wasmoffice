@@ -470,7 +470,18 @@ fn DiffBuilder::refine_table_pair(
       break
     }
     match step {
-      Match(_, _) => ()
+      Match(li, ri) =>
+        if lt.rows[li].has_unrefined_media || rt.rows[ri].has_unrefined_media {
+          self.push_unrefined(
+            story,
+            lt.part,
+            "unrefined-media",
+            li,
+            li + 1,
+            ri,
+            ri + 1,
+          )
+        }
       Gap(gl0, gl1, gr0, gr1, unrefined) =>
         if unrefined {
           self.push_unrefined(story, lt.part, "max-gap-lcs", gl0, gl1, gr0, gr1)
@@ -593,7 +604,18 @@ fn DiffBuilder::compare_story(
       break
     }
     match step {
-      Match(_, _) => ()
+      Match(li, ri) =>
+        if left[li].has_unrefined_media() || right[ri].has_unrefined_media() {
+          self.push_unrefined(
+            story,
+            left_part,
+            "unrefined-media",
+            li,
+            li + 1,
+            ri,
+            ri + 1,
+          )
+        }
       Gap(gl0, gl1, gr0, gr1, unrefined) =>
         if unrefined {
           self.push_unrefined(
@@ -886,6 +908,11 @@ pub fn DocxDiffSession::diff_geometry(
 ) -> Json raise @failure.Failure {
   guard !self.closed else {
     @failure.reject("closed-session", "Diff session is closed")
+  }
+  guard self.left_revision == left_session.revision else {
+    @failure.reject(
+      "stale-diff", "Document changed since diff was created; compare again",
+    )
   }
   guard self.item_meta.get(item_id) is Some((la, ra, lr, rr)) else {
     @failure.reject("invalid-operation", "Unknown diff item id: " + item_id)

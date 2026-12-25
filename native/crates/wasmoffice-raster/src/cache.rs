@@ -3,20 +3,22 @@
 //! Never overwrites or pollutes cached entries on any decode, budget, resource, or execution error.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use sha2::{Digest, Sha256};
 use tiny_skia::Pixmap;
 
-use crate::budget::{RenderOutput, validate_and_estimate_render};
+use crate::budget::{RenderOutput, WorkingSetTracker, validate_and_estimate_render};
 use crate::cursor::{
     DrawCommand, SceneMatrix, SceneRect, decode_node_commands, decode_region_commands,
     parse_scene_index,
 };
 use crate::error::RasterError;
 use crate::executor::{
-    ExecContext, ExecuteOptions, execute_commands, render_commands_to_pixmap, resolve_dimensions,
+    ExecContext, ExecuteOptions, encode_tracked_output, execute_commands,
+    render_commands_to_pixmap_tracked, resolve_dimensions, validate_png_encode_working_set,
 };
-use crate::surface::{RasterSurface, RenderBackground, unpremultiply_rgba};
+use crate::surface::{RasterSurface, RenderBackground};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CacheKey {
@@ -169,14 +171,18 @@ impl SceneCache {
         })?;
         let (width, height, scale_x, scale_y) =
             resolve_dimensions(header.width, header.height, options, target)?;
-        let _estimate = validate_and_estimate_render(
+        let base_estimate = validate_and_estimate_render(
             width,
             height,
             options.output,
             options.limits,
-            2,
+            1,
             scene_bytes.len() as u64,
         )?;
+        let base_live = (scene_bytes.len() as u64)
+            .checked_add(base_estimate.surface_bytes)
+            .ok_or_else(|| RasterError::LimitExceeded("working set overflows".into()))?;
+        validate_png_encode_working_set(width, options.output, options.limits, base_live)?;
 
         let new_nodes: Vec<CachedNode> = header
             .nodes
@@ -215,7 +221,8 @@ impl SceneCache {
                 && existing.key.content_identity == key.content_identity
                 && existing.nodes == new_nodes
             {
-                let bytes = encode_pixmap(&existing.pixmap, options)?;
+                let (bytes, peak) =
+                    encode_cached_pixmap(&existing.pixmap, scene_bytes.len() as u64, options)?;
                 return Ok(CachedRenderResult {
                     width,
                     height,
@@ -224,7 +231,7 @@ impl SceneCache {
                     bytes,
                     reused_full: true,
                     incremental_dirty_rect: None,
-                    peak_working_set_bytes: (u64::from(width) * u64::from(height) * 4),
+                    peak_working_set_bytes: peak,
                 });
             }
 
@@ -238,7 +245,15 @@ impl SceneCache {
                     width as i32,
                     height as i32,
                 ) {
-                    if let Some((pixmap, peak)) = try_incremental_redraw(
+                    let _inc_estimate = validate_and_estimate_render(
+                        width,
+                        height,
+                        options.output,
+                        options.limits,
+                        2,
+                        scene_bytes.len() as u64,
+                    )?;
+                    if let Some((pixmap, render_peak)) = try_incremental_redraw(
                         &existing.pixmap,
                         dirty_rect,
                         scene_bytes,
@@ -249,7 +264,9 @@ impl SceneCache {
                         options,
                         target,
                     )? {
-                        let bytes = encode_pixmap(&pixmap, options)?;
+                        let (bytes, encode_peak) =
+                            encode_cached_pixmap(&pixmap, scene_bytes.len() as u64, options)?;
+                        let peak = render_peak.max(encode_peak);
                         // Commit only after everything succeeded without error.
                         let mut stored_key = key.clone();
                         stored_key.width = width;
@@ -283,7 +300,7 @@ impl SceneCache {
 
         // 3. Full render fallback. Validate and decode everything before mutating cache.
         let commands = decode_region_commands(scene_bytes, &index, options.region_index, target)?;
-        let (pixmap, peak) = render_commands_to_pixmap(
+        let (pixmap, tracker) = render_commands_to_pixmap_tracked(
             &commands,
             width,
             height,
@@ -293,7 +310,8 @@ impl SceneCache {
             target,
             scene_bytes.len() as u64,
         )?;
-        let bytes = encode_pixmap(&pixmap, options)?;
+        let (bytes, peak) =
+            encode_tracked_output(&pixmap, options.output, options.limits, &tracker)?;
 
         // Commit only on full success.
         let mut stored_key = key.clone();
@@ -324,23 +342,26 @@ impl SceneCache {
     }
 }
 
-fn encode_pixmap(pixmap: &Pixmap, options: &ExecuteOptions<'_>) -> Result<Vec<u8>, RasterError> {
-    match options.output {
-        RenderOutput::Rgba => Ok(unpremultiply_rgba(pixmap.data())),
-        RenderOutput::Png => {
-            let png = pixmap
-                .encode_png()
-                .map_err(|e| RasterError::EncodingError(e.to_string()))?;
-            if png.len() as u64 > options.limits.max_output_bytes {
-                return Err(RasterError::LimitExceeded(format!(
-                    "encoded PNG bytes {} exceeds max_output_bytes {}",
-                    png.len(),
-                    options.limits.max_output_bytes
-                )));
-            }
-            Ok(png)
-        }
+fn encode_cached_pixmap(
+    pixmap: &Pixmap,
+    scene_bytes_len: u64,
+    options: &ExecuteOptions<'_>,
+) -> Result<(Vec<u8>, u64), RasterError> {
+    let full_surface_bytes = u64::from(pixmap.width())
+        .checked_mul(u64::from(pixmap.height()))
+        .and_then(|p| p.checked_mul(4))
+        .ok_or_else(|| RasterError::LimitExceeded("surface bytes overflows".into()))?;
+    let tracker = Arc::new(Mutex::new(WorkingSetTracker::new(
+        options.limits.max_working_set_bytes,
+    )?));
+    {
+        let mut guard = tracker
+            .lock()
+            .map_err(|_| RasterError::InvalidOperation("tracker lock poisoned".into()))?;
+        guard.reserve(scene_bytes_len, "scene")?;
+        guard.reserve(full_surface_bytes, "full-pixmap")?;
     }
+    encode_tracked_output(pixmap, options.output, options.limits, &tracker)
 }
 
 fn compute_dirty_rect(
@@ -358,6 +379,24 @@ fn compute_dirty_rect(
     let mut new_by_id: HashMap<&str, &CachedNode> = HashMap::with_capacity(new_nodes.len());
     for n in new_nodes {
         new_by_id.insert(&n.node_id, n);
+    }
+    if old_by_id.len() != old_nodes.len() || new_by_id.len() != new_nodes.len() {
+        return None;
+    }
+
+    // Fall back to full redraw whenever relative draw order (z-order) of common nodes changes.
+    let common_old_order: Vec<&str> = old_nodes
+        .iter()
+        .map(|n| n.node_id.as_str())
+        .filter(|id| new_by_id.contains_key(id))
+        .collect();
+    let common_new_order: Vec<&str> = new_nodes
+        .iter()
+        .map(|n| n.node_id.as_str())
+        .filter(|id| old_by_id.contains_key(id))
+        .collect();
+    if common_old_order != common_new_order {
+        return None;
     }
 
     let mut dirty: Option<[f64; 4]> = None;

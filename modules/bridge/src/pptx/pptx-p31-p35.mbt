@@ -121,19 +121,6 @@ let p31_p35_handlers : Map[
         "invalid-operation", "Cannot combine dryRun with candidateId",
       )
     }
-    if !dry_run && command.candidateId is Some(cid) {
-      guard rev == session.current_revision() else {
-        @failure.reject("revision-conflict", "Presentation revision changed")
-      }
-      let cached = context.candidates.take(cid, rev)
-      if command.commands.is_empty() &&
-        cached.summary is Object(summary_fields) &&
-        summary_fields.get("changed") is Some(True) {
-        @failure.reject(
-          "invalid-operation", "Confirming a changed candidate requires its batch commands",
-        )
-      }
-    }
     let attachments = match command.attachments {
       Some(slot) =>
         @common.unpack_indexed_attachments(
@@ -142,6 +129,42 @@ let p31_p35_handlers : Map[
       None => []
     }
     let profile = command.profile.map(p => p.value).unwrap_or(Map([]))
+    let options : Json = {
+      "label": Json(command.label),
+      "profile": @common.profile_to_json(profile),
+    }
+    let fingerprint = @common.candidate_fingerprint(
+      command.commands,
+      attachments,
+      options,
+    )
+    if !dry_run && command.candidateId is Some(cid) {
+      guard rev == session.current_revision() else {
+        @failure.reject("revision-conflict", "Presentation revision changed")
+      }
+      let cached = context.candidates.verify(cid, rev, fingerprint)
+      let recheck = session.execute_batch(
+        rev,
+        command.label,
+        command.commands,
+        probe=Some(context.probe),
+        profile~,
+        attachments~,
+        dry_run=true,
+      )
+      let digest_ok = match recheck.candidateBytes {
+        Some(bytes) => @common.bytes_digest(bytes) == cached.output_digest
+        None => !cached.changed
+      }
+      guard recheck.error is None &&
+        recheck.changed == cached.changed &&
+        digest_ok else {
+        @failure.reject(
+          "candidate-mismatch", "Execution output diverges from previewed candidate; preview again",
+        )
+      }
+      context.candidates.remove(cid)
+    }
     let res = session.execute_batch(
       rev,
       command.label,
@@ -163,7 +186,13 @@ let p31_p35_handlers : Map[
     }
     if dry_run {
       if res.candidateBytes is Some(bytes) {
-        let cid = context.candidates.store(res.revision, bytes, res.summary)
+        let cid = context.candidates.store(
+          rev,
+          bytes,
+          res.summary,
+          fingerprint,
+          res.changed,
+        )
         out["candidateId"] = Json(cid)
       }
     } else if res.committed && res.error is None && res.changed {

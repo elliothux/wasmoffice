@@ -784,7 +784,7 @@ pub fn Session::execute_batch(
       self.selection = candidate.selection
     }
     return {
-      committed: false,
+      committed: true,
       dryRun: false,
       changed: false,
       revision: self.revision,

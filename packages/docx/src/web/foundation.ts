@@ -90,6 +90,9 @@ const viewCommands = new Set<DocxCommand["operation"]>([
   "getDocxDiffPage",
   "docxDiffGeometry",
   "closeDocxDiff",
+  "outlineDocx",
+  "readDocxScope",
+  "auditDocx",
 ]);
 
 export class FoundationClient extends DocxWorkerSession {

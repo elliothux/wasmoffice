@@ -1,11 +1,11 @@
 ///|
 fn pdf_resolve_page_1based(
-  self : PdfSession,
+  session : PdfSession,
   page : Int32?,
   page_id : String?,
 ) -> Int32 raise @failure.Failure {
   if page_id is Some(pid) && !pid.is_empty() {
-    for idx, p in self.pages {
+    for idx, p in session.pages {
       if p.id == pid {
         return idx + 1
       }
@@ -13,16 +13,16 @@ fn pdf_resolve_page_1based(
     @failure.reject("not-found", "PDF page not found: \{pid}")
   }
   if page is Some(num) {
-    let one_based = if num >= 1 && num <= self.pages.length() {
+    let one_based = if num >= 1 && num <= session.pages.length() {
       num
-    } else if num == 0 && !self.pages.is_empty() {
+    } else if num == 0 && !session.pages.is_empty() {
       1
     } else {
       @failure.reject("not-found", "PDF page out of range: \{num}")
     }
     return one_based
   }
-  guard !self.pages.is_empty() else {
+  guard !session.pages.is_empty() else {
     @failure.reject("not-found", "PDF has no pages")
   }
   1

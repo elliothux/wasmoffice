@@ -751,3 +751,199 @@ test "p34 xlsx execute_batch compound undo/redo, selection restore, failure roll
   assert_eq(p_sess.history.length(), 0)
   assert_true(p_sess.sheets[0].cells["A1"].value == Number(5.0))
 }
+
+///|
+test "p34 xlsx execute_batch retains full undo when session already has 100 history entries" {
+  let bytes = wb_p33_p34_build_zip([
+    (
+      "xl/worksheets/sheet1.xml",
+      "Sheet1",
+      wb_p33_sheet_xml(
+        "<row r=\"1\">" +
+        wb_p33_num_cell("A1", "0") +
+        wb_p33_num_cell("B1", "10") +
+        wb_p33_num_cell("C1", "20") +
+        "</row>",
+      ),
+    ),
+  ])
+  let session = Session::open(bytes, @archive.Budget::default())
+  defer session.close()
+  let sid = "xl/worksheets/sheet1.xml"
+  for i = 1; i <= 100; i = i + 1 {
+    ignore(session.replace(session.revision, sid, "A1", [[i.to_string()]]))
+  }
+  assert_eq(session.history.length(), 100)
+  let res = session.execute_batch(session.revision, "full-ring-batch", [
+    { "operation": "setXlsxCell", "sheet": sid, "address": "B1", "value": 111 },
+    { "operation": "setXlsxCell", "sheet": sid, "address": "C1", "value": 222 },
+  ])
+  assert_true(res.committed && res.changed && res.error is None)
+  assert_eq(session.history.length(), 100)
+  assert_true(session.sheets[0].cells["B1"].value == Number(111.0))
+  assert_true(session.sheets[0].cells["C1"].value == Number(222.0))
+  ignore(session.undo(session.revision))
+  assert_true(session.sheets[0].cells["B1"].value == Number(10.0))
+  assert_true(session.sheets[0].cells["C1"].value == Number(20.0))
+}
+
+///|
+test "p33 xlsx template loop preserves sparse empty rows, cross-gap formulas, merges, and empty arrays" {
+  let bytes = wb_p33_p34_build_zip([
+    (
+      "xl/worksheets/sheet1.xml",
+      "Sheet1",
+      wb_p33_sheet_xml(
+        "<row r=\"1\">" +
+        wb_p33_str_cell("A1", "Header") +
+        wb_p33_formula_cell("B1", "A2") +
+        "</row>" +
+        // Row 2 is intentionally implicit/unstored blank.
+        "<row r=\"3\">" +
+        wb_p33_str_cell("A3", "AfterGap") +
+        wb_p33_formula_cell("B3", "A2") +
+        "</row>" +
+        "<row r=\"4\">" +
+        wb_p33_str_cell("A4", "{{#each items}}") +
+        "</row>" +
+        "<row r=\"5\">" +
+        wb_p33_str_cell("A5", "{{name}}") +
+        wb_p33_num_cell("B5", "1") +
+        "</row>" +
+        "<row r=\"6\">" +
+        wb_p33_str_cell("A6", "{{/each}}") +
+        "</row>" +
+        // Row 7 is intentionally implicit/unstored blank.
+        "<row r=\"8\">" +
+        wb_p33_str_cell("A8", "Total") +
+        wb_p33_formula_cell("B8", "SUM(B5:B5)") +
+        wb_p33_formula_cell("C8", "A2") +
+        "</row>",
+        extra="<mergeCells count=\"1\"><mergeCell ref=\"A8:A9\"/></mergeCells>",
+      ),
+    ),
+  ])
+  let tmpl = Session::open(bytes, @archive.Budget::default())
+  defer tmpl.close()
+  let plan = tmpl.compile_template()
+  let (non_empty_bytes, _) = plan.generate({
+    "items": [{ "name": "Alpha" }, { "name": "Beta" }],
+  })
+  let out = Session::open(non_empty_bytes, @archive.Budget::default())
+  defer out.close()
+  let s = out.sheets[0]
+  assert_true(s.cells["A3"].value == Text("AfterGap"))
+  assert_eq(s.cells["B1"].formula, Some("A2"))
+  assert_eq(s.cells["B3"].formula, Some("A2"))
+  // Loop rows 4,5,6 expand to 4,5 (2 items), row 7 blank stays row 6, row 8 shifts to row 7.
+  assert_true(s.cells["A4"].value == Text("Alpha"))
+  assert_true(s.cells["A5"].value == Text("Beta"))
+  assert_true(s.cells["A7"].value == Text("Total"))
+  assert_eq(s.cells["B7"].formula, Some("SUM(B4:B5)"))
+  assert_eq(s.cells["C7"].formula, Some("A2"))
+  assert_true(s.merges.iter().any(m => m.name() == "A7:A8"))
+
+  // Empty array loop deletes control rows & body, preserves row 2 gap, and shifts row 8 to row 5.
+  let (empty_bytes, _) = plan.generate({ "items": [] })
+  let empty_out = Session::open(empty_bytes, @archive.Budget::default())
+  defer empty_out.close()
+  let es = empty_out.sheets[0]
+  assert_true(es.cells["A3"].value == Text("AfterGap"))
+  assert_eq(es.cells["B1"].formula, Some("A2"))
+  assert_eq(es.cells["B3"].formula, Some("A2"))
+  assert_true(es.cells["A5"].value == Text("Total"))
+  assert_eq(es.cells["B5"].formula, Some("SUM(0)"))
+  assert_eq(es.cells["C5"].formula, Some("A2"))
+  assert_true(es.merges.iter().any(m => m.name() == "A5:A6"))
+}
+
+///|
+test "p34 xlsx execute_batch rejects over-budget merged history during dry_run preview" {
+  let bytes = wb_p33_p34_build_zip([
+    (
+      "xl/worksheets/sheet1.xml",
+      "Sheet1",
+      wb_p33_sheet_xml(
+        "<row r=\"1\">" + wb_p33_str_cell("A1", "init") + "</row>",
+      ),
+    ),
+  ])
+  let session = Session::open(bytes, @archive.Budget::default())
+  defer session.close()
+  let sid = "xl/worksheets/sheet1.xml"
+  let big_a = "A".repeat(32000)
+  let big_b = "B".repeat(32000)
+  let cmds : Array[Json] = []
+  for i = 0; i < 40; i = i + 1 {
+    let val = if i % 2 == 0 { big_a } else { big_b }
+    cmds.push({
+      "operation": "setXlsxCell",
+      "sheet": sid,
+      "address": "A1",
+      "value": val,
+    })
+  }
+  let dry = session.execute_batch(0, "over-budget-dry", cmds, dry_run=true)
+  assert_false(dry.committed)
+  assert_true(dry.dryRun)
+  assert_false(dry.changed)
+  assert_true(dry.candidateBytes is None)
+  let dry_err = dry.error.unwrap()
+  assert_eq(dry_err.code, "limit-exceeded")
+  let committed = session.execute_batch(
+    0,
+    "over-budget-commit",
+    cmds,
+    dry_run=false,
+  )
+  assert_false(committed.committed)
+  assert_false(committed.dryRun)
+  let commit_err = committed.error.unwrap()
+  assert_eq(commit_err.code, dry_err.code)
+  assert_eq(commit_err.message, dry_err.message)
+  assert_eq(commit_err.stepIndex, dry_err.stepIndex)
+  assert_eq(session.revision, 0)
+  assert_eq(session.history.length(), 0)
+  assert_true(session.sheets[0].cells["A1"].value == Text("init"))
+}
+
+///|
+test "p34 xlsx execute_batch summary emits beforeFormula and afterFormula on formula changes" {
+  let bytes = wb_p33_p34_build_zip([
+    (
+      "xl/worksheets/sheet1.xml",
+      "Sheet1",
+      wb_p33_sheet_xml(
+        "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>" +
+        "<row r=\"2\"><c r=\"A2\"><v>1</v></c><c r=\"B2\"><f>A2*2</f><v>2</v></c><c r=\"C2\"><f>1+1</f><v>2</v></c></row>",
+      ),
+    ),
+  ])
+  let session = Session::open(bytes, @archive.Budget::default())
+  defer session.close()
+  let sid = "xl/worksheets/sheet1.xml"
+  let cmds : Array[Json] = [
+    { "operation": "setXlsxCell", "sheet": sid, "address": "B2", "value": 2 },
+    {
+      "operation": "setXlsxCell",
+      "sheet": sid,
+      "address": "C2",
+      "value": "=4/2",
+    },
+  ]
+  let dry = session.execute_batch(0, "formula-summary", cmds, dry_run=true)
+  assert_true(dry.changed)
+  guard dry.summary is Object(sum) else { fail("expected object summary") }
+  guard sum.get("cells") is Some(Array(cells)) else {
+    fail("expected cells array")
+  }
+  assert_eq(cells.length(), 2)
+  guard cells[0] is Object(b2) else { fail("expected B2 object") }
+  assert_eq(b2.get("address"), Some(Json("B2")))
+  assert_eq(b2.get("beforeFormula"), Some(Json("=A2*2")))
+  assert_eq(b2.get("afterFormula"), Some(Json::null()))
+  guard cells[1] is Object(c2) else { fail("expected C2 object") }
+  assert_eq(c2.get("address"), Some(Json("C2")))
+  assert_eq(c2.get("beforeFormula"), Some(Json("=1+1")))
+  assert_eq(c2.get("afterFormula"), Some(Json("=4/2")))
+}

@@ -82,6 +82,11 @@ export interface AgentUsage {
   readonly totalTokens: number;
 }
 
+/**
+ * Streaming events emitted by model transports.
+ * Note: `tool_call` reports a model-proposed invocation only; it does not
+ * indicate that the host has executed or committed the tool.
+ */
 export type AgentStreamEvent =
   | { readonly type: "text_delta"; readonly delta: string }
   | { readonly type: "tool_call"; readonly toolCall: AgentToolCall }

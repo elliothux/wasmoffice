@@ -444,8 +444,85 @@ export function CopilotPanel({
                     : "Candidate Diff"}
                 </span>
               </div>
-              <div style={{ fontSize: "11px", color: palette.ink }}>
-                {state.pendingCandidate.diffSummary}
+              {state.pendingCandidate.diffSummary && (
+                <div style={{ fontSize: "11px", color: palette.inkMuted }}>
+                  {state.pendingCandidate.diffSummary}
+                </div>
+              )}
+              <div
+                data-copilot-candidate-diff="true"
+                data-copilot-diff-source={state.pendingCandidate.diffSource}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "3px",
+                  padding: "6px 7px",
+                  borderRadius: "6px",
+                  background: palette.surface,
+                  border: `1px solid ${palette.border}`,
+                  fontSize: "10px",
+                  color: palette.ink,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    color: palette.inkMuted,
+                    fontWeight: 500,
+                  }}
+                >
+                  <span>
+                    {state.pendingCandidate.diffSource === "engine-diff"
+                      ? "Engine diff"
+                      : state.pendingCandidate.diffSource === "command-preview"
+                        ? "Command preview"
+                        : "Unverified preview"}
+                  </span>
+                  <span>
+                    {state.pendingCandidate.preview.appliedSteps} step(s)
+                  </span>
+                </div>
+                {state.pendingCandidate.diffEntries.length === 0 ? (
+                  <div style={{ color: palette.warn }}>
+                    No structured change items returned by preview.
+                  </div>
+                ) : (
+                  state.pendingCandidate.diffEntries.map((entry, idx) => (
+                    <div
+                      key={`${entry.operation}_${idx}`}
+                      data-copilot-diff-entry="true"
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "1px",
+                        paddingTop: idx > 0 ? "3px" : 0,
+                        borderTop:
+                          idx > 0 ? `1px solid ${palette.border}` : "none",
+                        wordBreak: "break-word",
+                      }}
+                    >
+                      <span>{entry.detail}</span>
+                      {(entry.target ||
+                        entry.before !== undefined ||
+                        entry.after !== undefined) && (
+                        <span style={{ color: palette.inkMuted }}>
+                          {entry.target ? `${entry.target} · ` : ""}
+                          {entry.before !== undefined
+                            ? `"${entry.before}" → `
+                            : ""}
+                          {entry.after !== undefined ? `"${entry.after}"` : ""}
+                        </span>
+                      )}
+                    </div>
+                  ))
+                )}
+                {state.pendingCandidate.diffTruncated && (
+                  <div style={{ color: palette.inkSubtle }}>
+                    Preview list truncated; review full document before
+                    approving.
+                  </div>
+                )}
               </div>
               {state.pendingCandidate.trackingAuthor && (
                 <div style={{ fontSize: "10px", color: palette.inkMuted }}>

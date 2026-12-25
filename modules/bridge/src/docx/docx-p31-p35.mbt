@@ -181,9 +181,6 @@ let p31_p35_handlers : Map[
     let command : @proto.ExecuteBatchDocxRequest = @common.request(input)
     let dry_run = command.dryRun.unwrap_or(false)
     let revision = command.revision.value
-    if !dry_run && command.candidateId is Some(cid) {
-      ignore(context.candidates.take(cid, revision))
-    }
     let attachments : Array[Bytes] = match command.attachments {
       Some(slot) =>
         @common.unpack_indexed_attachments(
@@ -192,6 +189,48 @@ let p31_p35_handlers : Map[
       None => []
     }
     let profile = command.profile.map(p => p.value).unwrap_or(Map([]))
+    let options : Json = {
+      "label": Json(command.label),
+      "profile": @common.profile_to_json(profile),
+      "trackingAuthor": command.trackingAuthor
+      .map(Json::string)
+      .unwrap_or(Json::null()),
+      "trackingDate": command.trackingDate
+      .map(Json::string)
+      .unwrap_or(Json::null()),
+    }
+    let fingerprint = @common.candidate_fingerprint(
+      command.commands,
+      attachments,
+      options,
+    )
+    if !dry_run && command.candidateId is Some(cid) {
+      let cached = context.candidates.verify(cid, revision, fingerprint)
+      let recheck = session.execute_batch(
+        revision,
+        command.label,
+        command.commands,
+        context.probe,
+        profile,
+        images=Some(context.images),
+        attachments~,
+        dry_run=true,
+        tracking_author=command.trackingAuthor,
+        tracking_date=command.trackingDate,
+      )
+      let digest_ok = match recheck.candidateBytes {
+        Some(bytes) => @common.bytes_digest(bytes) == cached.output_digest
+        None => !cached.changed
+      }
+      guard recheck.error is None &&
+        recheck.changed == cached.changed &&
+        digest_ok else {
+        @failure.reject(
+          "candidate-mismatch", "Execution output diverges from previewed candidate; preview again",
+        )
+      }
+      context.candidates.remove(cid)
+    }
     let result = session.execute_batch(
       revision,
       command.label,
@@ -217,12 +256,20 @@ let p31_p35_handlers : Map[
     if dry_run {
       if result.error is None && result.candidateBytes is Some(cand_bytes) {
         out["candidateId"] = Json(
-          context.candidates.store(revision, cand_bytes, result.summary),
+          context.candidates.store(
+            revision,
+            cand_bytes,
+            result.summary,
+            fingerprint,
+            result.changed,
+          ),
         )
       }
     } else if result.committed {
       context.candidates.clear()
-      context.layout = None
+      if result.changed {
+        context.layout = None
+      }
     }
     if result.error is Some(err) {
       out["error"] = ToJson::to_json(err)
@@ -300,11 +347,15 @@ let p31_p35_handlers : Map[
       "rightRevision": diff.right_revision,
     }
   },
-  "getDocxDiffPage": (context, _session, input) => {
+  "getDocxDiffPage": (context, session, input) => {
     let command : @proto.GetDocxDiffPageRequest = @common.request(input)
-    context
-    .find_diff(command.diffId)
-    .page(command.offset.value, command.limit.value)
+    let diff = context.find_diff(command.diffId)
+    guard diff.left_revision == session.current_revision() else {
+      @failure.reject(
+        "stale-diff", "Document changed since diff was created; compare again",
+      )
+    }
+    diff.page(command.offset.value, command.limit.value)
   },
   "docxDiffGeometry": (context, session, input) => {
     let command : @proto.DocxDiffGeometryRequest = @common.request(input)
@@ -321,9 +372,13 @@ let p31_p35_handlers : Map[
         "stale-layout", "Diff geometry requires the current displayed layout",
       )
     }
-    context
-    .find_diff(command.diffId)
-    .diff_geometry(
+    let diff = context.find_diff(command.diffId)
+    guard diff.left_revision == revision else {
+      @failure.reject(
+        "stale-diff", "Document changed since diff was created; compare again",
+      )
+    }
+    diff.diff_geometry(
       command.itemId,
       session,
       layout,

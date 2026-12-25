@@ -27,33 +27,86 @@ priv struct TmplEmittedRow {
 }
 
 ///|
+priv struct TmplRowRange {
+  src_start : Int32
+  src_end : Int32
+  out_start : Int32
+}
+
+///|
 priv struct TmplSheetRowMap {
   has_loops : Bool
   max_src_row : Int32
   total_delta : Int32
   mapped_rows : Map[Int32, Array[Int32]]
+  blank_ranges : Array[TmplRowRange]
   loop_rows : Set[Int32]
 }
 
 ///|
-fn TmplSheetRowMap::rows_for(
-  self : TmplSheetRowMap,
-  src_row : Int32,
-) -> Array[Int32] {
-  match self.mapped_rows.get(src_row) {
-    Some(list) => list
-    None =>
-      if src_row > self.max_src_row {
-        let s = src_row + self.total_delta
-        if s >= 1 && s <= WorksheetRows {
-          [s]
-        } else {
-          []
-        }
-      } else {
-        []
-      }
+fn tmpl_update_bounds(
+  bounds : (Int32, Int32)?,
+  lo : Int32,
+  hi : Int32,
+) -> (Int32, Int32)? {
+  if lo > hi {
+    return bounds
   }
+  match bounds {
+    None => Some((lo, hi))
+    Some((mn, mx)) => Some((mn.min(lo), mx.max(hi)))
+  }
+}
+
+///|
+fn tmpl_bounds_from(
+  mapped_rows : Map[Int32, Array[Int32]],
+  blank_ranges : Array[TmplRowRange],
+  max_src_row : Int32,
+  total_delta : Int32,
+  lo : Int32,
+  hi : Int32,
+  frame : TmplIterFrame?,
+) -> (Int32, Int32)? {
+  if lo > hi {
+    return None
+  }
+  let mut bounds : (Int32, Int32)? = None
+  let capped = hi.min(max_src_row)
+  if lo <= capped {
+    for src_row, list in mapped_rows {
+      if src_row >= lo && src_row <= capped {
+        for m in list {
+          if frame is None ||
+            (m >= frame.unwrap().out_start && m <= frame.unwrap().out_end) {
+            bounds = tmpl_update_bounds(bounds, m, m)
+          }
+        }
+      }
+    }
+    for br in blank_ranges {
+      let ilo = lo.max(br.src_start)
+      let ihi = capped.min(br.src_end)
+      if ilo <= ihi {
+        let olo = br.out_start + (ilo - br.src_start)
+        let ohi = br.out_start + (ihi - br.src_start)
+        let (flo, fhi) = match frame {
+          None => (olo, ohi)
+          Some(f) => (olo.max(f.out_start), ohi.min(f.out_end))
+        }
+        bounds = tmpl_update_bounds(bounds, flo, fhi)
+      }
+    }
+  }
+  if hi > max_src_row && frame is None {
+    let ilo = lo.max(max_src_row + 1)
+    if ilo <= hi {
+      let olo = (ilo + total_delta).max(1)
+      let ohi = (hi + total_delta).min(WorksheetRows)
+      bounds = tmpl_update_bounds(bounds, olo, ohi)
+    }
+  }
+  bounds
 }
 
 ///|
@@ -66,31 +119,30 @@ fn TmplSheetRowMap::touches_loop(
 }
 
 ///|
-fn TmplSheetRowMap::collect_emitted(
+fn TmplSheetRowMap::emitted_bounds(
   self : TmplSheetRowMap,
   lo : Int32,
   hi : Int32,
   frame : TmplIterFrame?,
-) -> Array[Int32] {
-  let out : Array[Int32] = []
-  let capped = hi.min(self.max_src_row)
-  for r = lo; r <= capped; r = r + 1 {
-    for m in self.rows_for(r) {
-      if frame is None ||
-        (m >= frame.unwrap().out_start && m <= frame.unwrap().out_end) {
-        out.push(m)
-      }
-    }
-  }
-  if hi > self.max_src_row && frame is None {
-    for r in [lo.max(self.max_src_row + 1), hi] {
-      let s = r + self.total_delta
-      if s >= 1 && s <= WorksheetRows {
-        out.push(s)
-      }
-    }
-  }
-  out
+) -> (Int32, Int32)? {
+  tmpl_bounds_from(
+    self.mapped_rows,
+    self.blank_ranges,
+    self.max_src_row,
+    self.total_delta,
+    lo,
+    hi,
+    frame,
+  )
+}
+
+///|
+fn TmplSheetRowMap::first_emitted(
+  self : TmplSheetRowMap,
+  src_row : Int32,
+  frame : TmplIterFrame?,
+) -> Int32? {
+  self.emitted_bounds(src_row, src_row, frame).map(b => b.0)
 }
 
 ///|
@@ -98,9 +150,8 @@ fn TmplSheetRowMap::map_static_row(
   self : TmplSheetRowMap,
   src_row : Int32,
 ) -> Int32? {
-  let direct = self.rows_for(src_row)
-  if !direct.is_empty() {
-    return Some(direct[0])
+  if self.first_emitted(src_row, None) is Some(direct) {
+    return Some(direct)
   }
   if src_row > self.max_src_row {
     let s = src_row + self.total_delta
@@ -110,6 +161,15 @@ fn TmplSheetRowMap::map_static_row(
   for r, list in self.mapped_rows {
     if r < src_row && !list.is_empty() {
       let last = list[list.length() - 1]
+      if best is None || last > best.unwrap() {
+        best = Some(last)
+      }
+    }
+  }
+  for br in self.blank_ranges {
+    if br.src_start < src_row {
+      let hi = br.src_end.min(src_row - 1)
+      let last = br.out_start + (hi - br.src_start)
       if best is None || last > best.unwrap() {
         best = Some(last)
       }
@@ -130,21 +190,6 @@ fn tmpl_find_enclosing_frame(
     }
   }
   None
-}
-
-///|
-fn tmpl_row_bounds(values : Array[Int32]) -> (Int32, Int32) {
-  let mut mn = values[0]
-  let mut mx = values[0]
-  for v in values {
-    if v < mn {
-      mn = v
-    }
-    if v > mx {
-      mx = v
-    }
-  }
-  (mn, mx)
 }
 
 ///|
@@ -246,14 +291,9 @@ fn tmpl_rewrite_formula(
         } else {
           None
         }
-        let emitted = row_map.collect_emitted(
-          fa.address.row,
-          fa.address.row,
-          frame,
-        )
-        let (sp, repl) = match emitted {
-          [] => (spans[prefix_idx].0, "#REF!")
-          [only, ..] =>
+        let (sp, repl) = match row_map.first_emitted(fa.address.row, frame) {
+          None => (spans[prefix_idx].0, "#REF!")
+          Some(only) =>
             (
               spans[first_idx].0,
               FormulaAddress::{ ..fa, address: { ..fa.address, row: only, }, }.source(),
@@ -277,12 +317,9 @@ fn tmpl_rewrite_formula(
         }
         let (new_top, new_bot, collapsed) = if frame is Some(_) ||
           row_map.touches_loop(lo, hi) {
-          let emitted = row_map.collect_emitted(lo, hi, frame)
-          if emitted.is_empty() {
-            (0, 0, true)
-          } else {
-            let (mn, mx) = tmpl_row_bounds(emitted)
-            (mn, mx, false)
+          match row_map.emitted_bounds(lo, hi, frame) {
+            None => (0, 0, true)
+            Some((mn, mx)) => (mn, mx, false)
           }
         } else {
           let t = if fa.fixed_row {
@@ -399,12 +436,10 @@ fn tmpl_cloned_cell_xml(
 
 ///|
 fn tmpl_remap_range(row_map : TmplSheetRowMap, range : Range) -> Range? {
-  let emitted = row_map.collect_emitted(range.top, range.bottom, None)
-  if emitted.is_empty() {
-    return None
+  match row_map.emitted_bounds(range.top, range.bottom, None) {
+    None => None
+    Some((mn, mx)) => Some({ ..range, top: mn, bottom: mx, })
   }
-  let (mn, mx) = tmpl_row_bounds(emitted)
-  Some({ ..range, top: mn, bottom: mx, })
 }
 
 ///|
@@ -584,6 +619,8 @@ fn tmpl_clone_merges_in_frame(
   lp : XlsxTemplateLoop,
   frame : TmplIterFrame,
   mapped_rows : Map[Int32, Array[Int32]],
+  blank_ranges : Array[TmplRowRange],
+  max_src_row : Int32,
   emitted_merges : Array[Range],
 ) -> Unit {
   for merge in merges {
@@ -593,19 +630,19 @@ fn tmpl_clone_merges_in_frame(
     if merge.top >= lp.bodyStartRow &&
       merge.bottom <= lp.bodyEndRow &&
       !in_child {
-      let mapped : Array[Int32] = []
-      for mr = merge.top; mr <= merge.bottom; mr = mr + 1 {
-        for out_r in mapped_rows.get(mr).unwrap_or([]) {
-          if out_r >= frame.out_start && out_r <= frame.out_end {
-            mapped.push(out_r)
-          }
-        }
-      }
-      if !mapped.is_empty() {
-        let (mt, mb) = tmpl_row_bounds(mapped)
-        if mt != mb || merge.left != merge.right {
+      match
+        tmpl_bounds_from(
+          mapped_rows,
+          blank_ranges,
+          max_src_row,
+          0,
+          merge.top,
+          merge.bottom,
+          Some(frame),
+        ) {
+        Some((mt, mb)) if mt != mb || merge.left != merge.right =>
           emitted_merges.push({ ..merge, top: mt, bottom: mb, })
-        }
+        _ => ()
       }
     }
   }
@@ -647,6 +684,7 @@ fn tmpl_expand_sheet(
     tmpl_by_addr[(tc.anchor.row, tc.anchor.col)] = tc
   }
   let mapped_rows : Map[Int32, Array[Int32]] = Map([])
+  let blank_ranges : Array[TmplRowRange] = []
   let loop_rows : Set[Int32] = Set([])
   for lp in tmpl_sheet.loops {
     for r = lp.openRow; r <= lp.closeRow; r = r + 1 {
@@ -724,6 +762,8 @@ fn tmpl_expand_sheet(
               lp,
               frame,
               mapped_rows,
+              blank_ranges,
+              max_src_row,
               emitted_merges,
             )
           } else {
@@ -736,7 +776,35 @@ fn tmpl_expand_sheet(
       let row_node_id = sheet.rows.get(r)
       let row_cells = cells_by_row.get(r).unwrap_or([])
       if row_node_id is None && row_cells.is_empty() {
-        r += 1
+        let gap_limit = if loop_idx < loops.length() {
+          end_row.min(loops[loop_idx].openRow - 1)
+        } else {
+          end_row
+        }
+        let mut gap_end = r
+        while gap_end < gap_limit {
+          let next_r = gap_end + 1
+          if sheet.rows.get(next_r) is None &&
+            cells_by_row.get(next_r).unwrap_or([]).is_empty() {
+            gap_end = next_r
+          } else {
+            break
+          }
+        }
+        let gap_len = gap_end - r + 1
+        guard next_out_row.val.to_int64() + gap_len.to_int64() - 1L <=
+          WorksheetRows.to_int64() else {
+          @failure.reject(
+            "limit-exceeded", "Expanded template rows exceed worksheet row limit",
+          )
+        }
+        blank_ranges.push({
+          src_start: r,
+          src_end: gap_end,
+          out_start: next_out_row.val,
+        })
+        next_out_row.val += gap_len
+        r = gap_end + 1
         continue
       }
       if !frames.is_empty() {
@@ -806,6 +874,7 @@ fn tmpl_expand_sheet(
     max_src_row,
     total_delta: next_out_row.val - 1 - max_src_row,
     mapped_rows,
+    blank_ranges,
     loop_rows,
   }
   for merge in sheet.merges {

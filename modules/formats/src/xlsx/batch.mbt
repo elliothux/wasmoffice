@@ -8,6 +8,9 @@ const MaxXlsxBatchLabelUnits : Int32 = 256
 const MaxXlsxBatchSummaryCells : Int32 = 64
 
 ///|
+const MaxXlsxBatchHistoryPayloadBytes : Int64 = 4194304L
+
+///|
 #derive(ToJson, Debug)
 pub(all) struct XlsxBatchStepError {
   stepIndex : Int32
@@ -172,9 +175,10 @@ fn Session::fork_batch_candidate(
     content_revision: self.content_revision,
     read_cache: None,
     measured_rows,
-    history: self.history.copy(),
-    redo: self.redo.copy(),
-    history_bytes: self.history_bytes,
+    history: [],
+    redo: [],
+    history_bytes: 0,
+    capture_batch_history: true,
     read_only: self.read_only,
     calculation: self.calculation,
     chart_bindings: None,
@@ -261,17 +265,31 @@ fn xlsx_batch_build_summary(
       let ac = a_sheet.cells.get(key)
       let bv = bc.map(c => c.value).unwrap_or(Blank)
       let av = ac.map(c => c.value).unwrap_or(Blank)
+      let bf = bc.bind(c => c.formula)
+      let af = ac.bind(c => c.formula)
+      let formula_changed = bf != af
       if bv != av ||
-        bc.bind(c => c.formula) != ac.bind(c => c.formula) ||
+        formula_changed ||
         bc.map(c => c.style).unwrap_or(0) != ac.map(c => c.style).unwrap_or(0) {
         changed_cells += 1
         if cell_items.length() < MaxXlsxBatchSummaryCells {
-          cell_items.push({
-            "sheetId": a_sheet.id,
-            "address": key,
-            "before": bv.to_json(),
-            "after": av.to_json(),
-          })
+          let entry : Map[String, Json] = Map([
+            ("sheetId", Json(a_sheet.id)),
+            ("address", Json(key)),
+            ("before", bv.to_json()),
+            ("after", av.to_json()),
+          ])
+          if formula_changed {
+            entry["beforeFormula"] = match bf {
+              Some(f) => Json(if f.has_prefix("=") { f } else { "=" + f })
+              None => Json::null()
+            }
+            entry["afterFormula"] = match af {
+              Some(f) => Json(if f.has_prefix("=") { f } else { "=" + f })
+              None => Json::null()
+            }
+          }
+          cell_items.push(Json::object(entry))
         } else {
           truncated = true
         }
@@ -332,10 +350,26 @@ fn xlsx_batch_error_result(
 }
 
 ///|
+fn xlsx_batch_entry_bytes(entry : History) -> (Int64, Int64) {
+  let payload = entry.edits
+    .iter()
+    .fold(init=0L, (s, e) => s + e.1.payload_bytes()) +
+    entry.created_parts
+    .values()
+    .fold(init=0L, (s, d) => s + d.source().length().to_int64() * 2L) +
+    entry.removed
+    .values()
+    .fold(init=0L, (s, d) => s + d.source().length().to_int64() * 2L)
+  let media = entry.added_media
+    .values()
+    .fold(init=0L, (s, b) => s + b.length().to_int64())
+  (payload, media)
+}
+
+///|
 fn xlsx_batch_merge_history(
   before : Session,
   candidate : Session,
-  base_history_len : Int32,
   before_selection : SelectionSnapshot,
   after_selection : SelectionSnapshot,
 ) -> History raise @failure.Failure {
@@ -343,8 +377,7 @@ fn xlsx_batch_merge_history(
   let created_parts : Map[String, @xml.Document] = Map([])
   let removed : Map[String, @xml.Document] = Map([])
   let added_media : Map[String, Bytes] = Map([])
-  for i = base_history_len; i < candidate.history.length(); i = i + 1 {
-    let step = candidate.history[i]
+  for step in candidate.history {
     guard step.sparse_deltas.is_empty() &&
       step.created is None &&
       step.deleted is None else {
@@ -398,7 +431,7 @@ fn xlsx_batch_merge_history(
     volatile_history_bytes(after_volatile) +
     before_selection.history_bytes() +
     after_selection.history_bytes()
-  guard payload <= 4194304L else {
+  guard payload <= MaxXlsxBatchHistoryPayloadBytes else {
     @failure.reject(
       "limit-exceeded", "Batch edit exceeds history payload budget",
     )
@@ -407,7 +440,7 @@ fn xlsx_batch_merge_history(
     .values()
     .fold(init=0L, (s, b) => s + b.length().to_int64())
   let retained = payload + media_bytes
-  guard retained <= (4194304 + ImageInputBytes).to_int64() else {
+  guard retained <= MaxXlsxBatchHistoryPayloadBytes + ImageInputBytes.to_int64() else {
     @failure.reject("limit-exceeded", "Batch edit exceeds media history budget")
   }
   {
@@ -515,10 +548,13 @@ pub fn Session::execute_batch(
   }
   let before_selection = self.selection_snapshot()
   let candidate = self.fork_batch_candidate(font_context)
-  let base_history_len = candidate.history.length()
+  let media_limit = MaxXlsxBatchHistoryPayloadBytes + ImageInputBytes.to_int64()
+  let mut accumulated_payload : Int64 = 0L
+  let mut accumulated_media : Int64 = 0L
   for idx, step in parsed {
     let (op, obj) = step
     let part = "commands[\{idx}]"
+    let prev_history = candidate.history.length()
     xlsx_batch_apply_step(candidate, op, obj, part) catch {
       @failure.Failure(code~, message~, part=err_part, offset~) =>
         return xlsx_batch_error_result(
@@ -542,8 +578,73 @@ pub fn Session::execute_batch(
           },
         )
     }
+    for h_idx = prev_history
+        h_idx < candidate.history.length()
+        h_idx = h_idx + 1 {
+      let (step_payload, step_media) = xlsx_batch_entry_bytes(
+        candidate.history[h_idx],
+      )
+      accumulated_payload += step_payload
+      accumulated_media += step_media
+    }
+    if accumulated_payload > MaxXlsxBatchHistoryPayloadBytes {
+      return xlsx_batch_error_result(
+        self,
+        dry_run,
+        label,
+        commands.length(),
+        idx,
+        op,
+        "limit-exceeded",
+        "Batch edit exceeds history payload budget",
+        part,
+        idx,
+      )
+    }
+    if accumulated_payload + accumulated_media > media_limit {
+      return xlsx_batch_error_result(
+        self,
+        dry_run,
+        label,
+        commands.length(),
+        idx,
+        op,
+        "limit-exceeded",
+        "Batch edit exceeds media history budget",
+        part,
+        idx,
+      )
+    }
   }
   let changed = xlsx_batch_net_changed(self, candidate)
+  let after_selection = candidate.selection_snapshot()
+  let merged_entry = if changed {
+    Some(
+      xlsx_batch_merge_history(
+        self, candidate, before_selection, after_selection,
+      ) catch {
+        @failure.Failure(code~, message~, part=err_part, offset~) =>
+          return xlsx_batch_error_result(
+            self,
+            dry_run,
+            label,
+            commands.length(),
+            0,
+            "",
+            code,
+            message,
+            err_part,
+            if offset < 0 {
+              0
+            } else {
+              offset
+            },
+          )
+      },
+    )
+  } else {
+    None
+  }
   let summary = xlsx_batch_build_summary(
     label,
     commands.length(),
@@ -571,7 +672,7 @@ pub fn Session::execute_batch(
     }
   }
   self.check_revision(revision)
-  if !changed {
+  guard merged_entry is Some(entry) else {
     return {
       committed: true,
       dryRun: false,
@@ -587,28 +688,6 @@ pub fn Session::execute_batch(
   }
   guard self.revision < 2147483647 else {
     @failure.reject("limit-exceeded", "Workbook revision exhausted")
-  }
-  let after_selection = candidate.selection_snapshot()
-  let entry = xlsx_batch_merge_history(
-    self, candidate, base_history_len, before_selection, after_selection,
-  ) catch {
-    @failure.Failure(code~, message~, part=err_part, offset~) =>
-      return xlsx_batch_error_result(
-        self,
-        false,
-        label,
-        commands.length(),
-        0,
-        "",
-        code,
-        message,
-        err_part,
-        if offset < 0 {
-          0
-        } else {
-          offset
-        },
-      )
   }
   self.validate(
     candidate.sheets,

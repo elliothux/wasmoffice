@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import {
   DocumentError,
@@ -33,18 +33,21 @@ import {
   assertReaderVersionSnapshot,
   assertValidByteBudget,
   checkAborted,
+  isFileHandle,
   isRandomAccessReader,
   maxNodeByteBudget,
   prepareOpenInput,
   resolveLocalPath,
   snapshotReaderVersion,
   wrapVersionedReader,
+  type ImportedSourceIdentity,
   type NodeCallOptions,
   type NodeFontSource,
   type NodeOpenInput,
 } from "./io.js";
 import { Pdf } from "./pdf.js";
 import {
+  attachSessionImportedSourceIdentity,
   attachSessionQuickReport,
   type NodeOpenWithPluginsOptions,
   type NodeSessionHandle,
@@ -758,7 +761,41 @@ export async function openDocument(
   }
 
   let doc: OfficeDocumentSession;
+  let importedSource: ImportedSourceIdentity | undefined;
   if (markupKind !== undefined) {
+    if (localPath !== undefined && beforeStat !== undefined) {
+      const realPath = await realpath(localPath);
+      const realStat = await stat(realPath);
+      if (
+        realStat.dev !== beforeStat.dev ||
+        realStat.ino !== beforeStat.ino ||
+        realStat.mtimeMs !== beforeStat.mtimeMs ||
+        realStat.size !== beforeStat.size
+      ) {
+        throw new DocumentError(
+          "conflict",
+          `Source file changed between inspect and open: ${localPath}`,
+          "",
+          -1,
+          "open",
+          { resource: localPath },
+        );
+      }
+      importedSource = {
+        path: localPath,
+        realPath,
+        dev: beforeStat.dev,
+        ino: beforeStat.ino,
+      };
+    } else if (isFileHandle(input)) {
+      const handleStat = await input.stat();
+      importedSource = {
+        path: "",
+        realPath: "",
+        dev: handleStat.dev,
+        ino: handleStat.ino,
+      };
+    }
     const maxBytes =
       options?.maxBytes !== undefined
         ? assertValidByteBudget(options.maxBytes, "maxBytes")
@@ -798,6 +835,9 @@ export async function openDocument(
       ...(options?.plugins !== undefined ? { plugins: options.plugins } : {}),
     };
     doc = await Docx.importMarkup(bytes, importOpts);
+    if (importedSource !== undefined) {
+      attachSessionImportedSourceIdentity(doc, importedSource);
+    }
   } else {
     if (
       !canOpenQuickReport(quick, options?.password) ||
@@ -825,12 +865,17 @@ export async function openDocument(
   }
   if (localPath !== undefined && beforeStat !== undefined) {
     const postStat = await stat(localPath).catch(() => undefined);
+    const postRealPath =
+      importedSource !== undefined
+        ? await realpath(localPath).catch(() => undefined)
+        : undefined;
     if (
       !postStat ||
       postStat.dev !== beforeStat.dev ||
       postStat.ino !== beforeStat.ino ||
       postStat.mtimeMs !== beforeStat.mtimeMs ||
-      postStat.size !== beforeStat.size
+      postStat.size !== beforeStat.size ||
+      (importedSource !== undefined && postRealPath !== importedSource.realPath)
     ) {
       await doc.close().catch(() => undefined);
       throw new DocumentError(

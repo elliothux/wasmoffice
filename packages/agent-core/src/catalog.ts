@@ -647,9 +647,13 @@ function assertWorkspacePaths(
   }
 }
 
+export function measureSerializedBytes(value: unknown): number {
+  const serialized = JSON.stringify(value ?? null) ?? "null";
+  return textEncoder.encode(serialized).byteLength;
+}
+
 function measureOutputBytes(result: ToolExecutionResult): number {
-  const serialized = JSON.stringify(result.data ?? null) ?? "null";
-  const measured = textEncoder.encode(serialized).byteLength;
+  const measured = measureSerializedBytes(result.data);
   return result.outputBytes !== undefined
     ? Math.max(measured, result.outputBytes)
     : measured;
@@ -894,6 +898,9 @@ export class ToolCatalog {
             name,
             bytes,
             maxOutputBytes: context.policy.maxOutputBytes,
+            ...(result.receipt?.committed === true
+              ? { committed: true, receipt: result.receipt }
+              : {}),
           },
           retryable: false,
         },

@@ -484,12 +484,46 @@ impl Session {
             }
         };
 
-        let raw_result = self.call_maybe_ranged(
-            &render_req,
-            &[],
-            source_reader.as_deref_mut(),
-            cancel,
-        )?;
+        let (raw_result, scene_result) = {
+            let mut inner = self.lock_inner()?;
+            let raw = inner.call_maybe_ranged(
+                format,
+                &render_req,
+                &[],
+                source_reader.as_deref_mut(),
+                cancel,
+            )?;
+            let layout_id = if format == Format::Pdf {
+                raw.get("meta")
+                    .and_then(|m| m.get("layoutId"))
+                    .and_then(Value::as_i64)
+                    .filter(|&id| id >= 0)
+            } else {
+                None
+            };
+            let take = (|| -> Result<Vec<u8>, HostError> {
+                if let Some(tok) = cancel {
+                    tok.check()?;
+                }
+                let scene_slot = raw
+                    .get("sceneSlot")
+                    .and_then(Value::as_i64)
+                    .and_then(|v| i32::try_from(v).ok())
+                    .ok_or_else(|| {
+                        HostError::input("invalid-scene", "Render response missing sceneSlot")
+                    })?;
+                inner
+                    .take_required_output(scene_slot, "Render scene")
+                    .map_err(|e| HostError::input("invalid-scene", e.message))
+            })();
+            if take.is_err() {
+                if let Some(id) = layout_id {
+                    let _ = inner.call_json(&json!({ "operation": "releasePdfView", "layoutId": id }), &[]);
+                }
+            }
+            (raw, take)
+        };
+        let scene_vec = scene_result?;
         let meta = raw_result
             .get("meta")
             .filter(|v| v.is_object())
@@ -505,21 +539,6 @@ impl Session {
             None
         };
         let mut pdf_guard = PdfLayoutGuard::new(self, pdf_layout_id);
-
-        if let Some(tok) = cancel {
-            tok.check()?;
-        }
-
-        let scene_slot = raw_result
-            .get("sceneSlot")
-            .and_then(Value::as_i64)
-            .and_then(|v| i32::try_from(v).ok())
-            .ok_or_else(|| {
-                HostError::input("invalid-scene", "Render response missing sceneSlot")
-            })?;
-        let scene_vec = self.take_output(scene_slot)?.ok_or_else(|| {
-            HostError::input("invalid-scene", "Render scene slot was empty or already consumed")
-        })?;
         if let Some(max_scene) = request.max_scene_bytes {
             if scene_vec.len() > max_scene {
                 return Err(HostError::budget(
@@ -745,7 +764,7 @@ impl Session {
                 let cap_i32 = per_image_cap as i32;
                 let (width, height, rgba) = match format {
                     Format::Docx => {
-                        let res = self.call_maybe_ranged(
+                        let (res, bytes) = self.call_maybe_ranged_take_output(
                             &json!({
                                 "operation": "decodeDocxImageRgba",
                                 "key": img_meta.key,
@@ -754,11 +773,13 @@ impl Session {
                             &[],
                             source_reader.as_deref_mut(),
                             cancel,
+                            "bytes",
+                            "Image decode",
                         )?;
-                        read_decoded_rgba(self, &res, &img_meta.key)?
+                        validate_decoded_rgba(&res, bytes, &img_meta.key)?
                     }
                     Format::Xlsx => {
-                        let res = self.call_maybe_ranged(
+                        let (res, bytes) = self.call_maybe_ranged_take_output(
                             &json!({
                                 "operation": "decodeXlsxImageRgba",
                                 "key": img_meta.key,
@@ -767,11 +788,13 @@ impl Session {
                             &[],
                             source_reader.as_deref_mut(),
                             cancel,
+                            "bytes",
+                            "Image decode",
                         )?;
-                        read_decoded_rgba(self, &res, &img_meta.key)?
+                        validate_decoded_rgba(&res, bytes, &img_meta.key)?
                     }
                     Format::Pptx => {
-                        let res = self.call_maybe_ranged(
+                        let (res, bytes) = self.call_maybe_ranged_take_output(
                             &json!({
                                 "operation": "decodePptxImageRgba",
                                 "key": img_meta.key,
@@ -780,14 +803,18 @@ impl Session {
                             &[],
                             source_reader.as_deref_mut(),
                             cancel,
+                            "bytes",
+                            "Image decode",
                         )?;
-                        read_decoded_rgba(self, &res, &img_meta.key)?
+                        validate_decoded_rgba(&res, bytes, &img_meta.key)?
                     }
                     Format::Pdf => {
                         let lid = active_pdf_layout_id.ok_or_else(|| {
                             HostError::internal("missing-layout-id", "PDF image decode missing layoutId")
                         })?;
-                        let res = self.call_maybe_ranged(
+                        let mut inner = self.lock_inner()?;
+                        let res = inner.call_maybe_ranged(
+                            format,
                             &json!({
                                 "operation": "imagePdf",
                                 "layoutId": lid,
@@ -808,7 +835,21 @@ impl Session {
                                 ),
                             ));
                         }
-                        read_decoded_rgba(self, &res, &img_meta.key)?
+                        let slot = res
+                            .get("bytes")
+                            .and_then(Value::as_i64)
+                            .and_then(|v| i32::try_from(v).ok())
+                            .ok_or_else(|| {
+                                HostError::input(
+                                    "invalid-image",
+                                    format!("Missing image byte slot for \"{}\"", img_meta.key),
+                                )
+                            })?;
+                        let bytes = inner
+                            .take_required_output(slot, "Image decode")
+                            .map_err(|e| HostError::input("invalid-image", e.message))?;
+                        drop(inner);
+                        validate_decoded_rgba(&res, bytes, &img_meta.key)?
                     }
                     Format::Inspect => unreachable!(),
                 };
@@ -849,9 +890,9 @@ impl Session {
     }
 }
 
-fn read_decoded_rgba(
-    session: &Session,
+fn validate_decoded_rgba(
     res: &Value,
+    rgba: Vec<u8>,
     key: &str,
 ) -> Result<(u32, u32, Vec<u8>), HostError> {
     let width = res
@@ -870,16 +911,6 @@ fn read_decoded_rgba(
         .ok_or_else(|| {
             HostError::input("invalid-image", format!("Invalid image height for \"{key}\""))
         })?;
-    let slot = res
-        .get("bytes")
-        .and_then(Value::as_i64)
-        .and_then(|v| i32::try_from(v).ok())
-        .ok_or_else(|| {
-            HostError::input("invalid-image", format!("Missing image byte slot for \"{key}\""))
-        })?;
-    let rgba = session.take_output(slot)?.ok_or_else(|| {
-        HostError::input("invalid-image", format!("Empty image byte slot for \"{key}\""))
-    })?;
     let expected = usize::try_from(
         u64::from(width)
             .checked_mul(u64::from(height))

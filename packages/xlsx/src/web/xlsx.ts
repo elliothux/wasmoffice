@@ -244,6 +244,9 @@ const viewCommands = new Set<XlsxCommand["operation"]>([
   "compareXlsx",
   "getXlsxDiffPage",
   "closeXlsxDiff",
+  "outlineXlsx",
+  "readXlsxScope",
+  "auditXlsx",
 ]);
 
 const maxBlobSaveBytes = 64 * 1024 * 1024;

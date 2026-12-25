@@ -12,6 +12,7 @@ import {
   saveChunksAtomically,
   validateSaveDestination,
   writeChunksToTarget,
+  type ImportedSourceIdentity,
   type NodeCallOptions,
   type NodeOpenInput,
   type NodeSaveBytesOptions,
@@ -42,6 +43,7 @@ import {
   hasProfileOverride,
   openStreamCallbacks,
   pullStreamBytes,
+  runEntryWithRangeRequestLimit,
   sha256Hex,
   waitForQueueTurn,
   type ExclusiveSession,
@@ -97,6 +99,13 @@ export function attachSessionQuickReport(
   sessionOwnerHandles.get(owner)?.setQuickReport(report);
 }
 
+export function attachSessionImportedSourceIdentity(
+  owner: object,
+  identity: ImportedSourceIdentity,
+): void {
+  sessionOwnerHandles.get(owner)?.setImportedSourceIdentity(identity);
+}
+
 /** Per-session FIFO queue and lifecycle manager backed by the bounded worker pool. */
 export class NodeSessionHandle {
   private readonly slot: WorkerSlot;
@@ -107,6 +116,7 @@ export class NodeSessionHandle {
   readonly sourceSize: number | undefined;
   private readonly readerEntry: RegisteredReader | undefined;
   private readonly sourceIdentity: SourceFileIdentity | undefined;
+  private _importedSourceIdentity: ImportedSourceIdentity | undefined;
   private readonly savedIdentities = new Map<string, StatSnapshot>();
   private readonly cleanupInput: (() => Promise<void>) | undefined;
   private readonly pluginHost: NodePluginHost | undefined;
@@ -164,6 +174,19 @@ export class NodeSessionHandle {
     this._quickReport = report;
   }
 
+  setImportedSourceIdentity(identity: ImportedSourceIdentity): void {
+    if (this._importedSourceIdentity !== undefined) {
+      throw new DocumentError(
+        "invalid-operation",
+        "Imported source identity is already set and cannot be changed",
+        "",
+        -1,
+        "open",
+      );
+    }
+    this._importedSourceIdentity = Object.freeze({ ...identity });
+  }
+
   get isRanged(): boolean {
     return this.readerEntry !== undefined;
   }
@@ -178,37 +201,14 @@ export class NodeSessionHandle {
     };
   }
 
-  async runWithRangeRequestLimit<T>(
+  runWithRangeRequestLimit<T>(
     limit: number,
     fn: () => Promise<T>,
   ): Promise<
     | { readonly exceeded: false; readonly value: T }
     | { readonly exceeded: true; readonly error: DocumentError }
   > {
-    const entry = this.readerEntry;
-    if (!entry) return { exceeded: false, value: await fn() };
-    const prevLimit = entry.rangeRequestLimit;
-    const prevUsed = entry.rangeRequestUsed;
-    const prevExceeded = entry.rangeRequestExceeded;
-    entry.rangeRequestLimit = limit;
-    entry.rangeRequestUsed = 0;
-    entry.rangeRequestExceeded = false;
-    try {
-      return { exceeded: false, value: await fn() };
-    } catch (error) {
-      if (
-        entry.rangeRequestExceeded &&
-        error instanceof DocumentError &&
-        error.code === "probe-budget-exceeded"
-      ) {
-        return { exceeded: true, error };
-      }
-      throw error;
-    } finally {
-      entry.rangeRequestLimit = prevLimit;
-      entry.rangeRequestUsed = prevUsed;
-      entry.rangeRequestExceeded = prevExceeded;
-    }
+    return runEntryWithRangeRequestLimit(this.readerEntry, limit, fn);
   }
 
   assertOpen(): void {
@@ -302,7 +302,7 @@ export class NodeSessionHandle {
     const rev = extractRevision(reply.result?.query) ?? 0;
     return {
       handle: new NodeSessionHandle(
-        // Imported markup never retains source file identity so overwrite is impossible.
+        // Imported markup has no writable sourceIdentity; openDocument attaches immutable importedSourceIdentity.
         slot,
         reply.sessionId,
         "docx",
@@ -911,6 +911,7 @@ export class NodeSessionHandle {
         options?.overwrite ?? false,
         this.sourceIdentity,
         this.savedIdentities,
+        this._importedSourceIdentity,
       );
       if (this.pluginHost?.hasBeforeSave) {
         const bytes = await this.pullBytesUnlocked(

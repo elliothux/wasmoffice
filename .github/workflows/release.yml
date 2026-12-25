@@ -166,7 +166,43 @@ jobs:
           set -euo pipefail
           STAGING="$(mktemp -d)"
           trap 'rm -rf "${STAGING}"' EXIT
-          for name in wasm web-core ui docx xlsx pptx pdf node react ai-review agent-core agent-mcp copilot dsh-wasmoffice; do
+          packages=(wasm web-core ui docx xlsx pptx pdf node react ai-review agent-core agent-mcp copilot dsh-wasmoffice)
+          if [[ "${DRY_RUN}" != "true" ]]; then
+            published_pkgs=()
+            missing_pkgs=()
+            for name in "${packages[@]}"; do
+              pkg="@wasmoffice/${name}"
+              err_file="${STAGING}/${name}.npm-view.err"
+              if existing="$(npm view "${pkg}@${SDK_VERSION}" version 2>"${err_file}")"; then
+                existing="$(printf '%s' "${existing}" | tr -d '[:space:]')"
+                if [[ "${existing}" == "${SDK_VERSION}" ]]; then
+                  published_pkgs+=("${pkg}")
+                else
+                  echo "Unexpected npm view result for ${pkg}@${SDK_VERSION}: '${existing}'" >&2
+                  exit 1
+                fi
+              else
+                err_text="$(cat "${err_file}")"
+                if [[ "${err_text}" == *"E404"* || "${err_text}" == *"404 Not Found"* || "${err_text}" == *"is not in this registry"* ]]; then
+                  missing_pkgs+=("${pkg}")
+                else
+                  echo "Failed to query npm registry for ${pkg}@${SDK_VERSION}: ${err_text}" >&2
+                  exit 1
+                fi
+              fi
+            done
+            if [[ ${#published_pkgs[@]} -gt 0 && ${#missing_pkgs[@]} -gt 0 ]]; then
+              echo "Refusing mixed-version publish for ${SDK_VERSION}." >&2
+              echo "Already published (${#published_pkgs[@]}/${#packages[@]}): ${published_pkgs[*]}" >&2
+              echo "Not yet published (${#missing_pkgs[@]}/${#packages[@]}): ${missing_pkgs[*]}" >&2
+              exit 1
+            fi
+            if [[ ${#published_pkgs[@]} -eq ${#packages[@]} ]]; then
+              echo "=== All ${#packages[@]} @wasmoffice/* packages are already published at ${SDK_VERSION}; skipping publish ==="
+              exit 0
+            fi
+          fi
+          for name in "${packages[@]}"; do
             pkg="@wasmoffice/${name}"
             tgz="${PWD}/.temp/p24/tarballs/wasmoffice-${name}-${SDK_VERSION}.tgz"
             test -f "${tgz}"
@@ -185,11 +221,6 @@ jobs:
               echo "=== Dry-run publish ${pkg}@${SDK_VERSION} ==="
               (cd "${dir}/package" && npm publish --access public --dry-run)
             else
-              existing="$(npm view "${pkg}@${SDK_VERSION}" version 2>/dev/null || true)"
-              if [[ "${existing}" == "${SDK_VERSION}" ]]; then
-                echo "=== Skipping ${pkg}@${SDK_VERSION} (already published) ==="
-                continue
-              fi
               echo "=== Publishing ${pkg}@${SDK_VERSION} ==="
               (cd "${dir}/package" && npm publish --access public --provenance)
             fi

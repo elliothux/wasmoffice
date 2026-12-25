@@ -30,12 +30,12 @@ pub struct TransactionJournal {
 }
 
 impl TransactionJournal {
-    /// Atomically persist this journal as UTF-8 JSON.
-    pub fn write_atomic(&self, path: &Path) -> Result<(), HostError> {
+    /// Atomically persist this journal as UTF-8 JSON, honoring the explicit overwrite policy.
+    pub fn write_atomic(&self, path: &Path, force: bool) -> Result<(), HostError> {
         let json = serde_json::to_vec_pretty(self).map_err(|e| {
             HostError::internal("journal-serialize", format!("Failed to serialize journal: {e}"))
         })?;
-        atomic_write_bytes(None, path, &json, "json", &WriteOptions { force: true })
+        atomic_write_bytes(None, path, &json, "json", &WriteOptions { force })
     }
 
     /// Load a journal from disk and reject any mismatch against expected identity fields.

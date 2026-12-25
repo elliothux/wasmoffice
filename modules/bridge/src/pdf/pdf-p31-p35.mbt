@@ -792,10 +792,6 @@ fn pdf_execute_batch(
   guard revision == current_revision else {
     @failure.reject("stale-revision", "PDF revision changed")
   }
-  if command.candidateId is Some(cid) {
-    let cached = context.candidates.take(cid, revision)
-    check_candidate_operations(cached.summary, command.commands)
-  }
   let max_packed = session.budget.fileBytes.min(@common.MaxPackedTotalBytes)
   let attachments = match command.attachments {
     Some(slot) => {
@@ -808,6 +804,35 @@ fn pdf_execute_batch(
     }
     None => []
   }
+  let options : Json = { "label": Json(command.label) }
+  let fingerprint = @common.candidate_fingerprint(
+    command.commands,
+    attachments,
+    options,
+  )
+  if command.candidateId is Some(cid) {
+    let cached = context.candidates.verify(cid, revision, fingerprint)
+    check_candidate_operations(cached.summary, command.commands)
+    let recheck = session.execute_batch(
+      revision,
+      command.label,
+      command.commands,
+      attachments~,
+      dry_run=true,
+    )
+    let digest_ok = match recheck.candidateBytes {
+      Some(bytes) => @common.bytes_digest(bytes) == cached.output_digest
+      None => !cached.changed
+    }
+    guard recheck.error is None &&
+      recheck.changed == cached.changed &&
+      digest_ok else {
+      @failure.reject(
+        "candidate-mismatch", "Execution output diverges from previewed candidate; preview again",
+      )
+    }
+    context.candidates.remove(cid)
+  }
   let batch = session.execute_batch(
     revision,
     command.label,
@@ -819,7 +844,13 @@ fn pdf_execute_batch(
     match batch.candidateBytes {
       Some(bytes) =>
         ToJson::to_json(
-          context.candidates.store(revision, bytes, batch.summary),
+          context.candidates.store(
+            revision,
+            bytes,
+            batch.summary,
+            fingerprint,
+            batch.changed,
+          ),
         )
       None => Json::null()
     }

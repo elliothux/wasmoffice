@@ -2,6 +2,7 @@ import {
   createMcpHttpHandler,
   type McpHttpHandler,
 } from "@wasmoffice/agent-core";
+import { sdkVersion } from "@wasmoffice/wasm/engine-source";
 import { createBundledSkillRegistry } from "./mcp-skills";
 
 export const DEFAULT_MCP_ALLOWED_ORIGINS: readonly string[] = [
@@ -20,6 +21,9 @@ interface CachedHandler {
   readonly handler: McpHttpHandler;
 }
 
+// Scope note (F28): MCP sessions are stored in memory inside a single Worker
+// isolate (no Durable Objects). Requests routed to another isolate or after an
+// eviction receive `404 Session not found`, and clients must re-initialize.
 let cached: CachedHandler | undefined;
 
 function parseAllowedOrigins(raw: string | undefined): readonly string[] {
@@ -52,7 +56,7 @@ function getHandler(env: McpWorkerEnv): McpHttpHandler {
   }
   const handler = createMcpHttpHandler({
     serverName: "wasmoffice-mcp",
-    serverVersion: "0.0.2",
+    serverVersion: sdkVersion,
     allowedOrigins,
     authToken,
     skills: createBundledSkillRegistry(),

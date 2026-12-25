@@ -541,7 +541,7 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
   // Single redo re-applies entire batch.
   ignore(session.redo_edit(session.revision))
   assert_true(session.document().source().contains("World"))
-  // No-op batch pushes 0 history entries and does not bump revision.
+  // No-op batch succeeds with committed=true, changed=false, 0 history, no revision bump.
   let rev_noop = session.revision
   let hist_noop = session.history.length()
   let noop = session.execute_batch(
@@ -551,8 +551,22 @@ test "p34 execute_batch chains steps atomically with single undo/redo, no-op, dr
     probe,
     profile,
   )
-  assert_false(noop.committed)
+  assert_true(noop.committed)
   assert_false(noop.changed)
+  assert_true(noop.error is None)
+  assert_eq(session.revision, rev_noop)
+  assert_eq(session.history.length(), hist_noop)
+  // Selection-only batch succeeds with committed=true, changed=false.
+  let sel_noop = session.execute_batch(
+    rev_noop,
+    "select-only",
+    [{ "op": "selectDocx", "selection": sel0 }],
+    probe,
+    profile,
+  )
+  assert_true(sel_noop.committed)
+  assert_false(sel_noop.changed)
+  assert_true(sel_noop.error is None)
   assert_eq(session.revision, rev_noop)
   assert_eq(session.history.length(), hist_noop)
   // Step-2 failure rolls back completely leaving live session untouched.

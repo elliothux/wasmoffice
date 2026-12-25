@@ -286,14 +286,126 @@ function AiReviewPanel({
           )}
           <div data-ai-review-diff-count={state.pending.diff?.total ?? 0}>
             Steps: {state.pending.preview.appliedSteps}
-            {state.pending.diff ? ` · Diffs: ${state.pending.diff.total}` : ""}
+            {state.pending.diff
+              ? ` · Diffs: ${state.pending.diff.total}`
+              : " · Diff unavailable"}
           </div>
+          {state.pending.uncoveredOperations.length > 0 && (
+            <div
+              role="note"
+              data-ai-review-diff-uncovered="true"
+              style={{
+                padding: "4px 6px",
+                borderRadius: "4px",
+                background: "#fffbeb",
+                border: "1px solid #fcd34d",
+                color: "#92400e",
+              }}
+            >
+              Not covered by diff:{" "}
+              {state.pending.uncoveredOperations.join(", ")}
+            </div>
+          )}
+          {state.pending.diff ? (
+            <div
+              data-ai-review-diff-list="true"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+                maxHeight: "180px",
+                overflowY: "auto",
+              }}
+            >
+              {state.pending.diff.items.map((item, idx) => (
+                <div
+                  key={item.id || `${item.kind}:${idx}`}
+                  data-ai-review-diff-item={item.kind}
+                  style={{
+                    padding: "4px 6px",
+                    borderRadius: "4px",
+                    border: "1px solid #bfdbfe",
+                    background: "#ffffff",
+                  }}
+                >
+                  <div>
+                    <strong>{item.location}</strong> · {item.kind}
+                  </div>
+                  {item.before !== undefined || item.after !== undefined ? (
+                    <div data-ai-review-diff-values="true">
+                      <span data-ai-review-diff-before="true">
+                        {item.before ?? "∅"}
+                      </span>
+                      {" → "}
+                      <span data-ai-review-diff-after="true">
+                        {item.after ?? "∅"}
+                      </span>
+                    </div>
+                  ) : (
+                    <div>{item.summary}</div>
+                  )}
+                </div>
+              ))}
+              {state.pending.diff.truncated && (
+                <div
+                  data-ai-review-diff-truncated="true"
+                  style={{ fontStyle: "italic", color: "#475569" }}
+                >
+                  Showing {state.pending.diff.items.length} of{" "}
+                  {state.pending.diff.total} diff items (truncated).
+                </div>
+              )}
+              {state.pending.diff.unrefinedCount > 0 && (
+                <div
+                  data-ai-review-diff-unrefined="true"
+                  style={{ fontStyle: "italic", color: "#92400e" }}
+                >
+                  {state.pending.diff.unrefinedCount} unrefined range(s) were
+                  not expanded.
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              role="alert"
+              data-ai-review-diff-error="true"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+                padding: "6px",
+                borderRadius: "4px",
+                background: "#fef2f2",
+                border: "1px solid #fecaca",
+                color: "#991b1b",
+              }}
+            >
+              <strong>
+                Diff unavailable:{" "}
+                {state.pending.diffError ??
+                  "Unable to inspect candidate changes"}
+              </strong>
+              <div data-ai-review-command-preview="true">
+                {state.pending.commandPreview.map((cmd, idx) => (
+                  <div
+                    key={`${cmd.operation}:${idx}`}
+                    style={{ wordBreak: "break-word" }}
+                  >
+                    <strong>{cmd.operation}</strong>: {cmd.detail}
+                  </div>
+                ))}
+                {state.pending.commandPreviewTruncated && (
+                  <div>Command preview truncated.</div>
+                )}
+              </div>
+            </div>
+          )}
           <div style={{ display: "flex", gap: "6px" }}>
             <button
               type="button"
               className="wasmoffice-command"
               data-ai-review-action="accept"
-              disabled={state.busy}
+              disabled={state.busy || state.pending.diff === null}
               onClick={() => void controller.confirmProposal().catch(() => {})}
             >
               Accept

@@ -27,6 +27,8 @@ import {
 } from "./presentation-marquee.js";
 export { presentationGestureKind, presentationHandle };
 import type {
+  PptxHit,
+  PptxObject,
   PptxPoint,
   PptxPointerPreview,
   PptxGeometry,
@@ -320,15 +322,151 @@ export class PresentationGestures {
               point,
               scale,
             );
-      const hit = handle
-        ? undefined
-        : await this.client.execute({
+      const tolerance = Math.min(72, 4 / scale);
+      const nearGuide =
+        !this.client.readOnly &&
+        !text &&
+        !extend &&
+        state.guides.visible &&
+        !state.guides.reason &&
+        state.guides.items.some(
+          ({ orientation, position }) =>
+            Math.abs(position - (orientation === "horz" ? point.y : point.x)) <=
+            Math.min(64, 4 / scale),
+        );
+      let hit: PptxHit | undefined;
+      if (!handle) {
+        const geometryIndex = await this.ensurePageGeometryIndex(state.slide);
+        if (
+          geometryIndex &&
+          !text &&
+          state.selection.mode !== "text" &&
+          !nearGuide &&
+          !state.readOnlyReason
+        ) {
+          const localTable = this.geometryIndexCache.hitTestTableCell(
+            point.x,
+            point.y,
+            geometryIndex.page,
+          );
+          if (!localTable) {
+            const slideById = new Map(
+              state.objects.map((item) => [item.id, item]),
+            );
+            const activeSelection = state.selection.object
+              ? slideById.get(state.selection.object)
+              : undefined;
+            const hasGroupContext =
+              state.selection.mode === "object" &&
+              Boolean(activeSelection?.parent);
+            const visibleWithGeometry = state.objects.filter(
+              (item) => !item.hidden && item.geometry !== null,
+            );
+            const visibleTargets = state.objects.filter(
+              (item) => !item.hidden && item.canvasSelectable,
+            );
+            const indexCoversVisible =
+              geometryIndex.objects.length === visibleWithGeometry.length;
+            if (!hasGroupContext && indexCoversVisible) {
+              const maxStrokeHalf = visibleTargets.reduce(
+                (max, obj) =>
+                  obj.appearance.stroke
+                    ? Math.max(max, obj.appearance.width / 2)
+                    : max,
+                0,
+              );
+              const broadTolerance = tolerance + maxStrokeHalf;
+              const broadObjects = this.geometryIndexCache.hitTestObjects(
+                point.x,
+                point.y,
+                geometryIndex.page,
+                broadTolerance,
+              );
+              const isExactObb = (obj: PptxObject): boolean => {
+                if (
+                  obj.parent ||
+                  !obj.canvasSelectable ||
+                  obj.connector ||
+                  obj.textFrame.upright
+                ) {
+                  return false;
+                }
+                if (obj.kind === "image") {
+                  return !obj.shapeAdjustments.preset;
+                }
+                if (obj.kind === "shape") {
+                  const hasVisibleFill = Boolean(
+                    obj.appearance.fill ||
+                    obj.appearance.gradient ||
+                    obj.appearance.imageFill,
+                  );
+                  return (
+                    obj.shapeAdjustments.preset === "rect" && hasVisibleFill
+                  );
+                }
+                return false;
+              };
+              const isSafeMissObject = (obj: PptxObject): boolean => {
+                if (obj.geometry === null || obj.connector) return false;
+                if (obj.textFrame.upright) return false;
+                if (obj.kind === "group" || obj.kind === "diagram") {
+                  return false;
+                }
+                if (obj.kind === "shape") {
+                  return (
+                    obj.shapeAdjustments.preset === "rect" ||
+                    obj.shapeAdjustments.preset === "ellipse"
+                  );
+                }
+                return obj.kind === "image" || obj.kind === "table";
+              };
+              if (broadObjects.length === 0) {
+                if (visibleTargets.every(isSafeMissObject)) {
+                  hit = {
+                    object: "",
+                    offset: 0,
+                    readOnlyReason: "",
+                    textReadOnlyReason: "",
+                  };
+                }
+              } else if (
+                broadObjects.every((candidate) => {
+                  if (candidate.kind === "table") return false;
+                  const slideObj = slideById.get(candidate.id);
+                  return slideObj !== undefined && isExactObb(slideObj);
+                })
+              ) {
+                const topExact = this.geometryIndexCache.hitTestObject(
+                  point.x,
+                  point.y,
+                  geometryIndex.page,
+                  0,
+                );
+                const slideObj = topExact
+                  ? slideById.get(topExact.id)
+                  : undefined;
+                if (slideObj && isExactObb(slideObj)) {
+                  hit = {
+                    object: slideObj.id,
+                    offset: 0,
+                    readOnlyReason: slideObj.readOnlyReason,
+                    textReadOnlyReason: slideObj.textReadOnlyReason,
+                  };
+                }
+              }
+            }
+          }
+        }
+        if (!hit) {
+          hit = await this.client.execute({
             operation: "hitPptx",
             layoutId: this.host.layoutId(),
             ...point,
-            tolerance: Math.min(72, 4 / scale),
+            tolerance,
             text: text || state.selection.mode === "text",
           });
+        }
+      }
       if (
         !this.client.readOnly &&
         !text &&

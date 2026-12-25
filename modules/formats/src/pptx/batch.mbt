@@ -104,6 +104,7 @@ pub fn Session::clone_candidate(
     history: [],
     redo: [],
     history_bytes: 0,
+    capture_batch_history: true,
     input_group: None,
     candidate: None,
     relationship_snapshot: None,
@@ -222,10 +223,9 @@ fn merge_batch_history(
 }
 
 ///|
-fn Session::commit_compound_history(
+fn Session::validate_batch_history(
   self : Session,
   entry : History,
-  cloned : Session,
 ) -> Unit raise @failure.Failure {
   guard self.revision < 2147483647 else {
     @failure.reject("limit-exceeded", "Presentation revision exhausted")
@@ -233,6 +233,15 @@ fn Session::commit_compound_history(
   guard entry.bytes <= HistoryByteLimit && entry.media_bytes <= ImageInputBytes else {
     @failure.reject("limit-exceeded", "Batch exceeds history budget")
   }
+}
+
+///|
+fn Session::commit_compound_history(
+  self : Session,
+  entry : History,
+  cloned : Session,
+) -> Unit raise @failure.Failure {
+  self.validate_batch_history(entry)
   let main = Tree::new(cloned.main.part, cloned.main.document)
   let parts = cloned.parts.copy()
   let media = cloned.media.copy()
@@ -361,6 +370,7 @@ pub fn Session::execute_batch(
       }),
     }
   }
+  let mut accumulated_media_bytes : Int64 = 0L
   for i, command in commands {
     guard command is Object(fields) else {
       return fail_result(
@@ -376,12 +386,45 @@ pub fn Session::execute_batch(
         )
     }
     ops.push(op)
+    let prev_history = cloned.history.length()
     batch_apply_step(cloned, op, fields, eff_probe, profile, attachments) catch {
       @failure.Failure(code~, message~, part~, offset~) =>
         return fail_result(i, op, code, message, part, offset)
     }
+    for h_idx = prev_history; h_idx < cloned.history.length(); h_idx = h_idx + 1 {
+      accumulated_media_bytes += cloned.history[h_idx].media_bytes.to_int64()
+    }
+    if cloned.history_bytes > HistoryByteLimit ||
+      accumulated_media_bytes > ImageInputBytes.to_int64() {
+      return fail_result(
+        i, op, "limit-exceeded", "Batch exceeds history budget", "", -1,
+      )
+    }
   }
   let has_changes = !cloned.history.is_empty()
+  let compound = if has_changes {
+    let entry = merge_batch_history(
+      self.selection,
+      cloned.selection,
+      self.content_revision,
+      self.revision + 1,
+      cloned.history,
+    )
+    self.validate_batch_history(entry) catch {
+      @failure.Failure(code~, message~, part~, offset~) =>
+        return fail_result(
+          commands.length(),
+          "commit",
+          code,
+          message,
+          part,
+          offset,
+        )
+    }
+    Some(entry)
+  } else {
+    None
+  }
   if dry_run {
     let candidate_bytes = if has_changes {
       Some(cloned.save(cloned.revision))
@@ -412,7 +455,7 @@ pub fn Session::execute_batch(
       error: None,
     }
   }
-  if !has_changes {
+  guard compound is Some(compound) else {
     if cloned.selection != self.selection {
       self.selection = cloned.selection
       if self.slides.any(slide => slide.tree.part == cloned.selection.slide) {
@@ -441,13 +484,6 @@ pub fn Session::execute_batch(
       error: None,
     }
   }
-  let compound = merge_batch_history(
-    self.selection,
-    cloned.selection,
-    self.content_revision,
-    self.revision + 1,
-    cloned.history,
-  )
   self.commit_compound_history(compound, cloned) catch {
     @failure.Failure(code~, message~, part~, offset~) =>
       return fail_result(

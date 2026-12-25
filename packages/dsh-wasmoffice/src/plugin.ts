@@ -118,6 +118,40 @@ function createActivationGate(
   };
 }
 
+function combineSignals(
+  lifecycleSignal: AbortSignal,
+  callerSignal: AbortSignal | undefined,
+): { readonly signal: AbortSignal; readonly cleanup: () => void } {
+  if (!callerSignal) {
+    return { signal: lifecycleSignal, cleanup: () => {} };
+  }
+  const controller = new AbortController();
+  const abortFrom = (source: AbortSignal) => {
+    if (!controller.signal.aborted) {
+      controller.abort(source.reason);
+    }
+  };
+  if (lifecycleSignal.aborted) {
+    abortFrom(lifecycleSignal);
+    return { signal: controller.signal, cleanup: () => {} };
+  }
+  if (callerSignal.aborted) {
+    abortFrom(callerSignal);
+    return { signal: controller.signal, cleanup: () => {} };
+  }
+  const onLifecycle = () => abortFrom(lifecycleSignal);
+  const onCaller = () => abortFrom(callerSignal);
+  lifecycleSignal.addEventListener("abort", onLifecycle, { once: true });
+  callerSignal.addEventListener("abort", onCaller, { once: true });
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      lifecycleSignal.removeEventListener("abort", onLifecycle);
+      callerSignal.removeEventListener("abort", onCaller);
+    },
+  };
+}
+
 function buildDshTool(
   descriptor: ProjectedToolDescriptor,
   prefixedName: string,
@@ -126,6 +160,7 @@ function buildDshTool(
   destructiveSet: ReadonlySet<string>,
   approvalHandler: DshApprovalHandler | undefined,
   isDisposed: () => boolean,
+  lifecycleSignal: AbortSignal,
 ): DshAgentTool {
   const isWrite = descriptor.access === "write";
   const isDestructive =
@@ -158,6 +193,7 @@ function buildDshTool(
           ),
         );
       }
+      const combined = combineSignals(lifecycleSignal, callContext.signal);
       try {
         if (requiresApproval && approvalHandler) {
           const decision = await approvalHandler({
@@ -172,10 +208,22 @@ function buildDshTool(
             ...(callContext.agent !== undefined
               ? { agent: callContext.agent }
               : {}),
-            ...(callContext.signal !== undefined
-              ? { signal: callContext.signal }
-              : {}),
+            signal: combined.signal,
           });
+          if (isDisposed() || lifecycleSignal.aborted) {
+            throw new AgentError(
+              "CANCELLED",
+              "WasmOffice DSH plugin is disposed",
+              { retryable: false },
+            );
+          }
+          if (callContext.signal?.aborted) {
+            throw new AgentError(
+              "CANCELLED",
+              "Tool execution cancelled during approval",
+              { retryable: false },
+            );
+          }
           if (!decision.approved) {
             throw new AgentError(
               "FORBIDDEN",
@@ -187,9 +235,7 @@ function buildDshTool(
         }
         const result = await options.catalog.execute(descriptor.name, args, {
           policy: options.context.policy,
-          ...(callContext.signal !== undefined
-            ? { signal: callContext.signal }
-            : {}),
+          signal: combined.signal,
           ...(callContext.callId !== undefined
             ? { callId: callContext.callId }
             : {}),
@@ -225,6 +271,8 @@ function buildDshTool(
         };
       } catch (error) {
         return formatErrorResult(error);
+      } finally {
+        combined.cleanup();
       }
     },
   };
@@ -284,7 +332,13 @@ export function createDshWasmofficePlugin(
     skillsDir: options.skillsDir,
   });
   const disposers: Array<() => void> = [];
+  const lifecycleAbort = new AbortController();
   let disposed = false;
+
+  const disposeReason = () =>
+    new AgentError("CANCELLED", "WasmOffice DSH plugin is disposed", {
+      retryable: false,
+    });
 
   const rollback = (): void => {
     for (let i = disposers.length - 1; i >= 0; i--) {
@@ -308,11 +362,13 @@ export function createDshWasmofficePlugin(
         destructiveSet,
         approvalHandler,
         () => disposed,
+        lifecycleAbort.signal,
       );
       disposers.push(context.tools.register(tool));
     }
   } catch (error) {
     disposed = true;
+    lifecycleAbort.abort(disposeReason());
     rollback();
     throw error;
   }
@@ -339,6 +395,7 @@ export function createDshWasmofficePlugin(
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      lifecycleAbort.abort(disposeReason());
       rollback();
     },
   };

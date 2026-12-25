@@ -52,6 +52,13 @@ fn Session::record_history(
     self.history_bytes -= old.bytes
   }
   self.redo.clear()
+  if self.capture_batch_history {
+    self.history.push(entry)
+    let next_bytes = self.history_bytes.to_int64() + entry.bytes.to_int64()
+    self.history_bytes = next_bytes.min(2147483647L).to_int()
+    self.input_group = None
+    return
+  }
   let mut retained_media = if entry.media_bytes == 0 {
     0
   } else {

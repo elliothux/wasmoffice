@@ -289,3 +289,47 @@ test "p35 xlsx diff enforces budget truncation, unrefinedRanges, and bounded pag
     "malformed-package",
   )
 }
+
+///|
+test "p35 xlsx diff reports column width and row height changes" {
+  let left_bytes = wb_p33_p34_build_zip([
+    (
+      "xl/worksheets/sheet1.xml",
+      "Sheet1",
+      wb_p33_sheet_xml(
+        "<row r=\"1\">" + wb_p33_num_cell("A1", "100") + "</row>",
+      ),
+    ),
+  ])
+  let right_bytes = wb_p33_p34_build_zip([
+    (
+      "xl/worksheets/sheet1.xml",
+      "Sheet1",
+      "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
+      "<cols><col min=\"1\" max=\"1\" width=\"24\" customWidth=\"1\"/></cols>" +
+      "<sheetData><row r=\"1\" ht=\"30\" customHeight=\"1\">" +
+      wb_p33_num_cell("A1", "100") +
+      "</row></sheetData></worksheet>",
+    ),
+  ])
+  let left = Session::open(left_bytes, @archive.Budget::default())
+  defer left.close()
+  let diff = left.compare_xlsx(right_bytes, @archive.Budget::default())
+  defer diff.close()
+  let has_col = diff.items
+    .iter()
+    .any(item => {
+      item.kind == "format" &&
+      item.details is Some(Object(m)) &&
+      m.get("changedFields") is Some(Array([String("columnWidth")]))
+    })
+  let has_row = diff.items
+    .iter()
+    .any(item => {
+      item.kind == "format" &&
+      item.details is Some(Object(m)) &&
+      m.get("changedFields") is Some(Array([String("rowHeight")]))
+    })
+  assert_true(has_col)
+  assert_true(has_row)
+}

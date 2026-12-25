@@ -216,6 +216,23 @@ export class PdfObjectDrag {
       placement.height > 0
     );
   }
+  syncPageGeometryIndex(binding: {
+    readonly documentId: string;
+    readonly revision: number;
+    readonly layoutId: number;
+  }): boolean {
+    const current = this.geometryIndexCache.currentBinding;
+    if (
+      current &&
+      (current.documentId !== binding.documentId ||
+        current.revision !== binding.revision ||
+        current.layoutId !== binding.layoutId)
+    ) {
+      this.geometryIndexCache.invalidate();
+      return true;
+    }
+    return false;
+  }
   setPageGeometryIndex(
     binding: PageGeometryBinding,
     index: ProtocolPageGeometryIndex,

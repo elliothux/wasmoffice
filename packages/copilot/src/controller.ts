@@ -24,10 +24,13 @@ import {
   type SelectionActionId,
 } from "./commands.js";
 import {
+  appendProposedToolCalls,
+  applyToolActivityUpdate,
   asPluginFormat,
   attachReceiptToLastAssistant,
   buildAgentMessages,
   buildCommittedReceipt,
+  computeHostStatePatch,
   createCandidatePreview,
   isAbortError,
   isOfflineError,
@@ -42,7 +45,6 @@ import type {
   CopilotMessage,
   CopilotState,
   CopilotStatus,
-  CopilotToolActivity,
   CopilotTranscriptEntry,
 } from "./controller-types.js";
 import { runLocalDeckPlan } from "./deck-flow.js";
@@ -52,22 +54,7 @@ import {
   type CopilotProviderSettings,
 } from "./settings.js";
 
-export type {
-  CopilotCandidate,
-  CopilotCitation,
-  CopilotCitationJumpResult,
-  CopilotDeckProgress,
-  CopilotDeckStageId,
-  CopilotDeckStageStatus,
-  CopilotDeckStep,
-  CopilotDeckThumbnail,
-  CopilotMessage,
-  CopilotState,
-  CopilotStatus,
-  CopilotToolActivity,
-  CopilotToolState,
-  CopilotTranscriptEntry,
-} from "./controller-types.js";
+export type * from "./controller-types.js";
 
 export const DEFAULT_TRACKING_AUTHOR = "WasmOffice Copilot";
 
@@ -91,7 +78,7 @@ export interface CopilotSendOptions {
 
 export interface StageCandidateInput {
   readonly label: string;
-  readonly diffSummary: string;
+  readonly diffSummary?: string | undefined;
   readonly build: (tx: TransactionBuilder) => void;
   readonly trackingAuthor?: string | undefined;
 }
@@ -224,34 +211,14 @@ export class CopilotController {
   }
 
   private syncHostState(): void {
-    const documentId = this.ctx.getDocumentId();
-    const revision = this.ctx.getRevision();
-    const contentRevision = this.getContentRevision?.();
-    const selection = this.ctx.getSelection();
-    const patch: { -readonly [K in keyof CopilotState]?: CopilotState[K] } = {};
-    if (documentId !== this.state.documentId) patch.documentId = documentId;
-    if (revision !== this.state.revision) patch.revision = revision;
-    if (contentRevision !== this.state.contentRevision) {
-      patch.contentRevision = contentRevision;
-    }
-    if (selection !== this.state.selection) patch.selection = selection;
-    if (
-      this.state.lastReceipt?.committed === true &&
-      this.state.status === "applied"
-    ) {
-      const savedRev = this.ctx.getSavedRevision?.() ?? 0;
-      const modified = this.ctx.isModified?.() ?? true;
-      if (savedRev >= this.state.lastReceipt.revision && !modified) {
-        patch.status = "saved";
-      }
-    }
-    if (this.approvedRevision !== null && revision !== this.approvedRevision) {
-      this.approvedRevision = null;
-      patch.canUndo = false;
-    }
-    if (Object.keys(patch).length > 0) {
-      this.setState(patch);
-    }
+    const { patch, clearApprovedRevision } = computeHostStatePatch(
+      this.ctx,
+      this.state,
+      this.getContentRevision?.(),
+      this.approvedRevision,
+    );
+    if (clearApprovedRevision) this.approvedRevision = null;
+    if (Object.keys(patch).length > 0) this.setState(patch);
   }
 
   private syncSettingsSnapshot(): void {
@@ -422,6 +389,42 @@ export class CopilotController {
         msg.id === id ? updater(msg) : msg,
       ),
     });
+  }
+
+  /** Transitions a proposed tool activity into `"running"` once execution begins. */
+  markToolRunning(toolCallId: string, summary?: string): void {
+    const messages = applyToolActivityUpdate(
+      this.state.messages,
+      toolCallId,
+      (tool) => ({
+        ...tool,
+        state: "running",
+        ...(summary !== undefined ? { summary } : {}),
+      }),
+    );
+    if (messages) this.setState({ messages });
+  }
+
+  /** Transitions a tool activity to `"done"` or `"error"` strictly from a real execution result. */
+  recordToolResult(
+    toolCallId: string,
+    result: {
+      readonly ok: boolean;
+      readonly summary?: string | undefined;
+      readonly error?: string | undefined;
+    },
+  ): void {
+    const messages = applyToolActivityUpdate(
+      this.state.messages,
+      toolCallId,
+      (tool) => ({
+        ...tool,
+        state: result.ok ? "done" : "error",
+        ...(result.summary !== undefined ? { summary: result.summary } : {}),
+        ...(result.error !== undefined ? { error: result.error } : {}),
+      }),
+    );
+    if (messages) this.setState({ messages });
   }
 
   /**
@@ -717,17 +720,9 @@ export class CopilotController {
             text: streamedText,
           }));
         } else if (event.type === "tool_call") {
-          const toolEntry: CopilotToolActivity = {
-            id: event.toolCall.id,
-            name: event.toolCall.name,
-            summary: event.toolCall.name,
-            state: "done",
-          };
           this.replaceMessage(assistantId, (msg) => ({
             ...msg,
-            tools: msg.tools.some((t) => t.id === toolEntry.id)
-              ? msg.tools
-              : [...msg.tools, toolEntry],
+            tools: appendProposedToolCalls(msg.tools, [event.toolCall]),
           }));
         }
       };
@@ -743,6 +738,13 @@ export class CopilotController {
 
       if (runId !== this.activeRunId || abortController.signal.aborted) {
         return;
+      }
+
+      if (response.toolCalls.length > 0) {
+        this.replaceMessage(assistantId, (msg) => ({
+          ...msg,
+          tools: appendProposedToolCalls(msg.tools, response.toolCalls),
+        }));
       }
 
       const finalRaw = receivedDelta

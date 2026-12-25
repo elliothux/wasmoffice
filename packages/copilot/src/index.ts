@@ -35,6 +35,7 @@ export {
   CopilotController,
   DEFAULT_TRACKING_AUTHOR,
   type CopilotCandidate,
+  type CopilotCandidateDiffEntry,
   type CopilotCitation,
   type CopilotCitationJumpResult,
   type CopilotControllerOptions,

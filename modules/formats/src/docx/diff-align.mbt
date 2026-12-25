@@ -135,6 +135,7 @@ priv struct DiffParagraph {
   pfmt : DiffFmt
   drawings : Array[String]
   has_formula : Bool
+  has_unrefined_media : Bool
   canonical : String
   hash : String
 }
@@ -159,6 +160,7 @@ priv struct DiffTableRow {
   anchor : DiffAnchor
   para_ids : Array[Int32]
   has_formula : Bool
+  has_unrefined_media : Bool
   canonical : String
   hash : String
 }
@@ -170,6 +172,7 @@ priv struct DiffTable {
   anchor : DiffAnchor
   para_ids : Array[Int32]
   has_formula : Bool
+  has_unrefined_media : Bool
   canonical : String
   hash : String
 }
@@ -217,6 +220,14 @@ fn DiffBlock::meta(self : DiffBlock) -> (Array[Int32], Bool) {
   match self {
     Para(p) => ([p.node_id], p.has_formula)
     Tbl(t) => (t.para_ids, t.has_formula)
+  }
+}
+
+///|
+fn DiffBlock::has_unrefined_media(self : DiffBlock) -> Bool {
+  match self {
+    Para(p) => p.has_unrefined_media
+    Tbl(t) => t.has_unrefined_media
   }
 }
 
@@ -321,37 +332,20 @@ fn resolve_para_fmt(styles : Styles?, tree : WordTree, pid : Int32) -> DiffFmt {
 }
 
 ///|
-fn drawing_diff_signature(tree : WordTree, drawing_id : Int32) -> String {
-  let alt = extract_drawing_alt_text(tree, drawing_id).unwrap_or("")
-  let has_pic = drawing_has_picture(tree, drawing_id)
-  let mut ext = ""
-  for id in tree.descendants(drawing_id) {
-    let n = tree.nodes[id]
-    if n.name == "extent" || n.name == "ext" {
-      let cx = n.attribute("cx").unwrap_or("")
-      let cy = n.attribute("cy").unwrap_or("")
-      if !cx.is_empty() || !cy.is_empty() {
-        ext = "\{cx}x\{cy}"
-        break
-      }
-    }
-  }
-  "drawing(pic=\{has_pic},ext=\{ext},alt=\{alt})"
-}
-
-///|
 fn has_formula_text(s : String) -> Bool {
   s.contains("=") || s.to_upper().contains("FORMULA")
 }
 
 ///|
 fn extract_diff_paragraph(
+  session : Session,
   styles : Styles?,
   tree : WordTree,
   path_tree : WordTree,
   ci : Map[Int32, Int32],
   part : String,
   rels : Map[String, String],
+  image_rels : Map[String, (String, Bool)],
   pid : Int32,
   include_deleted : Bool,
 ) -> DiffParagraph {
@@ -359,6 +353,7 @@ fn extract_diff_paragraph(
   let spans : Array[DiffRunSpan] = []
   let drawings : Array[String] = []
   let mut has_formula = false
+  let mut has_unrefined_media = false
   let mut offset : Int32 = 0
   fn push_seg(value : String, fmt : DiffFmt) -> Unit {
     if value.is_empty() {
@@ -399,7 +394,15 @@ fn extract_diff_paragraph(
         "tab" => buf.write_char('\t')
         "br" | "cr" => buf.write_char('\n')
         "instrText" => if has_formula_text(node.text) { has_formula = true }
-        "drawing" | "pict" => drawings.push(drawing_diff_signature(tree, child))
+        "drawing" | "pict" => {
+          let (sig, unref) = drawing_diff_signature(
+            session, image_rels, tree, child,
+          )
+          drawings.push(sig)
+          if unref {
+            has_unrefined_media = true
+          }
+        }
         _ => ()
       }
     }
@@ -472,6 +475,7 @@ fn extract_diff_paragraph(
     pfmt,
     drawings,
     has_formula,
+    has_unrefined_media,
     canonical,
     hash: diff_hash(canonical),
   }
@@ -479,12 +483,14 @@ fn extract_diff_paragraph(
 
 ///|
 fn extract_diff_table(
+  session : Session,
   styles : Styles?,
   tree : WordTree,
   path_tree : WordTree,
   ci : Map[Int32, Int32],
   part : String,
   rels : Map[String, String],
+  image_rels : Map[String, (String, Bool)],
   table_id : Int32,
   include_deleted : Bool,
 ) -> DiffTable {
@@ -494,6 +500,7 @@ fn extract_diff_table(
   let para_ids : Array[Int32] = []
   let mut table_anchor = make_diff_anchor(part, table_path, -1, 0, 0)
   let mut table_formula = false
+  let mut table_unrefined_media = false
   let tbuf = StringBuilder()
   tbuf.write_string("T:\u001d")
   for row_id in tree.table_children(table_id, "tr") {
@@ -515,6 +522,7 @@ fn extract_diff_table(
     let row_pids : Array[Int32] = []
     let mut row_anchor = make_diff_anchor(part, row_path, -1, 0, 0)
     let mut row_formula = false
+    let mut row_unrefined_media = false
     let mut col = grid_before
     let rbuf = StringBuilder()
     rbuf.write_string("R:hdr=\{is_header}|gb=\{grid_before}\u001e")
@@ -533,11 +541,12 @@ fn extract_diff_table(
         })
         .unwrap_or("")
       let blocks = extract_diff_blocks_in(
-        styles, tree, path_tree, ci, part, rels, cell_id, include_deleted,
+        session, styles, tree, path_tree, ci, part, rels, image_rels, cell_id, include_deleted,
       )
       let cell_pids : Array[Int32] = []
       let mut cell_anchor = make_diff_anchor(part, cell_path, -1, 0, 0)
       let mut cell_formula = false
+      let mut cell_unrefined_media = false
       let cbuf = StringBuilder()
       cbuf.write_string("C:col=\{col}|gs=\{grid_span}|vm=\{v_merge}\u001f")
       for b in blocks {
@@ -545,6 +554,9 @@ fn extract_diff_table(
         let (bpids, bf) = b.meta()
         if bf {
           cell_formula = true
+        }
+        if b.has_unrefined_media() {
+          cell_unrefined_media = true
         }
         for pid in bpids {
           cell_pids.push(pid)
@@ -556,6 +568,7 @@ fn extract_diff_table(
       let cell_canonical = cbuf.to_string()
       rbuf.write_string(cell_canonical + "\u001e")
       row_formula = row_formula || cell_formula
+      row_unrefined_media = row_unrefined_media || cell_unrefined_media
       row_pids.append(cell_pids)
       if row_anchor.paragraph < 0 && cell_anchor.paragraph >= 0 {
         row_anchor = cell_anchor
@@ -575,6 +588,7 @@ fn extract_diff_table(
     let row_canonical = rbuf.to_string()
     tbuf.write_string(row_canonical + "\u001d")
     table_formula = table_formula || row_formula
+    table_unrefined_media = table_unrefined_media || row_unrefined_media
     para_ids.append(row_pids)
     if table_anchor.paragraph < 0 && row_anchor.paragraph >= 0 {
       table_anchor = row_anchor
@@ -586,6 +600,7 @@ fn extract_diff_table(
       anchor: row_anchor,
       para_ids: row_pids,
       has_formula: row_formula,
+      has_unrefined_media: row_unrefined_media,
       canonical: row_canonical,
       hash: diff_hash(row_canonical),
     })
@@ -597,6 +612,7 @@ fn extract_diff_table(
     anchor: table_anchor,
     para_ids,
     has_formula: table_formula,
+    has_unrefined_media: table_unrefined_media,
     canonical,
     hash: diff_hash(canonical),
   }
@@ -604,12 +620,14 @@ fn extract_diff_table(
 
 ///|
 fn extract_diff_blocks_in(
+  session : Session,
   styles : Styles?,
   tree : WordTree,
   path_tree : WordTree,
   ci : Map[Int32, Int32],
   part : String,
   rels : Map[String, String],
+  image_rels : Map[String, (String, Bool)],
   container_id : Int32,
   include_deleted : Bool,
 ) -> Array[DiffBlock] {
@@ -625,7 +643,8 @@ fn extract_diff_blocks_in(
           out.push(
             Para(
               extract_diff_paragraph(
-                styles, tree, path_tree, ci, part, rels, kid, include_deleted,
+                session, styles, tree, path_tree, ci, part, rels, image_rels, kid,
+                include_deleted,
               ),
             ),
           )
@@ -633,7 +652,8 @@ fn extract_diff_blocks_in(
           out.push(
             Tbl(
               extract_diff_table(
-                styles, tree, path_tree, ci, part, rels, kid, include_deleted,
+                session, styles, tree, path_tree, ci, part, rels, image_rels, kid,
+                include_deleted,
               ),
             ),
           )
@@ -669,12 +689,14 @@ fn collect_diff_stories(
   ) -> Unit {
     let proj = base.review_projection(review_mode)
     let blocks = extract_diff_blocks_in(
+      session,
       styles,
       proj,
       base,
       build_child_index(base),
       part,
       session.part_hyperlinks(part),
+      session.part_image_rels(part),
       root,
       inc_del,
     )
@@ -717,18 +739,21 @@ fn collect_diff_stories(
       let proj = src.tree.review_projection(review_mode)
       let ci = build_child_index(src.tree)
       let nrels = session.part_hyperlinks(src.part)
+      let nimg_rels = session.part_image_rels(src.part)
       let blocks : Array[DiffBlock] = []
       for note in src.entries {
         for pid in note.paragraphs {
           blocks.push(
             Para(
               extract_diff_paragraph(
+                session,
                 styles,
                 proj,
                 src.tree,
                 ci,
                 src.part,
                 nrels,
+                nimg_rels,
                 pid,
                 inc_del,
               ),

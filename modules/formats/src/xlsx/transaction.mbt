@@ -243,6 +243,12 @@ fn Session::record_history(self : Session, entry : History) -> Unit {
     self.history_bytes -= item.bytes
   }
   self.redo.clear()
+  if self.capture_batch_history {
+    self.history.push(entry)
+    let next_bytes = self.history_bytes.to_int64() + entry.bytes.to_int64()
+    self.history_bytes = next_bytes.min(2147483647L).to_int()
+    return
+  }
   let limit = 4194304 + ImageInputBytes
   while self.history.length() >= 100 || entry.bytes > limit - self.history_bytes {
     self.history_bytes -= self.history.remove(0).bytes

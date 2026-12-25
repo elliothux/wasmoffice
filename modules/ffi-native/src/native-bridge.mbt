@@ -32,7 +32,7 @@ pub fn native_abi_version() -> Int32 {
 
 ///|
 pub fn native_sdk_version() -> String {
-  "0.0.2"
+  @common.sdk_version()
 }
 
 ///|

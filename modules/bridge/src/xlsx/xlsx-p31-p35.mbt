@@ -160,18 +160,43 @@ let p31_p35_handlers : Map[
         part="candidateId",
       )
     }
-    if !dry_run && command.candidateId is Some(cand_id) {
-      guard session.current_revision() == rev else {
-        @failure.reject("revision-conflict", "Workbook revision changed")
-      }
-      ignore(context.candidates.take(cand_id, rev))
-    }
     let attachments : Array[Bytes] = match command.attachments {
       Some(slot) =>
         @common.unpack_indexed_attachments(
           context.inputs.read(slot.slot, @model.ImageInputBytes),
         )
       None => []
+    }
+    let options : Json = { "label": Json(command.label) }
+    let fingerprint = @common.candidate_fingerprint(
+      command.commands,
+      attachments,
+      options,
+    )
+    if !dry_run && command.candidateId is Some(cand_id) {
+      guard session.current_revision() == rev else {
+        @failure.reject("revision-conflict", "Workbook revision changed")
+      }
+      let cached = context.candidates.verify(cand_id, rev, fingerprint)
+      let recheck = session.execute_batch(
+        rev,
+        command.label,
+        command.commands,
+        attachments~,
+        dry_run=true,
+      )
+      let digest_ok = match recheck.candidateBytes {
+        Some(bytes) => @common.bytes_digest(bytes) == cached.output_digest
+        None => !cached.changed
+      }
+      guard recheck.error is None &&
+        recheck.changed == cached.changed &&
+        digest_ok else {
+        @failure.reject(
+          "candidate-mismatch", "Execution output diverges from previewed candidate; preview again",
+        )
+      }
+      context.candidates.remove(cand_id)
     }
     let result = session.execute_batch(
       rev,
@@ -183,7 +208,15 @@ let p31_p35_handlers : Map[
     let candidate_id : Json = if dry_run {
       match result.candidateBytes {
         Some(bytes) =>
-          Json(context.candidates.store(rev, bytes, result.summary))
+          Json(
+            context.candidates.store(
+              rev,
+              bytes,
+              result.summary,
+              fingerprint,
+              result.changed,
+            ),
+          )
         None => Json::null()
       }
     } else {

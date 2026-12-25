@@ -16,7 +16,7 @@ export type CopilotStatus =
   | "saved"
   | "undone";
 
-export type CopilotToolState = "running" | "done" | "error";
+export type CopilotToolState = "pending" | "running" | "done" | "error";
 
 export interface CopilotToolActivity {
   readonly id: string;
@@ -79,10 +79,21 @@ export interface CopilotMessage {
   readonly timestamp: number;
 }
 
+export interface CopilotCandidateDiffEntry {
+  readonly operation: string;
+  readonly target?: string | undefined;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
+  readonly detail: string;
+}
+
 export interface CopilotCandidate {
   readonly id: string;
   readonly label: string;
   readonly diffSummary: string;
+  readonly diffEntries: readonly CopilotCandidateDiffEntry[];
+  readonly diffTruncated: boolean;
+  readonly diffSource: "engine-diff" | "command-preview" | "none";
   readonly format: PluginFormat;
   readonly mode: "tracked-revision" | "candidate-diff";
   readonly trackingAuthor?: string | undefined;

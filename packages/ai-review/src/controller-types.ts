@@ -49,13 +49,28 @@ export interface AiAuditReportView {
   readonly scannedObjects: number;
 }
 
+export interface AiDiffItemView {
+  readonly id: string;
+  readonly kind: string;
+  readonly location: string;
+  readonly summary: string;
+  readonly before?: string | undefined;
+  readonly after?: string | undefined;
+}
+
+export interface AiCommandPreviewView {
+  readonly operation: string;
+  readonly detail: string;
+}
+
 export interface AiDiffSummary {
   readonly diffId: string;
   readonly total: number;
   readonly truncated: boolean;
+  readonly unrefinedCount: number;
   readonly leftRevision: number;
   readonly rightRevision: number;
-  readonly items: readonly unknown[];
+  readonly items: readonly AiDiffItemView[];
 }
 
 export interface AiConfirmationTuple {
@@ -71,6 +86,10 @@ export interface AiProposalPreview {
   readonly model?: string | undefined;
   readonly preview: TransactionPreview;
   readonly diff: AiDiffSummary | null;
+  readonly diffError: string | null;
+  readonly commandPreview: readonly AiCommandPreviewView[];
+  readonly commandPreviewTruncated: boolean;
+  readonly uncoveredOperations: readonly string[];
   readonly tuple: AiConfirmationTuple;
   readonly trackingAuthor?: string | undefined;
   readonly trackingDate?: string | undefined;

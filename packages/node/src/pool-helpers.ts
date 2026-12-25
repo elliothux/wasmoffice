@@ -19,7 +19,7 @@ import {
   type NodePluginOptions,
   type PluginErrorHandler,
 } from "./plugins.js";
-import { rpc, type WorkerSlot } from "./pool-worker.js";
+import { rpc, type RegisteredReader, type WorkerSlot } from "./pool-worker.js";
 
 export type NodeCreateWithPluginsOptions = NodeCreateOptions &
   NodePluginOptions;
@@ -266,6 +266,39 @@ export async function pullStreamBytes(
     offset += chunk.byteLength;
   }
   return out;
+}
+
+export async function runEntryWithRangeRequestLimit<T>(
+  entry: RegisteredReader | undefined,
+  limit: number,
+  fn: () => Promise<T>,
+): Promise<
+  | { readonly exceeded: false; readonly value: T }
+  | { readonly exceeded: true; readonly error: DocumentError }
+> {
+  if (!entry) return { exceeded: false, value: await fn() };
+  const prevLimit = entry.rangeRequestLimit;
+  const prevUsed = entry.rangeRequestUsed;
+  const prevExceeded = entry.rangeRequestExceeded;
+  entry.rangeRequestLimit = limit;
+  entry.rangeRequestUsed = 0;
+  entry.rangeRequestExceeded = false;
+  try {
+    return { exceeded: false, value: await fn() };
+  } catch (error) {
+    if (
+      entry.rangeRequestExceeded &&
+      error instanceof DocumentError &&
+      error.code === "probe-budget-exceeded"
+    ) {
+      return { exceeded: true, error };
+    }
+    throw error;
+  } finally {
+    entry.rangeRequestLimit = prevLimit;
+    entry.rangeRequestUsed = prevUsed;
+    entry.rangeRequestExceeded = prevExceeded;
+  }
 }
 
 export async function openStreamCallbacks(

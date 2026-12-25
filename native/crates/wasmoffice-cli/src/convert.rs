@@ -150,26 +150,11 @@ fn resolve_dest(input: &Path, args: &ConvertArgs, target: TargetKind) -> Result<
     Ok(dir.join(name))
 }
 
-fn take_slot_bytes(session: &Session, res: &Value, context: &str) -> Result<Vec<u8>, CliError> {
-    let slot = res
-        .get("bytes")
-        .and_then(Value::as_i64)
-        .and_then(|n| i32::try_from(n).ok())
-        .ok_or_else(|| {
-            CliError::internal(
-                "missing-output-slot",
-                format!("{context} response missing output byte slot"),
-            )
-        })?;
-    session
-        .take_output(slot)
-        .map_err(CliError::from)?
-        .ok_or_else(|| {
-            CliError::internal(
-                "missing-output-bytes",
-                format!("{context} output slot {slot} was empty"),
-            )
-        })
+fn call_slot_bytes(session: &Session, req: &Value) -> Result<Vec<u8>, CliError> {
+    let (_res, bytes) = session
+        .call_json_take_output(req, &[], "bytes")
+        .map_err(CliError::from)?;
+    Ok(bytes)
 }
 
 fn select_xlsx_sheet_for_csv(
@@ -309,33 +294,23 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
             let profile_json = serde_json::to_value(&profile).unwrap_or_else(|_| json!({}));
 
             match (fmt, dst) {
-                (Format::Docx, TargetKind::Pdf) => {
-                    let res = session
-                        .call_json(
-                            &json!({
-                                "operation": "exportDocxPdf",
-                                "profile": profile_json,
-                                "outputBytes": MAX_EXPORT_BYTES,
-                            }),
-                            &[],
-                        )
-                        .map_err(CliError::from)?;
-                    take_slot_bytes(&session, &res, "exportDocxPdf")?
-                }
-                (Format::Docx, TargetKind::Html | TargetKind::Markdown) => {
-                    let res = session
-                        .call_json(
-                            &json!({
-                                "operation": "exportDocxMarkup",
-                                "revision": revision,
-                                "format": dst.protocol_name(),
-                                "outputBytes": MAX_EXPORT_BYTES,
-                            }),
-                            &[],
-                        )
-                        .map_err(CliError::from)?;
-                    take_slot_bytes(&session, &res, "exportDocxMarkup")?
-                }
+                (Format::Docx, TargetKind::Pdf) => call_slot_bytes(
+                    &session,
+                    &json!({
+                        "operation": "exportDocxPdf",
+                        "profile": profile_json,
+                        "outputBytes": MAX_EXPORT_BYTES,
+                    }),
+                )?,
+                (Format::Docx, TargetKind::Html | TargetKind::Markdown) => call_slot_bytes(
+                    &session,
+                    &json!({
+                        "operation": "exportDocxMarkup",
+                        "revision": revision,
+                        "format": dst.protocol_name(),
+                        "outputBytes": MAX_EXPORT_BYTES,
+                    }),
+                )?,
                 (Format::Xlsx, TargetKind::Pdf) => {
                     let mut req = json!({
                         "operation": "exportXlsxDocumentPdf",
@@ -346,8 +321,7 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                     if let Some(ref sheet) = args.sheet {
                         req["sheet"] = Value::String(sheet.clone());
                     }
-                    let res = session.call_json(&req, &[]).map_err(CliError::from)?;
-                    take_slot_bytes(&session, &res, "exportXlsxDocumentPdf")?
+                    call_slot_bytes(&session, &req)?
                 }
                 (Format::Xlsx, TargetKind::Csv) => {
                     let csv_rev = if let Some(ref sheet) = args.sheet {
@@ -355,34 +329,26 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                     } else {
                         revision
                     };
-                    let res = session
-                        .call_json(
-                            &json!({
-                                "operation": "exportXlsxCsv",
-                                "revision": csv_rev,
-                                "selection": false,
-                            }),
-                            &[],
-                        )
-                        .map_err(CliError::from)?;
-                    take_slot_bytes(&session, &res, "exportXlsxCsv")?
+                    call_slot_bytes(
+                        &session,
+                        &json!({
+                            "operation": "exportXlsxCsv",
+                            "revision": csv_rev,
+                            "selection": false,
+                        }),
+                    )?
                 }
-                (Format::Pptx, TargetKind::Pdf) => {
-                    let res = session
-                        .call_json(
-                            &json!({
-                                "operation": "exportPptxPdf",
-                                "revision": revision,
-                                "all": true,
-                                "hidden": false,
-                                "profile": profile_json,
-                                "outputBytes": MAX_EXPORT_BYTES,
-                            }),
-                            &[],
-                        )
-                        .map_err(CliError::from)?;
-                    take_slot_bytes(&session, &res, "exportPptxPdf")?
-                }
+                (Format::Pptx, TargetKind::Pdf) => call_slot_bytes(
+                    &session,
+                    &json!({
+                        "operation": "exportPptxPdf",
+                        "revision": revision,
+                        "all": true,
+                        "hidden": false,
+                        "profile": profile_json,
+                        "outputBytes": MAX_EXPORT_BYTES,
+                    }),
+                )?,
                 (Format::Pdf, TargetKind::Txt) => {
                     let res = session
                         .call_json(
@@ -416,8 +382,8 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                     let budget = session
                         .call_json(&json!({ "operation": "defaultPdfOfficeBudget" }), &[])
                         .map_err(CliError::from)?;
-                    let res = session
-                        .call_json(
+                    let (res, maybe_bytes) = session
+                        .call_json_take_output_optional(
                             &json!({
                                 "operation": "convertPdfOffice",
                                 "revision": revision,
@@ -428,16 +394,19 @@ fn convert_one(engine: &Engine, path: &Path, args: &ConvertArgs, target: TargetK
                                 "profile": profile_json,
                             }),
                             &[],
+                            "bytes",
                         )
                         .map_err(CliError::from)?;
-                    if matches!(res.get("bytes"), None | Some(Value::Null)) {
-                        let reason = res
-                            .get("reason")
-                            .and_then(Value::as_str)
-                            .unwrap_or("conversion produced no output");
-                        return Err(CliError::input("conversion-failed", reason.to_string()));
+                    match maybe_bytes {
+                        Some(bytes) => bytes,
+                        None => {
+                            let reason = res
+                                .get("reason")
+                                .and_then(Value::as_str)
+                                .unwrap_or("conversion produced no output");
+                            return Err(CliError::input("conversion-failed", reason.to_string()));
+                        }
                     }
-                    take_slot_bytes(&session, &res, "convertPdfOffice")?
                 }
                 _ => unreachable!("assert_pair_supported guards valid pairs"),
             }

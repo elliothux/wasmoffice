@@ -1,4 +1,5 @@
 import { DocumentError, type EngineHandle } from "@wasmoffice/wasm";
+import { packIndexedAttachments } from "@wasmoffice/wasm/abi/attachment-pack";
 import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
 import type { EditorOutput, EditorSnapshot } from "./editor-state.js";
 import type { RevealOptions } from "./reveal.js";
@@ -18,7 +19,10 @@ import {
 } from "./plugins.js";
 import {
   BATCH_LIMITS,
+  CandidateCommandCache,
   assertValidBatchWireCommand,
+  bytesEqual,
+  canonicalJson,
   type TransactionBuilder,
   type TransactionCommitMeta,
   type TransactionPreview,
@@ -141,6 +145,7 @@ export async function mountWebHost<Host, DocumentInput>(
 
   let active: PreparedWebHost<Host> | undefined;
   let commandsRef: EditorCommandRegistry | undefined;
+  const preparedCandidates = new CandidateCommandCache();
 
   const pluginHost = new PluginHost({
     format: driver.format,
@@ -168,36 +173,9 @@ export async function mountWebHost<Host, DocumentInput>(
       }
       return run<R>(command, queryOptions);
     },
-    previewTransaction: (label, fn, txOptions) => {
-      if (disposed) return Promise.reject(new Error("Editor is disposed"));
-      const preview = currentActive().previewTransaction;
-      if (!preview) {
-        return Promise.reject(
-          new DocumentError(
-            "unavailable",
-            "Transaction previews are not supported by this editor",
-            "",
-            -1,
-          ),
-        );
-      }
-      return preview(label, fn, { ...buildTxHooks(), ...txOptions });
-    },
-    commitPreview: (preview) => {
-      if (disposed) return Promise.reject(new Error("Editor is disposed"));
-      const commit = currentActive().commitPreview;
-      if (!commit) {
-        return Promise.reject(
-          new DocumentError(
-            "unavailable",
-            "Transaction preview commits are not supported by this editor",
-            "",
-            -1,
-          ),
-        );
-      }
-      return commit(preview, buildTxHooks());
-    },
+    previewTransaction: (label, fn, txOptions) =>
+      runPreviewWithCache(label, fn, txOptions),
+    commitPreview: (preview) => runCommitWithCache(preview),
     reveal: (location, revealOptions) => {
       if (disposed) return Promise.reject(new Error("Editor is disposed"));
       const run = currentActive().reveal;
@@ -429,6 +407,216 @@ export async function mountWebHost<Host, DocumentInput>(
     pluginHost.dispose();
   };
 
+  function notify() {
+    const snap = currentActive().getSnapshot();
+    preparedCandidates.prune(snap.documentId, snap.revision);
+    commands.publish();
+    pluginHost.emitSelection(snap);
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch {
+        /* Observers cannot mutate document state. */
+      }
+    }
+  }
+
+  const buildCommitHook =
+    (): NonNullable<WebHostTransactionHooks["onCommit"]> => (result, meta) => {
+      pluginHost.emitCommit({
+        format: meta.format,
+        operation: BATCH_LIMITS[meta.format].wireOperation,
+        revision: result.revision,
+        contentRevision: result.contentRevision,
+        changed: result.changed,
+        label: meta.label,
+        summary: result.summary,
+        source: "transaction",
+      });
+    };
+
+  const buildTxHooks = (): WebHostTransactionHooks => ({
+    onBeforeCommand: async (wire) => {
+      const decision = await pluginHost.runBeforeCommand(
+        { ...wire },
+        (rewritten) => ({
+          ...assertValidBatchWireCommand(driver.format, rewritten),
+        }),
+      );
+      if (decision.action === "reject") {
+        throw new DocumentError("forbidden-operation", decision.reason, "", -1);
+      }
+      return assertValidBatchWireCommand(driver.format, decision.command);
+    },
+    onCommit: buildCommitHook(),
+  });
+
+  const runPreviewWithCache = async (
+    label: string,
+    fn: (tx: TransactionBuilder) => void,
+    txOptions?: WebHostTransactionHooks,
+  ): Promise<TransactionPreview> => {
+    if (disposed) throw new Error("Editor is disposed");
+    const host = currentActive();
+    const previewFn = host.previewTransaction;
+    if (!previewFn) {
+      throw new DocumentError(
+        "unavailable",
+        "Transaction previews are not supported by this editor",
+        "",
+        -1,
+      );
+    }
+    const baseSnap = host.getSnapshot();
+    const baseHooks = buildTxHooks();
+    const innerBefore = txOptions?.onBeforeCommand ?? baseHooks.onBeforeCommand;
+    let capturedWire: TransactionWireCommand | undefined;
+    const preview = await previewFn(label, fn, {
+      ...baseHooks,
+      ...txOptions,
+      onBeforeCommand: async (wire) => {
+        const effective = innerBefore ? await innerBefore(wire) : wire;
+        capturedWire = assertValidBatchWireCommand(driver.format, effective);
+        return capturedWire;
+      },
+    });
+    if (
+      !disposed &&
+      active === host &&
+      !preview.error &&
+      preview.changed &&
+      preview.candidateId &&
+      capturedWire !== undefined
+    ) {
+      const afterSnap = host.getSnapshot();
+      if (
+        afterSnap.documentId === baseSnap.documentId &&
+        preview.revision === baseSnap.revision
+      ) {
+        const stored = preparedCandidates.store({
+          candidateId: preview.candidateId,
+          format: preview.format,
+          documentId: baseSnap.documentId,
+          revision: preview.revision,
+          selection: baseSnap.selection,
+          label: preview.label,
+          wire: capturedWire,
+          attachments: preview.attachments,
+          maxAttachments: BATCH_LIMITS[preview.format].maxAttachments,
+        });
+        if (!stored) {
+          throw new DocumentError(
+            "limit-exceeded",
+            "Preview candidate attachments exceed web cache budget",
+            "",
+            -1,
+          );
+        }
+      }
+    }
+    return preview;
+  };
+
+  const runCommitWithCache = async (
+    preview: TransactionPreview,
+  ): Promise<TransactionResult> => {
+    if (disposed) throw new Error("Editor is disposed");
+    const host = currentActive();
+    const commitFn = host.commitPreview;
+    if (!commitFn) {
+      throw new DocumentError(
+        "unavailable",
+        "Transaction preview commits are not supported by this editor",
+        "",
+        -1,
+      );
+    }
+    if (!preview.candidateId) {
+      throw new DocumentError(
+        "stale-candidate",
+        "Transaction preview is missing candidateId; preview again",
+        "candidateId",
+        0,
+      );
+    }
+    const entry = preparedCandidates.take(preview.candidateId);
+    if (!entry) {
+      throw new DocumentError(
+        "stale-candidate",
+        "Transaction preview candidate is unknown, expired, or already consumed; preview again",
+        "candidateId",
+        0,
+      );
+    }
+    const snap = host.getSnapshot();
+    if (
+      snap.documentId !== entry.documentId ||
+      snap.revision !== entry.revision ||
+      preview.revision !== entry.revision ||
+      snap.selection !== entry.selection ||
+      preview.format !== entry.format ||
+      preview.label !== entry.label ||
+      canonicalJson(preview.profile ?? null) !==
+        canonicalJson(entry.profile ?? null) ||
+      preview.trackingAuthor !== entry.trackingAuthor ||
+      preview.trackingDate !== entry.trackingDate
+    ) {
+      throw new DocumentError(
+        "stale-candidate",
+        "Document target, revision, selection, or preview metadata changed before confirmation; preview again",
+        "candidateId",
+        0,
+      );
+    }
+    if (canonicalJson(preview.commands) !== entry.commandsJson) {
+      throw new DocumentError(
+        "stale-candidate",
+        "Transaction preview commands changed before confirmation; preview again",
+        "commands",
+        0,
+      );
+    }
+    let currentPacked: Uint8Array;
+    let cachedPacked: Uint8Array;
+    try {
+      const maxAttachments = BATCH_LIMITS[entry.format].maxAttachments;
+      currentPacked = packIndexedAttachments(
+        preview.attachments,
+        maxAttachments,
+      );
+      cachedPacked = packIndexedAttachments(entry.attachments, maxAttachments);
+    } catch {
+      throw new DocumentError(
+        "stale-candidate",
+        "Transaction preview attachments are invalid; preview again",
+        "attachments",
+        0,
+      );
+    }
+    if (!bytesEqual(currentPacked, cachedPacked)) {
+      throw new DocumentError(
+        "stale-candidate",
+        "Transaction preview attachments changed before confirmation; preview again",
+        "attachments",
+        0,
+      );
+    }
+    const frozenPreview: TransactionPreview = {
+      ...preview,
+      label: entry.label,
+      commands: entry.commands,
+      attachments: entry.attachments,
+      ...(entry.profile !== undefined ? { profile: entry.profile } : {}),
+      ...(entry.trackingAuthor !== undefined
+        ? { trackingAuthor: entry.trackingAuthor }
+        : {}),
+      ...(entry.trackingDate !== undefined
+        ? { trackingDate: entry.trackingDate }
+        : {}),
+    };
+    return commitFn(frozenPreview, { onCommit: buildCommitHook() });
+  };
+
   try {
     if (options.commands) {
       for (const definition of options.commands) {
@@ -456,45 +644,6 @@ export async function mountWebHost<Host, DocumentInput>(
   }
 
   pluginHost.emitSelection(currentActive().getSnapshot());
-
-  function notify() {
-    commands.publish();
-    pluginHost.emitSelection(currentActive().getSnapshot());
-    for (const listener of listeners) {
-      try {
-        listener();
-      } catch {
-        /* Observers cannot mutate document state. */
-      }
-    }
-  }
-
-  const buildTxHooks = (): WebHostTransactionHooks => ({
-    onBeforeCommand: async (wire) => {
-      const decision = await pluginHost.runBeforeCommand(
-        { ...wire },
-        (rewritten) => ({
-          ...assertValidBatchWireCommand(driver.format, rewritten),
-        }),
-      );
-      if (decision.action === "reject") {
-        throw new DocumentError("forbidden-operation", decision.reason, "", -1);
-      }
-      return assertValidBatchWireCommand(driver.format, decision.command);
-    },
-    onCommit: (result, meta) => {
-      pluginHost.emitCommit({
-        format: meta.format,
-        operation: BATCH_LIMITS[meta.format].wireOperation,
-        revision: result.revision,
-        contentRevision: result.contentRevision,
-        changed: result.changed,
-        label: meta.label,
-        summary: result.summary,
-        source: "transaction",
-      });
-    },
-  });
 
   const mounted: MountedWebEditor<Host, DocumentInput> = {
     get editor() {
@@ -543,6 +692,7 @@ export async function mountWebHost<Host, DocumentInput>(
       // Post-commit cleanup must never remove the newly active candidate surface.
       const previous = currentActive();
       const previousSurface = activeSurface;
+      preparedCandidates.clear();
       unsubscribe();
       teardownPlugins();
       active = next;
@@ -578,6 +728,7 @@ export async function mountWebHost<Host, DocumentInput>(
       generation++;
       pendingOpenAbort?.abort();
       pendingOpenAbort = undefined;
+      preparedCandidates.clear();
       root.removeEventListener("keydown", onPluginShortcut);
       teardownPlugins();
       reverseRun(unregisterDeclarative);
@@ -615,36 +766,9 @@ export async function mountWebHost<Host, DocumentInput>(
       }
       return run(label, fn, { ...buildTxHooks(), ...txOptions });
     };
-    mounted.previewTransaction = (label, fn, txOptions) => {
-      if (disposed) return Promise.reject(new Error("Editor is disposed"));
-      const preview = currentActive().previewTransaction;
-      if (!preview) {
-        return Promise.reject(
-          new DocumentError(
-            "unavailable",
-            "Transaction previews are not supported by this editor",
-            "",
-            -1,
-          ),
-        );
-      }
-      return preview(label, fn, { ...buildTxHooks(), ...txOptions });
-    };
-    mounted.commitPreview = (preview) => {
-      if (disposed) return Promise.reject(new Error("Editor is disposed"));
-      const commit = currentActive().commitPreview;
-      if (!commit) {
-        return Promise.reject(
-          new DocumentError(
-            "unavailable",
-            "Transaction preview commits are not supported by this editor",
-            "",
-            -1,
-          ),
-        );
-      }
-      return commit(preview, buildTxHooks());
-    };
+    mounted.previewTransaction = (label, fn, txOptions) =>
+      runPreviewWithCache(label, fn, txOptions);
+    mounted.commitPreview = (preview) => runCommitWithCache(preview);
   }
 
   return mounted;

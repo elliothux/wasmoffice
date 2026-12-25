@@ -67,6 +67,7 @@ struct Session {
   history : Array[History]
   redo : Array[History]
   mut history_bytes : Int32
+  capture_batch_history : Bool
   mut read_only : String
   mut calculation : Calculation?
   mut chart_bindings : Array[(Int32, Range)]?

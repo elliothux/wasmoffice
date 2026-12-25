@@ -716,3 +716,108 @@ test "P33.2 PPTX slide loop preserves shared notesSlide referenced by an unloope
     })
   assert_true(has_s2_notes)
 }
+
+///|
+test "P34.1 PPTX execute_batch with >100 steps reverts step 0 and last step in a single undo" {
+  let budget = @archive.Budget::default()
+  let deck = p33_make_base_deck(
+    p33_textbox_xml(
+      "2", 127000L, 127000L, 2540000L, 635000L, "<a:p><a:r><a:rPr lang=\"en-US\" sz=\"1800\"/><a:t>Start</a:t></a:r></a:p>",
+    ),
+  )
+  let session = Session::open(deck, budget)
+  defer session.close()
+  let slide_part = session.slides[0].tree.part
+  let obj_id = session.slides[0].objects[0].id
+  let orig_geo = session.slides[0].objects[0].geometry.unwrap()
+  let cmds : Array[Json] = [
+    {
+      "operation": "editPptxText",
+      "slide": slide_part,
+      "object": obj_id,
+      "anchor": 0,
+      "focus": 5,
+      "text": "Changed",
+    },
+    {
+      "operation": "selectPptx",
+      "slide": slide_part,
+      "object": obj_id,
+      "mode": "object",
+      "anchor": 0,
+      "focus": 0,
+    },
+  ]
+  for _i = 0; _i < 110; _i = _i + 1 {
+    cmds.push({
+      "operation": "editPptxObjects",
+      "change": { "action": "move", "dx": 1.0, "dy": 0.0 },
+    })
+  }
+  let res = session.execute_batch(session.revision, "over-100-steps", cmds)
+  assert_true(res.committed && res.changed && res.error is None)
+  assert_eq(session.slides[0].objects[0].text(), "Changed")
+  assert_true(
+    (session.slides[0].objects[0].geometry.unwrap().x - (orig_geo.x + 110.0)).abs() <
+    0.1,
+  )
+  ignore(session.undo(session.revision))
+  assert_eq(session.slides[0].objects[0].text(), "Start")
+  assert_true(
+    (session.slides[0].objects[0].geometry.unwrap().x - orig_geo.x).abs() < 0.1,
+  )
+}
+
+///|
+test "P34.1 PPTX execute_batch rejects over-budget merged history during dry_run preview" {
+  let budget = @archive.Budget::default()
+  let deck = p33_make_base_deck(
+    p33_textbox_xml(
+      "2", 127000L, 127000L, 2540000L, 635000L, "<a:p><a:r><a:rPr lang=\"en-US\" sz=\"1800\"/><a:t>init</a:t></a:r></a:p>",
+    ),
+  )
+  let session = Session::open(deck, budget)
+  defer session.close()
+  let slide_part = session.slides[0].tree.part
+  let obj_id = session.slides[0].objects[0].id
+  let big_a = "A".repeat(32000)
+  let big_b = "B".repeat(32000)
+  let cmds : Array[Json] = []
+  for i = 0; i < 40; i = i + 1 {
+    let val = if i % 2 == 0 { big_a } else { big_b }
+    cmds.push({
+      "operation": "editPptxText",
+      "slide": slide_part,
+      "object": obj_id,
+      "anchor": 0,
+      "focus": if i == 0 {
+        4
+      } else {
+        32000
+      },
+      "text": val,
+    })
+  }
+  let dry = session.execute_batch(0, "over-budget-dry", cmds, dry_run=true)
+  assert_false(dry.committed)
+  assert_true(dry.dryRun)
+  assert_false(dry.changed)
+  assert_true(dry.candidateBytes is None)
+  let dry_err = dry.error.unwrap()
+  assert_eq(dry_err.code, "limit-exceeded")
+  let committed = session.execute_batch(
+    0,
+    "over-budget-commit",
+    cmds,
+    dry_run=false,
+  )
+  assert_false(committed.committed)
+  assert_false(committed.dryRun)
+  let commit_err = committed.error.unwrap()
+  assert_eq(commit_err.code, dry_err.code)
+  assert_eq(commit_err.message, dry_err.message)
+  assert_eq(commit_err.stepIndex, dry_err.stepIndex)
+  assert_eq(session.revision, 0)
+  assert_eq(session.history.length(), 0)
+  assert_eq(session.slides[0].objects[0].text(), "init")
+}

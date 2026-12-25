@@ -8,13 +8,11 @@ import type {
 import {
   createDefaultAiPolicy,
   validateProposalCommands,
-  wrapUntrustedDocumentData,
   type AiPolicy,
 } from "./policy.js";
 import {
   RedactionVault,
   assertNoForgedOrHiddenMutation,
-  sanitizeForEgress,
   type EgressSummary,
 } from "./redaction.js";
 import type {
@@ -23,107 +21,39 @@ import type {
   AiStreamEvent,
   AiTransport,
 } from "./transport.js";
+import { buildCommandPreviews } from "./diff-view.js";
+import {
+  TargetCacheStore,
+  asFormat,
+  buildRedactedProposalRequest,
+  captureTargetSnapshot,
+  closeDiffSession,
+  fetchCandidateDiff,
+  isRecord,
+  parseAuditReport,
+  safeErrorMessage,
+  sameTargetSnapshot,
+  type StageGuard,
+  type TargetSnapshot,
+} from "./controller-helpers.js";
 import {
   AUDIT_OPS,
-  COMPARE_OPS,
   OUTLINE_OPS,
   SCOPE_OPS,
   type AiAuditReportView,
   type AiConfirmationTuple,
-  type AiDiffSummary,
   type AiFindingView,
   type AiProposalPreview,
-  type AiReceipt,
   type AiReceiptStatus,
   type AiReviewControllerOptions,
   type AiReviewState,
 } from "./controller-types.js";
 
-export type {
-  AiAuditReportView,
-  AiConfirmationTuple,
-  AiDiffSummary,
-  AiFindingView,
-  AiProposalPreview,
-  AiReceipt,
-  AiReceiptStatus,
-  AiReviewControllerOptions,
-  AiReviewState,
-};
+export type * from "./controller-types.js";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function asFormat(raw: string): TransactionFormat {
-  if (raw === "docx" || raw === "xlsx" || raw === "pptx" || raw === "pdf") {
-    return raw;
-  }
-  throw new DocumentError(
-    "unsupported-format",
-    `Unsupported format "${raw}"`,
-    "",
-    -1,
-  );
-}
-
-function parseAuditReport(raw: unknown): AiAuditReportView {
-  if (!isRecord(raw)) {
-    throw new DocumentError(
-      "invalid-response",
-      "Audit returned an invalid payload",
-      "",
-      -1,
-    );
-  }
-  const findingsRaw = Array.isArray(raw["findings"]) ? raw["findings"] : [];
-  const findings: AiFindingView[] = [];
-  for (const item of findingsRaw) {
-    if (!isRecord(item)) continue;
-    const suggested = item["suggestedBatch"];
-    findings.push({
-      id: typeof item["id"] === "string" ? item["id"] : "",
-      code: typeof item["code"] === "string" ? item["code"] : "",
-      severity:
-        typeof item["severity"] === "string" ? item["severity"] : "info",
-      classification:
-        typeof item["classification"] === "string"
-          ? item["classification"]
-          : "error",
-      objectId: typeof item["objectId"] === "string" ? item["objectId"] : "",
-      location: item["location"],
-      unit: typeof item["unit"] === "string" ? item["unit"] : "",
-      reason: typeof item["reason"] === "string" ? item["reason"] : "",
-      evidence: item["evidence"],
-      hiddenTainted: item["hiddenTainted"] === true,
-      taintedSources: Array.isArray(item["taintedSources"])
-        ? item["taintedSources"].filter(
-            (v): v is string => typeof v === "string",
-          )
-        : [],
-      suggestedBatch: Array.isArray(suggested)
-        ? suggested.filter((s): s is Record<string, unknown> => isRecord(s))
-        : null,
-    });
-  }
-  return {
-    revision: typeof raw["revision"] === "number" ? raw["revision"] : 0,
-    unit: typeof raw["unit"] === "string" ? raw["unit"] : "",
-    findings,
-    truncated: raw["truncated"] === true,
-    scannedObjects:
-      typeof raw["scannedObjects"] === "number" ? raw["scannedObjects"] : 0,
-  };
-}
-
-function safeErrorMessage(error: unknown, vault: RedactionVault): string {
-  const raw =
-    error instanceof Error
-      ? error.message
-      : typeof error === "string"
-        ? error
-        : "Operation failed";
-  return vault.sanitizeDiagnostic(raw);
+interface StageOptions {
+  readonly trackingAuthor?: string | undefined;
+  readonly trackingDate?: string | undefined;
 }
 
 /**
@@ -145,6 +75,9 @@ export class AiReviewController {
   private activeAbort: AbortController | undefined;
   private activeDiffId: string | undefined;
   private activeTuple: AiConfirmationTuple | undefined;
+  private activeRequestToken = 0;
+  private requestSeq = 0;
+  private readonly targetCaches = new TargetCacheStore();
   private committing = false;
   private approvedRevision: number | null = null;
   private disposed = false;
@@ -178,6 +111,58 @@ export class AiReviewController {
     this.unsubscribeHost = ctx.subscribeState?.(() =>
       this.handleHostStateChange(),
     );
+    this.targetCaches.sync(this.captureTarget());
+  }
+
+  private captureTarget(): TargetSnapshot {
+    return captureTargetSnapshot(this.ctx);
+  }
+
+  private sameTarget(a: TargetSnapshot, b: TargetSnapshot): boolean {
+    return sameTargetSnapshot(a, b);
+  }
+
+  private matchesTarget(expected: TargetSnapshot): boolean {
+    return this.sameTarget(this.captureTarget(), expected);
+  }
+
+  private isGuardValid(guard: StageGuard): boolean {
+    return (
+      !this.disposed &&
+      this.activeRequestToken === guard.requestToken &&
+      !guard.signal.aborted &&
+      this.matchesTarget(guard.target)
+    );
+  }
+
+  private assertGuardValid(guard: StageGuard, message: string): void {
+    if (
+      this.disposed ||
+      this.activeRequestToken !== guard.requestToken ||
+      guard.signal.aborted
+    ) {
+      throw new DocumentError("aborted", message, "", -1);
+    }
+    if (!this.matchesTarget(guard.target)) {
+      throw new DocumentError("stale-target", message, "", -1);
+    }
+  }
+
+  private invalidateCaches(nextTarget?: TargetSnapshot): void {
+    this.targetCaches.invalidate(nextTarget ?? this.captureTarget());
+  }
+
+  private syncTargetCaches(): TargetSnapshot {
+    const current = this.captureTarget();
+    if (this.targetCaches.sync(current)) {
+      this.setState({
+        outline: null,
+        scopeItems: [],
+        audit: null,
+        egressSummary: null,
+      });
+    }
+    return current;
   }
 
   getState(): AiReviewState {
@@ -244,13 +229,30 @@ export class AiReviewController {
       }
     }
 
-    // Cancel active proposal or pending candidate if document/revision/selection switched.
+    // Cancel active proposal or pending candidate and invalidate caches if target switched.
+    const currentTarget = this.captureTarget();
+    if (this.targetCaches.sync(currentTarget)) {
+      if (
+        this.state.outline !== null ||
+        this.state.scopeItems.length > 0 ||
+        this.state.audit !== null ||
+        this.state.egressSummary !== null
+      ) {
+        this.setState({
+          outline: null,
+          scopeItems: [],
+          audit: null,
+          egressSummary: null,
+        });
+      }
+    }
+
     if (this.committing) return;
     if (this.activeTuple) {
       const matches =
-        this.ctx.getDocumentId() === this.activeTuple.documentId &&
-        this.ctx.getRevision() === this.activeTuple.revision &&
-        this.ctx.getSelectionGeneration() ===
+        currentTarget.documentId === this.activeTuple.documentId &&
+        currentTarget.revision === this.activeTuple.revision &&
+        currentTarget.selectionGeneration ===
           this.activeTuple.selectionGeneration;
       if (!matches) {
         this.abortInternal(
@@ -261,21 +263,18 @@ export class AiReviewController {
     }
   }
 
+  private async closeDiffById(diffId: string | undefined): Promise<void> {
+    await closeDiffSession(this.format, this.ctx, diffId);
+  }
+
   private async closeActiveDiff(): Promise<void> {
     const diffId = this.activeDiffId;
     this.activeDiffId = undefined;
-    if (!diffId || this.format === "pdf" || !this.ctx.queryReadOnly) return;
-    try {
-      await this.ctx.queryReadOnly({
-        operation: COMPARE_OPS[this.format].close,
-        diffId,
-      });
-    } catch {
-      /* Diff session may already be closed or discarded. */
-    }
+    await this.closeDiffById(diffId);
   }
 
   private abortInternal(summary: string, status: AiReceiptStatus): void {
+    this.activeRequestToken = ++this.requestSeq;
     const abort = this.activeAbort;
     this.activeAbort = undefined;
     if (abort) abort.abort();
@@ -297,11 +296,21 @@ export class AiReviewController {
   /** Reads the compact document outline locally (zero network). */
   async readOutline(maxEntries = 128): Promise<unknown> {
     const query = this.requireQuery();
+    const target = this.syncTargetCaches();
     const outline = await query({
       operation: OUTLINE_OPS[this.format],
-      revision: this.ctx.getRevision(),
+      revision: target.revision,
       maxEntries,
     });
+    if (this.disposed || !this.matchesTarget(target)) {
+      throw new DocumentError(
+        "stale-target",
+        "Document target changed while reading outline",
+        "",
+        -1,
+      );
+    }
+    this.targetCaches.setOutline(target, maxEntries, outline);
     this.setState({ outline, error: null });
     return outline;
   }
@@ -311,9 +320,10 @@ export class AiReviewController {
     params: Readonly<Record<string, unknown>> = {},
   ): Promise<readonly Record<string, unknown>[]> {
     const query = this.requireQuery();
+    const target = this.syncTargetCaches();
     const raw = await query({
       operation: SCOPE_OPS[this.format],
-      revision: this.ctx.getRevision(),
+      revision: target.revision,
       ...(this.profile &&
       (this.format === "xlsx" ||
         this.format === "pptx" ||
@@ -322,10 +332,19 @@ export class AiReviewController {
         : {}),
       ...params,
     });
+    if (this.disposed || !this.matchesTarget(target)) {
+      throw new DocumentError(
+        "stale-target",
+        "Document target changed while reading scope",
+        "",
+        -1,
+      );
+    }
     const items =
       isRecord(raw) && Array.isArray(raw["items"])
         ? raw["items"].filter((i): i is Record<string, unknown> => isRecord(i))
         : [];
+    this.targetCaches.setScope(target, params, items);
     this.setState({ scopeItems: items, error: null });
     return items;
   }
@@ -333,13 +352,15 @@ export class AiReviewController {
   /** Runs deterministic, model-free, raster-free local audit (zero network). */
   async runAudit(
     params: Readonly<Record<string, unknown>> = {},
+    preserveBusy = false,
   ): Promise<AiAuditReportView> {
     const query = this.requireQuery();
+    const target = this.syncTargetCaches();
     this.setState({ busy: true, error: null });
     try {
       const raw = await query({
         operation: AUDIT_OPS[this.format],
-        revision: this.ctx.getRevision(),
+        revision: target.revision,
         ...(this.profile &&
         (this.format === "xlsx" ||
           this.format === "pptx" ||
@@ -348,9 +369,18 @@ export class AiReviewController {
           : {}),
         ...params,
       });
+      if (this.disposed || !this.matchesTarget(target)) {
+        throw new DocumentError(
+          "stale-target",
+          "Document target changed while running audit",
+          "",
+          -1,
+        );
+      }
       const report = parseAuditReport(raw);
+      this.targetCaches.setAudit(target, params, report);
       this.setState({
-        busy: false,
+        busy: preserveBusy ? this.state.busy : false,
         audit: report,
         error: null,
         receipt:
@@ -364,11 +394,13 @@ export class AiReviewController {
       return report;
     } catch (error) {
       const message = safeErrorMessage(error, this.vault);
-      this.setState({
-        busy: false,
-        error: message,
-        receipt: { status: "failed", summary: message },
-      });
+      if (!this.disposed && this.matchesTarget(target)) {
+        this.setState({
+          busy: preserveBusy ? this.state.busy : false,
+          error: message,
+          receipt: { status: "failed", summary: message },
+        });
+      }
       throw error;
     }
   }
@@ -387,57 +419,86 @@ export class AiReviewController {
   }
 
   /** Computes the redacted egress preview without calling `AiTransport`. */
-  async buildEgressPreview(goal: string): Promise<{
+  async buildEgressPreview(
+    goal: string,
+    preserveBusy = false,
+    scopeParams?: Readonly<Record<string, unknown>>,
+  ): Promise<{
     request: AiProposalRequest;
     summary: EgressSummary;
   }> {
-    const outline =
-      this.state.outline !== null
-        ? this.state.outline
-        : await this.readOutline();
-    const scopeItems =
-      this.state.scopeItems.length > 0
-        ? this.state.scopeItems
-        : await this.readScope(
-            this.format === "xlsx"
-              ? { selection: true, includeHidden: true }
-              : this.format === "pptx"
-                ? { includeHidden: true }
-                : {},
-          );
-    const audit = this.state.audit ?? (await this.runAudit());
-    const sanitized = sanitizeForEgress(
-      {
-        outline,
-        scopeItems,
-        findings: audit.findings,
-      },
-      this.policy,
-      this.vault,
+    const startTarget = this.syncTargetCaches();
+    const defaultOutlineMaxEntries = 128;
+    const cachedOutline = this.targetCaches.getOutline(
+      startTarget,
+      defaultOutlineMaxEntries,
     );
-    const request: AiProposalRequest = {
+    const outline = cachedOutline.hit
+      ? cachedOutline.value
+      : await this.readOutline(defaultOutlineMaxEntries);
+    if (!this.matchesTarget(startTarget))
+      throw new DocumentError(
+        "stale-target",
+        "Document target changed while building egress preview",
+        "",
+        -1,
+      );
+    const defaultScopeParams =
+      scopeParams ??
+      (this.format === "xlsx"
+        ? { selection: true, includeHidden: true }
+        : this.format === "pptx"
+          ? { includeHidden: true }
+          : {});
+    const scopeItems =
+      this.targetCaches.getScope(startTarget, defaultScopeParams) ??
+      (await this.readScope(defaultScopeParams));
+    if (!this.matchesTarget(startTarget))
+      throw new DocumentError(
+        "stale-target",
+        "Document target changed while building egress preview",
+        "",
+        -1,
+      );
+    const defaultAuditParams = {};
+    const audit =
+      this.targetCaches.getAudit(startTarget, defaultAuditParams) ??
+      (await this.runAudit(defaultAuditParams, preserveBusy));
+    if (!this.matchesTarget(startTarget)) {
+      throw new DocumentError(
+        "stale-target",
+        "Document target changed while building egress preview",
+        "",
+        -1,
+      );
+    }
+    const { request, summary } = buildRedactedProposalRequest({
       format: this.format,
-      documentId: this.ctx.getDocumentId(),
-      revision: this.ctx.getRevision(),
-      selection: this.ctx.getSelection(),
-      selectionGeneration: this.ctx.getSelectionGeneration(),
-      goal: this.vault.sanitizeDiagnostic(goal),
-      allowedTools: [...this.policy.allowedTools],
-      egressSummary: sanitized.summary,
-      outline: wrapUntrustedDocumentData(sanitized.outline),
-      scope: wrapUntrustedDocumentData(sanitized.scopeItems),
-      findings: wrapUntrustedDocumentData(sanitized.findings),
-    };
-    this.setState({ egressSummary: sanitized.summary });
-    return { request, summary: sanitized.summary };
+      target: startTarget,
+      goal,
+      outline,
+      scopeItems,
+      audit,
+      policy: this.policy,
+      vault: this.vault,
+    });
+    if (!this.matchesTarget(startTarget)) {
+      throw new DocumentError(
+        "stale-target",
+        "Document target changed before egress preview completed",
+        "",
+        -1,
+      );
+    }
+    this.setState({ egressSummary: summary });
+    return { request, summary };
   }
 
   /** Requests an AI proposal via host-injected `AiTransport`, then validates and previews it without mutating live state. */
   async requestProposal(
     goal: string,
-    options?: {
-      readonly trackingAuthor?: string | undefined;
-      readonly trackingDate?: string | undefined;
+    options?: StageOptions & {
+      readonly scopeParams?: Readonly<Record<string, unknown>> | undefined;
     },
   ): Promise<AiProposalPreview> {
     if (this.ctx.isReplaying()) {
@@ -467,21 +528,34 @@ export class AiReviewController {
       throw err;
     }
     this.abortInternal("Starting new proposal", "idle");
+    const requestToken = ++this.requestSeq;
+    this.activeRequestToken = requestToken;
     const abort = new AbortController();
     this.activeAbort = abort;
-    const startTuple = {
-      documentId: this.ctx.getDocumentId(),
-      revision: this.ctx.getRevision(),
-      selectionGeneration: this.ctx.getSelectionGeneration(),
+    const startTarget = this.syncTargetCaches();
+    const guard: StageGuard = {
+      requestToken,
+      target: startTarget,
+      signal: abort.signal,
     };
-    this.activeTuple = { ...startTuple, candidateId: "" };
+    this.activeTuple = {
+      documentId: startTarget.documentId,
+      revision: startTarget.revision,
+      selectionGeneration: startTarget.selectionGeneration,
+      candidateId: "",
+    };
     this.setState({ busy: true, error: null, streamText: "" });
 
     try {
-      const { request } = await this.buildEgressPreview(goal);
-      if (abort.signal.aborted) {
-        throw new DocumentError("aborted", "Proposal request aborted", "", -1);
-      }
+      const { request } = await this.buildEgressPreview(
+        goal,
+        true,
+        options?.scopeParams,
+      );
+      this.assertGuardValid(
+        guard,
+        "Proposal request aborted or target changed",
+      );
       if (this.ctx.isReplaying()) {
         throw new DocumentError(
           "replay-blocked",
@@ -493,7 +567,7 @@ export class AiReviewController {
       const response = await this.transport.propose(request, {
         signal: abort.signal,
         onEvent: (event: AiStreamEvent) => {
-          if (abort.signal.aborted) return;
+          if (!this.isGuardValid(guard)) return;
           if (event.type === "delta") {
             this.setState({
               streamText: this.vault.sanitizeDiagnostic(
@@ -507,40 +581,26 @@ export class AiReviewController {
           }
         },
       });
-      if (abort.signal.aborted || this.activeAbort !== abort) {
-        throw new DocumentError(
-          "aborted",
-          "Proposal response arrived after abort",
-          "",
-          -1,
-        );
-      }
-      if (
-        this.ctx.getDocumentId() !== startTuple.documentId ||
-        this.ctx.getRevision() !== startTuple.revision ||
-        this.ctx.getSelectionGeneration() !== startTuple.selectionGeneration
-      ) {
-        throw new DocumentError(
-          "stale-target",
-          "Document target changed while waiting for AI proposal",
-          "",
-          -1,
-        );
-      }
-      const staged = await this.stageProposal(response, options);
+      this.assertGuardValid(
+        guard,
+        "Proposal response arrived after abort or target change",
+      );
+      const staged = await this.stageProposalInternal(response, options, guard);
       if (this.activeAbort === abort) this.activeAbort = undefined;
       return staged;
     } catch (error) {
-      if (this.activeAbort === abort) this.activeAbort = undefined;
-      this.activeTuple = undefined;
-      const aborted = abort.signal.aborted;
-      const message = safeErrorMessage(error, this.vault);
-      this.setState({
-        busy: false,
-        pending: null,
-        error: message,
-        receipt: { status: aborted ? "aborted" : "failed", summary: message },
-      });
+      if (this.activeRequestToken === requestToken) {
+        if (this.activeAbort === abort) this.activeAbort = undefined;
+        this.activeTuple = undefined;
+        const aborted = abort.signal.aborted;
+        const message = safeErrorMessage(error, this.vault);
+        this.setState({
+          busy: false,
+          pending: null,
+          error: message,
+          receipt: { status: aborted ? "aborted" : "failed", summary: message },
+        });
+      }
       throw error;
     }
   }
@@ -548,10 +608,7 @@ export class AiReviewController {
   /** Previews a deterministic finding's grounded `suggestedBatch` completely offline (zero transport calls). */
   async previewSuggestedFix(
     finding: AiFindingView,
-    options?: {
-      readonly trackingAuthor?: string | undefined;
-      readonly trackingDate?: string | undefined;
-    },
+    options?: StageOptions,
   ): Promise<AiProposalPreview> {
     if (!finding.suggestedBatch || finding.suggestedBatch.length === 0) {
       throw new DocumentError(
@@ -574,10 +631,47 @@ export class AiReviewController {
   /** Validates a declarative proposal, dry-runs it in a candidate session, and opens a P35 candidate diff. */
   async stageProposal(
     response: AiProposalResponse,
-    options?: {
-      readonly trackingAuthor?: string | undefined;
-      readonly trackingDate?: string | undefined;
-    },
+    options?: StageOptions,
+  ): Promise<AiProposalPreview> {
+    this.abortInternal("Starting proposal preview", "idle");
+    const requestToken = ++this.requestSeq;
+    this.activeRequestToken = requestToken;
+    const abort = new AbortController();
+    this.activeAbort = abort;
+    const target = this.syncTargetCaches();
+    const guard: StageGuard = {
+      requestToken,
+      target,
+      signal: abort.signal,
+    };
+    this.activeTuple = {
+      documentId: target.documentId,
+      revision: target.revision,
+      selectionGeneration: target.selectionGeneration,
+      candidateId: "",
+    };
+    try {
+      const staged = await this.stageProposalInternal(response, options, guard);
+      if (this.activeAbort === abort) this.activeAbort = undefined;
+      return staged;
+    } catch (error) {
+      if (this.activeRequestToken === requestToken) {
+        if (this.activeAbort === abort) this.activeAbort = undefined;
+        this.activeTuple = undefined;
+      }
+      throw error;
+    }
+  }
+
+  private async stageProposalInternal(
+    response: AiProposalResponse,
+    options:
+      | {
+          readonly trackingAuthor?: string | undefined;
+          readonly trackingDate?: string | undefined;
+        }
+      | undefined,
+    guard: StageGuard,
   ): Promise<AiProposalPreview> {
     if (!this.ctx.previewTransaction) {
       throw new DocumentError(
@@ -608,6 +702,10 @@ export class AiReviewController {
         : undefined;
 
     await this.closeActiveDiff();
+    this.assertGuardValid(
+      guard,
+      "Proposal cancelled or target changed before preview",
+    );
     const label = this.vault
       .sanitizeDiagnostic(response.summary || "AI review proposal")
       .slice(0, 128);
@@ -625,6 +723,10 @@ export class AiReviewController {
         for (const cmd of commands) tx.add(cmd);
       },
       txOptions,
+    );
+    this.assertGuardValid(
+      guard,
+      "Proposal cancelled or target changed during preview",
     );
     if (preview.error) {
       const msg = this.vault.sanitizeDiagnostic(preview.error.message);
@@ -651,18 +753,41 @@ export class AiReviewController {
       throw new DocumentError("no-op", msg, "", -1);
     }
 
-    const diff = await this.loadCandidateDiff(
+    const diffResult = await fetchCandidateDiff(
+      this.format,
+      this.ctx,
+      this.vault,
       preview.revision,
       preview.candidateId,
     );
+    if (
+      !this.isGuardValid(guard) ||
+      preview.revision !== guard.target.revision
+    ) {
+      await this.closeDiffById(diffResult.diff?.diffId);
+      throw new DocumentError(
+        this.matchesTarget(guard.target) &&
+          preview.revision === guard.target.revision
+          ? "aborted"
+          : "stale-target",
+        "Proposal cancelled or target changed while loading candidate diff",
+        "",
+        -1,
+      );
+    }
+    const {
+      items: commandPreview,
+      truncated: commandPreviewTruncated,
+      uncoveredOperations,
+    } = buildCommandPreviews(this.format, preview.commands, this.vault);
     const tuple: AiConfirmationTuple = Object.freeze({
-      documentId: this.ctx.getDocumentId(),
+      documentId: guard.target.documentId,
       revision: preview.revision,
-      selectionGeneration: this.ctx.getSelectionGeneration(),
+      selectionGeneration: guard.target.selectionGeneration,
       candidateId: preview.candidateId,
     });
     this.activeTuple = tuple;
-    this.activeDiffId = diff?.diffId;
+    this.activeDiffId = diffResult.diff?.diffId;
     const pending: AiProposalPreview = Object.freeze({
       summary: label,
       ...(response.rationale !== undefined
@@ -670,7 +795,11 @@ export class AiReviewController {
         : {}),
       ...(response.model !== undefined ? { model: response.model } : {}),
       preview,
-      diff,
+      diff: diffResult.diff,
+      diffError: diffResult.error,
+      commandPreview,
+      commandPreviewTruncated,
+      uncoveredOperations,
       tuple,
       ...(trackingAuthor !== undefined ? { trackingAuthor } : {}),
       ...(trackingDate !== undefined ? { trackingDate } : {}),
@@ -688,53 +817,6 @@ export class AiReviewController {
       },
     });
     return pending;
-  }
-
-  private async loadCandidateDiff(
-    revision: number,
-    candidateId: string,
-  ): Promise<AiDiffSummary | null> {
-    if (this.format === "pdf" || !this.ctx.queryReadOnly) return null;
-    const ops = COMPARE_OPS[this.format];
-    try {
-      const compared = await this.ctx.queryReadOnly({
-        operation: ops.compare,
-        revision,
-        candidateId,
-        ...(this.format === "pptx" ? { sameOrigin: true } : {}),
-      });
-      if (!isRecord(compared) || typeof compared["diffId"] !== "string") {
-        return null;
-      }
-      const diffId = compared["diffId"];
-      const page = await this.ctx.queryReadOnly({
-        operation: ops.page,
-        diffId,
-        offset: 0,
-        limit: 20,
-      });
-      const items =
-        isRecord(page) && Array.isArray(page["items"]) ? page["items"] : [];
-      return {
-        diffId,
-        total:
-          typeof compared["total"] === "number"
-            ? compared["total"]
-            : items.length,
-        truncated: compared["truncated"] === true,
-        leftRevision:
-          typeof compared["leftRevision"] === "number"
-            ? compared["leftRevision"]
-            : revision,
-        rightRevision:
-          typeof compared["rightRevision"] === "number"
-            ? compared["rightRevision"]
-            : revision,
-        items,
-      };
-    } catch {
-      return null;
-    }
   }
 
   /** Commits the pending preview after verifying the 4-tuple and acquiring a one-shot lock. */
@@ -768,6 +850,15 @@ export class AiReviewController {
       throw new DocumentError(
         "unavailable",
         "Host does not provide commitPreview",
+        "",
+        -1,
+      );
+    }
+    if (this.format !== "pdf" && !pending.diff) {
+      throw new DocumentError(
+        "diff-unavailable",
+        pending.diffError ??
+          "Cannot confirm proposal without a valid candidate diff",
         "",
         -1,
       );
@@ -849,6 +940,10 @@ export class AiReviewController {
 
   /** Discards the pending preview without mutating the document. */
   async discardProposal(): Promise<void> {
+    this.activeRequestToken = ++this.requestSeq;
+    const abort = this.activeAbort;
+    this.activeAbort = undefined;
+    if (abort) abort.abort();
     this.activeTuple = undefined;
     await this.closeActiveDiff();
     this.setState({
@@ -888,9 +983,11 @@ export class AiReviewController {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.activeRequestToken = ++this.requestSeq;
     this.activeAbort?.abort();
     this.activeAbort = undefined;
     this.activeTuple = undefined;
+    this.invalidateCaches();
     void this.closeActiveDiff();
     this.unsubscribeHost?.();
     this.listeners.clear();

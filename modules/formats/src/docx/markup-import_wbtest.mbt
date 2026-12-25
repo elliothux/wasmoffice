@@ -355,3 +355,37 @@ test "import_markup rejects invalid kind, invalid UTF-8, binary masquerading, em
     "limit-exceeded",
   )
 }
+
+///|
+test "import_markup html enforces 63-column limit and preserves visible caption" {
+  let budget = @archive.Budget::default()
+  let row63 = Array::makei(63, i => "<td>c\{i}</td>").join("")
+  let html63 = @utf8.encode(
+    "<table><caption>Quarterly Totals</caption><tr>\{row63}</tr></table>",
+  )
+  let (session63, _) = Session::import_markup(html63, "html", budget)
+  defer session63.close()
+  let xml63 = session63.document().source()
+  let cap_pos = xml63.find("Quarterly Totals").unwrap_or(-1)
+  let tbl_pos = match xml63.find("<w:tbl") {
+    Some(i) => i
+    None => xml63.find("<od:tbl").unwrap_or(-1)
+  }
+  assert_true(cap_pos >= 0 && tbl_pos > cap_pos)
+  assert_true(xml63.contains("c62"))
+
+  let row64 = Array::makei(64, i => "<td>c\{i}</td>").join("")
+  let html64 = @utf8.encode("<table><tr>\{row64}</tr></table>")
+  markup_expect_error(
+    () => ignore(Session::import_markup(html64, "html", budget)),
+    "limit-exceeded",
+  )
+
+  let html_span64 = @utf8.encode(
+    "<table><tr><td>a</td><td colspan=\"63\">overflow</td></tr></table>",
+  )
+  markup_expect_error(
+    () => ignore(Session::import_markup(html_span64, "html", budget)),
+    "limit-exceeded",
+  )
+}

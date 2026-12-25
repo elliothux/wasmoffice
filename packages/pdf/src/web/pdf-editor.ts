@@ -36,6 +36,10 @@ import { dispatchPdfEdit } from "./pdf-edit-frame.js";
 import type { PdfViewer } from "./pdf-viewer.js";
 import type { PdfClient } from "./pdf.js";
 import type { EditorOutput } from "@wasmoffice/web-core/editor-state";
+import type {
+  PageGeometryBinding,
+  ProtocolPageGeometryIndex,
+} from "@wasmoffice/web-core/page-geometry-index";
 import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
 import type {
   RevealHostPolicy,
@@ -215,7 +219,85 @@ export class PdfEditor {
   private propertyReason = "";
   private applying = false;
   private applicationDone: Promise<void> = Promise.resolve();
+  private geometryGeneration = 0;
+  private geometryFetch:
+    | { key: string; promise: Promise<ProtocolPageGeometryIndex | undefined> }
+    | undefined;
   readonly inputLimits: ReturnType<PdfClient["inputLimits"]>;
+  get geometryIndexCache() {
+    return this.objectDrag.geometryIndexCache;
+  }
+  private activePageNumber(): number {
+    const idx = this.view.state.pages.findIndex(
+      (item) => item.id === this.view.state.page,
+    );
+    return idx >= 0 ? idx + 1 : 1;
+  }
+  private geometryDocumentId(): string {
+    return this.view.getSnapshot().documentId || "pdf";
+  }
+  syncGeometryIndex(): void {
+    const invalidated = this.objectDrag.syncPageGeometryIndex({
+      documentId: this.geometryDocumentId(),
+      revision: this.view.state.revision,
+      layoutId: this.view.layout?.id ?? 0,
+    });
+    if (invalidated) {
+      this.geometryGeneration++;
+      this.geometryFetch = undefined;
+    }
+  }
+  ensurePageGeometryIndex(
+    page = this.activePageNumber(),
+  ): Promise<ProtocolPageGeometryIndex | undefined> {
+    const layout = this.view.layout;
+    if (!layout || this.view.closed || this.view.closing) {
+      return Promise.resolve(undefined);
+    }
+    this.syncGeometryIndex();
+    const binding: PageGeometryBinding = {
+      documentId: this.geometryDocumentId(),
+      revision: this.view.state.revision,
+      layoutId: layout.id,
+      page,
+    };
+    const cached = this.objectDrag.geometryIndexCache.get(binding);
+    if (cached) return Promise.resolve(cached);
+    const key = `${binding.documentId}:${binding.revision}:${binding.layoutId}:${binding.page}`;
+    if (this.geometryFetch?.key === key) return this.geometryFetch.promise;
+    const generation = this.geometryGeneration;
+    const promise = this.client
+      .execute({
+        operation: "pdfPageGeometryIndex",
+        revision: binding.revision,
+        layoutId: binding.layoutId,
+        page: binding.page,
+      })
+      .then((index) => {
+        if (generation !== this.geometryGeneration || this.view.closed) {
+          return undefined;
+        }
+        if (
+          this.view.state.revision !== binding.revision ||
+          (this.view.layout?.id ?? 0) !== binding.layoutId ||
+          index.revision !== binding.revision ||
+          index.layoutId !== binding.layoutId ||
+          index.page !== binding.page
+        ) {
+          return undefined;
+        }
+        this.objectDrag.setPageGeometryIndex(binding, index);
+        return index;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.geometryFetch?.promise === promise) {
+          this.geometryFetch = undefined;
+        }
+      });
+    this.geometryFetch = { key, promise };
+    return promise;
+  }
   private constructor(
     private readonly client: PdfClient,
     state: PdfQuery,
@@ -251,6 +333,7 @@ export class PdfEditor {
           !this.movableDraft
         )
           return false;
+        void this.ensurePageGeometryIndex();
         if (draft.kind === "textObject") {
           this.drafts.moveObject();
           this.showDraft();
@@ -258,6 +341,8 @@ export class PdfEditor {
         return true;
       },
       change: () => this.view.publish(),
+      revision: () => this.view.state.revision,
+      layoutId: () => this.view.layout?.id ?? 0,
     });
     this.view = new PdfView(client, state, root, profile, {
       inputState: () => this.inputState(),
@@ -324,7 +409,10 @@ export class PdfEditor {
       changed: () => this.view.publish(),
       report: this.view.report,
     });
-    this.view.subscribe(() => this.inline.update());
+    this.view.subscribe(() => {
+      this.syncGeometryIndex();
+      this.inline.update();
+    });
     this.showDraft();
   }
 
@@ -624,6 +712,7 @@ export class PdfEditor {
       throw new Error("Finish or cancel composition before closing");
   }
   private stateChanged(): void {
+    this.syncGeometryIndex();
     this.drafts.choose(undefined);
     this.showDraft();
     this.view.publish();
@@ -660,6 +749,7 @@ export class PdfEditor {
         ? undefined
         : this.movableDraft;
     this.objectDrag.show(movable?.page, movable?.id);
+    if (movable) void this.ensurePageGeometryIndex();
     this.view.publish();
   }
   private async chooseNow(value: string): Promise<void> {
@@ -727,6 +817,7 @@ export class PdfEditor {
           changedPages,
         );
       this.view.state = state;
+      this.syncGeometryIndex();
       this.view.retainSearch();
       if (changedField)
         this.drafts.acceptField(changedField.id, changedField.value ?? "");

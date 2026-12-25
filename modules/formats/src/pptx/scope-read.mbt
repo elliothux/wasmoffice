@@ -1,11 +1,11 @@
 ///|
 fn pptx_resolve_slide_index(
-  self : Session,
+  session : Session,
   slide_id : String?,
   slide_index : Int32?,
 ) -> Int32 raise @failure.Failure {
   if slide_id is Some(sel) && !sel.is_empty() {
-    for idx, slide in self.slides {
+    for idx, slide in session.slides {
       if slide.tree.part == sel {
         return idx
       }
@@ -13,17 +13,17 @@ fn pptx_resolve_slide_index(
     @failure.reject("not-found", "Slide not found: \{sel}")
   }
   if slide_index is Some(idx) {
-    guard idx >= 0 && idx < self.slides.length() else {
+    guard idx >= 0 && idx < session.slides.length() else {
       @failure.reject("not-found", "Slide index out of range: \{idx}")
     }
     return idx
   }
-  for idx, slide in self.slides {
-    if slide.tree.part == self.selection.slide {
+  for idx, slide in session.slides {
+    if slide.tree.part == session.selection.slide {
       return idx
     }
   }
-  guard !self.slides.is_empty() else {
+  guard !session.slides.is_empty() else {
     @failure.reject("not-found", "Presentation has no slides")
   }
   0

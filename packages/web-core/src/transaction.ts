@@ -3,7 +3,18 @@ import {
   maxPackedAttachments,
   packIndexedAttachments,
 } from "@wasmoffice/wasm/abi/attachment-pack";
+import { unpackIndexedAttachments } from "./candidate-cache.js";
 import type { RequestOptions } from "./protocol.js";
+
+export {
+  CandidateCommandCache,
+  DEFAULT_MAX_CACHED_ATTACHMENT_BYTES,
+  DEFAULT_MAX_PREPARED_CANDIDATES,
+  bytesEqual,
+  canonicalJson,
+  unpackIndexedAttachments,
+  type PreparedCandidateEntry,
+} from "./candidate-cache.js";
 
 export type TransactionFormat = "docx" | "xlsx" | "pptx" | "pdf";
 
@@ -104,6 +115,7 @@ export interface TransactionPreview {
   readonly error: TransactionBatchError | undefined;
   readonly commands: readonly BatchCommand[];
   readonly attachments: readonly Uint8Array[];
+  readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly trackingAuthor?: string | undefined;
   readonly trackingDate?: string | undefined;
 }
@@ -720,6 +732,7 @@ function buildWireCommand(
   candidateId?: string,
   trackingAuthor?: string,
   trackingDate?: string,
+  profile: Readonly<Record<string, string>> | undefined = options.profile,
 ): TransactionWireCommand {
   const limits = BATCH_LIMITS[options.format];
   const packed = packIndexedAttachments(attachments, limits.maxAttachments);
@@ -730,8 +743,8 @@ function buildWireCommand(
     revision,
     label,
     commands,
-    ...(limits.supportsProfile && options.profile !== undefined
-      ? { profile: { ...options.profile } }
+    ...(limits.supportsProfile && profile !== undefined
+      ? { profile: { ...profile } }
       : {}),
     ...(packed.byteLength > 0 ? { attachments: packed } : {}),
     dryRun,
@@ -845,23 +858,29 @@ export async function previewTransaction(
 ): Promise<TransactionPreview> {
   const tx = collectTransaction(options.format, label, fn);
   const revision = await resolveRevision(options.revision);
-  const effective = await applyBeforeHook(
+  const initial = buildWireCommand(
     options,
-    buildWireCommand(
-      options,
-      revision,
-      label,
-      tx.commands,
-      tx.attachments,
-      true,
-    ),
+    revision,
+    label,
+    tx.commands,
+    tx.attachments,
+    true,
   );
+  const effective = await applyBeforeHook(options, initial);
+  const effectiveAttachments =
+    effective.attachments === initial.attachments
+      ? Object.freeze(tx.attachments.map((bytes) => Uint8Array.from(bytes)))
+      : unpackIndexedAttachments(
+          effective.attachments,
+          BATCH_LIMITS[options.format].maxAttachments,
+        );
   const { result, candidateId } = normalizeBatchResult(
     await options.execute(effective, options.requestOptions),
   );
+  const limits = BATCH_LIMITS[options.format];
   return {
     format: options.format,
-    label,
+    label: effective.label,
     candidateId,
     summary: result.summary,
     changed: result.changed,
@@ -870,7 +889,10 @@ export async function previewTransaction(
     contentRevision: result.contentRevision,
     error: result.error,
     commands: effective.commands,
-    attachments: tx.attachments,
+    attachments: effectiveAttachments,
+    ...(limits.supportsProfile && effective.profile !== undefined
+      ? { profile: Object.freeze({ ...effective.profile }) }
+      : {}),
     ...(effective.trackingAuthor !== undefined
       ? { trackingAuthor: effective.trackingAuthor }
       : {}),
@@ -880,7 +902,10 @@ export async function previewTransaction(
   };
 }
 
-/** Commits a previously previewed candidate if its revision and candidate identity remain valid. */
+/**
+ * Commits a previously previewed candidate using its exact prepared effective
+ * commands and attachments without re-invoking plugin `onBeforeCommand` hooks.
+ */
 export async function commitPreview(
   options: TransactionOptions,
   preview: TransactionPreview,
@@ -921,19 +946,17 @@ export async function commitPreview(
       0,
     );
   }
-  const effective = await applyBeforeHook(
+  const effective = buildWireCommand(
     options,
-    buildWireCommand(
-      options,
-      preview.revision,
-      preview.label,
-      commands,
-      preview.attachments,
-      false,
-      preview.candidateId,
-      preview.trackingAuthor,
-      preview.trackingDate,
-    ),
+    preview.revision,
+    preview.label,
+    commands,
+    preview.attachments,
+    false,
+    preview.candidateId,
+    preview.trackingAuthor,
+    preview.trackingDate,
+    preview.profile,
   );
   const { result } = normalizeBatchResult(
     await options.execute(effective, options.requestOptions),

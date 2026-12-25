@@ -145,6 +145,9 @@ const viewCommands = new Set<PptxCommand["operation"]>([
   "comparePptx",
   "getPptxDiffPage",
   "closePptxDiff",
+  "outlinePptx",
+  "readPptxScope",
+  "auditPptx",
 ]);
 
 export class PptxClient extends PptxWorkerSession {

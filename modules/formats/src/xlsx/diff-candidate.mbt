@@ -515,6 +515,32 @@ fn xlsx_diff_run(
         if left_chart {
           continue
         }
+        for
+          axis_item in xlsx_diff_axis_items(
+            left_sheet.name,
+            left_sheet,
+            right_sheet,
+          ) {
+          let (label, _axis_kind, anchor, details) = axis_item
+          if !push_item(
+              "format",
+              label,
+              Some(anchor),
+              Some(anchor),
+              true,
+              false,
+              Some(details),
+            ) {
+            unrefined.push(
+              xlsx_diff_unrefined_sheet(left_sheet.name, trunc_reason),
+            )
+            left_idx_stopped = li + 1
+            break
+          }
+        }
+        if truncated {
+          break
+        }
         let coords = xlsx_diff_collect_coords(left_sheet, right_sheet)
         let last = coords.last().unwrap_or((1, 1))
         fn record_rest(coord : (Int32, Int32)) -> Unit raise @failure.Failure {

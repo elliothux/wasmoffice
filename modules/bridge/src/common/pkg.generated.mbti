@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/bridge/common"
 
 import {
@@ -15,6 +15,8 @@ pub const MaxPackedAttachments : Int32 = 256
 
 pub const MaxPackedTotalBytes : Int32 = 67108864
 
+pub const SdkVersion : String = "0.0.2"
+
 pub fn abi_byte_length(Bytes) -> Int32
 
 pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
@@ -28,6 +30,10 @@ pub fn abi_version() -> Int32
 pub fn archive_budget(budget? : @archive.Budget) -> @json.Json
 
 pub fn archive_budget_value(@wasmoffice/protocol/common.ArchiveBudget) -> @archive.Budget
+
+pub fn bytes_digest(Bytes) -> String
+
+pub fn candidate_fingerprint(Array[@json.Json], Array[Bytes], @json.Json) -> String
 
 pub fn encoded_response(() -> String raise @failure.Failure) -> String
 
@@ -49,6 +55,8 @@ pub fn office_upload_header(InputBytes, @json.Json, Int32, (Bytes) -> Bool) -> @
 
 pub fn parse_request(String) -> @json.Json raise @failure.Failure
 
+pub fn profile_to_json(Map[String, String]) -> @json.Json
+
 pub fn pull_stream_chunk(OutputBytes, @archive.StreamWriter) -> StreamChunk raise @failure.Failure
 
 pub fn reader_metrics_json(Int32, @archive.ReaderMetrics) -> @json.Json
@@ -58,6 +66,8 @@ pub fn[T : @json.FromJson] request(@json.Json) -> T raise @failure.Failure
 pub fn request_revision(@json.Json) -> Int32 raise @failure.Failure
 
 pub fn response(() -> @json.Json raise @failure.Failure) -> String
+
+pub fn sdk_version() -> String
 
 pub fn unpack_indexed_attachments(Bytes, max_count? : Int32, max_total_bytes? : Int32) -> Array[Bytes] raise @failure.Failure
 
@@ -71,6 +81,9 @@ pub struct CachedCandidate {
   base_revision : Int32
   bytes : Bytes
   summary : @json.Json
+  fingerprint : String
+  changed : Bool
+  output_digest : String
 }
 
 pub struct CandidateCache {
@@ -81,8 +94,10 @@ pub struct CandidateCache {
 pub fn CandidateCache::clear(Self) -> Unit
 pub fn CandidateCache::get(Self, String) -> CachedCandidate?
 pub fn CandidateCache::new(max_entries? : Int32) -> Self
-pub fn CandidateCache::store(Self, Int32, Bytes, @json.Json) -> String
-pub fn CandidateCache::take(Self, String, Int32) -> CachedCandidate raise @failure.Failure
+pub fn CandidateCache::remove(Self, String) -> Unit
+pub fn CandidateCache::store(Self, Int32, Bytes, @json.Json, String, Bool) -> String
+pub fn CandidateCache::take(Self, String, Int32, String) -> CachedCandidate raise @failure.Failure
+pub fn CandidateCache::verify(Self, String, Int32, String) -> CachedCandidate raise @failure.Failure
 
 pub struct DomainDelta {
   entries : Map[String, (Int32, @json.Json)]

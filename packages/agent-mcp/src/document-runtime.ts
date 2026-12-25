@@ -2,6 +2,7 @@ import {
   AgentError,
   CORE_TOOL_DEFINITIONS,
   DEFAULT_WITHHELD_PATTERNS,
+  measureSerializedBytes,
   type DeckSessionManager,
   ToolCatalog,
   type SkillRegistry,
@@ -10,20 +11,28 @@ import {
   type ToolPolicy,
   type ToolReceipt,
 } from "@wasmoffice/agent-core";
-import {
-  Docx,
-  Pptx,
-  Xlsx,
-  inspect,
-  openDocument,
-  type OfficeDocumentSession,
-} from "@wasmoffice/node";
+import { Docx, Pptx, Xlsx, inspect } from "@wasmoffice/node";
 import type { DocxCommand } from "@wasmoffice/docx/core";
 import type { XlsxCommand } from "@wasmoffice/xlsx/core";
 import type { PptxCommand } from "@wasmoffice/pptx/core";
 import type { PdfCommand } from "@wasmoffice/pdf/core";
 import { registerDeckTools } from "./document-runtime-deck.js";
-import { inferFormatFromPath, type WorkspaceGuard } from "./workspace.js";
+import {
+  CONSERVATIVE_MAX_COUNT,
+  assertOutputBudget,
+  canonicalizeCommandsJson,
+  conservativeReceiptId,
+  createSessionCache,
+  executeLocationPreview,
+  externalRevisionOf,
+  projectSummaryWithinBudget,
+  readFingerprint,
+  rewriteLocationRevision,
+  storePendingPreview,
+  takeVerifiedPendingCandidate,
+  validateBatchCommands,
+} from "./document-runtime-helpers.js";
+import type { WorkspaceGuard } from "./workspace.js";
 
 export interface DocumentRuntimeOptions {
   readonly workspace: WorkspaceGuard;
@@ -73,6 +82,13 @@ function findWithheldMarker(text: string): string | null {
   return null;
 }
 
+function withExternalRevision(data: unknown, externalRev: number): unknown {
+  if (isRecord(data) && typeof data.revision === "number") {
+    return { ...data, revision: externalRev };
+  }
+  return data;
+}
+
 function makeReceipt(
   nextId: () => string,
   clock: () => string,
@@ -106,34 +122,12 @@ export function createDocumentRuntime(
   const { workspace, skills } = options;
   const catalog = options.catalog ?? new ToolCatalog();
   const clock = options.clock ?? (() => new Date().toISOString());
-  const openSessions = new Set<OfficeDocumentSession>();
+  const sessionCache = createSessionCache(workspace);
+  const { withSession } = sessionCache;
   const decks = new Map<string, ManagedDeckState>();
   let receiptSeq = 1;
   const nextReceiptId = (): string => `rcpt_${receiptSeq++}`;
-
-  const withSession = async <T>(
-    documentId: string,
-    signal: AbortSignal | undefined,
-    fn: (session: OfficeDocumentSession, fullPath: string) => Promise<T>,
-  ): Promise<T> => {
-    const fullPath = await workspace.resolveReadPath(documentId);
-    const fmt = inferFormatFromPath(fullPath);
-    if (fmt === "unknown") {
-      throw new AgentError(
-        "INVALID_INPUT",
-        `Unsupported document format: ${documentId}`,
-      );
-    }
-    const openOpts = signal !== undefined ? { signal } : undefined;
-    const session = await openDocument(fullPath, openOpts);
-    openSessions.add(session);
-    try {
-      return await fn(session, fullPath);
-    } finally {
-      openSessions.delete(session);
-      await session.close();
-    }
-  };
+  const peekNextReceiptId = (): string => `rcpt_${receiptSeq}`;
 
   const registerIfMissing = (
     name: string,
@@ -190,10 +184,12 @@ export function createDocumentRuntime(
     const documentId = String(args.documentId);
     const maxEntries =
       typeof args.maxItems === "number" ? args.maxItems : undefined;
-    return await withSession(documentId, ctx.signal, async (session) => {
+    return await withSession(documentId, ctx.signal, async (entry) => {
+      const { session } = entry;
       const callOpts =
         ctx.signal !== undefined ? { signal: ctx.signal } : undefined;
       const revision = session.revision;
+      const externalRev = externalRevisionOf(entry);
       if (session instanceof Docx) {
         const cmd: DocxCommand = {
           operation: "outlineDocx",
@@ -201,7 +197,10 @@ export function createDocumentRuntime(
           ...(maxEntries !== undefined ? { maxEntries } : {}),
         };
         return {
-          data: await session.execute(cmd, callOpts),
+          data: withExternalRevision(
+            await session.execute(cmd, callOpts),
+            externalRev,
+          ),
           untrustedContent: true,
         };
       }
@@ -212,7 +211,10 @@ export function createDocumentRuntime(
           ...(maxEntries !== undefined ? { maxEntries } : {}),
         };
         return {
-          data: await session.execute(cmd, callOpts),
+          data: withExternalRevision(
+            await session.execute(cmd, callOpts),
+            externalRev,
+          ),
           untrustedContent: true,
         };
       }
@@ -223,7 +225,10 @@ export function createDocumentRuntime(
           ...(maxEntries !== undefined ? { maxEntries } : {}),
         };
         return {
-          data: await session.execute(cmd, callOpts),
+          data: withExternalRevision(
+            await session.execute(cmd, callOpts),
+            externalRev,
+          ),
           untrustedContent: true,
         };
       }
@@ -233,7 +238,10 @@ export function createDocumentRuntime(
         ...(maxEntries !== undefined ? { maxEntries } : {}),
       };
       return {
-        data: await session.execute(cmd, callOpts),
+        data: withExternalRevision(
+          await session.execute(cmd, callOpts),
+          externalRev,
+        ),
         untrustedContent: true,
       };
     });
@@ -244,7 +252,9 @@ export function createDocumentRuntime(
     const offset = typeof args.offset === "number" ? args.offset : 0;
     const limit = typeof args.limit === "number" ? args.limit : 32;
     const page = typeof args.page === "number" ? args.page : undefined;
-    return await withSession(documentId, ctx.signal, async (session) => {
+    return await withSession(documentId, ctx.signal, async (entry) => {
+      const { session } = entry;
+      const externalRev = externalRevisionOf(entry);
       const blocks: unknown[] = [];
       let index = 0;
       let hasMore = false;
@@ -263,14 +273,14 @@ export function createDocumentRuntime(
           hasMore = true;
           break;
         }
-        blocks.push(block);
+        blocks.push(rewriteLocationRevision(block, externalRev));
         index += 1;
       }
       return {
         data: {
           documentId,
           format: session.format,
-          revision: session.revision,
+          revision: externalRev,
           offset,
           limit,
           hasMore,
@@ -287,7 +297,9 @@ export function createDocumentRuntime(
     const matchCase =
       typeof args.matchCase === "boolean" ? args.matchCase : undefined;
     const maxHits = typeof args.maxHits === "number" ? args.maxHits : 50;
-    return await withSession(documentId, ctx.signal, async (session) => {
+    return await withSession(documentId, ctx.signal, async (entry) => {
+      const { session } = entry;
+      const externalRev = externalRevisionOf(entry);
       const hits: unknown[] = [];
       const stream = session.searchText(query, {
         ...(matchCase !== undefined ? { matchCase } : {}),
@@ -295,14 +307,14 @@ export function createDocumentRuntime(
         ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
       });
       for await (const hit of stream) {
-        hits.push(hit);
+        hits.push(rewriteLocationRevision(hit, externalRev));
         if (hits.length >= maxHits) break;
       }
       return {
         data: {
           documentId,
           format: session.format,
-          revision: session.revision,
+          revision: externalRev,
           query,
           hits,
         },
@@ -312,47 +324,14 @@ export function createDocumentRuntime(
   });
 
   registerIfMissing("get_location_preview", async (args, ctx) => {
-    const documentId = String(args.documentId);
-    const requestedRev = Number(args.revision);
-    const targetPage = typeof args.page === "number" ? args.page : undefined;
-    return await withSession(documentId, ctx.signal, async (session) => {
-      if (requestedRev !== session.revision) {
-        throw new AgentError(
-          "STALE_CITATION",
-          `Citation revision ${requestedRev} does not match current revision ${session.revision}`,
-          { details: { expected: session.revision, actual: requestedRev } },
-        );
-      }
-      let preview = "";
-      let checked = 0;
-      for await (const block of session.blocks({
-        ...(targetPage !== undefined
-          ? { startPage: targetPage + 1, startSlide: targetPage + 1 }
-          : {}),
-        ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
-      })) {
-        const text = extractTextFromBlock(block);
-        if (text.length > 0) {
-          preview = text.slice(0, 500);
-          break;
-        }
-        checked += 1;
-        if (checked >= 20) break;
-      }
-      return {
-        data: {
-          documentId,
-          revision: session.revision,
-          preview,
-        },
-        untrustedContent: true,
-      };
-    });
+    return await executeLocationPreview(sessionCache, args, ctx.signal);
   });
 
   registerIfMissing("audit_document", async (args, ctx) => {
     const documentId = String(args.documentId);
-    return await withSession(documentId, ctx.signal, async (session) => {
+    return await withSession(documentId, ctx.signal, async (entry) => {
+      const { session } = entry;
+      const externalRev = externalRevisionOf(entry);
       const report = await session.inspect({
         mode: "full",
         ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
@@ -392,7 +371,7 @@ export function createDocumentRuntime(
         data: {
           documentId,
           format: session.format,
-          revision: session.revision,
+          revision: externalRev,
           status: report.status,
           scannedBlocks: scanned,
           screenshotSafe: withheldHits === 0,
@@ -416,17 +395,19 @@ export function createDocumentRuntime(
     return await withSession(
       documentId,
       ctx.signal,
-      async (session, fullPath) => {
+      async (entry, fullPath) => {
+        const { session } = entry;
         if (!(session instanceof Docx) && !(session instanceof Pptx)) {
           throw new AgentError(
             "INVALID_INPUT",
             `replace_text supports only docx and pptx (got ${session.format})`,
           );
         }
-        if (expectedRev !== session.revision) {
+        const currentRev = externalRevisionOf(entry);
+        if (expectedRev !== currentRev) {
           throw new AgentError(
             "STALE_REVISION",
-            `Document revision changed (expected ${expectedRev}, current ${session.revision})`,
+            `Document revision changed (expected ${expectedRev}, current ${currentRev})`,
           );
         }
         if (dryRun) {
@@ -443,58 +424,133 @@ export function createDocumentRuntime(
               documentId,
               dryRun: true,
               committed: false,
-              revision: session.revision,
+              revision: currentRev,
               estimatedMatches: matches,
             },
           };
         }
         await workspace.resolveWritePath(fullPath);
-        const res = await session.replaceAllText(search, replacement, {
-          ...(matchCase !== undefined ? { matchCase } : {}),
-          ...(wholeWord !== undefined ? { wholeWord } : {}),
-          ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
-        });
-        await session.save(fullPath, {
-          overwrite: true,
-          ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
-        });
-        const receipt = makeReceipt(
-          nextReceiptId,
-          clock,
-          res.revision,
-          `Replaced ${res.replacements} occurrence(s) in ${documentId}`,
-          { appliedSteps: res.replacements, undoable: true },
+        const projectedTimestamp = clock();
+        // Use conservative upper-bound widths so budget failures reject before mutating memory.
+        const maxProjectedCount = Math.max(
+          expectedRev + 1,
+          CONSERVATIVE_MAX_COUNT,
         );
-        return {
-          data: {
+        const projectedReceipt: ToolReceipt = {
+          receiptId: conservativeReceiptId(peekNextReceiptId()),
+          committed: true,
+          revision: maxProjectedCount,
+          summary: `Replaced ${CONSERVATIVE_MAX_COUNT} occurrence(s) in ${documentId}`,
+          appliedSteps: CONSERVATIVE_MAX_COUNT,
+          undoable: false,
+          timestamp: projectedTimestamp,
+        };
+        assertOutputBudget(
+          {
             documentId,
             dryRun: false,
             committed: true,
-            revision: res.revision,
+            revision: maxProjectedCount,
+            replacements: CONSERVATIVE_MAX_COUNT,
+            receipt: projectedReceipt,
+          },
+          ctx.policy.maxOutputBytes,
+          "replace_text",
+        );
+
+        const beforeSessionRev = session.revision;
+        let mutated = false;
+        let saving = false;
+        let inCommitCall = false;
+        try {
+          inCommitCall = true;
+          const res = await session.replaceAllText(search, replacement, {
+            ...(matchCase !== undefined ? { matchCase } : {}),
+            ...(wholeWord !== undefined ? { wholeWord } : {}),
+            ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
+          });
+          inCommitCall = false;
+          mutated =
+            res.replacements > 0 || session.revision !== beforeSessionRev;
+          const newExternalRev = entry.revisionOffset + res.revision;
+          sessionCache.recordRevision(entry);
+          const willBeUndoable =
+            (res.replacements > 0 || entry.hasUndoHistory) &&
+            sessionCache.isCurrent(entry);
+          const receipt = makeReceipt(
+            nextReceiptId,
+            () => projectedTimestamp,
+            newExternalRev,
+            `Replaced ${res.replacements} occurrence(s) in ${documentId}`,
+            { appliedSteps: res.replacements, undoable: willBeUndoable },
+          );
+          const responseData = {
+            documentId,
+            dryRun: false,
+            committed: true,
+            revision: newExternalRev,
             replacements: res.replacements,
             receipt,
-          },
-          receipt,
-        };
+          };
+          assertOutputBudget(
+            responseData,
+            ctx.policy.maxOutputBytes,
+            "replace_text",
+          );
+          saving = true;
+          await session.save(fullPath, {
+            overwrite: true,
+            ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
+          });
+          saving = false;
+          entry.fingerprint = await readFingerprint(fullPath);
+          if (res.replacements > 0) {
+            entry.hasUndoHistory = true;
+            entry.pendingPreviews.clear();
+          }
+          return {
+            data: responseData,
+            receipt,
+          };
+        } catch (error) {
+          if (
+            mutated ||
+            saving ||
+            session.revision !== beforeSessionRev ||
+            (inCommitCall && ctx.signal?.aborted === true)
+          ) {
+            await sessionCache.evictAndClose(entry);
+          }
+          throw error;
+        }
       },
     );
   });
 
+  // Note: ordinary writes validate against the monotonic external revision
+  // (revisionOffset + session.revision), which advances across reloads and
+  // evictions so stale revisions cannot hit a reloaded file. Candidate
+  // confirmations additionally bind an opaque runtime token to
+  // sessionGeneration, documentId, fullPath, label, and canonical commands JSON.
   registerIfMissing("apply_batch", async (args, ctx) => {
     const documentId = String(args.documentId);
     const expectedRev = Number(args.revision);
     const label = String(args.label);
     const commands = Array.isArray(args.commands) ? args.commands : [];
     const dryRun = args.dryRun === true;
+    const candidateId =
+      typeof args.candidateId === "string" ? args.candidateId : undefined;
 
     return await withSession(
       documentId,
       ctx.signal,
-      async (session, fullPath) => {
-        if (expectedRev !== session.revision) {
+      async (entry, fullPath) => {
+        const { session } = entry;
+        const currentRev = externalRevisionOf(entry);
+        if (expectedRev !== currentRev) {
           throw new AgentError(
             "STALE_REVISION",
-            `Document revision changed (expected ${expectedRev}, current ${session.revision})`,
+            `Document revision changed (expected ${expectedRev}, current ${currentRev})`,
           );
         }
         const addCommands = (tx: {
@@ -502,17 +558,8 @@ export function createDocumentRuntime(
             cmd: Record<string, unknown> & { readonly operation: string },
           ) => unknown;
         }): void => {
+          validateBatchCommands(commands);
           for (const cmd of commands) {
-            if (
-              !isRecord(cmd) ||
-              typeof cmd.operation !== "string" ||
-              cmd.operation.length === 0
-            ) {
-              throw new AgentError(
-                "INVALID_INPUT",
-                'Each batch command must be an object with a non-empty string "operation"',
-              );
-            }
             tx.add(
               cmd as Record<string, unknown> & { readonly operation: string },
             );
@@ -521,56 +568,158 @@ export function createDocumentRuntime(
         const callOpts =
           ctx.signal !== undefined ? { signal: ctx.signal } : undefined;
         if (dryRun) {
+          validateBatchCommands(commands);
+          const canonicalCommandsJson = canonicalizeCommandsJson(commands);
           const preview = await session.previewTransaction(
             label,
             addCommands,
             callOpts,
           );
+          const stored = storePendingPreview(entry, preview, {
+            documentId,
+            fullPath,
+            label,
+            canonicalCommandsJson,
+          });
           return {
             data: {
               documentId,
               dryRun: true,
               committed: false,
               changed: preview.changed,
-              revision: preview.revision,
+              revision: entry.revisionOffset + preview.revision,
               appliedSteps: preview.appliedSteps,
-              candidateId: preview.candidateId,
+              ...(stored !== undefined ? { candidateId: stored.token } : {}),
               summary: preview.summary,
             },
           };
         }
+
         await workspace.resolveWritePath(fullPath);
-        const txRes = await session.transaction(label, addCommands, callOpts);
-        if (!txRes.committed) {
-          throw new AgentError(
-            "TOOL_FAILED",
-            `Batch "${label}" did not commit`,
-          );
-        }
-        await session.save(fullPath, {
-          overwrite: true,
-          ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
-        });
-        const receipt = makeReceipt(
-          nextReceiptId,
-          clock,
-          txRes.revision,
-          `Committed batch "${label}" (${txRes.appliedSteps} step(s)) to ${documentId}`,
-          { appliedSteps: txRes.appliedSteps, undoable: true },
+        const projectedTimestamp = clock();
+        const maxProjectedCount = Math.max(
+          expectedRev + 1,
+          commands.length,
+          CONSERVATIVE_MAX_COUNT,
         );
-        return {
-          data: {
+        const projectedReceipt: ToolReceipt = {
+          receiptId: conservativeReceiptId(peekNextReceiptId()),
+          committed: true,
+          revision: maxProjectedCount,
+          summary: `Committed batch "${label}" (${maxProjectedCount} step(s)) to ${documentId}`,
+          appliedSteps: maxProjectedCount,
+          undoable: false,
+          timestamp: projectedTimestamp,
+        };
+        const minimalProjected = {
+          documentId,
+          dryRun: false,
+          committed: true,
+          changed: true,
+          revision: maxProjectedCount,
+          appliedSteps: maxProjectedCount,
+          receipt: projectedReceipt,
+        };
+        assertOutputBudget(
+          minimalProjected,
+          ctx.policy.maxOutputBytes,
+          "apply_batch",
+        );
+
+        const beforeSessionRev = session.revision;
+        let mutated = false;
+        let saving = false;
+        let inCommitCall = false;
+        try {
+          let txRes;
+          if (candidateId !== undefined) {
+            validateBatchCommands(commands);
+            const canonicalCommandsJson = canonicalizeCommandsJson(commands);
+            const pending = takeVerifiedPendingCandidate(entry, {
+              candidateId,
+              documentId,
+              fullPath,
+              label,
+              canonicalCommandsJson,
+            });
+            inCommitCall = true;
+            txRes = await session.commitPreview(pending.preview, callOpts);
+            inCommitCall = false;
+            mutated = txRes.changed || session.revision !== beforeSessionRev;
+          } else {
+            validateBatchCommands(commands);
+            inCommitCall = true;
+            txRes = await session.transaction(label, addCommands, callOpts);
+            inCommitCall = false;
+            mutated = txRes.changed || session.revision !== beforeSessionRev;
+          }
+          if (!txRes.committed) {
+            throw new AgentError(
+              "TOOL_FAILED",
+              `Batch "${label}" did not commit`,
+            );
+          }
+          const newExternalRev = entry.revisionOffset + txRes.revision;
+          sessionCache.recordRevision(entry);
+          const willBeUndoable =
+            (txRes.changed || entry.hasUndoHistory) &&
+            sessionCache.isCurrent(entry);
+          const receipt = makeReceipt(
+            nextReceiptId,
+            () => projectedTimestamp,
+            newExternalRev,
+            `Committed batch "${label}" (${txRes.appliedSteps} step(s)) to ${documentId}`,
+            { appliedSteps: txRes.appliedSteps, undoable: willBeUndoable },
+          );
+          const baseData: Record<string, unknown> = {
             documentId,
             dryRun: false,
             committed: true,
             changed: txRes.changed,
-            revision: txRes.revision,
+            revision: newExternalRev,
             appliedSteps: txRes.appliedSteps,
-            summary: txRes.summary,
             receipt,
-          },
-          receipt,
-        };
+          };
+          const baseBytes = measureSerializedBytes(baseData);
+          assertOutputBudget(
+            baseData,
+            ctx.policy.maxOutputBytes,
+            "apply_batch",
+          );
+          const projectedSummary = projectSummaryWithinBudget(
+            txRes.summary,
+            ctx.policy.maxOutputBytes - baseBytes - 12,
+          );
+          const responseData =
+            projectedSummary !== undefined
+              ? { ...baseData, summary: projectedSummary }
+              : baseData;
+          saving = true;
+          await session.save(fullPath, {
+            overwrite: true,
+            ...(ctx.signal !== undefined ? { signal: ctx.signal } : {}),
+          });
+          saving = false;
+          entry.fingerprint = await readFingerprint(fullPath);
+          if (txRes.changed) {
+            entry.hasUndoHistory = true;
+            entry.pendingPreviews.clear();
+          }
+          return {
+            data: responseData,
+            receipt,
+          };
+        } catch (error) {
+          if (
+            mutated ||
+            saving ||
+            session.revision !== beforeSessionRev ||
+            (inCommitCall && ctx.signal?.aborted === true)
+          ) {
+            await sessionCache.evictAndClose(entry);
+          }
+          throw error;
+        }
       },
     );
   });
@@ -583,7 +732,7 @@ export function createDocumentRuntime(
       typeof args.maxHeight === "number" ? args.maxHeight : 1024;
     const maxEdge = Math.min(maxWidth, maxHeight);
 
-    return await withSession(documentId, ctx.signal, async (session) => {
+    return await withSession(documentId, ctx.signal, async ({ session }) => {
       // Scan target page blocks for withheld markers before rendering any screenshot.
       let scanned = 0;
       for await (const block of session.blocks({
@@ -713,9 +862,7 @@ export function createDocumentRuntime(
   };
 
   const dispose = async (): Promise<void> => {
-    const sessions = [...openSessions];
-    openSessions.clear();
-    await Promise.allSettled(sessions.map((s) => s.close()));
+    await sessionCache.dispose();
   };
 
   return {

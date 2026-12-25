@@ -132,17 +132,86 @@ fn resolve_path_preserving_missing(path: &Path) -> Result<PathBuf, HostError> {
 }
 
 #[cfg(unix)]
-fn same_file_identity(a: &Path, b: &Path) -> bool {
+fn file_identity(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
-    match (fs::metadata(a), fs::metadata(b)) {
-        (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
-        _ => false,
-    }
+    fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+}
+
+#[cfg(unix)]
+fn parent_identity_and_name(path: &Path) -> Option<((u64, u64), OsString)> {
+    use std::os::unix::fs::MetadataExt;
+    let name = path.file_name()?.to_os_string();
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let meta = fs::metadata(parent).ok()?;
+    Some(((meta.dev(), meta.ino()), name))
 }
 
 #[cfg(not(unix))]
-fn same_file_identity(_a: &Path, _b: &Path) -> bool {
-    false
+fn file_identity(_path: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+#[cfg(not(unix))]
+fn parent_identity_and_name(_path: &Path) -> Option<((u64, u64), OsString)> {
+    None
+}
+
+fn resolve_symlink_chain_preserving_missing(path: &Path) -> Result<PathBuf, HostError> {
+    let mut current = path.to_path_buf();
+    for _ in 0..16 {
+        let Ok(meta) = fs::symlink_metadata(&current) else {
+            break;
+        };
+        if !meta.file_type().is_symlink() {
+            break;
+        }
+        let Ok(target) = fs::read_link(&current) else {
+            break;
+        };
+        current = if target.is_absolute() {
+            target
+        } else {
+            current
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."))
+                .join(target)
+        };
+    }
+    resolve_path_preserving_missing(&current)
+}
+
+/// Return `true` when `a` and `b` refer to the same file or would create/overwrite the same path.
+///
+/// Checks direct equality, normalized/canonical paths (including symlink chains and missing
+/// trailing components), Unix `(dev, ino)` identity for existing files, and parent directory
+/// `(dev, ino)` plus filename for non-existent paths.
+pub fn paths_overlap(a: &Path, b: &Path) -> Result<bool, HostError> {
+    if a == b {
+        return Ok(true);
+    }
+    let canon_a = resolve_symlink_chain_preserving_missing(a)?;
+    let canon_b = resolve_symlink_chain_preserving_missing(b)?;
+    if canon_a == canon_b {
+        return Ok(true);
+    }
+    if let (Some(id_a), Some(id_b)) = (file_identity(a), file_identity(b)) {
+        if id_a == id_b {
+            return Ok(true);
+        }
+    }
+    if let (Some(pa), Some(pb)) = (
+        parent_identity_and_name(&canon_a),
+        parent_identity_and_name(&canon_b),
+    ) {
+        if pa == pb {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Validate that `dest` is safe to write without clobbering `input` or an existing file when `!force`.
@@ -174,39 +243,10 @@ pub fn check_output_path(
     }
 
     if let Some(input_path) = input {
-        if input_path == dest {
+        if paths_overlap(input_path, dest)? {
             return Err(HostError::invalid_arg(
-                "Output path must not be the same as input path",
+                "Output path must not overlap with input path",
             ));
-        }
-        let canon_input = resolve_path_preserving_missing(input_path)?;
-        let canon_dest = resolve_path_preserving_missing(dest)?;
-        if canon_input == canon_dest {
-            return Err(HostError::invalid_arg(
-                "Output path resolves to the same location as input path",
-            ));
-        }
-        if same_file_identity(input_path, dest) {
-            return Err(HostError::invalid_arg(
-                "Output path refers to the same inode/hardlink as input path",
-            ));
-        }
-        // If `dest` is a symlink, check its target directly as well.
-        if let Ok(target) = fs::read_link(dest) {
-            let resolved_target = if target.is_absolute() {
-                target
-            } else {
-                dest.parent()
-                    .unwrap_or_else(|| Path::new("."))
-                    .join(target)
-            };
-            if let Ok(canon_target) = resolve_path_preserving_missing(&resolved_target) {
-                if canon_target == canon_input {
-                    return Err(HostError::invalid_arg(
-                        "Output symlink points to the input file",
-                    ));
-                }
-            }
         }
     }
     Ok(())

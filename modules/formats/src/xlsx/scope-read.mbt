@@ -185,12 +185,12 @@ fn Session::is_cell_hidden(
 
 ///|
 fn xlsx_resolve_sheet_index(
-  self : Session,
+  session : Session,
   selector : String,
 ) -> Int32 raise @failure.Failure {
-  for sheet in self.sheets {
+  for sheet in session.sheets {
     if sheet.id == selector || sheet.name == selector {
-      return self.sheet_index(sheet.id)
+      return session.sheet_index(sheet.id)
     }
   }
   @failure.reject("not-found", "Worksheet not found: \{selector}")
@@ -226,11 +226,11 @@ fn xlsx_cell_style_sources(style : CellStyle, is_direct : Bool) -> Array[Json] {
 
 ///|
 fn xlsx_note_map_for_sheet(
-  self : Session,
+  session : Session,
   sheet : Sheet,
 ) -> Map[String, Array[Json]] {
   let out : Map[String, Array[Json]] = Map([])
-  let notes_opt = self.read_sheet_notes(sheet) catch { _ => None }
+  let notes_opt = session.read_sheet_notes(sheet) catch { _ => None }
   if notes_opt is Some(notes) {
     for entry in notes.entries {
       let key = entry.address.name() catch { _ => continue }
@@ -453,7 +453,7 @@ pub fn Session::read_scope(
     } else {
       tainted_sources
     }
-    let notes = note_map.get(a1).unwrap_or([])
+    let notes : Array[Json] = note_map.get(a1).unwrap_or([])
     let item : Json = {
       "objectId": Json("\{sheet.id}!\{a1}"),
       "kind": Json("cell"),
