@@ -36,7 +36,7 @@ P16 的计算、透视和视图状态由 XLSX 核心管理。Web 宿主传递拆
 
 ### 首版 SDK 与公开接口
 
-首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。当前发布候选为 14 包 `0.0.3`（见[发布说明](../releases/0.0.3.md)；上一已发布基线为九包 `0.0.2`，见[`0.0.2` 发布说明](../releases/0.0.2.md)）。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
+首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。npm 已发布 14 包 `0.0.3`（见[发布说明](../releases/0.0.3.md)；上一基线为九包 `0.0.2`，见[`0.0.2` 发布说明](../releases/0.0.2.md)）。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
 
 `0.0.2` 已随统一接口交付 [P26 通用入口](../implemented/p26-unified-document-api.md)、[P27 无 DOM 绘制](../implemented/p27-headless-rendering.md)、[P28 结构化读取与跨端定位](../implemented/p28-structured-extraction.md)及 [P29 运行时探测与嵌入防护](../implemented/p29-runtime-embedding.md)（浏览器验收仍限 Chrome/Chromium；WebView2/Safari/WKWebView 未测）。
 

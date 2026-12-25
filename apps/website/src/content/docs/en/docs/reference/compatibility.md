@@ -24,15 +24,15 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 
 ## Current Wasm Engine Sizes
 
-The exact byte counts below are **historical published Linux `0.0.2` baseline sizes** from `asset-manifest.json` until `0.0.3` publishes on Linux CI and Cloudflare Workers Builds (the table will be refreshed with published Linux `0.0.3` sizes post-publish). They represent Wasm artifact sizes, distinct from each npm package's `unpackedSize`.
+The exact byte counts below are the **published Linux `0.0.3` sizes** from `@wasmoffice/wasm@0.0.3` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json` (verified byte-for-byte). They represent Wasm artifact sizes, distinct from each npm package's `unpackedSize`.
 
 | Artifact | Size (Bytes) | Size | Hard Budget |
 | --- | --- | --- | --- |
-| `docx.wasm` | 5,140,963 | 4.90 MiB | 16 MiB (16,777,216 B) |
-| `xlsx.wasm` | 4,582,525 | 4.37 MiB | 16 MiB (16,777,216 B) |
-| `pptx.wasm` | 5,065,654 | 4.83 MiB | 16 MiB (16,777,216 B) |
-| `pdf.wasm` | 8,778,356 | 8.37 MiB | 16 MiB (16,777,216 B) |
-| `inspect.wasm` | 210,032 | 205.1 KiB | 4 MiB (4,194,304 B) |
+| `docx.wasm` | 5,353,107 | 5.11 MiB | 16 MiB (16,777,216 B) |
+| `xlsx.wasm` | 4,718,632 | 4.50 MiB | 16 MiB (16,777,216 B) |
+| `pptx.wasm` | 5,194,125 | 4.95 MiB | 16 MiB (16,777,216 B) |
+| `pdf.wasm` | 8,862,369 | 8.45 MiB | 16 MiB (16,777,216 B) |
+| `inspect.wasm` | 217,677 | 212.6 KiB | 4 MiB (4,194,304 B) |
 
 ## Working-Tree P25–P30 Verification Status
 

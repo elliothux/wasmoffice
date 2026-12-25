@@ -44,6 +44,7 @@ const isLocalizedPath = /^\/(en|zh|ja|ko|es)(\/.*)?$/.test(Astro.url.pathname);
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#010907" />
     <title>{title}</title>
+    <slot name="head" />
   </head>
   <body class="bg-[#010907] text-[#f4f7f5]">
     <slot />

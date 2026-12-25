@@ -2,7 +2,7 @@
 
 打开标记文件，编辑并另存为 DOCX。
 
-状态为 `implemented`（工作树已验证，尚未发布至 npm；`sdk-release.json` 仍为 `0.0.2` / ABI `19`）。功能优先级 P2。依赖 [P10](p10-docx-core.md)、[P15](p15-streaming-runtime-and-recovery.md)、[P26](p26-unified-document-api.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
+状态为 `implemented`（已随 `0.0.3` 发布至 npm，Full CI `51774741710` 通过；ABI `19`）。功能优先级 P2。依赖 [P10](p10-docx-core.md)、[P15](p15-streaming-runtime-and-recovery.md)、[P26](p26-unified-document-api.md)。对应 [#7](https://github.com/elliothux/wasmoffice/issues/7)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
 
 ## 已实现范围
 

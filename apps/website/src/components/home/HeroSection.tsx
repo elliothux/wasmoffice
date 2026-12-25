@@ -13,10 +13,15 @@ import { OrbitGlowButton } from "../motion/OrbitGlowButton";
 
 export const RUNTIME_CHANGE_EVENT = "wasmoffice:runtime-change";
 
+export type InstallSnippet = Pick<
+  IntegrationSnippet,
+  "id" | "label" | "installCmd" | "installPrefix"
+>;
+
 interface HeroSectionProps {
   locale: Locale;
   messages: HomeMessages["hero"];
-  snippets: readonly IntegrationSnippet[];
+  snippets: readonly InstallSnippet[];
 }
 
 export function HeroSection({ locale, messages, snippets }: HeroSectionProps) {

@@ -23,6 +23,7 @@ import {
   maxTotalFontBytes,
   sanitizeResourceUrl,
   staticAssets,
+  validateFontIdentities,
   validateOverrideFonts,
   validateSameOriginWorkerUrl,
   type BrowserEditorResources,
@@ -50,6 +51,38 @@ const sha256Pattern = /^[0-9a-f]{64}$/;
 const maxManifestBytes = 256 * 1024;
 const maxWorkerBytes = 8 * 1024 * 1024;
 const maxFontConcurrency = 4;
+const maxVerifiedWorkerCache = 8;
+
+const verifiedWorkers = new Map<string, Promise<void>>();
+const verifiedFonts = new Map<string, Promise<Uint8Array>>();
+
+function waitWithSignal<T>(
+  pending: Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (!signal) return pending;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    pending
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
+    if (signal.aborted) abort();
+  });
+}
+
+function setBoundedCache<T>(
+  cache: Map<string, Promise<T>>,
+  key: string,
+  pending: Promise<T>,
+  maxEntries: number,
+): void {
+  cache.set(key, pending);
+  if (cache.size > maxEntries) cache.delete(cache.keys().next().value!);
+  void pending.catch(() => {
+    if (cache.get(key) === pending) cache.delete(key);
+  });
+}
 
 export type OfficeFormat = keyof typeof engineBuildIds;
 
@@ -158,6 +191,42 @@ async function sha256Hex(bytes: Uint8Array, resource: string): Promise<string> {
   ).join("");
 }
 
+async function fetchVerifiedAttempt(
+  url: URL,
+  cache: RequestCache,
+  maxBytes: number,
+  label: string,
+  part: "engine" | "worker" | "font",
+  safeHref: string,
+  signal?: AbortSignal,
+): Promise<{ readonly bytes: Uint8Array; readonly actual: string }> {
+  const response = await fetch(url, {
+    ...(signal ? { signal } : {}),
+    cache,
+    redirect: "error",
+  });
+  if (!response.ok) {
+    throw new DocumentError(
+      "engine-load",
+      `Missing ${label} asset (${response.status}): ${safeHref}.`,
+      "",
+      -1,
+      part,
+      { resource: safeHref },
+    );
+  }
+  const bytes = await readBoundedResponseBytes(
+    response,
+    maxBytes,
+    `${label} asset`,
+    part,
+    safeHref,
+  );
+  signal?.throwIfAborted();
+  const actual = await sha256Hex(bytes, safeHref);
+  return { bytes, actual };
+}
+
 async function fetchBoundedVerified(
   url: URL,
   expectedSha256: string,
@@ -180,41 +249,131 @@ async function fetchBoundedVerified(
       { resource: safeHref },
     );
   }
-  const response = await fetch(url, {
-    ...(signal ? { signal } : {}),
-    cache: "no-store",
-    redirect: "error",
-  });
-  if (!response.ok) {
-    throw new DocumentError(
-      "engine-load",
-      `Missing ${label} asset (${response.status}): ${safeHref}.`,
-      "",
-      -1,
-      part,
-      { resource: safeHref },
-    );
-  }
-  const bytes = await readBoundedResponseBytes(
-    response,
+  let attempt = await fetchVerifiedAttempt(
+    url,
+    "default",
     maxBytes,
-    `${label} asset`,
+    label,
     part,
     safeHref,
+    signal,
   );
-  signal?.throwIfAborted();
-  const actual = await sha256Hex(bytes, safeHref);
-  if (actual !== expectedSha256) {
-    throw new DocumentError(
-      "engine-load",
-      `Asset integrity mismatch for ${label} (${safeHref}): expected SHA-256 ${expectedSha256}, got ${actual}.`,
-      "",
-      -1,
+  if (attempt.actual !== expectedSha256) {
+    attempt = await fetchVerifiedAttempt(
+      url,
+      "reload",
+      maxBytes,
+      label,
       part,
-      { resource: safeHref },
+      safeHref,
+      signal,
     );
+    if (attempt.actual !== expectedSha256) {
+      throw new DocumentError(
+        "engine-load",
+        `Asset integrity mismatch for ${label} (${safeHref}): expected SHA-256 ${expectedSha256}, got ${attempt.actual}.`,
+        "",
+        -1,
+        part,
+        { resource: safeHref },
+      );
+    }
   }
-  return bytes;
+  return attempt.bytes;
+}
+
+function verifyCachedWorker(
+  workerUrl: URL,
+  expectedSha256: string,
+  format: OfficeFormat,
+  signal?: AbortSignal,
+): Promise<void> {
+  signal?.throwIfAborted();
+  const key = JSON.stringify([workerUrl.href, expectedSha256]);
+  let shared = verifiedWorkers.get(key);
+  if (!shared) {
+    shared = fetchBoundedVerified(
+      workerUrl,
+      expectedSha256,
+      maxWorkerBytes,
+      `${format} worker`,
+      "worker",
+    ).then(() => undefined);
+    setBoundedCache(verifiedWorkers, key, shared, maxVerifiedWorkerCache);
+  }
+  return waitWithSignal(shared, signal);
+}
+
+function fetchCachedFont(
+  fontUrl: URL,
+  identity: string,
+  expectedSha256: string,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  signal?.throwIfAborted();
+  const key = JSON.stringify([fontUrl.href, expectedSha256]);
+  let shared = verifiedFonts.get(key);
+  if (!shared) {
+    shared = fetchBoundedVerified(
+      fontUrl,
+      expectedSha256,
+      maxFontBytes,
+      `bundled font ${identity}`,
+      "font",
+    );
+    setBoundedCache(verifiedFonts, key, shared, maxFontCount);
+  }
+  return waitWithSignal(shared, signal);
+}
+
+async function loadManifestFonts(
+  entries: readonly {
+    readonly identity: string;
+    readonly sha256?: string;
+    readonly url: URL;
+  }[],
+  safeManifestHref: string,
+  signal?: AbortSignal,
+): Promise<
+  readonly { readonly identity: string; readonly bytes: Uint8Array }[]
+> {
+  const loadedFonts: ({ identity: string; bytes: Uint8Array } | undefined)[] =
+    Array.from({ length: entries.length }, () => undefined);
+  let totalFontBytes = 0;
+  let nextFontIndex = 0;
+  const loadNextFont = async (): Promise<void> => {
+    while (nextFontIndex < entries.length) {
+      const idx = nextFontIndex++;
+      const entry = entries[idx]!;
+      const bytes = await fetchCachedFont(
+        entry.url,
+        entry.identity,
+        entry.sha256 ?? "",
+        signal,
+      );
+      totalFontBytes += bytes.byteLength;
+      if (totalFontBytes > maxTotalFontBytes) {
+        throw new DocumentError(
+          "engine-load",
+          `Bundled fonts exceed ${maxTotalFontBytes}-byte total limit.`,
+          "font",
+          -1,
+          "font",
+          { resource: safeManifestHref },
+        );
+      }
+      loadedFonts[idx] = { identity: entry.identity, bytes };
+    }
+  };
+  const workers = Array.from(
+    { length: Math.min(maxFontConcurrency, entries.length) },
+    () => loadNextFont(),
+  );
+  await Promise.all(workers);
+  return loadedFonts.filter(
+    (entry): entry is { identity: string; bytes: Uint8Array } =>
+      entry !== undefined,
+  );
 }
 
 /** Resolve the files in a same-build SDK asset directory. */
@@ -451,6 +610,7 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
   readonly base: URL;
   readonly workerUrl?: URL;
   readonly fonts?: BrowserEditorResources["fonts"];
+  readonly fontIdentities?: readonly string[];
   readonly profile?: Readonly<Record<string, string>>;
 } {
   if (!input) {
@@ -485,12 +645,18 @@ function resolveResourceBase(input: InspectResourceInput | undefined): {
           ? { workerUrl: input.workerUrl }
           : {}),
         ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
+        ...(input.fontIdentities !== undefined
+          ? { fontIdentities: input.fontIdentities }
+          : {}),
         ...(input.profile !== undefined ? { profile: input.profile } : {}),
       };
     }
     return {
       base: directoryUrl(input.directory),
       ...(input.fonts !== undefined ? { fonts: input.fonts } : {}),
+      ...(input.fontIdentities !== undefined
+        ? { fontIdentities: input.fontIdentities }
+        : {}),
       ...(input.profile !== undefined ? { profile: input.profile } : {}),
     };
   }
@@ -662,78 +828,69 @@ export async function resolveBrowserResources(
     }
     resolvedFontUrls.push(fontUrl);
   }
+  const requestedFontIdentities =
+    resolved.fonts === undefined
+      ? validateFontIdentities(resolved.fontIdentities)
+      : undefined;
+  const manifestFontEntries = manifestFonts.map((font, idx) => ({
+    identity: font.identity,
+    ...(font.sha256 !== undefined ? { sha256: font.sha256 } : {}),
+    url: resolvedFontUrls[idx]!,
+  }));
+  let fontsToLoad = manifestFontEntries;
+  let loadedIdentitySet: Set<string> | undefined;
+  if (requestedFontIdentities !== undefined) {
+    const availableIdentities = new Set(
+      manifestFontEntries.map((entry) => entry.identity),
+    );
+    for (const identity of requestedFontIdentities) {
+      if (!availableIdentities.has(identity)) {
+        throw new DocumentError(
+          "engine-load",
+          `Requested font identity "${identity}" is missing from asset manifest at ${safeManifestHref}.`,
+          "font",
+          -1,
+          "font",
+          { resource: safeManifestHref },
+        );
+      }
+    }
+    loadedIdentitySet = new Set(requestedFontIdentities);
+    fontsToLoad = manifestFontEntries.filter((entry) =>
+      loadedIdentitySet!.has(entry.identity),
+    );
+  }
+  if (resolved.fonts !== undefined) {
+    validateOverrideFonts(resolved.fonts);
+  }
   const engineSource: EngineSource = {
     url: engineUrl,
     build: engineEntry.sha256,
   };
-  const engine = await loadEngine(engineSource, signal);
   try {
     // Verify the same-origin Worker script against the trusted build digest while keeping
     // workerUrl same-origin for CSP `worker-src 'self'` (new Worker has no SRI attribute).
-    await fetchBoundedVerified(
-      workerUrl,
-      trustedWorker.sha256,
-      maxWorkerBytes,
-      `${format} worker`,
-      "worker",
-      signal,
-    );
-    let finalFonts: readonly {
-      readonly identity: string;
-      readonly bytes: Uint8Array;
-    }[];
-    if (resolved.fonts !== undefined) {
-      validateOverrideFonts(resolved.fonts);
-      finalFonts = resolved.fonts;
-    } else {
-      const loadedFonts: (
-        { identity: string; bytes: Uint8Array } | undefined
-      )[] = Array.from({ length: manifestFonts.length }, () => undefined);
-      let totalFontBytes = 0;
-      let nextFontIndex = 0;
-      const loadNextFont = async (): Promise<void> => {
-        while (nextFontIndex < manifestFonts.length) {
-          const idx = nextFontIndex++;
-          const font = manifestFonts[idx]!;
-          const fontUrl = resolvedFontUrls[idx]!;
-          const bytes = await fetchBoundedVerified(
-            fontUrl,
-            font.sha256 ?? "",
-            maxFontBytes,
-            `bundled font ${font.identity}`,
-            "font",
-            signal,
-          );
-          totalFontBytes += bytes.byteLength;
-          if (totalFontBytes > maxTotalFontBytes) {
-            throw new DocumentError(
-              "engine-load",
-              `Bundled fonts exceed ${maxTotalFontBytes}-byte total limit.`,
-              "font",
-              -1,
-              "font",
-              { resource: safeManifestHref },
-            );
-          }
-          loadedFonts[idx] = { identity: font.identity, bytes };
-        }
-      };
-      const workers = Array.from(
-        { length: Math.min(maxFontConcurrency, manifestFonts.length) },
-        () => loadNextFont(),
-      );
-      await Promise.all(workers);
-      finalFonts = loadedFonts.filter(
-        (entry): entry is { identity: string; bytes: Uint8Array } =>
-          entry !== undefined,
-      );
-    }
+    const [engine, , finalFonts] = await Promise.all([
+      loadEngine(engineSource, signal),
+      verifyCachedWorker(workerUrl, trustedWorker.sha256, format, signal),
+      resolved.fonts !== undefined
+        ? Promise.resolve(resolved.fonts)
+        : loadManifestFonts(fontsToLoad, safeManifestHref, signal),
+    ]);
+    const rawProfile = manifest.defaultProfile ?? manifest.profile ?? {};
+    const filteredProfile = loadedIdentitySet
+      ? Object.fromEntries(
+          Object.entries(rawProfile).filter(([, identity]) =>
+            loadedIdentitySet!.has(identity),
+          ),
+        )
+      : rawProfile;
     return {
       engine,
       workerUrl,
       fonts: finalFonts,
       profile: {
-        ...(manifest.defaultProfile ?? manifest.profile),
+        ...filteredProfile,
         ...resolved.profile,
       },
     };

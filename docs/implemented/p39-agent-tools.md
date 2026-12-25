@@ -2,7 +2,7 @@
 
 跨入口使用同一套授权工具，按步骤生成与复核。
 
-状态为 `implemented`（工作树已验证，未发布 npm 或部署 Cloudflare）。功能优先级 P2。依赖 [P36](p36-reviewable-ai-edits.md)、[P37](p37-native-cli.md)。对应 [#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
+状态为 `implemented`（已随 `0.0.3` 发布至 npm 并部署 Cloudflare Workers Builds，Full CI `51774741710` 通过；AI 公式待 P43）。功能优先级 P2。依赖 [P36](p36-reviewable-ai-edits.md)、[P37](p37-native-cli.md)。对应 [#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
 
 ## 实现与产物
 
@@ -23,5 +23,5 @@
 ## 已知边界
 
 - `AI.EXTRACT`、`AI.CLASSIFY`、`AI.TRANSLATE` 表格函数按计划待 [P43](../p43-functions-and-objects.md) 交付后接入。
-- 4 个新增生态包（`@wasmoffice/agent-core`、`@wasmoffice/agent-mcp`、`@wasmoffice/copilot`、`@wasmoffice/dsh-wasmoffice`）当前标记 `private: true`，尚未发布 npm。
-- `apps/website` 的 `/mcp` 与 `/api/mcp` 端点已在本地构建与 Worker 实测通过，尚未执行 Cloudflare 线上部署。
+- 4 个新增生态包（`@wasmoffice/agent-core`、`@wasmoffice/agent-mcp`、`@wasmoffice/copilot`、`@wasmoffice/dsh-wasmoffice`）已随 `0.0.3` 发布至 npm（`latest: 0.0.3`，带 Sigstore provenance）。
+- `apps/website` 的 `/mcp` 与 `/api/mcp` 端点已在本地构建与 Worker 实测通过；`wasmoffice.dev` 已随 Cloudflare Workers Builds（部署 `145b3765-c3ee-4e8b-bcd6-78a4b202db5d`）自动上线。
