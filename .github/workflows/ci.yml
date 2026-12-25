@@ -137,9 +137,32 @@ jobs:
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
             bun test tests/integration/editing.test.ts tests/integration/performance.test.ts)
 
+      - name: Cache MoonBit native static archive
+        id: native-archive-cache
+        uses: actions/cache@v4
+        with:
+          path: modules/ffi-native/_build/native/release/libwasmoffice_native.a
+          key: moon-native-capi-${{ runner.os }}-${{ hashFiles('moon-toolchain', 'moon.work', 'modules/**/*.mbt', 'modules/**/*.c', 'modules/**/*.h', 'modules/**/moon.mod', 'modules/**/moon.pkg', 'tools/build-native.mbtx', 'tools/prepare-dependencies.mbtx', 'tools/pdflite-patches/**') }}
+
+      - name: Cache Cargo registry and native target
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            /opt/cargo/git/db
+            native/target
+          key: cargo-native-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}
+          restore-keys: |
+            cargo-native-${{ runner.os }}-
+
       - name: Build native CLI and generate P38 parity artifacts
         run: |
-          moon run tools/build-native.mbtx
+          if [ "${{ steps.native-archive-cache.outputs.cache-hit }}" != "true" ] || [ ! -s modules/ffi-native/_build/native/release/libwasmoffice_native.a ]; then
+            moon run tools/build-native.mbtx
+          else
+            echo "Using exact-hash cached modules/ffi-native/_build/native/release/libwasmoffice_native.a"
+          fi
           cargo build --release --locked --manifest-path native/Cargo.toml
           test -x native/target/release/wasmoffice
           (cd test-lab && bun test tests/integration/p38-native-raster.test.ts)
