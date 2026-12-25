@@ -2,7 +2,7 @@
 
 定位问题、预览改动，确认后一次写入。
 
-状态为 `implemented`（工作树已验证，未发布 npm）。功能优先级 P2。依赖 [P35](p35-document-diff.md)、[P34](p34-atomic-batches-and-plugins.md)。对应 [#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
+状态为 `implemented`（已随 `0.0.3` 发布至 npm，Full CI `51774741710` 通过；ABI `19`）。功能优先级 P2。依赖 [P35](p35-document-diff.md)、[P34](p34-atomic-batches-and-plugins.md)。对应 [#4](https://github.com/elliothux/wasmoffice/issues/4)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
 
 ## 架构与实现归属
 

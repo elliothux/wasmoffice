@@ -2,11 +2,34 @@
 
 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
 
-状态为 `implemented`（npm `0.0.2` 与 Cloudflare Workers Builds 自动部署均已上线，见[发布说明](releases/0.0.2.md)与下节发布记录；mooncakes `wasmoffice/bridge` 等延后渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（npm `0.0.3` 14 包与 Cloudflare Workers Builds 自动部署均已上线，见[发布说明](releases/0.0.3.md)与下节发布记录；`0.0.2`/`0.0.1` 保留作历史基线；其他语言渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## npm 0.0.3 发布记录
 
-14 包（`wasm`、`web-core`、`ui`、`docx`、`xlsx`、`pptx`、`pdf`、`node`、`react`、`ai-review`、`agent-core`、`agent-mcp`、`copilot`、`dsh-wasmoffice`；`devtools` 保持私有）的 `0.0.3` 候选（ABI `19`）正在准备发布；正式发布与线上核验前暂不声明 registry 可用状态。
+14 包均于 2026-12-25 UTC 经 PR #11（merge commit `cb0c7030b7630fbd6b91b962d3e129be65f78df7`，Full CI run [`51774741710`](https://github.com/elliothux/wasmoffice/actions/runs/51774741710) 全绿，12/12 shards 覆盖 `1,518/1,518` 浏览器用例，annotated tag `v0.0.3`）由 [Release SDK run `51779543260`](https://github.com/elliothux/wasmoffice/actions/runs/51779543260) 携 Sigstore provenance 签名发布（`dist-tags.latest` 均为 `0.0.3`，`provenance: true`，ABI `19`）。`devtools` 保持私有。
+
+| npm 元数据 | 解包字节 | 文件数 |
+| --- | ---: | ---: |
+| [`@wasmoffice/wasm`](https://registry.npmjs.org/@wasmoffice%2fwasm) | 37,709,708 | 103 |
+| [`@wasmoffice/web-core`](https://registry.npmjs.org/@wasmoffice%2fweb-core) | 1,101,382 | 186 |
+| [`@wasmoffice/ui`](https://registry.npmjs.org/@wasmoffice%2fui) | 1,607,824 | 231 |
+| [`@wasmoffice/docx`](https://registry.npmjs.org/@wasmoffice%2fdocx) | 1,574,805 | 286 |
+| [`@wasmoffice/xlsx`](https://registry.npmjs.org/@wasmoffice%2fxlsx) | 1,920,901 | 283 |
+| [`@wasmoffice/pptx`](https://registry.npmjs.org/@wasmoffice%2fpptx) | 1,905,502 | 271 |
+| [`@wasmoffice/pdf`](https://registry.npmjs.org/@wasmoffice%2fpdf) | 1,101,541 | 145 |
+| [`@wasmoffice/node`](https://registry.npmjs.org/@wasmoffice%2fnode) | 1,053,962 | 110 |
+| [`@wasmoffice/react`](https://registry.npmjs.org/@wasmoffice%2freact) | 3,200,920 | 608 |
+| [`@wasmoffice/ai-review`](https://registry.npmjs.org/@wasmoffice%2fai-review) | 226,750 | 30 |
+| [`@wasmoffice/agent-core`](https://registry.npmjs.org/@wasmoffice%2fagent-core) | 568,305 | 63 |
+| [`@wasmoffice/agent-mcp`](https://registry.npmjs.org/@wasmoffice%2fagent-mcp) | 397,519 | 62 |
+| [`@wasmoffice/copilot`](https://registry.npmjs.org/@wasmoffice%2fcopilot) | 306,835 | 42 |
+| [`@wasmoffice/dsh-wasmoffice`](https://registry.npmjs.org/@wasmoffice%2fdsh-wasmoffice) | 122,402 | 41 |
+
+发布后于 2026-12-25 UTC 在隔离目录直接从 `https://registry.npmjs.org` 安装验证：
+- Node.js `26.15.1` 安装 `@wasmoffice/node@0.0.3`：`Docx.create()`、`Xlsx` 公式 `=A1+B1` 计算得 `42`，写盘后 `inspect(saved, { mode: "quick" })` 与 `openDocument(saved)` 均返回 `xlsx` / `ok`。
+- React `19.3.1` 安装 `@wasmoffice/react@0.0.3`、`@wasmoffice/ui@0.0.3`、`@wasmoffice/wasm@0.0.3`：`wasmoffice-assets copy --out public/wasmoffice` 校验并复制 20 份资产（`version: "0.0.3"`, `abi: 19`, 4 engines）。
+- 5 个 P36/P39 新包（`@wasmoffice/ai-review`、`@wasmoffice/agent-core`、`@wasmoffice/agent-mcp`、`@wasmoffice/copilot`、`@wasmoffice/dsh-wasmoffice` 均为 `0.0.3`）：干净 ESM 导入通过，`DEFAULT_MCP_SERVER_VERSION === "0.0.3"`。
+- Cloudflare Workers Builds（`wasmoffice-website` 绑定 `release` 分支）于 `2026-12-25T11:45:15.961791Z` 自动完成部署 `145b3765-c3ee-4e8b-bcd6-78a4b202db5d`：`https://wasmoffice.dev/wasmoffice/asset-manifest.json` 与 `https://wasmoffice.dev/wasmoffice/0.0.3/asset-manifest.json` 均返回 `HTTP/2 200`、`version: "0.0.3"`、`abi: 19`，全部 5 份引擎与 4 份 Worker 的体积和 SHA-256 与 npm `@wasmoffice/wasm@0.0.3` 逐字节一致。
 
 ## npm 0.0.2 发布记录
 

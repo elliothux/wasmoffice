@@ -2,7 +2,7 @@
 
 长文档连续编辑、跨页回访和命中保持一致。
 
-状态为 `implemented`（工作树已验证，尚未发布至 npm；`sdk-release.json` 仍为 `0.0.2` / ABI `19`）。功能优先级 P1。依赖 [R3](r3-retained-scene-and-quality-gates.md)、[P15](p15-streaming-runtime-and-recovery.md)、[P23](p23-web-commands-and-react.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
+状态为 `implemented`（已随 `0.0.3` 发布至 npm，Full CI `51774741710` 通过；ABI `19`）。功能优先级 P1。依赖 [R3](r3-retained-scene-and-quality-gates.md)、[P15](p15-streaming-runtime-and-recovery.md)、[P23](p23-web-commands-and-react.md)。对应 [#3](https://github.com/elliothux/wasmoffice/issues/3)、[#5](https://github.com/elliothux/wasmoffice/issues/5)。[实施顺序与交付规则](../references/roadmap.md#实施与完成口径) · [定向检查](../references/testing.md)
 
 ## 已实现范围
 
