@@ -88,9 +88,14 @@ export default {
       }
       const assetUrl = new URL(`/wasmoffice/${rest}${url.search}`, url);
       const assetRes = await env.ASSETS.fetch(new Request(assetUrl, request));
-      if (assetRes.status === 200 && rest !== "asset-manifest.json") {
+      if (assetRes.status === 200) {
         const headers = new Headers(assetRes.headers);
-        headers.set("cache-control", "public, max-age=31536000, immutable");
+        headers.set(
+          "cache-control",
+          rest === "asset-manifest.json"
+            ? "public, max-age=3600"
+            : "public, max-age=31536000, immutable",
+        );
         return new Response(assetRes.body, {
           status: assetRes.status,
           statusText: assetRes.statusText,

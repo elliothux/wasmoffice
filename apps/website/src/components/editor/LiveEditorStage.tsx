@@ -17,6 +17,8 @@ export type DemoSource =
   | { readonly kind: "blank"; readonly name: string }
   | { readonly kind: "file"; readonly file: File };
 
+const XLSX_SAMPLE_FONT_IDENTITIES = ["preview-sans"] as const;
+
 const LATIN_SAMPLE_FONT_IDENTITIES = [
   "preview-sans",
   "preview-bold",
@@ -300,7 +302,10 @@ export function LiveEditorStage({
         source.kind === "url" && source.url.startsWith("/samples/")
           ? staticAssets({
               directory: assetDirectory,
-              fontIdentities: LATIN_SAMPLE_FONT_IDENTITIES,
+              fontIdentities:
+                format === "xlsx"
+                  ? XLSX_SAMPLE_FONT_IDENTITIES
+                  : LATIN_SAMPLE_FONT_IDENTITIES,
             })
           : staticAssets({ directory: assetDirectory });
 
