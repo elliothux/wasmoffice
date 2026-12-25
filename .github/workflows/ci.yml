@@ -18,7 +18,7 @@ env:
   CI: "1"
   WASMOFFICE_PDFTOTEXT: "pdftotext"
   WASMOFFICE_PW_SHARD_MODE: "1"
-  WASMOFFICE_PW_WORKERS: "2"
+  WASMOFFICE_PW_WORKERS: "1"
 
 defaults:
   run:
@@ -340,6 +340,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: browser-shard-${{ matrix.shard }}
+          overwrite: true
           retention-days: 1
           path: |
             test-lab/.temp/shard-${{ matrix.shard }}/results.jsonl
