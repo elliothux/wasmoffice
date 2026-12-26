@@ -11,6 +11,8 @@ BUN_VERSION="1.5.0"
 MOONBIT_ARCHIVE_VERSION="1.0.0-rc3+cb8f75789-nightly"
 MOONBIT_ARM64_SHA256="10f4a50b21a6fa7bfabf3580c8d09413797dd6a5b47c657e2ca933d8679f476"
 MOONBIT_X64_SHA256="6f3acaea7242fc1fd508705ffed9fa1a47b8e6026319e272da90ddce1f759ee5"
+QPDF_VERSION="12.4.1"
+QPDF_SHA256="f045aa277be2356ff53a89a8622945958291177d2483afc20ede7c8a8cd3873c"
 
 case "$(uname -m)" in
   aarch64 | arm64)
@@ -86,23 +88,110 @@ if [ "$(cat "${MOON_HOME}/.wasmoffice-toolchain-version" 2>/dev/null || true)" !
   printf '%s\n' "${MOONBIT_ARCHIVE_VERSION}" > "${MOON_HOME}/.wasmoffice-toolchain-version"
 fi
 
-# Append idempotent project-delimited exports without modifying existing ~/.bashrc content.
-if ! grep -qxF '# >>> wasmoffice toolchain >>>' "${HOME}/.bashrc"; then
-  missing_moon=0
-  missing_path=0
-  grep -qxF 'export MOON_HOME="$HOME/.moon"' "${HOME}/.bashrc" || missing_moon=1
-  grep -qxF 'export PATH="$HOME/.moon/bin:$HOME/.local/bun/bin:$HOME/.local/node/bin:$PATH"' "${HOME}/.bashrc" || missing_path=1
-  if [ "${missing_moon}" -eq 1 ] || [ "${missing_path}" -eq 1 ]; then
-    {
-      echo '# >>> wasmoffice toolchain >>>'
-      [ "${missing_moon}" -eq 1 ] && echo 'export MOON_HOME="$HOME/.moon"'
-      [ "${missing_path}" -eq 1 ] && echo 'export PATH="$HOME/.moon/bin:$HOME/.local/bun/bin:$HOME/.local/node/bin:$PATH"'
-      echo '# <<< wasmoffice toolchain <<<'
-    } >> "${HOME}/.bashrc"
+mkdir -p "${HOME}/.local/bin"
+
+need_qpdf=1
+if [ "$("${HOME}/.local/qpdf/bin/qpdf" --version 2>/dev/null | head -n 1 || true)" = "qpdf version ${QPDF_VERSION}" ]; then
+  need_qpdf=0
+fi
+
+if command -v apt-get >/dev/null 2>&1; then
+  apt_prefix=()
+  can_apt=0
+  if [ "$(id -u)" -eq 0 ]; then
+    can_apt=1
+  elif command -v sudo >/dev/null 2>&1 && sudo -n apt-get --version >/dev/null 2>&1; then
+    apt_prefix=(sudo)
+    can_apt=1
+  fi
+  if [ "${can_apt}" -eq 1 ]; then
+    required_pkgs=(
+      ca-certificates
+      curl
+      git
+      unzip
+      zip
+      poppler-utils
+      poppler-data
+      imagemagick
+      libxml2-utils
+      libfribidi-bin
+      libharfbuzz-bin
+      fontconfig
+      fonts-liberation
+      fonts-dejavu-core
+      libreoffice-core
+      libreoffice-writer
+      libreoffice-calc
+      libreoffice-impress
+    )
+    if [ "${need_qpdf}" -eq 1 ]; then
+      required_pkgs+=(
+        build-essential
+        cmake
+        libjpeg-turbo8-dev
+        zlib1g-dev
+        libssl-dev
+      )
+    fi
+    missing_pkgs=()
+    for pkg in "${required_pkgs[@]}"; do
+      if ! dpkg -s "${pkg}" >/dev/null 2>&1; then
+        missing_pkgs+=("${pkg}")
+      fi
+    done
+    if [ "${#missing_pkgs[@]}" -gt 0 ]; then
+      echo "Installing system packages: ${missing_pkgs[*]}..."
+      "${apt_prefix[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update
+      "${apt_prefix[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y "${missing_pkgs[@]}"
+    fi
+  else
+    echo "Warning: skipping apt-get install (no root or passwordless sudo)" >&2
   fi
 fi
 
-export PATH="${MOON_HOME}/bin:${HOME}/.local/bun/bin:${HOME}/.local/node/bin:${PATH}"
+if ! command -v magick >/dev/null 2>&1 && [ -x /usr/bin/convert ]; then
+  printf '#!/bin/sh\nexec /usr/bin/convert "$@"\n' > "${HOME}/.local/bin/magick"
+  chmod +x "${HOME}/.local/bin/magick"
+fi
+
+if [ "${need_qpdf}" -eq 1 ]; then
+  echo "Building pinned qpdf ${QPDF_VERSION} into ${HOME}/.local/qpdf..."
+  curl -fsSL --retry 3 "https://github.com/qpdf/qpdf/releases/download/v${QPDF_VERSION}/qpdf-${QPDF_VERSION}.tar.gz" -o "${tmpdir}/qpdf.tar.gz"
+  echo "${QPDF_SHA256}  ${tmpdir}/qpdf.tar.gz" | sha256sum -c -
+  mkdir -p "${tmpdir}/qpdf-src"
+  tar -xzf "${tmpdir}/qpdf.tar.gz" -C "${tmpdir}/qpdf-src" --strip-components=1
+  cmake -S "${tmpdir}/qpdf-src" -B "${tmpdir}/qpdf-build" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_DOC=OFF \
+    -DBUILD_TESTING=OFF \
+    -DCMAKE_INSTALL_PREFIX="${HOME}/.local/qpdf" \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_INSTALL_RPATH="${HOME}/.local/qpdf/lib" \
+    -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON
+  cmake --build "${tmpdir}/qpdf-build" -j"$(nproc 2>/dev/null || echo 2)"
+  rm -rf "${HOME}/.local/qpdf"
+  cmake --install "${tmpdir}/qpdf-build"
+  "${HOME}/.local/qpdf/bin/qpdf" --version | head -n 1 | grep -Fq "qpdf version ${QPDF_VERSION}"
+fi
+
+# Strip Ubuntu's non-interactive early-return guard so non-interactive shells load PATH exports.
+sed -i '/^case \$- in$/,/^esac$/d' "${HOME}/.bashrc" 2>/dev/null || true
+
+# Replace the project-delimited toolchain block idempotently without duplicating entries.
+sed -i '/^# >>> wasmoffice toolchain >>>$/,/^# <<< wasmoffice toolchain <<<$/d' "${HOME}/.bashrc" 2>/dev/null || true
+cat <<'EOF' >> "${HOME}/.bashrc"
+# >>> wasmoffice toolchain >>>
+export MOON_HOME="$HOME/.moon"
+export PATH="$HOME/.local/qpdf/bin:$HOME/.local/bin:$HOME/.moon/bin:$HOME/.local/bun/bin:$HOME/.local/node/bin:$PATH"
+[ -d "/opt/cargo/bin" ] && export PATH="/opt/cargo/bin:$PATH"
+# <<< wasmoffice toolchain <<<
+EOF
+
+export PATH="${HOME}/.local/qpdf/bin:${HOME}/.local/bin:${MOON_HOME}/bin:${HOME}/.local/bun/bin:${HOME}/.local/node/bin:${PATH}"
+if [ -d "/opt/cargo/bin" ]; then
+  export PATH="/opt/cargo/bin:${PATH}"
+fi
 
 if [ ! -d "${MOON_HOME}/registry/index" ]; then
   moon update
@@ -110,3 +199,6 @@ fi
 
 (cd "${REPO_ROOT}" && bun install --frozen-lockfile --ignore-scripts)
 (cd "${REPO_ROOT}" && moon run tools/prepare-dependencies.mbtx)
+if [ -f "${REPO_ROOT}/test-lab/package.json" ]; then
+  (cd "${REPO_ROOT}/test-lab" && bun install --frozen-lockfile --ignore-scripts)
+fi
