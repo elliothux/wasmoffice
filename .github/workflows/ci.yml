@@ -262,7 +262,7 @@ jobs:
             curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/${encoded}/${{ matrix.mb_archive }}" -o "${zip_posix}"
             powershell -NoProfile -Command "Expand-Archive -LiteralPath '${zip_win}' -DestinationPath '${moon_home_win}' -Force"
             curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-${encoded}.tar.gz" -o "${core_tar_posix}"
-            tar --force-local -xzf "${core_tar_posix}" -C "${moon_home_posix}/lib"
+            tar --force-local -xzf "${core_tar_posix}" -C "${moon_home_posix}/lib" --exclude='*/README.md'
             echo "MOON_HOME=${moon_home_win}" >> "${GITHUB_ENV}"
             echo "${moon_home_win}\\bin" >> "${GITHUB_PATH}"
             "${moon_home_posix}/bin/moon" version --all

@@ -223,6 +223,7 @@ async fn build_macos_shared(out_path : String, dylib_path : String) -> Unit {
   ]
   let link_args : Array[String] = [
     "-dynamiclib",
+    "-Wl,-headerpad_max_install_names",
     "-install_name",
     "@rpath/libwasmoffice_native.dylib",
     "-Wl,-force_load," + out_path,
