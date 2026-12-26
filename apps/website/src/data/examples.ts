@@ -146,8 +146,8 @@ createRoot(document.getElementById("root")!).render(
     "@wasmoffice/react": "0.0.4",
     "@wasmoffice/ui": "0.0.4",
     "@wasmoffice/wasm": "0.0.4",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }
 `,

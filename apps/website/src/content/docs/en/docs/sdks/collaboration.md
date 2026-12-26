@@ -8,7 +8,7 @@ Real-time collaboration ships as two optional, zero-dependency runtime packages 
 ## Packages
 
 - **`@wasmoffice/collaboration`** (`.` / `./protocol` / `./presence` / `./types` / `./provider`): Zero-DOM client room, WOCB v1 binary frame codec, reconnect/offline queue, `PresenceManager`, and recovery-journal `txId` linkage.
-- **`@wasmoffice/collaboration-server`** (`.` / `./protocol` / `./storage` / `./ws-server` / `./config` / `./cli`): Embeddable Node.js 26 WebSocket server, `Memory` / `SQLite WAL` / `PostgreSQL + S3 + Redis` storage adapters, compaction, version restore, `wasmoffice-collaboration` CLI, and `Dockerfile`.
+- **`@wasmoffice/collaboration-server`** (`.` / `./protocol` / `./storage` / `./ws-server` / `./config` / `./cli`): Embeddable Node.js >=24 WebSocket server, `Memory` / `SQLite WAL` / `PostgreSQL + S3 + Redis` storage adapters, compaction, version restore, `wasmoffice-collaboration` CLI, and `Dockerfile`.
 - **`@wasmoffice/react/collaboration`**: Composable React 19 UI hooks and controls (`useCollaboration`, `CollaborationStatusBar`, `CollaborationPresenceBar`, `CollaborationConflictPanel`, `CollaborationOverlayHost`).
 - **`@wasmoffice/node`**: Lazy collaboration APIs (`createCollaborationSeed`, `openCollaborationReplica`, `openCollaborativeDocument`).
 
@@ -57,7 +57,7 @@ export function SharedWorkspace({ room }: { room: Awaited<ReturnType<typeof open
 
 ## Server & CLI Usage
 
-Embed `createCollaborationServer` in Node.js 26, or run the standalone CLI (`wasmoffice-collaboration`):
+Embed `createCollaborationServer` in Node.js >=24, or run the standalone CLI (`wasmoffice-collaboration`):
 
 ```ts
 import { createCollaborationServer, createSqliteStorage } from "@wasmoffice/collaboration-server";

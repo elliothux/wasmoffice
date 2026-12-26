@@ -113,8 +113,8 @@
         "@wasmoffice/web-core": "0.0.4",
       },
       "peerDependencies": {
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
       },
     },
     "packages/collaboration": {
@@ -146,8 +146,8 @@
         "@wasmoffice/web-core": "0.0.4",
       },
       "peerDependencies": {
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
       },
     },
     "packages/devtools": {
@@ -157,8 +157,8 @@
         "@wasmoffice/web-core": "0.0.4",
       },
       "peerDependencies": {
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
       },
     },
     "packages/docx": {
@@ -216,21 +216,21 @@
       },
       "peerDependencies": {
         "@wasmoffice/ui": "0.0.4",
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
       },
     },
     "packages/ui": {
       "name": "@wasmoffice/ui",
       "version": "0.0.4",
       "dependencies": {
-        "@base-ui/react": "1.9.0",
+        "@base-ui/react": "^1.9.0",
         "@wasmoffice/wasm": "0.0.4",
         "@wasmoffice/web-core": "0.0.4",
       },
       "peerDependencies": {
-        "react": "19.3.1",
-        "react-dom": "19.3.1",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
       },
     },
     "packages/wasm": {

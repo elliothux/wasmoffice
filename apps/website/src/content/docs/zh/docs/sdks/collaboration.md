@@ -8,7 +8,7 @@ description: 使用 @wasmoffice/collaboration 与 @wasmoffice/collaboration-serv
 ## 相关包
 
 - **`@wasmoffice/collaboration`**（`.` / `./protocol` / `./presence` / `./types` / `./provider`）：无 DOM 客户端房间、WOCB v1 二进制帧编解码、断线重连与离线队列、`PresenceManager` 以及恢复日志 `txId` 关联。
-- **`@wasmoffice/collaboration-server`**（`.` / `./protocol` / `./storage` / `./ws-server` / `./config` / `./cli`）：可嵌入 Node.js 26 的 WebSocket 服务端、`Memory` / `SQLite WAL` / `PostgreSQL + S3 + Redis` 存储适配器、日志压缩、版本恢复、`wasmoffice-collaboration` CLI 与 `Dockerfile`。
+- **`@wasmoffice/collaboration-server`**（`.` / `./protocol` / `./storage` / `./ws-server` / `./config` / `./cli`）：可嵌入 Node.js >=24 的 WebSocket 服务端、`Memory` / `SQLite WAL` / `PostgreSQL + S3 + Redis` 存储适配器、日志压缩、版本恢复、`wasmoffice-collaboration` CLI 与 `Dockerfile`。
 - **`@wasmoffice/react/collaboration`**：可组合 React 19 Hook 与控件（`useCollaboration`、`CollaborationStatusBar`、`CollaborationPresenceBar`、`CollaborationConflictPanel`、`CollaborationOverlayHost`）。
 - **`@wasmoffice/node`**：按需协作接口（`createCollaborationSeed`、`openCollaborationReplica`、`openCollaborativeDocument`）。
 
@@ -57,7 +57,7 @@ export function SharedWorkspace({ room }: { room: Awaited<ReturnType<typeof open
 
 ## 服务端与 CLI 用法
 
-在 Node.js 26 中嵌入 `createCollaborationServer`，或运行独立 CLI（`wasmoffice-collaboration`）：
+在 Node.js >=24 中嵌入 `createCollaborationServer`，或运行独立 CLI（`wasmoffice-collaboration`）：
 
 ```ts
 import { createCollaborationServer, createSqliteStorage } from "@wasmoffice/collaboration-server";

@@ -1,9 +1,9 @@
 ---
 title: Node.js SDK
-description: Process DOCX, XLSX, PPTX, and PDF in Node.js 26 with zero external dependencies using @wasmoffice/node.
+description: Process DOCX, XLSX, PPTX, and PDF in Node.js >=24 with zero external dependencies using @wasmoffice/node.
 ---
 
-`@wasmoffice/node` provides Node.js 26 ESM named exports: `Docx`, `Xlsx`, `Pptx`, and `Pdf`, backed by a bounded `node:worker_threads` pool running the same WasmGC engine as browsers.
+`@wasmoffice/node` provides Node.js >=24 ESM named exports: `Docx`, `Xlsx`, `Pptx`, and `Pdf`, backed by a bounded `node:worker_threads` pool running the same WasmGC engine as browsers.
 
 **No Puppeteer, Playwright, Chromium, or LibreOffice required.**
 

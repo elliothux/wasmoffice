@@ -156,12 +156,12 @@ export const zhExampleBundle: ExampleLocaleBundle = {
       ],
     },
     "headless/node-batch": {
-      title: "Node.js 26 无头批处理与导出 PDF",
+      title: "Node.js >=24 无头批处理与导出 PDF",
       summary: "零无头浏览器、零 LibreOffice：直接在 Node.js 进程内通过 WasmGC 填充模板、重算公式并输出 PDF。",
-      tags: ["Node 26 ESM", "无 UI", "批处理"],
+      tags: ["Node 24+ ESM", "无 UI", "批处理"],
       metrics: "与浏览器共享同一套 WasmGC 引擎",
       whatToTry: [
-        "切换到「源码」标签复制完整的 Node.js 26 ESM 批处理脚本（四格式创建、改写、公式重算与 PDF 导出）。",
+        "切换到「源码」标签复制完整的 Node.js >=24 ESM 批处理脚本（四格式创建、改写、公式重算与 PDF 导出）。",
         "在「预览」视图中直接查看该脚本生成的 SaaS 财务模型结果。",
         "参考文档中的 Node.js SDK 章节了解有界 Worker 池与流式保存选项。",
       ],

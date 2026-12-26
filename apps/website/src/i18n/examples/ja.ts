@@ -156,12 +156,12 @@ export const jaExampleBundle: ExampleLocaleBundle = {
       ],
     },
     "headless/node-batch": {
-      title: "Node.js 26 ヘッドレス一括処理・PDF 出力",
+      title: "Node.js >=24 ヘッドレス一括処理・PDF 出力",
       summary: "ヘッドレスブラウザも LibreOffice も不要。Node.js プロセス内で差し込み・再計算・PDF 書き出しを実行します。",
-      tags: ["Node 26 ESM", "UI なし", "一括処理"],
+      tags: ["Node 24+ ESM", "UI なし", "一括処理"],
       metrics: "ブラウザと同一の WasmGC エンジン",
       whatToTry: [
-        "「ソース」タブから 4 形式対応の Node.js 26 ESM スクリプトをコピーしてください。",
+        "「ソース」タブから 4 形式対応の Node.js >=24 ESM スクリプトをコピーしてください。",
         "プレビューでこのスクリプトが生成した財務モデルをそのまま操作できます。",
         "Node.js SDK ドキュメントで Worker プールとストリーム保存を確認できます。",
       ],

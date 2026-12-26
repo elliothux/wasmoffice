@@ -29,8 +29,8 @@
 | `packages/ui` | 共用产品外壳、控件、本地化、样式、单实例守卫与文件生命周期 |
 | `packages/docx`、`xlsx`、`pptx`、`pdf` | 各自的 `core`、`headless`、`web`（含 `mountWebEditor` 与 XLSX DOM-free `udf-host`）与 `worker` 入口 |
 | `packages/collaboration` | 零 DOM 协作客户端 SDK（`@wasmoffice/collaboration`）：`createCollaboration`、WOCB v1 编解码、传输 Provider、在线状态（80 ms 节流 / 20 s 心跳 / 45 s 过期）与恢复日志钩子；零第三方运行时依赖 |
-| `packages/collaboration-server` | 可嵌入 Node 26 协作服务 SDK（`@wasmoffice/collaboration-server`）：`createCollaborationServer`、WebSocket 传输、Memory/SQLite/PostgreSQL+S3 存储适配器、压缩与恢复管理、HTTP 管理端点、`wasmoffice-collaboration` CLI 与 `Dockerfile`；零第三方运行时依赖 |
-| `packages/node` | Node 26 ESM SDK（`Docx`、`Xlsx`、`Pptx`、`Pdf`、外部导入、Provider、签名、UDF 宿主，以及按需 `createCollaborationSeed` / `openCollaborationReplica` / `openCollaborativeDocument`），有界 `node:worker_threads` 池 |
+| `packages/collaboration-server` | 可嵌入 Node 24+ 协作服务 SDK（`@wasmoffice/collaboration-server`）：`createCollaborationServer`、WebSocket 传输、Memory/SQLite/PostgreSQL+S3 存储适配器、压缩与恢复管理、HTTP 管理端点、`wasmoffice-collaboration` CLI 与 `Dockerfile`；零第三方运行时依赖 |
+| `packages/node` | Node 24+ ESM SDK（`Docx`、`Xlsx`、`Pptx`、`Pdf`、外部导入、Provider、签名、UDF 宿主，以及按需 `createCollaborationSeed` / `openCollaborationReplica` / `openCollaborativeDocument`），有界 `node:worker_threads` 池 |
 | `packages/react` | 统一的四格式 React 19 编辑器入口 `@wasmoffice/react/<format>`、`OfficeEditor` / `CustomObjectHostView` 及按需 `@wasmoffice/react/collaboration` UI 组件（`useCollaboration`、`CollaborationStatusBar`、`CollaborationPresenceBar`、`CollaborationConflictPanel`、`CollaborationOverlayHost`） |
 | `packages/devtools` | 独立快照检查面板；产品包与发布归档不依赖它 |
 
@@ -54,7 +54,7 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 四个引擎通过 `@wasmoffice/wasm/<format>.wasm` 分发，文件名分别为 `docx.wasm`、`xlsx.wasm`、`pptx.wasm` 和 `pdf.wasm`。`loadDocumentAssets` 按格式获取引擎和对应 Worker URL。宿主也可以向 `loadEngine` 提供该资产的绝对 URL 和 `@wasmoffice/wasm/engine-source` 的对应 `engineBuildIds` 字段。核心与 Worker 使用相同的编译模块。
 
-一个 Bun workspace 管理 `packages/*`，公开依赖由根 `bun.lock` 固定，版本与 ABI 由根 [`sdk-release.json`](../../sdk-release.json) 统一管理。`@wasmoffice/react` 依赖四个领域包、`@wasmoffice/wasm` 与 `@wasmoffice/web-core`，并以固定版本声明 `react`、`react-dom` 和 `@wasmoffice/ui` 为必需 peer。消费 React 入口时显式安装这些固定版本。领域 `core`、`web` 和 `@wasmoffice/node` 不需要 React。
+一个 Bun workspace 管理 `packages/*`，公开依赖由根 `bun.lock` 固定，版本与 ABI 由根 [`sdk-release.json`](../../sdk-release.json) 统一管理。`@wasmoffice/react` 依赖四个领域包、`@wasmoffice/wasm` 与 `@wasmoffice/web-core`，以 `^19.0.0` 声明 `react`、`react-dom`，并以固定版本声明 `@wasmoffice/ui` 为必需 peer。消费 React 入口时安装匹配的 `@wasmoffice/ui` 与 React 19+。领域 `core`、`web` 和 `@wasmoffice/node` 不需要 React。
 
 ## 公开入口与共享加载
 
@@ -68,8 +68,8 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 | `@wasmoffice/react/<format>` | `DocxEditor`、`XlsxEditor`、`PptxEditor` 或 `PdfEditor`（React 19 `ref`），以及命令式 `mountEditor` |
 | `@wasmoffice/react/collaboration` | `useCollaboration`、`CollaborationStatusBar`、`CollaborationPresenceBar`、`CollaborationConflictPanel`、`CollaborationOverlayHost` |
 | `@wasmoffice/collaboration` | 零 DOM 协作客户端 SDK（`createCollaboration`、`protocol`、`presence`、`provider`、`types`） |
-| `@wasmoffice/collaboration-server` | Node 26 协作服务 SDK（`createCollaborationServer`、`protocol`、`storage`、`ws-server`、`config`、`cli`）与 `wasmoffice-collaboration` bin |
-| `@wasmoffice/node` | Node 26 ESM 命名导出 `Docx`、`Xlsx`、`Pptx`、`Pdf`（18 个高层原子操作与 `execute`），以及按需协作工厂 `createCollaborationSeed`、`openCollaborationReplica`、`openCollaborativeDocument` |
+| `@wasmoffice/collaboration-server` | Node 24+ 协作服务 SDK（`createCollaborationServer`、`protocol`、`storage`、`ws-server`、`config`、`cli`）与 `wasmoffice-collaboration` bin |
+| `@wasmoffice/node` | Node 24+ ESM 命名导出 `Docx`、`Xlsx`、`Pptx`、`Pdf`（18 个高层原子操作与 `execute`），以及按需协作工厂 `createCollaborationSeed`、`openCollaborationReplica`、`openCollaborativeDocument` |
 | `@wasmoffice/<format>/worker` | 本格式的独立 Worker 资源 |
 | `@wasmoffice/wasm` | `loadEngine`、不透明 `EngineHandle`、`WasmExports` 与公共错误 |
 | `@wasmoffice/wasm/<format>.wasm` | 单格式引擎 |
@@ -97,7 +97,7 @@ PDF Editor 不再继承 Viewer。`PdfView` 承载共用的阅读状态、队列�
 
 在仓库根目录执行 `bun run build`，再执行 `python3 -m http.server 4174 --bind 127.0.0.1 --directory examples/web-sdk`。Chrome 打开 `http://127.0.0.1:4174/`，用 **Open sample** 打开默认编辑器。打开 `http://127.0.0.1:4174/headless.html` 后，用 **Edit sample** 在 Worker 中添加前缀并下载结果。两个页面也接受宿主文件。部署时保留三个 HTML 页面、`example.css`、`sample.docx` 和完整的 `dist/` 目录。[可分发 DOCX 样本](../../examples/web-sdk/sample.docx)
 
-Node 示例从已安装的包读取 Wasm。复制示例和样本到消费项目后，使用 Node 26 执行 `node headless-node.mjs sample.docx reviewed.docx`。输出文件名必须可新建。[浏览器 Worker 示例](../../examples/web-sdk/headless.js) · [Node 示例](../../examples/web-sdk/headless-node.mjs)
+Node 示例从已安装的包读取 Wasm。复制示例和样本到消费项目后，使用 Node 24+ 执行 `node headless-node.mjs sample.docx reviewed.docx`。输出文件名必须可新建。[浏览器 Worker 示例](../../examples/web-sdk/headless.js) · [Node 示例](../../examples/web-sdk/headless-node.mjs)
 
 ### CSP 与资源错误
 

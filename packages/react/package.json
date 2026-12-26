@@ -68,8 +68,8 @@
   },
   "peerDependencies": {
     "@wasmoffice/ui": "0.0.4",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

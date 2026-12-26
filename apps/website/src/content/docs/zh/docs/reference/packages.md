@@ -8,7 +8,7 @@ description: wasmoffice 全部公开工作区包、子路径导出与职责边�
 | 包名 | 子路径 / 主要导出 | 职责 |
 | --- | --- | --- |
 | `@wasmoffice/react` | `./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration` | React 19 编辑器组件、命令式 `mountEditor` 与协作 UI |
-| `@wasmoffice/node` | `Docx`、`Xlsx`、`Pptx`、`Pdf`、协作接口 | Node.js 26 ESM 批处理、Worker 池、导入器、宿主服务、签名与协作副本 |
+| `@wasmoffice/node` | `Docx`、`Xlsx`、`Pptx`、`Pdf`、协作接口 | Node.js >=24 ESM 批处理、Worker 池、导入器、宿主服务、签名与协作副本 |
 | `@wasmoffice/docx` | `./core`、`./headless`、`./web`、`./worker` | DOCX 类型、协议、同步/Worker 会话、差异、校对/引文与编辑宿主 |
 | `@wasmoffice/xlsx` | `./core`、`./headless`、`./web`、`./worker`、`./udf-host` | XLSX 类型、协议、公式/UDF 重算宿主与 Worker |
 | `@wasmoffice/pptx` | `./core`、`./headless`、`./web`、`./worker` | PPTX 类型、协议、演示编辑宿主、自定义对象与 Worker |
@@ -22,6 +22,6 @@ description: wasmoffice 全部公开工作区包、子路径导出与职责边�
 | `@wasmoffice/copilot` | `.`、`./plugin` | 解耦的 Web/React AI Copilot 插件 |
 | `@wasmoffice/dsh-wasmoffice` | `.` | 桥接工具目录、技能路由与审阅批准的 DSH 插件适配器 |
 | `@wasmoffice/collaboration` | `.`、`./protocol`、`./presence`、`./types`、`./provider` | 零依赖 CRDT 客户端房间、WOCB v1 协议、在线状态与离线队列 |
-| `@wasmoffice/collaboration-server` | `.`、`./protocol`、`./storage`、`./ws-server`、`./config`、`./cli`、`wasmoffice-collaboration` | 零依赖 Node.js 26 协作服务端、存储适配器、CLI 与 `Dockerfile` |
+| `@wasmoffice/collaboration-server` | `.`、`./protocol`、`./storage`、`./ws-server`、`./config`、`./cli`、`wasmoffice-collaboration` | 零依赖 Node.js >=24 协作服务端、存储适配器、CLI 与 `Dockerfile` |
 
 `@wasmoffice/devtools` 为独立的开发期快照调试面板，不包含在发布归档内。

@@ -156,12 +156,12 @@ export const esExampleBundle: ExampleLocaleBundle = {
       ],
     },
     "headless/node-batch": {
-      title: "Lotes headless en Node.js 26 y PDF",
+      title: "Lotes headless en Node.js >=24 y PDF",
       summary: "Sin navegador headless ni LibreOffice: rellena plantillas, recalcula fórmulas y exporta PDF en Node.js.",
-      tags: ["Node 26 ESM", "Sin UI", "Por lotes"],
+      tags: ["Node 24+ ESM", "Sin UI", "Por lotes"],
       metrics: "Mismo motor WasmGC que el navegador",
       whatToTry: [
-        "Abre Código para copiar el script Node.js 26 ESM para los cuatro formatos.",
+        "Abre Código para copiar el script Node.js >=24 ESM para los cuatro formatos.",
         "Previsualiza el modelo financiero generado por ese script.",
         "Consulta la guía del SDK Node.js para grupos de Workers y guardado en streaming.",
       ],

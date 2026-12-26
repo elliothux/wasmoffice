@@ -131,13 +131,13 @@ GPOS 的合并补丁身份见上表；原版权头、Apache-2.0 及公开包 not
 
 ## 默认 Web UI 依赖
 
-`packages/ui` 单向依赖 Web 包；Web/Wasm 不引入 React。版本由根 `bun.lock` 固定，UI 包把 React/React DOM 声明为 peer，根开发依赖使用相同精确版本。
+`packages/ui` 单向依赖 Web 包；Web/Wasm 不引入 React。版本由根 `bun.lock` 固定，UI 包把 React/React DOM 声明为 `^19.0.0` peer、`@base-ui/react` 声明为 `^1.9.0`，根开发依赖锁定当前验证版本。
 
 | 依赖 | 版本与用途 | 许可 |
 | --- | --- | --- |
-| React / React DOM | 19.3.1；UI 与挂载 | MIT |
+| React / React DOM | 19.3.1（peer `^19.0.0`）；UI 与挂载 | MIT |
 | `@types/react` / `@types/react-dom` | 19.3.0；严格类型检查 | MIT |
-| `@base-ui/react` | 1.9.0；Tabs、非模态 Menu、模态 Dialog 与 CSP provider | MIT |
+| `@base-ui/react` | 1.9.0（依赖范围 `^1.9.0`）；Tabs、非模态 Menu、模态 Dialog 与 CSP provider | MIT |
 | Tailwind CSS / `@tailwindcss/cli` | 4.3.3；构建 CSS，宿主不需要运行时 Tailwind | MIT |
 | Vite / `@vitejs/plugin-react-swc` | 8.3.5 / 4.3.3；Bun 开发预览与 React Fast Refresh | MIT |
 | `@tailwindcss/vite` / `@types/node` | 4.3.3 / 24.19.2；预览样式编译与配置类型 | MIT |

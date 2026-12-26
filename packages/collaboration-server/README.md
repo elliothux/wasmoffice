@@ -6,7 +6,7 @@ Embeddable Node.js real-time collaboration server SDK, WebSocket transport, stor
 
 ## Requirements
 
-- Node.js `>=26.0.0` (ESM)
+- Node.js `>=24.0.0` (ESM)
 
 ## Key Exports
 

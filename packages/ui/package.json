@@ -133,13 +133,13 @@
   "dependencies": {
     "@wasmoffice/wasm": "0.0.4",
     "@wasmoffice/web-core": "0.0.4",
-    "@base-ui/react": "1.9.0"
+    "@base-ui/react": "^1.9.0"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"
   },
   "peerDependencies": {
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }

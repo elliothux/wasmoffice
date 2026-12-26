@@ -1,6 +1,6 @@
 # wasmoffice .NET Bindings
 
-Thin .NET 10 P/Invoke bindings over `libwasmoffice_native.{so,dylib,dll}` (`ABI 19`, SDK version `0.0.4`).
+Thin .NET 8+ P/Invoke bindings over `libwasmoffice_native.{so,dylib,dll}` (`ABI 19`, SDK version `0.0.4`).
 
 - Wraps `wasmoffice_context_t *` inside `SafeHandleZeroOrMinusOneIsInvalid` + `IDisposable` `WasmofficeSession`.
 - Strictly validates `ABI == 19` and `SDK == "0.0.4"` on `WasmofficeEngine.Load`.

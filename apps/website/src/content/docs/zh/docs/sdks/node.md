@@ -1,9 +1,9 @@
 ---
 title: Node.js SDK
-description: 使用 @wasmoffice/node 在 Node.js 26 中零外部依赖处理 DOCX、XLSX、PPTX 与 PDF。
+description: 使用 @wasmoffice/node 在 Node.js >=24 中零外部依赖处理 DOCX、XLSX、PPTX 与 PDF。
 ---
 
-`@wasmoffice/node` 提供 Node.js 26 ESM 命名导出：`Docx`、`Xlsx`、`Pptx`、`Pdf`，底层通过有界的 `node:worker_threads` 池运行与浏览器相同的 WasmGC 引擎。
+`@wasmoffice/node` 提供 Node.js >=24 ESM 命名导出：`Docx`、`Xlsx`、`Pptx`、`Pdf`，底层通过有界的 `node:worker_threads` 池运行与浏览器相同的 WasmGC 引擎。
 
 **无需安装 Puppeteer、Playwright、Chromium 或 LibreOffice。**
 

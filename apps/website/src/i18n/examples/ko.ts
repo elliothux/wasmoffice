@@ -156,12 +156,12 @@ export const koExampleBundle: ExampleLocaleBundle = {
       ],
     },
     "headless/node-batch": {
-      title: "Node.js 26 헤드리스 배치 및 PDF 출력",
+      title: "Node.js >=24 헤드리스 배치 및 PDF 출력",
       summary: "헤드리스 브라우저와 LibreOffice 없이 Node.js 프로세스에서 템플릿 채우기·재계산·PDF 내보내기를 수행합니다.",
-      tags: ["Node 26 ESM", "UI 없음", "배치 처리"],
+      tags: ["Node 24+ ESM", "UI 없음", "배치 처리"],
       metrics: "브라우저와 동일한 WasmGC 엔진",
       whatToTry: [
-        "소스 탭에서 4가지 포맷을 다루는 Node.js 26 ESM 스크립트를 복사하세요.",
+        "소스 탭에서 4가지 포맷을 다루는 Node.js >=24 ESM 스크립트를 복사하세요.",
         "미리보기에서 이 스크립트로 만든 재무 모델을 직접 조작하세요.",
         "문서의 Node.js SDK 장에서 Worker 풀과 스트리밍 저장을 확인하세요.",
       ],
