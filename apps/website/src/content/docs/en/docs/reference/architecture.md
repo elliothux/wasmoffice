@@ -20,10 +20,8 @@ All four formats encode `FlatSceneBuffer` directly in MoonBit (semantic node IDs
 
 ## Multi-Language & Ecosystem Roadmap
 
-- **Completed core baseline**: P0–P24, C0, and R2/R3 shipped their declared scopes; all four Web SDKs and the Node.js SDK run locally.
-- P25–P31 cover large sheets, unified APIs, headless rendering, extraction, runtime embedding, npm consumption checks, and viewport interaction.
-- P32–P36 cover markup import, templates, atomic edits and plugins, diff, and AI review.
-- P37–P44 cover the CLI, Rust rendering, agent tools, host services, PDF signatures, importers, functions and objects, and language bindings.
-- P45 evaluates client adapters. Collaboration is planned for P46–P52.
-- P46–P47 cover CRDT merges and client and server SDKs. P48–P50 cover XLSX, DOCX, PPTX, and PDF annotations and forms.
-- P51–P52 cover shared selections, conflict resolution, service deployment, and version recovery.
+- **Completed core & ecosystem baseline (`0.0.4`)**: P0–P52 have delivered their declared scopes (16 npm packages, ABI `19`).
+- P25–P31 cover large sheets, unified APIs, headless rendering, extraction, runtime embedding, npm distribution, and viewport interaction.
+- P32–P39 cover markup import, templates, atomic edits and plugins, diff, AI review, native C ABI/CLI (P37), Rust `tiny-skia` rasterizer (P38), and Agent tools/MCP/Copilot (P39).
+- P40–P45 cover host OCR/proofing/citation providers, PDF signatures, 5 on-demand external importers (23 formats), custom functions & objects, multi-language C ABI bindings (Rust/Python/Go/Java/.NET/Dart verified in repo; Swift unverified on Linux), and `<wasmoffice-editor>` client adapter research (GPUI/Flutter deferred).
+- P46–P52 deliver real-time collaboration: standalone `collaboration.wasm` (`bobzhang/yrs@0.1.7`), `@wasmoffice/collaboration`, `@wasmoffice/collaboration-server`, format-specific merging (XLSX/DOCX/PPTX/PDF), `@wasmoffice/react/collaboration`, and Docker/CI-verified PostgreSQL 17 + RustFS (S3) + Redis 7 storage.

@@ -1,4 +1,5 @@
 import {
+  collaborationBuildId,
   engineBuildIds,
   importerBuildIds,
   inspectBuildId,
@@ -569,6 +570,49 @@ export async function loadInspectWasm(
   }
   const inspectUrl = resolveSafeAssetUrl(obj.inspect.file, base, "engine");
   return loadEngine({ url: inspectUrl, build: obj.inspect.sha256 }, signal);
+}
+
+/**
+ * Resolve and verify the standalone `collaboration.wasm` entry from the SDK asset manifest.
+ * Never downloads format engines, importers, workers, or fonts.
+ */
+export async function resolveCollaborationAsset(
+  input?: InspectResourceInput,
+  signal?: AbortSignal,
+): Promise<EngineSource> {
+  signal?.throwIfAborted();
+  const { base } = resolveResourceBase(input);
+  const { raw, safeManifestHref } = await fetchManifestJson(base, signal);
+  const obj = assertManifestHeader(raw, safeManifestHref, "collaboration");
+  if (
+    !isPlainObject(obj.collaboration) ||
+    typeof obj.collaboration.file !== "string" ||
+    typeof obj.collaboration.sha256 !== "string"
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Incompatible SDK asset manifest collaboration entry at ${safeManifestHref} (expected version ${sdkVersion}, ABI ${sdkAbi}).`,
+      "",
+      -1,
+      "engine",
+      { resource: safeManifestHref },
+    );
+  }
+  if (
+    obj.collaboration.sha256 !== assetManifest.collaboration.sha256 ||
+    obj.collaboration.sha256 !== collaborationBuildId
+  ) {
+    throw new DocumentError(
+      "engine-load",
+      `Asset manifest build mismatch for collaboration: expected ${collaborationBuildId}, got ${obj.collaboration.sha256}.`,
+      "",
+      -1,
+      "engine",
+      { resource: safeManifestHref },
+    );
+  }
+  const url = resolveSafeAssetUrl(obj.collaboration.file, base, "engine");
+  return { url, build: obj.collaboration.sha256 };
 }
 
 /**

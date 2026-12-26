@@ -8,4 +8,5 @@ members = [
   "modules/bridge",
   "modules/ffi-wasm",
   "modules/ffi-native",
+  "modules/collaboration",
 ]

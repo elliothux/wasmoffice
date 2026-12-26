@@ -15,9 +15,29 @@ import {
 import { validateReplayUdfInputs, type UdfReplayInput } from "./udf-runtime.js";
 import type { RecoveryPoint } from "./protocol.js";
 
-/** Confirmed journal entry carrying optional bounded UDF inputs for deterministic zero-network replay. */
+/** Confirmed journal entry carrying optional bounded UDF inputs and collaboration linkage metadata. */
 export interface ReplayableJournalEntry extends JournalEntry {
   readonly replayUdfInputs?: readonly UdfReplayInput[] | undefined;
+  readonly txId?: string | undefined;
+  readonly collaborationGeneration?: string | undefined;
+}
+
+/** Optional collaboration transaction linkage attached atomically to a journal entry. */
+export interface JournalCollaborationLinkage {
+  readonly txId?: string | undefined;
+  readonly collaborationGeneration?: string | undefined;
+}
+
+const MAX_COLLAB_TOKEN_LENGTH = 128;
+const COLLAB_TOKEN_PATTERN = /^[A-Za-z0-9._:-]+$/;
+
+function isValidCollaborationToken(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= MAX_COLLAB_TOKEN_LENGTH &&
+    COLLAB_TOKEN_PATTERN.test(value)
+  );
 }
 
 const sourceOperations = new Set([
@@ -104,6 +124,7 @@ const readOnlyOperations = new Set([
   "extractPdfBlocks",
   "extractPdfDocumentText",
   "extractPdfPages",
+  "extractPdfSignatureMaterial",
   "extractPdfText",
   "extractPptxBlocks",
   "extractXlsxBlocks",
@@ -124,6 +145,7 @@ const readOnlyOperations = new Set([
   "indexes",
   "inspectDocxFull",
   "inspectPdfFull",
+  "inspectPdfSignatures",
   "inspectPptxFull",
   "inspectPptxSlides",
   "inspectXlsxFull",
@@ -213,6 +235,7 @@ const readOnlyOperations = new Set([
   "threadsXlsx",
   "timelinesXlsx",
   "tracking",
+  "validateDocxProofingSuggestions",
   "viewportXlsx",
   "watermark",
   "xlsxPageGeometryIndex",
@@ -305,16 +328,34 @@ export function resolveReplayCommand<T extends RecoveryOperation>(
   return entry.command as T;
 }
 
-/** Constructs the fingerprinted payload for a confirmed journal entry with optional UDF replay inputs. */
+/** Constructs the fingerprinted payload for a confirmed journal entry with optional UDF replay and collaboration linkage metadata. */
 export function createReplayableJournalPayload<T extends RecoveryOperation>(
   before: RecoveryPoint,
   after: RecoveryPoint,
   clock: string,
   command: T,
   replayUdfInputs?: readonly UdfReplayInput[] | undefined,
+  collaboration?: JournalCollaborationLinkage | undefined,
 ): Omit<ReplayableJournalEntry, "digest" | "bytes"> {
+  const txId = collaboration?.txId;
+  const collaborationGeneration = collaboration?.collaborationGeneration;
+  if (txId !== undefined && !isValidCollaborationToken(txId)) {
+    throw recoveryError("Recovery journal collaboration txId is invalid");
+  }
+  if (
+    collaborationGeneration !== undefined &&
+    !isValidCollaborationToken(collaborationGeneration)
+  ) {
+    throw recoveryError("Recovery journal collaboration generation is invalid");
+  }
+  const collabFields = {
+    ...(txId !== undefined ? { txId } : {}),
+    ...(collaborationGeneration !== undefined
+      ? { collaborationGeneration }
+      : {}),
+  };
   if (!replayUdfInputs || replayUdfInputs.length === 0) {
-    return { before, after, clock, command };
+    return { before, after, clock, command, ...collabFields };
   }
   if (!supportsUdfReplay(command)) {
     throw recoveryError(
@@ -328,6 +369,7 @@ export function createReplayableJournalPayload<T extends RecoveryOperation>(
     clock,
     command: attachReplayUdfInputs(command, validated),
     replayUdfInputs: validated,
+    ...collabFields,
   };
 }
 
@@ -566,6 +608,20 @@ function validReplayUdfAttachment(
   return true;
 }
 
+function validCollaborationAttachment(entry: Record<string, unknown>): boolean {
+  if ("txId" in entry && entry["txId"] !== undefined) {
+    if (!isValidCollaborationToken(entry["txId"])) return false;
+  }
+  if (
+    "collaborationGeneration" in entry &&
+    entry["collaborationGeneration"] !== undefined
+  ) {
+    if (!isValidCollaborationToken(entry["collaborationGeneration"]))
+      return false;
+  }
+  return true;
+}
+
 function validEntry(value: unknown): value is ReplayableJournalEntry {
   return (
     !!value &&
@@ -582,6 +638,7 @@ function validEntry(value: unknown): value is ReplayableJournalEntry {
     typeof value.digest === "string" &&
     "bytes" in value &&
     boundedNumber(value.bytes, journalBytes) &&
-    validReplayUdfAttachment(value as Record<string, unknown>, value.command)
+    validReplayUdfAttachment(value as Record<string, unknown>, value.command) &&
+    validCollaborationAttachment(value as Record<string, unknown>)
   );
 }

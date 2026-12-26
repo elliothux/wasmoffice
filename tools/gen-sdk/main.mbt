@@ -158,6 +158,10 @@ async fn main {
   }
   let common_allowlist = [
     "ActionRequest", "BytesRequest", "OperationRequest", "ProtocolError",
+    "CollaborationBudget", "CollaborationOpId", "CollaborationIdentity",
+    "CollaborationAttachmentRef", "CollaborationTxEnvelope",
+    "CollaborationAckReceipt", "CollaborationGapRequest", "CollaborationReject",
+    "CollaborationConflict", "CollaborationCommitSummary",
   ]
   for s in common_structs {
     if !is_scalar_struct(s.name) &&

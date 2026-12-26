@@ -11,7 +11,7 @@ String _defaultLibraryName() {
   return 'libwasmoffice_native.so';
 }
 
-/// Thread/isolate-local native engine handle enforcing ABI 19 and SDK version 0.0.3.
+/// Thread/isolate-local native engine handle enforcing ABI 19 and SDK version 0.0.4.
 class WasmofficeEngine {
   WasmofficeEngine._(this._bindings, this.abiVersion, this.sdkVersion);
 

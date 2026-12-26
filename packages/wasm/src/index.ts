@@ -15,6 +15,7 @@ export {
   loadDocumentAssets,
   loadInspectWasm,
   resolveBrowserResources,
+  resolveCollaborationAsset,
   resolveImporterAsset,
   staticAssets,
   type BrowserEditorResources,
@@ -82,3 +83,11 @@ export {
   type ServerProbeHook,
   type ServerProbeResult,
 } from "./probe-runtime.js";
+export {
+  CollaborationWasmSession,
+  instantiateCollaboration,
+  loadCollaborationEngine,
+  runCollaborationCall,
+  type CollaborationCallResult,
+  type CollaborationExports,
+} from "./collaboration.js";

@@ -1,8 +1,8 @@
 # 文档索引
 
-项目处于 WIP。npm 已发布 [14 包 `0.0.3`](p30-sdk-distribution.md#npm-003-发布记录)（上一基线：[九包 `0.0.2`](p30-sdk-distribution.md#npm-002-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
+项目处于 WIP。npm 已发布 [16 包 `0.0.4`](p30-sdk-distribution.md#npm-004-发布记录)（上一基线：[14 包 `0.0.3`](p30-sdk-distribution.md#npm-003-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P39 已完成各自声明范围（P30 的其他分发渠道仍延后，P37、P38 仅在工作树验证），四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P52 已完成各自声明范围（P30 的其他分发渠道仍延后，P37/P38/P44 原生二进制与各语言注册表未发布，P44 Swift Linux 未验证，P45 的 GPUI/Flutter 结论为 `defer`），四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -64,30 +64,30 @@
 | P36 | [本地审计与 AI 修改审阅](implemented/p36-reviewable-ai-edits.md) | `implemented`：四格式只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 插件包（已随 `0.0.3` 发布） |
 | P37 | [原生字节接口与 CLI](implemented/p37-native-cli.md) | `implemented`：C ABI 静态库、12 函数头文件与六子命令 CLI（工作树已验证，未发布二进制） |
 | P38 | [Rust 宿主与原生绘制](implemented/p38-native-raster.md) | `implemented`：`wasmoffice-host`、`tiny-skia` 25/25 操作码栅格器与三方像素对比（工作树已验证，未发布 crates.io） |
-| P39 | [Agent 工具、MCP 与 Copilot](implemented/p39-agent-tools.md) | `implemented`：四生态包、5 份技能、Worker `/mcp` 与演示稿出图审计（已随 `0.0.3` 发布并部署 Cloudflare；AI 公式待 P43） |
+| P39 | [Agent 工具、MCP 与 Copilot](implemented/p39-agent-tools.md) | `implemented`：四生态包、5 份技能、Worker `/mcp` 与演示稿出图审计（已随 `0.0.3` 发布并部署 Cloudflare；P43 已接入自定义函数） |
+| P40 | [OCR、校对与引文服务](implemented/p40-host-providers.md) | `implemented`：扫描 PDF OCR 图层、DOCX 校对与引文（随 `0.0.4` 发布；本地模拟宿主） |
+| P41 | [PDF 验签与增量签署](implemented/p41-pdf-signatures.md) | `implemented`：签名覆盖检查与字节前缀一致增量签署（随 `0.0.4` 发布；本地 OpenSSL 签名器） |
+| P42 | [按需导入器与外部格式](implemented/p42-external-importers.md) | `implemented`：23 种外部格式与 5 个独立按需导入器 Wasm（随 `0.0.4` 发布） |
+| P43 | [自定义函数与嵌入对象](implemented/p43-functions-and-objects.md) | `implemented`：XLSX 批量 UDF 暂停恢复与四格式自定义对象（随 `0.0.4` 发布） |
+| P44 | [多语言 SDK 绑定](implemented/p44-language-bindings.md) | `implemented`：Rust/Python/Go/Java/.NET/Dart 绑定（仓库已验证；Swift Linux 未验证；未发布各语言注册表） |
+| P45 | [多框架与原生客户端适配](implemented/p45-client-adapters.md) | `completed`：研究完成（`<wasmoffice-editor>` Chromium 8/8 通过；GPUI/Flutter 结论 `defer`） |
+| P46 | [CRDT 核心、事务与同步协议](implemented/p46-transaction-sync.md) | `implemented`：`bobzhang/yrs@0.1.7`、WOCB v1 与独立 `collaboration.wasm`（随 `0.0.4` 发布） |
+| P47 | [协作客户端与服务端 SDK](implemented/p47-collaboration-sdk.md) | `implemented`：`@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server` 零第三方运行时依赖（随 `0.0.4` 发布） |
+| P48 | [XLSX 行列身份、公式与个人撤销](implemented/p48-xlsx-collaboration.md) | `implemented`：稳定轴身份、范围公式重映射、MV-Register 与个人撤销（随 `0.0.4` 发布） |
+| P49 | [DOCX 富文本、修订与批注协作](implemented/p49-docx-collaboration.md) | `implemented`：Story 序列、锚定批注、修订审阅与 IME 撤权保护（随 `0.0.4` 发布） |
+| P50 | [PPTX 对象与 PDF 批注协作](implemented/p50-pptx-pdf-collaboration.md) | `implemented`：可移动树环路预防与 PDF 受限批注/表单协作（随 `0.0.4` 发布） |
+| P51 | [多人光标、选区与冲突处理](implemented/p51-collaboration-ui.md) | `implemented`：在线选区节流、Agent 标识、跟随与键盘冲突审阅（随 `0.0.4` 发布） |
+| P52 | [协作服务部署、快照与版本恢复](implemented/p52-collaboration-service.md) | `implemented`：SQLite WAL/CLI/PG+S3+Redis 适配与真实容器 CI 验证（随 `0.0.4` 发布） |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
 
-## 待实现产品阶段
+## 持续分发与延后渠道
 
-[P30](p30-sdk-distribution.md) 的 npm 14 包 `0.0.3` 与 Cloudflare 自动部署已上线；其他语言渠道仍延后。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
+[P30](p30-sdk-distribution.md) 的 npm 16 包 `0.0.4` 与 Cloudflare 自动部署按发布流程推进；其他语言注册表与非 npm 渠道仍延后。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.3` 与 Cloudflare 已上线；其他渠道延后） |
-| P40 | [OCR、校对与引文服务](p40-host-providers.md) | `planned` |
-| P41 | [PDF 验签与增量签署](p41-pdf-signatures.md) | `planned` |
-| P42 | [按需导入器与外部格式](p42-external-importers.md) | `planned` |
-| P43 | [自定义函数与嵌入对象](p43-functions-and-objects.md) | `planned` |
-| P44 | [多语言 SDK 绑定](p44-language-bindings.md) | `planned` |
-| P45 | [多框架与原生客户端适配](p45-client-adapters.md) | `research` |
-| P46 | [CRDT 核心、事务与同步协议](p46-transaction-sync.md) | `planned` |
-| P47 | [协作客户端与服务端 SDK](p47-collaboration-sdk.md) | `planned` |
-| P48 | [XLSX 行列身份、公式与个人撤销](p48-xlsx-collaboration.md) | `planned` |
-| P49 | [DOCX 富文本、修订与批注协作](p49-docx-collaboration.md) | `planned` |
-| P50 | [PPTX 对象与 PDF 批注协作](p50-pptx-pdf-collaboration.md) | `planned` |
-| P51 | [多人光标、选区与冲突处理](p51-collaboration-ui.md) | `planned` |
-| P52 | [协作服务部署、快照与版本恢复](p52-collaboration-service.md) | `planned` |
+| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.4` 与 Cloudflare 候选/上线；其他渠道延后） |
 
 ## 兼容性专项
 

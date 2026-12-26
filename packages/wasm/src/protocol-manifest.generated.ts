@@ -62,6 +62,99 @@ export interface ProtocolBytesRequest {
   readonly bytes: number;
 }
 
+export interface ProtocolCollaborationAckReceipt {
+  readonly tenantId: string;
+  readonly documentId: string;
+  readonly generation: string;
+  readonly txId: string;
+  readonly digest: string;
+  readonly serverSeq: string;
+  readonly duplicate: boolean;
+}
+
+export interface ProtocolCollaborationAttachmentRef {
+  readonly id: string;
+  readonly digest: string;
+  readonly bytes: number;
+  readonly mimeType: string;
+}
+
+export interface ProtocolCollaborationBudget {
+  readonly maxFrameBytes: number;
+  readonly maxPresenceFrameBytes: number;
+  readonly maxBatchSteps: number;
+  readonly maxPendingBatches: number;
+  readonly maxPendingBytes: number;
+  readonly gapWaitMs: number;
+  readonly maxDecodedNodes: number;
+  readonly maxNestingDepth: number;
+  readonly maxAttachmentBytes: number;
+}
+
+export interface ProtocolCollaborationCommitSummary {
+  readonly documentId: string;
+  readonly generation: string;
+  readonly revision: number;
+  readonly serverSeq: string;
+  readonly affectedTargets: readonly (string)[];
+  readonly dirtyRegions: readonly (string)[];
+  readonly conflicts: readonly (ProtocolCollaborationConflict)[];
+  readonly attachmentChanges: readonly (string)[];
+}
+
+export interface ProtocolCollaborationConflict {
+  readonly kind: string;
+  readonly target: string;
+  readonly location: string;
+  readonly localTxId?: string | undefined;
+  readonly peerReplicaId?: string | undefined;
+  readonly reason: string;
+}
+
+export interface ProtocolCollaborationGapRequest {
+  readonly documentId: string;
+  readonly generation: string;
+  readonly fromServerSeq: string;
+  readonly toServerSeq: string;
+  readonly missingTxIds: readonly (string)[];
+}
+
+export interface ProtocolCollaborationIdentity {
+  readonly tenantId: string;
+  readonly documentId: string;
+  readonly generation: string;
+  readonly actorId: string;
+  readonly replicaId: string;
+}
+
+export interface ProtocolCollaborationOpId {
+  readonly replicaId: string;
+  readonly counter: string;
+  readonly step: number;
+}
+
+export interface ProtocolCollaborationReject {
+  readonly code: string;
+  readonly message: string;
+  readonly retryable: boolean;
+  readonly generation: string;
+  readonly txId?: string | undefined;
+  readonly target?: string | undefined;
+  readonly recovery: string;
+}
+
+export interface ProtocolCollaborationTxEnvelope {
+  readonly identity: ProtocolCollaborationIdentity;
+  readonly txId: string;
+  readonly baseServerSeq: string;
+  readonly lamport: string;
+  readonly preds: readonly (ProtocolCollaborationOpId)[];
+  readonly stepCount: number;
+  readonly digest: string;
+  readonly targets: readonly (string)[];
+  readonly attachments: readonly (ProtocolCollaborationAttachmentRef)[];
+}
+
 export interface ProtocolCustomObjectDeleteResult {
   readonly revision: number;
   readonly contentRevision: number;

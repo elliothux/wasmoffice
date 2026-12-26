@@ -147,6 +147,11 @@ const topics: TopicDefinition[] = [
         ),
         link("Node.js SDK", tr("Node.js SDK"), "/sdks/node"),
         link(
+          "Collaboration SDK",
+          tr("实时协作 SDK"),
+          "/sdks/collaboration",
+        ),
+        link(
           "Engine Loading & Recovery",
           tr("引擎加载与崩溃恢复"),
           "/sdks/runtime",

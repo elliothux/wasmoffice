@@ -343,7 +343,7 @@ packages:
       path: "../../../bindings/dart"
       relative: true
     source: path
-    version: "0.0.3"
+    version: "0.0.4"
   watcher:
     dependency: transitive
     description:

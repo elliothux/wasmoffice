@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/ui",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Shared Shadow DOM editor shell, controls, localization, and theming primitives for @wasmoffice/react.",
   "keywords": [
     "wasmoffice",
@@ -131,8 +131,8 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.3",
-    "@wasmoffice/web-core": "0.0.3",
+    "@wasmoffice/wasm": "0.0.4",
+    "@wasmoffice/web-core": "0.0.4",
     "@base-ui/react": "1.9.0"
   },
   "scripts": {

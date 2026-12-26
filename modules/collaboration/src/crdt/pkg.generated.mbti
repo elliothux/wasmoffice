@@ -1,0 +1,202 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/collaboration/crdt"
+
+import {
+  "bobzhang/yrs",
+  "moonbitlang/core/debug",
+  "wasmoffice/collaboration/protocol",
+}
+
+// Values
+pub fn compare_causal_key(UInt64, OpId, UInt64, OpId) -> Int32
+
+// Errors
+pub(all) suberror CrdtError {
+  CrdtError(code~ : @protocol.CollabErrorCode, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ApplySummary {
+  applied_bytes : Int32
+  insertion_ranges : Int32
+  deletion_ranges : Int32
+  has_pending_updates : Bool
+  pending_items : Int32
+}
+
+pub struct AuthorUndoManager {
+  author_id : String
+  tracked_origins : Array[Bytes]
+  undo_stack : Array[UndoBatch]
+  redo_stack : Array[UndoBatch]
+  mut capturing_open : Bool
+  target_latest : Map[String, UndoTargetWrite]
+  peer_children : Map[String, Array[UndoTargetWrite]]
+}
+pub fn AuthorUndoManager::can_redo(Self) -> Bool
+pub fn AuthorUndoManager::can_undo(Self) -> Bool
+pub fn AuthorUndoManager::is_tracked_origin(Self, Bytes) -> Bool
+pub fn AuthorUndoManager::new(String, tracked_origins~ : Array[Bytes]) -> Self
+pub fn AuthorUndoManager::record_local_batch(Self, UndoBatch) -> Bool
+pub fn AuthorUndoManager::record_remote_write(Self, UndoTargetWrite, parent_target? : String) -> Unit
+pub fn AuthorUndoManager::redo(Self) -> UndoOutcome
+pub fn AuthorUndoManager::redo_len(Self) -> Int32
+pub fn AuthorUndoManager::stop_capturing(Self) -> Unit
+pub fn AuthorUndoManager::undo(Self) -> UndoOutcome
+pub fn AuthorUndoManager::undo_len(Self) -> Int32
+
+pub struct CausalDag {
+  budget : @protocol.BudgetConfig
+  replica_id_byte_len : Int32?
+  accepted : Map[String, CausalOp]
+  rejected : Map[String, String]
+  quarantine : Map[String, CausalOp]
+  quarantine_batch_counts : Map[String, Int32]
+  mut quarantine_bytes : Int64
+  mut current_order : Array[String]
+}
+pub fn CausalDag::accepted_count(Self) -> Int32
+pub fn CausalDag::expire_quarantine(Self, Int64) -> Array[String]
+pub fn CausalDag::is_rejected(Self, String) -> Bool
+pub fn CausalDag::new(budget? : @protocol.BudgetConfig, replica_id_byte_len? : Int32) -> Self
+pub fn CausalDag::order(Self) -> Array[String]
+pub fn CausalDag::quarantined_batch_count(Self) -> Int32
+pub fn CausalDag::quarantined_bytes(Self) -> Int64
+pub fn CausalDag::quarantined_count(Self) -> Int32
+pub fn CausalDag::reject_op(Self, String, String) -> Array[String]
+pub fn CausalDag::submit_op(Self, CausalOp) -> DagSubmitResult raise CrdtError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CausalOp {
+  id : OpId
+  lamport : UInt64
+  preds : Array[OpId]
+  payload : Bytes
+  batch_id : String
+  received_at_ms : Int64
+}
+
+pub struct CollabDoc {
+  doc : @yrs.Doc
+  budget : @protocol.BudgetConfig
+  mut local_revision : Int64
+}
+pub fn CollabDoc::apply_update_v1(Self, Bytes) -> ApplySummary raise CrdtError
+pub fn CollabDoc::client_id(Self) -> UInt64
+pub fn CollabDoc::commit_batch(Self, StagedBatch, origin? : Bytes) -> Bytes raise CrdtError
+pub fn CollabDoc::delete_set(Self) -> @yrs.IdSet
+pub fn CollabDoc::delete_text(Self, String, Int32, Int32, origin? : Bytes) -> Bytes raise CrdtError
+pub fn CollabDoc::diff_delete_sets(Self, Bytes) -> DeleteDiffSummary raise CrdtError
+pub fn CollabDoc::encode_delete_set_v1(Self) -> Bytes
+pub fn CollabDoc::encode_delete_sync_v1(Self) -> Bytes raise CrdtError
+pub fn CollabDoc::encode_state_vector_v1(Self) -> Bytes
+pub fn CollabDoc::encode_sticky_index(Self, String, Int32, assoc? : @yrs.Assoc) -> Bytes?
+pub fn CollabDoc::encode_update_v1(Self, remote_sv_bytes? : Bytes) -> Bytes raise CrdtError
+pub fn CollabDoc::format_text(Self, String, Int32, Int32, Array[(String, @yrs.Any)], origin? : Bytes) -> Bytes raise CrdtError
+pub fn CollabDoc::get_text(Self, String) -> String
+pub fn CollabDoc::get_text_delta(Self, String) -> Array[@yrs.TextChunk]
+pub fn CollabDoc::has_equal_state_vector(Self, Self) -> Bool
+pub fn CollabDoc::insert_styled_text(Self, String, Int32, String, Array[(String, @yrs.Any)], origin? : Bytes) -> Bytes raise CrdtError
+pub fn CollabDoc::insert_text(Self, String, Int32, String, origin? : Bytes) -> Bytes raise CrdtError
+pub fn CollabDoc::new(UInt64, guid? : String, budget? : @protocol.BudgetConfig) -> Self
+pub fn CollabDoc::raw(Self) -> @yrs.Doc
+pub fn CollabDoc::resolve_sticky_index(Self, Bytes) -> Int32? raise CrdtError
+pub fn CollabDoc::revision(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DagSubmitResult {
+  Integrated(earliest_change_index~ : Int32?, unblocked~ : Array[String], order~ : Array[String])
+  Duplicate(key~ : String)
+  Quarantined(key~ : String, missing_preds~ : Array[String])
+  RejectedDependency(key~ : String, rejected_pred~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeleteDiffSummary {
+  local_deletions : Int32
+  remote_deletions : Int32
+  missing_from_remote : Int32
+  missing_from_local : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OpId {
+  replica_id : String
+  counter : UInt64
+  step : UInt32
+}
+pub fn OpId::key(Self) -> String
+
+pub struct StagedBatch {
+  ops : Array[TextOp]
+  mut total_bytes : Int32
+  mut cancelled : Bool
+}
+pub fn StagedBatch::cancel(Self) -> Unit
+pub fn StagedBatch::is_cancelled(Self) -> Bool
+pub fn StagedBatch::new() -> Self
+pub fn StagedBatch::push(Self, TextOp, budget? : @protocol.BudgetConfig) -> Unit raise CrdtError
+pub fn StagedBatch::step_count(Self) -> Int32
+
+pub(all) enum TextOp {
+  Insert(root~ : String, index~ : Int32, text~ : String)
+  InsertStyled(root~ : String, index~ : Int32, text~ : String, attrs~ : Array[(String, @yrs.Any)])
+  Format(root~ : String, index~ : Int32, length~ : Int32, attrs~ : Array[(String, @yrs.Any)])
+  Delete(root~ : String, index~ : Int32, length~ : Int32)
+}
+
+pub struct TxDedupLog {
+  receipts : Map[String, TxReceipt]
+}
+pub fn TxDedupLog::count(Self) -> Int32
+pub fn TxDedupLog::lookup(Self, String) -> TxReceipt?
+pub fn TxDedupLog::new() -> Self
+pub fn TxDedupLog::record(Self, String, String, UInt64, Int64) -> (TxReceipt, Bool) raise CrdtError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TxReceipt {
+  tx_id : String
+  digest : String
+  server_seq : UInt64
+  accepted_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UndoBatch {
+  tx_id : String
+  author_id : String
+  origin : Bytes
+  writes : Array[UndoTargetWrite]
+  inverse_label : String
+  captured_at_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UndoConflict {
+  tx_id : String
+  target : String
+  location : String
+  peer_author_id : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UndoOutcome {
+  Empty
+  Applied(UndoBatch)
+  Conflicted(UndoConflict)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UndoTargetWrite {
+  target : String
+  op_id : String
+  author_id : String
+  version : UInt64
+  added_structure : Bool
+}
+
+// Type aliases
+
+// Traits

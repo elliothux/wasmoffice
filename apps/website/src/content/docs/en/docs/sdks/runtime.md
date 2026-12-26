@@ -13,6 +13,7 @@ All four React editors maintain a confirmation log in same-origin IndexedDB by d
 
 - Pass `recovery: { key, maxTransactions, maxBytes }` to specify a stable document key and tighter limits (defaults: 16,384 replay transactions, 4 GiB payload).
 - Pass `recovery: false` for memory-only recovery (recommended for embedded demos).
+- When collaborating, confirmed recovery-journal entries attach optional `txId` and `collaborationGeneration` metadata so offline replay never duplicates committed transactions.
 - If a Worker crashes, users can click **Recover Editing** to replay the original file plus the confirmation log; if verification fails, the latest validated `-recovery` copy remains downloadable.
 
 ## Failure Stages & Error Objects

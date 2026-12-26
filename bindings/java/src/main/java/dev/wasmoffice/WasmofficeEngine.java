@@ -13,12 +13,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Java 21 Foreign Function &amp; Memory loader enforcing ABI 19 and SDK version 0.0.3.
+ * Java 21 Foreign Function &amp; Memory loader enforcing ABI 19 and SDK version 0.0.4.
  * Compile and run on JDK 21 with {@code --enable-preview}.
  */
 public final class WasmofficeEngine {
     public static final int EXPECTED_ABI_VERSION = 19;
-    public static final String EXPECTED_SDK_VERSION = "0.0.3";
+    public static final String EXPECTED_SDK_VERSION = "0.0.4";
     public static final long INPUT_BYTE_BUDGET = 268_435_456L;
 
     static final StructLayout SLICE_LAYOUT = MemoryLayout.structLayout(

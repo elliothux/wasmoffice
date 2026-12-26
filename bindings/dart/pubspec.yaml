@@ -1,6 +1,6 @@
 name: wasmoffice
-description: Dart FFI bindings for the wasmoffice native C ABI (ABI 19, SDK 0.0.3).
-version: 0.0.3
+description: Dart FFI bindings for the wasmoffice native C ABI (ABI 19, SDK 0.0.4).
+version: 0.0.4
 publish_to: none
 
 environment:

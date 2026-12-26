@@ -61,3 +61,7 @@ Set `--wasmoffice-editor-*` variables on the editor host or any ancestor. **UI t
 ```
 
 Live demo: [Dynamic CSS Variable Theming](/en/examples/sdk/custom-theme-vars/).
+
+## Real-Time Collaboration UI
+
+Import `useCollaboration`, `CollaborationStatusBar`, `CollaborationPresenceBar`, `CollaborationConflictPanel`, and `CollaborationOverlayHost` from `@wasmoffice/react/collaboration`, and pass `collaboration={room}` to `OfficeEditor` instead of `document`. See [Real-Time Collaboration SDK](/en/docs/sdks/collaboration/).

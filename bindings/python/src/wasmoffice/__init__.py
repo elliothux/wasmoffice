@@ -1,4 +1,4 @@
-"""Public Python SDK interface for wasmoffice (ABI 19, SDK 0.0.3)."""
+"""Public Python SDK interface for wasmoffice (ABI 19, SDK 0.0.4)."""
 
 from . import protocol_generated as protocol
 from ._native import EXPECTED_ABI_VERSION, EXPECTED_SDK_VERSION, WASMOFFICE_INPUT_BYTE_BUDGET

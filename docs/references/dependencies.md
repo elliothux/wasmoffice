@@ -155,3 +155,7 @@ GenOffice 固定源码 `5eab98adc8d0ebf6ecea687e42400a791ef58d64` 的设计变�
 | `serde` / `serde_json` | `1.0.230` / `1.0.157`；协议请求、诊断报告与事务日志序列化 | MIT OR Apache-2.0 |
 | `sha2` | `0.10.9`；源文档、输出与字体指纹 SHA-256 校验 | MIT OR Apache-2.0 |
 | `libc` | `0.2.192`；C ABI 调用、线程与文件系统底层互操作 | MIT OR Apache-2.0 |
+
+## 协作 CRDT 依赖
+
+[P46](../implemented/p46-transaction-sync.md) 在可选模块 `modules/collaboration/moon.mod` 中固定 `bobzhang/yrs@0.1.7`（MIT，registry checksum `644a110c0d5c8ed6ac7215427f9c5152153a43a7f09967e2c3096d2acb6`）。该依赖仅进入独立的 `collaboration.wasm`（`0.42 MiB`），不链接进普通四格式引擎。`@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server` 均无第三方 npm 运行时依赖。

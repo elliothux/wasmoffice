@@ -1,0 +1,457 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/collaboration/xlsx"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/collaboration/crdt",
+  "wasmoffice/collaboration/protocol",
+}
+
+// Values
+pub const DefaultMaxIndexBytes : Int64 = 33_554_432
+
+pub const ExcelMaxCols : Int32 = 16_384
+
+pub const ExcelMaxRows : Int32 = 1_048_576
+
+pub fn axis_tree_matches_reference(AxisTree, RefAxisReplay) -> Bool
+
+pub fn col_index_to_letters(Int32) -> String
+
+pub fn col_letters_to_index(String) -> Int32?
+
+pub fn compute_axis_causal_order(Array[AxisOp]) -> Array[AxisOp]
+
+pub fn copy_fill_shift_and_bind(String, String, Int32, Int32, (String) -> String?, (String, AxisKind) -> AxisTree?) -> FormulaAst
+
+pub fn estimate_axis_id_bytes(AxisId) -> Int64
+
+pub fn estimate_string_bytes(String) -> Int64
+
+pub fn eval_formula_ast(FormulaAst, String, (String, AxisKind) -> AxisTree?, (String, AxisId, AxisId) -> EvalValue) -> EvalValue
+
+pub fn format_a1_addr(Int32, Int32, abs_row? : Bool, abs_col? : Bool) -> String
+
+pub fn format_sheet_qualifier(String) -> String
+
+pub fn formula_references_axis_id(FormulaAst, String, String, AxisKind, AxisId, (String, AxisKind) -> AxisTree?) -> Bool
+
+pub fn parse_a1_addr(String) -> (Int32, Int32, Bool, Bool)?
+
+pub fn parse_and_bind_formula(String, String, (String) -> String?, (String, AxisKind) -> AxisTree?) -> FormulaAst
+
+pub fn replay_axis_reference(String, Int32, Array[AxisOp], Map[String, Array[String]]) -> RefAxisReplay
+
+pub fn resolve_range_visible_bounds(BoundRangeRef, String, (String, AxisKind) -> AxisTree?) -> (String, Int32, Int32, Int32, Int32)?
+
+pub fn serialize_formula_ast(FormulaAst, String, (String) -> String?, (String, AxisKind) -> AxisTree?) -> String
+
+pub fn unquote_sheet_name(String) -> String
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror XlsxCollabError {
+  XlsxCollabError(code~ : @protocol.CollabErrorCode, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AxisId {
+  Seed(seed~ : String, index~ : Int32)
+  Insert(op_id~ : String, offset~ : Int32)
+}
+pub fn AxisId::key(Self) -> String
+pub fn AxisId::offset_index(Self) -> Int32
+pub fn AxisId::origin_key(Self) -> String
+pub fn AxisId::same_origin(Self, Self) -> Bool
+pub fn AxisId::with_offset(Self, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AxisKind {
+  Row
+  Column
+}
+pub fn AxisKind::as_str(Self) -> String
+pub fn AxisKind::max_limit(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AxisOp {
+  Insert(InsertRunOp)
+  Delete(DeleteAxisOp)
+}
+pub fn AxisOp::axis(Self) -> AxisKind
+pub fn AxisOp::lamport(Self) -> UInt64
+pub fn AxisOp::op_id(Self) -> @crdt.OpId
+pub fn AxisOp::preds(Self) -> Array[@crdt.OpId]
+pub fn AxisOp::sheet(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AxisSegment {
+  id_start : AxisId
+  length : Int32
+  hidden : Bool
+}
+pub fn AxisSegment::can_merge_with(Self, Self) -> Bool
+pub fn AxisSegment::end_index_exclusive(Self) -> Int32
+pub fn AxisSegment::id_at(Self, Int32) -> AxisId
+
+pub struct AxisTree {
+  seed : String
+  initial_count : Int32
+  max_limit : Int32
+  nodes : Array[TreeNode]
+  free_list : Array[Int32]
+  mut root : Int32
+  id_index : Map[String, Array[IdIntervalEntry]]
+  mut live_nodes : Int32
+  mut id_entries_count : Int32
+}
+pub fn AxisTree::estimated_bytes(Self) -> Int64
+pub fn AxisTree::first_visible_in_raw_range(Self, Int32, Int32) -> (AxisId, Int32)?
+pub fn AxisTree::id_to_rank(Self, AxisId) -> Int32?
+pub fn AxisTree::id_to_raw_pos(Self, AxisId) -> (Int32, Bool)?
+pub fn AxisTree::insert_run_before_raw(Self, Int32, AxisId, Int32) -> Unit
+pub fn AxisTree::last_visible_in_raw_range(Self, Int32, Int32) -> (AxisId, Int32)?
+pub fn AxisTree::new(String, Int32, Int32) -> Self
+pub fn AxisTree::rank_to_id(Self, Int32) -> AxisId?
+pub fn AxisTree::raw_to_id(Self, Int32) -> (AxisId, Bool)?
+pub fn AxisTree::resolve_insert_raw_pos(Self, AxisId?, AxisId?) -> Int32
+pub fn AxisTree::segment_count(Self) -> Int32
+pub fn AxisTree::segments_in_order(Self) -> Array[AxisSegment]
+pub fn AxisTree::set_id_hidden(Self, AxisId, Bool) -> Bool
+pub fn AxisTree::total_len(Self) -> Int32
+pub fn AxisTree::visible_ids_list(Self) -> Array[AxisId]
+pub fn AxisTree::visible_len(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BoundCellRef {
+  raw : String
+  sheet_id : String?
+  explicit_sheet : Bool
+  abs_row : Bool
+  abs_col : Bool
+  row_id : AxisId
+  col_id : AxisId
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BoundRangeRef {
+  raw : String
+  sheet_id : String?
+  explicit_sheet : Bool
+  start_abs_row : Bool
+  start_abs_col : Bool
+  end_abs_row : Bool
+  end_abs_col : Bool
+  start_row_id : AxisId
+  start_col_id : AxisId
+  end_row_id : AxisId
+  end_col_id : AxisId
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellCandidate {
+  id : @crdt.OpId
+  lamport : UInt64
+  author_id : String
+  content : CellContent
+  provenance : Array[String]
+}
+pub fn CellCandidate::estimated_bytes(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellConflictInfo {
+  cell : CellKey
+  candidate_ids : Array[String]
+  display_candidate_id : String
+  distinct_values : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CellContent {
+  Empty
+  Number(Double)
+  Text(String)
+  Bool(Bool)
+  Error(String)
+  Formula(FormulaAst)
+}
+pub fn CellContent::canonical_key(Self) -> String
+pub fn CellContent::estimated_bytes(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellKey {
+  sheet : String
+  row : AxisId
+  column : AxisId
+}
+pub fn CellKey::key(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellRef {
+  target : CellKey
+  absolute_row : Bool
+  absolute_column : Bool
+}
+
+pub struct CellRegister {
+  candidates : Array[CellCandidate]
+  observed_tombstones : Map[String, Bool]
+  mut last_resolved_by : String?
+}
+pub fn CellRegister::apply_write(Self, Array[String], CellCandidate) -> Unit
+pub fn CellRegister::candidate_ids(Self) -> Array[String]
+pub fn CellRegister::contains_op(Self, String) -> Bool
+pub fn CellRegister::display_candidate(Self) -> CellCandidate?
+pub fn CellRegister::display_content(Self) -> CellContent
+pub fn CellRegister::distinct_value_count(Self) -> Int32
+pub fn CellRegister::estimated_bytes(Self) -> Int64
+pub fn CellRegister::has_conflict(Self) -> Bool
+pub fn CellRegister::is_empty(Self) -> Bool
+pub fn CellRegister::new() -> Self
+pub fn CellRegister::remove_author_op(Self, String, String) -> Bool
+pub fn CellRegister::resolve_conflict(Self, Array[String], CellCandidate) -> Unit raise XlsxCollabError
+
+pub struct CellStyleMap {
+  entries : Map[String, StyleEntry]
+}
+pub fn CellStyleMap::canonical_digest(Self) -> String
+pub fn CellStyleMap::estimated_bytes(Self) -> Int64
+pub fn CellStyleMap::get_property(Self, String) -> String?
+pub fn CellStyleMap::new() -> Self
+pub fn CellStyleMap::set_property(Self, String, StyleEntry) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CellWriteOp {
+  id : @crdt.OpId
+  lamport : UInt64
+  author_id : String
+  observed_ids : Array[String]
+  cell : CellKey
+  content : CellContent
+  is_agent_batch : Bool
+  executor_id : String?
+  approver_id : String?
+  batch_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ConflictResolveOp {
+  id : @crdt.OpId
+  lamport : UInt64
+  author_id : String
+  observed_candidate_ids : Array[String]
+  cell : CellKey
+  chosen_content : CellContent
+  batch_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeleteAxisOp {
+  id : @crdt.OpId
+  lamport : UInt64
+  preds : Array[@crdt.OpId]
+  sheet : String
+  axis : AxisKind
+  targets : Array[AxisId]
+  author_id : String
+  is_agent_batch : Bool
+  executor_id : String?
+  approver_id : String?
+  batch_id : String
+}
+
+pub struct DependencyIndex {
+  formula_deps : Map[String, (String, Array[String], Array[(String, BoundRangeRef)], Array[String])]
+  direct_rev : Map[String, Array[String]]
+}
+pub fn DependencyIndex::estimated_bytes(Self) -> Int64
+pub fn DependencyIndex::invalidate_closure(Self, Array[CellKey], Array[String], (String, AxisKind) -> AxisTree?) -> Array[String]
+pub fn DependencyIndex::new() -> Self
+pub fn DependencyIndex::remove_formula(Self, String) -> Unit
+pub fn DependencyIndex::set_formula(Self, String, String, FormulaAst) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvalValue {
+  Empty
+  Num(Double)
+  Text(String)
+  Bool(Bool)
+  Err(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormulaAst {
+  has_equals : Bool
+  tokens : Array[FormulaToken]
+}
+pub fn FormulaAst::canonical_key(Self) -> String
+pub fn FormulaAst::estimated_bytes(Self) -> Int64
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormulaToken {
+  Raw(String)
+  CellRef(BoundCellRef)
+  RangeRef(BoundRangeRef)
+  InvalidRef(String)
+}
+
+type IdIntervalEntry
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InsertRunOp {
+  id : @crdt.OpId
+  lamport : UInt64
+  preds : Array[@crdt.OpId]
+  sheet : String
+  axis : AxisKind
+  left : AxisId?
+  right : AxisId?
+  count : Int32
+  author_id : String
+  is_agent_batch : Bool
+  executor_id : String?
+  approver_id : String?
+  batch_id : String
+}
+
+pub struct RefAxisReplay {
+  segments : Array[AxisSegment]
+}
+pub fn RefAxisReplay::apply_insert(Self, InsertRunOp) -> Unit
+pub fn RefAxisReplay::new(String, Int32) -> Self
+pub fn RefAxisReplay::set_id_hidden(Self, AxisId, Bool) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SheetMeta {
+  id : String
+  mut name : String
+  mut order : Int32
+  origin_op : String?
+}
+
+pub struct SheetState {
+  meta : SheetMeta
+  mut rows : AxisTree
+  mut cols : AxisTree
+  row_ops : Array[AxisOp]
+  col_ops : Array[AxisOp]
+  row_op_keys : Map[String, AxisOp]
+  col_op_keys : Map[String, AxisOp]
+  row_tombstones : Map[String, Array[String]]
+  col_tombstones : Map[String, Array[String]]
+  cells : Map[String, (CellKey, CellRegister)]
+  styles : Map[String, (CellKey, CellStyleMap)]
+  tables : Array[TableSpan]
+  mut grid_rejects : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StyleEntry {
+  id : @crdt.OpId
+  lamport : UInt64
+  author_id : String
+  value : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StyleWriteOp {
+  id : @crdt.OpId
+  lamport : UInt64
+  author_id : String
+  cell : CellKey
+  prop_key : String
+  value : String
+  batch_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableSpan {
+  table_id : String
+  sheet_id : String
+  author_id : String
+  start_row_id : AxisId
+  end_row_id : AxisId
+  start_col_id : AxisId
+  end_col_id : AxisId
+}
+
+type TreeNode
+
+pub(all) enum TxUndoAction {
+  InsertAxis(sheet_id~ : String, axis~ : AxisKind, op_id_key~ : String, count~ : Int32)
+  DeleteAxis(sheet_id~ : String, axis~ : AxisKind, targets~ : Array[AxisId])
+  CellWrite(cell~ : CellKey, op_key~ : String, candidate~ : CellCandidate)
+}
+
+pub(all) struct TxUndoRecord {
+  tx_id : String
+  author_id : String
+  is_agent_batch : Bool
+  executor_id : String?
+  approver_id : String?
+  batch_id : String
+  action : TxUndoAction
+  mut undone : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UndoResult {
+  Applied(tx_id~ : String, detail~ : String)
+  Refused(tx_id~ : String, reason~ : String, target~ : String, peer_author_id~ : String)
+  NotFound(tx_id~ : String)
+}
+
+pub struct XlsxCollabWorkbook {
+  replica_id : String
+  generation : String
+  max_index_bytes : Int64
+  sheets : Map[String, SheetState]
+  sheet_order : Array[String]
+  dep_index : DependencyIndex
+  applied_cell_ops : Map[String, CellWriteOp]
+  applied_style_ops : Map[String, StyleWriteOp]
+  tx_history : Map[String, TxUndoRecord]
+  mut local_counter : UInt64
+  mut max_lamport : UInt64
+  mut cached_index_bytes : Int64
+}
+pub fn XlsxCollabWorkbook::add_sheet(Self, String, String, initial_rows? : Int32, initial_cols? : Int32, origin_op? : String) -> Unit raise XlsxCollabError
+pub fn XlsxCollabWorkbook::add_table_span(Self, TableSpan) -> Unit raise XlsxCollabError
+pub fn XlsxCollabWorkbook::apply_cell_write_op(Self, CellWriteOp) -> Bool raise XlsxCollabError
+pub fn XlsxCollabWorkbook::apply_conflict_resolve_op(Self, ConflictResolveOp) -> Unit raise XlsxCollabError
+pub fn XlsxCollabWorkbook::apply_style_write_op(Self, StyleWriteOp) -> Bool raise XlsxCollabError
+pub fn XlsxCollabWorkbook::axis_segment_count(Self, String, AxisKind) -> Int32
+pub fn XlsxCollabWorkbook::axis_tree(Self, String, AxisKind) -> AxisTree?
+pub fn XlsxCollabWorkbook::blocking_conflicts(Self) -> Array[CellConflictInfo]
+pub fn XlsxCollabWorkbook::capture_cell_write_a1(Self, String, String, CellContent, author_id? : String, is_agent_batch? : Bool, executor_id? : String, approver_id? : String, batch_id? : String) -> CellWriteOp raise XlsxCollabError
+pub fn XlsxCollabWorkbook::capture_copy_fill_a1(Self, String, String, String, Int32, Int32, author_id? : String) -> CellWriteOp raise XlsxCollabError
+pub fn XlsxCollabWorkbook::capture_formula_write_a1(Self, String, String, String, author_id? : String, is_agent_batch? : Bool, executor_id? : String, approver_id? : String, batch_id? : String) -> CellWriteOp raise XlsxCollabError
+pub fn XlsxCollabWorkbook::cell_candidate_ids_a1(Self, String, String) -> Array[String]
+pub fn XlsxCollabWorkbook::cell_key_at(Self, String, Int32, Int32) -> CellKey?
+pub fn XlsxCollabWorkbook::cell_key_from_a1(Self, String, String) -> CellKey?
+pub fn XlsxCollabWorkbook::cell_key_to_a1(Self, CellKey) -> String?
+pub fn XlsxCollabWorkbook::estimated_index_bytes(Self) -> Int64
+pub fn XlsxCollabWorkbook::eval_a1(Self, String, String) -> EvalValue
+pub fn XlsxCollabWorkbook::eval_cell(Self, String, AxisId, AxisId) -> EvalValue
+pub fn XlsxCollabWorkbook::formula_a1(Self, String, String) -> String?
+pub fn XlsxCollabWorkbook::get_style_a1(Self, String, String, String) -> String?
+pub fn XlsxCollabWorkbook::has_blocking_conflicts(Self) -> Bool
+pub fn XlsxCollabWorkbook::invalidated_formula_closure(Self, Array[CellKey], Array[String]) -> Array[String]
+pub fn XlsxCollabWorkbook::make_delete_axis_op(Self, String, AxisKind, Int32, Int32, author_id? : String, is_agent_batch? : Bool, executor_id? : String, approver_id? : String, batch_id? : String) -> AxisOp raise XlsxCollabError
+pub fn XlsxCollabWorkbook::make_insert_run_op(Self, String, AxisKind, Int32, Int32, author_id? : String, is_agent_batch? : Bool, executor_id? : String, approver_id? : String, batch_id? : String) -> AxisOp raise XlsxCollabError
+pub fn XlsxCollabWorkbook::new(String, generation? : String, max_index_bytes? : Int64) -> Self
+pub fn XlsxCollabWorkbook::redo_op(Self, String, String) -> UndoResult
+pub fn XlsxCollabWorkbook::rename_sheet(Self, String, String) -> Unit raise XlsxCollabError
+pub fn XlsxCollabWorkbook::reorder_sheet(Self, String, Int32) -> Unit raise XlsxCollabError
+pub fn XlsxCollabWorkbook::sheet_id_by_name(Self, String) -> String?
+pub fn XlsxCollabWorkbook::sheet_name(Self, String) -> String?
+pub fn XlsxCollabWorkbook::sheet_order_ids(Self) -> Array[String]
+pub fn XlsxCollabWorkbook::state_digest(Self) -> String
+pub fn XlsxCollabWorkbook::submit_axis_op(Self, AxisOp) -> Bool raise XlsxCollabError
+pub fn XlsxCollabWorkbook::undo_op(Self, String, String) -> UndoResult
+pub fn XlsxCollabWorkbook::verify_axis_parity(Self, String, AxisKind) -> Bool
+
+// Type aliases
+
+// Traits

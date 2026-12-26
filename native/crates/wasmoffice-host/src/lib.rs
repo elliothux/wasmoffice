@@ -258,7 +258,7 @@ mod tests {
             schema: JOURNAL_SCHEMA.to_string(),
             source_sha256: "abc123".to_string(),
             abi_version: 19,
-            sdk_version: "0.0.3".to_string(),
+            sdk_version: "0.0.4".to_string(),
             font_fingerprint: "ff00".to_string(),
             format: "docx".to_string(),
             batch: json!([{ "op": "replace" }]),
@@ -276,15 +276,15 @@ mod tests {
         journal.write_atomic(&path, true).unwrap();
 
         let loaded =
-            TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ff00", "docx")
+            TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "docx")
                 .unwrap();
         assert_eq!(loaded.committed_revision, Some(2));
 
-        assert!(TransactionJournal::load_and_verify(&path, "wrong", 19, "0.0.3", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.3", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ffff", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ff00", "xlsx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "wrong", 19, "0.0.4", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.4", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ffff", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "xlsx").is_err());
     }
 
     #[test]

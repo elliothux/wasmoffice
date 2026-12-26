@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/copilot",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Decoupled GenOffice-style Web/React AI Copilot plugin for WasmOffice SDK.",
   "keywords": [
     "wasmoffice",
@@ -37,10 +37,10 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/agent-core": "0.0.3",
-    "@wasmoffice/wasm": "0.0.3",
-    "@wasmoffice/web-core": "0.0.3",
-    "@wasmoffice/ui": "0.0.3"
+    "@wasmoffice/agent-core": "0.0.4",
+    "@wasmoffice/wasm": "0.0.4",
+    "@wasmoffice/web-core": "0.0.4",
+    "@wasmoffice/ui": "0.0.4"
   },
   "peerDependencies": {
     "react": "19.3.1",

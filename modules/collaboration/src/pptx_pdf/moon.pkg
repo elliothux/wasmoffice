@@ -1,0 +1,4 @@
+import {
+  "wasmoffice/collaboration/crdt",
+  "wasmoffice/collaboration/protocol",
+}

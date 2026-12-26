@@ -188,7 +188,6 @@ export const jaHomeMessages: HomeMessages = {
         description:
           "複数操作を原子的にコミット・Undo。プラグイン登録や独自埋め込み、未導入時の劣化なき保持読み書きに対応します。",
         accentColor: "#fb923c",
-        wip: true,
       },
       {
         id: "ai",
@@ -196,7 +195,6 @@ export const jaHomeMessages: HomeMessages = {
         description:
           "CLI と MCP 権限ツールを標準提供。課題監査、変更ドライラン、人間承認後の原子的反映をサポートします。",
         accentColor: "#c084fc",
-        wip: true,
       },
       {
         id: "collab",
@@ -204,7 +202,6 @@ export const jaHomeMessages: HomeMessages = {
         description:
           "トランザクションログ同期、再接続復旧、オフライン並行マージにより、共有文脈と個人の Undo 履歴を維持します。",
         accentColor: "#f59e0b",
-        wip: true,
       },
       {
         id: "formats",
@@ -219,7 +216,6 @@ export const jaHomeMessages: HomeMessages = {
         description:
           "構造差分を精密に抽出し、変更履歴の追跡、コメントスレッド、コンテンツコントロールを完全にサポートします。",
         accentColor: "#818cf8",
-        wip: true,
       },
       {
         id: "security",
@@ -227,7 +223,6 @@ export const jaHomeMessages: HomeMessages = {
         description:
           "表面を覆うのではなく機密テキストや画像を物理削除。PDF 署名検証範囲チェックとホスト署名器による増分署名に対応します。",
         accentColor: "#f87171",
-        wip: true,
       },
       {
         id: "providers",
@@ -235,7 +230,6 @@ export const jaHomeMessages: HomeMessages = {
         description:
           "OCR 検索可能化、文法校正、引用管理、フォント配信を柔軟に接続できる標準 Provider インターフェースを提供します。",
         accentColor: "#f472b6",
-        wip: true,
       },
     ],
   },

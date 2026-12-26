@@ -36,7 +36,7 @@ P16 的计算、透视和视图状态由 XLSX 核心管理。Web 宿主传递拆
 
 ### 首版 SDK 与公开接口
 
-首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。npm 已发布 14 包 `0.0.3`（见[发布说明](../releases/0.0.3.md)；上一基线为九包 `0.0.2`，见[`0.0.2` 发布说明](../releases/0.0.2.md)）。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
+首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。npm 已发布 16 包 `0.0.4`（见[发布说明](../releases/0.0.4.md)；上一基线为 14 包 `0.0.3`，见[`0.0.3` 发布说明](../releases/0.0.3.md)）。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
 
 `0.0.2` 已随统一接口交付 [P26 通用入口](../implemented/p26-unified-document-api.md)、[P27 无 DOM 绘制](../implemented/p27-headless-rendering.md)、[P28 结构化读取与跨端定位](../implemented/p28-structured-extraction.md)及 [P29 运行时探测与嵌入防护](../implemented/p29-runtime-embedding.md)（浏览器验收仍限 Chrome/Chromium；WebView2/Safari/WKWebView 未测）。
 
@@ -68,7 +68,7 @@ SDK 提供纯逻辑会话、浏览器 Worker 无 UI 会话和交互编辑组件�
 ### 后续与范围边界
 
 - AI、协作和 Diff 按功能优先级 P2 安排。SDK 提供可替换的接入能力，账号、云存储和服务运营由宿主承担。
-- 协作仍在规划。可选 [CRDT 核心](../p46-transaction-sync.md)在 MoonBit 维护身份、并发合并、个人撤销和格式约束。[客户端和服务端 SDK](../p47-collaboration-sdk.md)分别管理连接及权威提交。Node 复用文件引擎，React 借用房间并显示[在线状态与冲突](../p51-collaboration-ui.md)。普通文件入口不启用网络或分配协作历史。[独立服务](../p52-collaboration-service.md)沿用同一套服务端接口。
+- 协作已随 `0.0.4` 提供可选包。可选 [CRDT 核心](../implemented/p46-transaction-sync.md)在独立的 `collaboration.wasm`（MoonBit + `bobzhang/yrs@0.1.7`）维护身份、并发合并、个人撤销和格式约束。[客户端和服务端 SDK](../implemented/p47-collaboration-sdk.md)（`@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server`）分别管理连接及权威提交。Node 复用文件引擎，React 借用房间并显示[在线状态与冲突](../implemented/p51-collaboration-ui.md)。普通文件入口不启用网络或加载 `collaboration.wasm`。[独立服务](../implemented/p52-collaboration-service.md)沿用同一套服务端接口。
 - 不复刻完整桌面应用外壳，不把 Electron、操作系统菜单或文件关联当成 Web SDK 必需能力。
 - 只为已确定的宿主提供接入，保持同一核心，不预建未知宿主的插件平台或任意语言原生库。
 - 首版按具体功能清单交付；宏执行、全部历史二进制格式及全部复杂特性不默认纳入。

@@ -112,6 +112,129 @@ pub(all) struct BytesRequest {
 }
 pub fn BytesRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationAckReceipt {
+  tenantId : String
+  documentId : String
+  generation : DecimalOffset64
+  txId : String
+  digest : String
+  serverSeq : DecimalOffset64
+  duplicate : Bool
+}
+pub fn CollaborationAckReceipt::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationAckReceipt::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationAttachmentRef {
+  id : String
+  digest : String
+  bytes : RequestInt64
+  mimeType : String
+}
+pub fn CollaborationAttachmentRef::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationAttachmentRef::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationBudget {
+  maxFrameBytes : RequestInt
+  maxPresenceFrameBytes : RequestInt
+  maxBatchSteps : RequestInt
+  maxPendingBatches : RequestInt
+  maxPendingBytes : RequestInt
+  gapWaitMs : RequestInt
+  maxDecodedNodes : RequestInt
+  maxNestingDepth : RequestInt
+  maxAttachmentBytes : RequestInt64
+}
+pub fn CollaborationBudget::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationBudget::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationCommitSummary {
+  documentId : String
+  generation : DecimalOffset64
+  revision : RequestInt
+  serverSeq : DecimalOffset64
+  affectedTargets : Array[String]
+  dirtyRegions : Array[String]
+  conflicts : Array[CollaborationConflict]
+  attachmentChanges : Array[String]
+}
+pub fn CollaborationCommitSummary::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationCommitSummary::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationConflict {
+  kind : String
+  target : String
+  location : String
+  localTxId : String?
+  peerReplicaId : String?
+  reason : String
+}
+pub fn CollaborationConflict::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationConflict::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationGapRequest {
+  documentId : String
+  generation : DecimalOffset64
+  fromServerSeq : DecimalOffset64
+  toServerSeq : DecimalOffset64
+  missingTxIds : Array[String]
+}
+pub fn CollaborationGapRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationGapRequest::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationIdentity {
+  tenantId : String
+  documentId : String
+  generation : DecimalOffset64
+  actorId : String
+  replicaId : String
+}
+pub fn CollaborationIdentity::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationIdentity::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationOpId {
+  replicaId : String
+  counter : DecimalOffset64
+  step : RequestInt
+}
+pub fn CollaborationOpId::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationOpId::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationReject {
+  code : String
+  message : String
+  retryable : Bool
+  generation : DecimalOffset64
+  txId : String?
+  target : String?
+  recovery : String
+}
+pub fn CollaborationReject::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationReject::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CollaborationTxEnvelope {
+  identity : CollaborationIdentity
+  txId : String
+  baseServerSeq : DecimalOffset64
+  lamport : DecimalOffset64
+  preds : Array[CollaborationOpId]
+  stepCount : RequestInt
+  digest : String
+  targets : Array[String]
+  attachments : Array[CollaborationAttachmentRef]
+}
+pub fn CollaborationTxEnvelope::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn CollaborationTxEnvelope::to_json(Self) -> @json.Json
+
 #derive(@json.ToJson)
 pub(all) struct CustomObjectDeleteResult {
   revision : Int32

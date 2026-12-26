@@ -15,6 +15,7 @@ async fn read_release_meta(repo : String) -> (String, Int32) {
 let scoped_packages : Array[String] = [
   "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
   "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice",
+  "collaboration", "collaboration-server",
 ]
 
 ///|
@@ -304,6 +305,28 @@ async fn verify_asset_manifest(
   }
   engine_shas[inspect_file] = inspect_expected
   engine_sizes["inspect"] = Json(inspect_bytes.length().to_double())
+  guard obj.get("collaboration")
+    is Some(
+      {
+        "file": String(collab_file),
+        "sha256": String(collab_expected),
+        "size": Number(collab_expected_size, ..),
+        ..
+      }
+    ) else {
+    fail("asset-manifest.json missing collaboration entry")
+  }
+  let collab_bytes = @fs.read_file("\{repo}/packages/wasm/dist/\{collab_file}").binary()
+  assert_manifest_size(
+    collab_expected_size,
+    collab_bytes.length(),
+    "collaboration (\{collab_file})",
+  )
+  guard sha256_hex(collab_bytes) == collab_expected else {
+    fail("Collaboration SHA-256 mismatch for \{collab_file}")
+  }
+  engine_shas[collab_file] = collab_expected
+  engine_sizes["collaboration"] = Json(collab_bytes.length().to_double())
   guard obj.get("importers") is Some(Object(importers)) else {
     fail("asset-manifest.json missing importers")
   }
@@ -340,6 +363,7 @@ async fn verify_asset_manifest(
     "enginesCount": 4,
     "importersCount": 5,
     "hasInspect": true,
+    "hasCollaboration": true,
     "workersCount": 4,
     "fontsCount": fonts.length().to_double(),
     "engineSizes": Json(engine_sizes),

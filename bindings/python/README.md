@@ -1,6 +1,6 @@
 # wasmoffice Python SDK
 
-Thin, strictly typed Python (`>=3.11`) `ctypes` bindings for the `wasmoffice` native C ABI (`ABI 19`, SDK version `0.0.3`).
+Thin, strictly typed Python (`>=3.11`) `ctypes` bindings for the `wasmoffice` native C ABI (`ABI 19`, SDK version `0.0.4`).
 
 ## Native library resolution
 
@@ -10,7 +10,7 @@ The loader resolves `libwasmoffice_native.{so,dylib,dll}` in strict order:
 2. The `WASMOFFICE_NATIVE_LIB` environment variable (must exist if set).
 3. A packaged library co-located inside `wasmoffice/` (`libwasmoffice_native.so`, `libwasmoffice_native.dylib`, or `wasmoffice_native.dll`).
 
-Initialization fails immediately with `LibraryError` if the library is missing, fails `wasmoffice_init()`, reports an ABI version other than `19`, or reports an SDK version other than `"0.0.3"`.
+Initialization fails immediately with `LibraryError` if the library is missing, fails `wasmoffice_init()`, reports an ABI version other than `19`, or reports an SDK version other than `"0.0.4"`.
 
 ## Usage
 

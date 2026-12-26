@@ -14,7 +14,7 @@ public final class WasmofficeSmokeTest {
             throw new IllegalStateException("Set WASMOFFICE_NATIVE_LIB");
         }
         WasmofficeEngine engine = WasmofficeEngine.load(Path.of(libPath));
-        if (engine.abiVersion() != 19 || !"0.0.3".equals(engine.sdkVersion())) {
+        if (engine.abiVersion() != 19 || !"0.0.4".equals(engine.sdkVersion())) {
             throw new AssertionError("Unexpected ABI/SDK: " + engine.abiVersion() + " / " + engine.sdkVersion());
         }
 

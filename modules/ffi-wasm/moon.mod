@@ -13,4 +13,5 @@ import {
   "wasmoffice/importers@0.0.2",
   "wasmoffice/protocol@0.0.2",
   "wasmoffice/bridge@0.0.2",
+  "wasmoffice/collaboration@0.0.2",
 }

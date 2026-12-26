@@ -1,0 +1,73 @@
+{
+  "name": "@wasmoffice/collaboration-server",
+  "version": "0.0.4",
+  "description": "Embeddable Node.js real-time collaboration server SDK, WebSocket transport, storage adapters, and CLI for WasmOffice.",
+  "keywords": [
+    "wasmoffice",
+    "collaboration",
+    "websocket",
+    "crdt",
+    "server",
+    "sqlite",
+    "postgresql",
+    "s3",
+    "nodejs"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/collaboration-server"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/collaboration/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "bin": {
+    "wasmoffice-collaboration": "./dist/cli.js"
+  },
+  "files": [
+    "src",
+    "dist",
+    "Dockerfile"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/types/protocol.d.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./storage": {
+      "types": "./dist/types/storage-types.d.ts",
+      "default": "./dist/storage-types.js"
+    },
+    "./ws-server": {
+      "types": "./dist/types/ws-server.d.ts",
+      "default": "./dist/ws-server.js"
+    },
+    "./config": {
+      "types": "./dist/types/config.d.ts",
+      "default": "./dist/config.js"
+    },
+    "./cli": {
+      "types": "./dist/types/cli.d.ts",
+      "default": "./dist/cli.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/wasm": "0.0.4",
+    "@wasmoffice/collaboration": "0.0.4",
+    "@wasmoffice/node": "0.0.4"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

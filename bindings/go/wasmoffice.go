@@ -22,7 +22,7 @@ const (
 	// ExpectedABIVersion is the contracted C ABI version exported by wasmoffice.
 	ExpectedABIVersion int32 = 19
 	// ExpectedSDKVersion is the contracted SDK version string exported by wasmoffice.
-	ExpectedSDKVersion = "0.0.3"
+	ExpectedSDKVersion = "0.0.4"
 	// InputByteBudget is the cumulative attachment and font byte cap (256 MiB).
 	InputByteBudget = 268435456
 )
@@ -79,7 +79,7 @@ var (
 	initErr  error
 )
 
-// Init initializes the MoonBit native runtime once and strictly enforces ABI 19 and SDK 0.0.3.
+// Init initializes the MoonBit native runtime once and strictly enforces ABI 19 and SDK 0.0.4.
 func Init() error {
 	initOnce.Do(func() {
 		st := C.wasmoffice_init()

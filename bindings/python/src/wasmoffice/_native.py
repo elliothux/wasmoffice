@@ -22,7 +22,7 @@ from .errors import (
 from .protocol_generated import SDK_PROTOCOL_ABI
 
 EXPECTED_ABI_VERSION: Final[int] = SDK_PROTOCOL_ABI
-EXPECTED_SDK_VERSION: Final[str] = "0.0.3"
+EXPECTED_SDK_VERSION: Final[str] = "0.0.4"
 WASMOFFICE_INPUT_BYTE_BUDGET: Final[int] = 268_435_456
 
 

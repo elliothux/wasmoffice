@@ -88,7 +88,7 @@ internal sealed class WasmofficeContextHandle : SafeHandleZeroOrMinusOneIsInvali
 internal sealed class WasmofficeNative
 {
     public const int ExpectedAbiVersion = 19;
-    public const string ExpectedSdkVersion = "0.0.3";
+    public const string ExpectedSdkVersion = "0.0.4";
     public const long InputByteBudget = 268_435_456L;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

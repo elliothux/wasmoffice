@@ -1,6 +1,6 @@
 # wasmoffice Java Bindings (JDK 21 FFM)
 
-Thin Java 21 Foreign Function & Memory (`java.lang.foreign`) wrapper over `libwasmoffice_native.{so,dylib,dll}` (`ABI 19`, SDK version `0.0.3`).
+Thin Java 21 Foreign Function & Memory (`java.lang.foreign`) wrapper over `libwasmoffice_native.{so,dylib,dll}` (`ABI 19`, SDK version `0.0.4`).
 
 - Uses `AutoCloseable` `WasmofficeSession` and typed `record` (`ImportResult`) without JNI C stubs.
 - On JDK 21, compile and run with `--enable-preview --enable-native-access=ALL-UNNAMED`.

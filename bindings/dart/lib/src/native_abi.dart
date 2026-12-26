@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 const int kExpectedAbiVersion = 19;
-const String kExpectedSdkVersion = '0.0.3';
+const String kExpectedSdkVersion = '0.0.4';
 const int kInputByteBudget = 268435456;
 
 enum WasmofficeFormat {

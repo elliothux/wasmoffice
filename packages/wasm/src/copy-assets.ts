@@ -339,6 +339,19 @@ async function loadVerifiedExistingDeployment(
     }
     owned.set(trustedInspect.file, trustedInspect.sha256);
   }
+  if (parsed.collaboration !== undefined) {
+    const trustedCollaboration = assetManifest.collaboration;
+    if (
+      !isPlainObject(parsed.collaboration) ||
+      parsed.collaboration.file !== trustedCollaboration.file ||
+      parsed.collaboration.sha256 !== trustedCollaboration.sha256
+    ) {
+      throw new Error(
+        `Refusing non-empty output directory with untrusted collaboration entry in asset-manifest.json: ${outDir}`,
+      );
+    }
+    owned.set(trustedCollaboration.file, trustedCollaboration.sha256);
+  }
   if (parsed.importers !== undefined) {
     if (!isPlainObject(parsed.importers)) {
       throw new Error(
@@ -585,6 +598,16 @@ export async function copySdkAssets(
   staged.set(inspectEntry.file, inspectBytes);
   copied.push(inspectEntry.file);
 
+  const collaborationEntry = assetManifest.collaboration;
+  assertSafeRelativePath(collaborationEntry.file, seenPaths);
+  const collaborationBytes = await readVerified(
+    `@wasmoffice/wasm/${collaborationEntry.file}`,
+    collaborationEntry.sha256,
+    "collaboration engine (collaboration.wasm @wasmoffice/wasm)",
+  );
+  staged.set(collaborationEntry.file, collaborationBytes);
+  copied.push(collaborationEntry.file);
+
   const filteredImporters: Partial<
     Record<ImporterFamily, AssetManifest["importers"][ImporterFamily]>
   > = {};
@@ -636,6 +659,7 @@ export async function copySdkAssets(
     abi: assetManifest.abi,
     engines: filteredEngines,
     inspect: inspectEntry,
+    collaboration: collaborationEntry,
     importers: filteredImporters,
     workers: filteredWorkers,
     fonts: copiedFonts,

@@ -1,4 +1,5 @@
 import {
+  collaborationBuildId,
   type engineBuildIds,
   importerBuildIds,
   inspectBuildId,
@@ -25,6 +26,7 @@ export interface StaticManifest {
     { readonly file: string; readonly sha256: string }
   >;
   readonly inspect?: { readonly file: string; readonly sha256: string };
+  readonly collaboration?: { readonly file: string; readonly sha256: string };
   readonly importers?: Readonly<
     Partial<
       Record<ImporterFamily, { readonly file: string; readonly sha256: string }>
@@ -256,6 +258,30 @@ export function parseStaticManifest(
     }
     inspectEntry = { file: obj.inspect.file, sha256: obj.inspect.sha256 };
   }
+  let collaborationEntry:
+    { readonly file: string; readonly sha256: string } | undefined;
+  if (obj.collaboration !== undefined) {
+    if (
+      !isPlainObject(obj.collaboration) ||
+      typeof obj.collaboration.file !== "string" ||
+      typeof obj.collaboration.sha256 !== "string" ||
+      obj.collaboration.sha256 !== assetManifest.collaboration.sha256 ||
+      obj.collaboration.sha256 !== collaborationBuildId
+    ) {
+      throw new DocumentError(
+        "engine-load",
+        `Incompatible SDK asset manifest collaboration entry at ${safeManifestHref}.`,
+        "",
+        -1,
+        "engine",
+        { resource: safeManifestHref },
+      );
+    }
+    collaborationEntry = {
+      file: obj.collaboration.file,
+      sha256: obj.collaboration.sha256,
+    };
+  }
   const importers =
     obj.importers !== undefined
       ? parseManifestImporters(obj.importers, base, safeManifestHref)
@@ -356,6 +382,9 @@ export function parseStaticManifest(
       [format]: { file: engineEntry.file, sha256: engineEntry.sha256 },
     },
     ...(inspectEntry !== undefined ? { inspect: inspectEntry } : {}),
+    ...(collaborationEntry !== undefined
+      ? { collaboration: collaborationEntry }
+      : {}),
     ...(importers !== undefined ? { importers } : {}),
     workers: {
       [format]: { file: workerEntry.file, sha256: workerEntry.sha256 },

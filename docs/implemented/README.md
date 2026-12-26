@@ -32,15 +32,28 @@
 | [P27 无 DOM 绘制与缩略图](p27-headless-rendering.md) | 纯 CPU `render`/`renderThumbnail`/`renderPages` 与有界工作集（随 `0.0.2` 发布） |
 | [P28 结构化提取、遍历、搜索与定位](p28-structured-extraction.md) | 流式 `blocks`/`rows`/`searchText`、`DocumentLocation` 与四格式 Web `reveal()`（随 `0.0.2` 发布） |
 | [P29 运行时兼容与第三方嵌入](p29-runtime-embedding.md) | `probeRuntime`、`staticAssets`/`cdnAssets`、`host-bridge` 与 `contentVersion`（随 `0.0.2` 发布；WebView2/Safari/WKWebView 未测） |
-| [P31 分页复用、视口资源与交互](p31-viewport-interaction.md) | 500 页局部收敛、PPTX/PDF 视口预算固定与四格式 `PageGeometryIndex`（工作树已验证，未发布 npm） |
-| [P32 Markdown 与 HTML 文件导入](p32-markup-import.md) | UTF-8 `.md`/`.html`/`.htm` 安全导入、定位诊断与另存 DOCX（工作树已验证，未发布 npm） |
-| [P33 跨格式模板与批量生成](p33-template-automation.md) | 四格式编译模板、共享 `notesSlide` 保留与 Node 有界并发批量生成（工作树已验证，未发布 npm） |
-| [P34 原子批量编辑与宿主插件](p34-atomic-batches-and-plugins.md) | 四格式原子批次/崩溃重放、三层插件与 `web-mount` 提交后同步（工作树已验证，未发布 npm） |
-| [P35 文档比较与差异定位](p35-document-diff.md) | DOCX 只读差异导航、XLSX 同值公式与 PPTX 移动配对（工作树已验证，未发布 npm） |
-| [P36 本地审计与 AI 修改审阅](p36-reviewable-ai-edits.md) | 四格式确定性只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 生态包（工作树已验证，未发布 npm） |
+| [P31 分页复用、视口资源与交互](p31-viewport-interaction.md) | 500 页局部收敛、PPTX/PDF 视口预算固定与四格式 `PageGeometryIndex`（随 `0.0.3` 发布） |
+| [P32 Markdown 与 HTML 文件导入](p32-markup-import.md) | UTF-8 `.md`/`.html`/`.htm` 安全导入、定位诊断与另存 DOCX（随 `0.0.3` 发布） |
+| [P33 跨格式模板与批量生成](p33-template-automation.md) | 四格式编译模板、共享 `notesSlide` 保留与 Node 有界并发批量生成（随 `0.0.3` 发布） |
+| [P34 原子批量编辑与宿主插件](p34-atomic-batches-and-plugins.md) | 四格式原子批次/崩溃重放、三层插件与 `web-mount` 提交后同步（随 `0.0.3` 发布） |
+| [P35 文档比较与差异定位](p35-document-diff.md) | DOCX 只读差异导航、XLSX 同值公式与 PPTX 移动配对（随 `0.0.3` 发布） |
+| [P36 本地审计与 AI 修改审阅](p36-reviewable-ai-edits.md) | 四格式确定性只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 生态包（随 `0.0.3` 发布） |
 | [P37 原生字节接口与 CLI](p37-native-cli.md) | C ABI 静态库、12 函数头文件与 `version`/`inspect`/`extract`/`exec`/`convert`/`render` CLI（工作树已验证，未发布二进制） |
 | [P38 Rust 宿主与原生绘制](p38-native-raster.md) | `wasmoffice-host`、`tiny-skia` 25/25 ODC2 操作码栅格器、分块零差异与三方像素对比（工作树已验证，未发布 crates.io） |
-| [P39 Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | 四生态包（`agent-core`/`agent-mcp`/`copilot`/`dsh-wasmoffice`）、5 份捆绑技能、Worker Streamable HTTP `/mcp` 与 5 页 PPT 端到端审计（工作树已验证，未发布 npm/部署；AI 公式待 P43） |
+| [P39 Agent 工具、MCP 与 Copilot](p39-agent-tools.md) | 四生态包（`agent-core`/`agent-mcp`/`copilot`/`dsh-wasmoffice`）、5 份捆绑技能、Worker Streamable HTTP `/mcp` 与 5 页 PPT 端到端审计（随 `0.0.3` 发布并部署 Cloudflare；P43 已接入自定义函数） |
+| [P40 OCR、校对与引文服务](p40-host-providers.md) | 扫描 PDF OCR 图层、DOCX 校对与引文服务宿主接口（随 `0.0.4` 发布；本地模拟宿主） |
+| [P41 PDF 验签与增量签署](p41-pdf-signatures.md) | PDF 签名覆盖检查与字节前缀一致增量签署（随 `0.0.4` 发布；本地 OpenSSL 签名器） |
+| [P42 按需导入器与外部格式](p42-external-importers.md) | 23 种外部格式与 5 个独立按需 `*-import.wasm` 模块（随 `0.0.4` 发布） |
+| [P43 自定义函数与嵌入对象](p43-functions-and-objects.md) | XLSX 批量 UDF 暂停恢复/重放与四格式自定义对象回退（随 `0.0.4` 发布） |
+| [P44 多语言 SDK 绑定](p44-language-bindings.md) | Rust/Python/Go/Java/.NET/Dart 绑定（仓库已验证；Swift Linux 未验证；未发布各语言注册表） |
+| [P45 多框架与原生客户端适配](p45-client-adapters.md) | `<wasmoffice-editor>` Chromium 8/8 通过；GPUI 与 Flutter 研究结论 `defer` |
+| [P46 CRDT 核心、事务与同步协议](p46-transaction-sync.md) | `bobzhang/yrs@0.1.7`、WOCB v1 与独立 `collaboration.wasm`（随 `0.0.4` 发布） |
+| [P47 协作客户端与服务端 SDK](p47-collaboration-sdk.md) | `@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server` 零第三方运行时依赖（随 `0.0.4` 发布） |
+| [P48 XLSX 行列身份、公式与个人撤销](p48-xlsx-collaboration.md) | 稳定轴身份、公式重映射、MV-Register 与个人撤销（随 `0.0.4` 发布） |
+| [P49 DOCX 富文本、修订与批注协作](p49-docx-collaboration.md) | Story 序列、锚定批注、修订审阅与 IME 撤权无泄漏（随 `0.0.4` 发布） |
+| [P50 PPTX 对象与 PDF 批注协作](p50-pptx-pdf-collaboration.md) | PPTX 环路预防与 PDF 受限批注/表单协作（随 `0.0.4` 发布） |
+| [P51 多人光标、选区与冲突处理](p51-collaboration-ui.md) | `@wasmoffice/react/collaboration`、100 参与者节流、跟随与键盘冲突审阅（随 `0.0.4` 发布） |
+| [P52 协作服务部署、快照与版本恢复](p52-collaboration-service.md) | SQLite WAL、CLI、PG+S3+Redis 适配器、真实容器 CI 与 10k TX 压测（随 `0.0.4` 发布） |
 | [C0 真实文件可用性与兼容补齐](c0-real-file-compatibility.md) | 首批 51 份候选按登记范围通过打开、内容显示、编辑与保存重开，含 3 份拒绝控制 |
 | [R0 通用渲染架构与薄 Renderer](r0-renderer-foundation.md) | DOCX/XLSX/PPTX/PDF Web 接入；有序路径/矩阵/样式与核心指令、共用 Canvas 表面、独立覆盖层与资源身份；其他平台待需求 |
 | [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、共享加载与独立会话 |

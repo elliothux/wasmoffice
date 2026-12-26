@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/wasm",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Per-format WasmGC engines, ABI manifest, loader, bundled fonts, and static asset CLI for wasmoffice.",
   "keywords": [
     "wasmoffice",
@@ -51,6 +51,10 @@
     "./copy-assets": {
       "types": "./dist/types/copy-assets.d.ts",
       "default": "./dist/copy-assets.js"
+    },
+    "./collaboration": {
+      "types": "./dist/types/collaboration.d.ts",
+      "default": "./dist/collaboration.js"
     },
     "./importers": {
       "types": "./dist/types/importers.d.ts",
@@ -145,6 +149,7 @@
     "./pptx.wasm": "./dist/pptx.wasm",
     "./pdf.wasm": "./dist/pdf.wasm",
     "./inspect.wasm": "./dist/inspect.wasm",
+    "./collaboration.wasm": "./dist/collaboration.wasm",
     "./odf-import.wasm": "./dist/odf-import.wasm",
     "./xml-packages-import.wasm": "./dist/xml-packages-import.wasm",
     "./publication-import.wasm": "./dist/publication-import.wasm",

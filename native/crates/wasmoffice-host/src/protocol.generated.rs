@@ -281,6 +281,144 @@ pub struct BytesRequest {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationAckReceipt {
+    #[serde(rename = "tenantId")]
+    pub tenant_id: String,
+    #[serde(rename = "documentId")]
+    pub document_id: String,
+    pub generation: DecimalOffset64,
+    #[serde(rename = "txId")]
+    pub tx_id: String,
+    pub digest: String,
+    #[serde(rename = "serverSeq")]
+    pub server_seq: DecimalOffset64,
+    pub duplicate: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationAttachmentRef {
+    pub id: String,
+    pub digest: String,
+    pub bytes: i64,
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationBudget {
+    #[serde(rename = "maxFrameBytes")]
+    pub max_frame_bytes: i32,
+    #[serde(rename = "maxPresenceFrameBytes")]
+    pub max_presence_frame_bytes: i32,
+    #[serde(rename = "maxBatchSteps")]
+    pub max_batch_steps: i32,
+    #[serde(rename = "maxPendingBatches")]
+    pub max_pending_batches: i32,
+    #[serde(rename = "maxPendingBytes")]
+    pub max_pending_bytes: i32,
+    #[serde(rename = "gapWaitMs")]
+    pub gap_wait_ms: i32,
+    #[serde(rename = "maxDecodedNodes")]
+    pub max_decoded_nodes: i32,
+    #[serde(rename = "maxNestingDepth")]
+    pub max_nesting_depth: i32,
+    #[serde(rename = "maxAttachmentBytes")]
+    pub max_attachment_bytes: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationCommitSummary {
+    #[serde(rename = "documentId")]
+    pub document_id: String,
+    pub generation: DecimalOffset64,
+    pub revision: i32,
+    #[serde(rename = "serverSeq")]
+    pub server_seq: DecimalOffset64,
+    #[serde(rename = "affectedTargets")]
+    pub affected_targets: Vec<String>,
+    #[serde(rename = "dirtyRegions")]
+    pub dirty_regions: Vec<String>,
+    pub conflicts: Vec<CollaborationConflict>,
+    #[serde(rename = "attachmentChanges")]
+    pub attachment_changes: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationConflict {
+    pub kind: String,
+    pub target: String,
+    pub location: String,
+    #[serde(rename = "localTxId", default, skip_serializing_if = "Option::is_none")]
+    pub local_tx_id: Option<String>,
+    #[serde(rename = "peerReplicaId", default, skip_serializing_if = "Option::is_none")]
+    pub peer_replica_id: Option<String>,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationGapRequest {
+    #[serde(rename = "documentId")]
+    pub document_id: String,
+    pub generation: DecimalOffset64,
+    #[serde(rename = "fromServerSeq")]
+    pub from_server_seq: DecimalOffset64,
+    #[serde(rename = "toServerSeq")]
+    pub to_server_seq: DecimalOffset64,
+    #[serde(rename = "missingTxIds")]
+    pub missing_tx_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationIdentity {
+    #[serde(rename = "tenantId")]
+    pub tenant_id: String,
+    #[serde(rename = "documentId")]
+    pub document_id: String,
+    pub generation: DecimalOffset64,
+    #[serde(rename = "actorId")]
+    pub actor_id: String,
+    #[serde(rename = "replicaId")]
+    pub replica_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationOpId {
+    #[serde(rename = "replicaId")]
+    pub replica_id: String,
+    pub counter: DecimalOffset64,
+    pub step: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationReject {
+    pub code: String,
+    pub message: String,
+    pub retryable: bool,
+    pub generation: DecimalOffset64,
+    #[serde(rename = "txId", default, skip_serializing_if = "Option::is_none")]
+    pub tx_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    pub recovery: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollaborationTxEnvelope {
+    pub identity: CollaborationIdentity,
+    #[serde(rename = "txId")]
+    pub tx_id: String,
+    #[serde(rename = "baseServerSeq")]
+    pub base_server_seq: DecimalOffset64,
+    pub lamport: DecimalOffset64,
+    pub preds: Vec<CollaborationOpId>,
+    #[serde(rename = "stepCount")]
+    pub step_count: i32,
+    pub digest: String,
+    pub targets: Vec<String>,
+    pub attachments: Vec<CollaborationAttachmentRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CustomObjectDeleteResult {
     pub revision: i32,
     #[serde(rename = "contentRevision")]

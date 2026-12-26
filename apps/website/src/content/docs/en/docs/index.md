@@ -5,14 +5,14 @@ description: Documentation home for the zero-dependency, high-performance, embed
 
 wasmoffice is an open-source embeddable Office SDK powered by a single **MoonBit + WasmGC** core. Parsing, editing semantics, formula recalculation, glyph shaping, pagination, drawing commands, and PDF export all run inside that core locally in browsers and Node.js with **zero external rendering service dependencies**.
 
-> **Status notice**: Version `0.0.3` (14 packages) is live on npm. The SDK is a work in progress. Browsers target **Chrome / Chromium** first, and the server SDK targets **Node.js 26 ESM**. The native C ABI, CLI (P37), and Rust `tiny-skia` rasterizer (P38) are implemented in the repository; Go, Python, and Swift bindings remain on the roadmap.
+> **Status notice**: Version `0.0.4` (16 packages, ABI `19`) is prepared for npm. The SDK is a work in progress. Browsers target **Chrome / Chromium** first, and the server SDK targets **Node.js 26 ESM**. Optional real-time collaboration (P46–P52), 5 on-demand external importers (P42), host OCR/proofing/citation providers (P40), PDF signature verification/incremental signing (P41), and custom functions/objects (P43) are included. Native C ABI bindings for Rust, Python, Go, Java, .NET, and Dart (P44) are verified in the repository (Swift remains unverified on Linux).
 
 ## Key Capabilities
 
 - **No headless browser or rendering cluster**: Zero dependency on Puppeteer, Chromium, or LibreOffice daemons.
-- **Native four-format editing**: DOCX, XLSX, PPTX, and PDF parse and serialize natively instead of approximating documents through HTML.
+- **Native four-format editing + 23 external importers**: DOCX, XLSX, PPTX, and PDF parse and serialize natively; 5 optional `*-import.wasm` modules load on demand for ODF, XML packages, publication/email, legacy binary, and iWork files.
 - **Composable component embedding**: The default web UI uses React 19, open Shadow DOM, Tailwind CSS, and Base UI—not an `iframe`.
-- **Per-format code splitting**: Ships `docx.wasm`, `xlsx.wasm`, `pptx.wasm`, and `pdf.wasm` separately, each capped at 16 MiB.
+- **Per-format code splitting & optional collaboration**: Ships `docx.wasm`, `xlsx.wasm`, `pptx.wasm`, and `pdf.wasm` separately (16 MiB cap each), plus standalone on-demand `collaboration.wasm` (4 MiB cap).
 
 ## Recommended Reading
 

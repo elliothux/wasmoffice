@@ -25,6 +25,10 @@ async fn compile_pic_object(
 ///|
 async fn main {
   let so_only = @env.args().any(arg => arg == "--so-only")
+  let static_only = @env.args().any(arg => arg == "--static-only")
+  if so_only && static_only {
+    fail("Cannot pass both --so-only and --static-only")
+  }
   let out_dir = "modules/ffi-native/_build/native/release"
   let out_path = out_dir + "/libwasmoffice_native.a"
   let so_path = out_dir + "/libwasmoffice_native.so"
@@ -65,6 +69,9 @@ async fn main {
     println(
       "Built native archive: \{out_path} (\{bytes.length()} bytes) from \{src_path}",
     )
+    if static_only {
+      return
+    }
   } else {
     guard @fs.exists(out_path) else {
       fail("Missing \{out_path}; run build-native.mbtx without --so-only first")

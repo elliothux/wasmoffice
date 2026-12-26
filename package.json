@@ -37,6 +37,8 @@
     "@wasmoffice/agent-core": "workspace:*",
     "@wasmoffice/agent-mcp": "workspace:*",
     "@wasmoffice/ai-review": "workspace:*",
+    "@wasmoffice/collaboration": "workspace:*",
+    "@wasmoffice/collaboration-server": "workspace:*",
     "@wasmoffice/copilot": "workspace:*",
     "@wasmoffice/devtools": "workspace:*",
     "@wasmoffice/dsh-wasmoffice": "workspace:*",

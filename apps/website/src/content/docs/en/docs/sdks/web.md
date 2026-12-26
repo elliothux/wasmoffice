@@ -38,3 +38,5 @@ try {
 ## Synchronous Core Entrypoint
 
 `@wasmoffice/<format>/core` exports types, generated protocols (`protocol.generated.ts`), and synchronous factories (`openDocx`, `openXlsx`, `openPptx`, `openPdf`) for custom Workers or test harnesses. Call `close()` when finished.
+
+For framework-agnostic mounting across Vanilla JS, Vue, or Svelte, see the `<wasmoffice-editor>` custom element reference in `examples/client-adapters/web-element/`. For shared sessions, see [Real-Time Collaboration SDK](/en/docs/sdks/collaboration/).

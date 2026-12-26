@@ -14,6 +14,7 @@ import {
 } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import { loadNodeInspectHandle } from "./assets.js";
+import type { CollaborativeDocumentSession } from "./collaboration.js";
 import { Docx, type DocxImportMarkupOptions } from "./docx.js";
 import {
   asRecord,
@@ -70,6 +71,8 @@ export interface NodeOpenDocumentOptions extends NodeOpenWithPluginsOptions {
 }
 
 export type OfficeDocumentSession = Docx | Xlsx | Pptx | Pdf;
+export type NodeDocumentSession =
+  OfficeDocumentSession | CollaborativeDocumentSession;
 
 export interface NodeInspectOptions extends InspectOptions {
   readonly mode?: InspectMode | undefined;

@@ -35,4 +35,4 @@
 
 - 依赖清单与许可记录在[依赖文档](../references/dependencies.md#原生-rust-宿主与绘制依赖)。
 - `xlsx-merged-styled` 中 Chromium 与两套 CPU 栅格器之间的 MAE 约 `5.2–5.8`（CLI 与 Node 之间仅 `1.009`），来源于网格线与抗锯齿对齐差异。
-- 桌面界面与多平台打包归 [P45](../p45-client-adapters.md)。
+- 桌面界面与多平台打包归 [P45](p45-client-adapters.md)。

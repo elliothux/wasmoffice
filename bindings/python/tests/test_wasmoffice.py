@@ -80,7 +80,7 @@ def test_missing_library_and_abi_mismatch_fail_immediately(tmp_path: Path, monke
 #include <stddef.h>
 #include <stdint.h>
 int32_t wasmoffice_abi_version(void) { return 99; }
-const char *wasmoffice_sdk_version(void) { return "0.0.3"; }
+const char *wasmoffice_sdk_version(void) { return "0.0.4"; }
 int32_t wasmoffice_init(void) { return 0; }
 int32_t wasmoffice_context_new(int32_t f, void **o) { *o = NULL; return 1; }
 int32_t wasmoffice_context_close(void *c) { return 0; }

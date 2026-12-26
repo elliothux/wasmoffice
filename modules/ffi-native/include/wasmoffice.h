@@ -89,7 +89,7 @@ typedef struct wasmoffice_context wasmoffice_context_t;
 int32_t wasmoffice_abi_version(void);
 
 /**
- * Returns a static NUL-terminated UTF-8 SDK version string (e.g. "0.0.3").
+ * Returns a static NUL-terminated UTF-8 SDK version string (e.g. "0.0.4").
  * Valid for the lifetime of the process.
  */
 const char *wasmoffice_sdk_version(void);

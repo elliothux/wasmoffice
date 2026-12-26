@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/web-core",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Shared browser runtime, Worker protocol, Canvas renderer, and input layer for wasmoffice SDK packages.",
   "keywords": [
     "wasmoffice",
@@ -43,6 +43,14 @@
     "./clipboard": {
       "types": "./dist/types/clipboard.d.ts",
       "default": "./dist/clipboard.js"
+    },
+    "./collaboration-journal": {
+      "types": "./dist/types/collaboration-journal.d.ts",
+      "default": "./dist/collaboration-journal.js"
+    },
+    "./collaboration-overlay": {
+      "types": "./dist/types/collaboration-overlay.d.ts",
+      "default": "./dist/collaboration-overlay.js"
     },
     "./command-queue": {
       "types": "./dist/types/command-queue.d.ts",
@@ -210,7 +218,7 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.3"
+    "@wasmoffice/wasm": "0.0.4"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

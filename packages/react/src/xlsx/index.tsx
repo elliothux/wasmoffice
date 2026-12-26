@@ -21,14 +21,23 @@ import {
   xlsxTabs,
 } from "./panels.js";
 import { messages } from "@wasmoffice/ui/messages";
-import type { EditorOptions, MountedEditor } from "./types.js";
+import type {
+  DocumentEditorOptions,
+  EditorOptions,
+  MountedEditor,
+} from "./types.js";
 export type * from "./types.js";
 import { XlsxFormula, XlsxStatistics } from "./xlsx-formula.js";
+import {
+  assertValidEditorInput,
+  mountCollaborativeFormat,
+} from "../collaboration-mount.js";
+import { OfficeEditorClient } from "../index.js";
 function mergeOptions(
-  base: EditorOptions,
+  base: DocumentEditorOptions,
   locale: Locale,
   overrides?: OpenDocumentOptions,
-): EditorOptions {
+): DocumentEditorOptions {
   if (!overrides?.options) return { ...base, locale };
   const next = overrides.options;
   return {
@@ -62,7 +71,7 @@ function mergeOptions(
 }
 
 function product(
-  options: EditorOptions,
+  options: DocumentEditorOptions,
 ): Product<SpreadsheetEditor> & { format: "xlsx" } {
   return {
     format: "xlsx",
@@ -160,11 +169,33 @@ export function XlsxEditor({
   onError,
   ...options
 }: XlsxEditorProps) {
+  assertValidEditorInput(options, false);
+  if (options.collaboration !== undefined) {
+    const { budget: _b, ...clientOptions } = options;
+    return (
+      <OfficeEditorClient
+        editorRef={ref}
+        options={clientOptions}
+        readOnlyLocked={false}
+        expectedFormat="xlsx"
+        onReady={
+          onReady
+            ? (instance) => {
+                if (instance.format === "xlsx") onReady(instance);
+              }
+            : undefined
+        }
+        onChange={onChange}
+        onError={onError}
+      />
+    );
+  }
+  const { collaboration: _collab, ...docOptions } = options;
   return (
     <ProductEditor
       editorRef={ref}
       product={product}
-      options={options}
+      options={docOptions}
       onReady={onReady}
       onChange={onChange}
       onError={onError}
@@ -176,6 +207,34 @@ export function mountEditor(
   container: HTMLElement,
   options: EditorOptions,
 ): Promise<MountedEditor> {
-  return mountProduct(container, options, product);
+  assertValidEditorInput(options, false);
+  if (options.collaboration !== undefined) {
+    const {
+      collaboration,
+      document: _doc,
+      allowDropOpen: _drop,
+      onSave: _save,
+      ...rest
+    } = options;
+    return mountCollaborativeFormat(
+      container,
+      "xlsx",
+      collaboration,
+      options,
+      (el, document, readOnly) =>
+        mountProduct(
+          el,
+          {
+            ...rest,
+            document,
+            allowDropOpen: false,
+            ...(readOnly ? { mode: "view" } : {}),
+          },
+          product,
+        ),
+    );
+  }
+  const { collaboration: _collab, ...docOptions } = options;
+  return mountProduct(container, docOptions, product);
 }
 export { XlsxUdfStatus, useUdfRuntimeSnapshot } from "./xlsx-udf-status.js";

@@ -79,6 +79,7 @@ export {
   inspect,
   openDocument,
   type MarkupKind,
+  type NodeDocumentSession,
   type NodeInspectOptions,
   type NodeOpenDocumentOptions,
   type NodeSessionInspectOptions,
@@ -201,3 +202,4 @@ export * from "./importers.js";
 export * from "./providers.js";
 export * from "./pdf-signatures.js";
 export * from "./xlsx-udf.js";
+export * from "./collaboration.js";

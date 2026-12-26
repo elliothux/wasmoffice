@@ -1,0 +1,43 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/collaboration/replica"
+
+import {
+  "moonbitlang/core/json",
+  "wasmoffice/collaboration/docx",
+  "wasmoffice/collaboration/pptx_pdf",
+  "wasmoffice/collaboration/xlsx",
+}
+
+// Values
+pub const MaxReplicaAttachments : Int32 = 16
+
+pub const MaxReplicaInputBytes : Int32 = 16_777_216
+
+pub const MaxReplicaOutputs : Int32 = 16
+
+// Errors
+pub(all) suberror ReplicaError {
+  ReplicaError(code~ : String, message~ : String)
+}
+
+// Types and methods
+pub struct ReplicaSession {
+  mut closed : Bool
+  mut format : String
+  mut replica_id : String
+  mut generation : String
+  mut actor_id : String
+  mut xlsx : @xlsx.XlsxCollabWorkbook?
+  mut docx : @docx.DocxCollabDoc?
+  mut pptx : @pptx_pdf.PptxCollabEngine?
+  mut pdf : @pptx_pdf.PdfCollabEngine?
+  mut op_counter : UInt64
+  mut lamport : UInt64
+}
+pub fn ReplicaSession::close(Self) -> Unit
+pub fn ReplicaSession::dispatch(Self, String, Array[Bytes]) -> (@json.Json, Array[Bytes]) raise ReplicaError
+pub fn ReplicaSession::new() -> Self
+
+// Type aliases
+
+// Traits
