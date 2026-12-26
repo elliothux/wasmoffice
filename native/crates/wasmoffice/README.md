@@ -15,3 +15,5 @@ Disable the default `raster` feature if you only need document parsing and editi
 [dependencies]
 wasmoffice = { version = "0.0.5", default-features = false }
 ```
+
+On `x86_64-pc-windows-msvc`, enable `-C target-feature=+crt-static` (via `.cargo/config.toml`) to match `wasmoffice_native.lib`'s static MSVC CRT (`/MT`).

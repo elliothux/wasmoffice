@@ -161,6 +161,13 @@ fn emit_os_link_libs() {
             println!("cargo:rustc-link-lib=pthread");
         }
         "windows" => {
+            let env_name = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+            let features = env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+            if env_name == "msvc" && !features.split(',').any(|f| f == "crt-static") {
+                println!(
+                    "cargo:warning=wasmoffice_native.lib uses the static MSVC CRT (/MT); enable `-C target-feature=+crt-static` on x86_64-pc-windows-msvc to avoid CRT conflicts (LNK4098)."
+                );
+            }
             for lib in ["ws2_32", "bcrypt", "advapi32", "userenv", "ntdll", "dbghelp"] {
                 println!("cargo:rustc-link-lib={lib}");
             }
