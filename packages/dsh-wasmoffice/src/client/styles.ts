@@ -385,7 +385,7 @@ body[data-ds-dark-theme] .wo-dsh-activity-bar.is-warning {
 }
 `;
 
-export function injectWasmofficeStyles(): () => void {
+export function injectWasmOfficeStyles(): () => void {
   if (typeof document === "undefined") return () => {};
   const selector = `style[data-plugin-css=${JSON.stringify(WASMOFFICE_STYLE_ID)}]`;
   if (document.querySelector(selector) !== null) {

@@ -17,8 +17,8 @@ export {
   type DshToolCallContext,
   type DshToolRegistry,
   type DshToolResult,
-  type DshWasmofficePluginHandle,
-  type DshWasmofficePluginOptions,
+  type DshWasmOfficePluginHandle,
+  type DshWasmOfficePluginOptions,
 } from "./types.js";
 export {
   DEFAULT_SKILLS_DIR,
@@ -32,7 +32,7 @@ export {
   WASMOFFICE_LIVE_SERVICE,
   WASMOFFICE_SKILLS_SERVICE,
   WASMOFFICE_TOOLS_SERVICE,
-  createDshWasmofficePlugin,
+  createDshWasmOfficePlugin,
   wasmofficeLiveService,
   wasmofficeSkillsService,
   wasmofficeToolsService,
@@ -53,15 +53,15 @@ export {
   type LiveTimelineEntry,
 } from "./live-protocol.js";
 export {
-  WasmofficeLiveHub,
+  WasmOfficeLiveHub,
   type ReadDocumentBytesResult,
   type TrackToolCallParams,
-  type WasmofficeLiveHubOptions,
+  type WasmOfficeLiveHubOptions,
   type WriteDocumentBytesResult,
 } from "./host/live-hub.js";
 export {
-  createWasmofficeWebHandler,
-  type WasmofficeWebRouterOptions,
+  createWasmOfficeWebHandler,
+  type WasmOfficeWebRouterOptions,
 } from "./host/web-routes.js";
 export { apply, getSharedLiveHub, name } from "./host/cordis-host.js";
 export type {

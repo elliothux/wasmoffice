@@ -3,10 +3,18 @@
 #include "moonbit.h"
 
 #include <limits.h>
-#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  include <windows.h>
+#else
+#  include <pthread.h>
+#endif
 
 /* MoonBit-exported entry points from capi.mbt.
  * RC contract (MoonBit 0.1.20261218 native backend):
@@ -48,10 +56,20 @@ struct wasmoffice_context {
   size_t last_err_len;
 };
 
+#ifdef _WIN32
+static INIT_ONCE g_init_once = INIT_ONCE_STATIC_INIT;
+static SRWLOCK g_mbt_lock = SRWLOCK_INIT;
+#define WO_LOCK() AcquireSRWLockExclusive(&g_mbt_lock)
+#define WO_UNLOCK() ReleaseSRWLockExclusive(&g_mbt_lock)
+#else
 static pthread_once_t g_init_once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t g_mbt_lock = PTHREAD_MUTEX_INITIALIZER;
+#define WO_LOCK() pthread_mutex_lock(&g_mbt_lock)
+#define WO_UNLOCK() pthread_mutex_unlock(&g_mbt_lock)
+#endif
+
 static int g_initialized = 0;
-static char g_sdk_version[64] = "0.0.4";
+static char g_sdk_version[64] = "0.0.5";
 
 static void init_runtime(void) {
   moonbit_init();
@@ -67,9 +85,26 @@ static void init_runtime(void) {
   g_initialized = 1;
 }
 
+#ifdef _WIN32
+static BOOL CALLBACK init_runtime_win32(
+    PINIT_ONCE init_once,
+    PVOID param,
+    PVOID *context) {
+  (void)init_once;
+  (void)param;
+  (void)context;
+  init_runtime();
+  return TRUE;
+}
+
+static void ensure_init(void) {
+  (void)InitOnceExecuteOnce(&g_init_once, init_runtime_win32, NULL, NULL);
+}
+#else
 static void ensure_init(void) {
   (void)pthread_once(&g_init_once, init_runtime);
 }
+#endif
 
 static void clear_error(wasmoffice_context_t *ctx) {
   if (ctx->last_err != NULL) {
@@ -179,25 +214,25 @@ static wasmoffice_status_t unpack_tagged_result(
   }
 }
 
-int32_t wasmoffice_abi_version(void) {
+WASMOFFICE_API int32_t wasmoffice_abi_version(void) {
   ensure_init();
-  pthread_mutex_lock(&g_mbt_lock);
+  WO_LOCK();
   int32_t version = wo_mbt_abi_version();
-  pthread_mutex_unlock(&g_mbt_lock);
+  WO_UNLOCK();
   return version;
 }
 
-const char *wasmoffice_sdk_version(void) {
+WASMOFFICE_API const char *wasmoffice_sdk_version(void) {
   ensure_init();
   return g_sdk_version;
 }
 
-wasmoffice_status_t wasmoffice_init(void) {
+WASMOFFICE_API wasmoffice_status_t wasmoffice_init(void) {
   ensure_init();
   return g_initialized ? WASMOFFICE_OK : WASMOFFICE_ERR_NOT_INITIALIZED;
 }
 
-wasmoffice_status_t wasmoffice_context_new(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_context_new(
     wasmoffice_format_t format,
     wasmoffice_context_t **out_ctx) {
   if (out_ctx == NULL) {
@@ -216,9 +251,9 @@ wasmoffice_status_t wasmoffice_context_new(
   if (ctx == NULL) {
     return WASMOFFICE_ERR_INTERNAL;
   }
-  pthread_mutex_lock(&g_mbt_lock);
+  WO_LOCK();
   int32_t id = wo_mbt_ctx_new((int32_t)format);
-  pthread_mutex_unlock(&g_mbt_lock);
+  WO_UNLOCK();
   if (id <= 0) {
     free(ctx);
     return WASMOFFICE_ERR_INTERNAL;
@@ -232,7 +267,7 @@ wasmoffice_status_t wasmoffice_context_new(
   return WASMOFFICE_OK;
 }
 
-wasmoffice_status_t wasmoffice_context_close(wasmoffice_context_t *ctx) {
+WASMOFFICE_API wasmoffice_status_t wasmoffice_context_close(wasmoffice_context_t *ctx) {
   if (ctx == NULL) {
     return WASMOFFICE_ERR_INVALID_ARG;
   }
@@ -240,9 +275,9 @@ wasmoffice_status_t wasmoffice_context_close(wasmoffice_context_t *ctx) {
   if (ctx->closed) {
     return WASMOFFICE_OK;
   }
-  pthread_mutex_lock(&g_mbt_lock);
+  WO_LOCK();
   int32_t rc = wo_mbt_ctx_close(ctx->handle_id);
-  pthread_mutex_unlock(&g_mbt_lock);
+  WO_UNLOCK();
   ctx->closed = 1;
   if (rc != 0) {
     set_error_cstr(ctx, "Context handle not found");
@@ -251,28 +286,28 @@ wasmoffice_status_t wasmoffice_context_close(wasmoffice_context_t *ctx) {
   return WASMOFFICE_OK;
 }
 
-void wasmoffice_context_free(wasmoffice_context_t *ctx) {
+WASMOFFICE_API void wasmoffice_context_free(wasmoffice_context_t *ctx) {
   if (ctx == NULL) {
     return;
   }
   if (ctx->handle_id > 0) {
-    pthread_mutex_lock(&g_mbt_lock);
+    WO_LOCK();
     wo_mbt_ctx_destroy(ctx->handle_id);
-    pthread_mutex_unlock(&g_mbt_lock);
+    WO_UNLOCK();
     ctx->handle_id = 0;
   }
   clear_error(ctx);
   free(ctx);
 }
 
-int32_t wasmoffice_context_is_closed(const wasmoffice_context_t *ctx) {
+WASMOFFICE_API int32_t wasmoffice_context_is_closed(const wasmoffice_context_t *ctx) {
   if (ctx == NULL || ctx->closed) {
     return 1;
   }
   return 0;
 }
 
-wasmoffice_status_t wasmoffice_add_font(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_add_font(
     wasmoffice_context_t *ctx,
     const uint8_t *font_ptr,
     size_t font_len,
@@ -304,17 +339,17 @@ wasmoffice_status_t wasmoffice_add_font(
     set_error_cstr(ctx, "Font input exceeds byte budget");
     return WASMOFFICE_ERR_BUDGET_EXCEEDED;
   }
-  pthread_mutex_lock(&g_mbt_lock);
+  WO_LOCK();
   moonbit_bytes_t font_b = make_mbt_bytes(font_ptr, font_len);
   if (font_b == NULL) {
-    pthread_mutex_unlock(&g_mbt_lock);
+    WO_UNLOCK();
     set_error_cstr(ctx, "Failed to allocate MoonBit font buffer");
     return WASMOFFICE_ERR_INTERNAL;
   }
   moonbit_bytes_t id_b = make_mbt_bytes(id_ptr, id_len);
   if (id_b == NULL) {
     moonbit_decref(font_b);
-    pthread_mutex_unlock(&g_mbt_lock);
+    WO_UNLOCK();
     set_error_cstr(ctx, "Failed to allocate MoonBit font identity buffer");
     return WASMOFFICE_ERR_INTERNAL;
   }
@@ -325,11 +360,11 @@ wasmoffice_status_t wasmoffice_add_font(
   if (res != NULL) {
     moonbit_decref(res);
   }
-  pthread_mutex_unlock(&g_mbt_lock);
+  WO_UNLOCK();
   return status;
 }
 
-wasmoffice_status_t wasmoffice_call(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_call(
     wasmoffice_context_t *ctx,
     const uint8_t *req_ptr,
     size_t req_len,
@@ -375,13 +410,13 @@ wasmoffice_status_t wasmoffice_call(
     total += alen;
   }
 
-  pthread_mutex_lock(&g_mbt_lock);
+  WO_LOCK();
   wo_mbt_stage_begin();
   for (size_t i = 0; i < attachment_count; ++i) {
     moonbit_bytes_t ab = make_mbt_bytes(attachments[i].ptr, attachments[i].len);
     if (ab == NULL) {
       wo_mbt_stage_clear();
-      pthread_mutex_unlock(&g_mbt_lock);
+      WO_UNLOCK();
       set_error_cstr(ctx, "Failed to allocate MoonBit attachment buffer");
       return WASMOFFICE_ERR_INTERNAL;
     }
@@ -389,7 +424,7 @@ wasmoffice_status_t wasmoffice_call(
     moonbit_decref(ab);
     if (rc != 0) {
       wo_mbt_stage_clear();
-      pthread_mutex_unlock(&g_mbt_lock);
+      WO_UNLOCK();
       set_error_cstr(ctx, "Cumulative attachment bytes exceed input budget");
       return WASMOFFICE_ERR_BUDGET_EXCEEDED;
     }
@@ -397,7 +432,7 @@ wasmoffice_status_t wasmoffice_call(
   moonbit_bytes_t req_b = make_mbt_bytes(req_ptr, req_len);
   if (req_b == NULL) {
     wo_mbt_stage_clear();
-    pthread_mutex_unlock(&g_mbt_lock);
+    WO_UNLOCK();
     set_error_cstr(ctx, "Failed to allocate MoonBit request buffer");
     return WASMOFFICE_ERR_INTERNAL;
   }
@@ -407,11 +442,11 @@ wasmoffice_status_t wasmoffice_call(
   if (res != NULL) {
     moonbit_decref(res);
   }
-  pthread_mutex_unlock(&g_mbt_lock);
+  WO_UNLOCK();
   return status;
 }
 
-wasmoffice_status_t wasmoffice_take_output(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_take_output(
     wasmoffice_context_t *ctx,
     int32_t slot,
     wasmoffice_owned_bytes_t *out_bytes,
@@ -434,17 +469,17 @@ wasmoffice_status_t wasmoffice_take_output(
   if (slot < 0) {
     return WASMOFFICE_OK;
   }
-  pthread_mutex_lock(&g_mbt_lock);
+  WO_LOCK();
   moonbit_bytes_t res = wo_mbt_ctx_take_output(ctx->handle_id, slot);
   if (res == NULL) {
-    pthread_mutex_unlock(&g_mbt_lock);
+    WO_UNLOCK();
     set_error_cstr(ctx, "MoonBit returned NULL output");
     return WASMOFFICE_ERR_INTERNAL;
   }
   int32_t total_len = Moonbit_array_length(res);
   if (total_len < 1) {
     moonbit_decref(res);
-    pthread_mutex_unlock(&g_mbt_lock);
+    WO_UNLOCK();
     set_error_cstr(ctx, "MoonBit returned empty output response");
     return WASMOFFICE_ERR_INTERNAL;
   }
@@ -467,11 +502,11 @@ wasmoffice_status_t wasmoffice_take_output(
     status = WASMOFFICE_ERR_INTERNAL;
   }
   moonbit_decref(res);
-  pthread_mutex_unlock(&g_mbt_lock);
+  WO_UNLOCK();
   return status;
 }
 
-wasmoffice_status_t wasmoffice_last_error(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_last_error(
     const wasmoffice_context_t *ctx,
     const uint8_t **out_ptr,
     size_t *out_len) {
@@ -483,7 +518,7 @@ wasmoffice_status_t wasmoffice_last_error(
   return WASMOFFICE_OK;
 }
 
-void wasmoffice_bytes_free(wasmoffice_owned_bytes_t *bytes) {
+WASMOFFICE_API void wasmoffice_bytes_free(wasmoffice_owned_bytes_t *bytes) {
   if (bytes == NULL) {
     return;
   }

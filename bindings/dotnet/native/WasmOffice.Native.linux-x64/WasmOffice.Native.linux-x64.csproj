@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageId>WasmOffice.Native.linux-x64</PackageId>
+    <Version>0.0.5</Version>
+    <Authors>WasmOffice contributors</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://wasmoffice.dev</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/elliothux/wasmoffice</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>wasmoffice;native;linux-x64</PackageTags>
+    <Description>Prebuilt linux-x64 native runtime (libwasmoffice_native.so) for the WasmOffice .NET SDK.</Description>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\..\..\LICENSE" Pack="true" PackagePath="\" />
+    <None Include="$(NativeLibPath)" Pack="true" PackagePath="runtimes\linux-x64\native\libwasmoffice_native.so" Condition="'$(NativeLibPath)' != ''" />
+  </ItemGroup>
+</Project>

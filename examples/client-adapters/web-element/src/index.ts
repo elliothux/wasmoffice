@@ -2,7 +2,7 @@ export {
   DEFAULT_TAG_NAME,
   WasmOfficeEditorElement,
   registerWasmOfficeEditor,
-} from "./wasmoffice-editor.js";
+} from "@wasmoffice/web-element";
 export type {
   CommandState,
   EditorCommandApi,
@@ -33,9 +33,9 @@ export type {
   WasmOfficeErrorDetail,
   WasmOfficeReadyDetail,
   WebHostPlugin,
-} from "./types.js";
+} from "@wasmoffice/web-element";
 export {
   FORWARDED_CSS_VARS,
   OBSERVED_ATTRIBUTES,
   SLOT_NAMES,
-} from "./types.js";
+} from "@wasmoffice/web-element";

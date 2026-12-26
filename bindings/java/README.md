@@ -1,15 +1,15 @@
-# wasmoffice Java Bindings (JDK 21 FFM)
+# wasmoffice Java Bindings (JDK 22+ FFM)
 
-Thin Java 21 Foreign Function & Memory (`java.lang.foreign`) wrapper over `libwasmoffice_native.{so,dylib,dll}` (`ABI 19`, SDK version `0.0.4`).
+Thin Java 22+ Foreign Function & Memory (`java.lang.foreign`) wrapper over `libwasmoffice_native.{so,dylib,dll}` (`ABI 19`, SDK version `0.0.5`).
 
-- Uses `AutoCloseable` `WasmofficeSession` and typed `record` (`ImportResult`) without JNI C stubs.
-- On JDK 21, compile and run with `--enable-preview --enable-native-access=ALL-UNNAMED`.
+- Uses `AutoCloseable` `WasmOfficeSession` and typed `record` (`ImportResult`) without JNI C stubs.
+- On JDK 22+ (CI pins 25 LTS), compile and run with `--enable-native-access=ALL-UNNAMED` (no `--enable-preview`).
 
 ## Compile & run smoke test
 
 ```bash
 javac --release 21 --enable-preview -d /tmp/wo-java \
-  src/main/java/dev/wasmoffice/*.java src/test/java/dev/wasmoffice/WasmofficeSmokeTest.java
+  src/main/java/dev/wasmoffice/*.java src/test/java/dev/wasmoffice/WasmOfficeSmokeTest.java
 WASMOFFICE_NATIVE_LIB=/path/to/libwasmoffice_native.so \
-  java --enable-preview --enable-native-access=ALL-UNNAMED -cp /tmp/wo-java WasmofficeSmokeTest
+  java --enable-preview --enable-native-access=ALL-UNNAMED -cp /tmp/wo-java WasmOfficeSmokeTest
 ```

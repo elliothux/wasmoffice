@@ -1,6 +1,6 @@
 name = "wasmoffice/collaboration"
 
-version = "0.0.2"
+version = "0.0.5"
 
 license = "Apache-2.0"
 

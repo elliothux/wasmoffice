@@ -10,7 +10,7 @@ import {
   type ElementTheme,
   type EngineMode,
   type SavedDocument,
-} from "./types.js";
+} from "@wasmoffice/web-element";
 
 export interface DemoQueryConfig {
   readonly format: EditorFormat;

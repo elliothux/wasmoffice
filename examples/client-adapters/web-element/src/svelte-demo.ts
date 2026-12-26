@@ -5,11 +5,11 @@ import {
   requireElement,
 } from "./demo-helpers.js";
 import { bindSvelteEditor } from "./svelte-adapter.js";
-import type { ElementTheme } from "./types.js";
+import type { ElementTheme } from "@wasmoffice/web-element";
 import {
   registerWasmOfficeEditor,
   type WasmOfficeEditorElement,
-} from "./wasmoffice-editor.js";
+} from "@wasmoffice/web-element";
 
 registerWasmOfficeEditor();
 

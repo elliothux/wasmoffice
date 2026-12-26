@@ -268,7 +268,7 @@ infisical secrets-manager secrets create \
   "MOONCAKES_CREDENTIALS_JSON=@${HOME}/.moon/credentials.json"
 ```
 
-### 3.4 下游分发仓 Fine-grained PAT（`wasmoffice-release` / `prod`：`RELEASE_REPOS_PAT`）
+### 3.4 下游分发仓 Fine-grained PAT（`wasmoffice-release` / `prod`：`WASMOFFICE_GITHUB_DISTRIBUTION_REPOS_WRITE_PAT`）
 
 - [ ] 打开 `https://github.com/settings/personal-access-tokens/new`。
 - [ ] 逐项配置：
@@ -280,7 +280,7 @@ infisical secrets-manager secrets create \
     - `elliothux/scoop-bucket`
     - `elliothux/wasmoffice-swift`
   - Repository permissions：**Contents** 设为 `Read and write`（`Metadata` 自动为 `Read-only`）
-- [ ] 生成后直接粘贴到 Infisical **`wasmoffice-release` → `Production (prod)` → `/`**，键名 `RELEASE_REPOS_PAT`。
+- [ ] 生成后直接粘贴到 Infisical **`wasmoffice-release` → `Production (prod)` → `/`**，键名 `WASMOFFICE_GITHUB_DISTRIBUTION_REPOS_WRITE_PAT`。
 
 ### 3.5 Winget Classic PAT（`wasmoffice-release` / `prod`：`WINGET_PAT`）
 
@@ -306,10 +306,10 @@ infisical secrets-manager secrets create \
 - [ ] 将确认后的值直接粘贴到 Infisical **`wasmoffice-release` → `Production (prod)` → `/`**，键名 `NPM_TOKEN`。
 - **注意**：当前线上 `release.yml` 仍读取旧 GitHub Secret，本步骤完成后**不要删除** GitHub 仓库级 `NPM_TOKEN`。
 
-### 3.8 私有测试仓 Token（`wasmoffice-ci` / `prod`：`TEST_LAB_TOKEN`）
+### 3.8 私有测试仓 Token（`wasmoffice-ci` / `prod`：`WASMOFFICE_GITHUB_TEST_REPO_READ_PAT`）
 
 - [ ] 确认维护者是否保留现有 PAT 或新建 Fine-grained PAT（仅限仓库 `elliothux/wasmoffice-test`，权限 `Contents: Read-only`、`Metadata: Read-only`，建议 90 天或 1 年到期前轮换）。
-- [ ] 将值直接粘贴到 Infisical **`wasmoffice-ci` → `Production (prod)` → `/`**，键名 `TEST_LAB_TOKEN`。
+- [ ] 将值直接粘贴到 Infisical **`wasmoffice-ci` → `Production (prod)` → `/`**，键名 `WASMOFFICE_GITHUB_TEST_REPO_READ_PAT`。
 - **注意**：当前线上 `ci.yml` 仍读取旧 GitHub Secret，本步骤完成后**不要删除** GitHub 仓库级 `TEST_LAB_TOKEN`。
 
 ---
@@ -401,7 +401,7 @@ infisical secrets-manager secrets --projectId="$INFISICAL_CI_PROJECT_ID" --env=p
 - [ ] `MAVEN_GPG_PRIVATE_KEY`
 - [ ] `MAVEN_GPG_PASSPHRASE`
 - [ ] `MOONCAKES_CREDENTIALS_JSON`
-- [ ] `RELEASE_REPOS_PAT`
+- [ ] `WASMOFFICE_GITHUB_DISTRIBUTION_REPOS_WRITE_PAT`
 - [ ] `WINGET_PAT`
 - [ ] `CARGO_REGISTRY_TOKEN`
 - [ ] `NPM_TOKEN`
@@ -409,7 +409,7 @@ infisical secrets-manager secrets --projectId="$INFISICAL_CI_PROJECT_ID" --env=p
 
 **`wasmoffice-ci`（`prod` / `/`）— 1 个必需：**
 
-- [ ] `TEST_LAB_TOKEN`
+- [ ] `WASMOFFICE_GITHUB_TEST_REPO_READ_PAT`
 
 完成后，请向维护者汇报：
 1. 第一部分 2 个 Infisical 项目、2 个 OIDC Machine Identity（确认已移除 Universal Auth 并绑定不可变 Subject 前缀与 `job_workflow_ref`）及 GitHub Variables 列表；

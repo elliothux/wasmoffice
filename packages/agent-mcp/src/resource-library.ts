@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { AgentError } from "@wasmoffice/agent-core";
 import { defaultSkillsDir } from "./skills-fs.js";
@@ -236,26 +235,11 @@ function parseTarFiles(tgzBytes: Buffer): Map<string, Buffer> {
 }
 
 function defaultKubaiArchivePath(): string | undefined {
-  const thisDir = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = [
-    path.resolve(
-      thisDir,
-      "../../../references/kubai-icons/kubai-icons-static-0.5.1.tgz",
-    ),
-    path.resolve(
-      thisDir,
-      "../../references/kubai-icons/kubai-icons-static-0.5.1.tgz",
-    ),
-    path.resolve(
-      process.cwd(),
-      "references/kubai-icons/kubai-icons-static-0.5.1.tgz",
-    ),
-    path.resolve(
-      process.cwd(),
-      "../references/kubai-icons/kubai-icons-static-0.5.1.tgz",
-    ),
-  ];
-  return candidates.find((p) => existsSync(p));
+  const configured = process.env.WASMOFFICE_KUBAI_ARCHIVE?.trim();
+  if (configured && existsSync(configured)) {
+    return configured;
+  }
+  return undefined;
 }
 
 function normalizeHex6(raw: string): string {

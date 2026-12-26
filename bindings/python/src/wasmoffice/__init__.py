@@ -1,4 +1,4 @@
-"""Public Python SDK interface for wasmoffice (ABI 19, SDK 0.0.4)."""
+"""Public Python SDK interface for WasmOffice (ABI 19, SDK 0.0.5)."""
 
 from . import protocol_generated as protocol
 from ._native import EXPECTED_ABI_VERSION, EXPECTED_SDK_VERSION, WASMOFFICE_INPUT_BYTE_BUDGET
@@ -17,7 +17,7 @@ from .errors import (
     NotFoundError,
     OutputError,
     ProtectionError,
-    WasmofficeError,
+    WasmOfficeError,
 )
 from .session import (
     BytesRangeReader,
@@ -35,7 +35,7 @@ from .session import (
     verify_output_bytes,
 )
 
-__version__ = EXPECTED_SDK_VERSION
+__version__ = "0.0.5"
 
 __all__ = [
     "BudgetExceededError",
@@ -60,7 +60,7 @@ __all__ = [
     "ProtectionError",
     "RangeReader",
     "WASMOFFICE_INPUT_BYTE_BUDGET",
-    "WasmofficeError",
+    "WasmOfficeError",
     "__version__",
     "atomic_write_bytes",
     "create_document",

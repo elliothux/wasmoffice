@@ -87,7 +87,7 @@ export interface WriteDocumentBytesResult {
   readonly revision: number;
 }
 
-export interface WasmofficeLiveHubOptions {
+export interface WasmOfficeLiveHubOptions {
   readonly skillsDir?: string | undefined;
   readonly clock?: (() => string) | undefined;
 }
@@ -243,13 +243,13 @@ function toPosixRelative(rootDir: string, filePath: string): string {
  * Tracks per-session DSH WasmOffice runtimes, incrementally compiled PPTX deck
  * previews, live editing activity, and SSE fan-out subscribers.
  */
-export class WasmofficeLiveHub {
+export class WasmOfficeLiveHub {
   private readonly buckets = new Map<string, SessionBucket>();
   private readonly clock: () => string;
   private readonly skillsDir: string | undefined;
   private skillRegistry: SkillRegistry | undefined;
 
-  constructor(options: WasmofficeLiveHubOptions = {}) {
+  constructor(options: WasmOfficeLiveHubOptions = {}) {
     this.clock = options.clock ?? (() => new Date().toISOString());
     this.skillsDir = options.skillsDir;
   }

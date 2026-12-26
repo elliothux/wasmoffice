@@ -20,8 +20,17 @@ examples/client-adapters/flutter-host/.dart_tool/
 bindings/dart/.dart_tool/
 bindings/dotnet/bin/
 bindings/dotnet/obj/
+bindings/dotnet/native/**/bin/
+bindings/dotnet/native/**/obj/
 bindings/dotnet/tests/bin/
 bindings/dotnet/tests/obj/
+bindings/java/target/
+bindings/elixir/_build/
+bindings/elixir/deps/
+bindings/elixir/priv/
+bindings/ruby/lib/wasmoffice/native/
 bindings/python/**/__pycache__/
 bindings/python/.mypy_cache/
 bindings/python/.pytest_cache/
+*.gem
+*.nupkg

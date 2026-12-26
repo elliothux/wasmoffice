@@ -105,7 +105,7 @@ func main() {
     installCmd: "swift package add-dependency https://github.com/elliothux/wasmoffice-swift",
     language: "swift",
     code: `import Foundation
-import Wasmoffice
+import WasmOffice
 
 let doc = try Docx.open("template.docx")
 defer { doc.close() }
@@ -131,9 +131,9 @@ try (var doc = Docx.open(Path.of("template.docx"))) {
   {
     id: "csharp",
     label: "C#",
-    installCmd: "dotnet add package Wasmoffice",
+    installCmd: "dotnet add package WasmOffice",
     language: "csharp",
-    code: `using Wasmoffice;
+    code: `using WasmOffice;
 
 using var doc = Docx.Open("template.docx");
 doc.FillTemplate(new Dictionary<string, object> {
@@ -164,7 +164,7 @@ Future<void> main() async {
     language: "ruby",
     code: `require "wasmoffice"
 
-Wasmoffice::Docx.open("template.docx") do |doc|
+WasmOffice::Docx.open("template.docx") do |doc|
   doc.fill_template(client: "Nova Labs", date: "2026-12-21")
   File.binwrite("output.pdf", doc.export_pdf)
 end`,
@@ -175,7 +175,7 @@ end`,
     installCmd: '{:wasmoffice, "~> 1.0"}',
     installPrefix: "mix.exs",
     language: "elixir",
-    code: `alias Wasmoffice.Docx
+    code: `alias WasmOffice.Docx
 
 {:ok, pdf} =
   Docx.open!("template.docx")

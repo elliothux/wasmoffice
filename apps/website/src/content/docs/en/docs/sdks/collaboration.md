@@ -15,7 +15,7 @@ Real-time collaboration ships as two optional, zero-dependency runtime packages 
 ## Install
 
 ```sh
-npm install --save-exact @wasmoffice/collaboration@0.0.4 @wasmoffice/collaboration-server@0.0.4
+npm install --save-exact @wasmoffice/collaboration@0.0.5 @wasmoffice/collaboration-server@0.0.5
 ```
 
 ## Client & React Usage

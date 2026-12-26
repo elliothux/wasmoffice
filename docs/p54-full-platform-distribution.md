@@ -99,7 +99,7 @@
 
 ### 2. PR 门禁（`.github/workflows/ci.yml`）
 
-- 顶层 `permissions` 补充 `id-token: write`；在非 fork 运行条件下，私有 `test-lab` 检出改为通过固定 SHA 的 `Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18`（`method: "oidc"`、`project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}`、`identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}`、`env-slug: "prod"`、可选 `domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}`）在运行时注入 `TEST_LAB_TOKEN`，检出步骤改读 `${{ env.TEST_LAB_TOKEN }}`。
+- 顶层 `permissions` 补充 `id-token: write`；在非 fork 运行条件下，私有 `test-lab` 检出改为通过固定 SHA 的 `Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18`（`method: "oidc"`、`project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}`、`identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}`、`env-slug: "prod"`、可选 `domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}`）在运行时注入 `WASMOFFICE_GITHUB_TEST_REPO_READ_PAT`，检出步骤改读 `${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}`。
 - 在 `build-and-prepare` 中加入统一版本检查脚本、`WasmOffice` 命名残留检查与 `packages/web-element` 构建测试。
 - 新增 `native-matrix` job，并行运行在 4 个 GitHub 托管 runner：
   - `ubuntu-24.04`（`linux-x64`）
@@ -130,7 +130,7 @@ validate-release (校验 tag、PR CI、全仓版本号与 ABI 一致)
 
 - 顶层 `permissions` 补充 `contents: write`、`id-token: write`、`attestations: write`。
 - 所有发布 job 绑定 GitHub Environment `release`（建议开启人工审批并限制仅允许 `release` 分支与 `v*` tag）。
-- 统一通过 **Infisical** 管理全部静态密钥，GitHub Secrets 不再保存长期凭据：需要静态密钥的 job（`publish-npm` 新包首版临时令牌、`publish-mooncakes`、`publish-crates` 新 crate 首版临时令牌、`publish-maven`、`publish-go-swift-tags`、`publish-cli-managers`）在 `environment: release` 下通过固定 SHA 的 `Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18`（`method: "oidc"`、`project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}`、`identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}`、`env-slug: "prod"`、可选 `domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}`）按运行时环境变量注入；7 个支持 Trusted Publishing 的注册表（`npm`、`PyPI`、`NuGet`、`crates.io`、`pub.dev`、`RubyGems`、`Hex.pm`）直接使用 GitHub Actions OIDC。CI 与 Release 切换验证通过后，移除旧仓库级 GitHub Secrets `TEST_LAB_TOKEN` 与 `NPM_TOKEN`。
+- 统一通过 **Infisical** 管理全部静态密钥，GitHub Secrets 不再保存长期凭据：需要静态密钥的 job（`publish-npm` 新包首版临时令牌、`publish-mooncakes`、`publish-crates` 新 crate 首版临时令牌、`publish-maven`、`publish-go-swift-tags` 与 `publish-cli-managers` 使用 `WASMOFFICE_GITHUB_DISTRIBUTION_REPOS_WRITE_PAT` 及 `WINGET_PAT`）在 `environment: release` 下通过固定 SHA 的 `Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18`（`method: "oidc"`、`project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}`、`identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}`、`env-slug: "prod"`、可选 `domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}`）按运行时环境变量注入；7 个支持 Trusted Publishing 的注册表（`npm`、`PyPI`、`NuGet`、`crates.io`、`pub.dev`、`RubyGems`、`Hex.pm`）直接使用 GitHub Actions OIDC。CI 与 Release 切换验证通过后，移除旧仓库级 GitHub Secrets `TEST_LAB_TOKEN` 与 `NPM_TOKEN`。
 - 保留 `workflow_dispatch` 默认 `dry_run=true` 演练模式；每个渠道先查远端是否已存在 `X.Y.Z`，支持单渠道失败后幂等重跑。
 - 顺带更新 [p52-collaboration-service.md](implemented/p52-collaboration-service.md) 中类似官方镜像名的 `docker run` 示例，改为“从参考 `Dockerfile` 自建”。
 

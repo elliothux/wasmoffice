@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackageId>WasmOffice</PackageId>
+    <Version>0.0.5</Version>
+    <Authors>WasmOffice contributors</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://wasmoffice.dev</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/elliothux/wasmoffice</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>wasmoffice;office;docx;xlsx;pptx;pdf;native</PackageTags>
+    <Description>.NET P/Invoke SafeHandle bindings for the WasmOffice native C ABI (ABI 19).</Description>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**\*;native\**\*</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

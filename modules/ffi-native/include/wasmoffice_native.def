@@ -1,0 +1,14 @@
+LIBRARY wasmoffice_native
+EXPORTS
+    wasmoffice_abi_version
+    wasmoffice_sdk_version
+    wasmoffice_init
+    wasmoffice_context_new
+    wasmoffice_context_close
+    wasmoffice_context_free
+    wasmoffice_context_is_closed
+    wasmoffice_add_font
+    wasmoffice_call
+    wasmoffice_take_output
+    wasmoffice_last_error
+    wasmoffice_bytes_free

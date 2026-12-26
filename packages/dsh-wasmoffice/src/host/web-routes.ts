@@ -11,7 +11,7 @@ import {
   type LiveSseEvent,
 } from "../live-protocol.js";
 import type { DshConnectionTrust, DshWebPeer } from "./dsh-host-types.js";
-import type { WasmofficeLiveHub } from "./live-hub.js";
+import type { WasmOfficeLiveHub } from "./live-hub.js";
 
 const LOOPBACK_IPS: ReadonlySet<string> = new Set([
   "127.0.0.1",
@@ -46,8 +46,8 @@ interface AllowedAssetEntry {
   readonly contentType: string;
 }
 
-export interface WasmofficeWebRouterOptions {
-  readonly liveHub: WasmofficeLiveHub;
+export interface WasmOfficeWebRouterOptions {
+  readonly liveHub: WasmOfficeLiveHub;
   readonly resolveWorkspaceRoot: (
     sessionId: string,
   ) => Promise<string | undefined> | string | undefined;
@@ -218,8 +218,8 @@ function writeSseEvent(response: ServerResponse, event: LiveSseEvent): void {
 /**
  * Create the `/wasmoffice-api` HTTP/SSE/asset handler behind DSH's admission fence.
  */
-export function createWasmofficeWebHandler(
-  options: WasmofficeWebRouterOptions,
+export function createWasmOfficeWebHandler(
+  options: WasmOfficeWebRouterOptions,
 ) {
   const assetAllowlist = buildAssetAllowlist();
 

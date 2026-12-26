@@ -13,8 +13,8 @@ import type {
   DshClientPanelDescriptor,
   DshToolCallContext,
   DshToolResult,
-  DshWasmofficePluginHandle,
-  DshWasmofficePluginOptions,
+  DshWasmOfficePluginHandle,
+  DshWasmOfficePluginOptions,
 } from "./types.js";
 
 import {
@@ -161,7 +161,7 @@ function combineSignals(
 function buildDshTool(
   descriptor: ProjectedToolDescriptor,
   prefixedName: string,
-  options: DshWasmofficePluginOptions,
+  options: DshWasmOfficePluginOptions,
   activationGate: DshActivationGate,
   destructiveSet: ReadonlySet<string>,
   approvalHandler: DshApprovalHandler | undefined,
@@ -309,9 +309,9 @@ function buildDshTool(
  * Create and register the decoupled DSH WasmOffice plugin (`wasmoffice-skills`
  * and `wasmoffice-tools`) over a `ToolCatalog` and DSH host context.
  */
-export function createDshWasmofficePlugin(
-  options: DshWasmofficePluginOptions,
-): DshWasmofficePluginHandle {
+export function createDshWasmOfficePlugin(
+  options: DshWasmOfficePluginOptions,
+): DshWasmOfficePluginHandle {
   const { context, catalog } = options;
   const prefix = options.toolPrefix ?? DEFAULT_TOOL_PREFIX;
   const delayedDisclosure = options.delayedDisclosure ?? true;

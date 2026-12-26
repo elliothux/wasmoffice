@@ -7,17 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run npm publish --dry-run instead of publishing"
+        description: "Run dry-run packaging/validation instead of publishing"
         required: false
         type: boolean
         default: true
 
 permissions:
-  contents: read
+  contents: write
   packages: read
   actions: read
   pull-requests: read
   id-token: write
+  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -25,6 +26,8 @@ concurrency:
 
 env:
   CI: "1"
+  MOONBIT_ARCHIVE_VERSION: "1.0.0-rc3+cb8f75789-nightly"
+  RUST_VERSION: "1.98.0"
 
 defaults:
   run:
@@ -33,10 +36,13 @@ defaults:
 jobs:
   validate-release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.meta.outputs.version }}
       abi: ${{ steps.meta.outputs.abi }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +51,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Validate release identity and PR CI qualification
+      - name: Validate release identity, version sync, naming, and PR CI
         id: meta
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
@@ -60,11 +66,15 @@ jobs:
           fi
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "abi=${abi}" >> "${GITHUB_OUTPUT}"
+          echo "dry_run=${DRY_RUN}" >> "${GITHUB_OUTPUT}"
 
           if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
             echo "Checkout is not clean" >&2
             exit 1
           fi
+
+          moon run tools/sync-versions.mbtx -- --check
+          moon run tools/sync-versions.mbtx -- --check-naming
 
           if [[ "${GITHUB_REF_TYPE}" == "tag" || "${DRY_RUN}" != "true" ]]; then
             if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
@@ -108,24 +118,33 @@ jobs:
             fi
             echo "Verified PR head ${pr_head_sha} passed ci.yml (${ci_pass_count} run(s))."
           fi
-
-          echo "Release target: @wasmoffice/*@${version} (ABI ${abi}, dry_run=${DRY_RUN})"
+          echo "Release target: v${version} (ABI ${abi}, dry_run=${DRY_RUN})"
 
   publish-npm:
     needs: validate-release
+    environment: release
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
     timeout-minutes: 30
     env:
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
-      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           submodules: false
+
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
 
       - uses: actions/cache@v4
         with:
@@ -141,7 +160,7 @@ jobs:
             moon update
           fi
 
-      - name: Build, check, and pack verified SDK archives
+      - name: Build, check, and pack 17 SDK packages
         run: |
           bun install --frozen-lockfile --ignore-scripts
           bun run build
@@ -151,59 +170,29 @@ jobs:
       - name: Configure npm authentication
         if: env.DRY_RUN != 'true'
         run: |
-          if [[ -n "${NODE_AUTH_TOKEN:-}" ]]; then
-            printf '//registry.npmjs.org/:_authToken=%s\n' "${NODE_AUTH_TOKEN}" > "${HOME}/.npmrc"
+          if [[ -n "${NPM_TOKEN:-}" ]]; then
+            printf '//registry.npmjs.org/:_authToken=%s\n' "${NPM_TOKEN}" > "${HOME}/.npmrc"
             chmod 600 "${HOME}/.npmrc"
-            echo "Configured npm token auth from NPM_TOKEN secret."
+            echo "Configured npm token auth from Infisical NPM_TOKEN."
           else
-            echo "NPM_TOKEN is empty; relying on npm OIDC Trusted Publishing (id-token: write)."
+            echo "NPM_TOKEN is empty; relying on npm OIDC Trusted Publishing."
           fi
 
-      - name: Publish 16 SDK & ecosystem packages in dependency order
-        env:
-          SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      - name: Publish 17 @wasmoffice/* packages idempotently
         run: |
           set -euo pipefail
           STAGING="$(mktemp -d)"
           trap 'rm -rf "${STAGING}"' EXIT
-          packages=(wasm web-core ui docx xlsx pptx pdf node react ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
-          if [[ "${DRY_RUN}" != "true" ]]; then
-            published_pkgs=()
-            missing_pkgs=()
-            for name in "${packages[@]}"; do
-              pkg="@wasmoffice/${name}"
-              err_file="${STAGING}/${name}.npm-view.err"
-              if existing="$(npm view "${pkg}@${SDK_VERSION}" version 2>"${err_file}")"; then
-                existing="$(printf '%s' "${existing}" | tr -d '[:space:]')"
-                if [[ "${existing}" == "${SDK_VERSION}" ]]; then
-                  published_pkgs+=("${pkg}")
-                else
-                  echo "Unexpected npm view result for ${pkg}@${SDK_VERSION}: '${existing}'" >&2
-                  exit 1
-                fi
-              else
-                err_text="$(cat "${err_file}")"
-                if [[ "${err_text}" == *"E404"* || "${err_text}" == *"404 Not Found"* || "${err_text}" == *"is not in this registry"* ]]; then
-                  missing_pkgs+=("${pkg}")
-                else
-                  echo "Failed to query npm registry for ${pkg}@${SDK_VERSION}: ${err_text}" >&2
-                  exit 1
-                fi
-              fi
-            done
-            if [[ ${#published_pkgs[@]} -gt 0 && ${#missing_pkgs[@]} -gt 0 ]]; then
-              echo "Refusing mixed-version publish for ${SDK_VERSION}." >&2
-              echo "Already published (${#published_pkgs[@]}/${#packages[@]}): ${published_pkgs[*]}" >&2
-              echo "Not yet published (${#missing_pkgs[@]}/${#packages[@]}): ${missing_pkgs[*]}" >&2
-              exit 1
-            fi
-            if [[ ${#published_pkgs[@]} -eq ${#packages[@]} ]]; then
-              echo "=== All ${#packages[@]} @wasmoffice/* packages are already published at ${SDK_VERSION}; skipping publish ==="
-              exit 0
-            fi
-          fi
+          packages=(wasm web-core ui docx xlsx pptx pdf node react web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
           for name in "${packages[@]}"; do
             pkg="@wasmoffice/${name}"
+            if [[ "${DRY_RUN}" != "true" ]]; then
+              existing="$(npm view "${pkg}@${SDK_VERSION}" version 2>/dev/null | tr -d '[:space:]' || true)"
+              if [[ "${existing}" == "${SDK_VERSION}" ]]; then
+                echo "=== Already published ${pkg}@${SDK_VERSION}; skipping ==="
+                continue
+              fi
+            fi
             tgz="${PWD}/.temp/p24/tarballs/wasmoffice-${name}-${SDK_VERSION}.tgz"
             test -f "${tgz}"
             dir="${STAGING}/${name}"
@@ -229,3 +218,841 @@ jobs:
       - name: Clean up npmrc
         if: always()
         run: rm -f "${HOME}/.npmrc"
+
+  publish-mooncakes:
+    needs: validate-release
+    environment: release
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+    timeout-minutes: 30
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+
+      - name: Publish 8 public MoonBit modules in topological order
+        run: |
+          set -euo pipefail
+          mkdir -p "${MOON_HOME}"
+          trap 'rm -f "${MOON_HOME}/credentials.json"' EXIT
+          if [[ "${DRY_RUN}" != "true" ]]; then
+            test -n "${MOONCAKES_CREDENTIALS_JSON:-}"
+            printf '%s\n' "${MOONCAKES_CREDENTIALS_JSON}" > "${MOON_HOME}/credentials.json"
+            chmod 600 "${MOON_HOME}/credentials.json"
+          fi
+          moon update
+          layers=(
+            "core"
+            "protocol importers collaboration"
+            "layout"
+            "formats"
+            "sdk"
+            "bridge"
+          )
+          for layer in "${layers[@]}"; do
+            for mod in ${layer}; do
+              if [[ "${DRY_RUN}" == "true" ]]; then
+                echo "=== Dry-run moon publish wasmoffice/${mod}@${SDK_VERSION} ==="
+                (cd "modules/${mod}" && moon publish --dry-run) || (cd "modules/${mod}" && moon check --target wasm-gc --deny-warn)
+              else
+                if curl -fsS "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}/${SDK_VERSION}" >/dev/null 2>&1; then
+                  echo "=== wasmoffice/${mod}@${SDK_VERSION} already published; skipping ==="
+                  continue
+                fi
+                echo "=== Publishing wasmoffice/${mod}@${SDK_VERSION} ==="
+                (cd "modules/${mod}" && moon publish)
+              fi
+            done
+            if [[ "${DRY_RUN}" != "true" ]]; then
+              sleep 10
+              moon update
+            fi
+          done
+
+  build-native-matrix:
+    needs: validate-release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-24.04
+            mb_archive: moonbit-linux-x86_64.tar.gz
+            nfpm_arch: amd64
+            rpm_arch: x86_64
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+            mb_archive: moonbit-linux-aarch64.tar.gz
+            nfpm_arch: arm64
+            rpm_arch: aarch64
+          - platform: darwin-arm64
+            os: macos-15
+            mb_archive: moonbit-darwin-aarch64.tar.gz
+            nfpm_arch: ""
+            rpm_arch: ""
+          - platform: windows-x64
+            os: windows-2025
+            mb_archive: moonbit-windows-x86_64.zip
+            nfpm_arch: ""
+            rpm_arch: ""
+    env:
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Activate MSVC on Windows
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Linux nfpm and pkg-config
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pkg-config
+          nfpm_ver=2.49.2
+          arch="${{ matrix.platform == 'linux-arm64' && 'arm64' || 'x86_64' }}"
+          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${nfpm_ver}/nfpm_${nfpm_ver}_Linux_${arch}.tar.gz" -o /tmp/nfpm.tar.gz
+          mkdir -p /tmp/nfpm && tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm
+          sudo install -m 0755 /tmp/nfpm/nfpm /usr/local/bin/nfpm
+          rm -rf /tmp/nfpm /tmp/nfpm.tar.gz
+
+      - name: Install MoonBit toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          encoded="${MOONBIT_ARCHIVE_VERSION//+/%2B}"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            moon_home_win="${RUNNER_TEMP}\\moon"
+            moon_home_posix="$(cygpath -u "${moon_home_win}")"
+            core_tar_posix="$(cygpath -u "${RUNNER_TEMP}")/core.tar.gz"
+            zip_win="${RUNNER_TEMP}\\moonbit.zip"
+            zip_posix="$(cygpath -u "${zip_win}")"
+            mkdir -p "${moon_home_posix}/lib"
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/${encoded}/${{ matrix.mb_archive }}" -o "${zip_posix}"
+            powershell -NoProfile -Command "Expand-Archive -LiteralPath '${zip_win}' -DestinationPath '${moon_home_win}' -Force"
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-${encoded}.tar.gz" -o "${core_tar_posix}"
+            tar --force-local -xzf "${core_tar_posix}" -C "${moon_home_posix}/lib"
+            echo "MOON_HOME=${moon_home_win}" >> "${GITHUB_ENV}"
+            echo "${moon_home_win}\\bin" >> "${GITHUB_PATH}"
+          else
+            moon_home="${RUNNER_TEMP}/moon"
+            mkdir -p "${moon_home}/lib"
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/${encoded}/${{ matrix.mb_archive }}" -o "${RUNNER_TEMP}/moonbit.tar.gz"
+            tar -xzf "${RUNNER_TEMP}/moonbit.tar.gz" -C "${moon_home}"
+            chmod +x "${moon_home}/bin/"*
+            if [ -f "${moon_home}/bin/internal/tcc" ]; then chmod +x "${moon_home}/bin/internal/tcc"; fi
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-${encoded}.tar.gz" -o "${RUNNER_TEMP}/core.tar.gz"
+            tar -xzf "${RUNNER_TEMP}/core.tar.gz" -C "${moon_home}/lib"
+            echo "MOON_HOME=${moon_home}" >> "${GITHUB_ENV}"
+            echo "${moon_home}/bin" >> "${GITHUB_PATH}"
+          fi
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.0"
+
+      - name: Build native library, CLI, packages, and macOS XCFramework
+        shell: bash
+        run: |
+          set -euo pipefail
+          moon update
+          moon run tools/build-native.mbtx
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            repo_native="$(cygpath -m "${PWD}")"
+          else
+            repo_native="${PWD}"
+          fi
+          out_dir="${repo_native}/modules/ffi-native/_build/native/release"
+          export WASMOFFICE_NATIVE_LIB_DIR="${out_dir}"
+          cargo build --release --locked --manifest-path native/Cargo.toml
+
+          dist="${repo_native}/.temp/release-assets/${{ matrix.platform }}"
+          native_stage="${repo_native}/.temp/stage-native"
+          cli_stage="${repo_native}/.temp/stage-cli"
+          rm -rf "${dist}" "${native_stage}" "${cli_stage}"
+          mkdir -p "${dist}" "${native_stage}/lib" "${native_stage}/include" "${cli_stage}"
+
+          cp modules/ffi-native/include/wasmoffice.h "${native_stage}/include/"
+          cp LICENSE bindings/python/NOTICE "${native_stage}/"
+          cp LICENSE bindings/python/NOTICE "${cli_stage}/"
+
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            cp "${out_dir}/wasmoffice_native.lib" "${out_dir}/wasmoffice_native.dll" "${out_dir}/wasmoffice_native.dll.lib" "${native_stage}/lib/"
+            cp native/target/release/wasmoffice.exe "${cli_stage}/"
+            powershell -NoProfile -Command "Compress-Archive -Path '${native_stage}/*' -DestinationPath '${dist}/wasmoffice-native-${{ matrix.platform }}.zip' -Force"
+            powershell -NoProfile -Command "Compress-Archive -Path '${cli_stage}/*' -DestinationPath '${dist}/wasmoffice-cli-${{ matrix.platform }}.zip' -Force"
+            cp "${out_dir}/wasmoffice_native.dll" "${dist}/wasmoffice_native.dll"
+          elif [[ "${{ runner.os }}" == "macOS" ]]; then
+            cp "${out_dir}/libwasmoffice_native.a" "${out_dir}/libwasmoffice_native.dylib" "${native_stage}/lib/"
+            cp native/target/release/wasmoffice "${cli_stage}/"
+            tar -czf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" -C "${native_stage}" .
+            tar -czf "${dist}/wasmoffice-cli-${{ matrix.platform }}.tar.gz" -C "${cli_stage}" .
+            cp "${out_dir}/libwasmoffice_native.dylib" "${dist}/libwasmoffice_native.dylib"
+            bash bindings/swift/scripts/package-xcframework.sh "${SDK_VERSION}" "${out_dir}/libwasmoffice_native.a" "${dist}"
+          else
+            cp "${out_dir}/libwasmoffice_native.a" "${out_dir}/libwasmoffice_native.so" "${native_stage}/lib/"
+            cp native/target/release/wasmoffice "${cli_stage}/"
+            tar -czf "${dist}/wasmoffice-native-${{ matrix.platform }}.tar.gz" -C "${native_stage}" .
+            tar -czf "${dist}/wasmoffice-cli-${{ matrix.platform }}.tar.gz" -C "${cli_stage}" .
+            cp "${out_dir}/libwasmoffice_native.so" "${dist}/libwasmoffice_native.so"
+            sed -e "s|\${NFPM_ARCH}|${{ matrix.nfpm_arch }}|g" \
+                -e "s|\${SDK_VERSION}|${SDK_VERSION}|g" \
+                -e "s|\${CLI_BIN}|${cli_stage}/wasmoffice|g" \
+                packaging/nfpm.yaml > .temp/nfpm.yaml
+            nfpm package --config .temp/nfpm.yaml --packager deb --target "${dist}/wasmoffice_${SDK_VERSION}_${{ matrix.nfpm_arch }}.deb"
+            nfpm package --config .temp/nfpm.yaml --packager rpm --target "${dist}/wasmoffice-${SDK_VERSION}-1.${{ matrix.rpm_arch }}.rpm"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-native-${{ matrix.platform }}
+          retention-days: 2
+          path: .temp/release-assets/${{ matrix.platform }}
+
+  publish-github-release:
+    needs: [validate-release, build-native-matrix]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-native-*
+          path: .temp/all-platforms
+          merge-multiple: false
+
+      - name: Assemble release assets and SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          mkdir -p .temp/gh-release
+          for plat in linux-x64 linux-arm64 darwin-arm64 windows-x64; do
+            src=".temp/all-platforms/release-native-${plat}"
+            find "${src}" -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} .temp/gh-release/ \;
+          done
+          (cd .temp/gh-release && sha256sum * | sort -k2 > SHA256SUMS.txt)
+          cat .temp/gh-release/SHA256SUMS.txt
+
+      - name: Attest build provenance
+        if: env.DRY_RUN != 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            .temp/gh-release/*.tar.gz
+            .temp/gh-release/*.zip
+            .temp/gh-release/*.deb
+            .temp/gh-release/*.rpm
+
+      - name: Create or update GitHub Release v${{ needs.validate-release.outputs.version }}
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          tag="v${SDK_VERSION}"
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${tag}" .temp/gh-release/* --clobber --repo "${GITHUB_REPOSITORY}"
+          else
+            notes="docs/releases/${SDK_VERSION}.md"
+            if [[ -f "${notes}" ]]; then
+              gh release create "${tag}" .temp/gh-release/* --title "WasmOffice ${tag}" --notes-file "${notes}" --repo "${GITHUB_REPOSITORY}"
+            else
+              gh release create "${tag}" .temp/gh-release/* --title "WasmOffice ${tag}" --generate-notes --repo "${GITHUB_REPOSITORY}"
+            fi
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          retention-days: 2
+          path: .temp/gh-release/SHA256SUMS.txt
+
+  publish-pypi:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-native-*
+          path: .temp/all-platforms
+      - name: Build 4 platform wheels and sdist
+        run: |
+          set -euo pipefail
+          mkdir -p dist-pypi
+          python3 bindings/python/scripts/build_wheel.py --sdist --out-dir dist-pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_x86_64 --native-lib .temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so --out-dir dist-pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_aarch64 --native-lib .temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so --out-dir dist-pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag macosx_13_0_arm64 --native-lib .temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib --out-dir dist-pypi
+          python3 bindings/python/scripts/build_wheel.py --platform-tag win_amd64 --native-lib .temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll --out-dir dist-pypi
+          ls -lh dist-pypi
+      - name: Publish to PyPI (OIDC)
+        if: env.DRY_RUN != 'true'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist-pypi
+          skip-existing: true
+
+  publish-nuget:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-native-*
+          path: .temp/all-platforms
+      - name: Pack WasmOffice and 4 native packages
+        run: |
+          set -euo pipefail
+          mkdir -p .temp/nupkg
+          dotnet pack bindings/dotnet/WasmOffice.csproj -c Release -o .temp/nupkg
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.linux-x64/WasmOffice.Native.linux-x64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so" -o .temp/nupkg
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.linux-arm64/WasmOffice.Native.linux-arm64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so" -o .temp/nupkg
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.osx-arm64/WasmOffice.Native.osx-arm64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib" -o .temp/nupkg
+          dotnet pack bindings/dotnet/native/WasmOffice.Native.win-x64/WasmOffice.Native.win-x64.csproj -c Release -p:NativeLibPath="${PWD}/.temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll" -o .temp/nupkg
+          ls -lh .temp/nupkg
+      - name: NuGet Login (OIDC)
+        id: nuget_login
+        if: env.DRY_RUN != 'true'
+        continue-on-error: true
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER || 'elliothux' }}
+      - name: NuGet Login Fallback (org profile)
+        id: nuget_login_org
+        if: env.DRY_RUN != 'true' && steps.nuget_login.outputs.NUGET_API_KEY == ''
+        uses: NuGet/login@v1
+        with:
+          user: wasmoffice
+      - name: Push NuGet packages
+        if: env.DRY_RUN != 'true'
+        run: |
+          dotnet nuget push ".temp/nupkg/*.nupkg" \
+            --api-key "${{ steps.nuget_login.outputs.NUGET_API_KEY || steps.nuget_login_org.outputs.NUGET_API_KEY }}" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+
+  publish-crates:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+      - name: Authenticate crates.io OIDC for existing wasmoffice crate
+        id: crates_auth
+        if: env.DRY_RUN != 'true'
+        continue-on-error: true
+        uses: rust-lang/crates-io-auth-action@v1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.0"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: .temp/checksums
+      - name: Populate prebuilt-sha256.txt and publish 5 crates
+        env:
+          CRATES_OIDC_TOKEN: ${{ steps.crates_auth.outputs.token }}
+        run: |
+          set -euo pipefail
+          cp .temp/checksums/SHA256SUMS.txt native/crates/wasmoffice-sys/prebuilt-sha256.txt
+          crates=(wasmoffice-sys wasmoffice-raster wasmoffice-host wasmoffice-cli wasmoffice)
+          for crate in "${crates[@]}"; do
+            if [[ "${DRY_RUN}" == "true" ]]; then
+              echo "=== Dry-run cargo package ${crate} ==="
+              cargo package --manifest-path native/Cargo.toml -p "${crate}" --no-verify --allow-dirty
+              continue
+            fi
+            exists="$(curl -fsS "https://crates.io/api/v1/crates/${crate}/${SDK_VERSION}" 2>/dev/null | jq -r '.version.num // empty' || true)"
+            if [[ "${exists}" == "${SDK_VERSION}" ]]; then
+              echo "=== ${crate}@${SDK_VERSION} already on crates.io; skipping ==="
+              continue
+            fi
+            tok="${CARGO_REGISTRY_TOKEN}"
+            if [[ "${crate}" == "wasmoffice" && -n "${CRATES_OIDC_TOKEN:-}" ]]; then
+              tok="${CRATES_OIDC_TOKEN}"
+            fi
+            echo "=== Publishing ${crate}@${SDK_VERSION} ==="
+            published=0
+            for attempt in 1 2 3 4; do
+              if cargo publish --manifest-path native/Cargo.toml -p "${crate}" --allow-dirty --token "${tok}"; then
+                published=1
+                break
+              fi
+              echo "Attempt ${attempt} failed for ${crate}; retrying in 20s..."
+              sleep 20
+            done
+            if [[ "${published}" -ne 1 ]]; then
+              if [[ "${crate}" == "wasmoffice" && "${tok}" != "${CARGO_REGISTRY_TOKEN}" && -n "${CARGO_REGISTRY_TOKEN:-}" ]]; then
+                echo "OIDC token failed for umbrella crate; retrying with CARGO_REGISTRY_TOKEN..."
+                cargo publish --manifest-path native/Cargo.toml -p "${crate}" --allow-dirty --token "${CARGO_REGISTRY_TOKEN}"
+              else
+                exit 1
+              fi
+            fi
+            sleep 15
+          done
+
+  publish-maven:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+    timeout-minutes: 25
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-native-*
+          path: .temp/all-platforms
+      - name: Build 4 classifier JARs and deploy to Maven Central
+        run: |
+          set -euo pipefail
+          if [[ "${DRY_RUN}" != "true" ]] && curl -fsSI "https://repo1.maven.org/maven2/dev/wasmoffice/wasmoffice/${SDK_VERSION}/wasmoffice-${SDK_VERSION}.pom" >/dev/null 2>&1; then
+            echo "dev.wasmoffice:wasmoffice:${SDK_VERSION} already on Maven Central; skipping."
+            exit 0
+          fi
+          jars_dir="${PWD}/bindings/java/target/native-jars"
+          mkdir -p "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" linux-x86_64 .temp/all-platforms/release-native-linux-x64/libwasmoffice_native.so "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" linux-aarch64 .temp/all-platforms/release-native-linux-arm64/libwasmoffice_native.so "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" osx-aarch64 .temp/all-platforms/release-native-darwin-arm64/libwasmoffice_native.dylib "${jars_dir}"
+          bash bindings/java/scripts/build-classifier-jar.sh "${SDK_VERSION}" windows-x86_64 .temp/all-platforms/release-native-windows-x64/wasmoffice_native.dll "${jars_dir}"
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            mvn -B -f bindings/java/pom.xml -Pattach-natives -DskipTests package
+            exit 0
+          fi
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "${GNUPGHOME}"
+          settings="$(mktemp)"
+          trap 'rm -rf "${GNUPGHOME}" "${settings}"' EXIT
+          printf '%s' "${MAVEN_GPG_PRIVATE_KEY}" | base64 -d | gpg --batch --import
+          cat > "${settings}" <<EOF
+          <settings>
+            <servers>
+              <server>
+                <id>central</id>
+                <username>${MAVEN_CENTRAL_USERNAME}</username>
+                <password>${MAVEN_CENTRAL_PASSWORD}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+          mvn -B -s "${settings}" -f bindings/java/pom.xml -Pattach-natives,release -DskipTests -Dgpg.passphrase="${MAVEN_GPG_PASSPHRASE}" deploy
+
+  publish-pubdev:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "stable"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: .temp/checksums
+      - name: Stage clean copy, inject SHA-256 checksums, and publish to pub.dev (OIDC)
+        run: |
+          set -euo pipefail
+          if [[ "${DRY_RUN}" != "true" ]] && curl -fsS "https://pub.dev/api/packages/wasmoffice/versions/${SDK_VERSION}" >/dev/null 2>&1; then
+            echo "wasmoffice ${SDK_VERSION} already on pub.dev; skipping."
+            exit 0
+          fi
+          stage="$(mktemp -d)"
+          trap 'rm -rf "${stage}"' EXIT
+          cp -R bindings/dart/. "${stage}/pkg"
+          python3 - "${stage}/pkg/lib/src/prebuilt_checksums.dart" <<'PY'
+          import sys
+          from pathlib import Path
+          entries = {}
+          for line in Path(".temp/checksums/SHA256SUMS.txt").read_text().splitlines():
+              parts = line.split()
+              if len(parts) == 2 and parts[1].startswith("wasmoffice-native-"):
+                  entries[parts[1]] = parts[0].lower()
+          lines = ["const Map<String, String> prebuiltArchiveChecksums = <String, String>{"]
+          for k, v in sorted(entries.items()):
+              lines.append(f"  '{k}': '{v}',")
+          lines.append("};\n")
+          Path(sys.argv[1]).write_text("\n".join(lines))
+          PY
+          cd "${stage}/pkg"
+          dart pub get
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            dart pub publish --dry-run
+          else
+            dart pub publish --force
+          fi
+
+  publish-rubygems:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-native-*
+          path: .temp/all-platforms
+      - name: Build universal and 4 platform native gems
+        run: |
+          set -euo pipefail
+          mkdir -p .temp/gems
+          (cd bindings/ruby && gem build wasmoffice.gemspec --output "${GITHUB_WORKSPACE}/.temp/gems/wasmoffice-${SDK_VERSION}.gem")
+          pairs=(
+            "x86_64-linux:linux-x64/libwasmoffice_native.so"
+            "aarch64-linux:linux-arm64/libwasmoffice_native.so"
+            "arm64-darwin:darwin-arm64/libwasmoffice_native.dylib"
+            "x64-mingw-ucrt:windows-x64/wasmoffice_native.dll"
+          )
+          for pair in "${pairs[@]}"; do
+            plat="${pair%%:*}"
+            rel="${pair#*:}"
+            rm -rf bindings/ruby/lib/wasmoffice/native
+            mkdir -p bindings/ruby/lib/wasmoffice/native
+            cp ".temp/all-platforms/release-native-${rel}" bindings/ruby/lib/wasmoffice/native/
+            (cd bindings/ruby && WASMOFFICE_GEM_PLATFORM="${plat}" gem build wasmoffice.gemspec --output "${GITHUB_WORKSPACE}/.temp/gems/wasmoffice-${SDK_VERSION}-${plat}.gem")
+          done
+          rm -rf bindings/ruby/lib/wasmoffice/native
+          ls -lh .temp/gems
+      - name: Configure RubyGems Trusted Publishing (OIDC)
+        if: env.DRY_RUN != 'true'
+        uses: rubygems/configure-rubygems-credentials@v1
+      - name: Push gems to RubyGems
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          existing_json="$(curl -fsS "https://rubygems.org/api/v1/versions/wasmoffice.json" || echo '[]')"
+          for gem_file in .temp/gems/*.gem; do
+            base="$(basename "${gem_file}" .gem)"
+            if [[ "${base}" == "wasmoffice-${SDK_VERSION}" ]]; then
+              plat="ruby"
+            else
+              plat="${base#wasmoffice-${SDK_VERSION}-}"
+            fi
+            already="$(printf '%s' "${existing_json}" | jq -r --arg v "${SDK_VERSION}" --arg p "${plat}" 'any(.[]; .number == $v and .platform == $p)')"
+            if [[ "${already}" == "true" ]]; then
+              echo "=== wasmoffice ${SDK_VERSION} (${plat}) already on RubyGems; skipping ==="
+              continue
+            fi
+            echo "=== Pushing ${gem_file} (platform=${plat}) ==="
+            gem push "${gem_file}"
+          done
+
+  publish-hex:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3"
+          elixir-version: "1.18.6"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: .temp/checksums
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-native-linux-x64
+          path: .temp/linux-x64
+      - name: Populate checksums and publish to Hex.pm (OIDC)
+        run: |
+          set -euo pipefail
+          if [[ "${DRY_RUN}" != "true" ]] && curl -fsS "https://hex.pm/api/packages/wasmoffice/releases/${SDK_VERSION}" >/dev/null 2>&1; then
+            echo "wasmoffice ${SDK_VERSION} already on Hex.pm; skipping."
+            exit 0
+          fi
+          export WASMOFFICE_NATIVE_LIB="${PWD}/.temp/linux-x64/libwasmoffice_native.so"
+          grep "wasmoffice-native-" .temp/checksums/SHA256SUMS.txt > bindings/elixir/checksums.txt
+          cd bindings/elixir
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            mix hex.build
+          else
+            mix hex.publish package --yes
+          fi
+
+  publish-go-swift-tags:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-native-darwin-arm64
+          path: .temp/darwin
+      - name: Tag Go module bindings/go/v${{ needs.validate-release.outputs.version }}
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          go_tag="bindings/go/v${SDK_VERSION}"
+          if git ls-remote --tags origin "refs/tags/${go_tag}" | grep -q "${go_tag}"; then
+            echo "${go_tag} already exists; skipping."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${go_tag}" -m "Go bindings v${SDK_VERSION}"
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${go_tag}"
+          fi
+      - name: Sync elliothux/wasmoffice-swift repository and tag
+        run: |
+          set -euo pipefail
+          test -f .temp/darwin/Package.swift
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            cat .temp/darwin/Package.swift
+            exit 0
+          fi
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "${tmp}"' EXIT
+          git clone "https://x-access-token:${WASMOFFICE_GITHUB_DISTRIBUTION_REPOS_WRITE_PAT}@github.com/elliothux/wasmoffice-swift.git" "${tmp}/swift"
+          rm -rf "${tmp}/swift/Sources"
+          mkdir -p "${tmp}/swift/Sources/WasmOffice"
+          cp bindings/swift/Sources/WasmOffice/WasmOffice.swift "${tmp}/swift/Sources/WasmOffice/"
+          cp .temp/darwin/Package.swift "${tmp}/swift/Package.swift"
+          cp bindings/swift/README.md LICENSE "${tmp}/swift/"
+          cd "${tmp}/swift"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: release WasmOffice Swift ${SDK_VERSION}"
+            git push origin HEAD:main
+          fi
+          if ! git ls-remote --tags origin "refs/tags/${SDK_VERSION}" | grep -q "${SDK_VERSION}"; then
+            git tag -a "${SDK_VERSION}" -m "WasmOffice Swift ${SDK_VERSION}"
+            git push origin "${SDK_VERSION}"
+          fi
+
+  publish-cli-managers:
+    needs: [validate-release, build-native-matrix, publish-github-release]
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      DRY_RUN: ${{ needs.validate-release.outputs.dry_run }}
+      SDK_VERSION: ${{ needs.validate-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch release secrets from Infisical (OIDC)
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_RELEASE_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_RELEASE_IDENTITY_ID }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: .temp/checksums
+      - name: Update Homebrew Tap, Scoop Bucket, and Winget manifests
+        run: |
+          set -euo pipefail
+          sums=".temp/checksums/SHA256SUMS.txt"
+          sha_mac="$(awk '$2 == "wasmoffice-cli-darwin-arm64.tar.gz" {print $1}' "${sums}")"
+          sha_lx64="$(awk '$2 == "wasmoffice-cli-linux-x64.tar.gz" {print $1}' "${sums}")"
+          sha_larm="$(awk '$2 == "wasmoffice-cli-linux-arm64.tar.gz" {print $1}' "${sums}")"
+          sha_win="$(awk '$2 == "wasmoffice-cli-windows-x64.zip" {print $1}' "${sums}")"
+          sha_win_upper="$(printf '%s' "${sha_win}" | tr '[:lower:]' '[:upper:]')"
+
+          mkdir -p .temp/manifests/winget
+          sed -e "s/@VERSION@/${SDK_VERSION}/g" \
+              -e "s/@SHA256_DARWIN_ARM64@/${sha_mac}/g" \
+              -e "s/@SHA256_LINUX_X64@/${sha_lx64}/g" \
+              -e "s/@SHA256_LINUX_ARM64@/${sha_larm}/g" \
+              packaging/homebrew/wasmoffice.rb.tmpl > .temp/manifests/wasmoffice.rb
+
+          sed -e "s/@VERSION@/${SDK_VERSION}/g" \
+              -e "s/@SHA256_WINDOWS_X64@/${sha_win}/g" \
+              packaging/scoop/wasmoffice.json.tmpl > .temp/manifests/wasmoffice.json
+
+          for tmpl in packaging/winget/*.tmpl; do
+            out=".temp/manifests/winget/$(basename "${tmpl}" .tmpl)"
+            sed -e "s/@VERSION@/${SDK_VERSION}/g" \
+                -e "s/@SHA256_WINDOWS_X64@/${sha_win_upper}/g" \
+                "${tmpl}" > "${out}"
+          done
+
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            echo "=== Rendered Homebrew Formula ==="
+            cat .temp/manifests/wasmoffice.rb
+            echo "=== Rendered Scoop Manifest ==="
+            cat .temp/manifests/wasmoffice.json
+            echo "=== Rendered Winget Manifests ==="
+            head -n 50 .temp/manifests/winget/*.yaml
+            exit 0
+          fi
+
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "${tmp}"' EXIT
+
+          # Homebrew Tap
+          git clone "https://x-access-token:${WASMOFFICE_GITHUB_DISTRIBUTION_REPOS_WRITE_PAT}@github.com/elliothux/homebrew-tap.git" "${tmp}/brew"
+          mkdir -p "${tmp}/brew/Formula"
+          cp .temp/manifests/wasmoffice.rb "${tmp}/brew/Formula/wasmoffice.rb"
+          (
+            cd "${tmp}/brew"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Formula/wasmoffice.rb
+            if ! git diff --cached --quiet; then
+              git commit -m "wasmoffice ${SDK_VERSION}"
+              git push origin HEAD:main
+            fi
+          )
+
+          # Scoop Bucket
+          git clone "https://x-access-token:${WASMOFFICE_GITHUB_DISTRIBUTION_REPOS_WRITE_PAT}@github.com/elliothux/scoop-bucket.git" "${tmp}/scoop"
+          mkdir -p "${tmp}/scoop/bucket"
+          cp .temp/manifests/wasmoffice.json "${tmp}/scoop/bucket/wasmoffice.json"
+          (
+            cd "${tmp}/scoop"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add bucket/wasmoffice.json
+            if ! git diff --cached --quiet; then
+              git commit -m "wasmoffice ${SDK_VERSION}"
+              git push origin HEAD:main
+            fi
+          )
+
+          # Winget (create/update branch on fork & open PR to microsoft/winget-pkgs)
+          if [[ -n "${WINGET_PAT:-}" ]]; then
+            branch="wasmoffice-${SDK_VERSION}"
+            git clone --depth 1 "https://x-access-token:${WINGET_PAT}@github.com/elliothux/winget-pkgs.git" "${tmp}/winget"
+            manifest_dir="${tmp}/winget/manifests/e/elliothux/WasmOffice/${SDK_VERSION}"
+            mkdir -p "${manifest_dir}"
+            cp .temp/manifests/winget/*.yaml "${manifest_dir}/"
+            (
+              cd "${tmp}/winget"
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git checkout -B "${branch}"
+              git add "${manifest_dir}"
+              if ! git diff --cached --quiet; then
+                git commit -m "New version: elliothux.WasmOffice version ${SDK_VERSION}"
+                git push --force origin "${branch}"
+                GH_TOKEN="${WINGET_PAT}" gh pr create \
+                  --repo microsoft/winget-pkgs \
+                  --head "elliothux:${branch}" \
+                  --base master \
+                  --title "New version: elliothux.WasmOffice version ${SDK_VERSION}" \
+                  --body "Automated release submission for WasmOffice CLI v${SDK_VERSION}." || echo "Winget PR already open or skipped."
+              fi
+            )
+          fi

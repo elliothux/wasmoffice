@@ -2,30 +2,33 @@
 import PackageDescription
 
 let package = Package(
-    name: "Wasmoffice",
+    name: "WasmOffice",
     platforms: [
         .macOS(.v13),
-        .iOS(.v16),
     ],
     products: [
         .library(
-            name: "Wasmoffice",
-            targets: ["Wasmoffice"]
+            name: "WasmOffice",
+            targets: ["WasmOffice"]
         ),
     ],
     targets: [
         .systemLibrary(
-            name: "CWasmoffice"
+            name: "CWasmOffice"
         ),
         .target(
-            name: "Wasmoffice",
-            dependencies: ["CWasmoffice"],
+            name: "WasmOffice",
+            dependencies: ["CWasmOffice"],
             linkerSettings: [
                 .linkedLibrary("wasmoffice_native"),
                 .linkedLibrary("pthread", .when(platforms: [.linux])),
                 .linkedLibrary("dl", .when(platforms: [.linux])),
                 .linkedLibrary("m"),
             ]
+        ),
+        .testTarget(
+            name: "WasmOfficeTests",
+            dependencies: ["WasmOffice"]
         ),
     ]
 )

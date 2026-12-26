@@ -54,7 +54,7 @@ async function generateSamples(): Promise<void> {
     "4. PDF: Source object graph reading, full-text search, page reorder/rotate/delete, annotations/forms, true redaction, and PDF to Office.",
     "",
     "3. Cross-Runtime Roadmap",
-    "Browsers (Chrome/Chromium) and Node.js 26 ESM run today; native C ABI bindings expand to Go, Rust, Python, and Swift.",
+    "Browsers (Chrome/Chromium) and Node.js >=24 ESM run today; native C ABI bindings cover Rust, Python, Go, Java, .NET, Dart, Swift, Ruby, and Elixir.",
   ]);
   try {
     const pdfResult = await reportDoc.exportPdf();
@@ -422,7 +422,7 @@ async function buildPitchDeck(targetPath: string): Promise<void> {
       y: 332,
       width: 816,
       height: 96,
-      text: "One MoonBit + WasmGC core for DOCX, XLSX, PPTX, and PDF in browsers and Node.js 26.\nNo headless browser, no LibreOffice, no remote transcoding service.",
+      text: "One MoonBit + WasmGC core for DOCX, XLSX, PPTX, and PDF in browsers and Node.js >=24.\nNo headless browser, no LibreOffice, no remote transcoding service.",
       color: "B7C6C0",
       size: 17,
     });
@@ -474,7 +474,7 @@ async function buildPitchDeck(targetPath: string): Promise<void> {
     const cards: readonly [string, string, string][] = [
       ["Zero External Services", "Parsing, editing, formula recalculation, layout, and PDF export run in-process so sensitive files stay local.", "0A1D17"],
       ["Per-Format Splitting", "Each Wasm engine stays under the 16 MiB hard cap and ships with a SHA-256 verified asset manifest.", "0A1D17"],
-      ["Cross-Runtime Roadmap", "Runs in Chrome/Chromium and Node.js 26 today; native C ABI extends to Go, Rust, Python, and Swift.", "0A1D17"],
+      ["Cross-Runtime Roadmap", "Runs in Chrome/Chromium and Node.js >=24 today; native C ABI covers Rust, Python, Go, Java, .NET, Dart, Swift, Ruby, and Elixir.", "0A1D17"],
     ];
     for (const [idx, [title, body, bg]] of cards.entries()) {
       const cardX = 64 + idx * 284;

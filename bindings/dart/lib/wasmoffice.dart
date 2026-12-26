@@ -1,11 +1,11 @@
-/// Thin Dart FFI SDK bindings for the wasmoffice native C ABI (ABI 19, SDK 0.0.4).
+/// Thin Dart FFI SDK bindings for the wasmoffice native C ABI (ABI 19, SDK 0.0.5).
 library wasmoffice;
 
-export 'src/engine.dart' show WasmofficeEngine, WasmofficeSession;
+export 'src/engine.dart' show WasmOfficeEngine, WasmOfficeSession;
 export 'src/native_abi.dart'
     show
-        WasmofficeException,
-        WasmofficeFormat,
+        WasmOfficeException,
+        WasmOfficeFormat,
         kExpectedAbiVersion,
         kExpectedSdkVersion,
         kInputByteBudget;

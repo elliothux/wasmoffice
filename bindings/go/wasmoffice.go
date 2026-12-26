@@ -2,9 +2,7 @@
 package wasmoffice
 
 /*
-#cgo CFLAGS: -I${SRCDIR}/../../modules/ffi-native/include
-#cgo linux LDFLAGS: -L${SRCDIR}/../../modules/ffi-native/_build/native/release -lwasmoffice_native -lpthread -ldl -lm
-#cgo darwin LDFLAGS: -L${SRCDIR}/../../modules/ffi-native/_build/native/release -lwasmoffice_native -lpthread -lm
+#cgo pkg-config: wasmoffice_native
 #include "wasmoffice.h"
 #include <stdlib.h>
 */
@@ -22,7 +20,7 @@ const (
 	// ExpectedABIVersion is the contracted C ABI version exported by wasmoffice.
 	ExpectedABIVersion int32 = 19
 	// ExpectedSDKVersion is the contracted SDK version string exported by wasmoffice.
-	ExpectedSDKVersion = "0.0.4"
+	ExpectedSDKVersion = "0.0.5"
 	// InputByteBudget is the cumulative attachment and font byte cap (256 MiB).
 	InputByteBudget = 268435456
 )
@@ -79,7 +77,7 @@ var (
 	initErr  error
 )
 
-// Init initializes the MoonBit native runtime once and strictly enforces ABI 19 and SDK 0.0.4.
+// Init initializes the MoonBit native runtime once and strictly enforces ABI 19 and SDK 0.0.5.
 func Init() error {
 	initOnce.Do(func() {
 		st := C.wasmoffice_init()

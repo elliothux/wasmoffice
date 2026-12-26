@@ -251,8 +251,9 @@ async fn main {
   }
   let sdk_abi = sdk_abi_num.to_int()
   let scoped_packages = [
-    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
-    "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
+    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
+    "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
+    "collaboration-server",
   ]
   for name in scoped_packages {
     guard @fs.read_file("packages/" + name + "/package.json").json()
@@ -287,9 +288,9 @@ async fn main {
   }
   for
     name in [
-      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
-      "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
-      "devtools",
+      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
+      "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
+      "collaboration-server", "devtools",
     ] {
     if @fs.exists("packages/" + name + "/dist") {
       @shell.Cmd("find", ["packages/" + name + "/dist", "-depth", "-delete"])
@@ -501,6 +502,16 @@ async fn main {
     .check()
     if name == "agent-mcp" || name == "dsh-wasmoffice" {
       @shell.Cmd("cp", ["-R", "skills", root + "/dist/skills"]).output().check()
+    }
+    if name == "web-element" {
+      for fw in ["vue", "svelte", "solid"] {
+        @shell.Cmd("cp", [
+          root + "/types/" + fw + ".d.ts",
+          root + "/dist/types/" + fw + ".d.ts",
+        ])
+        .output()
+        .check()
+      }
     }
     @shell.Cmd("cp", ["LICENSE", root + "/dist/LICENSE"]).output().check()
   }

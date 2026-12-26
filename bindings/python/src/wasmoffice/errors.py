@@ -35,7 +35,7 @@ class NativeStatus(IntEnum):
     ERR_NOT_INITIALIZED = 7
 
 
-class WasmofficeError(Exception):
+class WasmOfficeError(Exception):
     """Base exception raised by all wasmoffice SDK operations."""
 
     kind: ErrorKind
@@ -66,64 +66,64 @@ class WasmofficeError(Exception):
         super().__init__(f"[{kind}:{code}] {message}{suffix}")
 
 
-class LibraryError(WasmofficeError):
+class LibraryError(WasmOfficeError):
     """Raised when the native library is missing, unloadable, or fails ABI/version checks."""
 
     def __init__(self, message: str, *, code: str = "library-error") -> None:
         super().__init__(message, kind="library", code=code)
 
 
-class InvalidArgumentError(WasmofficeError):
+class InvalidArgumentError(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "invalid-arg", part: str = "", offset: int = -1) -> None:
         super().__init__(message, kind="invalid-arg", code=code, part=part, offset=offset)
 
 
-class InvalidUtf8Error(WasmofficeError):
+class InvalidUtf8Error(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "invalid-utf8", part: str = "", offset: int = -1) -> None:
         super().__init__(message, kind="invalid-utf8", code=code, part=part, offset=offset)
 
 
-class InputError(WasmofficeError):
+class InputError(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "invalid-source", part: str = "", offset: int = -1) -> None:
         super().__init__(message, kind="input", code=code, part=part, offset=offset)
 
 
-class ProtectionError(WasmofficeError):
+class ProtectionError(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "protected", part: str = "", offset: int = -1) -> None:
         super().__init__(message, kind="protection", code=code, part=part, offset=offset)
 
 
-class BudgetExceededError(WasmofficeError):
+class BudgetExceededError(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "limit-exceeded", part: str = "", offset: int = -1) -> None:
         super().__init__(message, kind="budget", code=code, part=part, offset=offset)
 
 
-class OutputError(WasmofficeError):
+class OutputError(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "output-error", part: str = "", offset: int = -1) -> None:
         super().__init__(message, kind="output", code=code, part=part, offset=offset)
 
 
-class CancelledError(WasmofficeError):
+class CancelledError(WasmOfficeError):
     def __init__(self, message: str = "Operation was cancelled", *, code: str = "cancelled") -> None:
         super().__init__(message, kind="cancelled", code=code)
 
 
-class ClosedSessionError(WasmofficeError):
+class ClosedSessionError(WasmOfficeError):
     def __init__(self, message: str = "Session is closed", *, code: str = "closed-session") -> None:
         super().__init__(message, kind="closed", code=code)
 
 
-class NotFoundError(WasmofficeError):
+class NotFoundError(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "not-found") -> None:
         super().__init__(message, kind="not-found", code=code)
 
 
-class InternalError(WasmofficeError):
+class InternalError(WasmOfficeError):
     def __init__(self, message: str, *, code: str = "internal", part: str = "", offset: int = -1) -> None:
         super().__init__(message, kind="internal", code=code, part=part, offset=offset)
 
 
-def error_from_status(status: int, message: str) -> WasmofficeError:
+def error_from_status(status: int, message: str) -> WasmOfficeError:
     """Convert a raw `wasmoffice_status_t` integer code into a typed exception."""
     if status == NativeStatus.ERR_INVALID_ARG:
         return InvalidArgumentError(message)
@@ -177,7 +177,7 @@ def _classify_bridge_code(code: str) -> ErrorKind:
     return "internal"
 
 
-def error_from_bridge(err: Mapping[str, object]) -> WasmofficeError:
+def error_from_bridge(err: Mapping[str, object]) -> WasmOfficeError:
     """Convert a bridge JSON error object into a typed exception."""
     raw_code = err.get("code")
     code = raw_code if isinstance(raw_code, str) and raw_code else "internal"

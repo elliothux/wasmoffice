@@ -14,13 +14,13 @@ async fn read_release_meta(repo : String) -> (String, Int32) {
 ///|
 let scoped_packages : Array[String] = [
   "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
-  "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice",
-  "collaboration", "collaboration-server",
+  "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
+  "dsh-wasmoffice", "collaboration", "collaboration-server",
 ]
 
 ///|
 let packages_with_notice : Array[String] = [
-  "wasm", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+  "wasm", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
 ]
 
 ///|
@@ -664,7 +664,24 @@ async fn main {
       sdk_version,
     )
     for rel in export_paths {
-      guard file_set.contains(rel) else {
+      let matched = if rel.find("*") is Some(star) {
+        let prefix = rel[:star]
+        let suffix = rel[star + 1:]
+        let mut hit = false
+        for file, _ in file_set {
+          if file.has_prefix(prefix) && file.has_suffix(suffix) {
+            let mid_len = file.length() - prefix.length() - suffix.length()
+            if mid_len > 0 {
+              hit = true
+              break
+            }
+          }
+        }
+        hit
+      } else {
+        file_set.contains(rel)
+      }
+      guard matched else {
         fail("\{tarball_name} export target missing from archive: \{rel}")
       }
     }

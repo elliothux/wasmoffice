@@ -295,7 +295,7 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "get_skill",
     summary: "Load an approved SKILL.md guide or resource on demand.",
     description:
-      "Fetch the body of a host-approved skill guide by id or name, or read a relative resource under guides/, references/, or assets/.",
+      "Fetch the body of a host-approved skill guide by id or name, or read a relative resource under guides, reference docs, or assets.",
     access: "skill",
     capabilities: ["skill"],
     parameters: {
@@ -307,7 +307,7 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           minLength: 1,
           maxLength: 256,
           description:
-            "Optional relative path under guides/, references/, or assets/ inside the skill directory.",
+            "Optional relative path under guides, reference docs, or assets inside the skill directory.",
         },
       },
       required: ["skill"],

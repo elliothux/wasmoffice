@@ -4,12 +4,16 @@ import {
   readDemoConfig,
   requireElement,
 } from "./demo-helpers.js";
-import type { EditorMode, ElementLocale, ElementTheme } from "./types.js";
+import type {
+  EditorMode,
+  ElementLocale,
+  ElementTheme,
+} from "@wasmoffice/web-element";
 import { bindVueEditor, computed, watch } from "./vue-adapter.js";
 import {
   registerWasmOfficeEditor,
   type WasmOfficeEditorElement,
-} from "./wasmoffice-editor.js";
+} from "@wasmoffice/web-element";
 
 registerWasmOfficeEditor();
 

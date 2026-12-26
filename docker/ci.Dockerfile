@@ -203,4 +203,72 @@ RUN set -eux; \
     rustc --version; \
     cargo --version
 
+# Install P54 multi-language release/CI toolchains (OpenJDK 25 LTS, Maven, Ruby, OTP 27.3.4.9, Elixir 1.18.6, nfpm v2.49.2)
+ARG JDK25_URL_AMD64="https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz"
+ARG JDK25_SHA256_AMD64=760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0
+ARG JDK25_URL_ARM64="https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz"
+ARG JDK25_SHA256_ARM64=c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984
+ARG OTP_VERSION=27.3.4.9
+ARG OTP_SHA256_AMD64=a9864f486e575e5e1c8e507641168bc31dbb43d7cfa8e124d5e8b67a6f6248d2
+ARG OTP_SHA256_ARM64=9d87af3fd492640e2e2d8eb29ad2947bdc35b00a2f08fc194778a85dd739e5cd
+ARG ELIXIR_VERSION=v1.18.6-otp-27
+ARG ELIXIR_SHA256=a116bc251166815787fd9023b28533bae4059bb668cff767830506a211191e08
+ARG NFPM_VERSION=2.49.2
+ARG NFPM_SHA256_AMD64=494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+ARG NFPM_SHA256_ARM64=c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde
+ENV JAVA_HOME=/opt/jdk-25 \
+    PATH="/opt/jdk-25/bin:/opt/erlang/bin:/opt/elixir/bin:${PATH}"
+RUN set -eux; \
+    apt-get update && apt-get install --no-install-recommends -y \
+      librsvg2-bin \
+      python3-venv \
+      python3-pip \
+      maven \
+      ruby \
+      ruby-dev \
+      gnupg \
+      libncurses6 \
+      libtinfo6 \
+      libssl3t64 \
+      zlib1g \
+      libsctp1; \
+    case "${TARGETARCH}" in \
+      arm64) \
+        jdk_url="${JDK25_URL_ARM64}"; jdk_sha="${JDK25_SHA256_ARM64}"; \
+        otp_arch=arm64; otp_sha="${OTP_SHA256_ARM64}"; \
+        nfpm_arch=arm64; nfpm_sha="${NFPM_SHA256_ARM64}" ;; \
+      amd64) \
+        jdk_url="${JDK25_URL_AMD64}"; jdk_sha="${JDK25_SHA256_AMD64}"; \
+        otp_arch=amd64; otp_sha="${OTP_SHA256_AMD64}"; \
+        nfpm_arch=x86_64; nfpm_sha="${NFPM_SHA256_AMD64}" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "${jdk_url}" -o /tmp/jdk25.tar.gz; \
+    echo "${jdk_sha}  /tmp/jdk25.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/jdk-25; \
+    tar -xzf /tmp/jdk25.tar.gz -C /opt/jdk-25 --strip-components=1; \
+    rm /tmp/jdk25.tar.gz; \
+    curl -fsSL --retry 3 "https://builds.hex.pm/builds/otp/${otp_arch}/ubuntu-24.04/OTP-${OTP_VERSION}.tar.gz" -o /tmp/otp.tar.gz; \
+    echo "${otp_sha}  /tmp/otp.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/erlang; \
+    tar -xzf /tmp/otp.tar.gz -C /opt/erlang --strip-components=1; \
+    /opt/erlang/Install -minimal /opt/erlang; \
+    rm /tmp/otp.tar.gz; \
+    curl -fsSL --retry 3 "https://builds.hex.pm/builds/elixir/${ELIXIR_VERSION}.zip" -o /tmp/elixir.zip; \
+    echo "${ELIXIR_SHA256}  /tmp/elixir.zip" | sha256sum -c -; \
+    mkdir -p /opt/elixir; \
+    unzip -q /tmp/elixir.zip -d /opt/elixir; \
+    rm /tmp/elixir.zip; \
+    curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_${nfpm_arch}.tar.gz" -o /tmp/nfpm.tar.gz; \
+    echo "${nfpm_sha}  /tmp/nfpm.tar.gz" | sha256sum -c -; \
+    mkdir -p /tmp/nfpm; \
+    tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm; \
+    install -m 0755 /tmp/nfpm/nfpm /usr/local/bin/nfpm; \
+    rm -rf /tmp/nfpm /tmp/nfpm.tar.gz /var/lib/apt/lists/*; \
+    java -version; \
+    mvn -version; \
+    ruby --version; \
+    elixir --version; \
+    nfpm --version
+
 WORKDIR /workspace

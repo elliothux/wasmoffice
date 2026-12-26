@@ -3,11 +3,12 @@ title: Packages & Exports
 description: Summary of all public wasmoffice workspace packages, subpath exports, and responsibility boundaries.
 ---
 
-All 16 packages below are live on npm at `0.0.4` (ABI `19`). Pin matching versions while the SDK is a work in progress.
+All 17 packages below are targeted for npm at `0.0.5` (ABI `19`). Pin matching versions while the SDK is a work in progress.
 
 | Package | Subpaths / Primary Exports | Responsibility |
 | --- | --- | --- |
 | `@wasmoffice/react` | `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration` | React 19 editor components, imperative `mountEditor`, and collaboration UI |
+| `@wasmoffice/web-element` | `.`, `./vue`, `./svelte`, `./solid` | `<wasmoffice-editor>` Custom Element wrapping React 19 UI with Vue/Svelte/Solid typings |
 | `@wasmoffice/node` | `Docx`, `Xlsx`, `Pptx`, `Pdf`, collaboration APIs | Node.js >=24 ESM batching, Worker pool, importers, providers, signatures, and collaboration replica |
 | `@wasmoffice/docx` | `./core`, `./headless`, `./web`, `./worker` | DOCX types, protocol, sync/Worker sessions, diff, proofing/citations, and host |
 | `@wasmoffice/xlsx` | `./core`, `./headless`, `./web`, `./worker`, `./udf-host` | XLSX types, protocol, formula/UDF host, and Worker |

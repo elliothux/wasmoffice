@@ -2,14 +2,19 @@
 resolver = "2"
 members = [
     "crates/wasmoffice-sys",
-    "crates/wasmoffice-host",
     "crates/wasmoffice-raster",
+    "crates/wasmoffice-host",
     "crates/wasmoffice-cli",
+    "crates/wasmoffice",
 ]
 
 [workspace.package]
 edition = "2021"
-version = "0.1.0"
+version = "0.0.5"
+rust-version = "1.80"
+license = "Apache-2.0"
+repository = "https://github.com/elliothux/wasmoffice"
+homepage = "https://wasmoffice.dev"
 
 [workspace.dependencies]
 tiny-skia = { version = "0.12.0", features = ["std", "simd", "png-format"] }

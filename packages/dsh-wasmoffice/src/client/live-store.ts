@@ -176,7 +176,7 @@ function getEntry(sessionId: string): SessionStoreEntry {
 }
 
 /** Subscribe to live WasmOffice host state and SSE updates for one DSH session. */
-export function useWasmofficeLive(
+export function useWasmOfficeLive(
   sessionId: string | undefined,
 ): LiveStoreState & {
   readonly refresh: () => void;

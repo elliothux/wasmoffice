@@ -30,7 +30,7 @@ class RawRenderedTile {
 /// Abstract document session hosted strictly inside the background [Isolate].
 ///
 /// Production code implements this using `package:wasmoffice/wasmoffice.dart`
-/// (`WasmofficeEngine` / `WasmofficeSession` from `bindings/dart`). Tests can
+/// (`WasmOfficeEngine` / `WasmOfficeSession` from `bindings/dart`). Tests can
 /// supply an in-memory implementation to verify the isolate protocol,
 /// `TransferableTypedData` disposal, and stale-request cancellation offline.
 abstract class IsolateSessionBackend {

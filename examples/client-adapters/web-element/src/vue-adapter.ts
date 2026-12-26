@@ -7,8 +7,8 @@ import type {
   WasmOfficeCommandDetail,
   WasmOfficeErrorDetail,
   WasmOfficeReadyDetail,
-} from "./types.js";
-import type { WasmOfficeEditorElement } from "./wasmoffice-editor.js";
+} from "@wasmoffice/web-element";
+import type { WasmOfficeEditorElement } from "@wasmoffice/web-element";
 
 /**
  * Self-contained offline Vue 3 Composition API-compatible reactivity helper.

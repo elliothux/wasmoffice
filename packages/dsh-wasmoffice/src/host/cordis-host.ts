@@ -18,8 +18,8 @@ import type {
   DshSessionsService,
   DshToolExecContext,
 } from "./dsh-host-types.js";
-import { WasmofficeLiveHub } from "./live-hub.js";
-import { createWasmofficeWebHandler } from "./web-routes.js";
+import { WasmOfficeLiveHub } from "./live-hub.js";
+import { createWasmOfficeWebHandler } from "./web-routes.js";
 
 export const WASMOFFICE_LIVE_SERVICE = "wasmoffice-live";
 export const WASMOFFICE_SKILLS_SERVICE = "wasmoffice-skills";
@@ -87,19 +87,19 @@ const INVOCATION = Object.freeze({
   modelInvocable: true as const,
   userInvocable: true as const,
 });
-export interface WasmofficeSubPluginConfig {
-  readonly hub?: WasmofficeLiveHub | undefined;
+export interface WasmOfficeSubPluginConfig {
+  readonly hub?: WasmOfficeLiveHub | undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const fallbackHubByContext = new WeakMap<object, WasmofficeLiveHub>();
-let sharedFallbackHub: WasmofficeLiveHub | undefined;
+const fallbackHubByContext = new WeakMap<object, WasmOfficeLiveHub>();
+let sharedFallbackHub: WasmOfficeLiveHub | undefined;
 
-function createOwnedHub(ctx: DshCordisContext): WasmofficeLiveHub {
-  const hub = new WasmofficeLiveHub({
+function createOwnedHub(ctx: DshCordisContext): WasmOfficeLiveHub {
+  const hub = new WasmOfficeLiveHub({
     skillsDir: DEFAULT_SKILLS_DIR,
   });
   fallbackHubByContext.set(ctx, hub);
@@ -117,8 +117,8 @@ function createOwnedHub(ctx: DshCordisContext): WasmofficeLiveHub {
 
 function resolveHub(
   ctx: DshCordisContext,
-  config?: WasmofficeSubPluginConfig,
-): WasmofficeLiveHub {
+  config?: WasmOfficeSubPluginConfig,
+): WasmOfficeLiveHub {
   if (config?.hub) return config.hub;
   const existing = fallbackHubByContext.get(ctx);
   if (existing) return existing;
@@ -250,7 +250,7 @@ function presentToolCall(
 
 function buildDshHostTool(
   ctx: DshCordisContext,
-  hub: WasmofficeLiveHub,
+  hub: WasmOfficeLiveHub,
   definition: ToolDefinition,
   callSeq: { next: number },
 ): DshHostToolDefinition {
@@ -315,11 +315,11 @@ function buildDshHostTool(
 export const wasmofficeLiveService = Object.freeze({
   name: WASMOFFICE_LIVE_SERVICE,
   inject: Object.freeze(["webServer"] as const),
-  apply(ctx: DshCordisContext, config?: WasmofficeSubPluginConfig): void {
+  apply(ctx: DshCordisContext, config?: WasmOfficeSubPluginConfig): void {
     const webServer = ctx.webServer;
     if (!webServer) return;
     const hub = resolveHub(ctx, config);
-    const handler = createWasmofficeWebHandler({
+    const handler = createWasmOfficeWebHandler({
       liveHub: hub,
       connection: optionalService<DshConnectionTrust>(ctx, "connection"),
       resolveWorkspaceRoot: (sessionId) =>
@@ -419,11 +419,11 @@ export const wasmofficeSkillsService = Object.freeze({
   },
 });
 
-/** Cordis host plugin registering WasmOffice tools wired into `WasmofficeLiveHub`. */
+/** Cordis host plugin registering WasmOffice tools wired into `WasmOfficeLiveHub`. */
 export const wasmofficeToolsService = Object.freeze({
   name: WASMOFFICE_TOOLS_SERVICE,
   inject: Object.freeze(["tools", "skills"] as const),
-  apply(ctx: DshCordisContext, config?: WasmofficeSubPluginConfig): void {
+  apply(ctx: DshCordisContext, config?: WasmOfficeSubPluginConfig): void {
     const tools = ctx.tools;
     if (!tools) return;
     const hub = resolveHub(ctx, config);
@@ -482,7 +482,7 @@ export const wasmofficeToolsService = Object.freeze({
   },
 });
 
-export function getSharedLiveHub(): WasmofficeLiveHub | undefined {
+export function getSharedLiveHub(): WasmOfficeLiveHub | undefined {
   return sharedFallbackHub;
 }
 

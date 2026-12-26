@@ -1,0 +1,19 @@
+# Maintainer: elliothux <https://github.com/elliothux/wasmoffice>
+pkgname=wasmoffice-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Standalone CLI for inspecting, converting, editing, and rendering Office and PDF documents"
+arch=('x86_64' 'aarch64')
+url="https://wasmoffice.dev"
+license=('Apache-2.0')
+provides=('wasmoffice')
+conflicts=('wasmoffice')
+source_x86_64=("https://github.com/elliothux/wasmoffice/releases/download/v${pkgver}/wasmoffice-cli-linux-x64.tar.gz")
+source_aarch64=("https://github.com/elliothux/wasmoffice/releases/download/v${pkgver}/wasmoffice-cli-linux-arm64.tar.gz")
+sha256sums_x86_64=('@SHA256_LINUX_X64@')
+sha256sums_aarch64=('@SHA256_LINUX_ARM64@')
+
+package() {
+  install -Dm755 "${srcdir}/wasmoffice" "${pkgdir}/usr/bin/wasmoffice"
+  install -Dm644 "${srcdir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

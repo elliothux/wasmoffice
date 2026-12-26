@@ -1,6 +1,6 @@
 name = "wasmoffice/importers"
 
-version = "0.0.2"
+version = "0.0.5"
 
 license = "Apache-2.0"
 
@@ -13,5 +13,5 @@ source = "src"
 preferred_target = "wasm-gc"
 
 import {
-  "wasmoffice/core@0.0.2",
+  "wasmoffice/core@0.0.5",
 }

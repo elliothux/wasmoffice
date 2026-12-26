@@ -29,7 +29,10 @@ import {
   createCollaborationBinding,
   resolveCollaborationInput,
   wrapCollaborativeEditor,
+  type CollaborationBindingOptions,
 } from "./collaboration-mount.js";
+
+export { createCollaborationBinding, type CollaborationBindingOptions };
 
 export type {
   CollaborationAbortSignal,

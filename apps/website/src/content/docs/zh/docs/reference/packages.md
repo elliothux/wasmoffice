@@ -3,11 +3,12 @@ title: 包与子路径索引
 description: wasmoffice 全部公开工作区包、子路径导出与职责边界汇总。
 ---
 
-以下 16 个包已发布至 npm（`0.0.4`，ABI `19`）。请安装同一版本，项目仍为 WIP。
+以下 17 个包对应 `0.0.5`（ABI `19`）npm 发布矩阵。请安装同一版本，项目仍为 WIP。
 
 | 包名 | 子路径 / 主要导出 | 职责 |
 | --- | --- | --- |
 | `@wasmoffice/react` | `./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration` | React 19 编辑器组件、命令式 `mountEditor` 与协作 UI |
+| `@wasmoffice/web-element` | `.`、`./vue`、`./svelte`、`./solid` | `<wasmoffice-editor>` 自定义元素（内置 React 19 UI 与 Vue/Svelte/Solid 类型） |
 | `@wasmoffice/node` | `Docx`、`Xlsx`、`Pptx`、`Pdf`、协作接口 | Node.js >=24 ESM 批处理、Worker 池、导入器、宿主服务、签名与协作副本 |
 | `@wasmoffice/docx` | `./core`、`./headless`、`./web`、`./worker` | DOCX 类型、协议、同步/Worker 会话、差异、校对/引文与编辑宿主 |
 | `@wasmoffice/xlsx` | `./core`、`./headless`、`./web`、`./worker`、`./udf-host` | XLSX 类型、协议、公式/UDF 重算宿主与 Worker |

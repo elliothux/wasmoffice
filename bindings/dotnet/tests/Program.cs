@@ -1,14 +1,14 @@
 using System.Text;
-using Wasmoffice;
+using WasmOffice;
 
-var engine = WasmofficeEngine.LoadFromEnv();
-if (engine.AbiVersion != WasmofficeEngine.ExpectedAbiVersion || engine.SdkVersion != WasmofficeEngine.ExpectedSdkVersion)
+var engine = WasmOfficeEngine.Load();
+if (engine.AbiVersion != WasmOfficeEngine.ExpectedAbiVersion || engine.SdkVersion != WasmOfficeEngine.ExpectedSdkVersion)
 {
     throw new Exception($"Unexpected ABI/SDK: {engine.AbiVersion} / {engine.SdkVersion}");
 }
 
-WasmofficeSession closedRef;
-using (var session = engine.OpenSession(WasmofficeFormat.Docx))
+WasmOfficeSession closedRef;
+using (var session = engine.OpenSession(WasmOfficeFormat.Docx))
 {
     closedRef = session;
     string budget = session.CallJson("{\"operation\":\"budget\"}");
@@ -44,12 +44,12 @@ try
     closedRef.CallJson("{\"operation\":\"extractDocxText\"}");
     throw new Exception("Expected closed-session error");
 }
-catch (WasmofficeException ex) when (ex.Kind == "closed")
+catch (WasmOfficeException ex) when (ex.Kind == "closed")
 {
     // Expected.
 }
 
-using (var imp = engine.OpenSession(WasmofficeFormat.Importer))
+using (var imp = engine.OpenSession(WasmOfficeFormat.Importer))
 {
     byte[] rtf = Encoding.UTF8.GetBytes("{\\rtf1\\ansi Hello Dotnet}");
     string resp = imp.CallJson("{\"operation\":\"importBytes\",\"format\":\"rtf\",\"bytes\":0}", rtf);

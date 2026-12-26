@@ -1,6 +1,6 @@
 name = "wasmoffice/layout"
 
-version = "0.0.2"
+version = "0.0.5"
 
 license = "Apache-2.0"
 
@@ -13,7 +13,7 @@ source = "src"
 preferred_target = "wasm-gc"
 
 import {
-  "wasmoffice/core@0.0.2",
+  "wasmoffice/core@0.0.5",
   "wasmoffice/harfbuzz@0.1.0",
   "moonbit-community/bidi@0.5.2",
   "Milky2018/moon_cosmic@0.3.10",

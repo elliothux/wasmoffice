@@ -5,15 +5,15 @@ import {
   type DshClientContext,
   type SidebarRightTabsService,
 } from "./dsh-client-types.js";
-import { WasmofficeHeaderTrigger } from "./header-trigger.js";
+import { WasmOfficeHeaderTrigger } from "./header-trigger.js";
 import {
   WASMOFFICE_LOCALE_NAMESPACE,
   createTranslator,
   enStrings,
   zhStrings,
 } from "./locales.js";
-import { injectWasmofficeStyles } from "./styles.js";
-import { WasmofficeTabBody, WasmofficeTabTitle } from "./wasmoffice-tab.js";
+import { injectWasmOfficeStyles } from "./styles.js";
+import { WasmOfficeTabBody, WasmOfficeTabTitle } from "./wasmoffice-tab.js";
 
 export const inject = ["slots", "locale"];
 
@@ -45,7 +45,7 @@ function registerSidebarTab(
         locale: WASMOFFICE_LOCALE_NAMESPACE,
         inject: (sessionId?: string) => ({ t, sessionId, getLocale }),
       },
-      WasmofficeTabBody,
+      WasmOfficeTabBody,
     ),
   );
   const disposeTitle = ctx.slots.inject("sidebar.right.pane.tab.title", () =>
@@ -56,7 +56,7 @@ function registerSidebarTab(
         locale: WASMOFFICE_LOCALE_NAMESPACE,
         inject: (sessionId?: string) => ({ t, sessionId, getLocale }),
       },
-      WasmofficeTabTitle,
+      WasmOfficeTabTitle,
     ),
   );
   const disposeType = tabs.register({
@@ -83,7 +83,7 @@ function registerSidebarTab(
 
 /** Register WasmOffice's standardized DSH right-sidebar tab and live trigger. */
 export function apply(ctx: DshClientContext): void {
-  runEffect(ctx, () => injectWasmofficeStyles(), "wasmoffice: client styles");
+  runEffect(ctx, () => injectWasmOfficeStyles(), "wasmoffice: client styles");
   if (ctx.locale) {
     runEffect(
       ctx,
@@ -127,7 +127,7 @@ export function apply(ctx: DshClientContext): void {
             locale: WASMOFFICE_LOCALE_NAMESPACE,
             inject: (sessionId?: string) => ({ sid: sessionId, ctx }),
           },
-          WasmofficeHeaderTrigger,
+          WasmOfficeHeaderTrigger,
         ),
       ),
     "wasmoffice: header trigger",

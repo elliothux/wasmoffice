@@ -5,9 +5,9 @@ import {
   type DshClientContext,
   type SidebarRightService,
 } from "./dsh-client-types.js";
-import { useWasmofficeLive } from "./live-store.js";
+import { useWasmOfficeLive } from "./live-store.js";
 
-export interface WasmofficeHeaderTriggerProps {
+export interface WasmOfficeHeaderTriggerProps {
   readonly sid?: string | undefined;
   readonly sessionId?: string | undefined;
   readonly ctx: DshClientContext;
@@ -40,11 +40,11 @@ function openOfficeTab(
  * Headless session observer that auto-opens the standardized WasmOffice
  * right-sidebar tab when the active session mutates a document.
  */
-export function WasmofficeHeaderTrigger(
-  props: WasmofficeHeaderTriggerProps,
+export function WasmOfficeHeaderTrigger(
+  props: WasmOfficeHeaderTriggerProps,
 ): null {
   const sessionId = props.sid ?? props.sessionId;
-  const { snapshot } = useWasmofficeLive(sessionId);
+  const { snapshot } = useWasmOfficeLive(sessionId);
   const seenOpenRevRef = useRef<number | null>(null);
 
   useEffect(() => {

@@ -8,6 +8,20 @@
 extern "C" {
 #endif
 
+#if defined(_WIN32)
+#  if defined(WASMOFFICE_BUILDING_DLL)
+#    define WASMOFFICE_API __declspec(dllexport)
+#  elif defined(WASMOFFICE_USING_DLL)
+#    define WASMOFFICE_API __declspec(dllimport)
+#  else
+#    define WASMOFFICE_API
+#  endif
+#elif defined(__GNUC__) || defined(__clang__)
+#  define WASMOFFICE_API __attribute__((visibility("default")))
+#else
+#  define WASMOFFICE_API
+#endif
+
 /**
  * Maximum cumulative byte budget for input attachments per `wasmoffice_call`
  * and font payload per `wasmoffice_add_font` (256 MiB).
@@ -47,8 +61,9 @@ extern "C" {
  * - Calls operating on the same `wasmoffice_context_t *` must be serialized by
  *   the caller.
  * - Independent contexts may be used concurrently from multiple threads;
- *   internal MoonBit runtime calls are serialized behind a global mutex and
- *   runtime initialization runs once via `pthread_once`.
+ *   internal MoonBit runtime calls are serialized behind a global lock and
+ *   runtime initialization runs once via `pthread_once` (POSIX) or
+ *   `InitOnceExecuteOnce` (Windows).
  */
 
 typedef enum wasmoffice_format_t {
@@ -86,25 +101,25 @@ typedef struct wasmoffice_context wasmoffice_context_t;
 /**
  * Returns the bridge ABI version reported by the MoonBit runtime.
  */
-int32_t wasmoffice_abi_version(void);
+WASMOFFICE_API int32_t wasmoffice_abi_version(void);
 
 /**
- * Returns a static NUL-terminated UTF-8 SDK version string (e.g. "0.0.4").
+ * Returns a static NUL-terminated UTF-8 SDK version string (e.g. "0.0.5").
  * Valid for the lifetime of the process.
  */
-const char *wasmoffice_sdk_version(void);
+WASMOFFICE_API const char *wasmoffice_sdk_version(void);
 
 /**
  * Explicitly initializes the MoonBit native runtime. Thread-safe and
- * idempotent. Other entry points also initialize lazily via `pthread_once`.
+ * idempotent. Other entry points also initialize lazily.
  */
-wasmoffice_status_t wasmoffice_init(void);
+WASMOFFICE_API wasmoffice_status_t wasmoffice_init(void);
 
 /**
  * Creates a new isolated engine context for `format` and stores it in
  * `*out_ctx`. On failure, `*out_ctx` is set to `NULL`.
  */
-wasmoffice_status_t wasmoffice_context_new(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_context_new(
     wasmoffice_format_t format,
     wasmoffice_context_t **out_ctx);
 
@@ -112,25 +127,25 @@ wasmoffice_status_t wasmoffice_context_new(
  * Closes `ctx`. Calling this function multiple times on the same context is
  * idempotent and returns `WASMOFFICE_OK`.
  */
-wasmoffice_status_t wasmoffice_context_close(wasmoffice_context_t *ctx);
+WASMOFFICE_API wasmoffice_status_t wasmoffice_context_close(wasmoffice_context_t *ctx);
 
 /**
  * Closes (if still open), destroys the underlying MoonBit handle, and frees
  * all host memory associated with `ctx`. Passing `NULL` is a safe no-op.
  */
-void wasmoffice_context_free(wasmoffice_context_t *ctx);
+WASMOFFICE_API void wasmoffice_context_free(wasmoffice_context_t *ctx);
 
 /**
  * Returns non-zero if `ctx` is `NULL` or already closed, otherwise 0.
  */
-int32_t wasmoffice_context_is_closed(const wasmoffice_context_t *ctx);
+WASMOFFICE_API int32_t wasmoffice_context_is_closed(const wasmoffice_context_t *ctx);
 
 /**
  * Registers a font payload with a UTF-8 identity on `ctx`.
  * Inspect contexts return an error JSON envelope (`invalid-operation`).
  * Caller owns `*out_json` and must free it with `wasmoffice_bytes_free`.
  */
-wasmoffice_status_t wasmoffice_add_font(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_add_font(
     wasmoffice_context_t *ctx,
     const uint8_t *font_ptr,
     size_t font_len,
@@ -143,7 +158,7 @@ wasmoffice_status_t wasmoffice_add_font(
  * attachments copied into isolated MoonBit buffers.
  * Caller owns `*out_json` and must free it with `wasmoffice_bytes_free`.
  */
-wasmoffice_status_t wasmoffice_call(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_call(
     wasmoffice_context_t *ctx,
     const uint8_t *req_ptr,
     size_t req_len,
@@ -157,7 +172,7 @@ wasmoffice_status_t wasmoffice_call(
  * `data == NULL`). When absent, `*out_found` is set to 0 and `*out_bytes` is
  * `{NULL, 0}`.
  */
-wasmoffice_status_t wasmoffice_take_output(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_take_output(
     wasmoffice_context_t *ctx,
     int32_t slot,
     wasmoffice_owned_bytes_t *out_bytes,
@@ -167,7 +182,7 @@ wasmoffice_status_t wasmoffice_take_output(
  * Retrieves the borrowed UTF-8 error message from the last call on `ctx`.
  * Sets `*out_ptr = NULL` and `*out_len = 0` when no error is recorded.
  */
-wasmoffice_status_t wasmoffice_last_error(
+WASMOFFICE_API wasmoffice_status_t wasmoffice_last_error(
     const wasmoffice_context_t *ctx,
     const uint8_t **out_ptr,
     size_t *out_len);
@@ -176,7 +191,7 @@ wasmoffice_status_t wasmoffice_last_error(
  * Frees a library-owned byte buffer returned via `wasmoffice_owned_bytes_t`
  * and zeroes both fields. Safe on `NULL` or already-freed structs.
  */
-void wasmoffice_bytes_free(wasmoffice_owned_bytes_t *bytes);
+WASMOFFICE_API void wasmoffice_bytes_free(wasmoffice_owned_bytes_t *bytes);
 
 #ifdef __cplusplus
 }

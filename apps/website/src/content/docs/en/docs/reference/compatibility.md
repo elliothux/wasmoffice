@@ -26,7 +26,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 
 ## Published Wasm Engine Sizes
 
-The table below lists the **published Linux `0.0.4` sizes**, verified byte-for-byte against `@wasmoffice/wasm@0.0.4` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json`. Prior published `0.0.3` baseline sizes remain archived in `docs/releases/0.0.3.md`.
+The table below lists the **published Linux `0.0.5` sizes**, verified byte-for-byte against `@wasmoffice/wasm@0.0.5` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json`. Prior published `0.0.3` baseline sizes remain archived in `docs/releases/0.0.3.md`.
 
 | Artifact | Size (Bytes) | Hard Budget |
 | --- | ---: | ---: |
@@ -44,7 +44,7 @@ The table below lists the **published Linux `0.0.4` sizes**, verified byte-for-b
 
 ## Verification & Scope Summary
 
-- **Verified in published `0.0.4`**:
+- **Verified in published `0.0.5`**:
   - P40–P43 host providers, PDF signature verification & incremental signing, 23 external format importers (5 on-demand Wasm modules), XLSX batched UDFs, and four-format custom objects.
   - P44 native C ABI bindings (Rust, Python, Go, Java 21 FFM, .NET 10, Dart FFI) on Linux x86_64 (`libwasmoffice_native.so`).
   - P45 `<wasmoffice-editor>` custom element in Chromium (Vanilla, Vue, Svelte harnesses).

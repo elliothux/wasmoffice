@@ -5,7 +5,7 @@ import type {
   ToolObjectSchema,
   ToolPolicy,
 } from "@wasmoffice/agent-core";
-import type { WasmofficeLiveHub } from "./host/live-hub.js";
+import type { WasmOfficeLiveHub } from "./host/live-hub.js";
 
 /** Default precedence rank for bundled host skills. Lower values win on same-name ties. */
 export const BUNDLED_SKILL_RANK = 100;
@@ -133,7 +133,7 @@ export interface DshPluginContext {
   readonly approvalHandler?: DshApprovalHandler | undefined;
 }
 
-export interface DshWasmofficePluginOptions {
+export interface DshWasmOfficePluginOptions {
   readonly context: DshPluginContext;
   readonly catalog: ToolCatalog;
   readonly skillsDir?: string | undefined;
@@ -143,10 +143,10 @@ export interface DshWasmofficePluginOptions {
   readonly activationPattern?: RegExp | undefined;
   readonly approvalHandler?: DshApprovalHandler | undefined;
   readonly destructiveTools?: readonly string[] | undefined;
-  readonly liveHub?: WasmofficeLiveHub | undefined;
+  readonly liveHub?: WasmOfficeLiveHub | undefined;
 }
 
-export interface DshWasmofficePluginHandle {
+export interface DshWasmOfficePluginHandle {
   readonly serviceIds: readonly [string, string];
   readonly toolNames: readonly string[];
   readonly skillProvider: DshSkillProvider;

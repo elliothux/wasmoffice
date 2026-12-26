@@ -12,9 +12,9 @@ import {
   IconHistory,
   IconRefresh,
 } from "./icons.js";
-import { useWasmofficeLive } from "./live-store.js";
+import { useWasmOfficeLive } from "./live-store.js";
 
-export interface WasmofficeTabInjected {
+export interface WasmOfficeTabInjected {
   readonly t: (key: string) => string;
   readonly getLocale?: (() => string | undefined) | undefined;
   readonly sessionId?: string | undefined;
@@ -29,7 +29,7 @@ function formatTime(iso: string | undefined): string {
 }
 
 /** Tab chip renderer showing filename and pulsing indicator while editing. */
-export function WasmofficeTabTitle(props: {
+export function WasmOfficeTabTitle(props: {
   readonly t: (key: string) => string;
   readonly getLocale?: (() => string | undefined) | undefined;
   readonly sessionId?: string | undefined;
@@ -38,7 +38,7 @@ export function WasmofficeTabTitle(props: {
   const { tab } = props.useTabInfo();
   const parsed = parseFileAddress(tab.contentId);
   const sid = parsed?.scope === "session" ? parsed.sessionId : props.sessionId;
-  const { snapshot } = useWasmofficeLive(sid);
+  const { snapshot } = useWasmOfficeLive(sid);
   const activeDoc = snapshot?.documents.find(
     (doc) => doc.key === snapshot.activeDocumentKey,
   );
@@ -70,13 +70,13 @@ export function WasmofficeTabTitle(props: {
 }
 
 /** Standardized DSH right-sidebar tab body backed by WasmOffice React UI. */
-export function WasmofficeTabBody(props: WasmofficeTabInjected): ReactElement {
+export function WasmOfficeTabBody(props: WasmOfficeTabInjected): ReactElement {
   const { tab } = props.useTabInfo();
   const { t } = props;
   const parsed = parseFileAddress(tab.contentId);
   const sessionId =
     parsed?.scope === "session" ? parsed.sessionId : props.sessionId;
-  const { snapshot, refresh } = useWasmofficeLive(sessionId);
+  const { snapshot, refresh } = useWasmOfficeLive(sessionId);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [timelineOpen, setTimelineOpen] = useState(false);
 
