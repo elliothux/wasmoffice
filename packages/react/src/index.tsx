@@ -539,7 +539,7 @@ export function OfficeViewer(props: OfficeViewerProps) {
   );
 }
 
-export interface OfficeEditorClientProps {
+interface OfficeEditorClientProps {
   readonly editorRef?: Ref<MountedOfficeEditor> | undefined;
   readonly viewerRef?: Ref<MountedOfficeViewer> | undefined;
   readonly onReady?: ((instance: MountedOfficeEditor) => void) | undefined;
@@ -553,7 +553,7 @@ export interface OfficeEditorClientProps {
   readonly expectedFormat?: OfficeFormat | undefined;
 }
 
-export function OfficeEditorClient({
+function OfficeEditorClient({
   editorRef,
   viewerRef,
   onReady,

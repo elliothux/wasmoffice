@@ -28,9 +28,9 @@ import { docxMessage } from "./docx-message.js";
 export { docxMessage as localizeError } from "./docx-message.js";
 import {
   assertValidEditorInput,
+  CollaborativeFormatEditor,
   mountCollaborativeFormat,
 } from "../collaboration-mount.js";
-import { OfficeEditorClient } from "../index.js";
 function mergeOptions(
   base: DocumentEditorOptions,
   locale: Locale,
@@ -185,22 +185,35 @@ export function DocxEditor({
 }: DocxEditorProps) {
   assertValidEditorInput(options, false);
   if (options.collaboration !== undefined) {
-    const { budget: _b, providers: _p, ...clientOptions } = options;
+    const {
+      collaboration,
+      document: _doc,
+      allowDropOpen: _drop,
+      onSave: _save,
+      ...rest
+    } = options;
     return (
-      <OfficeEditorClient
+      <CollaborativeFormatEditor
+        format="docx"
+        collaboration={collaboration}
+        options={rest}
         editorRef={ref}
-        options={clientOptions}
-        readOnlyLocked={false}
-        expectedFormat="docx"
-        onReady={
-          onReady
-            ? (instance) => {
-                if (instance.format === "docx") onReady(instance);
-              }
-            : undefined
-        }
+        onReady={onReady}
         onChange={onChange}
         onError={onError}
+        mountDocument={(el, document, readOnly, signal) =>
+          mountProduct(
+            el,
+            {
+              ...rest,
+              document,
+              signal,
+              allowDropOpen: false,
+              ...(readOnly ? { mode: "view" } : {}),
+            },
+            product,
+          )
+        }
       />
     );
   }

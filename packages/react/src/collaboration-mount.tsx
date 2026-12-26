@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { flushSync } from "react-dom";
 import type { OfficeFormat } from "@wasmoffice/wasm";
 import type {
   CollaborationEditorBinding,
   CollaborationMountRoom,
   CollaborationRoomSnapshot,
+  EditorMode,
+  Locale,
+  MountedSnapshot,
   OfficeDocument,
+  RevealHostPolicy,
   SavedDocument,
+  Theme,
 } from "@wasmoffice/ui/types";
 import {
   CollaborationOverlayHost,
@@ -407,5 +413,365 @@ export function CollaborationRoomOverlay({
         room.stopFollowing?.();
       }}
     />
+  );
+}
+
+interface FormatPresentationOptions {
+  readonly theme?: Theme | undefined;
+  readonly locale?: Locale | undefined;
+  readonly mode?: EditorMode | undefined;
+  readonly revealPolicy?: Partial<RevealHostPolicy> | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+export interface CollaborativeFormatEditorProps<T extends MountedOfficeEditor> {
+  readonly format: OfficeFormat;
+  readonly collaboration: CollaborationMountRoom;
+  readonly options: FormatPresentationOptions;
+  readonly editorRef?: Ref<T> | undefined;
+  readonly onReady?: ((instance: T) => void) | undefined;
+  readonly onChange?: ((snapshot: MountedSnapshot) => void) | undefined;
+  readonly onError?: ((error: unknown) => void) | undefined;
+  readonly mountDocument: (
+    container: HTMLElement,
+    document: OfficeDocument | File,
+    readOnly: boolean,
+    signal: AbortSignal,
+  ) => Promise<T>;
+}
+
+interface MountedCollaborativeEntry<T extends MountedOfficeEditor> {
+  readonly instance: T;
+  readonly slot: HTMLDivElement;
+  readonly unsubscribe: () => void;
+  readonly unbindRoom: () => void;
+  readonly room: CollaborationMountRoom;
+  readonly readOnlyLocked: boolean;
+}
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+const isAbortError = (error: unknown, signal?: AbortSignal): boolean =>
+  Boolean(signal?.aborted) ||
+  (error instanceof DOMException && error.name === "AbortError");
+const isDisposedError = (error: unknown): boolean =>
+  error instanceof Error && error.message === "Editor is disposed";
+
+function isInstanceClosed(instance: MountedOfficeEditor): boolean {
+  try {
+    return instance.getSnapshot().closed;
+  } catch {
+    return true;
+  }
+}
+
+function assignRef<T>(
+  ref: Ref<T> | undefined,
+  value: T | null,
+): (() => void) | undefined {
+  if (!ref) return undefined;
+  if (typeof ref !== "function") {
+    ref.current = value;
+    return undefined;
+  }
+  const cleanup = ref(value);
+  return typeof cleanup === "function" ? cleanup : undefined;
+}
+
+function styleSlot(slot: HTMLDivElement, hidden: boolean): void {
+  Object.assign(slot.style, {
+    position: hidden ? "absolute" : "relative",
+    inset: hidden ? "0" : "",
+    height: "100%",
+    minHeight: "0",
+    visibility: hidden ? "hidden" : "visible",
+    pointerEvents: hidden ? "none" : "auto",
+  });
+}
+
+function syncFormatPresentation(
+  instance: MountedOfficeEditor,
+  { theme, locale, mode, revealPolicy }: FormatPresentationOptions,
+  readOnlyLocked: boolean,
+): void {
+  if (theme !== undefined) instance.setTheme(theme);
+  if (locale !== undefined) instance.setLocale(locale);
+  instance.setRevealPolicy(revealPolicy);
+  if (readOnlyLocked || mode === undefined) return;
+  try {
+    if (mode === instance.getSnapshot().mode) return;
+  } catch {
+    /* Fall through to setMode. */
+  }
+  instance.setMode(mode);
+}
+
+function subscribeSnapshots(
+  instance: MountedOfficeEditor,
+  getOnChange: () => ((snapshot: MountedSnapshot) => void) | undefined,
+): () => void {
+  let previous: MountedSnapshot | undefined;
+  return instance.subscribe(() => {
+    try {
+      const snapshot = instance.getSnapshot();
+      if (snapshot !== previous) {
+        previous = snapshot;
+        getOnChange()?.(snapshot);
+      }
+    } catch {
+      /* Snapshot unavailable during teardown. */
+    }
+  });
+}
+
+function releaseEntry<T extends MountedOfficeEditor>(
+  entry: MountedCollaborativeEntry<T>,
+  disposeInstance: boolean,
+): void {
+  entry.unsubscribe();
+  entry.unbindRoom();
+  entry.slot.remove();
+  if (disposeInstance) void entry.instance.dispose().catch(() => {});
+}
+
+/** Format-scoped collaborative editor host kept outside index.tsx to prevent HMR circular imports. */
+export function CollaborativeFormatEditor<T extends MountedOfficeEditor>({
+  format,
+  collaboration,
+  options,
+  editorRef,
+  onReady,
+  onChange,
+  onError,
+  mountDocument,
+}: CollaborativeFormatEditorProps<T>) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const optionsRef = useRef(options);
+  const eventsRef = useRef({ onReady, onChange, onError });
+  const mountDocumentRef = useRef(mountDocument);
+  const requestIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef<MountedCollaborativeEntry<T> | null>(null);
+  const activeRoomRef = useRef<CollaborationMountRoom | null>(null);
+  const unmountedRef = useRef(false);
+  const [activeEntry, setActiveEntry] =
+    useState<MountedCollaborativeEntry<T> | null>(null);
+  const [failure, setFailure] = useState<string>();
+
+  useIsomorphicLayoutEffect(() => {
+    optionsRef.current = options;
+    eventsRef.current = { onReady, onChange, onError };
+    mountDocumentRef.current = mountDocument;
+  }, [options, onReady, onChange, onError, mountDocument]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!activeEntry) return;
+    const cleanup = assignRef(editorRef, activeEntry.instance);
+    return () => {
+      if (cleanup) cleanup();
+      else assignRef(editorRef, null);
+    };
+  }, [activeEntry, editorRef]);
+
+  useEffect(() => {
+    const current = mountedRef.current;
+    if (
+      !current ||
+      isInstanceClosed(current.instance) ||
+      collaboration !== activeRoomRef.current
+    )
+      return;
+    try {
+      syncFormatPresentation(current.instance, options, current.readOnlyLocked);
+    } catch (error) {
+      eventsRef.current.onError?.(error);
+    }
+  }, [
+    collaboration,
+    options.theme,
+    options.locale,
+    options.mode,
+    options.revealPolicy,
+  ]);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      requestIdRef.current += 1;
+      abortRef.current?.abort(
+        new DOMException("Editor unmounted", "AbortError"),
+      );
+      abortRef.current = null;
+      const current = mountedRef.current;
+      mountedRef.current = null;
+      activeRoomRef.current = null;
+      if (current) releaseEntry(current, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    const reqId = ++requestIdRef.current;
+    abortRef.current?.abort(
+      new DOMException("Collaboration room superseded", "AbortError"),
+    );
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const externalSignal = optionsRef.current.signal;
+    const onExternalAbort = () => controller.abort(externalSignal?.reason);
+    if (externalSignal?.aborted) controller.abort(externalSignal.reason);
+    else
+      externalSignal?.addEventListener("abort", onExternalAbort, {
+        once: true,
+      });
+    setFailure(undefined);
+
+    const isStale = () =>
+      controller.signal.aborted ||
+      unmountedRef.current ||
+      reqId !== requestIdRef.current;
+
+    const runMount = async () => {
+      const collab = await resolveCollaborationInput(
+        collaboration,
+        format,
+        controller.signal,
+      );
+      if (isStale()) return;
+      const host = hostRef.current;
+      if (!host) return;
+      const effectiveReadOnly = collab.snapshot.readOnly;
+      const staging = host.ownerDocument.createElement("div");
+      styleSlot(staging, mountedRef.current !== null);
+      host.append(staging);
+
+      let rawInstance: T;
+      try {
+        rawInstance = await mountDocumentRef.current(
+          staging,
+          collab.document,
+          effectiveReadOnly,
+          controller.signal,
+        );
+      } catch (error) {
+        staging.remove();
+        throw error;
+      }
+      const discardStaged = async () => {
+        await rawInstance.dispose().catch(() => {});
+        staging.remove();
+      };
+      if (isStale()) return discardStaged();
+
+      const existing = mountedRef.current;
+      if (existing && !isInstanceClosed(existing.instance)) {
+        let confirmed = false;
+        try {
+          confirmed = existing.instance.confirmLeave
+            ? await existing.instance.confirmLeave(controller.signal)
+            : await existing.instance.close(controller.signal);
+        } catch (error) {
+          if (isDisposedError(error)) confirmed = true;
+          else {
+            await discardStaged();
+            throw error;
+          }
+        }
+        if (!confirmed || isStale()) return discardStaged();
+      }
+      if (isStale()) return discardStaged();
+
+      const binding = createCollaborationBinding(
+        rawInstance,
+        effectiveReadOnly,
+      );
+      try {
+        collaboration.bindEditor(binding);
+      } catch (error) {
+        await discardStaged();
+        throw error;
+      }
+      const wrapped = wrapCollaborativeEditor(
+        rawInstance,
+        collaboration,
+        binding,
+        effectiveReadOnly,
+      );
+
+      styleSlot(staging, false);
+      const unsubscribe = subscribeSnapshots(
+        wrapped.wrapped,
+        () => eventsRef.current.onChange,
+      );
+      const nextEntry: MountedCollaborativeEntry<T> = {
+        instance: wrapped.wrapped,
+        slot: staging,
+        unsubscribe,
+        unbindRoom: wrapped.unbind,
+        room: collaboration,
+        readOnlyLocked: effectiveReadOnly,
+      };
+      const previousEntry = mountedRef.current;
+      mountedRef.current = nextEntry;
+      activeRoomRef.current = collaboration;
+      if (previousEntry) releaseEntry(previousEntry, true);
+      try {
+        syncFormatPresentation(
+          wrapped.wrapped,
+          optionsRef.current,
+          effectiveReadOnly,
+        );
+      } catch (error) {
+        eventsRef.current.onError?.(error);
+      }
+      flushSync(() => {
+        setFailure(undefined);
+        setActiveEntry(nextEntry);
+      });
+      eventsRef.current.onReady?.(wrapped.wrapped);
+    };
+
+    void runMount()
+      .catch((error: unknown) => {
+        if (unmountedRef.current || reqId !== requestIdRef.current) return;
+        if (isAbortError(error, controller.signal) && !externalSignal?.aborted)
+          return;
+        if (!mountedRef.current)
+          setFailure(error instanceof Error ? error.message : String(error));
+        eventsRef.current.onError?.(error);
+      })
+      .finally(() => {
+        externalSignal?.removeEventListener("abort", onExternalAbort);
+        if (abortRef.current === controller) abortRef.current = null;
+      });
+
+    return () => {
+      requestIdRef.current += 1;
+      controller.abort(
+        new DOMException("Collaboration room superseded", "AbortError"),
+      );
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+    };
+  }, [collaboration, format]);
+
+  return (
+    <div
+      className="wasmoffice-editor-host"
+      ref={hostRef}
+      style={{ position: "relative", height: "100%", minHeight: 0 }}
+    >
+      {activeEntry && (
+        <CollaborationRoomOverlay
+          room={activeEntry.room}
+          slot={activeEntry.slot}
+        />
+      )}
+      {failure && !activeEntry && (
+        <p role="alert" style={{ margin: 0 }}>
+          {failure}
+        </p>
+      )}
+    </div>
   );
 }

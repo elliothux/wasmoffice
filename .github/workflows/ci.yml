@@ -74,6 +74,8 @@ jobs:
           bun run pack:sdk
           (cd examples/node-sdk && bun x tsc --noEmit)
           (cd examples/react-sdk && bun x tsc --noEmit)
+          (cd examples/client-adapters/web-element && bun run typecheck && bun run build)
+          test -f examples/client-adapters/web-element/dist/vanilla-demo.js
           bun run website:prepare
           bun run website:build
           test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
@@ -176,6 +178,7 @@ jobs:
           path: |
             packages/*/dist
             examples/web-sdk/dist
+            examples/client-adapters/web-element/dist
             _build/wasm-gc/release/build/wasmoffice/ffi-wasm/probe/probe.wasm
             test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
             .temp/p24/tarballs
@@ -346,6 +349,18 @@ jobs:
         with:
           name: wasmoffice-built
           path: .
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Update MoonBit registry index if uncached
+        run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts

@@ -28,9 +28,9 @@ import type {
 export type * from "./types.js";
 import {
   assertValidEditorInput,
+  CollaborativeFormatEditor,
   mountCollaborativeFormat,
 } from "../collaboration-mount.js";
-import { OfficeEditorClient } from "../index.js";
 function mergeOptions(
   base: DocumentEditorOptions,
   locale: Locale,
@@ -136,26 +136,34 @@ export function PdfEditor({
   assertValidEditorInput(options, false);
   if (options.collaboration !== undefined) {
     const {
-      budget: _b,
-      fileBudget: _fb,
-      providers: _p,
-      ...clientOptions
+      collaboration,
+      document: _doc,
+      allowDropOpen: _drop,
+      onSave: _save,
+      ...rest
     } = options;
     return (
-      <OfficeEditorClient
+      <CollaborativeFormatEditor
+        format="pdf"
+        collaboration={collaboration}
+        options={rest}
         editorRef={ref}
-        options={clientOptions}
-        readOnlyLocked={false}
-        expectedFormat="pdf"
-        onReady={
-          onReady
-            ? (instance) => {
-                if (instance.format === "pdf") onReady(instance);
-              }
-            : undefined
-        }
+        onReady={onReady}
         onChange={onChange}
         onError={onError}
+        mountDocument={(el, document, readOnly, signal) =>
+          mountProduct(
+            el,
+            {
+              ...rest,
+              document,
+              signal,
+              allowDropOpen: false,
+              ...(readOnly ? { mode: "view" } : {}),
+            },
+            product,
+          )
+        }
       />
     );
   }
