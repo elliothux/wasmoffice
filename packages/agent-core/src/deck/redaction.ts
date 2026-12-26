@@ -59,7 +59,7 @@ function scanElement(
     reasons.add("hidden-tainted-element");
   }
 
-  if (el.type === "text" || el.type === "shape") {
+  if (el.type === "text" || el.type === "shape" || el.type === "customShape") {
     if ("text" in el && typeof el.text === "string") {
       if (matchesWithheld(el.text, patterns)) {
         blockedIds.push(id);

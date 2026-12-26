@@ -31,12 +31,23 @@ export interface DeckMeasuredElement {
   lineCount: number;
 }
 
+export interface DeckPageVisualMetrics {
+  textCharCount: number;
+  textBoxCount: number;
+  visualAreaPct: number;
+  focalVisualCount: number;
+  microIconCount: number;
+  chartCount: number;
+  tableCount: number;
+}
+
 export interface DeckAuditResult {
   ok: boolean;
   errors: DeckAuditIssue[];
   warnings: DeckAuditIssue[];
   offPalette: string[];
   measured: DeckMeasuredElement[];
+  visualMetrics?: DeckPageVisualMetrics;
 }
 
 interface TextMetrics {
@@ -265,7 +276,7 @@ function isContentCollisionParticipant(el: ResolvedDeckElement): boolean {
 }
 
 function elementText(el: ResolvedDeckElement): string {
-  if (el.type === "text" || el.type === "shape") {
+  if (el.type === "text" || el.type === "shape" || el.type === "customShape") {
     return el.paragraphs
       .map((p) => p.runs.map((r) => r.text).join(""))
       .join("\n");
@@ -395,7 +406,7 @@ export function auditDeckPage(
     }
 
     // 3. Off-palette color tracking.
-    if (el.type === "shape") {
+    if (el.type === "shape" || el.type === "customShape") {
       if (el.fill) recordOffPalette(el.fill.hex6, allowed, offPaletteSet);
       if (el.stroke)
         recordOffPalette(el.stroke.color.hex6, allowed, offPaletteSet);
@@ -576,11 +587,90 @@ export function auditDeckPage(
     }
   }
 
+  // 7. Visual-richness and copy-density diagnostics.
+  let textCharCount = 0;
+  let textBoxCount = 0;
+  let focalVisualCount = 0;
+  let microIconCount = 0;
+  let chartCount = 0;
+  let tableCount = 0;
+  let focalArea = 0;
+
+  for (const el of page.elements) {
+    if (el.type === "chart") {
+      chartCount += 1;
+      focalVisualCount += 1;
+      focalArea += Math.max(0, el.w) * Math.max(0, el.h);
+      continue;
+    }
+    if (el.type === "table") {
+      tableCount += 1;
+      focalVisualCount += 1;
+      focalArea += Math.max(0, el.w) * Math.max(0, el.h);
+      continue;
+    }
+    if (el.type === "image" || el.type === "customShape") {
+      const area = Math.max(0, el.w) * Math.max(0, el.h);
+      if (el.w >= 64 && el.h >= 64 && area >= 4096) {
+        focalVisualCount += 1;
+        focalArea += area;
+      } else if (el.type === "image") {
+        microIconCount += 1;
+      }
+      continue;
+    }
+    if (
+      (el.type === "text" ||
+        (el.type === "shape" && el.paragraphs.length > 0)) &&
+      el.role !== "decor"
+    ) {
+      // Skip recurring header/footer chrome outside body band.
+      const isChrome = el.y < 70 || el.y > 655;
+      if (isChrome) continue;
+      const bodyText = el.paragraphs
+        .map((p) => p.runs.map((r) => r.text).join(""))
+        .join("")
+        .trim();
+      if (bodyText.length > 0) {
+        textBoxCount += 1;
+        textCharCount += bodyText.length;
+      }
+    }
+  }
+
+  const canvasArea = Math.max(1, canvasW * canvasH);
+  const visualAreaPct = Math.round((focalArea / canvasArea) * 1000) / 10;
+  const visualMetrics: DeckPageVisualMetrics = {
+    textCharCount,
+    textBoxCount,
+    visualAreaPct,
+    focalVisualCount,
+    microIconCount,
+    chartCount,
+    tableCount,
+  };
+
+  if (page.type === "content" && (textCharCount > 280 || textBoxCount > 18)) {
+    pushIssue({
+      severity: "warning",
+      code: "TEXT_DENSITY_HIGH",
+      message: `Slide has ${textCharCount} body chars across ${textBoxCount} text boxes (recommended <= 180 chars and <= 12 boxes). Tighten on-slide copy and move details into speaker notes.`,
+    });
+  }
+  if (page.type === "content" && textBoxCount >= 8 && focalVisualCount === 0) {
+    pushIssue({
+      severity: "warning",
+      code: "VISUAL_DEFICIT",
+      message: `Slide is a text-card wall with no focal visual (visualArea=${visualAreaPct}%, microIcons=${microIconCount}). Add a bespoke inline SVG diagram/mockup (w>=460, h>=320) or a native PPTX chart.`,
+    });
+  }
+
   return {
     ok: errors.length === 0,
     errors,
     warnings,
     offPalette: [...offPaletteSet].sort(),
     measured,
+    visualMetrics,
   };
 }

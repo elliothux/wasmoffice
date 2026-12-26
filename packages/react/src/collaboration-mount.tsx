@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import type { OfficeFormat } from "@wasmoffice/wasm";
 import type {
+  CollaborationCommitSummary,
   CollaborationEditorBinding,
   CollaborationMountRoom,
   CollaborationRoomSnapshot,
@@ -157,18 +158,103 @@ export async function resolveCollaborationInput(
 
 let nextBindingSeq = 0;
 
+export interface CollaborationBindingOptions {
+  readonly room?: CollaborationMountRoom | undefined;
+  readonly onRemoteCommit?:
+    ((commit: CollaborationCommitSummary) => void) | undefined;
+}
+
+function isSupportedDocumentBytes(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 5) return false;
+  const isZip =
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04;
+  const isPdf =
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d;
+  return isZip || isPdf;
+}
+
 /** Create a room binding handle scoped to one mounted editor/viewer instance. */
 export function createCollaborationBinding(
-  instance: Pick<MountedOfficeEditor, "setMode">,
+  instance: Pick<MountedOfficeEditor, "setMode"> &
+    Partial<Pick<MountedOfficeEditor, "open" | "getSnapshot">>,
   readOnlyLocked: boolean,
+  options?: CollaborationBindingOptions,
 ): CollaborationEditorBinding {
   nextBindingSeq += 1;
   const bindingId = `react-editor-${nextBindingSeq}`;
+  let detached = false;
+  let activeRefresh: Promise<void> | null = null;
+  let pendingCommit: CollaborationCommitSummary | null = null;
+
+  const refreshFromCommit = async (
+    commit: CollaborationCommitSummary,
+  ): Promise<void> => {
+    if (detached || typeof instance.open !== "function") return;
+    let bytes: Uint8Array | undefined;
+    if (isSupportedDocumentBytes(commit.payload)) {
+      bytes = commit.payload;
+    } else if (typeof options?.room?.exportLocalCopy === "function") {
+      try {
+        const copy = await options.room.exportLocalCopy();
+        if (copy.bytes instanceof Uint8Array && copy.bytes.byteLength > 0) {
+          bytes = copy.bytes;
+        }
+      } catch {
+        return;
+      }
+    }
+    if (detached || !bytes) return;
+    const snap = instance.getSnapshot?.();
+    const roomSnap = options?.room?.getSnapshot();
+    const format = isOfficeFormat(roomSnap?.format) ? roomSnap.format : "docx";
+    const name =
+      snap?.name && snap.name.length > 0
+        ? snap.name
+        : collaborationDocumentName(commit.documentId, format);
+    try {
+      await instance.open({ name, bytes });
+      if (!detached && (readOnlyLocked || roomSnap?.readOnly)) {
+        try {
+          instance.setMode("view");
+        } catch {
+          /* Mode lock may be deferred while a draft or teardown is active. */
+        }
+      }
+    } catch {
+      /* Ignore refresh errors triggered after editor disposal or teardown. */
+    }
+  };
+
   return {
     id: bindingId,
     ...(readOnlyLocked ? { readOnly: true } : {}),
-    applyRemoteCommit(): void {
-      /* Remote commits are observed by the room snapshot and engine bridge. */
+    applyRemoteCommit(
+      commit: CollaborationCommitSummary,
+    ): Promise<void> | void {
+      options?.onRemoteCommit?.(commit);
+      if (detached || typeof instance.open !== "function") return;
+      pendingCommit = commit;
+      if (activeRefresh !== null) {
+        return activeRefresh;
+      }
+      const runLoop = async (): Promise<void> => {
+        while (!detached && pendingCommit !== null) {
+          const next = pendingCommit;
+          pendingCommit = null;
+          await refreshFromCommit(next);
+        }
+      };
+      activeRefresh = runLoop().finally(() => {
+        activeRefresh = null;
+      });
+      return activeRefresh;
     },
     setReadOnly(readOnly: boolean): void {
       if (readOnlyLocked) return;
@@ -177,6 +263,10 @@ export function createCollaborationBinding(
       } catch {
         /* Mode changes may be deferred while a draft or teardown is active. */
       }
+    },
+    onDetach(): void {
+      detached = true;
+      pendingCommit = null;
     },
   };
 }
@@ -196,6 +286,11 @@ export function wrapCollaborativeEditor<T extends MountedOfficeEditor>(
   const unbind = () => {
     if (unbound) return;
     unbound = true;
+    try {
+      binding.onDetach?.();
+    } catch {
+      /* Ignore detach hook errors during teardown. */
+    }
     try {
       room.unbindEditor(binding);
     } catch {
@@ -290,7 +385,9 @@ export async function mountCollaborativeFormat<
     collab.document,
     effectiveReadOnly,
   );
-  const binding = createCollaborationBinding(rawInstance, effectiveReadOnly);
+  const binding = createCollaborationBinding(rawInstance, effectiveReadOnly, {
+    room,
+  });
   try {
     room.bindEditor(binding);
   } catch (error) {
@@ -685,6 +782,7 @@ export function CollaborativeFormatEditor<T extends MountedOfficeEditor>({
       const binding = createCollaborationBinding(
         rawInstance,
         effectiveReadOnly,
+        { room: collaboration },
       );
       try {
         collaboration.bindEditor(binding);

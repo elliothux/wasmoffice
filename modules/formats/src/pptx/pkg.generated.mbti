@@ -1,4 +1,4 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "wasmoffice/formats/pptx"
 
 import {
@@ -206,6 +206,14 @@ pub(all) struct CustomObjectSpec {
   vectorScene : @json.Json?
 }
 
+pub(all) enum CustomPathCommand {
+  MoveTo(Double, Double)
+  LineTo(Double, Double)
+  QuadTo(Double, Double, Double, Double)
+  CubicTo(Double, Double, Double, Double, Double, Double)
+  Close
+}
+
 #derive(Eq, @json.FromJson, @json.ToJson)
 pub(all) struct CustomShow {
   id : String
@@ -334,9 +342,11 @@ pub(all) enum ObjectEdit {
   InsertConnector(String, ConnectorEnd, ConnectorEnd)
   ConnectorEndpoints(String, ConnectorEnd, ConnectorEnd)
   Insert(String, Double, Double, Double, Double, String)
+  InsertCustomShape(Double, Double, Double, Double, Double, Double, Array[CustomPathCommand], String)
   InsertPlaceholder(String, Double, Double, Double, Double, String)
   Placeholder(String?, Double)
   InsertImage(Bytes, Double, Double, Double, Double)
+  InsertSvgImage(Bytes, Bytes, Double, Double, Double, Double)
   InsertMedia(String, String, Bytes, Bytes, Double, Double, Double, Double)
   FillMedia(String, String, Bytes, Bytes)
   InsertExternalMedia(String, String, Int64, UInt32, String, Bytes, Bytes, Double, Double, Double, Double)

@@ -402,7 +402,19 @@ export class PptxClient extends PptxWorkerSession {
     ) {
       const bytes = new Uint8Array(command.change.bytes);
       await this.verifyRaster(bytes);
-      command = { ...command, change: { ...command.change, bytes } };
+      if (
+        command.operation === "editPptxObjects" &&
+        command.change.action === "insertImage" &&
+        command.change.svgBytes instanceof Uint8Array
+      ) {
+        const svgBytes = new Uint8Array(command.change.svgBytes);
+        command = {
+          ...command,
+          change: { ...command.change, bytes, svgBytes },
+        };
+      } else {
+        command = { ...command, change: { ...command.change, bytes } };
+      }
     }
     const externalFile =
       command.operation === "editPptxObjects" &&
@@ -416,7 +428,11 @@ export class PptxClient extends PptxWorkerSession {
       "change" in command &&
       "bytes" in command.change &&
       command.change.bytes instanceof Uint8Array
-        ? command.change.bytes.byteLength
+        ? command.change.bytes.byteLength +
+          ("svgBytes" in command.change &&
+          command.change.svgBytes instanceof Uint8Array
+            ? command.change.svgBytes.byteLength
+            : 0)
         : 0;
     const result = (
       this.presentation && presentsPptx(command)

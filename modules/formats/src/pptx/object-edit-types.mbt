@@ -1,4 +1,13 @@
 ///|
+pub(all) enum CustomPathCommand {
+  MoveTo(Double, Double)
+  LineTo(Double, Double)
+  QuadTo(Double, Double, Double, Double)
+  CubicTo(Double, Double, Double, Double, Double, Double)
+  Close
+}
+
+///|
 pub(all) enum ObjectEdit {
   InsertMath(String, @layout.TextStyle, Double, Double, Double, Double)
   AppendMath(String, @layout.TextStyle, Bool)
@@ -11,9 +20,20 @@ pub(all) enum ObjectEdit {
   InsertConnector(String, ConnectorEnd, ConnectorEnd)
   ConnectorEndpoints(String, ConnectorEnd, ConnectorEnd)
   Insert(String, Double, Double, Double, Double, String)
+  InsertCustomShape(
+    Double,
+    Double,
+    Double,
+    Double,
+    Double,
+    Double,
+    Array[CustomPathCommand],
+    String,
+  )
   InsertPlaceholder(String, Double, Double, Double, Double, String)
   Placeholder(String?, Double)
   InsertImage(Bytes, Double, Double, Double, Double)
+  InsertSvgImage(Bytes, Bytes, Double, Double, Double, Double)
   InsertMedia(String, String, Bytes, Bytes, Double, Double, Double, Double)
   FillMedia(String, String, Bytes, Bytes)
   InsertExternalMedia(

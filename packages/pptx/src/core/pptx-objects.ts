@@ -515,6 +515,12 @@ export function checkPptxObjectEdit(value: unknown): void {
   ) {
     if (!(change.bytes instanceof Uint8Array) || !change.bytes.length)
       throw new Error("Invalid PPTX image input");
+    if (
+      change.action === "insertImage" &&
+      change.svgBytes !== undefined &&
+      (!(change.svgBytes instanceof Uint8Array) || !change.svgBytes.length)
+    )
+      throw new Error("Invalid PPTX SVG image input");
     if (change.action === "imageFill") {
       if (
         (change.mode !== "stretch" && change.mode !== "tile") ||
@@ -545,6 +551,43 @@ export function checkPptxObjectEdit(value: unknown): void {
     number(change.y, -14400, 14400);
     number(change.width, 0.1, 14400);
     number(change.height, 0.1, 14400);
+    return;
+  }
+  if (change.action === "insertCustomShape") {
+    number(change.x, -14400, 14400);
+    number(change.y, -14400, 14400);
+    number(change.width, 0.1, 14400);
+    number(change.height, 0.1, 14400);
+    number(change.pathWidth, 1, 2147483647);
+    number(change.pathHeight, 1, 2147483647);
+    if (
+      !Array.isArray(change.commands) ||
+      !change.commands.length ||
+      change.commands.length > 2048
+    )
+      throw new Error("Invalid PPTX custom shape commands");
+    for (const raw of change.commands) {
+      const cmd = record(raw);
+      if (cmd.op === "moveTo" || cmd.op === "lineTo") {
+        number(cmd.x, -2147483647, 2147483647);
+        number(cmd.y, -2147483647, 2147483647);
+      } else if (cmd.op === "quadTo") {
+        number(cmd.cx, -2147483647, 2147483647);
+        number(cmd.cy, -2147483647, 2147483647);
+        number(cmd.x, -2147483647, 2147483647);
+        number(cmd.y, -2147483647, 2147483647);
+      } else if (cmd.op === "cubicTo") {
+        number(cmd.c1x, -2147483647, 2147483647);
+        number(cmd.c1y, -2147483647, 2147483647);
+        number(cmd.c2x, -2147483647, 2147483647);
+        number(cmd.c2y, -2147483647, 2147483647);
+        number(cmd.x, -2147483647, 2147483647);
+        number(cmd.y, -2147483647, 2147483647);
+      } else if (cmd.op !== "close") {
+        throw new Error("Invalid PPTX custom shape command");
+      }
+    }
+    objectText(change.text);
     return;
   }
   if (change.action === "imageCrop") {

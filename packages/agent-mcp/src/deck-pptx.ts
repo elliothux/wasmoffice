@@ -15,6 +15,7 @@ import {
 import { Pptx } from "@wasmoffice/node";
 import type { PptxCommand, PptxQuery } from "@wasmoffice/pptx/core";
 import { cropPngRgba } from "./png-crop.js";
+import { populateNativeTableCells } from "./deck-pptx-table.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -64,6 +65,7 @@ export interface RenderedDeckSlide {
 function normalizeObjectChange(
   change: Record<string, unknown>,
   attachmentBytes?: Uint8Array,
+  svgAttachmentBytes?: Uint8Array,
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...change };
   // PPTX core schema validates stroke.width in [0.1, 1000] even when color is null.
@@ -78,6 +80,9 @@ function normalizeObjectChange(
   }
   if (attachmentBytes !== undefined && next.action === "insertImage") {
     next.bytes = attachmentBytes;
+  }
+  if (svgAttachmentBytes !== undefined && next.action === "insertImage") {
+    next.svgBytes = svgAttachmentBytes;
   }
   return next;
 }
@@ -117,6 +122,7 @@ async function execDescriptor(
   const normalized = normalizeObjectChange(
     desc.params.change,
     desc.attachmentBytes,
+    desc.svgAttachmentBytes,
   );
   try {
     const cmd = {
@@ -306,7 +312,33 @@ async function renderPageToSlide(
           pendingObjectId = emptyInsert.selection.object;
           continue;
         }
+      } else if (action === "insertTable" && desc.tableData !== undefined) {
+        await flushPendingText();
+        const tableRes = (await pptx.execute(
+          {
+            operation: "editPptxObjects",
+            revision: pptx.revision,
+            change: normalizeObjectChange(desc.params.change),
+            profile,
+          } as PptxCommand,
+          callOpts,
+        )) as PptxQuery;
+        applied += 1;
+        const tableId = tableRes.selection?.object ?? "";
+        if (tableId.length > 0) {
+          applied += await populateNativeTableCells(
+            pptx,
+            slideId,
+            tableId,
+            desc.tableData,
+            profile,
+            warnings,
+            signal,
+          );
+        }
+        continue;
       } else if (
+        action === "insertCustomShape" ||
         action === "insertTable" ||
         action === "insertChart" ||
         action === "insertImage"

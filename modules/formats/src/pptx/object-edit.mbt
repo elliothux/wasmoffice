@@ -481,6 +481,9 @@ pub fn Session::edit_objects(
   if change is InsertImage(bytes, x, y, width, height) {
     return self.write_image(bytes, Some((x, y, width, height)))
   }
+  if change is InsertSvgImage(bytes, svg, x, y, width, height) {
+    return self.write_image(bytes, Some((x, y, width, height)), svg=Some(svg))
+  }
   if change is FillMedia(kind, content_type, bytes, poster) {
     ignore(check_media_input(kind, content_type, bytes))
     return self.write_image(
@@ -614,6 +617,7 @@ pub fn Session::edit_objects(
     | InsertConnector(_, _, _)
     | ConnectorEndpoints(_, _, _)
     | InsertImage(_, _, _, _, _)
+    | InsertSvgImage(_, _, _, _, _, _)
     | InsertMedia(_, _, _, _, _, _, _, _)
     | FillMedia(_, _, _, _)
     | InsertExternalMedia(_, _, _, _, _, _, _, _, _, _, _)
@@ -705,6 +709,33 @@ pub fn Session::edit_objects(
       let id = self.next_object_identity()
       issued = Some(id)
       let markup = object_markup(id, kind, x, y, width, height, text)
+      (
+        [object_insertion(original.tree, markup)],
+        {
+          ..self.selection,
+          object: original.tree.part + "#" + id,
+          objects: [original.tree.part + "#" + id],
+          mode: "object",
+          anchor: 0,
+          focus: 0,
+        },
+      )
+    }
+    InsertCustomShape(
+      x,
+      y,
+      width,
+      height,
+      path_width,
+      path_height,
+      commands,
+      text,
+    ) => {
+      let id = self.next_object_identity()
+      issued = Some(id)
+      let markup = custom_shape_markup(
+        id, x, y, width, height, path_width, path_height, commands, text,
+      )
       (
         [object_insertion(original.tree, markup)],
         {

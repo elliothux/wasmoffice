@@ -34,6 +34,12 @@ priv struct ImageCropRequest {
 }
 
 ///|
+#derive(@json.FromJson)
+priv struct InsertImageSvgRequest {
+  svgBytes : @common.RequestInt?
+}
+
+///|
 fn pptx_image_insets(change : Json) -> Array[Double] raise @failure.Failure {
   guard change is { "insets": Array(values), .. } && values.length() == 4 else {
     @failure.reject(
@@ -132,13 +138,26 @@ fn pptx_image_edit(
       let source : @common.BytesRequest = @common.request(change)
       let bytes = inputs.read(source.bytes, @model.ImageInputBytes)
       let request : ObjectFrameRequest = @common.request(change)
-      @model.InsertImage(
-        bytes,
-        request.x.value,
-        request.y.value,
-        request.width.value,
-        request.height.value,
-      )
+      let svg_request : InsertImageSvgRequest = @common.request(change)
+      match svg_request.svgBytes {
+        Some(svg_slot) =>
+          @model.InsertSvgImage(
+            bytes,
+            inputs.read(svg_slot, @model.ImageInputBytes),
+            request.x.value,
+            request.y.value,
+            request.width.value,
+            request.height.value,
+          )
+        None =>
+          @model.InsertImage(
+            bytes,
+            request.x.value,
+            request.y.value,
+            request.width.value,
+            request.height.value,
+          )
+      }
     }
     _ => @failure.reject("invalid-operation", "Unknown image edit")
   }

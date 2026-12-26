@@ -1,4 +1,30 @@
 ///|
+fn valid_svg_payload(svg_bytes : Bytes) -> Bool {
+  let len = svg_bytes.length()
+  if len == 0 || len > 4194304 {
+    return false
+  }
+  let mut found_svg = false
+  for i in 0..<len {
+    let b = svg_bytes[i]
+    if b == b'\x00' {
+      return false
+    }
+    if !found_svg && i + 3 < len && b == b'<' {
+      let c1 = svg_bytes[i + 1]
+      let c2 = svg_bytes[i + 2]
+      let c3 = svg_bytes[i + 3]
+      if (c1 == b's' || c1 == b'S') &&
+        (c2 == b'v' || c2 == b'V') &&
+        (c3 == b'g' || c3 == b'G') {
+        found_svg = true
+      }
+    }
+  }
+  found_svg
+}
+
+///|
 fn Session::write_image(
   self : Session,
   bytes : Bytes,
@@ -10,7 +36,13 @@ fn Session::write_image(
   background_insets~ : Array[Double]? = None,
   clip~ : (String, String, Bytes)? = None,
   external~ : (Int64, UInt32, String)? = None,
+  svg~ : Bytes? = None,
 ) -> Json raise @failure.Failure {
+  if svg is Some(svg_bytes) {
+    guard valid_svg_payload(svg_bytes) else {
+      @failure.reject("invalid-operation", "Invalid SVG image payload")
+    }
+  }
   let original = background
     .map(part => self.source_slide(part))
     .unwrap_or_else(() => self.current())
@@ -101,12 +133,16 @@ fn Session::write_image(
   let mut path = ""
   let mut link = ""
   let mut clip_path = ""
+  let mut svg_path = ""
+  let mut svg_link = ""
   let links = self.relationships()
   while true {
     path = reuse.unwrap_or(
       directory + "media/image\{identity}_\{sequence}.\{extension}",
     )
     link = "odImage\{identity}_\{sequence}"
+    svg_path = directory + "media/image\{identity}_\{sequence}.svg"
+    svg_link = "odSvg\{identity}_\{sequence}"
     clip_path = directory +
       "media/media\{identity}_\{sequence}." +
       clip
@@ -124,8 +160,16 @@ fn Session::write_image(
       .iter()
       .any(rel => {
         rel.owner == original.tree.part &&
-        [link, link + "Media", link + "Embedded"].contains(rel.id)
+        [link, link + "Media", link + "Embedded", svg_link].contains(rel.id)
       }) &&
+      (
+        svg is None ||
+        (
+          !self.opc.names.contains(svg_path.to_lower()) &&
+          !self.media.contains(svg_path) &&
+          !self.parts.contains(svg_path)
+        )
+      ) &&
       (
         clip is None ||
         (
@@ -148,6 +192,9 @@ fn Session::write_image(
   }
   if external is None && clip is Some((_, _, payload)) {
     media[clip_path] = payload
+  }
+  if svg is Some(svg_bytes) {
+    media[svg_path] = svg_bytes
   }
   let created_parts : Map[String, @xml.Document] = Map([])
   let edits : Array[(String, @xml.Edit)] = []
@@ -188,10 +235,16 @@ fn Session::write_image(
         "<Relationship xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\" Id=\"\{link}Media\" Type=\"\{relationship_uri}/\{value.0}\" Target=\"/\{xml_attribute(clip_path)}\"/><Relationship xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\" Id=\"\{link}Embedded\" Type=\"\{media_relationship_uri}\" Target=\"/\{xml_attribute(clip_path)}\"/>"
       })
       .unwrap_or("")
+    let svg_rel = if svg is Some(_) {
+      "<Relationship xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\" Id=\"\{svg_link}\" Type=\"\{relationship_uri}/image\" Target=\"/\{xml_attribute(svg_path)}\"/>"
+    } else {
+      ""
+    }
     let (relations, edit) = relations.edit_source([
       insertion(
         relations.nodes()[0],
         "<Relationship xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\" Id=\"\{link}\" Type=\"\{relationship_uri}/image\" Target=\"/\{xml_attribute(path)}\"/>" +
+        svg_rel +
         clip_links,
       ),
     ])
@@ -213,17 +266,28 @@ fn Session::write_image(
         "<Override xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" PartName=\"/\{xml_attribute(clip_path)}\" ContentType=\"\{value.1}\"/>"
       })
       .unwrap_or("")
+    let svg_type = if svg is Some(_) {
+      "<Override xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" PartName=\"/\{xml_attribute(svg_path)}\" ContentType=\"image/svg+xml\"/>"
+    } else {
+      ""
+    }
     let (types, edit) = types.edit_source([
       insertion(
         types.nodes()[0],
         "<Override xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\" PartName=\"/\{xml_attribute(path)}\" ContentType=\"\{content_type}\"/>" +
+        svg_type +
         clip_type,
       ),
     ])
     parts[types_path] = types
     edits.push((types_path, edit))
   }
-  let markup = "<p:pic xmlns:p=\"\{presentation_uri}\" xmlns:a=\"\{drawing_uri}\" xmlns:r=\"\{relationship_uri}\"><p:nvPicPr><p:cNvPr id=\"\{identity}\" name=\"Picture \{identity}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"\{link}\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"\{(x * 12700).round().to_int64()}\" y=\"\{(y * 12700).round().to_int64()}\"/><a:ext cx=\"\{(width * 12700).round().to_int64()}\" cy=\"\{(height * 12700).round().to_int64()}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>"
+  let blip_markup = if svg is Some(_) {
+    "<a:blip r:embed=\"\{link}\"><a:extLst><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\"><asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\" r:embed=\"\{svg_link}\"/></a:ext></a:extLst></a:blip>"
+  } else {
+    "<a:blip r:embed=\"\{link}\"/>"
+  }
+  let markup = "<p:pic xmlns:p=\"\{presentation_uri}\" xmlns:a=\"\{drawing_uri}\" xmlns:r=\"\{relationship_uri}\"><p:nvPicPr><p:cNvPr id=\"\{identity}\" name=\"Picture \{identity}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill>\{blip_markup}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"\{(x * 12700).round().to_int64()}\" y=\"\{(y * 12700).round().to_int64()}\"/><a:ext cx=\"\{(width * 12700).round().to_int64()}\" cy=\"\{(height * 12700).round().to_int64()}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>"
   let markup = if clip is Some((kind, _, _)) {
     markup
     .replace_all(
@@ -402,6 +466,16 @@ fn Session::write_image(
       focus: 0,
     }
   }
+  let created_media : Map[String, Bytes] = Map([])
+  if reuse is None {
+    created_media[path] = bytes
+  }
+  if external is None && clip is Some((_, _, payload)) {
+    created_media[clip_path] = payload
+  }
+  if svg is Some(svg_bytes) {
+    created_media[svg_path] = svg_bytes
+  }
   self.commit_page(
     candidate,
     edits,
@@ -409,15 +483,7 @@ fn Session::write_image(
     parts~,
     media~,
     created_parts~,
-    created_media=if external is Some(_) && reuse is None {
-      Map([(path, bytes)])
-    } else if clip is Some((_, _, payload)) {
-      Map([(path, bytes), (clip_path, payload)])
-    } else if reuse is None {
-      Map([(path, bytes)])
-    } else {
-      Map([])
-    },
+    created_media~,
     created_external=match external {
       Some((size, crc, _)) => Map([(clip_path, { size, crc, })])
       None => Map([])

@@ -350,13 +350,79 @@ fn batch_apply_object_change(
     "group" => Group
     "ungroup" => Ungroup
     "insertImage" =>
-      InsertImage(
-        batch_read_attachment(change, "bytes", attachments),
+      if change.contains("svgBytes") {
+        InsertSvgImage(
+          batch_read_attachment(change, "bytes", attachments),
+          batch_read_attachment(change, "svgBytes", attachments),
+          batch_req_num(change, "x"),
+          batch_req_num(change, "y"),
+          batch_req_num(change, "width"),
+          batch_req_num(change, "height"),
+        )
+      } else {
+        InsertImage(
+          batch_read_attachment(change, "bytes", attachments),
+          batch_req_num(change, "x"),
+          batch_req_num(change, "y"),
+          batch_req_num(change, "width"),
+          batch_req_num(change, "height"),
+        )
+      }
+    "insertCustomShape" => {
+      let raw_commands = match change.get("commands") {
+        Some(Array(items)) if !items.is_empty() && items.length() <= 2048 =>
+          items
+        _ =>
+          @failure.reject(
+            "invalid-operation", "Expected non-empty commands array",
+          )
+      }
+      let commands : Array[CustomPathCommand] = []
+      for raw in raw_commands {
+        guard raw is Object(fields) else {
+          @failure.reject("invalid-operation", "Invalid custom path command")
+        }
+        commands.push(
+          match batch_req_str(fields, "op") {
+            "moveTo" =>
+              MoveTo(batch_req_num(fields, "x"), batch_req_num(fields, "y"))
+            "lineTo" =>
+              LineTo(batch_req_num(fields, "x"), batch_req_num(fields, "y"))
+            "quadTo" =>
+              QuadTo(
+                batch_req_num(fields, "cx"),
+                batch_req_num(fields, "cy"),
+                batch_req_num(fields, "x"),
+                batch_req_num(fields, "y"),
+              )
+            "cubicTo" =>
+              CubicTo(
+                batch_req_num(fields, "c1x"),
+                batch_req_num(fields, "c1y"),
+                batch_req_num(fields, "c2x"),
+                batch_req_num(fields, "c2y"),
+                batch_req_num(fields, "x"),
+                batch_req_num(fields, "y"),
+              )
+            "close" => Close
+            _ =>
+              @failure.reject(
+                "invalid-operation", "Unknown custom path command",
+              )
+          },
+        )
+      }
+      InsertCustomShape(
         batch_req_num(change, "x"),
         batch_req_num(change, "y"),
         batch_req_num(change, "width"),
         batch_req_num(change, "height"),
+        batch_req_num(change, "pathWidth"),
+        batch_req_num(change, "pathHeight"),
+        commands,
+        batch_opt_str(change, "text").unwrap_or(""),
       )
+    }
     "replaceImage" =>
       ReplaceImage(
         batch_req_str(change, "object"),

@@ -5,6 +5,7 @@ import type {
   ToolObjectSchema,
   ToolPolicy,
 } from "@wasmoffice/agent-core";
+import type { WasmofficeLiveHub } from "./host/live-hub.js";
 
 /** Default precedence rank for bundled host skills. Lower values win on same-name ties. */
 export const BUNDLED_SKILL_RANK = 100;
@@ -142,6 +143,7 @@ export interface DshWasmofficePluginOptions {
   readonly activationPattern?: RegExp | undefined;
   readonly approvalHandler?: DshApprovalHandler | undefined;
   readonly destructiveTools?: readonly string[] | undefined;
+  readonly liveHub?: WasmofficeLiveHub | undefined;
 }
 
 export interface DshWasmofficePluginHandle {

@@ -153,6 +153,20 @@ export function checkPptxShapeEdit(change: Record<string, unknown>): void {
 
 type NonEmptyPatch<T> = Partial<T> & { [K in keyof T]: Pick<T, K> }[keyof T];
 
+export type PptxCustomPathCommand =
+  | { op: "moveTo" | "lineTo"; x: number; y: number }
+  | { op: "quadTo"; cx: number; cy: number; x: number; y: number }
+  | {
+      op: "cubicTo";
+      c1x: number;
+      c1y: number;
+      c2x: number;
+      c2y: number;
+      x: number;
+      y: number;
+    }
+  | { op: "close" };
+
 export type PptxObjectEdit =
   | PptxMathEdit
   | { action: "visibility"; slide: string; object: string; hidden: boolean }
@@ -335,10 +349,22 @@ export type PptxObjectEdit =
   | {
       action: "insertImage";
       bytes: Uint8Array;
+      svgBytes?: Uint8Array;
       x: number;
       y: number;
       width: number;
       height: number;
+    }
+  | {
+      action: "insertCustomShape";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      pathWidth: number;
+      pathHeight: number;
+      commands: readonly PptxCustomPathCommand[];
+      text: string;
     }
   | {
       action: "insert";

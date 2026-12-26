@@ -428,6 +428,8 @@ async fn main {
     }
     let target_files = if name == "wasm" {
       files.filter(f => !f.has_suffix("/copy-assets.ts"))
+    } else if name == "dsh-wasmoffice" {
+      files.filter(f => !f.contains("/src/client/"))
     } else {
       files
     }
@@ -561,6 +563,36 @@ async fn main {
     manifest.stringify() +
     ");\n",
   )
+  // Bundle dsh-wasmoffice's browser client after asset-manifest.js is written,
+  // because client-resources.ts imports @wasmoffice/wasm/assets.
+  let dsh_root = "packages/dsh-wasmoffice"
+  let raw_client = dsh_root + "/dist/client.raw.js"
+  @shell.Cmd("bun", [
+    "build",
+    dsh_root + "/src/client/index.tsx",
+    "--target",
+    "browser",
+    "--format",
+    "cjs",
+    "--external",
+    "react",
+    "--external",
+    "react-dom",
+    "--external",
+    "react-dom/client",
+    "--external",
+    "react/jsx-runtime",
+    "--outfile",
+    raw_client,
+  ])
+  .output()
+  .check()
+  let client_code = @fs.read_file(raw_client).text()
+  let wrapped = "window.__ModuleLoader__.load({\n  id: \"@wasmoffice/dsh-wasmoffice\",\n  factory: (require) => {\n    var module = { exports: {} };\n    var exports = module.exports;\n" +
+    client_code +
+    "\n    return module.exports;\n  }\n});\n"
+  @fs.write_file(dsh_root + "/dist/client.js", wrapped)
+  @shell.Cmd("rm", ["-f", raw_client]).output().check()
   @shell.Cmd("bun", ["run", "--cwd", "packages/devtools", "build"])
   .output()
   .check()
