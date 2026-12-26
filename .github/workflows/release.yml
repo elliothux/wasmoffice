@@ -375,6 +375,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "${{ runner.os }}" == "Windows" && -n "${VCToolsInstallDir:-}" ]]; then
+            msvc_bin="$(cygpath -u "${VCToolsInstallDir%\\}")/bin/Hostx64/x64"
+            if [[ -x "${msvc_bin}/link.exe" ]]; then
+              export PATH="${msvc_bin}:${PATH}"
+            fi
+          fi
           moon update
           moon run tools/build-native.mbtx
           if [[ "${{ runner.os }}" == "Windows" ]]; then
