@@ -2,7 +2,7 @@
 
 项目处于 WIP。npm 已发布 [16 包 `0.0.4`](p30-sdk-distribution.md#npm-004-发布记录)（上一基线：[14 包 `0.0.3`](p30-sdk-distribution.md#npm-003-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P52 已完成各自声明范围（P30 的其他分发渠道仍延后，P37/P38/P44 原生二进制与各语言注册表未发布，P44 Swift Linux 未验证，P45 的 GPUI/Flutter 结论为 `defer`），四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P52 已完成各自声明范围（P30 的其他分发渠道仍延后，P37/P38/P44 原生二进制与各语言注册表未发布，P44 Swift Linux 未验证，P45 的 GPUI/Flutter 结论为 `defer`）；P53–P54 处于 `planned`。四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -21,6 +21,7 @@
 | 已实现需求的结果 | [完成索引](implemented/README.md) |
 | 外部条件阻塞的事项 | [阻塞索引](blocked/README.md) |
 | P0–P3 审查与修复记录 | [历史审查](implemented/p0-p3-review.md) |
+| 全平台发布外部账号、OIDC 与 Infisical 密钥 | [全平台发布外部账号、OIDC 与 Infisical 密钥配置清单](references/release-setup-checklist.md) |
 
 ## 已完成产品阶段
 
@@ -80,6 +81,13 @@
 | P52 | [协作服务部署、快照与版本恢复](implemented/p52-collaboration-service.md) | `implemented`：SQLite WAL/CLI/PG+S3+Redis 适配与真实容器 CI 验证（随 `0.0.4` 发布） |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
+
+## 待实现方案
+
+| 编号 | 文档 | 当前状态 |
+| --- | --- | --- |
+| P53 | [公开 DevTools 与开发期深度诊断 SDK](p53-devtools-sdk.md) | `planned`：公开可选 `@wasmoffice/devtools` 三入口、`development` 条件导出私有探针与本地调试面板 |
+| P54 | [全平台、全语言发布矩阵与命名统一](p54-full-platform-distribution.md) | `planned`：Day-1 `WasmOffice` 命名统一、`@wasmoffice/web-element`、mooncakes 8 模块、4 平台原生底座/CLI、9 种非 JS 绑定（含 Ruby/Elixir）、全渠道 CI 发布与 Infisical OIDC 统一密钥管理 |
 
 ## 持续分发与延后渠道
 

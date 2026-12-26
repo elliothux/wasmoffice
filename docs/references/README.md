@@ -76,3 +76,4 @@
 | [测试说明](testing.md) | 最小验证与失败定位 |
 | [文件兼容性矩阵](compatibility.md) | 四格式实际证据、上游测试与未补齐项 |
 | [语料管理](corpus.md) | 输入来源与预期管理 |
+| [全平台发布外部账号、OIDC 与 Infisical 密钥配置清单](release-setup-checklist.md) | 外部账号、OIDC、GPG 与 Infisical 统一密钥管理配置步骤 |

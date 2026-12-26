@@ -2,11 +2,11 @@
 
 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
 
-状态为 `implemented`（npm `0.0.4` 16 包候选准备中，上线后回填正式记录；`0.0.3`/`0.0.2`/`0.0.1` 保留作历史基线；其他语言渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（npm `0.0.4` 16 包与 Cloudflare `wasmoffice.dev` 已上线；`0.0.3`/`0.0.2`/`0.0.1` 保留作历史基线；全平台多语言发布与命名统一归 [P54](p54-full-platform-distribution.md)）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## npm 0.0.4 发布记录
 
-待 `main -> release` PR 通过 Full CI、合入 `release` 并由 Release SDK 工作流携 Sigstore provenance 发布 16 包（ABI `19`，新增 `@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server`）及 Cloudflare Workers Builds 部署后回填正式数据与运行链接。`devtools` 保持私有。
+16 包已于 2026-12-26 经 PR [#15](https://github.com/elliothux/wasmoffice/pull/15) 与 Release SDK run [`51926262476`](https://github.com/elliothux/wasmoffice/actions/runs/51926262476) 发布至 npm 并完成 Cloudflare `wasmoffice.dev` 部署；完整包表、SHA-256 核对与冒烟证据见下方 [npm 0.0.4 发布记录（2026-12-26）](#npm-004-发布记录2026-12-26) 及 [docs/releases/0.0.4.md](releases/0.0.4.md)。`devtools` 保持私有（公开方案见 [P53](p53-devtools-sdk.md)）。
 
 ## npm 0.0.3 发布记录
 
@@ -114,7 +114,7 @@ npx wasmoffice-assets copy --out public/wasmoffice
 
 ## 延后渠道与历史决策
 
-2026-12-10 确定 React 包路径和 mooncakes 的公开边界。保留下列渠道设计，各自启用前复核名称、许可和目标平台。原生后端按后续阶段实测结果决定。
+2026-12-10 确定 React 包路径和 mooncakes 的公开边界。保留下列历史渠道设计供溯源；全平台、全语言一次性发布方案（含 Ruby/Elixir、`@wasmoffice/web-element`、4 平台原生/CLI、`WasmOffice` 命名统一与维护者 TODO）现统一由 [P54](p54-full-platform-distribution.md) 维护。
 
 ### 已登记名称（其他渠道发布前复核）
 
