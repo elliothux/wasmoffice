@@ -1,0 +1,20 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/importers/xml-packages"
+
+import {
+  "wasmoffice/core/failure",
+  "wasmoffice/importers/common",
+}
+
+// Values
+pub fn import_hwpx(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_vsdx(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

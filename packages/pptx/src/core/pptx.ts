@@ -20,6 +20,9 @@ import {
 } from "./pptx-p26-p28.js";
 import type {
   ProtocolAuditReport,
+  ProtocolCustomObjectDeleteResult,
+  ProtocolCustomObjectListResult,
+  ProtocolCustomObjectMutationResult,
   ProtocolDiffPageResult,
   ProtocolDocumentOutlineResult,
   ProtocolPageGeometryIndex,
@@ -349,7 +352,15 @@ type Result<C extends PptxCommand> = C["operation"] extends "inspectPptxSlides"
                                                               ? ProtocolScopeReadResult
                                                               : C["operation"] extends "auditPptx"
                                                                 ? ProtocolAuditReport
-                                                                : PptxQuery;
+                                                                : C["operation"] extends
+                                                                      | "upsertPptxCustomObject"
+                                                                      | "duplicatePptxCustomObject"
+                                                                  ? ProtocolCustomObjectMutationResult
+                                                                  : C["operation"] extends "deletePptxCustomObject"
+                                                                    ? ProtocolCustomObjectDeleteResult
+                                                                    : C["operation"] extends "listPptxCustomObjects"
+                                                                      ? ProtocolCustomObjectListResult
+                                                                      : PptxQuery;
 export type PptxResult<C extends PptxCommand> = C extends {
   operation: "replaceAllPptx";
 }

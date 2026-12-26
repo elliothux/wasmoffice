@@ -23,5 +23,6 @@ Try it live: [Product Architecture Whitepaper](/en/examples/docx/business-report
 
 ## Current Boundaries
 
-- Legacy binary Word formats (`.doc`) and macro execution are outside current scope.
+- Legacy binary `.doc` files support best-effort read-only import via on-demand `legacy-import.wasm` (P42); macro execution remains unsupported.
 - Unsupported or unpreservable XML features emit diagnostics rather than dropping content silently.
+- Proofing/citation providers (P40), custom embedded objects (P43), and real-time collaboration (P49) are opt-in and leave single-user sessions isolated.

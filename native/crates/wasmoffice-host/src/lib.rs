@@ -6,9 +6,12 @@
 
 pub mod error;
 pub mod fonts;
+pub mod importer;
 pub mod inspect;
 pub mod io;
 pub mod journal;
+#[path = "protocol.generated.rs"]
+pub mod protocol;
 pub mod range;
 pub mod render;
 pub mod session;
@@ -18,6 +21,9 @@ pub use error::{CancelToken, ErrorKind, HostError};
 pub use fonts::{
     font_fingerprint, load_font_dir, FontSource, MAX_FONT_COUNT, MAX_FONT_FILE_BYTES,
     MAX_TOTAL_FONT_BYTES,
+};
+pub use importer::{
+    import_external_bytes, ImportBudget, ImportExternalOptions, ImportExternalResult,
 };
 pub use inspect::{inspect_bytes, inspect_path, InspectOptions};
 pub use io::{
@@ -252,7 +258,7 @@ mod tests {
             schema: JOURNAL_SCHEMA.to_string(),
             source_sha256: "abc123".to_string(),
             abi_version: 19,
-            sdk_version: "0.0.3".to_string(),
+            sdk_version: "0.0.4".to_string(),
             font_fingerprint: "ff00".to_string(),
             format: "docx".to_string(),
             batch: json!([{ "op": "replace" }]),
@@ -270,15 +276,15 @@ mod tests {
         journal.write_atomic(&path, true).unwrap();
 
         let loaded =
-            TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ff00", "docx")
+            TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "docx")
                 .unwrap();
         assert_eq!(loaded.committed_revision, Some(2));
 
-        assert!(TransactionJournal::load_and_verify(&path, "wrong", 19, "0.0.3", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.3", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ffff", "docx").is_err());
-        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ff00", "xlsx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "wrong", 19, "0.0.4", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 20, "0.0.4", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.3", "ff00", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ffff", "docx").is_err());
+        assert!(TransactionJournal::load_and_verify(&path, "abc123", 19, "0.0.4", "ff00", "xlsx").is_err());
     }
 
     #[test]
@@ -580,5 +586,78 @@ mod tests {
         assert_eq!(missing_slot.code, "missing-output-slot");
 
         session.close().unwrap();
+    }
+
+    #[test]
+    fn typed_protocol_and_importer_roundtrip() {
+        let engine = Engine::init().expect("engine init");
+        assert_eq!(protocol::SDK_PROTOCOL_ABI, 19);
+
+        // XLSX typed command flow + format mismatch rejection.
+        let xlsx_bytes = create_sample_xlsx(&engine);
+        let x = engine.open_session(Format::Xlsx).unwrap();
+        x.open_bytes(&xlsx_bytes, &OpenSessionOptions::default())
+            .unwrap();
+        let query: protocol::XlsxQuery = x
+            .execute_typed(&protocol::QueryXlsxCommand {
+                request: protocol::QueryXlsxRequest {
+                    sheet: None,
+                    range: None,
+                },
+            })
+            .expect("typed queryXlsx");
+        let sheet_id = query.sheets.first().expect("first sheet").id.clone();
+        let edited: protocol::XlsxCellEditResult = x
+            .execute_typed(&protocol::SetXlsxCellCommand {
+                request: protocol::SetXlsxCellRequest {
+                    revision: query.revision,
+                    sheet: sheet_id,
+                    address: "B2".to_string(),
+                    value: "=1+2".to_string(),
+                    literal: false,
+                },
+            })
+            .expect("typed setXlsxCell");
+        assert_eq!(edited.revision, query.revision + 1);
+        let saved_slot: protocol::SaveXlsxResult = x
+            .execute_typed(&protocol::SaveXlsxCommand {
+                request: protocol::SaveXlsxRequest {},
+            })
+            .expect("typed saveXlsx");
+        let saved_bytes = x.take_output(saved_slot.bytes.0).unwrap().expect("saved xlsx bytes");
+        verify_output_bytes("xlsx", &saved_bytes).unwrap();
+
+        let mismatch = x
+            .execute_typed(&protocol::ExtractDocxTextCommand {
+                request: protocol::ExtractDocxTextRequest {},
+            })
+            .unwrap_err();
+        assert_eq!(mismatch.kind, ErrorKind::InvalidArg);
+        x.close().unwrap();
+
+        // Importer convenience helper: RTF -> DOCX -> typed extractDocxText.
+        let rtf = br"{\rtf1\ansi Hello Importer}";
+        let imported = import_external_bytes(
+            &engine,
+            rtf,
+            &ImportExternalOptions {
+                format: Some("rtf".to_string()),
+                ..ImportExternalOptions::default()
+            },
+        )
+        .expect("import RTF");
+        assert_eq!(imported.target_format, "docx");
+        verify_output_bytes("docx", &imported.package_bytes).unwrap();
+
+        let d = engine.open_session(Format::Docx).unwrap();
+        d.open_bytes(&imported.package_bytes, &OpenSessionOptions::default())
+            .unwrap();
+        let extracted: protocol::ExtractDocxTextResult = d
+            .execute_typed(&protocol::ExtractDocxTextCommand {
+                request: protocol::ExtractDocxTextRequest {},
+            })
+            .expect("typed extractDocxText");
+        assert!(extracted.text.contains("Hello Importer"));
+        d.close().unwrap();
     }
 }

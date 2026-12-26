@@ -159,14 +159,14 @@ jobs:
             echo "NPM_TOKEN is empty; relying on npm OIDC Trusted Publishing (id-token: write)."
           fi
 
-      - name: Publish 14 SDK & ecosystem packages in dependency order
+      - name: Publish 16 SDK & ecosystem packages in dependency order
         env:
           SDK_VERSION: ${{ needs.validate-release.outputs.version }}
         run: |
           set -euo pipefail
           STAGING="$(mktemp -d)"
           trap 'rm -rf "${STAGING}"' EXIT
-          packages=(wasm web-core ui docx xlsx pptx pdf node react ai-review agent-core agent-mcp copilot dsh-wasmoffice)
+          packages=(wasm web-core ui docx xlsx pptx pdf node react ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
           if [[ "${DRY_RUN}" != "true" ]]; then
             published_pkgs=()
             missing_pkgs=()

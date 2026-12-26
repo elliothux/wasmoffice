@@ -1,0 +1,59 @@
+{
+  "name": "@wasmoffice/collaboration",
+  "version": "0.0.4",
+  "description": "Zero-DOM real-time collaboration client SDK, WOCB v1 binary frame protocol, transport provider, presence, and recovery-journal hooks for WasmOffice.",
+  "keywords": [
+    "wasmoffice",
+    "collaboration",
+    "crdt",
+    "sync",
+    "presence",
+    "websocket",
+    "office",
+    "wasm"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/collaboration"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/collaboration/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "files": [
+    "src",
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./protocol": {
+      "types": "./dist/types/protocol.d.ts",
+      "default": "./dist/protocol.js"
+    },
+    "./presence": {
+      "types": "./dist/types/presence.d.ts",
+      "default": "./dist/presence.js"
+    },
+    "./types": {
+      "types": "./dist/types/types.d.ts",
+      "default": "./dist/types.js"
+    },
+    "./provider": {
+      "types": "./dist/types/provider.d.ts",
+      "default": "./dist/provider.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/wasm": "0.0.4"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

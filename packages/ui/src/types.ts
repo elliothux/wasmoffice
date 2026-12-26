@@ -41,6 +41,125 @@ export type {
 } from "./plugin-react.js";
 export type { RevealHostPolicy };
 
+/** Minimal DOM-free abort signal matching `@wasmoffice/collaboration` structurally. */
+export interface CollaborationAbortSignal {
+  readonly aborted: boolean;
+  readonly reason?: unknown;
+  addEventListener(
+    type: "abort",
+    listener: () => void,
+    options?: { once?: boolean },
+  ): void;
+  removeEventListener(type: "abort", listener: () => void): void;
+}
+
+/** Structural commit summary delivered to a bound editor handle. */
+export interface CollaborationCommitSummary {
+  readonly documentId: string;
+  readonly generation: string;
+  readonly txId: string;
+  readonly actorId: string;
+  readonly replicaId: string;
+  readonly serverSeq: bigint;
+  readonly digest: string;
+  readonly payload: Uint8Array;
+  readonly targets: readonly string[];
+  readonly attachments: readonly {
+    readonly digest: string;
+    readonly length: number;
+    readonly mimeType?: string | undefined;
+  }[];
+  readonly kind: "edit" | "comment" | "undo" | "redo" | "reapply";
+}
+
+/** Minimal structural binding handle registered with a collaboration room. */
+export interface CollaborationEditorBinding {
+  readonly id?: string | undefined;
+  readonly readOnly?: boolean | undefined;
+  applyRemoteCommit(commit: CollaborationCommitSummary): void | Promise<void>;
+  setReadOnly?(readOnly: boolean): void;
+  exportLocalCopy?(options?: {
+    signal?: CollaborationAbortSignal | undefined;
+  }): Promise<Uint8Array>;
+  onDetach?(): void;
+}
+
+/** Minimal structural room snapshot read when mounting collaborative editors or viewers. */
+export interface CollaborationRoomSnapshot<
+  F extends EditorFormat = EditorFormat,
+> {
+  readonly connectionState: string;
+  readonly documentId: string;
+  readonly tenantId?: string | null | undefined;
+  readonly generation?: string | bigint | number | null | undefined;
+  readonly format?: F | null | undefined;
+  readonly version?: string | null | undefined;
+  readonly fileVersion?: string | null | undefined;
+  readonly source?: OfficeDocument | File | undefined;
+  readonly capabilities?: readonly string[] | undefined;
+  readonly readOnly: boolean;
+  readonly pendingCount: number;
+  readonly pendingBytes: number;
+  readonly localRevision: bigint | number;
+  readonly journalSeq: bigint | number;
+  readonly serverSeq: bigint | number;
+  readonly savedSeq: bigint | number;
+  readonly peers: readonly {
+    readonly replicaId: string;
+    readonly displayName: string;
+    readonly color: string;
+    readonly isAgent?: boolean | undefined;
+    readonly toolCategory?: string | undefined;
+    readonly activity?: string | undefined;
+    readonly online?: boolean | undefined;
+    readonly readOnly?: boolean | undefined;
+    readonly pageKey?: string | undefined;
+    readonly tabLabel?: string | undefined;
+  }[];
+  readonly overflowPeerCount: number;
+  readonly conflicts: readonly unknown[];
+  readonly branches: readonly unknown[];
+  readonly followingReplicaId: string | null;
+  readonly error: {
+    readonly code: string;
+    readonly message: string;
+    readonly retryable?: boolean | undefined;
+    readonly txId?: string | undefined;
+  } | null;
+  readonly sharePresence: boolean;
+}
+
+/** Narrow structural collaboration room handle accepted by editor and viewer components. */
+export interface CollaborationMountRoom<F extends EditorFormat = EditorFormat> {
+  getSnapshot(): CollaborationRoomSnapshot<F>;
+  on(
+    event:
+      "status" | "presence" | "conflict" | "error" | "save" | "remoteCommit",
+    listener: () => void,
+  ): () => void;
+  bindEditor(handle: CollaborationEditorBinding): void;
+  unbindEditor(handle: CollaborationEditorBinding): void;
+  flush(options?: {
+    readonly signal?: CollaborationAbortSignal | undefined;
+  }): Promise<{ readonly serverSeq: bigint }>;
+  save(options?: {
+    readonly through?: bigint | undefined;
+    readonly signal?: CollaborationAbortSignal | undefined;
+  }): Promise<{
+    readonly savedSeq: bigint;
+    readonly fileVersion: string;
+    readonly digest: string;
+  }>;
+  exportLocalCopy?(options?: {
+    readonly signal?: CollaborationAbortSignal | undefined;
+  }): Promise<{
+    readonly format?: F | null | undefined;
+    readonly bytes: Uint8Array;
+  }>;
+  follow?(replicaId: string): void;
+  stopFollowing?(): void;
+}
+
 export type Locale = "en-US" | "zh-CN";
 export type Theme = "light" | "dark";
 export type EditorMode = "edit" | "view";
@@ -162,6 +281,7 @@ export interface ResolvedDocumentInput {
   readonly originalBytes?: Uint8Array | undefined;
   readonly contentVersion?: string | undefined;
   readonly detectedFormat?: EditorFormat | "markdown" | "html" | undefined;
+  readonly imported?: boolean | undefined;
 }
 export interface OpenDocumentOptions {
   readonly signal?: AbortSignal | undefined;

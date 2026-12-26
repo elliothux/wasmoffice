@@ -60,6 +60,7 @@ let cell_handlers : Map[
       literal=command.literal,
       accept_warnings=command.acceptWarnings,
       date=command.date,
+      replay_udf_inputs=xlsx_udf_replay_entries(command.replayUdfInputs),
     )
   },
   "getXlsxCell": (context, _session, input) => {
@@ -94,12 +95,20 @@ let cell_handlers : Map[
       revision=command.revision.value,
     )
   },
-  "recalculateXlsx": (context, _session, input) => {
+  "recalculateXlsx": (context, session, input) => {
     let command : @proto.RecalculateXlsxRequest = @common.request(input)
     guard context.xlsx is Some(host) else {
       @failure.reject("session-required", "Open an XLSX workbook first")
     }
-    host.recalculate(date?=command.date, revision=command.revision.value)
+    if session.has_registered_udfs() || command.replayUdfInputs is Some(_) {
+      session.recalculate(
+        command.revision.value,
+        date=command.date,
+        replay_udf_inputs=xlsx_udf_replay_entries(command.replayUdfInputs),
+      )
+    } else {
+      host.recalculate(date?=command.date, revision=command.revision.value)
+    }
   },
   "undoXlsx": (context, _session, input) => {
     let revision = @common.request_revision(input)

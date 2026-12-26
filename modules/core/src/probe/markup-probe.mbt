@@ -422,6 +422,9 @@ fn probe_markup(
         }
         return probe_declared_markup(reader, header, Html)
       }
+      if probe_ext_text(reader, header, prefix_text, hint) is Some(ext_report) {
+        return ext_report
+      }
       reader.add_diagnostic(
         "unknown-format", "info", "", "Input header does not match PDF, OLE, or ZIP signatures",
         "reject",

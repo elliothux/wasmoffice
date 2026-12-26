@@ -7,10 +7,15 @@ wasmoffice splits into four standalone per-format engines and package entrypoint
 
 | Format | Engine | Core Capabilities | Export & Conversion | Live Example |
 | --- | --- | --- | --- | --- |
-| **DOCX** | `docx.wasm` | Paragraph/table layout, CJK/IME, comments, tracked changes, formulas, templates | DOCX save, same-layout PDF | [Open example](/en/examples/docx/business-report/) |
-| **XLSX** | `xlsx.wasm` | Grid editing, formula recalc, dynamic arrays, pivot tables, conditional formatting | XLSX save, print / PDF | [Open example](/en/examples/xlsx/financial-model/) |
-| **PPTX** | `pptx.wasm` | Master inheritance, vector shapes, text boxes, tables/charts, slideshow | PPTX save, static PDF | [Open example](/en/examples/pptx/product-pitch/) |
-| **PDF** | `pdf.wasm` | Source-coordinate render, full-text search, page tools, annotations/forms, true redaction | PDF save, text PDF → Office | [Open example](/en/examples/pdf/architecture-brief/) |
+| **DOCX** | `docx.wasm` | Paragraph/table layout, CJK/IME, comments, tracked changes, proofing/citations, formulas, templates | DOCX save, same-layout PDF | [Open example](/en/examples/docx/business-report/) |
+| **XLSX** | `xlsx.wasm` | Grid editing, formula recalc, batched UDFs, dynamic arrays, pivot tables, conditional formatting | XLSX save, print / PDF | [Open example](/en/examples/xlsx/financial-model/) |
+| **PPTX** | `pptx.wasm` | Master inheritance, vector shapes, text boxes, custom objects, tables/charts, slideshow | PPTX save, static PDF | [Open example](/en/examples/pptx/product-pitch/) |
+| **PDF** | `pdf.wasm` | Source-coordinate render, full-text search, OCR layer, signatures, page tools, annotations/forms, true redaction | PDF save, text PDF → Office | [Open example](/en/examples/pdf/architecture-brief/) |
+
+## On-Demand Importers & Real-Time Collaboration
+
+- **23 external import formats (P42)**: 5 standalone `*-import.wasm` modules (`odf`, `xml-packages`, `publication`, `legacy`, `iwork`) load only when opening matching external files.
+- **Real-time collaboration (P46–P52)**: Optional `@wasmoffice/collaboration` and `collaboration.wasm` support XLSX, DOCX, PPTX, and restricted PDF annotation/form collaboration; single-user sessions never fetch `collaboration.wasm`.
 
 ## Format Guides
 

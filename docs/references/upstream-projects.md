@@ -14,10 +14,10 @@
 
 | 问题 | 阅读入口 |
 | --- | --- |
-| 增量、删除、撤销与跨语言验证 | [P46](../p46-transaction-sync.md) 对照 MoonBit Yrs、Yjs、Rust Yrs 和 Lomo |
-| 客户端、React、Node、服务端与 Provider | [P47](../p47-collaboration-sdk.md) 对照 BetterOffice、SuperDoc、Univer 和 Hocuspocus |
-| 行列身份、富文本与对象移动 | [P48](../p48-xlsx-collaboration.md)、[P49](../p49-docx-collaboration.md)、[P50](../p50-pptx-pdf-collaboration.md) 对照 ONLYOFFICE、BetterOffice、Univer、Loro 与可移动树论文 |
-| 在线选区、持久化和部署 | [P51](../p51-collaboration-ui.md)、[P52](../p52-collaboration-service.md) 对照 Awareness、各格式光标、Relay 保留日志、宿主保存和数据库合同 |
+| 增量、删除、撤销与跨语言验证 | [P46](../implemented/p46-transaction-sync.md) 对照 MoonBit Yrs、Yjs、Rust Yrs 和 Lomo |
+| 客户端、React、Node、服务端与 Provider | [P47](../implemented/p47-collaboration-sdk.md) 对照 BetterOffice、SuperDoc、Univer 和 Hocuspocus |
+| 行列身份、富文本与对象移动 | [P48](../implemented/p48-xlsx-collaboration.md)、[P49](../implemented/p49-docx-collaboration.md)、[P50](../implemented/p50-pptx-pdf-collaboration.md) 对照 ONLYOFFICE、BetterOffice、Univer、Loro 与可移动树论文 |
+| 在线选区、持久化和部署 | [P51](../implemented/p51-collaboration-ui.md)、[P52](../implemented/p52-collaboration-service.md) 对照 Awareness、各格式光标、Relay 保留日志、宿主保存和数据库合同 |
 
 ## 本地源码目录
 

@@ -31,6 +31,7 @@ pub enum Format {
     Xlsx,
     Pptx,
     Pdf,
+    Importer,
 }
 
 impl Format {
@@ -41,6 +42,7 @@ impl Format {
             Self::Xlsx => "xlsx",
             Self::Pptx => "pptx",
             Self::Pdf => "pdf",
+            Self::Importer => "importer",
         }
     }
 
@@ -51,6 +53,7 @@ impl Format {
             "xlsx" => Some(Self::Xlsx),
             "pptx" => Some(Self::Pptx),
             "pdf" => Some(Self::Pdf),
+            "importer" => Some(Self::Importer),
             _ => None,
         }
     }
@@ -72,6 +75,7 @@ impl Format {
             Self::Xlsx => wasmoffice_format_t::WASMOFFICE_FORMAT_XLSX,
             Self::Pptx => wasmoffice_format_t::WASMOFFICE_FORMAT_PPTX,
             Self::Pdf => wasmoffice_format_t::WASMOFFICE_FORMAT_PDF,
+            Self::Importer => wasmoffice_format_t::WASMOFFICE_FORMAT_IMPORTER,
         }
     }
 }
@@ -377,6 +381,9 @@ impl SessionInner {
             Format::Xlsx => Ok("supplyXlsxRange"),
             Format::Pptx => Ok("supplyPptxRange"),
             Format::Pdf => Ok("supplyPdfRange"),
+            Format::Importer => Err(HostError::invalid_arg(
+                "Importer sessions do not support ranged source reads",
+            )),
         }
     }
 
@@ -509,8 +516,11 @@ impl SessionInner {
 
     pub(crate) fn save_bytes(&mut self, format: Format, revision: i64) -> Result<Vec<u8>, HostError> {
         let req = match format {
-            Format::Inspect => {
-                return Err(HostError::invalid_arg("Inspect session cannot be saved"));
+            Format::Inspect | Format::Importer => {
+                return Err(HostError::invalid_arg(format!(
+                    "{} session cannot be saved",
+                    format.as_str()
+                )));
             }
             Format::Docx => json!({ "operation": "saveDocx" }),
             Format::Xlsx => json!({ "operation": "saveXlsx" }),
@@ -652,6 +662,36 @@ impl Session {
 
     pub fn call_json(&self, req: &Value, attachments: &[&[u8]]) -> Result<Value, HostError> {
         self.lock_inner()?.call_json(req, attachments)
+    }
+
+    /// Execute a generated typed command, validating session format compatibility and
+    /// deserializing the contracted `C::Output` type.
+    pub fn execute_typed<C: crate::protocol::Command>(
+        &self,
+        command: &C,
+    ) -> Result<C::Output, HostError> {
+        if self.format != C::FORMAT {
+            return Err(HostError::invalid_arg(format!(
+                "Command {} requires format {}, but session format is {}",
+                C::OPERATION,
+                C::FORMAT.as_str(),
+                self.format.as_str()
+            )));
+        }
+        let req = command.to_request_json().map_err(|e| {
+            HostError::internal(
+                "request-serialize",
+                format!("Failed to serialize command {}: {e}", C::OPERATION),
+            )
+        })?;
+        let attachments = command.attachments();
+        let value = self.call_json(&req, &attachments)?;
+        serde_json::from_value::<C::Output>(value).map_err(|e| {
+            HostError::internal(
+                "response-deserialize",
+                format!("Failed to deserialize response for {}: {e}", C::OPERATION),
+            )
+        })
     }
 
     /// Execute a bridge request and consume its output slot atomically under the session lock.

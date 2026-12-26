@@ -252,7 +252,7 @@ async fn main {
   let sdk_abi = sdk_abi_num.to_int()
   let scoped_packages = [
     "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
-    "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice",
+    "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
   ]
   for name in scoped_packages {
     guard @fs.read_file("packages/" + name + "/package.json").json()
@@ -270,10 +270,26 @@ async fn main {
   }
   let inspect_wasm = optimized_engine("inspect", max_bytes=4 * 1024 * 1024)
   let inspect_id = engine_identity(inspect_wasm)
+  let collaboration_wasm = optimized_engine(
+    "collaboration",
+    max_bytes=4 * 1024 * 1024,
+  )
+  let collaboration_id = engine_identity(collaboration_wasm)
+  let importer_families = [
+    "odf", "xml-packages", "publication", "legacy", "iwork",
+  ]
+  let importer_artifacts : Map[String, Bytes] = Map([])
+  let importer_identities : Map[String, String] = Map([])
+  for family in importer_families {
+    let wasm = optimized_engine("importer-" + family, max_bytes=8 * 1024 * 1024)
+    importer_artifacts[family] = wasm
+    importer_identities[family] = engine_identity(wasm)
+  }
   for
     name in [
       "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
-      "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "devtools",
+      "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
+      "devtools",
     ] {
     if @fs.exists("packages/" + name + "/dist") {
       @shell.Cmd("find", ["packages/" + name + "/dist", "-depth", "-delete"])
@@ -286,6 +302,10 @@ async fn main {
     @fs.write_file("packages/wasm/dist/" + name + ".wasm", wasm)
   }
   @fs.write_file("packages/wasm/dist/inspect.wasm", inspect_wasm)
+  @fs.write_file("packages/wasm/dist/collaboration.wasm", collaboration_wasm)
+  for family, wasm in importer_artifacts {
+    @fs.write_file("packages/wasm/dist/" + family + "-import.wasm", wasm)
+  }
   @shell.Cmd("cp", [
     "modules/formats/src/pdf/adobe-cmaps.LICENSE", "packages/wasm/dist/adobe-cmaps.LICENSE",
   ])
@@ -329,15 +349,20 @@ async fn main {
     Json(identities).stringify() +
     ");\nexport const inspectBuildId = " +
     Json(inspect_id).stringify() +
-    ";\n" +
+    ";\nexport const collaborationBuildId = " +
+    Json(collaboration_id).stringify() +
+    ";\nexport const importerBuildIds = Object.freeze(" +
+    Json(importer_identities).stringify() +
+    ");\n" +
     limit_exports.to_string(),
   )
   @fs.write_file(
     "packages/wasm/dist/engine-source.d.ts",
-    "export declare const sdkVersion: string;\nexport declare const sdkAbi: number;\nexport declare const engineBuildIds: Readonly<Record<\"docx\" | \"xlsx\" | \"pptx\" | \"pdf\", string>>;\nexport declare const inspectBuildId: string;\n" +
+    "export declare const sdkVersion: string;\nexport declare const sdkAbi: number;\nexport declare const engineBuildIds: Readonly<Record<\"docx\" | \"xlsx\" | \"pptx\" | \"pdf\", string>>;\nexport declare const inspectBuildId: string;\nexport declare const collaborationBuildId: string;\nexport declare const importerBuildIds: Readonly<Record<\"odf\" | \"xml-packages\" | \"publication\" | \"legacy\" | \"iwork\", string>>;\n" +
     limit_types.to_string(),
   )
   let manifest_dts =
+    #|export type ImporterFamily = "odf" | "xml-packages" | "publication" | "legacy" | "iwork";
     #|export interface AssetFileEntry {
     #|  readonly file: string;
     #|  readonly sha256: string;
@@ -356,6 +381,8 @@ async fn main {
     #|  readonly abi: number;
     #|  readonly engines: Readonly<Record<"docx" | "xlsx" | "pptx" | "pdf", AssetFileEntry>>;
     #|  readonly inspect: AssetFileEntry;
+    #|  readonly collaboration: AssetFileEntry;
+    #|  readonly importers: Readonly<Record<ImporterFamily, AssetFileEntry>>;
     #|  readonly workers: Readonly<Record<"docx" | "xlsx" | "pptx" | "pdf", WorkerAssetEntry>>;
     #|  readonly fonts: readonly FontAssetEntry[];
     #|  readonly defaultProfile: Readonly<Record<string, string>>;
@@ -393,7 +420,8 @@ async fn main {
     guard files.length() > 0 else { fail("Package has no source: " + name) }
     let build_target = if name == "node" ||
       name == "agent-mcp" ||
-      name == "dsh-wasmoffice" {
+      name == "dsh-wasmoffice" ||
+      name == "collaboration-server" {
       "node"
     } else {
       "browser"
@@ -483,6 +511,15 @@ async fn main {
       "size": wasm.length().to_double(),
     }
   }
+  let importer_entries : Map[String, Json] = Map([])
+  for family in importer_families {
+    let wasm = importer_artifacts[family]
+    importer_entries[family] = {
+      "file": family + "-import.wasm",
+      "sha256": importer_identities[family],
+      "size": wasm.length().to_double(),
+    }
+  }
   let manifest : Json = {
     "version": sdk_version,
     "abi": sdk_abi.to_double(),
@@ -492,6 +529,12 @@ async fn main {
       "sha256": inspect_id,
       "size": inspect_wasm.length().to_double(),
     },
+    "collaboration": {
+      "file": "collaboration.wasm",
+      "sha256": collaboration_id,
+      "size": collaboration_wasm.length().to_double(),
+    },
+    "importers": Json(importer_entries),
     "workers": Json(worker_entries),
     "fonts": Json(font_entries),
     "defaultProfile": {

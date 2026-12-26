@@ -153,7 +153,7 @@ export async function prepareFile(
       originalName: isDelimited
         ? document.name.replace(/\.(csv|tsv)$/i, ".xlsx")
         : document.name,
-      imported: isDelimited,
+      imported: isDelimited || pinned?.imported === true,
       draftCanSave: true,
       cancelDraft: () => opened.editor.cancelDraft(),
       navigate: (index) => {

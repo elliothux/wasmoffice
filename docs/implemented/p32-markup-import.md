@@ -22,5 +22,5 @@
 
 ## 边界与未验证项
 
-- 仅支持 UTF-8 `.md`/`.html`/`.htm`；压缩包与其他编码/外部格式归 [P42](../p42-external-importers.md)。
+- 仅支持 UTF-8 `.md`/`.html`/`.htm`；压缩包与其他编码/外部格式归 [P42](p42-external-importers.md)。
 - 尚未执行 `git commit`、`git push` 或 npm 新版本发布。

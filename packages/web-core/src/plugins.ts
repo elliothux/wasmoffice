@@ -91,7 +91,7 @@ interface InstalledPluginRecord<Cmd> {
 }
 
 const READ_ONLY_OP_PATTERN =
-  /^(?:query|default|fileBudget|rangeStats|pdfFileBudget|pdfRangeStats|save|export|convert|copy|extract|inspect|render|viewport|present|layout|find|search|preview|prepare|thumbnail|compare|selected|rasterHeader|decode|clipboard$|editState$)/;
+  /^(?:query|default|fileBudget|rangeStats|pdfFileBudget|pdfRangeStats|save|export|convert|copy|extract|inspect|render|viewport|present|layout|find|search|preview|prepare|thumbnail|compare|selected|rasterHeader|decode|clipboard$|editState$|validate)/;
 const NON_COMMITTING_OP_PATTERN =
   /^(?:open|create(?:Docx|Xlsx|Pptx|Pdf)$|import(?:DocxMarkup|XlsxDelimited)$|close|cancel.*(?:Range|Stream)$|register|configure|get|list|read|hit|caret|flow$|compile.*Template$|generate.*Template$|diff|outline(?:Docx|Xlsx|Pptx|Pdf)$|audit(?:Docx|Xlsx|Pptx|Pdf)$|.*PageGeometryIndex$)/;
 const SAVE_OP_PATTERN = /^save(?:Docx|Xlsx|Pptx|Pdf|EncryptedPdf)$/;

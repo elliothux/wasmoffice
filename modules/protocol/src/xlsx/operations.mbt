@@ -765,5 +765,11 @@ pub fn operations() -> Array[@common.OperationSpec] {
   for spec in p36_operations() {
     out.push(spec)
   }
+  for spec in p43_operations() {
+    out.push(spec)
+  }
+  for spec in p43_object_operations() {
+    out.push(spec)
+  }
   out
 }

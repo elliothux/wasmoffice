@@ -24,4 +24,5 @@ Try it live: [Architecture Brief PDF Viewer](/en/examples/pdf/architecture-brief
 
 ## Current Boundaries
 
-- OCR for scanned pages (P40) and digital certificate verification/signing (P41) are planned roadmap phases.
+- Host-injected OCR text layers & searchable PDF copy export (P40), signature inspection & incremental sign-as-copy (P41), and restricted annotation/form collaboration (P50) are implemented.
+- Built-in remote OCR/KMS/OCSP services are out of scope; hosts supply providers, signers, and verifiers. Body text edits, page reordering/rotation, signing, and redaction remain blocked during shared collaborative sessions.

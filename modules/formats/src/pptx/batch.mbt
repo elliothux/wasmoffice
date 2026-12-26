@@ -204,6 +204,16 @@ fn merge_batch_history(
     total_bytes += e.bytes.to_int64()
     total_media_bytes += e.media_bytes.to_int64()
   }
+  let removed_media : Map[String, Bytes] = Map([])
+  for e in entries {
+    for name, bytes in e.removed_media {
+      if !created_media.contains(name) {
+        removed_media[name] = bytes
+      }
+    }
+  }
+  let before_removed = entries[0].before_removed.copy()
+  let after_removed = entries[entries.length() - 1].after_removed.copy()
   {
     before_content_revision,
     after_content_revision,
@@ -215,6 +225,9 @@ fn merge_batch_history(
     changed_workbooks,
     deleted,
     removed,
+    removed_media,
+    before_removed,
+    after_removed,
     before: before_selection,
     after: after_selection,
     bytes: total_bytes.min(2147483647L).to_int(),

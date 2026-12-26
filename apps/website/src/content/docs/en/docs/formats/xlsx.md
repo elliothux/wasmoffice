@@ -23,5 +23,5 @@ Try it live: [SaaS Quarterly Financial Model](/en/examples/xlsx/financial-model/
 
 ## Current Boundaries
 
-- VBA macro execution is not supported.
-- Partial edits and streaming saves for very large sparse workbooks arrive in phase P25.
+- VBA macro execution is not supported; legacy `.xls` / `.xlsb` files support best-effort import via on-demand `legacy-import.wasm` (P42).
+- Sparse large-sheet partial edits and streaming saves (P25), batched custom UDFs (P43), and real-time axis/formula collaboration (P48) are implemented.

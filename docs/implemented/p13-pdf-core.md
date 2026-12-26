@@ -31,7 +31,7 @@
 
 详细输入、运行记录和适用构建归[测试说明](../references/testing.md)及私有 `cases/p7-p8-pdf.json` 的 `p13Checkpoint`。复用路径未改变的已通过证据；未执行全量套件、其他浏览器、外部参考应用 GUI 或新的系统输入法验收。阶段完成只覆盖以上最低范围，不表示任意 PDF 均可编辑、可转换或可清理。
 
-更广字体、色彩、图像过滤器、透明/图案、加密输入、复杂 Form/页面引用、Tagged PDF 和字段/批注变体归 P14。专业字体、色彩、原位编辑与转换归 [P18](p18-pdf-rendering-editing-and-conversion.md)。OCR 见 [P40](../p40-host-providers.md)，证书签署与验证见 [P41](../p41-pdf-signatures.md)，AI 与协作见 [P36](p36-reviewable-ai-edits.md)、[P50](../p50-pptx-pdf-collaboration.md)。资产库接入另行评估。可视签名不具有证书签署含义。图片裁剪保留原像素与 mask；真正脱敏仍须用户选择其他页面或复用位置的同类信息。完整 PDF/A/UA、PAdES/LTV、任意原 Office 结构恢复均不由此成为承诺。
+更广字体、色彩、图像过滤器、透明/图案、加密输入、复杂 Form/页面引用、Tagged PDF 和字段/批注变体归 P14。专业字体、色彩、原位编辑与转换归 [P18](p18-pdf-rendering-editing-and-conversion.md)。OCR 见 [P40](p40-host-providers.md)，证书签署与验证见 [P41](p41-pdf-signatures.md)，AI 与协作见 [P36](p36-reviewable-ai-edits.md)、[P50](p50-pptx-pdf-collaboration.md)。资产库接入另行评估。可视签名不具有证书签署含义。图片裁剪保留原像素与 mask；真正脱敏仍须用户选择其他页面或复用位置的同类信息。完整 PDF/A/UA、PAdES/LTV、任意原 Office 结构恢复均不由此成为承诺。
 
 ## 固定源码依据
 

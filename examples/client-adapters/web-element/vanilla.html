@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>wasmoffice-editor — Vanilla JS Harness (P45.2)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family: system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding: 8px 12px;
+        border-bottom: 1px solid #d4d4d8;
+        background: #fafafa;
+      }
+      .status-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 6px 12px;
+        font-size: 12px;
+        border-bottom: 1px solid #e4e4e7;
+        background: #f4f4f5;
+      }
+      .containers {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        padding: 8px;
+      }
+      .slot-host {
+        border: 1px dashed #a1a1aa;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .slot-host > wasmoffice-editor {
+        flex: 1;
+        min-height: 0;
+      }
+      #error-status {
+        color: #b91c1c;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <label>
+        Format
+        <select id="format-select">
+          <option value="docx">DOCX</option>
+          <option value="xlsx">XLSX</option>
+          <option value="pptx">PPTX</option>
+          <option value="pdf">PDF</option>
+        </select>
+      </label>
+      <label>
+        Engine
+        <select id="engine-select">
+          <option value="react">React UI</option>
+          <option value="headless-canvas">Headless Canvas</option>
+        </select>
+      </label>
+      <label>
+        Theme
+        <select id="theme-select">
+          <option value="light">light</option>
+          <option value="dark">dark</option>
+          <option value="system">system</option>
+        </select>
+      </label>
+      <label>
+        Locale
+        <select id="locale-select">
+          <option value="en">en</option>
+          <option value="zh-CN">zh-CN</option>
+        </select>
+      </label>
+      <label>
+        Mode
+        <select id="mode-select">
+          <option value="edit">edit</option>
+          <option value="view">view</option>
+        </select>
+      </label>
+      <input id="file-input" type="file" aria-label="Open local document" />
+      <button id="open-blank" type="button">Open blank</button>
+      <button id="reparent-btn" type="button">Move container</button>
+      <button id="close-btn" type="button">Close (confirmLeave)</button>
+      <button id="dispose-btn" type="button">Dispose</button>
+    </header>
+    <div class="status-bar" role="status">
+      <span>Snapshot: <strong id="snapshot-status">unmounted</strong></span>
+      <span>Active subs: <strong id="subscription-count">0</strong></span>
+      <span id="event-status">Idle</span>
+      <span id="error-status" role="alert"></span>
+    </div>
+    <main class="containers">
+      <section id="container-a" class="slot-host" aria-label="Container A">
+        <wasmoffice-editor
+          id="editor"
+          format="docx"
+          theme="light"
+          locale="en"
+          mode="edit"
+        >
+          <button slot="toolbar" id="slotted-save" type="button" disabled>
+            Slotted Save
+          </button>
+          <button slot="toolbar" id="slotted-undo" type="button" disabled>
+            Slotted Undo
+          </button>
+        </wasmoffice-editor>
+      </section>
+      <section
+        id="container-b"
+        class="slot-host"
+        aria-label="Container B"
+      ></section>
+    </main>
+    <script type="module" src="./dist/vanilla-demo.js"></script>
+  </body>
+</html>

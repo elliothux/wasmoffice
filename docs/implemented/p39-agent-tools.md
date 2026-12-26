@@ -22,6 +22,6 @@
 
 ## 已知边界
 
-- `AI.EXTRACT`、`AI.CLASSIFY`、`AI.TRANSLATE` 表格函数按计划待 [P43](../p43-functions-and-objects.md) 交付后接入。
+- `AI.EXTRACT`、`AI.CLASSIFY`、`AI.TRANSLATE` 表格函数按计划待 [P43](p43-functions-and-objects.md) 交付后接入。
 - 4 个新增生态包（`@wasmoffice/agent-core`、`@wasmoffice/agent-mcp`、`@wasmoffice/copilot`、`@wasmoffice/dsh-wasmoffice`）已随 `0.0.3` 发布至 npm（`latest: 0.0.3`，带 Sigstore provenance）。
 - `apps/website` 的 `/mcp` 与 `/api/mcp` 端点已在本地构建与 Worker 实测通过；`wasmoffice.dev` 已随 Cloudflare Workers Builds（部署 `145b3765-c3ee-4e8b-bcd6-78a4b202db5d`）自动上线。

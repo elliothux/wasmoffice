@@ -257,6 +257,9 @@ fn Expression::evaluate_value(
       random_formula("RANDARRAY", args, context, depth)
     Function("IF", args) => {
       let condition = next(args[0])
+      if UdfEvalContext::is_deferred(work) {
+        return Scalar(Blank)
+      }
       if condition is Matrix(array) {
         let yes = next(args[1]).matrix()
         let no = args
@@ -331,6 +334,10 @@ fn Expression::evaluate_value(
         context,
         depth,
       )
+    Function(name, args) if work.names.scratch.udf_registry.bind(r => {
+        r.lookup(name)
+      })
+      is Some(spec) => Expression::evaluate_udf_call(spec, args, context, depth)
     _ => Scalar(self.evaluate(sheets, sheet, values, work, depth, hyperlink~))
   }
 }

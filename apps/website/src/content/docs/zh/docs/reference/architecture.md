@@ -20,10 +20,8 @@ wasmoffice 遵循“**文档逻辑尽可能归 MoonBit，平台适配保持薄�
 
 ## 多语言与外围路线图
 
-- **已完成核心基线**：P0–P24、C0、R2/R3 已完成各自声明范围，四格式 Web SDK 与 Node.js SDK 已可本地消费。
-- P25–P31 依次推进大表、统一入口、无 DOM 绘制、结构化提取、运行时嵌入、npm 消费验证与视口交互。
-- P32–P36 覆盖标记导入、模板、原子事务与插件、比较和 AI 审阅。
-- P37–P44 覆盖 CLI、Rust 绘制、Agent 工具、宿主服务、PDF 签名、外部格式、自定义函数与对象、多语言绑定。
-- P45 研究客户端适配。P46–P52 的协作能力仍在规划。
-- P46–P47 先验证 CRDT 并发合并，再接入客户端和服务端 SDK。P48–P50 分别覆盖 XLSX、DOCX、PPTX 以及 PDF 批注与表单。
-- P51–P52 规划多人选区、冲突处理、服务部署与版本恢复。
+- **已完成核心与生态基线（`0.0.4`）**：P0–P52 已完成各自声明范围（16 个 npm 包，ABI `19`）。
+- P25–P31 覆盖大表、统一入口、无 DOM 绘制、结构化提取、运行时嵌入、npm 分发与视口交互。
+- P32–P39 覆盖标记导入、模板、原子事务与插件、比较、AI 审阅、原生 C ABI/CLI（P37）、Rust `tiny-skia` 栅格器（P38）及 Agent 工具/MCP/Copilot（P39）。
+- P40–P45 覆盖宿主 OCR/校对/引文服务、PDF 签名、5 个按需外部导入器（23 种格式）、自定义函数与对象、多语言 C ABI 绑定（Rust/Python/Go/Java/.NET/Dart 已在仓库验证，Swift Linux 未验证）以及 `<wasmoffice-editor>` 客户端适配研究（GPUI/Flutter 延后）。
+- P46–P52 交付实时协作：独立 `collaboration.wasm`（`bobzhang/yrs@0.1.7`）、`@wasmoffice/collaboration`、`@wasmoffice/collaboration-server`、分格式合并（XLSX/DOCX/PPTX/PDF）、`@wasmoffice/react/collaboration` 以及经 Docker 与 CI 验证的 PostgreSQL 17 + RustFS（S3）+ Redis 7 存储适配器。

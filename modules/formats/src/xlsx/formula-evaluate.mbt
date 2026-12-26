@@ -274,9 +274,12 @@ fn Expression::evaluate(
     }
     Function("RAND" | "RANDARRAY" | "RANDBETWEEN" as name, args) =>
       random_formula(name, args, { sheets, sheet, values, work, }, depth).cell()
-    Function("IF", args) =>
-      match
-        logical_value(args[0].evaluate(sheets, sheet, values, work, depth + 1)) {
+    Function("IF", args) => {
+      let cond = args[0].evaluate(sheets, sheet, values, work, depth + 1)
+      if UdfEvalContext::is_deferred(work) {
+        return Blank
+      }
+      match logical_value(cond) {
         Error(error) => Error(error)
         Boolean(condition) => {
           let index = if condition { 1 } else { 2 }
@@ -296,6 +299,7 @@ fn Expression::evaluate(
         }
         _ => Error("#VALUE!")
       }
+    }
     Function("HYPERLINK", args) => {
       let target = args[0].scalar_argument(
         sheets,
@@ -396,7 +400,8 @@ fn Expression::evaluate(
       ].contains(name) =>
       conditional_function(name, args, sheets, sheet, values, work, depth)
     Function(name, _) if work.names.scratch.lexical.contains(lexical_name(name)) ||
-      formula_definition(work.names, sheet, name) is Some(_) =>
+      formula_definition(work.names, sheet, name) is Some(_) ||
+      work.names.scratch.udf_registry.bind(r => r.lookup(name)) is Some(_) =>
       self
       .evaluate_value({ sheets, sheet, values, work, }, depth, hyperlink~)
       .cell()

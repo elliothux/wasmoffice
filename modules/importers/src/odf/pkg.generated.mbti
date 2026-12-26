@@ -1,0 +1,24 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/importers/odf"
+
+import {
+  "wasmoffice/core/failure",
+  "wasmoffice/importers/common",
+}
+
+// Values
+pub fn convert_openformula(String) -> (String, Array[String])
+
+pub fn import_odp(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_ods(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_odt(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

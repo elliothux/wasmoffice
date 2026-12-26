@@ -61,3 +61,7 @@ export function MyDocx({ bytes, persist }: Props) {
 ```
 
 实际演示：[CSS 变量动态换肤](/zh/examples/sdk/custom-theme-vars/)。
+
+## 实时协作 UI
+
+从 `@wasmoffice/react/collaboration` 导入 `useCollaboration`、`CollaborationStatusBar`、`CollaborationPresenceBar`、`CollaborationConflictPanel` 与 `CollaborationOverlayHost`，并向 `OfficeEditor` 传入 `collaboration={room}`（替代 `document`）。详见 [实时协作 SDK](/zh/docs/sdks/collaboration/)。

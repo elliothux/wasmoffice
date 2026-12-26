@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/xlsx",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "XLSX spreadsheet engine, formula calculator, framework-agnostic Web editor, and headless Worker SDK powered by wasmoffice WasmGC.",
   "keywords": [
     "wasmoffice",
@@ -44,11 +44,15 @@
       "types": "./dist/types/headless.d.ts",
       "default": "./dist/headless.js"
     },
+    "./udf-host": {
+      "types": "./dist/types/web/udf-host.d.ts",
+      "default": "./dist/web/udf-host.js"
+    },
     "./worker": "./dist/worker/index.js"
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.3",
-    "@wasmoffice/web-core": "0.0.3"
+    "@wasmoffice/wasm": "0.0.4",
+    "@wasmoffice/web-core": "0.0.4"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

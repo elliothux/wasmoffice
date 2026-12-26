@@ -6,6 +6,8 @@ import {
   type EngineHandle,
   type InspectExports,
 } from "./loader.js";
+import type { OfficeFormat } from "./assets.js";
+import type { ImporterFamily } from "./importers.js";
 import type { RuntimeProbeReport } from "./probe-runtime.js";
 import { readSourceRanges, type RangeSource } from "./range-source.js";
 
@@ -13,11 +15,49 @@ const maxInspectInputBytes = 256 * 1024 * 1024;
 
 export type InspectMode = "quick" | "full";
 export type InspectFormat =
-  "docx" | "xlsx" | "pptx" | "pdf" | "markdown" | "html" | "unknown";
+  | "docx"
+  | "xlsx"
+  | "pptx"
+  | "pdf"
+  | "markdown"
+  | "html"
+  | "odt"
+  | "ott"
+  | "ods"
+  | "ots"
+  | "odp"
+  | "otp"
+  | "hwpx"
+  | "vsdx"
+  | "epub"
+  | "mhtml"
+  | "eml"
+  | "doc"
+  | "xls"
+  | "xlsb"
+  | "ppt"
+  | "rtf"
+  | "word2003xml"
+  | "excel2003xml"
+  | "hwp"
+  | "msg"
+  | "pages"
+  | "numbers"
+  | "keynote"
+  | "unknown";
 export type InspectStatus =
   "ok" | "incomplete" | "encrypted" | "corrupt" | "conflict" | "unsupported";
 export type InspectCapabilityAction =
-  "view" | "edit" | "save" | "extract" | "render" | "export";
+  | "view"
+  | "edit"
+  | "save"
+  | "extract"
+  | "render"
+  | "export"
+  | "identify"
+  | "embedded-preview"
+  | "semantic-import"
+  | "save-as-target";
 export type InspectCapabilityStatus =
   "supported" | "limited" | "denied" | "unknown";
 export type RevealStatus =
@@ -164,6 +204,8 @@ export interface InspectReport {
   readonly status: InspectStatus;
   readonly encrypted?: boolean;
   readonly container: string;
+  readonly importerFamily?: ImporterFamily;
+  readonly targetFormat?: OfficeFormat;
   readonly metadata: InspectMetadata;
   readonly capabilities: readonly InspectCapability[];
   readonly risks: readonly InspectRisk[];
@@ -278,6 +320,52 @@ const formatMap: Readonly<Record<string, InspectFormat>> = {
   markdown: "markdown",
   Html: "html",
   html: "html",
+  Odt: "odt",
+  odt: "odt",
+  Ott: "ott",
+  ott: "ott",
+  Ods: "ods",
+  ods: "ods",
+  Ots: "ots",
+  ots: "ots",
+  Odp: "odp",
+  odp: "odp",
+  Otp: "otp",
+  otp: "otp",
+  Hwpx: "hwpx",
+  hwpx: "hwpx",
+  Vsdx: "vsdx",
+  vsdx: "vsdx",
+  Epub: "epub",
+  epub: "epub",
+  Mhtml: "mhtml",
+  mhtml: "mhtml",
+  Eml: "eml",
+  eml: "eml",
+  Doc: "doc",
+  doc: "doc",
+  Xls: "xls",
+  xls: "xls",
+  Xlsb: "xlsb",
+  xlsb: "xlsb",
+  Ppt: "ppt",
+  ppt: "ppt",
+  Rtf: "rtf",
+  rtf: "rtf",
+  Word2003Xml: "word2003xml",
+  word2003xml: "word2003xml",
+  Excel2003Xml: "excel2003xml",
+  excel2003xml: "excel2003xml",
+  Hwp: "hwp",
+  hwp: "hwp",
+  Msg: "msg",
+  msg: "msg",
+  Pages: "pages",
+  pages: "pages",
+  Numbers: "numbers",
+  numbers: "numbers",
+  Keynote: "keynote",
+  keynote: "keynote",
   Unknown: "unknown",
   unknown: "unknown",
 };
@@ -304,7 +392,24 @@ const capabilityActions: readonly InspectCapabilityAction[] = [
   "extract",
   "render",
   "export",
+  "identify",
+  "embedded-preview",
+  "semantic-import",
+  "save-as-target",
 ];
+const validImporterFamilies = new Set<ImporterFamily>([
+  "odf",
+  "xml-packages",
+  "publication",
+  "legacy",
+  "iwork",
+]);
+const validTargetFormats = new Set<OfficeFormat>([
+  "docx",
+  "xlsx",
+  "pptx",
+  "pdf",
+]);
 const capabilityStatuses: readonly InspectCapabilityStatus[] = [
   "supported",
   "limited",
@@ -422,12 +527,40 @@ function normalizeReport(raw: unknown): InspectReport {
       : typeof obj.diagnosticsTruncated === "boolean"
         ? obj.diagnosticsTruncated
         : false;
+  const rawFamily = obj.importer_family ?? obj.importerFamily;
+  let importerFamily: ImporterFamily | undefined;
+  if (rawFamily !== undefined && rawFamily !== null) {
+    if (typeof rawFamily === "string") {
+      const found = Array.from(validImporterFamilies).find(
+        (item) => item === rawFamily,
+      );
+      if (found) importerFamily = found;
+      else throw new Error(`Invalid inspect importerFamily: ${rawFamily}`);
+    } else {
+      throw new Error(`Invalid inspect importerFamily: ${String(rawFamily)}`);
+    }
+  }
+  const rawTarget = obj.target_format ?? obj.targetFormat;
+  let targetFormat: OfficeFormat | undefined;
+  if (rawTarget !== undefined && rawTarget !== null) {
+    if (typeof rawTarget === "string") {
+      const found = Array.from(validTargetFormats).find(
+        (item) => item === rawTarget,
+      );
+      if (found) targetFormat = found;
+      else throw new Error(`Invalid inspect targetFormat: ${rawTarget}`);
+    } else {
+      throw new Error(`Invalid inspect targetFormat: ${String(rawTarget)}`);
+    }
+  }
   return {
     mode: obj.mode,
     format,
     status,
     ...(typeof obj.encrypted === "boolean" ? { encrypted: obj.encrypted } : {}),
     container: asString(obj.container, "container"),
+    ...(importerFamily !== undefined ? { importerFamily } : {}),
+    ...(targetFormat !== undefined ? { targetFormat } : {}),
     metadata: normalizeMetadata(obj.metadata),
     capabilities: normalizeCapabilities(obj.capabilities),
     risks: obj.risks.map((entry, idx) => {
@@ -692,6 +825,14 @@ function runtimeFlagForAction(
       return runtime.canExtract;
     case "export":
       return runtime.canSave && runtime.canRender;
+    case "identify":
+      return true;
+    case "embedded-preview":
+      return runtime.canView;
+    case "semantic-import":
+      return runtime.canExtract;
+    case "save-as-target":
+      return runtime.canSave;
   }
 }
 

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/protocol/xlsx"
 
 import {
@@ -46,6 +46,14 @@ pub(all) struct BindExternalWorkbookXlsxRequest {
   bytes : @common.RequiredNullable[@common.AttachmentSlot]
 }
 pub fn BindExternalWorkbookXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct CancelXlsxUdfCalculationRequest {
+  revision : @common.RequestInt
+  generation : @common.RequestInt
+  sessionId : String?
+}
+pub fn CancelXlsxUdfCalculationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct CaptureDrawingXlsxRequest {
@@ -483,6 +491,13 @@ pub(all) struct InspectXlsxFullResult {
 }
 
 #derive(@json.FromJson)
+pub(all) struct ListXlsxFunctionsRequest {
+  revision : @common.RequestInt?
+  ns : String?
+}
+pub fn ListXlsxFunctionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct NavigateXlsxRequest {
   revision : @common.RequestInt
   direction : String
@@ -595,8 +610,16 @@ pub fn ReadXlsxScopeRequest::from_json(@json.Json, @json.DecodeContext) -> Self 
 pub(all) struct RecalculateXlsxRequest {
   revision : @common.RequestInt
   date : String?
+  replayUdfInputs : Array[XlsxUdfReplayInput]?
 }
 pub fn RecalculateXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct RegisterXlsxFunctionsRequest {
+  revision : @common.RequestInt?
+  functions : Array[XlsxUdfFunctionInput]
+}
+pub fn RegisterXlsxFunctionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct RenderXlsxTargetRequest {
@@ -647,6 +670,7 @@ pub(all) struct ReplaceXlsxRequest {
   acceptWarnings : Bool
   date : String?
   rich : ReplaceXlsxRichText?
+  replayUdfInputs : Array[XlsxUdfReplayInput]?
 }
 pub fn ReplaceXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
@@ -657,6 +681,16 @@ pub(all) struct ReplaceXlsxRichText {
   patch : @json.Json?
 }
 pub fn ReplaceXlsxRichText::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct ResumeXlsxUdfCalculationRequest {
+  revision : @common.RequestInt
+  generation : @common.RequestInt
+  sessionId : String?
+  results : Array[XlsxUdfCallResultInput]
+  replayUdfInputs : Array[XlsxUdfReplayInput]?
+}
+pub fn ResumeXlsxUdfCalculationRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct RotateDrawingXlsxRequest {
@@ -785,6 +819,16 @@ pub(all) struct SetXlsxFormulaRequest {
 pub fn SetXlsxFormulaRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
+pub(all) struct SetXlsxUdfCachePolicyRequest {
+  revision : @common.RequestInt?
+  allowPersistentCache : Bool?
+  modelConfigHash : String?
+  permissionScope : String?
+  budgets : XlsxUdfBudgetsInput?
+}
+pub fn SetXlsxUdfCachePolicyRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
 pub(all) struct SlicerGestureXlsxRequest {
   revision : @common.RequestInt
   layout : @common.RequestInt
@@ -845,6 +889,15 @@ pub(all) struct TimelineGestureXlsxRequest {
   profile : @common.RequestProfile
 }
 pub fn TimelineGestureXlsxRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct UnregisterXlsxFunctionsRequest {
+  revision : @common.RequestInt?
+  ns : String?
+  names : Array[String]?
+  all : Bool?
+}
+pub fn UnregisterXlsxFunctionsRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 #derive(@json.FromJson)
 pub(all) struct ViewportXlsxRequest {
@@ -1656,6 +1709,148 @@ pub(all) struct XlsxTimelines {
   reason : String
   items : Array[@json.Json]
 }
+
+#derive(@json.ToJson)
+pub(all) struct XlsxUdfBudgetsInfo {
+  maxFunctions : Int32
+  maxCallsPerRound : Int32
+  maxInputCells : Int32
+  maxResultMatrixCells : Int32
+  maxPendingBytes : Int32
+}
+pub fn XlsxUdfBudgetsInfo::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct XlsxUdfBudgetsInput {
+  maxFunctions : @common.RequestInt?
+  maxCallsPerRound : @common.RequestInt?
+  maxInputCells : @common.RequestInt?
+  maxResultMatrixCells : @common.RequestInt?
+  maxPendingBytes : @common.RequestInt?
+}
+pub fn XlsxUdfBudgetsInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct XlsxUdfCachePolicyInfo {
+  allowPersistentCache : Bool
+  modelConfigHash : String
+  permissionScope : String
+  budgets : XlsxUdfBudgetsInfo
+}
+pub fn XlsxUdfCachePolicyInfo::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct XlsxUdfCalculationResult {
+  status : String
+  sessionId : String
+  revision : Int32
+  generation : Int32
+  round : Int32
+  calls : Array[XlsxUdfPendingCall]?
+  query : @json.Json?
+}
+pub fn XlsxUdfCalculationResult::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct XlsxUdfCallResultInput {
+  callId : String
+  result : XlsxUdfResultInput
+}
+pub fn XlsxUdfCallResultInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct XlsxUdfCancelResult {
+  cancelled : Bool
+  revision : Int32
+  generation : Int32
+}
+pub fn XlsxUdfCancelResult::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct XlsxUdfFunctionInfo {
+  format : String
+  ns : String
+  name : String
+  qualifiedName : String
+  version : String
+  minArgs : Int32
+  maxArgs : Int32
+  variadic : Bool
+  acceptRanges : Bool
+  returnKind : String
+  is_volatile : Bool
+  allowPersistentCache : Bool
+  description : String
+  params : Array[XlsxUdfParamInput]
+}
+pub fn XlsxUdfFunctionInfo::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct XlsxUdfFunctionInput {
+  format : String?
+  ns : String
+  name : String
+  version : String
+  minArgs : @common.RequestInt
+  maxArgs : @common.RequestInt
+  variadic : Bool?
+  acceptRanges : Bool?
+  returnKind : String
+  is_volatile : Bool?
+  allowPersistentCache : Bool?
+  hasImplementation : Bool?
+  description : String?
+  params : Array[XlsxUdfParamInput]?
+}
+pub fn XlsxUdfFunctionInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.ToJson)
+pub(all) struct XlsxUdfFunctionListResult {
+  registryEpoch : Int32
+  functions : Array[XlsxUdfFunctionInfo]
+  policy : XlsxUdfCachePolicyInfo
+}
+pub fn XlsxUdfFunctionListResult::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct XlsxUdfParamInput {
+  name : String
+  description : String?
+  optional : Bool?
+  acceptRange : Bool?
+}
+pub fn XlsxUdfParamInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn XlsxUdfParamInput::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct XlsxUdfPendingCall {
+  callId : String
+  ns : String
+  name : String
+  version : String
+  originCell : String
+  sheetId : String
+  args : Array[@json.Json]
+  is_volatile : Bool
+  cacheKey : String
+}
+pub fn XlsxUdfPendingCall::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct XlsxUdfReplayInput {
+  callId : String?
+  cacheKey : String?
+  result : XlsxUdfResultInput
+}
+pub fn XlsxUdfReplayInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct XlsxUdfResultInput {
+  kind : String
+  value : @json.Json?
+  rows : Array[Array[@json.Json]]?
+}
+pub fn XlsxUdfResultInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub(all) struct XlsxViewInfo {
   gridLines : Bool

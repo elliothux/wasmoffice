@@ -69,6 +69,9 @@ fn Session::output_plan_stream(
       }
     }
   }
+  if self.udf_apply_save_policy(replacements) {
+    modified = true
+  }
   if modified && self.strings_part is Some(part) {
     let document = self.read_opc_xml_resumable(part)
     let root = document.nodes()[0]

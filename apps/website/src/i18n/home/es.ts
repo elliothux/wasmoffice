@@ -188,7 +188,6 @@ export const esHomeMessages: HomeMessages = {
         description:
           "Operaciones en lotes atómicos con deshacer, registro de plugins, objetos incrustados y lectura fiel sin plugins.",
         accentColor: "#fb923c",
-        wip: true,
       },
       {
         id: "ai",
@@ -196,7 +195,6 @@ export const esHomeMessages: HomeMessages = {
         description:
           "Catálogo nativo CLI y MCP para auditar documentos, simular cambios y aplicar escrituras atómicas tras aprobación humana.",
         accentColor: "#c084fc",
-        wip: true,
       },
       {
         id: "collab",
@@ -204,7 +202,6 @@ export const esHomeMessages: HomeMessages = {
         description:
           "Sincronización de registros transaccionales, reconexión y fusión concurrente manteniendo el historial personal de deshacer.",
         accentColor: "#f59e0b",
-        wip: true,
       },
       {
         id: "formats",
@@ -219,7 +216,6 @@ export const esHomeMessages: HomeMessages = {
         description:
           "Comparación estructural precisa con seguimiento de revisiones, hilos de comentarios y controles de contenido.",
         accentColor: "#818cf8",
-        wip: true,
       },
       {
         id: "security",
@@ -227,7 +223,6 @@ export const esHomeMessages: HomeMessages = {
         description:
           "Elimina físicamente texto e imágenes sensibles en lugar de ocultarlos, además de validar y aplicar firmas incrementales en PDF.",
         accentColor: "#f87171",
-        wip: true,
       },
       {
         id: "providers",
@@ -235,7 +230,6 @@ export const esHomeMessages: HomeMessages = {
         description:
           "Interfaces estándar para conectar OCR con búsqueda, corrección gramatical, gestión de citas y hospedaje de fuentes.",
         accentColor: "#f472b6",
-        wip: true,
       },
     ],
   },

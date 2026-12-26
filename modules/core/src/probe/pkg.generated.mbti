@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/core/probe"
 
 import {
@@ -66,9 +66,34 @@ pub(all) enum ProbeFormat {
   Pdf
   Markdown
   Html
+  Odt
+  Ott
+  Ods
+  Ots
+  Odp
+  Otp
+  Hwpx
+  Vsdx
+  Epub
+  Mhtml
+  Eml
+  Doc
+  Xls
+  Xlsb
+  Ppt
+  Rtf
+  Word2003Xml
+  Excel2003Xml
+  Hwp
+  Msg
+  Pages
+  Numbers
+  Keynote
   Unknown
 }
 pub fn ProbeFormat::as_string(Self) -> String
+pub fn ProbeFormat::importer_family(Self) -> String?
+pub fn ProbeFormat::target_format(Self) -> String?
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ProbeHint {
@@ -106,6 +131,8 @@ pub(all) struct ProbeReport {
   status : ProbeStatus
   encrypted : Bool?
   container : String
+  importer_family : String?
+  target_format : String?
   metadata : ProbeMetadata
   capabilities : Array[ProbeCapability]
   risks : Array[ProbeRisk]

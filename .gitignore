@@ -15,3 +15,13 @@ apps/website/public/wasmoffice/
 .env
 native/target/
 modules/ffi-native/_build/
+examples/client-adapters/gpui-host/target/
+examples/client-adapters/flutter-host/.dart_tool/
+bindings/dart/.dart_tool/
+bindings/dotnet/bin/
+bindings/dotnet/obj/
+bindings/dotnet/tests/bin/
+bindings/dotnet/tests/obj/
+bindings/python/**/__pycache__/
+bindings/python/.mypy_cache/
+bindings/python/.pytest_cache/

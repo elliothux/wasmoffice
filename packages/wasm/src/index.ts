@@ -15,6 +15,8 @@ export {
   loadDocumentAssets,
   loadInspectWasm,
   resolveBrowserResources,
+  resolveCollaborationAsset,
+  resolveImporterAsset,
   staticAssets,
   type BrowserEditorResources,
   type CdnAssetsConfig,
@@ -25,6 +27,7 @@ export {
   type StaticAssetsConfig,
   type StaticAssetsOptions,
 } from "./assets.js";
+export type { ImporterFamily } from "@wasmoffice/wasm/asset-manifest";
 export {
   InspectSession,
   inspectBytes,
@@ -80,3 +83,11 @@ export {
   type ServerProbeHook,
   type ServerProbeResult,
 } from "./probe-runtime.js";
+export {
+  CollaborationWasmSession,
+  instantiateCollaboration,
+  loadCollaborationEngine,
+  runCollaborationCall,
+  type CollaborationCallResult,
+  type CollaborationExports,
+} from "./collaboration.js";

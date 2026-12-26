@@ -188,6 +188,12 @@ fn Calculation::evaluate_component(
       "unsupported-formula", "Cannot iterate a circular component with unavailable formulas",
     )
   }
+  if work.names.scratch.udf_registry is Some(reg) &&
+    component.any(key => self.expressions[key].contains_any_udf(reg)) {
+    @failure.reject(
+      "circular-reference", "External UDF cannot participate in a circular dependency",
+    )
+  }
   let mut converged = false
   for _ in 0..<self.iteration.maxIterations {
     let mut close = true

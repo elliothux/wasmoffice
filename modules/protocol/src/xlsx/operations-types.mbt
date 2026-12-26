@@ -30,6 +30,7 @@ pub(all) struct ReplaceXlsxRequest {
   acceptWarnings : Bool
   date : String?
   rich : ReplaceXlsxRichText?
+  replayUdfInputs : Array[XlsxUdfReplayInput]?
 }
 
 ///|
@@ -63,6 +64,7 @@ pub extend CreateXlsxRequest with @json.FromJson::{from_json}
 pub(all) struct RecalculateXlsxRequest {
   revision : @common.RequestInt
   date : String?
+  replayUdfInputs : Array[XlsxUdfReplayInput]?
 }
 
 ///|

@@ -1,0 +1,38 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/ffi-wasm/collaboration"
+
+import {
+  "wasmoffice/bridge/common",
+}
+
+// Values
+pub fn abi_byte_length(Bytes) -> Int32
+
+pub fn abi_new_bytes(Int32) -> FixedArray[Byte]
+
+pub fn abi_new_inputs() -> @common.InputBytes
+
+pub fn abi_push_bytes(@common.InputBytes, FixedArray[Byte]) -> Unit
+
+pub fn abi_read_bytes(Bytes, Int32, Int32) -> Unit
+
+pub fn abi_version() -> Int32
+
+pub fn abi_write_bytes(FixedArray[Byte], Int32, Int32) -> Unit
+
+pub fn call_wire(Context, String, @common.InputBytes) -> String
+
+pub fn close(Context) -> Unit
+
+pub fn new_context() -> Context
+
+pub fn take_output(Context, Int32) -> Bytes?
+
+// Errors
+
+// Types and methods
+type Context
+
+// Type aliases
+
+// Traits

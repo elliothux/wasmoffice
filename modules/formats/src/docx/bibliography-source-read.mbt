@@ -26,6 +26,15 @@ pub const SourcePublisherUnits : Int32 = 512
 pub const SourceUrlUnits : Int32 = 2048
 
 ///|
+pub const SourceIdUnits : Int32 = 220
+
+///|
+pub const SourceDisplayTextUnits : Int32 = 512
+
+///|
+let source_id_prefix = "wasmoffice:sourceId:"
+
+///|
 #derive(Eq, ToJson, @json.FromJson)
 pub(all) struct BibliographySource {
   tag : String
@@ -57,6 +66,7 @@ pub(all) enum BibliographyEdit {
 priv struct SourceRecord {
   node : Int32
   value : BibliographySource
+  source_id : String
   reason : String
   author_reason : String
 }
@@ -73,6 +83,27 @@ fn source_text(value : String, limit : Int32) -> Bool {
     c != '\u2028' &&
     c != '\u2029'
   })
+}
+
+///|
+fn check_source_id(source_id : String) -> Unit raise @failure.Failure {
+  guard !source_id.is_empty() &&
+    source_id.trim() == source_id &&
+    source_text(source_id, SourceIdUnits) else {
+    @failure.reject(
+      "invalid-operation",
+      "Source ID requires 1-\{SourceIdUnits} plain characters",
+    )
+  }
+}
+
+///|
+fn read_source_id(tree : WordTree, parent : Int32) -> String {
+  let raw = source_leaf(tree, parent, "Comments", 255) catch { _ => return "" }
+  match raw.strip_prefix(source_id_prefix) {
+    Some(id) => id.to_owned()
+    None => ""
+  }
 }
 
 ///|
@@ -315,7 +346,13 @@ fn read_bibliography_sources(
     } catch {
       @failure.Failure(message~, ..) => message
     }
-    records.push({ node: id, value, reason, author_reason, })
+    records.push({
+      node: id,
+      value,
+      source_id: read_source_id(tree, id),
+      reason,
+      author_reason,
+    })
   }
   records
 }

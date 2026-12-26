@@ -14,11 +14,13 @@ import {
 } from "@wasmoffice/wasm";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import { loadNodeInspectHandle } from "./assets.js";
+import type { CollaborativeDocumentSession } from "./collaboration.js";
 import { Docx, type DocxImportMarkupOptions } from "./docx.js";
 import {
   asRecord,
   canOpenQuickReport,
   extractFullDetails,
+  isNativeOfficeFormat,
   mergeDiagnostics,
   mergeFullMetadata,
   mergeMissing,
@@ -69,6 +71,8 @@ export interface NodeOpenDocumentOptions extends NodeOpenWithPluginsOptions {
 }
 
 export type OfficeDocumentSession = Docx | Xlsx | Pptx | Pdf;
+export type NodeDocumentSession =
+  OfficeDocumentSession | CollaborativeDocumentSession;
 
 export interface NodeInspectOptions extends InspectOptions {
   readonly mode?: InspectMode | undefined;
@@ -595,9 +599,7 @@ export async function inspect(
   }
   if (
     !canOpenQuickReport(quick, options?.password) ||
-    quick.format === "unknown" ||
-    quick.format === "markdown" ||
-    quick.format === "html"
+    !isNativeOfficeFormat(quick.format)
   ) {
     return quick;
   }
@@ -841,9 +843,7 @@ export async function openDocument(
   } else {
     if (
       !canOpenQuickReport(quick, options?.password) ||
-      quick.format === "unknown" ||
-      quick.format === "markdown" ||
-      quick.format === "html"
+      !isNativeOfficeFormat(quick.format)
     ) {
       throw unopenableError(quick);
     }

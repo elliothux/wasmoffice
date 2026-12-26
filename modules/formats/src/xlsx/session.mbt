@@ -15,6 +15,9 @@ priv struct History {
   created_parts : Map[String, @xml.Document]
   mut deleted : Sheet?
   removed : Map[String, @xml.Document]
+  removed_media : Map[String, Bytes]
+  before_removed : Array[String]
+  after_removed : Array[String]
   added_media : Map[String, Bytes]
   mut bytes : Int32
   before : SelectionSnapshot
@@ -83,6 +86,7 @@ struct Session {
   mut save_compare_cache : (Int32, Map[String, Bool])
   protection_cache : Map[String, (Int32, Bool, Bool, String?)]
   protection_scans : Map[String, ProtectionScanState]
+  udf : UdfState
 }
 
 ///|
@@ -350,6 +354,7 @@ fn Session::query_with_prefetched(
       spill?=self.query_spill(sheet_index, cell.address),
       cell_override=if use_sparse_rect { Some(effective) } else { None },
       style_override=if use_sparse_rect { Some(effective.style) } else { None },
+      udf_cache_state=self.udf_cell_cache_state(sheet_index, cell.address),
     )
     let value = calculated.unwrap_or(effective.value)
     if current.view.formulas ||
@@ -579,4 +584,5 @@ pub fn Session::close(self : Session) -> Unit {
   self.save_compare_cache = (-1, Map([]))
   self.protection_cache.clear()
   self.protection_scans.clear()
+  self.udf.clear()
 }

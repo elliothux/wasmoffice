@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/formats/xlsx"
 
 import {
@@ -149,6 +149,40 @@ pub const TextColumnBreakPosition : Int32 = 65534
 pub const TextColumnCells : Int32 = 4096
 
 pub const ThreadTextUnits : Int32 = 32767
+
+pub const UdfDefaultMaxCallsPerRound : Int32 = 512
+
+pub const UdfDefaultMaxFunctions : Int32 = 128
+
+pub const UdfDefaultMaxInputCells : Int32 = 16384
+
+pub const UdfDefaultMaxPendingBytes : Int32 = 4194304
+
+pub const UdfDefaultMaxResultMatrixCells : Int32 = 16384
+
+pub const UdfHardMaxCallsPerRound : Int32 = 1024
+
+pub const UdfHardMaxFunctions : Int32 = 256
+
+pub const UdfHardMaxInputCells : Int32 = 65536
+
+pub const UdfHardMaxPendingBytes : Int32 = 8388608
+
+pub const UdfHardMaxReplayInputs : Int32 = 2048
+
+pub const UdfHardMaxResultMatrixCells : Int32 = 65536
+
+pub const UdfMaxDescriptionUnits : Int32 = 1024
+
+pub const UdfMaxIdentifierUnits : Int32 = 128
+
+pub const UdfMaxParams : Int32 = 64
+
+pub const UdfMaxRounds : Int32 = 64
+
+pub const UdfMaxScopeUnits : Int32 = 256
+
+pub const UdfMaxVersionUnits : Int32 = 64
 
 pub const ValidationFormulaUnits : Int32 = 8192
 
@@ -396,6 +430,26 @@ pub(all) struct CopiedValidation {
   ranges : Array[Range]
   anchor : Address
   settings : DataValidation
+}
+
+pub(all) struct CustomObjectGeometry {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  rotation : Double
+  target : String
+  anchor : String
+}
+
+pub(all) struct CustomObjectSpec {
+  pluginId : String
+  ns : String
+  objectId : String
+  version : String
+  payloadJson : String
+  geometry : CustomObjectGeometry
+  vectorScene : @json.Json?
 }
 
 #derive(Eq, @json.ToJson)
@@ -693,6 +747,7 @@ pub fn Session::archive_budget(Self) -> @archive.Budget
 pub fn Session::audit(Self, Int32, sheet_selector? : String?, max_findings? : Int32, max_objects? : Int32, max_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::auto_fit(Self, Int32, String, Int32, Int32, @layout.TextProbe, Map[String, String], rows~ : Bool) -> @json.Json raise @failure.Failure
 pub fn Session::bind_external_workbook(Self, Int32, String, Bytes?) -> @json.Json raise @failure.Failure
+pub fn Session::cancel_udf_calculation(Self, Int32, Int32, session_id? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::capture_cells(Self, Int32) -> CopiedCells raise @failure.Failure
 pub fn Session::capture_drawing(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::capture_format(Self, Int32) -> @json.Json raise @failure.Failure
@@ -713,6 +768,7 @@ pub fn Session::create_content(Array[ContentSheet], @archive.Budget, @layout.Tex
 pub fn Session::create_pivot(Self, Int32, String, String, String, PivotSettings) -> @json.Json raise @failure.Failure
 pub fn Session::current_revision(Self) -> Int32 raise @failure.Failure
 pub fn Session::delete_chart(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
+pub fn Session::delete_custom_object(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::delete_picture(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::delete_pivot(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::delete_shape(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
@@ -720,6 +776,7 @@ pub fn Session::delete_slicer(Self, Int32, String, String) -> @json.Json raise @
 pub fn Session::delete_timeline(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::drawing_fragment_image(Self, Int32, String) -> Bytes? raise @failure.Failure
 pub fn Session::drawing_gesture(Self, Int32, Int32, Int32, Double, Double, Bool, @layout.TextProbe, Map[String, String], images~ : @layout.Images, viewport? : DrawingViewport?, rotation? : Int32?, preview_object_id? : String?, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
+pub fn Session::duplicate_custom_object(Self, Int32, String, String, new_object_id? : String?, offset_x? : Double, offset_y? : Double) -> @json.Json raise @failure.Failure
 pub fn Session::duplicates(Self, Int32, String, DuplicateSettings) -> @json.Json raise @failure.Failure
 pub fn Session::edit_rich_text(Self, Int32, String, String, String, Int32, Int32, CellFormat?, accept_warnings? : Bool, date? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::edit_sheet(Self, Int32, String, SheetEdit, date? : String?) -> @json.Json raise @failure.Failure
@@ -737,6 +794,7 @@ pub fn Session::first_visible_sheet_id(Self) -> String?
 pub fn Session::format_cells(Self, Int32, CellFormat) -> @json.Json raise @failure.Failure
 pub fn Session::formula_assistance(Self, Int32, String, String, Int32, layout? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::goal_seek(Self, Int32, String, String, Double, String) -> @json.Json raise @failure.Failure
+pub fn Session::has_registered_udfs(Self) -> Bool
 pub fn Session::hit(Self, Int32, Double, Double) -> String raise @failure.Failure
 pub fn Session::import_delimited(Bytes, String, @archive.Budget, numbers? : Bool, dates? : Bool, formulas? : Bool, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
 pub fn Session::indexed_row_count(Self) -> Int32
@@ -748,6 +806,8 @@ pub fn Session::insert_slicer(Self, Int32, String, SlicerSettings, @layout.TextP
 pub fn Session::insert_timeline(Self, Int32, String, TimelineSettings, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::inspect_full(Self, quick_only? : Bool, max_metadata_inflate_bytes? : Int32, max_read_bytes? : Int32) -> @json.Json raise @failure.Failure
 pub fn Session::invalidate_geometry(Self) -> Unit
+pub fn Session::list_custom_objects(Self, revision? : Int32, ns? : String) -> @json.Json raise @failure.Failure
+pub fn Session::list_functions(Self, ns? : String?, revision? : Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::navigate(Self, Int32, String, Bool) -> @json.Json raise @failure.Failure
 pub fn Session::number_format_samples(Self, Array[String]) -> Array[String] raise @failure.Failure
 pub fn Session::open(Bytes, @archive.Budget, date? : String?, random_seed? : Bytes?) -> Self raise @failure.Failure
@@ -768,14 +828,16 @@ pub fn Session::print_layout(Self, Int32, String, String?, @layout.TextProbe, Ma
 pub fn Session::pump_rows(Self, Int32?) -> Unit raise @failure.Failure
 pub fn Session::query(Self, sheet? : String?, range? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::read_scope(Self, Int32, sheet_selector? : String?, range_text? : String?, use_selection? : Bool, include_hidden? : Bool, probe? : @layout.TextProbe?, profile? : Map[String, String], max_objects? : Int32, max_bytes? : Int32, cursor? : String?) -> @json.Json raise @failure.Failure
-pub fn Session::recalculate(Self, Int32, date? : String?) -> @json.Json raise @failure.Failure
+pub fn Session::recalculate(Self, Int32, date? : String?, replay_udf_inputs? : Array[UdfReplayEntry]?) -> @json.Json raise @failure.Failure
 pub fn Session::refresh_pivot(Self, Int32, String, String) -> @json.Json raise @failure.Failure
+pub fn Session::register_functions(Self, Array[UdfFunctionSpec], revision? : Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::register_picture_image(Self, Int32, String, Int32, Int32, Bytes, @layout.Images) -> Unit raise @failure.Failure
 pub fn Session::render_sheet_target(Self, String, range? : String, page_1based? : Int32, allow_hidden? : Bool, transparent? : Bool, strict_fonts? : Bool, max_rows? : Int32, max_cols? : Int32, images? : @layout.Images) -> (@json.Json, Bytes) raise @failure.Failure
-pub fn Session::replace(Self, Int32, String, String, Array[Array[String]], literal? : Bool, accept_warnings? : Bool, date? : String?) -> @json.Json raise @failure.Failure
+pub fn Session::replace(Self, Int32, String, String, Array[Array[String]], literal? : Bool, accept_warnings? : Bool, date? : String?, replay_udf_inputs? : Array[UdfReplayEntry]?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_chart_cells(Self, String, String, Array[Array[String]]) -> Unit raise @failure.Failure
 pub fn Session::replace_matches(Self, Int32, String, String, FindOptions, String, Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::replace_picture(Self, Int32, String, String, Bytes, @layout.TextProbe, Map[String, String], images? : @layout.Images) -> @json.Json raise @failure.Failure
+pub fn Session::resume_udf_calculation(Self, Int32, Int32, Array[UdfCallResultEntry], session_id? : String?, replay_udf_inputs? : Array[UdfReplayEntry]?) -> @json.Json raise @failure.Failure
 pub fn Session::row_blocks_complete(Self) -> Bool
 pub fn Session::save(Self) -> Bytes raise @failure.Failure
 pub fn Session::scroll_slicer(Self, Int32, String, Int32, String, Int32) -> @json.Json raise @failure.Failure
@@ -797,6 +859,7 @@ pub fn Session::set_slicer_frame(Self, Int32, String, String, String, @layout.Bo
 pub fn Session::set_timeline_endpoint(Self, Int32, String, String, Int32, Int32, Int32) -> @json.Json raise @failure.Failure
 pub fn Session::set_timeline_frame(Self, Int32, String, String, String, @layout.Border, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::set_timeline_level(Self, Int32, String, String, Int32) -> @json.Json raise @failure.Failure
+pub fn Session::set_udf_cache_policy(Self, allow_persistent_cache? : Bool?, model_config_hash? : String?, permission_scope? : String?, budgets? : UdfBudgets?, revision? : Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::shapes(Self, Int32, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::slicer_gesture(Self, Int32, Int32, String, Int32, Int32, Double, Double, Bool, Bool, @layout.TextProbe, Map[String, String], images~ : @layout.Images, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::slicers(Self, Int32, String) -> @json.Json raise @failure.Failure
@@ -806,8 +869,12 @@ pub fn Session::text_columns(Self, Int32, String, TextColumnSettings) -> @json.J
 pub fn Session::threads(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::timeline_gesture(Self, Int32, Int32, String, Int32, Int32, Int32, Double, Double, Bool, @layout.TextProbe, Map[String, String], images~ : @layout.Images, save_scene? : (Bytes) -> Int32) -> @json.Json raise @failure.Failure
 pub fn Session::timelines(Self, Int32, String) -> @json.Json raise @failure.Failure
+pub fn Session::udf_cell_cache_state(Self, Int32, Address) -> String? raise @failure.Failure
+pub fn Session::udf_cell_status(Self, String, String) -> String? raise @failure.Failure
 pub fn Session::undo(Self, Int32, redo? : Bool) -> @json.Json raise @failure.Failure
+pub fn Session::unregister_functions(Self, ns? : String?, names? : Array[String]?, all? : Bool, revision? : Int32?) -> @json.Json raise @failure.Failure
 pub fn Session::update_pivot(Self, Int32, String, String, PivotSettings) -> @json.Json raise @failure.Failure
+pub fn Session::upsert_custom_object(Self, Int32, CustomObjectSpec, Bytes) -> @json.Json raise @failure.Failure
 pub fn Session::viewport(Self, String, Double, Double, Double, Double, @layout.TextProbe, Map[String, String], reveal? : Bool, images? : @layout.Images, slicer_hover? : (String, Int32)?, editing_shape_text? : String?, screen_scale? : Double?, save_scene? : (Bytes) -> Int32, compact_cells? : Bool, split_scroll? : (Double, Double, String)?) -> @json.Json raise @failure.Failure
 
 pub(all) struct ShapeSettings {
@@ -1001,6 +1068,105 @@ pub(all) struct TimelineSettings {
   width : Double
   height : Double
 }
+
+#derive(Eq)
+pub(all) enum UdfArg {
+  ScalarArg(Value)
+  MatrixArg(Int32, Int32, Array[Value])
+}
+pub fn UdfArg::equal(Self, Self) -> Bool
+pub fn UdfArg::not_equal(Self, Self) -> Bool
+
+#derive(Eq, @json.ToJson)
+pub(all) struct UdfBudgets {
+  maxFunctions : Int32
+  maxCallsPerRound : Int32
+  maxInputCells : Int32
+  maxResultMatrixCells : Int32
+  maxPendingBytes : Int32
+}
+pub fn UdfBudgets::default() -> Self
+pub fn UdfBudgets::equal(Self, Self) -> Bool
+pub fn UdfBudgets::not_equal(Self, Self) -> Bool
+pub fn UdfBudgets::to_json(Self) -> @json.Json
+
+#derive(Eq, @json.ToJson)
+pub(all) struct UdfCachePolicy {
+  allowPersistentCache : Bool
+  modelConfigHash : String
+  permissionScope : String
+  budgets : UdfBudgets
+}
+pub fn UdfCachePolicy::default() -> Self
+pub fn UdfCachePolicy::equal(Self, Self) -> Bool
+pub fn UdfCachePolicy::not_equal(Self, Self) -> Bool
+pub fn UdfCachePolicy::to_json(Self) -> @json.Json
+
+pub(all) struct UdfCallResultEntry {
+  callId : String
+  result : UdfResultValue
+}
+
+#derive(Eq)
+pub(all) struct UdfFunctionSpec {
+  format : String
+  ns : String
+  name : String
+  version : String
+  minArgs : Int32
+  maxArgs : Int32
+  variadic : Bool
+  acceptRanges : Bool
+  returnKind : UdfReturnKind
+  is_volatile : Bool
+  allowPersistentCache : Bool
+  hasImplementation : Bool
+  description : String
+  params : Array[UdfParamSpec]
+}
+pub fn UdfFunctionSpec::equal(Self, Self) -> Bool
+pub fn UdfFunctionSpec::not_equal(Self, Self) -> Bool
+pub fn UdfFunctionSpec::qualified_name(Self) -> String
+pub fn UdfFunctionSpec::qualified_upper(Self) -> String
+pub fn UdfFunctionSpec::short_upper(Self) -> String
+
+#derive(Eq, @json.ToJson)
+pub(all) struct UdfParamSpec {
+  name : String
+  description : String
+  optional : Bool
+  acceptRange : Bool
+}
+pub fn UdfParamSpec::equal(Self, Self) -> Bool
+pub fn UdfParamSpec::not_equal(Self, Self) -> Bool
+pub fn UdfParamSpec::to_json(Self) -> @json.Json
+
+pub(all) struct UdfReplayEntry {
+  callId : String?
+  cacheKey : String?
+  result : UdfResultValue
+}
+
+#derive(Eq)
+pub(all) enum UdfResultValue {
+  ScalarResult(Value)
+  MatrixResult(Array[Array[Value]])
+}
+pub fn UdfResultValue::equal(Self, Self) -> Bool
+pub fn UdfResultValue::not_equal(Self, Self) -> Bool
+
+#derive(Eq)
+pub(all) enum UdfReturnKind {
+  ScalarReturn
+  MatrixReturn
+  AnyReturn
+}
+pub fn UdfReturnKind::as_string(Self) -> String
+pub fn UdfReturnKind::equal(Self, Self) -> Bool
+pub fn UdfReturnKind::not_equal(Self, Self) -> Bool
+pub fn UdfReturnKind::parse(String) -> Self raise @failure.Failure
+pub fn UdfReturnKind::to_json(Self) -> @json.Json
+pub impl @json.ToJson for UdfReturnKind
 
 #derive(Eq)
 pub(all) enum Value {

@@ -68,7 +68,11 @@ fn run_inspect_full(
         Format::Xlsx => json!({ "operation": "inspectXlsxFull", "quickOnly": false }),
         Format::Pptx => json!({ "operation": "inspectPptxFull", "quickOnly": false }),
         Format::Pdf => json!({ "operation": "inspectPdfFull" }),
-        Format::Inspect => return Err(HostError::invalid_arg("Cannot run full inspect on Inspect")),
+        Format::Inspect | Format::Importer => {
+            return Err(HostError::invalid_arg(
+                "Cannot run full inspect on Inspect or Importer session",
+            ));
+        }
     };
     if fmt == Format::Docx {
         let profile = session.profile();
@@ -209,7 +213,7 @@ pub fn inspect_path(
         .get("format")
         .and_then(Value::as_str)
         .and_then(Format::from_str_name)
-        .filter(|f| *f != Format::Inspect);
+        .filter(|f| !matches!(f, Format::Inspect | Format::Importer));
     let Some(fmt) = detected else {
         return Ok(normalize_probe_case(quick));
     };
@@ -270,7 +274,7 @@ pub fn inspect_bytes(
         .get("format")
         .and_then(Value::as_str)
         .and_then(Format::from_str_name)
-        .filter(|f| *f != Format::Inspect);
+        .filter(|f| !matches!(f, Format::Inspect | Format::Importer));
     let Some(fmt) = detected else {
         return Ok(normalize_probe_case(quick));
     };

@@ -1,0 +1,58 @@
+# Local real-service stack for P52 multi-node collaboration storage tests.
+# Usage:
+#   docker compose -f docker/collab-services.compose.yml up -d --wait
+#   WASMOFFICE_REQUIRE_COLLAB_SERVICES=1 \
+#     WASMOFFICE_TEST_PG_URL=postgres://wasmoffice:wasmoffice_test@127.0.0.1:5432/wasmoffice_collab \
+#     WASMOFFICE_TEST_S3_ENDPOINT=http://127.0.0.1:9000 \
+#     WASMOFFICE_TEST_S3_BUCKET=wasmoffice-collab-test \
+#     WASMOFFICE_TEST_S3_ACCESS_KEY=wasmoffice_test_key \
+#     WASMOFFICE_TEST_S3_SECRET_KEY=wasmoffice_test_secret \
+#     WASMOFFICE_TEST_REDIS_URL=redis://127.0.0.1:6379 \
+#     bun test --cwd test-lab tests/integration/p52-postgres-s3-redis.test.ts
+#   docker compose -f docker/collab-services.compose.yml down -v
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_USER: wasmoffice
+      POSTGRES_PASSWORD: wasmoffice_test
+      POSTGRES_DB: wasmoffice_collab
+    ports:
+      - "127.0.0.1:${COLLAB_TEST_PG_PORT:-5432}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wasmoffice -d wasmoffice_collab"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  rustfs:
+    image: rustfs/rustfs:latest@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: wasmoffice_test_key
+      RUSTFS_SECRET_KEY: wasmoffice_test_secret
+    ports:
+      - "127.0.0.1:${COLLAB_TEST_S3_PORT:-9000}:9000"
+    tmpfs:
+      - /data:uid=10001,gid=10001,mode=0755
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    ports:
+      - "127.0.0.1:${COLLAB_TEST_REDIS_PORT:-6379}:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 20

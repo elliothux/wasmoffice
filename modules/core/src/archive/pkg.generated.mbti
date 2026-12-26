@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/core/archive"
 
 import {
@@ -37,6 +37,34 @@ pub(all) struct Budget {
 pub fn Budget::default() -> Self
 pub fn Budget::entry_limit(Self, Int32) -> Int32
 pub fn Budget::range_file() -> Self
+
+type CompoundDocument
+pub fn CompoundDocument::entries(Self) -> ReadOnlyArray[CompoundEntry]
+pub fn CompoundDocument::find(Self, String) -> CompoundEntry?
+pub fn CompoundDocument::find_ci(Self, String) -> CompoundEntry?
+pub fn CompoundDocument::has_stream(Self, String) -> Bool
+pub fn CompoundDocument::open(Bytes, Budget) -> Self raise @failure.Failure
+pub fn CompoundDocument::read_entry(Self, CompoundEntry) -> Bytes raise @failure.Failure
+pub fn CompoundDocument::read_stream(Self, String) -> Bytes raise @failure.Failure
+pub fn CompoundDocument::root_clsid(Self) -> Bytes
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompoundEntry {
+  id : Int32
+  name : String
+  path : String
+  kind : CompoundEntryKind
+  size : Int32
+  start_sector : Int32
+  clsid : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CompoundEntryKind {
+  Root
+  Storage
+  Stream
+}
 
 type Entry
 

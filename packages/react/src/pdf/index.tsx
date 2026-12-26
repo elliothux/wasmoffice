@@ -20,19 +20,29 @@ import {
   pdfFileActions,
 } from "./panels.js";
 import { PageList } from "./pdf-pages.js";
-import type { EditorOptions, MountedEditor } from "./types.js";
+import type {
+  DocumentEditorOptions,
+  EditorOptions,
+  MountedEditor,
+} from "./types.js";
 export type * from "./types.js";
+import {
+  assertValidEditorInput,
+  mountCollaborativeFormat,
+} from "../collaboration-mount.js";
+import { OfficeEditorClient } from "../index.js";
 function mergeOptions(
-  base: EditorOptions,
+  base: DocumentEditorOptions,
   locale: Locale,
   overrides?: OpenDocumentOptions,
-): EditorOptions {
+): DocumentEditorOptions {
   if (!overrides?.options) return { ...base, locale };
   const next = overrides.options;
   return {
     document: base.document,
     ...(base.budget !== undefined ? { budget: base.budget } : {}),
     ...(base.fileBudget !== undefined ? { fileBudget: base.fileBudget } : {}),
+    ...(base.providers !== undefined ? { providers: base.providers } : {}),
     ...(next.resources !== undefined ? { resources: next.resources } : {}),
     ...(next.recovery !== undefined ? { recovery: next.recovery } : {}),
     ...(next.theme !== undefined ? { theme: next.theme } : {}),
@@ -60,7 +70,9 @@ function mergeOptions(
   };
 }
 
-function product(options: EditorOptions): Product<PdfHost> & { format: "pdf" } {
+function product(
+  options: DocumentEditorOptions,
+): Product<PdfHost> & { format: "pdf" } {
   return {
     format: "pdf",
     observe: observePdf,
@@ -121,11 +133,38 @@ export function PdfEditor({
   onError,
   ...options
 }: PdfEditorProps) {
+  assertValidEditorInput(options, false);
+  if (options.collaboration !== undefined) {
+    const {
+      budget: _b,
+      fileBudget: _fb,
+      providers: _p,
+      ...clientOptions
+    } = options;
+    return (
+      <OfficeEditorClient
+        editorRef={ref}
+        options={clientOptions}
+        readOnlyLocked={false}
+        expectedFormat="pdf"
+        onReady={
+          onReady
+            ? (instance) => {
+                if (instance.format === "pdf") onReady(instance);
+              }
+            : undefined
+        }
+        onChange={onChange}
+        onError={onError}
+      />
+    );
+  }
+  const { collaboration: _collab, ...docOptions } = options;
   return (
     <ProductEditor
       editorRef={ref}
       product={product}
-      options={options}
+      options={docOptions}
       onReady={onReady}
       onChange={onChange}
       onError={onError}
@@ -137,5 +176,33 @@ export function mountEditor(
   container: HTMLElement,
   options: EditorOptions,
 ): Promise<MountedEditor> {
-  return mountProduct(container, options, product);
+  assertValidEditorInput(options, false);
+  if (options.collaboration !== undefined) {
+    const {
+      collaboration,
+      document: _doc,
+      allowDropOpen: _drop,
+      onSave: _save,
+      ...rest
+    } = options;
+    return mountCollaborativeFormat(
+      container,
+      "pdf",
+      collaboration,
+      options,
+      (el, document, readOnly) =>
+        mountProduct(
+          el,
+          {
+            ...rest,
+            document,
+            allowDropOpen: false,
+            ...(readOnly ? { mode: "view" } : {}),
+          },
+          product,
+        ),
+    );
+  }
+  const { collaboration: _collab, ...docOptions } = options;
+  return mountProduct(container, docOptions, product);
 }

@@ -17,6 +17,27 @@ fn filename_hint_format(filename : String) -> ProbeFormat? {
     "pdf" => Some(Pdf)
     "md" | "markdown" => Some(Markdown)
     "html" | "htm" => Some(Html)
+    "odt" => Some(Odt)
+    "ott" => Some(Ott)
+    "ods" => Some(Ods)
+    "ots" => Some(Ots)
+    "odp" => Some(Odp)
+    "otp" => Some(Otp)
+    "hwpx" => Some(Hwpx)
+    "vsdx" | "vsdm" | "vstx" | "vssx" => Some(Vsdx)
+    "epub" => Some(Epub)
+    "mht" | "mhtml" => Some(Mhtml)
+    "eml" => Some(Eml)
+    "doc" | "dot" => Some(Doc)
+    "xls" | "xlt" => Some(Xls)
+    "xlsb" => Some(Xlsb)
+    "ppt" | "pot" | "pps" => Some(Ppt)
+    "rtf" => Some(Rtf)
+    "hwp" => Some(Hwp)
+    "msg" => Some(Msg)
+    "pages" => Some(Pages)
+    "numbers" => Some(Numbers)
+    "key" | "keynote" => Some(Keynote)
     _ => None
   }
 }
@@ -45,6 +66,28 @@ fn mime_hint_format(mime : String) -> ProbeFormat? {
     | "application/vnd.ms-powerpoint.slideshow.macroenabled.12" => Some(Pptx)
     "text/markdown" => Some(Markdown)
     "text/html" => Some(Html)
+    "application/vnd.oasis.opendocument.text" => Some(Odt)
+    "application/vnd.oasis.opendocument.text-template" => Some(Ott)
+    "application/vnd.oasis.opendocument.spreadsheet" => Some(Ods)
+    "application/vnd.oasis.opendocument.spreadsheet-template" => Some(Ots)
+    "application/vnd.oasis.opendocument.presentation" => Some(Odp)
+    "application/vnd.oasis.opendocument.presentation-template" => Some(Otp)
+    "application/hwp+zip" => Some(Hwpx)
+    "application/vnd.visio" | "application/vnd.ms-visio.drawing.main+xml" =>
+      Some(Vsdx)
+    "application/epub+zip" => Some(Epub)
+    "multipart/related" => Some(Mhtml)
+    "message/rfc822" => Some(Eml)
+    "application/msword" => Some(Doc)
+    "application/vnd.ms-excel" => Some(Xls)
+    "application/vnd.ms-excel.sheet.binary.macroenabled.12" => Some(Xlsb)
+    "application/vnd.ms-powerpoint" => Some(Ppt)
+    "application/rtf" | "text/rtf" => Some(Rtf)
+    "application/vnd.hancom.hwp" | "application/x-hwp" => Some(Hwp)
+    "application/vnd.ms-outlook" => Some(Msg)
+    "application/x-iwork-pages-sffpages" => Some(Pages)
+    "application/x-iwork-numbers-sffnumbers" => Some(Numbers)
+    "application/x-iwork-keynote-sffkey" => Some(Keynote)
     _ => None
   }
 }
@@ -194,7 +237,7 @@ pub fn probe_source(
       u32_le(header, 0) == 0x06054b50U ||
       u32_le(header, 0) == 0x08074b50U
     ) {
-    apply_hint_checks(probe_ooxml(reader), hint)
+    apply_hint_checks(probe_ooxml(reader, hint), hint)
   } else if find_bytes(header, b"%PDF-") is Some(_) {
     apply_hint_checks(probe_pdf(reader, header), hint)
   } else {

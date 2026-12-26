@@ -187,7 +187,6 @@ export const zhHomeMessages: HomeMessages = {
         description:
           "多步操作按原子批次提交与撤销，支持插件注册、自定义嵌入对象及无插件降级保真读写。",
         accentColor: "#fb923c",
-        wip: true,
       },
       {
         id: "ai",
@@ -195,7 +194,6 @@ export const zhHomeMessages: HomeMessages = {
         description:
           "原生提供 CLI 与 MCP 授权工具目录，支持文档问题审计、改动预演与人工确认后原子写入。",
         accentColor: "#c084fc",
-        wip: true,
       },
       {
         id: "collab",
@@ -203,7 +201,6 @@ export const zhHomeMessages: HomeMessages = {
         description:
           "基于事务日志同步、断线恢复与离线并发合并，完整保留多人编辑上下文与独立个人撤销栈。",
         accentColor: "#f59e0b",
-        wip: true,
       },
       {
         id: "formats",
@@ -218,7 +215,6 @@ export const zhHomeMessages: HomeMessages = {
         description:
           "结构化比对文档并精确定位每一处差异，完整支持原位修订追踪、批注线程与内容控件。",
         accentColor: "#818cf8",
-        wip: true,
       },
       {
         id: "security",
@@ -226,7 +222,6 @@ export const zhHomeMessages: HomeMessages = {
         description:
           "物理清理敏感文本与图像对象而非表面遮盖，支持 PDF 验签覆盖检查与宿主签名器增量签署。",
         accentColor: "#f87171",
-        wip: true,
       },
       {
         id: "providers",
@@ -234,7 +229,6 @@ export const zhHomeMessages: HomeMessages = {
         description:
           "预留标准 Provider 接口，可灵活接入 OCR 扫描页可搜索化、语法校对、引文管理与字体资产托管。",
         accentColor: "#f472b6",
-        wip: true,
       },
     ],
   },

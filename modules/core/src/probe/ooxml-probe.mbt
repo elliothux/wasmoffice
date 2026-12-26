@@ -213,7 +213,7 @@ fn parse_central_directory(
   central : BytesView,
   count : Int64,
   central_start : Int64,
-) -> (Map[String, ZipEntry], Map[String, String])? {
+) -> Result[(Map[String, ZipEntry], Map[String, String]), (String, String)] {
   let entries : Map[String, ZipEntry] = Map([])
   let lower_names : Map[String, String] = Map([])
   let central_len = central.length()
@@ -221,8 +221,11 @@ fn parse_central_directory(
   let mut index = 0L
   while index < count {
     if central_len - cursor < 46 || u32_le(central, cursor) != 0x02014b50U {
-      return None
+      return Err(
+        ("malformed-central-directory", "Malformed ZIP central directory entry"),
+      )
     }
+    let version_made_by = u16_le(central, cursor + 4)
     let flags = u16_le(central, cursor + 8)
     let compression = u16_le(central, cursor + 10)
     let crc = u32_le(central, cursor + 16)
@@ -232,22 +235,44 @@ fn parse_central_directory(
     let extra_size = u16_le(central, cursor + 30)
     let comment_size = u16_le(central, cursor + 32)
     let disk_start = u16_le(central, cursor + 34)
+    let external_attrs = u32_le(central, cursor + 38)
     let offset32 = u32_le(central, cursor + 42)
     let record_size = 46 + name_size + extra_size + comment_size
     if record_size > central_len - cursor || disk_start != 0 {
-      return None
+      return Err(
+        ("malformed-central-directory", "Invalid ZIP central directory record"),
+      )
+    }
+    if version_made_by >> 8 == 3 &&
+      ((external_attrs >> 16) & 0o170000U) == 0o120000U {
+      return Err(("zip-symlink-entry", "ZIP archive contains a symlink entry"))
     }
     let extra = zip64_extra_slice(central, cursor + 46 + name_size, extra_size)
     guard resolve_zip64_entry_sizes(compressed32, decoded32, offset32, extra)
       is Some((compressed, decoded, local_offset)) else {
-      return None
+      return Err(("malformed-central-directory", "Invalid ZIP64 entry sizes"))
     }
     let encoded_name = central[cursor + 46:cursor + 46 + name_size]
-    let name = @utf8.decode(encoded_name) catch { _ => return None }
-    if name.is_empty() ||
-      local_offset < 0L ||
-      local_offset > central_start - 30L {
-      return None
+    let name = @utf8.decode(encoded_name) catch {
+      _ =>
+        return Err(
+          ("malformed-central-directory", "Invalid UTF-8 ZIP entry name"),
+        )
+    }
+    if !is_safe_zip_path(name) {
+      return Err(("zip-path-traversal", "ZIP entry path escapes package root"))
+    }
+    if local_offset < 0L || local_offset > central_start - 30L {
+      return Err(
+        ("malformed-central-directory", "ZIP entry offset out of bounds"),
+      )
+    }
+    let lower = name.to_lower()
+    if entries.contains(name) ||
+      (!name.has_suffix("/") && lower_names.contains(lower)) {
+      return Err(
+        ("duplicate-zip-entry", "ZIP archive contains duplicate entry paths"),
+      )
     }
     entries[name] = {
       name,
@@ -258,17 +283,16 @@ fn parse_central_directory(
       decoded,
       local_offset,
     }
-    let lower = name.to_lower()
-    if !lower_names.contains(lower) {
-      lower_names[lower] = name
-    }
+    lower_names[lower] = name
     cursor += record_size
     index += 1L
   }
   if cursor != central_len {
-    return None
+    return Err(
+      ("malformed-central-directory", "Trailing bytes in ZIP central directory"),
+    )
   }
-  Some((entries, lower_names))
+  Ok((entries, lower_names))
 }
 
 ///|
@@ -441,41 +465,6 @@ fn is_app_props_rel(kind : String) -> Bool {
 }
 
 ///|
-fn classify_main_content_type(content_type : String) -> (ProbeFormat, Bool)? {
-  let ct = content_type.to_lower()
-  match ct {
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml" =>
-      Some((Docx, false))
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml" =>
-      Some((Docx, false))
-    "application/vnd.ms-word.document.macroenabled.main+xml" =>
-      Some((Docx, true))
-    "application/vnd.ms-word.template.macroenabledtemplate.main+xml" =>
-      Some((Docx, true))
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml" =>
-      Some((Xlsx, false))
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml" =>
-      Some((Xlsx, false))
-    "application/vnd.ms-excel.sheet.macroenabled.main+xml" => Some((Xlsx, true))
-    "application/vnd.ms-excel.template.macroenabled.main+xml" =>
-      Some((Xlsx, true))
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml" =>
-      Some((Pptx, false))
-    "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml" =>
-      Some((Pptx, false))
-    "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml" =>
-      Some((Pptx, false))
-    "application/vnd.ms-powerpoint.presentation.macroenabled.main+xml" =>
-      Some((Pptx, true))
-    "application/vnd.ms-powerpoint.template.macroenabled.main+xml" =>
-      Some((Pptx, true))
-    "application/vnd.ms-powerpoint.slideshow.macroenabled.main+xml" =>
-      Some((Pptx, true))
-    _ => None
-  }
-}
-
-///|
 fn extension_of_part(name : String) -> String {
   let slash_pos = name.rev_find("/")
   let leaf = match slash_pos {
@@ -636,7 +625,10 @@ fn report_entry_read_failure(
 }
 
 ///|
-fn probe_ooxml(reader : ProbeReader) -> ProbeReport raise @failure.Failure {
+fn probe_ooxml(
+  reader : ProbeReader,
+  hint : ProbeHint,
+) -> ProbeReport raise @failure.Failure {
   let (end_offset, end_record, eocd_err, eocd_code) = locate_zip_eocd(reader)
   if eocd_err is Some(status) {
     let msg = if status == Incomplete {
@@ -695,24 +687,18 @@ fn probe_ooxml(reader : ProbeReader) -> ProbeReport raise @failure.Failure {
         "ZIP central directory is truncated",
       )
   }
-  guard parse_central_directory(central, dir.count, dir.central_start)
-    is Some((entries, lower_names)) else {
-    return fail_zip(
-      reader,
-      Corrupt,
-      "malformed-central-directory",
-      "",
-      "Malformed ZIP central directory entries",
-    )
+  let (entries, lower_names) = match
+    parse_central_directory(central, dir.count, dir.central_start) {
+    Ok(parsed) => parsed
+    Err((code, msg)) => return fail_zip(reader, Corrupt, code, "", msg)
   }
   guard lower_names.get("_rels/.rels") is Some(rels_name) else {
-    return fail_zip(
+    return probe_non_ooxml_zip(
       reader,
-      Unsupported,
-      "non-ooxml-zip",
-      "",
-      "ZIP archive does not contain _rels/.rels",
-      encrypted=Some(false),
+      entries,
+      lower_names,
+      dir.central_start,
+      hint,
     )
   }
   let rels_bytes = match
@@ -753,14 +739,44 @@ fn probe_ooxml(reader : ProbeReader) -> ProbeReport raise @failure.Failure {
     if node.parent != 0 || node.name != "Relationship" || node.uri != rels_ns {
       continue
     }
+    guard node.attribute("Target") is Some(raw_target) else { continue }
     if node.attribute("TargetMode").unwrap_or("Internal") == "External" {
+      reader.add_risk(
+        "external-resource", rels_name, "Package contains external relationship target (never fetched)",
+      )
       continue
     }
-    guard node.attribute("Type") is Some(kind) &&
-      node.attribute("Target") is Some(raw_target) &&
-      resolve_opc_target(raw_target) is Some(resolved) else {
-      continue
+    if has_uri_scheme(raw_target) {
+      return fail_zip(
+        reader,
+        Corrupt,
+        "implicit-external-reference",
+        rels_name,
+        "Internal relationship target uses an external URI scheme",
+        encrypted=Some(false),
+      )
     }
+    guard resolve_opc_target(raw_target) is Some(resolved) else {
+      return fail_zip(
+        reader,
+        Corrupt,
+        "relationship-path-traversal",
+        rels_name,
+        "Relationship target escapes package root",
+        encrypted=Some(false),
+      )
+    }
+    if resolved.to_lower() == "_rels/.rels" {
+      return fail_zip(
+        reader,
+        Corrupt,
+        "cyclic-relationship",
+        rels_name,
+        "Root relationship points back to _rels/.rels",
+        encrypted=Some(false),
+      )
+    }
+    guard node.attribute("Type") is Some(kind) else { continue }
     if is_office_doc_rel(kind) {
       office_targets.push(resolved)
     } else if is_core_props_rel(kind) {
@@ -903,6 +919,32 @@ fn probe_ooxml(reader : ProbeReader) -> ProbeReport raise @failure.Failure {
     reader.add_diagnostic(
       "macro-enabled-ignored", "warning", main_part, "Macro-enabled OOXML content type detected; macros are ignored",
       "preserve",
+    )
+  }
+  let main_rels_part = match main_part.rev_find("/") {
+    Some(idx) =>
+      main_part[:idx + 1].to_owned() +
+      "_rels/" +
+      main_part[idx + 1:].to_owned() +
+      ".rels"
+    None => "_rels/" + main_part + ".rels"
+  }
+  let visited_rels : Set[String] = Set(["_rels/.rels"])
+  if check_rels_entry_safety(
+      reader,
+      entries,
+      lower_names,
+      dir.central_start,
+      main_part,
+      main_rels_part,
+      visited_rels,
+    )
+    is Some(err_report) {
+    return err_report
+  }
+  if format == Vsdx || format == Xlsb {
+    reader.add_risk(
+      "fidelity-loss", main_part, "External OPC format requires importer conversion with possible fidelity loss",
     )
   }
   let mut metadata = ProbeMetadata::empty()

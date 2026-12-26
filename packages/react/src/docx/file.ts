@@ -260,6 +260,9 @@ export async function prepareFile(
       file.editor.setRecoveredFromJournal(true);
     }
     file.editor.setRevealPolicy(options.revealPolicy);
+    if (options.providers !== undefined) {
+      file.editor.configureProviders(options.providers);
+    }
 
     signal.throwIfAborted();
     let needsSaveAs = isMarkup;
@@ -284,7 +287,7 @@ export async function prepareFile(
       ...(!isMarkup && originalBytes ? { originalBytes } : {}),
       profile: Object.freeze({ ...profile }),
       originalName: isMarkup ? importedDocxName(document.name) : document.name,
-      imported: isMarkup,
+      imported: isMarkup || pinned?.imported === true,
       draftCanSave: false,
       navigate: (index) => {
         return opened.editor.goToPage(index);

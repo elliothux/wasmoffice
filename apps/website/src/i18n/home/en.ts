@@ -188,7 +188,6 @@ export const enHomeMessages: HomeMessages = {
         description:
           "Multi-step edits commit and undo atomically, with plugin registration, custom embeds, and lossless fallback without plugins.",
         accentColor: "#fb923c",
-        wip: true,
       },
       {
         id: "ai",
@@ -196,7 +195,6 @@ export const enHomeMessages: HomeMessages = {
         description:
           "Built-in CLI and MCP tool catalog for document audits, dry-run diffs, and atomic writes after human approval.",
         accentColor: "#c084fc",
-        wip: true,
       },
       {
         id: "collab",
@@ -204,7 +202,6 @@ export const enHomeMessages: HomeMessages = {
         description:
           "Transaction-log sync, reconnect recovery, and concurrent offline merge preserving shared context and personal undo stacks.",
         accentColor: "#f59e0b",
-        wip: true,
       },
       {
         id: "formats",
@@ -219,7 +216,6 @@ export const enHomeMessages: HomeMessages = {
         description:
           "Structural diffing down to every change, complete with tracked revisions, comment threads, and content controls.",
         accentColor: "#818cf8",
-        wip: true,
       },
       {
         id: "security",
@@ -227,7 +223,6 @@ export const enHomeMessages: HomeMessages = {
         description:
           "Physically purges sensitive text and image objects rather than masking them, plus PDF signature verification and incremental signing.",
         accentColor: "#f87171",
-        wip: true,
       },
       {
         id: "providers",
@@ -235,7 +230,6 @@ export const enHomeMessages: HomeMessages = {
         description:
           "Standard provider hooks for searchable OCR, grammar checking, citation management, and hosted font assets.",
         accentColor: "#f472b6",
-        wip: true,
       },
     ],
   },

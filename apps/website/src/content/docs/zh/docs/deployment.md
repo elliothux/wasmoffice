@@ -27,7 +27,7 @@ description: 配置 MIME 类型、缓存头、同源 CSP 与 styleNonce，保障
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'nonce-<per-response-nonce>'; connect-src 'self'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'
 ```
 
-服务端为每次 HTML 响应生成新的 `nonce`，并将同一个值传给编辑器 `styleNonce` 选项，供 Shadow DOM 样式与 Base UI 弹层使用。
+服务端为每次 HTML 响应生成新的 `nonce`，并将同一个值传给编辑器 `styleNonce` 选项，供 Shadow DOM 样式与 Base UI 弹层使用。按需加载的 `collaboration.wasm` 与 `*-import.wasm` 沿用相同的 `/*.wasm` MIME 与缓存策略；启用实时协作时请在 `connect-src` 中放行协作服务域名（`wss://...`）。
 
 ## 远程 HTTP 区间文档
 

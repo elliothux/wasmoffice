@@ -1,26 +1,15 @@
+import {
+  probeDocumentSource,
+  type ExternalImportNotice,
+} from "./probe-source.js";
+export type { ExternalImportNotice };
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
-import {
-  DocumentError,
-  inspectBytes,
-  inspectRangeSource,
-  loadInspectWasm,
-  type InspectFormat,
-  type InspectReport,
-  type OfficeFormat,
-} from "@wasmoffice/wasm";
-import {
-  blobRangeSource,
-  httpRangeSource,
-  openHttpRange,
-} from "@wasmoffice/wasm/range-source";
+import type { OfficeFormat } from "@wasmoffice/wasm";
 import type { DocumentLocation, RevealResult } from "@wasmoffice/wasm/inspect";
-import {
-  computeBytesDigest,
-  type RevealOptions,
-} from "@wasmoffice/web-core/reveal";
-import { isMarkupFileName, readFile } from "@wasmoffice/ui/file";
+import type { RevealOptions } from "@wasmoffice/web-core/reveal";
 import type {
+  CollaborationMountRoom,
   CommonOptions,
   EditorEvents,
   Locale,
@@ -34,8 +23,20 @@ import type { MountedEditor as MountedDocxEditor } from "./docx/types.js";
 import type { MountedEditor as MountedXlsxEditor } from "./xlsx/types.js";
 import type { MountedEditor as MountedPptxEditor } from "./pptx/types.js";
 import type { MountedEditor as MountedPdfEditor } from "./pdf/types.js";
+import {
+  assertValidEditorInput,
+  CollaborationRoomOverlay,
+  createCollaborationBinding,
+  resolveCollaborationInput,
+  wrapCollaborativeEditor,
+} from "./collaboration-mount.js";
 
 export type {
+  CollaborationAbortSignal,
+  CollaborationCommitSummary,
+  CollaborationEditorBinding,
+  CollaborationMountRoom,
+  CollaborationRoomSnapshot,
   EditorDocument,
   EditorMode,
   EditorResources,
@@ -49,6 +50,41 @@ export type {
   SavedDocument,
   Theme,
 } from "@wasmoffice/ui/types";
+
+export {
+  DISCONNECTED_COLLABORATION_SNAPSHOT,
+  useCollaboration,
+  CollaborationStatusBar,
+  deriveCollaborationStatus,
+  CollaborationPresenceBar,
+  CollaborationConflictPanel,
+  CollaborationOverlayHost,
+  compareCollabSeq,
+  formatCollabSeq,
+  type CollaborationBranchItem,
+  type CollaborationConflictAction,
+  type CollaborationConflictCandidate,
+  type CollaborationConflictItem,
+  type CollaborationConflictKind,
+  type CollaborationConflictPanelProps,
+  type CollaborationConnectionState,
+  type CollaborationErrorInfo,
+  type CollaborationFollowStopReason,
+  type CollaborationLabelCluster,
+  type CollaborationOffscreenIndicator,
+  type CollaborationOverlayFrame,
+  type CollaborationOverlayHostProps,
+  type CollaborationOverlayPeer,
+  type CollaborationPeerInfo,
+  type CollaborationPresenceBarProps,
+  type CollaborationRoomEvent,
+  type CollaborationRoomLike,
+  type CollaborationSnapshot,
+  type CollaborationStatusBarProps,
+  type CollaborationViewport,
+  type DerivedCollaborationStatus,
+  type DerivedCollaborationSyncState,
+} from "./collaboration/index.js";
 
 export type MountedOfficeEditor =
   MountedDocxEditor | MountedXlsxEditor | MountedPptxEditor | MountedPdfEditor;
@@ -69,21 +105,46 @@ export interface MountedOfficeViewer {
   ): Promise<RevealResult>;
 }
 
-export interface OfficeEditorOptions extends Omit<
+type BaseOfficeEditorOptions = Omit<
   CommonOptions,
-  "allowDropOpen"
-> {
-  readonly document: OfficeDocument | File;
-  readonly allowDropOpen?: boolean | undefined;
-}
+  "allowDropOpen" | "onSave"
+> & {
+  readonly previewOnly?: boolean | undefined;
+  readonly onImport?: ((result: ExternalImportNotice) => void) | undefined;
+};
+
+export type OfficeEditorOptions =
+  | (BaseOfficeEditorOptions & {
+      readonly document: OfficeDocument | File;
+      readonly collaboration?: never;
+      readonly allowDropOpen?: boolean | undefined;
+      readonly onSave?: CommonOptions["onSave"];
+    })
+  | (BaseOfficeEditorOptions & {
+      readonly collaboration: CollaborationMountRoom;
+      readonly document?: never;
+      readonly allowDropOpen?: never;
+      readonly onSave?: never;
+    });
 
 export type OfficeEditorProps = OfficeEditorOptions &
   EditorEvents<MountedOfficeEditor>;
 
-export type OfficeViewerOptions = Omit<
-  OfficeEditorOptions,
-  "mode" | "allowDropOpen" | "onSave"
->;
+export type OfficeViewerOptions =
+  | (Omit<BaseOfficeEditorOptions, "mode"> & {
+      readonly document: OfficeDocument | File;
+      readonly collaboration?: never;
+      readonly mode?: never;
+      readonly allowDropOpen?: never;
+      readonly onSave?: never;
+    })
+  | (Omit<BaseOfficeEditorOptions, "mode"> & {
+      readonly collaboration: CollaborationMountRoom;
+      readonly document?: never;
+      readonly mode?: never;
+      readonly allowDropOpen?: never;
+      readonly onSave?: never;
+    });
 
 export type OfficeViewerProps = OfficeViewerOptions &
   EditorEvents<MountedOfficeViewer>;
@@ -107,22 +168,14 @@ interface MountedEntry {
   readonly viewer: MountedOfficeViewer | undefined;
   readonly slot: HTMLDivElement;
   readonly unsubscribe: () => void;
+  readonly unbindRoom: (() => void) | undefined;
+  readonly room: CollaborationMountRoom | undefined;
+  readonly readOnlyLocked: boolean;
 }
-
-interface ProbedDocument {
-  readonly format: OfficeFormat;
-  readonly resolved: ResolvedDocumentInput | undefined;
-}
-
-const maxInspectFileBytes = 256 * 1024 * 1024;
-const maxInspectWholeBytes = 64 * 1024 * 1024;
-const maxDigestFileBytes = 16 * 1024 * 1024;
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-const isFileInput = (value: OfficeDocument | File): value is File =>
-  typeof File !== "undefined" && value instanceof File;
 const isAbortError = (error: unknown, signal?: AbortSignal): boolean =>
   Boolean(signal?.aborted) ||
   (error instanceof DOMException && error.name === "AbortError");
@@ -150,232 +203,6 @@ function assignRef<T>(
   return typeof cleanup === "function" ? cleanup : undefined;
 }
 
-const isNativeOfficeFormat = (format: InspectFormat): format is OfficeFormat =>
-  format === "docx" ||
-  format === "xlsx" ||
-  format === "pptx" ||
-  format === "pdf";
-
-const isMarkupFormat = (format: InspectFormat): format is "markdown" | "html" =>
-  format === "markdown" || format === "html";
-
-function isMarkupHint(name: string, mime?: string): boolean {
-  if (isMarkupFileName(name)) return true;
-  const normalized = mime?.split(";", 1)[0]?.trim().toLowerCase();
-  return (
-    normalized === "text/markdown" ||
-    normalized === "text/x-markdown" ||
-    normalized === "text/html" ||
-    normalized === "application/xhtml+xml"
-  );
-}
-
-function resolveProbedRoute(
-  report: InspectReport,
-  name: string,
-  explicitKind: "markdown" | "html" | undefined,
-  mime?: string,
-): {
-  format: OfficeFormat;
-  detectedFormat: OfficeFormat | "markdown" | "html";
-} {
-  if (
-    report.status === "conflict" ||
-    report.status === "corrupt" ||
-    report.status === "encrypted"
-  ) {
-    throw inspectFailureError(report);
-  }
-  if (isNativeOfficeFormat(report.format)) {
-    if (report.status !== "ok") throw inspectFailureError(report);
-    if (explicitKind !== undefined) {
-      throw new DocumentError(
-        "conflict",
-        `Declared markup kind "${explicitKind}" conflicts with detected format "${report.format}"`,
-        "",
-        -1,
-        "container",
-      );
-    }
-    return { format: report.format, detectedFormat: report.format };
-  }
-  if (isMarkupFormat(report.format)) {
-    if (report.status !== "ok") throw inspectFailureError(report);
-    if (explicitKind !== undefined && explicitKind !== report.format) {
-      throw new DocumentError(
-        "conflict",
-        `Declared markup kind "${explicitKind}" conflicts with detected format "${report.format}"`,
-        "",
-        -1,
-        "container",
-      );
-    }
-    if (explicitKind === undefined && !isMarkupHint(name, mime)) {
-      throw new DocumentError(
-        "unsupported",
-        `Ambiguous text input requires explicit markup kind ("markdown" or "html") (${name})`,
-        "",
-        -1,
-        "container",
-      );
-    }
-    return { format: "docx", detectedFormat: explicitKind ?? report.format };
-  }
-  if (report.format === "unknown" && explicitKind !== undefined) {
-    return { format: "docx", detectedFormat: explicitKind };
-  }
-  throw inspectFailureError(report);
-}
-
-function inspectFailureError(report: InspectReport): DocumentError {
-  const status = report.status !== "ok" ? report.status : "unsupported";
-  const detail =
-    report.diagnostics[0]?.message ??
-    report.risks[0]?.message ??
-    (report.missing.length > 0
-      ? `missing ${report.missing.join(", ")}`
-      : undefined);
-  const message = detail
-    ? `Document ${status} (${report.format}): ${detail}`
-    : `Document ${status} (${report.format})`;
-  return new DocumentError(
-    status,
-    message,
-    report.diagnostics[0]?.part ?? "",
-    -1,
-    "container",
-  );
-}
-
-async function probeDocumentSource(
-  document: OfficeDocument | File,
-  resources: OfficeEditorOptions["resources"],
-  signal?: AbortSignal,
-): Promise<ProbedDocument> {
-  // Capture caller byte buffer synchronously before the first await.
-  const copiedInputBytes =
-    !isFileInput(document) && document.bytes !== undefined
-      ? document.bytes.slice()
-      : undefined;
-  signal?.throwIfAborted();
-  const name = document.name;
-  if (!isFileInput(document) && document.blank === true) {
-    const dot = name.lastIndexOf(".");
-    const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
-    if (ext === "docx" || ext === "xlsx" || ext === "pptx" || ext === "pdf") {
-      return { format: ext, resolved: undefined };
-    }
-    throw new DocumentError(
-      "unsupported",
-      `Unsupported blank document format (${name})`,
-      "",
-      -1,
-      "container",
-    );
-  }
-  const handle = await loadInspectWasm(resources, signal);
-  signal?.throwIfAborted();
-  const explicitKind = !isFileInput(document)
-    ? document.markup?.kind
-    : undefined;
-  const fileMime =
-    isFileInput(document) && document.type ? document.type : undefined;
-  const hint = fileMime
-    ? { filename: name, mime: fileMime }
-    : { filename: name };
-  const opts = signal ? { hint, signal } : { hint };
-  let report: InspectReport;
-  let resolved: ResolvedDocumentInput;
-  if (isFileInput(document)) {
-    if (document.size <= maxDigestFileBytes) {
-      const readAbort = signal ?? new AbortController().signal;
-      const snapshot = (await readFile(document, readAbort)).slice();
-      signal?.throwIfAborted();
-      report = await inspectBytes(handle, snapshot, opts);
-      signal?.throwIfAborted();
-      const route = resolveProbedRoute(report, name, explicitKind, fileMime);
-      const isMarkup = isMarkupFormat(route.detectedFormat);
-      const contentVersion = await computeBytesDigest(snapshot);
-      signal?.throwIfAborted();
-      resolved = {
-        source: snapshot,
-        bytes: snapshot,
-        ...(isMarkup ? {} : { originalBytes: snapshot }),
-        contentVersion,
-        detectedFormat: route.detectedFormat,
-      };
-      return { format: route.format, resolved };
-    }
-    report = await inspectRangeSource(handle, blobRangeSource(document), opts);
-    signal?.throwIfAborted();
-    const route = resolveProbedRoute(report, name, explicitKind, fileMime);
-    resolved = {
-      source: document,
-      ranged: document,
-      detectedFormat: route.detectedFormat,
-    };
-    return { format: route.format, resolved };
-  }
-  if (document.url !== undefined) {
-    const remote = await openHttpRange(
-      document.url,
-      maxInspectFileBytes,
-      maxInspectWholeBytes,
-      signal,
-    );
-    signal?.throwIfAborted();
-    if (remote instanceof Uint8Array) {
-      const snapshot = remote.slice();
-      report = await inspectBytes(handle, snapshot, opts);
-      signal?.throwIfAborted();
-      const route = resolveProbedRoute(report, name, explicitKind);
-      const isMarkup = isMarkupFormat(route.detectedFormat);
-      const contentVersion = await computeBytesDigest(snapshot);
-      signal?.throwIfAborted();
-      resolved = {
-        source: snapshot,
-        bytes: snapshot,
-        ...(isMarkup ? {} : { originalBytes: snapshot }),
-        contentVersion,
-        detectedFormat: route.detectedFormat,
-      };
-      return { format: route.format, resolved };
-    }
-    report = await inspectRangeSource(handle, httpRangeSource(remote), opts);
-    signal?.throwIfAborted();
-    const route = resolveProbedRoute(report, name, explicitKind);
-    resolved = {
-      source: remote,
-      ranged: remote,
-      detectedFormat: route.detectedFormat,
-    };
-    return { format: route.format, resolved };
-  }
-  if (copiedInputBytes !== undefined) {
-    report = await inspectBytes(handle, copiedInputBytes, opts);
-    signal?.throwIfAborted();
-    const route = resolveProbedRoute(report, name, explicitKind);
-    const isMarkup = isMarkupFormat(route.detectedFormat);
-    const contentVersion = await computeBytesDigest(copiedInputBytes);
-    signal?.throwIfAborted();
-    resolved = {
-      source: copiedInputBytes,
-      bytes: copiedInputBytes,
-      ...(isMarkup ? {} : { originalBytes: copiedInputBytes }),
-      contentVersion,
-      detectedFormat: route.detectedFormat,
-    };
-    return { format: route.format, resolved };
-  }
-  throw new DocumentError(
-    "unsupported",
-    `Document input has no readable source (${name})`,
-    "",
-    -1,
-    "input",
-  );
-}
-
 const formatLoaders: Record<OfficeFormat, () => Promise<FormatModule>> = {
   docx: () => import("./docx/index.js"),
   xlsx: () => import("./xlsx/index.js"),
@@ -383,18 +210,46 @@ const formatLoaders: Record<OfficeFormat, () => Promise<FormatModule>> = {
   pdf: () => import("./pdf/index.js"),
 };
 
+function getCollaborationRoom(
+  options: OfficeEditorOptions | OfficeViewerOptions,
+): CollaborationMountRoom | undefined {
+  return "collaboration" in options ? options.collaboration : undefined;
+}
+
+function getSourceDocument(
+  options: OfficeEditorOptions | OfficeViewerOptions,
+): OfficeDocument | File | undefined {
+  return "document" in options ? options.document : undefined;
+}
+
 function toHostOptions(
   options: OfficeEditorOptions,
   readOnlyLocked: boolean,
+  collaborationMode: boolean,
 ): CommonOptions {
-  const { document: _doc, allowDropOpen, ...rest } = options;
+  const {
+    document: _doc,
+    collaboration: _collab,
+    allowDropOpen,
+    previewOnly: _previewOnly,
+    onImport: _onImport,
+    onSave,
+    ...rest
+  } = options as BaseOfficeEditorOptions & {
+    readonly document?: OfficeDocument | File;
+    readonly collaboration?: CollaborationMountRoom;
+    readonly allowDropOpen?: boolean;
+    readonly onSave?: CommonOptions["onSave"];
+  };
   if (readOnlyLocked) {
-    const safe = { ...rest };
-    Reflect.deleteProperty(safe, "onSave");
-    return { ...safe, mode: "view", allowDropOpen: false };
+    return { ...rest, mode: "view", allowDropOpen: false };
+  }
+  if (collaborationMode) {
+    return { ...rest, allowDropOpen: false };
   }
   return {
     ...rest,
+    ...(onSave !== undefined ? { onSave } : {}),
     ...(allowDropOpen !== undefined ? { allowDropOpen } : {}),
   };
 }
@@ -403,10 +258,11 @@ function forwardOptions(
   document: OfficeDocument | File,
   options: OfficeEditorOptions,
   readOnlyLocked: boolean,
+  collaborationMode: boolean,
   signal?: AbortSignal,
   resolved?: ResolvedDocumentInput,
 ): ForwardedEditorOptions {
-  const hostOptions = toHostOptions(options, readOnlyLocked);
+  const hostOptions = toHostOptions(options, readOnlyLocked, collaborationMode);
   return {
     ...hostOptions,
     document,
@@ -442,7 +298,10 @@ function syncPresentation(
     locale,
     mode,
     revealPolicy,
-  }: Pick<OfficeEditorOptions, "theme" | "locale" | "mode" | "revealPolicy">,
+  }: Pick<
+    BaseOfficeEditorOptions,
+    "theme" | "locale" | "mode" | "revealPolicy"
+  >,
   readOnlyLocked: boolean,
 ): void {
   if (theme !== undefined) instance.setTheme(theme);
@@ -457,16 +316,30 @@ function syncPresentation(
   instance.setMode(mode);
 }
 
-function viewerOptions<T extends OfficeViewerOptions>(
-  options: T,
-): T & { readonly mode: "view"; readonly allowDropOpen: false } {
-  const safe = { ...options };
-  Reflect.deleteProperty(safe, "onSave");
-  return { ...safe, mode: "view", allowDropOpen: false };
+function viewerOptions(options: OfficeViewerOptions): OfficeEditorOptions {
+  if (options.collaboration !== undefined) {
+    const {
+      document: _doc,
+      allowDropOpen: _drop,
+      onSave: _save,
+      mode: _mode,
+      ...rest
+    } = options;
+    return rest;
+  }
+  const {
+    collaboration: _collab,
+    allowDropOpen: _drop,
+    onSave: _save,
+    mode: _mode,
+    ...rest
+  } = options;
+  return rest;
 }
 
 function releaseEntry(entry: MountedEntry, disposeInstance: boolean): void {
   entry.unsubscribe();
+  entry.unbindRoom?.();
   entry.slot.remove();
   if (disposeInstance) void entry.instance.dispose().catch(() => {});
 }
@@ -500,30 +373,121 @@ function subscribeSnapshots(
   });
 }
 
+async function resolveMountTarget(
+  options: OfficeEditorOptions,
+  readOnlyLocked: boolean,
+  signal: AbortSignal | undefined,
+  expectedFormat?: OfficeFormat,
+): Promise<{
+  readonly format: OfficeFormat;
+  readonly mountDocument: OfficeDocument | File;
+  readonly resolved: ResolvedDocumentInput | undefined;
+  readonly forceReadOnly: boolean;
+  readonly externalImport: ExternalImportNotice | undefined;
+  readonly room: CollaborationMountRoom | undefined;
+}> {
+  assertValidEditorInput(options, readOnlyLocked);
+  const room = getCollaborationRoom(options);
+  if (room !== undefined) {
+    const collab = await resolveCollaborationInput(
+      room,
+      expectedFormat,
+      signal,
+    );
+    const probed = await probeDocumentSource(
+      collab.document,
+      options.resources,
+      readOnlyLocked || collab.snapshot.readOnly,
+      options.previewOnly,
+      signal,
+    );
+    if (probed.format !== collab.format) {
+      throw new Error(
+        `Collaboration format mismatch: room declared "${collab.format}", source probed as "${probed.format}".`,
+      );
+    }
+    return {
+      format: collab.format,
+      mountDocument: probed.mountDocument,
+      resolved:
+        probed.resolved !== undefined
+          ? {
+              ...probed.resolved,
+              ...(collab.version !== undefined
+                ? { contentVersion: collab.version }
+                : {}),
+            }
+          : undefined,
+      forceReadOnly:
+        readOnlyLocked || collab.snapshot.readOnly || probed.forceReadOnly,
+      externalImport: probed.externalImport,
+      room,
+    };
+  }
+  const sourceDoc = getSourceDocument(options)!;
+  const probed = await probeDocumentSource(
+    sourceDoc,
+    options.resources,
+    readOnlyLocked,
+    options.previewOnly,
+    signal,
+  );
+  if (expectedFormat !== undefined && probed.format !== expectedFormat) {
+    throw new Error(
+      `Document format mismatch: expected "${expectedFormat}", got "${probed.format}".`,
+    );
+  }
+  return {
+    ...probed,
+    room: undefined,
+  };
+}
+
 async function mountInternal(
   container: HTMLElement,
   options: OfficeEditorOptions,
   readOnlyLocked: boolean,
+  expectedFormat?: OfficeFormat,
 ): Promise<MountedOfficeEditor> {
   options.signal?.throwIfAborted();
-  const { format, resolved } = await probeDocumentSource(
-    options.document,
-    options.resources,
+  const target = await resolveMountTarget(
+    options,
+    readOnlyLocked,
     options.signal,
+    expectedFormat,
   );
   options.signal?.throwIfAborted();
-  const mod = await formatLoaders[format]();
+  const mod = await formatLoaders[target.format]();
   options.signal?.throwIfAborted();
-  return mod.mountEditor(
+  const effectiveReadOnly = readOnlyLocked || target.forceReadOnly;
+  const rawInstance = await mod.mountEditor(
     container,
     forwardOptions(
-      options.document,
+      target.mountDocument,
       options,
-      readOnlyLocked,
+      effectiveReadOnly,
+      target.room !== undefined,
       options.signal,
-      resolved,
+      target.resolved,
     ),
   );
+  if (target.externalImport) options.onImport?.(target.externalImport);
+  if (target.room === undefined) {
+    return rawInstance;
+  }
+  const binding = createCollaborationBinding(rawInstance, effectiveReadOnly);
+  try {
+    target.room.bindEditor(binding);
+  } catch (error) {
+    await rawInstance.dispose().catch(() => {});
+    throw error;
+  }
+  return wrapCollaborativeEditor(
+    rawInstance,
+    target.room,
+    binding,
+    effectiveReadOnly,
+  ).wrapped;
 }
 
 export async function mountOfficeEditor(
@@ -537,18 +501,22 @@ export async function mountOfficeViewer(
   container: HTMLElement,
   options: OfficeViewerOptions,
 ): Promise<MountedOfficeViewer> {
-  const instance = await mountInternal(container, viewerOptions(options), true);
-  return toMountedOfficeViewer(instance);
+  assertValidEditorInput(options, true);
+  return toMountedOfficeViewer(
+    await mountInternal(container, viewerOptions(options), true),
+  );
 }
 
 export function OfficeEditor(props: OfficeEditorProps) {
-  const { ref, onReady, onChange, onError, ...options } = props;
+  const { ref, onReady, onChange, onError, onImport, ...options } = props;
+  assertValidEditorInput(options, false);
   return (
     <OfficeEditorClient
       editorRef={ref}
       onReady={onReady}
       onChange={onChange}
       onError={onError}
+      onImport={onImport}
       options={options}
       readOnlyLocked={false}
     />
@@ -556,20 +524,22 @@ export function OfficeEditor(props: OfficeEditorProps) {
 }
 
 export function OfficeViewer(props: OfficeViewerProps) {
-  const { ref, onReady, onChange, onError, ...options } = props;
+  const { ref, onReady, onChange, onError, onImport, ...options } = props;
+  assertValidEditorInput(options, true);
   return (
     <OfficeEditorClient
       viewerRef={ref}
       onViewerReady={onReady}
       onChange={onChange}
       onError={onError}
+      onImport={onImport}
       options={viewerOptions(options)}
       readOnlyLocked={true}
     />
   );
 }
 
-interface OfficeEditorClientProps {
+export interface OfficeEditorClientProps {
   readonly editorRef?: Ref<MountedOfficeEditor> | undefined;
   readonly viewerRef?: Ref<MountedOfficeViewer> | undefined;
   readonly onReady?: ((instance: MountedOfficeEditor) => void) | undefined;
@@ -577,35 +547,51 @@ interface OfficeEditorClientProps {
     ((instance: MountedOfficeViewer) => void) | undefined;
   readonly onChange?: ((snapshot: MountedSnapshot) => void) | undefined;
   readonly onError?: ((error: unknown) => void) | undefined;
+  readonly onImport?: ((result: ExternalImportNotice) => void) | undefined;
   readonly options: OfficeEditorOptions;
   readonly readOnlyLocked: boolean;
+  readonly expectedFormat?: OfficeFormat | undefined;
 }
 
-function OfficeEditorClient({
+export function OfficeEditorClient({
   editorRef,
   viewerRef,
   onReady,
   onViewerReady,
   onChange,
   onError,
+  onImport,
   options,
   readOnlyLocked,
+  expectedFormat,
 }: OfficeEditorClientProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef(options);
-  const eventsRef = useRef({ onReady, onViewerReady, onChange, onError });
+  const eventsRef = useRef({
+    onReady,
+    onViewerReady,
+    onChange,
+    onError,
+    onImport,
+  });
   const requestIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef<MountedEntry | null>(null);
-  const activeDocumentRef = useRef<OfficeDocument | File | null>(null);
+  const activeKeyRef = useRef<
+    OfficeDocument | File | CollaborationMountRoom | null
+  >(null);
   const unmountedRef = useRef(false);
   const [activeEntry, setActiveEntry] = useState<MountedEntry | null>(null);
   const [failure, setFailure] = useState<string>();
+  const [importNotice, setImportNotice] = useState<ExternalImportNotice>();
+
+  const sourceKey: OfficeDocument | File | CollaborationMountRoom | undefined =
+    getCollaborationRoom(options) ?? getSourceDocument(options);
 
   useIsomorphicLayoutEffect(() => {
     optionsRef.current = options;
-    eventsRef.current = { onReady, onViewerReady, onChange, onError };
-  }, [options, onReady, onViewerReady, onChange, onError]);
+    eventsRef.current = { onReady, onViewerReady, onChange, onError, onImport };
+  }, [options, onReady, onViewerReady, onChange, onError, onImport]);
 
   useIsomorphicLayoutEffect(() => {
     if (!activeEntry) return;
@@ -625,15 +611,19 @@ function OfficeEditorClient({
 
   useEffect(() => {
     const current = mountedRef.current;
-    if (!current || isInstanceClosed(current.instance)) return;
-    if (options.document !== activeDocumentRef.current) return;
+    if (
+      !current ||
+      isInstanceClosed(current.instance) ||
+      sourceKey !== activeKeyRef.current
+    )
+      return;
     try {
-      syncPresentation(current.instance, options, readOnlyLocked);
+      syncPresentation(current.instance, options, current.readOnlyLocked);
     } catch (error) {
       eventsRef.current.onError?.(error);
     }
   }, [
-    options.document,
+    sourceKey,
     options.theme,
     options.locale,
     options.mode,
@@ -652,7 +642,7 @@ function OfficeEditorClient({
       abortRef.current = null;
       const current = mountedRef.current;
       mountedRef.current = null;
-      activeDocumentRef.current = null;
+      activeKeyRef.current = null;
       if (current) releaseEntry(current, true);
     };
   }, []);
@@ -668,62 +658,79 @@ function OfficeEditorClient({
     const externalSignal = candidateOptions.signal;
     const onExternalAbort = () => controller.abort(externalSignal?.reason);
     if (externalSignal?.aborted) controller.abort(externalSignal.reason);
-    else {
+    else
       externalSignal?.addEventListener("abort", onExternalAbort, {
         once: true,
       });
-    }
     setFailure(undefined);
 
     const isStale = () =>
       controller.signal.aborted ||
       unmountedRef.current ||
       reqId !== requestIdRef.current;
-
     const clearCurrent = () => {
       const current = mountedRef.current;
       if (!current) return;
       mountedRef.current = null;
-      activeDocumentRef.current = null;
+      activeKeyRef.current = null;
       releaseEntry(current, false);
       flushSync(() => setActiveEntry(null));
     };
 
     const runSwitch = async () => {
-      const doc = options.document;
-      const { format, resolved } = await probeDocumentSource(
-        doc,
-        candidateOptions.resources,
+      const currentKey =
+        getCollaborationRoom(candidateOptions) ??
+        getSourceDocument(candidateOptions);
+      const {
+        format,
+        mountDocument,
+        resolved,
+        forceReadOnly,
+        externalImport,
+        room,
+      } = await resolveMountTarget(
+        candidateOptions,
+        readOnlyLocked,
         controller.signal,
+        expectedFormat,
       );
       if (isStale()) return;
-
-      if (mountedRef.current && isInstanceClosed(mountedRef.current.instance)) {
+      const effectiveReadOnly = readOnlyLocked || forceReadOnly;
+      if (mountedRef.current && isInstanceClosed(mountedRef.current.instance))
         clearCurrent();
-      }
-
       const active = mountedRef.current;
-      if (active && active.instance.format === format) {
+      if (
+        room === undefined &&
+        active &&
+        active.room === undefined &&
+        active.instance.format === format &&
+        active.readOnlyLocked === effectiveReadOnly
+      ) {
         try {
-          const opened = await active.instance.open(doc, {
+          const opened = await active.instance.open(mountDocument, {
             signal: controller.signal,
-            options: toHostOptions(candidateOptions, readOnlyLocked),
+            options: toHostOptions(candidateOptions, effectiveReadOnly, false),
             ...(resolved !== undefined ? { resolved } : {}),
           });
           if (opened && !isStale()) {
-            activeDocumentRef.current = doc;
-            if (optionsRef.current.document === doc) {
+            activeKeyRef.current = currentKey ?? null;
+            const liveKey =
+              getCollaborationRoom(optionsRef.current) ??
+              getSourceDocument(optionsRef.current);
+            if (liveKey === currentKey) {
               try {
                 syncPresentation(
                   active.instance,
                   optionsRef.current,
-                  readOnlyLocked,
+                  effectiveReadOnly,
                 );
               } catch (error) {
                 eventsRef.current.onError?.(error);
               }
             }
             setFailure(undefined);
+            setImportNotice(externalImport);
+            if (externalImport) eventsRef.current.onImport?.(externalImport);
           }
           return;
         } catch (error) {
@@ -740,14 +747,15 @@ function OfficeEditorClient({
       styleSlot(staging, mountedRef.current !== null);
       host.append(staging);
 
-      let nextInstance: MountedOfficeEditor;
+      let rawInstance: MountedOfficeEditor;
       try {
-        nextInstance = await mod.mountEditor(
+        rawInstance = await mod.mountEditor(
           staging,
           forwardOptions(
-            doc,
+            mountDocument,
             candidateOptions,
-            readOnlyLocked,
+            effectiveReadOnly,
+            room !== undefined,
             controller.signal,
             resolved,
           ),
@@ -757,32 +765,51 @@ function OfficeEditorClient({
         throw error;
       }
       const discardStaged = async () => {
-        await nextInstance.dispose().catch(() => {});
+        await rawInstance.dispose().catch(() => {});
         staging.remove();
       };
       if (isStale()) return discardStaged();
 
       const existing = mountedRef.current;
-      if (existing) {
-        if (isInstanceClosed(existing.instance)) {
-          if (isStale()) return discardStaged();
-        } else {
-          let confirmed = false;
-          try {
-            confirmed = existing.instance.confirmLeave
-              ? await existing.instance.confirmLeave(controller.signal)
-              : await existing.instance.close(controller.signal);
-          } catch (error) {
-            if (isDisposedError(error)) confirmed = true;
-            else {
-              await discardStaged();
-              throw error;
-            }
+      if (existing && !isInstanceClosed(existing.instance)) {
+        let confirmed = false;
+        try {
+          confirmed = existing.instance.confirmLeave
+            ? await existing.instance.confirmLeave(controller.signal)
+            : await existing.instance.close(controller.signal);
+        } catch (error) {
+          if (isDisposedError(error)) confirmed = true;
+          else {
+            await discardStaged();
+            throw error;
           }
-          if (!confirmed || isStale()) return discardStaged();
         }
+        if (!confirmed || isStale()) return discardStaged();
       }
       if (isStale()) return discardStaged();
+
+      let nextInstance: MountedOfficeEditor = rawInstance;
+      let unbindRoom: (() => void) | undefined;
+      if (room !== undefined) {
+        const binding = createCollaborationBinding(
+          rawInstance,
+          effectiveReadOnly,
+        );
+        try {
+          room.bindEditor(binding);
+        } catch (error) {
+          await discardStaged();
+          throw error;
+        }
+        const wrapped = wrapCollaborativeEditor(
+          rawInstance,
+          room,
+          binding,
+          effectiveReadOnly,
+        );
+        nextInstance = wrapped.wrapped;
+        unbindRoom = wrapped.unbind;
+      }
 
       styleSlot(staging, false);
       const unsubscribe = subscribeSnapshots(
@@ -797,42 +824,41 @@ function OfficeEditorClient({
         viewer,
         slot: staging,
         unsubscribe,
+        unbindRoom,
+        room,
+        readOnlyLocked: effectiveReadOnly,
       };
-      // Atomic commit point: swap active ref synchronously before disposing previous entry.
       const previousEntry = mountedRef.current;
       mountedRef.current = nextEntry;
-      activeDocumentRef.current = doc;
+      activeKeyRef.current = currentKey ?? null;
       if (previousEntry) releaseEntry(previousEntry, true);
-      if (optionsRef.current.document === doc) {
+      const liveKey =
+        getCollaborationRoom(optionsRef.current) ??
+        getSourceDocument(optionsRef.current);
+      if (liveKey === currentKey) {
         try {
-          syncPresentation(nextInstance, optionsRef.current, readOnlyLocked);
+          syncPresentation(nextInstance, optionsRef.current, effectiveReadOnly);
         } catch (error) {
           eventsRef.current.onError?.(error);
         }
       }
       flushSync(() => {
         setFailure(undefined);
+        setImportNotice(externalImport);
         setActiveEntry(nextEntry);
       });
-      if (readOnlyLocked && viewer) {
-        eventsRef.current.onViewerReady?.(viewer);
-      } else {
-        eventsRef.current.onReady?.(nextInstance);
-      }
+      if (externalImport) eventsRef.current.onImport?.(externalImport);
+      if (readOnlyLocked && viewer) eventsRef.current.onViewerReady?.(viewer);
+      else eventsRef.current.onReady?.(nextInstance);
     };
 
     void runSwitch()
       .catch((error: unknown) => {
         if (unmountedRef.current || reqId !== requestIdRef.current) return;
-        if (
-          isAbortError(error, controller.signal) &&
-          !externalSignal?.aborted
-        ) {
+        if (isAbortError(error, controller.signal) && !externalSignal?.aborted)
           return;
-        }
-        if (!mountedRef.current) {
+        if (!mountedRef.current)
           setFailure(error instanceof Error ? error.message : String(error));
-        }
         eventsRef.current.onError?.(error);
       })
       .finally(() => {
@@ -847,7 +873,7 @@ function OfficeEditorClient({
       );
       externalSignal?.removeEventListener("abort", onExternalAbort);
     };
-  }, [options.document, readOnlyLocked]);
+  }, [sourceKey, options.previewOnly, readOnlyLocked, expectedFormat]);
 
   return (
     <div
@@ -855,6 +881,84 @@ function OfficeEditorClient({
       ref={hostRef}
       style={{ position: "relative", height: "100%", minHeight: 0 }}
     >
+      {activeEntry?.room && (
+        <CollaborationRoomOverlay
+          room={activeEntry.room}
+          slot={activeEntry.slot}
+        />
+      )}
+      {importNotice && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className="wasmoffice-import-notice"
+          style={{
+            position: "absolute",
+            top: 8,
+            right: 8,
+            zIndex: 20,
+            maxWidth: 420,
+            padding: "8px 12px",
+            fontSize: 12,
+            lineHeight: 1.4,
+            background: "rgba(255,251,235,0.96)",
+            color: "#1f2937",
+            border: "1px solid #d97706",
+            borderRadius: 6,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              gap: 8,
+              alignItems: "center",
+            }}
+          >
+            <strong>
+              {importNotice.previewOnly
+                ? `Read-only preview (${importNotice.sourceName})`
+                : `Imported copy: ${importNotice.displayName} (original read-only)`}
+            </strong>
+            <button
+              type="button"
+              onClick={() => setImportNotice(undefined)}
+              aria-label="Dismiss import notice"
+              style={{
+                cursor: "pointer",
+                border: "none",
+                background: "transparent",
+                color: "inherit",
+                fontSize: 14,
+              }}
+            >
+              ×
+            </button>
+          </div>
+          {(importNotice.lossReport.length > 0 ||
+            importNotice.diagnostics.length > 0) && (
+            <details style={{ marginTop: 4 }}>
+              <summary style={{ cursor: "pointer" }}>
+                {importNotice.lossReport.length} fidelity loss item(s),{" "}
+                {importNotice.diagnostics.length} diagnostic(s)
+              </summary>
+              <ul style={{ margin: "4px 0 0", paddingLeft: 16 }}>
+                {importNotice.lossReport.map((item, idx) => (
+                  <li key={`loss-${idx}`}>
+                    {item.sourceObject}: {item.reason}
+                  </li>
+                ))}
+                {importNotice.diagnostics.map((item, idx) => (
+                  <li key={`diag-${idx}`}>
+                    [{item.severity}] {item.part ? `${item.part}: ` : ""}
+                    {item.message}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </aside>
+      )}
       {failure && !activeEntry && (
         <p role="alert" style={{ margin: 0 }}>
           {failure}
@@ -863,3 +967,4 @@ function OfficeEditorClient({
     </div>
   );
 }
+export { CustomObjectHostView } from "./custom-object-host.js";

@@ -3,12 +3,14 @@ import type { PanelProps } from "./context.js";
 import { Command, Group } from "@wasmoffice/ui/controls";
 import type { IconName } from "@wasmoffice/ui/icons";
 import { messages, type MessageKey } from "@wasmoffice/ui/messages";
-import { EditorTablePicker } from "@wasmoffice/ui";
+import { EditorPanel, EditorTablePicker } from "@wasmoffice/ui";
 import { RibbonActions, type RibbonAction } from "@wasmoffice/ui/ribbon";
 import type { RibbonTab } from "@wasmoffice/ui/types";
 import { DocxDiffPanel } from "./docx-diff-panel.js";
 import { DocxFormatCommands } from "./docx-format.js";
+import { DocxProofingPanel } from "./docx-proofing.js";
 import { DocxProperties } from "./docx-properties.js";
+import { DocxProviderCitationsPanel } from "./docx-provider-citations.js";
 import {
   DocxLayoutQuick,
   DocxPageJump,
@@ -313,6 +315,14 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
             actions={[
               action("references", "documentOverview", "table-of-contents"),
               action("notes", "noteNumbering", "list-ordered"),
+              {
+                label:
+                  state.locale === "zh-CN" ? "外部引文" : "Provider citations",
+                icon: "book",
+                disabled: state.loading,
+                pressed: workspace.task === "provider-citations",
+                run: () => workspace.showTask("provider-citations"),
+              },
             ]}
           />
         </>
@@ -339,6 +349,14 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
           actions={[
             action("references", "documentOverview", "table-of-contents"),
             action("notes", "noteNumbering", "list-ordered"),
+            {
+              label:
+                state.locale === "zh-CN" ? "外部引文" : "Provider citations",
+              icon: "book",
+              disabled: state.loading,
+              pressed: workspace.task === "provider-citations",
+              run: () => workspace.showTask("provider-citations"),
+            },
           ]}
         />
       );
@@ -349,6 +367,13 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
         disabled: state.loading,
         pressed: workspace.task === "compare",
         run: () => workspace.showTask("compare"),
+      };
+      const proofingAction: RibbonAction = {
+        label: state.locale === "zh-CN" ? "校对" : "Proofing",
+        icon: "list-checks",
+        disabled: state.loading,
+        pressed: workspace.task === "proofing",
+        run: () => workspace.showTask("proofing"),
       };
       if (state.mode === "view") {
         return (
@@ -362,6 +387,7 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
             label={t.reviewTab}
             actions={[
               action("review", "reviewTab", "comment-count"),
+              proofingAction,
               compareAction,
               find,
             ]}
@@ -427,6 +453,43 @@ export function Properties({
         disabled={disabled && state.mode !== "view"}
         close={close}
       />
+    );
+  }
+  if (task === "proofing" || task === "provider-citations") {
+    const t = messages(state.locale);
+    const zh = state.locale === "zh-CN";
+    const panelLabel =
+      task === "proofing"
+        ? zh
+          ? "校对"
+          : "Proofing"
+        : zh
+          ? "外部引文"
+          : "Provider citations";
+    return (
+      <EditorPanel
+        key={file.editor.getSnapshot().documentId + ":" + task}
+        label={panelLabel}
+        icon={task === "proofing" ? "list-checks" : "book"}
+        closeLabel={t.closePanel}
+        close={close}
+      >
+        {task === "proofing" ? (
+          <DocxProofingPanel
+            controller={controller}
+            state={state}
+            editor={file.editor}
+            disabled={disabled}
+          />
+        ) : (
+          <DocxProviderCitationsPanel
+            controller={controller}
+            state={state}
+            editor={file.editor}
+            disabled={disabled}
+          />
+        )}
+      </EditorPanel>
     );
   }
   return (

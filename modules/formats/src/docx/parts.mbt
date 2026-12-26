@@ -66,7 +66,7 @@ fn Session::relationships(
       replacements[name] = document.bytes()
     }
   }
-  self.opc.relationships(replacements~)
+  self.opc.relationships(replacements~, removed=self.removed)
 }
 
 ///|

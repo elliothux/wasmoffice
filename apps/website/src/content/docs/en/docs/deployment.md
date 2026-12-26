@@ -27,7 +27,7 @@ The following same-origin policy is verified in Chrome:
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'nonce-<per-response-nonce>'; connect-src 'self'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'
 ```
 
-Generate a fresh `nonce` on every HTML response and pass the same value to the editor `styleNonce` option for Shadow DOM styles and Base UI popovers.
+Generate a fresh `nonce` on every HTML response and pass the same value to the editor `styleNonce` option for Shadow DOM styles and Base UI popovers. On-demand `collaboration.wasm` and `*-import.wasm` modules use the same `/*.wasm` MIME and cache rules; add your collaboration server origin (`wss://...`) to `connect-src` when enabling real-time collaboration.
 
 ## Remote HTTP Range documents
 

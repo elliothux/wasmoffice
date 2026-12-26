@@ -62,6 +62,158 @@ export interface ProtocolBytesRequest {
   readonly bytes: number;
 }
 
+export interface ProtocolCollaborationAckReceipt {
+  readonly tenantId: string;
+  readonly documentId: string;
+  readonly generation: string;
+  readonly txId: string;
+  readonly digest: string;
+  readonly serverSeq: string;
+  readonly duplicate: boolean;
+}
+
+export interface ProtocolCollaborationAttachmentRef {
+  readonly id: string;
+  readonly digest: string;
+  readonly bytes: number;
+  readonly mimeType: string;
+}
+
+export interface ProtocolCollaborationBudget {
+  readonly maxFrameBytes: number;
+  readonly maxPresenceFrameBytes: number;
+  readonly maxBatchSteps: number;
+  readonly maxPendingBatches: number;
+  readonly maxPendingBytes: number;
+  readonly gapWaitMs: number;
+  readonly maxDecodedNodes: number;
+  readonly maxNestingDepth: number;
+  readonly maxAttachmentBytes: number;
+}
+
+export interface ProtocolCollaborationCommitSummary {
+  readonly documentId: string;
+  readonly generation: string;
+  readonly revision: number;
+  readonly serverSeq: string;
+  readonly affectedTargets: readonly (string)[];
+  readonly dirtyRegions: readonly (string)[];
+  readonly conflicts: readonly (ProtocolCollaborationConflict)[];
+  readonly attachmentChanges: readonly (string)[];
+}
+
+export interface ProtocolCollaborationConflict {
+  readonly kind: string;
+  readonly target: string;
+  readonly location: string;
+  readonly localTxId?: string | undefined;
+  readonly peerReplicaId?: string | undefined;
+  readonly reason: string;
+}
+
+export interface ProtocolCollaborationGapRequest {
+  readonly documentId: string;
+  readonly generation: string;
+  readonly fromServerSeq: string;
+  readonly toServerSeq: string;
+  readonly missingTxIds: readonly (string)[];
+}
+
+export interface ProtocolCollaborationIdentity {
+  readonly tenantId: string;
+  readonly documentId: string;
+  readonly generation: string;
+  readonly actorId: string;
+  readonly replicaId: string;
+}
+
+export interface ProtocolCollaborationOpId {
+  readonly replicaId: string;
+  readonly counter: string;
+  readonly step: number;
+}
+
+export interface ProtocolCollaborationReject {
+  readonly code: string;
+  readonly message: string;
+  readonly retryable: boolean;
+  readonly generation: string;
+  readonly txId?: string | undefined;
+  readonly target?: string | undefined;
+  readonly recovery: string;
+}
+
+export interface ProtocolCollaborationTxEnvelope {
+  readonly identity: ProtocolCollaborationIdentity;
+  readonly txId: string;
+  readonly baseServerSeq: string;
+  readonly lamport: string;
+  readonly preds: readonly (ProtocolCollaborationOpId)[];
+  readonly stepCount: number;
+  readonly digest: string;
+  readonly targets: readonly (string)[];
+  readonly attachments: readonly (ProtocolCollaborationAttachmentRef)[];
+}
+
+export interface ProtocolCustomObjectDeleteResult {
+  readonly revision: number;
+  readonly contentRevision: number;
+  readonly deleted: boolean;
+  readonly objectId: string;
+  readonly objects: readonly (ProtocolCustomObjectInfo)[];
+}
+
+export interface ProtocolCustomObjectGeometryInfo {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rotation: number;
+  readonly target: string;
+  readonly anchor: string;
+}
+
+export interface ProtocolCustomObjectGeometryInput {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly rotation?: number | undefined;
+  readonly target?: string | undefined;
+  readonly anchor?: string | undefined;
+}
+
+export interface ProtocolCustomObjectInfo {
+  readonly pluginId: string;
+  readonly namespace: string;
+  readonly objectId: string;
+  readonly version: string;
+  readonly payloadJson: string;
+  readonly geometry: ProtocolCustomObjectGeometryInfo;
+  readonly vectorScene?: unknown | undefined;
+  readonly mediaPart: string;
+  readonly widthPx: number;
+  readonly heightPx: number;
+}
+
+export interface ProtocolCustomObjectListResult {
+  readonly revision: number;
+  readonly objects: readonly (ProtocolCustomObjectInfo)[];
+}
+
+export interface ProtocolCustomObjectMutationResult {
+  readonly revision: number;
+  readonly contentRevision: number;
+  readonly object: ProtocolCustomObjectInfo;
+  readonly objects: readonly (ProtocolCustomObjectInfo)[];
+}
+
+export interface ProtocolDeleteCustomObjectRequest {
+  readonly revision: number;
+  readonly namespace: string;
+  readonly objectId: string;
+}
+
 export interface ProtocolDiffItem {
   readonly id: string;
   readonly kind: string;
@@ -92,6 +244,15 @@ export interface ProtocolDocumentOutlineResult {
   readonly entries: readonly (unknown)[];
   readonly counts: unknown;
   readonly hiddenSummary: unknown;
+}
+
+export interface ProtocolDuplicateCustomObjectRequest {
+  readonly revision: number;
+  readonly namespace: string;
+  readonly objectId: string;
+  readonly newObjectId?: string | undefined;
+  readonly offsetX?: number | undefined;
+  readonly offsetY?: number | undefined;
 }
 
 export interface ProtocolEmptyRequest {
@@ -161,6 +322,11 @@ export interface ProtocolGeometryTable {
 
 export interface ProtocolLayoutIdRequest {
   readonly layoutId: number;
+}
+
+export interface ProtocolListCustomObjectsRequest {
+  readonly revision?: number | undefined;
+  readonly namespace?: string | undefined;
 }
 
 export interface ProtocolOperationRequest {
@@ -352,6 +518,18 @@ export interface ProtocolTemplateSchemaField {
 
 export type ProtocolUnitResult = null;
 
+export interface ProtocolUpsertCustomObjectRequest {
+  readonly revision: number;
+  readonly pluginId: string;
+  readonly namespace: string;
+  readonly objectId: string;
+  readonly version: string;
+  readonly payloadJson: string;
+  readonly geometry: ProtocolCustomObjectGeometryInput;
+  readonly vectorScene?: unknown | undefined;
+  readonly bytes: Uint8Array;
+}
+
 export type ProtocolVisibility = "PublicCommand" | "InternalTransport";
 export type ProtocolAccess = "ReadOnly" | "Mutating" | "Lifecycle";
 export type ProtocolRevisionPolicy = "NoRevision" | "ExplicitRevision" | "OptionalRevision";
@@ -376,8 +554,8 @@ export interface ProtocolOperationMeta {
 }
 
 export const protocolSummary = {
-  xlsx: { publicCount: 97, internalCount: 19, batchableCount: 31, typedResultCount: 116 },
-  docx: { publicCount: 158, internalCount: 15, batchableCount: 68, typedResultCount: 169 },
-  pptx: { publicCount: 77, internalCount: 16, batchableCount: 9, typedResultCount: 85 },
-  pdf: { publicCount: 83, internalCount: 13, batchableCount: 33, typedResultCount: 96 },
+  xlsx: { publicCount: 107, internalCount: 19, batchableCount: 31, typedResultCount: 126 },
+  docx: { publicCount: 166, internalCount: 15, batchableCount: 68, typedResultCount: 177 },
+  pptx: { publicCount: 81, internalCount: 16, batchableCount: 9, typedResultCount: 89 },
+  pdf: { publicCount: 95, internalCount: 13, batchableCount: 33, typedResultCount: 108 },
 } as const;

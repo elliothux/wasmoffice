@@ -2,7 +2,7 @@
 
 > Zero-dependency, high-performance, embeddable open-source Office SDK. A single MoonBit + WasmGC core drives DOCX, XLSX, PPTX, and PDF parsing, layout, editing, saving, and conversion locally in browsers (Chrome/Chromium) and Node.js 26.
 
-Primary documentation entrypoint: https://wasmoffice.dev/en/docs/ (docs available in `/en/docs/` and `/zh/docs/`; website & examples support `en`, `zh`, `ja`, `ko`, and `es`). The project is in WIP pre-release and has not yet been published to the npm registry.
+Primary documentation entrypoint: https://wasmoffice.dev/en/docs/ (docs available in `/en/docs/` and `/zh/docs/`; website & examples support `en`, `zh`, `ja`, `ko`, and `es`). Version `0.0.4` (16 npm packages, ABI `19`) includes optional real-time collaboration, 5 on-demand external format importers (23 formats), host OCR/proofing/citation providers, PDF signature verification & incremental signing, and custom functions & embedded objects. The project remains WIP.
 
 ## Core Documentation
 
@@ -14,6 +14,7 @@ Primary documentation entrypoint: https://wasmoffice.dev/en/docs/ (docs availabl
 - React SDK: https://wasmoffice.dev/en/docs/sdks/react/
 - Web & Headless Worker: https://wasmoffice.dev/en/docs/sdks/web/
 - Node.js SDK: https://wasmoffice.dev/en/docs/sdks/node/
+- Real-Time Collaboration SDK: https://wasmoffice.dev/en/docs/sdks/collaboration/
 - Engine Loading & Recovery: https://wasmoffice.dev/en/docs/sdks/runtime/
 - Packages & Exports: https://wasmoffice.dev/en/docs/reference/packages/
 - Compatibility & Limits: https://wasmoffice.dev/en/docs/reference/compatibility/

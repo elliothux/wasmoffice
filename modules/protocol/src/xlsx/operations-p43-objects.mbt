@@ -1,0 +1,34 @@
+///|
+fn p43_object_operations() -> Array[@common.OperationSpec] {
+  [
+    xop(
+      "upsertXlsxCustomObject",
+      "UpsertCustomObjectRequest",
+      "CustomObjectMutationResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+      attachments=[{ field: "bytes", limit: "imageBytes", }],
+    ),
+    xop(
+      "deleteXlsxCustomObject",
+      "DeleteCustomObjectRequest",
+      "CustomObjectDeleteResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    xop(
+      "duplicateXlsxCustomObject",
+      "DuplicateCustomObjectRequest",
+      "CustomObjectMutationResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    xop(
+      "listXlsxCustomObjects",
+      "ListCustomObjectsRequest",
+      "CustomObjectListResult",
+      access=ReadOnly,
+      revision=OptionalRevision,
+    ),
+  ]
+}

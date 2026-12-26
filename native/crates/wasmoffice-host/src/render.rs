@@ -319,8 +319,10 @@ impl Session {
             tok.check()?;
         }
         let format = self.format();
-        if format == Format::Inspect {
-            return Err(HostError::invalid_arg("Inspect sessions cannot render scenes"));
+        if matches!(format, Format::Inspect | Format::Importer) {
+            return Err(HostError::invalid_arg(
+                "Inspect and Importer sessions cannot render scenes",
+            ));
         }
         let profile = self.profile();
         let resource_generation = self.resource_generation();
@@ -660,7 +662,7 @@ impl Session {
                     )?;
                     merge_outlines_value(res.get("outlines"), &mut fetched);
                 }
-                Format::Pdf | Format::Inspect => {}
+                Format::Pdf | Format::Inspect | Format::Importer => {}
             }
             if !fetched.is_empty() {
                 self.merge_cached_outlines(&fetched);
@@ -851,7 +853,7 @@ impl Session {
                         drop(inner);
                         validate_decoded_rgba(&res, bytes, &img_meta.key)?
                     }
-                    Format::Inspect => unreachable!(),
+                    Format::Inspect | Format::Importer => unreachable!(),
                 };
                 cumulative_image_bytes = cumulative_image_bytes.saturating_add(rgba.len());
                 images_map.insert(

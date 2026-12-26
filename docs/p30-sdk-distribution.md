@@ -2,7 +2,11 @@
 
 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
 
-状态为 `implemented`（npm `0.0.3` 14 包与 Cloudflare Workers Builds 自动部署均已上线，见[发布说明](releases/0.0.3.md)与下节发布记录；`0.0.2`/`0.0.1` 保留作历史基线；其他语言渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（npm `0.0.4` 16 包候选准备中，上线后回填正式记录；`0.0.3`/`0.0.2`/`0.0.1` 保留作历史基线；其他语言渠道仍另行推进）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+
+## npm 0.0.4 发布记录
+
+待 `main -> release` PR 通过 Full CI、合入 `release` 并由 Release SDK 工作流携 Sigstore provenance 发布 16 包（ABI `19`，新增 `@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server`）及 Cloudflare Workers Builds 部署后回填正式数据与运行链接。`devtools` 保持私有。
 
 ## npm 0.0.3 发布记录
 
@@ -77,11 +81,11 @@
 在两个空工程分别执行对应安装命令。Node 工程使用 ESM，React 工程使用 React 19 和生产构建。均锁定版本。复制工具在 React 工程执行。
 
 ```sh
-npm install --save-exact @wasmoffice/node@0.0.3
+npm install --save-exact @wasmoffice/node@0.0.4
 ```
 
 ```sh
-npm install --save-exact @wasmoffice/react@0.0.3 @wasmoffice/ui@0.0.3 @wasmoffice/wasm@0.0.3 react@19.3.1 react-dom@19.3.1
+npm install --save-exact @wasmoffice/react@0.0.4 @wasmoffice/ui@0.0.4 @wasmoffice/wasm@0.0.4 react@19.3.1 react-dom@19.3.1
 npx wasmoffice-assets copy --out public/wasmoffice
 ```
 
@@ -89,7 +93,7 @@ npx wasmoffice-assets copy --out public/wasmoffice
 
 ### P30.2 版本、体积和兼容矩阵
 
-- [版本源](../sdk-release.json)统一控制九包版本与 ABI。精确锁定内部依赖、peer 和资产。拟定 0.x 期间修复递增 patch，新增能力与经审阅的破坏性变更递增 minor。公开声明、默认行为、错误或保存语义变更均需变更说明。破坏性变更还须列出受影响调用和迁移示例，禁止重发同版本或保留旧实现。ABI 独立核验。
+- [版本源](../sdk-release.json)统一控制 16 包版本与 ABI。精确锁定内部依赖、peer 和资产。拟定 0.x 期间修复递增 patch，新增能力与经审阅的破坏性变更递增 minor。公开声明、默认行为、错误或保存语义变更均需变更说明。破坏性变更还须列出受影响调用和迁移示例，禁止重发同版本或保留旧实现。ABI 独立核验。
 - 按 [P24](implemented/p24-sdk-local-delivery.md) 比较公开导出、严格类型、消费源码和运行结果。登记 SDK、引擎、Worker、字体、Node、React、打包器及浏览器确切版本。按 P29 分列实测、受限、失败和未测。单列源代码、候选归档和 registry 结果。
 - [构建脚本](../tools/build-packages.mbtx)与 `bun run pack:sdk` 使用固定工具链，检查许可证、NOTICE、Unicode 和第三方归属。按包记录压缩字节、解包字节、单格式应用 JS 分块、Wasm、字体和实际冷启动请求。逐项与上个可复现版本比较，标出新增依赖与原因。单格式引擎沿用 16 MiB 构建上限，单格式首开不得下载另三份引擎。
 - 清单与类型不依赖私有目录。发布暂存仅改许可发布所需的包元数据。对照包内容与摘要时单独记录重打包带来的差异。部分包发布失败时先核实已发包完整性与依赖，未齐套前不推广该版本。给出上个完整版本的固定安装命令。
@@ -98,7 +102,7 @@ npx wasmoffice-assets copy --out public/wasmoffice
 
 1. [现有发布工作流](../.github/workflows/release.yml)手动触发默认为 dry-run，推送 `v*` tag 可触发正式发布。正式提交须在 `release` 分支头部，满足合并 PR 和 CI 校验。正式发布、推送 tag 与部署均须另获用户授权。正式流程校验版本 tag 与候选构建一致。
 2. 核对候选版本、内容摘要和依赖，按 P24 重新验证同一组归档。发布准备和上传分开。仅在候选归档中移除发布限制。确认各许可与声明文件齐全。
-3. 按获准渠道执行。npm 按 wasm、web-core、ui、四个领域包、node 和 react 的依赖顺序发布。不包含 devtools。其他渠道单独申请和验证。
+3. 按获准渠道执行。npm 按 `wasm`、`web-core`、`ui`、四个领域包、`node`、`react`、`ai-review`、`agent-core`、`agent-mcp`、`copilot`、`dsh-wasmoffice`、`collaboration` 和 `collaboration-server` 的依赖顺序发布。不包含 `devtools`。其他渠道单独申请和验证。
 4. 发布后从各 registry 拉取刚发布的版本运行 P24 的原始消费工程。记录可恢复的版本及渠道撤回能力。缺少外部验证时只报告本地结果。
 
 ## 验收标准

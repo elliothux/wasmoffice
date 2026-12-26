@@ -40,7 +40,7 @@ const Component = report.canEdit && writable ? OfficeEditor : OfficeViewer;
 
 ### P29.2 框架、资源和策略
 
-- 沿用 P23 普通 JS 挂载和 React ref。提供无框架、React StrictMode、SSR 服务端预渲染后客户端动态导入，以及 Vue/Svelte 生命周期配对示例。服务端只渲染占位容器，导入不读 DOM、不启动 Worker。路由切换、双挂载、隐藏恢复和并列实例复用现有释放协议。独立框架封装与原生客户端研究归 [P45](../p45-client-adapters.md)。
+- 沿用 P23 普通 JS 挂载和 React ref。提供无框架、React StrictMode、SSR 服务端预渲染后客户端动态导入，以及 Vue/Svelte 生命周期配对示例。服务端只渲染占位容器，导入不读 DOM、不启动 Worker。路由切换、双挂载、隐藏恢复和并列实例复用现有释放协议。独立框架封装与原生客户端研究归 [P45](p45-client-adapters.md)。
 - 复用 P24 的本地资源复制、[部署策略](../../apps/website/src/content/docs/zh/docs/deployment.md)及清单校验。在根路径和子目录各测一次。显式传递同源资源基址、字体配置及每响应 `styleNonce`。测试正确 MIME、Worker 策略、Wasm 编译许可、字体缺失、断网和旧缓存。资源失败说明具体环节，禁止自动放宽 CSP。
 - 对未来 WebView 宿主只接受允许来源、明确会话和调用 ID 的消息。限制载荷，校验回执版本，禁止任意本地路径或执行字符串。系统对话框、授权、文件句柄与写入结果归宿主。
 
