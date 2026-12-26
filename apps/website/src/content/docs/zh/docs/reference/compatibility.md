@@ -24,9 +24,9 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 - **ABI 版本**：当前为 **ABI 19**（使用 `js-string` 与 64 KiB 线性内存暂存区分块传字节）。
 - **本地化**：默认编辑器 UI 当前内置 `zh-CN` 与 `en-US`；网站与示例支持五种语言（`en` / `zh` / `ja` / `ko` / `es`），文档支持中英文（其余语言自动回退至英文）。
 
-## 当前 Wasm 引擎体积
+## 已发布 Wasm 引擎体积
 
-下表为 **`0.0.4` 发布前 Linux 候选体积**（正式发布后将按已发布的 `@wasmoffice/wasm@0.0.4` 与 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 更新）。上一已发布基线 `0.0.3` 保留于 `docs/releases/0.0.3.md`。
+下表为 **已发布的 `0.0.4` Linux 体积**，已与 `@wasmoffice/wasm@0.0.4` 及 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 逐字节校验一致。上一已发布基线 `0.0.3` 保留于 `docs/releases/0.0.3.md`。
 
 | 产物 | 精确字节 | 硬上限预算 |
 | --- | ---: | ---: |
@@ -44,7 +44,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 
 ## 验证与边界汇总
 
-- **`0.0.4` 候选已验证范围**：
+- **`0.0.4` 已发布并验证范围**：
   - P40–P43：宿主 OCR/校对/引文服务、PDF 验签与增量签署、23 种外部格式导入器（5 个按需 Wasm 模块）、XLSX 批量 UDF 与四格式自定义对象。
   - P44：原生 C ABI 绑定（Rust、Python、Go、Java 21 FFM、.NET 10、Dart FFI），基于 Linux x86_64 `libwasmoffice_native.so`。
   - P45：`<wasmoffice-editor>` 自定义元素在 Chromium 验证（Vanilla、Vue、Svelte 示例）。

@@ -5,7 +5,7 @@ description: Documentation home for the zero-dependency, high-performance, embed
 
 wasmoffice is an open-source embeddable Office SDK powered by a single **MoonBit + WasmGC** core. Parsing, editing semantics, formula recalculation, glyph shaping, pagination, drawing commands, and PDF export all run inside that core locally in browsers and Node.js with **zero external rendering service dependencies**.
 
-> **Status notice**: Version `0.0.4` (16 packages, ABI `19`) is prepared for npm. The SDK is a work in progress. Browsers target **Chrome / Chromium** first, and the server SDK targets **Node.js 26 ESM**. Optional real-time collaboration (P46–P52), 5 on-demand external importers (P42), host OCR/proofing/citation providers (P40), PDF signature verification/incremental signing (P41), and custom functions/objects (P43) are included. Native C ABI bindings for Rust, Python, Go, Java, .NET, and Dart (P44) are verified in the repository (Swift remains unverified on Linux).
+> **Status notice**: Version `0.0.4` (16 packages, ABI `19`) is live on npm. The SDK is a work in progress. Browsers target **Chrome / Chromium** first, and the server SDK targets **Node.js 26 ESM**. Optional real-time collaboration (P46–P52), 5 on-demand external importers (P42), host OCR/proofing/citation providers (P40), PDF signature verification/incremental signing (P41), and custom functions/objects (P43) are included. Native C ABI bindings for Rust, Python, Go, Java, .NET, and Dart (P44) are verified in the repository (Swift remains unverified on Linux).
 
 ## Key Capabilities
 

@@ -222,3 +222,41 @@ React 包名落在已占用的 `@wasmoffice/*` 组织内，不需要额外占名
 - **上游原件往返与保存流首块取消重试（npm `@wasmoffice/node@0.0.2`）**：
   - `test-lab/cases/p16-p19` 全量原件清单指向外部仓库，本机改用 `test-lab/fixtures/upstream/` 既有四份原件：`tdf134569_nestedTable.docx`（P14）、`Shared_formulas.xlsx`（P14）、`tdf148921.pptx`（P19）、`rotated_text_90.pdf`（P14）。
   - 四格式全部通过 `inspect(quick)` → `openDocument` → `renderThumbnail` → `blocks()` → `saveTo` 首块取消 → `saveBytes` 重试 → `unzip -tq` / `qpdf --check` → 重开缩略图。
+
+## npm 0.0.4 发布记录（2026-12-26）
+
+- **发布链路**：
+  - PR [#15](https://github.com/elliothux/wasmoffice/pull/15)（`main` → `release`），merge commit `fb195147d07cf15852895231ae59ad12eb5abec2`（等于 `origin/release` HEAD），附注标签 `v0.0.4`。
+  - Full CI：[51923054311](https://github.com/elliothux/wasmoffice/actions/runs/51923054311)（`cb83cb45b8e7ae75071cb91d0880114fc90998ff`）全绿（含 `collab-services-test`、12/12 `browser-shards`、`merge-and-qualify` 合并 `1575/1575` 通过，3 项 flaky 重试通过）。
+  - Release SDK：[51926262476](https://github.com/elliothux/wasmoffice/actions/runs/51926262476)（`validate-release` + `publish-npm` 成功，16/16 包带 GitHub Actions provenance）。
+  - GitHub Release：`https://github.com/elliothux/wasmoffice/releases/tag/v0.0.4`（仅 Release Notes，无附加二进制资产）。
+- **已发布 npm 包（16/16，`dist-tags.latest === "0.0.4"`，`provenance: true`）**：
+
+| 包名 | `unpackedSize` (B) | 文件数 |
+| --- | ---: | ---: |
+| `@wasmoffice/wasm` | 39,900,062 | 118 |
+| `@wasmoffice/web-core` | 1,539,662 | 225 |
+| `@wasmoffice/ui` | 1,617,229 | 231 |
+| `@wasmoffice/docx` | 1,648,076 | 292 |
+| `@wasmoffice/xlsx` | 1,983,444 | 289 |
+| `@wasmoffice/pptx` | 1,930,092 | 277 |
+| `@wasmoffice/pdf` | 1,187,121 | 151 |
+| `@wasmoffice/node` | 1,291,930 | 134 |
+| `@wasmoffice/react` | 3,475,616 | 653 |
+| `@wasmoffice/ai-review` | 226,750 | 30 |
+| `@wasmoffice/agent-core` | 568,305 | 63 |
+| `@wasmoffice/agent-mcp` | 397,519 | 62 |
+| `@wasmoffice/copilot` | 306,835 | 42 |
+| `@wasmoffice/dsh-wasmoffice` | 122,402 | 41 |
+| `@wasmoffice/collaboration` | 329,621 | 39 |
+| `@wasmoffice/collaboration-server` | 599,895 | 61 |
+
+- **线上 Cloudflare `https://wasmoffice.dev` 与 npm 逐字节核对**：
+  - `/wasmoffice/asset-manifest.json`（HTTP 200，`no-cache`，ETag `"e4dc9970fa39810db5048a60a05eeef7"`）与 `@wasmoffice/wasm@0.0.4` 完全一致（`0.0.4`，ABI `19`）；`/wasmoffice/0.0.4/asset-manifest.json` 返回 HTTP 200（`public, max-age=3600`）。
+  - 15/15 产物（4 个格式引擎、`inspect.wasm`、`collaboration.wasm`、5 个 `*-import.wasm`、4 个 `*-worker.js`）大小与 SHA-256 逐字节一致。
+  - 文档页 `/en/docs/`、`/zh/docs/`、`/en/docs/get-started/`、`/zh/docs/get-started/`、`/en/docs/reference/packages/`、`/zh/docs/reference/packages/`、`/en/docs/sdks/collaboration/`、`/zh/docs/sdks/collaboration/` 及 `/llms.txt` 全部 HTTP 200 且包含 `0.0.4`。
+- **隔离实时 npm 安装冒烟（Node `v26.15.1`）**：
+  - `@wasmoffice/node@0.0.4`：`Docx.create()` → `saveBytes()` → `inspect(..., { mode: "full" })` → `openDocument()`、`Xlsx.create()`（`=A1+B1` → `42` → `saveBytes()`）通过；`@wasmoffice/collaboration@0.0.4` 与 `@wasmoffice/collaboration-server@0.0.4` ESM 导入通过。
+  - React `19.3.1` + `@wasmoffice/react@0.0.4` + `@wasmoffice/ui@0.0.4` + `@wasmoffice/wasm@0.0.4`：`npx wasmoffice-assets copy --out public/wasmoffice` 复制 26 个已校验文件（`0.0.4`，ABI `19`）。
+  - 已知限制：`packages/collaboration-server/src/cli.ts` 的 `isMain` 仅匹配 `/cli.js` 或 `/cli.ts`，`npx wasmoffice-collaboration` 经 `.bin/` 符号链接调用时静默退出 `0`；`0.0.4` 临时方案为直接运行 `node node_modules/@wasmoffice/collaboration-server/dist/cli.js <check|serve> --config <path>`。
+  - 详细发布说明与 Linux Wasm 字节表见 [docs/releases/0.0.4.md](releases/0.0.4.md)。
