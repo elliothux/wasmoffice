@@ -15,14 +15,29 @@ fn formula_random(seed : Bytes?) -> @random.Rand? raise @failure.Failure {
 
 ///|
 fn Expression::contains_volatile(self : Expression) -> Bool {
+  self.contains_volatile_with(None)
+}
+
+///|
+fn Expression::contains_volatile_with(
+  self : Expression,
+  udf : UdfRegistry?,
+) -> Bool {
   match self {
     Function("RAND" | "RANDBETWEEN" | "RANDARRAY" | "TODAY" | "NOW", _) => true
-    Function(_, args) => args.any(arg => arg.contains_volatile())
+    Function(name, args) =>
+      (match udf {
+        Some(reg) =>
+          reg.lookup(name).map(spec => spec.is_volatile).unwrap_or(false)
+        None => false
+      }) ||
+      args.any(arg => arg.contains_volatile_with(udf))
     Invocation(callee, args) =>
-      callee.contains_volatile() || args.any(Expression::contains_volatile)
-    Unary(_, value) => value.contains_volatile()
+      callee.contains_volatile_with(udf) ||
+      args.any(arg => arg.contains_volatile_with(udf))
+    Unary(_, value) => value.contains_volatile_with(udf)
     Binary(_, left, right) =>
-      left.contains_volatile() || right.contains_volatile()
+      left.contains_volatile_with(udf) || right.contains_volatile_with(udf)
     _ => false
   }
 }

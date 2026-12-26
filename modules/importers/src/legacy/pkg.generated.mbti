@@ -1,0 +1,38 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/importers/legacy"
+
+import {
+  "wasmoffice/core/failure",
+  "wasmoffice/importers/common",
+}
+
+// Values
+pub fn import_doc(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_excel2003_xml(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_hwp(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_legacy(Bytes, format? : String, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_msg(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_ppt(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_rtf(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_word2003_xml(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_xls(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn import_xlsb(Bytes, budget? : @common.ImportBudget) -> @common.ImportResult raise @failure.Failure
+
+pub fn r1c1_to_a1(String, Int32, Int32) -> (String, Bool)
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -42,6 +42,7 @@ fn format_from_code(code : Int32) -> @ffi_native.NativeFormat? {
     2 => Some(@ffi_native.Xlsx)
     3 => Some(@ffi_native.Pptx)
     4 => Some(@ffi_native.Pdf)
+    5 => Some(@ffi_native.Importer)
     _ => None
   }
 }

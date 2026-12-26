@@ -1,0 +1,33 @@
+///|
+fn p40_operations() -> Array[@common.OperationSpec] {
+  [
+    dop(
+      "prepareDocxProofingScope",
+      "PrepareDocxProofingScopeRequest",
+      "DocxProofingScopeResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "validateDocxProofingSuggestions",
+      "ValidateDocxProofingSuggestionsRequest",
+      "ValidateDocxProofingSuggestionsResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "applyDocxProofingSuggestion",
+      "ApplyDocxProofingSuggestionRequest",
+      "DocxEditResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    dop(
+      "insertDocxProviderCitation",
+      "InsertDocxProviderCitationRequest",
+      "InsertDocxProviderCitationResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+  ]
+}

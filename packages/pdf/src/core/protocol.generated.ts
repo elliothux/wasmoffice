@@ -20,6 +20,13 @@ import type {
   ProtocolRecoveryStepRequest,
   ProtocolTemplateSchemaField,
   ProtocolDocumentOutlineResult,
+  ProtocolCustomObjectListResult,
+  ProtocolCustomObjectDeleteResult,
+  ProtocolListCustomObjectsRequest,
+  ProtocolDeleteCustomObjectRequest,
+  ProtocolUpsertCustomObjectRequest,
+  ProtocolCustomObjectMutationResult,
+  ProtocolDuplicateCustomObjectRequest,
   ProtocolOperationMeta,
 } from "@wasmoffice/wasm/protocol-manifest";
 
@@ -66,11 +73,62 @@ export interface ProtocolAddPdfStampAnnotationRequest {
   readonly signature: boolean;
 }
 
+export interface ProtocolApplyPdfOcrLayerRequest {
+  readonly revision: number;
+  readonly pageId: string;
+  readonly items: readonly (ProtocolPdfOcrItemInput)[];
+  readonly profile: Readonly<Record<string, string>>;
+  readonly language?: string | undefined;
+}
+
+export interface ProtocolApplyPdfOcrLayerResult {
+  readonly pageId: string;
+  readonly revision: number;
+  readonly acceptedCount: number;
+  readonly droppedDuplicates: number;
+  readonly totalItems: number;
+}
+
 export interface ProtocolAuditPdfRequest {
   readonly revision: number;
   readonly page?: number | undefined;
   readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly budget?: ProtocolAuditBudget | undefined;
+}
+
+export interface ProtocolCancelPdfIncrementalSignRequest {
+  readonly revision?: number | undefined;
+  readonly requestId?: string | undefined;
+}
+
+export interface ProtocolCancelPdfIncrementalSignResult {
+  readonly cancelled: boolean;
+}
+
+export interface ProtocolClearPdfOcrLayerRequest {
+  readonly revision: number;
+  readonly pageId?: string | undefined;
+}
+
+export interface ProtocolClearPdfOcrLayerResult {
+  readonly revision: number;
+  readonly clearedPages: number;
+}
+
+export interface ProtocolCommitPdfIncrementalSignRequest {
+  readonly revision: number;
+  readonly requestId: string;
+  readonly sourceDigest: string;
+  readonly signatureDer: Uint8Array;
+}
+
+export interface ProtocolCommitPdfIncrementalSignResult {
+  readonly requestId: string;
+  readonly sourceDigest: string;
+  readonly revision: number;
+  readonly byteRange: readonly (number)[];
+  readonly contentsLength: number;
+  readonly bytes: Uint8Array;
 }
 
 export interface ProtocolCompilePdfTemplateRequest {
@@ -184,6 +242,17 @@ export interface ProtocolExportPdfTextRequest {
   readonly profile: Readonly<Record<string, string>>;
 }
 
+export interface ProtocolExportSearchablePdfRequest {
+  readonly revision: number;
+}
+
+export interface ProtocolExportSearchablePdfResult {
+  readonly revision: number;
+  readonly bytes: Uint8Array;
+  readonly addedItems: number;
+  readonly warnings: readonly (string)[];
+}
+
 export interface ProtocolExtractPdfBlocksRequest {
   readonly page: number;
   readonly includeHidden?: boolean | undefined;
@@ -222,6 +291,38 @@ export interface ProtocolExtractPdfDocumentTextRequest {
 
 export interface ProtocolExtractPdfDocumentTextResult {
   readonly text: string;
+}
+
+export interface ProtocolExtractPdfSignatureMaterialRequest {
+  readonly revision: number;
+  readonly signatureId?: string | undefined;
+  readonly index?: number | undefined;
+  readonly digestOnly?: boolean | undefined;
+  readonly maxBytes?: number | undefined;
+}
+
+export interface ProtocolExtractPdfSignatureMaterialResult {
+  readonly signatureId: string;
+  readonly index: number;
+  readonly filter: (string | null);
+  readonly subFilter: (string | null);
+  readonly name: (string | null);
+  readonly signingReason: (string | null);
+  readonly location: (string | null);
+  readonly signingTime: (string | null);
+  readonly byteRange: readonly (number)[];
+  readonly coveredLength: number;
+  readonly coversFullDocument: boolean;
+  readonly incrementalUpdatesAfter: boolean;
+  readonly permissionLevel: string;
+  readonly structureStatus: string;
+  readonly reason: string;
+  readonly digestSha256: string;
+  readonly digestOnly: boolean;
+  readonly contentsSlot: Uint8Array;
+  readonly signedDataSlot: Uint8Array;
+  readonly contentsBytes: number;
+  readonly signedDataBytes: number;
 }
 
 export interface ProtocolExtractPdfTextRequest {
@@ -293,6 +394,10 @@ export interface ProtocolInspectPdfFullResult {
   readonly fidelityRisks: readonly (ProtocolPdfInspectFidelityRisk)[];
   readonly diagnostics: readonly (ProtocolPdfInspectDiagnostic)[];
   readonly diagnosticsTruncated: boolean;
+}
+
+export interface ProtocolInspectPdfSignaturesRequest {
+  readonly revision: number;
 }
 
 export interface ProtocolMarkPdfTextRequest {
@@ -617,6 +722,18 @@ export interface ProtocolPdfObjectsResult {
   readonly objects: readonly (unknown)[];
 }
 
+export interface ProtocolPdfOcrItemInput {
+  readonly pageId: string;
+  readonly text: string;
+  readonly readingOrder: number;
+  readonly confidence: number;
+  readonly quad: readonly (number)[];
+  readonly coordSpace?: string | undefined;
+  readonly imageWidth?: number | undefined;
+  readonly imageHeight?: number | undefined;
+  readonly language?: string | undefined;
+}
+
 export interface ProtocolPdfOfficeConversion {
   readonly revision: number;
   readonly format: string;
@@ -840,6 +957,47 @@ export interface ProtocolPdfSelectionResult {
   readonly quads: readonly (readonly (number)[])[];
 }
 
+export interface ProtocolPdfSignatureInfo {
+  readonly id: string;
+  readonly index: number;
+  readonly kind: string;
+  readonly fieldName: string;
+  readonly pageId: (string | null);
+  readonly rect: (readonly (number)[] | null);
+  readonly filter: (string | null);
+  readonly subFilter: (string | null);
+  readonly name: (string | null);
+  readonly signingReason: (string | null);
+  readonly location: (string | null);
+  readonly signingTime: (string | null);
+  readonly byteRange: (readonly (number)[] | null);
+  readonly contentsLength: number;
+  readonly coveredLength: number;
+  readonly coversFullDocument: boolean;
+  readonly incrementalUpdatesAfter: boolean;
+  readonly uncoveredTailBytes: number;
+  readonly permissionLevel: string;
+  readonly hasDocMdp: boolean;
+  readonly docMdpP: (number | null);
+  readonly hasFieldMdp: boolean;
+  readonly fieldMdpAction: (string | null);
+  readonly hasPermsRef: boolean;
+  readonly structureStatus: string;
+  readonly reason: string;
+}
+
+export interface ProtocolPdfSignatureReportResult {
+  readonly revision: number;
+  readonly fileSize: number;
+  readonly sourceDigest: string;
+  readonly hasUnsavedEdits: boolean;
+  readonly encrypted: boolean;
+  readonly certified: boolean;
+  readonly hasSignature: boolean;
+  readonly signatures: readonly (ProtocolPdfSignatureInfo)[];
+  readonly warnings: readonly (string)[];
+}
+
 export interface ProtocolPdfSplitFileOutput {
   readonly name: string;
   readonly bytes: Uint8Array;
@@ -894,6 +1052,33 @@ export interface ProtocolPdfTextSpecInput {
   readonly color: string;
   readonly role: string;
   readonly foreground: boolean;
+}
+
+export interface ProtocolPreparePdfIncrementalSignRequest {
+  readonly revision: number;
+  readonly fieldName?: string | undefined;
+  readonly pageId?: string | undefined;
+  readonly rect?: readonly (number)[] | undefined;
+  readonly reason?: string | undefined;
+  readonly location?: string | undefined;
+  readonly signerName?: string | undefined;
+  readonly signingTime?: string | undefined;
+  readonly filter?: string | undefined;
+  readonly subFilter?: string | undefined;
+  readonly docMdpP?: number | undefined;
+  readonly reservedContentsBytes?: number | undefined;
+  readonly requestId?: string | undefined;
+}
+
+export interface ProtocolPreparePdfIncrementalSignResult {
+  readonly requestId: string;
+  readonly sourceDigest: string;
+  readonly revision: number;
+  readonly byteRange: readonly (number)[];
+  readonly reservedContentsBytes: number;
+  readonly digestSha256: string;
+  readonly signedDataSlot: Uint8Array;
+  readonly signedDataBytes: number;
 }
 
 export interface ProtocolReadPdfScopeRequest {
@@ -1155,6 +1340,8 @@ export const pdfPublicOperations = [
   "reorderPdfPages",
   "replacePdfPages",
   "selectedPdfText",
+  "applyPdfOcrLayer",
+  "clearPdfOcrLayer",
   "convertPdfOffice",
   "defaultPdfBudget",
   "extractPdfBlocks",
@@ -1173,19 +1360,29 @@ export const pdfPublicOperations = [
   "replyPdfAnnotation",
   "addPdfInkAnnotation",
   "deletePdfAnnotation",
+  "exportSearchablePdf",
   "generatePdfTemplate",
   "pdfAnnotationThread",
   "previewPdfRedaction",
   "searchPdfStructured",
   "updatePdfAnnotation",
+  "inspectPdfSignatures",
+  "listPdfCustomObjects",
   "pdfPageGeometryIndex",
   "updatePdfFieldDesign",
   "addPdfStampAnnotation",
+  "deletePdfCustomObject",
+  "upsertPdfCustomObject",
   "defaultPdfOfficeBudget",
   "extractPdfDocumentText",
   "rotatePdfDocumentPages",
   "addPdfDrawingAnnotation",
+  "cancelPdfIncrementalSign",
+  "commitPdfIncrementalSign",
+  "duplicatePdfCustomObject",
   "deletePdfAnnotationThread",
+  "preparePdfIncrementalSign",
+  "extractPdfSignatureMaterial",
 ] as const;
 
 export type PdfPublicOperation = (typeof pdfPublicOperations)[number];
@@ -1311,6 +1508,8 @@ export const pdfOperationMeta: Readonly<Record<PdfPublicOperation | PdfInternalO
   reorderPdfPages: { wire: "reorderPdfPages", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "PdfPageOrderRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   replacePdfPages: { wire: "replacePdfPages", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ReplacePdfPagesRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "importBytes" }], decode: "JsonValue" },
   selectedPdfText: { wire: "selectedPdfText", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "LayoutIdRequest", result: "SelectedPdfTextResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  applyPdfOcrLayer: { wire: "applyPdfOcrLayer", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ApplyPdfOcrLayerRequest", result: "ApplyPdfOcrLayerResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  clearPdfOcrLayer: { wire: "clearPdfOcrLayer", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ClearPdfOcrLayerRequest", result: "ClearPdfOcrLayerResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   convertPdfOffice: { wire: "convertPdfOffice", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ConvertPdfOfficeRequest", result: "PdfOfficeConversion", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   defaultPdfBudget: { wire: "defaultPdfBudget", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "PdfBudget", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   extractPdfBlocks: { wire: "extractPdfBlocks", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "ExtractPdfBlocksRequest", result: "ExtractPdfBlocksResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1330,19 +1529,29 @@ export const pdfOperationMeta: Readonly<Record<PdfPublicOperation | PdfInternalO
   replyPdfAnnotation: { wire: "replyPdfAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "ReplyPdfAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   addPdfInkAnnotation: { wire: "addPdfInkAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "AddPdfInkAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deletePdfAnnotation: { wire: "deletePdfAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "PdfAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  exportSearchablePdf: { wire: "exportSearchablePdf", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ExportSearchablePdfRequest", result: "ExportSearchablePdfResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   generatePdfTemplate: { wire: "generatePdfTemplate", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "GeneratePdfTemplateRequest", result: "GeneratePdfTemplateResult", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
   pdfAnnotationThread: { wire: "pdfAnnotationThread", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PdfAnnotationRequest", result: "PdfAnnotationThread", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   previewPdfRedaction: { wire: "previewPdfRedaction", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PdfRedactionRequest", result: "PdfRedactionPreview", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   searchPdfStructured: { wire: "searchPdfStructured", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SearchPdfStructuredRequest", result: "SearchPdfStructuredResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   updatePdfAnnotation: { wire: "updatePdfAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "UpdatePdfAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  inspectPdfSignatures: { wire: "inspectPdfSignatures", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "InspectPdfSignaturesRequest", result: "PdfSignatureReportResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  listPdfCustomObjects: { wire: "listPdfCustomObjects", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ListCustomObjectsRequest", result: "CustomObjectListResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   pdfPageGeometryIndex: { wire: "pdfPageGeometryIndex", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PdfPageGeometryIndexRequest", result: "PageGeometryIndex", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   updatePdfFieldDesign: { wire: "updatePdfFieldDesign", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "UpdatePdfFieldDesignRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   addPdfStampAnnotation: { wire: "addPdfStampAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "AddPdfStampAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "rgbaBytes" }], decode: "JsonValue" },
+  deletePdfCustomObject: { wire: "deletePdfCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DeleteCustomObjectRequest", result: "CustomObjectDeleteResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  upsertPdfCustomObject: { wire: "upsertPdfCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "UpsertCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "JsonValue" },
   defaultPdfOfficeBudget: { wire: "defaultPdfOfficeBudget", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "ArchiveBudget", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   extractPdfDocumentText: { wire: "extractPdfDocumentText", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ExtractPdfDocumentTextRequest", result: "ExtractPdfDocumentTextResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   rotatePdfDocumentPages: { wire: "rotatePdfDocumentPages", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "RotatePdfDocumentPagesRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   addPdfDrawingAnnotation: { wire: "addPdfDrawingAnnotation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "AddPdfDrawingAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  cancelPdfIncrementalSign: { wire: "cancelPdfIncrementalSign", visibility: "PublicCommand", access: "Mutating", revision: "OptionalRevision", batchable: false, request: "CancelPdfIncrementalSignRequest", result: "CancelPdfIncrementalSignResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  commitPdfIncrementalSign: { wire: "commitPdfIncrementalSign", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "CommitPdfIncrementalSignRequest", result: "CommitPdfIncrementalSignResult", typedRequest: true, typedResult: true, attachments: [{ field: "signatureDer", limit: "fileBytes" }], decode: "OutputBytesField(\"bytes\")" },
+  duplicatePdfCustomObject: { wire: "duplicatePdfCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DuplicateCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   deletePdfAnnotationThread: { wire: "deletePdfAnnotationThread", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "PdfAnnotationRequest", result: "PdfQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  preparePdfIncrementalSign: { wire: "preparePdfIncrementalSign", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "PreparePdfIncrementalSignRequest", result: "PreparePdfIncrementalSignResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  extractPdfSignatureMaterial: { wire: "extractPdfSignatureMaterial", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ExtractPdfSignatureMaterialRequest", result: "ExtractPdfSignatureMaterialResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
 };
 
 export interface ProtocolPdfRequestMap {
@@ -1410,6 +1619,8 @@ export interface ProtocolPdfRequestMap {
   readonly reorderPdfPages: ProtocolPdfPageOrderRequest;
   readonly replacePdfPages: ProtocolReplacePdfPagesRequest;
   readonly selectedPdfText: ProtocolLayoutIdRequest;
+  readonly applyPdfOcrLayer: ProtocolApplyPdfOcrLayerRequest;
+  readonly clearPdfOcrLayer: ProtocolClearPdfOcrLayerRequest;
   readonly convertPdfOffice: ProtocolConvertPdfOfficeRequest;
   readonly defaultPdfBudget: ProtocolEmptyRequest;
   readonly extractPdfBlocks: ProtocolExtractPdfBlocksRequest;
@@ -1429,19 +1640,29 @@ export interface ProtocolPdfRequestMap {
   readonly replyPdfAnnotation: ProtocolReplyPdfAnnotationRequest;
   readonly addPdfInkAnnotation: ProtocolAddPdfInkAnnotationRequest;
   readonly deletePdfAnnotation: ProtocolPdfAnnotationRequest;
+  readonly exportSearchablePdf: ProtocolExportSearchablePdfRequest;
   readonly generatePdfTemplate: ProtocolGeneratePdfTemplateRequest;
   readonly pdfAnnotationThread: ProtocolPdfAnnotationRequest;
   readonly previewPdfRedaction: ProtocolPdfRedactionRequest;
   readonly searchPdfStructured: ProtocolSearchPdfStructuredRequest;
   readonly updatePdfAnnotation: ProtocolUpdatePdfAnnotationRequest;
+  readonly inspectPdfSignatures: ProtocolInspectPdfSignaturesRequest;
+  readonly listPdfCustomObjects: ProtocolListCustomObjectsRequest;
   readonly pdfPageGeometryIndex: ProtocolPdfPageGeometryIndexRequest;
   readonly updatePdfFieldDesign: ProtocolUpdatePdfFieldDesignRequest;
   readonly addPdfStampAnnotation: ProtocolAddPdfStampAnnotationRequest;
+  readonly deletePdfCustomObject: ProtocolDeleteCustomObjectRequest;
+  readonly upsertPdfCustomObject: ProtocolUpsertCustomObjectRequest;
   readonly defaultPdfOfficeBudget: ProtocolEmptyRequest;
   readonly extractPdfDocumentText: ProtocolExtractPdfDocumentTextRequest;
   readonly rotatePdfDocumentPages: ProtocolRotatePdfDocumentPagesRequest;
   readonly addPdfDrawingAnnotation: ProtocolAddPdfDrawingAnnotationRequest;
+  readonly cancelPdfIncrementalSign: ProtocolCancelPdfIncrementalSignRequest;
+  readonly commitPdfIncrementalSign: ProtocolCommitPdfIncrementalSignRequest;
+  readonly duplicatePdfCustomObject: ProtocolDuplicateCustomObjectRequest;
   readonly deletePdfAnnotationThread: ProtocolPdfAnnotationRequest;
+  readonly preparePdfIncrementalSign: ProtocolPreparePdfIncrementalSignRequest;
+  readonly extractPdfSignatureMaterial: ProtocolExtractPdfSignatureMaterialRequest;
 }
 
 export interface ProtocolPdfResultMap {
@@ -1509,6 +1730,8 @@ export interface ProtocolPdfResultMap {
   readonly reorderPdfPages: ProtocolPdfQuery;
   readonly replacePdfPages: ProtocolPdfQuery;
   readonly selectedPdfText: ProtocolSelectedPdfTextResult;
+  readonly applyPdfOcrLayer: ProtocolApplyPdfOcrLayerResult;
+  readonly clearPdfOcrLayer: ProtocolClearPdfOcrLayerResult;
   readonly convertPdfOffice: ProtocolPdfOfficeConversion;
   readonly defaultPdfBudget: ProtocolPdfBudget;
   readonly extractPdfBlocks: ProtocolExtractPdfBlocksResult;
@@ -1528,19 +1751,29 @@ export interface ProtocolPdfResultMap {
   readonly replyPdfAnnotation: ProtocolPdfQuery;
   readonly addPdfInkAnnotation: ProtocolPdfQuery;
   readonly deletePdfAnnotation: ProtocolPdfQuery;
+  readonly exportSearchablePdf: ProtocolExportSearchablePdfResult;
   readonly generatePdfTemplate: ProtocolGeneratePdfTemplateResult;
   readonly pdfAnnotationThread: ProtocolPdfAnnotationThread;
   readonly previewPdfRedaction: ProtocolPdfRedactionPreview;
   readonly searchPdfStructured: ProtocolSearchPdfStructuredResult;
   readonly updatePdfAnnotation: ProtocolPdfQuery;
+  readonly inspectPdfSignatures: ProtocolPdfSignatureReportResult;
+  readonly listPdfCustomObjects: ProtocolCustomObjectListResult;
   readonly pdfPageGeometryIndex: ProtocolPageGeometryIndex;
   readonly updatePdfFieldDesign: ProtocolPdfQuery;
   readonly addPdfStampAnnotation: ProtocolPdfQuery;
+  readonly deletePdfCustomObject: ProtocolCustomObjectDeleteResult;
+  readonly upsertPdfCustomObject: ProtocolCustomObjectMutationResult;
   readonly defaultPdfOfficeBudget: ProtocolArchiveBudget;
   readonly extractPdfDocumentText: ProtocolExtractPdfDocumentTextResult;
   readonly rotatePdfDocumentPages: ProtocolPdfQuery;
   readonly addPdfDrawingAnnotation: ProtocolPdfQuery;
+  readonly cancelPdfIncrementalSign: ProtocolCancelPdfIncrementalSignResult;
+  readonly commitPdfIncrementalSign: ProtocolCommitPdfIncrementalSignResult;
+  readonly duplicatePdfCustomObject: ProtocolCustomObjectMutationResult;
   readonly deletePdfAnnotationThread: ProtocolPdfQuery;
+  readonly preparePdfIncrementalSign: ProtocolPreparePdfIncrementalSignResult;
+  readonly extractPdfSignatureMaterial: ProtocolExtractPdfSignatureMaterialResult;
 }
 
 export type ProtocolPdfPublicCommand = {

@@ -5,6 +5,7 @@ import {
   "wasmoffice/formats/xlsx" @model,
   "wasmoffice/layout",
   "wasmoffice/bridge/common",
+  "wasmoffice/protocol/common" @proto_common,
   "wasmoffice/protocol/xlsx" @proto,
   "wasmoffice/sdk/host" @sdk_host,
   "moonbitlang/core/json",

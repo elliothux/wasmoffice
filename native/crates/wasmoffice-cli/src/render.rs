@@ -77,9 +77,9 @@ fn build_target_spec(format: Format, args: &RenderArgs) -> Result<(RenderTargetS
                 ))
             }
         }
-        Format::Inspect => Err(CliError::usage(
+        Format::Inspect | Format::Importer => Err(CliError::usage(
             "unsupported-format",
-            "Cannot render inspect format",
+            format!("Cannot render {} format", format.as_str()),
         )),
     }
 }

@@ -16,6 +16,7 @@ pub enum wasmoffice_format_t {
     WASMOFFICE_FORMAT_XLSX = 2,
     WASMOFFICE_FORMAT_PPTX = 3,
     WASMOFFICE_FORMAT_PDF = 4,
+    WASMOFFICE_FORMAT_IMPORTER = 5,
 }
 
 #[repr(C)]

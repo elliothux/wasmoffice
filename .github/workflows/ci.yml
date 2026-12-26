@@ -30,7 +30,7 @@ jobs:
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,6 +74,8 @@ jobs:
           bun run pack:sdk
           (cd examples/node-sdk && bun x tsc --noEmit)
           (cd examples/react-sdk && bun x tsc --noEmit)
+          (cd examples/client-adapters/web-element && bun run typecheck && bun run build)
+          test -f examples/client-adapters/web-element/dist/vanilla-demo.js
           bun run website:prepare
           bun run website:build
           test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
@@ -137,9 +139,32 @@ jobs:
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
             bun test tests/integration/editing.test.ts tests/integration/performance.test.ts)
 
+      - name: Cache MoonBit native static archive
+        id: native-archive-cache
+        uses: actions/cache@v4
+        with:
+          path: modules/ffi-native/_build/native/release/libwasmoffice_native.a
+          key: moon-native-capi-${{ runner.os }}-${{ hashFiles('moon-toolchain', 'moon.work', 'modules/**/*.mbt', 'modules/**/*.c', 'modules/**/*.h', 'modules/**/moon.mod', 'modules/**/moon.pkg', 'tools/build-native.mbtx', 'tools/prepare-dependencies.mbtx', 'tools/pdflite-patches/**') }}
+
+      - name: Cache Cargo registry and native target
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            /opt/cargo/git/db
+            native/target
+          key: cargo-native-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}
+          restore-keys: |
+            cargo-native-${{ runner.os }}-
+
       - name: Build native CLI and generate P38 parity artifacts
         run: |
-          moon run tools/build-native.mbtx
+          if [ "${{ steps.native-archive-cache.outputs.cache-hit }}" != "true" ] || [ ! -s modules/ffi-native/_build/native/release/libwasmoffice_native.a ]; then
+            moon run tools/build-native.mbtx -- --static-only
+          else
+            echo "Using exact-hash cached modules/ffi-native/_build/native/release/libwasmoffice_native.a"
+          fi
           cargo build --release --locked --manifest-path native/Cargo.toml
           test -x native/target/release/wasmoffice
           (cd test-lab && bun test tests/integration/p38-native-raster.test.ts)
@@ -153,6 +178,7 @@ jobs:
           path: |
             packages/*/dist
             examples/web-sdk/dist
+            examples/client-adapters/web-element/dist
             _build/wasm-gc/release/build/wasmoffice/ffi-wasm/probe/probe.wasm
             test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
             .temp/p24/tarballs
@@ -197,6 +223,8 @@ jobs:
           moon check --target native --deny-warn
           moon test --target native --deny-warn -p wasmoffice/ffi-native
           moon test --target wasm-gc --deny-warn -p wasmoffice/protocol/common -p wasmoffice/sdk/docx -p wasmoffice/sdk/xlsx -p wasmoffice/sdk/pptx -p wasmoffice/sdk/pdf
+          moon test --target wasm-gc --deny-warn -p wasmoffice/collaboration/protocol -p wasmoffice/collaboration/crdt -p wasmoffice/collaboration/replica -p wasmoffice/collaboration/xlsx -p wasmoffice/collaboration/docx -p wasmoffice/collaboration/pptx_pdf
+          moon test --target native --deny-warn -p wasmoffice/collaboration/protocol -p wasmoffice/collaboration/crdt -p wasmoffice/collaboration/replica -p wasmoffice/collaboration/xlsx -p wasmoffice/collaboration/docx -p wasmoffice/collaboration/pptx_pdf
           (cd tools/gen-sdk && moon check --target native --deny-warn)
           (cd tools/pack-sdk && moon test --target native --deny-warn)
 
@@ -249,6 +277,8 @@ jobs:
           bun run test:node-engine
           bun run test:p16-core
           bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts tests/integration/p30-distribution.test.ts tests/integration/p39-agent-tools.test.ts tests/integration/p39-dsh-and-http.test.ts tests/integration/p39-runtime-regressions.test.ts
+          bun test ../packages/collaboration/tests ../packages/collaboration-server/tests
+          bun test tests/integration/p40-host-providers.test.ts tests/integration/p41-pdf-signatures.test.ts tests/integration/p42-external-importers.test.ts tests/integration/p43-functions-and-objects.test.ts tests/integration/p46-transaction-sync.test.ts tests/integration/p47-collaboration-sdk.test.ts tests/integration/p48-xlsx-collaboration.test.ts tests/integration/p49-docx-collaboration.test.ts tests/integration/p50-pptx-pdf-collaboration.test.ts tests/integration/p52-collaboration-service.test.ts
 
   quality-visual-chaos:
     needs: build-and-prepare
@@ -319,6 +349,18 @@ jobs:
         with:
           name: wasmoffice-built
           path: .
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - name: Update MoonBit registry index if uncached
+        run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts
@@ -347,8 +389,78 @@ jobs:
             test-lab/.temp/shard-${{ matrix.shard }}/browser-summary.json
             test-lab/.temp/shard-${{ matrix.shard }}/blob-report
 
+  collab-services-test:
+    needs: build-and-prepare
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_USER: wasmoffice
+          POSTGRES_PASSWORD: wasmoffice_test
+          POSTGRES_DB: wasmoffice_collab
+        options: >-
+          --health-cmd "pg_isready -U wasmoffice -d wasmoffice_collab"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+      rustfs:
+        image: rustfs/rustfs:latest@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+        env:
+          RUSTFS_VOLUMES: /data
+          RUSTFS_ADDRESS: "0.0.0.0:9000"
+          RUSTFS_CONSOLE_ENABLE: "false"
+          RUSTFS_ACCESS_KEY: wasmoffice_test_key
+          RUSTFS_SECRET_KEY: wasmoffice_test_secret
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: actions/checkout@v4
+        with:
+          repository: elliothux/wasmoffice-test
+          path: test-lab
+          persist-credentials: false
+          token: ${{ secrets.TEST_LAB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasmoffice-built
+          path: .
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+      - name: Run P52 real PostgreSQL, RustFS (S3), and Redis integration tests
+        env:
+          WASMOFFICE_REQUIRE_COLLAB_SERVICES: "1"
+          WASMOFFICE_TEST_PG_URL: "postgres://wasmoffice:wasmoffice_test@postgres:5432/wasmoffice_collab"
+          WASMOFFICE_TEST_S3_ENDPOINT: "http://rustfs:9000"
+          WASMOFFICE_TEST_S3_BUCKET: "wasmoffice-collab-test"
+          WASMOFFICE_TEST_S3_ACCESS_KEY: "wasmoffice_test_key"
+          WASMOFFICE_TEST_S3_SECRET_KEY: "wasmoffice_test_secret"
+          WASMOFFICE_TEST_REDIS_URL: "redis://redis:6379"
+        run: |
+          cd test-lab
+          bun test tests/integration/p52-postgres-s3-redis.test.ts
+
   merge-and-qualify:
-    needs: [moon-tests, node-and-unit, quality-visual-chaos, browser-shards]
+    needs: [moon-tests, node-and-unit, quality-visual-chaos, browser-shards, collab-services-test]
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest

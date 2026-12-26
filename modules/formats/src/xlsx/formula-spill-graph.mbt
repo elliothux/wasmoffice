@@ -93,6 +93,9 @@ fn Calculation::calculate_spills(
     force,
     cached_spills=caches,
   )
+  if work.names.scratch.udf_eval is Some(eval) && !eval.round_calls.is_empty() {
+    return state
+  }
   let mut hints = previous.map(p => p.spills.arrays).unwrap_or(Map([]))
   if hints.is_empty() && state.spills.arrays.is_empty() {
     return state

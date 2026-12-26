@@ -18,7 +18,9 @@ fn Session::record_history(
     entry.created_media.is_empty() &&
     entry.changed_workbooks.is_empty() &&
     entry.deleted.is_empty() &&
-    entry.removed.is_empty() {
+    entry.removed.is_empty() &&
+    entry.removed_media.is_empty() &&
+    entry.before_removed == entry.after_removed {
     input_group
   } else {
     None

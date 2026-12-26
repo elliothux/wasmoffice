@@ -8,6 +8,17 @@
 
 参考关系不是整体 fork，也不是逐行翻译。优先参考功能语义、数据结构、格式兼容规则、测试样本和真实行为，再按照本项目边界实现。
 
+## 协作设计参考
+
+以下入口按实现问题组织。各阶段的对照表链接到具体源码版本、测试或官方文档。候选库需另验许可、协议互通、资源开销与目标平台。商业服务仅据公开接口描述行为。
+
+| 问题 | 阅读入口 |
+| --- | --- |
+| 增量、删除、撤销与跨语言验证 | [P46](../implemented/p46-transaction-sync.md) 对照 MoonBit Yrs、Yjs、Rust Yrs 和 Lomo |
+| 客户端、React、Node、服务端与 Provider | [P47](../implemented/p47-collaboration-sdk.md) 对照 BetterOffice、SuperDoc、Univer 和 Hocuspocus |
+| 行列身份、富文本与对象移动 | [P48](../implemented/p48-xlsx-collaboration.md)、[P49](../implemented/p49-docx-collaboration.md)、[P50](../implemented/p50-pptx-pdf-collaboration.md) 对照 ONLYOFFICE、BetterOffice、Univer、Loro 与可移动树论文 |
+| 在线选区、持久化和部署 | [P51](../implemented/p51-collaboration-ui.md)、[P52](../implemented/p52-collaboration-service.md) 对照 Awareness、各格式光标、Relay 保留日志、宿主保存和数据库合同 |
+
 ## 本地源码目录
 
 `references/` 是各环境独立准备的研究副本，目录名称与检出状态可能不同。2026-10-30 本机用于测试语料调查的实际目录见下表；部分只有 Git 元数据和按需取得的 blob，可按固定 revision 用 `git show` 读取。该环境未找到此前记录的 `references/SOURCES.json` 和 `references/README.md`，不能将它们作为必需入口。固定上游链接仍可独立使用。

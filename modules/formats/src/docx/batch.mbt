@@ -84,7 +84,10 @@ pub fn Session::clone_candidate(
   self.check_idle()
   self.check_encrypted_edit()
   let document = self.document()
-  let snapshot = self.opc.save(self.replacements(document, self.parts))
+  let snapshot = self.opc.save(
+    self.replacements(document, self.parts),
+    removed=self.removed,
+  )
   let opc = @opc.Package::open(snapshot, self.opc.budget)
   {
     opc,
@@ -93,6 +96,7 @@ pub fn Session::clone_candidate(
     document: Some(document),
     parts: self.parts.copy(),
     media: self.media.copy(),
+    removed: self.removed.copy(),
     texts: self.texts.copy(),
     main_story: None,
     selection: self.selection,

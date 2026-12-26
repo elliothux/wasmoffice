@@ -7,7 +7,8 @@ let operation_handlers : Map[
   for
     domain in [
       page_handlers, annotation_handlers, field_handlers, object_handlers, conversion_handlers,
-      redaction_handlers, p26_p28_handlers, p31_p35_handlers, p36_handlers,
+      redaction_handlers, p26_p28_handlers, p31_p35_handlers, p36_handlers, p40_handlers,
+      p41_handlers, p43_object_handlers,
     ] {
     for name, handler in domain {
       handlers[name] = handler

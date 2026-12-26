@@ -34,7 +34,7 @@ pub fn detect_format(
         .and_then(Value::as_str)
         .unwrap_or("unknown");
     Format::from_str_name(raw_fmt)
-        .filter(|f| *f != Format::Inspect)
+        .filter(|f| !matches!(f, Format::Inspect | Format::Importer))
         .ok_or_else(|| {
             CliError::input(
                 "unsupported-format",

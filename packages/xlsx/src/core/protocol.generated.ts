@@ -25,6 +25,13 @@ import type {
   ProtocolTargetReaderRequest,
   ProtocolTemplateSchemaField,
   ProtocolDocumentOutlineResult,
+  ProtocolCustomObjectListResult,
+  ProtocolCustomObjectDeleteResult,
+  ProtocolListCustomObjectsRequest,
+  ProtocolDeleteCustomObjectRequest,
+  ProtocolUpsertCustomObjectRequest,
+  ProtocolCustomObjectMutationResult,
+  ProtocolDuplicateCustomObjectRequest,
   ProtocolOperationMeta,
 } from "@wasmoffice/wasm/protocol-manifest";
 
@@ -53,6 +60,12 @@ export interface ProtocolBindExternalWorkbookXlsxRequest {
   readonly revision: number;
   readonly name: string;
   readonly bytes: (Uint8Array | null);
+}
+
+export interface ProtocolCancelXlsxUdfCalculationRequest {
+  readonly revision: number;
+  readonly generation: number;
+  readonly sessionId?: string | undefined;
 }
 
 export interface ProtocolCaptureDrawingXlsxRequest {
@@ -408,6 +421,11 @@ export interface ProtocolInspectXlsxFullResult {
   readonly diagnosticsTruncated: boolean;
 }
 
+export interface ProtocolListXlsxFunctionsRequest {
+  readonly revision?: number | undefined;
+  readonly namespace?: string | undefined;
+}
+
 export interface ProtocolNavigateXlsxRequest {
   readonly revision: number;
   readonly direction: string;
@@ -494,6 +512,12 @@ export interface ProtocolReadXlsxScopeRequest {
 export interface ProtocolRecalculateXlsxRequest {
   readonly revision: number;
   readonly date?: string | undefined;
+  readonly replayUdfInputs?: readonly (ProtocolXlsxUdfReplayInput)[] | undefined;
+}
+
+export interface ProtocolRegisterXlsxFunctionsRequest {
+  readonly revision?: number | undefined;
+  readonly functions: readonly (ProtocolXlsxUdfFunctionInput)[];
 }
 
 export interface ProtocolRenderXlsxTargetRequest {
@@ -538,12 +562,21 @@ export interface ProtocolReplaceXlsxRequest {
   readonly acceptWarnings: boolean;
   readonly date?: string | undefined;
   readonly rich?: ProtocolReplaceXlsxRichText | undefined;
+  readonly replayUdfInputs?: readonly (ProtocolXlsxUdfReplayInput)[] | undefined;
 }
 
 export interface ProtocolReplaceXlsxRichText {
   readonly start: number;
   readonly end: number;
   readonly patch?: unknown | undefined;
+}
+
+export interface ProtocolResumeXlsxUdfCalculationRequest {
+  readonly revision: number;
+  readonly generation: number;
+  readonly sessionId?: string | undefined;
+  readonly results: readonly (ProtocolXlsxUdfCallResultInput)[];
+  readonly replayUdfInputs?: readonly (ProtocolXlsxUdfReplayInput)[] | undefined;
 }
 
 export interface ProtocolRotateDrawingXlsxRequest {
@@ -649,6 +682,14 @@ export interface ProtocolSetXlsxFormulaRequest {
   readonly formula: string;
 }
 
+export interface ProtocolSetXlsxUdfCachePolicyRequest {
+  readonly revision?: number | undefined;
+  readonly allowPersistentCache?: boolean | undefined;
+  readonly modelConfigHash?: string | undefined;
+  readonly permissionScope?: string | undefined;
+  readonly budgets?: ProtocolXlsxUdfBudgetsInput | undefined;
+}
+
 export interface ProtocolSlicerGestureXlsxRequest {
   readonly revision: number;
   readonly layout: number;
@@ -697,6 +738,13 @@ export interface ProtocolTimelineGestureXlsxRequest {
   readonly y: number;
   readonly commit: boolean;
   readonly profile: Readonly<Record<string, string>>;
+}
+
+export interface ProtocolUnregisterXlsxFunctionsRequest {
+  readonly revision?: number | undefined;
+  readonly namespace?: string | undefined;
+  readonly names?: readonly (string)[] | undefined;
+  readonly all?: boolean | undefined;
 }
 
 export interface ProtocolViewportXlsxRequest {
@@ -1469,6 +1517,121 @@ export interface ProtocolXlsxTimelines {
   readonly items: readonly (unknown)[];
 }
 
+export interface ProtocolXlsxUdfBudgetsInfo {
+  readonly maxFunctions: number;
+  readonly maxCallsPerRound: number;
+  readonly maxInputCells: number;
+  readonly maxResultMatrixCells: number;
+  readonly maxPendingBytes: number;
+}
+
+export interface ProtocolXlsxUdfBudgetsInput {
+  readonly maxFunctions?: number | undefined;
+  readonly maxCallsPerRound?: number | undefined;
+  readonly maxInputCells?: number | undefined;
+  readonly maxResultMatrixCells?: number | undefined;
+  readonly maxPendingBytes?: number | undefined;
+}
+
+export interface ProtocolXlsxUdfCachePolicyInfo {
+  readonly allowPersistentCache: boolean;
+  readonly modelConfigHash: string;
+  readonly permissionScope: string;
+  readonly budgets: ProtocolXlsxUdfBudgetsInfo;
+}
+
+export interface ProtocolXlsxUdfCalculationResult {
+  readonly status: string;
+  readonly sessionId: string;
+  readonly revision: number;
+  readonly generation: number;
+  readonly round: number;
+  readonly calls?: readonly (ProtocolXlsxUdfPendingCall)[] | undefined;
+  readonly query?: unknown | undefined;
+}
+
+export interface ProtocolXlsxUdfCallResultInput {
+  readonly callId: string;
+  readonly result: ProtocolXlsxUdfResultInput;
+}
+
+export interface ProtocolXlsxUdfCancelResult {
+  readonly cancelled: boolean;
+  readonly revision: number;
+  readonly generation: number;
+}
+
+export interface ProtocolXlsxUdfFunctionInfo {
+  readonly format: string;
+  readonly namespace: string;
+  readonly name: string;
+  readonly qualifiedName: string;
+  readonly version: string;
+  readonly minArgs: number;
+  readonly maxArgs: number;
+  readonly variadic: boolean;
+  readonly acceptRanges: boolean;
+  readonly returnKind: string;
+  readonly volatile: boolean;
+  readonly allowPersistentCache: boolean;
+  readonly description: string;
+  readonly params: readonly (ProtocolXlsxUdfParamInput)[];
+}
+
+export interface ProtocolXlsxUdfFunctionInput {
+  readonly format?: string | undefined;
+  readonly namespace: string;
+  readonly name: string;
+  readonly version: string;
+  readonly minArgs: number;
+  readonly maxArgs: number;
+  readonly variadic?: boolean | undefined;
+  readonly acceptRanges?: boolean | undefined;
+  readonly returnKind: string;
+  readonly volatile?: boolean | undefined;
+  readonly allowPersistentCache?: boolean | undefined;
+  readonly hasImplementation?: boolean | undefined;
+  readonly description?: string | undefined;
+  readonly params?: readonly (ProtocolXlsxUdfParamInput)[] | undefined;
+}
+
+export interface ProtocolXlsxUdfFunctionListResult {
+  readonly registryEpoch: number;
+  readonly functions: readonly (ProtocolXlsxUdfFunctionInfo)[];
+  readonly policy: ProtocolXlsxUdfCachePolicyInfo;
+}
+
+export interface ProtocolXlsxUdfParamInput {
+  readonly name: string;
+  readonly description?: string | undefined;
+  readonly optional?: boolean | undefined;
+  readonly acceptRange?: boolean | undefined;
+}
+
+export interface ProtocolXlsxUdfPendingCall {
+  readonly callId: string;
+  readonly namespace: string;
+  readonly name: string;
+  readonly version: string;
+  readonly originCell: string;
+  readonly sheetId: string;
+  readonly args: readonly (unknown)[];
+  readonly volatile: boolean;
+  readonly cacheKey: string;
+}
+
+export interface ProtocolXlsxUdfReplayInput {
+  readonly callId?: string | undefined;
+  readonly cacheKey?: string | undefined;
+  readonly result: ProtocolXlsxUdfResultInput;
+}
+
+export interface ProtocolXlsxUdfResultInput {
+  readonly kind: string;
+  readonly value?: unknown | undefined;
+  readonly rows?: readonly (readonly (unknown)[])[] | undefined;
+}
+
 export interface ProtocolXlsxViewInfo {
   readonly gridLines: boolean;
   readonly headings: boolean;
@@ -1583,6 +1746,7 @@ export const xlsxPublicOperations = [
   "formulaAssistXlsx",
   "frameXlsxTimeline",
   "insertPictureXlsx",
+  "listXlsxFunctions",
   "rotateDrawingXlsx",
   "selectDrawingXlsx",
   "setXlsxChartColor",
@@ -1601,10 +1765,19 @@ export const xlsxPublicOperations = [
   "insertRangeXlsxChart",
   "searchXlsxStructured",
   "exportXlsxDocumentPdf",
+  "listXlsxCustomObjects",
+  "registerXlsxFunctions",
+  "setXlsxUdfCachePolicy",
   "xlsxPageGeometryIndex",
+  "deleteXlsxCustomObject",
+  "upsertXlsxCustomObject",
   "numberFormatSamplesXlsx",
+  "unregisterXlsxFunctions",
   "bindExternalWorkbookXlsx",
+  "cancelXlsxUdfCalculation",
   "drawingFragmentImageXlsx",
+  "resumeXlsxUdfCalculation",
+  "duplicateXlsxCustomObject",
 ] as const;
 
 export type XlsxPublicOperation = (typeof xlsxPublicOperations)[number];
@@ -1761,6 +1934,7 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   formulaAssistXlsx: { wire: "formulaAssistXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "FormulaAssistXlsxRequest", result: "XlsxFormulaAssist", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   frameXlsxTimeline: { wire: "frameXlsxTimeline", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "XlsxAnalysisFrameRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   insertPictureXlsx: { wire: "insertPictureXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertPictureXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "JsonValue" },
+  listXlsxFunctions: { wire: "listXlsxFunctions", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ListXlsxFunctionsRequest", result: "XlsxUdfFunctionListResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   readerMetricsXlsx: { wire: "readerMetricsXlsx", visibility: "InternalTransport", access: "Lifecycle", revision: "NoRevision", batchable: false, request: "EmptyRequest", result: "ReaderMetricsResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   rotateDrawingXlsx: { wire: "rotateDrawingXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "RotateDrawingXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   selectDrawingXlsx: { wire: "selectDrawingXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "SelectDrawingXlsxRequest", result: "XlsxDrawingSelection", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
@@ -1782,10 +1956,19 @@ export const xlsxOperationMeta: Readonly<Record<XlsxPublicOperation | XlsxIntern
   insertRangeXlsxChart: { wire: "insertRangeXlsxChart", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "InsertRangeXlsxChartRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   searchXlsxStructured: { wire: "searchXlsxStructured", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SearchXlsxStructuredRequest", result: "SearchXlsxStructuredResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   exportXlsxDocumentPdf: { wire: "exportXlsxDocumentPdf", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ExportXlsxDocumentPdfRequest", result: "XlsxPdfOutputResult", typedRequest: true, typedResult: true, attachments: [], decode: "DirectOutputBytes" },
+  listXlsxCustomObjects: { wire: "listXlsxCustomObjects", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ListCustomObjectsRequest", result: "CustomObjectListResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  registerXlsxFunctions: { wire: "registerXlsxFunctions", visibility: "PublicCommand", access: "Mutating", revision: "OptionalRevision", batchable: false, request: "RegisterXlsxFunctionsRequest", result: "XlsxUdfFunctionListResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  setXlsxUdfCachePolicy: { wire: "setXlsxUdfCachePolicy", visibility: "PublicCommand", access: "Mutating", revision: "OptionalRevision", batchable: false, request: "SetXlsxUdfCachePolicyRequest", result: "XlsxUdfCachePolicyInfo", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   xlsxPageGeometryIndex: { wire: "xlsxPageGeometryIndex", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "XlsxPageGeometryIndexRequest", result: "PageGeometryIndex", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  deleteXlsxCustomObject: { wire: "deleteXlsxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DeleteCustomObjectRequest", result: "CustomObjectDeleteResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  upsertXlsxCustomObject: { wire: "upsertXlsxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "UpsertCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "JsonValue" },
   numberFormatSamplesXlsx: { wire: "numberFormatSamplesXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "NumberFormatSamplesXlsxRequest", result: "XlsxNumberFormatSamples", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  unregisterXlsxFunctions: { wire: "unregisterXlsxFunctions", visibility: "PublicCommand", access: "Mutating", revision: "OptionalRevision", batchable: false, request: "UnregisterXlsxFunctionsRequest", result: "XlsxUdfFunctionListResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   bindExternalWorkbookXlsx: { wire: "bindExternalWorkbookXlsx", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "BindExternalWorkbookXlsxRequest", result: "XlsxQuery", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "externalWorkbookBytes" }], decode: "JsonValue" },
+  cancelXlsxUdfCalculation: { wire: "cancelXlsxUdfCalculation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "CancelXlsxUdfCalculationRequest", result: "XlsxUdfCancelResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   drawingFragmentImageXlsx: { wire: "drawingFragmentImageXlsx", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "DrawingFragmentImageXlsxRequest", result: "XlsxDrawingImage", typedRequest: true, typedResult: true, attachments: [], decode: "OutputBytesField(\"bytes\")" },
+  resumeXlsxUdfCalculation: { wire: "resumeXlsxUdfCalculation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ResumeXlsxUdfCalculationRequest", result: "XlsxUdfCalculationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  duplicateXlsxCustomObject: { wire: "duplicateXlsxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DuplicateCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
 };
 
 export interface ProtocolXlsxRequestMap {
@@ -1880,6 +2063,7 @@ export interface ProtocolXlsxRequestMap {
   readonly formulaAssistXlsx: ProtocolFormulaAssistXlsxRequest;
   readonly frameXlsxTimeline: ProtocolXlsxAnalysisFrameRequest;
   readonly insertPictureXlsx: ProtocolInsertPictureXlsxRequest;
+  readonly listXlsxFunctions: ProtocolListXlsxFunctionsRequest;
   readonly readerMetricsXlsx: ProtocolEmptyRequest;
   readonly rotateDrawingXlsx: ProtocolRotateDrawingXlsxRequest;
   readonly selectDrawingXlsx: ProtocolSelectDrawingXlsxRequest;
@@ -1901,10 +2085,19 @@ export interface ProtocolXlsxRequestMap {
   readonly insertRangeXlsxChart: ProtocolInsertRangeXlsxChartRequest;
   readonly searchXlsxStructured: ProtocolSearchXlsxStructuredRequest;
   readonly exportXlsxDocumentPdf: ProtocolExportXlsxDocumentPdfRequest;
+  readonly listXlsxCustomObjects: ProtocolListCustomObjectsRequest;
+  readonly registerXlsxFunctions: ProtocolRegisterXlsxFunctionsRequest;
+  readonly setXlsxUdfCachePolicy: ProtocolSetXlsxUdfCachePolicyRequest;
   readonly xlsxPageGeometryIndex: ProtocolXlsxPageGeometryIndexRequest;
+  readonly deleteXlsxCustomObject: ProtocolDeleteCustomObjectRequest;
+  readonly upsertXlsxCustomObject: ProtocolUpsertCustomObjectRequest;
   readonly numberFormatSamplesXlsx: ProtocolNumberFormatSamplesXlsxRequest;
+  readonly unregisterXlsxFunctions: ProtocolUnregisterXlsxFunctionsRequest;
   readonly bindExternalWorkbookXlsx: ProtocolBindExternalWorkbookXlsxRequest;
+  readonly cancelXlsxUdfCalculation: ProtocolCancelXlsxUdfCalculationRequest;
   readonly drawingFragmentImageXlsx: ProtocolDrawingFragmentImageXlsxRequest;
+  readonly resumeXlsxUdfCalculation: ProtocolResumeXlsxUdfCalculationRequest;
+  readonly duplicateXlsxCustomObject: ProtocolDuplicateCustomObjectRequest;
 }
 
 export interface ProtocolXlsxResultMap {
@@ -1999,6 +2192,7 @@ export interface ProtocolXlsxResultMap {
   readonly formulaAssistXlsx: ProtocolXlsxFormulaAssist;
   readonly frameXlsxTimeline: ProtocolXlsxQuery;
   readonly insertPictureXlsx: ProtocolXlsxQuery;
+  readonly listXlsxFunctions: ProtocolXlsxUdfFunctionListResult;
   readonly readerMetricsXlsx: ProtocolReaderMetricsResult;
   readonly rotateDrawingXlsx: ProtocolXlsxQuery;
   readonly selectDrawingXlsx: ProtocolXlsxDrawingSelection;
@@ -2020,10 +2214,19 @@ export interface ProtocolXlsxResultMap {
   readonly insertRangeXlsxChart: ProtocolXlsxQuery;
   readonly searchXlsxStructured: ProtocolSearchXlsxStructuredResult;
   readonly exportXlsxDocumentPdf: Uint8Array;
+  readonly listXlsxCustomObjects: ProtocolCustomObjectListResult;
+  readonly registerXlsxFunctions: ProtocolXlsxUdfFunctionListResult;
+  readonly setXlsxUdfCachePolicy: ProtocolXlsxUdfCachePolicyInfo;
   readonly xlsxPageGeometryIndex: ProtocolPageGeometryIndex;
+  readonly deleteXlsxCustomObject: ProtocolCustomObjectDeleteResult;
+  readonly upsertXlsxCustomObject: ProtocolCustomObjectMutationResult;
   readonly numberFormatSamplesXlsx: ProtocolXlsxNumberFormatSamples;
+  readonly unregisterXlsxFunctions: ProtocolXlsxUdfFunctionListResult;
   readonly bindExternalWorkbookXlsx: ProtocolXlsxQuery;
+  readonly cancelXlsxUdfCalculation: ProtocolXlsxUdfCancelResult;
   readonly drawingFragmentImageXlsx: ProtocolXlsxDrawingImage;
+  readonly resumeXlsxUdfCalculation: ProtocolXlsxUdfCalculationResult;
+  readonly duplicateXlsxCustomObject: ProtocolCustomObjectMutationResult;
 }
 
 export type ProtocolXlsxPublicCommand = {

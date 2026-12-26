@@ -44,6 +44,26 @@ async fn main {
   ])
   .output()
   .check()
+  if @fs.exists("packages/wasm/dist/collaboration.wasm") {
+    @shell.Cmd("cp", [
+      "packages/wasm/dist/collaboration.wasm", "examples/web-sdk/dist/collaboration.wasm",
+    ])
+    .output()
+    .check()
+  }
+  for family in ["odf", "xml-packages", "publication", "legacy", "iwork"] {
+    @shell.Cmd("cp", [
+      "packages/wasm/dist/" + family + "-import.wasm",
+      "examples/web-sdk/dist/" + family + "-import.wasm",
+    ])
+    .output()
+    .check()
+  }
+  @shell.Cmd("cp", [
+    "packages/wasm/dist/asset-manifest.json", "examples/web-sdk/dist/asset-manifest.json",
+  ])
+  .output()
+  .check()
   @shell.Cmd("cp", [
     "packages/wasm/dist/adobe-cmaps.LICENSE", "examples/web-sdk/dist/adobe-cmaps.LICENSE",
   ])

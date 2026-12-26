@@ -21,6 +21,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/base64",
   "moonbit-community/ucd",
+  "moonbitlang/x/crypto",
 }
 
 import {

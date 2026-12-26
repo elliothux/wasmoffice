@@ -42,6 +42,11 @@ impl Session {
                     "Use inspect_bytes/inspect_path for Inspect sessions",
                 ));
             }
+            Format::Importer => {
+                return Err(HostError::invalid_arg(
+                    "Use import_external_bytes for Importer sessions",
+                ));
+            }
             Format::Docx => {
                 let budget = self.call_json(&json!({ "operation": "budget" }), &[])?;
                 let mut req = json!({
@@ -163,8 +168,11 @@ impl Session {
         check_output_path(None, dest, options.force)?;
         let format = self.format();
         let (begin_req, pull_op, cancel_op) = match format {
-            Format::Inspect => {
-                return Err(HostError::invalid_arg("Inspect session cannot be saved"));
+            Format::Inspect | Format::Importer => {
+                return Err(HostError::invalid_arg(format!(
+                    "{} session cannot be saved",
+                    format.as_str()
+                )));
             }
             Format::Docx => (
                 json!({ "operation": "beginDocxStream" }),

@@ -187,7 +187,6 @@ export const koHomeMessages: HomeMessages = {
         description:
           "여러 작업을 원자 단위로 커밋·실행 취소하며 플러그인 등록, 커스텀 임베드, 무손실 폴백 읽고 쓰기를 제공합니다.",
         accentColor: "#fb923c",
-        wip: true,
       },
       {
         id: "ai",
@@ -195,7 +194,6 @@ export const koHomeMessages: HomeMessages = {
         description:
           "CLI와 MCP 권한 도구를 기본 제공해 문서 감사, 변경 드라이런, 승인 후 원자적 반영을 지원합니다.",
         accentColor: "#c084fc",
-        wip: true,
       },
       {
         id: "collab",
@@ -203,7 +201,6 @@ export const koHomeMessages: HomeMessages = {
         description:
           "트랜잭션 로그 동기화, 재연결 복구, 오프라인 동시 병합으로 협업 맥락과 개인 실행 취소 스택을 유지합니다.",
         accentColor: "#f59e0b",
-        wip: true,
       },
       {
         id: "formats",
@@ -218,7 +215,6 @@ export const koHomeMessages: HomeMessages = {
         description:
           "구조적 차이를 정밀하게 추출하고 변경 내용 추적, 댓글 스레드, 콘텐츠 컨트롤을 완벽히 지원합니다.",
         accentColor: "#818cf8",
-        wip: true,
       },
       {
         id: "security",
@@ -226,7 +222,6 @@ export const koHomeMessages: HomeMessages = {
         description:
           "단순 덮기 대신 민감한 텍스트와 이미지를 물리적으로 제거하며 PDF 서명 검증 범위 검사와 증분 서명을 지원합니다.",
         accentColor: "#f87171",
-        wip: true,
       },
       {
         id: "providers",
@@ -234,7 +229,6 @@ export const koHomeMessages: HomeMessages = {
         description:
           "OCR 검색화, 문법 교정, 인용 관리, 호스팅 폰트 자산을 유연하게 연결하는 표준 Provider 인터페이스를 제공합니다.",
         accentColor: "#f472b6",
-        wip: true,
       },
     ],
   },

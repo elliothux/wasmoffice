@@ -13,48 +13,51 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 | WebView2, Safari, WKWebView | **Unverified** | No host-specific verification or support claim yet |
 | Firefox | Out of scope | No maintained test matrix |
 | Standalone native CLI | Implemented in repo (P37) | Binary release not yet published |
-| Go / Rust / Python / Swift bindings | Planned (P44) | Built on the same MoonBit core + native C ABI |
+| Rust / Python / Go / Java / .NET / Dart bindings | Implemented in repo (P44) | Verified on Linux x86_64 against `libwasmoffice_native.so`; registry packages not yet published |
+| Swift bindings | Unverified (P44) | Source and SPM manifest present; no Swift toolchain on Linux |
+| `<wasmoffice-editor>` custom element | Verified in Chromium (P45) | GPUI and Flutter prototypes remain `defer` (headless Linux only) |
 
 ## Build & Protocol Constraints
 
-- **Per-format Wasm budget**: Each `<format>.wasm` optimized with `moon-wasm-opt -Oz` is hard-capped at `16 MiB` (16,777,216 B); `inspect.wasm` is capped at `4 MiB` (4,194,304 B).
-- **Protocol surface**: 418 operations (355 public + 63 internal), all `typedRequest: true`.
+- **Per-format Wasm budget**: Each `<format>.wasm` optimized with `moon-wasm-opt -Oz` is hard-capped at `16 MiB` (16,777,216 B); `inspect.wasm`, `collaboration.wasm`, and each of the 5 `*-import.wasm` modules are capped at `4 MiB` (4,194,304 B).
+- **Protocol surface**: 512 logical operations (449 public + 63 internal), all `typedRequest: true`.
 - **ABI version**: Currently **ABI 19** (`js-string` plus 64 KiB linear memory scratchpad chunking).
 - **Localization**: Default editor UI ships `zh-CN` and `en-US`; the website and examples support five locales (`en`, `zh`, `ja`, `ko`, `es`), and docs support `en` and `zh` (other locales fall back to `en`).
 
 ## Current Wasm Engine Sizes
 
-The exact byte counts below are the **published Linux `0.0.3` sizes** from `@wasmoffice/wasm@0.0.3` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json` (verified byte-for-byte). They represent Wasm artifact sizes, distinct from each npm package's `unpackedSize`.
+The table below lists the **pre-release Linux `0.0.4` candidate sizes** (to be updated with published `@wasmoffice/wasm@0.0.4` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json` values after release). Prior published `0.0.3` baseline sizes remain archived in `docs/releases/0.0.3.md`.
 
-| Artifact | Size (Bytes) | Size | Hard Budget |
-| --- | --- | --- | --- |
-| `docx.wasm` | 5,353,107 | 5.11 MiB | 16 MiB (16,777,216 B) |
-| `xlsx.wasm` | 4,718,632 | 4.50 MiB | 16 MiB (16,777,216 B) |
-| `pptx.wasm` | 5,194,125 | 4.95 MiB | 16 MiB (16,777,216 B) |
-| `pdf.wasm` | 8,862,369 | 8.45 MiB | 16 MiB (16,777,216 B) |
-| `inspect.wasm` | 217,677 | 212.6 KiB | 4 MiB (4,194,304 B) |
+| Artifact | Size (Bytes) | Hard Budget |
+| --- | ---: | ---: |
+| `docx.wasm` | 5,454,544 | 16 MiB (16,777,216 B) |
+| `xlsx.wasm` | 4,810,045 | 16 MiB (16,777,216 B) |
+| `pptx.wasm` | 5,254,680 | 16 MiB (16,777,216 B) |
+| `pdf.wasm` | 8,988,653 | 16 MiB (16,777,216 B) |
+| `inspect.wasm` | 264,135 | 4 MiB (4,194,304 B) |
+| `collaboration.wasm` | 440,106 | 4 MiB (4,194,304 B) |
+| `odf-import.wasm` | 255,612 | 4 MiB (4,194,304 B) |
+| `xml-packages-import.wasm` | 224,069 | 4 MiB (4,194,304 B) |
+| `publication-import.wasm` | 217,175 | 4 MiB (4,194,304 B) |
+| `legacy-import.wasm` | 331,678 | 4 MiB (4,194,304 B) |
+| `iwork-import.wasm` | 194,047 | 4 MiB (4,194,304 B) |
 
-## Working-Tree P25–P30 Verification Status
+## Verification & Scope Summary
 
-- **Verified in local working tree**:
-  - **Node.js `26.15.1` (ESM)**: Verified 24/24 P25–P29 checks and isolated `.tgz` tarball install (0 symlinks, 4-format round-trip, `examples/node-sdk` typecheck OK). `inspect(filePath, { maxBytes })` follows `NodeOpenOptions.maxBytes` (hard limit for non-ranged reads; files above threshold switch to ranged reads bounded by `budget.maxReadBytes`).
-  - **Bun `1.5.0`**: Verified 24/24 P25–P29 checks (`probeRuntime` reports `runtime.kind: "bun"`, identical 24/24 pass to Node.js `26.15.1`). Browser, bundler, and production app integration are not yet claimed beyond the headless server suite.
-  - **Browser (`Google Chrome 158.0.8127.36`) + React `19.3.1` + Vite `8.3.5`**: Verified from isolated local `.tgz` tarballs (0 symlinks, 20 assets copied by `wasmoffice-assets`, negative manifest/font checks rejected, `OfficeViewer` read-only blocks save/edit and fetches `inspect.wasm` + `docx.wasm` only, `OfficeEditor` switches DOCX -> XLSX -> PDF cleanly with 0 console/page errors, `reveal()` highlight renders and `Escape` clears it).
-  - **Core capabilities**: Node.js `inspect` and `openDocument` format detection; pure-CPU headless `render`, `renderThumbnail`, and `renderPages`; streaming `blocks`, `rows`, and `searchText` APIs plus `DocumentLocation` navigation; `probeRuntime`, unified React `OfficeEditor` / `OfficeViewer`, and 4-format `reveal()`; `host-bridge` bindings and ZIP64 stream writer.
-- **Verified in `test-lab/` (`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`)**:
-  - **Environment**: Playwright Chromium `153.0.8010.12`, `xmllint 20914`, `qpdf 11.9.0`, `pdftotext 24.02.0`, `ffmpeg`.
-  - **Unit & integration suites passed**: `p21-protocol-generator` (3/3, 438 ops), `engine-loader` / `worker-output` / `command-queue` / `editor-store` (all passed), `node-sdk` (7/7), `node-sdk-regressions` (7/7), `ui-package` (3/3, 3109 expect calls), `p24-local-delivery` (5/5), `p25-p29-sdk` (5/5, 334 expect calls), `p30-distribution` (3/3, 71 expect calls).
-  - **Playwright Chromium suites passed**: `p26-p30-unified-sdk` (4/4), `p24-cross-end-delivery` (6/6), `p23-sdk-lifecycle` (7/7), `p23-regressions` (3/3), `react-sdk` (2/2), `sdk-deployment` (2/2), `p15-2-stream` (4/4), `p15-http-range` (6/6), `wasmoffice-p15-4-checkpoint` (5/5), `wasmoffice-p15-4-crash-replay` (12/12).
-  - **Static checks passed**: `typecheck` (0 errors), `lint` (1128 files, 0 warnings/errors), `format:check`, `check:lines`.
-  - **Regressions caught and fixed**: `packages/ui/src/singleton.ts` (`globalThis` singleton guard restored for Node/SSR) and `packages/node/src/pool.ts` (P22 `close()` queue drain restored).
+- **Verified in `0.0.4` candidate**:
+  - P40–P43 host providers, PDF signature verification & incremental signing, 23 external format importers (5 on-demand Wasm modules), XLSX batched UDFs, and four-format custom objects.
+  - P44 native C ABI bindings (Rust, Python, Go, Java 21 FFM, .NET 10, Dart FFI) on Linux x86_64 (`libwasmoffice_native.so`).
+  - P45 `<wasmoffice-editor>` custom element in Chromium (Vanilla, Vue, Svelte harnesses).
+  - P46–P52 real-time collaboration: `bobzhang/yrs@0.1.7`, WOCB v1 framing, zero-dependency `@wasmoffice/collaboration` & `@wasmoffice/collaboration-server`, per-format merging, React collaboration UI, and real PostgreSQL 17 + RustFS v1.1.0 (S3) + Redis 7 Docker/CI verification.
 - **Unexecuted / deferred / out of scope**:
-  - Full private loop (`bun run test`) and external upstream corpus originals.
   - `WebView2`, `Safari`, `WKWebView`, and Bun browser/bundler app integration.
-  - `mooncakes` `wasmoffice/bridge` publishing (depends on 5 private internal modules).
-  - Cloudflare deploy and non-npm distribution channels beyond `0.0.3`.
-  - Reader-side ZIP64 data-descriptor guard in `modules/core/src/archive/package.mbt`.
+  - Swift binding verification on macOS/iOS/Linux Swift toolchain.
+  - GPUI and Flutter host prototypes (`defer` pending GPU/mobile device verification).
+  - Non-npm distribution channels (native CLI binaries, `crates.io`, PyPI, Maven, NuGet, `pub.dev`) and `mooncakes` updates beyond `0.0.2`.
+  - Multi-region HA PostgreSQL/S3/Redis clusters and hardware power-loss durability tests.
 
 ## Explicitly Out of Scope (Current)
 
-- VBA macro execution and legacy binary formats (`.doc` / `.xls` / `.ppt`).
-- OCR (P40), PDF certificate verification/signing (P41), and real-time multi-user sync (P46 / P47).
+- VBA macro execution (legacy `.doc` / `.xls` / `.ppt` support best-effort import via on-demand `legacy-import.wasm`).
+- Built-in remote OCR, proofing, Zotero, KMS/HSM, or OCSP/CRL services (hosts inject their own providers, signers, and verifiers).
+- Collaborative editing of PDF body text, page reordering/rotation, signing, and redaction (blocked during shared sessions).

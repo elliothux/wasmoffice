@@ -4,6 +4,7 @@ import {
   "wasmoffice/formats/pdf-convert" @convert,
   "wasmoffice/layout",
   "wasmoffice/bridge/common",
+  "wasmoffice/protocol/common" @proto_common,
   "wasmoffice/protocol/pdf" @proto,
   "wasmoffice/sdk/host" @sdk_host,
 }

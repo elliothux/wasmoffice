@@ -1,0 +1,42 @@
+///|
+fn p41_operations() -> Array[@common.OperationSpec] {
+  [
+    fop(
+      "inspectPdfSignatures",
+      "InspectPdfSignaturesRequest",
+      "PdfSignatureReportResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "extractPdfSignatureMaterial",
+      "ExtractPdfSignatureMaterialRequest",
+      "ExtractPdfSignatureMaterialResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "preparePdfIncrementalSign",
+      "PreparePdfIncrementalSignRequest",
+      "PreparePdfIncrementalSignResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "commitPdfIncrementalSign",
+      "CommitPdfIncrementalSignRequest",
+      "CommitPdfIncrementalSignResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+      attachments=[{ field: "signatureDer", limit: "fileBytes", }],
+      decode=OutputBytesField("bytes"),
+    ),
+    fop(
+      "cancelPdfIncrementalSign",
+      "CancelPdfIncrementalSignRequest",
+      "CancelPdfIncrementalSignResult",
+      access=Mutating,
+      revision=OptionalRevision,
+    ),
+  ]
+}

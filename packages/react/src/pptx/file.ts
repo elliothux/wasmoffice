@@ -137,7 +137,7 @@ export async function prepareFile(
       ...(originalBytes ? { originalBytes } : {}),
       profile: Object.freeze({ ...profile }),
       originalName: document.name,
-      imported: false,
+      imported: pinned?.imported === true,
       draftCanSave: true,
       cancelDraft: () => opened.editor.notes.cancel(),
       navigate: (index) => {

@@ -12,6 +12,7 @@ import { xlsxWhatIfCommands } from "./xlsx-what-if.js";
 import { xlsxP26P28Commands } from "./xlsx-p26-p28.js";
 import { xlsxP31P35Commands } from "./xlsx-p31-p35.js";
 import { xlsxP36Commands } from "./xlsx-p36.js";
+import { xlsxP43Commands } from "./xlsx-p43.js";
 import {
   expandXlsxViewport,
   type CompactXlsxViewport,
@@ -26,6 +27,7 @@ export const xlsxCommands = {
   ...xlsxP26P28Commands,
   ...xlsxP31P35Commands,
   ...xlsxP36Commands,
+  ...xlsxP43Commands,
 };
 
 export type XlsxCommand = {

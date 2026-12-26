@@ -1,0 +1,17 @@
+import {
+  "wasmoffice/core/archive",
+  "wasmoffice/core/failure",
+  "wasmoffice/core/xml",
+  "wasmoffice/importers/common",
+  "moonbitlang/core/compress/flate",
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "wasmoffice/core/opc",
+  "wasmoffice/core/probe",
+} for "wbtest"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/compress/flate" ],
+)

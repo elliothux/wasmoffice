@@ -23,4 +23,5 @@ Try it live: [Product Pitch Deck Editor](/en/examples/pptx/product-pitch/).
 
 ## Current Boundaries
 
-- Certain complex transitions, audio/video codecs, and legacy binary `.ppt` files are outside current scope.
+- Legacy binary `.ppt` files support best-effort import via on-demand `legacy-import.wasm` (P42); certain complex transitions and audio/video codecs remain outside current scope.
+- Custom embedded objects (P43) and real-time object/slide collaboration (P50) are opt-in.

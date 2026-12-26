@@ -26,8 +26,26 @@ import type {
   ProtocolRecoveryStepRequest,
   ProtocolTemplateSchemaField,
   ProtocolDocumentOutlineResult,
+  ProtocolCustomObjectListResult,
+  ProtocolCustomObjectDeleteResult,
+  ProtocolListCustomObjectsRequest,
+  ProtocolDeleteCustomObjectRequest,
+  ProtocolUpsertCustomObjectRequest,
+  ProtocolCustomObjectMutationResult,
+  ProtocolDuplicateCustomObjectRequest,
   ProtocolOperationMeta,
 } from "@wasmoffice/wasm/protocol-manifest";
+
+export interface ProtocolApplyDocxProofingSuggestionRequest {
+  readonly revision: number;
+  readonly paragraphId: number;
+  readonly startUtf16: number;
+  readonly endUtf16: number;
+  readonly originalText: string;
+  readonly replacement: string;
+  readonly trackAuthor?: string | undefined;
+  readonly trackDate?: string | undefined;
+}
 
 export interface ProtocolAuditDocxRequest {
   readonly revision: number;
@@ -524,6 +542,84 @@ export interface ProtocolDocxPosition {
   readonly frameStart?: number | undefined;
 }
 
+export interface ProtocolDocxProofingConflictGroup {
+  readonly groupId: string;
+  readonly paragraphId: number;
+  readonly startUtf16: number;
+  readonly endUtf16: number;
+  readonly suggestionIds: readonly (string)[];
+}
+
+export interface ProtocolDocxProofingDuplicate {
+  readonly id: string;
+  readonly duplicateOf: string;
+}
+
+export interface ProtocolDocxProofingFragment {
+  readonly fragmentId: string;
+  readonly story: string;
+  readonly part: string;
+  readonly paragraphId: number;
+  readonly path: readonly (number)[];
+  readonly language: string;
+  readonly text: string;
+  readonly docStartUtf16: number;
+  readonly docEndUtf16: number;
+  readonly segments: readonly (ProtocolDocxProofingOffsetSegment)[];
+  readonly editable: boolean;
+  readonly protectedReason: string;
+}
+
+export interface ProtocolDocxProofingFragmentAnchor {
+  readonly fragmentId: string;
+  readonly paragraphId: number;
+  readonly segments: readonly (ProtocolDocxProofingOffsetSegment)[];
+}
+
+export interface ProtocolDocxProofingOffsetSegment {
+  readonly fragmentStartUtf16: number;
+  readonly fragmentEndUtf16: number;
+  readonly paragraphStartUtf16: number;
+  readonly paragraphEndUtf16: number;
+}
+
+export interface ProtocolDocxProofingScopeResult {
+  readonly revision: number;
+  readonly requestId: string;
+  readonly part: string;
+  readonly story: string;
+  readonly language: string;
+  readonly totalChars: number;
+  readonly fragments: readonly (ProtocolDocxProofingFragment)[];
+}
+
+export interface ProtocolDocxProofingSuggestionInput {
+  readonly id: string;
+  readonly fragmentId: string;
+  readonly startUtf16: number;
+  readonly endUtf16: number;
+  readonly originalText: string;
+  readonly replacement: string;
+  readonly kind?: string | undefined;
+  readonly message?: string | undefined;
+}
+
+export interface ProtocolDocxProofingValidatedSuggestion {
+  readonly id: string;
+  readonly fragmentId: string;
+  readonly paragraphId: number;
+  readonly docStartUtf16: number;
+  readonly docEndUtf16: number;
+  readonly originalText: string;
+  readonly replacement: string;
+  readonly kind: string;
+  readonly message: string;
+  readonly valid: boolean;
+  readonly reasonCode: string;
+  readonly reason: string;
+  readonly conflictGroup: (string | null);
+}
+
 export interface ProtocolDocxQuery {
   readonly revision: number;
   readonly compositionId: (number | null);
@@ -989,6 +1085,32 @@ export interface ProtocolInsertDocxNoteRequest {
   readonly profile: Readonly<Record<string, string>>;
 }
 
+export interface ProtocolInsertDocxProviderCitationRequest {
+  readonly revision: number;
+  readonly sourceId: string;
+  readonly tag?: string | undefined;
+  readonly kind?: string | undefined;
+  readonly author: string;
+  readonly title: string;
+  readonly year: string;
+  readonly publisher: string;
+  readonly url: string;
+  readonly displayText: string;
+  readonly allowStaticFallback?: boolean | undefined;
+  readonly profile: Readonly<Record<string, string>>;
+}
+
+export interface ProtocolInsertDocxProviderCitationResult {
+  readonly inserted: boolean;
+  readonly updatable: boolean;
+  readonly deduplicated: boolean;
+  readonly sourceId: string;
+  readonly tag: string;
+  readonly insertedText: string;
+  readonly warning: string;
+  readonly state: ProtocolDocxEditResult;
+}
+
 export interface ProtocolInsertDocxTableRequest {
   readonly revision: number;
   readonly selection: ProtocolDocxSelection;
@@ -1069,6 +1191,16 @@ export interface ProtocolPasteMarkdownRequest {
   readonly markdown: string;
   readonly profile: Readonly<Record<string, string>>;
   readonly mode: string;
+}
+
+export interface ProtocolPrepareDocxProofingScopeRequest {
+  readonly revision: number;
+  readonly requestId?: string | undefined;
+  readonly selection?: boolean | undefined;
+  readonly paragraphIds?: readonly (number)[] | undefined;
+  readonly language?: string | undefined;
+  readonly maxParagraphs?: number | undefined;
+  readonly maxChars?: number | undefined;
 }
 
 export interface ProtocolPreviewDocxInkRequest {
@@ -1336,6 +1468,22 @@ export interface ProtocolUpdateStyleRequest {
   readonly format: unknown;
 }
 
+export interface ProtocolValidateDocxProofingSuggestionsRequest {
+  readonly revision: number;
+  readonly requestId?: string | undefined;
+  readonly fragments: readonly (ProtocolDocxProofingFragmentAnchor)[];
+  readonly suggestions: readonly (ProtocolDocxProofingSuggestionInput)[];
+}
+
+export interface ProtocolValidateDocxProofingSuggestionsResult {
+  readonly revision: number;
+  readonly requestId: string;
+  readonly duplicateCount: number;
+  readonly droppedDuplicates: readonly (ProtocolDocxProofingDuplicate)[];
+  readonly conflictGroups: readonly (ProtocolDocxProofingConflictGroup)[];
+  readonly suggestions: readonly (ProtocolDocxProofingValidatedSuggestion)[];
+}
+
 export type ProtocolDocxLayoutResult = unknown;
 
 export type ProtocolDocxReviewView = string;
@@ -1506,7 +1654,15 @@ export const docxPublicOperations = [
   "searchDocxStructured",
   "updateBodyPageFields",
   "docxPageGeometryIndex",
+  "listDocxCustomObjects",
   "setDocumentProtection",
+  "deleteDocxCustomObject",
+  "upsertDocxCustomObject",
+  "prepareDocxProofingScope",
+  "duplicateDocxCustomObject",
+  "insertDocxProviderCitation",
+  "applyDocxProofingSuggestion",
+  "validateDocxProofingSuggestions",
 ] as const;
 
 export type DocxPublicOperation = (typeof docxPublicOperations)[number];
@@ -1777,7 +1933,15 @@ export const docxOperationMeta: Readonly<Record<DocxPublicOperation | DocxIntern
   searchDocxStructured: { wire: "searchDocxStructured", visibility: "PublicCommand", access: "ReadOnly", revision: "NoRevision", batchable: false, request: "SearchDocxStructuredRequest", result: "SearchDocxStructuredResult", typedRequest: true, typedResult: false, attachments: [], decode: "JsonValue" },
   updateBodyPageFields: { wire: "updateBodyPageFields", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "DocxPageProfileRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   docxPageGeometryIndex: { wire: "docxPageGeometryIndex", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "DocxPageGeometryIndexRequest", result: "PageGeometryIndex", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  listDocxCustomObjects: { wire: "listDocxCustomObjects", visibility: "PublicCommand", access: "ReadOnly", revision: "OptionalRevision", batchable: false, request: "ListCustomObjectsRequest", result: "CustomObjectListResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
   setDocumentProtection: { wire: "setDocumentProtection", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: true, request: "SetDocumentProtectionRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [{ field: "passwordSalt", limit: "entropyBytes" }], decode: "JsonValue" },
+  deleteDocxCustomObject: { wire: "deleteDocxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DeleteCustomObjectRequest", result: "CustomObjectDeleteResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  upsertDocxCustomObject: { wire: "upsertDocxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "UpsertCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [{ field: "bytes", limit: "imageBytes" }], decode: "JsonValue" },
+  prepareDocxProofingScope: { wire: "prepareDocxProofingScope", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "PrepareDocxProofingScopeRequest", result: "DocxProofingScopeResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  duplicateDocxCustomObject: { wire: "duplicateDocxCustomObject", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "DuplicateCustomObjectRequest", result: "CustomObjectMutationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  insertDocxProviderCitation: { wire: "insertDocxProviderCitation", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "InsertDocxProviderCitationRequest", result: "InsertDocxProviderCitationResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  applyDocxProofingSuggestion: { wire: "applyDocxProofingSuggestion", visibility: "PublicCommand", access: "Mutating", revision: "ExplicitRevision", batchable: false, request: "ApplyDocxProofingSuggestionRequest", result: "DocxEditResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
+  validateDocxProofingSuggestions: { wire: "validateDocxProofingSuggestions", visibility: "PublicCommand", access: "ReadOnly", revision: "ExplicitRevision", batchable: false, request: "ValidateDocxProofingSuggestionsRequest", result: "ValidateDocxProofingSuggestionsResult", typedRequest: true, typedResult: true, attachments: [], decode: "JsonValue" },
 };
 
 export interface ProtocolDocxRequestMap {
@@ -1953,7 +2117,15 @@ export interface ProtocolDocxRequestMap {
   readonly searchDocxStructured: ProtocolSearchDocxStructuredRequest;
   readonly updateBodyPageFields: ProtocolDocxPageProfileRequest;
   readonly docxPageGeometryIndex: ProtocolDocxPageGeometryIndexRequest;
+  readonly listDocxCustomObjects: ProtocolListCustomObjectsRequest;
   readonly setDocumentProtection: ProtocolSetDocumentProtectionRequest;
+  readonly deleteDocxCustomObject: ProtocolDeleteCustomObjectRequest;
+  readonly upsertDocxCustomObject: ProtocolUpsertCustomObjectRequest;
+  readonly prepareDocxProofingScope: ProtocolPrepareDocxProofingScopeRequest;
+  readonly duplicateDocxCustomObject: ProtocolDuplicateCustomObjectRequest;
+  readonly insertDocxProviderCitation: ProtocolInsertDocxProviderCitationRequest;
+  readonly applyDocxProofingSuggestion: ProtocolApplyDocxProofingSuggestionRequest;
+  readonly validateDocxProofingSuggestions: ProtocolValidateDocxProofingSuggestionsRequest;
 }
 
 export interface ProtocolDocxResultMap {
@@ -2129,7 +2301,15 @@ export interface ProtocolDocxResultMap {
   readonly searchDocxStructured: ProtocolSearchDocxStructuredResult;
   readonly updateBodyPageFields: ProtocolDocxEditResult;
   readonly docxPageGeometryIndex: ProtocolPageGeometryIndex;
+  readonly listDocxCustomObjects: ProtocolCustomObjectListResult;
   readonly setDocumentProtection: ProtocolDocxEditResult;
+  readonly deleteDocxCustomObject: ProtocolCustomObjectDeleteResult;
+  readonly upsertDocxCustomObject: ProtocolCustomObjectMutationResult;
+  readonly prepareDocxProofingScope: ProtocolDocxProofingScopeResult;
+  readonly duplicateDocxCustomObject: ProtocolCustomObjectMutationResult;
+  readonly insertDocxProviderCitation: ProtocolInsertDocxProviderCitationResult;
+  readonly applyDocxProofingSuggestion: ProtocolDocxEditResult;
+  readonly validateDocxProofingSuggestions: ProtocolValidateDocxProofingSuggestionsResult;
 }
 
 export type ProtocolDocxPublicCommand = {

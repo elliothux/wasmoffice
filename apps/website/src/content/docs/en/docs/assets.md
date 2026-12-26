@@ -13,11 +13,14 @@ npx wasmoffice-assets copy --out public/wasmoffice
 
 The CLI verifies the version, **ABI 19**, and the SHA-256 digest of every file. It refuses to write if paths contain symlinks or escape the target directory.
 
-## Output layout
+## Output layout (26 verified files)
 
 - `docx.wasm`, `xlsx.wasm`, `pptx.wasm`, `pdf.wasm` (per-format engines, 16 MiB hard cap)
+- `inspect.wasm` (format detection probe, 4 MiB cap)
+- `collaboration.wasm` (on-demand CRDT collaboration core, 4 MiB cap; never fetched by single-user editors)
+- `odf-import.wasm`, `xml-packages-import.wasm`, `publication-import.wasm`, `legacy-import.wasm`, `iwork-import.wasm` (on-demand external format importers, 4 MiB cap each)
 - `docx-worker.js`, `xlsx-worker.js`, `pptx-worker.js`, `pdf-worker.js`
-- `fonts/` bundled fonts and their license files
+- `fonts/` bundled fonts and their license files, plus `adobe-cmaps.LICENSE`
 - `asset-manifest.json` manifest
 
 ## Browser loading & verification

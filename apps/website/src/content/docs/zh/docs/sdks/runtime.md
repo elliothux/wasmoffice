@@ -13,6 +13,7 @@ description: loadEngine 编译缓存、HTTP Range 206 流式打开、IndexedDB �
 
 - 传入 `recovery: { key, maxTransactions, maxBytes }` 可指定稳定文档键与预算（默认最多 16,384 个重放事务、4 GiB 有效载荷）。
 - 传入 `recovery: false` 可改为仅内存恢复（适用于在线演示场景，避免写入本地日志）。
+- 启用实时协作时，已确认恢复日志条目会附带可选 `txId` 与 `collaborationGeneration` 元数据，确保离线重放不会重复提交事务。
 - 当 Worker 异常退出时，用户可点击「恢复编辑」基于原件和确认日志重放恢复；若校验失败仍可下载最近一份已验证的 `-recovery` 副本。
 
 ## 失败阶段与错误对象

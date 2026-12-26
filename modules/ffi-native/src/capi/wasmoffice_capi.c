@@ -51,7 +51,7 @@ struct wasmoffice_context {
 static pthread_once_t g_init_once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t g_mbt_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_initialized = 0;
-static char g_sdk_version[64] = "0.0.3";
+static char g_sdk_version[64] = "0.0.4";
 
 static void init_runtime(void) {
   moonbit_init();
@@ -205,7 +205,7 @@ wasmoffice_status_t wasmoffice_context_new(
   }
   *out_ctx = NULL;
   if ((int32_t)format < (int32_t)WASMOFFICE_FORMAT_INSPECT ||
-      (int32_t)format > (int32_t)WASMOFFICE_FORMAT_PDF) {
+      (int32_t)format > (int32_t)WASMOFFICE_FORMAT_IMPORTER) {
     return WASMOFFICE_ERR_INVALID_ARG;
   }
   ensure_init();

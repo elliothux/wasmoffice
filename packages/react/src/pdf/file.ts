@@ -137,6 +137,9 @@ export async function prepareFile(
       file.editor.setRecoveredFromJournal(true);
     }
     file.editor.setRevealPolicy(options.revealPolicy);
+    if (options.providers !== undefined) {
+      file.editor.configureProviders(options.providers);
+    }
 
     signal.throwIfAborted();
     let cleanup: Promise<void> | undefined;
@@ -146,7 +149,8 @@ export async function prepareFile(
       ...(originalBytes ? { originalBytes } : {}),
       profile: Object.freeze({ ...profile }),
       originalName: document.name,
-      imported: !fromFile && document.blank === true,
+      imported:
+        (!fromFile && document.blank === true) || pinned?.imported === true,
       get draftCanSave() {
         return opened.editor.inlineDraftCanSave;
       },

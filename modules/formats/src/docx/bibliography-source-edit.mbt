@@ -46,6 +46,7 @@ fn source_publisher_key(kind : String) -> String {
 fn source_markup(
   uri : String,
   value : BibliographySource,
+  source_id? : String,
 ) -> String raise @failure.Failure {
   let author = if value.author.is_empty() {
     ""
@@ -53,6 +54,11 @@ fn source_markup(
     "<b:Author xmlns:b=\"\{uri}\">" +
     source_author_markup(uri, value.author, false) +
     "</b:Author>"
+  }
+  let comments = match source_id {
+    Some(id) if !id.is_empty() =>
+      source_element(uri, "Comments", source_id_prefix + id)
+    _ => ""
   }
   "<b:Source xmlns:b=\"\{uri}\">" +
   source_element(uri, "Tag", value.tag) +
@@ -62,6 +68,7 @@ fn source_markup(
   source_element(uri, "Year", value.year) +
   source_element(uri, source_publisher_key(value.kind), value.publisher) +
   source_element(uri, "URL", value.url) +
+  comments +
   "</b:Source>"
 }
 

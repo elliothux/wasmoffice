@@ -101,6 +101,7 @@ priv struct QueryCell {
   readOnlyReason : String
   richText : Bool
   spill : QueryNullable[QuerySpill]
+  udfCacheState : QueryNullable[String]
 }
 
 ///|

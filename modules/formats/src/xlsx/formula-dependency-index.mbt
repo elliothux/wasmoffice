@@ -107,3 +107,28 @@ fn FormulaChanges::intersects(
   }
   false
 }
+
+///|
+fn udf_argument_dependencies(
+  expression : Expression,
+  sheets : Array[Sheet],
+  current : Int32,
+  work : FormulaWork,
+  output : Array[Dependency],
+  depth : Int32,
+  hyperlink~ : Ref[Bool]? = None,
+  uncomputed~ : Ref[String?]? = None,
+) -> Unit raise @failure.Failure {
+  guard expression is Function(_, args) else { return }
+  for arg in args {
+    arg.dependencies(
+      sheets,
+      current,
+      work,
+      output,
+      depth + 1,
+      hyperlink~,
+      uncomputed~,
+    )
+  }
+}

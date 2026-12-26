@@ -16,6 +16,8 @@ import { pdfReason } from "./pdf-messages.js";
 import { PdfViewCommands } from "./pdf-view-controls.js";
 import { RedactionPanel } from "./redaction.js";
 import { EncryptedSaveDialog } from "./encrypted-save.js";
+import { PdfOcrPanel } from "./pdf-ocr.js";
+import { PdfSignaturesPanel } from "./pdf-signatures.js";
 
 export const pdfTabs = [
   { id: "edit", label: "read", readOnly: true },
@@ -33,6 +35,8 @@ const labels = {
   metadata: "pdfFileProperties",
   redaction: "pdfRedaction",
   reading: "pdfReadingTools",
+  ocr: "pdfContent",
+  signatures: "pdfFileProperties",
 } as const satisfies Record<string, MessageKey>;
 
 type Task = keyof typeof labels;
@@ -45,6 +49,8 @@ const icons = {
   metadata: "inspector-panel",
   redaction: "confidential-document",
   reading: "book",
+  ocr: "sparkles",
+  signatures: "confidential-document",
 } as const satisfies Record<Task, IconName>;
 
 export function propertyTask(property: string): PdfPropertyTask | undefined {
@@ -229,6 +235,18 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
       />
     );
   };
+  const showCustom = (task: "ocr" | "signatures", label: string) => {
+    const action = taskAction(props, task);
+    return (
+      <Command
+        label={label}
+        icon={icons[task]}
+        disabled={!!action.disabled}
+        pressed={action.pressed}
+        action={action.run}
+      />
+    );
+  };
   const marqueeDisabled =
     disabled || !!state.document?.draft || !!state.document?.recoveryNeeded;
 
@@ -238,14 +256,21 @@ export function FormatCommands(props: PanelProps & { tab: string }) {
         <Group label={t.read}>
           {show("search")}
           {show("reading")}
+          {showCustom("signatures", zh ? "数字签名" : "Signatures")}
         </Group>
       );
     case "insert":
       return (
         <>
-          <Group label={t.pdfContent}>{show("content")}</Group>
+          <Group label={t.pdfContent}>
+            {show("content")}
+            {showCustom("ocr", zh ? "OCR 文本层" : "OCR")}
+          </Group>
           <Group label={t.pages}>{show("pages")}</Group>
-          <Group label={t.pdfForms}>{show("forms")}</Group>
+          <Group label={t.pdfForms}>
+            {show("forms")}
+            {showCustom("signatures", zh ? "数字签名" : "Signatures")}
+          </Group>
         </>
       );
     case "annotations":
@@ -309,10 +334,22 @@ export function Properties(props: PanelProps) {
     state.mode === "view" &&
     id !== "metadata" &&
     id !== "search" &&
-    id !== "reading"
+    id !== "reading" &&
+    id !== "signatures"
   )
     return null;
   const t = messages(state.locale);
+  const zh = state.locale === "zh-CN";
+  const panelLabel =
+    id === "ocr"
+      ? zh
+        ? "OCR 文本层"
+        : "OCR"
+      : id === "signatures"
+        ? zh
+          ? "数字签名"
+          : "Signatures"
+        : t[labels[id]];
   const editable = {
     ...props,
     disabled:
@@ -341,7 +378,7 @@ export function Properties(props: PanelProps) {
 
   return (
     <EditorPanel
-      label={t[labels[id]]}
+      label={panelLabel}
       icon={icons[id]}
       closeLabel={t.closePanel}
       close={close}
@@ -350,6 +387,8 @@ export function Properties(props: PanelProps) {
       <div className="wasmoffice-pdf-task-content">
         {id === "search" && <PdfSearch {...props} />}
         {id === "reading" && <ReadingTools {...props} />}
+        {id === "ocr" && <PdfOcrPanel {...editable} />}
+        {id === "signatures" && <PdfSignaturesPanel {...props} />}
         {id === "redaction" && <RedactionPanel {...editable} />}
         {id === "metadata" && (
           <>

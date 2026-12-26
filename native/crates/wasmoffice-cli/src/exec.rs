@@ -104,9 +104,9 @@ fn format_limits(format: Format) -> Result<(&'static str, &'static str, usize, b
         Format::Xlsx => Ok(("operation", "executeBatchXlsx", 64, false, XLSX_ALLOWLIST)),
         Format::Pptx => Ok(("operation", "executeBatchPptx", 1024, true, PPTX_ALLOWLIST)),
         Format::Pdf => Ok(("operation", "executeBatchPdf", 64, false, PDF_ALLOWLIST)),
-        Format::Inspect => Err(CliError::usage(
+        Format::Inspect | Format::Importer => Err(CliError::usage(
             "unsupported-format",
-            "Cannot execute batch commands on inspect format",
+            format!("Cannot execute batch commands on {} format", format.as_str()),
         )),
     }
 }

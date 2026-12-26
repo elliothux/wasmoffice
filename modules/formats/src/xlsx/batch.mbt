@@ -194,6 +194,7 @@ fn Session::fork_batch_candidate(
     save_compare_cache: (-1, Map([])),
     protection_cache,
     protection_scans,
+    udf: self.udf.clone_for_candidate(),
   }
 }
 
@@ -456,6 +457,9 @@ fn xlsx_batch_merge_history(
     created_parts,
     deleted: None,
     removed,
+    removed_media: Map([]),
+    before_removed: before.removed.copy(),
+    after_removed: candidate.removed.copy(),
     added_media,
     bytes: retained.to_int(),
     before: before_selection,

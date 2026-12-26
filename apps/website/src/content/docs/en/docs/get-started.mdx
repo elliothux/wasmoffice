@@ -11,10 +11,13 @@ Choose the entry point in your application. For Node.js 26 ESM, skip to step 5. 
 
 ```sh
 # Node.js
-npm install --save-exact @wasmoffice/node@0.0.3
+npm install --save-exact @wasmoffice/node@0.0.4
 
 # React
-npm install --save-exact @wasmoffice/react@0.0.3 @wasmoffice/ui@0.0.3 @wasmoffice/wasm@0.0.3 react@19.3.1 react-dom@19.3.1
+npm install --save-exact @wasmoffice/react@0.0.4 @wasmoffice/ui@0.0.4 @wasmoffice/wasm@0.0.4 react@19.3.1 react-dom@19.3.1
+
+# Optional real-time collaboration SDKs
+npm install --save-exact @wasmoffice/collaboration@0.0.4 @wasmoffice/collaboration-server@0.0.4
 ```
 
 ## 2. Optional local build
@@ -27,7 +30,7 @@ bun run build
 bun run pack:sdk
 ```
 
-`bun run pack:sdk` audits and writes 14 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
+`bun run pack:sdk` audits and writes 16 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
 
 Point your `@wasmoffice/*` dependencies and `overrides` in `package.json` to the same tarball set, then install with your package manager:
 

@@ -1,0 +1,27 @@
+///|
+fn p40_operations() -> Array[@common.OperationSpec] {
+  [
+    fop(
+      "applyPdfOcrLayer",
+      "ApplyPdfOcrLayerRequest",
+      "ApplyPdfOcrLayerResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "clearPdfOcrLayer",
+      "ClearPdfOcrLayerRequest",
+      "ClearPdfOcrLayerResult",
+      access=Mutating,
+      revision=ExplicitRevision,
+    ),
+    fop(
+      "exportSearchablePdf",
+      "ExportSearchablePdfRequest",
+      "ExportSearchablePdfResult",
+      access=ReadOnly,
+      revision=ExplicitRevision,
+      decode=OutputBytesField("bytes"),
+    ),
+  ]
+}

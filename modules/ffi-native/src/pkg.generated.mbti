@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "wasmoffice/ffi-native"
 
 import {
@@ -22,6 +22,7 @@ pub(all) enum NativeFormat {
   Xlsx
   Pptx
   Pdf
+  Importer
 }
 
 type NativeHandle

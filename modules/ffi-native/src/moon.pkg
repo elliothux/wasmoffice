@@ -6,11 +6,20 @@ import {
   "wasmoffice/bridge/xlsx" @bridge_xlsx,
   "wasmoffice/bridge/pptx" @bridge_pptx,
   "wasmoffice/bridge/pdf" @bridge_pdf,
+  "wasmoffice/importers/common" @imp_common,
+  "wasmoffice/importers/odf" @imp_odf,
+  "wasmoffice/importers/xml-packages" @imp_xml,
+  "wasmoffice/importers/publication" @imp_pub,
+  "wasmoffice/importers/legacy" @imp_legacy,
+  "wasmoffice/importers/iwork" @imp_iwork,
 }
 
 import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/opc",
+  "wasmoffice/core/probe",
   "wasmoffice/ffi-native" @ffi_native,
 } for "test"
 

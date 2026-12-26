@@ -40,3 +40,5 @@ try {
 ## 类型化底层 `execute()`
 
 除了高层原子方法，所有会话都支持 `execute(command)` 直接调用与浏览器完全一致的类型化协议命令。完整可复制脚本见 [Node.js 批处理示例](/zh/examples/headless/node-batch/)。
+
+`@wasmoffice/node` 还提供按需入口：外部格式导入器（P42）、宿主 OCR/校对/引文服务（P40）、PDF 签名检查与增量签署（P41）、XLSX UDF 宿主（P43）以及协作副本接口（`createCollaborationSeed`、`openCollaborationReplica`、`openCollaborativeDocument`）。详见 [实时协作 SDK](/zh/docs/sdks/collaboration/)。

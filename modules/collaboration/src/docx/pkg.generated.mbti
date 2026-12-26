@@ -1,0 +1,514 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/collaboration/docx"
+
+import {
+  "bobzhang/yrs",
+  "moonbitlang/core/debug",
+  "wasmoffice/collaboration/crdt",
+  "wasmoffice/collaboration/protocol",
+}
+
+// Values
+pub const EmbedIdKey : String = "id"
+
+pub const EmbedKindInline : String = "embed"
+
+pub const EmbedKindKey : String = "__wo"
+
+pub const EmbedKindPara : String = "para"
+
+pub const EmbedKindTable : String = "table"
+
+pub const MaxDocxEditBlocks : Int32 = 1_024
+
+pub const MaxDocxEditTextUnits : Int32 = 100_000
+
+pub fn assert_utf16_boundary(String, Int32) -> Unit raise DocxError
+
+pub fn assert_well_formed_utf16(String) -> Unit raise DocxError
+
+pub fn decode_sticky_token(String) -> @yrs.StickyIndex?
+
+pub fn encode_sticky_token(@yrs.StickyIndex) -> String
+
+pub fn is_high_surrogate(Int32) -> Bool
+
+pub fn is_low_surrogate(Int32) -> Bool
+
+pub fn is_opaque_attr_key(String) -> Bool
+
+pub fn next_grapheme_boundary(String, Int32) -> Int32
+
+pub let origin_comment : Bytes
+
+pub let origin_remote : Bytes
+
+pub let origin_review_decision : Bytes
+
+pub let origin_text : Bytes
+
+pub fn parse_yrs_id_key(String) -> @yrs.Id?
+
+pub fn same_attrs(Array[(String, AttrValue)], Array[(String, AttrValue)]) -> Bool
+
+pub fn same_opaque_attrs(Array[(String, String)], Array[(String, String)]) -> Bool
+
+pub fn sticky_token_id_key(String) -> String?
+
+pub fn story_crdt_root(String) -> String
+
+pub fn yrs_id_key(@yrs.Id) -> String
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror DocxError {
+  DocxError(code~ : @protocol.CollabErrorCode, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Affinity {
+  Before
+  After
+}
+pub fn Affinity::as_str(Self) -> String
+pub fn Affinity::from_str(String) -> Self?
+pub fn Affinity::to_yrs_assoc(Self) -> @yrs.Assoc
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AnchorStatus {
+  Resolved(story_id~ : String, para_id~ : String, utf16_offset~ : Int32, approx_boundary~ : Bool)
+  Orphaned(story_id~ : String, last_para_id~ : String, reason~ : String)
+  Invalid(code~ : @protocol.CollabErrorCode, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AttrValue {
+  Inherit
+  Off
+  Value(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommentReply {
+  reply_id : String
+  author_id : String
+  text : String
+  created_op : @crdt.OpId
+  lamport : UInt64
+  preds : Array[@crdt.OpId]
+  deleted : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CommentThread {
+  thread_id : String
+  author_id : String
+  body : String
+  range : StoryRange
+  observed_items : Array[String]
+  context_snippet : String
+  last_para_id : String
+  mut resolved : Bool
+  mut needs_review : Bool
+  mut orphaned : Bool
+  mut deleted : Bool
+  mut resolved_op : @crdt.OpId?
+  mut resolved_lamport : UInt64?
+  mut resolved_preds : Array[@crdt.OpId]
+  created_op : @crdt.OpId
+  lamport : UInt64
+  replies : Array[CommentReply]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocxBudget {
+  max_text_units : Int32
+  max_blocks : Int32
+  crdt_budget : @protocol.BudgetConfig
+}
+pub fn DocxBudget::default() -> Self
+
+pub struct DocxCollabDoc {
+  generation : String
+  actor_id : String
+  replica_id : String
+  mut role : DocxRole
+  mut protection : DocxProtectionMode
+  budget : DocxBudget
+  collab : @crdt.CollabDoc
+  stories : Map[String, StoryState]
+  para_aliases : Map[String, ParaMergeAlias]
+  para_to_story : Map[String, String]
+  slot_to_story : Map[String, String]
+  comments : Map[String, CommentThread]
+  revisions : Map[String, ReviewMark]
+  conflicts : Array[DocxConflict]
+  undo : @crdt.AuthorUndoManager
+  mut lamport : UInt64
+  mut counter : UInt64
+  mut frontier : Array[@crdt.OpId]
+  applied_ops : Map[String, DocxReplicaOp]
+  op_log : Array[DocxReplicaOp]
+  ime_drafts : Map[String, ImeDraft]
+  mut emitted_revisions : Int32
+  emitted_presence : Int32
+  mut last_edit_stories_scanned : Int32
+  mut cached_ds : @yrs.IdSet?
+  mut ds_dirty : Bool
+}
+pub fn DocxCollabDoc::add_field_boundary(Self, String, FieldBoundaryRange) -> Unit raise DocxError
+pub fn DocxCollabDoc::add_locked_control(Self, String, LockedControl) -> Unit raise DocxError
+pub fn DocxCollabDoc::apply_delta(Self, DocxReplicaDelta) -> Unit raise DocxError
+pub fn DocxCollabDoc::begin_ime_draft(Self, String, String, Int32) -> ImeDraft raise DocxError
+pub fn DocxCollabDoc::can_save(Self) -> Bool
+pub fn DocxCollabDoc::cancel_ime_draft(Self, String) -> Unit
+pub fn DocxCollabDoc::capture_observed_items(Self, String, Int32, Int32) -> Array[String] raise DocxError
+pub fn DocxCollabDoc::commit_edit_batch(Self, DocxEditBatch) -> Unit raise DocxError
+pub fn DocxCollabDoc::commit_ime_draft(Self, String) -> ImeDraftStatus raise DocxError
+pub fn DocxCollabDoc::create_comment(Self, String, String, Int32, Int32, String) -> CommentThread raise DocxError
+pub fn DocxCollabDoc::create_point(Self, String, Int32, Affinity) -> StoryPoint raise DocxError
+pub fn DocxCollabDoc::create_range(Self, String, Int32, Int32) -> StoryRange raise DocxError
+pub fn DocxCollabDoc::decide_revision(Self, String, ReviewDecision) -> ReviewMark raise DocxError
+pub fn DocxCollabDoc::delete_container(Self, String, String) -> DocxConflict? raise DocxError
+pub fn DocxCollabDoc::delete_text(Self, String, Int32, Int32) -> Unit raise DocxError
+pub fn DocxCollabDoc::encode_delta(Self) -> DocxReplicaDelta raise DocxError
+pub fn DocxCollabDoc::encode_yrs_diff(Self, Bytes) -> Bytes raise DocxError
+pub fn DocxCollabDoc::encode_yrs_state_vector(Self) -> Bytes
+pub fn DocxCollabDoc::format_range(Self, String, Int32, Int32, String, AttrValue, opaque_attr? : Bool) -> FormatOp raise DocxError
+pub fn DocxCollabDoc::gc_para_alias(Self, String, safe~ : Bool) -> Bool
+pub fn DocxCollabDoc::insert_inline_embed(Self, String, Int32, String, String, String, locked? : Bool) -> Unit raise DocxError
+pub fn DocxCollabDoc::insert_table(Self, String, Int32, String, Array[TableRowMeta]) -> Unit raise DocxError
+pub fn DocxCollabDoc::insert_text(Self, String, Int32, String) -> Array[String] raise DocxError
+pub fn DocxCollabDoc::item_format_provenance(Self, String, Int32) -> Array[FormatProvenance] raise DocxError
+pub fn DocxCollabDoc::merge_paragraphs(Self, String, String, String, keep_left_props? : Bool) -> Unit raise DocxError
+pub fn DocxCollabDoc::new(generation~ : String, actor_id~ : String, replica_id~ : String, client_id~ : UInt64, role? : DocxRole, protection? : DocxProtectionMode, budget? : DocxBudget, main_story_id? : String, initial_para_id? : String) -> Self
+pub fn DocxCollabDoc::normalized_runs(Self, String) -> Array[NormalizedRun] raise DocxError
+pub fn DocxCollabDoc::normalized_snapshot(Self) -> DocxNormalizedSnapshot raise DocxError
+pub fn DocxCollabDoc::propose_delete(Self, String, String, Int32, Int32) -> ReviewMark raise DocxError
+pub fn DocxCollabDoc::propose_insert(Self, String, String, Int32, String) -> ReviewMark raise DocxError
+pub fn DocxCollabDoc::record_container_peer_write(Self, String, String, String) -> DocxConflict? raise DocxError
+pub fn DocxCollabDoc::register_story(Self, String, StoryKind, String, props? : ParagraphProps) -> Unit
+pub fn DocxCollabDoc::register_unopened_story(Self, String, StoryKind, Bytes) -> Unit
+pub fn DocxCollabDoc::reply_comment(Self, String, String, String) -> CommentReply raise DocxError
+pub fn DocxCollabDoc::resolve_comment(Self, String, Bool) -> CommentThread raise DocxError
+pub fn DocxCollabDoc::resolve_comment_range(Self, String) -> RangeStatus raise DocxError
+pub fn DocxCollabDoc::resolve_para_alias(Self, String) -> String
+pub fn DocxCollabDoc::resolve_point(Self, StoryPoint) -> AnchorStatus
+pub fn DocxCollabDoc::resolve_range(Self, StoryRange, context_snippet? : String) -> RangeStatus
+pub fn DocxCollabDoc::set_active_input_style(Self, String, String, AttrValue, opaque_attr? : Bool) -> Unit raise DocxError
+pub fn DocxCollabDoc::set_protection(Self, DocxProtectionMode) -> Unit
+pub fn DocxCollabDoc::set_role(Self, DocxRole) -> Unit
+pub fn DocxCollabDoc::set_story_protection(Self, String, DocxProtectionMode) -> Unit raise DocxError
+pub fn DocxCollabDoc::split_paragraph(Self, String, String, Int32, String, props? : ParagraphProps) -> Unit raise DocxError
+pub fn DocxCollabDoc::story_plain_text(Self, String) -> String raise DocxError
+pub fn DocxCollabDoc::story_segments(Self, String) -> Array[StreamSegment] raise DocxError
+pub fn DocxCollabDoc::story_stream_len(Self, String) -> Int32 raise DocxError
+pub fn DocxCollabDoc::undo_comment(Self, String) -> @crdt.UndoOutcome raise DocxError
+pub fn DocxCollabDoc::unopened_payload(Self, String) -> Bytes?
+pub fn DocxCollabDoc::update_ime_draft(Self, String, String) -> ImeDraft raise DocxError
+pub fn DocxCollabDoc::validate_save(Self) -> Unit raise DocxError
+pub fn DocxCollabDoc::view_text(Self, String, include_pending_deletes? : Bool) -> String raise DocxError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocxConflict {
+  conflict_id : String
+  kind : DocxConflictKind
+  story_id : String
+  target_id : String
+  reason : String
+  preserved_peer_content : String?
+  blocking_save : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocxConflictKind {
+  SplitMergeContainer
+  SectionBoundary
+  NestedControl
+  DeletedContainerPeerWrite
+  OppositeReviewDecision
+  UnopenedStoryWrite
+  ProtectedTarget
+  FieldBoundary
+}
+
+pub struct DocxEditBatch {
+  steps : Array[DocxEditStep]
+  mut text_units : Int32
+  mut touched_blocks : Int32
+  mut cancelled : Bool
+}
+pub fn DocxEditBatch::add_block_count(Self, Int32, budget? : DocxBudget) -> Unit raise DocxError
+pub fn DocxEditBatch::cancel(Self) -> Unit
+pub fn DocxEditBatch::is_cancelled(Self) -> Bool
+pub fn DocxEditBatch::new() -> Self
+pub fn DocxEditBatch::push(Self, DocxEditStep, budget? : DocxBudget) -> Unit raise DocxError
+pub fn DocxEditBatch::step_count(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocxEditStep {
+  InsertText(story_id~ : String, utf16_offset~ : Int32, text~ : String)
+  DeleteText(story_id~ : String, utf16_offset~ : Int32, length~ : Int32)
+  SplitParagraph(story_id~ : String, para_id~ : String, utf16_offset~ : Int32, new_para_id~ : String, props~ : ParagraphProps)
+  MergeParagraphs(story_id~ : String, left_para_id~ : String, right_para_id~ : String, keep_left_props~ : Bool)
+  FormatRange(story_id~ : String, start_utf16~ : Int32, end_utf16~ : Int32, key~ : String, value~ : AttrValue, opaque_attr~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DocxNormalizedSnapshot {
+  stories : Array[(String, String, Array[String])]
+  para_aliases : Array[(String, String)]
+  comment_states : Array[(String, Bool, Bool, Bool, Array[String])]
+  revision_states : Array[(String, String, ReviewKind, Bool, String?)]
+  blocking_conflicts : Int32
+  can_save : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocxProtectionMode {
+  Unprotected
+  ReadOnly
+  CommentsOnly
+  TrackedChangesOnly
+  FormsOnly
+}
+
+pub(all) struct DocxReplicaDelta {
+  generation : String
+  yrs_update : Bytes
+  ops : Array[DocxReplicaOp]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocxReplicaOp {
+  SplitParaOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], story_id~ : String, parent_para_id~ : String, new_para_id~ : String, props~ : ParagraphProps)
+  MergeParaOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], story_id~ : String, left_para_id~ : String, right_para_id~ : String, keep_left_props~ : Bool)
+  RegisterTableOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], story_id~ : String, table_id~ : String, rows~ : Array[TableRowMeta])
+  RegisterEmbedOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], story_id~ : String, slot_id~ : String, embed_kind~ : String, payload_ref~ : String, locked~ : Bool)
+  DeleteContainerOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], story_id~ : String, container_id~ : String)
+  ContainerPeerWriteOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], story_id~ : String, container_id~ : String, content~ : String)
+  FormatAttrOp(op~ : FormatOp)
+  CreateCommentOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], thread_id~ : String, author_id~ : String, body~ : String, range~ : StoryRange, observed_items~ : Array[String], context_snippet~ : String, last_para_id~ : String)
+  ReplyCommentOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], thread_id~ : String, reply_id~ : String, author_id~ : String, text~ : String)
+  ResolveCommentOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], thread_id~ : String, resolved~ : Bool)
+  CreateRevisionOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], revision_id~ : String, kind~ : ReviewKind, author_id~ : String, range~ : StoryRange, observed_items~ : Array[String], original_text~ : String)
+  DecideRevisionOp(op_id~ : @crdt.OpId, lamport~ : UInt64, preds~ : Array[@crdt.OpId], revision_id~ : String, author_id~ : String, decision~ : ReviewDecision)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DocxRole {
+  Editor
+  Commenter
+  Reviewer
+  ReadOnly
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FieldBoundaryRange {
+  field_id : String
+  para_id : String
+  start_utf16 : Int32
+  end_utf16 : Int32
+  locked : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormatOp {
+  op_id : @crdt.OpId
+  lamport : UInt64
+  preds : Array[@crdt.OpId]
+  story_id : String
+  key : String
+  value : AttrValue
+  observed_items : Array[String]
+  opaque_attr : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FormatProvenance {
+  key : String
+  value : AttrValue
+  winning_op_id : String
+  lamport : UInt64
+  overridden_ops : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ImeDraft {
+  draft_id : String
+  story_id : String
+  anchor : StoryPoint
+  mut text : String
+  mut status : ImeDraftStatus
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImeDraftStatus {
+  Active
+  Committed(utf16_offset~ : Int32)
+  NeedsExportOrReselect(reason~ : String, draft_text~ : String)
+  Cancelled
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LockedControl {
+  control_id : String
+  para_id : String
+  start_utf16 : Int32
+  end_utf16 : Int32
+  locked : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NormalizedRun {
+  para_id : String
+  text : String
+  attrs : Array[(String, AttrValue)]
+  opaque_attrs : Array[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParaMergeAlias {
+  merged_para_id : String
+  surviving_para_id : String
+  story_id : String
+  kept_props_from : String
+  op_id : @crdt.OpId
+  safe_to_gc : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParagraphProps {
+  style_id : String?
+  alignment : String?
+  has_section_props : Bool
+  is_protected : Bool
+  nested_control_id : String?
+  opaque_props : Array[(String, String)]
+}
+pub fn ParagraphProps::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RangeStatus {
+  ResolvedRange(story_id~ : String, para_id~ : String, start_utf16~ : Int32, end_utf16~ : Int32, text~ : String)
+  OrphanedRange(story_id~ : String, last_para_id~ : String, context_snippet~ : String, reason~ : String)
+  InvalidRange(code~ : @protocol.CollabErrorCode, reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewDecision {
+  Accept
+  Reject
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewDecisionRecord {
+  op_id : @crdt.OpId
+  lamport : UInt64
+  author_id : String
+  decision : ReviewDecision
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReviewKind {
+  Insert
+  Delete
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReviewMark {
+  revision_id : String
+  kind : ReviewKind
+  author_id : String
+  range : StoryRange
+  observed_items : Array[String]
+  original_text : String
+  created_op : @crdt.OpId
+  lamport : UInt64
+  mut settled : ReviewDecision?
+  decisions : Array[ReviewDecisionRecord]
+  mut conflict : Bool
+  mut conflict_reason : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SlotKind {
+  Table(rows~ : Array[TableRowMeta])
+  InlineEmbed(embed_kind~ : String, payload_ref~ : String, locked~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SlotMeta {
+  slot_id : String
+  story_id : String
+  kind : SlotKind
+  mut deleted : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StoryKind {
+  MainBody
+  TableCell(table_id~ : String, row_id~ : String, cell_id~ : String)
+  Header(part_id~ : String)
+  Footer(part_id~ : String)
+  Footnote(part_id~ : String)
+  Endnote(part_id~ : String)
+  CommentBody(comment_id~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StoryPoint {
+  generation : String
+  story_id : String
+  left : String?
+  right : String?
+  affinity : Affinity
+  anchor_para_id : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StoryRange {
+  start : StoryPoint
+  end : StoryPoint
+}
+
+pub struct StoryState {
+  story_id : String
+  kind : StoryKind
+  opened : Bool
+  original_payload : Bytes?
+  crdt_root : String
+  mut protection : DocxProtectionMode
+  initial_para_id : String
+  para_order : Array[String]
+  para_props : Map[String, ParagraphProps]
+  deleted_paras : Map[String, Bool]
+  slots : Map[String, SlotMeta]
+  locked_controls : Array[LockedControl]
+  field_ranges : Array[FieldBoundaryRange]
+  active_input_style : Map[String, AttrValue]
+  active_opaque_style : Map[String, String]
+  format_ops : Map[String, FormatOp]
+  item_formats : Map[String, Map[String, Array[String]]]
+  item_initial_style : Map[String, Array[(String, AttrValue)]]
+  item_initial_opaque : Map[String, Array[(String, String)]]
+  deleted_container_peer_writes : Map[String, Array[String]]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StreamSegment {
+  TextRun(para_id~ : String, raw_start~ : Int32, raw_end~ : Int32, text~ : String)
+  ParaMarker(para_id~ : String, raw_offset~ : Int32)
+  SlotMarker(slot_id~ : String, kind~ : String, raw_offset~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableRowMeta {
+  row_id : String
+  cell_ids : Array[String]
+}
+
+// Type aliases
+
+// Traits

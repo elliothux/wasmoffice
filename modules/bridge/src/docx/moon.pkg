@@ -5,6 +5,7 @@ import {
   "wasmoffice/formats/docx" @model,
   "wasmoffice/layout",
   "wasmoffice/bridge/common",
+  "wasmoffice/protocol/common" @proto_common,
   "wasmoffice/protocol/docx" @proto,
   "wasmoffice/sdk/host" @sdk_host,
   "moonbitlang/core/json",

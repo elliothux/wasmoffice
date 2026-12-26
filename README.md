@@ -12,7 +12,7 @@
   The Office engine built for the future — a zero-dependency, embeddable, extensible open-source Office SDK.
 </p>
 
-> **WIP — Work in progress.** Fourteen [npm packages](docs/p30-sdk-distribution.md#npm-003-发布记录) are available at `0.0.3` ([release notes](docs/releases/0.0.3.md)). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js 26 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
+> **WIP — Work in progress.** Sixteen [npm packages](docs/p30-sdk-distribution.md#npm-004-发布记录) are available at `0.0.4` ([release notes](docs/releases/0.0.4.md)). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js 26 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
 
 ## Introduction
 
@@ -31,7 +31,7 @@ The current target covers Chrome/Chromium and Node.js through one MoonBit/WebAss
 
 | Document | Purpose |
 | --- | --- |
-| [Documentation index](docs/README.md) | Master index and phase status (`P0–P47`, `C0`, `R0–R3`, `G2`) |
+| [Documentation index](docs/README.md) | Master index and phase status (`P0–P52`, `C0`, `R0–R3`, `G2`) |
 | [SDK contract](docs/references/sdk.md) | Product goals and core/host responsibility boundaries |
 | [Format contract](docs/references/formats.md) | Delivered APIs, fidelity, and safety budgets per format |
 | [Compatibility matrix](docs/references/compatibility.md) | Real-file evidence, upstream baselines, and open gaps |

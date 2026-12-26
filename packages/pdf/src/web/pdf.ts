@@ -40,6 +40,10 @@ const viewCommands = new Set<PdfCommand["operation"]>([
   "auditPdf",
   "compilePdfTemplate",
   "generatePdfTemplate",
+  "exportSearchablePdf",
+  "inspectPdfSignatures",
+  "extractPdfSignatureMaterial",
+  "listPdfCustomObjects",
 ]);
 
 export class PdfClient extends PdfWorkerSession {

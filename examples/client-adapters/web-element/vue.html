@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>wasmoffice-editor — Vue Reactive Harness (P45.2)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family: system-ui, sans-serif;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding: 8px 12px;
+        border-bottom: 1px solid #d4d4d8;
+        background: #fafafa;
+      }
+      .metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 6px 12px;
+        font-size: 12px;
+        border-bottom: 1px solid #e4e4e7;
+        background: #f4f4f5;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      wasmoffice-editor {
+        flex: 1;
+        min-height: 0;
+      }
+      #error-status {
+        color: #b91c1c;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <input id="file-input" type="file" aria-label="Open local document" />
+      <button id="open-blank" type="button">Open blank</button>
+      <button id="toggle-theme" type="button">Theme: light</button>
+      <button id="toggle-locale" type="button">Locale: en</button>
+      <button id="toggle-mode" type="button">Mode: edit</button>
+      <button id="save-btn" type="button" disabled>Save</button>
+      <button id="unmount-btn" type="button">Unmount</button>
+    </header>
+    <div class="metrics" role="status">
+      <span>Open count: <strong id="open-count">0</strong></span>
+      <span>Document ID: <strong id="doc-id">none</strong></span>
+      <span>Snapshot: <strong id="snapshot-status">unmounted</strong></span>
+      <span>Active subs: <strong id="subscription-count">0</strong></span>
+      <span id="error-status" role="alert"></span>
+    </div>
+    <main>
+      <wasmoffice-editor id="editor" format="docx"></wasmoffice-editor>
+    </main>
+    <script type="module" src="./dist/vue-demo.js"></script>
+  </body>
+</html>

@@ -538,6 +538,9 @@ fn PdfSession::from_source(
     permissions,
     recoveryDiagnostics: recovery,
     sourceWritesChecked: false,
+    ocrLayers: Map([]),
+    pendingSign: None,
+    nextSignRequest: 1,
     closed: false,
   }
 }

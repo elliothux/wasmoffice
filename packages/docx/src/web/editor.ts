@@ -60,8 +60,21 @@ import {
   type RevealOptions,
 } from "@wasmoffice/web-core/reveal";
 import { DocxRevealController } from "./document-reveal.js";
+import {
+  createDocxProofingCitation,
+  type DocxHostProviders,
+} from "./proofing-citation.js";
+export type {
+  DocxHostProviders,
+  DocxPendingStaticCitation,
+  DocxProofingRunOptions,
+  DocxProofingState,
+  DocxProviderCitationResult,
+  DocxProviderCitationsState,
+} from "./proofing-citation.js";
 const fitZoom = Symbol("fit zoom");
 type Subsystems = ReturnType<typeof createDocumentSubsystems>;
+type ProofingCitationSubsystems = ReturnType<typeof createDocxProofingCitation>;
 export class DocumentEditor {
   readonly review: Subsystems["review"];
   readonly sources: Subsystems["sources"];
@@ -71,6 +84,10 @@ export class DocumentEditor {
   readonly tables: Subsystems["tables"];
   readonly search: Subsystems["search"];
   readonly formatting: Subsystems["formatting"];
+  readonly proofing: ProofingCitationSubsystems["proofing"];
+  readonly citations: ProofingCitationSubsystems["citations"];
+  private readonly proofingCitation: ProofingCitationSubsystems;
+  private lastSelectionKey = "";
   private readonly container: HTMLDivElement;
   private readonly viewport: HTMLDivElement;
   private readonly input: HTMLTextAreaElement;
@@ -223,6 +240,16 @@ export class DocumentEditor {
       currentLayout,
       this.selectionDescription,
     );
+    this.proofingCitation = createDocxProofingCitation(client, profile, {
+      snapshot: () => this.getSnapshot(),
+      read: host.read,
+      write: host.write,
+      edit: host.edit,
+      changed: host.changed,
+      undo: () => this.undo(),
+    });
+    this.proofing = this.proofingCitation.proofing;
+    this.citations = this.proofingCitation.citations;
     bindDocumentViewport(
       root,
       this.viewport,
@@ -468,6 +495,10 @@ export class DocumentEditor {
   }
   setContentVersion(version: string | undefined): void {
     this.contentVersion = version;
+    this.proofingCitation.setContentVersion(version);
+  }
+  configureProviders(providers: DocxHostProviders | undefined): void {
+    this.proofingCitation.configure(providers);
   }
   setRecoveredFromJournal(recovered: boolean): void {
     this.recoveredFromJournal = recovered;
@@ -834,6 +865,14 @@ export class DocumentEditor {
     this.revealController?.sync();
   }
   private publish(): void {
+    const sel = this.state.selection;
+    const selectionKey = sel
+      ? `${sel.anchor.paragraph}:${sel.anchor.offset}-${sel.focus.paragraph}:${sel.focus.offset}`
+      : "";
+    if (selectionKey !== this.lastSelectionKey) {
+      this.lastSelectionKey = selectionKey;
+      this.proofingCitation?.onSelectionChanged();
+    }
     publishDocumentState(this.observable, {
       state: this.state,
       layout: this.currentLayout,
@@ -897,6 +936,7 @@ export class DocumentEditor {
     this.queue.invalidate();
     this.listeners.abort();
     this.semantics.dispose();
+    this.proofingCitation.dispose();
     this.revealController?.dispose();
     this.revealOverlay?.dispose();
     this.pointerSelection.invalidateGeometryIndex();

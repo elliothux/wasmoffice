@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/web-core",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Shared browser runtime, Worker protocol, Canvas renderer, and input layer for wasmoffice SDK packages.",
   "keywords": [
     "wasmoffice",
@@ -43,6 +43,14 @@
     "./clipboard": {
       "types": "./dist/types/clipboard.d.ts",
       "default": "./dist/clipboard.js"
+    },
+    "./collaboration-journal": {
+      "types": "./dist/types/collaboration-journal.d.ts",
+      "default": "./dist/collaboration-journal.js"
+    },
+    "./collaboration-overlay": {
+      "types": "./dist/types/collaboration-overlay.d.ts",
+      "default": "./dist/collaboration-overlay.js"
     },
     "./command-queue": {
       "types": "./dist/types/command-queue.d.ts",
@@ -176,13 +184,41 @@
       "types": "./dist/types/worker.d.ts",
       "default": "./dist/worker.js"
     },
+    "./custom-objects": {
+      "types": "./dist/types/custom-objects.d.ts",
+      "default": "./dist/custom-objects.js"
+    },
+    "./pdf-signatures": {
+      "types": "./dist/types/pdf-signatures.d.ts",
+      "default": "./dist/pdf-signatures.js"
+    },
+    "./provider-types": {
+      "types": "./dist/types/provider-types.d.ts",
+      "default": "./dist/provider-types.js"
+    },
+    "./providers": {
+      "types": "./dist/types/providers.d.ts",
+      "default": "./dist/providers.js"
+    },
+    "./recovery-journal": {
+      "types": "./dist/types/recovery-journal.d.ts",
+      "default": "./dist/recovery-journal.js"
+    },
+    "./reference-plugins": {
+      "types": "./dist/types/reference-plugins/index.d.ts",
+      "default": "./dist/reference-plugins/index.js"
+    },
+    "./udf-runtime": {
+      "types": "./dist/types/udf-runtime.d.ts",
+      "default": "./dist/udf-runtime.js"
+    },
     "./worker-connection": {
       "types": "./dist/types/worker-connection.d.ts",
       "default": "./dist/worker-connection.js"
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.3"
+    "@wasmoffice/wasm": "0.0.4"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

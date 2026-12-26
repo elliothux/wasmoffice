@@ -1,0 +1,11 @@
+import {
+  "wasmoffice/core/failure",
+  "wasmoffice/importers/common",
+}
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "wasmoffice/core/archive",
+  "wasmoffice/core/opc",
+  "wasmoffice/core/probe",
+} for "wbtest"

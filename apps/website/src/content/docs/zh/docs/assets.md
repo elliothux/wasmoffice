@@ -13,11 +13,14 @@ npx wasmoffice-assets copy --out public/wasmoffice
 
 CLI 会校验版本、**ABI 19** 以及每个文件的 SHA-256 摘要。路径包含符号链接或越界时拒绝写入。
 
-## 产物结构
+## 产物结构（26 份校验文件）
 
 - `docx.wasm`、`xlsx.wasm`、`pptx.wasm`、`pdf.wasm`（单格式引擎，硬上限 16 MiB）
+- `inspect.wasm`（格式探测模块，上限 4 MiB）
+- `collaboration.wasm`（按需加载的 CRDT 协作核心，上限 4 MiB；单用户编辑器不会拉取）
+- `odf-import.wasm`、`xml-packages-import.wasm`、`publication-import.wasm`、`legacy-import.wasm`、`iwork-import.wasm`（按需外部格式导入器，单项上限 4 MiB）
 - `docx-worker.js`、`xlsx-worker.js`、`pptx-worker.js`、`pdf-worker.js`
-- `fonts/` 随包字体与对应许可文件
+- `fonts/` 随包字体与对应许可文件，以及 `adobe-cmaps.LICENSE`
 - `asset-manifest.json` 清单文件
 
 ## 浏览器加载与校验

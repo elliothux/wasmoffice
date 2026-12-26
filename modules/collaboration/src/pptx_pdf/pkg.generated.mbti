@@ -1,0 +1,484 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/collaboration/pptx_pdf"
+
+import {
+  "moonbitlang/core/debug",
+  "wasmoffice/collaboration/crdt",
+  "wasmoffice/collaboration/protocol",
+}
+
+// Values
+pub const AffineCompareEpsilon : Double = 1.0e-6
+
+pub const AffineDetEpsilon : Double = 1.0e-9
+
+pub const AffineShearEpsilon : Double = 1.0e-7
+
+pub const PdfMaxAnnotations : Int32 = 4096
+
+pub const PdfMaxFieldTextLen : Int32 = 65_536
+
+pub const PdfMaxFormWidgets : Int32 = 4096
+
+pub const PdfQuadRoundtripTolerancePt : Double = 0.01
+
+pub const PptxMaxAssetBytes : Int64 = 16_777_216
+
+pub const PptxMaxGroupDepth : Int32 = 64
+
+pub const PptxMaxMovesPerBatch : Int32 = 256
+
+pub fn is_valid_sha256_hex(String) -> Bool
+
+pub fn local_to_world(Affine2D, Affine2D) -> Affine2D raise PptxPdfError
+
+pub fn round_fixed(Double, Double) -> Double
+
+pub fn sha256_hex(Bytes) -> String
+
+pub fn validate_parent_transform_revision(String, String, Affine2D?, Affine2D) -> Unit raise PptxPdfError
+
+pub fn world_to_local(Affine2D, Affine2D) -> Affine2D raise PptxPdfError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror PptxPdfError {
+  PptxPdfError(code~ : @protocol.CollabErrorCode, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Affine2D {
+  a : Double
+  b : Double
+  c : Double
+  d : Double
+  e : Double
+  f : Double
+}
+pub fn Affine2D::apply_point(Self, Double, Double) -> (Double, Double)
+pub fn Affine2D::approx_eq(Self, Self, tol? : Double) -> Bool
+pub fn Affine2D::det(Self) -> Double
+pub fn Affine2D::has_unsupported_shear(Self) -> Bool
+pub fn Affine2D::identity() -> Self
+pub fn Affine2D::inverse(Self) -> Self raise PptxPdfError
+pub fn Affine2D::is_finite(Self) -> Bool
+pub fn Affine2D::is_singular(Self) -> Bool
+pub fn Affine2D::mul(Self, Self) -> Self
+pub fn Affine2D::new(Double, Double, Double, Double, Double, Double) -> Self
+pub fn Affine2D::quantize(Self, scale? : Double) -> Self
+pub fn Affine2D::scale(Double, Double) -> Self
+pub fn Affine2D::translate(Double, Double) -> Self
+pub fn Affine2D::validate(Self) -> Unit raise PptxPdfError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AnnotationReply {
+  reply_id : String
+  parent_id : String
+  page_id : String
+  generation : String
+  author_id : String
+  text : String
+  op_id : @crdt.OpId
+  lamport : UInt64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AnnotationTarget {
+  generation : String
+  page_id : String
+  annotation_id : String
+  quad_points : Array[Double]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AssetEntry {
+  sha256 : String
+  byte_len : Int64
+  content_type : String
+}
+
+pub struct AssetRegistry {
+  entries : Map[String, AssetEntry]
+  max_asset_bytes : Int64
+}
+pub fn AssetRegistry::has_digest(Self, String) -> Bool
+pub fn AssetRegistry::new(max_asset_bytes? : Int64) -> Self
+pub fn AssetRegistry::register_bytes(Self, Bytes, String, expected_sha256? : String) -> AssetEntry raise PptxPdfError
+pub fn AssetRegistry::register_digest(Self, String, Int64, String) -> AssetEntry raise PptxPdfError
+pub fn AssetRegistry::verify_all(Self, Array[String]) -> Unit raise PptxPdfError
+pub fn AssetRegistry::verify_digest(Self, String) -> Unit raise PptxPdfError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeletedBranchRecord {
+  node_id : String
+  kind : PptxNodeKind
+  deleted_by : String
+  deleted_at_op : String
+  concurrent_edit_ops : Array[String]
+  preserved_text : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrawingParagraphProps {
+  align : String
+  line_spacing_pct : Int32
+  space_before_pt : Double
+  space_after_pt : Double
+  indent_pt : Double
+  bullet : String
+  rtl : Bool
+}
+pub fn DrawingParagraphProps::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FieldValueCandidate {
+  op_id : @crdt.OpId
+  lamport : UInt64
+  author_id : String
+  value : PdfFormValue
+  appearance : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HighlightAnnotation {
+  annotation_id : String
+  generation : String
+  page_id : String
+  quad_points : Array[Double]
+  text_anchor : String
+  color : String
+  author_id : String
+  op_id : String
+  lamport : UInt64
+  mut deleted : Bool
+  mut deleted_by : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MoveOpPayload {
+  op_id : @crdt.OpId
+  node_id : String
+  parent_id : String
+  before_id : String?
+  transform : Affine2D
+  parent_revision : String
+  expected_parent_world : Affine2D?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OrphanThreadRecord {
+  reply_id : String
+  parent_id : String
+  page_id : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfAttachmentRef {
+  generation : String
+  sha256 : String
+  byte_len : Int64
+}
+
+pub struct PdfCollabEngine {
+  replica_id : String
+  allowed_scopes : Array[PdfScope]
+  mut generation : String
+  mut shared_writes_active : Bool
+  mut signed_locked : Bool
+  mut history_stripped : Bool
+  pages : Map[String, PdfPageGeometry]
+  field_defs : Map[String, PdfFormFieldDef]
+  accepted : Map[String, PdfLogOp]
+  quarantine : Map[String, PdfLogOp]
+  mut op_order : Array[String]
+  annotations : Map[String, HighlightAnnotation]
+  replies : Map[String, AnnotationReply]
+  widgets : Map[String, PdfWidgetState]
+  field_candidates : Map[String, Array[FieldValueCandidate]]
+  resolved_orphans : Map[String, Bool]
+  resolved_fields : Map[String, FieldValueCandidate]
+  attachments : Map[String, PdfAttachmentRef]
+}
+pub fn PdfCollabEngine::accepted_count(Self) -> Int32
+pub fn PdfCollabEngine::attach_asset(Self, PdfAttachmentRef) -> Unit raise PptxPdfError
+pub fn PdfCollabEngine::canonical_state_digest(Self) -> String
+pub fn PdfCollabEngine::check_write_allowed(Self, PdfWriteKind) -> Unit raise PptxPdfError
+pub fn PdfCollabEngine::conflicted_fields(Self) -> Array[String]
+pub fn PdfCollabEngine::export_history_op_keys(Self) -> Array[String]
+pub fn PdfCollabEngine::export_status(Self) -> PdfExportStatus
+pub fn PdfCollabEngine::generation(Self) -> String
+pub fn PdfCollabEngine::get_annotation(Self, String) -> HighlightAnnotation?
+pub fn PdfCollabEngine::get_field_candidates(Self, String) -> Array[FieldValueCandidate]
+pub fn PdfCollabEngine::get_widget(Self, String) -> PdfWidgetState?
+pub fn PdfCollabEngine::has_blocking_conflicts(Self) -> Bool
+pub fn PdfCollabEngine::is_history_stripped(Self) -> Bool
+pub fn PdfCollabEngine::is_shared_writes_active(Self) -> Bool
+pub fn PdfCollabEngine::is_signed_locked(Self) -> Bool
+pub fn PdfCollabEngine::new(String, String, Array[PdfPageGeometry], Array[PdfFormFieldDef], scopes? : Array[PdfScope], shared_writes_active? : Bool, signed_locked? : Bool) -> Self raise PptxPdfError
+pub fn PdfCollabEngine::ordered_replies(Self) -> Array[AnnotationReply]
+pub fn PdfCollabEngine::orphaned_threads(Self) -> Array[OrphanThreadRecord]
+pub fn PdfCollabEngine::replace_generation(Self, String, Array[PdfPageGeometry], Array[PdfFormFieldDef], PdfReplacementReason, lock_signed? : Bool) -> Unit raise PptxPdfError
+pub fn PdfCollabEngine::resolve_field_conflict(Self, String, Int32) -> Unit raise PptxPdfError
+pub fn PdfCollabEngine::resolve_orphan_thread(Self, String) -> Unit
+pub fn PdfCollabEngine::set_shared_writes_active(Self, Bool) -> Unit
+pub fn PdfCollabEngine::submit_op(Self, PdfLogOp) -> Bool raise PptxPdfError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfExportStatus {
+  generation : String
+  can_export_lossless : Bool
+  can_save_authoritative : Bool
+  has_blocking_conflicts : Bool
+  orphaned_threads : Array[OrphanThreadRecord]
+  conflicted_fields : Array[String]
+  history_stripped : Bool
+  signed_locked : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfFormFieldDef {
+  field_id : String
+  kind : PdfFormFieldKind
+  widget_ids : Array[String]
+  read_only : Bool
+  max_length : Int32
+  valid_options : Array[String]
+  allow_custom_value : Bool
+  has_script_action : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfFormFieldKind {
+  Text
+  Checkbox
+  Radio
+  Choice
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfFormValue {
+  TextValue(String)
+  BoolValue(Bool)
+  ChoiceValue(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfLogOp {
+  id : @crdt.OpId
+  lamport : UInt64
+  preds : Array[@crdt.OpId]
+  generation : String
+  author_id : String
+  kind : PdfOpKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfOpKind {
+  AddHighlight(target~ : AnnotationTarget, text_anchor~ : String, color~ : String, from_viewport~ : Bool)
+  AddReply(reply_id~ : String, parent_id~ : String, page_id~ : String, text~ : String)
+  DeleteAnnotation(annotation_id~ : String, page_id~ : String)
+  SetFormField(field_id~ : String, value~ : PdfFormValue, appearance~ : String, action_script~ : String)
+  AttemptRestrictedWrite(kind~ : PdfWriteKind)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfPageGeometry {
+  page_id : String
+  media_box : PdfRect
+  crop_box : PdfRect
+  rotation : Int32
+  scale : Double
+}
+pub fn PdfPageGeometry::user_quads_to_viewport(Self, Array[Double]) -> Array[Double] raise PptxPdfError
+pub fn PdfPageGeometry::user_to_viewport(Self, Double, Double) -> (Double, Double) raise PptxPdfError
+pub fn PdfPageGeometry::validate(Self) -> Unit raise PptxPdfError
+pub fn PdfPageGeometry::validate_user_quads(Self, Array[Double]) -> Unit raise PptxPdfError
+pub fn PdfPageGeometry::viewport_quads_to_user(Self, Array[Double]) -> Array[Double] raise PptxPdfError
+pub fn PdfPageGeometry::viewport_size(Self) -> (Double, Double)
+pub fn PdfPageGeometry::viewport_to_user(Self, Double, Double) -> (Double, Double) raise PptxPdfError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfRect {
+  x0 : Double
+  y0 : Double
+  x1 : Double
+  y1 : Double
+}
+pub fn PdfRect::height(Self) -> Double
+pub fn PdfRect::validate(Self) -> Unit raise PptxPdfError
+pub fn PdfRect::width(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfReplacementReason {
+  SourceReplaced
+  RedactionReplacement
+  SigningReplacement
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfScope {
+  Annotations
+  Forms
+}
+pub fn PdfScope::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PdfWidgetState {
+  widget_id : String
+  field_id : String
+  mut value : PdfFormValue
+  mut appearance : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PdfWriteKind {
+  Annotation
+  FormField
+  BodyText
+  PageSwap
+  PageRotate
+  CertificateSign
+  PermanentRedaction
+  ScriptAction
+}
+
+pub struct PptxCollabEngine {
+  replica_id : String
+  allowed_scopes : Array[PptxScope]
+  assets : AssetRegistry
+  known_dependencies : Map[String, Bool]
+  require_known_dependencies : Bool
+  text_doc : @crdt.CollabDoc
+  accepted : Map[String, PptxLogOp]
+  quarantine : Map[String, PptxLogOp]
+  observed_frontier : Map[String, UInt64]
+  mut op_order : Array[String]
+  mut state : TreeSnapshot
+  prefix_snapshots : Array[TreeSnapshot]
+  applied_text_ops : Map[String, Bool]
+  max_group_depth : Int32
+  max_moves_per_batch : Int32
+}
+pub fn PptxCollabEngine::can_undo_group(Self, String, String) -> Result[Unit, PptxConflict]
+pub fn PptxCollabEngine::canonical_state_digest(Self) -> String
+pub fn PptxCollabEngine::conflicts(Self) -> Array[PptxConflict]
+pub fn PptxCollabEngine::deleted_branches(Self) -> Array[DeletedBranchRecord]
+pub fn PptxCollabEngine::get_node(Self, String) -> PptxNode?
+pub fn PptxCollabEngine::get_text(Self, String) -> String
+pub fn PptxCollabEngine::new(String, UInt64, scopes? : Array[PptxScope], assets? : AssetRegistry, max_group_depth? : Int32, max_moves_per_batch? : Int32, require_known_dependencies? : Bool) -> Self
+pub fn PptxCollabEngine::observed_frontier(Self) -> Map[String, UInt64]
+pub fn PptxCollabEngine::op_order(Self) -> Array[String]
+pub fn PptxCollabEngine::project_shapes(Self) -> Array[ShapeProjection]
+pub fn PptxCollabEngine::quarantined_count(Self) -> Int32
+pub fn PptxCollabEngine::register_dependency(Self, String) -> Unit
+pub fn PptxCollabEngine::slide_order(Self) -> Array[String]
+pub fn PptxCollabEngine::submit_batch(Self, Array[PptxLogOp], cancelled? : Bool) -> PptxSubmitResult raise PptxPdfError
+pub fn PptxCollabEngine::submit_op(Self, PptxLogOp) -> PptxSubmitResult raise PptxPdfError
+pub fn PptxCollabEngine::text_document(Self) -> @crdt.CollabDoc
+pub fn PptxCollabEngine::undo_group(Self, PptxLogOp, String) -> Result[PptxSubmitResult, PptxConflict] raise PptxPdfError
+pub fn PptxCollabEngine::verify_invariants(Self) -> Result[Unit, String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PptxConflict {
+  op_id : String
+  node_id : String
+  target_parent_id : String
+  reason : String
+  detail : String
+  attempted_transform : Affine2D?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PptxLogOp {
+  id : @crdt.OpId
+  lamport : UInt64
+  preds : Array[@crdt.OpId]
+  author_id : String
+  kind : PptxOpKind
+  batch_id : String
+}
+
+pub struct PptxNode {
+  node_id : String
+  kind : PptxNodeKind
+  mut parent_id : String
+  children : Array[String]
+  mut transform : Affine2D
+  mut revision : String
+  mut alive : Bool
+  mut fill : String
+  rel_id : String
+  asset_sha256 : String
+  connector_start : String
+  connector_end : String
+  mut master_ref : String
+  mut layout_ref : String
+  mut notes_ref : String
+  mut anim_ref : String
+  mut paragraph_props : DrawingParagraphProps
+  created_by : String
+  mut last_writer : String
+  mut deleted_by : String
+  mut deleted_at_op : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PptxNodeKind {
+  Root
+  Slide
+  Group
+  Shape
+  Connector
+  TextBox
+  TableCell
+  Image
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PptxOpKind {
+  CreateNode(node_id~ : String, kind~ : PptxNodeKind, parent_id~ : String, before_id~ : String?, transform~ : Affine2D, fill~ : String, rel_id~ : String, asset_sha256~ : String, connector_start~ : String, connector_end~ : String, master_ref~ : String, layout_ref~ : String)
+  MoveNode(MoveOpPayload)
+  DeleteNode(node_id~ : String)
+  SetFill(node_id~ : String, fill~ : String)
+  SetGeometry(node_id~ : String, transform~ : Affine2D, parent_revision~ : String)
+  TextEdit(node_id~ : String, update_v1~ : Bytes, paragraph_props~ : DrawingParagraphProps?)
+  GroupNodes(group_id~ : String, parent_id~ : String, before_id~ : String?, member_ids~ : Array[String], group_world_transform~ : Affine2D, member_world_transforms~ : Array[Affine2D], parent_revision~ : String)
+  UngroupNode(group_id~ : String, target_parent_id~ : String, before_id~ : String?, parent_revision~ : String)
+  DuplicateSubtree(source_root_id~ : String, new_parent_id~ : String, before_id~ : String?, id_map~ : Array[(String, String)], rel_id_map~ : Array[(String, String)])
+  SetDependencies(node_id~ : String, master_ref~ : String, layout_ref~ : String, notes_ref~ : String, anim_ref~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PptxScope {
+  Slides
+  Shapes
+  Text
+}
+pub fn PptxScope::as_str(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PptxSubmitResult {
+  integrated : Array[String]
+  duplicates : Array[String]
+  quarantined : Array[String]
+  rolled_back_to : Int32?
+  new_conflicts : Array[PptxConflict]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShapeProjection {
+  node_id : String
+  sp_id : Int32
+  slide_id : String
+  slide_index : Int32
+  depth : Int32
+  parent_id : String
+}
+
+type TreeSnapshot
+
+// Type aliases
+
+// Traits

@@ -723,9 +723,9 @@ fn extract_text(
                 "text": text,
             }))
         }
-        Format::Inspect => Err(CliError::usage(
+        Format::Inspect | Format::Importer => Err(CliError::usage(
             "unsupported-format",
-            "Cannot extract text from inspect format",
+            format!("Cannot extract text from {} format", format.as_str()),
         )),
     }
 }
@@ -736,10 +736,10 @@ fn extract_outline(session: &Session, format: Format, revision: i64) -> Result<V
         Format::Xlsx => "outlineXlsx",
         Format::Pptx => "outlinePptx",
         Format::Pdf => "outlinePdf",
-        Format::Inspect => {
+        Format::Inspect | Format::Importer => {
             return Err(CliError::usage(
                 "unsupported-format",
-                "Cannot extract outline from inspect format",
+                format!("Cannot extract outline from {} format", format.as_str()),
             ));
         }
     };
@@ -797,7 +797,10 @@ fn extract_one(engine: &Engine, path: &Path, args: &ExtractArgs) -> Result<Value
             ),
             Format::Pptx => extract_pptx_blocks(&session, revision, max_bytes, args.from, args.to),
             Format::Pdf => extract_pdf_blocks(&session, revision, max_bytes, args.from, args.to),
-            Format::Inspect => Err(CliError::usage("unsupported-format", "Cannot extract blocks")),
+            Format::Inspect | Format::Importer => Err(CliError::usage(
+                "unsupported-format",
+                format!("Cannot extract blocks from {} format", format.as_str()),
+            )),
         },
         ExtractMode::Text => extract_text(&session, format, revision, args, max_bytes),
         ExtractMode::Rows => {

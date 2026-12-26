@@ -40,3 +40,5 @@ try {
 ## Typed Low-Level `execute()`
 
 Beyond high-level atomic methods, every session exposes `execute(command)` to run the exact same typed protocol commands used in browsers. See the complete runnable script in [Node.js Batch Example](/en/examples/headless/node-batch/).
+
+Optional APIs in `@wasmoffice/node` also cover external format importers (P42), host OCR/proofing/citation providers (P40), PDF signature inspection & incremental signing (P41), XLSX UDF hosts (P43), and lazy collaboration replicas (`createCollaborationSeed`, `openCollaborationReplica`, `openCollaborativeDocument`). See [Real-Time Collaboration SDK](/en/docs/sdks/collaboration/).

@@ -1,0 +1,120 @@
+// Generated file, DON'T EDIT IT
+package "wasmoffice/collaboration/protocol"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const DefaultGapWaitMs : Int32 = 10_000
+
+pub const DefaultMaxAttachmentBytes : Int64 = 16_777_216
+
+pub const DefaultMaxBatchSteps : Int32 = 256
+
+pub const DefaultMaxDecodedNodes : Int32 = 65_536
+
+pub const DefaultMaxFrameBytes : Int32 = 1_048_576
+
+pub const DefaultMaxNestingDepth : Int32 = 64
+
+pub const DefaultMaxPendingBatches : Int32 = 128
+
+pub const DefaultMaxPendingBytes : Int32 = 8_388_608
+
+pub const DefaultMaxPresenceFrameBytes : Int32 = 4_096
+
+pub const FlagHasExtensions : UInt16 = 0x0100
+
+pub const FlagKnownRequiredMask : UInt16 = 0x0000
+
+pub const FlagOptionalMask : UInt16 = 0xFF00
+
+pub const FlagRequiredMask : UInt16 = 0x00FF
+
+pub const FrameHeaderSize : Int32 = 16
+
+pub const FrameMajorVersion : Byte = b'\x01'
+
+pub fn decode_frame(Bytes, budget? : BudgetConfig) -> Frame raise FrameError
+
+pub fn encode_canonical_json(@json.Json, max_depth? : Int32) -> Bytes raise FrameError
+
+pub fn encode_frame(FrameMsgType, @json.Json, Bytes, flags? : UInt16, extensions? : Array[FrameExtension], budget? : BudgetConfig) -> Bytes raise FrameError
+
+pub fn format_u64_decimal(UInt64) -> String
+
+pub fn is_canonical_u64_decimal(String) -> Bool
+
+pub fn parse_u64_decimal(String) -> UInt64 raise FrameError
+
+pub fn require_meta_u64(@json.Json, String) -> UInt64 raise FrameError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror FrameError {
+  FrameError(code~ : CollabErrorCode, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct BudgetConfig {
+  max_frame_bytes : Int32
+  max_presence_frame_bytes : Int32
+  max_batch_steps : Int32
+  max_pending_batches : Int32
+  max_pending_bytes : Int32
+  gap_wait_ms : Int32
+  max_decoded_nodes : Int32
+  max_nesting_depth : Int32
+  max_attachment_bytes : Int64
+}
+pub fn BudgetConfig::default() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CollabErrorCode {
+  WrongGeneration
+  MissingDependency
+  Forbidden
+  LimitExceeded
+  Conflict
+  StorageUnavailable
+  Unsupported
+}
+pub fn CollabErrorCode::as_str(Self) -> String
+pub fn CollabErrorCode::from_str(String) -> Self?
+
+pub(all) struct Frame {
+  msg_type : FrameMsgType
+  flags : UInt16
+  meta : @json.Json
+  meta_json_bytes : Bytes
+  extensions : Array[FrameExtension]
+  body : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FrameExtension {
+  tag : UInt16
+  payload : Bytes
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FrameMsgType {
+  Hello
+  Welcome
+  Sync
+  Tx
+  Ack
+  Gap
+  Reject
+  Presence
+  Chunk
+}
+pub fn FrameMsgType::from_byte(Byte) -> Self?
+pub fn FrameMsgType::to_byte(Self) -> Byte
+
+// Type aliases
+
+// Traits

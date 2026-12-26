@@ -13,48 +13,51 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 | WebView2、Safari、WKWebView | **未验证** | 尚无对应宿主验证或支持结论 |
 | Firefox | 暂不在范围内 | 未维护测试矩阵 |
 | 独立 CLI（native） | 仓库已实现（P37） | 尚未发布独立二进制 |
-| Go / Rust / Python / Swift 绑定 | 规划中（P44） | 基于同一 MoonBit 核心 + native C ABI |
+| Rust / Python / Go / Java / .NET / Dart 绑定 | 仓库已实现（P44） | 已在 Linux x86_64 对 `libwasmoffice_native.so` 验证；尚未发布各语言注册表包 |
+| Swift 绑定 | 未验证（P44） | 已提供源码与 SPM 清单；Linux 环境无 Swift 工具链 |
+| `<wasmoffice-editor>` 自定义元素 | Chromium 已验证（P45） | GPUI 与 Flutter 原型结论为 `defer`（仅无头 Linux 验证） |
 
 ## 构建与协议约束
 
-- **单格式 Wasm 上限**：每个 `<format>.wasm` 经 `moon-wasm-opt -Oz` 优化后硬上限为 `16 MiB`（16,777,216 B）；`inspect.wasm` 上限为 `4 MiB`（4,194,304 B）。
-- **协议覆盖**：418 项操作（355 公开 + 63 内部），全部 `typedRequest: true`。
+- **单格式 Wasm 上限**：每个 `<format>.wasm` 经 `moon-wasm-opt -Oz` 优化后硬上限为 `16 MiB`（16,777,216 B）；`inspect.wasm`、`collaboration.wasm` 与 5 个 `*-import.wasm` 模块上限均为 `4 MiB`（4,194,304 B）。
+- **协议覆盖**：512 项逻辑操作（449 公开 + 63 内部），全部 `typedRequest: true`。
 - **ABI 版本**：当前为 **ABI 19**（使用 `js-string` 与 64 KiB 线性内存暂存区分块传字节）。
 - **本地化**：默认编辑器 UI 当前内置 `zh-CN` 与 `en-US`；网站与示例支持五种语言（`en` / `zh` / `ja` / `ko` / `es`），文档支持中英文（其余语言自动回退至英文）。
 
 ## 当前 Wasm 引擎体积
 
-下表精确字节数为已发布的 **Linux `0.0.3` 实测数值**，与 `@wasmoffice/wasm@0.0.3` 及 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 逐字节一致。这些数值代表 Wasm 产物体积，不同于各 npm 包的 `unpackedSize`。
+下表为 **`0.0.4` 发布前 Linux 候选体积**（正式发布后将按已发布的 `@wasmoffice/wasm@0.0.4` 与 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 更新）。上一已发布基线 `0.0.3` 保留于 `docs/releases/0.0.3.md`。
 
-| 产物 | 精确字节 | 约合体积 | 硬上限预算 |
-| --- | --- | --- | --- |
-| `docx.wasm` | 5,353,107 | 5.11 MiB | 16 MiB（16,777,216 B） |
-| `xlsx.wasm` | 4,718,632 | 4.50 MiB | 16 MiB（16,777,216 B） |
-| `pptx.wasm` | 5,194,125 | 4.95 MiB | 16 MiB（16,777,216 B） |
-| `pdf.wasm` | 8,862,369 | 8.45 MiB | 16 MiB（16,777,216 B） |
-| `inspect.wasm` | 217,677 | 212.6 KiB | 4 MiB（4,194,304 B） |
+| 产物 | 精确字节 | 硬上限预算 |
+| --- | ---: | ---: |
+| `docx.wasm` | 5,454,544 | 16 MiB（16,777,216 B） |
+| `xlsx.wasm` | 4,810,045 | 16 MiB（16,777,216 B） |
+| `pptx.wasm` | 5,254,680 | 16 MiB（16,777,216 B） |
+| `pdf.wasm` | 8,988,653 | 16 MiB（16,777,216 B） |
+| `inspect.wasm` | 264,135 | 4 MiB（4,194,304 B） |
+| `collaboration.wasm` | 440,106 | 4 MiB（4,194,304 B） |
+| `odf-import.wasm` | 255,612 | 4 MiB（4,194,304 B） |
+| `xml-packages-import.wasm` | 224,069 | 4 MiB（4,194,304 B） |
+| `publication-import.wasm` | 217,175 | 4 MiB（4,194,304 B） |
+| `legacy-import.wasm` | 331,678 | 4 MiB（4,194,304 B） |
+| `iwork-import.wasm` | 194,047 | 4 MiB（4,194,304 B） |
 
-## 工作区 P25–P30 验证状态
+## 验证与边界汇总
 
-- **本地工作树已验证**：
-  - **Node.js `26.15.1`（ESM）**：24/24 项 P25–P29 检查与隔离 `.tgz` 安装均通过（0 个符号链接、四格式往返、`examples/node-sdk` 类型检查通过）。`inspect(filePath, { maxBytes })` 遵循 `NodeOpenOptions.maxBytes`（非区间读取硬上限；超出阈值改为受 `budget.maxReadBytes` 限制的区间读取）。
-  - **Bun `1.5.0`**：24/24 项 P25–P29 检查通过（`probeRuntime` 返回 `runtime.kind: "bun"`，结果与 Node.js `26.15.1` 一致）；无头服务端套件之外的浏览器、打包器与生产应用集成暂不作支持声明。
-  - **浏览器（`Google Chrome 158.0.8127.36`）+ React `19.3.1` + Vite `8.3.5`**：基于本地隔离 `.tgz` 安装验证通过（0 个符号链接、`wasmoffice-assets` 复制 20 项资产、清单与字体负向校验被拒绝、`OfficeViewer` 只读模式拦截保存与编辑且仅拉取 `inspect.wasm` + `docx.wasm`、`OfficeEditor` 依次切换 `DOCX -> XLSX -> PDF` 无控制台或页面错误、`reveal()` 高亮正常渲染且按 `Escape` 清除）。
-  - **核心能力**：`inspect` 探测与 `openDocument` 自动识别；纯 CPU 无头 `render`、`renderThumbnail` 与 `renderPages`；流式 `blocks`、`rows`、`searchText` 接口与 `DocumentLocation` 定位；`probeRuntime`、统一 React 组件 `OfficeEditor` / `OfficeViewer` 与四格式 `reveal()`；`host-bridge` 宿主桥接与 ZIP64 流式写入器。
-- **`test-lab/` 已检出并验证（`elliothux/wasmoffice-test` @ `628e10c59f807f60be8432828a0fb165758307d2`）**：
-  - **执行环境**：Playwright Chromium `153.0.8010.12`、`xmllint 20914`、`qpdf 11.9.0`、`pdftotext 24.02.0`、`ffmpeg`。
-  - **单测与集成套件通过**：`p21-protocol-generator`（3/3，438 项操作）、`engine-loader` / `worker-output` / `command-queue` / `editor-store`（全通过）、`node-sdk`（7/7）、`node-sdk-regressions`（7/7）、`ui-package`（3/3，3109 次断言）、`p24-local-delivery`（5/5）、`p25-p29-sdk`（5/5，334 次断言）、`p30-distribution`（3/3，71 次断言）。
-  - **Playwright Chromium 套件通过**：`p26-p30-unified-sdk`（4/4）、`p24-cross-end-delivery`（6/6）、`p23-sdk-lifecycle`（7/7）、`p23-regressions`（3/3）、`react-sdk`（2/2）、`sdk-deployment`（2/2）、`p15-2-stream`（4/4）、`p15-http-range`（6/6）、`wasmoffice-p15-4-checkpoint`（5/5）、`wasmoffice-p15-4-crash-replay`（12/12）。
-  - **静态检查通过**：`typecheck`（0 错误）、`lint`（1128 个文件，0 警告/错误）、`format:check`、`check:lines`。
-  - **发现并修复的回归**：`packages/ui/src/singleton.ts` 恢复 Node/SSR 场景 `globalThis` 单例保护；`packages/node/src/pool.ts` 恢复 P22 `close()` 队列排空。
+- **`0.0.4` 候选已验证范围**：
+  - P40–P43：宿主 OCR/校对/引文服务、PDF 验签与增量签署、23 种外部格式导入器（5 个按需 Wasm 模块）、XLSX 批量 UDF 与四格式自定义对象。
+  - P44：原生 C ABI 绑定（Rust、Python、Go、Java 21 FFM、.NET 10、Dart FFI），基于 Linux x86_64 `libwasmoffice_native.so`。
+  - P45：`<wasmoffice-editor>` 自定义元素在 Chromium 验证（Vanilla、Vue、Svelte 示例）。
+  - P46–P52：实时协作（`bobzhang/yrs@0.1.7`、WOCB v1、零依赖 `@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server`、分格式合并、React 协作 UI，以及真实 PostgreSQL 17 + RustFS v1.1.0 S3 + Redis 7 Docker 与 CI 联调）。
 - **未执行、延后或暂不在范围内**：
-  - 全量私有闭环（`bun run test`）与外部上游语料原件。
   - `WebView2`、`Safari`、`WKWebView` 与 Bun 浏览器/打包器应用集成。
-  - `mooncakes` 发布 `wasmoffice/bridge`（依赖 5 个私有内部模块）。
-  - `0.0.3` 之后的 Cloudflare 部署与非 npm 分发渠道。
-  - `modules/core/src/archive/package.mbt` 读取侧 ZIP64 data-descriptor 防护。
+  - Swift 绑定在 macOS/iOS 或 Linux Swift 工具链上的验证。
+  - GPUI 与 Flutter 宿主原型（`defer`，待真机与 GPU 窗口验证）。
+  - 非 npm 分发渠道（原生 CLI 二进制、`crates.io`、PyPI、Maven、NuGet、`pub.dev`）及 `mooncakes` `0.0.2` 之后的更新。
+  - 多地域高可用 PostgreSQL/S3/Redis 集群与硬件掉电持久性测试。
 
 ## 明确暂不包含的能力
 
-- VBA 宏执行、完整历史二进制格式（`.doc` / `.xls` / `.ppt`）。
-- OCR（P40）、PDF 数字证书验签与签名（P41）、多人协同合并（P46 / P47）。
+- VBA 宏执行（旧版 `.doc` / `.xls` / `.ppt` 现支持按需 `legacy-import.wasm` 尽力导入）。
+- 内置远程 OCR、校对、Zotero、KMS/HSM 或 OCSP/CRL 服务（由宿主自行注入提供方、签名器与验签器）。
+- 协作会话中的 PDF 正文编辑、换页/旋转、证书签署与永久脱敏（共享会话中默认禁止）。

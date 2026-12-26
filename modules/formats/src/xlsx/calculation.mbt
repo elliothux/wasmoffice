@@ -20,6 +20,7 @@ fn Session::formula_work(
   origin~ : Address = { row: 1, column: 1, },
   names~ : NamedDefinitions = self.formula_names(),
   random~ : @random.Rand? = None,
+  udf_eval~ : UdfEvalContext? = None,
 ) -> FormulaWork {
   {
     random,
@@ -33,6 +34,8 @@ fn Session::formula_work(
         external_links=self.external_links,
         external_bindings=self.external_bindings,
         calendar_time=self.calendar_time,
+        udf_registry=Some(self.udf.registry),
+        udf_eval~,
       ),
     },
   }
@@ -246,6 +249,28 @@ fn Expression::dependencies(
         reason.val = Some(today_date_required)
       }
       let defined = work.definition(current, name)
+      let udf_spec = work.names.scratch.udf_registry.bind(r => r.lookup(name))
+      if udf_spec is Some(spec) {
+        if !spec.arity_valid(args.length()) {
+          let message = "Invalid argument count for UDF: " +
+            spec.qualified_name()
+          guard uncomputed is Some(reason) else {
+            @failure.reject("formula-syntax", message)
+          }
+          reason.val = Some(message)
+        }
+        udf_argument_dependencies(
+          self,
+          sheets,
+          current,
+          work,
+          output,
+          depth,
+          hyperlink~,
+          uncomputed~,
+        )
+        return
+      }
       if ![
           "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "IF", "AND", "OR", "XOR", "NOT",
           "IFERROR", "IFNA", "ISBLANK", "ISNUMBER", "ISTEXT", "ABS", "INT", "MOD",
@@ -383,6 +408,7 @@ fn Calculation::build(
   restored_volatile~ : Map[(Int32, Address), VolatileResult] = Map([]),
   force~ : Bool = false,
   reuse_graph~ : Bool = false,
+  udf_eval~ : UdfEvalContext? = None,
 ) -> Calculation raise @failure.Failure {
   let tree = Tree::new(workbook)
   let manual = tree
@@ -409,9 +435,10 @@ fn Calculation::build(
   } else {
     None
   }
-  let work = session.formula_work(names~, random=session.random)
+  let work = session.formula_work(names~, random=session.random, udf_eval~)
   let cell_work = sheets.fold(init=0, (sum, sheet) => sum + sheet.cells.length())
   if reuse_graph &&
+    udf_eval is None &&
     previous is Some(graph) &&
     graph.manual == manual &&
     graph.iteration == iteration &&
@@ -539,7 +566,7 @@ fn Calculation::build(
         }
         calculation.sources[key] = source
         calculation.expressions[key] = expression
-        if expression.contains_volatile() {
+        if expression.contains_volatile_with(work.names.scratch.udf_registry) {
           calculation.volatile_cells.push(key)
         }
         calculation.dependencies[key] = dependencies
@@ -598,7 +625,21 @@ fn Calculation::evaluate_changed(
     }
     let (sheet, address) = key
     work.origin = address
-    let is_volatile = calculation.expressions[key].contains_volatile()
+    let is_volatile = calculation.expressions[key].contains_volatile_with(
+      work.names.scratch.udf_registry,
+    )
+    let udf_deps = calculation.graph_dependencies(key)
+    let udf_cell = match work.names.scratch.udf_eval {
+      Some(eval) => {
+        if eval.has_pending_dependency(udf_deps) {
+          eval.pending_cells.insert(key)
+          continue
+        }
+        eval.begin_cell(key, udf_deps)
+        calculation.expressions[key].contains_any_udf(eval.registry)
+      }
+      None => false
+    }
     // Keep volatile inputs of a cached TODAY formula consistent with its saved result.
     let frozen = missing_calendar &&
       is_volatile &&
@@ -608,9 +649,7 @@ fn Calculation::evaluate_changed(
       .bind(p => p.spills.watches.get(key))
       .map(range => invalid.intersects(sheet, range, work))
       .unwrap_or(false) ||
-      calculation
-      .graph_dependencies(key)
-      .any(dependency => {
+      udf_deps.any(dependency => {
         invalid.intersects(dependency.sheet, dependency.range, work)
       }) ||
       invalid.intersects(
@@ -640,6 +679,7 @@ fn Calculation::evaluate_changed(
     }
     let reuse_spill = !force &&
       !affected &&
+      !udf_cell &&
       previous is Some(before) &&
       before.sources.get(key) == calculation.sources.get(key)
     let hold_manual = manual &&
@@ -687,6 +727,7 @@ fn Calculation::evaluate_changed(
       }
       sheets[sheet].cells[address.name()].value
     } else if !force &&
+      !udf_cell &&
       previous is Some(previous) &&
       !affected &&
       previous.sources.get(key) == calculation.sources.get(key) &&
@@ -702,6 +743,10 @@ fn Calculation::evaluate_changed(
           0,
           hyperlink=Some(hyperlink),
         )
+        if work.names.scratch.udf_eval is Some(eval) && eval.current_deferred {
+          eval.pending_cells.insert(key)
+          continue
+        }
         calculation.spills.place_result(
           key,
           result,
@@ -711,7 +756,7 @@ fn Calculation::evaluate_changed(
           work,
         )
       } else {
-        expression.evaluate(
+        let result = expression.evaluate(
           sheets,
           sheet,
           calculation.values,
@@ -719,6 +764,11 @@ fn Calculation::evaluate_changed(
           0,
           hyperlink=Some(hyperlink),
         )
+        if work.names.scratch.udf_eval is Some(eval) && eval.current_deferred {
+          eval.pending_cells.insert(key)
+          continue
+        }
+        result
       }
     }
     if (reuse_spill || hold_manual) &&

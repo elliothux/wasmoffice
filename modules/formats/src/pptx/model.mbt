@@ -262,6 +262,9 @@ priv struct History {
   changed_workbooks : Map[String, (Bytes?, Bytes)]
   mut deleted : Array[Slide]
   removed : Map[String, @xml.Document]
+  removed_media : Map[String, Bytes]
+  before_removed : Array[String]
+  after_removed : Array[String]
   before : Selection
   mut after : Selection
   mut bytes : Int32

@@ -27,5 +27,5 @@
 ## 边界与未验证项
 
 - 插件运行在宿主显式装载的受信任代码范围，不提供脚本沙箱。
-- 异步自定义函数与嵌入对象归 [P43](../p43-functions-and-objects.md)；多端事务同步归 [P46](../p46-transaction-sync.md)。
+- 异步自定义函数与嵌入对象归 [P43](p43-functions-and-objects.md)；多端事务同步归 [P46](p46-transaction-sync.md)。
 - 尚未执行 `git commit`、`git push` 或 npm 新版本发布。

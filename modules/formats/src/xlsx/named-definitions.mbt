@@ -20,6 +20,8 @@ priv struct FormulaScratch {
   external_used : Set[String]
   mut preserve_unlinked_cache : Bool
   calendar_time : Double
+  udf_registry : UdfRegistry?
+  udf_eval : UdfEvalContext?
 }
 
 ///|
@@ -27,6 +29,8 @@ fn FormulaScratch::new(
   external_links~ : Array[ExternalLink] = [],
   external_bindings~ : Map[String, ExternalWorkbook] = Map([]),
   calendar_time~ : Double = 0,
+  udf_registry~ : UdfRegistry? = None,
+  udf_eval~ : UdfEvalContext? = None,
 ) -> FormulaScratch {
   {
     lexical: Map([]),
@@ -39,6 +43,8 @@ fn FormulaScratch::new(
     external_used: Set([]),
     preserve_unlinked_cache: false,
     calendar_time,
+    udf_registry,
+    udf_eval,
   }
 }
 
