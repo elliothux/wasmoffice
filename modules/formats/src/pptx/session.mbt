@@ -806,6 +806,66 @@ pub fn Session::prepare_image(
 }
 
 ///|
+/// Decode an embedded presentation image to RGBA8 in pure MoonBit for headless
+/// rendering, applying lenient EXIF orientation and fitting within core limits.
+pub fn Session::decode_image_rgba(
+  self : Session,
+  key : String,
+  max_bytes? : Int32,
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
+  if max_bytes is Some(limit) && limit < 0 {
+    @failure.reject("invalid-operation", "maxBytes must be non-negative")
+  }
+  self.check()
+  if self.find_shadow(key, None) is Some(shadow) {
+    let (sw, sh) = shadow_dimensions(shadow.image.unwrap(), shadow)
+    if max_bytes is Some(limit) &&
+      sw.to_int64() * sh.to_int64() * 4L > limit.to_int64() {
+      @failure.reject(
+        "limit-exceeded",
+        "Decoded image exceeds maxBytes budget",
+        part=key,
+      )
+    }
+    let (width, height, rgba) = shadow.raster(self)
+    if max_bytes is Some(limit) && rgba.length().to_int64() > limit.to_int64() {
+      @failure.reject(
+        "limit-exceeded",
+        "Decoded image exceeds maxBytes budget",
+        part=key,
+      )
+    }
+    return (width, height, rgba)
+  }
+  let source = self.image_bytes(key)
+  if max_bytes is Some(limit) {
+    @image.check_decoded_byte_budget(source, limit, key)
+  }
+  guard @image.decode_raster(
+      source,
+      exif_orientation=true,
+      max_dim=@layout.ImageDimension,
+      max_pixels=@layout.ImageBytes / 4,
+    )
+    is Some((width, height, pixels)) else {
+    @failure.reject(
+      "unsupported-image",
+      "Image cannot be decoded to RGBA",
+      part=key,
+    )
+  }
+  let rgba = apply_raster_effects(key, pixels)
+  if max_bytes is Some(limit) && rgba.length().to_int64() > limit.to_int64() {
+    @failure.reject(
+      "limit-exceeded",
+      "Decoded image exceeds maxBytes budget",
+      part=key,
+    )
+  }
+  (width, height, rgba)
+}
+
+///|
 pub fn Session::close(self : Session) -> Unit {
   self.closed = true
   self.relationship_snapshot = None

@@ -78,6 +78,7 @@ fn prepare_render_image_headers(
   flow : @layout.Flow,
   images : @layout.Images,
   degradations : Array[RenderDegradation],
+  raw_bytes_by_key? : Map[String, Int32],
 ) -> Unit raise @failure.Failure {
   for key in collect_flow_image_keys(session, flow) {
     if images.contains(key) {
@@ -92,6 +93,23 @@ fn prepare_render_image_headers(
     }
     if !source.is_empty() && images.add_source(key, source) is Some(_) {
       continue
+    }
+    if @image.raster_display_dimensions(source, exif_orientation=true)
+      is Some((raw_w, raw_h)) {
+      let (fw, fh) = @image.fit_raster_dimensions(
+        raw_w,
+        raw_h,
+        @layout.ImageDimension,
+        @layout.ImageBytes / 4,
+      )
+      if images.add_header(key, fw, fh, source~) is Some(_) {
+        let scratch = raw_w.to_int64() * raw_h.to_int64() * 4L -
+          fw.to_int64() * fh.to_int64() * 4L
+        if scratch > 0L && raw_bytes_by_key is Some(map) {
+          map[key] = scratch.min(2147483647L).to_int()
+        }
+        continue
+      }
     }
     if !session.prepare_image(key, images) {
       degradations.push({
@@ -144,7 +162,14 @@ pub fn Session::render_target(
     None => @layout.Images::new()
   }
   let degradations : Array[RenderDegradation] = []
-  prepare_render_image_headers(self, flow, active_images, degradations)
+  let raw_bytes_by_key : Map[String, Int32] = Map([])
+  prepare_render_image_headers(
+    self,
+    flow,
+    active_images,
+    degradations,
+    raw_bytes_by_key~,
+  )
   let raw_layout = @layout.paginate(
     render_probe,
     flow,
@@ -262,11 +287,41 @@ pub fn Session::render_target(
       active_images.get_by_identity(id) is Some(resource) &&
       resource.width > 0 &&
       resource.height > 0 {
-      image_dims.push({
+      let mut out_w = resource.width
+      let mut out_h = resource.height
+      let mut scratch = active_images
+        .source_key(id)
+        .bind(k => raw_bytes_by_key.get(k))
+        .unwrap_or(0)
+      if scratch == 0 &&
+        resource.rgba.is_empty() &&
+        (
+          resource.width > @layout.ImageDimension ||
+          resource.height > @layout.ImageDimension ||
+          resource.width.to_int64() * resource.height.to_int64() >
+          (@layout.ImageBytes / 4).to_int64()
+        ) {
+        let (fw, fh) = @image.fit_raster_dimensions(
+          resource.width,
+          resource.height,
+          @layout.ImageDimension,
+          @layout.ImageBytes / 4,
+        )
+        out_w = fw
+        out_h = fh
+        let extra = (resource.width.to_int64() * resource.height.to_int64() * 4L -
+        fw.to_int64() * fh.to_int64() * 4L).max(0L)
+        scratch = extra.min(2147483647L).to_int()
+      }
+      let entry : Map[String, Json] = {
         "key": Json(id),
-        "width": Json(resource.width),
-        "height": Json(resource.height),
-      })
+        "width": Json(out_w),
+        "height": Json(out_h),
+      }
+      if scratch > 0 {
+        entry["rawBytes"] = Json(scratch)
+      }
+      image_dims.push(Json::object(entry))
     }
   }
   let target_json : Json = {

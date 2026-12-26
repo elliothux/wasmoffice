@@ -361,6 +361,7 @@ pub(all) struct ImagePdfRequest {
   key : String
   size : PdfImageSize?
   maxBytes : @common.RequestInt?
+  requireRgba : Bool?
 }
 
 ///|

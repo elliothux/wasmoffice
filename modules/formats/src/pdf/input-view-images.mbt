@@ -6,6 +6,7 @@ pub fn PdfSession::image(
   images : @layout.Images,
   size~ : (Int32, Int32)? = None,
   max_bytes? : Int32,
+  require_rgba~ : Bool = false,
 ) -> (String, Bytes, Int32, Int32, Bool) raise @failure.Failure {
   if max_bytes is Some(limit) && limit < 0 {
     @failure.reject("invalid-operation", "maxBytes must be non-negative")
@@ -71,7 +72,18 @@ pub fn PdfSession::image(
         check_budget(width, height, jpeg.raw_bytes())
         // JPEG bytes and any Flate /SMask stream are already materialized on JpegImage;
         // avoid wrapping core_pixels in read_source so ranged PDFs do not trip sdk_active().
-        guard jpeg.core_pixels(self.budget) is Some(output) else {
+        guard jpeg.core_pixels(
+            self.budget,
+            force_core=require_rgba || size is Some(_),
+          )
+          is Some(output) else {
+          if require_rgba {
+            @failure.reject(
+              "unsupported-image",
+              "PDF JPEG image could not be decoded to RGBA",
+              part=key,
+            )
+          }
           if size is None {
             return (
               "jpeg",

@@ -626,6 +626,7 @@ pub fn Session::create(@archive.Budget, date_time? : String) -> Self raise @fail
 pub fn Session::create_content(Array[ContentSlide], Double, Double, @archive.Budget, @layout.TextProbe, Map[String, String]) -> Self raise @failure.Failure
 pub fn Session::current_revision(Self) -> Int32 raise @failure.Failure
 pub fn Session::decode_image_for_export(Self, String) -> @layout.ImageResource? raise @failure.Failure
+pub fn Session::decode_image_rgba(Self, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
 pub fn Session::delete(Self, Int32, Bool, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::delete_custom_object(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::drag(Self, Int32, Int32, Double, Double, Int32, tolerance? : Double, shift? : Bool, center? : Bool, start? : (Double, Double)?, candidate_only? : Bool) -> @json.Json raise @failure.Failure

@@ -83,24 +83,12 @@ let p26_p28_handlers : Map[
       }
     }
     let key = context.images.source_key(command.key).unwrap_or(command.key)
-    let (_source, prepared) = session.prepare_picture_image(
+    let (width, height, rgba) = session.decode_picture_rgba(
       session.current_revision(),
       key,
-      context.images,
       max_bytes?,
     )
-    guard prepared is Some(image) else {
-      @failure.reject(
-        "invalid-image",
-        "Image could not be decoded to RGBA",
-        part=key,
-      )
-    }
-    {
-      "width": image.width,
-      "height": image.height,
-      "bytes": context.output.add(image.rgba),
-    }
+    { "width": width, "height": height, "bytes": context.output.add(rgba) }
   },
   "extractXlsxRows": (_context, session, input) => {
     let command : @proto.ExtractXlsxRowsRequest = @common.request(input)

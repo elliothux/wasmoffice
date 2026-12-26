@@ -84,6 +84,7 @@ fn Session::register_render_image_header(
   images : @layout.Images,
   target_part : String,
   degradations : Array[Json],
+  raw_bytes_by_key : Map[String, Int32],
 ) -> Unit raise @failure.Failure {
   if images.contains(key) {
     return
@@ -127,7 +128,35 @@ fn Session::register_render_image_header(
     if !self.media.contains(part) && self.opc.names.contains(part.to_lower()) {
       self.cache.tiff_sizes[part] = Some((width, height))
     }
-    if images.add_header(key, width, height, source~, variant~) is Some(_) {
+    let (fw, fh) = @image.fit_raster_dimensions(
+      width,
+      height,
+      @layout.ImageDimension,
+      @layout.ImageBytes / 4,
+    )
+    if images.add_header(key, fw, fh, source~, variant~) is Some(_) {
+      let scratch = width.to_int64() * height.to_int64() * 4L -
+        fw.to_int64() * fh.to_int64() * 4L
+      if scratch > 0L {
+        raw_bytes_by_key[key] = scratch.min(2147483647L).to_int()
+      }
+      return
+    }
+  }
+  if @image.raster_display_dimensions(source, exif_orientation=true)
+    is Some((raw_w, raw_h)) {
+    let (fw, fh) = @image.fit_raster_dimensions(
+      raw_w,
+      raw_h,
+      @layout.ImageDimension,
+      @layout.ImageBytes / 4,
+    )
+    if images.add_header(key, fw, fh, source~, variant~) is Some(_) {
+      let scratch = raw_w.to_int64() * raw_h.to_int64() * 4L -
+        fw.to_int64() * fh.to_int64() * 4L
+      if scratch > 0L {
+        raw_bytes_by_key[key] = scratch.min(2147483647L).to_int()
+      }
       return
     }
   }
@@ -395,9 +424,10 @@ pub fn Session::render_target(
     None => @layout.Images::new()
   }
   let visible_keys = slide.image_keys(visible_only=true)
+  let raw_bytes_by_key : Map[String, Int32] = Map([])
   for key in visible_keys {
     self.register_render_image_header(
-      slide, key, effective_images, target_part, degradations,
+      slide, key, effective_images, target_part, degradations, raw_bytes_by_key,
     )
   }
   let render_slide = if has_unloaded_font {
@@ -568,11 +598,40 @@ pub fn Session::render_target(
       if !identity.has_prefix("unavailable:") &&
         resource.width > 0 &&
         resource.height > 0 {
-        image_dimensions.push({
+        let mut out_w = resource.width
+        let mut out_h = resource.height
+        let mut scratch = raw_bytes_by_key.get(key).unwrap_or(0)
+        if scratch == 0 &&
+          resource.rgba.is_empty() &&
+          (
+            resource.width > @layout.ImageDimension ||
+            resource.height > @layout.ImageDimension ||
+            resource.width.to_int64() * resource.height.to_int64() >
+            (@layout.ImageBytes / 4).to_int64()
+          ) {
+          let (fw, fh) = @image.fit_raster_dimensions(
+            resource.width,
+            resource.height,
+            @layout.ImageDimension,
+            @layout.ImageBytes / 4,
+          )
+          out_w = fw
+          out_h = fh
+          let extra = (resource.width.to_int64() *
+          resource.height.to_int64() *
+          4L -
+          fw.to_int64() * fh.to_int64() * 4L).max(0L)
+          scratch = extra.min(2147483647L).to_int()
+        }
+        let entry : Map[String, Json] = {
           "key": Json(identity),
-          "width": Json(resource.width),
-          "height": Json(resource.height),
-        })
+          "width": Json(out_w),
+          "height": Json(out_h),
+        }
+        if scratch > 0 {
+          entry["rawBytes"] = Json(scratch)
+        }
+        image_dimensions.push(Json::object(entry))
       }
     }
   }

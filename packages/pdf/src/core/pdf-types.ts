@@ -621,6 +621,7 @@ export type PdfCommand =
       key: string;
       size?: { width: number; height: number };
       readonly maxBytes?: number | undefined;
+      readonly requireRgba?: boolean | undefined;
     }
   | {
       operation: "decodedImagePdf";

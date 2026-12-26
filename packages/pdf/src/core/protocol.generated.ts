@@ -361,6 +361,7 @@ export interface ProtocolImagePdfRequest {
   readonly key: string;
   readonly size?: ProtocolPdfImageSize | undefined;
   readonly maxBytes?: number | undefined;
+  readonly requireRgba?: boolean | undefined;
 }
 
 export interface ProtocolInsertBlankPdfPageRequest {

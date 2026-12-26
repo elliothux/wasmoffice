@@ -73,21 +73,8 @@ let p26_p28_handlers : Map[
       }
     }
     let key = context.images.source_key(command.key).unwrap_or(command.key)
-    ignore(session.image_bytes(key))
-    let decoded = @layout.Images::new()
-    guard session.prepare_image(key, decoded, max_bytes?) else {
-      @failure.reject(
-        "invalid-image",
-        "Image could not be decoded to RGBA",
-        part=key,
-      )
-    }
-    let image = decoded.get(key)
-    {
-      "width": image.width,
-      "height": image.height,
-      "bytes": context.output.add(image.rgba),
-    }
+    let (width, height, rgba) = session.decode_image_rgba(key, max_bytes?)
+    { "width": width, "height": height, "bytes": context.output.add(rgba) }
   },
   "extractDocxBlocks": (_context, session, input) => {
     let command : @proto.ExtractDocxBlocksRequest = @common.request(input)

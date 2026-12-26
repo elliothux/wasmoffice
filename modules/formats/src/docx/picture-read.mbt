@@ -223,3 +223,41 @@ pub fn Session::prepare_image(
   images.add(key, width, height, rgba)
   true
 }
+
+///|
+/// Decode an embedded document image to RGBA8 in pure MoonBit for headless
+/// rendering, applying lenient EXIF orientation and fitting within core limits.
+pub fn Session::decode_image_rgba(
+  self : Session,
+  key : String,
+  max_bytes? : Int32,
+) -> (Int32, Int32, Bytes) raise @failure.Failure {
+  if max_bytes is Some(limit) && limit < 0 {
+    @failure.reject("invalid-operation", "maxBytes must be non-negative")
+  }
+  let source = self.image_bytes(key)
+  if max_bytes is Some(limit) {
+    @image.check_decoded_byte_budget(source, limit, key)
+  }
+  guard @image.decode_raster(
+      source,
+      exif_orientation=true,
+      max_dim=@layout.ImageDimension,
+      max_pixels=@layout.ImageBytes / 4,
+    )
+    is Some((width, height, rgba)) else {
+    @failure.reject(
+      "invalid-image",
+      "Image could not be decoded to RGBA",
+      part=key,
+    )
+  }
+  if max_bytes is Some(limit) && rgba.length().to_int64() > limit.to_int64() {
+    @failure.reject(
+      "limit-exceeded",
+      "Decoded image exceeds maxBytes budget",
+      part=key,
+    )
+  }
+  (width, height, rgba)
+}

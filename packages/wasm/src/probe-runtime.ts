@@ -45,6 +45,7 @@ export interface RuntimeAssetStatus {
 export type RuntimeDiagnostic = InspectDiagnostic;
 
 export interface ServerProbeResult {
+  readonly wasm?: boolean;
   readonly workerThreads?: boolean;
   readonly fileIo?: boolean;
   readonly assets?: RuntimeAssetStatus;
@@ -285,6 +286,7 @@ export async function probeRuntime(
     });
   }
 
+  let wasmOk = wasmProbe.ok;
   let workerOk = true;
   let workerUnverified = false;
   let offscreenCanvas2d = true;
@@ -442,6 +444,25 @@ export async function probeRuntime(
       ...(signal !== undefined ? { signal } : {}),
     });
     signal?.throwIfAborted();
+    if (hookRes.wasm === false) {
+      wasmOk = false;
+      const hasWasmDiag = (hookRes.diagnostics ?? []).some(
+        (d) =>
+          d.code === "wasm-compile-failed" ||
+          d.code === "wasm-gc-unsupported" ||
+          d.code === "csp-wasm-blocked",
+      );
+      if (!hasWasmDiag) {
+        pushMissing(missing, "wasm-compile-failed");
+        diagnostics.push({
+          code: "wasm-compile-failed",
+          severity: "error",
+          part: "runtime",
+          message: "Bundled Wasm engine compilation failed on this runtime",
+          action: "upgrade-runtime",
+        });
+      }
+    }
     if (hookRes.workerThreads === false) {
       workerOk = false;
       pushMissing(missing, "worker-threads");
@@ -476,7 +497,7 @@ export async function probeRuntime(
   }
 
   const assetsReady = assets.status === "ready" || assets.status === "skipped";
-  const canView = wasmProbe.ok && workerOk && assetsReady;
+  const canView = wasmOk && workerOk && assetsReady;
   const canRender =
     canView && (target === "server" || offscreenCanvas2d || canvas2d);
   const canEdit = canView && canRender;
@@ -487,7 +508,7 @@ export async function probeRuntime(
   const canExtract = canView;
   const blocker = diagnostics[0]?.code;
 
-  const workerUnknown = workerUnverified && wasmProbe.ok && assetsReady;
+  const workerUnknown = workerUnverified && wasmOk && assetsReady;
   const capabilities: readonly InspectCapability[] = workerUnknown
     ? (["view", "edit", "save", "extract", "render", "export"] as const).map(
         (action) =>
