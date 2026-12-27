@@ -2,9 +2,9 @@
 
 **当前目标：复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。** 本地 `references/genoffice` 是功能与 UI 交互参考，App 仅用于视觉对比验收和交互参考。Office 能力、布局、算法与兼容行为仍优先参考 ONLYOFFICE，其次 LibreOffice。完整目标与职责归 [SDK 合同](sdk.md)，当前文件覆盖与缺口见[文件兼容性矩阵](compatibility.md)。
 
-项目处于 WIP，npm 已发布 [16 包 `0.0.4`](../p30-sdk-distribution.md#npm-004-发布记录)（上一基线：[14 包 `0.0.3`](../p30-sdk-distribution.md#npm-003-发布记录)）。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
+项目处于 WIP，npm 已发布 [17 包 `0.0.5`](../p30-sdk-distribution.md#npm-005-发布记录)（上一基线：[16 包 `0.0.4`](../p30-sdk-distribution.md#npm-004-发布记录)）。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
 
-阶段 P0–P52 已完成各自声明范围（P30 的非 npm 分发渠道仍延后，P37/P38/P44 原生二进制与各语言注册表未发布，P44 Swift Linux 未验证，P45 的 GPUI 与 Flutter 研究结论为 `defer`）；P53–P55 处于 `planned`。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P52](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
+阶段 P0–P52、P54 已完成各自声明范围（P30 npm 17 包与 P54 全平台 16 渠道已随 `0.0.5` 发布，Swift 已在 macOS arm64 验证，仅 P45 的 GPUI 与 Flutter 结论为 `defer`）；P53 与 P55 处于 `planned`。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P52](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
 
 2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。阻塞编辑与保存的输入按所属格式阶段处理。
 
@@ -62,21 +62,21 @@
 | [P27 无 DOM 绘制与缩略图](../implemented/p27-headless-rendering.md) | 服务端直接从原文件生成缩略图、指定区域和多页图像 | P0 | `implemented`（随 `0.0.2` 发布）。P22、P26 |
 | [P28 结构化提取、遍历、搜索与定位](../implemented/p28-structured-extraction.md) | 企业搜索和 AI 在服务端提取可引用内容，用户在浏览器跳到原文并高亮 | P0 | `implemented`（随 `0.0.2` 发布）。P25、P26 |
 | [P29 运行时兼容与第三方嵌入](../implemented/p29-runtime-embedding.md) | 宿主在加载前探测能力，离线嵌入编辑器并在保存失败后恢复 | P1 | `implemented`（随 `0.0.2` 发布；WebView2/Safari/WKWebView 未测）。P24、P26、P27、P28 |
-| [P30 npm 分发、快速开始与外部工程验收](../p30-sdk-distribution.md) | 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件 | P0 | `implemented`（npm `0.0.4` 16 包与 Cloudflare 自动部署已上线；其他渠道延后）。P24、P29 |
+| [P30 npm 分发、快速开始与外部工程验收](../p30-sdk-distribution.md) | 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件 | P0 | `implemented`（npm `0.0.5` 17 包与 Cloudflare 自动部署已上线；全平台多语言渠道已归 [P54](../implemented/p54-full-platform-distribution.md) 交付）。P24、P29 |
 | [P31 分页复用、视口资源与交互](../implemented/p31-viewport-interaction.md) | 长文档连续编辑、跨页回访和命中保持一致 | P1 | `implemented`（随 `0.0.3` 发布）。R3、P15、P23 |
 | [P32 Markdown 与 HTML 文件导入](../implemented/p32-markup-import.md) | 打开标记文件，编辑并另存为 DOCX | P2 | `implemented`（随 `0.0.3` 发布）。P10、P15、P26 |
 | [P33 跨格式模板与批量生成](../implemented/p33-template-automation.md) | ERP 和自动化任务从一份模板批量生成合同、报表、演示稿与表单副本 | P2 | `implemented`（随 `0.0.3` 发布）。P22、P26、P28 |
 | [P34 原子批量编辑与宿主插件](../implemented/p34-atomic-batches-and-plugins.md) | 组合编辑一次提交、撤销和恢复，接入受信任插件 | P2 | `implemented`（随 `0.0.3` 发布）。P23、P21 |
 | [P35 文档比较与差异定位](../implemented/p35-document-diff.md) | 对照两份 DOCX 并跳转到具体差异 | P2 | `implemented`（随 `0.0.3` 发布）。P17、P21、P28、P34 |
 | [P36 本地审计与 AI 修改审阅](../implemented/p36-reviewable-ai-edits.md) | 定位问题、预览改动，确认后一次写入 | P2 | `implemented`（随 `0.0.3` 发布）。P35、P34 |
-| [P37 原生字节接口与 CLI](../implemented/p37-native-cli.md) | 无浏览器批量检查、提取、编辑和转换 | P2 | `implemented`（工作树已验证，未发布二进制）。R2、P21、P34、P26、P28 |
-| [P38 Rust 宿主与原生绘制](../implemented/p38-native-raster.md) | 同一场景在首个原生宿主中输出图像 | P2 | `implemented`（工作树已验证，未发布 crates.io）。P27、P37 |
+| [P37 原生字节接口与 CLI](../implemented/p37-native-cli.md) | 无浏览器批量检查、提取、编辑和转换 | P2 | `implemented`（4 平台二进制与包管理器已随 `0.0.5` 经 [P54](../implemented/p54-full-platform-distribution.md) 发布）。R2、P21、P34、P26、P28 |
+| [P38 Rust 宿主与原生绘制](../implemented/p38-native-raster.md) | 同一场景在首个原生宿主中输出图像 | P2 | `implemented`（已随 `0.0.5` 经 [P54](../implemented/p54-full-platform-distribution.md) 发布至 `crates.io`）。P27、P37 |
 | [P39 Agent 工具、MCP 与 Copilot](../implemented/p39-agent-tools.md) | 跨入口使用同一套授权工具，按步骤生成与复核 | P2 | `implemented`（随 `0.0.3` 发布并部署 Cloudflare；P43 已接入自定义函数）。P36、P37 |
 | [P40 OCR、校对与引文服务](../implemented/p40-host-providers.md) | 让扫描页可搜索，按建议修订正文和插入引文 | P2 | `implemented`（随 `0.0.4` 发布；本地模拟宿主）。P18、P34、P28 |
 | [P41 PDF 验签与增量签署](../implemented/p41-pdf-signatures.md) | 查看签名覆盖范围，通过宿主签名器另存签署副本 | P2 | `implemented`（随 `0.0.4` 发布；本地 OpenSSL 签名器）。P18、P21 |
 | [P42 按需导入器与外部格式](../implemented/p42-external-importers.md) | 按格式加载导入器，区分预览、可编辑内容与损失 | P2 | `implemented`（随 `0.0.4` 发布；23 种格式 / 5 个独立导入器 Wasm）。P24、P32 |
 | [P43 自定义函数与嵌入对象](../implemented/p43-functions-and-objects.md) | 批量求值，缺少插件时仍能阅读并保存 | P2 | `implemented`（随 `0.0.4` 发布）。P34 |
-| [P44 多语言 SDK 绑定](../implemented/p44-language-bindings.md) | 从 Python 复用核心与二进制附件，按宿主扩展 | P2 | `implemented`（仓库已验证；Rust/Python/Go/Java/.NET/Dart 通过，Swift Linux 未验证；未发布各语言包）。P37、P38、P30 |
+| [P44 多语言 SDK 绑定](../implemented/p44-language-bindings.md) | 从 Python 复用核心与二进制附件，按宿主扩展 | P2 | `implemented`（9 种非 JS 语言绑定含 `macos-15` Swift、Ruby、Elixir 已通过 4 平台 CI 并随 `0.0.5` 经 [P54](../implemented/p54-full-platform-distribution.md) 发布）。P37、P38、P30 |
 | [P45 多框架与原生客户端适配](../implemented/p45-client-adapters.md) | 验证自定义元素及候选桌面和移动宿主 | P2 | `completed`（研究完成：`web-element` 8/8 通过；GPUI/Flutter 结论 `defer`，仅无头 Linux 验证）。P23、P29、P31，原生另需 P38 |
 | [P46 CRDT 核心、事务与同步协议](../implemented/p46-transaction-sync.md) | 同一文档的多个副本可离线编辑、交换增量，保留可恢复的冲突分支 | P2 | `implemented`（随 `0.0.4` 发布；`bobzhang/yrs@0.1.7`，独立 `collaboration.wasm`）。P21、P25、P34 |
 | [P47 协作客户端与服务端 SDK](../implemented/p47-collaboration-sdk.md) | 两个用户从浏览器进入同一工作簿，断线重连后能从服务端保存并重开 | P2 | `implemented`（随 `0.0.4` 发布；零第三方运行时依赖，Chromium 3/3 + 回归通过）。P23、P26、P29、P46 |

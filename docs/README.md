@@ -1,8 +1,8 @@
 # 文档索引
 
-项目处于 WIP。npm 已发布 [16 包 `0.0.5`](p30-sdk-distribution.md#npm-004-发布记录)（上一基线：[14 包 `0.0.3`](p30-sdk-distribution.md#npm-003-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
+项目处于 WIP。npm 已发布 [17 包 `0.0.5`](p30-sdk-distribution.md#npm-005-发布记录)（上一基线：[16 包 `0.0.4`](p30-sdk-distribution.md#npm-004-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P52 已完成各自声明范围（P30 的其他分发渠道仍延后，P37/P38/P44 原生二进制与各语言注册表未发布，P44 Swift Linux 未验证，P45 的 GPUI/Flutter 结论为 `defer`）；P53–P55 处于 `planned`。四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P52、P54 已完成各自声明范围（P30 npm 17 包与 P54 全平台 16 渠道已随 `0.0.5` 发布，Swift 已在 macOS arm64 验证，仅 P45 的 GPUI/Flutter 结论为 `defer`）；P53 与 P55 处于 `planned`。四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -49,7 +49,7 @@
 | P19 | [PPTX 复合几何、SmartArt、特效与放映](implemented/p19-pptx-graphics-smartart-and-motion.md) | `implemented`。复合图表、放映、讲义和整稿输出。129 份上游 PPTX 通过完整验收 |
 | P20 | [SDK 目录、包边界与公开接口](implemented/p20-sdk-package-boundaries.md) | `implemented`。MoonBit 8 模块与 npm 9 包边界重组、收紧导出并迁出 `packages/react` |
 | P21 | [MoonBit 命令合同与类型生成](implemented/p21-typed-command-protocol.md) | `implemented`。418 条逻辑操作（355 条公开、63 条内部含 12 项恢复分发；按格式和 wire 去重为 415 个独立 wire：352 条公开、63 条内部）、`tools/gen-sdk` 分模块生成器与 `--check` 漂移检查 |
-| P22 | [Node.js SDK](implemented/p22-node-sdk.md) | `implemented`。`@wasmoffice/node` Node 26 ESM 线程池、18 个原子操作与本地 I/O 边界 |
+| P22 | [Node.js SDK](implemented/p22-node-sdk.md) | `implemented`。`@wasmoffice/node` Node >=24 ESM 线程池、18 个原子操作与本地 I/O 边界 |
 | P23 | [Web 命令与 React SDK](implemented/p23-web-commands-and-react.md) | `implemented`。共享命令注册表、统一 `mountWebEditor`、React 19 `ref`/StrictMode 与保存确认屏障 |
 | P24 | [Node.js 与 React SDK 本地交付](implemented/p24-sdk-local-delivery.md) | `implemented`。9 个同版 `0.0.1` 归档、隔离安装、`wasmoffice-assets` 校验与四格式跨端往返 |
 | P25 | [XLSX 大表回访、局部编辑与流式保存](implemented/p25-xlsx-sparse-streaming.md) | `implemented`。压缩/存储远行恢复点、稀疏局部编辑与重算、256 KiB 分块流式写回及 HTTP/崩溃恢复 |
@@ -63,22 +63,22 @@
 | P34 | [原子批量编辑与宿主插件](implemented/p34-atomic-batches-and-plugins.md) | `implemented`：四格式原子批次/崩溃重放与三层插件体系（已随 `0.0.3` 发布） |
 | P35 | [文档比较与差异定位](implemented/p35-document-diff.md) | `implemented`：DOCX 只读差异导航、XLSX 同值公式与 PPTX 移动配对（已随 `0.0.3` 发布） |
 | P36 | [本地审计与 AI 修改审阅](implemented/p36-reviewable-ai-edits.md) | `implemented`：四格式只读审计、P34 公开插件能力增强与解耦 `@wasmoffice/ai-review` 插件包（已随 `0.0.3` 发布） |
-| P37 | [原生字节接口与 CLI](implemented/p37-native-cli.md) | `implemented`：C ABI 静态库、12 函数头文件与六子命令 CLI（工作树已验证，未发布二进制） |
-| P38 | [Rust 宿主与原生绘制](implemented/p38-native-raster.md) | `implemented`：`wasmoffice-host`、`tiny-skia` 25/25 操作码栅格器与三方像素对比（工作树已验证，未发布 crates.io） |
+| P37 | [原生字节接口与 CLI](implemented/p37-native-cli.md) | `implemented`：C ABI 静态库、12 函数头文件与六子命令 CLI（4 平台二进制与包管理器已随 `0.0.5` 经 [P54](implemented/p54-full-platform-distribution.md) 发布） |
+| P38 | [Rust 宿主与原生绘制](implemented/p38-native-raster.md) | `implemented`：`wasmoffice-host`、`tiny-skia` 25/25 操作码栅格器与三方像素对比（已随 `0.0.5` 经 [P54](implemented/p54-full-platform-distribution.md) 发布至 `crates.io`） |
 | P39 | [Agent 工具、MCP 与 Copilot](implemented/p39-agent-tools.md) | `implemented`：四生态包、5 份技能、Worker `/mcp` 与演示稿出图审计（已随 `0.0.3` 发布并部署 Cloudflare；P43 已接入自定义函数） |
-| P40 | [OCR、校对与引文服务](implemented/p40-host-providers.md) | `implemented`：扫描 PDF OCR 图层、DOCX 校对与引文（随 `0.0.5` 发布；本地模拟宿主） |
-| P41 | [PDF 验签与增量签署](implemented/p41-pdf-signatures.md) | `implemented`：签名覆盖检查与字节前缀一致增量签署（随 `0.0.5` 发布；本地 OpenSSL 签名器） |
-| P42 | [按需导入器与外部格式](implemented/p42-external-importers.md) | `implemented`：23 种外部格式与 5 个独立按需导入器 Wasm（随 `0.0.5` 发布） |
-| P43 | [自定义函数与嵌入对象](implemented/p43-functions-and-objects.md) | `implemented`：XLSX 批量 UDF 暂停恢复与四格式自定义对象（随 `0.0.5` 发布） |
-| P44 | [多语言 SDK 绑定](implemented/p44-language-bindings.md) | `implemented`：Rust/Python/Go/Java/.NET/Dart 绑定（仓库已验证；Swift Linux 未验证；未发布各语言注册表） |
+| P40 | [OCR、校对与引文服务](implemented/p40-host-providers.md) | `implemented`：扫描 PDF OCR 图层、DOCX 校对与引文（随 `0.0.4` 发布；本地模拟宿主） |
+| P41 | [PDF 验签与增量签署](implemented/p41-pdf-signatures.md) | `implemented`：签名覆盖检查与字节前缀一致增量签署（随 `0.0.4` 发布；本地 OpenSSL 签名器） |
+| P42 | [按需导入器与外部格式](implemented/p42-external-importers.md) | `implemented`：23 种外部格式与 5 个独立按需导入器 Wasm（随 `0.0.4` 发布） |
+| P43 | [自定义函数与嵌入对象](implemented/p43-functions-and-objects.md) | `implemented`：XLSX 批量 UDF 暂停恢复与四格式自定义对象（随 `0.0.4` 发布） |
+| P44 | [多语言 SDK 绑定](implemented/p44-language-bindings.md) | `implemented`：9 种非 JS 语言绑定（含 `macos-15` Swift、Ruby、Elixir）通过 4 平台 CI 并随 `0.0.5` 经 [P54](implemented/p54-full-platform-distribution.md) 发布 |
 | P45 | [多框架与原生客户端适配](implemented/p45-client-adapters.md) | `completed`：研究完成（`<wasmoffice-editor>` Chromium 8/8 通过；GPUI/Flutter 结论 `defer`） |
-| P46 | [CRDT 核心、事务与同步协议](implemented/p46-transaction-sync.md) | `implemented`：`bobzhang/yrs@0.1.7`、WOCB v1 与独立 `collaboration.wasm`（随 `0.0.5` 发布） |
-| P47 | [协作客户端与服务端 SDK](implemented/p47-collaboration-sdk.md) | `implemented`：`@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server` 零第三方运行时依赖（随 `0.0.5` 发布） |
-| P48 | [XLSX 行列身份、公式与个人撤销](implemented/p48-xlsx-collaboration.md) | `implemented`：稳定轴身份、范围公式重映射、MV-Register 与个人撤销（随 `0.0.5` 发布） |
-| P49 | [DOCX 富文本、修订与批注协作](implemented/p49-docx-collaboration.md) | `implemented`：Story 序列、锚定批注、修订审阅与 IME 撤权保护（随 `0.0.5` 发布） |
-| P50 | [PPTX 对象与 PDF 批注协作](implemented/p50-pptx-pdf-collaboration.md) | `implemented`：可移动树环路预防与 PDF 受限批注/表单协作（随 `0.0.5` 发布） |
-| P51 | [多人光标、选区与冲突处理](implemented/p51-collaboration-ui.md) | `implemented`：在线选区节流、Agent 标识、跟随与键盘冲突审阅（随 `0.0.5` 发布） |
-| P52 | [协作服务部署、快照与版本恢复](implemented/p52-collaboration-service.md) | `implemented`：SQLite WAL/CLI/PG+S3+Redis 适配与真实容器 CI 验证（随 `0.0.5` 发布） |
+| P46 | [CRDT 核心、事务与同步协议](implemented/p46-transaction-sync.md) | `implemented`：`bobzhang/yrs@0.1.7`、WOCB v1 与独立 `collaboration.wasm`（随 `0.0.4` 发布） |
+| P47 | [协作客户端与服务端 SDK](implemented/p47-collaboration-sdk.md) | `implemented`：`@wasmoffice/collaboration` 与 `@wasmoffice/collaboration-server` 零第三方运行时依赖（随 `0.0.4` 发布） |
+| P48 | [XLSX 行列身份、公式与个人撤销](implemented/p48-xlsx-collaboration.md) | `implemented`：稳定轴身份、范围公式重映射、MV-Register 与个人撤销（随 `0.0.4` 发布） |
+| P49 | [DOCX 富文本、修订与批注协作](implemented/p49-docx-collaboration.md) | `implemented`：Story 序列、锚定批注、修订审阅与 IME 撤权保护（随 `0.0.4` 发布） |
+| P50 | [PPTX 对象与 PDF 批注协作](implemented/p50-pptx-pdf-collaboration.md) | `implemented`：可移动树环路预防与 PDF 受限批注/表单协作（随 `0.0.4` 发布） |
+| P51 | [多人光标、选区与冲突处理](implemented/p51-collaboration-ui.md) | `implemented`：在线选区节流、Agent 标识、跟随与键盘冲突审阅（随 `0.0.4` 发布） |
+| P52 | [协作服务部署、快照与版本恢复](implemented/p52-collaboration-service.md) | `implemented`：SQLite WAL/CLI/PG+S3+Redis 适配与真实容器 CI 验证（随 `0.0.4` 发布） |
 | P54 | [全平台、全语言发布矩阵与命名统一](implemented/p54-full-platform-distribution.md) | `implemented`：Day-1 `WasmOffice` 命名、`@wasmoffice/web-element`、mooncakes 8 模块、4 平台原生/CLI、9 非 JS 绑定与 Infisical OIDC（随 `0.0.5` 发布） |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。

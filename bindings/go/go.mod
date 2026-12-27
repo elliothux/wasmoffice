@@ -1,3 +1,3 @@
-module github.com/elliothux/wasmoffice/bindings/go
+module wasmoffice.dev/sdk
 
 go 1.21

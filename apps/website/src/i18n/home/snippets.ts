@@ -52,11 +52,16 @@ await doc.close();`,
     installCmd: "pip install wasmoffice",
     language: "python",
     code: `from pathlib import Path
-from wasmoffice import Docx
+from wasmoffice import open_document
 
-with Docx.open("template.docx") as doc:
-    doc.fill_template({"client": "Nova Labs", "date": "2026-12-21"})
-    Path("output.pdf").write_bytes(doc.export_pdf())`,
+with open_document("template.docx") as doc:
+    doc.call_json({
+        "operation": "fillDocxTemplate",
+        "revision": 0,
+        "entries": [{"key": "client", "value": "Nova Labs"}],
+    })
+    res = doc.call_json({"operation": "exportDocxPdf"})
+    Path("output.pdf").write_bytes(doc.take_output(res["bytes"]) or b"")`,
   },
   {
     id: "rust",
@@ -64,15 +69,20 @@ with Docx.open("template.docx") as doc:
     installCmd: "cargo add wasmoffice",
     language: "rust",
     code: `use std::fs;
-use wasmoffice::{Docx, Value};
+use serde_json::json;
+use wasmoffice::{Engine, Format};
 
-fn main() -> wasmoffice::Result<()> {
-    let mut doc = Docx::open("template.docx")?;
-    doc.fill_template([
-        ("client", Value::from("Nova Labs")),
-        ("date", Value::from("2026-12-21")),
-    ])?;
-    fs::write("output.pdf", doc.export_pdf()?)?;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let engine = Engine::init()?;
+    let doc = engine.open_session(Format::Docx)?;
+    let budget = doc.call_json(&json!({ "operation": "budget" }), &[])?;
+    doc.call_json(&json!({ "operation": "createDocx", "budget": budget }), &[])?;
+    let (_, pdf) = doc.call_json_take_output(
+        &json!({ "operation": "exportDocxPdf" }),
+        &[],
+        "bytes",
+    )?;
+    fs::write("output.pdf", pdf)?;
     Ok(())
 }`,
   },
@@ -89,43 +99,52 @@ import (
 )
 
 func main() {
-    doc, _ := wasmoffice.OpenDocx("template.docx")
+    doc, _ := wasmoffice.OpenSession(wasmoffice.FormatDocx)
     defer doc.Close()
-    _ = doc.FillTemplate(map[string]any{
-        "client": "Nova Labs",
-        "date":   "2026-12-21",
-    })
-    pdf, _ := doc.ExportPDF()
+    budget, _ := doc.CallJSON(map[string]any{"operation": "budget"})
+    _, _ = doc.CallJSON(map[string]any{"operation": "createDocx", "budget": budget})
+    res, _ := wasmoffice.Execute[struct{ Bytes int32 \`json:"bytes"\` }](
+        doc, map[string]any{"operation": "exportDocxPdf"},
+    )
+    pdf, _, _ := doc.TakeOutput(res.Bytes)
     _ = os.WriteFile("output.pdf", pdf, 0o644)
 }`,
   },
   {
     id: "swift",
     label: "Swift",
-    installCmd: "swift package add-dependency https://github.com/elliothux/wasmoffice-swift",
+    installCmd: "swift package add-dependency https://wasmoffice.dev/wasmoffice.git",
     language: "swift",
     code: `import Foundation
 import WasmOffice
 
-let doc = try Docx.open("template.docx")
+let doc = try WasmOfficeSession(format: .docx)
 defer { doc.close() }
-try doc.fillTemplate(["client": "Nova Labs", "date": "2026-12-21"])
-let out = URL(fileURLWithPath: "output.pdf")
-try doc.exportPDF().write(to: out)`,
+let budgetRaw = try doc.callJSON(#"{"operation":"budget"}"#)
+let budget = (try JSONSerialization.jsonObject(with: Data(budgetRaw.utf8)) as? [String: Any])?["value"] ?? [:]
+let req = try JSONSerialization.data(withJSONObject: ["operation": "createDocx", "budget": budget])
+_ = try doc.callJSON(requestData: req)
+_ = try doc.callJSON(#"{"operation":"saveDocx"}"#)
+if let bytes = try doc.takeOutput(slot: 0) {
+    try bytes.write(to: URL(fileURLWithPath: "output.docx"))
+}`,
   },
   {
     id: "java",
     label: "Java",
-    installCmd: 'implementation("dev.wasmoffice:wasmoffice:1.0.0")',
+    installCmd: 'implementation("dev.wasmoffice:wasmoffice:0.0.5")',
     installPrefix: "gradle",
     language: "java",
-    code: `import dev.wasmoffice.Docx;
+    code: `import dev.wasmoffice.*;
 import java.nio.file.*;
-import java.util.Map;
 
-try (var doc = Docx.open(Path.of("template.docx"))) {
-    doc.fillTemplate(Map.of("client", "Nova Labs", "date", "2026-12-21"));
-    Files.write(Path.of("output.pdf"), doc.exportPdf());
+var engine = WasmOfficeEngine.load();
+try (var doc = engine.openSession(Format.DOCX)) {
+    String budget = doc.callJson("{\\"operation\\":\\"budget\\"}");
+    String bVal = budget.substring(budget.indexOf("\\"value\\":") + 8, budget.length() - 1);
+    doc.callJson("{\\"operation\\":\\"createDocx\\",\\"budget\\":" + bVal + "}");
+    doc.callJson("{\\"operation\\":\\"saveDocx\\"}");
+    Files.write(Path.of("output.docx"), doc.takeOutput(0).orElseThrow());
 }`,
   },
   {
@@ -135,12 +154,13 @@ try (var doc = Docx.open(Path.of("template.docx"))) {
     language: "csharp",
     code: `using WasmOffice;
 
-using var doc = Docx.Open("template.docx");
-doc.FillTemplate(new Dictionary<string, object> {
-    ["client"] = "Nova Labs",
-    ["date"] = "2026-12-21",
-});
-await File.WriteAllBytesAsync("output.pdf", doc.ExportPdf());`,
+var engine = WasmOfficeEngine.Load();
+using var doc = engine.OpenSession(WasmOfficeFormat.Docx);
+string budget = doc.CallJson("{\\"operation\\":\\"budget\\"}");
+string bVal = budget[(budget.IndexOf("\\"value\\":", StringComparison.Ordinal) + 8)..^1];
+doc.CallJson($"{{\\"operation\\":\\"createDocx\\",\\"budget\\":{bVal}}}");
+doc.CallJson("{\\"operation\\":\\"saveDocx\\"}");
+await File.WriteAllBytesAsync("output.docx", doc.TakeOutput(0)!);`,
   },
   {
     id: "dart",
@@ -150,11 +170,15 @@ await File.WriteAllBytesAsync("output.pdf", doc.ExportPdf());`,
     code: `import 'dart:io';
 import 'package:wasmoffice/wasmoffice.dart';
 
-Future<void> main() async {
-  final doc = await Docx.open('template.docx');
-  await doc.fillTemplate({'client': 'Nova Labs', 'date': '2026-12-21'});
-  await File('output.pdf').writeAsBytes(await doc.exportPdf());
-  await doc.close();
+void main() {
+  final engine = WasmOfficeEngine.open();
+  final doc = engine.openBytes(
+    WasmOfficeFormat.docx,
+    File('report.docx').readAsBytesSync(),
+  );
+  final res = doc.callJson({'operation': 'exportDocxPdf'}) as Map<String, Object?>;
+  File('output.pdf').writeAsBytesSync(doc.takeOutput(res['bytes']! as int)!);
+  doc.dispose();
 }`,
   },
   {
@@ -162,40 +186,46 @@ Future<void> main() async {
     label: "Ruby",
     installCmd: "gem install wasmoffice",
     language: "ruby",
-    code: `require "wasmoffice"
+    code: `require "json"
+require "wasmoffice"
 
-WasmOffice::Docx.open("template.docx") do |doc|
-  doc.fill_template(client: "Nova Labs", date: "2026-12-21")
-  File.binwrite("output.pdf", doc.export_pdf)
+WasmOffice.load.open_session(WasmOffice::Format::DOCX) do |doc|
+  budget = JSON.parse(doc.call_json(operation: "budget"))["value"]
+  doc.call_json(operation: "createDocx", budget: budget)
+  doc.call_json(operation: "saveDocx")
+  File.binwrite("output.docx", doc.take_output(0))
 end`,
   },
   {
     id: "elixir",
     label: "Elixir",
-    installCmd: '{:wasmoffice, "~> 1.0"}',
+    installCmd: '{:wasmoffice, "~> 0.0.5"}',
     installPrefix: "mix.exs",
     language: "elixir",
-    code: `alias WasmOffice.Docx
+    code: `alias WasmOffice.Session
 
-{:ok, pdf} =
-  Docx.open!("template.docx")
-  |> Docx.fill_template(%{client: "Nova Labs", date: "2026-12-21"})
-  |> Docx.export_pdf()
+docx =
+  WasmOffice.with_session(:docx, fn doc ->
+    {:ok, raw} = Session.call_json(doc, %{operation: "budget"})
+    budget = Jason.decode!(raw)["value"]
+    {:ok, _} = Session.call_json(doc, %{operation: "createDocx", budget: budget})
+    {:ok, _} = Session.call_json(doc, %{operation: "saveDocx"})
+    {:ok, bytes} = Session.take_output(doc, 0)
+    bytes
+  end)
 
-File.write!("output.pdf", pdf)`,
+File.write!("output.docx", docx)`,
   },
   {
     id: "cli",
     label: "CLI",
-    installCmd: "brew install wasmoffice",
+    installCmd: "brew install elliothux/tap/wasmoffice",
     language: "bash",
-    code: `# Fill template and export PDF
-wasmoffice fill template.docx \\
-  --data '{"client":"Nova Labs"}' \\
-  -o filled.docx
-wasmoffice convert filled.docx -o output.pdf
+    code: `# Inspect metadata and convert DOCX to PDF
+wasmoffice inspect report.docx --mode full
+wasmoffice convert report.docx --to pdf --out output.pdf
 
-# Render page to high-DPI PNG
-wasmoffice render output.pdf --page 1 --scale 2 -o cover.png`,
+# Render page 1 to high-DPI PNG
+wasmoffice render output.pdf --page 1 --scale 2 --out cover.png`,
   },
 ];

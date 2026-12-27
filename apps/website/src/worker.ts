@@ -17,12 +17,27 @@ const apiRoutes: Readonly<Record<string, ApiHandler>> = {
   "/api/releases": getGitHubReleases,
 };
 
-function methodNotAllowed(): Response {
+const SWIFT_GIT_ORIGIN = "https://github.com/elliothux/wasmoffice-swift.git";
+const GO_VANITY_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="go-import" content="wasmoffice.dev/sdk git https://github.com/elliothux/wasmoffice bindings/go">
+<meta name="go-source" content="wasmoffice.dev/sdk https://github.com/elliothux/wasmoffice https://github.com/elliothux/wasmoffice/tree/main/bindings/go{/dir} https://github.com/elliothux/wasmoffice/blob/main/bindings/go{/dir}/{file}#L{line}">
+<title>wasmoffice.dev/sdk</title>
+</head>
+<body>
+<p>Go module <code>wasmoffice.dev/sdk</code> &mdash; <a href="https://pkg.go.dev/wasmoffice.dev/sdk">pkg.go.dev</a></p>
+</body>
+</html>
+`;
+
+function methodNotAllowed(allow = "GET, HEAD"): Response {
   return Response.json(
     { error: "Method not allowed" },
     {
       headers: {
-        allow: "GET, HEAD",
+        allow,
         "cache-control": "no-store",
       },
       status: 405,
@@ -59,6 +74,68 @@ export default {
         status: 302,
         headers: {
           location: new URL(`${target}${url.search}`, url).toString(),
+          "cache-control": "public, max-age=3600",
+        },
+      });
+    }
+
+    if (
+      url.pathname === "/wasmoffice.git" ||
+      url.pathname.startsWith("/wasmoffice.git/")
+    ) {
+      if (
+        request.method !== "GET" &&
+        request.method !== "HEAD" &&
+        request.method !== "POST"
+      ) {
+        return methodNotAllowed("GET, HEAD, POST");
+      }
+      const rest = url.pathname.slice("/wasmoffice.git".length);
+      let decodedRest: string;
+      try {
+        decodedRest = decodeURIComponent(rest);
+      } catch {
+        return new Response("Not found", {
+          status: 404,
+          headers: { "cache-control": "no-store" },
+        });
+      }
+      if (
+        decodedRest.includes("..") ||
+        decodedRest.includes("\\") ||
+        decodedRest.includes("\0")
+      ) {
+        return new Response("Not found", {
+          status: 404,
+          headers: { "cache-control": "no-store" },
+        });
+      }
+      return new Response(null, {
+        status: 307,
+        headers: {
+          location: `${SWIFT_GIT_ORIGIN}${rest}${url.search}`,
+          "cache-control": "no-store",
+        },
+      });
+    }
+
+    if (url.pathname === "/sdk" || url.pathname.startsWith("/sdk/")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return methodNotAllowed();
+      }
+      if (url.searchParams.get("go-get") === "1") {
+        return new Response(request.method === "HEAD" ? null : GO_VANITY_HTML, {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "public, max-age=3600",
+          },
+        });
+      }
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: "https://pkg.go.dev/wasmoffice.dev/sdk",
           "cache-control": "public, max-age=3600",
         },
       });

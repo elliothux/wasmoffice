@@ -12,7 +12,7 @@
   The Office engine built for the future — a zero-dependency, embeddable, extensible open-source Office SDK.
 </p>
 
-> **WIP — Work in progress.** Sixteen [npm packages](docs/p30-sdk-distribution.md#npm-004-发布记录) are available at `0.0.5` ([release notes](docs/releases/0.0.5.md)). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js 26 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
+> **WIP — Work in progress.** Seventeen [npm packages](docs/p30-sdk-distribution.md#npm-005-发布记录) are available at `0.0.5`, alongside standalone native CLI binaries, MoonBit modules, and 9 non-JS language bindings across 16 distribution channels ([release notes](docs/releases/0.0.5.md)). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js >=24 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
 
 ## Introduction
 
@@ -25,13 +25,13 @@ wasmoffice provides document preview, editing, formula calculation, reading, wri
 | **PPTX** | Slide masters and layouts, vector shapes, SmartArt, charts, media/slideshow playback, and PDF export |
 | **PDF** | Bounded parsing, text search and selection, in-place editing, annotations, forms, true redaction, and Office conversion |
 
-The current target covers Chrome/Chromium and Node.js through one MoonBit/WebAssembly core with typed command contracts. Other runtimes, CLI workflows, and ecosystem extensions follow the [roadmap](docs/references/roadmap.md).
+The current release covers Chrome/Chromium, Node.js >=24, a standalone 4-platform native CLI, and 9 language bindings (`P54`) built on one MoonBit core with typed command contracts. Planned work follows the [roadmap](docs/references/roadmap.md).
 
 ## Documentation
 
 | Document | Purpose |
 | --- | --- |
-| [Documentation index](docs/README.md) | Master index and phase status (`P0–P52`, `C0`, `R0–R3`, `G2`) |
+| [Documentation index](docs/README.md) | Master index and phase status (`P0–P54`, `C0`, `R0–R3`, `G2`) |
 | [SDK contract](docs/references/sdk.md) | Product goals and core/host responsibility boundaries |
 | [Format contract](docs/references/formats.md) | Delivered APIs, fidelity, and safety budgets per format |
 | [Compatibility matrix](docs/references/compatibility.md) | Real-file evidence, upstream baselines, and open gaps |

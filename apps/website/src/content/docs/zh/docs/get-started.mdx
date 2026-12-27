@@ -17,6 +17,9 @@ npm install --save-exact @wasmoffice/node@0.0.5
 npm install --save-exact @wasmoffice/react@0.0.5 @wasmoffice/ui@0.0.5 @wasmoffice/wasm@0.0.5
 npm install react@^19.0.0 react-dom@^19.0.0
 
+# Vue / Svelte / Solid / Vanilla JS 自定义元素
+npm install --save-exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+
 # 可选实时协作 SDK
 npm install --save-exact @wasmoffice/collaboration@0.0.5 @wasmoffice/collaboration-server@0.0.5
 ```
@@ -31,7 +34,7 @@ bun run build
 bun run pack:sdk
 ```
 
-`bun run pack:sdk` 会审计并输出 16 个同版归档至 `.temp/p24/tarballs/`，安装映射写入 `.temp/p24/tarballs-manifest.json`。
+`bun run pack:sdk` 会审计并输出 17 个同版归档至 `.temp/p24/tarballs/`，安装映射写入 `.temp/p24/tarballs-manifest.json`。
 
 在消费项目的 `package.json` 中将 `@wasmoffice/*` 依赖与 `overrides` 指向同一组归档后，使用你习惯的包管理器安装：
 
@@ -110,3 +113,23 @@ try {
 ```
 
 继续阅读 [React SDK](/zh/docs/sdks/react/)、[Node.js SDK](/zh/docs/sdks/node/) 或访问 [在线示例与源码](/zh/examples/)。
+
+## 6. 原生 CLI 与多语言绑定
+
+独立原生 CLI 与 9 种非 JavaScript 语言绑定均已发布 `0.0.5`：
+
+```sh
+# 独立 CLI（Homebrew；另提供 Scoop / Winget / GitHub Releases .deb/.rpm）
+brew install elliothux/tap/wasmoffice
+
+# 多语言绑定
+pip install wasmoffice                                            # Python
+cargo add wasmoffice                                              # Rust
+dotnet add package WasmOffice                                     # .NET 8+
+dart pub add wasmoffice                                           # Dart
+gem install wasmoffice                                            # Ruby
+# Elixir (mix.exs): {:wasmoffice, "~> 0.0.5"}
+# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.5")
+# Swift (SPM):      https://wasmoffice.dev/wasmoffice.git
+# Go:               github.com/elliothux/wasmoffice/bindings/go@v0.0.5（v0.0.6+ 起迁至 wasmoffice.dev/sdk）
+```

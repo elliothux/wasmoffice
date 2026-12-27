@@ -25,13 +25,13 @@
 - [x] **GitHub Environment**：`elliothux/wasmoffice` 的 `release` 环境（审批人 `elliothux`，允许自审，部署来源限制为分支 `release` 与标签 `v*`）。
 - [x] **GitHub Actions OIDC 不可变 Subject 前缀**（2026-12-26 核验）：`elliothux/wasmoffice` 创建于 `2026-10-07T08:51:36Z`，使用不可变格式 `repo:elliothux@23466520/wasmoffice@1408510130`。
 - [x] **已有组织、命名空间与占位包**：
-  - npm：`@wasmoffice` 组织（已发 16 包 `0.0.4`，OIDC 已通）
+  - npm：`@wasmoffice` 组织（已发 17 包 `0.0.5`，OIDC 已通）
   - Cloudflare：`wasmoffice.dev`（绑定 `release` 分支自动部署）
-  - mooncakes.io：`wasmoffice` 账号（已发 `0.0.2`）
-  - NuGet：`wasmoffice` 组织
-  - Maven Central：`dev.wasmoffice`（已验证命名空间）
-  - PyPI / crates.io / pub.dev / RubyGems / Hex.pm：`wasmoffice@0.0.0` 占位包（首个正式版本须高于 `0.0.0`）
-- [x] **待迁移的旧 GitHub 仓库级 Secret**（当前线上工作流仍在读取，P54 切换前保留）：`NPM_TOKEN`、`TEST_LAB_TOKEN`。
+  - mooncakes.io：`wasmoffice` 账号（已发 8 模块 `0.0.5`）
+  - NuGet：`wasmoffice` 组织（`WasmOffice` + 4 `WasmOffice.Native.<rid>` 已发 `0.0.5`）
+  - Maven Central：`dev.wasmoffice`（`0.0.5` 主 JAR 与 4 平台 classifier 已发布）
+  - PyPI / crates.io / pub.dev / RubyGems / Hex.pm：`wasmoffice` `0.0.5` 已发布
+- [x] **已清理的旧 GitHub 仓库级 Secret**：`NPM_TOKEN` 与 `TEST_LAB_TOKEN` 已在切换 Infisical OIDC 并完成 `v0.0.5` 正式发版后删除。
 
 先在本机终端运行以下只读命令，确认 `gh` 登录、仓库 Variables 与 OIDC 前缀，以及 `infisical` CLI 版本（`>=0.45`，支持 `infisical secrets-manager`）：
 

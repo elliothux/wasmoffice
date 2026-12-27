@@ -22,3 +22,5 @@ bun run website:deploy    # Build and deploy Worker + static assets via cf CLI
 - Deploy command: `bunx --no-install cf deploy --prebuilt --mode production`
 - Custom domain: `wasmoffice.dev` (declared in `cloudflare.config.ts`)
 - Root `/` locale detection runs at the edge in `src/worker.ts` using `wasmoffice_locale` cookie and `Accept-Language`.
+- `/wasmoffice.git` (and subpaths) issues an HTTP `307` redirect to `https://github.com/elliothux/wasmoffice-swift.git` for SwiftPM Git Smart HTTP.
+- `/sdk` (and subpaths) serves the Go 1.25 4-field `go-import` vanity metadata for `?go-get=1` (mapping `wasmoffice.dev/sdk` to `bindings/go`) and redirects browser visits to `https://pkg.go.dev/wasmoffice.dev/sdk`.
