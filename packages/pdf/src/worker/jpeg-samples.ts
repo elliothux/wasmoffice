@@ -1,5 +1,9 @@
 import type { RasterHeader } from "@wasmoffice/wasm/abi/drawing";
 import { imageBytes } from "@wasmoffice/wasm/engine-source";
+import {
+  createCanvas2D,
+  type CanvasBacking,
+} from "@wasmoffice/web-core/connection";
 import { decodeSourceBitmap } from "@wasmoffice/web-core/image";
 
 // Keep the sampling grid aligned with the PDF core's Flate mask decoder.
@@ -29,12 +33,15 @@ export async function sampleJpeg(
   )
     throw new Error("Invalid PDF JPEG sample dimensions");
   const bitmap = await decodeSourceBitmap(bytes, header);
-  const canvas = new OffscreenCanvas(bitmap.width, 32);
+  let canvas: CanvasBacking | undefined;
   try {
     const stripHeight = 32;
     const stride = bitmap.width * 4;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("Canvas is unavailable");
+    const created = createCanvas2D(bitmap.width, stripHeight, {
+      willReadFrequently: true,
+    });
+    canvas = created.canvas;
+    const context = created.context;
     let stripTop = -stripHeight;
     let strip = new Uint8ClampedArray(0);
     const readRow = (row: number) => {
@@ -81,6 +88,6 @@ export async function sampleJpeg(
     return output;
   } finally {
     bitmap.close();
-    canvas.width = canvas.height = 0;
+    if (canvas) canvas.width = canvas.height = 0;
   }
 }

@@ -25,6 +25,19 @@ import {
   type RasterCommand,
   type SceneRasterClient,
 } from "./raster-frame.js";
+import {
+  canvasUnavailableError,
+  createCanvas2D,
+  isCanvasUnavailableError,
+  tryTransferControlToOffscreen,
+  type CanvasBacking,
+} from "./canvas-context.js";
+export {
+  canvasUnavailableError,
+  createCanvas2D,
+  isCanvasUnavailableError,
+  type CanvasBacking,
+};
 import type { DocumentStage, InputLimits } from "@wasmoffice/wasm/abi/session";
 
 export function documentFailure(
@@ -342,6 +355,17 @@ export class Connection<
         )
           this.coalescedViewport.delete(coalesceKey);
         pending.detach();
+        if (
+          operation.operation === "attachSceneRaster" &&
+          error instanceof DOMException &&
+          (error.name === "DataCloneError" ||
+            error.name === "NotSupportedError")
+        ) {
+          reject(
+            canvasUnavailableError("OffscreenCanvas transfer failed", error),
+          );
+          return;
+        }
         this.fail(new Error("Could not send Worker request", { cause: error }));
         reject(error);
       }
@@ -372,16 +396,27 @@ export class Connection<
   }
 
   createSceneRaster(): SceneRasterClient {
+    if (typeof document !== "object" || document === null)
+      throw canvasUnavailableError("OffscreenCanvas transfer is unavailable");
+    const base = tryTransferControlToOffscreen(
+      document.createElement("canvas"),
+    );
+    if (!base)
+      throw canvasUnavailableError("OffscreenCanvas transfer is unavailable");
+    const active = tryTransferControlToOffscreen(
+      document.createElement("canvas"),
+    );
+    if (!active) {
+      base.width = base.height = 0;
+      throw canvasUnavailableError("OffscreenCanvas transfer is unavailable");
+    }
     const id = this.rasterId++;
-    const layer = () =>
-      document.createElement("canvas").transferControlToOffscreen();
-    const base = layer();
-    const active = layer();
     const attached = this.request(
       { operation: "attachSceneRaster", id, base, active },
       undefined,
       [base, active],
     );
+    void attached.catch(() => undefined);
     return {
       paint: async (frame) => {
         await attached;
@@ -439,7 +474,7 @@ export class Connection<
           });
         }
         if (!(bitmap instanceof ImageBitmap))
-          throw new Error("Scene raster did not return a bitmap");
+          throw canvasUnavailableError("Scene raster did not return a bitmap");
         return bitmap;
       },
       dispose: () => {

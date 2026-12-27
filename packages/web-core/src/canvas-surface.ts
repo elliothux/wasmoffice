@@ -17,6 +17,13 @@ import {
   beginNodeTransform,
   maxInteractiveReplayCommands,
 } from "./retained-node-transform.js";
+import {
+  canvasToBlob,
+  createCanvas2D,
+  isCanvasUnavailableError,
+  isOffscreenCanvas,
+  type CanvasBacking,
+} from "./canvas-context.js";
 import type {
   DrawingBatch,
   DrawingRegion,
@@ -75,8 +82,9 @@ export class CanvasSurface {
   protected readonly imageKeys = new Map<string, string>();
   private key: string | undefined;
   private painted: PaintedRegion | undefined;
-  private baseCanvas: HTMLCanvasElement | OffscreenCanvas | undefined;
+  private baseCanvas: CanvasBacking | undefined;
   private raster: SceneRasterClient | undefined;
+  private rasterUnavailable = false;
   private rasterImages = new Map<string, ImageBitmap>();
   private frame = 0;
   private rasterDpr: number | undefined;
@@ -375,7 +383,9 @@ export class CanvasSurface {
     if (this.options.cacheImageSamples && !cacheImageSamples)
       this.renderer.releaseImageSamples();
     const source =
-      client && width * height * (this.overlayCanvas ? 5 : 4) <= 16777216
+      client &&
+      !this.rasterUnavailable &&
+      width * height * (this.overlayCanvas ? 5 : 4) <= 16777216
         ? sceneRasterSource(page)
         : undefined;
     const worker = source !== undefined;
@@ -492,7 +502,26 @@ export class CanvasSurface {
           resize();
           return finish();
         }
-        const raster = (this.raster ??= client.createSceneRaster());
+        const fallbackToMainThread = () => {
+          this.raster?.dispose();
+          this.raster = undefined;
+          this.rasterUnavailable = true;
+          this.rasterImages.clear();
+          return this.drawFrame(
+            layout,
+            index,
+            zoom,
+            liveImages,
+            rasterPixelLimit,
+          );
+        };
+        let raster: SceneRasterClient;
+        try {
+          raster = this.raster ??= client.createSceneRaster();
+        } catch (error) {
+          if (isCanvasUnavailableError(error)) return fallbackToMainThread();
+          throw error;
+        }
         const frameImages = compatible ? previous.images : new Map(images);
         const { imagePixels, imageColors } = this.imageSource ?? this;
         const bitmaps: SurfaceBitmap[] = [];
@@ -545,6 +574,10 @@ export class CanvasSurface {
             }
           })
           .catch((error: unknown) => {
+            if (isCanvasUnavailableError(error)) {
+              if (this.closed || this.frame !== request) return cssScale;
+              return fallbackToMainThread();
+            }
             this.rasterImages.clear();
             throw documentFailure("draw", error);
           });
@@ -554,20 +587,27 @@ export class CanvasSurface {
         const deviceClips = page.deviceClips === true;
         if (
           this.baseCanvas &&
-          this.baseCanvas instanceof HTMLCanvasElement !== deviceClips
+          deviceClips &&
+          isOffscreenCanvas(this.baseCanvas)
         ) {
           this.baseCanvas.width = this.baseCanvas.height = 0;
           this.baseCanvas = undefined;
         }
         // OffscreenCanvas snaps fractional clip edges in Chromium. Match the
         // visible canvas for print fragments that require device coverage.
-        const canvas = (this.baseCanvas ??= deviceClips
-          ? this.canvas.ownerDocument.createElement("canvas")
-          : new OffscreenCanvas(width, height));
+        let canvas = this.baseCanvas;
+        let target = canvas?.getContext("2d") ?? null;
+        if (!canvas || !target) {
+          if (canvas) canvas.width = canvas.height = 0;
+          const created = createCanvas2D(width, height, undefined, {
+            preferDom: deviceClips,
+            doc: this.canvas.ownerDocument,
+          });
+          canvas = this.baseCanvas = created.canvas;
+          target = created.context;
+        }
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
-        const target = canvas.getContext("2d");
-        if (!target) throw new Error("Static canvas is unavailable");
         target.resetTransform();
         target.clearRect(0, 0, width, height);
         target.setTransform(scale, 0, 0, scale, 0, 0);
@@ -725,7 +765,7 @@ export class CanvasSurface {
       16777216
     )
       this.renderer.releaseImageSamples();
-    const canvas = document.createElement("canvas");
+    const canvas = this.canvas.ownerDocument.createElement("canvas");
     try {
       canvas.width = width;
       canvas.height = height;
@@ -737,16 +777,9 @@ export class CanvasSurface {
       }
       context.setTransform(scale, 0, 0, scale, 0, 0);
       this.renderer.drawRegion(context, layout, index, this.drawingImages);
-      const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (value) => {
-            if (value?.type === `image/${format}`) resolve(value);
-            else reject(new Error("Image encoding failed"));
-          },
-          `image/${format}`,
-          0.92,
-        ),
-      );
+      const blob = await canvasToBlob(canvas, `image/${format}`, 0.92);
+      if (blob.type !== `image/${format}`)
+        throw new Error("Image encoding failed");
       if (this.closed) throw new Error("Canvas surface is disposed");
       if (blob.size > outputBytes)
         throw new Error("Image output exceeds byte budget");

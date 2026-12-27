@@ -2,6 +2,7 @@ import { DocumentError } from "@wasmoffice/wasm";
 import type {
   DrawCommand,
   DrawGlyphRun,
+  DrawRect,
   PdfGlyphCommand,
 } from "@wasmoffice/wasm/abi/drawing";
 import {
@@ -18,11 +19,13 @@ import {
   type RenderBudgetLimits,
   type WorkingSetLease,
 } from "./budget.js";
+import { ChartTileCache, MAX_CHART_NESTING_DEPTH } from "./chart-cache.js";
 import {
   buildOutlinesMap,
   checkCancelled,
   computeTilePlan,
   createUnsupportedOpcodeError,
+  executePathCommand,
   getCompiledOutline,
   nextReplayCommand,
   strokeBox,
@@ -31,8 +34,16 @@ import {
   type ExecutionContext,
   type TileCommand,
 } from "./executor-helpers.js";
-import { parseCssColor, type RasterPathSegment } from "./path.js";
+import { IDENTITY_MATRIX } from "./math.js";
+import { parseCssColor, type AffineMatrix2D } from "./path.js";
 import { encodePngRgba } from "./png.js";
+import {
+  alignImageFrameMatrix,
+  drawingBackingClip,
+  normalizeRasterMode,
+  snapGlyphTransform,
+  type RasterMode,
+} from "./raster-hints.js";
 import {
   invertMatrix,
   matrixFromDrawMatrix,
@@ -63,6 +74,7 @@ export interface ExecuteSceneOptions {
   readonly tracker?: WorkingSetTracker | undefined;
   readonly sceneAlreadyTracked?: boolean | undefined;
   readonly output?: "png" | "rgba" | undefined;
+  readonly chartCache?: ChartTileCache | undefined;
 }
 
 export interface ExecutedRgbaScene {
@@ -84,9 +96,15 @@ function renderGlyphRuns(
   const list: readonly (DrawGlyphRun<string> | DrawGlyphRun<number>)[] =
     "op" in runs ? [runs.run] : runs;
   const alpha = surface.style.fillAlpha;
+  const pixelSize = !pdf && surface.pixelCenters;
+  const effectiveMode: RasterMode = pixelSize
+    ? "fractional"
+    : surface.integerScreenGlyphs
+      ? "integer"
+      : ctx.glyphRaster;
 
   let glyphCount = 0;
-  for (const [, , strokeWidth, scaleX, scaleY, glyphs] of list) {
+  for (const [upem, fontBounds, strokeWidth, scaleX, scaleY, glyphs] of list) {
     for (const [resource, tx, ty] of glyphs) {
       if ((glyphCount++ & 31) === 0) checkCancelled(ctx.signal, ctx.cancelFlag);
       const key =
@@ -113,6 +131,16 @@ function renderGlyphRuns(
           surface.multiplyTransform([1, 0, 0, 1, tx, ty]);
         }
         surface.multiplyTransform([scaleX, 0, 0, scaleY, 0, 0]);
+        const snapped = snapGlyphTransform(
+          surface.transform,
+          effectiveMode,
+          pixelSize,
+          upem,
+          fontBounds,
+          strokeWidth,
+        );
+        if (!snapped) continue;
+        surface.transform = snapped;
         surface.fillPath(segments, rgba, false, alpha);
         if (strokeWidth > 0) {
           surface.style = {
@@ -268,11 +296,20 @@ function executeCommandSource(
   surface: RasterSurface,
   ctx: ExecutionContext,
   source: SceneCommandSource,
+  chartRoot?: AffineMatrix2D,
+  backingClip?: DrawRect,
+  regionWidth?: number,
+  regionHeight?: number,
 ): void {
   const replay = source instanceof SceneReplay ? source : undefined;
   const commands = replay ? undefined : (source as readonly DrawCommand[]);
   replay?.rewind();
   const baseDepth = surface.stackDepth;
+  const scopes: {
+    chartClip: DrawRect | "transform" | undefined;
+    styleModified: boolean;
+  }[] = [];
+  let styleModified = false;
 
   for (let index = 0; ; index++) {
     if ((++ctx.commandCount & 63) === 0) {
@@ -283,9 +320,20 @@ function executeCommandSource(
 
     switch (command.op) {
       case "fillRect": {
-        const r = command.rect,
-          rgba = parseCssColor(r.color),
-          m = surface.transform;
+        const fill = command.rect;
+        const r =
+          scopes.length === 1 &&
+          backingClip &&
+          fill.x === 0 &&
+          fill.y === 0 &&
+          (fill.width === regionWidth ||
+            fill.width === Math.fround(regionWidth ?? NaN)) &&
+          (fill.height === regionHeight ||
+            fill.height === Math.fround(regionHeight ?? NaN))
+            ? { ...backingClip, color: fill.color }
+            : fill;
+        const rgba = parseCssColor(r.color);
+        const m = surface.transform;
         if (
           !surface.pixelCenters &&
           !command.screenFractional &&
@@ -307,7 +355,7 @@ function executeCommandSource(
           if (rx > lx && by2 > ty) {
             surface.save();
             try {
-              surface.transform = [1, 0, 0, 1, 0, 0];
+              surface.transform = IDENTITY_MATRIX;
               surface.fillRect(lx, ty, rx - lx, by2 - ty, rgba, 1);
             } finally {
               surface.restore();
@@ -352,6 +400,8 @@ function executeCommandSource(
           parseCssColor(command.color),
           command.lineWidth,
           surface.pixelCenters ? 0.5 : 0,
+          ctx.strokeRaster,
+          command.screenFractional === true,
         );
         break;
       }
@@ -369,6 +419,7 @@ function executeCommandSource(
               rgba,
               command.lineWidth,
               off,
+              ctx.strokeRaster,
             );
         }
         break;
@@ -400,77 +451,30 @@ function executeCommandSource(
         });
         break;
       }
-      case "path": {
-        const off = surface.pixelCenters ? 0.5 : 0;
-        if (command.fill) {
-          const fillColor = parseCssColor(command.fill);
-          if (off !== 0) {
-            surface.save();
-            try {
-              const m = surface.transform;
-              surface.transform = [
-                m[0],
-                m[1],
-                m[2],
-                m[3],
-                m[4] + off,
-                m[5] + off,
-              ];
-              surface.fillPath(command.path, fillColor);
-            } finally {
-              surface.restore();
-            }
-          } else {
-            surface.fillPath(command.path, fillColor);
-          }
-        }
-        if (command.stroke) {
-          const strokeColor = parseCssColor(command.stroke);
-          if (command.strokeDashes && command.strokeDashes.length > 0) {
-            const dashSegs: RasterPathSegment[] = [];
-            for (const poly of command.strokeDashes) {
-              for (let i = 0; i < poly.length; i++) {
-                const pt = poly[i]!;
-                dashSegs.push({
-                  op: i === 0 ? "move" : "line",
-                  x: pt[0],
-                  y: pt[1],
-                });
-              }
-            }
-            surface.save();
-            try {
-              surface.style = { ...surface.style, dash: [], dashOffset: 0 };
-              surface.strokePath(
-                dashSegs,
-                strokeColor,
-                command.lineWidth,
-                surface.style.strokeAlpha,
-                off,
-                off,
-              );
-            } finally {
-              surface.restore();
-            }
-          } else {
-            surface.strokePath(
-              command.path,
-              strokeColor,
-              command.lineWidth,
-              surface.style.strokeAlpha,
-              off,
-              off,
-            );
-          }
-        }
+      case "path":
+        executePathCommand(surface, ctx, command);
         break;
-      }
       case "transform":
         surface.save();
+        scopes.push({
+          chartClip: chartRoot ? "transform" : undefined,
+          styleModified,
+        });
         surface.multiplyTransform(matrixFromDrawMatrix(command.matrix));
         break;
       case "clipRect":
         surface.save();
+        scopes.push({
+          chartClip: chartRoot ? { ...command.rect } : undefined,
+          styleModified,
+        });
+        if (command.imageFrame && ctx.strokeRaster !== "coverage") {
+          const aligned = alignImageFrameMatrix(
+            surface.transform,
+            command.rect,
+          );
+          if (aligned) surface.transform = aligned;
+        }
         surface.clipToRect(
           command.rect.x,
           command.rect.y,
@@ -481,6 +485,7 @@ function executeCommandSource(
         break;
       case "clipPath":
         surface.save();
+        scopes.push({ chartClip: undefined, styleModified });
         if ("rectangle" in command) {
           const [l, t, r, b] = command.rectangle;
           surface.clipToRect(l, t, r - l, b - t, command.shading);
@@ -490,6 +495,7 @@ function executeCommandSource(
         break;
       case "style":
         surface.style = { ...command.style, dash: [...command.style.dash] };
+        styleModified = true;
         break;
       case "pixelCenters":
         surface.pixelCenters = true;
@@ -497,9 +503,12 @@ function executeCommandSource(
       case "integerScreenGlyphs":
         surface.integerScreenGlyphs = true;
         break;
-      case "restore":
+      case "restore": {
         surface.restore();
+        const prev = scopes.pop();
+        if (prev) styleModified = prev.styleModified;
         break;
+      }
       case "layer": {
         checkCancelled(ctx.signal, ctx.cancelFlag);
         const layer = surface.createLayerSurface();
@@ -557,10 +566,61 @@ function executeCommandSource(
       case "tile":
         renderTileCommand(surface, ctx, command);
         break;
-      case "chartTile":
+      case "chartTile": {
         checkCancelled(ctx.signal, ctx.cancelFlag);
-        executeCommandSource(surface, ctx, command.commands);
+        if (ctx.chartDepth >= MAX_CHART_NESTING_DEPTH) {
+          throw new DocumentError(
+            "limit-exceeded",
+            `Nested chart tile depth exceeds ${MAX_CHART_NESTING_DEPTH}`,
+            ctx.target,
+            -1,
+            "draw",
+          );
+        }
+        const draw = () => {
+          ctx.chartDepth++;
+          try {
+            executeCommandSource(surface, ctx, command.commands);
+          } finally {
+            ctx.chartDepth--;
+          }
+        };
+        const page = backingClip ?? scopes[0]?.chartClip;
+        const pane = scopes[1]?.chartClip;
+        const chart = scopes[2]?.chartClip;
+        const effectiveGlyphMode: RasterMode = surface.integerScreenGlyphs
+          ? "integer"
+          : ctx.glyphRaster;
+        if (
+          chartRoot &&
+          scopes.length === 4 &&
+          !styleModified &&
+          !surface.pixelCenters &&
+          !surface.integerScreenGlyphs &&
+          page &&
+          page !== "transform" &&
+          pane &&
+          pane !== "transform" &&
+          chart &&
+          chart !== "transform" &&
+          scopes[3]?.chartClip === "transform"
+        ) {
+          ctx.chartCache.paint(
+            surface,
+            chartRoot,
+            effectiveGlyphMode,
+            page,
+            pane,
+            chart,
+            command.commands,
+            command.key,
+            draw,
+          );
+        } else {
+          draw();
+        }
         break;
+      }
       default: {
         const unknownOp = (command as { op?: unknown }).op;
         throw createUnsupportedOpcodeError(ctx.target, String(unknownOp));
@@ -717,6 +777,16 @@ export function executeFlatSceneRgba(
   }
   surface.transform = [scaleX, 0, 0, scaleY, 0, 0];
 
+  const ownsChartCache = options.chartCache === undefined;
+  const chartCache = options.chartCache ?? new ChartTileCache();
+  const backingClip = drawingBackingClip(
+    estimate.width,
+    estimate.height,
+    region.width,
+    region.height,
+    region.backingClip,
+    surface.transform,
+  );
   const ctx: ExecutionContext = {
     target,
     source: sceneRasterSource(region),
@@ -726,17 +796,31 @@ export function executeFlatSceneRgba(
     limits,
     signal: options.signal,
     cancelFlag: options.cancelFlag,
+    strokeRaster: normalizeRasterMode(region.strokeRaster),
+    glyphRaster: normalizeRasterMode(region.glyphRaster),
+    chartCache,
+    chartDepth: 0,
     commandCount: 0,
   };
 
   try {
-    executeCommandSource(surface, ctx, replay);
+    executeCommandSource(
+      surface,
+      ctx,
+      replay,
+      surface.transform,
+      backingClip,
+      region.width,
+      region.height,
+    );
     checkCancelled(options.signal, options.cancelFlag);
   } catch (error) {
+    if (ownsChartCache) chartCache.clear();
     surface.dispose();
     releaseOwned();
     throw error;
   }
+  if (ownsChartCache) chartCache.clear();
 
   let released = false;
   return {

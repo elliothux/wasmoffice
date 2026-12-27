@@ -18,16 +18,26 @@ import {
   type ReplayCommand,
 } from "@wasmoffice/wasm/abi/scene-operands";
 import type { RenderBudgetLimits } from "./budget.js";
+import { MAX_CHART_NESTING_DEPTH, type ChartTileCache } from "./chart-cache.js";
 import {
+  IDENTITY_MATRIX,
   matrixFromDrawMatrix,
   multiplyMatrix,
   type MatrixTuple,
 } from "./math.js";
 import {
+  parseCssColor,
   parseSvgPath,
   type AffineMatrix2D,
   type RasterPathSegment,
 } from "./path.js";
+import {
+  boundsIntersectClip,
+  computeSnappedPathRectangles,
+  computeSnappedRectStroke,
+  computeSnappedTextRule,
+  type RasterMode,
+} from "./raster-hints.js";
 import {
   MAX_LAYER_DEPTH,
   MAX_STATE_STACK_DEPTH,
@@ -116,6 +126,10 @@ export interface ExecutionContext {
   readonly limits: RenderBudgetLimits;
   readonly signal: AbortSignal | undefined;
   readonly cancelFlag: Int32Array | undefined;
+  readonly strokeRaster: RasterMode;
+  readonly glyphRaster: RasterMode;
+  readonly chartCache: ChartTileCache;
+  chartDepth: number;
   commandCount: number;
 }
 
@@ -285,7 +299,36 @@ export function strokeBox(
   rgba: readonly [number, number, number, number],
   lineWidth: number,
   off: number,
+  strokeRaster: RasterMode = "integer",
+  screenFractional = false,
 ): void {
+  const coverageStroke = strokeRaster === "coverage";
+  if (
+    off === 0 &&
+    !(screenFractional && !coverageStroke) &&
+    strokeRaster !== "fractional"
+  ) {
+    const snapped = computeSnappedRectStroke(
+      surface.transform,
+      x,
+      y,
+      w,
+      h,
+      lineWidth,
+      surface.style,
+      coverageStroke,
+    );
+    if (snapped) {
+      surface.save();
+      try {
+        surface.transform = IDENTITY_MATRIX;
+        surface.fillPath(snapped, rgba, true, surface.style.strokeAlpha);
+      } finally {
+        surface.restore();
+      }
+      return;
+    }
+  }
   surface.strokePath(
     [
       { op: "move", x, y },
@@ -296,6 +339,136 @@ export function strokeBox(
     ],
     rgba,
     lineWidth,
+    surface.style.strokeAlpha,
+    off,
+    off,
+  );
+}
+
+export function executePathCommand(
+  surface: RasterSurface,
+  ctx: ExecutionContext,
+  command: Extract<DrawCommand, { op: "path" }>,
+): void {
+  const off = surface.pixelCenters ? 0.5 : 0;
+  if (command.fill) {
+    const fillColor = parseCssColor(command.fill);
+    if (off !== 0) {
+      surface.save();
+      try {
+        const m = surface.transform;
+        surface.transform = [m[0], m[1], m[2], m[3], m[4] + off, m[5] + off];
+        surface.fillPath(command.path, fillColor);
+      } finally {
+        surface.restore();
+      }
+    } else {
+      surface.fillPath(command.path, fillColor);
+    }
+  }
+  if (!command.stroke) return;
+  const strokeColor = parseCssColor(command.stroke);
+  const coverageStroke = ctx.strokeRaster === "coverage";
+  const fractionalStroke = ctx.strokeRaster === "fractional";
+  if (
+    off === 0 &&
+    command.strokeBounds &&
+    !boundsIntersectClip(
+      surface.transform,
+      command.strokeBounds,
+      surface.clipRect,
+    )
+  ) {
+    return;
+  }
+  if (
+    off === 0 &&
+    !fractionalStroke &&
+    command.strokeOutline &&
+    command.strokeOutline.length > 0
+  ) {
+    surface.fillPath(
+      command.strokeOutline,
+      strokeColor,
+      false,
+      surface.style.strokeAlpha,
+    );
+    return;
+  }
+  if (off === 0 && command.textRule) {
+    const rule = computeSnappedTextRule(
+      surface.transform,
+      command.path,
+      command.lineWidth,
+    );
+    if (rule) {
+      surface.save();
+      try {
+        surface.transform = IDENTITY_MATRIX;
+        surface.fillPath(rule, strokeColor, false, surface.style.strokeAlpha);
+      } finally {
+        surface.restore();
+      }
+      return;
+    }
+  }
+  if (off === 0 && !fractionalStroke) {
+    const snapped = computeSnappedPathRectangles(
+      surface.transform,
+      command.path,
+      command.lineWidth,
+      surface.style,
+      command.strokeGeometry,
+      coverageStroke,
+      command.rectangleDashes,
+    );
+    if (snapped) {
+      surface.save();
+      try {
+        surface.transform = IDENTITY_MATRIX;
+        if (snapped.dashClipSegments) {
+          surface.clipToPath(snapped.dashClipSegments, false);
+        }
+        surface.fillPath(
+          snapped.fillSegments,
+          strokeColor,
+          true,
+          surface.style.strokeAlpha,
+        );
+      } finally {
+        surface.restore();
+      }
+      return;
+    }
+  }
+  if (command.strokeDashes && command.strokeDashes.length > 0) {
+    const dashSegs: RasterPathSegment[] = [];
+    for (const poly of command.strokeDashes) {
+      for (let i = 0; i < poly.length; i++) {
+        const pt = poly[i]!;
+        dashSegs.push({ op: i === 0 ? "move" : "line", x: pt[0], y: pt[1] });
+      }
+    }
+    surface.save();
+    try {
+      surface.style = { ...surface.style, dash: [], dashOffset: 0 };
+      surface.strokePath(
+        dashSegs,
+        strokeColor,
+        command.lineWidth,
+        surface.style.strokeAlpha,
+        off,
+        off,
+      );
+    } finally {
+      surface.restore();
+    }
+    return;
+  }
+  surface.strokePath(
+    command.path,
+    strokeColor,
+    command.lineWidth,
     surface.style.strokeAlpha,
     off,
     off,
@@ -411,6 +584,7 @@ export function estimateSceneLayerPeakBytes(
     source: SceneCommandSource,
     baseExtraBytes: number,
     layerDepth: number,
+    chartDepth: number,
     curW: number,
     curH: number,
     initialMatrix: AffineMatrix2D,
@@ -501,6 +675,7 @@ export function estimateSceneLayerPeakBytes(
             command.commands,
             childBase,
             layerDepth + 1,
+            chartDepth,
             curW,
             curH,
             matrix,
@@ -520,6 +695,7 @@ export function estimateSceneLayerPeakBytes(
             targetCmds,
             targetBase,
             layerDepth + 1,
+            chartDepth,
             curW,
             curH,
             matrix,
@@ -527,7 +703,15 @@ export function estimateSceneLayerPeakBytes(
           if (layerDepth + 1 < MAX_LAYER_DEPTH) {
             const maskBase = addSafeBytes(targetBase, layerBytes);
             updatePeak(maskBase);
-            scanSource(maskCmds, maskBase, layerDepth + 2, curW, curH, matrix);
+            scanSource(
+              maskCmds,
+              maskBase,
+              layerDepth + 2,
+              chartDepth,
+              curW,
+              curH,
+              matrix,
+            );
           }
           break;
         }
@@ -545,6 +729,7 @@ export function estimateSceneLayerPeakBytes(
               command.commands,
               addSafeBytes(baseExtraBytes, localMaskBytes),
               layerDepth,
+              chartDepth,
               curW,
               curH,
               multiplyMatrix(matrix, plan.matrix),
@@ -574,6 +759,7 @@ export function estimateSceneLayerPeakBytes(
             command.commands,
             tileBase,
             layerDepth + 1,
+            chartDepth,
             plan.tileWidth,
             plan.tileHeight,
             [plan.sx, 0, 0, plan.sy, 0, 0],
@@ -581,10 +767,12 @@ export function estimateSceneLayerPeakBytes(
           break;
         }
         case "chartTile":
+          if (chartDepth >= MAX_CHART_NESTING_DEPTH) break;
           scanSource(
             command.commands,
             addSafeBytes(baseExtraBytes, localMaskBytes),
             layerDepth,
+            chartDepth + 1,
             curW,
             curH,
             matrix,
@@ -596,6 +784,6 @@ export function estimateSceneLayerPeakBytes(
     }
   };
 
-  scanSource(replay, 0, 0, width, height, [scaleX, 0, 0, scaleY, 0, 0]);
+  scanSource(replay, 0, 0, 0, width, height, [scaleX, 0, 0, scaleY, 0, 0]);
   return peakExtraBytes;
 }

@@ -4,21 +4,42 @@ import type {
   SceneNode,
 } from "@wasmoffice/wasm/abi/drawing";
 import { intersectsDamage, sceneDamage } from "./drawing-damage.js";
+import {
+  tryCreateCanvas2D,
+  type Canvas2D,
+  type CanvasBacking,
+} from "./canvas-context.js";
 import type { CanvasRenderer } from "./drawing.js";
 
 export const maxInteractiveReplayCommands = 1024;
 
 class CanvasPatch {
-  private readonly pixels = new OffscreenCanvas(0, 0);
+  private pixels: CanvasBacking | undefined;
+  private context: Canvas2D | undefined;
   private area: DrawRect | undefined;
 
-  capture(source: HTMLCanvasElement, area: DrawRect): void {
-    if (!area.width || !area.height) return;
+  capture(source: HTMLCanvasElement, area: DrawRect): boolean {
+    if (!area.width || !area.height) return true;
+    let pixels = this.pixels;
+    let copy = this.context;
+    if (!pixels || !copy) {
+      const created = tryCreateCanvas2D(area.width, area.height, undefined, {
+        doc: source.ownerDocument,
+      });
+      if (!created) return false;
+      pixels = this.pixels = created.canvas;
+      copy = this.context = created.context;
+    } else {
+      if (pixels.width !== area.width) pixels.width = area.width;
+      if (pixels.height !== area.height) pixels.height = area.height;
+      const next = pixels.getContext("2d");
+      if (!next) {
+        this.release();
+        return false;
+      }
+      copy = this.context = next;
+    }
     this.area = area;
-    const { pixels } = this;
-    if (pixels.width !== area.width) pixels.width = area.width;
-    if (pixels.height !== area.height) pixels.height = area.height;
-    const copy = pixels.getContext("2d")!;
     copy.globalCompositeOperation = "copy";
     copy.drawImage(
       source,
@@ -31,19 +52,22 @@ class CanvasPatch {
       area.width,
       area.height,
     );
+    return true;
   }
 
   restore(context: CanvasRenderingContext2D): void {
     const area = this.area;
     this.area = undefined;
-    if (!area) return;
+    if (!area || !this.pixels) return;
     context.clearRect(area.x, area.y, area.width, area.height);
     context.drawImage(this.pixels, area.x, area.y);
   }
 
   release(): void {
     this.area = undefined;
-    this.pixels.width = this.pixels.height = 0;
+    if (this.pixels) this.pixels.width = this.pixels.height = 0;
+    this.pixels = undefined;
+    this.context = undefined;
   }
 }
 
@@ -161,17 +185,26 @@ export function beginNodeTransform(
         (started ? 0 : original.commands) + next.commands + object.commandCount;
       // Complex artwork stays on the committed canvas during outline preview.
       if (commands > maxInteractiveReplayCommands) return false;
+      let ok = true;
       paint(() => {
         if (!started) {
-          origin.capture(canvas, original.area);
+          if (!origin.capture(canvas, original.area)) {
+            ok = false;
+            return;
+          }
           draw(original);
           started = true;
         }
         destination.restore(context);
-        destination.capture(canvas, next.area);
+        if (!destination.capture(canvas, next.area)) {
+          origin.restore(context);
+          started = false;
+          ok = false;
+          return;
+        }
         draw(next, transform);
       });
-      return true;
+      return ok;
     },
     finish(restore: boolean) {
       if (restore)

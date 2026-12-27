@@ -1,6 +1,6 @@
 //! Gradient, pattern, and image painting methods for `RasterSurface`.
 
-use tiny_skia::{FillRule, Mask, PathBuilder};
+use tiny_skia::{FillRule, PathBuilder};
 
 use crate::color::{clamp_byte, parse_css_color};
 use crate::cursor::{GradientStop, ImageCrop, SceneRect};
@@ -9,6 +9,7 @@ use crate::path::{
     parse_gradient_stops, rect_to_skia_path, sample_linear_gradient, sample_radial_gradient,
 };
 use crate::surface::{CompositeOp, DecodedRasterImage, RasterSurface, to_skia_transform};
+use crate::surface_mask::TrackedMask;
 
 impl RasterSurface {
     pub fn fill_gradient_rect(
@@ -28,10 +29,15 @@ impl RasterSurface {
         let Some(path) = rect_to_skia_path(rect.x, rect.y, rect.width, rect.height) else {
             return Ok(());
         };
-        let Some(mut cov_mask) = Mask::new(self.width, self.height) else {
-            return Ok(());
-        };
-        cov_mask.fill_path(&path, FillRule::Winding, true, to_skia_transform(self.transform));
+        let mut cov_mask = TrackedMask::new(
+            self.width,
+            self.height,
+            self.tracker_ref(),
+            "gradient-mask",
+        )?;
+        cov_mask
+            .mask_mut()
+            .fill_path(&path, FillRule::Winding, true, to_skia_transform(self.transform));
         let [l, t, r, b] = self.clip_rect;
         let w = self.width as usize;
         let blend = self.style.blend;
@@ -102,10 +108,15 @@ impl RasterSurface {
         let Some(path) = rect_to_skia_path(rect.x, rect.y, rect.width, rect.height) else {
             return Ok(());
         };
-        let Some(mut cov_mask) = Mask::new(self.width, self.height) else {
-            return Ok(());
-        };
-        cov_mask.fill_path(&path, FillRule::Winding, true, to_skia_transform(m));
+        let mut cov_mask = TrackedMask::new(
+            self.width,
+            self.height,
+            self.tracker_ref(),
+            "pattern-mask",
+        )?;
+        cov_mask
+            .mask_mut()
+            .fill_path(&path, FillRule::Winding, true, to_skia_transform(m));
         let [l, t, r, b] = self.clip_rect;
         let w = self.width as usize;
         let blend = self.style.blend;
@@ -160,29 +171,34 @@ impl RasterSurface {
                 return Ok(());
             }
             self.save()?;
-            self.clip_to_rect(box_rect.x, box_rect.y, box_rect.width, box_rect.height, None);
-            self.fill_rect_raw(
-                box_rect.x,
-                box_rect.y,
-                box_rect.width,
-                box_rect.height,
-                [241, 245, 249, 255],
-                1.0,
-            );
-            let lw = box_rect.width.min(box_rect.height) / 40.0;
-            let sc = [100u8, 116, 139, 255];
-            if let Some(border) = rect_to_skia_path(box_rect.x, box_rect.y, box_rect.width, box_rect.height) {
-                self.stroke_skia_path(&border, sc, lw, 1.0, 0.0, 0.0);
-            }
-            let mut pb = PathBuilder::new();
-            pb.move_to(box_rect.x as f32, box_rect.y as f32);
-            pb.line_to((box_rect.x + box_rect.width) as f32, (box_rect.y + box_rect.height) as f32);
-            pb.move_to((box_rect.x + box_rect.width) as f32, box_rect.y as f32);
-            pb.line_to(box_rect.x as f32, (box_rect.y + box_rect.height) as f32);
-            if let Some(cross) = pb.finish() {
-                self.stroke_skia_path(&cross, sc, lw, 1.0, 0.0, 0.0);
-            }
-            self.restore()?;
+            let res = (|| -> Result<(), RasterError> {
+                self.clip_to_rect(box_rect.x, box_rect.y, box_rect.width, box_rect.height, None)?;
+                self.fill_rect_raw(
+                    box_rect.x,
+                    box_rect.y,
+                    box_rect.width,
+                    box_rect.height,
+                    [241, 245, 249, 255],
+                    1.0,
+                )?;
+                let lw = box_rect.width.min(box_rect.height) / 40.0;
+                let sc = [100u8, 116, 139, 255];
+                if let Some(border) = rect_to_skia_path(box_rect.x, box_rect.y, box_rect.width, box_rect.height) {
+                    self.stroke_skia_path(&border, sc, lw, 1.0, 0.0, 0.0)?;
+                }
+                let mut pb = PathBuilder::new();
+                pb.move_to(box_rect.x as f32, box_rect.y as f32);
+                pb.line_to((box_rect.x + box_rect.width) as f32, (box_rect.y + box_rect.height) as f32);
+                pb.move_to((box_rect.x + box_rect.width) as f32, box_rect.y as f32);
+                pb.line_to(box_rect.x as f32, (box_rect.y + box_rect.height) as f32);
+                if let Some(cross) = pb.finish() {
+                    self.stroke_skia_path(&cross, sc, lw, 1.0, 0.0, 0.0)?;
+                }
+                Ok(())
+            })();
+            let restore_res = self.restore();
+            res?;
+            restore_res?;
             return Ok(());
         };
 
@@ -216,10 +232,15 @@ impl RasterSurface {
         let Some(path) = rect_to_skia_path(vis.x, vis.y, vis.width, vis.height) else {
             return Ok(());
         };
-        let Some(mut cov_mask) = Mask::new(self.width, self.height) else {
-            return Ok(());
-        };
-        cov_mask.fill_path(&path, FillRule::Winding, true, to_skia_transform(self.transform));
+        let mut cov_mask = TrackedMask::new(
+            self.width,
+            self.height,
+            self.tracker_ref(),
+            "image-mask",
+        )?;
+        cov_mask
+            .mask_mut()
+            .fill_path(&path, FillRule::Winding, true, to_skia_transform(self.transform));
 
         let img_w = image.width as usize;
         let img_h = image.height as usize;

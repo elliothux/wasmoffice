@@ -20,7 +20,13 @@ export async function deliverPackage<
         return { destination: "host" };
       }
       if (!output.fileHandle)
-        throw new Error("Streamed saves need a destination file");
+        throw new DocumentError(
+          "save-destination-unavailable",
+          "Streamed saves need a destination file",
+          "",
+          -1,
+          "save",
+        );
       return {
         destination: "host",
         file: await writeStreamToFile(await output.fileHandle, output.stream),
@@ -45,6 +51,7 @@ async function deliverHostStream<T>(
 ): Promise<void> {
   const reader = source.getReader();
   let complete = false;
+  let failure: unknown;
   const stream = new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
@@ -68,8 +75,11 @@ async function deliverHostStream<T>(
         -1,
         "save",
       );
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    if (!complete) await reader.cancel().catch(() => undefined);
+    if (!complete) await reader.cancel(failure).catch(() => undefined);
     reader.releaseLock();
   }
 }
@@ -90,9 +100,11 @@ export async function writeStreamToFile(
     await writable.close();
     return await handle.getFile();
   } catch (error) {
-    await reader.cancel().catch(() => undefined);
+    await reader.cancel(error).catch(() => undefined);
     await writable.abort().catch(() => undefined);
     throw error;
+  } finally {
+    reader.releaseLock();
   }
 }
 

@@ -197,6 +197,17 @@ if [ ! -d "${MOON_HOME}/registry/index" ]; then
   moon update
 fi
 
+if [ -f "${REPO_ROOT}/.gitmodules" ] && git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if command -v gh >/dev/null 2>&1; then
+    gh auth status >/dev/null 2>&1 || true
+  fi
+  echo "Syncing and initializing git submodules..."
+  git -C "${REPO_ROOT}" submodule sync --recursive
+  if ! git -C "${REPO_ROOT}" submodule update --init --recursive; then
+    echo "Warning: git submodule update --init --recursive failed (private submodule access may be unavailable); continuing without uninitialized submodules." >&2
+  fi
+fi
+
 (cd "${REPO_ROOT}" && bun install --frozen-lockfile --ignore-scripts)
 (cd "${REPO_ROOT}" && moon run tools/prepare-dependencies.mbtx)
 if [ -f "${REPO_ROOT}/internal/test-lab/package.json" ]; then

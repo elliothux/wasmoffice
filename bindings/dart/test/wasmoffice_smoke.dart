@@ -11,10 +11,8 @@ void _expect(bool condition, String message) {
 }
 
 void main() {
-  final libPath = Platform.environment['WASMOFFICE_NATIVE_LIB'];
-  if (libPath == null || libPath.isEmpty) {
-    throw StateError('Set WASMOFFICE_NATIVE_LIB before running Dart FFI smoke test');
-  }
+  final envLib = Platform.environment['WASMOFFICE_NATIVE_LIB'];
+  final libPath = envLib != null && envLib.isNotEmpty ? envLib : null;
 
   final engine = WasmOfficeEngine.open(libraryPath: libPath);
   _expect(engine.abiVersion == kExpectedAbiVersion, 'abiVersion == 19');

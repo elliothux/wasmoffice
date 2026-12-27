@@ -923,16 +923,25 @@ export class PdfEditor {
     return this.inline.dirty && !this.inline.composing;
   }
   async save(): Promise<EditorOutput> {
-    if (this.inline.dirty || this.inline.pending) await this.inline.flush();
-    if (!this.applying) this.checkDraft();
-    if (this.drafts.composing)
-      throw new Error("Finish or cancel composition before saving");
-    const applicationDone = this.applicationDone;
-    return this.view.enqueue(async () => {
-      await applicationDone;
-      this.checkDraft();
-      return savePdfOutput(this.client, this.view.state, this.view.observable);
-    }, true);
+    try {
+      if (this.inline.dirty || this.inline.pending) await this.inline.flush();
+      if (!this.applying) this.checkDraft();
+      if (this.drafts.composing)
+        throw new Error("Finish or cancel composition before saving");
+      const applicationDone = this.applicationDone;
+      return await this.view.enqueue(async () => {
+        await applicationDone;
+        this.checkDraft();
+        return savePdfOutput(
+          this.client,
+          this.view.state,
+          this.view.observable,
+        );
+      }, true);
+    } catch (error) {
+      this.client.takeHostSave();
+      throw error;
+    }
   }
   async close(): Promise<void> {
     try {

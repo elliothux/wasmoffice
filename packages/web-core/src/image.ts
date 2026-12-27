@@ -10,6 +10,11 @@ import {
 } from "@wasmoffice/wasm/abi/flat-scene";
 import { imageBytes, imageDimension } from "@wasmoffice/wasm/engine-source";
 import { DocumentError } from "@wasmoffice/wasm/abi/session";
+import {
+  canvasToImageBitmap,
+  createCanvas2D,
+  type CanvasBacking,
+} from "./canvas-context.js";
 
 /** Report a display failure at the resource boundary. */
 export function imageDiagnostic(
@@ -169,12 +174,13 @@ function orientedSize(size: ImageSize, orientation: number): ImageSize {
     : size;
 }
 
-function orientWebp(bitmap: ImageBitmap, orientation: number): ImageBitmap {
+async function orientWebp(
+  bitmap: ImageBitmap,
+  orientation: number,
+): Promise<ImageBitmap> {
   const { width, height } = orientedSize(bitmap, orientation);
-  const canvas = new OffscreenCanvas(width, height);
+  const { canvas, context } = createCanvas2D(width, height);
   try {
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Canvas is unavailable");
     const transforms: [number, number, number, number, number, number][] = [
       [1, 0, 0, 1, 0, 0],
       [-1, 0, 0, 1, width, 0],
@@ -187,7 +193,7 @@ function orientWebp(bitmap: ImageBitmap, orientation: number): ImageBitmap {
     ];
     context.setTransform(...transforms[orientation - 1]!);
     context.drawImage(bitmap, 0, 0);
-    return canvas.transferToImageBitmap();
+    return await canvasToImageBitmap(canvas);
   } finally {
     canvas.width = canvas.height = 0;
   }
@@ -319,28 +325,25 @@ export async function decodeImage(
   target?: ImageTarget,
 ): Promise<{ bitmap: ImageBitmap; rgba: Uint8Array }> {
   const bitmap = await decodeBitmap(bytes, header, signal, size, target);
-  const canvas =
-    typeof OffscreenCanvas === "function"
-      ? new OffscreenCanvas(bitmap.width, bitmap.height)
-      : document.createElement("canvas");
+  let canvas: CanvasBacking | undefined;
   try {
     signal?.throwIfAborted();
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("Canvas is unavailable");
-    context.drawImage(bitmap, 0, 0);
+    const created = createCanvas2D(bitmap.width, bitmap.height, {
+      willReadFrequently: true,
+    });
+    canvas = created.canvas;
+    created.context.drawImage(bitmap, 0, 0);
     return {
       bitmap,
       rgba: new Uint8Array(
-        context.getImageData(0, 0, bitmap.width, bitmap.height).data,
+        created.context.getImageData(0, 0, bitmap.width, bitmap.height).data,
       ),
     };
   } catch (error) {
     bitmap.close();
     throw error;
   } finally {
-    canvas.width = canvas.height = 0;
+    if (canvas) canvas.width = canvas.height = 0;
   }
 }
 
@@ -442,7 +445,7 @@ async function decodeRaster(
     if (bitmap.width !== expected.width || bitmap.height !== expected.height)
       throw new Error("Decoded image dimensions differ from its header");
     if (manual) {
-      const oriented = orientWebp(bitmap, value);
+      const oriented = await orientWebp(bitmap, value);
       bitmap.close();
       return oriented;
     }

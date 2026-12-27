@@ -198,3 +198,80 @@ pub fn parse_css_color(color: &str) -> Result<[u8; 4], RasterError> {
         "unsupported CSS color: {color}"
     )))
 }
+
+#[inline]
+fn lum(r: f64, g: f64, b: f64) -> f64 {
+    0.3 * r + 0.59 * g + 0.11 * b
+}
+
+fn clip_color(mut r: f64, mut g: f64, mut b: f64) -> (f64, f64, f64) {
+    let l = lum(r, g, b);
+    let n = r.min(g).min(b);
+    let x = r.max(g).max(b);
+    if n < 0.0 {
+        let d = l - n;
+        if d > 1e-9 {
+            r = l + ((r - l) * l) / d;
+            g = l + ((g - l) * l) / d;
+            b = l + ((b - l) * l) / d;
+        }
+    }
+    if x > 1.0 {
+        let d = x - l;
+        if d > 1e-9 {
+            r = l + ((r - l) * (1.0 - l)) / d;
+            g = l + ((g - l) * (1.0 - l)) / d;
+            b = l + ((b - l) * (1.0 - l)) / d;
+        }
+    }
+    (r, g, b)
+}
+
+fn blend_ch(mode: crate::cursor::BlendMode, cb: f64, cs: f64) -> f64 {
+    use crate::cursor::BlendMode;
+    match mode {
+        BlendMode::Multiply => cb * cs,
+        BlendMode::Difference => (cb - cs).abs(),
+        BlendMode::Darken => cb.min(cs),
+        BlendMode::Overlay => {
+            if cb <= 0.5 {
+                2.0 * cb * cs
+            } else {
+                1.0 - 2.0 * (1.0 - cb) * (1.0 - cs)
+            }
+        }
+        BlendMode::SoftLight => {
+            if cs <= 0.5 {
+                cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)
+            } else {
+                let d = if cb <= 0.25 {
+                    ((16.0 * cb - 12.0) * cb + 4.0) * cb
+                } else {
+                    cb.max(0.0).sqrt()
+                };
+                cb + (2.0 * cs - 1.0) * (d - cb)
+            }
+        }
+        BlendMode::Normal | BlendMode::Color => cs,
+    }
+}
+
+pub fn blend_rgb(
+    mode: crate::cursor::BlendMode,
+    dr: f64,
+    dg: f64,
+    db: f64,
+    sr: f64,
+    sg: f64,
+    sb: f64,
+) -> (f64, f64, f64) {
+    if mode == crate::cursor::BlendMode::Color {
+        let d = lum(dr, dg, db) - lum(sr, sg, sb);
+        return clip_color(sr + d, sg + d, sb + d);
+    }
+    (
+        blend_ch(mode, dr, sr),
+        blend_ch(mode, dg, sg),
+        blend_ch(mode, db, sb),
+    )
+}

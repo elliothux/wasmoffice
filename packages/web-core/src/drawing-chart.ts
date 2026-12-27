@@ -1,4 +1,8 @@
-import type { Canvas2D } from "./canvas-context.js";
+import {
+  tryCreateCanvas2D,
+  type Canvas2D,
+  type CanvasBacking,
+} from "./canvas-context.js";
 import type { DrawRect } from "@wasmoffice/wasm/abi/drawing";
 import type { SceneReplay } from "@wasmoffice/wasm/abi/flat-scene";
 
@@ -58,7 +62,7 @@ function hasOpaqueBase(
 }
 
 export class ChartBitmaps {
-  private readonly tiles = new Map<string, OffscreenCanvas>();
+  private readonly tiles = new Map<string, CanvasBacking>();
   private pixels = 0;
   private keys = 0;
 
@@ -155,14 +159,19 @@ export class ChartBitmaps {
       if (oldest === undefined) return;
       this.release(oldest);
     }
-    const bitmap = new OffscreenCanvas(1, 1);
+    const doc =
+      "ownerDocument" in source.canvas
+        ? source.canvas.ownerDocument
+        : undefined;
+    const created = tryCreateCanvas2D(1, 1, undefined, { doc });
+    if (!created) return;
+    const { canvas: bitmap, context: target } = created;
     bitmap.width = width;
     bitmap.height = height;
-    const target = bitmap.getContext("2d");
-    if (!target) return;
-    target.imageSmoothingEnabled = false;
+    const active = bitmap.getContext("2d") ?? target;
+    active.imageSmoothingEnabled = false;
     try {
-      target.drawImage(source.canvas, x, y, width, height, 0, 0, width, height);
+      active.drawImage(source.canvas, x, y, width, height, 0, 0, width, height);
     } catch {
       bitmap.width = bitmap.height = 0;
       return;

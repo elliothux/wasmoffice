@@ -11,6 +11,9 @@ import type {
   PptxQuery,
 } from "../core/pptx.js";
 import { CanvasSurface } from "@wasmoffice/web-core/canvas-surface";
+import { isCanvasUnavailableError } from "@wasmoffice/web-core/connection";
+import { closeSurfaceBitmaps } from "@wasmoffice/web-core/image";
+import { rasterThumbnail } from "@wasmoffice/web-core/thumbnail";
 import { needsEditorRecovery } from "@wasmoffice/web-core/frame";
 import {
   GestureOverlay,
@@ -269,7 +272,43 @@ export class PresentationCanvas extends CanvasSurface {
     { slide, revision, signal: requestSignal }: PreviewTarget,
     signal = requestSignal,
   ): Promise<ImageBitmap> {
-    return client.previewPptxBackground({ slide, revision, profile }, signal);
+    try {
+      return await client.previewPptxBackground(
+        { slide, revision, profile },
+        signal,
+      );
+    } catch (error) {
+      if (!isCanvasUnavailableError(error)) throw error;
+      signal?.throwIfAborted();
+      const keys = await client.execute({
+        operation: "previewKeysPptx",
+        slide,
+        revision,
+      });
+      const resources = await client.preparePptxBitmaps({
+        keys,
+        knownImages: [],
+      });
+      let layout: PptxPrintLayout;
+      try {
+        signal?.throwIfAborted();
+        layout = await client.execute({
+          operation: "previewPptx",
+          slide,
+          revision,
+          profile,
+        });
+      } catch (layoutError) {
+        closeSurfaceBitmaps(resources.bitmaps);
+        throw layoutError;
+      }
+      return rasterThumbnail(
+        layout,
+        resources.bitmaps,
+        signal ?? new AbortController().signal,
+        { smoothing: "medium", proportionalStrokes: true },
+      );
+    }
   }
   private async prepareKeys(
     client: PptxClient,

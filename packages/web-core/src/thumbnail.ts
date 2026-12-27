@@ -1,10 +1,14 @@
 import type { DrawingBatch } from "@wasmoffice/wasm/abi/drawing";
-import { hasCoarseCanvasCoverage } from "./canvas-context.js";
+import {
+  canvasToImageBitmap,
+  createCanvas2D,
+  hasCoarseCanvasCoverage,
+} from "./canvas-context.js";
 import { CanvasRenderer } from "./drawing.js";
 import { closeSurfaceBitmaps, type SurfaceBitmap } from "./image.js";
 
-/** Rasterize within the Worker and consume the temporary image resources. */
-export function rasterThumbnail(
+/** Rasterize a thumbnail using OffscreenCanvas or DOM canvas fallback. */
+export async function rasterThumbnail(
   layout: DrawingBatch,
   bitmaps: readonly SurfaceBitmap[],
   signal: AbortSignal,
@@ -12,7 +16,7 @@ export function rasterThumbnail(
     smoothing?: ImageSmoothingQuality;
     proportionalStrokes?: boolean;
   },
-): ImageBitmap {
+): Promise<ImageBitmap> {
   try {
     signal.throwIfAborted();
     const page = layout.regions[0];
@@ -22,7 +26,12 @@ export function rasterThumbnail(
     const scale = Math.min(1 / 3, 256 / edge);
     const width = Math.ceil(page.width * scale);
     const height = Math.ceil(page.height * scale);
-    const canvas = new OffscreenCanvas(width, height);
+    // Coarse coverage can turn subpixel connector strokes into visible bands.
+    const contextOptions =
+      options?.proportionalStrokes && hasCoarseCanvasCoverage()
+        ? { willReadFrequently: true }
+        : undefined;
+    const { canvas, context } = createCanvas2D(width, height, contextOptions);
     const renderer = new CanvasRenderer(
       undefined,
       new Map(
@@ -34,14 +43,6 @@ export function rasterThumbnail(
       options?.proportionalStrokes ? Math.min(1.5, 1024 / edge) / scale : 1,
     );
     try {
-      // Coarse coverage can turn subpixel connector strokes into visible bands.
-      const context = canvas.getContext(
-        "2d",
-        options?.proportionalStrokes && hasCoarseCanvasCoverage()
-          ? { willReadFrequently: true }
-          : undefined,
-      );
-      if (!context) throw new Error("Thumbnail canvas is unavailable");
       if (options?.smoothing) context.imageSmoothingQuality = options.smoothing;
       context.setTransform(scale, 0, 0, scale, 0, 0);
       renderer.drawRegion(
@@ -53,7 +54,7 @@ export function rasterThumbnail(
         new Map(bitmaps.map(({ key, bitmap }) => [key, bitmap])),
       );
       signal.throwIfAborted();
-      return canvas.transferToImageBitmap();
+      return await canvasToImageBitmap(canvas);
     } finally {
       renderer.dispose();
       canvas.width = canvas.height = 0;

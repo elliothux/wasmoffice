@@ -50,6 +50,12 @@ export {
   type ScenePeakEstimateOptions,
 } from "./executor-helpers.js";
 export {
+  CHART_KEY_LIMIT,
+  CHART_PIXEL_LIMIT,
+  ChartTileCache,
+  MAX_CHART_NESTING_DEPTH,
+} from "./chart-cache.js";
+export {
   defaultRenderBudgetLimits,
   RenderBudgetPool,
   resolveRenderBudgetLimits,

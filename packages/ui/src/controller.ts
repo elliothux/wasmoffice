@@ -554,7 +554,14 @@ export class EditorController<E extends EditorHost = EditorHost> {
       kind === "original"
         ? targetName
         : exportedFileName(this.value.name, kind);
-    if (kind === "original") file.armHostSave?.(name);
+    if (kind === "original") {
+      try {
+        file.armHostSave?.(name);
+      } catch (error) {
+        this.report(error);
+        return Promise.reject(error);
+      }
+    }
     const operation = (): Promise<SavedDocument> =>
       runEditorOutput(
         {

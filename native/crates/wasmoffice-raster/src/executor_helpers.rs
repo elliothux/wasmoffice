@@ -7,13 +7,41 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tiny_skia::{Path, PathBuilder};
 
 use crate::budget::RenderBudgetLimits;
+use crate::chart_cache::ChartTileCache;
 use crate::color::parse_css_color;
-use crate::cursor::{DrawCommand, GlyphRun, SceneMatrix};
+use crate::cursor::{
+    DrawCommand, GlyphRun, PathSegment, RasterMode, RectangleDashSpan, SceneMatrix, SceneRect,
+};
 use crate::error::RasterError;
 use crate::executor::{ExecuteOptions, execute_commands};
 use crate::opcodes::{MAX_TILE_REPETITIONS, TILE_REPLAY_WORK};
 use crate::path::{parse_svg_path, rect_to_skia_path, segments_to_skia_path};
+use crate::raster_hints::{
+    bounds_intersect_clip, snap_glyph_transform, snapped_path_rectangles,
+    snapped_rect_stroke_path, snapped_text_rule_path,
+};
 use crate::surface::{CompositeOp, DecodedRasterImage, RasterSurface, unpremultiply_rgba};
+
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct RegionHints {
+    pub width: f64,
+    pub height: f64,
+    pub stroke_raster: RasterMode,
+    pub glyph_raster: RasterMode,
+    pub backing_clip: bool,
+}
+
+impl Default for RegionHints {
+    fn default() -> Self {
+        Self {
+            width: 0.0,
+            height: 0.0,
+            stroke_raster: RasterMode::Integer,
+            glyph_raster: RasterMode::Integer,
+            backing_clip: false,
+        }
+    }
+}
 
 pub(crate) struct ExecContext<'a> {
     pub target: &'a str,
@@ -22,16 +50,27 @@ pub(crate) struct ExecContext<'a> {
     pub images: Option<&'a HashMap<String, DecodedRasterImage>>,
     pub limits: RenderBudgetLimits,
     pub cancel: Option<&'a AtomicBool>,
+    pub stroke_raster: RasterMode,
+    pub glyph_raster: RasterMode,
+    pub region_width: f64,
+    pub region_height: f64,
+    pub backing_clip: Option<SceneRect>,
+    pub chart_cache: &'a mut ChartTileCache,
+    pub chart_depth: usize,
     pub command_count: u64,
 }
 
 impl<'a> ExecContext<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         target: &'a str,
         outlines: Option<&'a HashMap<String, String>>,
         images: Option<&'a HashMap<String, DecodedRasterImage>>,
         limits: RenderBudgetLimits,
         cancel: Option<&'a AtomicBool>,
+        hints: RegionHints,
+        backing_clip: Option<SceneRect>,
+        chart_cache: &'a mut ChartTileCache,
     ) -> Self {
         Self {
             target,
@@ -40,6 +79,13 @@ impl<'a> ExecContext<'a> {
             images,
             limits,
             cancel,
+            stroke_raster: hints.stroke_raster,
+            glyph_raster: hints.glyph_raster,
+            region_width: hints.width,
+            region_height: hints.height,
+            backing_clip,
+            chart_cache,
+            chart_depth: 0,
             command_count: 0,
         }
     }
@@ -147,6 +193,7 @@ fn compute_tile_plan(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn stroke_box(
     surface: &mut RasterSurface,
     x: f64,
@@ -156,11 +203,39 @@ pub(crate) fn stroke_box(
     rgba: [u8; 4],
     line_width: f64,
     off: f64,
-) {
+    stroke_raster: RasterMode,
+    screen_fractional: bool,
+) -> Result<(), RasterError> {
+    let coverage_stroke = stroke_raster == RasterMode::Coverage;
+    if off == 0.0
+        && !(screen_fractional && !coverage_stroke)
+        && stroke_raster != RasterMode::Fractional
+    {
+        if let Some(snapped) = snapped_rect_stroke_path(
+            surface.transform,
+            x,
+            y,
+            w,
+            h,
+            line_width,
+            &surface.style,
+            coverage_stroke,
+        ) {
+            surface.save()?;
+            surface.transform = SceneMatrix::IDENTITY;
+            let alpha = surface.style.stroke_alpha;
+            let res = surface.fill_skia_path(&snapped, rgba, true, alpha);
+            let restore_res = surface.restore();
+            res?;
+            restore_res?;
+            return Ok(());
+        }
+    }
     if let Some(path) = rect_to_skia_path(x, y, w, h) {
         let alpha = surface.style.stroke_alpha;
-        surface.stroke_skia_path(&path, rgba, line_width, alpha, off, off);
+        surface.stroke_skia_path(&path, rgba, line_width, alpha, off, off)?;
     }
+    Ok(())
 }
 
 pub(crate) fn render_glyph_runs(
@@ -170,6 +245,14 @@ pub(crate) fn render_glyph_runs(
     rgba: [u8; 4],
 ) -> Result<(), RasterError> {
     let alpha = surface.style.fill_alpha;
+    let pixel_size = surface.pixel_centers;
+    let effective_mode = if pixel_size {
+        RasterMode::Fractional
+    } else if surface.integer_screen_glyphs {
+        RasterMode::Integer
+    } else {
+        ctx.glyph_raster
+    };
     let mut glyph_count = 0u64;
     for run in runs {
         for glyph in &run.glyphs {
@@ -181,31 +264,47 @@ pub(crate) fn render_glyph_runs(
                 continue;
             };
             surface.save()?;
-            surface.multiply_transform(SceneMatrix {
-                a: 1.0,
-                b: 0.0,
-                c: 0.0,
-                d: 1.0,
-                e: glyph.x,
-                f: glyph.y,
-            });
-            surface.multiply_transform(SceneMatrix {
-                a: run.scale_x,
-                b: 0.0,
-                c: 0.0,
-                d: run.scale_y,
-                e: 0.0,
-                f: 0.0,
-            });
-            surface.fill_skia_path(&path, rgba, false, alpha);
-            if run.stroke_width > 0.0 {
-                surface.style.join = 0;
-                surface.style.miter = 10.0;
-                surface.style.dash.clear();
-                surface.style.dash_offset = 0.0;
-                surface.stroke_skia_path(&path, rgba, run.stroke_width, alpha, 0.0, 0.0);
-            }
-            surface.restore()?;
+            let res = (|| -> Result<(), RasterError> {
+                surface.multiply_transform(SceneMatrix {
+                    a: 1.0,
+                    b: 0.0,
+                    c: 0.0,
+                    d: 1.0,
+                    e: glyph.x,
+                    f: glyph.y,
+                });
+                surface.multiply_transform(SceneMatrix {
+                    a: run.scale_x,
+                    b: 0.0,
+                    c: 0.0,
+                    d: run.scale_y,
+                    e: 0.0,
+                    f: 0.0,
+                });
+                let Some(snapped) = snap_glyph_transform(
+                    surface.transform,
+                    effective_mode,
+                    pixel_size,
+                    run.upem,
+                    run.font_bounds,
+                    run.stroke_width,
+                ) else {
+                    return Ok(());
+                };
+                surface.transform = snapped;
+                surface.fill_skia_path(&path, rgba, false, alpha)?;
+                if run.stroke_width > 0.0 {
+                    surface.style.join = 0;
+                    surface.style.miter = 10.0;
+                    surface.style.dash.clear();
+                    surface.style.dash_offset = 0.0;
+                    surface.stroke_skia_path(&path, rgba, run.stroke_width, alpha, 0.0, 0.0)?;
+                }
+                Ok(())
+            })();
+            let restore_res = surface.restore();
+            res?;
+            restore_res?;
         }
     }
     Ok(())
@@ -354,10 +453,16 @@ pub(crate) fn render_tile_command(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_paint_path(
     surface: &mut RasterSurface,
     paint: &crate::cursor::PathPaint,
+    stroke_raster: RasterMode,
     dash_pieces: Option<&[Vec<(f64, f64)>]>,
+    outline: Option<&[PathSegment]>,
+    stroke_bounds: Option<[f64; 4]>,
+    rect_dashes: Option<&[RectangleDashSpan]>,
+    text_rule: bool,
 ) -> Result<(), RasterError> {
     let off = if surface.pixel_centers { 0.5 } else { 0.0 };
     if !paint.fill.is_empty() {
@@ -369,40 +474,100 @@ pub(crate) fn execute_paint_path(
                 surface.save()?;
                 surface.transform.e += off;
                 surface.transform.f += off;
-                surface.fill_skia_path(&path, fill_color, even_odd, fill_alpha);
-                surface.restore()?;
+                let res = surface.fill_skia_path(&path, fill_color, even_odd, fill_alpha);
+                let restore_res = surface.restore();
+                res?;
+                restore_res?;
             } else {
-                surface.fill_skia_path(&path, fill_color, even_odd, fill_alpha);
+                surface.fill_skia_path(&path, fill_color, even_odd, fill_alpha)?;
             }
         }
     }
-    if !paint.stroke.is_empty() {
-        let stroke_color = parse_css_color(&paint.stroke)?;
-        if let Some(pieces) = dash_pieces.filter(|p| !p.is_empty()) {
-            let mut pb = PathBuilder::new();
-            for poly in pieces {
-                for (i, &(x, y)) in poly.iter().enumerate() {
-                    if x.is_finite() && y.is_finite() {
-                        if i == 0 {
-                            pb.move_to(x as f32, y as f32);
-                        } else {
-                            pb.line_to(x as f32, y as f32);
-                        }
+    if paint.stroke.is_empty() {
+        return Ok(());
+    }
+    let stroke_color = parse_css_color(&paint.stroke)?;
+    let stroke_alpha = surface.style.stroke_alpha;
+    let coverage_stroke = stroke_raster == RasterMode::Coverage;
+    let fractional_stroke = stroke_raster == RasterMode::Fractional;
+    if off == 0.0 {
+        if let Some(bounds) = stroke_bounds {
+            if !bounds_intersect_clip(surface.transform, bounds, surface.clip_rect) {
+                return Ok(());
+            }
+        }
+        if !fractional_stroke {
+            if let Some(outline_segs) = outline.filter(|s| !s.is_empty()) {
+                if let Some(outline_path) = segments_to_skia_path(outline_segs) {
+                    surface.fill_skia_path(&outline_path, stroke_color, false, stroke_alpha)?;
+                    return Ok(());
+                }
+            }
+        }
+        if text_rule {
+            if let Some(rule_path) =
+                snapped_text_rule_path(surface.transform, &paint.path, paint.line_width)
+            {
+                surface.save()?;
+                surface.transform = SceneMatrix::IDENTITY;
+                let res = surface.fill_skia_path(&rule_path, stroke_color, false, stroke_alpha);
+                let restore_res = surface.restore();
+                res?;
+                restore_res?;
+                return Ok(());
+            }
+        }
+        if !fractional_stroke {
+            if let Some((fill_path, dash_clip)) = snapped_path_rectangles(
+                surface.transform,
+                &paint.path,
+                paint.line_width,
+                &surface.style,
+                &paint.stroke_geometry,
+                coverage_stroke,
+                rect_dashes,
+            ) {
+                surface.save()?;
+                surface.transform = SceneMatrix::IDENTITY;
+                let res = (|| -> Result<(), RasterError> {
+                    if let Some(clip_path) = dash_clip {
+                        surface.clip_to_path(&clip_path, false, None)?;
+                    }
+                    surface.fill_skia_path(&fill_path, stroke_color, true, stroke_alpha)
+                })();
+                let restore_res = surface.restore();
+                res?;
+                restore_res?;
+                return Ok(());
+            }
+        }
+    }
+    if let Some(pieces) = dash_pieces.filter(|p| !p.is_empty()) {
+        let mut pb = PathBuilder::new();
+        for poly in pieces {
+            for (i, &(x, y)) in poly.iter().enumerate() {
+                if x.is_finite() && y.is_finite() {
+                    if i == 0 {
+                        pb.move_to(x as f32, y as f32);
+                    } else {
+                        pb.line_to(x as f32, y as f32);
                     }
                 }
             }
-            if let Some(path) = pb.finish() {
-                surface.save()?;
-                surface.style.dash.clear();
-                surface.style.dash_offset = 0.0;
-                let alpha = surface.style.stroke_alpha;
-                surface.stroke_skia_path(&path, stroke_color, paint.line_width, alpha, off, off);
-                surface.restore()?;
-            }
-        } else if let Some(path) = segments_to_skia_path(&paint.path) {
-            let alpha = surface.style.stroke_alpha;
-            surface.stroke_skia_path(&path, stroke_color, paint.line_width, alpha, off, off);
         }
+        if let Some(path) = pb.finish() {
+            surface.save()?;
+            surface.style.dash.clear();
+            surface.style.dash_offset = 0.0;
+            let alpha = surface.style.stroke_alpha;
+            let res = surface.stroke_skia_path(&path, stroke_color, paint.line_width, alpha, off, off);
+            let restore_res = surface.restore();
+            res?;
+            restore_res?;
+        }
+    } else if let Some(path) = segments_to_skia_path(&paint.path) {
+        let alpha = surface.style.stroke_alpha;
+        surface.stroke_skia_path(&path, stroke_color, paint.line_width, alpha, off, off)?;
     }
     Ok(())
 }

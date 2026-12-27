@@ -1,4 +1,4 @@
-import type { Canvas2D } from "./canvas-context.js";
+import { tryCreateCanvas2D, type Canvas2D } from "./canvas-context.js";
 import type { PathSegment, StrokeGeometry } from "@wasmoffice/wasm/abi/drawing";
 
 interface MaskBox {
@@ -165,13 +165,24 @@ export function buildStrokeMask(
 ): ImageData | undefined {
   const sampleWidth = width * 4,
     sampleHeight = height * 4;
-  const mask = new OffscreenCanvas(1, 1);
+  const doc =
+    "ownerDocument" in context.canvas
+      ? context.canvas.ownerDocument
+      : undefined;
+  const created = tryCreateCanvas2D(
+    1,
+    1,
+    { willReadFrequently: true },
+    { doc },
+  );
+  if (!created) return;
+  const { canvas: mask } = created;
   mask.width = width * scale;
   mask.height = height * scale;
 
   try {
-    const sample = mask.getContext("2d", { willReadFrequently: true });
-    if (!sample) return;
+    const sample =
+      mask.getContext("2d", { willReadFrequently: true }) ?? created.context;
     const device = new Path2D();
     device.addPath(outline, matrix);
     sample.setTransform(4, 0, 0, 4, -left * 4, -top * 4);

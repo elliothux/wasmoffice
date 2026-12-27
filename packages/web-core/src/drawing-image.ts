@@ -1,4 +1,8 @@
-import type { Canvas2D } from "./canvas-context.js";
+import {
+  createCanvas2D,
+  type Canvas2D,
+  type CanvasBacking,
+} from "./canvas-context.js";
 import type { DrawCommand } from "@wasmoffice/wasm/abi/drawing";
 import {
   nearIntegerPitch,
@@ -94,19 +98,26 @@ function atlasForRun(
   return run.atlas;
 }
 
-const readbackLayers = new WeakSet<OffscreenCanvas>();
+const readbackLayers = new WeakSet<CanvasBacking>();
 
 /** Canvas readback policy is fixed when its first context is created. */
 export function canvasForLayer(
-  previous: OffscreenCanvas | undefined,
+  previous: CanvasBacking | undefined,
   readPixels: boolean,
-): OffscreenCanvas {
-  if (!readPixels) return previous ?? new OffscreenCanvas(1, 1);
+  doc?: Document,
+): CanvasBacking {
+  if (!readPixels) {
+    if (previous) return previous;
+    return createCanvas2D(1, 1, undefined, { doc }).canvas;
+  }
   if (previous && readbackLayers.has(previous)) return previous;
   if (previous) previous.width = previous.height = 0;
-  const canvas = new OffscreenCanvas(1, 1);
-  if (!canvas.getContext("2d", { willReadFrequently: true }))
-    throw new Error("Layer canvas is unavailable");
+  const { canvas } = createCanvas2D(
+    1,
+    1,
+    { willReadFrequently: true },
+    { doc },
+  );
   readbackLayers.add(canvas);
   return canvas;
 }
