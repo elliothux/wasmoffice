@@ -79,6 +79,7 @@
 | P50 | [PPTX 对象与 PDF 批注协作](implemented/p50-pptx-pdf-collaboration.md) | `implemented`：可移动树环路预防与 PDF 受限批注/表单协作（随 `0.0.5` 发布） |
 | P51 | [多人光标、选区与冲突处理](implemented/p51-collaboration-ui.md) | `implemented`：在线选区节流、Agent 标识、跟随与键盘冲突审阅（随 `0.0.5` 发布） |
 | P52 | [协作服务部署、快照与版本恢复](implemented/p52-collaboration-service.md) | `implemented`：SQLite WAL/CLI/PG+S3+Redis 适配与真实容器 CI 验证（随 `0.0.5` 发布） |
+| P54 | [全平台、全语言发布矩阵与命名统一](implemented/p54-full-platform-distribution.md) | `implemented`：Day-1 `WasmOffice` 命名、`@wasmoffice/web-element`、mooncakes 8 模块、4 平台原生/CLI、9 非 JS 绑定与 Infisical OIDC（随 `0.0.5` 发布） |
 
 阶段顺序和依赖见[路线图](references/roadmap.md#后续阶段与顺序)。当前文件覆盖范围见[兼容性矩阵](references/compatibility.md)。
 
@@ -87,16 +88,15 @@
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
 | P53 | [公开 DevTools 与开发期深度诊断 SDK](p53-devtools-sdk.md) | `planned`：公开可选 `@wasmoffice/devtools` 三入口、`development` 条件导出私有探针与本地调试面板 |
-| P54 | [全平台、全语言发布矩阵与命名统一](p54-full-platform-distribution.md) | `planned`：Day-1 `WasmOffice` 命名统一、`@wasmoffice/web-element`、mooncakes 8 模块、4 平台原生底座/CLI、9 种非 JS 绑定（含 Ruby/Elixir）、全渠道 CI 发布与 Infisical OIDC 统一密钥管理 |
 | P55 | [字体发现、加载、排版与渲染系统重构](p55-font-system.md) | `planned`：Day-1 统一 `assets.manifest.json` + `fonts.manifest.json`、系统/官方/第三方字体发现与按需加载、TTC/OTF/Emoji/变体字体下层 MoonBit 支持 |
 
 ## 持续分发与延后渠道
 
-[P30](p30-sdk-distribution.md) 的 npm 16 包 `0.0.5` 与 Cloudflare 自动部署按发布流程推进；其他语言注册表与非 npm 渠道仍延后。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
+[P30](p30-sdk-distribution.md) 的 npm 17 包 `0.0.5` 与 Cloudflare 自动部署及 [P54](implemented/p54-full-platform-distribution.md) 的全平台多语言渠道已上线。顺序与依赖见[路线图](references/roadmap.md#分步推进顺序)。
 
 | 编号 | 文档 | 当前状态 |
 | --- | --- | --- |
-| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm `0.0.5` 与 Cloudflare 候选/上线；其他渠道延后） |
+| P30 | [npm 分发、快速开始与外部工程验收](p30-sdk-distribution.md) | `implemented`（npm 17 包 `0.0.5` 与 Cloudflare `wasmoffice.dev` 已上线；全平台多语言渠道见 [P54](implemented/p54-full-platform-distribution.md)） |
 
 ## 兼容性专项
 

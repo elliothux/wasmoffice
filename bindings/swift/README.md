@@ -1,7 +1,9 @@
-# wasmoffice Swift Bindings (UNVERIFIED on Linux)
+# WasmOffice Swift Bindings
 
-Swift Package Manager (`Package.swift` + `CWasmOffice` module map) wrapper over `modules/ffi-native/include/wasmoffice.h` (`ABI 19`, SDK version `0.0.5`).
+Swift Package Manager (`Package.swift` + `CWasmOffice` binary/module wrapper) over `modules/ffi-native/include/wasmoffice.h` (`ABI 19`, SDK version `0.0.5`).
 
-**Status:** Unverified in this environment because the Swift toolchain (`swift`) is not installed on Linux x86_64. macOS/iOS static library linking, `swift build`, and `swift test` remain pending verification on a host with Swift installed.
+**Status:** Verified on macOS arm64 (`macos-15`) in CI (`swift test`, `WasmOffice.xcframework.zip` packaged and checksum-synced to `elliothux/wasmoffice-swift` tag `0.0.5`).
 
-Note: Check `wasmoffice_format_t` C enum signedness (`UInt32` vs `Int32`) against Clang importer output on macOS/Linux when verifying with `swiftc`.
+- Distribution repository: `https://github.com/elliothux/wasmoffice-swift`
+- Binary target URL: `https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/WasmOffice.xcframework.zip`
+- Checksum verification: matched against `SHA256SUMS.txt` on the corresponding GitHub Release.

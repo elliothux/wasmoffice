@@ -86,7 +86,7 @@
 | [P51 多人光标、选区与冲突处理](../implemented/p51-collaboration-ui.md) | 用户能识别同伴位置、跟随编辑并安全处理分叉 | P2 | `implemented`（随 `0.0.4` 发布；Chromium 3/3 + 回归通过，100 参与者节流与纯键盘流）。P28、P31、P48、P49、P50 |
 | [P52 协作服务部署、快照与版本恢复](../implemented/p52-collaboration-service.md) | 宿主可独立部署服务，在故障、扩容和历史恢复后找回已确认修改 | P2 | `implemented`（随 `0.0.4` 发布；SQLite WAL/CLI/规模 10k TX，真实 PostgreSQL 17 + RustFS S3 + Redis 7 Docker 与 CI 联调通过）。P47、P48、P49、P50、P51 |
 | [P53 公开 DevTools 与开发期深度诊断 SDK](../p53-devtools-sdk.md) | 开发者在本地开发与诊断场景按需接入公开 DevTools，观察状态、命令、脏区、插件与协作并演练恢复 | P2 | `planned`。P23、P29、P30、P34、R3 |
-| [P54 全平台、全语言发布矩阵与命名统一](../p54-full-platform-distribution.md) | 开发者可在全主流语言注册表与桌面/服务端包管理器一次性安装命名统一的同版 SDK 与 CLI | P2 | `planned`。P30、P37、P38、P44、P45 |
+| [P54 全平台、全语言发布矩阵与命名统一](../implemented/p54-full-platform-distribution.md) | 开发者可在全主流语言注册表与桌面/服务端包管理器一次性安装命名统一的同版 SDK 与 CLI | P2 | `implemented`（随 `0.0.5` 发布；16 渠道已上线/推送，Winget PR `#518515`）。P30、P37、P38、P44、P45 |
 | [P55 字体发现、加载、排版与渲染系统重构](../p55-font-system.md) | 宿主与引擎按统一 manifest 发现并按需加载系统、官方与第三方字体，覆盖 TTC、OTF、Emoji 与变体字体 | P1 | `planned`。P14、R2、R3 |
 
 ### 分步推进顺序

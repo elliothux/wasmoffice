@@ -2,11 +2,11 @@
 
 开发者从 npm 安装同版 SDK，在独立工程打开、修改和保存文件。
 
-状态为 `implemented`（npm `0.0.5` 16 包与 Cloudflare `wasmoffice.dev` 已上线；`0.0.3`/`0.0.2`/`0.0.1` 保留作历史基线；全平台多语言发布与命名统一归 [P54](p54-full-platform-distribution.md)）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
+状态为 `implemented`（npm `0.0.5` 17 包、Cloudflare `wasmoffice.dev` 与全平台多语言渠道已上线；`0.0.3`/`0.0.2`/`0.0.1` 保留作历史基线；全平台多语言发布与命名统一归 [P54](implemented/p54-full-platform-distribution.md)）。功能优先级 P0。依赖 [P24](implemented/p24-sdk-local-delivery.md)、[P29](implemented/p29-runtime-embedding.md)。对应 [#1](https://github.com/elliothux/wasmoffice/issues/1)。[实施顺序与交付规则](references/roadmap.md#实施与完成口径) · [定向检查](references/testing.md)
 
 ## npm 0.0.5 发布记录
 
-16 包已于 2026-12-26 经 PR [#15](https://github.com/elliothux/wasmoffice/pull/15) 与 Release SDK run [`51926262476`](https://github.com/elliothux/wasmoffice/actions/runs/51926262476) 发布至 npm 并完成 Cloudflare `wasmoffice.dev` 部署；完整包表、SHA-256 核对与冒烟证据见下方 [npm 0.0.5 发布记录（2026-12-26）](#npm-004-发布记录2026-12-26) 及 [docs/releases/0.0.5.md](releases/0.0.5.md)。`devtools` 保持私有（公开方案见 [P53](p53-devtools-sdk.md)）。
+17 包已于 2026-12-27 UTC 经 PR [#17](https://github.com/elliothux/wasmoffice/pull/17) / [#18](https://github.com/elliothux/wasmoffice/pull/18) 与 Release SDK run [`52055888462`](https://github.com/elliothux/wasmoffice/actions/runs/52055888462)（`v0.0.5`，merge commit `1e4542f4c79a158af78bdd25111b48325b3e32bb`）发布至 npm 并完成 Cloudflare `wasmoffice.dev` 与全平台 16 渠道发布；明细见 [docs/releases/0.0.5.md](releases/0.0.5.md) 与 [P54](implemented/p54-full-platform-distribution.md)。`devtools` 保持私有（公开方案见 [P53](p53-devtools-sdk.md)）。
 
 ## npm 0.0.3 发布记录
 
@@ -93,7 +93,7 @@ npx wasmoffice-assets copy --out public/wasmoffice
 
 ### P30.2 版本、体积和兼容矩阵
 
-- [版本源](../sdk-release.json)统一控制 16 包版本与 ABI。精确锁定内部依赖、peer 和资产。拟定 0.x 期间修复递增 patch，新增能力与经审阅的破坏性变更递增 minor。公开声明、默认行为、错误或保存语义变更均需变更说明。破坏性变更还须列出受影响调用和迁移示例，禁止重发同版本或保留旧实现。ABI 独立核验。
+- [版本源](../sdk-release.json)统一控制 17 包版本与 ABI。精确锁定内部依赖、peer 和资产。拟定 0.x 期间修复递增 patch，新增能力与经审阅的破坏性变更递增 minor。公开声明、默认行为、错误或保存语义变更均需变更说明。破坏性变更还须列出受影响调用和迁移示例，禁止重发同版本或保留旧实现。ABI 独立核验。
 - 按 [P24](implemented/p24-sdk-local-delivery.md) 比较公开导出、严格类型、消费源码和运行结果。登记 SDK、引擎、Worker、字体、Node、React、打包器及浏览器确切版本。按 P29 分列实测、受限、失败和未测。单列源代码、候选归档和 registry 结果。
 - [构建脚本](../tools/build-packages.mbtx)与 `bun run pack:sdk` 使用固定工具链，检查许可证、NOTICE、Unicode 和第三方归属。按包记录压缩字节、解包字节、单格式应用 JS 分块、Wasm、字体和实际冷启动请求。逐项与上个可复现版本比较，标出新增依赖与原因。单格式引擎沿用 16 MiB 构建上限，单格式首开不得下载另三份引擎。
 - 清单与类型不依赖私有目录。发布暂存仅改许可发布所需的包元数据。对照包内容与摘要时单独记录重打包带来的差异。部分包发布失败时先核实已发包完整性与依赖，未齐套前不推广该版本。给出上个完整版本的固定安装命令。
@@ -114,7 +114,7 @@ npx wasmoffice-assets copy --out public/wasmoffice
 
 ## 延后渠道与历史决策
 
-2026-12-10 确定 React 包路径和 mooncakes 的公开边界。保留下列历史渠道设计供溯源；全平台、全语言一次性发布方案（含 Ruby/Elixir、`@wasmoffice/web-element`、4 平台原生/CLI、`WasmOffice` 命名统一与维护者 TODO）现统一由 [P54](p54-full-platform-distribution.md) 维护。
+2026-12-10 确定 React 包路径和 mooncakes 的公开边界。保留下列历史渠道设计供溯源；全平台、全语言一次性发布方案（含 Ruby/Elixir、`@wasmoffice/web-element`、4 平台原生/CLI、`WasmOffice` 命名统一与维护者 TODO）现统一由 [P54](implemented/p54-full-platform-distribution.md) 维护。
 
 ### 已登记名称（其他渠道发布前复核）
 

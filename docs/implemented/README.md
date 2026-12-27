@@ -54,6 +54,7 @@
 | [P50 PPTX 对象与 PDF 批注协作](p50-pptx-pdf-collaboration.md) | PPTX 环路预防与 PDF 受限批注/表单协作（随 `0.0.4` 发布） |
 | [P51 多人光标、选区与冲突处理](p51-collaboration-ui.md) | `@wasmoffice/react/collaboration`、100 参与者节流、跟随与键盘冲突审阅（随 `0.0.4` 发布） |
 | [P52 协作服务部署、快照与版本恢复](p52-collaboration-service.md) | SQLite WAL、CLI、PG+S3+Redis 适配器、真实容器 CI 与 10k TX 压测（随 `0.0.4` 发布） |
+| [P54 全平台、全语言发布矩阵与命名统一](p54-full-platform-distribution.md) | Day-1 `WasmOffice` 命名、`@wasmoffice/web-element`、4 平台原生/CLI、9 非 JS 绑定与 Infisical OIDC 全渠道发布（随 `0.0.5` 发布） |
 | [C0 真实文件可用性与兼容补齐](c0-real-file-compatibility.md) | 首批 51 份候选按登记范围通过打开、内容显示、编辑与保存重开，含 3 份拒绝控制 |
 | [R0 通用渲染架构与薄 Renderer](r0-renderer-foundation.md) | DOCX/XLSX/PPTX/PDF Web 接入；有序路径/矩阵/样式与核心指令、共用 Canvas 表面、独立覆盖层与资源身份；其他平台待需求 |
 | [R1 领域拆包与共享 Wasm 加载](r1-domain-packages-shared-wasm.md) | 四格式独立 core/web/react/worker、领域 Bridge、共享加载与独立会话 |
