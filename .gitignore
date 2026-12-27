@@ -34,3 +34,5 @@ bindings/python/.mypy_cache/
 bindings/python/.pytest_cache/
 *.gem
 *.nupkg
+
+TODO.md
