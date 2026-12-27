@@ -330,8 +330,8 @@ jobs:
           test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
 
   static-checks:
-    needs: [freeze-plan]
-    if: needs.freeze-plan.outputs.mode == 'fast' || needs.freeze-plan.outputs.mode == 'full'
+    needs: [freeze-plan, build-sdk-wasm]
+    if: always() && !cancelled() && needs.freeze-plan.result == 'success' && needs.freeze-plan.outputs.mode != 'website-docs' && (needs.build-sdk-wasm.result == 'success' || needs.build-sdk-wasm.result == 'skipped')
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
@@ -361,6 +361,11 @@ jobs:
         with:
           name: ci-plan
           path: .temp/plan
+      - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.run_build_sdk_wasm == 'true'
+        with:
+          name: sdk-dist
+          path: .
       - uses: actions/cache@v4
         with:
           path: |
@@ -379,6 +384,9 @@ jobs:
         run: |
           set -euo pipefail
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}")
+          if [[ ! -f packages/wasm/dist/asset-manifest.d.ts ]]; then
+            bun run build
+          fi
           bun run check
           bun run apps/website/scripts/check-docs.ts
           cd internal/test-lab
@@ -496,7 +504,7 @@ jobs:
           lab="${PWD}/internal/test-lab"
           rm -rf "${snapshot}"
           mkdir -p "${snapshot}"
-          tar --exclude=.git --exclude=.temp --exclude=node_modules --exclude=internal --exclude=_build -cf - . | tar -C "${snapshot}" -xf -
+          tar --anchored --exclude=./.git --exclude=./.temp --exclude=./node_modules --exclude=./internal --exclude=./_build -cf - . | tar -C "${snapshot}" -xf -
           bun -e '
             import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
             import { join, resolve } from "node:path";
@@ -622,9 +630,13 @@ jobs:
             bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs)
           (cd internal/test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
           (cd internal/test-lab && \
+            bun -e 'import { makePlan } from "./tools/run-report"; import { writeJson } from "./tools/run-model"; writeJson(".temp/ci-prep/plan.json", makePlan());' && \
             WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
-            node .temp/ci-prep/library/contract.mjs)
+            node .temp/ci-prep/library/contract.mjs && \
+            WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
+            WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
+            bun test tests/integration/editing.test.ts tests/integration/control-wrap-selections.test.ts tests/integration/performance.test.ts)
 
           SDK_FILES="$(find \
             packages/*/dist \
@@ -1408,6 +1420,10 @@ jobs:
           path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
+          name: website-dist
+          path: apps/website/.cloudflare/output/v1/workers/default/bundle
+      - uses: actions/download-artifact@v4
+        with:
           name: sdk-artifacts-manifest
           path: .temp/manifests
       - uses: actions/cache@v4
@@ -1426,15 +1442,38 @@ jobs:
           if [ ! -d "${MOON_HOME}/registry/index" ]; then moon update; fi
           bun install --frozen-lockfile --ignore-scripts
           (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
-          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --manifest "${PWD}/../../.temp/manifests/website-artifacts.json" --artifact-root "${PWD}/../..")
           moon run tools/prepare-dependencies.mbtx
           node --version
           (cd internal/test-lab && bun run test:unit)
           (cd internal/test-lab && bun run test:node-engine)
           (cd internal/test-lab && bun run test:p16-core)
+          mkdir -p internal/test-lab/.temp/layer1-run/library
+          bun -e '
+            import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+            import { resolve } from "node:path";
+            const p24 = resolve(".temp/p24");
+            const manifest = JSON.parse(readFileSync(resolve(p24, "tarballs-manifest.json"), "utf8"));
+            const dependencies = { react: "19.3.1", "react-dom": "19.3.1" };
+            const overrides = {};
+            for (const entry of manifest.tarballs) {
+              const spec = "file:" + resolve(p24, entry.tarball);
+              dependencies[entry.package] = spec;
+              overrides[entry.package] = spec;
+            }
+            const libraryDir = resolve("internal/test-lab/.temp/layer1-run/library");
+            mkdirSync(libraryDir, { recursive: true });
+            writeFileSync(resolve(libraryDir, "package.json"), JSON.stringify({ private: true, type: "module", dependencies, overrides }, null, 2) + "\n");
+          '
+          (cd internal/test-lab/.temp/layer1-run/library && bun install --ignore-scripts)
+          (cd internal/test-lab && \
+            bun build tests/library/editing.ts --target=node --external "@wasmoffice/*" --outfile=.temp/layer1-run/library/editing.mjs && \
+            bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/layer1-run/library/control-wrap-selections.mjs && \
+            bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/layer1-run/library/performance.mjs)
           (cd internal/test-lab && \
             WASMOFFICE_SNAPSHOT_LAB="${PWD}" \
-            WASMOFFICE_RUN_DIR="${PWD}/.temp/ci-prep" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/layer1-run" \
+            WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
             bun tools/discover-and-classify.ts --execute --bucket integration-node-wasm)
           (cd internal/test-lab && bun test tests/integration/p52-collaboration-service.test.ts)
           (cd internal/test-lab && bun tools/run-layer.ts layer1 --mode "${CI_MODE}" --node-smoke-only)
@@ -1447,6 +1486,7 @@ jobs:
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+            --manifest "${PWD}/../../.temp/manifests/website-artifacts.json" \
             --artifact-root "${PWD}/../.." \
             --receipt "${PWD}/../../.temp/receipts/layer1-node-integration.json" \
             --consumer layer1-node-integration \

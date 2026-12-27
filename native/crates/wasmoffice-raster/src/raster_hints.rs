@@ -195,6 +195,13 @@ pub(crate) fn snapped_rect_stroke_path(
     let (inner_right, right) = pixel_edges(max_x - wx, max_x + wx, pdf);
     let (top, inner_top) = pixel_edges(min_y - wy, min_y + wy, pdf);
     let (inner_bottom, bottom) = pixel_edges(max_y - wy, max_y + wy, pdf);
+    let raw_inner_x = max_x - min_x - wx * 2.0;
+    let raw_inner_y = max_y - min_y - wy * 2.0;
+    if (raw_inner_x > 0.0 && wx * 2.0 < 0.25 && inner_right <= inner_left)
+        || (raw_inner_y > 0.0 && wy * 2.0 < 0.25 && inner_bottom <= inner_top)
+    {
+        return None;
+    }
     let mut pb = PathBuilder::new();
     push_rect(&mut pb, left, top, right - left, bottom - top);
     if inner_right > inner_left && inner_bottom > inner_top {

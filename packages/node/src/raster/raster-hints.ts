@@ -213,6 +213,14 @@ export function computeSnappedRectStroke(
   const [innerRight, right] = pixelEdges(maxX - wx, maxX + wx, pdf);
   const [top, innerTop] = pixelEdges(minY - wy, minY + wy, pdf);
   const [innerBottom, bottom] = pixelEdges(maxY - wy, maxY + wy, pdf);
+  const rawInnerX = maxX - minX - wx * 2;
+  const rawInnerY = maxY - minY - wy * 2;
+  if (
+    (rawInnerX > 0 && wx * 2 < 0.25 && innerRight <= innerLeft) ||
+    (rawInnerY > 0 && wy * 2 < 0.25 && innerBottom <= innerTop)
+  ) {
+    return undefined;
+  }
   const segs = rectToSegments(left, top, right - left, bottom - top);
   if (innerRight > innerLeft && innerBottom > innerTop) {
     segs.push(

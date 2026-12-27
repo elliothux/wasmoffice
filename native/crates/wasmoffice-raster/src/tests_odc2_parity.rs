@@ -609,3 +609,34 @@ fn mask_nesting_depth_and_malformed_negative_inputs() {
     .unwrap();
     assert_eq!(&ok.rgba[0..4], &[10, 20, 30, 255]);
 }
+
+#[test]
+fn subpixel_hollow_stroke_rect_preserves_transparent_interior() {
+    let scene = ParityBuilder::new().build(
+        48.0,
+        15.0,
+        RASTER_COVERAGE,
+        RASTER_INTEGER,
+        false,
+        |b| {
+            b.stroke_rect(0.0, 0.0, 48.0, 15.0, "d9dce1", 0.5, false);
+            1
+        },
+    );
+    let out = execute_flat_scene_rgba(
+        &scene,
+        &ExecuteOptions {
+            scale: Some(1.0 / 12.0),
+            background: RenderBackground::Transparent,
+            ..ExecuteOptions::default()
+        },
+    )
+    .unwrap();
+    let zero_alpha = out.rgba.chunks_exact(4).filter(|p| p[3] == 0).count();
+    assert!(
+        zero_alpha > 0,
+        "expected transparent interior pixels, got 0 in {}x{}",
+        out.width,
+        out.height
+    );
+}
