@@ -291,4 +291,9 @@ RUN set -eux; \
     jq --version; \
     gh --version
 
+# Pre-populate MoonBit registry index so standalone .mbtx scripts resolve dependencies without a cold moon update
+RUN set -eux; \
+    moon update; \
+    test -d "${MOON_HOME}/registry/index"
+
 WORKDIR /workspace
