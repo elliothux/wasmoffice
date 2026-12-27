@@ -148,10 +148,10 @@ RUN set -eux; \
     test -x /opt/onlyoffice/documentbuilder/x2t; \
     test -x /opt/onlyoffice/documentbuilder/docbuilder
 
-# Pre-install Playwright Chromium matching internal/test-lab's pinned @playwright/test version
+# Pre-install Playwright Chromium and Firefox matching internal/test-lab's pinned @playwright/test version
 RUN set -eux; \
     mkdir -p "${PLAYWRIGHT_BROWSERS_PATH}"; \
-    bun x "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium; \
+    bun x "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium firefox; \
     rm -rf /var/lib/apt/lists/*
 
 # Install Python 3 for PDF preparation unit tests (separate layer keeps prior layers cached)
@@ -295,5 +295,23 @@ RUN set -eux; \
 RUN set -eux; \
     moon update; \
     test -d "${MOON_HOME}/registry/index"
+
+# Install pinned Node.js 24.0.0 floor runtime for dual-version Layer 1 verification
+ARG NODE24_VERSION=24.0.0
+ARG NODE24_ARM64_SHA256=d40ec7ffe0b82b02dce94208c84351424099bd70fa3a42b65c46d95322305040
+ARG NODE24_X64_SHA256=59b8af617dccd7f9f68cc8451b2aee1e86d6bd5cb92cd51dd6216a31b707efd7
+ENV WASMOFFICE_NODE24_BIN=/opt/node24/bin/node
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      arm64) node_arch=arm64; sha="${NODE24_ARM64_SHA256}" ;; \
+      amd64) node_arch=x64; sha="${NODE24_X64_SHA256}" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE24_VERSION}/node-v${NODE24_VERSION}-linux-${node_arch}.tar.xz" -o /tmp/node24.tar.xz; \
+    echo "${sha}  /tmp/node24.tar.xz" | sha256sum -c -; \
+    mkdir -p /opt/node24; \
+    tar -xJf /tmp/node24.tar.xz -C /opt/node24 --strip-components=1; \
+    rm /tmp/node24.tar.xz; \
+    "${WASMOFFICE_NODE24_BIN}" --version | grep -Fx "v${NODE24_VERSION}"
 
 WORKDIR /workspace
