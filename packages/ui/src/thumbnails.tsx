@@ -19,6 +19,21 @@ const navigationSettleMs = 160;
 const entryLimit = 96;
 const byteLimit = 16 * 1024 * 1024;
 
+export function scheduleIdleWork(
+  task: () => void,
+  timeout: number,
+): () => void {
+  if (
+    typeof globalThis.requestIdleCallback === "function" &&
+    typeof globalThis.cancelIdleCallback === "function"
+  ) {
+    const handle = globalThis.requestIdleCallback(task, { timeout });
+    return () => globalThis.cancelIdleCallback(handle);
+  }
+  const handle = globalThis.setTimeout(task, 16);
+  return () => globalThis.clearTimeout(handle);
+}
+
 class ThumbnailCache {
   private readonly entries = new Map<string, Entry>();
   private readonly attempted = new Map<string, number>();
@@ -31,8 +46,8 @@ class ThumbnailCache {
   private observer: IntersectionObserver | undefined;
   private running:
     { key: string; version: number; abort: AbortController } | undefined;
-  private idle: number | undefined;
-  private timer: number | undefined;
+  private cancelIdle: (() => void) | undefined;
+  private cancelTimer: (() => void) | undefined;
   private revision = -1;
   private active = "";
   private readyAt = 0;
@@ -132,9 +147,9 @@ class ThumbnailCache {
 
   reset() {
     this.running?.abort.abort();
-    if (this.idle !== undefined) cancelIdleCallback(this.idle);
-    if (this.timer !== undefined) clearTimeout(this.timer);
-    this.idle = this.timer = undefined;
+    this.cancelIdle?.();
+    this.cancelTimer?.();
+    this.cancelIdle = this.cancelTimer = undefined;
     this.order = [];
     this.versions.clear();
     this.attempted.clear();
@@ -182,31 +197,29 @@ class ThumbnailCache {
   private schedule() {
     if (
       this.running ||
-      this.idle !== undefined ||
-      this.timer !== undefined ||
+      this.cancelIdle !== undefined ||
+      this.cancelTimer !== undefined ||
       !this.next()
     )
       return;
     const delay = this.readyAt - performance.now();
     if (delay > 0) {
-      this.timer = window.setTimeout(() => {
-        this.timer = undefined;
+      const handle = globalThis.setTimeout(() => {
+        this.cancelTimer = undefined;
         this.schedule();
       }, delay);
+      this.cancelTimer = () => globalThis.clearTimeout(handle);
       return;
     }
-    this.idle = requestIdleCallback(
-      () => {
-        this.idle = undefined;
-        if (performance.now() < this.readyAt) {
-          this.schedule();
-          return;
-        }
-        const key = this.next();
-        if (key !== undefined) void this.render(key);
-      },
-      { timeout: 250 },
-    );
+    this.cancelIdle = scheduleIdleWork(() => {
+      this.cancelIdle = undefined;
+      if (performance.now() < this.readyAt) {
+        this.schedule();
+        return;
+      }
+      const key = this.next();
+      if (key !== undefined) void this.render(key);
+    }, 250);
   }
 
   private async render(key: string) {

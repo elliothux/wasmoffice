@@ -529,13 +529,14 @@ export function pixelRectangleStroke(
       });
       path.closePath();
     } else path.rect(left, top, right - left, bottom - top);
-    if (innerRight > innerLeft && innerBottom > innerTop)
-      path.rect(
-        innerRight,
-        innerTop,
-        innerLeft - innerRight,
-        innerBottom - innerTop,
-      );
+    if (innerRight > innerLeft && innerBottom > innerTop) {
+      // Explicit CCW subpath prevents CoreGraphics from normalizing negative-width rects to CW.
+      path.moveTo(innerRight, innerTop);
+      path.lineTo(innerLeft, innerTop);
+      path.lineTo(innerLeft, innerBottom);
+      path.lineTo(innerRight, innerBottom);
+      path.closePath();
+    }
   }
   context.save();
   try {

@@ -908,8 +908,8 @@ jobs:
           python3 bindings/python/scripts/build_wheel.py --platform-tag manylinux_2_28_x86_64 --native-lib "${shared_lib}" --out-dir "${stage}"
           python3 -m venv .temp/py-venv
           .temp/py-venv/bin/pip install --no-deps --force-reinstall "${stage}"/wasmoffice-*.whl
-          .temp/py-venv/bin/pip install --quiet pytest
-          .temp/py-venv/bin/pytest bindings/python/tests/test_wasmoffice.py
+          .temp/py-venv/bin/pip install --quiet pytest mypy
+          PATH="${PWD}/.temp/py-venv/bin:${PATH}" .temp/py-venv/bin/pytest bindings/python/tests/test_wasmoffice.py
           env -u WASMOFFICE_NATIVE_LIB .temp/py-venv/bin/python -c "import wasmoffice as w; s = w.create_document('docx'); print('PY_OK', w.__version__); s.close()"
 
           # .NET, Go, Java, Dart, Ruby, Elixir
@@ -1107,34 +1107,6 @@ jobs:
           for tool in unzip xmllint qpdf pdftotext; do
             command -v "${tool}"
           done
-      - name: Install Windows P37 CLI test tools (qpdf, poppler)
-        if: runner.os == 'Windows'
-        run: |
-          set -euo pipefail
-          tools_win="${RUNNER_TEMP}\\p37-tools"
-          tools_posix="$(cygpath -u "${tools_win}")"
-          qpdf_zip_win="${tools_win}\\qpdf.zip"
-          poppler_zip_win="${tools_win}\\poppler.zip"
-          qpdf_dir_win="${tools_win}\\qpdf"
-          poppler_dir_win="${tools_win}\\poppler"
-          mkdir -p "${tools_posix}/qpdf" "${tools_posix}/poppler"
-          curl -fsSL --retry 3 "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4-msvc64.zip" -o "${tools_posix}/qpdf.zip"
-          curl -fsSL --retry 3 "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip" -o "${tools_posix}/poppler.zip"
-          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${qpdf_zip_win}' -DestinationPath '${qpdf_dir_win}' -Force"
-          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${poppler_zip_win}' -DestinationPath '${poppler_dir_win}' -Force"
-          qpdf_exe="$(find "${tools_posix}/qpdf" -type f -name qpdf.exe -print -quit)"
-          pdftotext_exe="$(find "${tools_posix}/poppler" -type f -name pdftotext.exe -print -quit)"
-          test -n "${qpdf_exe}"
-          test -n "${pdftotext_exe}"
-          qpdf_bin_posix="$(dirname "${qpdf_exe}")"
-          poppler_bin_posix="$(dirname "${pdftotext_exe}")"
-          cygpath -w "${qpdf_bin_posix}" >> "${GITHUB_PATH}"
-          cygpath -w "${poppler_bin_posix}" >> "${GITHUB_PATH}"
-          export PATH="${qpdf_bin_posix}:${poppler_bin_posix}:${PATH}"
-          qpdf --version
-          pdftotext -v
-          unzip -v
-          xmllint --version
       - name: Install pinned MoonBit toolchain
         run: |
           set -euo pipefail
@@ -1187,6 +1159,56 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
+      - name: Install Windows P37 CLI test tools (qpdf, poppler)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          tools_win="${RUNNER_TEMP}\\p37-tools"
+          tools_posix="$(cygpath -u "${tools_win}")"
+          qpdf_zip_win="${tools_win}\\qpdf.zip"
+          poppler_zip_win="${tools_win}\\poppler.zip"
+          qpdf_dir_win="${tools_win}\\qpdf"
+          poppler_dir_win="${tools_win}\\poppler"
+          mkdir -p "${tools_posix}/qpdf" "${tools_posix}/poppler"
+          curl -fsSL --retry 3 "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4-msvc64.zip" -o "${tools_posix}/qpdf.zip"
+          curl -fsSL --retry 3 "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip" -o "${tools_posix}/poppler.zip"
+          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${qpdf_zip_win}' -DestinationPath '${qpdf_dir_win}' -Force"
+          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${poppler_zip_win}' -DestinationPath '${poppler_dir_win}' -Force"
+          qpdf_exe="$(find "${tools_posix}/qpdf" -type f -name qpdf.exe -print -quit)"
+          pdftotext_exe="$(find "${tools_posix}/poppler" -type f -name pdftotext.exe -print -quit)"
+          test -n "${qpdf_exe}"
+          test -n "${pdftotext_exe}"
+          qpdf_bin_posix="$(dirname "${qpdf_exe}")"
+          poppler_bin_posix="$(dirname "${pdftotext_exe}")"
+          cygpath -w "${qpdf_bin_posix}" >> "${GITHUB_PATH}"
+          cygpath -w "${poppler_bin_posix}" >> "${GITHUB_PATH}"
+          export PATH="${qpdf_bin_posix}:${poppler_bin_posix}:${PATH}"
+          for tool in unzip xmllint; do
+            if ! command -v "${tool}" >/dev/null 2>&1; then
+              for dir in /c/msys64/usr/bin /c/msys64/ucrt64/bin /c/msys64/mingw64/bin "/c/Program Files/Git/usr/bin" /c/Strawberry/c/bin; do
+                if [[ -x "${dir}/${tool}.exe" ]]; then
+                  cygpath -w "${dir}" >> "${GITHUB_PATH}"
+                  export PATH="${dir}:${PATH}"
+                  break
+                fi
+              done
+            fi
+          done
+          if ! command -v unzip >/dev/null 2>&1 || ! command -v xmllint >/dev/null 2>&1; then
+            if [[ -x /c/msys64/usr/bin/pacman.exe ]]; then
+              /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed unzip mingw-w64-ucrt-x86_64-libxml2
+              for dir in /c/msys64/usr/bin /c/msys64/ucrt64/bin; do
+                if [[ -d "${dir}" ]]; then
+                  cygpath -w "${dir}" >> "${GITHUB_PATH}"
+                  export PATH="${dir}:${PATH}"
+                fi
+              done
+            fi
+          fi
+          qpdf --version
+          pdftotext -v
+          unzip -v
+          xmllint --version
       - uses: erlef/setup-beam@v1
         if: matrix.platform != 'windows-x64'
         with:
@@ -1213,6 +1235,7 @@ jobs:
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             repo_native="$(cygpath -m "${PWD}")"
             PY="python"
+            vbin="${PWD}/.temp/py-venv/Scripts"
             vpy=".temp/py-venv/Scripts/python.exe"
             vpip=".temp/py-venv/Scripts/pip.exe"
             vpytest=".temp/py-venv/Scripts/pytest.exe"
@@ -1234,6 +1257,7 @@ jobs:
           elif [[ "${{ runner.os }}" == "macOS" ]]; then
             repo_native="${PWD}"
             PY="python3"
+            vbin="${PWD}/.temp/py-venv/bin"
             vpy=".temp/py-venv/bin/python"
             vpip=".temp/py-venv/bin/pip"
             vpytest=".temp/py-venv/bin/pytest"
@@ -1245,6 +1269,7 @@ jobs:
           else
             repo_native="${PWD}"
             PY="python3"
+            vbin="${PWD}/.temp/py-venv/bin"
             vpy=".temp/py-venv/bin/python"
             vpip=".temp/py-venv/bin/pip"
             vpytest=".temp/py-venv/bin/pytest"
@@ -1318,8 +1343,8 @@ jobs:
           "${PY}" bindings/python/scripts/build_wheel.py --platform-tag "${{ matrix.py_tag }}" --native-lib "${shared_lib}" --out-dir "${stage}"
           "${PY}" -m venv .temp/py-venv
           "${vpip}" install --no-deps --force-reinstall "${stage}"/wasmoffice-*.whl
-          "${vpip}" install --quiet pytest
-          "${vpytest}" bindings/python/tests/test_wasmoffice.py
+          "${vpip}" install --quiet pytest mypy
+          PATH="${vbin}:${PATH}" "${vpytest}" bindings/python/tests/test_wasmoffice.py
           env -u WASMOFFICE_NATIVE_LIB "${vpy}" -c "import wasmoffice as w; s = w.create_document('docx'); print('PY_OK', w.__version__); s.close()"
 
           # .NET, Java, Dart, Ruby
@@ -2069,6 +2094,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.5.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Install macOS PDF test tools (qpdf, poppler)
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install qpdf poppler
+          node --version
+          qpdf --version
+          pdftotext -v
       - uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
@@ -2311,6 +2346,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.5.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.1"
+      - name: Install macOS PDF test tools (qpdf, poppler)
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install qpdf poppler
+          node --version
+          qpdf --version
+          pdftotext -v
       - uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
