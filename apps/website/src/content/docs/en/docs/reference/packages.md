@@ -7,8 +7,11 @@ All 17 packages below are published on npm at `0.0.5` (ABI `19`). Pin matching v
 
 | Package | Subpaths / Primary Exports | Responsibility |
 | --- | --- | --- |
-| `@wasmoffice/react` | `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration` | React 19 editor components, imperative `mountEditor`, and collaboration UI |
-| `@wasmoffice/web-element` | `.`, `./vue`, `./svelte`, `./solid` | `<wasmoffice-editor>` Custom Element wrapping React 19 UI with Vue/Svelte/Solid typings |
+| `@wasmoffice/react` | `./bridge`, `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration` | React 19 editor components, mount bridge, imperative `mountEditor`, and collaboration UI |
+| `@wasmoffice/vue` | `.`, `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration` | Vue 3 thin wrapper components and composables matching `@wasmoffice/react` (workspace; next npm release) |
+| `@wasmoffice/svelte` | `.`, `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration` | Svelte 5 thin wrapper components and readable stores matching `@wasmoffice/react` (workspace; next npm release) |
+| `@wasmoffice/solid` | `.`, `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration` | Solid thin wrapper components and accessors matching `@wasmoffice/react` (workspace; next npm release) |
+| `@wasmoffice/web-element` | `.`, `./docx`, `./xlsx`, `./pptx`, `./pdf` | `<wasmoffice-editor>` and format-isolated `<wasmoffice-{docx,xlsx,pptx,pdf}-editor>` Custom Elements |
 | `@wasmoffice/node` | `Docx`, `Xlsx`, `Pptx`, `Pdf`, collaboration APIs | Node.js >=24 ESM batching, Worker pool, importers, providers, signatures, and collaboration replica |
 | `@wasmoffice/docx` | `./core`, `./headless`, `./web`, `./worker` | DOCX types, protocol, sync/Worker sessions, diff, proofing/citations, and host |
 | `@wasmoffice/xlsx` | `./core`, `./headless`, `./web`, `./worker`, `./udf-host` | XLSX types, protocol, formula/UDF host, and Worker |

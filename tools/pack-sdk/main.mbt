@@ -13,14 +13,15 @@ async fn read_release_meta(repo : String) -> (String, Int32) {
 
 ///|
 let scoped_packages : Array[String] = [
-  "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
-  "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
+  "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "vue",
+  "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
   "dsh-wasmoffice", "collaboration", "collaboration-server",
 ]
 
 ///|
 let packages_with_notice : Array[String] = [
-  "wasm", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
+  "wasm", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "vue", "svelte",
+  "solid", "web-element",
 ]
 
 ///|
@@ -442,7 +443,8 @@ async fn audit_extracted_text(
         entry.has_suffix(".map") ||
         entry.has_suffix(".css") ||
         entry.has_suffix(".txt") ||
-        entry.has_suffix(".md") {
+        entry.has_suffix(".md") ||
+        entry.has_suffix(".svelte") {
         let full = "\{dir}/\{entry}"
         let text = @fs.read_file(full).text()
         if has_forbidden_ref(text) is Some(token) {

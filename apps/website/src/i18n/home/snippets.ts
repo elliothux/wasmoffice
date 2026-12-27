@@ -29,58 +29,51 @@ export function App({ file }: { file: Uint8Array }) {
   {
     id: "vue",
     label: "Vue",
-    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    installCmd: "npm i @wasmoffice/vue @wasmoffice/wasm",
     language: "vue",
     code: `<script setup lang="ts">
-import { registerWasmOfficeEditor } from "@wasmoffice/web-element/vue";
+import { DocxEditor } from "@wasmoffice/vue/docx";
 
-registerWasmOfficeEditor();
+const doc = { name: "untitled.docx", blank: true as const };
 </script>
 
 <template>
-  <wasmoffice-editor
-    format="docx"
-    locale="en-US"
-    theme="dark"
-    style="display: block; height: 680px"
-  />
+  <div style="height: 680px">
+    <DocxEditor :document="doc" locale="en-US" theme="dark" />
+  </div>
 </template>`,
   },
   {
     id: "svelte",
     label: "Svelte",
-    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    installCmd: "npm i @wasmoffice/svelte @wasmoffice/wasm",
     language: "svelte",
     code: `<script lang="ts">
-  import { registerWasmOfficeEditor } from "@wasmoffice/web-element/svelte";
+  import { DocxEditor } from "@wasmoffice/svelte/docx";
 
-  registerWasmOfficeEditor();
+  const doc = { name: "untitled.docx", blank: true as const };
 </script>
 
-<wasmoffice-editor
-  format="docx"
-  locale="en-US"
-  theme="dark"
-  style="display: block; height: 680px"
-></wasmoffice-editor>`,
+<div style="height: 680px">
+  <DocxEditor document={doc} locale="en-US" theme="dark" />
+</div>`,
   },
   {
     id: "solid",
     label: "Solid",
-    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    installCmd: "npm i @wasmoffice/solid @wasmoffice/wasm",
     language: "tsx",
-    code: `import { registerWasmOfficeEditor } from "@wasmoffice/web-element/solid";
-
-registerWasmOfficeEditor();
+    code: `import { DocxEditor } from "@wasmoffice/solid/docx";
 
 export function App() {
   return (
-    <wasmoffice-editor
-      format="docx"
-      locale="en-US"
-      theme="dark"
-      style={{ display: "block", height: "680px" }}
-    />
+    <div style={{ height: "680px" }}>
+      <DocxEditor
+        document={{ name: "untitled.docx", blank: true }}
+        locale="en-US"
+        theme="dark"
+      />
+    </div>
   );
 }`,
   },

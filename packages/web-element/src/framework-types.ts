@@ -16,7 +16,7 @@ import type {
   WasmOfficeErrorDetail,
   WasmOfficeReadyDetail,
 } from "./types.js";
-import type { WasmOfficeEditorElement } from "./wasmoffice-editor.js";
+import type { WasmOfficeEditorElementBase } from "./element-base.js";
 
 export interface WasmOfficeEditorAttributes {
   format?: EditorFormat | undefined;
@@ -42,6 +42,6 @@ export interface WasmOfficeEditorProps extends WasmOfficeEditorAttributes {
   recovery?: RecoveryScope | undefined;
   onSave?: ((document: SavedDocument) => Promise<void> | void) | undefined;
   onError?: ((error: unknown) => void) | undefined;
-  onReady?: ((instance: WasmOfficeEditorElement) => void) | undefined;
+  onReady?: ((instance: WasmOfficeEditorElementBase) => void) | undefined;
   onChange?: ((snapshot: ElementSnapshot) => void) | undefined;
 }

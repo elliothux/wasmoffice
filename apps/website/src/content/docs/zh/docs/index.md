@@ -11,7 +11,7 @@ wasmoffice 是由单一 **MoonBit + WasmGC** 核心驱动的开源可嵌入 Offi
 
 - **无无头浏览器与渲染集群**：零依赖 Puppeteer、Chromium 或 LibreOffice 后台进程。
 - **四格式原生编辑 + 23 种外部导入器**：DOCX、XLSX、PPTX 与 PDF 原生解析与写回；5 个可选 `*-import.wasm` 模块按需加载，覆盖 ODF、XML 包、出版/邮件、旧版二进制与 iWork。
-- **可组合组件嵌入**：默认 Web UI 使用 React 19、open Shadow DOM、Tailwind CSS 与 Base UI，不使用 `iframe`。`@wasmoffice/web-element` 提供面向 Vue 3、Svelte 5、Solid 与原生 JS 的 `<wasmoffice-editor>` 自定义元素。
+- **可组合组件嵌入**：默认 Web UI 使用 React 19、open Shadow DOM、Tailwind CSS 与 Base UI，不使用 `iframe`。`@wasmoffice/vue`、`@wasmoffice/svelte` 与 `@wasmoffice/solid` 提供与 `@wasmoffice/react` 一致的薄封装（工作区已就绪，随下版 npm 发布）；`@wasmoffice/web-element` 为原生 JS 与 HTML 提供格式隔离的自定义元素。
 - **按格式拆分与可选协作**：`docx.wasm`、`xlsx.wasm`、`pptx.wasm` 与 `pdf.wasm` 独立打包（单包上限 16 MiB），另提供按需加载的独立 `collaboration.wasm`（上限 4 MiB）。
 
 ## 推荐阅读

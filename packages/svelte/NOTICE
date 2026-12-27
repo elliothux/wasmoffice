@@ -1,0 +1,16 @@
+wasmoffice UI
+
+GenOffice UI design tokens and ribbon behavior inform this implementation.
+Source: genspark-ai/genoffice, revision 5eab98adc8d0ebf6ecea687e42400a791ef58d64.
+Copyright 2026 Mainfunc, Inc. Licensed under Apache-2.0.
+The selected tokens are adapted to an instance-local ShadowRoot and --wasmoffice-ui-* names.
+Inline interface icons are sourced from Icon MCP.
+Decorative format and notice icons are Kubai Icons 0.5.1 rest poses
+(https://icons.kubai.design), embedded as element data in accent-icons.tsx.
+Copyright (c) 2026 Kubai087 and the Kubai Icons contributors; MIT.
+No GenOffice editor engine or application dependency is included.
+
+React and React DOM 19.3.1: Copyright Meta Platforms, Inc. and affiliates; MIT.
+Base UI 1.9.0: Copyright Material UI SAS; MIT.
+Tailwind CSS 4.3.3: Copyright Tailwind Labs, Inc.; MIT; build-time only.
+Dependency distributions retain their original license files.

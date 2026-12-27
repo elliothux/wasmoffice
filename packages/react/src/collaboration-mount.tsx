@@ -14,11 +14,11 @@ import type {
   SavedDocument,
   Theme,
 } from "@wasmoffice/ui/types";
-import {
-  CollaborationOverlayHost,
-  type CollaborationOverlayPeer,
-  type CollaborationViewport,
-} from "./collaboration/index.js";
+import { CollaborationOverlayHost } from "./collaboration/overlay-host.js";
+import type {
+  CollaborationOverlayPeer,
+  CollaborationViewport,
+} from "./collaboration/types.js";
 import type { MountedOfficeEditor } from "./index.js";
 
 const VALID_FORMATS = new Set<string>(["docx", "xlsx", "pptx", "pdf"]);

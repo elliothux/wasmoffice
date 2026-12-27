@@ -23,6 +23,7 @@
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "files": [
     "src",
     "dist"

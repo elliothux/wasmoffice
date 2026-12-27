@@ -26,6 +26,7 @@
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "files": [
     "src",
     "dist",
@@ -36,6 +37,10 @@
     ".": {
       "types": "./dist/types/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./bridge": {
+      "types": "./dist/types/bridge.d.ts",
+      "default": "./dist/bridge.js"
     },
     "./docx": {
       "types": "./dist/types/docx/index.d.ts",

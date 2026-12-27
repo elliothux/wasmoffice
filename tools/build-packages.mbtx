@@ -251,9 +251,9 @@ async fn main {
   }
   let sdk_abi = sdk_abi_num.to_int()
   let scoped_packages = [
-    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
-    "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
-    "collaboration-server",
+    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "vue",
+    "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
+    "dsh-wasmoffice", "collaboration", "collaboration-server",
   ]
   for name in scoped_packages {
     guard @fs.read_file("packages/" + name + "/package.json").json()
@@ -288,9 +288,9 @@ async fn main {
   }
   for
     name in [
-      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
-      "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
-      "collaboration-server", "devtools",
+      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "vue",
+      "svelte", "solid", "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
+      "dsh-wasmoffice", "collaboration", "collaboration-server", "devtools",
     ] {
     if @fs.exists("packages/" + name + "/dist") {
       @shell.Cmd("find", ["packages/" + name + "/dist", "-depth", "-delete"])
@@ -503,15 +503,45 @@ async fn main {
     if name == "agent-mcp" || name == "dsh-wasmoffice" {
       @shell.Cmd("cp", ["-R", "skills", root + "/dist/skills"]).output().check()
     }
-    if name == "web-element" {
-      for fw in ["vue", "svelte", "solid"] {
-        @shell.Cmd("cp", [
-          root + "/types/" + fw + ".d.ts",
-          root + "/dist/types/" + fw + ".d.ts",
-        ])
-        .output()
-        .check()
-      }
+    if name == "svelte" {
+      @fs.walk(root + "/src", (dir, entries) => {
+        let rel = if dir == root + "/src" {
+          ""
+        } else {
+          match dir.strip_prefix(root + "/src/") {
+            Some(rest) => rest.to_owned()
+            None => ""
+          }
+        }
+        for entry in entries {
+          if entry.has_suffix(".svelte") {
+            let dest_dir = if rel.is_empty() {
+              root + "/dist"
+            } else {
+              root + "/dist/" + rel
+            }
+            @shell.Cmd("mkdir", ["-p", dest_dir]).output().check()
+            @shell.Cmd("cp", [dir + "/" + entry, dest_dir + "/" + entry])
+            .output()
+            .check()
+          } else if entry.has_suffix(".d.svelte.ts") {
+            let dest_dir = if rel.is_empty() {
+              root + "/dist/types"
+            } else {
+              root + "/dist/types/" + rel
+            }
+            @shell.Cmd("mkdir", ["-p", dest_dir]).output().check()
+            @shell.Cmd("cp", [dir + "/" + entry, dest_dir + "/" + entry])
+            .output()
+            .check()
+          }
+        }
+      })
+      @shell.Cmd("bun", [
+        "-e", "import { readdirSync, readFileSync, statSync } from 'node:fs'; import { join } from 'node:path'; import { compile } from 'svelte/compiler'; const walk = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.svelte') ? [p] : []; }); const files = walk('packages/svelte/dist'); if (files.length === 0) throw new Error('No .svelte files in packages/svelte/dist'); for (const f of files) { const src = readFileSync(f, 'utf8'); const client = compile(src, { generate: 'client', filename: f }); const server = compile(src, { generate: 'server', filename: f }); if (client.warnings.length > 0 || server.warnings.length > 0) throw new Error(`Svelte compiler warnings in ${f}: client=${client.warnings.map((w) => w.code).join(',')} server=${server.warnings.map((w) => w.code).join(',')}`); if (client.js.code.includes('flags/legacy')) throw new Error(`Svelte legacy mode fallback detected in ${f}`); }",
+      ])
+      .output()
+      .check()
     }
     @shell.Cmd("cp", ["LICENSE", root + "/dist/LICENSE"]).output().check()
   }
