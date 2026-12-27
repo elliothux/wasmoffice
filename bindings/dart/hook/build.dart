@@ -106,8 +106,11 @@ Future<void> main(List<String> args) async {
     final unpackDir = Directory('${outDir.path}/unpacked');
     var libFile = _findFile(unpackDir, libName);
     if (libFile == null) {
-      final url = Platform.environment['WASMOFFICE_NATIVE_URL'] ??
-          'https://github.com/elliothux/wasmoffice/releases/download/v$sdkVersion/$archiveName';
+      final userUrl = input.userDefines['native_url'] as String?;
+      final url = (userUrl != null && userUrl.isNotEmpty)
+          ? userUrl
+          : (Platform.environment['WASMOFFICE_NATIVE_URL'] ??
+              'https://github.com/elliothux/wasmoffice/releases/download/v$sdkVersion/$archiveName');
       final archiveFile = File('${outDir.path}/$archiveName');
       archiveFile.parent.createSync(recursive: true);
       final client = HttpClient();

@@ -938,31 +938,52 @@ jobs:
 
           # Out-of-repo clean consumption verification via local staging HTTP server
           bun -e '
-            import { readFileSync } from "node:fs";
-            import { spawnSync } from "node:child_process";
-            import { join } from "node:path";
+            import { join, resolve, sep } from "node:path";
             const [stage, repoRoot] = process.argv.slice(1);
+            const stageRoot = resolve(stage);
+            const rootPrefix = stageRoot.endsWith(sep) ? stageRoot : stageRoot + sep;
             const server = Bun.serve({
               hostname: "127.0.0.1",
               port: 0,
-              fetch(req) {
-                const name = new URL(req.url).pathname.replace(/^\/+/, "");
-                return new Response(readFileSync(join(stage, name)));
+              async fetch(req) {
+                let name = "";
+                try {
+                  name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
+                } catch {
+                  return new Response("Bad Request", { status: 400 });
+                }
+                const filePath = resolve(stageRoot, name);
+                if (!filePath.startsWith(rootPrefix)) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                const file = Bun.file(filePath);
+                if (!(await file.exists())) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                return new Response(file);
               },
             });
+            let exitCode = 0;
             try {
               const url = `http://127.0.0.1:${server.port}/wasmoffice-native-linux-x64.tar.gz`;
-              const res = spawnSync("bun", [
+              const proc = Bun.spawn([
+                "bun",
                 "tools/verify-layer5-artifacts.ts",
                 "--artifacts-dir", stage,
                 "--platform", "linux-x64",
                 "--staging-url", url,
                 "--json-out", join(stage, "layer5-linux-x64.json"),
-              ], { cwd: join(repoRoot, "internal/test-lab"), stdio: "inherit" });
-              if (res.status !== 0) process.exit(res.status ?? 1);
+              ], {
+                cwd: join(repoRoot, "internal/test-lab"),
+                stdout: "inherit",
+                stderr: "inherit",
+                stdin: "inherit",
+              });
+              exitCode = await proc.exited;
             } finally {
               server.stop(true);
             }
+            if (exitCode !== 0) process.exit(exitCode);
           ' "${stage}" "${repo_native}"
 
           # Clean container verification for wheel, .deb, and .rpm
@@ -1385,31 +1406,52 @@ jobs:
 
           # Out-of-repo clean consumption verification via local staging HTTP server
           bun -e '
-            import { readFileSync } from "node:fs";
-            import { spawnSync } from "node:child_process";
-            import { join } from "node:path";
+            import { join, resolve, sep } from "node:path";
             const [stage, repoRoot, platform, archiveName] = process.argv.slice(1);
+            const stageRoot = resolve(stage);
+            const rootPrefix = stageRoot.endsWith(sep) ? stageRoot : stageRoot + sep;
             const server = Bun.serve({
               hostname: "127.0.0.1",
               port: 0,
-              fetch(req) {
-                const name = new URL(req.url).pathname.replace(/^\/+/, "");
-                return new Response(readFileSync(join(stage, name)));
+              async fetch(req) {
+                let name = "";
+                try {
+                  name = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, "");
+                } catch {
+                  return new Response("Bad Request", { status: 400 });
+                }
+                const filePath = resolve(stageRoot, name);
+                if (!filePath.startsWith(rootPrefix)) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                const file = Bun.file(filePath);
+                if (!(await file.exists())) {
+                  return new Response("Not Found", { status: 404 });
+                }
+                return new Response(file);
               },
             });
+            let exitCode = 0;
             try {
               const url = `http://127.0.0.1:${server.port}/${archiveName}`;
-              const res = spawnSync("bun", [
+              const proc = Bun.spawn([
+                "bun",
                 "tools/verify-layer5-artifacts.ts",
                 "--artifacts-dir", stage,
                 "--platform", platform,
                 "--staging-url", url,
                 "--json-out", join(stage, `layer5-${platform}.json`),
-              ], { cwd: join(repoRoot, "internal/test-lab"), stdio: "inherit" });
-              if (res.status !== 0) process.exit(res.status ?? 1);
+              ], {
+                cwd: join(repoRoot, "internal/test-lab"),
+                stdout: "inherit",
+                stderr: "inherit",
+                stdin: "inherit",
+              });
+              exitCode = await proc.exited;
             } finally {
               server.stop(true);
             }
+            if (exitCode !== 0) process.exit(exitCode);
           ' "${stage}" "${repo_native}" "${MATRIX_PLATFORM}" "wasmoffice-native-${MATRIX_PLATFORM}.${native_ext}"
 
           if [[ "${{ runner.os }}" == "Linux" ]]; then
