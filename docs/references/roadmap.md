@@ -4,7 +4,7 @@
 
 项目处于 WIP，npm 已发布 [17 包 `0.0.5`](../p30-sdk-distribution.md#npm-005-发布记录)（上一基线：[16 包 `0.0.4`](../p30-sdk-distribution.md#npm-004-发布记录)）。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
 
-阶段 P0–P52、P54 已完成各自声明范围（P30 npm 17 包与 P54 全平台 16 渠道已随 `0.0.5` 发布，Swift 已在 macOS arm64 验证，仅 P45 的 GPUI 与 Flutter 结论为 `defer`）；P53 与 P55 处于 `planned`。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P52](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
+阶段 P0–P52、P54 已完成各自声明范围（P30 npm 17 包与 P54 全平台 16 渠道已随 `0.0.5` 发布，Swift 已在 macOS arm64 验证，仅 P45 的 GPUI 与 Flutter 结论为 `defer`）；P53、P55 与 R4 处于 `planned`。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P52](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
 
 2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。阻塞编辑与保存的输入按所属格式阶段处理。
 
@@ -88,6 +88,7 @@
 | [P53 公开 DevTools 与开发期深度诊断 SDK](../p53-devtools-sdk.md) | 开发者在本地开发与诊断场景按需接入公开 DevTools，观察状态、命令、脏区、插件与协作并演练恢复 | P2 | `planned`。P23、P29、P30、P34、R3 |
 | [P54 全平台、全语言发布矩阵与命名统一](../implemented/p54-full-platform-distribution.md) | 开发者可在全主流语言注册表与桌面/服务端包管理器一次性安装命名统一的同版 SDK 与 CLI | P2 | `implemented`（随 `0.0.5` 发布；16 渠道已上线/推送，Winget PR `#518515`）。P30、P37、P38、P44、P45 |
 | [P55 字体发现、加载、排版与渲染系统重构](../p55-font-system.md) | 宿主与引擎按统一 manifest 发现并按需加载系统、官方与第三方字体，覆盖 TTC、OTF、Emoji 与变体字体 | P1 | `planned`。P14、R2、R3 |
+| [R4 跨浏览器支持、ODC2 渲染等价契约与分层测试架构重构](../r4-cross-browser-and-tiered-testing.md) | 统一五层全栈测试架构，扩展至桌面端 Chrome/Firefox/Safari 并纳入 4 平台 CLI 与 9 语言 FFI 契约 | P1 | `planned`。P27、P29、P37、P38、P44、P54、R2、R3 |
 
 ### 分步推进顺序
 

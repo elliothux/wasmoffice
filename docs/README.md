@@ -2,7 +2,7 @@
 
 项目处于 WIP。npm 已发布 [17 包 `0.0.5`](p30-sdk-distribution.md#npm-005-发布记录)（上一基线：[16 包 `0.0.4`](p30-sdk-distribution.md#npm-004-发布记录)）。目标是复刻 GenOffice 的文档、表格、PPT、PDF 全功能 SDK。GenOffice 提供功能与 UI 参考；Office 实现、布局和算法仍优先参考 ONLYOFFICE，其次 LibreOffice。
 
-阶段 P0–P52、P54 已完成各自声明范围（P30 npm 17 包与 P54 全平台 16 渠道已随 `0.0.5` 发布，Swift 已在 macOS arm64 验证，仅 P45 的 GPUI/Flutter 结论为 `defer`）；P53 与 P55 处于 `planned`。四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
+阶段 P0–P52、P54 已完成各自声明范围（P30 npm 17 包与 P54 全平台 16 渠道已随 `0.0.5` 发布，Swift 已在 macOS arm64 验证，仅 P45 的 GPUI/Flutter 结论为 `defer`）；P53、P55 与 R4 处于 `planned`。四类格式共用 [R0](implemented/r0-renderer-foundation.md) 与 [R1](implemented/r1-domain-packages-shared-wasm.md)。C0 已完成首批登记范围。[R2](implemented/r2-architecture-and-performance.md)、[R3](implemented/r3-retained-scene-and-quality-gates.md) 与 [G4](implemented/g4-office-sdk-productization.md) 已完成。功能优先级 P0/P1/P2 与历史阶段编号分开。浏览器支持范围为 Chrome/Chromium。文档完整性、恢复、资源安全和无障碍随功能保留。按风险选择[最小检查](references/testing.md)。
 
 | 内容 | 权威入口 |
 | --- | --- |
@@ -114,6 +114,7 @@
 | R1 | [领域拆包与共享 Wasm 加载](implemented/r1-domain-packages-shared-wasm.md) | `implemented`：四格式独立入口、领域 Bridge、共享加载与编译与独立文档会话 |
 | R2 | [架构精简、核心下沉与性能重构](implemented/r2-architecture-and-performance.md) | `implemented`：核心缓存、命令协议、绘制与图像处理、响应传输、单格式 Wasm 和证据索引 |
 | R3 | [保留场景渲染、按需媒体恢复与差分质量门禁](implemented/r3-retained-scene-and-quality-gates.md) | `implemented`：保留场景与局部编辑、目标尺寸采样、大型 PPTX 区间替图、故障恢复与同字体差分门禁 |
+| R4 | [跨浏览器支持、ODC2 渲染等价契约与分层测试架构重构](r4-cross-browser-and-tiered-testing.md) | `planned`：五层全栈测试架构（无头 Layer 1/2、25/25 `ODC2` 三引擎 Parity、Cr/Ff/macOS WebKit 与真 Safari 冒烟、4 平台 CLI 与 9 语言 FFI 契约） |
 
 ## 测试基础设施
 
