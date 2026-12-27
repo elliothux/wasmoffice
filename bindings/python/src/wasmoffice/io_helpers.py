@@ -27,6 +27,7 @@ _ZIP_EOCD_SIG: Final[bytes] = b"PK\x05\x06"
 _ZIP_EOCD_MIN_LEN: Final[int] = 22
 _ZIP_EOCD_SEARCH_TAIL: Final[int] = 65_557
 _PDF_EOF_SEARCH_TAIL: Final[int] = 1024
+_O_BINARY: Final[int] = getattr(os, "O_BINARY", 0)
 
 _TEMP_SEQ_LOCK = threading.Lock()
 _TEMP_SEQ = 0
@@ -100,7 +101,7 @@ class FileRangeReader:
         if not os.path.isfile(self.path):
             raise InputError(f"Source path is not a regular file: {self.path}", code="invalid-source")
         self._len = int(st.st_size)
-        self._fd = os.open(self.path, os.O_RDONLY)
+        self._fd = os.open(self.path, os.O_RDONLY | _O_BINARY)
 
     def __len__(self) -> int:
         return self._len
@@ -322,7 +323,7 @@ def atomic_write_bytes(
         seq = _next_temp_seq()
         candidate = parent / f".{dest_path.name}.wasmoffice.{pid}.{seq}.tmp"
         try:
-            fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _O_BINARY, 0o600)
             tmp_path = candidate
             break
         except FileExistsError:

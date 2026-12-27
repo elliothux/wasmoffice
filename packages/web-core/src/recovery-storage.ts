@@ -188,11 +188,16 @@ export async function fingerprint(input: unknown, signal?: AbortSignal) {
   return { bytes, digest: await hash(encoder.encode(JSON.stringify(encoded))) };
 }
 
-function transactionEnd(tx: IDBTransaction): Promise<void> {
+function transactionEnd(
+  tx: IDBTransaction,
+  onAbort?: () => void,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onabort = () =>
+    tx.onabort = () => {
+      onAbort?.();
       reject(recoveryError("Recovery storage transaction failed"));
+    };
   });
 }
 
@@ -217,6 +222,18 @@ interface EncodedRecoveryBlob {
 class FallbackBudgetExceeded extends Error {}
 
 class JournalConflictError extends Error {}
+
+const retryableBlobErrorNames = new Set([
+  "UnknownError",
+  "DataCloneError",
+  "NotReadableError",
+]);
+
+function isRetryableBlobError(error: DOMException | null): boolean {
+  return error !== null && retryableBlobErrorNames.has(error.name);
+}
+
+class BlobStorageRejectedError extends Error {}
 
 function isPlainObject(value: object): boolean {
   const proto: unknown = Object.getPrototypeOf(value);
@@ -402,7 +419,24 @@ export class RecoveryStorage {
     const tx = this.db.transaction([storeName, entryName], "readwrite", {
       durability,
     });
-    const done = transactionEnd(tx);
+    let blobWriteFailed = false;
+    const done = transactionEnd(tx, () => {
+      if (isRetryableBlobError(tx.error)) blobWriteFailed = true;
+    });
+    const watchBlobWrite = (req: IDBRequest<IDBValidKey>) => {
+      req.onerror = () => {
+        if (isRetryableBlobError(req.error)) blobWriteFailed = true;
+      };
+    };
+    const writeBlobRequest = (write: () => IDBRequest<IDBValidKey>) => {
+      try {
+        watchBlobWrite(write());
+      } catch (err: unknown) {
+        if (err instanceof DOMException && isRetryableBlobError(err))
+          blobWriteFailed = true;
+        throw err;
+      }
+    };
     const request = tx.objectStore(storeName).get(this.key);
     let conflict = false;
     request.onsuccess = () => {
@@ -432,15 +466,17 @@ export class RecoveryStorage {
           ? current.checkpoint
           : undefined);
       try {
-        tx.objectStore(storeName).put(
-          {
-            head: next,
-            digest,
-            version: next.version,
-            copy: body,
-            checkpoint: history,
-          },
-          this.key,
+        writeBlobRequest(() =>
+          tx.objectStore(storeName).put(
+            {
+              head: next,
+              digest,
+              version: next.version,
+              copy: body,
+              checkpoint: history,
+            },
+            this.key,
+          ),
         );
         if (checkpoint && next.checkpoint)
           tx.objectStore(entryName).delete(
@@ -450,18 +486,25 @@ export class RecoveryStorage {
             ),
           );
         for (const [index, entry] of entries.entries())
-          tx.objectStore(entryName).add(records[index], [
-            this.key,
-            entry.after.sequence,
-          ]);
+          writeBlobRequest(() =>
+            tx
+              .objectStore(entryName)
+              .add(records[index], [this.key, entry.after.sequence]),
+          );
       } catch {
         tx.abort();
       }
     };
     await done.catch((error: unknown) => {
-      throw conflict
-        ? new JournalConflictError("Another editor owns the recovery journal")
-        : error;
+      if (conflict)
+        throw new JournalConflictError(
+          "Another editor owns the recovery journal",
+        );
+      if (blobWriteFailed)
+        throw new BlobStorageRejectedError(
+          "Recovery storage transaction failed",
+        );
+      throw error;
     });
   }
 
@@ -493,12 +536,13 @@ export class RecoveryStorage {
     } catch (error: unknown) {
       if (error instanceof JournalConflictError)
         throw recoveryError(error.message);
+      if (!(error instanceof BlobStorageRejectedError)) throw error;
       if (
         !containsBlob(copy) &&
         !containsBlob(checkpoint) &&
         !containsBlob(records)
       )
-        throw error;
+        throw recoveryError(error.message);
       const budget = { remaining: maxFallbackBlobBytes };
       let encodedCopy: unknown;
       let encodedCheckpoint: unknown;
@@ -512,10 +556,11 @@ export class RecoveryStorage {
             : await encodeBlobs(checkpoint, budget);
         encodedRecords = await encodeBlobs(records, budget);
       } catch (fallbackError: unknown) {
-        if (fallbackError instanceof FallbackBudgetExceeded) throw error;
+        if (fallbackError instanceof FallbackBudgetExceeded)
+          throw recoveryError(error.message);
         throw fallbackError;
       }
-      if (!Array.isArray(encodedRecords)) throw error;
+      if (!Array.isArray(encodedRecords)) throw recoveryError(error.message);
       try {
         await this.commit(
           previous,
@@ -529,7 +574,10 @@ export class RecoveryStorage {
           durability,
         );
       } catch (retryError: unknown) {
-        if (retryError instanceof JournalConflictError)
+        if (
+          retryError instanceof JournalConflictError ||
+          retryError instanceof BlobStorageRejectedError
+        )
           throw recoveryError(retryError.message);
         throw retryError;
       }
