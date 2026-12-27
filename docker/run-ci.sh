@@ -172,7 +172,7 @@ docker run --rm \
 
     echo "=== Root build, freeze-browser-plan, check, pack:sdk (20 packages), examples, and website ==="
     bun run build
-    bun internal/test-lab/tools/freeze-plan.ts freeze-browser-plan \
+    WASMOFFICE_PW_EXCLUDE_LAYER3=1 bun internal/test-lab/tools/freeze-plan.ts freeze-browser-plan \
       --plan "${WASMOFFICE_PLAN_PATH}" \
       --out /workspace/.temp/plan/browser-plan.json \
       --profiles chromium,chromium-only,firefox
@@ -425,6 +425,7 @@ docker run --rm \
         cp -r /workspace/internal/test-lab/.temp/ci-prep/artifacts/* "${sdir}/artifacts/"
         cp /workspace/internal/test-lab/.temp/ci-prep/*-node.json "${sdir}/"
         (cd internal/test-lab && \
+          WASMOFFICE_PW_EXCLUDE_LAYER3=1 \
           WASMOFFICE_PLAN_PATH="${BROWSER_PLAN_PATH}" \
           WASMOFFICE_PLAN_HASH="${BROWSER_PLAN_HASH}" \
           WASMOFFICE_PW_SHARD_MODE=1 \

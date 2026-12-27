@@ -593,7 +593,7 @@ jobs:
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}")
           bun run build
           mkdir -p .temp/manifests
-          bun internal/test-lab/tools/freeze-plan.ts freeze-browser-plan \
+          WASMOFFICE_PW_EXCLUDE_LAYER3=1 bun internal/test-lab/tools/freeze-plan.ts freeze-browser-plan \
             --plan "${PWD}/.temp/plan/plan.json" \
             --out "${PWD}/.temp/manifests/browser-plan.json" \
             --profiles chromium,chromium-only,firefox
@@ -776,7 +776,7 @@ jobs:
       - name: Install Linux dependencies (pkg-config, nfpm, OTP runtime)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1 jq
+          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1 jq qpdf poppler-utils libxml2-utils unzip
           nfpm_ver=2.49.2
           curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${nfpm_ver}/nfpm_${nfpm_ver}_Linux_x86_64.tar.gz" -o /tmp/nfpm.tar.gz
           mkdir -p /tmp/nfpm && tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm
@@ -1093,12 +1093,48 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1 jq
+          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1 jq qpdf poppler-utils libxml2-utils unzip
           nfpm_ver=2.49.2
           curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${nfpm_ver}/nfpm_${nfpm_ver}_Linux_arm64.tar.gz" -o /tmp/nfpm.tar.gz
           mkdir -p /tmp/nfpm && tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm
           sudo install -m 0755 /tmp/nfpm/nfpm /usr/local/bin/nfpm
           rm -rf /tmp/nfpm /tmp/nfpm.tar.gz
+      - name: Install macOS P37 CLI test tools (qpdf, poppler)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install qpdf poppler
+          for tool in unzip xmllint qpdf pdftotext; do
+            command -v "${tool}"
+          done
+      - name: Install Windows P37 CLI test tools (qpdf, poppler)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          tools_win="${RUNNER_TEMP}\\p37-tools"
+          tools_posix="$(cygpath -u "${tools_win}")"
+          qpdf_zip_win="${tools_win}\\qpdf.zip"
+          poppler_zip_win="${tools_win}\\poppler.zip"
+          qpdf_dir_win="${tools_win}\\qpdf"
+          poppler_dir_win="${tools_win}\\poppler"
+          mkdir -p "${tools_posix}/qpdf" "${tools_posix}/poppler"
+          curl -fsSL --retry 3 "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4-msvc64.zip" -o "${tools_posix}/qpdf.zip"
+          curl -fsSL --retry 3 "https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip" -o "${tools_posix}/poppler.zip"
+          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${qpdf_zip_win}' -DestinationPath '${qpdf_dir_win}' -Force"
+          powershell -NoProfile -Command "Expand-Archive -LiteralPath '${poppler_zip_win}' -DestinationPath '${poppler_dir_win}' -Force"
+          qpdf_exe="$(find "${tools_posix}/qpdf" -type f -name qpdf.exe -print -quit)"
+          pdftotext_exe="$(find "${tools_posix}/poppler" -type f -name pdftotext.exe -print -quit)"
+          test -n "${qpdf_exe}"
+          test -n "${pdftotext_exe}"
+          qpdf_bin_posix="$(dirname "${qpdf_exe}")"
+          poppler_bin_posix="$(dirname "${pdftotext_exe}")"
+          cygpath -w "${qpdf_bin_posix}" >> "${GITHUB_PATH}"
+          cygpath -w "${poppler_bin_posix}" >> "${GITHUB_PATH}"
+          export PATH="${qpdf_bin_posix}:${poppler_bin_posix}:${PATH}"
+          qpdf --version
+          pdftotext -v
+          unzip -v
+          xmllint --version
       - name: Install pinned MoonBit toolchain
         run: |
           set -euo pipefail
@@ -1678,6 +1714,7 @@ jobs:
           path: .temp/manifests
       - name: Verify website Worker, examples, and Vue/Svelte/Solid/Web Element tarballs
         env:
+          HOME: /root
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
           WASMOFFICE_BROWSER_ENGINES: "chromium,firefox"
         run: |
@@ -1902,6 +1939,7 @@ jobs:
           path: .temp/manifests
       - name: Run Layer 3 parity specs on Linux ${{ matrix.engine }}
         env:
+          HOME: /root
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
           ENGINE: ${{ matrix.engine }}
         run: |
@@ -2158,6 +2196,7 @@ jobs:
           path: .temp/manifests
       - name: Run curated Layer 4 cross-engine specs on Linux Firefox
         env:
+          HOME: /root
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
         run: |
           set -euo pipefail
@@ -2412,6 +2451,7 @@ jobs:
           P24_DIR="${PWD}/.temp/p24"
           PW_WORKERS="${WASMOFFICE_PW_WORKERS:-1}"
           cd internal/test-lab
+          WASMOFFICE_PW_EXCLUDE_LAYER3=1 \
           WASMOFFICE_PLAN_PATH="${BROWSER_PLAN_PATH}" \
           WASMOFFICE_PLAN_HASH="${BROWSER_PLAN_HASH}" \
           WASMOFFICE_PW_SHARD_INDEX="${{ matrix.shard }}" \
@@ -2673,19 +2713,28 @@ jobs:
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
           port="$(bun -e 'const s = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") }); const p = s.port; s.stop(true); console.log(p);')"
           cd internal/test-lab
-          mkdir -p .temp/safari-smoke
-          WASMOFFICE_TEST_PORT="${port}" WASMOFFICE_RUN_DIR="${PWD}/.temp/safari-smoke" bun tools/server.ts > .temp/safari-server.log 2>&1 &
+          mkdir -p .temp/safari-smoke/artifacts && cp -r .temp/ci-prep/artifacts/* .temp/safari-smoke/artifacts/
+          rm -f .temp/safari-smoke/stdin.fifo
+          mkfifo .temp/safari-smoke/stdin.fifo
+          exec 3<> .temp/safari-smoke/stdin.fifo
+          WASMOFFICE_TEST_PORT="${port}" WASMOFFICE_RUN_DIR="${PWD}/.temp/safari-smoke" bun tools/server.ts <&3 > .temp/safari-server.log 2>&1 &
           srv_pid=$!
-          trap 'kill "${srv_pid}" 2>/dev/null || true' EXIT
+          trap 'exec 3>&- 2>/dev/null || true; kill "${srv_pid}" 2>/dev/null || true; rm -f .temp/safari-smoke/stdin.fifo' EXIT
           ready=0
-          for _ in $(seq 1 100); do
+          for _ in $(seq 1 300); do
+            if ! kill -0 "${srv_pid}" 2>/dev/null; then
+              break
+            fi
             if curl -fsS "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
               ready=1
               break
             fi
             sleep 0.1
           done
-          test "${ready}" -eq 1
+          if test "${ready}" -ne 1; then
+            cat .temp/safari-server.log >&2 || true
+            exit 1
+          fi
           bun tools/safari-smoke.ts --url "http://127.0.0.1:${port}" --output .temp/safari-smoke/safari-receipt.json
       - uses: actions/upload-artifact@v4
         if: always()
