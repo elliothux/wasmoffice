@@ -1,3 +1,4 @@
+export { WasmOfficeEditorElementBase } from "./element-base.js";
 export {
   DEFAULT_TAG_NAME,
   WasmOfficeEditorElement,

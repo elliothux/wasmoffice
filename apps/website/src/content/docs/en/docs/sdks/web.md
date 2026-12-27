@@ -39,24 +39,88 @@ try {
 
 `@wasmoffice/<format>/core` exports types, generated protocols (`protocol.generated.ts`), and synchronous factories (`openDocx`, `openXlsx`, `openPptx`, `openPdf`) for custom Workers or test harnesses. Call `close()` when finished.
 
-## `<wasmoffice-editor>` Custom Element (`@wasmoffice/web-element`)
+## Framework Wrappers (`@wasmoffice/vue`, `@wasmoffice/svelte`, `@wasmoffice/solid`)
 
-`@wasmoffice/web-element` wraps all four editors behind a single open ShadowRoot with React 19 bundled as a direct dependency. Vue 3, Svelte 5, Solid, Angular, and plain HTML apps do not need to install React separately.
+First-class thin wrappers expose the same 6 subpaths and component API as `@wasmoffice/react` (`.`, `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration`), bundle React 19 as a direct dependency so apps never install React manually, and isolate each format into its own entrypoint so bundlers ship only the requested format's code and runtime assets.
 
-```sh
-# npm
-npm install --save-exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+### Vue 3 (`@wasmoffice/vue`)
 
-# pnpm
-pnpm add --save-exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+```vue
+<script setup lang="ts">
+import { PptxEditor } from "@wasmoffice/vue/pptx";
 
-# bun
-bun add --exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+const doc = { name: "deck.pptx", blank: true as const };
+</script>
+
+<template>
+  <div style="height: 680px">
+    <PptxEditor :document="doc" theme="dark" locale="en-US" />
+  </div>
+</template>
 ```
 
-Copy static assets to `public/wasmoffice/` with `npx wasmoffice-assets copy --out public/wasmoffice` as described in [Static Assets & wasmoffice-assets](/en/docs/assets/).
+Supports named slots (`#toolbar`, `#navigation`, `#properties`, `#status`, `#actions`), `@ready`/`@change`/`@error`/`@save` events, `useCollaboration`, and `XlsxUdfStatus` / `useUdfRuntimeSnapshot` on `./xlsx`.
 
-### Vanilla JS / HTML
+### Svelte 5 (`@wasmoffice/svelte`)
+
+```svelte
+<script lang="ts">
+  import { PptxEditor } from "@wasmoffice/svelte/pptx";
+
+  const doc = { name: "deck.pptx", blank: true as const };
+  let editor = $state(null);
+</script>
+
+<div style="height: 680px">
+  <PptxEditor document={doc} theme="dark" locale="en-US" bind:editor />
+</div>
+```
+
+Supports Svelte 5 snippet slots, `bind:editor`, `useCollaboration` readable stores (`$snapshot`), and `XlsxUdfStatus` / `useUdfRuntimeSnapshot` on `./xlsx`.
+
+### Solid (`@wasmoffice/solid`)
+
+```tsx
+import { PptxEditor } from "@wasmoffice/solid/pptx";
+
+export function App() {
+  return (
+    <div style={{ height: "680px" }}>
+      <PptxEditor
+        document={{ name: "deck.pptx", blank: true }}
+        theme="dark"
+        locale="en-US"
+      />
+    </div>
+  );
+}
+```
+
+Supports `ref` callbacks, reactive `slots` JSX renderers, `useCollaboration` accessors, and `XlsxUdfStatus` / `useUdfRuntimeSnapshot` on `./xlsx`.
+
+## Custom Elements (`@wasmoffice/web-element`)
+
+`@wasmoffice/web-element` wraps the editors behind an open ShadowRoot with React 19 bundled as a direct dependency for Vanilla JS, HTML, Angular, and other hosts.
+
+Use a format-isolated subpath when embedding a single format so other formats are excluded from the bundle and network requests:
+
+```ts
+import { registerPptxEditor } from "@wasmoffice/web-element/pptx";
+
+registerPptxEditor();
+```
+
+```html
+<wasmoffice-pptx-editor
+  theme="light"
+  locale="en-US"
+  style="display: block; height: 680px"
+></wasmoffice-pptx-editor>
+```
+
+Available format-isolated subpaths: `./docx` (`<wasmoffice-docx-editor>`), `./xlsx` (`<wasmoffice-xlsx-editor>`), `./pptx` (`<wasmoffice-pptx-editor>`), `./pdf` (`<wasmoffice-pdf-editor>`).
+
+For multi-format switching in a single tag, import from the root package:
 
 ```ts
 import { registerWasmOfficeEditor } from "@wasmoffice/web-element";
@@ -73,60 +137,7 @@ registerWasmOfficeEditor();
 ></wasmoffice-editor>
 ```
 
-### Vue 3 (`@wasmoffice/web-element/vue`)
-
-```vue
-<script setup lang="ts">
-import { registerWasmOfficeEditor } from "@wasmoffice/web-element/vue";
-
-registerWasmOfficeEditor();
-</script>
-
-<template>
-  <wasmoffice-editor
-    format="docx"
-    theme="dark"
-    locale="en-US"
-    style="display: block; height: 680px"
-  />
-</template>
-```
-
-### Svelte 5 (`@wasmoffice/web-element/svelte`)
-
-```svelte
-<script lang="ts">
-  import { registerWasmOfficeEditor } from "@wasmoffice/web-element/svelte";
-
-  registerWasmOfficeEditor();
-</script>
-
-<wasmoffice-editor
-  format="docx"
-  theme="dark"
-  locale="en-US"
-  style="display: block; height: 680px"
-></wasmoffice-editor>
-```
-
-### Solid (`@wasmoffice/web-element/solid`)
-
-```tsx
-import { registerWasmOfficeEditor } from "@wasmoffice/web-element/solid";
-
-registerWasmOfficeEditor();
-
-export function App() {
-  return (
-    <wasmoffice-editor
-      format="docx"
-      theme="dark"
-      locale="en-US"
-      style={{ display: "block", height: "680px" }}
-    />
-  );
-}
-```
+Copy static assets to `public/wasmoffice/` with `npx wasmoffice-assets copy --out public/wasmoffice --formats pptx` (or omit `--formats` to copy all four) as described in [Static Assets & wasmoffice-assets](/en/docs/assets/).
 
 ### Attributes & Events
 

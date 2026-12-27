@@ -39,24 +39,88 @@ try {
 
 `@wasmoffice/<format>/core` 导出类型、生成协议（`protocol.generated.ts`）与同步工厂（`openDocx`、`openXlsx`、`openPptx`、`openPdf`），适合已有独立 Worker 或测试环境调用。使用完毕调用 `close()`。
 
-## `<wasmoffice-editor>` 自定义元素（`@wasmoffice/web-element`）
+## 框架薄封装包（`@wasmoffice/vue`、`@wasmoffice/svelte`、`@wasmoffice/solid`）
 
-`@wasmoffice/web-element` 通过单个 open ShadowRoot 封装四类编辑器，并将 React 19 作为直接依赖内置；Vue 3、Svelte 5、Solid、Angular 与纯 HTML 应用无需手动安装 React。
+三个框架包提供与 `@wasmoffice/react` 一致的 6 个子路径（`.`、`./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration`），直接内置 React 19 依赖，宿主无需手动安装 React。按单格式子路径导入时，打包产物和运行时请求仅包含当前格式。
 
-```sh
-# npm
-npm install --save-exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+### Vue 3（`@wasmoffice/vue`）
 
-# pnpm
-pnpm add --save-exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+```vue
+<script setup lang="ts">
+import { PptxEditor } from "@wasmoffice/vue/pptx";
 
-# bun
-bun add --exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+const doc = { name: "deck.pptx", blank: true as const };
+</script>
+
+<template>
+  <div style="height: 680px">
+    <PptxEditor :document="doc" theme="dark" locale="zh-CN" />
+  </div>
+</template>
 ```
 
-使用 `npx wasmoffice-assets copy --out public/wasmoffice` 复制静态资产，详见 [静态资产与 wasmoffice-assets](/zh/docs/assets/)。
+支持具名插槽（`#toolbar`、`#navigation`、`#properties`、`#status`、`#actions`）、`@ready`/`@change`/`@error`/`@save` 事件、`useCollaboration`，以及 `./xlsx` 下的 `XlsxUdfStatus` / `useUdfRuntimeSnapshot`。
 
-### 原生 JS / HTML
+### Svelte 5（`@wasmoffice/svelte`）
+
+```svelte
+<script lang="ts">
+  import { PptxEditor } from "@wasmoffice/svelte/pptx";
+
+  const doc = { name: "deck.pptx", blank: true as const };
+  let editor = $state(null);
+</script>
+
+<div style="height: 680px">
+  <PptxEditor document={doc} theme="dark" locale="zh-CN" bind:editor />
+</div>
+```
+
+支持 Svelte 5 snippet 插槽、`bind:editor`、`useCollaboration` 可读 store（`$snapshot`），以及 `./xlsx` 下的 `XlsxUdfStatus` / `useUdfRuntimeSnapshot`。
+
+### Solid（`@wasmoffice/solid`）
+
+```tsx
+import { PptxEditor } from "@wasmoffice/solid/pptx";
+
+export function App() {
+  return (
+    <div style={{ height: "680px" }}>
+      <PptxEditor
+        document={{ name: "deck.pptx", blank: true }}
+        theme="dark"
+        locale="zh-CN"
+      />
+    </div>
+  );
+}
+```
+
+支持 `ref` 回调、响应式 `slots` JSX 渲染、`useCollaboration` accessor，以及 `./xlsx` 下的 `XlsxUdfStatus` / `useUdfRuntimeSnapshot`。
+
+## 自定义元素（`@wasmoffice/web-element`）
+
+`@wasmoffice/web-element` 通过 open ShadowRoot 封装编辑器，并将 React 19 作为直接依赖内置，适合原生 JS、HTML、Angular 等宿主。
+
+单格式场景请使用格式隔离子路径，确保不打包、不加载其他格式资源：
+
+```ts
+import { registerPptxEditor } from "@wasmoffice/web-element/pptx";
+
+registerPptxEditor();
+```
+
+```html
+<wasmoffice-pptx-editor
+  theme="light"
+  locale="zh-CN"
+  style="display: block; height: 680px"
+></wasmoffice-pptx-editor>
+```
+
+可用隔离子路径：`./docx`（`<wasmoffice-docx-editor>`）、`./xlsx`（`<wasmoffice-xlsx-editor>`）、`./pptx`（`<wasmoffice-pptx-editor>`）、`./pdf`（`<wasmoffice-pdf-editor>`）。
+
+如需在同一标签内动态切换格式，从根入口导入：
 
 ```ts
 import { registerWasmOfficeEditor } from "@wasmoffice/web-element";
@@ -73,60 +137,7 @@ registerWasmOfficeEditor();
 ></wasmoffice-editor>
 ```
 
-### Vue 3（`@wasmoffice/web-element/vue`）
-
-```vue
-<script setup lang="ts">
-import { registerWasmOfficeEditor } from "@wasmoffice/web-element/vue";
-
-registerWasmOfficeEditor();
-</script>
-
-<template>
-  <wasmoffice-editor
-    format="docx"
-    theme="dark"
-    locale="zh-CN"
-    style="display: block; height: 680px"
-  />
-</template>
-```
-
-### Svelte 5（`@wasmoffice/web-element/svelte`）
-
-```svelte
-<script lang="ts">
-  import { registerWasmOfficeEditor } from "@wasmoffice/web-element/svelte";
-
-  registerWasmOfficeEditor();
-</script>
-
-<wasmoffice-editor
-  format="docx"
-  theme="dark"
-  locale="zh-CN"
-  style="display: block; height: 680px"
-></wasmoffice-editor>
-```
-
-### Solid（`@wasmoffice/web-element/solid`）
-
-```tsx
-import { registerWasmOfficeEditor } from "@wasmoffice/web-element/solid";
-
-registerWasmOfficeEditor();
-
-export function App() {
-  return (
-    <wasmoffice-editor
-      format="docx"
-      theme="dark"
-      locale="zh-CN"
-      style={{ display: "block", height: "680px" }}
-    />
-  );
-}
-```
+使用 `npx wasmoffice-assets copy --out public/wasmoffice --formats pptx` 仅复制指定格式静态资产（省略 `--formats` 则复制全部四格式），详见 [静态资产与 wasmoffice-assets](/zh/docs/assets/)。
 
 ### 属性、事件与插槽
 

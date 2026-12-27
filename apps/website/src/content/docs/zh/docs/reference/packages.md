@@ -7,8 +7,11 @@ description: wasmoffice 全部公开工作区包、子路径导出与职责边�
 
 | 包名 | 子路径 / 主要导出 | 职责 |
 | --- | --- | --- |
-| `@wasmoffice/react` | `./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration` | React 19 编辑器组件、命令式 `mountEditor` 与协作 UI |
-| `@wasmoffice/web-element` | `.`、`./vue`、`./svelte`、`./solid` | `<wasmoffice-editor>` 自定义元素（内置 React 19 UI 与 Vue/Svelte/Solid 类型） |
+| `@wasmoffice/react` | `./bridge`、`./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration` | React 19 编辑器组件、挂载桥接器、命令式 `mountEditor` 与协作 UI |
+| `@wasmoffice/vue` | `.`、`./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration` | Vue 3 薄封装组件与组合式 API，对齐 `@wasmoffice/react`（工作区已就绪，随下版 npm 发布） |
+| `@wasmoffice/svelte` | `.`、`./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration` | Svelte 5 薄封装组件与可读 store，对齐 `@wasmoffice/react`（工作区已就绪，随下版 npm 发布） |
+| `@wasmoffice/solid` | `.`、`./docx`、`./xlsx`、`./pptx`、`./pdf`、`./collaboration` | Solid 薄封装组件与 accessor，对齐 `@wasmoffice/react`（工作区已就绪，随下版 npm 发布） |
+| `@wasmoffice/web-element` | `.`、`./docx`、`./xlsx`、`./pptx`、`./pdf` | `<wasmoffice-editor>` 与按格式隔离的 `<wasmoffice-{docx,xlsx,pptx,pdf}-editor>` 自定义元素 |
 | `@wasmoffice/node` | `Docx`、`Xlsx`、`Pptx`、`Pdf`、协作接口 | Node.js >=24 ESM 批处理、Worker 池、导入器、宿主服务、签名与协作副本 |
 | `@wasmoffice/docx` | `./core`、`./headless`、`./web`、`./worker` | DOCX 类型、协议、同步/Worker 会话、差异、校对/引文与编辑宿主 |
 | `@wasmoffice/xlsx` | `./core`、`./headless`、`./web`、`./worker`、`./udf-host` | XLSX 类型、协议、公式/UDF 重算宿主与 Worker |

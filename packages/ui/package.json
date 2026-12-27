@@ -22,6 +22,10 @@
     "url": "https://github.com/elliothux/wasmoffice/issues"
   },
   "type": "module",
+  "sideEffects": [
+    "./dist/singleton.js",
+    "./src/singleton.ts"
+  ],
   "files": [
     "src",
     "dist",

@@ -163,7 +163,7 @@ jobs:
             moon update
           fi
 
-      - name: Build, check, and pack 17 SDK packages
+      - name: Build, check, and pack 20 SDK packages
         run: |
           bun install --frozen-lockfile --ignore-scripts
           bun run build
@@ -181,12 +181,12 @@ jobs:
             echo "NPM_TOKEN is empty; relying on npm OIDC Trusted Publishing."
           fi
 
-      - name: Publish 17 @wasmoffice/* packages idempotently
+      - name: Publish 20 @wasmoffice/* packages idempotently
         run: |
           set -euo pipefail
           STAGING="$(mktemp -d)"
           trap 'rm -rf "${STAGING}"' EXIT
-          packages=(wasm web-core ui docx xlsx pptx pdf node react web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
+          packages=(wasm web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
           for name in "${packages[@]}"; do
             pkg="@wasmoffice/${name}"
             if [[ "${DRY_RUN}" != "true" ]]; then
