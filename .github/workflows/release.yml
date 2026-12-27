@@ -73,6 +73,9 @@ jobs:
             exit 1
           fi
 
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
           moon run tools/sync-versions.mbtx -- --check
           moon run tools/sync-versions.mbtx -- --check-naming
 
@@ -572,13 +575,13 @@ jobs:
         id: nuget_login
         if: env.DRY_RUN != 'true'
         continue-on-error: true
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: ${{ vars.NUGET_USER || 'elliothux' }}
       - name: NuGet Login Fallback (org profile)
         id: nuget_login_org
         if: env.DRY_RUN != 'true' && steps.nuget_login.outputs.NUGET_API_KEY == ''
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: wasmoffice
       - name: Push NuGet packages
@@ -613,7 +616,7 @@ jobs:
         id: crates_auth
         if: env.DRY_RUN != 'true'
         continue-on-error: true
-        uses: rust-lang/crates-io-auth-action@v1
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.98.0"
@@ -627,13 +630,13 @@ jobs:
         run: |
           set -euo pipefail
           cp .temp/checksums/SHA256SUMS.txt native/crates/wasmoffice-sys/prebuilt-sha256.txt
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            echo "=== Dry-run cargo package --workspace (all 5 crates) ==="
+            cargo package --manifest-path native/Cargo.toml --workspace --no-verify --allow-dirty
+            exit 0
+          fi
           crates=(wasmoffice-sys wasmoffice-raster wasmoffice-host wasmoffice-cli wasmoffice)
           for crate in "${crates[@]}"; do
-            if [[ "${DRY_RUN}" == "true" ]]; then
-              echo "=== Dry-run cargo package ${crate} ==="
-              cargo package --manifest-path native/Cargo.toml -p "${crate}" --no-verify --allow-dirty
-              continue
-            fi
             exists="$(curl -fsS "https://crates.io/api/v1/crates/${crate}/${SDK_VERSION}" 2>/dev/null | jq -r '.version.num // empty' || true)"
             if [[ "${exists}" == "${SDK_VERSION}" ]]; then
               echo "=== ${crate}@${SDK_VERSION} already on crates.io; skipping ==="
@@ -818,7 +821,7 @@ jobs:
           ls -lh .temp/gems
       - name: Configure RubyGems Trusted Publishing (OIDC)
         if: env.DRY_RUN != 'true'
-        uses: rubygems/configure-rubygems-credentials@v1
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
       - name: Push gems to RubyGems
         if: env.DRY_RUN != 'true'
         run: |
