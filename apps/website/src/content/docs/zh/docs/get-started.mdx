@@ -116,20 +116,67 @@ try {
 
 ## 6. 原生 CLI 与多语言绑定
 
-独立原生 CLI 与 9 种非 JavaScript 语言绑定均已发布 `0.0.5`：
+独立原生 CLI、9 种非 JavaScript 语言绑定与 8 个 MoonBit 模块均已发布 `0.0.5`。
+
+### 独立原生 CLI
+
+<Tabs>
+  <TabItem label="Homebrew">
+    ```sh
+    brew install elliothux/tap/wasmoffice
+    ```
+  </TabItem>
+  <TabItem label="Scoop">
+    ```powershell
+    scoop bucket add elliothux https://github.com/elliothux/scoop-bucket
+    scoop install elliothux/wasmoffice
+    ```
+  </TabItem>
+  <TabItem label="Winget (PR)">
+    Manifest PR [`microsoft/winget-pkgs#518515`](https://github.com/microsoft/winget-pkgs/pull/518515) 正在等待上游审核。合并前请使用 Scoop 或 Windows `.zip` 归档。
+
+    ```powershell
+    winget install elliothux.WasmOffice
+    ```
+  </TabItem>
+  <TabItem label=".deb">
+    ```sh
+    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_amd64.deb
+    sudo dpkg -i wasmoffice_0.0.5_amd64.deb
+    # arm64: wasmoffice_0.0.5_arm64.deb
+    ```
+  </TabItem>
+  <TabItem label=".rpm">
+    ```sh
+    sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.x86_64.rpm
+    # aarch64: wasmoffice-0.0.5-1.aarch64.rpm
+    ```
+  </TabItem>
+  <TabItem label="Cargo">
+    ```sh
+    cargo install wasmoffice-cli
+    ```
+  </TabItem>
+  <TabItem label="归档包">
+    从 [GitHub Release `v0.0.5`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.5) 下载 `wasmoffice-cli-{linux-x64,linux-arm64,darwin-arm64}.tar.gz` 或 `wasmoffice-cli-windows-x64.zip` 以及 `SHA256SUMS.txt`。
+  </TabItem>
+</Tabs>
+
+全部子命令、参数与退出码详见 [独立原生 CLI](/zh/docs/sdks/cli/)。（Arch Linux AUR 暂未发布。）
+
+### 多语言绑定与 MoonBit
 
 ```sh
-# 独立 CLI（Homebrew；另提供 Scoop / Winget / GitHub Releases .deb/.rpm）
-brew install elliothux/tap/wasmoffice
-
-# 多语言绑定
-pip install wasmoffice                                            # Python
-cargo add wasmoffice                                              # Rust
-dotnet add package WasmOffice                                     # .NET 8+
-dart pub add wasmoffice                                           # Dart
-gem install wasmoffice                                            # Ruby
+cargo add wasmoffice                                                    # Rust (crates.io)
+pip install wasmoffice==0.0.5                                           # Python (PyPI)
+go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5               # Go（v0.0.6+ 起迁至 wasmoffice.dev/sdk）
+swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5 # Swift (macOS arm64)
+dotnet add package WasmOffice --version 0.0.5                           # .NET 8+（需同时安装 WasmOffice.Native.<rid>）
+dart pub add wasmoffice                                                 # Dart (pub.dev, Native Assets)
+gem install wasmoffice                                                  # Ruby (RubyGems)
+# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.5")（含平台 classifier）
 # Elixir (mix.exs): {:wasmoffice, "~> 0.0.5"}
-# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.5")
-# Swift (SPM):      https://wasmoffice.dev/wasmoffice.git
-# Go:               github.com/elliothux/wasmoffice/bindings/go@v0.0.5（v0.0.6+ 起迁至 wasmoffice.dev/sdk）
+# MoonBit:          moon add wasmoffice/sdk@0.0.5
 ```
+
+平台 classifier、Maven/Gradle/.csproj 配置与原生 C ABI 动态库详见 [多语言绑定与 MoonBit](/zh/docs/sdks/bindings/)。

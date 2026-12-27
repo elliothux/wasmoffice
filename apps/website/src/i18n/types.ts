@@ -39,8 +39,12 @@ export interface IntegrationHighlight {
 
 export type IntegrationRuntimeId =
   | "react"
+  | "vue"
+  | "svelte"
+  | "solid"
   | "web"
   | "node"
+  | "moonbit"
   | "python"
   | "rust"
   | "go"
@@ -50,7 +54,13 @@ export type IntegrationRuntimeId =
   | "dart"
   | "ruby"
   | "elixir"
-  | "cli";
+  | "homebrew"
+  | "scoop"
+  | "winget"
+  | "deb"
+  | "rpm"
+  | "cargo"
+  | "releases";
 
 export interface IntegrationSnippet {
   id: IntegrationRuntimeId;

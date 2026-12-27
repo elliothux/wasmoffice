@@ -11,7 +11,7 @@ wasmoffice is an open-source embeddable Office SDK powered by a single **MoonBit
 
 - **No headless browser or rendering cluster**: Zero dependency on Puppeteer, Chromium, or LibreOffice daemons.
 - **Native four-format editing + 23 external importers**: DOCX, XLSX, PPTX, and PDF parse and serialize natively; 5 optional `*-import.wasm` modules load on demand for ODF, XML packages, publication/email, legacy binary, and iWork files.
-- **Composable component embedding**: The default web UI uses React 19, open Shadow DOM, Tailwind CSS, and Base UI—not an `iframe`.
+- **Composable component embedding**: The default web UI uses React 19, open Shadow DOM, Tailwind CSS, and Base UI—not an `iframe`. `@wasmoffice/web-element` exposes `<wasmoffice-editor>` for Vue 3, Svelte 5, Solid, and Vanilla JS.
 - **Per-format code splitting & optional collaboration**: Ships `docx.wasm`, `xlsx.wasm`, `pptx.wasm`, and `pdf.wasm` separately (16 MiB cap each), plus standalone on-demand `collaboration.wasm` (4 MiB cap).
 
 ## Recommended Reading
@@ -20,5 +20,5 @@ wasmoffice is an open-source embeddable Office SDK powered by a single **MoonBit
 - Hosting static assets & fonts: [Static Assets & wasmoffice-assets](/en/docs/assets/)
 - Production security & policies: [Deployment & CSP](/en/docs/deployment/)
 - Format capabilities: [Formats Overview](/en/docs/formats/)
-- Embedding components: [React SDK](/en/docs/sdks/react/) · [Web & Headless Worker](/en/docs/sdks/web/) · [Node.js SDK](/en/docs/sdks/node/)
+- Embedding & runtimes: [React SDK](/en/docs/sdks/react/) · [Web & Headless Worker](/en/docs/sdks/web/) · [Node.js SDK](/en/docs/sdks/node/) · [Standalone CLI](/en/docs/sdks/cli/) · [Language Bindings & MoonBit](/en/docs/sdks/bindings/)
 - Live playground: [Interactive Examples & Source](/en/examples/)

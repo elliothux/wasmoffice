@@ -1,0 +1,142 @@
+---
+title: 独立原生 CLI
+description: 通过 Homebrew、Scoop、Winget、.deb、.rpm、Cargo 或预编译归档在 macOS、Linux 与 Windows 安装和使用零依赖 wasmoffice CLI。
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+独立 `wasmoffice` CLI（`0.0.5`，ABI `19`）无需 Node.js、浏览器或外部渲染服务，即可原生完成 DOCX、XLSX、PPTX 与 PDF 的元数据检查、内容提取、原子批处理、格式转换与 CPU 光栅化。
+
+`stdout` 仅输出契约化 JSON 结果；所有诊断信息严格写入 `stderr`。
+
+## 平台支持矩阵
+
+| 目标平台 | 归档文件 | 包管理器渠道 |
+| --- | --- | --- |
+| `linux-x64` | `wasmoffice-cli-linux-x64.tar.gz` | Homebrew、`.deb`（`amd64`）、`.rpm`（`x86_64`）、Cargo |
+| `linux-arm64` | `wasmoffice-cli-linux-arm64.tar.gz` | Homebrew、`.deb`（`arm64`）、`.rpm`（`aarch64`）、Cargo |
+| `darwin-arm64` | `wasmoffice-cli-darwin-arm64.tar.gz` | Homebrew、Cargo |
+| `windows-x64` | `wasmoffice-cli-windows-x64.zip` | Scoop、Winget（PR `#518515` 审核中）、Cargo |
+
+## 安装方式
+
+Arch Linux（AUR）暂未发布。请按平台选择以下任意渠道：
+
+<Tabs>
+  <TabItem label="Homebrew">
+    支持 macOS `arm64`、Linux `x64` 与 Linux `arm64`：
+
+    ```sh
+    brew install elliothux/tap/wasmoffice
+    ```
+  </TabItem>
+  <TabItem label="Scoop">
+    支持 Windows `x64`：
+
+    ```powershell
+    scoop bucket add elliothux https://github.com/elliothux/scoop-bucket
+    scoop install elliothux/wasmoffice
+    ```
+  </TabItem>
+  <TabItem label="Winget">
+    Manifest PR [`microsoft/winget-pkgs#518515`](https://github.com/microsoft/winget-pkgs/pull/518515) 正在等待上游审核。合并前请优先使用 Scoop 或 Windows `.zip` 归档。
+
+    ```powershell
+    winget install elliothux.WasmOffice
+    ```
+  </TabItem>
+  <TabItem label="Debian / Ubuntu (.deb)">
+    从 GitHub Releases `v0.0.5` 下载安装：
+
+    ```sh
+    # amd64 (x86_64)
+    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_amd64.deb
+    sudo dpkg -i wasmoffice_0.0.5_amd64.deb
+
+    # arm64 (aarch64)
+    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_arm64.deb
+    sudo dpkg -i wasmoffice_0.0.5_arm64.deb
+    ```
+  </TabItem>
+  <TabItem label="Fedora / RHEL (.rpm)">
+    直接从 GitHub Releases `v0.0.5` 安装：
+
+    ```sh
+    # x86_64
+    sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.x86_64.rpm
+
+    # aarch64
+    sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.aarch64.rpm
+    ```
+  </TabItem>
+  <TabItem label="Cargo">
+    通过 `crates.io` 在四个平台编译安装：
+
+    ```sh
+    cargo install wasmoffice-cli
+    ```
+  </TabItem>
+  <TabItem label="预编译归档">
+    四个平台归档与 `SHA256SUMS.txt` 均发布于 [GitHub Release `v0.0.5`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.5)，并附带构建溯源证明：
+
+    - `wasmoffice-cli-linux-x64.tar.gz`
+    - `wasmoffice-cli-linux-arm64.tar.gz`
+    - `wasmoffice-cli-darwin-arm64.tar.gz`
+    - `wasmoffice-cli-windows-x64.zip`
+
+    解压前请校验 SHA-256：
+
+    ```sh
+    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-cli-linux-x64.tar.gz
+    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/SHA256SUMS.txt
+    grep wasmoffice-cli-linux-x64.tar.gz SHA256SUMS.txt | sha256sum -c -
+    # macOS 可执行: grep wasmoffice-cli-darwin-arm64.tar.gz SHA256SUMS.txt | shasum -a 256 -c -
+    tar -xzf wasmoffice-cli-linux-x64.tar.gz
+    ```
+  </TabItem>
+</Tabs>
+
+## 子命令说明
+
+| 子命令 | 用途与关键参数 |
+| --- | --- |
+| `wasmoffice version` | 以 JSON 输出 CLI 版本、SDK 版本（`0.0.5`）与 ABI（`19`）。 |
+| `wasmoffice inspect <files...>` | 检查元数据与结构。参数：`--mode quick\|full`、`--password <pw>`、`--font-dir <dir>`、`--max-read-bytes N`、`--max-range-requests N`。 |
+| `wasmoffice extract <files...>` | 提取内容块、纯文本、表格行或大纲。参数：`--mode blocks\|text\|rows\|outline`、`--sheet <id>`、`--range <A1>`、`--from N`、`--to N`、`--password <pw>`、`--font-dir <dir>`、`--max-bytes N`。 |
+| `wasmoffice exec <files...>` | 执行原子 JSON 批处理并支持预演与事务日志。参数：`--batch <json-path\|->`、`--dry-run`、`--out <path> \| --out-dir <dir>`、`--force`、`--journal <path>`、`--replay-journal <path>`、`--password <pw>`、`--font-dir <dir>`。 |
+| `wasmoffice convert <files...>` | 跨格式文档转换。参数：`--to <pdf\|html\|md\|markdown\|csv\|docx\|xlsx\|pptx\|txt>`、`--out <path> \| --out-dir <dir>`、`--sheet <id>`、`--force`、`--password <pw>`、`--font-dir <dir>`。 |
+| `wasmoffice render <file> --out <path>` | 将页面、幻灯片或表格区域光栅化为 PNG/RGBA。参数：`--page N \| --slide N \| --sheet <id> [--range A1] [--sheet-page N]`、`--rect x,y,w,h`、`--scale S`、`--max-edge N`、`--format png\|rgba`、`--background white\|transparent`、`--strict-fonts`、`--allow-hidden`、`--max-edge-limit N`、`--max-pixels N`、`--max-working-set N`、`--tile-size N`、`--force`、`--password <pw>`、`--font-dir <dir>`。 |
+
+## 常用示例
+
+```sh
+# 查看版本与 ABI
+wasmoffice version
+
+# 完整元数据检查
+wasmoffice inspect report.docx --mode full
+
+# 指定字体目录并将 DOCX 转换为 PDF
+wasmoffice convert report.docx --to pdf --font-dir ./fonts --out output.pdf
+
+# 将 PDF 第 1 页以 2 倍缩放渲染为 PNG
+wasmoffice render output.pdf --page 1 --scale 2 --out cover.png
+
+# 从标准输入预演 JSON 批处理
+echo '[{"operation":"fillDocxTemplate","entries":[{"key":"client","value":"Nova Labs"}]}]' \
+  | wasmoffice exec template.docx --batch - --dry-run
+```
+
+## 退出码
+
+| 退出码 | 含义 |
+| ---: | --- |
+| `0` | 执行成功。 |
+| `2` | 参数错误、未知标志、不支持的转换对、未传 `--force` 阻止覆盖、同路径别名或不允许的批处理操作。 |
+| `3` | 输入文件缺失、不可读、损坏或格式不支持。 |
+| `4` | 文件已加密、需要密码、密码错误或受保护。 |
+| `5` | 超出资源、内存、像素、输出或区间预算限制。 |
+| `6` | 输出写入、格式校验或事务日志失败。 |
+| `7` | 内部宿主、ABI 或未预期运行时错误。 |
+
+若需在应用或服务进程中直接集成，请阅读 [多语言绑定与 MoonBit](/zh/docs/sdks/bindings/)、[Node.js SDK](/zh/docs/sdks/node/) 与 [包与子路径索引](/zh/docs/reference/packages/)。

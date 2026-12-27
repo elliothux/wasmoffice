@@ -81,7 +81,7 @@ export const jaHomeMessages: HomeMessages = {
       {
         title: "数行のコードで製品 UI に統合",
         description:
-          "硬直した iframe をやめ、React や Web コンポーネントを直接マウント。ツールバーのスロットやテーマを自由に設計できます。",
+          "硬直した iframe をやめ、React・Vue・Svelte・Solid や Web コンポーネントを直接マウント。ツールバーのスロットやテーマを自由に設計できます。",
       },
       {
         title: "全言語で一貫、外部依存ゼロ",
@@ -260,6 +260,8 @@ export const jaHomeMessages: HomeMessages = {
           { label: "クイックスタート", href: "/en/docs/get-started/" },
           { label: "React SDK", href: "/en/docs/sdks/react/" },
           { label: "Node.js SDK", href: "/en/docs/sdks/node/" },
+          { label: "CLI", href: "/en/docs/sdks/cli/" },
+          { label: "多言語バインディング", href: "/en/docs/sdks/bindings/" },
           { label: "互換性と制限", href: "/en/docs/reference/compatibility/" },
         ],
       },

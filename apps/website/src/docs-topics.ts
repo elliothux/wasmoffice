@@ -146,6 +146,12 @@ const topics: TopicDefinition[] = [
           "/sdks/web",
         ),
         link("Node.js SDK", tr("Node.js SDK"), "/sdks/node"),
+        link("Standalone CLI", tr("独立原生 CLI"), "/sdks/cli"),
+        link(
+          "Language Bindings & MoonBit",
+          tr("多语言绑定与 MoonBit"),
+          "/sdks/bindings",
+        ),
         link(
           "Collaboration SDK",
           tr("实时协作 SDK"),

@@ -1,0 +1,226 @@
+---
+title: Language Bindings & MoonBit
+description: Use WasmOffice 0.0.5 natively from Rust, Python, Go, Swift, Java 22+ FFM, .NET 8+, Dart, Ruby, Elixir, C ABI, and MoonBit.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+All 9 non-JavaScript language bindings wrap the same stable C ABI (`modules/ffi-native/include/wasmoffice.h`, ABI `19`, SDK version `0.0.5`). Every binding validates ABI and SDK versions at initialization and fails fast on mismatch or missing native libraries.
+
+## Platform & Registry Matrix
+
+| Ecosystem | Registry / Coordinate | Platforms | Mechanism |
+| --- | --- | --- | --- |
+| **Rust** | `crates.io`: `wasmoffice` (+ 4 crates) | Linux x64/arm64, macOS arm64, Win x64 | Safe host wrapper over `wasmoffice-sys` |
+| **Python** | PyPI: `wasmoffice` | Linux x64/arm64, macOS arm64, Win x64 | `ctypes` (`>=3.11`), `sdist` + 4 wheels |
+| **Go** | `github.com/elliothux/wasmoffice/bindings/go@v0.0.5` (`wasmoffice.dev/sdk` from `v0.0.6+`) | Linux x64/arm64, macOS arm64 | cgo + `pkg-config` (`wasmoffice_native.pc`) |
+| **Swift** | `https://wasmoffice.dev/wasmoffice.git` (mirror: `elliothux/wasmoffice-swift`) | macOS arm64 | SwiftPM + `WasmOffice.xcframework.zip` |
+| **Java** | Maven Central: `dev.wasmoffice:wasmoffice` (+ 4 classifiers) | Linux x64/arm64, macOS arm64, Win x64 | JDK 22+ official FFM (`java.lang.foreign`) |
+| **.NET** | NuGet: `WasmOffice` + 4 `WasmOffice.Native.<rid>` | Linux x64/arm64, macOS arm64, Win x64 | `.NET 8+` P/Invoke + `SafeHandle` |
+| **Dart** | `pub.dev`: `wasmoffice` | Linux x64/arm64, macOS arm64, Win x64 | `dart:ffi` + Native Assets (`hooks`) |
+| **Ruby** | RubyGems: `wasmoffice` (universal + 4 native gems) | Linux x64/arm64, macOS arm64, Win x64 | stdlib `fiddle` (Ruby 3.3+) |
+| **Elixir** | Hex.pm: `wasmoffice` | Linux x64/arm64, macOS arm64 | Dirty-CPU C NIF (`elixir_make`) |
+| **MoonBit** | `mooncakes.io`: 8 `wasmoffice/*` modules | WasmGC & Native targets | Direct core engine libraries |
+
+## Native C ABI & Prebuilt Libraries
+
+[GitHub Release `v0.0.5`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.5) provides prebuilt C ABI archives (`libwasmoffice_native.so`, `.dylib`, `.dll`/`.lib`), `wasmoffice.h`, `wasmoffice_native.pc`, and `SHA256SUMS.txt`:
+
+- `wasmoffice-native-linux-x64.tar.gz`
+- `wasmoffice-native-linux-arm64.tar.gz`
+- `wasmoffice-native-darwin-arm64.tar.gz`
+- `wasmoffice-native-windows-x64.zip`
+- `WasmOffice.xcframework.zip`
+
+Set `WASMOFFICE_NATIVE_LIB` to point any binding at a custom library path when overriding bundled or downloaded binaries.
+
+## Rust (`crates.io`)
+
+Five crates are published at `0.0.5`:
+
+- `wasmoffice` — umbrella SDK (enables `raster` feature by default)
+- `wasmoffice-host` — safe, thread-aware host session API
+- `wasmoffice-raster` — pure `ODC2` CPU rasterizer backed by `tiny-skia`
+- `wasmoffice-sys` — low-level FFI bindings with SHA-256 verified prebuilt download fallback
+- `wasmoffice-cli` — standalone `wasmoffice` binary (see [Standalone CLI](/en/docs/sdks/cli/))
+
+```sh
+cargo add wasmoffice
+```
+
+## Python (`PyPI`)
+
+Requires Python `>=3.11`. Published with `sdist` plus 4 wheels (`manylinux_2_28_x86_64`, `manylinux_2_28_aarch64`, `macosx_13_0_arm64`, `win_amd64`).
+
+<Tabs>
+  <TabItem label="pip">
+    ```sh
+    pip install wasmoffice==0.0.5
+    ```
+  </TabItem>
+  <TabItem label="uv">
+    ```sh
+    uv add wasmoffice==0.0.5
+    ```
+  </TabItem>
+</Tabs>
+
+## Go
+
+Requires cgo and `pkg-config` resolving `wasmoffice_native.pc` on POSIX targets (`linux-x64`, `linux-arm64`, `darwin-arm64`).
+
+<Tabs>
+  <TabItem label="v0.0.5 (GitHub path)">
+    ```sh
+    go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5
+    ```
+  </TabItem>
+  <TabItem label="Vanity import (main / v0.0.6+)">
+    ```sh
+    go get wasmoffice.dev/sdk@main
+    ```
+    `wasmoffice.dev/sdk` uses a Go 1.25 4-field `go-import` mapping to `bindings/go`. `proxy.golang.org` serves Go 1.21+ consumers; `GOPROXY=direct` requires Go 1.25+.
+  </TabItem>
+</Tabs>
+
+## Swift (SwiftPM)
+
+Supports macOS `arm64` via `WasmOffice.xcframework.zip`.
+
+<Tabs>
+  <TabItem label="wasmoffice.dev">
+    ```sh
+    swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5
+    ```
+  </TabItem>
+  <TabItem label="GitHub Mirror">
+    ```sh
+    swift package add-dependency https://github.com/elliothux/wasmoffice-swift.git --from 0.0.5
+    ```
+  </TabItem>
+</Tabs>
+
+## Java (JDK 22+ FFM)
+
+Uses official `java.lang.foreign` APIs with no JNI C stubs and no `--enable-preview`. Run with `--enable-native-access=ALL-UNNAMED`.
+
+Available platform classifiers: `linux-x86_64`, `linux-aarch64`, `osx-aarch64`, `windows-x86_64`.
+
+<Tabs>
+  <TabItem label="Gradle (Kotlin DSL)">
+    ```kotlin
+    dependencies {
+        implementation("dev.wasmoffice:wasmoffice:0.0.5")
+        runtimeOnly("dev.wasmoffice:wasmoffice:0.0.5:linux-x86_64")
+    }
+    ```
+  </TabItem>
+  <TabItem label="Maven (pom.xml)">
+    ```xml
+    <dependencies>
+      <dependency>
+        <groupId>dev.wasmoffice</groupId>
+        <artifactId>wasmoffice</artifactId>
+        <version>0.0.5</version>
+      </dependency>
+      <dependency>
+        <groupId>dev.wasmoffice</groupId>
+        <artifactId>wasmoffice</artifactId>
+        <version>0.0.5</version>
+        <classifier>linux-x86_64</classifier>
+        <scope>runtime</scope>
+      </dependency>
+    </dependencies>
+    ```
+  </TabItem>
+</Tabs>
+
+## .NET (`.NET 8+`)
+
+Zero NuGet dependencies. `WasmOfficeEngine.Load()` auto-loads the native library from the matching `WasmOffice.Native.<rid>` runtime package.
+
+<Tabs>
+  <TabItem label="dotnet CLI">
+    ```sh
+    dotnet add package WasmOffice --version 0.0.5
+
+    # Add the runtime package matching your target:
+    dotnet add package WasmOffice.Native.linux-x64 --version 0.0.5
+    # Or: WasmOffice.Native.linux-arm64
+    # Or: WasmOffice.Native.osx-arm64
+    # Or: WasmOffice.Native.win-x64
+    ```
+  </TabItem>
+  <TabItem label=".csproj">
+    ```xml
+    <ItemGroup>
+      <PackageReference Include="WasmOffice" Version="0.0.5" />
+      <PackageReference Include="WasmOffice.Native.linux-x64" Version="0.0.5" />
+    </ItemGroup>
+    ```
+  </TabItem>
+</Tabs>
+
+## Dart (`pub.dev`)
+
+Requires Dart SDK `>=3.10.0`. Uses Native Assets (`hooks` / `code_assets`) to fetch and SHA-256 verify the matching prebuilt library on all 4 platforms. Flutter host widget prototypes remain deferred.
+
+```sh
+dart pub add wasmoffice
+# Or in a Flutter project:
+flutter pub add wasmoffice
+```
+
+## Ruby (`RubyGems`)
+
+Uses Ruby 3.3+ standard library `fiddle` with zero external gem dependencies. Published as a universal source gem (`ruby`) plus 4 native platform gems (`x86_64-linux`, `aarch64-linux`, `arm64-darwin`, `x64-mingw-ucrt`).
+
+```sh
+gem install wasmoffice
+# Or with Bundler:
+bundle add wasmoffice
+```
+
+## Elixir (`Hex.pm`)
+
+Requires Elixir `~> 1.16` and Erlang/OTP `26+` (CI verifies OTP `27`). Uses a dirty-CPU C NIF (`ERL_NIF_DIRTY_CPU_BOUND`) compiled via `elixir_make` on POSIX targets (`linux-x64`, `linux-arm64`, `darwin-arm64`).
+
+```elixir
+# mix.exs
+def deps do
+  [
+    {:wasmoffice, "~> 0.0.5"}
+  ]
+end
+```
+
+## MoonBit (`mooncakes.io`)
+
+All 8 public MoonBit modules are published at `0.0.5` in topological dependency order:
+
+| Module | Layer / Responsibility |
+| --- | --- |
+| `wasmoffice/core` | Core document primitives, failure types, and shared utilities |
+| `wasmoffice/protocol` | Typed protocol requests, responses, and archive budget definitions |
+| `wasmoffice/importers` | External format importers (ODF, XML packages, publication/email, legacy binary, iWork) |
+| `wasmoffice/collaboration` | CRDT collaboration engine and WOCB v1 framing |
+| `wasmoffice/layout` | Glyph shaping, pagination, and `FlatSceneBuffer` layout engine |
+| `wasmoffice/formats` | DOCX, XLSX, PPTX, and PDF parsing, editing, and serialization |
+| `wasmoffice/sdk` | High-level typed session API (`DocxSession`, etc.) |
+| `wasmoffice/bridge` | FFI bridge utilities |
+
+```text
+moon add wasmoffice/sdk@0.0.5
+```
+
+```text
+let doc = @docx.DocxSession::create()
+defer doc.close()
+
+ignore(doc.replace_range_at_start("Hello from MoonBit"))
+let saved = doc.save()
+let reopened = @docx.DocxSession::open(saved)
+defer reopened.close()
+```
+
+For the full 16-channel index, see [Packages & Exports](/en/docs/reference/packages/).

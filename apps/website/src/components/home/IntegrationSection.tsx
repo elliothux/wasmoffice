@@ -108,7 +108,7 @@ export function IntegrationSection({ messages }: IntegrationSectionProps) {
                 "0 28px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(105, 236, 191, 0.16)",
             }}
           >
-            {/* Tier 1: All-language tab bar with brand icons */}
+            {/* Tier 1: All-language & CLI channel tab bar with brand icons */}
             <div className="border-b border-[#f4f7f512] bg-[#04120e] px-3.5 py-3">
               <div
                 className="flex flex-wrap items-center gap-1.5"

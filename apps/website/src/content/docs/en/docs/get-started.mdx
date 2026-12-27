@@ -116,20 +116,67 @@ Continue to [React SDK](/en/docs/sdks/react/), [Node.js SDK](/en/docs/sdks/node/
 
 ## 6. Native CLI & Multi-Language Bindings
 
-Standalone native CLI packages and all 9 non-JavaScript language bindings are published at `0.0.5`:
+The standalone native CLI and all 9 non-JavaScript language bindings plus 8 MoonBit modules are published at `0.0.5`.
+
+### Standalone CLI
+
+<Tabs>
+  <TabItem label="Homebrew">
+    ```sh
+    brew install elliothux/tap/wasmoffice
+    ```
+  </TabItem>
+  <TabItem label="Scoop">
+    ```powershell
+    scoop bucket add elliothux https://github.com/elliothux/scoop-bucket
+    scoop install elliothux/wasmoffice
+    ```
+  </TabItem>
+  <TabItem label="Winget (PR)">
+    Manifest PR [`microsoft/winget-pkgs#518515`](https://github.com/microsoft/winget-pkgs/pull/518515) is currently open pending review. Use Scoop or the Windows `.zip` archive until it merges.
+
+    ```powershell
+    winget install elliothux.WasmOffice
+    ```
+  </TabItem>
+  <TabItem label=".deb">
+    ```sh
+    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_amd64.deb
+    sudo dpkg -i wasmoffice_0.0.5_amd64.deb
+    # arm64: wasmoffice_0.0.5_arm64.deb
+    ```
+  </TabItem>
+  <TabItem label=".rpm">
+    ```sh
+    sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.x86_64.rpm
+    # aarch64: wasmoffice-0.0.5-1.aarch64.rpm
+    ```
+  </TabItem>
+  <TabItem label="Cargo">
+    ```sh
+    cargo install wasmoffice-cli
+    ```
+  </TabItem>
+  <TabItem label="Archives">
+    Download `wasmoffice-cli-{linux-x64,linux-arm64,darwin-arm64}.tar.gz` or `wasmoffice-cli-windows-x64.zip` with `SHA256SUMS.txt` from [GitHub Release `v0.0.5`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.5).
+  </TabItem>
+</Tabs>
+
+See [Standalone CLI](/en/docs/sdks/cli/) for all subcommands, flags, and exit codes. (Arch Linux AUR is not published.)
+
+### Language Bindings & MoonBit
 
 ```sh
-# Standalone CLI (Homebrew; Scoop/Winget/.deb/.rpm also available on GitHub Releases)
-brew install elliothux/tap/wasmoffice
-
-# Language bindings
-pip install wasmoffice                                            # Python
-cargo add wasmoffice                                              # Rust
-dotnet add package WasmOffice                                     # .NET 8+
-dart pub add wasmoffice                                           # Dart
-gem install wasmoffice                                            # Ruby
+cargo add wasmoffice                                                    # Rust (crates.io)
+pip install wasmoffice==0.0.5                                           # Python (PyPI)
+go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5               # Go (wasmoffice.dev/sdk from v0.0.6+)
+swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5 # Swift (macOS arm64)
+dotnet add package WasmOffice --version 0.0.5                           # .NET 8+ (+ WasmOffice.Native.<rid>)
+dart pub add wasmoffice                                                 # Dart (pub.dev, Native Assets)
+gem install wasmoffice                                                  # Ruby (RubyGems)
+# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.5") (+ classifier)
 # Elixir (mix.exs): {:wasmoffice, "~> 0.0.5"}
-# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.5")
-# Swift (SPM):      https://wasmoffice.dev/wasmoffice.git
-# Go:               github.com/elliothux/wasmoffice/bindings/go@v0.0.5 (vanity wasmoffice.dev/sdk from v0.0.6+)
+# MoonBit:          moon add wasmoffice/sdk@0.0.5
 ```
+
+See [Language Bindings & MoonBit](/en/docs/sdks/bindings/) for platform classifiers, Maven/Gradle/.csproj snippets, and native C ABI downloads.
