@@ -81,7 +81,7 @@ export const esHomeMessages: HomeMessages = {
       {
         title: "Integra la UI en pocas líneas",
         description:
-          "Olvida los iframes rígidos. Monta componentes React o Web con slots de barra de herramientas, temas y flujos propios.",
+          "Olvida los iframes rígidos. Monta componentes React, Vue, Svelte, Solid o Web Components con slots de barra de herramientas, temas y flujos propios.",
       },
       {
         title: "Consistencia total sin dependencias",
@@ -260,6 +260,8 @@ export const esHomeMessages: HomeMessages = {
           { label: "Inicio rápido", href: "/en/docs/get-started/" },
           { label: "React SDK", href: "/en/docs/sdks/react/" },
           { label: "Node.js SDK", href: "/en/docs/sdks/node/" },
+          { label: "CLI nativa", href: "/en/docs/sdks/cli/" },
+          { label: "Bindings multilenguaje", href: "/en/docs/sdks/bindings/" },
           { label: "Compatibilidad", href: "/en/docs/reference/compatibility/" },
         ],
       },

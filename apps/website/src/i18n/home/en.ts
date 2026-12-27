@@ -81,7 +81,7 @@ export const enHomeMessages: HomeMessages = {
       {
         title: "Embed into your product UI in lines",
         description:
-          "Skip rigid third-party iframes. Mount React or Web components directly with custom toolbar slots, themes, and workflows.",
+          "Skip rigid third-party iframes. Mount React, Vue, Svelte, Solid, or Web Components directly with custom toolbar slots, themes, and workflows.",
       },
       {
         title: "Consistent everywhere, zero dependencies",
@@ -260,6 +260,8 @@ export const enHomeMessages: HomeMessages = {
           { label: "Quick Start", href: "/en/docs/get-started/" },
           { label: "React SDK", href: "/en/docs/sdks/react/" },
           { label: "Node.js SDK", href: "/en/docs/sdks/node/" },
+          { label: "Standalone CLI", href: "/en/docs/sdks/cli/" },
+          { label: "Language Bindings", href: "/en/docs/sdks/bindings/" },
           { label: "Compatibility", href: "/en/docs/reference/compatibility/" },
         ],
       },

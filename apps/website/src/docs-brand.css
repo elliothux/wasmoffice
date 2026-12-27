@@ -96,6 +96,7 @@
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
+  font-size: 0.9rem;
   border-color: var(--sl-color-gray-5);
 }
 
@@ -107,7 +108,10 @@
 }
 
 .sl-markdown-content td code {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  font-size: 0.84em;
 }
 
 .sl-markdown-content a {

@@ -32,6 +32,8 @@ const requiredDocs = [
   "sdks/react.md",
   "sdks/web.md",
   "sdks/node.md",
+  "sdks/cli.mdx",
+  "sdks/bindings.mdx",
   "sdks/collaboration.md",
   "sdks/runtime.md",
   "reference/packages.md",

@@ -109,8 +109,8 @@ export function HeroSection({ locale, messages, snippets }: HeroSectionProps) {
           fromY={16}
           className="mt-4 flex w-full justify-center"
         >
-          <div className="w-full max-w-[540px] overflow-hidden rounded-[14px] border border-[#f4f7f51f] bg-[#04120ed1] shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-md">
-            {/* Compact single-row language icon selector */}
+          <div className="w-full max-w-[840px] overflow-hidden rounded-[14px] border border-[#f4f7f51f] bg-[#04120ed1] shadow-[0_14px_40px_rgba(0,0,0,0.45)] backdrop-blur-md">
+            {/* Flat ecosystem & CLI channel icon selector */}
             <div
               role="tablist"
               aria-label={messages.installTablistLabel}
@@ -148,6 +148,7 @@ export function HeroSection({ locale, messages, snippets }: HeroSectionProps) {
             <button
               type="button"
               onClick={handleCopyInstall}
+              title={snippet.installCmd}
               className="group flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2 text-left font-mono text-[12.5px] text-[#d8f7ec] transition-colors hover:bg-[#09bc8a0a]"
             >
               <span className="flex min-w-0 flex-1 items-center gap-2">

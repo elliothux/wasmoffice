@@ -1,5 +1,12 @@
 import type { IntegrationSnippet } from "../types";
 
+const CLI_SNIPPET_CODE = `# Inspect metadata and convert DOCX to PDF
+wasmoffice inspect report.docx --mode full
+wasmoffice convert report.docx --to pdf --out output.pdf
+
+# Render page 1 to high-DPI PNG
+wasmoffice render output.pdf --page 1 --scale 2 --out cover.png`;
+
 export const integrationSnippets: readonly IntegrationSnippet[] = [
   {
     id: "react",
@@ -15,6 +22,64 @@ export function App({ file }: { file: Uint8Array }) {
       locale="en-US"
       theme="dark"
       onSave={(doc) => saveFile(doc.name, doc.bytes)}
+    />
+  );
+}`,
+  },
+  {
+    id: "vue",
+    label: "Vue",
+    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    language: "vue",
+    code: `<script setup lang="ts">
+import { registerWasmOfficeEditor } from "@wasmoffice/web-element/vue";
+
+registerWasmOfficeEditor();
+</script>
+
+<template>
+  <wasmoffice-editor
+    format="docx"
+    locale="en-US"
+    theme="dark"
+    style="display: block; height: 680px"
+  />
+</template>`,
+  },
+  {
+    id: "svelte",
+    label: "Svelte",
+    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    language: "svelte",
+    code: `<script lang="ts">
+  import { registerWasmOfficeEditor } from "@wasmoffice/web-element/svelte";
+
+  registerWasmOfficeEditor();
+</script>
+
+<wasmoffice-editor
+  format="docx"
+  locale="en-US"
+  theme="dark"
+  style="display: block; height: 680px"
+></wasmoffice-editor>`,
+  },
+  {
+    id: "solid",
+    label: "Solid",
+    installCmd: "npm i @wasmoffice/web-element @wasmoffice/wasm",
+    language: "tsx",
+    code: `import { registerWasmOfficeEditor } from "@wasmoffice/web-element/solid";
+
+registerWasmOfficeEditor();
+
+export function App() {
+  return (
+    <wasmoffice-editor
+      format="docx"
+      locale="en-US"
+      theme="dark"
+      style={{ display: "block", height: "680px" }}
     />
   );
 }`,
@@ -45,6 +110,19 @@ const doc = await Docx.open("template.docx");
 await doc.fillTemplate({ client: "Nova Labs", date: "2026-12-21" });
 await writeFile("output.pdf", await doc.exportPdf());
 await doc.close();`,
+  },
+  {
+    id: "moonbit",
+    label: "MoonBit",
+    installCmd: "moon add wasmoffice/sdk@0.0.5",
+    language: "moonbit",
+    code: `let doc = @docx.DocxSession::create()
+defer doc.close()
+
+ignore(doc.replace_range_at_start("Hello from MoonBit"))
+let saved = doc.save()
+let reopened = @docx.DocxSession::open(saved)
+defer reopened.close()`,
   },
   {
     id: "python",
@@ -89,12 +167,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   {
     id: "go",
     label: "Go",
-    installCmd: "go get wasmoffice.dev/sdk",
+    installCmd: "go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5",
     language: "go",
     code: `package main
 
 import (
     "os"
+    // v0.0.5: "github.com/elliothux/wasmoffice/bindings/go"
     "wasmoffice.dev/sdk"
 )
 
@@ -113,7 +192,7 @@ func main() {
   {
     id: "swift",
     label: "Swift",
-    installCmd: "swift package add-dependency https://wasmoffice.dev/wasmoffice.git",
+    installCmd: "swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5",
     language: "swift",
     code: `import Foundation
 import WasmOffice
@@ -150,7 +229,7 @@ try (var doc = engine.openSession(Format.DOCX)) {
   {
     id: "csharp",
     label: "C#",
-    installCmd: "dotnet add package WasmOffice",
+    installCmd: "dotnet add package WasmOffice && dotnet add package WasmOffice.Native.linux-x64",
     language: "csharp",
     code: `using WasmOffice;
 
@@ -217,15 +296,53 @@ docx =
 File.write!("output.docx", docx)`,
   },
   {
-    id: "cli",
-    label: "CLI",
+    id: "homebrew",
+    label: "Homebrew",
     installCmd: "brew install elliothux/tap/wasmoffice",
     language: "bash",
-    code: `# Inspect metadata and convert DOCX to PDF
-wasmoffice inspect report.docx --mode full
-wasmoffice convert report.docx --to pdf --out output.pdf
-
-# Render page 1 to high-DPI PNG
-wasmoffice render output.pdf --page 1 --scale 2 --out cover.png`,
+    code: CLI_SNIPPET_CODE,
+  },
+  {
+    id: "scoop",
+    label: "Scoop",
+    installCmd: "scoop bucket add elliothux https://github.com/elliothux/scoop-bucket && scoop install elliothux/wasmoffice",
+    language: "bash",
+    code: CLI_SNIPPET_CODE,
+  },
+  {
+    id: "winget",
+    label: "Winget",
+    installCmd: "winget install elliothux.WasmOffice",
+    installPrefix: "pr #518515",
+    language: "bash",
+    code: CLI_SNIPPET_CODE,
+  },
+  {
+    id: "deb",
+    label: ".deb",
+    installCmd: "curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_amd64.deb && sudo dpkg -i wasmoffice_0.0.5_amd64.deb",
+    language: "bash",
+    code: CLI_SNIPPET_CODE,
+  },
+  {
+    id: "rpm",
+    label: ".rpm",
+    installCmd: "sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.x86_64.rpm",
+    language: "bash",
+    code: CLI_SNIPPET_CODE,
+  },
+  {
+    id: "cargo",
+    label: "Cargo",
+    installCmd: "cargo install wasmoffice-cli",
+    language: "bash",
+    code: CLI_SNIPPET_CODE,
+  },
+  {
+    id: "releases",
+    label: "Releases",
+    installCmd: "curl -fsSL https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-cli-linux-x64.tar.gz | tar -xz",
+    language: "bash",
+    code: CLI_SNIPPET_CODE,
   },
 ];

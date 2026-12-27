@@ -14,6 +14,8 @@ Primary documentation entrypoint: https://wasmoffice.dev/en/docs/ (docs availabl
 - React SDK: https://wasmoffice.dev/en/docs/sdks/react/
 - Web & Headless Worker: https://wasmoffice.dev/en/docs/sdks/web/
 - Node.js SDK: https://wasmoffice.dev/en/docs/sdks/node/
+- Standalone CLI: https://wasmoffice.dev/en/docs/sdks/cli/
+- Language Bindings & MoonBit: https://wasmoffice.dev/en/docs/sdks/bindings/
 - Real-Time Collaboration SDK: https://wasmoffice.dev/en/docs/sdks/collaboration/
 - Engine Loading & Recovery: https://wasmoffice.dev/en/docs/sdks/runtime/
 - Packages & Exports: https://wasmoffice.dev/en/docs/reference/packages/

@@ -80,7 +80,7 @@ export const koHomeMessages: HomeMessages = {
       {
         title: "몇 줄의 코드로 제품 UI에 삽입",
         description:
-          "경직된 외부 iframe 대신 React 및 Web 컴포넌트를 직접 마운트하고 툴바 슬롯과 테마를 자유롭게 구성하세요.",
+          "경직된 외부 iframe 대신 React, Vue, Svelte, Solid 및 Web 컴포넌트를 직접 마운트하고 툴바 슬롯과 테마를 자유롭게 구성하세요.",
       },
       {
         title: "모든 언어에서 일관된 무의존성 코어",
@@ -257,6 +257,8 @@ export const koHomeMessages: HomeMessages = {
           { label: "빠른 시작", href: "/en/docs/get-started/" },
           { label: "React SDK", href: "/en/docs/sdks/react/" },
           { label: "Node.js SDK", href: "/en/docs/sdks/node/" },
+          { label: "CLI", href: "/en/docs/sdks/cli/" },
+          { label: "다국어 바인딩", href: "/en/docs/sdks/bindings/" },
           { label: "호환성과 한계", href: "/en/docs/reference/compatibility/" },
         ],
       },

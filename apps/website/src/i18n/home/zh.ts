@@ -80,7 +80,7 @@ export const zhHomeMessages: HomeMessages = {
       {
         title: "几行代码，即刻嵌入产品 UI",
         description:
-          "告别僵硬的第三方 iframe，直接挂载 React 或 Web 组件，自由定制工具栏插槽、主题与交互流。",
+          "告别僵硬的第三方 iframe，直接挂载 React、Vue、Svelte、Solid 或 Web Components，自由定制工具栏插槽、主题与交互流。",
       },
       {
         title: "跨语言一致，无外部依赖",
@@ -257,6 +257,8 @@ export const zhHomeMessages: HomeMessages = {
           { label: "快速开始", href: "/zh/docs/get-started/" },
           { label: "React SDK", href: "/zh/docs/sdks/react/" },
           { label: "Node.js SDK", href: "/zh/docs/sdks/node/" },
+          { label: "独立原生 CLI", href: "/zh/docs/sdks/cli/" },
+          { label: "多语言绑定", href: "/zh/docs/sdks/bindings/" },
           { label: "兼容性与边界", href: "/zh/docs/reference/compatibility/" },
         ],
       },
