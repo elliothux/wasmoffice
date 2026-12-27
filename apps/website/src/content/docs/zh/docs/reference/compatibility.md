@@ -7,7 +7,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 
 | 宿主环境 | 当前状态 | 说明 |
 | --- | --- | --- |
-| Chrome / Chromium（WasmGC + OffscreenCanvas） | **已支持** | 已通过 `Google Chrome 158.0.8127.36`（`.tgz` 隔离包）与 `test-lab/` Playwright Chromium `153.0.8010.12` 验证 |
+| Chrome / Chromium（WasmGC + OffscreenCanvas） | **已支持** | 已通过 `Google Chrome 158.0.8127.36`（`.tgz` 隔离包）与 `internal/test-lab/` Playwright Chromium `153.0.8010.12` 验证 |
 | Node.js >=24（ESM） | **已支持** | 已在 Node.js `26.15.1` 通过 24/24 项 P25–P29 检查、`.tgz` 隔离安装与四格式往返，并在 `24.24.0` 通过运行时探测、四格式冒烟、`node:sqlite` WAL 与符号链接 CLI 检查 |
 | Bun（无头服务端） | **无头服务端已验证** | 已在 Bun `1.5.0` 通过 24/24 项 P25–P29 检查；暂未声明浏览器、打包器或生产应用集成支持 |
 | WebView2、Safari、WKWebView | **未验证** | 尚无对应宿主验证或支持结论 |
@@ -26,7 +26,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 
 ## 已发布 Wasm 引擎体积
 
-下表为 **已发布的 `0.0.5` Linux 体积**，已与 `@wasmoffice/wasm@0.0.5` 及 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 逐字节校验一致。此前已发布基线保留于 `docs/releases/0.0.4.md` 与 `docs/releases/0.0.3.md`。
+下表为 **已发布的 `0.0.5` Linux 体积**，已与 `@wasmoffice/wasm@0.0.5` 及 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 逐字节校验一致。此前已发布基线保留于 `internal/docs/releases/0.0.4.md` 与 `internal/docs/releases/0.0.3.md`。
 
 | 产物 | 精确字节 | 硬上限预算 |
 | --- | ---: | ---: |

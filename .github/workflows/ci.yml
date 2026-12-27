@@ -74,7 +74,7 @@ jobs:
             [[ -z "${file}" ]] && continue
             if [[ "${file}" =~ ^apps/website/ ]]; then
               website_changed="true"
-            elif [[ "${file}" =~ ^docs/ || "${file}" =~ (^|/)README\.md$ || "${file}" =~ (^|/)AGENTS\.md$ || "${file}" == "LICENSE" ]]; then
+            elif [[ "${file}" =~ (^|/)README\.md$ || "${file}" =~ (^|/)AGENTS\.md$ || "${file}" == "LICENSE" ]]; then
               :
             else
               echo "Non-website/docs file changed (${file}): running full CI."
@@ -157,11 +157,11 @@ jobs:
           env-slug: "prod"
           identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
 
-      - name: Checkout private test-lab
+      - name: Checkout private internal
         uses: actions/checkout@v4
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
+          repository: elliothux/wasmoffice-internal
+          path: internal
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
 
@@ -182,7 +182,7 @@ jobs:
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
 
       - name: Build, check, and pack SDK
         run: |
@@ -202,9 +202,9 @@ jobs:
           bun run website:build
           test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
 
-      - name: Build test-lab browser & probe artifacts
+      - name: Build internal/test-lab browser & probe artifacts
         run: |
-          mkdir -p test-lab/.temp/ci-prep/artifacts test-lab/.temp/ci-prep/library
+          mkdir -p internal/test-lab/.temp/ci-prep/artifacts internal/test-lab/.temp/ci-prep/library
           bun -e '
             import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
             import { resolve } from "node:path";
@@ -217,15 +217,15 @@ jobs:
               dependencies[entry.package] = spec;
               overrides[entry.package] = spec;
             }
-            const libraryDir = resolve("test-lab/.temp/ci-prep/library");
+            const libraryDir = resolve("internal/test-lab/.temp/ci-prep/library");
             mkdirSync(libraryDir, { recursive: true });
             writeFileSync(
               resolve(libraryDir, "package.json"),
               JSON.stringify({ private: true, type: "module", dependencies, overrides }, null, 2) + "\n",
             );
           '
-          (cd test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
-          (cd test-lab && \
+          (cd internal/test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
+          (cd internal/test-lab && \
             bun build tests/support/docx-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/shared-docx.js && \
             bun build tests/support/editing-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/editing-operations.js && \
             bun build tests/support/real-protection-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/real-protection-operations.js && \
@@ -234,8 +234,8 @@ jobs:
             bun build tests/library/control-wrap-selections.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/control-wrap-selections.mjs && \
             bun build tests/library/contract.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/contract.mjs && \
             bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs)
-          (cd test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
-          (cd test-lab && \
+          (cd internal/test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
+          (cd internal/test-lab && \
             bun -e 'import { makePlan } from "./tools/run-report"; import { writeJson } from "./tools/run-model"; writeJson(".temp/ci-prep/plan.json", makePlan());' && \
             WASMOFFICE_SNAPSHOT_LAB="$(pwd)" \
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
@@ -272,7 +272,7 @@ jobs:
           fi
           cargo build --release --locked --manifest-path native/Cargo.toml
           test -x native/target/release/wasmoffice
-          (cd test-lab && bun test tests/integration/p38-native-raster.test.ts)
+          (cd internal/test-lab && bun test tests/integration/p38-native-raster.test.ts)
           test -f .temp/p38/parity/manifest.json
 
       - name: Upload built artifacts
@@ -285,12 +285,12 @@ jobs:
             examples/web-sdk/dist
             examples/client-adapters/web-element/dist
             _build/wasm-gc/release/build/wasmoffice/ffi-wasm/probe/probe.wasm
-            test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
+            internal/test-lab/tests/probes/pdf/_build/wasm-gc/release/build/pdf_probe.wasm
             .temp/p24/tarballs
             .temp/p24/tarballs-manifest.json
             .temp/p38/parity
-            test-lab/.temp/ci-prep/artifacts
-            test-lab/.temp/ci-prep/*-node.json
+            internal/test-lab/.temp/ci-prep/artifacts
+            internal/test-lab/.temp/ci-prep/*-node.json
             apps/website/.cloudflare/output/v1/workers/default/bundle
 
   native-matrix:
@@ -593,8 +593,8 @@ jobs:
           identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
+          repository: elliothux/wasmoffice-internal
+          path: internal
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/cache@v4
@@ -643,8 +643,8 @@ jobs:
           identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
+          repository: elliothux/wasmoffice-internal
+          path: internal
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
@@ -666,11 +666,11 @@ jobs:
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
-      - name: Run test-lab static checks, unit, node-engine, integration, and p16-core
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+      - name: Run internal/test-lab static checks, unit, node-engine, integration, and p16-core
         run: |
           moon run tools/prepare-dependencies.mbtx
-          cd test-lab
+          cd internal/test-lab
           bun run format:check
           bun run typecheck
           bun run lint
@@ -706,8 +706,8 @@ jobs:
           identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
+          repository: elliothux/wasmoffice-internal
+          path: internal
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
@@ -728,10 +728,10 @@ jobs:
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
       - name: Run visual-diff and chaos-edit on Ubuntu Linux
         run: |
-          cd test-lab
+          cd internal/test-lab
           bun run test:visual-diff -- --suite smoke
           bun run test:chaos-edit -- --seed 731731
 
@@ -762,8 +762,8 @@ jobs:
           identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
+          repository: elliothux/wasmoffice-internal
+          path: internal
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
@@ -785,16 +785,16 @@ jobs:
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
       - name: Run Playwright shard ${{ matrix.shard }}/12
         run: |
-          mkdir -p "test-lab/.temp/shard-${{ matrix.shard }}/artifacts"
-          cp -r test-lab/.temp/ci-prep/artifacts/* "test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
-          cp test-lab/.temp/ci-prep/*-node.json "test-lab/.temp/shard-${{ matrix.shard }}/"
+          mkdir -p "internal/test-lab/.temp/shard-${{ matrix.shard }}/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/shard-${{ matrix.shard }}/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/shard-${{ matrix.shard }}/"
           P24_DIR="$(pwd)/.temp/p24"
           PW_WORKERS="${WASMOFFICE_PW_WORKERS:-1}"
           echo "Running shard ${{ matrix.shard }}/12 with PW_WORKERS=${PW_WORKERS}"
-          cd test-lab
+          cd internal/test-lab
           WASMOFFICE_P24_DIR="${P24_DIR}" WASMOFFICE_PW_WORKERS="${PW_WORKERS}" WASMOFFICE_RUN_DIR="$(pwd)/.temp/shard-${{ matrix.shard }}" \
             xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
             bun x playwright test --shard=${{ matrix.shard }}/12 --workers="${PW_WORKERS}"
@@ -806,9 +806,9 @@ jobs:
           overwrite: true
           retention-days: 1
           path: |
-            test-lab/.temp/shard-${{ matrix.shard }}/results.jsonl
-            test-lab/.temp/shard-${{ matrix.shard }}/browser-summary.json
-            test-lab/.temp/shard-${{ matrix.shard }}/blob-report
+            internal/test-lab/.temp/shard-${{ matrix.shard }}/results.jsonl
+            internal/test-lab/.temp/shard-${{ matrix.shard }}/browser-summary.json
+            internal/test-lab/.temp/shard-${{ matrix.shard }}/blob-report
 
   collab-services-test:
     needs: build-and-prepare
@@ -864,8 +864,8 @@ jobs:
           identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
+          repository: elliothux/wasmoffice-internal
+          path: internal
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
@@ -875,7 +875,7 @@ jobs:
       - name: Install dependencies
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
       - name: Run P52 real PostgreSQL, RustFS (S3), and Redis integration tests
         env:
           WASMOFFICE_REQUIRE_COLLAB_SERVICES: "1"
@@ -886,7 +886,7 @@ jobs:
           WASMOFFICE_TEST_S3_SECRET_KEY: "wasmoffice_test_secret"
           WASMOFFICE_TEST_REDIS_URL: "redis://redis:6379"
         run: |
-          cd test-lab
+          cd internal/test-lab
           bun test tests/integration/p52-postgres-s3-redis.test.ts
 
   merge-and-qualify:
@@ -956,22 +956,22 @@ jobs:
       - uses: actions/checkout@v4
         if: needs.detect-changes.outputs.mode == 'full'
         with:
-          repository: elliothux/wasmoffice-test
-          path: test-lab
+          repository: elliothux/wasmoffice-internal
+          path: internal
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
         if: needs.detect-changes.outputs.mode == 'full'
         with:
           pattern: browser-shard-*
-          path: test-lab/.temp/shards
+          path: internal/test-lab/.temp/shards
       - name: Install dependencies
         if: needs.detect-changes.outputs.mode == 'full'
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
       - name: Verify full sharded browser completeness
         if: needs.detect-changes.outputs.mode == 'full'
         run: |
-          cd test-lab
+          cd internal/test-lab
           bun tools/merge-shards.ts .temp/merged-browser .temp/shards/browser-shard-*

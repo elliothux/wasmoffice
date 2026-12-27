@@ -12,7 +12,7 @@
   The Office engine built for the future — a zero-dependency, embeddable, extensible open-source Office SDK.
 </p>
 
-> **WIP — Work in progress.** Seventeen [npm packages](docs/p30-sdk-distribution.md#npm-005-发布记录) are available at `0.0.5`, alongside standalone native CLI binaries, MoonBit modules, and 9 non-JS language bindings across 16 distribution channels ([release notes](docs/releases/0.0.5.md)). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js >=24 ESM and React 19 on Chromium. See the [format contract](docs/references/formats.md) for current limits and the [roadmap](docs/references/roadmap.md) for planned work.
+> **WIP — Work in progress.** Seventeen npm packages are available at `0.0.5`, alongside standalone native CLI binaries, MoonBit modules, and 9 non-JS language bindings across 16 distribution channels. Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js >=24 ESM and React 19 on Chromium. See the [compatibility guide](apps/website/src/content/docs/en/docs/reference/compatibility.md) for current limits and the [documentation site](https://wasmoffice.dev/en/docs/) for full usage guides.
 
 ## Introduction
 
@@ -25,20 +25,18 @@ wasmoffice provides document preview, editing, formula calculation, reading, wri
 | **PPTX** | Slide masters and layouts, vector shapes, SmartArt, charts, media/slideshow playback, and PDF export |
 | **PDF** | Bounded parsing, text search and selection, in-place editing, annotations, forms, true redaction, and Office conversion |
 
-The current release covers Chrome/Chromium, Node.js >=24, a standalone 4-platform native CLI, and 9 language bindings (`P54`) built on one MoonBit core with typed command contracts. Planned work follows the [roadmap](docs/references/roadmap.md).
+The current release covers Chrome/Chromium, Node.js >=24, a standalone 4-platform native CLI, and 9 language bindings (`P54`) built on one MoonBit core with typed command contracts. Internal engineering docs (`internal/docs/`), commercial Enterprise plugins (`internal/enterprise/`), and the verification lab (`internal/test-lab/`) live in the private `internal/` submodule.
 
 ## Documentation
 
 | Document | Purpose |
 | --- | --- |
-| [Documentation index](docs/README.md) | Master index and phase status (`P0–P54`, `C0`, `R0–R3`, `G2`) |
-| [SDK contract](docs/references/sdk.md) | Product goals and core/host responsibility boundaries |
-| [Format contract](docs/references/formats.md) | Delivered APIs, fidelity, and safety budgets per format |
-| [Compatibility matrix](docs/references/compatibility.md) | Real-file evidence, upstream baselines, and open gaps |
-| [Product roadmap](docs/references/roadmap.md) | Phase ordering, priorities, and dependencies |
-| [Development guide](docs/references/development.md) | Workspace layout, pinned toolchains, and commands |
-| [Testing guide](docs/references/testing.md) | Focused verification workflow and evidence rules |
-| [Documentation conventions](docs/references/README.md) | Structure, numbering, and technical writing rules |
+| [Documentation site](https://wasmoffice.dev/en/docs/) | Published user guides, API docs, and examples |
+| [Getting started](apps/website/src/content/docs/en/docs/get-started.mdx) | Installation, quick start, and static asset setup |
+| [Formats overview](apps/website/src/content/docs/en/docs/formats/index.md) | Delivered capabilities and limits per format |
+| [Packages & exports](apps/website/src/content/docs/en/docs/reference/packages.md) | Published npm packages, CLI, and language bindings |
+| [Compatibility & limits](apps/website/src/content/docs/en/docs/reference/compatibility.md) | Runtime support matrix, Wasm budgets, and boundaries |
+| [Architecture & roadmap](apps/website/src/content/docs/en/docs/reference/architecture.md) | Core/host boundaries, module layers, and planned direction |
 | [Agent guidelines](AGENTS.md) | Execution, implementation, and validation rules |
 
 ## License

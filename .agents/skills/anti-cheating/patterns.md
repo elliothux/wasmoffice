@@ -7,7 +7,7 @@ Use these patterns to evaluate candidates from [SKILL.md](SKILL.md). Establish t
 - `modules/core`, `modules/layout`, and `modules/formats`: document parsing, editing, layout, and serialization.
 - `modules/bridge` and `packages/wasm`: core/host ABI and validation.
 - `packages/web`: Worker transport, input ordering, and rendering.
-- `test-lab/tests`, `test-lab/tools`, and `test-lab/cases`: private cases, oracles, execution selection, and reporting.
+- `internal/test-lab/tests`, `internal/test-lab/tools`, and `internal/test-lab/cases`: private cases, oracles, execution selection, and reporting.
 
 Read guidance or prompts when the changed workflow uses them; check whether they encode one sample's answer as a general rule.
 

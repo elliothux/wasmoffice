@@ -7,7 +7,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 
 | Host Environment | Status | Notes |
 | --- | --- | --- |
-| Chrome / Chromium (WasmGC + OffscreenCanvas) | **Supported** | Verified on `Google Chrome 158.0.8127.36` (React `19.3.1` + Vite `8.3.5` from isolated `.tgz` tarballs) and `test-lab/` Playwright Chromium `153.0.8010.12` |
+| Chrome / Chromium (WasmGC + OffscreenCanvas) | **Supported** | Verified on `Google Chrome 158.0.8127.36` (React `19.3.1` + Vite `8.3.5` from isolated `.tgz` tarballs) and `internal/test-lab/` Playwright Chromium `153.0.8010.12` |
 | Node.js >=24 (ESM) | **Supported** | Verified on Node.js `26.15.1` (24/24 P25–P29 checks, isolated `.tgz` tarball install, 4-format round-trip) and `24.24.0` (runtime probe, 4-format smoke, `node:sqlite` WAL, symlink CLI) |
 | Bun (headless server) | **Headless server verified** | Verified on Bun `1.5.0` (24/24 P25–P29 checks); browser/bundler/production app integration not yet claimed |
 | WebView2, Safari, WKWebView | **Unverified** | No host-specific verification or support claim yet |
@@ -26,7 +26,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 
 ## Published Wasm Engine Sizes
 
-The table below lists the **published Linux `0.0.5` sizes**, verified byte-for-byte against `@wasmoffice/wasm@0.0.5` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json`. Prior published baselines remain archived in `docs/releases/0.0.4.md` and `docs/releases/0.0.3.md`.
+The table below lists the **published Linux `0.0.5` sizes**, verified byte-for-byte against `@wasmoffice/wasm@0.0.5` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json`. Prior published baselines remain archived in `internal/docs/releases/0.0.4.md` and `internal/docs/releases/0.0.3.md`.
 
 | Artifact | Size (Bytes) | Hard Budget |
 | --- | ---: | ---: |

@@ -497,7 +497,7 @@ jobs:
           if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "${tag}" .temp/gh-release/* --clobber --repo "${GITHUB_REPOSITORY}"
           else
-            notes="docs/releases/${SDK_VERSION}.md"
+            notes="internal/docs/releases/${SDK_VERSION}.md"
             if [[ -f "${notes}" ]]; then
               gh release create "${tag}" .temp/gh-release/* --title "WasmOffice ${tag}" --notes-file "${notes}" --repo "${GITHUB_REPOSITORY}"
             else

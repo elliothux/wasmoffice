@@ -148,7 +148,7 @@ RUN set -eux; \
     test -x /opt/onlyoffice/documentbuilder/x2t; \
     test -x /opt/onlyoffice/documentbuilder/docbuilder
 
-# Pre-install Playwright Chromium matching test-lab's pinned @playwright/test version
+# Pre-install Playwright Chromium matching internal/test-lab's pinned @playwright/test version
 RUN set -eux; \
     mkdir -p "${PLAYWRIGHT_BROWSERS_PATH}"; \
     bun x "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium; \

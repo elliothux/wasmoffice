@@ -30,9 +30,9 @@ docker run --rm \
       --exclude=.temp \
       --exclude=node_modules \
       --exclude=references \
-      --exclude=test-lab/.git \
-      --exclude=test-lab/.temp \
-      --exclude=test-lab/node_modules \
+      --exclude=internal/.git \
+      --exclude=internal/test-lab/.temp \
+      --exclude=internal/test-lab/node_modules \
       --exclude=_build \
       --exclude="packages/*/dist" \
       --exclude="examples/*/dist" \
@@ -55,7 +55,7 @@ docker run --rm \
 
     echo "=== Install dependencies ==="
     bun install --frozen-lockfile --ignore-scripts
-    (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
+    (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
 
     echo "=== Root build, check, pack:sdk, examples ==="
     bun run build
@@ -71,9 +71,9 @@ docker run --rm \
     (cd tools/gen-sdk && moon check --target native --deny-warn)
     (cd tools/pack-sdk && moon test --target native --deny-warn)
 
-    echo "=== test-lab checks, unit, node-engine, p16-core, integration ==="
+    echo "=== internal/test-lab checks, unit, node-engine, p16-core, integration ==="
     moon run tools/prepare-dependencies.mbtx
-    cd /workspace/test-lab
+    cd /workspace/internal/test-lab
     bun run format:check
     bun run typecheck
     bun run lint
@@ -84,7 +84,7 @@ docker run --rm \
     bun run test:unit
 
     echo "=== Prepare browser probe artifacts & P4 Node baselines ==="
-    mkdir -p /workspace/test-lab/.temp/ci-prep/artifacts /workspace/test-lab/.temp/ci-prep/library
+    mkdir -p /workspace/internal/test-lab/.temp/ci-prep/artifacts /workspace/internal/test-lab/.temp/ci-prep/library
     (cd /workspace && bun -e "
       import { mkdirSync, readFileSync, writeFileSync } from \"node:fs\";
       import { resolve } from \"node:path\";
@@ -97,14 +97,14 @@ docker run --rm \
         dependencies[entry.package] = spec;
         overrides[entry.package] = spec;
       }
-      const libraryDir = resolve(\"test-lab/.temp/ci-prep/library\");
+      const libraryDir = resolve(\"internal/test-lab/.temp/ci-prep/library\");
       mkdirSync(libraryDir, { recursive: true });
       writeFileSync(
         resolve(libraryDir, \"package.json\"),
         JSON.stringify({ private: true, type: \"module\", dependencies, overrides }, null, 2) + \"\\n\",
       );
     ")
-    (cd /workspace/test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
+    (cd /workspace/internal/test-lab/.temp/ci-prep/library && bun install --ignore-scripts)
     bun build tests/support/docx-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/shared-docx.js
     bun build tests/support/editing-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/editing-operations.js
     bun build tests/support/real-protection-operations.ts --target=browser --outfile=.temp/ci-prep/artifacts/real-protection-operations.js
@@ -115,9 +115,9 @@ docker run --rm \
     bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs
     (cd tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
     bun -e "import { makePlan } from \"./tools/run-report\"; import { writeJson } from \"./tools/run-model\"; writeJson(\".temp/ci-prep/plan.json\", makePlan());"
-    WASMOFFICE_SNAPSHOT_LAB=/workspace/test-lab WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/ci-prep \
+    WASMOFFICE_SNAPSHOT_LAB=/workspace/internal/test-lab WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/ci-prep \
       node .temp/ci-prep/library/contract.mjs
-    WASMOFFICE_SNAPSHOT_LAB=/workspace/test-lab WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/ci-prep \
+    WASMOFFICE_SNAPSHOT_LAB=/workspace/internal/test-lab WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/ci-prep \
       bun test tests/integration/editing.test.ts tests/integration/performance.test.ts
 
     echo "=== Ubuntu visual-diff & chaos-edit ==="
@@ -150,16 +150,16 @@ docker run --rm \
       cp .temp/ci-prep/*-node.json .temp/shard-2/
       cp .temp/ci-prep/*-node.json .temp/shard-p4/
       cp .temp/ci-prep/*-node.json .temp/shard-1of12/
-      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-p4 \
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/shard-p4 \
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test tests/browser/editing.spec.ts tests/browser/performance.spec.ts
-      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=2 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-1of12 \
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=2 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/shard-1of12 \
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test --shard=1/12
-      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-1 \
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/shard-1 \
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test tests/browser/p23-regressions.spec.ts tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts tests/browser/react-sdk.spec.ts tests/browser/sdk-deployment.spec.ts tests/browser/sdk-ranged-files.spec.ts --shard=1/2
-      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/test-lab/.temp/shard-2 \
+      WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/shard-2 \
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
         bun x playwright test tests/browser/p23-regressions.spec.ts tests/browser/p23-sdk-lifecycle.spec.ts tests/browser/p24-cross-end-delivery.spec.ts tests/browser/react-sdk.spec.ts tests/browser/sdk-deployment.spec.ts tests/browser/sdk-ranged-files.spec.ts --shard=2/2
     elif [[ "${MODE}" == "browser-all" ]]; then
@@ -167,7 +167,7 @@ docker run --rm \
       for s in 1 2 3 4; do
         mkdir -p ".temp/shard-${s}/artifacts"
         cp -r .temp/ci-prep/artifacts/* ".temp/shard-${s}/artifacts/"
-        WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR="/workspace/test-lab/.temp/shard-${s}" \
+        WASMOFFICE_PW_SHARD_MODE=1 WASMOFFICE_PW_WORKERS=4 WASMOFFICE_P24_DIR=/workspace/.temp/p24 WASMOFFICE_RUN_DIR="/workspace/internal/test-lab/.temp/shard-${s}" \
           bun x playwright test --shard="${s}/4"
       done
       bun tools/merge-shards.ts .temp/merged-browser .temp/shard-1 .temp/shard-2 .temp/shard-3 .temp/shard-4

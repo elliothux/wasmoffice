@@ -199,6 +199,6 @@ fi
 
 (cd "${REPO_ROOT}" && bun install --frozen-lockfile --ignore-scripts)
 (cd "${REPO_ROOT}" && moon run tools/prepare-dependencies.mbtx)
-if [ -f "${REPO_ROOT}/test-lab/package.json" ]; then
-  (cd "${REPO_ROOT}/test-lab" && bun install --frozen-lockfile --ignore-scripts)
+if [ -f "${REPO_ROOT}/internal/test-lab/package.json" ]; then
+  (cd "${REPO_ROOT}/internal/test-lab" && bun install --frozen-lockfile --ignore-scripts)
 fi

@@ -25,7 +25,7 @@
     "format:check": "moon fmt --check && moon fmt --check tools/prepare-dependencies.mbtx && moon fmt --check tools/build-packages.mbtx && moon fmt --check tools/build-example.mbtx && moon fmt --check tools/build-native.mbtx && moon fmt --check tools/sync-versions.mbtx && moon fmt --check tools/gen-sdk/parse.mbt && moon fmt --check tools/gen-sdk/verify.mbt && moon fmt --check tools/gen-sdk/emit.mbt && moon fmt --check tools/gen-sdk/main.mbt && moon fmt --check tools/pack-sdk/scan.mbt && moon fmt --check tools/pack-sdk/scan_wbtest.mbt && moon fmt --check tools/pack-sdk/main.mbt && moon fmt --check tools/check-line-limit.mbtx && prettier --check package.json tsconfig.json .oxlintrc.json .vscode packages examples",
     "pack:sdk": "moon run tools/pack-sdk",
     "check": "bun run check:moon && bun run check:sdk && bun run check:versions && bun run check:naming && bun run typecheck && bun run lint && bun run format:check && bun run check:lines",
-    "test": "test -f test-lab/package.json && cd test-lab && bun run test",
+    "test": "test -f internal/test-lab/package.json && cd internal/test-lab && bun run test",
     "hooks:install": "simple-git-hooks",
     "api": "moon run tools/prepare-dependencies.mbtx && moon info",
     "preview": "bun --bun vite --config examples/dev/vite.config.ts",

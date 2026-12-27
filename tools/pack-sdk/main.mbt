@@ -65,6 +65,9 @@ fn collect_export_paths(exports_json : Json, out : Array[String]) -> Unit {
 
 ///|
 fn has_forbidden_ref(text : String) -> String? {
+  if text.contains("internal/") {
+    return Some("internal/")
+  }
   if text.contains("test-lab/") {
     return Some("test-lab/")
   }
@@ -600,7 +603,8 @@ async fn main {
       guard !entry_path.contains("..") else {
         fail("Path traversal entry in \{tarball_name}: \{entry_path}")
       }
-      guard !entry_path.contains("test-lab/") &&
+      guard !entry_path.contains("internal/") &&
+        !entry_path.contains("test-lab/") &&
         !entry_path.contains("references/") &&
         !entry_path.contains("/Users/") &&
         !entry_path.contains("devtools") else {
@@ -644,6 +648,7 @@ async fn main {
     let extracted_pkg = "\{pkg_extract}/package"
     let readme_text = @fs.read_file("\{extracted_pkg}/README.md").text()
     guard !readme_text.contains("](docs/") &&
+      !readme_text.contains("](internal/") &&
       !readme_text.contains("](apps/") &&
       !readme_text.contains("src=\"apps/") else {
       fail(
