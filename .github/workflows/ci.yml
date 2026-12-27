@@ -343,6 +343,13 @@ jobs:
                 export PATH="${msvc_bin}:${PATH}"
               fi
             fi
+            if command -v clang-cl >/dev/null 2>&1; then
+              export MOON_CC="clang-cl"
+              clang-cl --version
+            else
+              echo "ERROR: clang-cl not found on Windows runner" >&2
+              exit 1
+            fi
           else
             repo_native="${PWD}"
             PY="python3"
@@ -399,7 +406,6 @@ jobs:
               capi_obj="_build/native/release/build/wasmoffice/ffi-native/capi/__moonbit_link_core__/capi.obj"
               if [[ -f "${capi_obj}" ]]; then
                 MSYS_NO_PATHCONV=1 dumpbin.exe /NOLOGO /HEADERS "${capi_obj}" | head -n 30 || true
-                strings "${capi_obj}" | grep -iE "clang|llvm|microsoft|14\.5|19\.|20\." | head -n 20 || true
               else
                 echo "capi_obj not found at ${capi_obj}"
               fi
@@ -414,7 +420,7 @@ jobs:
           #include <stdlib.h>
           #include <string.h>
 
-          static void dump_exception(HANDLE hProc, DWORD tid, const EXCEPTION_DEBUG_EVENT *ex) {
+          static void dump_exception(HANDLE hProc, DWORD tid, const EXCEPTION_DEBUG_INFO *ex) {
             const EXCEPTION_RECORD *er = &ex->ExceptionRecord;
             fprintf(stderr, "\n=== MINI_DBG FATAL EXCEPTION ===\n");
             fprintf(stderr, "ExceptionCode=0x%08lx FirstChance=%lu ExceptionAddress=%p NumberParameters=%lu\n",
