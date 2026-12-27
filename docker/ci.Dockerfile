@@ -271,4 +271,29 @@ RUN set -eux; \
     elixir --version; \
     nfpm --version
 
+# Install jq and pinned GitHub CLI for release validation inside the CI image (separate layer keeps prior layers cached)
+ARG GH_VERSION=2.108.0
+ARG GH_SHA256_AMD64=09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+ARG GH_SHA256_ARM64=46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02
+RUN set -eux; \
+    apt-get update && apt-get install --no-install-recommends -y jq; \
+    case "${TARGETARCH}" in \
+      arm64) gh_arch=arm64; gh_sha="${GH_SHA256_ARM64}" ;; \
+      amd64) gh_arch=amd64; gh_sha="${GH_SHA256_AMD64}" ;; \
+      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${gh_arch}.tar.gz" -o /tmp/gh.tar.gz; \
+    echo "${gh_sha}  /tmp/gh.tar.gz" | sha256sum -c -; \
+    mkdir -p /tmp/gh; \
+    tar -xzf /tmp/gh.tar.gz -C /tmp/gh --strip-components=1; \
+    install -m 0755 /tmp/gh/bin/gh /usr/local/bin/gh; \
+    rm -rf /tmp/gh /tmp/gh.tar.gz /var/lib/apt/lists/*; \
+    jq --version; \
+    gh --version
+
+# Pre-populate MoonBit registry index so standalone .mbtx scripts resolve dependencies without a cold moon update
+RUN set -eux; \
+    moon update; \
+    test -d "${MOON_HOME}/registry/index"
+
 WORKDIR /workspace
