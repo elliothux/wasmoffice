@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import WasmOffice
 
@@ -6,14 +7,25 @@ final class WasmOfficeTests: XCTestCase {
         try WasmOfficeRuntime.initialize()
         let session = try WasmOfficeSession(format: .docx)
         let budget = try session.callJSON(#"{"operation":"budget"}"#)
-        XCTAssertTrue(budget.contains(#""ok":true"#), budget)
-        let valueRange = try XCTUnwrap(budget.range(of: #""value":"#))
-        let bVal = String(budget[valueRange.upperBound...].dropLast())
-        let created = try session.callJSON(#"{"operation":"createDocx","budget":\#(bVal)}"#)
+        let budgetObj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(budget.utf8)) as? [String: Any]
+        )
+        XCTAssertEqual(budgetObj["ok"] as? Bool, true, budget)
+        let budgetValue = try XCTUnwrap(budgetObj["value"])
+        let createReqData = try JSONSerialization.data(
+            withJSONObject: ["operation": "createDocx", "budget": budgetValue]
+        )
+        let createReq = try XCTUnwrap(String(data: createReqData, encoding: .utf8))
+        let created = try session.callJSON(createReq)
         XCTAssertTrue(created.contains(#""ok":true"#), created)
         let saved = try session.callJSON(#"{"operation":"saveDocx"}"#)
-        XCTAssertTrue(saved.contains(#""ok":true"#), saved)
-        let docx = try XCTUnwrap(try session.takeOutput(slot: 0))
+        let savedObj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(saved.utf8)) as? [String: Any]
+        )
+        XCTAssertEqual(savedObj["ok"] as? Bool, true, saved)
+        let savedValue = try XCTUnwrap(savedObj["value"] as? [String: Any])
+        let slot = try XCTUnwrap(savedValue["bytes"] as? Int)
+        let docx = try XCTUnwrap(try session.takeOutput(slot: Int32(slot)))
         XCTAssertGreaterThan(docx.count, 4)
         XCTAssertEqual(docx[0], UInt8(ascii: "P"))
         XCTAssertEqual(docx[1], UInt8(ascii: "K"))

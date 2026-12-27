@@ -393,7 +393,280 @@ jobs:
           export DYLD_LIBRARY_PATH="${out_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
 
           # Rust workspace (all 5 crates) + CLI
-          cargo test --manifest-path native/Cargo.toml
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            if ! cargo test --manifest-path native/Cargo.toml; then
+              echo "=== DIAG: Windows toolchain and archive metadata ==="
+              which cl clang-cl gcc link lib dumpbin || true
+              MSYS_NO_PATHCONV=1 lib.exe /NOLOGO /LIST "${static_lib}" | head -n 60 || true
+              MSYS_NO_PATHCONV=1 dumpbin.exe /NOLOGO /DIRECTIVES "${static_lib}" | grep -iE "DEFAULTLIB|EXPORT" | sort -u | head -n 40 || true
+              echo "=== DIAG: single-threaded wasmoffice-host ==="
+              cargo test --manifest-path native/Cargo.toml -p wasmoffice-host --lib -- --test-threads=1 --nocapture || true
+              echo "=== DIAG: 16 MiB stack wasmoffice-host ==="
+              RUST_MIN_STACK=16777216 cargo test --manifest-path native/Cargo.toml -p wasmoffice-host --lib -- --test-threads=1 --nocapture || true
+              echo "=== DIAG: compiling C VEH probe ==="
+              mkdir -p .temp/win-diag
+              cat > .temp/win-diag/probe.c <<'EOF'
+          #define WIN32_LEAN_AND_MEAN
+          #include <windows.h>
+          #include <dbghelp.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include "wasmoffice.h"
+
+          #ifdef PROBE_DLL
+          typedef wasmoffice_status_t (*fn_init_t)(void);
+          typedef int32_t (*fn_abi_t)(void);
+          typedef const char *(*fn_sdk_ver_t)(void);
+          typedef wasmoffice_status_t (*fn_ctx_new_t)(wasmoffice_format_t, wasmoffice_context_t **);
+          typedef wasmoffice_status_t (*fn_call_t)(wasmoffice_context_t *, const uint8_t *, size_t, const wasmoffice_slice_t *, size_t, wasmoffice_owned_bytes_t *);
+          typedef wasmoffice_status_t (*fn_take_out_t)(wasmoffice_context_t *, int32_t, wasmoffice_owned_bytes_t *, int32_t *);
+          typedef wasmoffice_status_t (*fn_ctx_close_t)(wasmoffice_context_t *);
+          typedef void (*fn_ctx_free_t)(wasmoffice_context_t *);
+          typedef void (*fn_bytes_free_t)(wasmoffice_owned_bytes_t *);
+
+          static fn_init_t p_init;
+          static fn_abi_t p_abi;
+          static fn_sdk_ver_t p_sdk_ver;
+          static fn_ctx_new_t p_ctx_new;
+          static fn_call_t p_call;
+          static fn_take_out_t p_take_out;
+          static fn_ctx_close_t p_ctx_close;
+          static fn_ctx_free_t p_ctx_free;
+          static fn_bytes_free_t p_bytes_free;
+          #else
+          #define p_init wasmoffice_init
+          #define p_abi wasmoffice_abi_version
+          #define p_sdk_ver wasmoffice_sdk_version
+          #define p_ctx_new wasmoffice_context_new
+          #define p_call wasmoffice_call
+          #define p_take_out wasmoffice_take_output
+          #define p_ctx_close wasmoffice_context_close
+          #define p_ctx_free wasmoffice_context_free
+          #define p_bytes_free wasmoffice_bytes_free
+          #endif
+
+          static LONG g_in_veh = 0;
+
+          static void print_module_and_rva(const void *addr) {
+            HMODULE mod = NULL;
+            char path[MAX_PATH] = {0};
+            if (GetModuleHandleExA(
+                    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                    (LPCSTR)addr, &mod) &&
+                GetModuleFileNameA(mod, path, MAX_PATH) > 0) {
+              uintptr_t rva = (uintptr_t)addr - (uintptr_t)mod;
+              fprintf(stderr, "module=%s rva=0x%llx", path, (unsigned long long)rva);
+            } else {
+              fprintf(stderr, "module=<unknown>");
+            }
+          }
+
+          static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep) {
+            DWORD code = ep->ExceptionRecord->ExceptionCode;
+            if ((code & 0xC0000000u) != 0xC0000000u) {
+              return EXCEPTION_CONTINUE_SEARCH;
+            }
+            if (InterlockedCompareExchange(&g_in_veh, 1, 0) != 0) {
+              TerminateProcess(GetCurrentProcess(), 139);
+            }
+            fprintf(stderr, "\n=== VEH FATAL EXCEPTION ===\n");
+            fprintf(stderr, "ExceptionCode=0x%08lx ExceptionAddress=%p NumberParameters=%lu ",
+                    (unsigned long)code,
+                    ep->ExceptionRecord->ExceptionAddress,
+                    (unsigned long)ep->ExceptionRecord->NumberParameters);
+            print_module_and_rva(ep->ExceptionRecord->ExceptionAddress);
+            fprintf(stderr, "\n");
+            if (ep->ExceptionRecord->NumberParameters >= 1) {
+              fprintf(stderr, "ExceptionInformation[0]=0x%llx (access type)\n",
+                      (unsigned long long)ep->ExceptionRecord->ExceptionInformation[0]);
+            }
+            if (ep->ExceptionRecord->NumberParameters >= 2) {
+              fprintf(stderr, "ExceptionInformation[1]=0x%llx (faulting address)\n",
+                      (unsigned long long)ep->ExceptionRecord->ExceptionInformation[1]);
+            }
+            CONTEXT ctx = *ep->ContextRecord;
+            fprintf(stderr, "RIP=0x%llx RSP=0x%llx RBP=0x%llx RAX=0x%llx\n",
+                    (unsigned long long)ctx.Rip,
+                    (unsigned long long)ctx.Rsp,
+                    (unsigned long long)ctx.Rbp,
+                    (unsigned long long)ctx.Rax);
+            fprintf(stderr, "RCX=0x%llx RDX=0x%llx R8=0x%llx R9=0x%llx\n",
+                    (unsigned long long)ctx.Rcx,
+                    (unsigned long long)ctx.Rdx,
+                    (unsigned long long)ctx.R8,
+                    (unsigned long long)ctx.R9);
+            HANDLE proc = GetCurrentProcess();
+            HANDLE thr = GetCurrentThread();
+            SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
+            SymInitialize(proc, NULL, TRUE);
+            STACKFRAME64 frame;
+            ZeroMemory(&frame, sizeof(frame));
+            frame.AddrPC.Offset = ctx.Rip;
+            frame.AddrPC.Mode = AddrModeFlat;
+            frame.AddrFrame.Offset = ctx.Rbp;
+            frame.AddrFrame.Mode = AddrModeFlat;
+            frame.AddrStack.Offset = ctx.Rsp;
+            frame.AddrStack.Mode = AddrModeFlat;
+            fprintf(stderr, "Stack trace:\n");
+            for (int i = 0; i < 32; ++i) {
+              if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, proc, thr, &frame, &ctx,
+                               NULL, SymFunctionTableAccess64, SymGetModuleBase64, NULL)) {
+                break;
+              }
+              if (frame.AddrPC.Offset == 0) {
+                break;
+              }
+              DWORD64 pc = frame.AddrPC.Offset;
+              unsigned char sym_buf[sizeof(SYMBOL_INFO) + 512];
+              ZeroMemory(sym_buf, sizeof(sym_buf));
+              PSYMBOL_INFO sym = (PSYMBOL_INFO)sym_buf;
+              sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+              sym->MaxNameLen = 511;
+              DWORD64 sym_disp = 0;
+              fprintf(stderr, "  #%02d 0x%llx ", i, (unsigned long long)pc);
+              print_module_and_rva((const void *)(uintptr_t)pc);
+              if (SymFromAddr(proc, pc, &sym_disp, sym)) {
+                fprintf(stderr, " %s+0x%llx", sym->Name, (unsigned long long)sym_disp);
+              }
+              IMAGEHLP_LINE64 line;
+              ZeroMemory(&line, sizeof(line));
+              line.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+              DWORD line_disp = 0;
+              if (SymGetLineFromAddr64(proc, pc, &line_disp, &line)) {
+                fprintf(stderr, " (%s:%lu)", line.FileName, (unsigned long)line.LineNumber);
+              }
+              fprintf(stderr, "\n");
+            }
+            fflush(stderr);
+            TerminateProcess(GetCurrentProcess(), 139);
+            return EXCEPTION_EXECUTE_HANDLER;
+          }
+
+          static DWORD WINAPI run_probe(LPVOID unused) {
+            (void)unused;
+            fprintf(stderr, "step 1: calling wasmoffice_init()\n");
+            fflush(stderr);
+            wasmoffice_status_t st = p_init();
+            fprintf(stderr, "step 1 ok: status=%d\n", (int)st);
+            fflush(stderr);
+
+            fprintf(stderr, "step 2: calling wasmoffice_abi_version()\n");
+            fflush(stderr);
+            int32_t abi = p_abi();
+            fprintf(stderr, "step 2 ok: abi=%d\n", (int)abi);
+            fflush(stderr);
+
+            fprintf(stderr, "step 3: calling wasmoffice_sdk_version()\n");
+            fflush(stderr);
+            const char *ver = p_sdk_ver();
+            fprintf(stderr, "step 3 ok: ver=%s\n", ver ? ver : "<null>");
+            fflush(stderr);
+
+            fprintf(stderr, "step 4: calling wasmoffice_context_new(DOCX)\n");
+            fflush(stderr);
+            wasmoffice_context_t *ctx = NULL;
+            st = p_ctx_new(WASMOFFICE_FORMAT_DOCX, &ctx);
+            fprintf(stderr, "step 4 ok: status=%d ctx=%p\n", (int)st, (void *)ctx);
+            fflush(stderr);
+
+            fprintf(stderr, "step 5: calling wasmoffice_call(budget)\n");
+            fflush(stderr);
+            const char *req = "{\"operation\":\"budget\"}";
+            wasmoffice_owned_bytes_t out = {NULL, 0};
+            st = p_call(ctx, (const uint8_t *)req, strlen(req), NULL, 0, &out);
+            fprintf(stderr, "step 5 ok: status=%d len=%llu data=%.*s\n",
+                    (int)st, (unsigned long long)out.len,
+                    (int)(out.len > 200 ? 200 : out.len),
+                    out.data ? (const char *)out.data : "");
+            fflush(stderr);
+            p_bytes_free(&out);
+
+            fprintf(stderr, "step 6: closing and freeing context\n");
+            fflush(stderr);
+            p_ctx_close(ctx);
+            p_ctx_free(ctx);
+            fprintf(stderr, "step 6 ok: probe complete\n");
+            fflush(stderr);
+            return 0;
+          }
+
+          int main(int argc, char **argv) {
+            AddVectoredExceptionHandler(1, veh_handler);
+            int use_thread = 0;
+          #ifdef PROBE_DLL
+            if (argc < 2) {
+              fprintf(stderr, "usage: probe_dll <dll-path> [--thread]\n");
+              return 2;
+            }
+            fprintf(stderr, "loading DLL: %s\n", argv[1]);
+            fflush(stderr);
+            HMODULE mod = LoadLibraryA(argv[1]);
+            if (!mod) {
+              fprintf(stderr, "LoadLibraryA failed: %lu\n", (unsigned long)GetLastError());
+              return 3;
+            }
+            p_init = (fn_init_t)GetProcAddress(mod, "wasmoffice_init");
+            p_abi = (fn_abi_t)GetProcAddress(mod, "wasmoffice_abi_version");
+            p_sdk_ver = (fn_sdk_ver_t)GetProcAddress(mod, "wasmoffice_sdk_version");
+            p_ctx_new = (fn_ctx_new_t)GetProcAddress(mod, "wasmoffice_context_new");
+            p_call = (fn_call_t)GetProcAddress(mod, "wasmoffice_call");
+            p_take_out = (fn_take_out_t)GetProcAddress(mod, "wasmoffice_take_output");
+            p_ctx_close = (fn_ctx_close_t)GetProcAddress(mod, "wasmoffice_context_close");
+            p_ctx_free = (fn_ctx_free_t)GetProcAddress(mod, "wasmoffice_context_free");
+            p_bytes_free = (fn_bytes_free_t)GetProcAddress(mod, "wasmoffice_bytes_free");
+            if (!p_init || !p_abi || !p_sdk_ver || !p_ctx_new || !p_call || !p_take_out || !p_ctx_close || !p_ctx_free || !p_bytes_free) {
+              fprintf(stderr, "GetProcAddress failed\n");
+              return 4;
+            }
+            if (argc >= 3 && strcmp(argv[2], "--thread") == 0) {
+              use_thread = 1;
+            }
+          #else
+            if (argc >= 2 && strcmp(argv[1], "--thread") == 0) {
+              use_thread = 1;
+            }
+          #endif
+            if (use_thread) {
+              HANDLE th = CreateThread(NULL, 2 * 1024 * 1024, run_probe, NULL, 0, NULL);
+              if (!th) {
+                fprintf(stderr, "CreateThread failed: %lu\n", (unsigned long)GetLastError());
+                return 5;
+              }
+              WaitForSingleObject(th, INFINITE);
+              DWORD ec = 0;
+              GetExitCodeThread(th, &ec);
+              CloseHandle(th);
+              return (int)ec;
+            }
+            return (int)run_probe(NULL);
+          }
+          EOF
+              MSYS_NO_PATHCONV=1 cl.exe /nologo /Zi /MT /Imodules/ffi-native/include \
+                .temp/win-diag/probe.c \
+                "${static_lib}" \
+                ws2_32.lib bcrypt.lib advapi32.lib userenv.lib ntdll.lib dbghelp.lib kernel32.lib \
+                /Fo:.temp/win-diag/probe_static.obj \
+                /Fe:.temp/win-diag/probe_static.exe \
+                /link /DEBUG /PDB:.temp/win-diag/probe_static.pdb || true
+              echo "=== DIAG: probe_static (main thread) ==="
+              .temp/win-diag/probe_static.exe || echo "probe_static(main) exited $?"
+              echo "=== DIAG: probe_static (2MiB worker thread) ==="
+              .temp/win-diag/probe_static.exe --thread || echo "probe_static(thread) exited $?"
+              MSYS_NO_PATHCONV=1 cl.exe /nologo /Zi /MT /Imodules/ffi-native/include /DPROBE_DLL \
+                .temp/win-diag/probe.c \
+                dbghelp.lib kernel32.lib \
+                /Fo:.temp/win-diag/probe_dll.obj \
+                /Fe:.temp/win-diag/probe_dll.exe \
+                /link /DEBUG /PDB:.temp/win-diag/probe_dll.pdb || true
+              echo "=== DIAG: probe_dll (main thread) ==="
+              .temp/win-diag/probe_dll.exe "${shared_lib}" || echo "probe_dll(main) exited $?"
+              exit 1
+            fi
+          else
+            cargo test --manifest-path native/Cargo.toml
+          fi
           cargo build --release --manifest-path native/Cargo.toml
           test -f "${cli_bin}"
           "${cli_bin}" version

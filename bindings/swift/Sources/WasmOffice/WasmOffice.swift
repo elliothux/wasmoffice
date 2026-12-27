@@ -248,6 +248,14 @@ public final class WasmOfficeSession {
         return copyAndFree(&owned)
     }
 
+    public func callJSON(_ request: String, attachments: [Data] = []) throws -> String {
+        let replyData = try callJSON(requestData: Data(request.utf8), attachments: attachments)
+        guard let text = String(data: replyData, encoding: .utf8) else {
+            throw WasmOfficeError.invalidUTF8("Native runtime returned non-UTF-8 JSON response")
+        }
+        return text
+    }
+
     public func takeOutput(slot: Int32) throws -> Data? {
         guard slot >= 0 else {
             throw WasmOfficeError.invalidArg("Negative output slot: \(slot)")
