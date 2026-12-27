@@ -253,11 +253,12 @@ jobs:
           # Decision 1 & 2: keep PR merge-commit checkout (parentSha = HEAD) while recording
           # explicit prHeadSha for release.yml; freeze exact 1:1 browser-plan.json post-build
           # inside build-sdk-wasm via freeze-browser-plan.
+          repo_root="${PWD}"
           (cd internal/test-lab && bun tools/freeze-plan.ts freeze \
             --mode "${CI_MODE}" \
-            --repo "${PWD}" \
+            --repo "${repo_root}" \
             --pr-head-sha "${PR_HEAD_SHA}" \
-            --out "${PWD}/.temp/plan/plan.json" \
+            --out "${repo_root}/.temp/plan/plan.json" \
             --profiles chromium,firefox \
             --no-discover-browser \
             "${changed_args[@]}" \
@@ -520,8 +521,9 @@ jobs:
           export WASMOFFICE_LINEBREAK_TEST="${lab}/fixtures/unicode/LineBreakTest-15.0.0.txt"
           export WASMOFFICE_GRAPHEME_TEST="${lab}/fixtures/unicode/GraphemeBreakTest-13.0.0.txt"
           (cd "${snapshot}" && moon run tools/prepare-dependencies.mbtx)
-          (cd "${snapshot}" && moon test --target wasm-gc --outline > "${PWD}/.temp/moon-private-outline.txt")
-          test -s "${PWD}/.temp/moon-private-outline.txt"
+          outline_file="${PWD}/.temp/moon-private-outline.txt"
+          (cd "${snapshot}" && moon test --target wasm-gc --outline > "${outline_file}")
+          test -s "${outline_file}"
           (cd "${snapshot}" && moon test --target wasm-gc --deny-warn)
 
   build-sdk-wasm:
@@ -738,11 +740,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1051,11 +1053,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1399,11 +1401,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1529,11 +1531,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1612,15 +1614,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: website-dist
-          path: .
+          path: apps/website/.cloudflare/output/v1/workers/default/bundle
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1703,11 +1705,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1831,11 +1833,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1863,6 +1865,9 @@ jobs:
             --manifest "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
             --artifact-root "${PWD}/../..")
           mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l3-${ENGINE}/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l3-${ENGINE}/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l3-${ENGINE}/"
           report_path="${PWD}/.temp/receipts/raw-l3-${ENGINE}.json"
           l3_specs=()
           while IFS= read -r spec; do
@@ -1956,11 +1961,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -1994,6 +1999,9 @@ jobs:
             --manifest "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
             --artifact-root "${PWD}/../..")
           mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l3-webkit/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l3-webkit/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l3-webkit/"
           report_path="${PWD}/.temp/receipts/raw-l3-webkit.json"
           l3_specs=()
           while IFS= read -r spec; do
@@ -2089,11 +2097,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -2107,6 +2115,9 @@ jobs:
           (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
           mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l4-firefox/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-firefox/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-firefox/"
           report_path="${PWD}/.temp/receipts/raw-l4-firefox.json"
           l4_ce_specs=()
           while IFS= read -r spec; do
@@ -2199,11 +2210,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -2224,6 +2235,9 @@ jobs:
           (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts && bun x playwright install webkit)
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
           mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/l4-webkit/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-webkit/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-webkit/"
           report_path="${PWD}/.temp/receipts/raw-l4-webkit.json"
           l4_ce_specs=()
           while IFS= read -r spec; do
@@ -2322,11 +2336,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -2366,6 +2380,9 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p "internal/test-lab/.temp/l4-smoke/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-smoke/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-smoke/"
           mkdir -p .temp/receipts
           report_path="${PWD}/.temp/receipts/raw-l4-chromium-smoke.json"
           (cd internal/test-lab && \
@@ -2473,11 +2490,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -2490,6 +2507,9 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p "internal/test-lab/.temp/l4-chromium-only/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-chromium-only/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-chromium-only/"
           mkdir -p .temp/receipts
           BROWSER_PLAN_PATH="${PWD}/.temp/manifests/browser-plan.json"
           BROWSER_PLAN_HASH="$(tr -d '[:space:]' < .temp/manifests/browser-plan.json.sha256)"
@@ -2581,11 +2601,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sdk-tarballs
-          path: .
+          path: .temp/p24
       - uses: actions/download-artifact@v4
         with:
           name: test-lab-prep
-          path: .
+          path: internal/test-lab/.temp/ci-prep
       - uses: actions/download-artifact@v4
         with:
           name: sdk-artifacts-manifest
@@ -2603,6 +2623,7 @@ jobs:
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
           port="$(bun -e 'const s = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") }); const p = s.port; s.stop(true); console.log(p);')"
           cd internal/test-lab
+          mkdir -p .temp/safari-smoke
           WASMOFFICE_TEST_PORT="${port}" WASMOFFICE_RUN_DIR="${PWD}/.temp/safari-smoke" bun tools/server.ts > .temp/safari-server.log 2>&1 &
           srv_pid=$!
           trap 'kill "${srv_pid}" 2>/dev/null || true' EXIT
@@ -2849,11 +2870,13 @@ jobs:
 
           producer_args=()
           for f in .temp/manifests/*.json; do
+            [[ -f "${f}" ]] || continue
             [[ "$(basename "${f}")" == "browser-plan.json" ]] && continue
             producer_args+=(--producer-manifest "${PWD}/${f}")
           done
           receipt_args=()
           for f in .temp/receipts/*.json; do
+            [[ -f "${f}" ]] || continue
             receipt_args+=(--receipt "${PWD}/${f}")
           done
           (cd internal/test-lab && bun tools/freeze-plan.ts qualify-and-merge \
