@@ -223,12 +223,17 @@ docker run --rm \
       bun build tests/performance/node.ts --target=node --external "@wasmoffice/*" --outfile=.temp/ci-prep/library/performance.mjs)
     (cd internal/test-lab/tests/probes/pdf && moon build --target wasm-gc --release --deny-warn)
     (cd internal/test-lab && \
+      bun -e "import { makePlan } from \"./tools/run-report\"; import { writeJson } from \"./tools/run-model\"; writeJson(\".temp/ci-prep/plan.json\", makePlan());" && \
       WASMOFFICE_SNAPSHOT_LAB=/workspace/internal/test-lab \
       WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/ci-prep \
-      node .temp/ci-prep/library/contract.mjs)
+      node .temp/ci-prep/library/contract.mjs && \
+      WASMOFFICE_SNAPSHOT_LAB=/workspace/internal/test-lab \
+      WASMOFFICE_RUN_DIR=/workspace/internal/test-lab/.temp/ci-prep \
+      bun test tests/integration/editing.test.ts tests/integration/control-wrap-selections.test.ts tests/integration/performance.test.ts)
 
     echo "=== Record producer manifests (build-sdk-wasm, build-website) ==="
-    SDK_FILES="$(find \
+    mkdir -p /workspace/.temp/manifests
+    find \
       packages/*/dist \
       examples/web-sdk/dist \
       examples/client-adapters/web-element/dist \
@@ -238,23 +243,23 @@ docker run --rm \
       .temp/p24/tarballs-manifest.json \
       internal/test-lab/.temp/ci-prep/artifacts \
       internal/test-lab/.temp/ci-prep/*-node.json \
-      -type f | LC_ALL=C sort | paste -sd, -)"
+      -type f | LC_ALL=C sort > /workspace/.temp/manifests/sdk-files.list
     (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
       --plan "${WASMOFFICE_PLAN_PATH}" \
       --expected-plan-hash "${WASMOFFICE_PLAN_HASH}" \
       --producer build-sdk-wasm \
       --out /workspace/.temp/manifests/sdk-artifacts.json \
       --base-dir /workspace \
-      --files "${SDK_FILES}")
+      --files-from /workspace/.temp/manifests/sdk-files.list)
 
-    WEBSITE_FILES="$(find apps/website/.cloudflare/output/v1/workers/default/bundle -type f | LC_ALL=C sort | paste -sd, -)"
+    find apps/website/.cloudflare/output/v1/workers/default/bundle -type f | LC_ALL=C sort > /workspace/.temp/manifests/website-files.list
     (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
       --plan "${WASMOFFICE_PLAN_PATH}" \
       --expected-plan-hash "${WASMOFFICE_PLAN_HASH}" \
       --producer build-website \
       --out /workspace/.temp/manifests/website-artifacts.json \
       --base-dir /workspace \
-      --files "${WEBSITE_FILES}")
+      --files-from /workspace/.temp/manifests/website-files.list)
 
     echo "=== Build native linux-x64 library and CLI ==="
     moon run tools/build-native.mbtx
@@ -323,7 +328,8 @@ docker run --rm \
     echo "=== Layer 2: headless visual (P38 tiny-skia, visual-diff, chaos-edit) ==="
     (cd internal/test-lab && bun tools/run-layer.ts layer2 --mode "${PLAN_MODE}")
     test -f .temp/p38/parity/manifest.json
-    L2_FILES="$(find .temp/p38/parity -type f | LC_ALL=C sort | paste -sd, -)"
+    mkdir -p /workspace/.temp/manifests
+    find .temp/p38/parity -type f | LC_ALL=C sort > /workspace/.temp/manifests/l2-files.list
     (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
       --plan "${WASMOFFICE_PLAN_PATH}" \
       --expected-plan-hash "${WASMOFFICE_PLAN_HASH}" \
@@ -332,7 +338,7 @@ docker run --rm \
       --upstream /workspace/.temp/manifests/native-linux-x64-artifacts.json \
       --out /workspace/.temp/manifests/l2-baseline-artifacts.json \
       --base-dir /workspace \
-      --files "${L2_FILES}")
+      --files-from /workspace/.temp/manifests/l2-files.list)
     (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
       --plan "${WASMOFFICE_PLAN_PATH}" \
       --expected-plan-hash "${WASMOFFICE_PLAN_HASH}" \

@@ -325,7 +325,15 @@ fn prepare_paragraph(
       {
         let source_indent = paragraph.left +
           (if start == 0 { paragraph.first } else { 0 })
-        let edge = if paragraph.rtl { available - right } else { left }
+        let edge = if paragraph.rtl {
+          if right == available {
+            0.0
+          } else {
+            available - right
+          }
+        } else {
+          left
+        }
         let fragment_indent = if start == 0 && marker is Some(marker) {
           edge - marker.delta.min(0)
         } else {
@@ -339,6 +347,8 @@ fn prepare_paragraph(
         let end_indent = paragraph.right.max(
           if paragraph.rtl {
             left
+          } else if right == available {
+            0.0
           } else {
             available - right
           },

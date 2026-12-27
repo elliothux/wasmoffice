@@ -518,6 +518,13 @@ jobs:
             }
             const layoutPkg = resolve(snapshot, "modules/layout/src/moon.pkg");
             writeFileSync(layoutPkg, readFileSync(layoutPkg, "utf8") + `\nimport {\n  "moonbitlang/core/env",\n  "moonbitlang/x/fs",\n  "wasmoffice/harfbuzz/blob",\n} for "wbtest"\n`);
+            const archivePkg = resolve(snapshot, "modules/core/src/archive/moon.pkg");
+            writeFileSync(archivePkg, readFileSync(archivePkg, "utf8") + `\nimport {\n  "moonbit-community/flate/zip",\n} for "wbtest"\n`);
+            const docxPkg = resolve(snapshot, "modules/formats/src/docx/moon.pkg");
+            const docxSrc = readFileSync(docxPkg, "utf8");
+            const docxAnchor = "  \"moonbitlang/x/fs\",\n";
+            if (!docxSrc.includes(docxAnchor)) throw new Error("Missing wbtest x/fs anchor in " + docxPkg);
+            writeFileSync(docxPkg, docxSrc.replace(docxAnchor, docxAnchor + "  \"moonbit-community/flate/zip\",\n  \"moonbitlang/core/env\",\n"));
             for (const d of ["docx", "xlsx", "pptx", "pdf"]) {
               const p = resolve(snapshot, `modules/ffi-wasm/src/${d}/moon.pkg`);
               const src = readFileSync(p, "utf8");
@@ -526,6 +533,7 @@ jobs:
               writeFileSync(p, src.replace(token, ""));
             }
           ' "${snapshot}" "${lab}"
+          export WASMOFFICE_SNAPSHOT_LAB="${lab}"
           export WASMOFFICE_LINEBREAK_TEST="${lab}/fixtures/unicode/LineBreakTest-15.0.0.txt"
           export WASMOFFICE_GRAPHEME_TEST="${lab}/fixtures/unicode/GraphemeBreakTest-13.0.0.txt"
           (cd "${snapshot}" && moon run tools/prepare-dependencies.mbtx)
@@ -638,7 +646,8 @@ jobs:
             WASMOFFICE_RUN_DIR="$(pwd)/.temp/ci-prep" \
             bun test tests/integration/editing.test.ts tests/integration/control-wrap-selections.test.ts tests/integration/performance.test.ts)
 
-          SDK_FILES="$(find \
+          mkdir -p .temp/manifests
+          find \
             packages/*/dist \
             examples/web-sdk/dist \
             examples/client-adapters/web-element/dist \
@@ -648,23 +657,23 @@ jobs:
             .temp/p24/tarballs-manifest.json \
             internal/test-lab/.temp/ci-prep/artifacts \
             internal/test-lab/.temp/ci-prep/*-node.json \
-            -type f | LC_ALL=C sort | paste -sd, -)"
+            -type f | LC_ALL=C sort > .temp/manifests/sdk-files.list
           (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --producer build-sdk-wasm \
             --out "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
             --base-dir "${PWD}/../.." \
-            --files "${SDK_FILES}")
+            --files-from "${PWD}/../../.temp/manifests/sdk-files.list")
 
-          WEBSITE_FILES="$(find apps/website/.cloudflare/output/v1/workers/default/bundle -type f | LC_ALL=C sort | paste -sd, -)"
+          find apps/website/.cloudflare/output/v1/workers/default/bundle -type f | LC_ALL=C sort > .temp/manifests/website-files.list
           (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --producer build-website \
             --out "${PWD}/../../.temp/manifests/website-artifacts.json" \
             --base-dir "${PWD}/../.." \
-            --files "${WEBSITE_FILES}")
+            --files-from "${PWD}/../../.temp/manifests/website-files.list")
 
       - name: Upload sdk-dist
         uses: actions/upload-artifact@v4
@@ -1788,7 +1797,8 @@ jobs:
           (cd internal/test-lab && bun run test:visual-diff -- --suite smoke)
           (cd internal/test-lab && bun run test:chaos-edit -- --seed 731731)
 
-          L2_FILES="$(find .temp/p38/parity -type f | LC_ALL=C sort | paste -sd, -)"
+          mkdir -p .temp/manifests
+          find .temp/p38/parity -type f | LC_ALL=C sort > .temp/manifests/l2-files.list
           (cd internal/test-lab && bun tools/freeze-plan.ts record-producer \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
@@ -1797,7 +1807,7 @@ jobs:
             --upstream "${PWD}/../../.temp/manifests/native-linux-x64-artifacts.json" \
             --out "${PWD}/../../.temp/manifests/l2-baseline-artifacts.json" \
             --base-dir "${PWD}/../.." \
-            --files "${L2_FILES}")
+            --files-from "${PWD}/../../.temp/manifests/l2-files.list")
           mkdir -p .temp/receipts
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
             --plan "${PWD}/../../.temp/plan/plan.json" \
