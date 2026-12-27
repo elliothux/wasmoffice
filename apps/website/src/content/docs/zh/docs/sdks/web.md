@@ -39,4 +39,4 @@ try {
 
 `@wasmoffice/<format>/core` 导出类型、生成协议（`protocol.generated.ts`）与同步工厂（`openDocx`、`openXlsx`、`openPptx`、`openPdf`），适合已有独立 Worker 或测试环境调用。使用完毕调用 `close()`。
 
-跨 Vanilla JS、Vue 或 Svelte 的无框架挂载可参考 `examples/client-adapters/web-element/` 中的 `<wasmoffice-editor>` 自定义元素示例；共享协作会话详见 [实时协作 SDK](/zh/docs/sdks/collaboration/)。
+跨 Vanilla JS、Vue 3、Svelte 5 或 Solid 的无框架挂载可直接使用已发布的 `@wasmoffice/web-element` 包（提供 `<wasmoffice-editor>` 及 `./vue`、`./svelte`、`./solid` 子路径）；共享协作会话详见 [实时协作 SDK](/zh/docs/sdks/collaboration/)。

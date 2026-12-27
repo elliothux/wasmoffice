@@ -1,6 +1,6 @@
 # 全平台发布外部账号、OIDC 与 Infisical 密钥配置清单
 
-本清单是 [P54 全平台、全语言发布矩阵与命名统一](../p54-full-platform-distribution.md) 的唯一外部配置操作手册，可直接交给本机 Agent（含 Codex Computer Use）按步骤执行并核验。
+本清单是 [P54 全平台、全语言发布矩阵与命名统一](../implemented/p54-full-platform-distribution.md) 的唯一外部配置操作手册，可直接交给本机 Agent（含 Codex Computer Use）按步骤执行并核验。
 
 项目使用 **Infisical** 统一管理全部密钥（发布密钥与 CI 私有测试仓密钥）。GitHub Actions 仅保存非敏感的 **Variables**，运行时通过 Infisical Machine Identity OIDC 短期换取密钥，不再向 GitHub Secrets 写入任何长期密钥。
 
@@ -25,13 +25,13 @@
 - [x] **GitHub Environment**：`elliothux/wasmoffice` 的 `release` 环境（审批人 `elliothux`，允许自审，部署来源限制为分支 `release` 与标签 `v*`）。
 - [x] **GitHub Actions OIDC 不可变 Subject 前缀**（2026-12-26 核验）：`elliothux/wasmoffice` 创建于 `2026-10-07T08:51:36Z`，使用不可变格式 `repo:elliothux@23466520/wasmoffice@1408510130`。
 - [x] **已有组织、命名空间与占位包**：
-  - npm：`@wasmoffice` 组织（已发 16 包 `0.0.4`，OIDC 已通）
+  - npm：`@wasmoffice` 组织（已发 17 包 `0.0.5`，OIDC 已通）
   - Cloudflare：`wasmoffice.dev`（绑定 `release` 分支自动部署）
-  - mooncakes.io：`wasmoffice` 账号（已发 `0.0.2`）
-  - NuGet：`wasmoffice` 组织
-  - Maven Central：`dev.wasmoffice`（已验证命名空间）
-  - PyPI / crates.io / pub.dev / RubyGems / Hex.pm：`wasmoffice@0.0.0` 占位包（首个正式版本须高于 `0.0.0`）
-- [x] **待迁移的旧 GitHub 仓库级 Secret**（当前线上工作流仍在读取，P54 切换前保留）：`NPM_TOKEN`、`TEST_LAB_TOKEN`。
+  - mooncakes.io：`wasmoffice` 账号（已发 8 模块 `0.0.5`）
+  - NuGet：`wasmoffice` 组织（`WasmOffice` + 4 `WasmOffice.Native.<rid>` 已发 `0.0.5`）
+  - Maven Central：`dev.wasmoffice`（`0.0.5` 主 JAR 与 4 平台 classifier 已发布）
+  - PyPI / crates.io / pub.dev / RubyGems / Hex.pm：`wasmoffice` `0.0.5` 已发布
+- [x] **已清理的旧 GitHub 仓库级 Secret**：`NPM_TOKEN` 与 `TEST_LAB_TOKEN` 已在切换 Infisical OIDC 并完成 `v0.0.5` 正式发版后删除。
 
 先在本机终端运行以下只读命令，确认 `gh` 登录、仓库 Variables 与 OIDC 前缀，以及 `infisical` CLI 版本（`>=0.45`，支持 `infisical secrets-manager`）：
 
@@ -344,16 +344,12 @@ infisical secrets-manager secrets create \
 
 以下事项依赖 P54 工作流改造完成或首版产物生成后再执行：
 
-- [ ] **5.1 清理旧 GitHub Secrets**：待 P54 将 `.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 切换为 `Infisical/secrets-action`（OIDC）并分别验证运行通过后，删除旧仓库级 Secret，使 GitHub Secrets 彻底清零：
-
-```bash
-gh secret delete TEST_LAB_TOKEN -R elliothux/wasmoffice
-gh secret delete NPM_TOKEN -R elliothux/wasmoffice
-```
+- [x] **5.1 清理旧 GitHub Secrets**：已于 `v0.0.5` 全平台发布及 Infisical OIDC CI 验证通过后删除旧仓库级 Secret（`TEST_LAB_TOKEN`、`NPM_TOKEN`），`gh secret list` 已清零。
 
 - [ ] **5.2 crates.io 切全 OIDC**：首版发布后，为新建的 `wasmoffice-sys`、`wasmoffice-host`、`wasmoffice-raster`、`wasmoffice-cli` 逐一绑定 Trusted Publishing（参数同 2.2），随后在 Infisical `wasmoffice-release`（`prod`）中删除 `CARGO_REGISTRY_TOKEN` 并吊销 crates.io 上对应令牌。
 - [ ] **5.3 npm 新包切 OIDC**：首版发布后，为新建的 `@wasmoffice/web-element`（及 P53 合并后的 `@wasmoffice/devtools`）在包页面绑定 Trusted Publisher，随后在 Infisical `wasmoffice-release`（`prod`）中删除 `NPM_TOKEN` 并吊销 npm 上对应令牌。
-- [ ] **5.4 Winget 初始 PR**：首版 GitHub Release 生成 `windows-x64` CLI 压缩包后，向 `microsoft/winget-pkgs` 提交 1 个初始清单 PR；合并后后续版本由 `winget-releaser` 自动提 PR。
+- [x] **5.4 Winget 初始 PR**：已自动提交 [microsoft/winget-pkgs#518515](https://github.com/microsoft/winget-pkgs/pull/518515)。
+- [ ] **5.5 NuGet 与 Hex.pm 备忘**：GitHub 仓库变量 `NUGET_USER` 已设为个人策略创建者用户名 `elliothu`（`release.yml` 回退默认值已同步）；如需 Hex.pm 后续 OIDC 发布跳过人工 2FA 放行，可在 `https://hex.pm/packages/wasmoffice` → **Settings → Staged publishing** 关闭该开关。
 
 ---
 

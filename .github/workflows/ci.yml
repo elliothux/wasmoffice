@@ -28,7 +28,114 @@ defaults:
     shell: bash
 
 jobs:
+  detect-changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.classify.outputs.mode }}
+      website_changed: ${{ steps.classify.outputs.website_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+
+      - name: Classify changed paths
+        id: classify
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
+            echo "mode=full" >> "${GITHUB_OUTPUT}"
+            echo "website_changed=true" >> "${GITHUB_OUTPUT}"
+            echo "Non-PR event (${GITHUB_EVENT_NAME}): running full CI."
+            exit 0
+          fi
+          if [[ -z "${PR_BASE_SHA}" || -z "${PR_HEAD_SHA}" ]]; then
+            echo "mode=full" >> "${GITHUB_OUTPUT}"
+            echo "website_changed=true" >> "${GITHUB_OUTPUT}"
+            echo "Missing PR base/head SHA: failing closed to full CI."
+            exit 0
+          fi
+          changed_files="$(git diff --name-only "${PR_BASE_SHA}...${PR_HEAD_SHA}")"
+          if [[ -z "${changed_files}" ]]; then
+            echo "mode=full" >> "${GITHUB_OUTPUT}"
+            echo "website_changed=true" >> "${GITHUB_OUTPUT}"
+            echo "Empty diff: failing closed to full CI."
+            exit 0
+          fi
+          mode="website-docs"
+          website_changed="false"
+          while IFS= read -r file; do
+            [[ -z "${file}" ]] && continue
+            if [[ "${file}" =~ ^apps/website/ ]]; then
+              website_changed="true"
+            elif [[ "${file}" =~ ^docs/ || "${file}" =~ (^|/)README\.md$ || "${file}" =~ (^|/)AGENTS\.md$ || "${file}" == "LICENSE" ]]; then
+              :
+            else
+              echo "Non-website/docs file changed (${file}): running full CI."
+              mode="full"
+              break
+            fi
+          done <<< "${changed_files}"
+          echo "mode=${mode}" >> "${GITHUB_OUTPUT}"
+          echo "website_changed=${website_changed}" >> "${GITHUB_OUTPUT}"
+          echo "Selected CI mode=${mode}, website_changed=${website_changed}"
+
+  website-docs-check:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.mode == 'website-docs'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
+      options: --shm-size=2g
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/moon/registry
+            /opt/moon/cache
+            .mooncakes
+          key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+
+      - name: Update MoonBit registry index if uncached
+        run: |
+          if [ ! -d "${MOON_HOME}/registry/index" ]; then
+            moon update
+          fi
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Run docs, version, naming, and line-limit checks
+        run: |
+          bun run check:versions
+          bun run check:naming
+          bun run check:lines
+          bun run apps/website/scripts/check-docs.ts
+
+      - name: Build website and run Worker tests
+        if: needs.detect-changes.outputs.website_changed == 'true'
+        run: |
+          bun run build
+          bun test apps/website/tests/worker.test.ts
+          bun run website:prepare
+          bun run website:build
+          test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
+
   build-and-prepare:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.mode == 'full'
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
@@ -89,6 +196,7 @@ jobs:
           (cd examples/react-sdk && bun x tsc --noEmit)
           (cd examples/client-adapters/web-element && bun run typecheck && bun run build)
           test -f examples/client-adapters/web-element/dist/vanilla-demo.js
+          bun test apps/website/tests/worker.test.ts
           bun run apps/website/scripts/check-docs.ts
           bun run website:prepare
           bun run website:build
@@ -782,18 +890,62 @@ jobs:
           bun test tests/integration/p52-postgres-s3-redis.test.ts
 
   merge-and-qualify:
-    needs: [moon-tests, node-and-unit, quality-visual-chaos, browser-shards, collab-services-test, native-matrix]
+    needs: [detect-changes, website-docs-check, moon-tests, node-and-unit, quality-visual-chaos, browser-shards, collab-services-test, native-matrix]
+    if: always() && !cancelled()
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
     timeout-minutes: 10
     steps:
+      - name: Verify required gate results
+        env:
+          CI_MODE: ${{ needs.detect-changes.outputs.mode }}
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          WEBSITE_RESULT: ${{ needs.website-docs-check.result }}
+          MOON_RESULT: ${{ needs.moon-tests.result }}
+          NODE_RESULT: ${{ needs.node-and-unit.result }}
+          QUALITY_RESULT: ${{ needs.quality-visual-chaos.result }}
+          BROWSER_RESULT: ${{ needs.browser-shards.result }}
+          COLLAB_RESULT: ${{ needs.collab-services-test.result }}
+          NATIVE_RESULT: ${{ needs.native-matrix.result }}
+        run: |
+          set -euo pipefail
+          echo "detect-changes=${DETECT_RESULT} mode=${CI_MODE} website-docs-check=${WEBSITE_RESULT}"
+          if [[ "${DETECT_RESULT}" != "success" ]]; then
+            echo "ERROR: detect-changes did not succeed (${DETECT_RESULT})" >&2
+            exit 1
+          fi
+          if [[ "${CI_MODE}" == "website-docs" ]]; then
+            if [[ "${WEBSITE_RESULT}" != "success" ]]; then
+              echo "ERROR: website-docs-check did not succeed (${WEBSITE_RESULT})" >&2
+              exit 1
+            fi
+            echo "Fast-path website/docs gate passed; full core/browser/native suites skipped."
+            exit 0
+          fi
+          for pair in \
+            "moon-tests:${MOON_RESULT}" \
+            "node-and-unit:${NODE_RESULT}" \
+            "quality-visual-chaos:${QUALITY_RESULT}" \
+            "browser-shards:${BROWSER_RESULT}" \
+            "collab-services-test:${COLLAB_RESULT}" \
+            "native-matrix:${NATIVE_RESULT}"; do
+            name="${pair%%:*}"
+            res="${pair#*:}"
+            echo "  ${name}=${res}"
+            if [[ "${res}" != "success" ]]; then
+              echo "ERROR: required job ${name} did not succeed (${res})" >&2
+              exit 1
+            fi
+          done
+
       - uses: actions/checkout@v4
+        if: needs.detect-changes.outputs.mode == 'full'
         with:
           persist-credentials: false
           submodules: false
       - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: needs.detect-changes.outputs.mode == 'full' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
         with:
           method: "oidc"
@@ -802,20 +954,24 @@ jobs:
           env-slug: "prod"
           identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
+        if: needs.detect-changes.outputs.mode == 'full'
         with:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
           token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
+        if: needs.detect-changes.outputs.mode == 'full'
         with:
           pattern: browser-shard-*
           path: test-lab/.temp/shards
       - name: Install dependencies
+        if: needs.detect-changes.outputs.mode == 'full'
         run: |
           bun install --frozen-lockfile --ignore-scripts
           (cd test-lab && bun install --frozen-lockfile --ignore-scripts)
       - name: Verify full sharded browser completeness
+        if: needs.detect-changes.outputs.mode == 'full'
         run: |
           cd test-lab
           bun tools/merge-shards.ts .temp/merged-browser .temp/shards/browser-shard-*

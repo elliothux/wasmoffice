@@ -4,8 +4,8 @@ Applies to `apps/website/**` and supplements the root `AGENTS.md`.
 
 ## Site & Locale
 - Canonical origin is `https://wasmoffice.dev`. URL is the sole locale authority.
-- Phase 1 ships Simplified Chinese only (`/zh/`, `/zh/examples/`, `/zh/playground/`, `/zh/docs/`), with `/` redirecting to `/zh/`. Keep centralized `src/i18n/` modules so `en`, `ja`, `ko`, and `es` can be added later without moving Chinese routes.
-- Do not fabricate benchmarks or present planned features (Go/Rust/Python/Swift bindings, AI review, collaboration, CLI) as already released.
+- Marketing, examples, and playground ship five locales (`en`, `zh`, `ja`, `ko`, `es`); docs ship `en` and `zh` (other locales fall back to `/en/docs/`). Root `/` redirects using `wasmoffice_locale` cookie and `Accept-Language`.
+- Do not fabricate benchmarks or present unpublished/planned features as already released. Version `0.0.5` includes published npm packages, standalone CLI, collaboration, and 9 language bindings (Go vanity `wasmoffice.dev/sdk` resolves tagged releases from `v0.0.6+`).
 
 ## Architecture & Operations
 - Astro + Starlight render static pages and docs; React islands handle interactive demos, examples, and playground.

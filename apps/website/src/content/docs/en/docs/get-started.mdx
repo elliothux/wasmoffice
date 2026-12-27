@@ -17,6 +17,9 @@ npm install --save-exact @wasmoffice/node@0.0.5
 npm install --save-exact @wasmoffice/react@0.0.5 @wasmoffice/ui@0.0.5 @wasmoffice/wasm@0.0.5
 npm install react@^19.0.0 react-dom@^19.0.0
 
+# Vue / Svelte / Solid / Vanilla JS Custom Element
+npm install --save-exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+
 # Optional real-time collaboration SDKs
 npm install --save-exact @wasmoffice/collaboration@0.0.5 @wasmoffice/collaboration-server@0.0.5
 ```
@@ -31,7 +34,7 @@ bun run build
 bun run pack:sdk
 ```
 
-`bun run pack:sdk` audits and writes 16 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
+`bun run pack:sdk` audits and writes 17 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
 
 Point your `@wasmoffice/*` dependencies and `overrides` in `package.json` to the same tarball set, then install with your package manager:
 
@@ -110,3 +113,23 @@ try {
 ```
 
 Continue to [React SDK](/en/docs/sdks/react/), [Node.js SDK](/en/docs/sdks/node/), or browse [Interactive Examples & Source](/en/examples/).
+
+## 6. Native CLI & Multi-Language Bindings
+
+Standalone native CLI packages and all 9 non-JavaScript language bindings are published at `0.0.5`:
+
+```sh
+# Standalone CLI (Homebrew; Scoop/Winget/.deb/.rpm also available on GitHub Releases)
+brew install elliothux/tap/wasmoffice
+
+# Language bindings
+pip install wasmoffice                                            # Python
+cargo add wasmoffice                                              # Rust
+dotnet add package WasmOffice                                     # .NET 8+
+dart pub add wasmoffice                                           # Dart
+gem install wasmoffice                                            # Ruby
+# Elixir (mix.exs): {:wasmoffice, "~> 0.0.5"}
+# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.5")
+# Swift (SPM):      https://wasmoffice.dev/wasmoffice.git
+# Go:               github.com/elliothux/wasmoffice/bindings/go@v0.0.5 (vanity wasmoffice.dev/sdk from v0.0.6+)
+```

@@ -32,11 +32,11 @@ P16 的计算、透视和视图状态由 XLSX 核心管理。Web 宿主传递拆
 | P1 兼容与性能 | 扩大真实文件、格式变体、复杂排版、公式与效果覆盖，改善大文件交互和资源占用 | 基于功能差距和实测瓶颈优化，不先建性能平台或扩大浏览器矩阵 |
 | P2 次要与外围能力 | AI 集成、协作、Diff、外部服务及次要平台接入 | 保留在完整目标中，独立于 P0/P1 交付；本地批注和修订编辑属于 P0 |
 
-“功能优先级 P0/P1/P2”与“阶段 P0–P52”是两套标记。已完成阶段保留编号，待实现阶段按实施顺序编号；阶段顺序和任务归属只在[路线图](roadmap.md)维护。当前格式支持见[格式合同](formats.md)。
+“功能优先级 P0/P1/P2”与“阶段 P0–P55”是两套标记。已完成阶段保留编号，待实现阶段按实施顺序编号；阶段顺序和任务归属只在[路线图](roadmap.md)维护。当前格式支持见[格式合同](formats.md)。
 
 ### 首版 SDK 与公开接口
 
-首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。npm 已发布 16 包 `0.0.4`（见[发布说明](../releases/0.0.4.md)；上一基线为 14 包 `0.0.3`，见[`0.0.3` 发布说明](../releases/0.0.3.md)）。版本、外部消费验证与其他渠道归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
+首版 Node.js 与 React SDK 本地归档交付实现已就绪（具体覆盖与待补专项见各阶段文档）：[P20 目录和包边界](../implemented/p20-sdk-package-boundaries.md)、[P21 协议和类型生成](../implemented/p21-typed-command-protocol.md)、[P22 Node.js](../implemented/p22-node-sdk.md)、[P23 React](../implemented/p23-web-commands-and-react.md) 与 [P24 独立消费](../implemented/p24-sdk-local-delivery.md)。npm 已发布 17 包 `0.0.5`（见[发布说明](../releases/0.0.5.md)；上一基线为 16 包 `0.0.4`，见[`0.0.4` 发布说明](../releases/0.0.4.md)）；全平台 16 渠道见 [P54](../implemented/p54-full-platform-distribution.md)。版本与外部消费验证归 [P30](../p30-sdk-distribution.md)。现有调用见[开发说明](development.md)。
 
 `0.0.2` 已随统一接口交付 [P26 通用入口](../implemented/p26-unified-document-api.md)、[P27 无 DOM 绘制](../implemented/p27-headless-rendering.md)、[P28 结构化读取与跨端定位](../implemented/p28-structured-extraction.md)及 [P29 运行时探测与嵌入防护](../implemented/p29-runtime-embedding.md)（浏览器验收仍限 Chrome/Chromium；WebView2/Safari/WKWebView 未测）。
 
