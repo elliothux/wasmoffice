@@ -55,7 +55,8 @@ let p26_p28_handlers : Map[
     if max_bytes is Some(limit) && limit < 0 {
       @failure.reject("invalid-operation", "maxBytes must be non-negative")
     }
-    let image = match context.images.get_by_identity(command.key) {
+    let (width, height, rgba) = match
+      context.images.get_by_identity(command.key) {
       Some(resource) => {
         if max_bytes is Some(limit) &&
           !resource.identity.has_prefix("unavailable:") &&
@@ -70,76 +71,40 @@ let p26_p28_handlers : Map[
           )
         }
         if !resource.rgba.is_empty() {
-          resource
+          (resource.width, resource.height, resource.rgba)
         } else {
           let key = context.images
             .source_key(command.key)
             .unwrap_or(command.key)
-          let (_, prepared) = session.prepare_image(
-            key,
-            context.images,
-            max_bytes?,
-          )
-          match prepared {
-            Some(res) => res
-            None =>
-              if context.images.has_pixels(key) {
-                context.images.get(key)
-              } else {
-                @failure.reject(
-                  "unsupported-image",
-                  "Image cannot be decoded to RGBA",
-                  part=key,
-                )
-              }
-          }
+          session.decode_image_rgba(key, max_bytes?)
         }
       }
       None => {
         let key = context.images.source_key(command.key).unwrap_or(command.key)
-        let (_, prepared) = session.prepare_image(
-          key,
-          context.images,
-          max_bytes?,
-        )
-        match prepared {
-          Some(resource) => resource
-          None =>
-            if context.images.has_pixels(key) {
-              context.images.get(key)
-            } else {
-              @failure.reject(
-                "unsupported-image",
-                "Image cannot be decoded to RGBA",
-                part=key,
-              )
-            }
-        }
+        session.decode_image_rgba(key, max_bytes?)
       }
     }
-    if max_bytes is Some(limit) &&
-      image.rgba.length().to_int64() > limit.to_int64() {
+    if max_bytes is Some(limit) && rgba.length().to_int64() > limit.to_int64() {
       @failure.reject(
         "limit-exceeded",
         "Decoded image exceeds maxBytes budget",
         part=command.key,
       )
     }
-    guard !image.rgba.is_empty() &&
-      image.width > 0 &&
-      image.height > 0 &&
-      image.width.to_int64() * image.height.to_int64() * 4L ==
-      image.rgba.length().to_int64() else {
+    guard !rgba.is_empty() &&
+      width > 0 &&
+      height > 0 &&
+      width.to_int64() * height.to_int64() * 4L == rgba.length().to_int64() else {
       @failure.reject(
         "unsupported-image",
         "Image has no decoded RGBA pixels",
         part=command.key,
       )
     }
-    let slot = context.output.add(image.rgba)
+    let slot = context.output.add(rgba)
     let result : @proto.DecodePptxImageResult = {
-      width: image.width,
-      height: image.height,
+      width,
+      height,
       bytes: { slot, },
     }
     ToJson::to_json(result)

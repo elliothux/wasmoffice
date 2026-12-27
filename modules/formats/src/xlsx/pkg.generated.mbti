@@ -767,6 +767,7 @@ pub fn Session::create(@archive.Budget, date? : String?, random_seed? : Bytes?) 
 pub fn Session::create_content(Array[ContentSheet], @archive.Budget, @layout.TextProbe, Map[String, String]) -> Self raise @failure.Failure
 pub fn Session::create_pivot(Self, Int32, String, String, String, PivotSettings) -> @json.Json raise @failure.Failure
 pub fn Session::current_revision(Self) -> Int32 raise @failure.Failure
+pub fn Session::decode_picture_rgba(Self, Int32, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
 pub fn Session::delete_chart(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure
 pub fn Session::delete_custom_object(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::delete_picture(Self, Int32, String, String, @layout.TextProbe, Map[String, String]) -> @json.Json raise @failure.Failure

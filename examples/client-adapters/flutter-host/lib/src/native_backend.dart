@@ -5,24 +5,24 @@ import 'package:wasmoffice/wasmoffice.dart';
 import 'geometry.dart';
 import 'session_isolate.dart';
 
-/// Real native backend backed by `bindings/dart` (`WasmofficeEngine` /
-/// `WasmofficeSession`) strictly confined to the background [Isolate].
-class WasmofficeNativeBackend implements IsolateSessionBackend {
-  WasmofficeNativeBackend({this.libraryPath});
+/// Real native backend backed by `bindings/dart` (`WasmOfficeEngine` /
+/// `WasmOfficeSession`) strictly confined to the background [Isolate].
+class WasmOfficeNativeBackend implements IsolateSessionBackend {
+  WasmOfficeNativeBackend({this.libraryPath});
 
   final String? libraryPath;
-  WasmofficeEngine? _engine;
-  WasmofficeSession? _session;
-  WasmofficeFormat? _format;
+  WasmOfficeEngine? _engine;
+  WasmOfficeSession? _session;
+  WasmOfficeFormat? _format;
   int _revision = 0;
 
   @override
   int get revision => _revision;
 
-  WasmofficeEngine _ensureEngine() =>
-      _engine ??= WasmofficeEngine.open(libraryPath: libraryPath);
+  WasmOfficeEngine _ensureEngine() =>
+      _engine ??= WasmOfficeEngine.open(libraryPath: libraryPath);
 
-  WasmofficeSession _requireSession() {
+  WasmOfficeSession _requireSession() {
     final s = _session;
     if (s == null || s.isClosed) {
       throw StateError('No active native document session');
@@ -30,16 +30,16 @@ class WasmofficeNativeBackend implements IsolateSessionBackend {
     return s;
   }
 
-  static WasmofficeFormat _parseFormat(String format) {
+  static WasmOfficeFormat _parseFormat(String format) {
     switch (format.toLowerCase()) {
       case 'docx':
-        return WasmofficeFormat.docx;
+        return WasmOfficeFormat.docx;
       case 'xlsx':
-        return WasmofficeFormat.xlsx;
+        return WasmOfficeFormat.xlsx;
       case 'pptx':
-        return WasmofficeFormat.pptx;
+        return WasmOfficeFormat.pptx;
       case 'pdf':
-        return WasmofficeFormat.pdf;
+        return WasmOfficeFormat.pdf;
       default:
         throw ArgumentError.value(format, 'format', 'Unsupported format');
     }
@@ -88,26 +88,26 @@ class WasmofficeNativeBackend implements IsolateSessionBackend {
     final fmt = _format;
     final Map<String, Object?> req;
     switch (fmt) {
-      case WasmofficeFormat.pdf:
+      case WasmOfficeFormat.pdf:
         req = <String, Object?>{
           'operation': 'pdfPageGeometryIndex',
           'revision': _revision,
           'page': page,
         };
-      case WasmofficeFormat.docx:
+      case WasmOfficeFormat.docx:
         req = <String, Object?>{
           'operation': 'docxPageGeometryIndex',
           'revision': _revision,
           'layoutId': 0,
           'page': page,
         };
-      case WasmofficeFormat.pptx:
+      case WasmOfficeFormat.pptx:
         req = <String, Object?>{
           'operation': 'pptxPageGeometryIndex',
           'revision': _revision,
           'page': page,
         };
-      case WasmofficeFormat.xlsx:
+      case WasmOfficeFormat.xlsx:
         req = <String, Object?>{
           'operation': 'xlsxPageGeometryIndex',
           'revision': _revision,
@@ -151,13 +151,13 @@ class WasmofficeNativeBackend implements IsolateSessionBackend {
     final fmt = _format;
     final Map<String, Object?> req;
     switch (fmt) {
-      case WasmofficeFormat.docx:
+      case WasmOfficeFormat.docx:
         req = const <String, Object?>{'operation': 'saveDocx'};
-      case WasmofficeFormat.xlsx:
+      case WasmOfficeFormat.xlsx:
         req = const <String, Object?>{'operation': 'saveXlsx'};
-      case WasmofficeFormat.pptx:
+      case WasmOfficeFormat.pptx:
         req = <String, Object?>{'operation': 'savePptx', 'revision': revision};
-      case WasmofficeFormat.pdf:
+      case WasmOfficeFormat.pdf:
         req = <String, Object?>{'operation': 'savePdf', 'revision': revision};
       default:
         throw StateError('Cannot save session of format $fmt');

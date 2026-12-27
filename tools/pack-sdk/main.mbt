@@ -14,13 +14,13 @@ async fn read_release_meta(repo : String) -> (String, Int32) {
 ///|
 let scoped_packages : Array[String] = [
   "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
-  "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice",
-  "collaboration", "collaboration-server",
+  "web-element", "ai-review", "agent-core", "agent-mcp", "copilot",
+  "dsh-wasmoffice", "collaboration", "collaboration-server",
 ]
 
 ///|
 let packages_with_notice : Array[String] = [
-  "wasm", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react",
+  "wasm", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
 ]
 
 ///|
@@ -664,7 +664,24 @@ async fn main {
       sdk_version,
     )
     for rel in export_paths {
-      guard file_set.contains(rel) else {
+      let matched = if rel.find("*") is Some(star) {
+        let prefix = rel[:star]
+        let suffix = rel[star + 1:]
+        let mut hit = false
+        for file, _ in file_set {
+          if file.has_prefix(prefix) && file.has_suffix(suffix) {
+            let mid_len = file.length() - prefix.length() - suffix.length()
+            if mid_len > 0 {
+              hit = true
+              break
+            }
+          }
+        }
+        hit
+      } else {
+        file_set.contains(rel)
+      }
+      guard matched else {
         fail("\{tarball_name} export target missing from archive: \{rel}")
       }
     }
@@ -771,21 +788,21 @@ async fn main {
         "dependencies": { "@wasmoffice/node": file_map["@wasmoffice/node"] },
         "overrides": Json(node_mapping),
         "peerDependencies": {},
-        "notes": "Requires Node.js >=26.0.0 ESM. No React, DOM, browser Worker, or devtools required.",
+        "notes": "Requires Node.js >=24.0.0 ESM. No React, DOM, browser Worker, or devtools required.",
       },
       "react": {
         "dependencies": {
           "@wasmoffice/react": file_map["@wasmoffice/react"],
           "@wasmoffice/ui": file_map["@wasmoffice/ui"],
           "@wasmoffice/wasm": file_map["@wasmoffice/wasm"],
-          "react": "19.3.1",
-          "react-dom": "19.3.1",
+          "react": "^19.0.0",
+          "react-dom": "^19.0.0",
         },
         "overrides": Json(react_mapping),
         "peerDependencies": {
           "@wasmoffice/ui": sdk_version,
-          "react": "19.3.1",
-          "react-dom": "19.3.1",
+          "react": "^19.0.0",
+          "react-dom": "^19.0.0",
         },
         "notes": "Run `wasmoffice-assets copy --out public/wasmoffice` to serve verified static assets locally.",
       },

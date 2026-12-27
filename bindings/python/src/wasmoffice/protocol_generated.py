@@ -8539,6 +8539,7 @@ class ImagePdfRequest(_WireModel):
     key: str
     size: PdfImageSize | _UnsetType = UNSET
     max_bytes: int | _UnsetType = UNSET
+    require_rgba: bool | _UnsetType = UNSET
 
     def to_dict(self) -> dict[str, object]:
         out: dict[str, object] = {}
@@ -8548,6 +8549,8 @@ class ImagePdfRequest(_WireModel):
             out["size"] = _to_wire(self.size)
         if not isinstance(self.max_bytes, _UnsetType):
             out["maxBytes"] = _to_wire(self.max_bytes)
+        if not isinstance(self.require_rgba, _UnsetType):
+            out["requireRgba"] = _to_wire(self.require_rgba)
         return out
 
 

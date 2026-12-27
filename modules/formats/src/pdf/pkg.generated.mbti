@@ -713,7 +713,7 @@ pub fn PdfSession::extract_pages(Self, Int32, Array[String]) -> Bytes raise @fai
 pub fn PdfSession::extract_signature_material(Self, Int32, signature_id? : String?, index? : Int32?, digest_only? : Bool, max_bytes? : Int32) -> PdfSignatureMaterial raise @failure.Failure
 pub fn PdfSession::field_design(Self, Int32, String) -> PdfFieldDesignQuery raise @failure.Failure
 pub fn PdfSession::hit(Self, Int32, Double, Double) -> PdfHit raise @failure.Failure
-pub fn PdfSession::image(Self, Int32, String, @layout.Images, size? : (Int32, Int32)?, max_bytes? : Int32) -> (String, Bytes, Int32, Int32, Bool) raise @failure.Failure
+pub fn PdfSession::image(Self, Int32, String, @layout.Images, size? : (Int32, Int32)?, max_bytes? : Int32, require_rgba? : Bool) -> (String, Bytes, Int32, Int32, Bool) raise @failure.Failure
 pub fn PdfSession::insert_blank(Self, Int32, Int32, Double, Double) -> @json.Json raise @failure.Failure
 pub fn PdfSession::insert_pages(Self, Int32, Bytes, Array[String], Int32, replace? : Array[String]) -> @json.Json raise @failure.Failure
 pub fn PdfSession::inspect_full(Self) -> @json.Json

@@ -11,8 +11,10 @@
 ```sh
 wasmoffice-collaboration check --config ./office.json
 wasmoffice-collaboration serve --config ./office.json
+# Build your own image from the reference packages/collaboration-server/Dockerfile
+docker build -f packages/collaboration-server/Dockerfile -t my-wasmoffice-collaboration:local .
 docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/office.json:/etc/office.json:ro" \
-  -v office-data:/data wasmoffice/collaboration-server:VERSION serve --config /etc/office.json
+  -v office-data:/data my-wasmoffice-collaboration:local serve --config /etc/office.json
 ```
 
 ```json

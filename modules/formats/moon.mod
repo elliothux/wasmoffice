@@ -1,6 +1,6 @@
 name = "wasmoffice/formats"
 
-version = "0.0.2"
+version = "0.0.5"
 
 license = "Apache-2.0"
 
@@ -13,10 +13,10 @@ source = "src"
 preferred_target = "wasm-gc"
 
 import {
-  "wasmoffice/core@0.0.2",
+  "wasmoffice/core@0.0.5",
   "wasmoffice/pdflite@0.3.8",
   "wasmoffice/image@0.2.1",
-  "wasmoffice/layout@0.0.2",
+  "wasmoffice/layout@0.0.5",
   "moonbit-community/flate@0.8.5",
   "moonbitlang/x@0.5.9",
   "moonbit-community/ucd@0.5.2",

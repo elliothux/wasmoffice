@@ -6770,6 +6770,8 @@ pub struct ImagePdfRequest {
     pub size: Option<PdfImageSize>,
     #[serde(rename = "maxBytes", default, skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<i32>,
+    #[serde(rename = "requireRgba", default, skip_serializing_if = "Option::is_none")]
+    pub require_rgba: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

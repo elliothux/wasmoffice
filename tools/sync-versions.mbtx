@@ -1,0 +1,475 @@
+----
+import {
+  "moonbitlang/async@0.22.4",
+  "moonbitlang/async@0.22.4/fs",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let public_npm_packages : Array[String] = [
+  "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
+  "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
+  "collaboration-server",
+]
+
+///|
+let moon_modules : Array[String] = [
+  "core", "protocol", "importers", "collaboration", "layout", "formats", "sdk", "bridge",
+  "ffi-wasm", "ffi-native",
+]
+
+///|
+let rust_crates : Array[String] = [
+  "wasmoffice", "wasmoffice-sys", "wasmoffice-host", "wasmoffice-raster", "wasmoffice-cli",
+]
+
+///|
+let dotnet_rids : Array[String] = [
+  "linux-x64", "linux-arm64", "osx-arm64", "win-x64",
+]
+
+///|
+let naming_roots : Array[String] = [
+  "packages", "modules", "native", "bindings", "examples", "apps/website/src", "tools",
+]
+
+///|
+let naming_ignored_dirs : Array[String] = [
+  ".git", ".temp", "node_modules", ".mooncakes", "_build", "dist", "target", "bin",
+  "obj", ".dart_tool", ".elixir_ls", "deps", "priv",
+]
+
+///|
+fn replace_between(
+  content : String,
+  prefix : String,
+  suffix : String,
+  new_val : String,
+) -> (String, Bool) {
+  guard content.find(prefix) is Some(start_idx) else { return (content, false) }
+  let val_start = start_idx + prefix.length()
+  guard content[val_start:].find(suffix) is Some(rel_end) else {
+    return (content, false)
+  }
+  let val_end = val_start + rel_end
+  let current = content[val_start:val_end].to_owned()
+  if current == new_val {
+    return (content, true)
+  }
+  let out = StringBuilder()
+  out.write_string(content[:val_start].to_owned())
+  out.write_string(new_val)
+  out.write_string(content[val_end:].to_owned())
+  (out.to_string(), true)
+}
+
+///|
+fn replace_all_line_prefix(
+  content : String,
+  prefix : String,
+  new_val : String,
+  suffix : String,
+) -> (String, Int32) {
+  let out = StringBuilder()
+  let lines = content.split("\n").collect()
+  let mut count = 0
+  for i, line in lines {
+    let s = line.to_owned()
+    let trimmed = s.trim_start()
+    if trimmed.has_prefix(prefix) {
+      let lead_len = s.length() - trimmed.length()
+      let lead = s[:lead_len].to_owned()
+      let rest = trimmed[prefix.length():].to_owned()
+      if rest.find(suffix) is Some(end_idx) {
+        out.write_string(lead)
+        out.write_string(prefix)
+        out.write_string(new_val)
+        out.write_string(rest[end_idx:].to_owned())
+        count += 1
+      } else {
+        out.write_string(s)
+      }
+    } else {
+      out.write_string(s)
+    }
+    if i + 1 < lines.length() {
+      out.write_char('\n')
+    }
+  }
+  (out.to_string(), count)
+}
+
+///|
+fn replace_moon_mod_imports(content : String, version : String) -> String {
+  let out = StringBuilder()
+  let lines = content.split("\n").collect()
+  for i, line in lines {
+    let s = line.to_owned()
+    let mut replaced = false
+    for mod_name in moon_modules {
+      let token = "\"wasmoffice/\{mod_name}@"
+      if s.find(token) is Some(idx) {
+        let ver_start = idx + token.length()
+        if s[ver_start:].find("\"") is Some(rel_end) {
+          out.write_string(s[:ver_start].to_owned())
+          out.write_string(version)
+          out.write_string(s[ver_start + rel_end:].to_owned())
+          replaced = true
+          break
+        }
+      }
+    }
+    if !replaced {
+      out.write_string(s)
+    }
+    if i + 1 < lines.length() {
+      out.write_char('\n')
+    }
+  }
+  out.to_string()
+}
+
+///|
+fn replace_package_json_versions(
+  content : String,
+  version : String,
+) -> (String, Bool) {
+  let (next, found) = replace_between(content, "\"version\": \"", "\"", version)
+  if !found {
+    return (content, false)
+  }
+  let out = StringBuilder()
+  let lines = next.split("\n").collect()
+  for i, line in lines {
+    let s = line.to_owned()
+    let trimmed = s.trim_start()
+    if trimmed.has_prefix("\"@wasmoffice/") && !s.contains("workspace:") {
+      let (updated, _) = replace_between(s, "\": \"", "\"", version)
+      out.write_string(updated)
+    } else {
+      out.write_string(s)
+    }
+    if i + 1 < lines.length() {
+      out.write_char('\n')
+    }
+  }
+  (out.to_string(), true)
+}
+
+///|
+fn replace_cargo_crate_deps(content : String, version : String) -> String {
+  let out = StringBuilder()
+  let lines = content.split("\n").collect()
+  for i, line in lines {
+    let s = line.to_owned()
+    let mut is_wo_dep = false
+    for crate_name in rust_crates {
+      if s.trim_start().has_prefix("\{crate_name} = {") ||
+        s.trim_start().has_prefix("\{crate_name} = \"") {
+        is_wo_dep = true
+        break
+      }
+    }
+    if is_wo_dep && s.contains("version = \"=") {
+      let (updated, _) = replace_between(s, "version = \"=", "\"", version)
+      out.write_string(updated)
+    } else {
+      out.write_string(s)
+    }
+    if i + 1 < lines.length() {
+      out.write_char('\n')
+    }
+  }
+  out.to_string()
+}
+
+///|
+async fn sync_file(
+  path : String,
+  write_mode : Bool,
+  mismatches : Array[String],
+  transform : (String) -> (String, Bool),
+) -> Unit {
+  if !@fs.exists(path) {
+    mismatches.push("missing file: \{path}")
+    return
+  }
+  let original = @fs.read_file(path).text()
+  let (updated, ok) = transform(original)
+  if !ok {
+    mismatches.push("pattern not found: \{path}")
+    return
+  }
+  if updated != original {
+    if write_mode {
+      @fs.write_file(path, updated)
+      println("updated \{path}")
+    } else {
+      mismatches.push("version mismatch: \{path}")
+    }
+  }
+}
+
+///|
+async fn scan_naming(dir : String, violations : Array[String]) -> Unit {
+  if !@fs.exists(dir) {
+    return
+  }
+  let entries = @fs.readdir(dir)
+  entries.sort()
+  for name in entries {
+    if name.contains("Wasmoffice") {
+      violations.push("\{dir}/\{name}: filename contains 'Wasmoffice'")
+    }
+    let path = "\{dir}/\{name}"
+    match @fs.kind(path, follow_symlink=false) {
+      Directory =>
+        if !naming_ignored_dirs.contains(name) {
+          scan_naming(path, violations)
+        }
+      Regular => {
+        if name.contains(".generated.") ||
+          name.has_suffix(".png") ||
+          name.has_suffix(".jpg") ||
+          name.has_suffix(".ttf") ||
+          name.has_suffix(".wasm") ||
+          name.has_suffix(".so") ||
+          name.has_suffix(".a") ||
+          name.has_suffix(".dylib") ||
+          name.has_suffix(".dll") ||
+          name.has_suffix(".lib") ||
+          name.has_suffix(".tgz") ||
+          name.has_suffix(".zip") ||
+          name.has_suffix(".gz") ||
+          name.has_suffix(".jar") ||
+          name.has_suffix(".nupkg") ||
+          name.has_suffix(".gem") ||
+          name.has_suffix(".whl") ||
+          name.has_suffix(".pdf") ||
+          name.has_suffix(".docx") ||
+          name.has_suffix(".xlsx") ||
+          name.has_suffix(".pptx") {
+          continue
+        }
+        if path == "tools/sync-versions.mbtx" {
+          continue
+        }
+        let text = @fs.read_file(path).text() catch { _ => continue }
+        if text.contains("Wasmoffice") {
+          let lines = text.split("\n").collect()
+          for idx, line in lines {
+            if line.to_owned().contains("Wasmoffice") {
+              violations.push("\{path}:\{idx + 1}: contains 'Wasmoffice'")
+              break
+            }
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let write_mode = args.contains("--write")
+  let check_naming = args.contains("--check-naming")
+  if check_naming {
+    let violations : Array[String] = []
+    for root in naming_roots {
+      scan_naming(root, violations)
+    }
+    if !violations.is_empty() {
+      for v in violations {
+        println(v)
+      }
+      fail("Found \{violations.length()} legacy 'Wasmoffice' reference(s)")
+    }
+    println("Naming check passed: zero legacy 'Wasmoffice' references.")
+    return
+  }
+
+  guard @fs.read_file("sdk-release.json").json()
+    is { "version": String(version), "abi": Number(abi_num, ..), .. } else {
+    fail("sdk-release.json must contain string version and numeric abi")
+  }
+  let abi = abi_num.to_int().to_string()
+  let mismatches : Array[String] = []
+
+  for pkg in public_npm_packages {
+    sync_file("packages/\{pkg}/package.json", write_mode, mismatches, c => {
+      replace_package_json_versions(c, version)
+    })
+  }
+  sync_file("apps/website/package.json", write_mode, mismatches, c => {
+    replace_between(c, "\"version\": \"", "\"", version)
+  })
+
+  for mod_name in moon_modules {
+    sync_file("modules/\{mod_name}/moon.mod", write_mode, mismatches, c => {
+      let (v, ok) = replace_between(c, "version = \"", "\"", version)
+      if !ok {
+        (c, false)
+      } else {
+        (replace_moon_mod_imports(v, version), true)
+      }
+    })
+  }
+
+  sync_file("modules/bridge/src/common/abi.mbt", write_mode, mismatches, c => {
+    replace_between(c, "pub const SdkVersion : String = \"", "\"", version)
+  })
+  sync_file(
+    "modules/ffi-native/src/capi/wasmoffice_capi.c",
+    write_mode,
+    mismatches,
+    c => replace_between(c, "static char g_sdk_version[64] = \"", "\"", version),
+  )
+  sync_file("native/Cargo.toml", write_mode, mismatches, c => {
+    let (next, count) = replace_all_line_prefix(
+      c, "version = \"", version, "\"",
+    )
+    (next, count >= 1)
+  })
+  for crate_name in rust_crates {
+    sync_file(
+      "native/crates/\{crate_name}/Cargo.toml",
+      write_mode,
+      mismatches,
+      c => (replace_cargo_crate_deps(c, version), true),
+    )
+  }
+
+  // Python
+  sync_file("bindings/python/pyproject.toml", write_mode, mismatches, c => {
+    replace_between(c, "version = \"", "\"", version)
+  })
+  sync_file(
+    "bindings/python/src/wasmoffice/__init__.py",
+    write_mode,
+    mismatches,
+    c => replace_between(c, "__version__ = \"", "\"", version),
+  )
+  sync_file(
+    "bindings/python/src/wasmoffice/_native.py",
+    write_mode,
+    mismatches,
+    c => {
+      replace_between(c, "EXPECTED_SDK_VERSION: Final[str] = \"", "\"", version)
+    },
+  )
+
+  // .NET
+  sync_file("bindings/dotnet/WasmOffice.csproj", write_mode, mismatches, c => {
+    replace_between(c, "<Version>", "</Version>", version)
+  })
+  for rid in dotnet_rids {
+    sync_file(
+      "bindings/dotnet/native/WasmOffice.Native.\{rid}/WasmOffice.Native.\{rid}.csproj",
+      write_mode,
+      mismatches,
+      c => replace_between(c, "<Version>", "</Version>", version),
+    )
+  }
+  sync_file("bindings/dotnet/WasmOfficeNative.cs", write_mode, mismatches, c => {
+    let (c1, ok1) = replace_between(
+      c, "public const string ExpectedSdkVersion = \"", "\"", version,
+    )
+    let (c2, ok2) = replace_between(
+      c1, "public const int ExpectedAbiVersion = ", ";", abi,
+    )
+    (c2, ok1 && ok2)
+  })
+
+  // Go
+  sync_file("bindings/go/wasmoffice.go", write_mode, mismatches, c => {
+    let (c1, ok1) = replace_between(c, "ExpectedSDKVersion = \"", "\"", version)
+    let (c2, ok2) = replace_between(
+      c1, "ExpectedABIVersion int32 = ", "\n", abi,
+    )
+    (c2, ok1 && ok2)
+  })
+
+  // Java
+  sync_file("bindings/java/pom.xml", write_mode, mismatches, c => {
+    replace_between(c, "  <version>", "</version>", version)
+  })
+  sync_file(
+    "bindings/java/src/main/java/dev/wasmoffice/WasmOfficeEngine.java",
+    write_mode,
+    mismatches,
+    c => {
+      let (c1, ok1) = replace_between(
+        c, "public static final String EXPECTED_SDK_VERSION = \"", "\"", version,
+      )
+      let (c2, ok2) = replace_between(
+        c1, "public static final int EXPECTED_ABI_VERSION = ", ";", abi,
+      )
+      (c2, ok1 && ok2)
+    },
+  )
+
+  // Dart
+  sync_file("bindings/dart/pubspec.yaml", write_mode, mismatches, c => {
+    replace_between(c, "version: ", "\n", version)
+  })
+  sync_file("bindings/dart/lib/src/native_abi.dart", write_mode, mismatches, c => {
+    let (c1, ok1) = replace_between(
+      c, "const String kExpectedSdkVersion = '", "'", version,
+    )
+    let (c2, ok2) = replace_between(
+      c1, "const int kExpectedAbiVersion = ", ";", abi,
+    )
+    (c2, ok1 && ok2)
+  })
+  sync_file("bindings/dart/hook/build.dart", write_mode, mismatches, c => {
+    replace_between(c, "const String sdkVersion = '", "'", version)
+  })
+
+  // Swift
+  sync_file(
+    "bindings/swift/Sources/WasmOffice/WasmOffice.swift",
+    write_mode,
+    mismatches,
+    c => {
+      let (c1, ok1) = replace_between(
+        c, "public static let expectedSDKVersion: String = \"", "\"", version,
+      )
+      let (c2, ok2) = replace_between(
+        c1, "public static let expectedABIVersion: Int32 = ", "\n", abi,
+      )
+      (c2, ok1 && ok2)
+    },
+  )
+
+  // Ruby
+  sync_file("bindings/ruby/lib/wasmoffice/version.rb", write_mode, mismatches, c => {
+    let (c1, ok1) = replace_between(c, "VERSION = \"", "\"", version)
+    let (c2, ok2) = replace_between(c1, "ABI_VERSION = ", "\n", abi)
+    (c2, ok1 && ok2)
+  })
+
+  // Elixir
+  sync_file("bindings/elixir/mix.exs", write_mode, mismatches, c => {
+    replace_between(c, "@version \"", "\"", version)
+  })
+  sync_file("bindings/elixir/lib/wasm_office.ex", write_mode, mismatches, c => {
+    let (c1, ok1) = replace_between(
+      c, "@expected_sdk_version \"", "\"", version,
+    )
+    let (c2, ok2) = replace_between(c1, "@expected_abi_version ", "\n", abi)
+    (c2, ok1 && ok2)
+  })
+
+  if !mismatches.is_empty() {
+    for m in mismatches {
+      println(m)
+    }
+    fail(
+      "Version sync check failed with \{mismatches.length()} issue(s) (expected \{version}, ABI \{abi})",
+    )
+  }
+  println("Version sync OK: \{version} (ABI \{abi})")
+}

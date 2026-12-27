@@ -1,14 +1,21 @@
 # @wasmoffice/dsh-wasmoffice
 
-Decoupled DSH plugin adapter bridging WasmOffice tool catalogs, delayed-disclosure skill routing, and reviewable approvals.
+Local-first Office suite for DeepSeek Harness (DSH): open, preview, edit, and save **DOCX, XLSX, PPTX, and PDF** files in the standardized right-sidebar tab, with live agent updates.
+
+## Supported Formats
+
+- **DOCX**: Rich text, tables, comments, and tracked edits.
+- **XLSX**: Spreadsheets, formula evaluation, and charts.
+- **PPTX**: Slides with live page-by-page draft preview, editing, and visual assets.
+- **PDF**: Reading, annotations, forms, and redaction.
 
 ## Highlights
 
-- **Shared agent core**: Delegates tool schemas, policy enforcement, skill frontmatter parsing, and receipt verification to `@wasmoffice/agent-core`.
-- **Delayed-disclosure routing**: Registers approved skills ordered by ascending `routeRank` and loads full skill bodies only when requested.
-- **Cordis bundle metadata**: Ships `cordis.patch.yml` alongside compiled ESM outputs and type declarations for DSH host integration.
+- **Right-sidebar preview & edit**: Open workspace documents in standardized DSH tabs with format icons, switch between Preview and Edit, and save changes atomically back to the workspace.
+- **Agent tools & skills**: Exposes structured Office tools and delayed-disclosure skills (`office`, `office-docx`, `office-xlsx`, `office-pptx`, `wasmoffice-slides`) backed by `@wasmoffice/agent-core` and `@wasmoffice/agent-mcp`.
+- **Zero external runtime**: Runs on WasmOffice's local MoonBit/WasmGC engine with no headless browser or remote transcoding services.
 
-## Documentation
+## Links
 
 - [WasmOffice Documentation](https://wasmoffice.dev/)
 - [Source Repository](https://github.com/elliothux/wasmoffice)

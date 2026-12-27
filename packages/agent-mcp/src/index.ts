@@ -30,6 +30,22 @@ export {
 } from "./deck-pptx.js";
 export { cropPngRgba } from "./png-crop.js";
 export {
+  ResourceLibrary,
+  tintSvg,
+  type ResourceFindOptions,
+  type ResourceLibraryOptions,
+  type ResourceMetadata,
+  type ResourceReadResult,
+  type ResourceRegistryId,
+  type ResourceRegistrySummary,
+} from "./resource-library.js";
+export {
+  detectSvgRasterizer,
+  rasterizeSvgToPng,
+  sanitizeSvgMarkup,
+  type RasterizeSvgOptions,
+} from "./svg-raster.js";
+export {
   McpServer,
   type McpFraming,
   type McpServerOptions,

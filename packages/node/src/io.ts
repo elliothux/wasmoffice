@@ -27,11 +27,16 @@ export interface ReaderVersionSnapshot {
 export function snapshotReaderVersion(
   reader: RandomAccessReader,
 ): ReaderVersionSnapshot {
+  const contentVersion = reader.contentVersion;
+  const legacyVersion = reader.version;
   return {
     size: reader.size,
-    contentVersion: reader.contentVersion,
-    legacyVersion: reader.version,
-    resolvedVersion: readReaderContentVersion(reader),
+    contentVersion,
+    legacyVersion,
+    resolvedVersion: resolveReaderContentVersion({
+      contentVersion,
+      legacyVersion,
+    }),
   };
 }
 
@@ -84,10 +89,11 @@ export function wrapVersionedReader(
   };
 }
 
-export function readReaderContentVersion(
-  reader: RandomAccessReader,
-): string | undefined {
-  const version = reader.contentVersion ?? reader.version;
+export function resolveReaderContentVersion(entry: {
+  readonly contentVersion: string | undefined;
+  readonly legacyVersion: string | undefined;
+}): string | undefined {
+  const version = entry.contentVersion ?? entry.legacyVersion;
   return typeof version === "string" && version.length > 0
     ? version
     : undefined;

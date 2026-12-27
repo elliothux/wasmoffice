@@ -57,6 +57,7 @@ fn Session::register_render_picture_part(
   key : String,
   images : @layout.Images,
   degradations : Array[String],
+  raw_bytes_by_key? : Map[String, Int32],
 ) -> Unit raise @failure.Failure {
   if images.contains(key) {
     return
@@ -71,6 +72,23 @@ fn Session::register_render_picture_part(
   }
   if !source.is_empty() && images.add_source(key, source) is Some(_) {
     return
+  }
+  if @image.raster_display_dimensions(source, exif_orientation=true)
+    is Some((raw_w, raw_h)) {
+    let (fw, fh) = @image.fit_raster_dimensions(
+      raw_w,
+      raw_h,
+      @layout.ImageDimension,
+      @layout.ImageBytes / 4,
+    )
+    if images.add_header(key, fw, fh, source~) is Some(_) {
+      let scratch = raw_w.to_int64() * raw_h.to_int64() * 4L -
+        fw.to_int64() * fh.to_int64() * 4L
+      if scratch > 0L && raw_bytes_by_key is Some(map) {
+        map[key] = scratch.min(2147483647L).to_int()
+      }
+      return
+    }
   }
   if @image.decode_plain_raster(source, exif_orientation=true)
     is Some((width, height, pixels)) {
@@ -87,13 +105,20 @@ fn Session::prepare_render_pictures(
   primitives : Array[@layout.PositionedPrimitive],
   images : @layout.Images,
   degradations : Array[String],
+  raw_bytes_by_key? : Map[String, Int32],
 ) -> Unit raise @failure.Failure {
   let prefix = "xlsxPicture:"
   for primitive in primitives {
     if primitive is Image(img, _) && !images.contains(img.key) {
       if img.key.has_prefix(prefix) {
         let part = img.key[prefix.length():].to_owned()
-        self.register_render_picture_part(part, img.key, images, degradations)
+        self.register_render_picture_part(
+          part,
+          img.key,
+          images,
+          degradations,
+          raw_bytes_by_key?,
+        )
       } else {
         degradations.push("missing-image:" + img.key)
         images.add_unavailable(img.key)
@@ -178,7 +203,13 @@ fn finish_render_scene(
     None => @layout.Images::new()
   }
   // A-01 / B-01: Pre-register referenced worksheet pictures in the session image store.
-  session.prepare_render_pictures(primitives, images, degradations)
+  let raw_bytes_by_key : Map[String, Int32] = Map([])
+  session.prepare_render_pictures(
+    primitives,
+    images,
+    degradations,
+    raw_bytes_by_key~,
+  )
   let document : @layout.PositionedDocument = {
     links: [],
     pages: [{ width, height, primitives, }],
@@ -199,11 +230,41 @@ fn finish_render_scene(
       images.get_by_identity(id) is Some(resource) &&
       resource.width > 0 &&
       resource.height > 0 {
-      image_dims.push({
+      let mut out_w = resource.width
+      let mut out_h = resource.height
+      let mut scratch = images
+        .source_key(id)
+        .bind(k => raw_bytes_by_key.get(k))
+        .unwrap_or(0)
+      if scratch == 0 &&
+        resource.rgba.is_empty() &&
+        (
+          resource.width > @layout.ImageDimension ||
+          resource.height > @layout.ImageDimension ||
+          resource.width.to_int64() * resource.height.to_int64() >
+          (@layout.ImageBytes / 4).to_int64()
+        ) {
+        let (fw, fh) = @image.fit_raster_dimensions(
+          resource.width,
+          resource.height,
+          @layout.ImageDimension,
+          @layout.ImageBytes / 4,
+        )
+        out_w = fw
+        out_h = fh
+        let extra = (resource.width.to_int64() * resource.height.to_int64() * 4L -
+        fw.to_int64() * fh.to_int64() * 4L).max(0L)
+        scratch = extra.min(2147483647L).to_int()
+      }
+      let entry : Map[String, Json] = {
         "key": Json(id),
-        "width": Json(resource.width),
-        "height": Json(resource.height),
-      })
+        "width": Json(out_w),
+        "height": Json(out_h),
+      }
+      if scratch > 0 {
+        entry["rawBytes"] = Json(scratch)
+      }
+      image_dims.push(Json::object(entry))
     }
   }
   let meta_fields : Map[String, Json] = {

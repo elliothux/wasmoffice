@@ -140,6 +140,18 @@ export type DeckReplaceResult =
       message: string;
     };
 
+export interface DeckVisualSummary {
+  contentSlides: number;
+  slidesWithFocalVisual: number;
+  focalVisualRatio: number;
+  chartCount: number;
+  svgIllustrationCount: number;
+  tableCount: number;
+  visualDeficitPages: number[];
+  highTextDensityPages: number[];
+  deckWarnings: string[];
+}
+
 export interface DeckSessionStatus {
   started: boolean;
   styleName: string | null;
@@ -148,6 +160,7 @@ export interface DeckSessionStatus {
   missingPages: number[];
   auditOk: boolean;
   blockedScreenshots: number[];
+  visualSummary?: DeckVisualSummary;
 }
 
 export interface DeckSessionSnapshot {
@@ -165,8 +178,12 @@ export interface DeckSessionSnapshot {
 
 type JsonSafeResolvedElement =
   | Exclude<ResolvedDeckElement, { type: "image" }>
-  | (Omit<Extract<ResolvedDeckElement, { type: "image" }>, "bytes"> & {
+  | (Omit<
+      Extract<ResolvedDeckElement, { type: "image" }>,
+      "bytes" | "svgBytes"
+    > & {
       bytesBase64?: string;
+      svgBytesBase64?: string;
     });
 
 type JsonSafeResolvedPage = Omit<ResolvedDeckPage, "elements"> & {
@@ -177,11 +194,17 @@ function toJsonSafePage(page: ResolvedDeckPage): JsonSafeResolvedPage {
   return {
     ...page,
     elements: page.elements.map((el): JsonSafeResolvedElement => {
-      if (el.type !== "image" || el.bytes === undefined) {
+      if (
+        el.type !== "image" ||
+        (el.bytes === undefined && el.svgBytes === undefined)
+      ) {
         return el;
       }
-      const { bytes, ...rest } = el;
-      return { ...rest, bytesBase64: encodeBase64(bytes) };
+      const { bytes, svgBytes, ...rest } = el;
+      const out: JsonSafeResolvedElement = { ...rest };
+      if (bytes !== undefined) out.bytesBase64 = encodeBase64(bytes);
+      if (svgBytes !== undefined) out.svgBytesBase64 = encodeBase64(svgBytes);
+      return out;
     }),
   };
 }
@@ -190,15 +213,17 @@ function fromJsonSafePage(page: JsonSafeResolvedPage): ResolvedDeckPage {
   return {
     ...page,
     elements: page.elements.map((el): ResolvedDeckElement => {
-      if (
-        el.type !== "image" ||
-        !("bytesBase64" in el) ||
-        el.bytesBase64 === undefined
-      ) {
-        return el;
+      if (el.type !== "image") return el;
+      const hasBytes = "bytesBase64" in el && el.bytesBase64 !== undefined;
+      const hasSvg = "svgBytesBase64" in el && el.svgBytesBase64 !== undefined;
+      if (!hasBytes && !hasSvg) return el;
+      const { bytesBase64, svgBytesBase64, ...rest } = el;
+      const out: Extract<ResolvedDeckElement, { type: "image" }> = { ...rest };
+      if (bytesBase64 !== undefined) out.bytes = decodeBase64(bytesBase64);
+      if (svgBytesBase64 !== undefined) {
+        out.svgBytes = decodeBase64(svgBytesBase64);
       }
-      const { bytesBase64, ...rest } = el;
-      return { ...rest, bytes: decodeBase64(bytesBase64) };
+      return out;
     }),
   };
 }
@@ -433,6 +458,13 @@ export class DeckSessionManager {
     const completedPages: number[] = [];
     const missingPages: number[] = [];
     const blockedScreenshots: number[] = [];
+    const visualDeficitPages: number[] = [];
+    const highTextDensityPages: number[] = [];
+    let contentSlides = 0;
+    let slidesWithFocalVisual = 0;
+    let chartCount = 0;
+    let svgIllustrationCount = 0;
+    let tableCount = 0;
     let auditOk = true;
     for (let i = 0; i < this.outline.pages.length; i += 1) {
       const stored = this.pages.get(i);
@@ -440,9 +472,46 @@ export class DeckSessionManager {
         completedPages.push(i);
         if (!stored.audit.ok) auditOk = false;
         if (!stored.redaction.allowed) blockedScreenshots.push(i);
+        const vm = stored.audit.visualMetrics;
+        if (vm) {
+          chartCount += vm.chartCount;
+          tableCount += vm.tableCount;
+          svgIllustrationCount += Math.max(
+            0,
+            vm.focalVisualCount - vm.chartCount - vm.tableCount,
+          );
+          if (stored.page.type === "content") {
+            contentSlides += 1;
+            if (vm.focalVisualCount > 0) slidesWithFocalVisual += 1;
+            else if (vm.textBoxCount >= 8) visualDeficitPages.push(i);
+          }
+          if (
+            stored.page.type === "content" &&
+            (vm.textCharCount > 280 || vm.textBoxCount > 18)
+          ) {
+            highTextDensityPages.push(i);
+          }
+        }
       } else {
         missingPages.push(i);
       }
+    }
+    const focalVisualRatio =
+      contentSlides > 0
+        ? Math.round((slidesWithFocalVisual / contentSlides) * 1000) / 1000
+        : 1;
+    const deckWarnings: string[] = [];
+    if (contentSlides >= 3 && focalVisualRatio < 0.6) {
+      const lacking = completedPages.filter((idx) => {
+        const stored = this.pages.get(idx);
+        return (
+          stored?.page.type === "content" &&
+          (stored.audit.visualMetrics?.focalVisualCount ?? 0) === 0
+        );
+      });
+      deckWarnings.push(
+        `Only ${slidesWithFocalVisual}/${contentSlides} content slides (${Math.round(focalVisualRatio * 100)}%) have a focal visual (target >= 60%). Replace text-card walls on slide index(es) [${lacking.join(", ")}] with bespoke inline SVG diagrams or native PPTX charts before building.`,
+      );
     }
     return {
       started: true,
@@ -452,6 +521,17 @@ export class DeckSessionManager {
       missingPages,
       auditOk,
       blockedScreenshots,
+      visualSummary: {
+        contentSlides,
+        slidesWithFocalVisual,
+        focalVisualRatio,
+        chartCount,
+        svgIllustrationCount,
+        tableCount,
+        visualDeficitPages,
+        highTextDensityPages,
+        deckWarnings,
+      },
     };
   }
 

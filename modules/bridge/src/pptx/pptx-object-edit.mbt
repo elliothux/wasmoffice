@@ -56,6 +56,7 @@ fn pptx_object_edit(
     "insertChart" | "chartData" | "fillChart" | "chartWorkbook" =>
       pptx_chart_edit(action, change)
     "insert" | "insertPlaceholder" => pptx_insert_object(action, change)
+    "insertCustomShape" => pptx_custom_shape_edit(change)
     "placeholder" => pptx_placeholder(change)
     "visibility" => {
       guard change is Object(fields) &&
@@ -176,4 +177,90 @@ fn pptx_object_edit(
       pptx_arrange(action, change)
     _ => @failure.reject("invalid-operation", "Unknown object edit")
   }
+}
+
+///|
+fn pptx_custom_shape_num(
+  fields : Map[String, Json],
+  key : String,
+) -> Double raise @failure.Failure {
+  match fields.get(key) {
+    Some(Number(n, ..)) if !n.is_nan() && !n.is_inf() => n
+    _ =>
+      @failure.reject(
+        "invalid-operation",
+        "Expected finite number field '\{key}'",
+      )
+  }
+}
+
+///|
+fn pptx_custom_shape_command(
+  value : Json,
+) -> @model.CustomPathCommand raise @failure.Failure {
+  guard value is Object(fields) && fields.get("op") is Some(String(op)) else {
+    @failure.reject("invalid-operation", "Invalid custom path command")
+  }
+  match op {
+    "moveTo" =>
+      @model.MoveTo(
+        pptx_custom_shape_num(fields, "x"),
+        pptx_custom_shape_num(fields, "y"),
+      )
+    "lineTo" =>
+      @model.LineTo(
+        pptx_custom_shape_num(fields, "x"),
+        pptx_custom_shape_num(fields, "y"),
+      )
+    "quadTo" =>
+      @model.QuadTo(
+        pptx_custom_shape_num(fields, "cx"),
+        pptx_custom_shape_num(fields, "cy"),
+        pptx_custom_shape_num(fields, "x"),
+        pptx_custom_shape_num(fields, "y"),
+      )
+    "cubicTo" =>
+      @model.CubicTo(
+        pptx_custom_shape_num(fields, "c1x"),
+        pptx_custom_shape_num(fields, "c1y"),
+        pptx_custom_shape_num(fields, "c2x"),
+        pptx_custom_shape_num(fields, "c2y"),
+        pptx_custom_shape_num(fields, "x"),
+        pptx_custom_shape_num(fields, "y"),
+      )
+    "close" => @model.Close
+    _ => @failure.reject("invalid-operation", "Unknown custom path command")
+  }
+}
+
+///|
+fn pptx_custom_shape_edit(
+  change : Json,
+) -> @model.ObjectEdit raise @failure.Failure {
+  guard change is Object(fields) &&
+    fields.get("commands") is Some(Array(raw_commands)) &&
+    raw_commands.length() <= 2048 else {
+    @failure.reject("invalid-operation", "Invalid custom shape request")
+  }
+  let request : ObjectFrameRequest = @common.request(change)
+  let path_width = pptx_custom_shape_num(fields, "pathWidth")
+  let path_height = pptx_custom_shape_num(fields, "pathHeight")
+  let text = match fields.get("text") {
+    Some(String(s)) => s
+    _ => ""
+  }
+  let commands : Array[@model.CustomPathCommand] = []
+  for raw in raw_commands {
+    commands.push(pptx_custom_shape_command(raw))
+  }
+  @model.InsertCustomShape(
+    request.x.value,
+    request.y.value,
+    request.width.value,
+    request.height.value,
+    path_width,
+    path_height,
+    commands,
+    text,
+  )
 }

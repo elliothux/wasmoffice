@@ -8,7 +8,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 | 宿主环境 | 当前状态 | 说明 |
 | --- | --- | --- |
 | Chrome / Chromium（WasmGC + OffscreenCanvas） | **已支持** | 已通过 `Google Chrome 158.0.8127.36`（`.tgz` 隔离包）与 `test-lab/` Playwright Chromium `153.0.8010.12` 验证 |
-| Node.js 26（ESM） | **已支持** | 已在 Node.js `26.15.1` 通过 24/24 项 P25–P29 检查、`.tgz` 隔离安装与四格式往返 |
+| Node.js >=24（ESM） | **已支持** | 已在 Node.js `26.15.1` 通过 24/24 项 P25–P29 检查、`.tgz` 隔离安装与四格式往返，并在 `24.24.0` 通过运行时探测、四格式冒烟、`node:sqlite` WAL 与符号链接 CLI 检查 |
 | Bun（无头服务端） | **无头服务端已验证** | 已在 Bun `1.5.0` 通过 24/24 项 P25–P29 检查；暂未声明浏览器、打包器或生产应用集成支持 |
 | WebView2、Safari、WKWebView | **未验证** | 尚无对应宿主验证或支持结论 |
 | Firefox | 暂不在范围内 | 未维护测试矩阵 |
@@ -24,9 +24,9 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 - **ABI 版本**：当前为 **ABI 19**（使用 `js-string` 与 64 KiB 线性内存暂存区分块传字节）。
 - **本地化**：默认编辑器 UI 当前内置 `zh-CN` 与 `en-US`；网站与示例支持五种语言（`en` / `zh` / `ja` / `ko` / `es`），文档支持中英文（其余语言自动回退至英文）。
 
-## 当前 Wasm 引擎体积
+## 已发布 Wasm 引擎体积
 
-下表为 **`0.0.4` 发布前 Linux 候选体积**（正式发布后将按已发布的 `@wasmoffice/wasm@0.0.4` 与 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 更新）。上一已发布基线 `0.0.3` 保留于 `docs/releases/0.0.3.md`。
+下表为 **已发布的 `0.0.5` Linux 体积**，已与 `@wasmoffice/wasm@0.0.5` 及 `https://wasmoffice.dev/wasmoffice/asset-manifest.json` 逐字节校验一致。上一已发布基线 `0.0.3` 保留于 `docs/releases/0.0.3.md`。
 
 | 产物 | 精确字节 | 硬上限预算 |
 | --- | ---: | ---: |
@@ -44,7 +44,7 @@ description: 浏览器内核要求、运行时支持范围、单格式体积预�
 
 ## 验证与边界汇总
 
-- **`0.0.4` 候选已验证范围**：
+- **`0.0.5` 已发布并验证范围**：
   - P40–P43：宿主 OCR/校对/引文服务、PDF 验签与增量签署、23 种外部格式导入器（5 个按需 Wasm 模块）、XLSX 批量 UDF 与四格式自定义对象。
   - P44：原生 C ABI 绑定（Rust、Python、Go、Java 21 FFM、.NET 10、Dart FFI），基于 Linux x86_64 `libwasmoffice_native.so`。
   - P45：`<wasmoffice-editor>` 自定义元素在 Chromium 验证（Vanilla、Vue、Svelte 示例）。

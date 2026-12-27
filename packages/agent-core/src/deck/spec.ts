@@ -24,6 +24,7 @@ import type {
   ResolvedBackground,
   ResolvedChartElement,
   ResolvedColor,
+  ResolvedCustomShapeElement,
   ResolvedDeckElement,
   ResolvedDeckPage,
   ResolvedGradient,
@@ -357,7 +358,7 @@ export function resolvePageSpec(
 
       const fillToken = el.fill ?? box.fill;
       const strokeSpec = el.stroke ?? box.stroke;
-      const radiusPx = el.radiusPx ?? box.radiusPx;
+      const radiusPx = el.radiusPx ?? el.radius ?? box.radiusPx;
       if (
         fillToken !== undefined ||
         strokeSpec !== undefined ||
@@ -448,11 +449,11 @@ export function resolvePageSpec(
       assertFiniteRect(el.x, el.y, el.w, el.h, isLineLikeShape(preset), where);
       const box = resolveBoxStyleRef(el.boxStyle, style, warnings, where);
       const shapeName =
-        preset === "rect" && (el.radiusPx ?? box.radiusPx ?? 0) > 0
+        preset === "rect" && (el.radiusPx ?? el.radius ?? box.radiusPx ?? 0) > 0
           ? "roundRect"
           : preset;
       const textBase = resolveTextStyleRef(el.style, style, warnings, where);
-      const radiusPx = el.radiusPx ?? box.radiusPx;
+      const radiusPx = el.radiusPx ?? el.radius ?? box.radiusPx;
       const defaultInsets =
         el.insets !== undefined || box.paddingPx !== undefined
           ? normalizeInsets(el.insets ?? box.paddingPx, 6)
@@ -520,6 +521,140 @@ export function resolvePageSpec(
         resolved.rot = el.rot;
       if (el.flipH !== undefined) resolved.flipH = el.flipH;
       if (el.flipV !== undefined) resolved.flipV = el.flipV;
+      if (el.shadow === true) {
+        resolved.shadow = {
+          radius: 10,
+          distance: 3,
+          direction: 90,
+          opacity: 0.12,
+          color: "0F172A",
+        };
+      } else if (el.shadow && typeof el.shadow === "object") {
+        const sc = resolveColorToken(
+          el.shadow.color ?? "#0F172A",
+          style,
+          warnings,
+          `${where}.shadow.color`,
+        );
+        resolved.shadow = {
+          radius: Math.max(0, Math.min(200, el.shadow.radius ?? 10)),
+          distance: Math.max(0, Math.min(200, el.shadow.distance ?? 3)),
+          direction: (((el.shadow.direction ?? 90) % 360) + 360) % 360,
+          opacity: Math.max(0, Math.min(1, el.shadow.opacity ?? 0.14)),
+          color: sc.hex6,
+        };
+      }
+      if (el.headEnd !== undefined) resolved.headEnd = el.headEnd;
+      if (el.tailEnd !== undefined) resolved.tailEnd = el.tailEnd;
+      if (el.layer !== undefined) resolved.layer = el.layer;
+      if (redacted) resolved.redacted = true;
+      if (hiddenTainted) resolved.hiddenTainted = true;
+      out.push(resolved);
+      return;
+    }
+
+    if (el.type === "customShape") {
+      assertFiniteRect(el.x, el.y, el.w, el.h, false, where);
+      if (
+        !Number.isFinite(el.pathWidth) ||
+        !Number.isFinite(el.pathHeight) ||
+        el.pathWidth < 1 ||
+        el.pathHeight < 1 ||
+        !Array.isArray(el.commands) ||
+        el.commands.length === 0
+      ) {
+        warnings.push(`${where}: invalid customShape geometry skipped`);
+        return;
+      }
+      const box = resolveBoxStyleRef(el.boxStyle, style, warnings, where);
+      const textBase = resolveTextStyleRef(el.style, style, warnings, where);
+      const defaultInsets =
+        el.insets !== undefined || box.paddingPx !== undefined
+          ? normalizeInsets(el.insets ?? box.paddingPx, 6)
+          : { top: 4, right: 4, bottom: 4, left: 4 };
+      const resolved: ResolvedCustomShapeElement = {
+        type: "customShape",
+        x: el.x,
+        y: el.y,
+        w: el.w,
+        h: el.h,
+        pathWidth: Math.max(1, Math.round(el.pathWidth)),
+        pathHeight: Math.max(1, Math.round(el.pathHeight)),
+        commands: el.commands.map((cmd) => ({ ...cmd })),
+        valign: el.valign ?? "ctr",
+        insets: defaultInsets,
+        paragraphs: resolveParagraphList(
+          el.paragraphs,
+          el.text,
+          textBase,
+          undefined,
+          undefined,
+          style,
+          warnings,
+          where,
+        ),
+        role: el.role ?? "decor",
+      };
+      if (el.id !== undefined) resolved.id = el.id;
+      const fillToken = el.fill ?? box.fill;
+      if (fillToken !== undefined && fillToken !== "none") {
+        resolved.fill = resolveColorToken(
+          fillToken,
+          style,
+          warnings,
+          `${where}.fill`,
+        );
+      }
+      const grad = el.gradient ?? box.gradient;
+      if (grad !== undefined) {
+        resolved.gradient = resolveGradient(
+          grad,
+          style,
+          warnings,
+          `${where}.gradient`,
+        );
+      }
+      const strokeSpec = el.stroke ?? box.stroke;
+      if (strokeSpec !== undefined) {
+        resolved.stroke = resolveStroke(
+          strokeSpec,
+          el.dash,
+          style,
+          warnings,
+          where,
+        );
+      }
+      const opacity = el.opacity ?? box.opacity;
+      if (opacity !== undefined && Number.isFinite(opacity)) {
+        resolved.opacity = Math.max(0, Math.min(1, opacity));
+      }
+      if (el.rot !== undefined && Number.isFinite(el.rot))
+        resolved.rot = el.rot;
+      if (el.flipH !== undefined) resolved.flipH = el.flipH;
+      if (el.flipV !== undefined) resolved.flipV = el.flipV;
+      if (el.shadow === true) {
+        resolved.shadow = {
+          radius: 10,
+          distance: 3,
+          direction: 90,
+          opacity: 0.12,
+          color: "0F172A",
+        };
+      } else if (el.shadow && typeof el.shadow === "object") {
+        const sc = resolveColorToken(
+          el.shadow.color ?? "#0F172A",
+          style,
+          warnings,
+          `${where}.shadow.color`,
+        );
+        resolved.shadow = {
+          radius: Math.max(0, Math.min(200, el.shadow.radius ?? 10)),
+          distance: Math.max(0, Math.min(200, el.shadow.distance ?? 3)),
+          direction: (((el.shadow.direction ?? 90) % 360) + 360) % 360,
+          opacity: Math.max(0, Math.min(1, el.shadow.opacity ?? 0.14)),
+          color: sc.hex6,
+        };
+      }
       if (el.layer !== undefined) resolved.layer = el.layer;
       if (redacted) resolved.redacted = true;
       if (hiddenTainted) resolved.hiddenTainted = true;
@@ -729,6 +864,7 @@ export function resolvePageSpec(
       };
       if (el.id !== undefined) resolved.id = el.id;
       if (el.bytes !== undefined) resolved.bytes = el.bytes.slice();
+      if (el.svgBytes !== undefined) resolved.svgBytes = el.svgBytes.slice();
       if (el.dataUrl !== undefined) resolved.dataUrl = el.dataUrl;
       if (el.alt !== undefined) resolved.alt = el.alt;
       if (el.opacity !== undefined && Number.isFinite(el.opacity)) {
@@ -737,6 +873,48 @@ export function resolvePageSpec(
       if (redacted) resolved.redacted = true;
       if (hiddenTainted) resolved.hiddenTainted = true;
       out.push(resolved);
+      return;
+    }
+
+    if (el.type === "icon") {
+      assertFiniteRect(el.x, el.y, el.w, el.h, false, where);
+      warnings.push(
+        `${where}: unexpanded icon element "${el.icon}" skipped during pure spec resolution`,
+      );
+      if (el.badgeFill !== undefined && el.badgeFill !== "none") {
+        const badge: ResolvedShapeElement = {
+          type: "shape",
+          shape: "roundRect",
+          x: el.x,
+          y: el.y,
+          w: el.w,
+          h: el.h,
+          valign: "ctr",
+          insets: { top: 0, right: 0, bottom: 0, left: 0 },
+          radiusPx: el.badgeRadiusPx ?? Math.round(Math.min(el.w, el.h) * 0.25),
+          fill: resolveColorToken(
+            el.badgeFill,
+            style,
+            warnings,
+            `${where}.badgeFill`,
+          ),
+          paragraphs: [],
+          role: el.role ?? "decor",
+        };
+        if (el.id !== undefined) badge.id = `${el.id}__badge`;
+        if (el.badgeStroke !== undefined) {
+          badge.stroke = resolveStroke(
+            el.badgeStroke,
+            undefined,
+            style,
+            warnings,
+            `${where}.badgeStroke`,
+          );
+        }
+        if (redacted) badge.redacted = true;
+        if (hiddenTainted) badge.hiddenTainted = true;
+        out.push(badge);
+      }
     }
   };
 

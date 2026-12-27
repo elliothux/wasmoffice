@@ -579,8 +579,16 @@ export function checkPptxInput(
         command.change.action === "replaceImage")) ||
     (command.operation === "editPptxSlides" &&
       command.change.action === "backgroundImage")
-  )
+  ) {
     check(command.change.bytes, limits.imageBytes);
+    if (
+      command.operation === "editPptxObjects" &&
+      command.change.action === "insertImage" &&
+      command.change.svgBytes instanceof Uint8Array
+    ) {
+      check(command.change.svgBytes, limits.imageBytes);
+    }
+  }
 }
 
 /** One presentation per core session. Commands retain format-specific semantics. */

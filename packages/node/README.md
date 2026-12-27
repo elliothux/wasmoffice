@@ -6,7 +6,7 @@ Zero-dependency Node.js SDK for reading, editing, recalculating, and converting 
 
 ## Requirements
 
-- Node.js `>=26.0.0` (ESM)
+- Node.js `>=24.0.0` (ESM)
 
 ## Install
 

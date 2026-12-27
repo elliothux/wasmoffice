@@ -8,7 +8,7 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 | Host Environment | Status | Notes |
 | --- | --- | --- |
 | Chrome / Chromium (WasmGC + OffscreenCanvas) | **Supported** | Verified on `Google Chrome 158.0.8127.36` (React `19.3.1` + Vite `8.3.5` from isolated `.tgz` tarballs) and `test-lab/` Playwright Chromium `153.0.8010.12` |
-| Node.js 26 (ESM) | **Supported** | Verified on Node.js `26.15.1` (24/24 P25–P29 checks, isolated `.tgz` tarball install, 4-format round-trip) |
+| Node.js >=24 (ESM) | **Supported** | Verified on Node.js `26.15.1` (24/24 P25–P29 checks, isolated `.tgz` tarball install, 4-format round-trip) and `24.24.0` (runtime probe, 4-format smoke, `node:sqlite` WAL, symlink CLI) |
 | Bun (headless server) | **Headless server verified** | Verified on Bun `1.5.0` (24/24 P25–P29 checks); browser/bundler/production app integration not yet claimed |
 | WebView2, Safari, WKWebView | **Unverified** | No host-specific verification or support claim yet |
 | Firefox | Out of scope | No maintained test matrix |
@@ -24,9 +24,9 @@ description: Browser engine requirements, runtime support matrix, per-format siz
 - **ABI version**: Currently **ABI 19** (`js-string` plus 64 KiB linear memory scratchpad chunking).
 - **Localization**: Default editor UI ships `zh-CN` and `en-US`; the website and examples support five locales (`en`, `zh`, `ja`, `ko`, `es`), and docs support `en` and `zh` (other locales fall back to `en`).
 
-## Current Wasm Engine Sizes
+## Published Wasm Engine Sizes
 
-The table below lists the **pre-release Linux `0.0.4` candidate sizes** (to be updated with published `@wasmoffice/wasm@0.0.4` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json` values after release). Prior published `0.0.3` baseline sizes remain archived in `docs/releases/0.0.3.md`.
+The table below lists the **published Linux `0.0.5` sizes**, verified byte-for-byte against `@wasmoffice/wasm@0.0.5` and `https://wasmoffice.dev/wasmoffice/asset-manifest.json`. Prior published `0.0.3` baseline sizes remain archived in `docs/releases/0.0.3.md`.
 
 | Artifact | Size (Bytes) | Hard Budget |
 | --- | ---: | ---: |
@@ -44,7 +44,7 @@ The table below lists the **pre-release Linux `0.0.4` candidate sizes** (to be u
 
 ## Verification & Scope Summary
 
-- **Verified in `0.0.4` candidate**:
+- **Verified in published `0.0.5`**:
   - P40–P43 host providers, PDF signature verification & incremental signing, 23 external format importers (5 on-demand Wasm modules), XLSX batched UDFs, and four-format custom objects.
   - P44 native C ABI bindings (Rust, Python, Go, Java 21 FFM, .NET 10, Dart FFI) on Linux x86_64 (`libwasmoffice_native.so`).
   - P45 `<wasmoffice-editor>` custom element in Chromium (Vanilla, Vue, Svelte harnesses).

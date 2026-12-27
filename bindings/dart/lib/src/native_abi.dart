@@ -4,10 +4,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 const int kExpectedAbiVersion = 19;
-const String kExpectedSdkVersion = '0.0.4';
+const String kExpectedSdkVersion = '0.0.5';
 const int kInputByteBudget = 268435456;
 
-enum WasmofficeFormat {
+enum WasmOfficeFormat {
   inspect(0),
   docx(1),
   xlsx(2),
@@ -15,26 +15,26 @@ enum WasmofficeFormat {
   pdf(4),
   importer(5);
 
-  const WasmofficeFormat(this.code);
+  const WasmOfficeFormat(this.code);
   final int code;
 }
 
-class WasmofficeException implements Exception {
-  WasmofficeException(this.kind, this.code, this.message);
+class WasmOfficeException implements Exception {
+  WasmOfficeException(this.kind, this.code, this.message);
 
   final String kind;
   final String code;
   final String message;
 
-  static WasmofficeException fromStatus(int status, String message) {
+  static WasmOfficeException fromStatus(int status, String message) {
     return switch (status) {
-      1 => WasmofficeException('invalid-arg', 'invalid-arg', message),
-      2 => WasmofficeException('invalid-utf8', 'invalid-utf8', message),
-      3 => WasmofficeException('budget', 'limit-exceeded', message),
-      4 => WasmofficeException('closed', 'closed-session', message),
-      5 => WasmofficeException('not-found', 'not-found', message),
-      7 => WasmofficeException('library', 'not-initialized', message),
-      _ => WasmofficeException('internal', 'internal', message),
+      1 => WasmOfficeException('invalid-arg', 'invalid-arg', message),
+      2 => WasmOfficeException('invalid-utf8', 'invalid-utf8', message),
+      3 => WasmOfficeException('budget', 'limit-exceeded', message),
+      4 => WasmOfficeException('closed', 'closed-session', message),
+      5 => WasmOfficeException('not-found', 'not-found', message),
+      7 => WasmOfficeException('library', 'not-initialized', message),
+      _ => WasmOfficeException('internal', 'internal', message),
     };
   }
 
@@ -42,16 +42,16 @@ class WasmofficeException implements Exception {
   String toString() => '[$kind:$code] $message';
 }
 
-final class WasmofficeContext extends Opaque {}
+final class WasmOfficeContext extends Opaque {}
 
-final class WasmofficeSlice extends Struct {
+final class WasmOfficeSlice extends Struct {
   external Pointer<Uint8> ptr;
 
   @Size()
   external int len;
 }
 
-final class WasmofficeOwnedBytes extends Struct {
+final class WasmOfficeOwnedBytes extends Struct {
   external Pointer<Uint8> data;
 
   @Size()
@@ -64,68 +64,68 @@ typedef _SdkVersionC = Pointer<Uint8> Function();
 typedef _SdkVersionDart = Pointer<Uint8> Function();
 typedef _InitC = Int32 Function();
 typedef _InitDart = int Function();
-typedef _ContextNewC = Int32 Function(Int32, Pointer<Pointer<WasmofficeContext>>);
-typedef _ContextNewDart = int Function(int, Pointer<Pointer<WasmofficeContext>>);
-typedef _ContextCloseC = Int32 Function(Pointer<WasmofficeContext>);
-typedef _ContextCloseDart = int Function(Pointer<WasmofficeContext>);
-typedef _ContextIsClosedC = Int32 Function(Pointer<WasmofficeContext>);
-typedef _ContextIsClosedDart = int Function(Pointer<WasmofficeContext>);
+typedef _ContextNewC = Int32 Function(Int32, Pointer<Pointer<WasmOfficeContext>>);
+typedef _ContextNewDart = int Function(int, Pointer<Pointer<WasmOfficeContext>>);
+typedef _ContextCloseC = Int32 Function(Pointer<WasmOfficeContext>);
+typedef _ContextCloseDart = int Function(Pointer<WasmOfficeContext>);
+typedef _ContextIsClosedC = Int32 Function(Pointer<WasmOfficeContext>);
+typedef _ContextIsClosedDart = int Function(Pointer<WasmOfficeContext>);
 typedef _AddFontC = Int32 Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   Pointer<Uint8>,
   Size,
   Pointer<Uint8>,
   Size,
-  Pointer<WasmofficeOwnedBytes>,
+  Pointer<WasmOfficeOwnedBytes>,
 );
 typedef _AddFontDart = int Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   Pointer<Uint8>,
   int,
   Pointer<Uint8>,
   int,
-  Pointer<WasmofficeOwnedBytes>,
+  Pointer<WasmOfficeOwnedBytes>,
 );
 typedef _CallC = Int32 Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   Pointer<Uint8>,
   Size,
-  Pointer<WasmofficeSlice>,
+  Pointer<WasmOfficeSlice>,
   Size,
-  Pointer<WasmofficeOwnedBytes>,
+  Pointer<WasmOfficeOwnedBytes>,
 );
 typedef _CallDart = int Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   Pointer<Uint8>,
   int,
-  Pointer<WasmofficeSlice>,
+  Pointer<WasmOfficeSlice>,
   int,
-  Pointer<WasmofficeOwnedBytes>,
+  Pointer<WasmOfficeOwnedBytes>,
 );
 typedef _TakeOutputC = Int32 Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   Int32,
-  Pointer<WasmofficeOwnedBytes>,
+  Pointer<WasmOfficeOwnedBytes>,
   Pointer<Int32>,
 );
 typedef _TakeOutputDart = int Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   int,
-  Pointer<WasmofficeOwnedBytes>,
+  Pointer<WasmOfficeOwnedBytes>,
   Pointer<Int32>,
 );
 typedef _LastErrorC = Int32 Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   Pointer<Pointer<Uint8>>,
   Pointer<Size>,
 );
 typedef _LastErrorDart = int Function(
-  Pointer<WasmofficeContext>,
+  Pointer<WasmOfficeContext>,
   Pointer<Pointer<Uint8>>,
   Pointer<Size>,
 );
-typedef _BytesFreeC = Void Function(Pointer<WasmofficeOwnedBytes>);
-typedef _BytesFreeDart = void Function(Pointer<WasmofficeOwnedBytes>);
+typedef _BytesFreeC = Void Function(Pointer<WasmOfficeOwnedBytes>);
+typedef _BytesFreeDart = void Function(Pointer<WasmOfficeOwnedBytes>);
 typedef _CallocC = Pointer<Void> Function(Size, Size);
 typedef _CallocDart = Pointer<Void> Function(int, int);
 typedef _FreeC = Void Function(Pointer<Void>);
@@ -175,7 +175,7 @@ class NativeBindings {
   Pointer<T> calloc<T extends NativeType>(int count, int elementBytes) {
     final ptr = _calloc(count, elementBytes);
     if (ptr == nullptr) {
-      throw WasmofficeException('budget', 'oom', 'Native calloc failed');
+      throw WasmOfficeException('budget', 'oom', 'Native calloc failed');
     }
     return ptr.cast<T>();
   }

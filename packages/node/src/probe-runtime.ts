@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import * as fsPromises from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { DocumentError } from "@wasmoffice/wasm";
+import { DocumentError, loadEngine } from "@wasmoffice/wasm";
 import { assetManifest } from "@wasmoffice/wasm/asset-manifest";
 import type { OfficeFormat } from "@wasmoffice/wasm/assets";
 import {
@@ -206,30 +206,80 @@ async function verifyBundledFontsOnDisk(signal?: AbortSignal): Promise<void> {
   }
 }
 
+const allFormats: readonly OfficeFormat[] = ["docx", "xlsx", "pptx", "pdf"];
+
+function isCspWasmError(error: unknown): boolean {
+  if (error instanceof EvalError) return true;
+  if (typeof error !== "object" || error === null) return false;
+  const name =
+    "name" in error ? String((error as { name?: unknown }).name) : "";
+  const msg =
+    "message" in error ? String((error as { message?: unknown }).message) : "";
+  return (
+    name === "SecurityError" ||
+    /csp|content security policy|unsafe-eval|wasm-unsafe-eval|worker-src|refused to/i.test(
+      msg,
+    )
+  );
+}
+
+async function compileBundledWasm(
+  bytes: Uint8Array,
+  specifier: string,
+  signal?: AbortSignal,
+): Promise<RuntimeDiagnostic | undefined> {
+  signal?.throwIfAborted();
+  try {
+    const mod = await WebAssembly.compile(bytes, {
+      builtins: ["js-string"],
+      importedStringConstants: "_",
+    });
+    await loadEngine(mod);
+    signal?.throwIfAborted();
+    return undefined;
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    const csp = isCspWasmError(error);
+    return {
+      code: csp ? "csp-wasm-blocked" : "wasm-compile-failed",
+      severity: "error",
+      part: specifier,
+      message: `Failed to compile ${specifier}: ${message}`,
+      action: csp ? "allow-wasm-unsafe-eval" : "upgrade-runtime",
+    };
+  }
+}
+
 async function probeBundledAssets(
   format?: OfficeFormat,
   signal?: AbortSignal,
 ): Promise<{
   readonly assets: RuntimeAssetStatus;
+  readonly wasmOk: boolean;
   readonly retryable?: boolean;
-  readonly diagnostic?: RuntimeDiagnostic;
+  readonly diagnostics: readonly RuntimeDiagnostic[];
 }> {
   signal?.throwIfAborted();
+  const modules: { readonly specifier: string; readonly bytes: Uint8Array }[] =
+    [];
   try {
-    await loadNodeInspectBytes();
+    const inspectBytes = await loadNodeInspectBytes();
+    modules.push({
+      specifier: "@wasmoffice/wasm/inspect.wasm",
+      bytes: inspectBytes,
+    });
     signal?.throwIfAborted();
-    if (format !== undefined) {
-      await loadNodeEngineBytes(format);
+    const formats = format !== undefined ? [format] : allFormats;
+    for (const fmt of formats) {
+      const engineBytes = await loadNodeEngineBytes(fmt);
+      modules.push({
+        specifier: `@wasmoffice/wasm/${fmt}.wasm`,
+        bytes: engineBytes,
+      });
       signal?.throwIfAborted();
     }
     await verifyBundledFontsOnDisk(signal);
-    return {
-      assets: {
-        status: "ready",
-        ...(format !== undefined ? { format } : {}),
-        source: "@wasmoffice/wasm",
-      },
-    };
   } catch (error) {
     if (isAbortError(error, signal)) throw error;
     const message = error instanceof Error ? error.message : String(error);
@@ -259,16 +309,37 @@ async function probeBundledAssets(
         ...(resource !== undefined ? { source: resource } : {}),
         reason: message,
       },
+      wasmOk: true,
       retryable: status === "error",
-      diagnostic: {
-        code,
-        severity: "error",
-        part: resource ?? "assets",
-        message,
-        action,
-      },
+      diagnostics: [
+        {
+          code,
+          severity: "error",
+          part: resource ?? "assets",
+          message,
+          action,
+        },
+      ],
     };
   }
+  const compileDiagnostics: RuntimeDiagnostic[] = [];
+  for (const mod of modules) {
+    const diagnostic = await compileBundledWasm(
+      mod.bytes,
+      mod.specifier,
+      signal,
+    );
+    if (diagnostic) compileDiagnostics.push(diagnostic);
+  }
+  return {
+    assets: {
+      status: "ready",
+      ...(format !== undefined ? { format } : {}),
+      source: "@wasmoffice/wasm",
+    },
+    wasmOk: compileDiagnostics.length === 0,
+    diagnostics: compileDiagnostics,
+  };
 }
 
 const nodeServerProbeHook: ServerProbeHook = async ({ format, signal }) => {
@@ -283,11 +354,12 @@ const nodeServerProbeHook: ServerProbeHook = async ({ format, signal }) => {
     missing.push("worker-threads");
     if (workerRes.diagnostic) diagnostics.push(workerRes.diagnostic);
   }
-  if (assetRes.diagnostic) {
-    diagnostics.push(assetRes.diagnostic);
-    missing.push(assetRes.diagnostic.code);
+  for (const diag of assetRes.diagnostics) {
+    diagnostics.push(diag);
+    if (!missing.includes(diag.code)) missing.push(diag.code);
   }
   return {
+    wasm: assetRes.wasmOk,
     workerThreads: workerRes.ok,
     fileIo,
     assets: assetRes.assets,
@@ -299,8 +371,8 @@ const nodeServerProbeHook: ServerProbeHook = async ({ format, signal }) => {
 
 /**
  * Probe the Node.js/Bun server runtime for WasmGC + js-string builtins,
- * real `node:worker_threads` ArrayBuffer transfer, `node:fs/promises` I/O,
- * and SHA-256 verified `@wasmoffice/wasm` assets.
+ * real bundled `.wasm` engine compilation, `node:worker_threads` ArrayBuffer
+ * transfer, `node:fs/promises` I/O, and SHA-256 verified `@wasmoffice/wasm` assets.
  */
 export function probeRuntime(
   options?: RuntimeProbeOptions,

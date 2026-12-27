@@ -13,11 +13,11 @@ import type {
   WasmOfficeCommandDetail,
   WasmOfficeErrorDetail,
   WasmOfficeReadyDetail,
-} from "./types.js";
+} from "@wasmoffice/web-element";
 import {
   registerWasmOfficeEditor,
   type WasmOfficeEditorElement,
-} from "./wasmoffice-editor.js";
+} from "@wasmoffice/web-element";
 
 registerWasmOfficeEditor();
 

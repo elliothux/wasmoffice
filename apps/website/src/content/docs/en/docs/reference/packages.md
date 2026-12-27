@@ -3,12 +3,13 @@ title: Packages & Exports
 description: Summary of all public wasmoffice workspace packages, subpath exports, and responsibility boundaries.
 ---
 
-All 16 packages below target npm at `0.0.4` (ABI `19`). Pin matching versions while the SDK is a work in progress.
+All 17 packages below are targeted for npm at `0.0.5` (ABI `19`). Pin matching versions while the SDK is a work in progress.
 
 | Package | Subpaths / Primary Exports | Responsibility |
 | --- | --- | --- |
 | `@wasmoffice/react` | `./docx`, `./xlsx`, `./pptx`, `./pdf`, `./collaboration` | React 19 editor components, imperative `mountEditor`, and collaboration UI |
-| `@wasmoffice/node` | `Docx`, `Xlsx`, `Pptx`, `Pdf`, collaboration APIs | Node.js 26 ESM batching, Worker pool, importers, providers, signatures, and collaboration replica |
+| `@wasmoffice/web-element` | `.`, `./vue`, `./svelte`, `./solid` | `<wasmoffice-editor>` Custom Element wrapping React 19 UI with Vue/Svelte/Solid typings |
+| `@wasmoffice/node` | `Docx`, `Xlsx`, `Pptx`, `Pdf`, collaboration APIs | Node.js >=24 ESM batching, Worker pool, importers, providers, signatures, and collaboration replica |
 | `@wasmoffice/docx` | `./core`, `./headless`, `./web`, `./worker` | DOCX types, protocol, sync/Worker sessions, diff, proofing/citations, and host |
 | `@wasmoffice/xlsx` | `./core`, `./headless`, `./web`, `./worker`, `./udf-host` | XLSX types, protocol, formula/UDF host, and Worker |
 | `@wasmoffice/pptx` | `./core`, `./headless`, `./web`, `./worker` | PPTX types, protocol, presentation host, custom objects, and Worker |
@@ -22,6 +23,6 @@ All 16 packages below target npm at `0.0.4` (ABI `19`). Pin matching versions wh
 | `@wasmoffice/copilot` | `.`, `./plugin` | Decoupled Web/React AI Copilot plugin |
 | `@wasmoffice/dsh-wasmoffice` | `.` | DSH plugin adapter bridging tool catalogs, skills, and approvals |
 | `@wasmoffice/collaboration` | `.`, `./protocol`, `./presence`, `./types`, `./provider` | Zero-dependency CRDT client room, WOCB v1 protocol, presence, and offline queue |
-| `@wasmoffice/collaboration-server` | `.`, `./protocol`, `./storage`, `./ws-server`, `./config`, `./cli`, `wasmoffice-collaboration` | Zero-dependency Node.js 26 collaboration server, storage adapters, CLI, and `Dockerfile` |
+| `@wasmoffice/collaboration-server` | `.`, `./protocol`, `./storage`, `./ws-server`, `./config`, `./cli`, `wasmoffice-collaboration` | Zero-dependency Node.js >=24 collaboration server, storage adapters, CLI, and `Dockerfile` |
 
 `@wasmoffice/devtools` is a standalone development-time snapshot inspector excluded from release tarballs.

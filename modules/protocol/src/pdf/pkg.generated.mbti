@@ -415,6 +415,7 @@ pub(all) struct ImagePdfRequest {
   key : String
   size : PdfImageSize?
   maxBytes : @common.RequestInt?
+  requireRgba : Bool?
 }
 pub fn ImagePdfRequest::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 

@@ -1,7 +1,8 @@
 {
   "name": "@wasmoffice/dsh-wasmoffice",
-  "version": "0.0.4",
-  "description": "Decoupled DSH plugin adapter bridging WasmOffice P39 tool catalogs, delayed-disclosure skill routing, and reviewable approvals.",
+  "version": "0.0.5",
+  "description": "Local-first DOCX, XLSX, PPTX, and PDF preview and editing in the right sidebar with live agent updates and workspace save-back.",
+  "icon": "./icon.svg",
   "keywords": [
     "wasmoffice",
     "dsh",
@@ -26,25 +27,56 @@
   "files": [
     "src",
     "dist",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
     "cordis.patch.yml"
   ],
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./client": "./dist/client.js",
+    "./icon.svg": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./README.md": "./README.md",
+    "./README.zh.md": "./README.zh.md",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "entry": "./dist/index.js",
-      "panelId": "wasmoffice.dsh.panel"
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
     }
   },
   "dependencies": {
-    "@wasmoffice/agent-core": "0.0.4"
+    "@wasmoffice/agent-core": "0.0.5",
+    "@wasmoffice/agent-mcp": "0.0.5",
+    "@wasmoffice/react": "0.0.5",
+    "@wasmoffice/ui": "0.0.5",
+    "@wasmoffice/wasm": "0.0.5"
+  },
+  "peerDependencies": {
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

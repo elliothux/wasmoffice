@@ -361,6 +361,7 @@ export async function decodeTargetImages(
             layoutId,
             key: meta.key,
             maxBytes,
+            requireRgba: true,
           }),
         );
         if (img.kind !== "rgba") {

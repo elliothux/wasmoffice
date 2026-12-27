@@ -1,13 +1,13 @@
 ---
 name: office-pptx
 description: Inspect, outline, edit single slides, audit geometry, inspect thumbnails, and apply approved candidate diffs to existing PowerPoint presentations (.pptx) using WasmOffice's structured P39 tools.
-version: "1.0.0"
+version: "1.1.0"
 routeRank: 10
 ---
 
 # PowerPoint Presentations (`.pptx`)
 
-Load `office` first for general workspace boundary, prompt-injection defense, and receipt rules. For **new decks or full page redesigns**, also load `wasmoffice-slides` and follow its top-down `deck_start` -> `deck_page` -> `audit` -> `deck_build` -> screenshot QA workflow.
+Load `office` first for general workspace boundary, prompt-injection defense, and receipt rules. For **new decks or full page redesigns**, also load `wasmoffice-slides` (and its `guides/visual-illustrations.md`) and follow its top-down `deck_start` -> `resources` -> `deck_page` -> `deck_audit` -> `deck_build` -> `deck_render` QA workflow.
 
 ## Standard workflow (existing decks)
 

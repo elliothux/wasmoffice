@@ -110,6 +110,86 @@ export const LAYOUT_ARCHETYPES: readonly LayoutArchetype[] = [
     recommendedTypes: ["closing"],
     minElements: 3,
   },
+  {
+    id: "cover_visual_hero",
+    name: "Cover Visual Hero",
+    description:
+      "Left bold typography balanced with a right bespoke 480x440 inline SVG hero illustration.",
+    recommendedTypes: ["cover"],
+    minElements: 3,
+  },
+  {
+    id: "split_svg_diagram_right",
+    name: "Split SVG Diagram Right",
+    description:
+      "Left concise borderless thesis with 3 scannable points paired with a right 620x468 bespoke SVG diagram.",
+    recommendedTypes: ["content"],
+    minElements: 3,
+  },
+  {
+    id: "split_svg_diagram_left",
+    name: "Split SVG Diagram Left",
+    description:
+      "Left 620x468 bespoke SVG terminal, UI mockup, or pipeline diagram paired with right concise highlights.",
+    recommendedTypes: ["content"],
+    minElements: 3,
+  },
+  {
+    id: "full_canvas_architecture_svg",
+    name: "Full Canvas Architecture SVG",
+    description:
+      "Full-width bespoke SVG layered architecture or hub-and-spoke schematic with minimal outer chrome.",
+    recommendedTypes: ["content", "section"],
+    minElements: 2,
+  },
+  {
+    id: "visual_before_after",
+    name: "Visual Before After",
+    description:
+      "Two side-by-side bespoke SVG schematics contrasting legacy complexity with the unified target system.",
+    recommendedTypes: ["content"],
+    minElements: 3,
+  },
+  {
+    id: "native_chart_spotlight",
+    name: "Native Chart Spotlight",
+    description:
+      "Primary native PPTX chart occupying left 60% alongside two oversized callout metrics and synthesis.",
+    recommendedTypes: ["data", "content"],
+    minElements: 3,
+  },
+  {
+    id: "visual_kpi_hero",
+    name: "Visual KPI Hero",
+    description:
+      "Open editorial KPI columns with prominent 56px tinted icons, oversized figures, and a clean visual bar.",
+    recommendedTypes: ["content", "data"],
+    minElements: 4,
+  },
+  {
+    id: "visual_timeline_roadmap",
+    name: "Visual Timeline Roadmap",
+    description:
+      "Full-width bespoke SVG curved or stepped roadmap with milestone nodes, version pills, and short labels.",
+    recommendedTypes: ["content"],
+    minElements: 2,
+  },
+  {
+    id: "executive_matrix_clean",
+    name: "Executive Matrix Clean",
+    description:
+      "Clean native PPTX comparison table (max 5 rows by 4 cols) paired with a compact visual header.",
+    recommendedTypes: ["data", "content"],
+    minElements: 2,
+  },
+  {
+    id: "closing_visual_cta",
+    name: "Closing Visual CTA",
+    description:
+      "Closing statement paired with a bespoke CLI/brand SVG card and three clean icon-anchored action columns.",
+    recommendedTypes: ["closing"],
+    minElements: 3,
+  },
 ] as const;
 
 export const LAYOUT_ARCHETYPE_BY_ID: ReadonlyMap<string, LayoutArchetype> =

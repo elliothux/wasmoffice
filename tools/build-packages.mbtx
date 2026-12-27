@@ -251,8 +251,9 @@ async fn main {
   }
   let sdk_abi = sdk_abi_num.to_int()
   let scoped_packages = [
-    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
-    "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
+    "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
+    "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
+    "collaboration-server",
   ]
   for name in scoped_packages {
     guard @fs.read_file("packages/" + name + "/package.json").json()
@@ -287,9 +288,9 @@ async fn main {
   }
   for
     name in [
-      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "ai-review",
-      "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration", "collaboration-server",
-      "devtools",
+      "wasm", "web-core", "ui", "docx", "xlsx", "pptx", "pdf", "node", "react", "web-element",
+      "ai-review", "agent-core", "agent-mcp", "copilot", "dsh-wasmoffice", "collaboration",
+      "collaboration-server", "devtools",
     ] {
     if @fs.exists("packages/" + name + "/dist") {
       @shell.Cmd("find", ["packages/" + name + "/dist", "-depth", "-delete"])
@@ -428,6 +429,8 @@ async fn main {
     }
     let target_files = if name == "wasm" {
       files.filter(f => !f.has_suffix("/copy-assets.ts"))
+    } else if name == "dsh-wasmoffice" {
+      files.filter(f => !f.contains("/src/client/"))
     } else {
       files
     }
@@ -500,6 +503,16 @@ async fn main {
     if name == "agent-mcp" || name == "dsh-wasmoffice" {
       @shell.Cmd("cp", ["-R", "skills", root + "/dist/skills"]).output().check()
     }
+    if name == "web-element" {
+      for fw in ["vue", "svelte", "solid"] {
+        @shell.Cmd("cp", [
+          root + "/types/" + fw + ".d.ts",
+          root + "/dist/types/" + fw + ".d.ts",
+        ])
+        .output()
+        .check()
+      }
+    }
     @shell.Cmd("cp", ["LICENSE", root + "/dist/LICENSE"]).output().check()
   }
   let engine_entries : Map[String, Json] = Map([])
@@ -561,6 +574,36 @@ async fn main {
     manifest.stringify() +
     ");\n",
   )
+  // Bundle dsh-wasmoffice's browser client after asset-manifest.js is written,
+  // because client-resources.ts imports @wasmoffice/wasm/assets.
+  let dsh_root = "packages/dsh-wasmoffice"
+  let raw_client = dsh_root + "/dist/client.raw.js"
+  @shell.Cmd("bun", [
+    "build",
+    dsh_root + "/src/client/index.tsx",
+    "--target",
+    "browser",
+    "--format",
+    "cjs",
+    "--external",
+    "react",
+    "--external",
+    "react-dom",
+    "--external",
+    "react-dom/client",
+    "--external",
+    "react/jsx-runtime",
+    "--outfile",
+    raw_client,
+  ])
+  .output()
+  .check()
+  let client_code = @fs.read_file(raw_client).text()
+  let wrapped = "window.__ModuleLoader__.load({\n  id: \"@wasmoffice/dsh-wasmoffice\",\n  factory: (require) => {\n    var module = { exports: {} };\n    var exports = module.exports;\n" +
+    client_code +
+    "\n    return module.exports;\n  }\n});\n"
+  @fs.write_file(dsh_root + "/dist/client.js", wrapped)
+  @shell.Cmd("rm", ["-f", raw_client]).output().check()
   @shell.Cmd("bun", ["run", "--cwd", "packages/devtools", "build"])
   .output()
   .check()

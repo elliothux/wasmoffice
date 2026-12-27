@@ -2,9 +2,18 @@
 name = "wasmoffice-sys"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Low-level Rust FFI bindings for the WasmOffice native C ABI (ABI 19)."
+readme = "README.md"
+keywords = ["office", "docx", "xlsx", "pptx", "pdf"]
+categories = ["external-ffi-bindings", "parsing"]
 links = "wasmoffice_native"
 
 [build-dependencies]
+sha2.workspace = true
 
 [dependencies]
 libc.workspace = true

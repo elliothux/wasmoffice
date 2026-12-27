@@ -8,6 +8,34 @@ import {
 ----
 
 ///|
+enum HostOs {
+  Linux
+  MacOS
+  Windows
+}
+
+///|
+async fn detect_host_os() -> HostOs {
+  if @env.get_env_var("OS") is Some(os_name) && os_name == "Windows_NT" {
+    return Windows
+  }
+  let res = @shell.Cmd("uname", ["-s"]).output()
+  if res.exit_code() != 0 {
+    fail("Failed to detect host OS via uname -s")
+  }
+  let uname = res.stdout().trim().to_owned()
+  if uname == "Darwin" {
+    MacOS
+  } else if uname == "Linux" {
+    Linux
+  } else if uname.has_prefix("MINGW") || uname.has_prefix("MSYS") {
+    Windows
+  } else {
+    fail("Unsupported host OS: \{uname}")
+  }
+}
+
+///|
 async fn compile_pic_object(
   src : String,
   out : String,
@@ -23,62 +51,79 @@ async fn compile_pic_object(
 }
 
 ///|
-async fn main {
-  let so_only = @env.args().any(arg => arg == "--so-only")
-  let static_only = @env.args().any(arg => arg == "--static-only")
-  if so_only && static_only {
-    fail("Cannot pass both --so-only and --static-only")
+async fn write_pkg_config(out_dir : String, os : HostOs) -> Unit {
+  let version = match @fs.read_file("sdk-release.json").json() {
+    { "version": String(v), .. } => v
+    _ => fail("sdk-release.json missing version")
   }
-  let out_dir = "modules/ffi-native/_build/native/release"
-  let out_path = out_dir + "/libwasmoffice_native.a"
-  let so_path = out_dir + "/libwasmoffice_native.so"
-  let so_tmp = so_path + ".tmp"
-  let capi_c = "_build/native/release/build/wasmoffice/ffi-native/capi/capi.c"
-  if !so_only {
-    @shell.Cmd("moon", ["run", "tools/prepare-dependencies.mbtx"])
-    .output()
-    .check()
-    @shell.Cmd(
-      "moon",
-      ["build", "--target", "native", "--release", "src/capi"],
-      cwd="modules/ffi-native",
-    )
-    .output()
-    .check()
-    let candidates = [
-      "_build/native/release/build/wasmoffice/ffi-native/capi/capi.a", "_build/native/release/build/wasmoffice/ffi-native/capi/libcapi.a",
-      "modules/ffi-native/_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
-      "modules/ffi-native/_build/native/release/build/capi/capi.a", "modules/ffi-native/_build/native/release/build/ffi-native/capi/capi.a",
-      "modules/ffi-native/_build/native/release/build/capi/libcapi.a", "modules/ffi-native/_build/native/release/build/ffi-native/capi/libcapi.a",
-    ]
-    let mut found : String? = None
-    for path in candidates {
-      if @fs.exists(path) {
-        found = Some(path)
-        break
-      }
-    }
-    guard found is Some(src_path) else {
-      fail(
-        "Could not find built native capi archive under _build/native/release/build",
-      )
-    }
-    @fs.mkdir(out_dir, recursive=true, allow_exist=true)
-    let bytes = @fs.read_file(src_path).binary()
-    @fs.write_file(out_path, bytes)
-    println(
-      "Built native archive: \{out_path} (\{bytes.length()} bytes) from \{src_path}",
-    )
-    if static_only {
-      return
-    }
+  let pwd = @shell.Cmd("pwd", []).output()
+  let repo_root = if pwd.exit_code() == 0 {
+    pwd.stdout().trim().to_owned()
   } else {
-    guard @fs.exists(out_path) else {
-      fail("Missing \{out_path}; run build-native.mbtx without --so-only first")
+    match @env.get_env_var("PWD") {
+      Some(p) => p
+      None => "."
     }
-    guard @fs.exists(capi_c) else {
-      fail("Missing \{capi_c}; run build-native.mbtx without --so-only first")
+  }
+  let extra_libs = match os {
+    Linux => "-lpthread -lm -ldl"
+    MacOS => "-lpthread -lm"
+    Windows => "-lws2_32 -lbcrypt -ladvapi32 -luserenv -lntdll -ldbghelp"
+  }
+  let pc =
+    #|prefix=@PREFIX@
+    #|libdir=${prefix}/modules/ffi-native/_build/native/release
+    #|includedir=${prefix}/modules/ffi-native/include
+    #|
+    #|Name: wasmoffice_native
+    #|Description: WasmOffice native C ABI library
+    #|Version: @VERSION@
+    #|Cflags: -I${includedir}
+    #|Libs: -L${libdir} -lwasmoffice_native @EXTRA_LIBS@
+    #|
+  let rendered = pc
+    .replace(old="@PREFIX@", new=repo_root)
+    .replace(old="@VERSION@", new=version)
+    .replace(old="@EXTRA_LIBS@", new=extra_libs)
+  @fs.write_file(out_dir + "/wasmoffice_native.pc", rendered)
+}
+
+///|
+async fn find_capi_archive(os : HostOs) -> String {
+  let candidates = match os {
+    Windows =>
+      [
+        "_build/native/release/build/wasmoffice/ffi-native/capi/capi.lib", "modules/ffi-native/_build/native/release/build/wasmoffice/ffi-native/capi/capi.lib",
+        "_build/native/release/build/capi/capi.lib", "_build/native/release/build/ffi-native/capi/capi.lib",
+        "_build/native/release/build/wasmoffice/ffi-native/capi/capi.a", "modules/ffi-native/_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
+      ]
+    _ =>
+      [
+        "_build/native/release/build/wasmoffice/ffi-native/capi/capi.a", "_build/native/release/build/wasmoffice/ffi-native/capi/libcapi.a",
+        "modules/ffi-native/_build/native/release/build/wasmoffice/ffi-native/capi/capi.a",
+        "_build/native/release/build/capi/capi.a", "_build/native/release/build/ffi-native/capi/capi.a",
+        "_build/native/release/build/capi/libcapi.a", "_build/native/release/build/ffi-native/capi/libcapi.a",
+      ]
+  }
+  for path in candidates {
+    if @fs.exists(path) {
+      return path
     }
+  }
+  fail(
+    "Could not find built native capi archive under _build/native/release/build",
+  )
+}
+
+///|
+async fn build_linux_shared(
+  out_path : String,
+  so_path : String,
+  capi_c : String,
+) -> Unit {
+  let so_tmp = so_path + ".tmp"
+  guard @fs.exists(capi_c) else {
+    fail("Missing \{capi_c}; run build-native.mbtx without --so-only first")
   }
   let moon_home = match @env.get_env_var("MOON_HOME") {
     Some(value) if !value.is_empty() => value
@@ -100,9 +145,6 @@ async fn main {
   if @fs.exists(so_tmp) {
     @fs.remove(so_tmp)
   }
-  // Unpack the static archive into a clean directory, then replace the 7
-  // non-PIC objects (capi.o, pdf_clip_native.o, and 5 MoonBit runtime objects)
-  // with -fPIC builds while reusing all already-PIC archive members.
   @shell.Cmd("ar", ["x", "../../../../" + out_path], cwd=pic_dir)
   .output()
   .check()
@@ -165,4 +207,139 @@ async fn main {
   println(
     "Built native shared library: \{so_path} (\{so_bytes.length()} bytes)",
   )
+}
+
+///|
+async fn build_macos_shared(out_path : String, dylib_path : String) -> Unit {
+  let dylib_tmp = dylib_path + ".tmp"
+  if @fs.exists(dylib_tmp) {
+    @fs.remove(dylib_tmp)
+  }
+  let symbols = [
+    "_wasmoffice_abi_version", "_wasmoffice_sdk_version", "_wasmoffice_init", "_wasmoffice_context_new",
+    "_wasmoffice_context_close", "_wasmoffice_context_free", "_wasmoffice_context_is_closed",
+    "_wasmoffice_add_font", "_wasmoffice_call", "_wasmoffice_take_output", "_wasmoffice_last_error",
+    "_wasmoffice_bytes_free",
+  ]
+  let link_args : Array[String] = [
+    "-dynamiclib",
+    "-Wl,-headerpad_max_install_names",
+    "-install_name",
+    "@rpath/libwasmoffice_native.dylib",
+    "-Wl,-force_load," + out_path,
+  ]
+  for sym in symbols {
+    link_args.push("-Wl,-exported_symbol," + sym)
+  }
+  link_args.push("-o")
+  link_args.push(dylib_tmp)
+  link_args.push("-lpthread")
+  link_args.push("-lm")
+  let link = @shell.Cmd("clang", link_args).output()
+  if link.exit_code() != 0 {
+    if @fs.exists(dylib_tmp) {
+      @fs.remove(dylib_tmp)
+    }
+    fail(
+      "Failed to link macOS dylib \{dylib_path} (exit \{link.exit_code()}): \{link.stderr().trim()}",
+    )
+  }
+  @fs.rename(dylib_tmp, dylib_path, replace=true)
+  let bytes = @fs.read_file(dylib_path).binary()
+  println("Built native macOS dylib: \{dylib_path} (\{bytes.length()} bytes)")
+}
+
+///|
+async fn build_windows_shared(
+  out_dir : String,
+  out_path : String,
+  dll_path : String,
+) -> Unit {
+  let dll_tmp = dll_path + ".tmp"
+  if @fs.exists(dll_tmp) {
+    @fs.remove(dll_tmp)
+  }
+  let implib = out_dir + "/wasmoffice_native.dll.lib"
+  let link_args = [
+    "/DLL",
+    "/NOLOGO",
+    "/DEF:modules/ffi-native/include/wasmoffice_native.def",
+    "/OUT:" + dll_tmp,
+    "/IMPLIB:" + implib,
+    "/WHOLEARCHIVE:" + out_path,
+    "ws2_32.lib",
+    "bcrypt.lib",
+    "advapi32.lib",
+    "userenv.lib",
+    "ntdll.lib",
+    "dbghelp.lib",
+    "kernel32.lib",
+  ]
+  let link = @shell.Cmd("link.exe", link_args).output()
+  if link.exit_code() != 0 {
+    if @fs.exists(dll_tmp) {
+      @fs.remove(dll_tmp)
+    }
+    fail(
+      "Failed to link Windows DLL \{dll_path} (exit \{link.exit_code()}): \{link.stdout().trim()} \{link.stderr().trim()}",
+    )
+  }
+  @fs.rename(dll_tmp, dll_path, replace=true)
+  let bytes = @fs.read_file(dll_path).binary()
+  println("Built native Windows DLL: \{dll_path} (\{bytes.length()} bytes)")
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let so_only = args.any(arg => arg == "--so-only" || arg == "--shared-only")
+  let static_only = args.any(arg => arg == "--static-only")
+  if so_only && static_only {
+    fail("Cannot pass both --so-only/--shared-only and --static-only")
+  }
+  let os = detect_host_os()
+  let out_dir = "modules/ffi-native/_build/native/release"
+  let out_path = match os {
+    Windows => out_dir + "/wasmoffice_native.lib"
+    _ => out_dir + "/libwasmoffice_native.a"
+  }
+  let shared_path = match os {
+    Linux => out_dir + "/libwasmoffice_native.so"
+    MacOS => out_dir + "/libwasmoffice_native.dylib"
+    Windows => out_dir + "/wasmoffice_native.dll"
+  }
+  let capi_c = "_build/native/release/build/wasmoffice/ffi-native/capi/capi.c"
+  if !so_only {
+    @shell.Cmd("moon", ["run", "tools/prepare-dependencies.mbtx"])
+    .output()
+    .check()
+    @shell.Cmd(
+      "moon",
+      ["build", "--target", "native", "--release", "src/capi"],
+      cwd="modules/ffi-native",
+    )
+    .output()
+    .check()
+    let src_path = find_capi_archive(os)
+    @fs.mkdir(out_dir, recursive=true, allow_exist=true)
+    let bytes = @fs.read_file(src_path).binary()
+    @fs.write_file(out_path, bytes)
+    println(
+      "Built native archive: \{out_path} (\{bytes.length()} bytes) from \{src_path}",
+    )
+    write_pkg_config(out_dir, os)
+    if static_only {
+      return
+    }
+  } else {
+    guard @fs.exists(out_path) else {
+      fail("Missing \{out_path}; run build-native.mbtx without --so-only first")
+    }
+    write_pkg_config(out_dir, os)
+  }
+  match os {
+    Linux => build_linux_shared(out_path, shared_path, capi_c)
+    MacOS => build_macos_shared(out_path, shared_path)
+    Windows => build_windows_shared(out_dir, out_path, shared_path)
+  }
 }

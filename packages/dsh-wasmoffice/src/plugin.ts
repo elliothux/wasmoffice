@@ -13,25 +13,29 @@ import type {
   DshClientPanelDescriptor,
   DshToolCallContext,
   DshToolResult,
-  DshWasmofficePluginHandle,
-  DshWasmofficePluginOptions,
+  DshWasmOfficePluginHandle,
+  DshWasmOfficePluginOptions,
 } from "./types.js";
 
-export const WASMOFFICE_SKILLS_SERVICE = "wasmoffice-skills";
-export const WASMOFFICE_TOOLS_SERVICE = "wasmoffice-tools";
-export const WASMOFFICE_CLIENT_PANEL_ID = "wasmoffice.dsh.panel";
+import {
+  WASMOFFICE_LIVE_SERVICE,
+  WASMOFFICE_SKILLS_SERVICE,
+  WASMOFFICE_TOOLS_SERVICE,
+  wasmofficeLiveService,
+  wasmofficeSkillsService,
+  wasmofficeToolsService,
+} from "./host/cordis-host.js";
+import { WASMOFFICE_TAB_ID } from "./live-protocol.js";
 
-/** Declarative Cordis service metadata referenced by `cordis.patch.yml`. */
-export const wasmofficeSkillsService = Object.freeze({
-  name: WASMOFFICE_SKILLS_SERVICE,
-  inject: Object.freeze(["skills"] as const),
-});
-
-/** Declarative Cordis service metadata referenced by `cordis.patch.yml`. */
-export const wasmofficeToolsService = Object.freeze({
-  name: WASMOFFICE_TOOLS_SERVICE,
-  inject: Object.freeze(["tools", "skills"] as const),
-});
+export {
+  WASMOFFICE_LIVE_SERVICE,
+  WASMOFFICE_SKILLS_SERVICE,
+  WASMOFFICE_TOOLS_SERVICE,
+  wasmofficeLiveService,
+  wasmofficeSkillsService,
+  wasmofficeToolsService,
+};
+export const WASMOFFICE_CLIENT_PANEL_ID = WASMOFFICE_TAB_ID;
 
 const DEFAULT_TOOL_PREFIX = "wasmoffice_";
 const DEFAULT_ACTIVATION_SKILLS: readonly string[] = Object.freeze([
@@ -43,11 +47,13 @@ const DEFAULT_ACTIVATION_SKILLS: readonly string[] = Object.freeze([
 ]);
 const DEFAULT_ACTIVATION_PATTERN =
   /\b(?:docx|xlsx|pptx|pdf|word|excel|powerpoint|spreadsheet|workbook|presentation|slides?|deck|office)\b/i;
+const DRAFT_STAGING_TOOLS: ReadonlySet<string> = new Set([
+  "deck_start",
+  "deck_page",
+]);
 const DEFAULT_DESTRUCTIVE_TOOLS: ReadonlySet<string> = new Set([
   "replace_text",
   "apply_batch",
-  "deck_start",
-  "deck_page",
   "deck_build",
   "deck_replace",
 ]);
@@ -155,7 +161,7 @@ function combineSignals(
 function buildDshTool(
   descriptor: ProjectedToolDescriptor,
   prefixedName: string,
-  options: DshWasmofficePluginOptions,
+  options: DshWasmOfficePluginOptions,
   activationGate: DshActivationGate,
   destructiveSet: ReadonlySet<string>,
   approvalHandler: DshApprovalHandler | undefined,
@@ -165,7 +171,10 @@ function buildDshTool(
   const isWrite = descriptor.access === "write";
   const isDestructive =
     destructiveSet.has(descriptor.name) || destructiveSet.has(prefixedName);
-  const requiresApproval = isWrite || isDestructive;
+  const isDraftStaging =
+    options.destructiveTools === undefined &&
+    DRAFT_STAGING_TOOLS.has(descriptor.name);
+  const requiresApproval = isDestructive || (isWrite && !isDraftStaging);
 
   return {
     name: prefixedName,
@@ -233,25 +242,43 @@ function buildDshTool(
             );
           }
         }
-        const result = await options.catalog.execute(descriptor.name, args, {
-          policy: options.context.policy,
-          signal: combined.signal,
-          ...(callContext.callId !== undefined
-            ? { callId: callContext.callId }
-            : {}),
-          ...(callContext.documentId !== undefined
-            ? { documentId: callContext.documentId }
-            : {}),
-          ...(options.context.policy.workspaceRoot !== undefined
-            ? { workspaceRoot: options.context.policy.workspaceRoot }
-            : {}),
-          ...(callContext.revision !== undefined
-            ? { revision: callContext.revision }
-            : {}),
-          ...(callContext.contentRevision !== undefined
-            ? { contentRevision: callContext.contentRevision }
-            : {}),
-        });
+        const executeCatalog = () =>
+          options.catalog.execute(descriptor.name, args, {
+            policy: options.context.policy,
+            signal: combined.signal,
+            ...(callContext.callId !== undefined
+              ? { callId: callContext.callId }
+              : {}),
+            ...(callContext.documentId !== undefined
+              ? { documentId: callContext.documentId }
+              : {}),
+            ...(options.context.policy.workspaceRoot !== undefined
+              ? { workspaceRoot: options.context.policy.workspaceRoot }
+              : {}),
+            ...(callContext.revision !== undefined
+              ? { revision: callContext.revision }
+              : {}),
+            ...(callContext.contentRevision !== undefined
+              ? { contentRevision: callContext.contentRevision }
+              : {}),
+          });
+        const result = options.liveHub
+          ? await options.liveHub.trackToolCall({
+              sessionId:
+                callContext.agent?.sessionId ??
+                callContext.agent?.id ??
+                "default",
+              workspaceRoot:
+                options.context.policy.workspaceRoot ?? process.cwd(),
+              toolName: prefixedName,
+              sourceTool: descriptor.name,
+              args: isPlainRecord(args) ? args : {},
+              callId:
+                callContext.callId ??
+                `${prefixedName}-${Date.now().toString(36)}`,
+              run: executeCatalog,
+            })
+          : await executeCatalog();
         return {
           isError: false,
           content: result.data,
@@ -282,9 +309,9 @@ function buildDshTool(
  * Create and register the decoupled DSH WasmOffice plugin (`wasmoffice-skills`
  * and `wasmoffice-tools`) over a `ToolCatalog` and DSH host context.
  */
-export function createDshWasmofficePlugin(
-  options: DshWasmofficePluginOptions,
-): DshWasmofficePluginHandle {
+export function createDshWasmOfficePlugin(
+  options: DshWasmOfficePluginOptions,
+): DshWasmOfficePluginHandle {
   const { context, catalog } = options;
   const prefix = options.toolPrefix ?? DEFAULT_TOOL_PREFIX;
   const delayedDisclosure = options.delayedDisclosure ?? true;
@@ -377,8 +404,14 @@ export function createDshWasmofficePlugin(
     Object.freeze({
       id: WASMOFFICE_CLIENT_PANEL_ID,
       title: "WasmOffice Preview & Review",
-      entry: "./dist/index.js",
-      capabilities: Object.freeze(["preview", "diff", "thumbnails", "audit"]),
+      entry: "./dist/client.js",
+      capabilities: Object.freeze([
+        "preview",
+        "live",
+        "timeline",
+        "thumbnails",
+        "audit",
+      ]),
       supportedFormats: Object.freeze([...context.policy.allowedFormats]),
     });
 

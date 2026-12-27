@@ -340,8 +340,8 @@ void main() {
     () async {
       final libPath = File(_nativeLibRelativePath).resolveSymbolicLinksSync();
       // Create a valid empty PDF via bindings/dart directly.
-      final seedEngine = WasmofficeEngine.open(libraryPath: libPath);
-      final seedSession = seedEngine.openSession(WasmofficeFormat.pdf);
+      final seedEngine = WasmOfficeEngine.open(libraryPath: libPath);
+      final seedSession = seedEngine.openSession(WasmOfficeFormat.pdf);
       final Uint8List seedPdf;
       try {
         final budget = seedSession.callJson(const <String, Object?>{
@@ -363,7 +363,7 @@ void main() {
       }
 
       final host = await SessionIsolateHost.spawn(
-        factory: () => WasmofficeNativeBackend(libraryPath: libPath),
+        factory: () => WasmOfficeNativeBackend(libraryPath: libPath),
       );
       try {
         final opened = await host.openDocument('pdf', seedPdf);

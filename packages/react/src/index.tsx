@@ -29,7 +29,10 @@ import {
   createCollaborationBinding,
   resolveCollaborationInput,
   wrapCollaborativeEditor,
+  type CollaborationBindingOptions,
 } from "./collaboration-mount.js";
+
+export { createCollaborationBinding, type CollaborationBindingOptions };
 
 export type {
   CollaborationAbortSignal,
@@ -475,7 +478,9 @@ async function mountInternal(
   if (target.room === undefined) {
     return rawInstance;
   }
-  const binding = createCollaborationBinding(rawInstance, effectiveReadOnly);
+  const binding = createCollaborationBinding(rawInstance, effectiveReadOnly, {
+    room: target.room,
+  });
   try {
     target.room.bindEditor(binding);
   } catch (error) {
@@ -794,6 +799,7 @@ function OfficeEditorClient({
         const binding = createCollaborationBinding(
           rawInstance,
           effectiveReadOnly,
+          { room },
         );
         try {
           room.bindEditor(binding);

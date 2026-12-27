@@ -16,12 +16,12 @@ void main() {
     throw StateError('Set WASMOFFICE_NATIVE_LIB before running Dart FFI smoke test');
   }
 
-  final engine = WasmofficeEngine.open(libraryPath: libPath);
+  final engine = WasmOfficeEngine.open(libraryPath: libPath);
   _expect(engine.abiVersion == kExpectedAbiVersion, 'abiVersion == 19');
-  _expect(engine.sdkVersion == kExpectedSdkVersion, 'sdkVersion == 0.0.4');
+  _expect(engine.sdkVersion == kExpectedSdkVersion, 'sdkVersion == 0.0.5');
 
   // Create DOCX, save, reopen via engine.openBytes, dispose, verify closed rejection.
-  final doc = engine.openSession(WasmofficeFormat.docx);
+  final doc = engine.openSession(WasmOfficeFormat.docx);
   Uint8List docxBytes;
   try {
     final budget = doc.callJson(const {'operation': 'budget'});
@@ -39,12 +39,12 @@ void main() {
   var threwClosed = false;
   try {
     doc.callJson(const {'operation': 'extractDocxText'});
-  } on WasmofficeException catch (err) {
+  } on WasmOfficeException catch (err) {
     threwClosed = err.kind == 'closed';
   }
   _expect(threwClosed, 'closed session rejects further calls');
 
-  final reopened = engine.openBytes(WasmofficeFormat.docx, docxBytes);
+  final reopened = engine.openBytes(WasmOfficeFormat.docx, docxBytes);
   try {
     final txt = reopened.callJson(const {'operation': 'extractDocxText'});
     _expect(txt is Map<String, Object?>, 'extractDocxText returned object');
@@ -53,7 +53,7 @@ void main() {
   }
 
   // Importer RTF -> DOCX
-  final imp = engine.openSession(WasmofficeFormat.importer);
+  final imp = engine.openSession(WasmOfficeFormat.importer);
   try {
     final rtf = Uint8List.fromList(utf8.encode(r'{\rtf1\ansi Hello Dart FFI}'));
     final res = imp.callJson(const {'operation': 'importBytes', 'format': 'rtf', 'bytes': 0}, attachments: [rtf]);

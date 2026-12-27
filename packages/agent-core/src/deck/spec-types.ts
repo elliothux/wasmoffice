@@ -39,6 +39,25 @@ export interface DeckParagraph {
   level?: number;
 }
 
+export type DeckLineEndKind =
+  "none" | "triangle" | "stealth" | "diamond" | "oval" | "arrow";
+
+export interface DeckShadowSpec {
+  radius?: number;
+  distance?: number;
+  direction?: number;
+  opacity?: number;
+  color?: string;
+}
+
+export interface ResolvedShadow {
+  radius: number;
+  distance: number;
+  direction: number;
+  opacity: number;
+  color: string;
+}
+
 export interface DeckShapeElement {
   type: "shape";
   id?: string;
@@ -57,7 +76,11 @@ export interface DeckShapeElement {
   flipV?: boolean;
   valign?: "t" | "ctr" | "b";
   insets?: DeckInsetsInput;
+  radius?: number;
   radiusPx?: number;
+  shadow?: boolean | DeckShadowSpec;
+  headEnd?: DeckLineEndKind;
+  tailEnd?: DeckLineEndKind;
   text?: string;
   paragraphs?: DeckParagraph[];
   style?: string;
@@ -136,10 +159,16 @@ export interface DeckTableElement {
 export type DeckChartKind =
   | "bar"
   | "barStacked"
+  | "percentStackedBar"
   | "column"
   | "stackedColumn"
+  | "percentStackedColumn"
   | "line"
+  | "stackedLine"
+  | "percentStackedLine"
   | "area"
+  | "stackedArea"
+  | "percentStackedArea"
   | "pie"
   | "doughnut"
   | "scatter"
@@ -168,6 +197,51 @@ export interface DeckChartElement {
   hiddenTainted?: boolean;
 }
 
+export type DeckCustomPathCommand =
+  | { op: "moveTo" | "lineTo"; x: number; y: number }
+  | { op: "quadTo"; cx: number; cy: number; x: number; y: number }
+  | {
+      op: "cubicTo";
+      c1x: number;
+      c1y: number;
+      c2x: number;
+      c2y: number;
+      x: number;
+      y: number;
+    }
+  | { op: "close" };
+
+export interface DeckCustomShapeElement {
+  type: "customShape";
+  id?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pathWidth: number;
+  pathHeight: number;
+  commands: DeckCustomPathCommand[];
+  fill?: string;
+  gradient?: DeckGradient;
+  stroke?: DeckBoxStroke;
+  dash?: DeckBoxStroke["dash"];
+  opacity?: number;
+  rot?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  valign?: "t" | "ctr" | "b";
+  insets?: DeckInsetsInput;
+  shadow?: boolean | DeckShadowSpec;
+  text?: string;
+  paragraphs?: DeckParagraph[];
+  style?: string;
+  boxStyle?: string;
+  role?: DeckRole;
+  layer?: "front" | "back" | "forward" | "backward";
+  redacted?: boolean;
+  hiddenTainted?: boolean;
+}
+
 export interface DeckImageElement {
   type: "image";
   id?: string;
@@ -176,9 +250,33 @@ export interface DeckImageElement {
   w: number;
   h: number;
   bytes?: Uint8Array;
+  svgBytes?: Uint8Array;
   dataUrl?: string;
+  icon?: string;
+  iconColor?: string;
+  svg?: string;
+  svgPath?: string;
   alt?: string;
   opacity?: number;
+  redacted?: boolean;
+  hiddenTainted?: boolean;
+}
+
+export interface DeckIconElement {
+  type: "icon";
+  id?: string;
+  icon: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color?: string;
+  badgeFill?: string;
+  badgeStroke?: DeckBoxStroke;
+  badgeRadiusPx?: number;
+  badgePadding?: number;
+  opacity?: number;
+  role?: DeckRole;
   redacted?: boolean;
   hiddenTainted?: boolean;
 }
@@ -194,6 +292,7 @@ export interface DeckContainerElement {
   padding?: DeckInsetsInput;
   fill?: string;
   stroke?: DeckBoxStroke;
+  radius?: number;
   radiusPx?: number;
   boxStyle?: string;
   weights?: number[];
@@ -205,10 +304,12 @@ export interface DeckContainerElement {
 
 export type DeckElement =
   | DeckShapeElement
+  | DeckCustomShapeElement
   | DeckTextElement
   | DeckTableElement
   | DeckChartElement
   | DeckImageElement
+  | DeckIconElement
   | DeckContainerElement;
 
 export interface DeckTransitionSpec {
@@ -303,6 +404,9 @@ export interface ResolvedShapeElement {
   valign: "t" | "ctr" | "b";
   insets: DeckInsets;
   radiusPx?: number;
+  shadow?: ResolvedShadow;
+  headEnd?: DeckLineEndKind;
+  tailEnd?: DeckLineEndKind;
   paragraphs: ResolvedParagraph[];
   role: DeckRole;
   layer?: "front" | "back" | "forward" | "backward";
@@ -373,6 +477,33 @@ export interface ResolvedChartElement {
   hiddenTainted?: boolean;
 }
 
+export interface ResolvedCustomShapeElement {
+  type: "customShape";
+  id?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pathWidth: number;
+  pathHeight: number;
+  commands: DeckCustomPathCommand[];
+  fill?: ResolvedColor;
+  gradient?: ResolvedGradient;
+  stroke?: ResolvedStroke;
+  opacity?: number;
+  rot?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  valign: "t" | "ctr" | "b";
+  insets: DeckInsets;
+  shadow?: ResolvedShadow;
+  paragraphs: ResolvedParagraph[];
+  role: DeckRole;
+  layer?: "front" | "back" | "forward" | "backward";
+  redacted?: boolean;
+  hiddenTainted?: boolean;
+}
+
 export interface ResolvedImageElement {
   type: "image";
   id?: string;
@@ -381,6 +512,7 @@ export interface ResolvedImageElement {
   w: number;
   h: number;
   bytes?: Uint8Array;
+  svgBytes?: Uint8Array;
   dataUrl?: string;
   alt?: string;
   opacity?: number;
@@ -390,6 +522,7 @@ export interface ResolvedImageElement {
 
 export type ResolvedDeckElement =
   | ResolvedShapeElement
+  | ResolvedCustomShapeElement
   | ResolvedTextElement
   | ResolvedTableElement
   | ResolvedChartElement

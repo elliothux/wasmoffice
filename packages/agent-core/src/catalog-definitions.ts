@@ -293,24 +293,109 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   },
   {
     name: "get_skill",
-    summary: "Load an approved SKILL.md guide on demand.",
-    description: "Fetch the body of a host-approved skill guide by id or name.",
+    summary: "Load an approved SKILL.md guide or resource on demand.",
+    description:
+      "Fetch the body of a host-approved skill guide by id or name, or read a relative resource under guides, reference docs, or assets.",
     access: "skill",
     capabilities: ["skill"],
     parameters: {
       type: "object",
       properties: {
         skill: { type: "string", minLength: 1, maxLength: 128 },
+        relativePath: {
+          type: "string",
+          minLength: 1,
+          maxLength: 256,
+          description:
+            "Optional relative path under guides, reference docs, or assets inside the skill directory.",
+        },
       },
       required: ["skill"],
       additionalProperties: false,
     },
   },
   {
-    name: "deck_start",
-    summary: "Initialize a deck plan with theme and outline.",
+    name: "resources",
+    summary: "Search, tint, read, and export bundled icons for documents.",
     description:
-      "Start a multi-slide deck generation session locking theme, slide count, and page outlines.",
+      "Search, inspect, tint, and export bundled icons (2,916 Kubai multi-tone icons in default/soft styles plus 16 monochrome outline icons) for slides and documents.",
+    access: "read",
+    capabilities: ["pptx", "deck", "docx", "xlsx"],
+    formats: allFormats,
+    parameters: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["registries", "find", "read", "export"],
+          description: "Resource library operation to run.",
+        },
+        query: {
+          type: "string",
+          maxLength: 256,
+          description: "English or Chinese keyword search for action='find'.",
+        },
+        category: {
+          type: "string",
+          maxLength: 64,
+          description: "Optional icon category filter for action='find'.",
+        },
+        registry: {
+          type: "string",
+          enum: ["kubai", "kubai-soft", "outline"],
+          description: "Optional icon registry filter.",
+        },
+        limit: {
+          type: "integer",
+          min: 1,
+          max: 40,
+          description: "Maximum search results to return (default 12).",
+        },
+        handle: {
+          type: "string",
+          minLength: 1,
+          maxLength: 160,
+          description:
+            "Icon handle for action='read' (e.g. 'kubai:chart-bar', 'kubai-soft:rocket', 'outline:shield').",
+        },
+        handles: {
+          type: "array",
+          items: { type: "string", minLength: 1, maxLength: 160 },
+          maxItems: 24,
+          description: "Icon handles to export for action='export'.",
+        },
+        color: {
+          type: "string",
+          maxLength: 16,
+          description: "Optional #RRGGBB tint color for icons.",
+        },
+        outputFormat: {
+          type: "string",
+          enum: ["svg", "png"],
+          description: "Export format for action='export' (default 'svg').",
+        },
+        sizePx: {
+          type: "integer",
+          min: 24,
+          max: 1024,
+          description: "PNG output size in pixels for action='export'.",
+        },
+        outDir: {
+          type: "string",
+          maxLength: 256,
+          description:
+            "Workspace-relative output directory for action='export'.",
+        },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "deck_start",
+    summary: "Initialize a deck plan with theme, outline, and resolved tokens.",
+    description:
+      "Start a multi-slide deck generation session locking theme, slide count, page outlines, and optional per-slide layout archetypes. Returns resolved styleTokens (colors, backgrounds, fonts) for immediate reuse.",
     access: "write",
     capabilities: ["deck", "pptx"],
     formats: ["pptx"],
@@ -326,6 +411,13 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           minItems: 1,
           maxItems: 50,
         },
+        layouts: {
+          type: "array",
+          items: { type: "string", maxLength: 64 },
+          maxItems: 50,
+          description:
+            "Optional layout archetype name per slide matching outline order.",
+        },
       },
       required: ["title", "outline"],
       additionalProperties: false,
@@ -335,7 +427,7 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "deck_page",
     summary: "Submit or validate a single deck slide payload.",
     description:
-      "Validate and store structured elements and text measurements for one planned deck slide.",
+      "Validate and store one planned deck slide using concise elements (8-18 items), large bespoke inline SVG diagrams (type: 'image', svg: '...'), native charts (type: 'chart'), prominent icons (type: 'icon'), tables, or full-slide SVG markup, plus speaker notes.",
     access: "write",
     capabilities: ["deck", "pptx"],
     formats: ["pptx"],
@@ -346,13 +438,37 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         deckId: { type: "string", minLength: 1, maxLength: 128 },
         pageIndex: { type: "integer", min: 0 },
         title: { type: "string", maxLength: 256 },
+        layout: {
+          type: "string",
+          maxLength: 128,
+          description: "Optional layout archetype name for this slide.",
+        },
+        background: {
+          type: "string",
+          maxLength: 64,
+          description:
+            "Optional slide background color token or #RRGGBB hex override.",
+        },
+        notes: {
+          type: "string",
+          maxLength: 4096,
+          description:
+            "Concise presenter speaker notes for this slide (move detailed explanations here to keep slide copy scannable).",
+        },
         elements: {
           type: "array",
           items: { type: "object", properties: {}, additionalProperties: true },
           maxItems: 128,
         },
+        svg: {
+          type: "string",
+          minLength: 1,
+          maxLength: 262144,
+          description:
+            "Optional full-slide SVG markup compiled to native slide elements.",
+        },
       },
-      required: ["deckId", "pageIndex", "elements"],
+      required: ["deckId", "pageIndex"],
       additionalProperties: false,
     },
   },
@@ -369,6 +485,13 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       type: "object",
       properties: {
         deckId: { type: "string", minLength: 1, maxLength: 128 },
+        filename: {
+          type: "string",
+          minLength: 1,
+          maxLength: 180,
+          description:
+            "Optional output PPTX filename inside workspace (e.g. 'product-intro.pptx'). Defaults to '<deckId>.pptx'.",
+        },
       },
       required: ["deckId"],
       additionalProperties: false,
@@ -378,7 +501,7 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "deck_replace",
     summary: "Regenerate a single slide leaving other slides unchanged.",
     description:
-      "Replace one slide inside an existing deck plan without modifying sibling slides.",
+      "Replace one slide inside an existing deck plan without modifying sibling slides. Supports concise elements (8-18 items), inline SVG diagrams, native charts, icons, tables, full-slide SVG markup, and speaker notes.",
     access: "write",
     capabilities: ["deck", "pptx"],
     formats: ["pptx"],
@@ -389,21 +512,46 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         deckId: { type: "string", minLength: 1, maxLength: 128 },
         pageIndex: { type: "integer", min: 0 },
         title: { type: "string", maxLength: 256 },
+        layout: {
+          type: "string",
+          maxLength: 128,
+          description: "Optional layout archetype name for this slide.",
+        },
+        background: {
+          type: "string",
+          maxLength: 64,
+          description:
+            "Optional slide background color token or #RRGGBB hex override.",
+        },
+        notes: {
+          type: "string",
+          maxLength: 4096,
+          description:
+            "Concise presenter speaker notes for this slide (move detailed explanations here to keep slide copy scannable).",
+        },
         elements: {
           type: "array",
           items: { type: "object", properties: {}, additionalProperties: true },
           maxItems: 128,
         },
+        svg: {
+          type: "string",
+          minLength: 1,
+          maxLength: 262144,
+          description:
+            "Optional full-slide SVG markup compiled to native slide elements.",
+        },
       },
-      required: ["deckId", "pageIndex", "elements"],
+      required: ["deckId", "pageIndex"],
       additionalProperties: false,
     },
   },
   {
     name: "deck_audit",
-    summary: "Audit deck slides for layout, overflow, and policy issues.",
+    summary:
+      "Audit deck slides for layout, overflow, visual richness, and policy issues.",
     description:
-      "Inspect planned or built deck slides for missing pages, text overflow, and hidden/sensitive markers.",
+      "Inspect planned or built deck slides for missing pages, text overflow, text density, focal visual coverage, and hidden/sensitive markers.",
     access: "read",
     capabilities: ["deck", "audit"],
     formats: ["pptx"],
@@ -421,7 +569,7 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "deck_render",
     summary: "Render numbered deck slide thumbnail or element crop.",
     description:
-      "Render numbered slide thumbnails or element crops for visual review under screenshot privacy policy.",
+      "Render numbered slide thumbnails or element crops for visual review under screenshot privacy policy. Saves PNGs to disk when outDir or runtime defaultRenderOutDir is configured.",
     access: "render",
     capabilities: ["deck", "render"],
     formats: ["pptx"],
@@ -434,6 +582,13 @@ export const CORE_TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         elementId: { type: "string", minLength: 1, maxLength: 128 },
         maxWidth: { type: "integer", min: 16, max: 2048 },
         maxHeight: { type: "integer", min: 16, max: 2048 },
+        outDir: {
+          type: "string",
+          minLength: 1,
+          maxLength: 256,
+          description:
+            "Optional workspace-relative directory where rendered PNGs are saved for visual inspection.",
+        },
       },
       required: ["deckId"],
       additionalProperties: false,

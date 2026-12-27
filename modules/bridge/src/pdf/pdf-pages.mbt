@@ -249,6 +249,7 @@ let page_handlers : Map[
       context.images,
       size~,
       max_bytes?,
+      require_rgba=command.requireRgba.unwrap_or(false),
     )
     let image : PdfImageOutput = {
       kind,

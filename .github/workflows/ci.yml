@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
   packages: read
+  id-token: write
 
 concurrency:
   group: full-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -19,6 +20,8 @@ env:
   WASMOFFICE_PDFTOTEXT: "pdftotext"
   WASMOFFICE_PW_SHARD_MODE: "1"
   WASMOFFICE_PW_WORKERS: "1"
+  MOONBIT_ARCHIVE_VERSION: "1.0.0-rc3+cb8f75789-nightly"
+  RUST_VERSION: "1.98.0"
 
 defaults:
   run:
@@ -30,12 +33,22 @@ jobs:
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
       options: --shm-size=2g
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           submodules: false
+
+      - name: Fetch CI secrets from Infisical (OIDC)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
 
       - name: Checkout private test-lab
         uses: actions/checkout@v4
@@ -43,7 +56,7 @@ jobs:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
-          token: ${{ secrets.TEST_LAB_TOKEN }}
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
 
       - uses: actions/cache@v4
         with:
@@ -76,26 +89,10 @@ jobs:
           (cd examples/react-sdk && bun x tsc --noEmit)
           (cd examples/client-adapters/web-element && bun run typecheck && bun run build)
           test -f examples/client-adapters/web-element/dist/vanilla-demo.js
+          bun run apps/website/scripts/check-docs.ts
           bun run website:prepare
           bun run website:build
           test -f apps/website/.cloudflare/output/v1/workers/default/bundle/index.js
-
-      - name: Ensure Rust toolchain is available
-        run: |
-          if ! command -v cargo >/dev/null 2>&1; then
-            export RUSTUP_HOME="${RUSTUP_HOME:-/opt/rustup}"
-            export CARGO_HOME="${CARGO_HOME:-/opt/cargo}"
-            rustup_tmp="$(mktemp)"
-            trap 'rm -f "${rustup_tmp}"' EXIT
-            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://sh.rustup.rs -o "${rustup_tmp}"
-            sh "${rustup_tmp}" -y --profile minimal --default-toolchain 1.98.0 --no-modify-path
-            echo "RUSTUP_HOME=${RUSTUP_HOME}" >> "${GITHUB_ENV}"
-            echo "CARGO_HOME=${CARGO_HOME}" >> "${GITHUB_ENV}"
-            echo "${CARGO_HOME}/bin" >> "${GITHUB_PATH}"
-            export PATH="${CARGO_HOME}/bin:${PATH}"
-          fi
-          rustc --version
-          cargo --version
 
       - name: Build test-lab browser & probe artifacts
         run: |
@@ -188,6 +185,532 @@ jobs:
             test-lab/.temp/ci-prep/*-node.json
             apps/website/.cloudflare/output/v1/workers/default/bundle
 
+  native-matrix:
+    needs: build-and-prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            os: ubuntu-24.04
+            mb_archive: moonbit-linux-x86_64.tar.gz
+            py_tag: manylinux_2_28_x86_64
+            java_classifier: linux-x86_64
+            gem_platform: x86_64-linux
+            rid: linux-x64
+            nfpm_arch: amd64
+          - platform: linux-arm64
+            os: ubuntu-24.04-arm
+            mb_archive: moonbit-linux-aarch64.tar.gz
+            py_tag: manylinux_2_28_aarch64
+            java_classifier: linux-aarch64
+            gem_platform: aarch64-linux
+            rid: linux-arm64
+            nfpm_arch: arm64
+          - platform: darwin-arm64
+            os: macos-15
+            mb_archive: moonbit-darwin-aarch64.tar.gz
+            py_tag: macosx_13_0_arm64
+            java_classifier: osx-aarch64
+            gem_platform: arm64-darwin
+            rid: osx-arm64
+            nfpm_arch: ""
+          - platform: windows-x64
+            os: windows-2025
+            mb_archive: moonbit-windows-x86_64.zip
+            py_tag: win_amd64
+            java_classifier: windows-x86_64
+            gem_platform: x64-mingw-ucrt
+            rid: win-x64
+            nfpm_arch: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Activate MSVC on Windows
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Linux dependencies (pkg-config, nfpm, OTP runtime)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pkg-config libncurses6 libtinfo6 libssl3t64 zlib1g libsctp1
+          nfpm_ver=2.49.2
+          arch="${{ matrix.platform == 'linux-arm64' && 'arm64' || 'x86_64' }}"
+          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v${nfpm_ver}/nfpm_${nfpm_ver}_Linux_${arch}.tar.gz" -o /tmp/nfpm.tar.gz
+          mkdir -p /tmp/nfpm && tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm
+          sudo install -m 0755 /tmp/nfpm/nfpm /usr/local/bin/nfpm
+          rm -rf /tmp/nfpm /tmp/nfpm.tar.gz
+
+      - name: Install MoonBit toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          encoded="${MOONBIT_ARCHIVE_VERSION//+/%2B}"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            moon_home_win="${RUNNER_TEMP}\\moon"
+            moon_home_posix="$(cygpath -u "${moon_home_win}")"
+            core_tar_posix="$(cygpath -u "${RUNNER_TEMP}")/core.tar.gz"
+            zip_win="${RUNNER_TEMP}\\moonbit.zip"
+            zip_posix="$(cygpath -u "${zip_win}")"
+            mkdir -p "${moon_home_posix}/lib"
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/${encoded}/${{ matrix.mb_archive }}" -o "${zip_posix}"
+            powershell -NoProfile -Command "Expand-Archive -LiteralPath '${zip_win}' -DestinationPath '${moon_home_win}' -Force"
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-${encoded}.tar.gz" -o "${core_tar_posix}"
+            tar --force-local -xzf "${core_tar_posix}" -C "${moon_home_posix}/lib" --exclude='*/README.md'
+            echo "MOON_HOME=${moon_home_win}" >> "${GITHUB_ENV}"
+            echo "${moon_home_win}\\bin" >> "${GITHUB_PATH}"
+            "${moon_home_posix}/bin/moon" version --all
+          else
+            moon_home="${RUNNER_TEMP}/moon"
+            mkdir -p "${moon_home}/lib"
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/binaries/${encoded}/${{ matrix.mb_archive }}" -o "${RUNNER_TEMP}/moonbit.tar.gz"
+            tar -xzf "${RUNNER_TEMP}/moonbit.tar.gz" -C "${moon_home}"
+            chmod +x "${moon_home}/bin/"*
+            if [ -f "${moon_home}/bin/internal/tcc" ]; then chmod +x "${moon_home}/bin/internal/tcc"; fi
+            curl -fsSL --retry 3 "https://cli.moonbitlang.com/cores/core-${encoded}.tar.gz" -o "${RUNNER_TEMP}/core.tar.gz"
+            tar -xzf "${RUNNER_TEMP}/core.tar.gz" -C "${moon_home}/lib"
+            echo "MOON_HOME=${moon_home}" >> "${GITHUB_ENV}"
+            echo "${moon_home}/bin" >> "${GITHUB_PATH}"
+            "${moon_home}/bin/moon" version --all
+          fi
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.98.0"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Setup Java 25 LTS
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "stable"
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Setup Elixir and OTP 27
+        if: runner.os != 'Windows'
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3"
+          elixir-version: "1.18.6"
+
+      - name: Cache native release libraries
+        id: native-release-cache
+        uses: actions/cache@v4
+        with:
+          path: modules/ffi-native/_build/native/release
+          key: moon-native-release-${{ matrix.platform }}-${{ hashFiles('sdk-release.json', 'moon-toolchain', 'moon.work', 'modules/**/*.mbt', 'modules/**/*.c', 'modules/**/*.h', 'modules/**/moon.mod', 'modules/**/moon.pkg', 'tools/build-native.mbtx', 'tools/prepare-dependencies.mbtx', 'tools/pdflite-patches/**') }}
+
+      - name: Build native library, Rust crates, CLI, and verify bindings
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            repo_native="$(cygpath -m "${PWD}")"
+            PY="python"
+            if [[ -n "${VCToolsInstallDir:-}" ]]; then
+              msvc_bin="$(cygpath -u "${VCToolsInstallDir%\\}")/bin/Hostx64/x64"
+              if [[ -x "${msvc_bin}/link.exe" ]]; then
+                export PATH="${msvc_bin}:${PATH}"
+              fi
+            fi
+            if command -v clang-cl >/dev/null 2>&1; then
+              export MOON_CC="clang-cl"
+              clang-cl --version
+            else
+              echo "ERROR: clang-cl not found on Windows runner" >&2
+              exit 1
+            fi
+          else
+            repo_native="${PWD}"
+            PY="python3"
+          fi
+          out_dir="${repo_native}/modules/ffi-native/_build/native/release"
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            shared_lib="${out_dir}/wasmoffice_native.dll"
+            static_lib="${out_dir}/wasmoffice_native.lib"
+            cli_bin="${repo_native}/native/target/release/wasmoffice.exe"
+            extra_libs="-lws2_32 -lbcrypt -ladvapi32 -luserenv -lntdll -ldbghelp"
+          elif [[ "${{ runner.os }}" == "macOS" ]]; then
+            shared_lib="${out_dir}/libwasmoffice_native.dylib"
+            static_lib="${out_dir}/libwasmoffice_native.a"
+            cli_bin="${repo_native}/native/target/release/wasmoffice"
+            extra_libs="-lpthread -lm"
+          else
+            shared_lib="${out_dir}/libwasmoffice_native.so"
+            static_lib="${out_dir}/libwasmoffice_native.a"
+            cli_bin="${repo_native}/native/target/release/wasmoffice"
+            extra_libs="-lpthread -lm -ldl"
+          fi
+
+          if [[ "${{ steps.native-release-cache.outputs.cache-hit }}" == "true" && -s "${static_lib}" && -s "${shared_lib}" ]]; then
+            echo "Using exact-hash cached native release libraries for ${{ matrix.platform }}"
+            version="$(jq -r '.version' sdk-release.json)"
+            cat > "${out_dir}/wasmoffice_native.pc" <<EOF
+          prefix=${repo_native}
+          libdir=\${prefix}/modules/ffi-native/_build/native/release
+          includedir=\${prefix}/modules/ffi-native/include
+
+          Name: wasmoffice_native
+          Description: WasmOffice native C ABI library
+          Version: ${version}
+          Cflags: -I\${includedir}
+          Libs: -L\${libdir} -lwasmoffice_native ${extra_libs}
+          EOF
+          else
+            moon update
+            moon run tools/build-native.mbtx
+          fi
+          test -f "${static_lib}"
+          test -f "${shared_lib}"
+
+          export WASMOFFICE_NATIVE_LIB="${shared_lib}"
+          export WASMOFFICE_NATIVE_LIB_DIR="${out_dir}"
+          export PKG_CONFIG_PATH="${out_dir}${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
+          export LD_LIBRARY_PATH="${out_dir}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+          export DYLD_LIBRARY_PATH="${out_dir}${DYLD_LIBRARY_PATH:+:${DYLD_LIBRARY_PATH}}"
+
+          # Rust workspace (all 5 crates) + CLI
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            if ! cargo test --manifest-path native/Cargo.toml; then
+              echo "=== DIAG: capi.obj compiler identification ==="
+              capi_obj="_build/native/release/build/wasmoffice/ffi-native/capi/__moonbit_link_core__/capi.obj"
+              if [[ -f "${capi_obj}" ]]; then
+                MSYS_NO_PATHCONV=1 dumpbin.exe /NOLOGO /HEADERS "${capi_obj}" | head -n 30 || true
+              else
+                echo "capi_obj not found at ${capi_obj}"
+              fi
+              echo "=== DIAG: compiling Win32 mini_dbg ==="
+              mkdir -p .temp/win-diag
+              cat > .temp/win-diag/mini_dbg.c <<'EOF'
+          #define WIN32_LEAN_AND_MEAN
+          #include <windows.h>
+          #include <dbghelp.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+
+          static void dump_exception(HANDLE hProc, DWORD tid, const EXCEPTION_DEBUG_INFO *ex) {
+            const EXCEPTION_RECORD *er = &ex->ExceptionRecord;
+            fprintf(stderr, "\n=== MINI_DBG FATAL EXCEPTION ===\n");
+            fprintf(stderr, "ExceptionCode=0x%08lx FirstChance=%lu ExceptionAddress=%p NumberParameters=%lu\n",
+                    (unsigned long)er->ExceptionCode,
+                    (unsigned long)ex->dwFirstChance,
+                    er->ExceptionAddress,
+                    (unsigned long)er->NumberParameters);
+            if (er->NumberParameters >= 1) {
+              fprintf(stderr, "ExceptionInformation[0]=0x%llx (access type)\n",
+                      (unsigned long long)er->ExceptionInformation[0]);
+            }
+            if (er->NumberParameters >= 2) {
+              fprintf(stderr, "ExceptionInformation[1]=0x%llx (faulting address)\n",
+                      (unsigned long long)er->ExceptionInformation[1]);
+            }
+            HANDLE hThr = OpenThread(THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
+            if (!hThr) {
+              fprintf(stderr, "OpenThread failed: %lu\n", (unsigned long)GetLastError());
+              fflush(stderr);
+              return;
+            }
+            CONTEXT ctx;
+            ZeroMemory(&ctx, sizeof(ctx));
+            ctx.ContextFlags = CONTEXT_FULL;
+            if (!GetThreadContext(hThr, &ctx)) {
+              fprintf(stderr, "GetThreadContext failed: %lu\n", (unsigned long)GetLastError());
+              CloseHandle(hThr);
+              fflush(stderr);
+              return;
+            }
+            fprintf(stderr, "RIP=0x%llx RSP=0x%llx RBP=0x%llx\n",
+                    (unsigned long long)ctx.Rip, (unsigned long long)ctx.Rsp, (unsigned long long)ctx.Rbp);
+            fprintf(stderr, "RAX=0x%llx RBX=0x%llx RCX=0x%llx RDX=0x%llx\n",
+                    (unsigned long long)ctx.Rax, (unsigned long long)ctx.Rbx,
+                    (unsigned long long)ctx.Rcx, (unsigned long long)ctx.Rdx);
+            fprintf(stderr, "RSI=0x%llx RDI=0x%llx R8=0x%llx R9=0x%llx\n",
+                    (unsigned long long)ctx.Rsi, (unsigned long long)ctx.Rdi,
+                    (unsigned long long)ctx.R8, (unsigned long long)ctx.R9);
+            fprintf(stderr, "R10=0x%llx R11=0x%llx R12=0x%llx R13=0x%llx\n",
+                    (unsigned long long)ctx.R10, (unsigned long long)ctx.R11,
+                    (unsigned long long)ctx.R12, (unsigned long long)ctx.R13);
+            fprintf(stderr, "R14=0x%llx R15=0x%llx\n",
+                    (unsigned long long)ctx.R14, (unsigned long long)ctx.R15);
+
+            unsigned char insn[16];
+            SIZE_T nread = 0;
+            if (ReadProcessMemory(hProc, (LPCVOID)(uintptr_t)ctx.Rip, insn, sizeof(insn), &nread) && nread > 0) {
+              fprintf(stderr, "Insn@RIP:");
+              for (SIZE_T i = 0; i < nread; ++i) {
+                fprintf(stderr, " %02x", insn[i]);
+              }
+              fprintf(stderr, "\n");
+            }
+
+            STACKFRAME64 frame;
+            ZeroMemory(&frame, sizeof(frame));
+            frame.AddrPC.Offset = ctx.Rip;
+            frame.AddrPC.Mode = AddrModeFlat;
+            frame.AddrFrame.Offset = ctx.Rbp;
+            frame.AddrFrame.Mode = AddrModeFlat;
+            frame.AddrStack.Offset = ctx.Rsp;
+            frame.AddrStack.Mode = AddrModeFlat;
+            fprintf(stderr, "Stack trace:\n");
+            for (int i = 0; i < 48; ++i) {
+              if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, hProc, hThr, &frame, &ctx,
+                               NULL, SymFunctionTableAccess64, SymGetModuleBase64, NULL)) {
+                break;
+              }
+              if (frame.AddrPC.Offset == 0) {
+                break;
+              }
+              DWORD64 pc = frame.AddrPC.Offset;
+              fprintf(stderr, "  #%02d 0x%llx", i, (unsigned long long)pc);
+              IMAGEHLP_MODULE64 mod;
+              ZeroMemory(&mod, sizeof(mod));
+              mod.SizeOfStruct = sizeof(mod);
+              if (SymGetModuleInfo64(hProc, pc, &mod)) {
+                fprintf(stderr, " [%s+0x%llx]", mod.ModuleName, (unsigned long long)(pc - mod.BaseOfImage));
+              }
+              unsigned char sym_buf[sizeof(SYMBOL_INFO) + 512];
+              ZeroMemory(sym_buf, sizeof(sym_buf));
+              PSYMBOL_INFO sym = (PSYMBOL_INFO)sym_buf;
+              sym->SizeOfStruct = sizeof(SYMBOL_INFO);
+              sym->MaxNameLen = 511;
+              DWORD64 sym_disp = 0;
+              if (SymFromAddr(hProc, pc, &sym_disp, sym)) {
+                fprintf(stderr, " %s+0x%llx", sym->Name, (unsigned long long)sym_disp);
+              }
+              IMAGEHLP_LINE64 line;
+              ZeroMemory(&line, sizeof(line));
+              line.SizeOfStruct = sizeof(line);
+              DWORD line_disp = 0;
+              if (SymGetLineFromAddr64(hProc, pc, &line_disp, &line)) {
+                fprintf(stderr, " (%s:%lu)", line.FileName, (unsigned long)line.LineNumber);
+              }
+              fprintf(stderr, "\n");
+            }
+            fflush(stderr);
+            CloseHandle(hThr);
+          }
+
+          int main(int argc, char **argv) {
+            if (argc < 2) {
+              fprintf(stderr, "usage: mini_dbg <exe> [args...]\n");
+              return 2;
+            }
+            char cmdline[4096];
+            cmdline[0] = '\0';
+            size_t pos = 0;
+            for (int i = 1; i < argc; ++i) {
+              const char *arg = argv[i];
+              int needs_quote = (arg[0] == '\0' || strchr(arg, ' ') != NULL || strchr(arg, '\t') != NULL);
+              size_t alen = strlen(arg);
+              if (pos + alen + 4 >= sizeof(cmdline)) {
+                fprintf(stderr, "command line too long\n");
+                return 2;
+              }
+              if (i > 1) {
+                cmdline[pos++] = ' ';
+              }
+              if (needs_quote) {
+                cmdline[pos++] = '"';
+              }
+              memcpy(cmdline + pos, arg, alen);
+              pos += alen;
+              if (needs_quote) {
+                cmdline[pos++] = '"';
+              }
+              cmdline[pos] = '\0';
+            }
+            fprintf(stderr, "mini_dbg launching: %s\n", cmdline);
+            fflush(stderr);
+
+            STARTUPINFOA si;
+            PROCESS_INFORMATION pi;
+            ZeroMemory(&si, sizeof(si));
+            si.cb = sizeof(si);
+            ZeroMemory(&pi, sizeof(pi));
+            if (!CreateProcessA(NULL, cmdline, NULL, NULL, TRUE, DEBUG_ONLY_THIS_PROCESS, NULL, NULL, &si, &pi)) {
+              fprintf(stderr, "CreateProcessA failed: %lu\n", (unsigned long)GetLastError());
+              return 3;
+            }
+
+            HANDLE hProc = pi.hProcess;
+            int saw_initial_bp = 0;
+            int exit_code = 0;
+            DEBUG_EVENT ev;
+            while (WaitForDebugEvent(&ev, INFINITE)) {
+              DWORD cont_status = DBG_CONTINUE;
+              if (ev.dwDebugEventCode == CREATE_PROCESS_DEBUG_EVENT) {
+                hProc = ev.u.CreateProcessInfo.hProcess;
+                SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
+                SymInitialize(hProc, NULL, FALSE);
+                SymLoadModuleEx(hProc, ev.u.CreateProcessInfo.hFile, NULL, NULL,
+                                (DWORD64)(uintptr_t)ev.u.CreateProcessInfo.lpBaseOfImage, 0, NULL, 0);
+                if (ev.u.CreateProcessInfo.hFile) {
+                  CloseHandle(ev.u.CreateProcessInfo.hFile);
+                }
+              } else if (ev.dwDebugEventCode == LOAD_DLL_DEBUG_EVENT) {
+                SymLoadModuleEx(hProc, ev.u.LoadDll.hFile, NULL, NULL,
+                                (DWORD64)(uintptr_t)ev.u.LoadDll.lpBaseOfDll, 0, NULL, 0);
+                if (ev.u.LoadDll.hFile) {
+                  CloseHandle(ev.u.LoadDll.hFile);
+                }
+              } else if (ev.dwDebugEventCode == UNLOAD_DLL_DEBUG_EVENT) {
+                SymUnloadModule64(hProc, (DWORD64)(uintptr_t)ev.u.UnloadDll.lpBaseOfDll);
+              } else if (ev.dwDebugEventCode == EXCEPTION_DEBUG_EVENT) {
+                DWORD code = ev.u.Exception.ExceptionRecord.ExceptionCode;
+                if (code == EXCEPTION_BREAKPOINT && !saw_initial_bp) {
+                  saw_initial_bp = 1;
+                  cont_status = DBG_CONTINUE;
+                } else if (ev.u.Exception.dwFirstChance && (code == 0xE06D7363u || code == 0x406D1388u)) {
+                  cont_status = DBG_EXCEPTION_NOT_HANDLED;
+                } else if (code == EXCEPTION_ACCESS_VIOLATION ||
+                           code == EXCEPTION_STACK_OVERFLOW ||
+                           code == EXCEPTION_ILLEGAL_INSTRUCTION ||
+                           code == EXCEPTION_INT_DIVIDE_BY_ZERO ||
+                           !ev.u.Exception.dwFirstChance) {
+                  dump_exception(hProc, ev.dwThreadId, &ev.u.Exception);
+                  TerminateProcess(hProc, 139);
+                  exit_code = 139;
+                  break;
+                } else {
+                  cont_status = DBG_EXCEPTION_NOT_HANDLED;
+                }
+              } else if (ev.dwDebugEventCode == EXIT_PROCESS_DEBUG_EVENT) {
+                exit_code = (int)ev.u.ExitProcess.dwExitCode;
+                fprintf(stderr, "mini_dbg process exited: %d (0x%08x)\n", exit_code, (unsigned)exit_code);
+                fflush(stderr);
+                break;
+              }
+              ContinueDebugEvent(ev.dwProcessId, ev.dwThreadId, cont_status);
+            }
+            SymCleanup(hProc);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            return exit_code;
+          }
+          EOF
+              MSYS_NO_PATHCONV=1 cl.exe /nologo /Zi /MT \
+                .temp/win-diag/mini_dbg.c \
+                dbghelp.lib kernel32.lib \
+                /Fo:.temp/win-diag/mini_dbg.obj \
+                /Fe:.temp/win-diag/mini_dbg.exe || true
+              host_exe="$(ls -t native/target/debug/deps/wasmoffice_host-*.exe | head -n 1)"
+              host_exe_win="$(cygpath -w "${host_exe}")"
+              echo "=== DIAG: mini_dbg four_format_open_edit_save_reopen_roundtrip ==="
+              .temp/win-diag/mini_dbg.exe "${host_exe_win}" --exact tests::four_format_open_edit_save_reopen_roundtrip --nocapture || true
+              echo "=== DIAG: mini_dbg typed_protocol_and_importer_roundtrip ==="
+              .temp/win-diag/mini_dbg.exe "${host_exe_win}" --exact tests::typed_protocol_and_importer_roundtrip --nocapture || true
+              echo "=== DIAG: mini_dbg repeated_50x_open_close_cleans_up_handles ==="
+              .temp/win-diag/mini_dbg.exe "${host_exe_win}" --exact tests::repeated_50x_open_close_cleans_up_handles --nocapture || true
+              echo "=== DIAG: python DLL 4-format probe ==="
+              PYTHONPATH=bindings/python/src "${PY}" - <<'PYEOF' || echo "PY_DLL_PROBE exited $?"
+          import faulthandler, wasmoffice as w
+          faulthandler.enable()
+          for fmt in ("docx", "xlsx", "pptx", "pdf"):
+              print("PY_DLL_CREATE", fmt, flush=True)
+              s = w.create_document(fmt)
+              b = s.save_bytes()
+              print("PY_DLL_SAVED", fmt, len(b), flush=True)
+              s.close()
+          PYEOF
+              exit 1
+            fi
+          else
+            cargo test --manifest-path native/Cargo.toml
+          fi
+          cargo build --release --manifest-path native/Cargo.toml
+          test -f "${cli_bin}"
+          "${cli_bin}" version
+
+          # Linux .deb / .rpm via nfpm
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            version="$(jq -r '.version' sdk-release.json)"
+            mkdir -p .temp/nfpm
+            sed -e "s|\${NFPM_ARCH}|${{ matrix.nfpm_arch }}|g" \
+                -e "s|\${SDK_VERSION}|${version}|g" \
+                -e "s|\${CLI_BIN}|${cli_bin}|g" \
+                packaging/nfpm.yaml > .temp/nfpm/nfpm.yaml
+            nfpm package --config .temp/nfpm/nfpm.yaml --packager deb --target ".temp/nfpm/wasmoffice_${version}_${{ matrix.nfpm_arch }}.deb"
+            nfpm package --config .temp/nfpm/nfpm.yaml --packager rpm --target ".temp/nfpm/wasmoffice-${version}-1.${{ matrix.platform == 'linux-arm64' && 'aarch64' || 'x86_64' }}.rpm"
+          fi
+
+          # Python wheel build & isolated import smoke
+          "${PY}" bindings/python/scripts/build_wheel.py --platform-tag "${{ matrix.py_tag }}" --native-lib "${shared_lib}" --out-dir .temp/py-wheel
+          "${PY}" -m venv .temp/py-venv
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            vpy=".temp/py-venv/Scripts/python.exe"
+          else
+            vpy=".temp/py-venv/bin/python"
+          fi
+          "${vpy}" -m pip install --no-deps --force-reinstall .temp/py-wheel/wasmoffice-*.whl
+          env -u WASMOFFICE_NATIVE_LIB "${vpy}" -c "import wasmoffice as w; s = w.create_document('docx'); print('PY_OK', w.__version__); s.close()"
+
+          # .NET pack + smoke
+          dotnet pack bindings/dotnet/WasmOffice.csproj -c Release -o .temp/nuget
+          dotnet pack "bindings/dotnet/native/WasmOffice.Native.${{ matrix.rid }}/WasmOffice.Native.${{ matrix.rid }}.csproj" -c Release -p:NativeLibPath="${shared_lib}" -o .temp/nuget
+          dotnet run --project bindings/dotnet/tests/SmokeTest.csproj
+
+          # Go cgo via pkg-config (POSIX runners)
+          if [[ "${{ runner.os }}" != "Windows" ]]; then
+            (cd bindings/go && go test -v ./...)
+          fi
+
+          # Java 25 Maven test + classifier JAR
+          version="$(jq -r '.version' sdk-release.json)"
+          mvn -B -f bindings/java/pom.xml test
+          bash bindings/java/scripts/build-classifier-jar.sh "${version}" "${{ matrix.java_classifier }}" "${shared_lib}" .temp/java-jars
+
+          # Dart analyze & test
+          (cd bindings/dart && dart pub get && dart analyze --fatal-infos && dart test)
+
+          # Ruby gem build & smoke
+          mkdir -p bindings/ruby/lib/wasmoffice/native
+          cp "${shared_lib}" bindings/ruby/lib/wasmoffice/native/
+          (cd bindings/ruby && WASMOFFICE_GEM_PLATFORM="${{ matrix.gem_platform }}" gem build wasmoffice.gemspec && ruby -Ilib test/test_wasmoffice.rb)
+          rm -rf bindings/ruby/lib/wasmoffice/native
+
+          # Elixir NIF (POSIX runners)
+          if [[ "${{ runner.os }}" != "Windows" ]]; then
+            (cd bindings/elixir && mix local.hex --force && mix local.rebar --force && mix deps.get && mix test)
+          fi
+
+          # Swift test + XCFramework (macOS arm64)
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            (cd bindings/swift && swift test -Xcc "-I${repo_native}/modules/ffi-native/include" -Xlinker "-L${out_dir}" -Xlinker -rpath -Xlinker "${out_dir}")
+            bash bindings/swift/scripts/package-xcframework.sh "${version}" "${static_lib}" .temp/swift-xc
+          fi
+
   moon-tests:
     needs: build-and-prepare
     runs-on: ubuntu-24.04
@@ -199,12 +722,21 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
+      - name: Fetch CI secrets from Infisical (OIDC)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
-          token: ${{ secrets.TEST_LAB_TOKEN }}
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -233,18 +765,28 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
-    timeout-minutes: 20
+      options: --shm-size=2g
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           submodules: false
+      - name: Fetch CI secrets from Infisical (OIDC)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
-          token: ${{ secrets.TEST_LAB_TOKEN }}
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
         with:
           name: wasmoffice-built
@@ -279,6 +821,7 @@ jobs:
           bun test tests/integration/node-sdk.test.ts tests/integration/node-sdk-regressions.test.ts tests/integration/p24-local-delivery.test.ts tests/integration/p30-distribution.test.ts tests/integration/p39-agent-tools.test.ts tests/integration/p39-dsh-and-http.test.ts tests/integration/p39-runtime-regressions.test.ts
           bun test ../packages/collaboration/tests ../packages/collaboration-server/tests
           bun test tests/integration/p40-host-providers.test.ts tests/integration/p41-pdf-signatures.test.ts tests/integration/p42-external-importers.test.ts tests/integration/p43-functions-and-objects.test.ts tests/integration/p46-transaction-sync.test.ts tests/integration/p47-collaboration-sdk.test.ts tests/integration/p48-xlsx-collaboration.test.ts tests/integration/p49-docx-collaboration.test.ts tests/integration/p50-pptx-pdf-collaboration.test.ts tests/integration/p52-collaboration-service.test.ts
+          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" bun test tests/integration/p54-web-element-frameworks.test.ts
 
   quality-visual-chaos:
     needs: build-and-prepare
@@ -292,12 +835,21 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
+      - name: Fetch CI secrets from Infisical (OIDC)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
-          token: ${{ secrets.TEST_LAB_TOKEN }}
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
         with:
           name: wasmoffice-built
@@ -339,12 +891,21 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
+      - name: Fetch CI secrets from Infisical (OIDC)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
-          token: ${{ secrets.TEST_LAB_TOKEN }}
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
         with:
           name: wasmoffice-built
@@ -432,12 +993,21 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
+      - name: Fetch CI secrets from Infisical (OIDC)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
-          token: ${{ secrets.TEST_LAB_TOKEN }}
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
         with:
           name: wasmoffice-built
@@ -460,7 +1030,7 @@ jobs:
           bun test tests/integration/p52-postgres-s3-redis.test.ts
 
   merge-and-qualify:
-    needs: [moon-tests, node-and-unit, quality-visual-chaos, browser-shards, collab-services-test]
+    needs: [moon-tests, node-and-unit, quality-visual-chaos, browser-shards, collab-services-test, native-matrix]
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci:latest
@@ -470,12 +1040,21 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
+      - name: Fetch CI secrets from Infisical (OIDC)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+        with:
+          method: "oidc"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          env-slug: "prod"
+          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
       - uses: actions/checkout@v4
         with:
           repository: elliothux/wasmoffice-test
           path: test-lab
           persist-credentials: false
-          token: ${{ secrets.TEST_LAB_TOKEN }}
+          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
       - uses: actions/download-artifact@v4
         with:
           pattern: browser-shard-*

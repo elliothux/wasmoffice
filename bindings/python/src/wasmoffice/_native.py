@@ -22,7 +22,7 @@ from .errors import (
 from .protocol_generated import SDK_PROTOCOL_ABI
 
 EXPECTED_ABI_VERSION: Final[int] = SDK_PROTOCOL_ABI
-EXPECTED_SDK_VERSION: Final[str] = "0.0.4"
+EXPECTED_SDK_VERSION: Final[str] = "0.0.5"
 WASMOFFICE_INPUT_BYTE_BUDGET: Final[int] = 268_435_456
 
 
@@ -80,13 +80,13 @@ def resolve_library_path(library_path: str | os.PathLike[str] | None = None) -> 
 
     lib_name = _default_lib_filename()
     pkg_dir = Path(__file__).resolve().parent
-    packaged = pkg_dir / lib_name
-    if packaged.is_file():
-        return packaged
+    for packaged in (pkg_dir / "_native" / lib_name, pkg_dir / lib_name):
+        if packaged.is_file():
+            return packaged
 
     raise LibraryError(
-        f"Native library {lib_name} not found in {pkg_dir}; set WASMOFFICE_NATIVE_LIB "
-        "or pass library_path explicitly.",
+        f"Native library {lib_name} not found in {pkg_dir / '_native'} or {pkg_dir}; "
+        "set WASMOFFICE_NATIVE_LIB or pass library_path explicitly.",
         code="library-missing",
     )
 
@@ -105,7 +105,10 @@ class _NativeLibrary:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self._dll_dir_cookie: object | None = None
         try:
+            if sys.platform.startswith("win") and hasattr(os, "add_dll_directory"):
+                self._dll_dir_cookie = os.add_dll_directory(str(path.parent))
             lib = ctypes.CDLL(str(path))
         except OSError as exc:
             raise LibraryError(

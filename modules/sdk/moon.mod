@@ -1,6 +1,6 @@
 name = "wasmoffice/sdk"
 
-version = "0.0.2"
+version = "0.0.5"
 
 license = "Apache-2.0"
 
@@ -13,8 +13,8 @@ source = "src"
 preferred_target = "wasm-gc"
 
 import {
-  "wasmoffice/core@0.0.2",
-  "wasmoffice/layout@0.0.2",
-  "wasmoffice/formats@0.0.2",
-  "wasmoffice/protocol@0.0.2",
+  "wasmoffice/core@0.0.5",
+  "wasmoffice/layout@0.0.5",
+  "wasmoffice/formats@0.0.5",
+  "wasmoffice/protocol@0.0.5",
 }

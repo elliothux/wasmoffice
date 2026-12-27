@@ -1,0 +1,76 @@
+{
+  "name": "@wasmoffice/web-element",
+  "version": "0.0.5",
+  "description": "Framework-agnostic <wasmoffice-editor> Custom Element wrapping WasmOffice DOCX, XLSX, PPTX, and PDF editors with bundled React 19 UI and Vue/Svelte/Solid typings.",
+  "keywords": [
+    "wasmoffice",
+    "web-component",
+    "custom-element",
+    "vue",
+    "svelte",
+    "solid",
+    "office",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf",
+    "editor",
+    "wasm"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elliothux/wasmoffice.git",
+    "directory": "packages/web-element"
+  },
+  "homepage": "https://wasmoffice.dev/en/docs/sdks/",
+  "bugs": {
+    "url": "https://github.com/elliothux/wasmoffice/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./vue": {
+      "types": "./dist/types/vue.d.ts",
+      "default": "./dist/vue.js"
+    },
+    "./svelte": {
+      "types": "./dist/types/svelte.d.ts",
+      "default": "./dist/svelte.js"
+    },
+    "./solid": {
+      "types": "./dist/types/solid.d.ts",
+      "default": "./dist/solid.js"
+    }
+  },
+  "dependencies": {
+    "@wasmoffice/docx": "0.0.5",
+    "@wasmoffice/xlsx": "0.0.5",
+    "@wasmoffice/pptx": "0.0.5",
+    "@wasmoffice/pdf": "0.0.5",
+    "@wasmoffice/react": "0.0.5",
+    "@wasmoffice/ui": "0.0.5",
+    "@wasmoffice/wasm": "0.0.5",
+    "@wasmoffice/web-core": "0.0.5",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

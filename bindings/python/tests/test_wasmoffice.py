@@ -16,6 +16,7 @@ from wasmoffice import (
     CancelledError,
     CancelToken,
     ClosedSessionError,
+    DocumentSession,
     EXPECTED_ABI_VERSION,
     EXPECTED_SDK_VERSION,
     InputError,
@@ -32,7 +33,7 @@ from wasmoffice import (
     protocol,
     verify_output_bytes,
 )
-from wasmoffice._native import reset_library_cache
+from wasmoffice._native import FormatCode, load_native_library, reset_library_cache
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_LIB = REPO_ROOT / "modules" / "ffi-native" / "_build" / "native" / "release" / "libwasmoffice_native.so"
@@ -80,7 +81,7 @@ def test_missing_library_and_abi_mismatch_fail_immediately(tmp_path: Path, monke
 #include <stddef.h>
 #include <stdint.h>
 int32_t wasmoffice_abi_version(void) { return 99; }
-const char *wasmoffice_sdk_version(void) { return "0.0.4"; }
+const char *wasmoffice_sdk_version(void) { return "0.0.5"; }
 int32_t wasmoffice_init(void) { return 0; }
 int32_t wasmoffice_context_new(int32_t f, void **o) { *o = NULL; return 1; }
 int32_t wasmoffice_context_close(void *c) { return 0; }
@@ -186,8 +187,11 @@ def test_four_format_roundtrip_and_typed_mismatch(tmp_path: Path) -> None:
                 request=protocol.RotatePdfPagesRequest(revision=fq["revision"], pages=[page_id], degrees=90)
             )
         )
-        s.save_to(pdf_path, revision=rotated["revision"], force=True)
-    verify_output_bytes("pdf", pdf_path.read_bytes())
+        rotated_pdf_path = tmp_path / "sample-rotated.pdf"
+        with pytest.raises(InvalidArgumentError):
+            s.save_to(pdf_path, revision=rotated["revision"], force=True)
+        s.save_to(rotated_pdf_path, revision=rotated["revision"], force=True)
+    verify_output_bytes("pdf", rotated_pdf_path.read_bytes())
 
 
 def test_attachments_invalid_input_budget_cancel_and_multi_session(tmp_path: Path) -> None:
@@ -203,8 +207,9 @@ def test_attachments_invalid_input_budget_cancel_and_multi_session(tmp_path: Pat
     with pytest.raises(InputError):
         open_document(b"not a real office file", format="docx", library_path=lib)
 
-    # Empty attachment & multi-attachment path via importer/invalid op
-    with create_document("docx", library_path=lib) as s:
+    # Empty attachment & multi-attachment path on an unopened DOCX context
+    raw_handle = load_native_library(lib).create_context(FormatCode.DOCX)
+    with DocumentSession(raw_handle, FormatCode.DOCX, "docx") as s:
         # Zero-byte attachment allowed by C ABI without crashing.
         with pytest.raises(InputError):
             s.call_json({"operation": "openDocx", "bytes": 0, "budget": s.call_json({"operation": "budget"})}, (b"",))

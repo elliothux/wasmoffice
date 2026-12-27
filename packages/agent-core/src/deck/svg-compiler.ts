@@ -11,12 +11,17 @@ import {
 } from "./style.js";
 import type { DeckPageType } from "./outline.js";
 import type {
+  DeckCustomShapeElement,
   DeckElement,
   DeckPageSpec,
   DeckParagraph,
   DeckShapeElement,
   DeckTextElement,
 } from "./spec-types.js";
+import {
+  parseSvgPathToCustomCommands,
+  parseSvgPointsToCustomCommands,
+} from "./svg-path-parser.js";
 
 interface SvgContext {
   tx: number;
@@ -415,49 +420,79 @@ export function compileSvgToPageSpec(
         if (attrs.id) el.id = attrs.id;
         elements.push(el);
       }
-    } else if (tag === "polygon") {
-      const nums = (attrs.points ?? "")
-        .split(/[\s,]+/)
-        .map((n) => Number.parseFloat(n))
-        .filter((n) => Number.isFinite(n));
-      if (nums.length >= 6) {
-        let minX = Number.POSITIVE_INFINITY;
-        let minY = Number.POSITIVE_INFINITY;
-        let maxX = Number.NEGATIVE_INFINITY;
-        let maxY = Number.NEGATIVE_INFINITY;
-        for (let i = 0; i + 1 < nums.length; i += 2) {
-          const px = ctx.tx + (nums[i] ?? 0) * ctx.sx;
-          const py = ctx.ty + (nums[i + 1] ?? 0) * ctx.sy;
-          minX = Math.min(minX, px);
-          minY = Math.min(minY, py);
-          maxX = Math.max(maxX, px);
-          maxY = Math.max(maxY, py);
-        }
-        const ptCount = Math.floor(nums.length / 2);
-        const shape =
-          ptCount === 3
-            ? "triangle"
-            : ptCount === 4
-              ? "diamond"
-              : ptCount === 5
-                ? "pentagon"
-                : ptCount === 6
-                  ? "hexagon"
-                  : ptCount === 8
-                    ? "octagon"
-                    : "rect";
-        if (shape === "rect" && ptCount !== 4) {
-          warnings.push(`Polygon with ${ptCount} points approximated as rect.`);
-        }
+    } else if (tag === "path") {
+      const parsed = parseSvgPathToCustomCommands(attrs.d ?? "", ctx);
+      if (parsed) {
         const fill = hexWithOpacity(ctx.fill, ctx.opacity * ctx.fillOpacity);
         const stroke = buildStroke();
-        const el: DeckShapeElement = {
-          type: "shape",
-          shape,
-          x: minX,
-          y: minY,
-          w: Math.max(1, maxX - minX),
-          h: Math.max(1, maxY - minY),
+        if (fill !== undefined || stroke !== undefined) {
+          const el: DeckCustomShapeElement = {
+            type: "customShape",
+            x: parsed.x,
+            y: parsed.y,
+            w: parsed.w,
+            h: parsed.h,
+            pathWidth: parsed.pathWidth,
+            pathHeight: parsed.pathHeight,
+            commands: parsed.commands,
+            role: "decor",
+          };
+          if (attrs.id) el.id = attrs.id;
+          if (fill !== undefined) el.fill = fill;
+          if (stroke !== undefined) el.stroke = stroke;
+          elements.push(el);
+        }
+      } else if (attrs.d) {
+        warnings.push("Skipped unsupported or empty SVG <path> element.");
+      }
+    } else if (tag === "polyline") {
+      const parsed = parseSvgPointsToCustomCommands(
+        attrs.points ?? "",
+        false,
+        ctx,
+      );
+      if (parsed) {
+        const explicitFill =
+          attrs.fill !== undefined
+            ? hexWithOpacity(attrs.fill, ctx.opacity * ctx.fillOpacity)
+            : undefined;
+        const stroke = buildStroke();
+        if (explicitFill !== undefined || stroke !== undefined) {
+          const el: DeckCustomShapeElement = {
+            type: "customShape",
+            x: parsed.x,
+            y: parsed.y,
+            w: parsed.w,
+            h: parsed.h,
+            pathWidth: parsed.pathWidth,
+            pathHeight: parsed.pathHeight,
+            commands: parsed.commands,
+            role: "decor",
+          };
+          if (attrs.id) el.id = attrs.id;
+          if (explicitFill !== undefined) el.fill = explicitFill;
+          if (stroke !== undefined) el.stroke = stroke;
+          elements.push(el);
+        }
+      }
+    } else if (tag === "polygon") {
+      const parsed = parseSvgPointsToCustomCommands(
+        attrs.points ?? "",
+        true,
+        ctx,
+      );
+      if (parsed) {
+        const fill = hexWithOpacity(ctx.fill, ctx.opacity * ctx.fillOpacity);
+        const stroke = buildStroke();
+        const el: DeckCustomShapeElement = {
+          type: "customShape",
+          x: parsed.x,
+          y: parsed.y,
+          w: parsed.w,
+          h: parsed.h,
+          pathWidth: parsed.pathWidth,
+          pathHeight: parsed.pathHeight,
+          commands: parsed.commands,
           role: "decor",
         };
         if (attrs.id) el.id = attrs.id;

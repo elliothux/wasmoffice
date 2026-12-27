@@ -11,34 +11,47 @@ String _defaultLibraryName() {
   return 'libwasmoffice_native.so';
 }
 
-/// Thread/isolate-local native engine handle enforcing ABI 19 and SDK version 0.0.4.
-class WasmofficeEngine {
-  WasmofficeEngine._(this._bindings, this.abiVersion, this.sdkVersion);
+/// Thread/isolate-local native engine handle enforcing ABI 19 and SDK version 0.0.5.
+class WasmOfficeEngine {
+  WasmOfficeEngine._(this._bindings, this.abiVersion, this.sdkVersion);
 
   final NativeBindings _bindings;
   final int abiVersion;
   final String sdkVersion;
 
-  static WasmofficeEngine open({String? libraryPath}) {
+  static WasmOfficeEngine open({String? libraryPath}) {
     final envPath = Platform.environment['WASMOFFICE_NATIVE_LIB'];
-    final resolved = libraryPath ?? (envPath != null && envPath.isNotEmpty ? envPath : _defaultLibraryName());
-    if (!File(resolved).existsSync()) {
-      throw WasmofficeException('library', 'library-missing', 'Native library not found: $resolved');
-    }
+    final explicit = libraryPath ?? (envPath != null && envPath.isNotEmpty ? envPath : null);
     final DynamicLibrary dylib;
-    try {
-      dylib = DynamicLibrary.open(resolved);
-    } catch (err) {
-      throw WasmofficeException('library', 'library-load-failed', 'Failed to load $resolved: $err');
+    if (explicit != null) {
+      if (!File(explicit).existsSync()) {
+        throw WasmOfficeException('library', 'library-missing', 'Native library not found: $explicit');
+      }
+      try {
+        dylib = DynamicLibrary.open(explicit);
+      } catch (err) {
+        throw WasmOfficeException('library', 'library-load-failed', 'Failed to load $explicit: $err');
+      }
+    } else {
+      final libName = _defaultLibraryName();
+      try {
+        dylib = DynamicLibrary.open(libName);
+      } catch (err) {
+        throw WasmOfficeException(
+          'library',
+          'library-missing',
+          'Failed to load $libName. Ensure Native Assets hook ran or set WASMOFFICE_NATIVE_LIB: $err',
+        );
+      }
     }
     final bindings = NativeBindings(dylib);
     final st = bindings.init();
     if (st != 0) {
-      throw WasmofficeException.fromStatus(st, 'wasmoffice_init failed');
+      throw WasmOfficeException.fromStatus(st, 'wasmoffice_init failed');
     }
     final abi = bindings.abiVersion();
     if (abi != kExpectedAbiVersion) {
-      throw WasmofficeException(
+      throw WasmOfficeException(
         'library',
         'abi-mismatch',
         'ABI mismatch: expected $kExpectedAbiVersion, got $abi',
@@ -46,34 +59,34 @@ class WasmofficeEngine {
     }
     final sdk = bindings.readCString(bindings.sdkVersion());
     if (sdk != kExpectedSdkVersion) {
-      throw WasmofficeException(
+      throw WasmOfficeException(
         'library',
         'sdk-version-mismatch',
         'SDK version mismatch: expected $kExpectedSdkVersion, got $sdk',
       );
     }
-    return WasmofficeEngine._(bindings, abi, sdk);
+    return WasmOfficeEngine._(bindings, abi, sdk);
   }
 
-  WasmofficeSession openSession(WasmofficeFormat format) {
-    final outCtx = _bindings.calloc<Pointer<WasmofficeContext>>(1, sizeOf<Pointer<Void>>());
+  WasmOfficeSession openSession(WasmOfficeFormat format) {
+    final outCtx = _bindings.calloc<Pointer<WasmOfficeContext>>(1, sizeOf<Pointer<Void>>());
     try {
       final st = _bindings.contextNew(format.code, outCtx);
       if (st != 0) {
-        throw WasmofficeException.fromStatus(st, 'Failed to create ${format.name} context');
+        throw WasmOfficeException.fromStatus(st, 'Failed to create ${format.name} context');
       }
       final ctx = outCtx.value;
       if (ctx == nullptr) {
-        throw WasmofficeException('internal', 'null-context', 'Native runtime returned null context');
+        throw WasmOfficeException('internal', 'null-context', 'Native runtime returned null context');
       }
-      return WasmofficeSession._(_bindings, format, ctx);
+      return WasmOfficeSession._(_bindings, format, ctx);
     } finally {
       _bindings.freeNative(outCtx);
     }
   }
 
   /// Convenience helper that creates a session and opens document bytes in one step.
-  WasmofficeSession openBytes(WasmofficeFormat format, Uint8List bytes, {String? password}) {
+  WasmOfficeSession openBytes(WasmOfficeFormat format, Uint8List bytes, {String? password}) {
     final session = openSession(format);
     try {
       session.openBytes(bytes, password: password);
@@ -86,14 +99,14 @@ class WasmofficeEngine {
 }
 
 /// Isolated native document session implementing [Finalizable] with explicit [dispose].
-class WasmofficeSession implements Finalizable {
-  WasmofficeSession._(this._bindings, this.format, Pointer<WasmofficeContext> ctx) : _ctx = ctx {
+class WasmOfficeSession implements Finalizable {
+  WasmOfficeSession._(this._bindings, this.format, Pointer<WasmOfficeContext> ctx) : _ctx = ctx {
     _bindings.contextFinalizer.attach(this, ctx.cast<Void>(), detach: this);
   }
 
   final NativeBindings _bindings;
-  final WasmofficeFormat format;
-  Pointer<WasmofficeContext>? _ctx;
+  final WasmOfficeFormat format;
+  Pointer<WasmOfficeContext>? _ctx;
 
   bool get isClosed {
     final ctx = _ctx;
@@ -103,15 +116,15 @@ class WasmofficeSession implements Finalizable {
     return _bindings.contextIsClosed(ctx) != 0;
   }
 
-  Pointer<WasmofficeContext> _requireOpen() {
+  Pointer<WasmOfficeContext> _requireOpen() {
     final ctx = _ctx;
     if (ctx == null || ctx == nullptr || _bindings.contextIsClosed(ctx) != 0) {
-      throw WasmofficeException('closed', 'closed-session', 'Session is closed');
+      throw WasmOfficeException('closed', 'closed-session', 'Session is closed');
     }
     return ctx;
   }
 
-  String _lastError(Pointer<WasmofficeContext> ctx, String fallback) {
+  String _lastError(Pointer<WasmOfficeContext> ctx, String fallback) {
     final outPtr = _bindings.calloc<Pointer<Uint8>>(1, sizeOf<Pointer<Void>>());
     final outLen = _bindings.calloc<Size>(1, sizeOf<Size>());
     try {
@@ -126,7 +139,7 @@ class WasmofficeSession implements Finalizable {
     }
   }
 
-  Uint8List _copyAndFreeOwned(Pointer<WasmofficeOwnedBytes> owned) {
+  Uint8List _copyAndFreeOwned(Pointer<WasmOfficeOwnedBytes> owned) {
     try {
       final len = owned.ref.len;
       final data = owned.ref.data;
@@ -195,7 +208,7 @@ class WasmofficeSession implements Finalizable {
   Object? _parseEnvelope(Uint8List raw) {
     final decoded = jsonDecode(utf8.decode(raw));
     if (decoded is! Map<String, Object?>) {
-      throw WasmofficeException('internal', 'invalid-bridge-envelope', 'Bridge response is not an object');
+      throw WasmOfficeException('internal', 'invalid-bridge-envelope', 'Bridge response is not an object');
     }
     if (decoded['ok'] == true) {
       return _hydrateDomains(decoded['value']);
@@ -204,24 +217,24 @@ class WasmofficeSession implements Finalizable {
     if (err is Map<String, Object?>) {
       final code = err['code'] is String ? err['code']! as String : 'internal';
       final msg = err['message'] is String ? err['message']! as String : 'Bridge operation failed';
-      return throw WasmofficeException('input', code, msg);
+      return throw WasmOfficeException('input', code, msg);
     }
-    throw WasmofficeException('internal', 'invalid-bridge-envelope', 'Bridge response missing ok/error');
+    throw WasmOfficeException('internal', 'invalid-bridge-envelope', 'Bridge response missing ok/error');
   }
 
   /// Opens an in-memory document into this session using default format budgets.
   Map<String, Object?> openBytes(Uint8List bytes, {String? password}) {
     if (bytes.length > kInputByteBudget) {
-      throw WasmofficeException('budget', 'limit-exceeded', 'Input bytes exceed 256 MiB budget');
+      throw WasmOfficeException('budget', 'limit-exceeded', 'Input bytes exceed 256 MiB budget');
     }
     final Object? result;
     switch (format) {
-      case WasmofficeFormat.docx:
+      case WasmOfficeFormat.docx:
         final budget = callJson(const {'operation': 'budget'});
         final req = <String, Object?>{'operation': 'openDocx', 'bytes': 0, 'budget': budget};
         if (password != null) req['password'] = password;
         result = callJson(req, attachments: [bytes]);
-      case WasmofficeFormat.xlsx:
+      case WasmOfficeFormat.xlsx:
         final budget = callJson(const {'operation': 'budget'});
         final seed = Uint8List(32);
         for (var i = 0; i < seed.length; i++) {
@@ -231,20 +244,20 @@ class WasmofficeSession implements Finalizable {
           {'operation': 'openXlsx', 'bytes': 0, 'randomSeed': 1, 'budget': budget},
           attachments: [bytes, seed],
         );
-      case WasmofficeFormat.pptx:
+      case WasmOfficeFormat.pptx:
         final budget = callJson(const {'operation': 'budget'});
         result = callJson(
           {'operation': 'openPptx', 'bytes': 0, 'budget': budget},
           attachments: [bytes],
         );
-      case WasmofficeFormat.pdf:
+      case WasmOfficeFormat.pdf:
         final budget = callJson(const {'operation': 'defaultPdfBudget'});
         final req = <String, Object?>{'operation': 'openPdf', 'bytes': 0, 'budget': budget};
         if (password != null) req['password'] = password;
         result = callJson(req, attachments: [bytes]);
-      case WasmofficeFormat.inspect:
-      case WasmofficeFormat.importer:
-        throw WasmofficeException('invalid-arg', 'invalid-arg', 'Cannot call openBytes on ${format.name} session');
+      case WasmOfficeFormat.inspect:
+      case WasmOfficeFormat.importer:
+        throw WasmOfficeException('invalid-arg', 'invalid-arg', 'Cannot call openBytes on ${format.name} session');
     }
     return result is Map<String, Object?> ? result : <String, Object?>{};
   }
@@ -252,22 +265,22 @@ class WasmofficeSession implements Finalizable {
   /// Registers a font payload and UTF-8 identity on this session.
   Map<String, Object?> addFont(Uint8List fontBytes, String identity) {
     if (identity.isEmpty) {
-      throw WasmofficeException('invalid-arg', 'invalid-arg', 'Font identity must be non-empty');
+      throw WasmOfficeException('invalid-arg', 'invalid-arg', 'Font identity must be non-empty');
     }
     if (fontBytes.length > kInputByteBudget) {
-      throw WasmofficeException('budget', 'limit-exceeded', 'Font bytes exceed 256 MiB budget');
+      throw WasmOfficeException('budget', 'limit-exceeded', 'Font bytes exceed 256 MiB budget');
     }
     final ctx = _requireOpen();
     final idBytes = Uint8List.fromList(utf8.encode(identity));
     final fPtr = _bindings.copyBytesToNative(fontBytes);
     final idPtr = _bindings.copyBytesToNative(idBytes);
-    final owned = _bindings.calloc<WasmofficeOwnedBytes>(1, sizeOf<WasmofficeOwnedBytes>());
+    final owned = _bindings.calloc<WasmOfficeOwnedBytes>(1, sizeOf<WasmOfficeOwnedBytes>());
     try {
       final st = _bindings.addFont(ctx, fPtr, fontBytes.length, idPtr, idBytes.length, owned);
       if (st != 0) {
         final msg = _lastError(ctx, 'wasmoffice_add_font failed');
         _bindings.bytesFree(owned);
-        throw WasmofficeException.fromStatus(st, msg);
+        throw WasmOfficeException.fromStatus(st, msg);
       }
       final parsed = _parseEnvelope(_copyAndFreeOwned(owned));
       return parsed is Map<String, Object?> ? parsed : <String, Object?>{};
@@ -284,17 +297,17 @@ class WasmofficeSession implements Finalizable {
     var total = 0;
     for (final att in attachments) {
       if (att.length > kInputByteBudget - total) {
-        throw WasmofficeException('budget', 'limit-exceeded', 'Cumulative attachment bytes exceed 256 MiB budget');
+        throw WasmOfficeException('budget', 'limit-exceeded', 'Cumulative attachment bytes exceed 256 MiB budget');
       }
       total += att.length;
     }
     final reqBytes = Uint8List.fromList(utf8.encode(jsonEncode(request)));
     final reqPtr = _bindings.copyBytesToNative(reqBytes);
-    final owned = _bindings.calloc<WasmofficeOwnedBytes>(1, sizeOf<WasmofficeOwnedBytes>());
+    final owned = _bindings.calloc<WasmOfficeOwnedBytes>(1, sizeOf<WasmOfficeOwnedBytes>());
     final allocated = <Pointer<NativeType>>[];
     final slices = attachments.isEmpty
-        ? nullptr.cast<WasmofficeSlice>()
-        : _bindings.calloc<WasmofficeSlice>(attachments.length, sizeOf<WasmofficeSlice>());
+        ? nullptr.cast<WasmOfficeSlice>()
+        : _bindings.calloc<WasmOfficeSlice>(attachments.length, sizeOf<WasmOfficeSlice>());
     try {
       for (var i = 0; i < attachments.length; i++) {
         final att = attachments[i];
@@ -308,7 +321,7 @@ class WasmofficeSession implements Finalizable {
       if (st != 0) {
         final msg = _lastError(ctx, 'wasmoffice_call failed');
         _bindings.bytesFree(owned);
-        throw WasmofficeException.fromStatus(st, msg);
+        throw WasmOfficeException.fromStatus(st, msg);
       }
       return _parseEnvelope(_copyAndFreeOwned(owned));
     } finally {
@@ -324,17 +337,17 @@ class WasmofficeSession implements Finalizable {
   /// Consumes output byte slot once and returns a Dart-owned [Uint8List] copy, or `null` if absent.
   Uint8List? takeOutput(int slot) {
     if (slot < 0) {
-      throw WasmofficeException('invalid-arg', 'invalid-arg', 'Negative output slot: $slot');
+      throw WasmOfficeException('invalid-arg', 'invalid-arg', 'Negative output slot: $slot');
     }
     final ctx = _requireOpen();
-    final owned = _bindings.calloc<WasmofficeOwnedBytes>(1, sizeOf<WasmofficeOwnedBytes>());
+    final owned = _bindings.calloc<WasmOfficeOwnedBytes>(1, sizeOf<WasmOfficeOwnedBytes>());
     final found = _bindings.calloc<Int32>(1, sizeOf<Int32>());
     try {
       final st = _bindings.takeOutput(ctx, slot, owned, found);
       if (st != 0) {
         final msg = _lastError(ctx, 'wasmoffice_take_output failed');
         _bindings.bytesFree(owned);
-        throw WasmofficeException.fromStatus(st, msg);
+        throw WasmOfficeException.fromStatus(st, msg);
       }
       final data = _copyAndFreeOwned(owned);
       return found.value != 0 ? data : null;

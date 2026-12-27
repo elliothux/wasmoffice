@@ -16,7 +16,11 @@ import type { DocxCommand } from "@wasmoffice/docx/core";
 import type { XlsxCommand } from "@wasmoffice/xlsx/core";
 import type { PptxCommand } from "@wasmoffice/pptx/core";
 import type { PdfCommand } from "@wasmoffice/pdf/core";
+import { join } from "node:path";
 import { registerDeckTools } from "./document-runtime-deck.js";
+import { registerResourceTool } from "./document-runtime-resources.js";
+import { ResourceLibrary } from "./resource-library.js";
+import { defaultSkillsDir, readSkillReference } from "./skills-fs.js";
 import {
   CONSERVATIVE_MAX_COUNT,
   assertOutputBudget,
@@ -42,6 +46,7 @@ export interface DocumentRuntimeOptions {
   readonly nativeCliPath?: string | undefined;
   readonly fontDir?: string | undefined;
   readonly deckOutputDir?: string | undefined;
+  readonly defaultRenderOutDir?: string | undefined;
   readonly clock?: (() => string) | undefined;
 }
 
@@ -791,6 +796,23 @@ export function createDocumentRuntime(
     }
     const skillName = String(args.skill);
     const entry = skills.load(skillName);
+    if (
+      typeof args.relativePath === "string" &&
+      args.relativePath.trim().length > 0
+    ) {
+      const relPath = args.relativePath.trim();
+      const skillsRoot = defaultSkillsDir();
+      const skillDir = join(skillsRoot, entry.name);
+      const content = await readSkillReference(skillDir, relPath);
+      return {
+        data: {
+          id: entry.id,
+          name: entry.name,
+          relativePath: relPath,
+          content,
+        },
+      };
+    }
     return {
       data: {
         id: entry.id,
@@ -802,10 +824,15 @@ export function createDocumentRuntime(
     };
   });
 
+  const resources = new ResourceLibrary({ skillsDir: defaultSkillsDir() });
+  registerResourceTool({ workspace, resources, registerIfMissing });
+
   registerDeckTools({
     workspace,
     decks,
+    resources,
     deckOutputDir: options.deckOutputDir,
+    defaultRenderOutDir: options.defaultRenderOutDir,
     nativeCliPath: options.nativeCliPath,
     fontDir: options.fontDir,
     registerIfMissing,

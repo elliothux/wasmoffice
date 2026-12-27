@@ -47,6 +47,8 @@ export {
   type DeckChartKind,
   type DeckChartSeries,
   type DeckContainerElement,
+  type DeckCustomPathCommand,
+  type DeckCustomShapeElement,
   type DeckElement,
   type DeckImageElement,
   type DeckInsets,
@@ -65,6 +67,7 @@ export {
   type ResolvedBackground,
   type ResolvedChartElement,
   type ResolvedColor,
+  type ResolvedCustomShapeElement,
   type ResolvedDeckElement,
   type ResolvedDeckPage,
   type ResolvedGradient,
@@ -84,6 +87,7 @@ export {
   type DeckAuditIssue,
   type DeckAuditResult,
   type DeckMeasuredElement,
+  type DeckPageVisualMetrics,
 } from "./audit.js";
 
 export {
@@ -112,5 +116,6 @@ export {
   type DeckSessionSnapshot,
   type DeckSessionStatus,
   type DeckStartResult,
+  type DeckVisualSummary,
   type StoredDeckPage,
 } from "./session.js";

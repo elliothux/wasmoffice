@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { timingSafeEqual } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { checkConfigPermissions, loadConfigFile } from "./config.js";
 import type { AuthConfig, ServerConfig } from "./config.js";
 import { createJsonLogger } from "./management.js";
@@ -300,11 +302,21 @@ export async function runCli(argv: readonly string[]): Promise<number> {
   }
 }
 
-const isMain =
-  typeof process.argv[1] === "string" &&
-  (process.argv[1].endsWith("/cli.js") || process.argv[1].endsWith("/cli.ts"));
+export function isCliEntrypoint(
+  argv1: string | undefined = typeof process !== "undefined"
+    ? process.argv[1]
+    : undefined,
+  moduleUrl: string = import.meta.url,
+): boolean {
+  if (typeof argv1 !== "string" || argv1.length === 0) return false;
+  try {
+    return realpathSync(argv1) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return false;
+  }
+}
 
-if (isMain) {
+if (isCliEntrypoint()) {
   void runCli(process.argv.slice(2)).then((exitCode) => {
     process.exitCode = exitCode;
   });

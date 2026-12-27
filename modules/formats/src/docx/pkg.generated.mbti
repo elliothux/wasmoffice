@@ -565,6 +565,7 @@ pub fn Session::create(@archive.Budget) -> Self raise @failure.Failure
 pub fn Session::create_content(Array[ContentBlock], @layout.PageSetup, @archive.Budget, @layout.TextProbe, Map[String, String]) -> (Self, Array[Int32]) raise @failure.Failure
 pub fn Session::create_style(Self, Int32, String, String, based_on? : String?) -> @json.Json raise @failure.Failure
 pub fn Session::current_revision(Self) -> Int32 raise @failure.Failure
+pub fn Session::decode_image_rgba(Self, String, max_bytes? : Int32) -> (Int32, Int32, Bytes) raise @failure.Failure
 pub fn Session::delete(Self, Int32, String) -> @json.Json raise @failure.Failure
 pub fn Session::delete_custom_object(Self, Int32, String, String) -> @json.Json raise @failure.Failure
 pub fn Session::delete_picture(Self, Int32, Int32) -> @json.Json raise @failure.Failure

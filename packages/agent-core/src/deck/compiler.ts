@@ -6,6 +6,7 @@ import { PX_TO_PT } from "./style.js";
 import type {
   DeckChartKind,
   ResolvedChartElement,
+  ResolvedCustomShapeElement,
   ResolvedDeckElement,
   ResolvedDeckPage,
   ResolvedShapeElement,
@@ -31,6 +32,8 @@ export type PptxCommandDescriptor =
         change: Record<string, unknown>;
       };
       attachmentBytes?: Uint8Array;
+      svgAttachmentBytes?: Uint8Array;
+      tableData?: ResolvedTableElement;
       fallback?: {
         kind: "table" | "chart";
         elements: ResolvedDeckElement[];
@@ -63,10 +66,16 @@ export interface CompilePageResult {
 const CHART_KIND_MAP: Record<DeckChartKind, string> = {
   bar: "bar",
   barStacked: "stackedBar",
+  percentStackedBar: "percentStackedBar",
   column: "column",
   stackedColumn: "stackedColumn",
+  percentStackedColumn: "percentStackedColumn",
   line: "line",
+  stackedLine: "stackedLine",
+  percentStackedLine: "percentStackedLine",
   area: "area",
+  stackedArea: "stackedArea",
+  percentStackedArea: "percentStackedArea",
   pie: "pie",
   doughnut: "doughnut",
   scatter: "scatter",
@@ -273,7 +282,7 @@ function buildChartFallbackElements(
 }
 
 function shapeTextPlain(
-  el: ResolvedShapeElement | ResolvedTextElement,
+  el: ResolvedShapeElement | ResolvedCustomShapeElement | ResolvedTextElement,
 ): string {
   return el.paragraphs
     .map((p) => p.runs.map((r) => r.text).join(""))
@@ -281,7 +290,7 @@ function shapeTextPlain(
 }
 
 function buildTextFormatPayload(
-  el: ResolvedShapeElement | ResolvedTextElement,
+  el: ResolvedShapeElement | ResolvedCustomShapeElement | ResolvedTextElement,
 ): Record<string, unknown> | null {
   const firstRun = el.paragraphs[0]?.runs[0];
   if (!firstRun) return null;
@@ -300,7 +309,7 @@ function buildTextFormatPayload(
 }
 
 function buildParagraphFormatPayload(
-  el: ResolvedShapeElement | ResolvedTextElement,
+  el: ResolvedShapeElement | ResolvedCustomShapeElement | ResolvedTextElement,
 ): Record<string, unknown> | null {
   const firstPara = el.paragraphs[0];
   if (!firstPara) return null;
@@ -351,6 +360,8 @@ export function compilePageToPptxCommands(
     el: ResolvedDeckElement,
     extra?: {
       attachmentBytes?: Uint8Array;
+      svgAttachmentBytes?: Uint8Array;
+      tableData?: ResolvedTableElement;
       fallback?: { kind: "table" | "chart"; elements: ResolvedDeckElement[] };
     },
   ): void => {
@@ -365,6 +376,12 @@ export function compilePageToPptxCommands(
     };
     if (extra?.attachmentBytes !== undefined) {
       cmd.attachmentBytes = extra.attachmentBytes;
+    }
+    if (extra?.svgAttachmentBytes !== undefined) {
+      cmd.svgAttachmentBytes = extra.svgAttachmentBytes;
+    }
+    if (extra?.tableData !== undefined) {
+      cmd.tableData = extra.tableData;
     }
     if (extra?.fallback !== undefined) {
       cmd.fallback = extra.fallback;
@@ -421,6 +438,138 @@ export function compilePageToPptxCommands(
     });
   }
 
+  const emitShapePaintAndText = (
+    el: ResolvedShapeElement | ResolvedCustomShapeElement,
+    plainText: string,
+  ): void => {
+    if (el.gradient !== undefined) {
+      const g = el.gradient;
+      pushObj(
+        g.kind === "linear"
+          ? {
+              action: "gradientFill",
+              stops: g.stops.map((s) => ({
+                position: s.position,
+                color: s.color,
+                opacity: s.opacity,
+              })),
+              angle: g.angle,
+              scaled: g.scaled,
+            }
+          : {
+              action: "radialGradientFill",
+              stops: g.stops.map((s) => ({
+                position: s.position,
+                color: s.color,
+                opacity: s.opacity,
+              })),
+            },
+        el,
+      );
+    } else if (el.fill !== undefined) {
+      pushObj({ action: "fill", color: el.fill.hex6 }, el);
+      const effOpacity = el.fill.opacity * (el.opacity ?? 1);
+      if (effOpacity < 0.999) {
+        pushObj({ action: "fillOpacity", opacity: roundPt(effOpacity) }, el);
+      }
+    } else {
+      pushObj({ action: "fill", color: null }, el);
+    }
+
+    if (el.stroke !== undefined) {
+      pushObj(
+        {
+          action: "stroke",
+          color: el.stroke.color.hex6,
+          width: roundPt(el.stroke.widthPt),
+        },
+        el,
+      );
+      if (el.stroke.color.opacity < 0.999) {
+        pushObj(
+          {
+            action: "strokeOpacity",
+            opacity: roundPt(el.stroke.color.opacity),
+          },
+          el,
+        );
+      }
+      if (el.stroke.dash !== undefined) {
+        pushObj({ action: "strokeDash", dash: el.stroke.dash }, el);
+      }
+    } else {
+      pushObj({ action: "stroke", color: null, width: 0 }, el);
+    }
+
+    if (el.rot !== undefined && el.rot !== 0) {
+      pushObj({ action: "rotate", angle: roundPt(el.rot) }, el);
+    }
+    if (el.flipH) pushObj({ action: "flip", axis: "horizontal" }, el);
+    if (el.flipV) pushObj({ action: "flip", axis: "vertical" }, el);
+    if (el.shadow !== undefined) {
+      pushObj(
+        {
+          action: "graphicEffect",
+          kind: "outerShdw",
+          value: {
+            radius: roundPt(el.shadow.radius),
+            distance: roundPt(el.shadow.distance),
+            direction: roundPt(el.shadow.direction),
+            opacity: roundPt(el.shadow.opacity),
+            color: el.shadow.color,
+          },
+        },
+        el,
+      );
+    }
+    if (el.type === "shape" && el.headEnd !== undefined) {
+      pushObj(
+        {
+          action: "lineEnd",
+          side: "head",
+          end: { kind: el.headEnd, width: "med", length: "med" },
+        },
+        el,
+      );
+    }
+    if (el.type === "shape" && el.tailEnd !== undefined) {
+      pushObj(
+        {
+          action: "lineEnd",
+          side: "tail",
+          end: { kind: el.tailEnd, width: "med", length: "med" },
+        },
+        el,
+      );
+    }
+
+    if (plainText.length > 0) {
+      pushObj({ action: "textAnchor", anchor: el.valign }, el);
+      pushObj({ action: "textWrap", wrap: true }, el);
+      pushObj(
+        {
+          action: "textInsets",
+          left: roundPt(el.insets.left * factor),
+          top: roundPt(el.insets.top * factor),
+          right: roundPt(el.insets.right * factor),
+          bottom: roundPt(el.insets.bottom * factor),
+        },
+        el,
+      );
+      const fmt = buildTextFormatPayload(el);
+      if (fmt) pushObj({ action: "textFormat", format: fmt }, el);
+      const firstPara = el.paragraphs[0];
+      if (firstPara) {
+        pushObj({ action: "textAlign", alignment: firstPara.align }, el);
+        const pFmt = buildParagraphFormatPayload(el);
+        if (pFmt) pushObj({ action: "textParagraph", format: pFmt }, el);
+      }
+    }
+    if (el.layer !== undefined) {
+      pushObj({ action: "layer", order: el.layer }, el);
+    }
+  };
+
   // 3. Elements in bottom-to-top stacking order.
   for (const el of page.elements) {
     const xPt = roundPt(el.x * factor);
@@ -450,96 +599,27 @@ export function compilePageToPptxCommands(
           10000;
         pushObj({ action: "shapeAdjustment", name: "adj", value: adj }, el);
       }
-      if (el.gradient !== undefined) {
-        const g = el.gradient;
-        pushObj(
-          g.kind === "linear"
-            ? {
-                action: "gradientFill",
-                stops: g.stops.map((s) => ({
-                  position: s.position,
-                  color: s.color,
-                  opacity: s.opacity,
-                })),
-                angle: g.angle,
-                scaled: g.scaled,
-              }
-            : {
-                action: "radialGradientFill",
-                stops: g.stops.map((s) => ({
-                  position: s.position,
-                  color: s.color,
-                  opacity: s.opacity,
-                })),
-              },
-          el,
-        );
-      } else if (el.fill !== undefined) {
-        pushObj({ action: "fill", color: el.fill.hex6 }, el);
-        const effOpacity = el.fill.opacity * (el.opacity ?? 1);
-        if (effOpacity < 0.999) {
-          pushObj({ action: "fillOpacity", opacity: roundPt(effOpacity) }, el);
-        }
-      } else {
-        pushObj({ action: "fill", color: null }, el);
-      }
+      emitShapePaintAndText(el, plainText);
+      continue;
+    }
 
-      if (el.stroke !== undefined) {
-        pushObj(
-          {
-            action: "stroke",
-            color: el.stroke.color.hex6,
-            width: roundPt(el.stroke.widthPt),
-          },
-          el,
-        );
-        if (el.stroke.color.opacity < 0.999) {
-          pushObj(
-            {
-              action: "strokeOpacity",
-              opacity: roundPt(el.stroke.color.opacity),
-            },
-            el,
-          );
-        }
-        if (el.stroke.dash !== undefined) {
-          pushObj({ action: "strokeDash", dash: el.stroke.dash }, el);
-        }
-      } else {
-        pushObj({ action: "stroke", color: null, width: 0 }, el);
-      }
-
-      if (el.rot !== undefined && el.rot !== 0) {
-        pushObj({ action: "rotate", angle: roundPt(el.rot) }, el);
-      }
-      if (el.flipH) pushObj({ action: "flip", axis: "horizontal" }, el);
-      if (el.flipV) pushObj({ action: "flip", axis: "vertical" }, el);
-
-      if (plainText.length > 0) {
-        pushObj({ action: "textAnchor", anchor: el.valign }, el);
-        pushObj({ action: "textWrap", wrap: true }, el);
-        pushObj(
-          {
-            action: "textInsets",
-            left: roundPt(el.insets.left * factor),
-            top: roundPt(el.insets.top * factor),
-            right: roundPt(el.insets.right * factor),
-            bottom: roundPt(el.insets.bottom * factor),
-          },
-          el,
-        );
-        const fmt = buildTextFormatPayload(el);
-        if (fmt) pushObj({ action: "textFormat", format: fmt }, el);
-        const firstPara = el.paragraphs[0];
-        if (firstPara) {
-          pushObj({ action: "textAlign", alignment: firstPara.align }, el);
-          const pFmt = buildParagraphFormatPayload(el);
-          if (pFmt) pushObj({ action: "textParagraph", format: pFmt }, el);
-        }
-      }
-      if (el.layer !== undefined) {
-        pushObj({ action: "layer", order: el.layer }, el);
-      }
+    if (el.type === "customShape") {
+      const plainText = shapeTextPlain(el);
+      pushObj(
+        {
+          action: "insertCustomShape",
+          x: xPt,
+          y: yPt,
+          width: Math.max(0.1, wPt),
+          height: Math.max(0.1, hPt),
+          pathWidth: Math.max(1, Math.round(el.pathWidth)),
+          pathHeight: Math.max(1, Math.round(el.pathHeight)),
+          commands: el.commands,
+          text: plainText,
+        },
+        el,
+      );
+      emitShapePaintAndText(el, plainText);
       continue;
     }
 
@@ -599,6 +679,7 @@ export function compilePageToPptxCommands(
         },
         el,
         {
+          tableData: el,
           fallback: {
             kind: "table",
             elements: buildTableFallbackElements(el),
@@ -653,18 +734,26 @@ export function compilePageToPptxCommands(
       );
       continue;
     }
-    pushObj(
-      {
-        action: "insertImage",
-        bytes,
-        x: xPt,
-        y: yPt,
-        width: wPt,
-        height: hPt,
-      },
-      el,
-      { attachmentBytes: bytes },
-    );
+    const imgChange: Record<string, unknown> = {
+      action: "insertImage",
+      bytes,
+      x: xPt,
+      y: yPt,
+      width: wPt,
+      height: hPt,
+    };
+    const imgExtra: {
+      attachmentBytes: Uint8Array;
+      svgAttachmentBytes?: Uint8Array;
+    } = { attachmentBytes: bytes };
+    if (el.svgBytes !== undefined && el.svgBytes.length > 0) {
+      imgChange.svgBytes = el.svgBytes;
+      imgExtra.svgAttachmentBytes = el.svgBytes;
+    }
+    pushObj(imgChange, el, imgExtra);
+    if (el.opacity !== undefined && el.opacity < 0.999) {
+      pushObj({ action: "imageOpacity", opacity: roundPt(el.opacity) }, el);
+    }
   }
 
   return {

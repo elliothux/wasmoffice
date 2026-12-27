@@ -4,7 +4,7 @@
 
 项目处于 WIP，npm 已发布 [16 包 `0.0.4`](../p30-sdk-distribution.md#npm-004-发布记录)（上一基线：[14 包 `0.0.3`](../p30-sdk-distribution.md#npm-003-发布记录)）。按当前需求从 Day One 设计，可以直接修改最底层架构，只保留一条实现路径。兼容代码仅限文档格式。当前浏览器验收只覆盖 Chrome/Chromium。其他运行时的计划和证据分开登记。
 
-阶段 P0–P52 已完成各自声明范围（P30 的非 npm 分发渠道仍延后，P37/P38/P44 原生二进制与各语言注册表未发布，P44 Swift Linux 未验证，P45 的 GPUI 与 Flutter 研究结论为 `defer`）。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P52](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
+阶段 P0–P52 已完成各自声明范围（P30 的非 npm 分发渠道仍延后，P37/P38/P44 原生二进制与各语言注册表未发布，P44 Swift Linux 未验证，P45 的 GPUI 与 Flutter 研究结论为 `defer`）；P53–P55 处于 `planned`。[C0](../implemented/c0-real-file-compatibility.md) 解决首批真实文件可用性问题。后续实施顺序见 [P26–P52](#分步推进顺序)。功能优先级 P0/P1/P2 与阶段编号分开。
 
 2026-11-11，[G4](../implemented/g4-office-sdk-productization.md) 已交付四格式无 UI 入口、资源配置、可组合编辑器和主要交互。G4 核对并接通已支持能力的开发者入口与默认界面，不扩大 C0 文件资格。阻塞编辑与保存的输入按所属格式阶段处理。
 
@@ -85,6 +85,9 @@
 | [P50 PPTX 对象与 PDF 批注协作](../implemented/p50-pptx-pdf-collaboration.md) | 多人编排幻灯片、编辑对象，协作批注 PDF 和填写表单 | P2 | `implemented`（随 `0.0.4` 发布；Chromium 2/2 + 回归通过）。P18、P19、P47、P49 |
 | [P51 多人光标、选区与冲突处理](../implemented/p51-collaboration-ui.md) | 用户能识别同伴位置、跟随编辑并安全处理分叉 | P2 | `implemented`（随 `0.0.4` 发布；Chromium 3/3 + 回归通过，100 参与者节流与纯键盘流）。P28、P31、P48、P49、P50 |
 | [P52 协作服务部署、快照与版本恢复](../implemented/p52-collaboration-service.md) | 宿主可独立部署服务，在故障、扩容和历史恢复后找回已确认修改 | P2 | `implemented`（随 `0.0.4` 发布；SQLite WAL/CLI/规模 10k TX，真实 PostgreSQL 17 + RustFS S3 + Redis 7 Docker 与 CI 联调通过）。P47、P48、P49、P50、P51 |
+| [P53 公开 DevTools 与开发期深度诊断 SDK](../p53-devtools-sdk.md) | 开发者在本地开发与诊断场景按需接入公开 DevTools，观察状态、命令、脏区、插件与协作并演练恢复 | P2 | `planned`。P23、P29、P30、P34、R3 |
+| [P54 全平台、全语言发布矩阵与命名统一](../p54-full-platform-distribution.md) | 开发者可在全主流语言注册表与桌面/服务端包管理器一次性安装命名统一的同版 SDK 与 CLI | P2 | `planned`。P30、P37、P38、P44、P45 |
+| [P55 字体发现、加载、排版与渲染系统重构](../p55-font-system.md) | 宿主与引擎按统一 manifest 发现并按需加载系统、官方与第三方字体，覆盖 TTC、OTF、Emoji 与变体字体 | P1 | `planned`。P14、R2、R3 |
 
 ### 分步推进顺序
 

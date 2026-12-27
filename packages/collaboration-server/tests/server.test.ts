@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCli } from "../src/cli.js";
+import { isCliEntrypoint, runCli } from "../src/cli.js";
 import { evaluateTombstoneGc } from "../src/compaction.js";
 import { validateConfig } from "../src/config.js";
 import {
@@ -609,6 +609,25 @@ describe("CollaborationServer, compaction, HTTP endpoints, and CLI", () => {
       );
       const exitCode = await runCli(["check", "--config", cfgPath]);
       expect(exitCode).toBe(0);
+
+      const cliUrl = new URL("../src/cli.ts", import.meta.url).href;
+      const cliFile = join(dir, "cli.js");
+      writeFileSync(cliFile, "// cli\n", "utf8");
+      const binDir = join(dir, "node_modules", ".bin");
+      const binLink = join(binDir, "wasmoffice-collaboration");
+      const unrelated = join(dir, "other.js");
+      writeFileSync(unrelated, "// other\n", "utf8");
+      await import("node:fs/promises").then((fs) =>
+        fs.mkdir(binDir, { recursive: true }),
+      );
+      symlinkSync(cliFile, binLink);
+      const fakeUrl = new URL(`file://${cliFile}`).href;
+      expect(isCliEntrypoint(cliFile, fakeUrl)).toBe(true);
+      expect(isCliEntrypoint(binLink, fakeUrl)).toBe(true);
+      expect(isCliEntrypoint(unrelated, fakeUrl)).toBe(false);
+      expect(isCliEntrypoint(join(dir, "missing.js"), fakeUrl)).toBe(false);
+      expect(isCliEntrypoint(undefined, fakeUrl)).toBe(false);
+      expect(isCliEntrypoint(undefined, cliUrl)).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

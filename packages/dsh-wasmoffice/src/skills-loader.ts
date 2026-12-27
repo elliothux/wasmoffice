@@ -15,7 +15,7 @@ import {
 } from "./types.js";
 
 const BUNDLED_SKILLS_DIR = fileURLToPath(new URL("./skills", import.meta.url));
-const DEFAULT_SKILLS_DIR = existsSync(BUNDLED_SKILLS_DIR)
+export const DEFAULT_SKILLS_DIR = existsSync(BUNDLED_SKILLS_DIR)
   ? BUNDLED_SKILLS_DIR
   : fileURLToPath(new URL("../../../skills", import.meta.url));
 const SKILL_PROVIDER_NAME = "wasmoffice-skills";
