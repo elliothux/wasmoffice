@@ -12,7 +12,7 @@
   The Office engine built for the future — a zero-dependency, embeddable, extensible open-source Office SDK.
 </p>
 
-> **WIP — Work in progress.** Seventeen npm packages are available at `0.0.5`, alongside standalone native CLI binaries, MoonBit modules, and 9 non-JS language bindings across 16 distribution channels. Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js >=24 ESM and React 19 on Chromium. See the [compatibility guide](apps/website/src/content/docs/en/docs/reference/compatibility.md) for current limits and the [documentation site](https://wasmoffice.dev/en/docs/) for full usage guides.
+> **WIP — Work in progress.** Twenty-one npm packages are available at `0.0.6` (ABI `20`), alongside 9 public MoonBit modules, standalone native CLI binaries, and 9 non-JS language bindings (`wasmoffice.dev/sdk` for Go, `wasmoffice.dev/wasmoffice.git` for Swift). Start with the [installation guide](apps/website/src/content/docs/en/docs/get-started.mdx) for Node.js >=24 ESM and React/Vue/Svelte/Solid on desktop Chromium, Firefox, and macOS Safari. See the [compatibility guide](apps/website/src/content/docs/en/docs/reference/compatibility.md) for current limits and the [documentation site](https://wasmoffice.dev/en/docs/) for full usage guides.
 
 ## Introduction
 
@@ -25,7 +25,7 @@ wasmoffice provides document preview, editing, formula calculation, reading, wri
 | **PPTX** | Slide masters and layouts, vector shapes, SmartArt, charts, media/slideshow playback, and PDF export |
 | **PDF** | Bounded parsing, text search and selection, in-place editing, annotations, forms, true redaction, and Office conversion |
 
-The current release covers Chrome/Chromium, Node.js >=24, a standalone 4-platform native CLI, and 9 language bindings (`P54`) built on one MoonBit core with typed command contracts. Internal engineering docs (`internal/docs/`), commercial Enterprise plugins (`internal/enterprise/`), and the verification lab (`internal/test-lab/`) live in the private `internal/` submodule.
+The current release covers desktop Chromium, Firefox, and macOS Safari, Node.js >=24, a standalone 4-platform native CLI, 9 language bindings (`P54`), and the ABI `20` on-demand font system (`P55`) built on one MoonBit core with typed command contracts. Internal engineering docs (`internal/docs/`), commercial Enterprise plugins (`internal/enterprise/`), and the verification lab (`internal/test-lab/`) live in the private `internal/` submodule.
 
 ## Documentation
 

@@ -20,7 +20,7 @@ const (
 	// ExpectedABIVersion is the contracted C ABI version exported by wasmoffice.
 	ExpectedABIVersion int32 = 20
 	// ExpectedSDKVersion is the contracted SDK version string exported by wasmoffice.
-	ExpectedSDKVersion = "0.0.5"
+	ExpectedSDKVersion = "0.0.6"
 	// InputByteBudget is the cumulative attachment and font byte cap (256 MiB).
 	InputByteBudget = 268435456
 )
@@ -116,7 +116,7 @@ func IsFontPendingError(err error) (*FontPendingEnvelope, bool) {
 	return nil, false
 }
 
-// Init initializes the MoonBit native runtime once and strictly enforces ABI 20 and SDK 0.0.5.
+// Init initializes the MoonBit native runtime once and strictly enforces ABI 20 and SDK 0.0.6.
 func Init() error {
 	initOnce.Do(func() {
 		st := C.wasmoffice_init()

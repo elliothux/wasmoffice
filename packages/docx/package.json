@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/docx",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "DOCX document engine, framework-agnostic Web editor, and headless Worker SDK powered by wasmoffice WasmGC.",
   "keywords": [
     "wasmoffice",
@@ -47,8 +47,8 @@
     "./worker": "./dist/worker/index.js"
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/web-core": "0.0.5"
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/web-core": "0.0.6"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

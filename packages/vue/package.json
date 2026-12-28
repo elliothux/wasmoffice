@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/vue",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Vue 3 components and composables for WasmOffice DOCX, XLSX, PPTX, PDF, and real-time collaboration editors.",
   "keywords": [
     "wasmoffice",
@@ -64,14 +64,14 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/docx": "0.0.5",
-    "@wasmoffice/xlsx": "0.0.5",
-    "@wasmoffice/pptx": "0.0.5",
-    "@wasmoffice/pdf": "0.0.5",
-    "@wasmoffice/react": "0.0.5",
-    "@wasmoffice/ui": "0.0.5",
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/web-core": "0.0.5",
+    "@wasmoffice/docx": "0.0.6",
+    "@wasmoffice/xlsx": "0.0.6",
+    "@wasmoffice/pptx": "0.0.6",
+    "@wasmoffice/pdf": "0.0.6",
+    "@wasmoffice/react": "0.0.6",
+    "@wasmoffice/ui": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/web-core": "0.0.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

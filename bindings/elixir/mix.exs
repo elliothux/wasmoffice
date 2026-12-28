@@ -1,7 +1,7 @@
 defmodule WasmOffice.MixProject do
   use Mix.Project
 
-  @version "0.0.5"
+  @version "0.0.6"
   @source_url "https://github.com/elliothux/wasmoffice"
 
   def project do

@@ -15,7 +15,7 @@ description: 使用 @wasmoffice/collaboration 与 @wasmoffice/collaboration-serv
 ## 安装
 
 ```sh
-npm install --save-exact @wasmoffice/collaboration@0.0.5 @wasmoffice/collaboration-server@0.0.5
+npm install --save-exact @wasmoffice/collaboration@0.0.6 @wasmoffice/collaboration-server@0.0.6
 ```
 
 ## 客户端与 React 用法

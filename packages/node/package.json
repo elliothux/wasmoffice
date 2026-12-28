@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/node",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Zero-dependency Node.js SDK for reading, editing, recalculating, and converting DOCX, XLSX, PPTX, and PDF without a headless browser or LibreOffice.",
   "keywords": [
     "wasmoffice",
@@ -47,12 +47,12 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/fonts": "0.0.5",
-    "@wasmoffice/docx": "0.0.5",
-    "@wasmoffice/xlsx": "0.0.5",
-    "@wasmoffice/pptx": "0.0.5",
-    "@wasmoffice/pdf": "0.0.5"
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/fonts": "0.0.6",
+    "@wasmoffice/docx": "0.0.6",
+    "@wasmoffice/xlsx": "0.0.6",
+    "@wasmoffice/pptx": "0.0.6",
+    "@wasmoffice/pdf": "0.0.6"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

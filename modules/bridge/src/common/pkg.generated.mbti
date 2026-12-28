@@ -16,7 +16,7 @@ pub const MaxPackedAttachments : Int32 = 256
 
 pub const MaxPackedTotalBytes : Int32 = 67108864
 
-pub const SdkVersion : String = "0.0.5"
+pub const SdkVersion : String = "0.0.6"
 
 pub fn abi_byte_length(Bytes) -> Int32
 

@@ -3,7 +3,7 @@ import Foundation
 
 public enum WasmOfficeConstants {
     public static let expectedABIVersion: Int32 = 20
-    public static let expectedSDKVersion: String = "0.0.5"
+    public static let expectedSDKVersion: String = "0.0.6"
     public static let inputByteBudget: Int = 268_435_456
 }
 

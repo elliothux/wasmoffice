@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/react",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Composable React 19 editors for DOCX, XLSX, PPTX, and PDF powered by the zero-dependency wasmoffice WasmGC engine.",
   "keywords": [
     "wasmoffice",
@@ -64,15 +64,15 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/web-core": "0.0.5",
-    "@wasmoffice/docx": "0.0.5",
-    "@wasmoffice/xlsx": "0.0.5",
-    "@wasmoffice/pptx": "0.0.5",
-    "@wasmoffice/pdf": "0.0.5"
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/web-core": "0.0.6",
+    "@wasmoffice/docx": "0.0.6",
+    "@wasmoffice/xlsx": "0.0.6",
+    "@wasmoffice/pptx": "0.0.6",
+    "@wasmoffice/pdf": "0.0.6"
   },
   "peerDependencies": {
-    "@wasmoffice/ui": "0.0.5",
+    "@wasmoffice/ui": "0.0.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

@@ -3,7 +3,7 @@
 ## Goal
 
 - Replicate GenOffice's full document, spreadsheet, presentation, and PDF capabilities as an embeddable SDK. Use local `references/genoffice` for the feature inventory and UI interactions; use the App only for visual comparison acceptance and interaction reference. The target and boundaries belong in the [SDK contract](internal/docs/references/sdk.md).
-- This unreleased project has **zero users**. Deliver usable features first. Latest delivered work includes [P14](internal/docs/implemented/p14-compatibility-performance.md), [C0](internal/docs/implemented/c0-real-file-compatibility.md), [R2](internal/docs/implemented/r2-architecture-and-performance.md), and [G4](internal/docs/implemented/g4-office-sdk-productization.md). Follow the [roadmap](internal/docs/references/roadmap.md) for phase status.
+- This unreleased project has **zero users**. Deliver usable features first. Latest delivered work includes [P54](internal/docs/implemented/p54-full-platform-distribution.md), [P55](internal/docs/p55-font-system.md), and [R4](internal/docs/r4-cross-browser-and-tiered-testing.md) alongside [P14](internal/docs/implemented/p14-compatibility-performance.md), [C0](internal/docs/implemented/c0-real-file-compatibility.md), [R2](internal/docs/implemented/r2-architecture-and-performance.md), and [G4](internal/docs/implemented/g4-office-sdk-productization.md). Follow the [roadmap](internal/docs/references/roadmap.md) for phase status.
 - Design from Day One for current requirements. Change the lowest affected layer directly. Update affected callers, tests, and docs; remove superseded implementations.
 - Keep compatibility code only for document formats. Do not retain compatibility paths for old APIs, models, configuration, or development data.
 - Build the smallest complete feature. Reuse existing code and add structure for a demonstrated gap. Feature priorities are P0 for core functionality, P1 for broader compatibility and performance, and P2 for secondary integrations such as AI, collaboration, and diff. These priorities are separate from roadmap phase IDs.
@@ -44,7 +44,7 @@ These rules summarize dualface/ste-zh for user-facing replies.
 
 ## Validation and resources
 
-- Target **Chrome/Chromium only**, using the existing input method. Other browser engines, Windows/Word, and VoiceOver acceptance remain outside scope.
+- Target desktop **Chrome/Chromium**, **Firefox**, and **macOS Safari** (Playwright WebKit plus serial real `/usr/bin/safaridriver` smoke) under the R4 five-layer tiered architecture; Windows/Word and VoiceOver acceptance remain outside scope. `push` runs Scheme A Linux `fast` CI while Smart Nightly (`17 5 * * *`, `05:17 UTC`) and `release` PRs run `mode=full`.
 - Test user feature flows and observable results. Add checks for changed behavior or concrete integrity, security, recovery, and accessibility risks. Extend existing feature cases where possible.
 - Review copy, labels, colors, styling, docs, and mechanical renames directly. Add no dedicated test or snapshot unless behavior, document fidelity, or accessibility changes.
 - Use focused checks by default. Run the full suite only when focused checks cannot cover a named risk across the affected feature flows. Explain that risk first. Reuse applicable results and deliver once sufficient checks pass.

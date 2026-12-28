@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/dsh-wasmoffice",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Local-first DOCX, XLSX, PPTX, and PDF preview and editing in the right sidebar with live agent updates and workspace save-back.",
   "icon": "./icon.svg",
   "keywords": [
@@ -60,11 +60,11 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/agent-core": "0.0.5",
-    "@wasmoffice/agent-mcp": "0.0.5",
-    "@wasmoffice/react": "0.0.5",
-    "@wasmoffice/ui": "0.0.5",
-    "@wasmoffice/wasm": "0.0.5"
+    "@wasmoffice/agent-core": "0.0.6",
+    "@wasmoffice/agent-mcp": "0.0.6",
+    "@wasmoffice/react": "0.0.6",
+    "@wasmoffice/ui": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6"
   },
   "peerDependencies": {
     "react": ">=19.0.0",

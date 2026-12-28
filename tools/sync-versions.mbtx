@@ -15,8 +15,8 @@ let public_npm_packages : Array[String] = [
 
 ///|
 let moon_modules : Array[String] = [
-  "core", "protocol", "importers", "collaboration", "layout", "formats", "sdk", "bridge",
-  "ffi-wasm", "ffi-native",
+  "core", "fonts", "protocol", "importers", "collaboration", "layout", "formats",
+  "sdk", "bridge", "ffi-wasm", "ffi-native",
 ]
 
 ///|
@@ -462,6 +462,34 @@ async fn main {
     let (c2, ok2) = replace_between(c1, "@expected_abi_version ", "\n", abi)
     (c2, ok1 && ok2)
   })
+  sync_file(
+    "bindings/elixir/scripts/fetch_native.exs",
+    write_mode,
+    mismatches,
+    c => {
+      replace_between(
+        c, "System.get_env(\"WASMOFFICE_VERSION\") || \"", "\"", version,
+      )
+    },
+  )
+  sync_file(
+    "bindings/elixir/test/wasm_office_test.exs",
+    write_mode,
+    mismatches,
+    c => {
+      replace_between(c, "assert WasmOffice.sdk_version() == \"", "\"", version)
+    },
+  )
+  sync_file(
+    "modules/ffi-native/src/native_roundtrip_test.mbt",
+    write_mode,
+    mismatches,
+    c => {
+      replace_between(
+        c, "assert_eq(@ffi_native.native_sdk_version(), \"", "\"", version,
+      )
+    },
+  )
 
   if !mismatches.is_empty() {
     for m in mismatches {

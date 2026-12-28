@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/fonts",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Font manifest validation, single-flight hub, caching, and browser/Node/DSH source adapters for wasmoffice.",
   "keywords": [
     "wasmoffice",

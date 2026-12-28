@@ -107,7 +107,7 @@ await doc.close();`,
   {
     id: "moonbit",
     label: "MoonBit",
-    installCmd: "moon add wasmoffice/sdk@0.0.5",
+    installCmd: "moon add wasmoffice/sdk@0.0.6",
     language: "moonbit",
     code: `let doc = @docx.DocxSession::create()
 defer doc.close()
@@ -160,13 +160,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   {
     id: "go",
     label: "Go",
-    installCmd: "go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5",
+    installCmd: "go get wasmoffice.dev/sdk@v0.0.6",
     language: "go",
     code: `package main
 
 import (
     "os"
-    // v0.0.5: "github.com/elliothux/wasmoffice/bindings/go"
+    // v0.0.6 used "github.com/elliothux/wasmoffice/bindings/go"
     "wasmoffice.dev/sdk"
 )
 
@@ -185,7 +185,7 @@ func main() {
   {
     id: "swift",
     label: "Swift",
-    installCmd: "swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5",
+    installCmd: "swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.6",
     language: "swift",
     code: `import Foundation
 import WasmOffice
@@ -204,7 +204,7 @@ if let bytes = try doc.takeOutput(slot: 0) {
   {
     id: "java",
     label: "Java",
-    installCmd: 'implementation("dev.wasmoffice:wasmoffice:0.0.5")',
+    installCmd: 'implementation("dev.wasmoffice:wasmoffice:0.0.6")',
     installPrefix: "gradle",
     language: "java",
     code: `import dev.wasmoffice.*;
@@ -271,7 +271,7 @@ end`,
   {
     id: "elixir",
     label: "Elixir",
-    installCmd: '{:wasmoffice, "~> 0.0.5"}',
+    installCmd: '{:wasmoffice, "~> 0.0.6"}',
     installPrefix: "mix.exs",
     language: "elixir",
     code: `alias WasmOffice.Session
@@ -312,14 +312,14 @@ File.write!("output.docx", docx)`,
   {
     id: "deb",
     label: ".deb",
-    installCmd: "curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_amd64.deb && sudo dpkg -i wasmoffice_0.0.5_amd64.deb",
+    installCmd: "curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice_0.0.6_amd64.deb && sudo dpkg -i wasmoffice_0.0.6_amd64.deb",
     language: "bash",
     code: CLI_SNIPPET_CODE,
   },
   {
     id: "rpm",
     label: ".rpm",
-    installCmd: "sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.x86_64.rpm",
+    installCmd: "sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice-0.0.6-1.x86_64.rpm",
     language: "bash",
     code: CLI_SNIPPET_CODE,
   },
@@ -333,7 +333,7 @@ File.write!("output.docx", docx)`,
   {
     id: "releases",
     label: "Releases",
-    installCmd: "curl -fsSL https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-cli-linux-x64.tar.gz | tar -xz",
+    installCmd: "curl -fsSL https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice-cli-linux-x64.tar.gz | tar -xz",
     language: "bash",
     code: CLI_SNIPPET_CODE,
   },

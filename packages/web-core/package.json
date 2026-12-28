@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/web-core",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Shared browser runtime, Worker protocol, Canvas renderer, and input layer for wasmoffice SDK packages.",
   "keywords": [
     "wasmoffice",
@@ -223,8 +223,8 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/fonts": "0.0.5",
-    "@wasmoffice/wasm": "0.0.5"
+    "@wasmoffice/fonts": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6"
   },
   "scripts": {
     "typecheck": "tsc --project tsconfig.json"

@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:hooks/hooks.dart';
 import 'package:wasmoffice/src/prebuilt_checksums.dart';
 
-const String sdkVersion = '0.0.5';
+const String sdkVersion = '0.0.6';
 const String assetName = 'package:wasmoffice/src/native_abi.dart';
 
 (String platform, String ext, String libName)? _platformSpec(CodeConfig config) {

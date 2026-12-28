@@ -1,6 +1,6 @@
 {
   "name": "@wasmoffice/web-element",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Framework-agnostic <wasmoffice-editor> and format-isolated <wasmoffice-{docx,xlsx,pptx,pdf}-editor> Custom Elements wrapping WasmOffice editors with bundled React 19 UI.",
   "keywords": [
     "wasmoffice",
@@ -60,14 +60,14 @@
     }
   },
   "dependencies": {
-    "@wasmoffice/docx": "0.0.5",
-    "@wasmoffice/xlsx": "0.0.5",
-    "@wasmoffice/pptx": "0.0.5",
-    "@wasmoffice/pdf": "0.0.5",
-    "@wasmoffice/react": "0.0.5",
-    "@wasmoffice/ui": "0.0.5",
-    "@wasmoffice/wasm": "0.0.5",
-    "@wasmoffice/web-core": "0.0.5",
+    "@wasmoffice/docx": "0.0.6",
+    "@wasmoffice/xlsx": "0.0.6",
+    "@wasmoffice/pptx": "0.0.6",
+    "@wasmoffice/pdf": "0.0.6",
+    "@wasmoffice/react": "0.0.6",
+    "@wasmoffice/ui": "0.0.6",
+    "@wasmoffice/wasm": "0.0.6",
+    "@wasmoffice/web-core": "0.0.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

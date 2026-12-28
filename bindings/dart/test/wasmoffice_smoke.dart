@@ -16,7 +16,7 @@ void main() {
 
   final engine = WasmOfficeEngine.open(libraryPath: libPath);
   _expect(engine.abiVersion == kExpectedAbiVersion, 'abiVersion == 20');
-  _expect(engine.sdkVersion == kExpectedSdkVersion, 'sdkVersion == 0.0.5');
+  _expect(engine.sdkVersion == kExpectedSdkVersion, 'sdkVersion == 0.0.6');
 
   // Create DOCX, save, reopen via engine.openBytes, dispose, verify closed rejection.
   final doc = engine.openSession(WasmOfficeFormat.docx);

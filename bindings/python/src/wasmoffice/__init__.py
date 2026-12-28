@@ -1,4 +1,4 @@
-"""Public Python SDK interface for WasmOffice (ABI 20, SDK 0.0.5)."""
+"""Public Python SDK interface for WasmOffice (ABI 20, SDK 0.0.6)."""
 
 from . import protocol_generated as protocol
 from ._native import EXPECTED_ABI_VERSION, EXPECTED_SDK_VERSION, WASMOFFICE_INPUT_BYTE_BUDGET
@@ -40,7 +40,7 @@ from .session import (
     verify_output_bytes,
 )
 
-__version__ = "0.0.5"
+__version__ = "0.0.6"
 
 __all__ = [
     "BudgetExceededError",

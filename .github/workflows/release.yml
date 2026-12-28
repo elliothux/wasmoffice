@@ -320,7 +320,7 @@ jobs:
           test -d packages/wasm/dist/fonts
           echo "Staged 21 npm candidate tarballs and SHA256SUMS.txt."
 
-      - name: Strict MoonBit publish dry-run in topological order (8 public modules)
+      - name: Strict MoonBit publish dry-run in topological order (9 public modules)
         run: |
           set -euo pipefail
           mkdir -p "${MOON_HOME}"
@@ -331,7 +331,7 @@ jobs:
           moon update
           layers=(
             "core"
-            "protocol importers collaboration"
+            "protocol importers collaboration fonts"
             "layout"
             "formats"
             "sdk"
@@ -2323,7 +2323,7 @@ jobs:
           PY
 
           echo "=== 4. Live registry metadata smoke (mooncakes, crates.io, RubyGems, Hex, pub.dev) ==="
-          for mod in core protocol importers collaboration layout formats sdk bridge; do
+          for mod in core protocol importers collaboration fonts layout formats sdk bridge; do
             curl -fsS --retry 3 "https://mooncakes.io/api/v0/modules/wasmoffice/${mod}/${SDK_VERSION}" >/dev/null
           done
           for crate in wasmoffice-sys wasmoffice-raster wasmoffice-host wasmoffice-cli wasmoffice; do

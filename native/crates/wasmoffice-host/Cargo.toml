@@ -12,8 +12,8 @@ keywords = ["office", "docx", "xlsx", "pptx", "pdf"]
 categories = ["api-bindings", "parsing"]
 
 [dependencies]
-wasmoffice-sys = { version = "=0.0.5", path = "../wasmoffice-sys" }
-wasmoffice-raster = { version = "=0.0.5", path = "../wasmoffice-raster" }
+wasmoffice-sys = { version = "=0.0.6", path = "../wasmoffice-sys" }
+wasmoffice-raster = { version = "=0.0.6", path = "../wasmoffice-raster" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

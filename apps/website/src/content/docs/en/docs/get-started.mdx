@@ -11,17 +11,17 @@ Choose the entry point in your application. For Node.js >=24 ESM, skip to step 5
 
 ```sh
 # Node.js
-npm install --save-exact @wasmoffice/node@0.0.5
+npm install --save-exact @wasmoffice/node@0.0.6
 
 # React (requires React 19+)
-npm install --save-exact @wasmoffice/react@0.0.5 @wasmoffice/ui@0.0.5 @wasmoffice/wasm@0.0.5
+npm install --save-exact @wasmoffice/react@0.0.6 @wasmoffice/ui@0.0.6 @wasmoffice/wasm@0.0.6
 npm install react@^19.0.0 react-dom@^19.0.0
 
 # Vue / Svelte / Solid / Vanilla JS Custom Element
-npm install --save-exact @wasmoffice/web-element@0.0.5 @wasmoffice/wasm@0.0.5
+npm install --save-exact @wasmoffice/web-element@0.0.6 @wasmoffice/wasm@0.0.6
 
 # Optional real-time collaboration SDKs
-npm install --save-exact @wasmoffice/collaboration@0.0.5 @wasmoffice/collaboration-server@0.0.5
+npm install --save-exact @wasmoffice/collaboration@0.0.6 @wasmoffice/collaboration-server@0.0.6
 ```
 
 ## 2. Optional local build
@@ -34,7 +34,7 @@ bun run build
 bun run pack:sdk
 ```
 
-`bun run pack:sdk` audits and writes 17 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
+`bun run pack:sdk` audits and writes 21 version-matched tarballs to `.temp/p24/tarballs/`, and records the installation map in `.temp/p24/tarballs-manifest.json`.
 
 Point your `@wasmoffice/*` dependencies and `overrides` in `package.json` to the same tarball set, then install with your package manager:
 
@@ -116,7 +116,7 @@ Continue to [React SDK](/en/docs/sdks/react/), [Node.js SDK](/en/docs/sdks/node/
 
 ## 6. Native CLI & Multi-Language Bindings
 
-The standalone native CLI and all 9 non-JavaScript language bindings plus 8 MoonBit modules are published at `0.0.5`.
+The standalone native CLI and all 9 non-JavaScript language bindings plus 9 MoonBit modules target `0.0.6`.
 
 ### Standalone CLI
 
@@ -133,7 +133,7 @@ The standalone native CLI and all 9 non-JavaScript language bindings plus 8 Moon
     ```
   </TabItem>
   <TabItem label="Winget (PR)">
-    Manifest PR [`microsoft/winget-pkgs#518515`](https://github.com/microsoft/winget-pkgs/pull/518515) is currently open pending review. Use Scoop or the Windows `.zip` archive until it merges.
+    `elliothux.WasmOffice` is submitted via `microsoft/winget-pkgs`. Use Scoop or the Windows `.zip` archive while upstream review is pending.
 
     ```powershell
     winget install elliothux.WasmOffice
@@ -141,15 +141,15 @@ The standalone native CLI and all 9 non-JavaScript language bindings plus 8 Moon
   </TabItem>
   <TabItem label=".deb">
     ```sh
-    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice_0.0.5_amd64.deb
-    sudo dpkg -i wasmoffice_0.0.5_amd64.deb
-    # arm64: wasmoffice_0.0.5_arm64.deb
+    curl -fsSLO https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice_0.0.6_amd64.deb
+    sudo dpkg -i wasmoffice_0.0.6_amd64.deb
+    # arm64: wasmoffice_0.0.6_arm64.deb
     ```
   </TabItem>
   <TabItem label=".rpm">
     ```sh
-    sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.5/wasmoffice-0.0.5-1.x86_64.rpm
-    # aarch64: wasmoffice-0.0.5-1.aarch64.rpm
+    sudo rpm -i https://github.com/elliothux/wasmoffice/releases/download/v0.0.6/wasmoffice-0.0.6-1.x86_64.rpm
+    # aarch64: wasmoffice-0.0.6-1.aarch64.rpm
     ```
   </TabItem>
   <TabItem label="Cargo">
@@ -158,7 +158,7 @@ The standalone native CLI and all 9 non-JavaScript language bindings plus 8 Moon
     ```
   </TabItem>
   <TabItem label="Archives">
-    Download `wasmoffice-cli-{linux-x64,linux-arm64,darwin-arm64}.tar.gz` or `wasmoffice-cli-windows-x64.zip` with `SHA256SUMS.txt` from [GitHub Release `v0.0.5`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.5).
+    Download `wasmoffice-cli-{linux-x64,linux-arm64,darwin-arm64}.tar.gz` or `wasmoffice-cli-windows-x64.zip` with `SHA256SUMS.txt` from [GitHub Release `v0.0.6`](https://github.com/elliothux/wasmoffice/releases/tag/v0.0.6).
   </TabItem>
 </Tabs>
 
@@ -168,15 +168,15 @@ See [Standalone CLI](/en/docs/sdks/cli/) for all subcommands, flags, and exit co
 
 ```sh
 cargo add wasmoffice                                                    # Rust (crates.io)
-pip install wasmoffice==0.0.5                                           # Python (PyPI)
-go get github.com/elliothux/wasmoffice/bindings/go@v0.0.5               # Go (wasmoffice.dev/sdk from v0.0.6+)
-swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.5 # Swift (macOS arm64)
-dotnet add package WasmOffice --version 0.0.5                           # .NET 8+ (+ WasmOffice.Native.<rid>)
+pip install wasmoffice==0.0.6                                           # Python (PyPI)
+go get wasmoffice.dev/sdk@v0.0.6                                        # Go (vanity import)
+swift package add-dependency https://wasmoffice.dev/wasmoffice.git --from 0.0.6 # Swift (macOS arm64)
+dotnet add package WasmOffice --version 0.0.6                           # .NET 8+ (+ WasmOffice.Native.<rid>)
 dart pub add wasmoffice                                                 # Dart (pub.dev, Native Assets)
 gem install wasmoffice                                                  # Ruby (RubyGems)
-# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.5") (+ classifier)
-# Elixir (mix.exs): {:wasmoffice, "~> 0.0.5"}
-# MoonBit:          moon add wasmoffice/sdk@0.0.5
+# Java (Gradle):    implementation("dev.wasmoffice:wasmoffice:0.0.6") (+ classifier)
+# Elixir (mix.exs): {:wasmoffice, "~> 0.0.6"}
+# MoonBit:          moon add wasmoffice/sdk@0.0.6
 ```
 
 See [Language Bindings & MoonBit](/en/docs/sdks/bindings/) for platform classifiers, Maven/Gradle/.csproj snippets, and native C ABI downloads.

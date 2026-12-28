@@ -3,7 +3,7 @@ defmodule WasmOfficeTest do
 
   test "opens engine, round-trips DOCX and RTF importer" do
     assert WasmOffice.abi_version() == 20
-    assert WasmOffice.sdk_version() == "0.0.5"
+    assert WasmOffice.sdk_version() == "0.0.6"
 
     closed_ref =
       WasmOffice.with_session(:docx, fn session ->

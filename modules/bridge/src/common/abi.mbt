@@ -1,5 +1,5 @@
 ///|
-pub const SdkVersion : String = "0.0.5"
+pub const SdkVersion : String = "0.0.6"
 
 ///|
 pub fn abi_version() -> Int32 {

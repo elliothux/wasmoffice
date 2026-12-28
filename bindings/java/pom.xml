@@ -6,7 +6,7 @@
 
   <groupId>dev.wasmoffice</groupId>
   <artifactId>wasmoffice</artifactId>
-  <version>0.0.5</version>
+  <version>0.0.6</version>
   <packaging>jar</packaging>
 
   <name>WasmOffice Java SDK</name>

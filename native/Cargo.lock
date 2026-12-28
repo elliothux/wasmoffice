@@ -313,7 +313,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "wasmoffice"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "wasmoffice-host",
  "wasmoffice-raster",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "wasmoffice-cli"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "wasmoffice-host"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -343,7 +343,7 @@ dependencies = [
 
 [[package]]
 name = "wasmoffice-raster"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "png",
  "sha2",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "wasmoffice-sys"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "libc",
  "sha2",
