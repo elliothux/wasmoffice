@@ -854,8 +854,8 @@ jobs:
           cli_bin="${repo_native}/native/target/release/wasmoffice"
           version="$(jq -r '.version' sdk-release.json)"
 
+          moon update
           if [[ "${{ steps.native-release-cache.outputs.cache-hit }}" != "true" || ! -s "${static_lib}" || ! -s "${shared_lib}" ]]; then
-            moon update
             moon run tools/build-native.mbtx
           else
             moon run tools/build-native.mbtx -- --pc-only --pc-layout=in-tree
@@ -1302,8 +1302,8 @@ jobs:
           fi
           version="$(jq -r '.version' sdk-release.json)"
 
+          moon update
           if [[ "${{ steps.native-release-cache.outputs.cache-hit }}" != "true" || ! -s "${static_lib}" || ! -s "${shared_lib}" ]]; then
-            moon update
             moon run tools/build-native.mbtx
           else
             moon run tools/build-native.mbtx -- --pc-only --pc-layout=in-tree
@@ -1881,8 +1881,17 @@ jobs:
             /opt/moon/registry
             /opt/moon/cache
           key: moon-registry-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /opt/cargo/registry/index
+            /opt/cargo/registry/cache
+            /opt/cargo/git/db
+          key: cargo-l2-linux-x64-${{ hashFiles('native/Cargo.lock') }}
+          restore-keys: cargo-l2-linux-x64-
       - name: Run P38 headless raster, visual-diff, and chaos-edit; record L2 baseline
         env:
+          HOME: /root
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
         run: |
           set -euo pipefail
@@ -1896,6 +1905,7 @@ jobs:
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
             --manifest "${PWD}/../../.temp/manifests/native-linux-x64-artifacts.json" \
             --artifact-root "${PWD}/../..")
+          cargo fetch --locked --manifest-path native/Cargo.toml
           (cd internal/test-lab && bun test tests/integration/p38-native-raster.test.ts)
           test -f .temp/p38/parity/manifest.json
           (cd internal/test-lab && bun run test:visual-diff -- --suite smoke)
