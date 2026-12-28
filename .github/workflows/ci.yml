@@ -2752,8 +2752,8 @@ jobs:
           path: .temp/receipts/layer4-chromium-only.json
 
   layer4-macos-safari-smoke:
-    needs: [freeze-plan, build-sdk-wasm]
-    if: needs.freeze-plan.outputs.run_safari == 'true'
+    needs: [freeze-plan, build-sdk-wasm, layer4-cross-engine-macos-webkit]
+    if: always() && !cancelled() && needs.freeze-plan.result == 'success' && needs.build-sdk-wasm.result == 'success' && needs.freeze-plan.outputs.run_safari == 'true'
     runs-on: macos-15
     timeout-minutes: 15
     steps:
