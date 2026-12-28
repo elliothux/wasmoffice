@@ -21,14 +21,31 @@ import type {
   Theme,
 } from "@wasmoffice/ui/types";
 
+import type {
+  CreateEditableCopyHandler,
+  ExternalImportNoticeDialogProps,
+} from "@wasmoffice/ui/import-notice";
+import type {
+  DeriveExternalImportNoticeOptions,
+  DerivedExternalImportNotice,
+  ExternalImportDifferenceItem,
+  ExternalImportNotice,
+} from "@wasmoffice/ui/import-notice-model";
+
 export type {
   CommandState,
+  CreateEditableCopyHandler,
+  DeriveExternalImportNoticeOptions,
+  DerivedExternalImportNotice,
   EditorCommandApi,
   EditorFormat,
   EditorMode,
   EditorOutput,
   EditorResourceInput,
   EditorSnapshot,
+  ExternalImportDifferenceItem,
+  ExternalImportNotice,
+  ExternalImportNoticeDialogProps,
   Locale,
   MountedSnapshot,
   OfficeDocument,
@@ -121,11 +138,18 @@ export interface WasmOfficeBeforeLeaveDetail {
   readonly snapshot: ElementSnapshot;
 }
 
+export interface WasmOfficeImportDetail {
+  readonly format: EditorFormat;
+  readonly engineMode: EngineMode;
+  readonly notice: ExternalImportNotice;
+}
+
 export interface MountedAdapter {
   readonly format: EditorFormat;
   readonly engineMode: EngineMode;
   readonly commands: EditorCommandApi;
   getSnapshot(): ElementSnapshot;
+  getImportNotice?: (() => ExternalImportNotice | undefined) | undefined;
   subscribe(listener: () => void): () => void;
   open(
     document: ElementDocumentInput,
@@ -158,6 +182,9 @@ export interface MountAdapterOptions {
     ((document: SavedDocument) => Promise<void> | void) | undefined;
   readonly onBeforeLeave?:
     ((snapshot: ElementSnapshot, signal?: AbortSignal) => boolean) | undefined;
+  readonly onImport?: ((notice: ExternalImportNotice) => void) | undefined;
+  readonly onCreateEditableCopy?: CreateEditableCopyHandler | undefined;
+  readonly showImportNotice?: boolean | undefined;
 }
 
 export function isEditorFormat(value: string): value is EditorFormat {

@@ -17,6 +17,12 @@ import {
   EditorCommandProvider,
   useEditorCommand,
 } from "./commands.js";
+import {
+  ExternalImportNoticeDialog,
+  InfoCircleIcon,
+  useExternalImportAction,
+} from "./import-notice.js";
+import type { ExternalImportNotice } from "./import-notice-model.js";
 import { equalProjection, type InspectorTask } from "./editor-slices.js";
 import { getPanel } from "./panel-state.js";
 import { useHasMatchingPluginPanel, PluginTaskPanel } from "./plugin-host.js";
@@ -261,6 +267,11 @@ export function RibbonRegion<E extends EditorHost>(props: ShellProps<E>) {
 export function Caption<E extends EditorHost>(props: ShellProps<E>) {
   const { controller } = props;
   const state = useEditorSlice(controller.store, "shell", identity);
+  const notice =
+    state.showImportNotice !== false ? state.importNotice : undefined;
+  if (notice) {
+    return <CaptionWithImport {...props} notice={notice} />;
+  }
   const t = messages(state.locale);
   const { format, tabs } = controller.product;
   return (
@@ -302,6 +313,130 @@ export function Caption<E extends EditorHost>(props: ShellProps<E>) {
         <EditorSettings {...props} state={controller.getUiSnapshot()} />
       </div>
     </header>
+  );
+}
+
+function CaptionWithImport<E extends EditorHost>(
+  props: ShellProps<E> & { readonly notice: ExternalImportNotice },
+) {
+  const { controller, portal, notice } = props;
+  const state = useEditorSlice(controller.store, "shell", identity);
+  const t = messages(state.locale);
+  const { format, tabs } = controller.product;
+  const action = useExternalImportAction({
+    notice,
+    locale: state.locale,
+    onCreateEditableCopy: state.onCreateEditableCopy,
+    portalContainer: portal,
+  });
+  const canCreateCopy = action.model.canCreateEditableCopy;
+  const displayTitle =
+    notice.previewOnly || Boolean(state.onCreateEditableCopy)
+      ? notice.sourceName
+      : state.name;
+  return (
+    <>
+      <header className="wasmoffice-caption">
+        <div className="wasmoffice-caption-main">
+          <span
+            className="wasmoffice-doc-badge"
+            data-format={format}
+            aria-hidden="true"
+          >
+            <AccentIcon name={badges[format] ?? "file"} />
+          </span>
+          <span className="wasmoffice-title" title={displayTitle}>
+            {displayTitle}
+          </span>
+          <aside
+            role="status"
+            aria-live="polite"
+            className="wasmoffice-import-notice wasmoffice-caption-import"
+            data-wasmoffice-import-notice=""
+            data-preview-only={String(notice.previewOnly)}
+            data-source-format={notice.sourceFormat}
+            data-target-format={notice.targetFormat}
+          >
+            <button
+              type="button"
+              className="wasmoffice-caption-import-trigger"
+              data-wasmoffice-action="open-details"
+              aria-haspopup="dialog"
+              aria-expanded={action.detailsOpen}
+              title={action.model.captionStatusLabel}
+              onClick={() => action.setDetailsOpen(true)}
+            >
+              <span
+                className="wasmoffice-caption-import-dot"
+                aria-hidden="true"
+              />
+              <span className="wasmoffice-caption-import-label">
+                {action.model.captionStatusLabel}
+              </span>
+              <InfoCircleIcon />
+            </button>
+          </aside>
+        </div>
+        <div className="wasmoffice-caption-actions">
+          {!canCreateCopy &&
+            tabs &&
+            state.mode === "edit" &&
+            state.slots?.toolbar === undefined && (
+              <div
+                className="wasmoffice-quick-history"
+                role="group"
+                aria-label={t.history}
+              >
+                <EditorCommandButton id="undo">
+                  {state.hasFile ? undefined : t.undo}
+                </EditorCommandButton>
+                <EditorCommandButton id="redo">
+                  {state.hasFile ? undefined : t.redo}
+                </EditorCommandButton>
+              </div>
+            )}
+          <ShellSlot {...props} name="actions">
+            <ProductRegion {...props} slot="actions" />
+          </ShellSlot>
+          {canCreateCopy ? (
+            <button
+              type="button"
+              className="wasmoffice-caption-command"
+              data-emphasis="true"
+              data-wasmoffice-action="create-editable-copy"
+              aria-busy={action.pending}
+              disabled={action.pending}
+              onClick={action.handleCreateCopy}
+            >
+              {action.pending
+                ? action.model.pendingLabel
+                : action.model.actionLabel}
+            </button>
+          ) : notice.previewOnly ? null : (
+            <SaveButton controller={controller} />
+          )}
+          <EditorSettings {...props} state={controller.getUiSnapshot()} />
+        </div>
+      </header>
+      {action.error && !action.detailsOpen && (
+        <div className="wasmoffice-message" data-error="true">
+          <span role="alert">{action.error}</span>
+        </div>
+      )}
+      <ExternalImportNoticeDialog
+        notice={notice}
+        open={action.detailsOpen}
+        onOpenChange={action.setDetailsOpen}
+        locale={state.locale}
+        theme={state.theme}
+        onCreateEditableCopy={
+          state.onCreateEditableCopy ? action.handleCreateCopy : undefined
+        }
+        creatingCopy={action.pending}
+        copyError={action.error}
+        portalContainer={portal}
+      />
+    </>
   );
 }
 

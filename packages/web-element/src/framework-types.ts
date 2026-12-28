@@ -1,4 +1,5 @@
 import type {
+  CreateEditableCopyHandler,
   EditorFormat,
   EditorMode,
   EditorResourceInput,
@@ -7,6 +8,7 @@ import type {
   ElementPluginsInput,
   ElementTheme,
   EngineMode,
+  ExternalImportNotice,
   RecoveryScope,
   SavedDocument,
   ElementSnapshot,
@@ -14,6 +16,7 @@ import type {
   WasmOfficeChangeDetail,
   WasmOfficeCommandDetail,
   WasmOfficeErrorDetail,
+  WasmOfficeImportDetail,
   WasmOfficeReadyDetail,
 } from "./types.js";
 import type { WasmOfficeEditorElementBase } from "./element-base.js";
@@ -33,6 +36,7 @@ export interface WasmOfficeEditorEventMap {
   "wasmoffice-command": CustomEvent<WasmOfficeCommandDetail>;
   "wasmoffice-error": CustomEvent<WasmOfficeErrorDetail>;
   "wasmoffice-before-leave": CustomEvent<WasmOfficeBeforeLeaveDetail>;
+  "wasmoffice-import": CustomEvent<WasmOfficeImportDetail>;
 }
 
 export interface WasmOfficeEditorProps extends WasmOfficeEditorAttributes {
@@ -44,4 +48,7 @@ export interface WasmOfficeEditorProps extends WasmOfficeEditorAttributes {
   onError?: ((error: unknown) => void) | undefined;
   onReady?: ((instance: WasmOfficeEditorElementBase) => void) | undefined;
   onChange?: ((snapshot: ElementSnapshot) => void) | undefined;
+  onImport?: ((notice: ExternalImportNotice) => void) | undefined;
+  onCreateEditableCopy?: CreateEditableCopyHandler | undefined;
+  showImportNotice?: boolean | undefined;
 }

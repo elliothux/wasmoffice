@@ -1,7 +1,9 @@
 import {
+  ExternalImportNoticeDialog as ReactExternalImportNoticeDialog,
   OfficeEditor as ReactOfficeEditor,
   OfficeViewer as ReactOfficeViewer,
   createCollaborationBinding,
+  deriveExternalImportNoticeModel,
   mountOfficeEditor,
   mountOfficeViewer,
   type CollaborationAbortSignal,
@@ -10,10 +12,15 @@ import {
   type CollaborationEditorBinding,
   type CollaborationMountRoom,
   type CollaborationRoomSnapshot,
+  type CreateEditableCopyHandler,
+  type DeriveExternalImportNoticeOptions,
+  type DerivedExternalImportNotice,
   type EditorDocument,
   type EditorMode,
   type EditorResources,
+  type ExternalImportDifferenceItem,
   type ExternalImportNotice,
+  type ExternalImportNoticeDialogProps,
   type Locale,
   type MarkupImportOptions,
   type MountedOfficeEditor,
@@ -31,7 +38,10 @@ import {
   type Theme,
 } from "@wasmoffice/react";
 import type { FrameworkEditorSlots } from "@wasmoffice/react/bridge";
-import { createVueEditorComponent } from "./editor-bridge.js";
+import {
+  createVueEditorComponent,
+  createVueWidgetComponent,
+} from "./editor-bridge.js";
 
 export type OfficeEditorProps = Omit<
   ReactOfficeEditorProps,
@@ -58,7 +68,32 @@ export const OfficeViewer = createVueEditorComponent<
   MountedOfficeViewer
 >("WasmOfficeViewer", ReactOfficeViewer);
 
-export { createCollaborationBinding, mountOfficeEditor, mountOfficeViewer };
+export const ExternalImportNoticeDialog =
+  createVueWidgetComponent<ExternalImportNoticeDialogProps>(
+    "WasmOfficeImportNoticeDialog",
+    ReactExternalImportNoticeDialog,
+    [
+      "notice",
+      "open",
+      "onOpenChange",
+      "locale",
+      "theme",
+      "onCreateEditableCopy",
+      "creatingCopy",
+      "actionLabel",
+      "pendingLabel",
+      "copyError",
+      "onCreateEditableCopyError",
+      "portalContainer",
+    ],
+  );
+
+export {
+  createCollaborationBinding,
+  deriveExternalImportNoticeModel,
+  mountOfficeEditor,
+  mountOfficeViewer,
+};
 export {
   CollaborationConflictPanel,
   CollaborationOverlayHost,
@@ -100,10 +135,15 @@ export type {
   CollaborationEditorBinding,
   CollaborationMountRoom,
   CollaborationRoomSnapshot,
+  CreateEditableCopyHandler,
+  DeriveExternalImportNoticeOptions,
+  DerivedExternalImportNotice,
   EditorDocument,
   EditorMode,
   EditorResources,
+  ExternalImportDifferenceItem,
   ExternalImportNotice,
+  ExternalImportNoticeDialogProps,
   Locale,
   MarkupImportOptions,
   MountedOfficeEditor,

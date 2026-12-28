@@ -16,8 +16,25 @@ import type {
 import { DocumentError } from "@wasmoffice/wasm";
 import type { Docx } from "./docx.js";
 import type { NodeCallOptions } from "./io.js";
+import {
+  assertOcrMaxPixelsBudget,
+  createBoundedPdfOcrImageProvider,
+  resolveOcrImagePixels,
+  type BoundedPdfOcrImageProviderOptions,
+  type NodeOcrImageProvider,
+  type NodeOcrImageProviderContext,
+  type NodeOcrImageResult,
+} from "./ocr-budget.js";
 import type { Pdf } from "./pdf.js";
 import { getSessionHandle, type NodeSessionHandle } from "./pool.js";
+
+export {
+  createBoundedPdfOcrImageProvider,
+  type BoundedPdfOcrImageProviderOptions,
+  type NodeOcrImageProvider,
+  type NodeOcrImageProviderContext,
+  type NodeOcrImageResult,
+};
 
 export type NodeProviderKind = "ocr" | "proofing" | "citation";
 
@@ -297,16 +314,7 @@ export interface ApplyPdfOcrOptions extends NodeCallOptions {
   readonly profile?: Readonly<Record<string, string>> | undefined;
   readonly budgets?: Partial<NodeProviderBudgets> | undefined;
   readonly authorizeRemote?: NodeAuthorizeRemoteCallback | undefined;
-  readonly imageProvider?:
-    | ((
-        pageId: string,
-        signal: AbortSignal,
-      ) => Promise<{
-        readonly imageWidth?: number | undefined;
-        readonly imageHeight?: number | undefined;
-        readonly imageBytes?: Uint8Array | undefined;
-      }>)
-    | undefined;
+  readonly imageProvider?: NodeOcrImageProvider | undefined;
 }
 
 export interface ApplyPdfOcrSummary {
@@ -325,6 +333,7 @@ export async function applyPdfOcrWithProvider(
 ): Promise<ApplyPdfOcrSummary> {
   const handle = requireHandle(pdf, "pdf");
   const budgets = resolveBudgets(options.budgets);
+  assertOcrMaxPixelsBudget(budgets.maxPixels);
   const uniqueIds = [...new Set(options.pageIds)];
   if (uniqueIds.length === 0 || uniqueIds.length > budgets.maxPages) {
     throw new DocumentError(
@@ -344,7 +353,9 @@ export async function applyPdfOcrWithProvider(
   return runWithDeadline(budgets.timeoutMs, options.signal, async (signal) => {
     const pages: NodeOcrPageInput[] = [];
     let pixelCount = 0;
-    for (const pageId of uniqueIds) {
+    for (let i = 0; i < uniqueIds.length; i++) {
+      signal.throwIfAborted();
+      const pageId = uniqueIds[i]!;
       const page = allPages.find((item) => item.id === pageId);
       if (!page) {
         throw new DocumentError(
@@ -355,21 +366,44 @@ export async function applyPdfOcrWithProvider(
           "input",
         );
       }
-      const image = options.imageProvider
-        ? await options.imageProvider(pageId, signal)
-        : undefined;
-      const pxW = image?.imageWidth ?? Math.ceil(page.width);
-      const pxH = image?.imageHeight ?? Math.ceil(page.height);
-      pixelCount += pxW * pxH;
-      if (pixelCount > budgets.maxPixels) {
+      const remainingPixels = budgets.maxPixels - pixelCount;
+      if (remainingPixels <= 0) {
         throw new DocumentError(
           "limit-exceeded",
-          `OCR request exceeds maxPixels (${pixelCount} > ${budgets.maxPixels})`,
+          `OCR request exhausted maxPixels (${pixelCount} >= ${budgets.maxPixels}) before page "${pageId}"`,
           "",
           -1,
           "input",
         );
       }
+      const context: NodeOcrImageProviderContext = Object.freeze({
+        pageId: page.id,
+        pageIndex: page.index,
+        pageNumber: page.index + 1,
+        width: page.width,
+        height: page.height,
+        rotation: page.rotation,
+        maxPixels: budgets.maxPixels,
+        usedPixels: pixelCount,
+        remainingPixels,
+        pageCount: uniqueIds.length,
+        remainingPages: uniqueIds.length - i,
+      });
+      const image = options.imageProvider
+        ? await options.imageProvider(pageId, signal, context)
+        : undefined;
+      signal.throwIfAborted();
+      const pagePixels = resolveOcrImagePixels(page.width, page.height, image);
+      if (pagePixels > remainingPixels) {
+        throw new DocumentError(
+          "limit-exceeded",
+          `OCR request exceeds maxPixels (${pixelCount} + ${pagePixels} > ${budgets.maxPixels})`,
+          "",
+          -1,
+          "input",
+        );
+      }
+      pixelCount += pagePixels;
       pages.push({
         pageId: page.id,
         pageIndex: page.index,

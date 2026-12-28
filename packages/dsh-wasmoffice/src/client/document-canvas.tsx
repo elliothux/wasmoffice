@@ -39,6 +39,12 @@ import type {
 } from "../live-protocol.js";
 import { resolveClientResources } from "./client-resources.js";
 import { resolveApiBase } from "./dsh-client-types.js";
+import { DshErrorFeedback } from "./error-feedback.js";
+import {
+  parseDshErrorResponse,
+  parseDshPluginError,
+  type DshParsedError,
+} from "./error-parser.js";
 import {
   IconEdit,
   IconEye,
@@ -144,7 +150,7 @@ async function fetchDocumentBytes(
   const res = await fetch(url, { cache: "no-store", signal });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(text || `HTTP ${res.status}`);
+    throw parseDshErrorResponse(res.status, text);
   }
   return new Uint8Array(await res.arrayBuffer());
 }
@@ -286,7 +292,7 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
     useState<LoadedInitialDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<DshParsedError | null>(null);
   const [followAgent, setFollowAgent] = useState(true);
   const [recentSummary, setRecentSummary] = useState<string | null>(null);
   const [externalUpdatePending, setExternalUpdatePending] = useState(false);
@@ -302,6 +308,7 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
   const activePageIndexRef = useRef(activePageIndex);
   const targetLocationRef = useRef(targetLocation);
   const lastSummaryRef = useRef(lastChangeSummary);
+  const nameRef = useRef(name);
   const summaryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   modeRef.current = mode;
@@ -309,6 +316,7 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
   activePageIndexRef.current = activePageIndex;
   targetLocationRef.current = targetLocation;
   lastSummaryRef.current = lastChangeSummary;
+  nameRef.current = name;
 
   const showSummaryToast = useCallback((summary: string | undefined): void => {
     if (!summary) return;
@@ -356,7 +364,7 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
 
     void loadInitial().catch((err: unknown) => {
       if (cancelled || controller.signal.aborted) return;
-      setError(err instanceof Error ? err.message : String(err));
+      setError(parseDshPluginError(err, nameRef.current));
       setLoading(false);
     });
 
@@ -432,7 +440,7 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
     void reload().catch((err: unknown) => {
       if (cancelled || controller.signal.aborted) return;
       setSyncing(false);
-      setError(err instanceof Error ? err.message : String(err));
+      setError(parseDshPluginError(err, name));
     });
 
     return () => {
@@ -480,16 +488,11 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
       });
       if (!res.ok) {
         const text = await res.text().catch(() => "");
-        let detail = text;
-        try {
-          const parsed = JSON.parse(text) as { message?: string };
-          if (typeof parsed.message === "string" && parsed.message.length > 0) {
-            detail = parsed.message;
-          }
-        } catch {
-          /* Keep raw response body. */
-        }
-        throw new Error(detail || `${t("saveFailed")} (HTTP ${res.status})`);
+        throw parseDshErrorResponse(
+          res.status,
+          text,
+          `${t("saveFailed")} (HTTP ${res.status})`,
+        );
       }
       const payload = (await res.json().catch(() => ({}))) as {
         revision?: number;
@@ -529,7 +532,7 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
 
   const handleEditorError = useCallback((err: unknown): void => {
     if (!handleRef.current) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(parseDshPluginError(err, nameRef.current));
     }
   }, []);
 
@@ -867,17 +870,7 @@ export function DocumentCanvas(props: DocumentCanvasProps): ReactElement {
       )}
 
       {error && !loading && (
-        <div className="wo-dsh-overlay">
-          <div className="wo-dsh-overlay-error">{error}</div>
-          <button
-            type="button"
-            className="wo-dsh-btn"
-            onClick={triggerManualRefresh}
-          >
-            <IconRefresh size={12} />
-            <span>{t("refresh")}</span>
-          </button>
-        </div>
+        <DshErrorFeedback error={error} onRetry={triggerManualRefresh} t={t} />
       )}
     </div>
   );

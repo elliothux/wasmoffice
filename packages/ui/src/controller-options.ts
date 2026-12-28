@@ -434,6 +434,15 @@ export function buildHostConfig<E extends EditorHost>(
     ...(next.commentAuthor !== undefined
       ? { commentAuthor: next.commentAuthor }
       : {}),
+    ...(next.importNotice !== undefined
+      ? { importNotice: next.importNotice }
+      : {}),
+    ...(next.onCreateEditableCopy !== undefined
+      ? { onCreateEditableCopy: next.onCreateEditableCopy }
+      : {}),
+    ...(next.showImportNotice !== undefined
+      ? { showImportNotice: next.showImportNotice }
+      : {}),
   };
   syncPluginConfigLink(previous, result);
   return result;
@@ -454,6 +463,9 @@ export function mergePresentationConfig<E extends EditorHost>(
     commands: _commands,
     plugins: _plugins,
     onPluginError: _onPluginError,
+    importNotice: _importNotice,
+    onCreateEditableCopy: _onCreateEditableCopy,
+    showImportNotice: _showImportNotice,
     ...initial
   } = current;
   const allowDropOpen = readOnlyLocked ? false : options.allowDropOpen;
@@ -472,9 +484,33 @@ export function mergePresentationConfig<E extends EditorHost>(
       ? { revealPolicy: options.revealPolicy }
       : {}),
     ...(options.commentAuthor ? { commentAuthor: options.commentAuthor } : {}),
+    ...(options.importNotice !== undefined
+      ? { importNotice: options.importNotice }
+      : {}),
+    ...(options.onCreateEditableCopy !== undefined
+      ? { onCreateEditableCopy: options.onCreateEditableCopy }
+      : {}),
+    ...(options.showImportNotice !== undefined
+      ? { showImportNotice: options.showImportNotice }
+      : {}),
   };
   syncPluginConfigLink(current, next);
   return next;
+}
+
+export function presentationShellChanged<E extends EditorHost>(
+  before: EditorOptions<E>,
+  after: EditorOptions<E>,
+): boolean {
+  return (
+    before.onSave !== after.onSave ||
+    before.onOpen !== after.onOpen ||
+    before.commentAuthor !== after.commentAuthor ||
+    before.slots !== after.slots ||
+    before.importNotice !== after.importNotice ||
+    before.onCreateEditableCopy !== after.onCreateEditableCopy ||
+    before.showImportNotice !== after.showImportNotice
+  );
 }
 
 export function linkAbortSignal(externalSignal?: AbortSignal): {

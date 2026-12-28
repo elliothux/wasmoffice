@@ -1,6 +1,7 @@
 import type { Component, Snippet } from "svelte";
 import {
   createCollaborationBinding,
+  deriveExternalImportNoticeModel,
   mountOfficeEditor,
   mountOfficeViewer,
   type CollaborationAbortSignal,
@@ -9,10 +10,15 @@ import {
   type CollaborationEditorBinding,
   type CollaborationMountRoom,
   type CollaborationRoomSnapshot,
+  type CreateEditableCopyHandler,
+  type DeriveExternalImportNoticeOptions,
+  type DerivedExternalImportNotice,
   type EditorDocument,
   type EditorMode,
   type EditorResources,
+  type ExternalImportDifferenceItem,
   type ExternalImportNotice,
+  type ExternalImportNoticeDialogProps,
   type Locale,
   type MarkupImportOptions,
   type MountedOfficeEditor,
@@ -31,6 +37,7 @@ import {
 } from "@wasmoffice/react";
 import type { EditorSlotContext } from "@wasmoffice/ui/types";
 import type { FrameworkEditorSlots } from "@wasmoffice/react/bridge";
+import RawExternalImportNoticeDialog from "./ExternalImportNoticeDialog.svelte";
 import RawOfficeEditor from "./OfficeEditor.svelte";
 import RawOfficeViewer from "./OfficeViewer.svelte";
 
@@ -76,7 +83,15 @@ export const OfficeViewer: Component<
   "viewer"
 > = RawOfficeViewer;
 
-export { createCollaborationBinding, mountOfficeEditor, mountOfficeViewer };
+export const ExternalImportNoticeDialog: Component<ExternalImportNoticeDialogProps> =
+  RawExternalImportNoticeDialog;
+
+export {
+  createCollaborationBinding,
+  deriveExternalImportNoticeModel,
+  mountOfficeEditor,
+  mountOfficeViewer,
+};
 export {
   CollaborationConflictPanel,
   CollaborationOverlayHost,
@@ -119,10 +134,15 @@ export type {
   CollaborationEditorBinding,
   CollaborationMountRoom,
   CollaborationRoomSnapshot,
+  CreateEditableCopyHandler,
+  DeriveExternalImportNoticeOptions,
+  DerivedExternalImportNotice,
   EditorDocument,
   EditorMode,
   EditorResources,
+  ExternalImportDifferenceItem,
   ExternalImportNotice,
+  ExternalImportNoticeDialogProps,
   Locale,
   MarkupImportOptions,
   MountedOfficeEditor,

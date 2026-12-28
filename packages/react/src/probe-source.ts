@@ -12,11 +12,8 @@ import {
   httpRangeSource,
   openHttpRange,
 } from "@wasmoffice/wasm/range-source";
-import type {
-  ExternalImportDiagnostic,
-  ExternalImportLossItem,
-  ImporterFamily,
-} from "@wasmoffice/wasm/importers";
+import type { ExternalImportNotice } from "@wasmoffice/ui/import-notice-model";
+export type { ExternalImportNotice };
 import { computeBytesDigest } from "@wasmoffice/web-core/reveal";
 import { isMarkupFileName, readFile } from "@wasmoffice/ui/file";
 import type {
@@ -24,20 +21,6 @@ import type {
   ResolvedDocumentInput,
 } from "@wasmoffice/ui/types";
 import type { OfficeEditorOptions } from "./index.js";
-
-export interface ExternalImportNotice {
-  readonly sourceFormat: InspectFormat;
-  readonly sourceName: string;
-  readonly importerFamily: ImporterFamily;
-  readonly targetFormat: OfficeFormat;
-  readonly displayName: string;
-  readonly imported: boolean;
-  readonly template: boolean;
-  readonly previewOnly: boolean;
-  readonly previewAvailable: boolean;
-  readonly diagnostics: readonly ExternalImportDiagnostic[];
-  readonly lossReport: readonly ExternalImportLossItem[];
-}
 
 export interface ProbedDocument {
   readonly format: OfficeFormat;

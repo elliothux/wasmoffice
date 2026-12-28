@@ -81,6 +81,14 @@
       "types": "./dist/types/icons.d.ts",
       "default": "./dist/icons.js"
     },
+    "./import-notice": {
+      "types": "./dist/types/import-notice.d.ts",
+      "default": "./dist/import-notice.js"
+    },
+    "./import-notice-model": {
+      "types": "./dist/types/import-notice-model.d.ts",
+      "default": "./dist/import-notice-model.js"
+    },
     "./messages": {
       "types": "./dist/types/messages.d.ts",
       "default": "./dist/messages.js"

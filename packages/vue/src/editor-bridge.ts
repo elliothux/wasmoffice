@@ -79,6 +79,8 @@ const EDITOR_PROP_NAMES = [
   "onChange",
   "onError",
   "onImport",
+  "onCreateEditableCopy",
+  "showImportNotice",
 ] as const;
 
 const HOST_STYLE = {

@@ -11,6 +11,8 @@ import type { EditorController, UiSnapshot } from "./controller.js";
 import type { MessageKey } from "./messages.js";
 import type { RibbonAction } from "./ribbon.js";
 import type { CommandDefinition, EditorCommandApi } from "./commands.js";
+import type { CreateEditableCopyHandler } from "./import-notice.js";
+import type { ExternalImportNotice } from "./import-notice-model.js";
 import type {
   RecoveryScope,
   RecoveryStatus,
@@ -266,6 +268,9 @@ export interface CommonOptions<
   readonly signal?: AbortSignal;
   readonly styleNonce?: string;
   readonly commentAuthor?: { name: string; initials: string };
+  readonly importNotice?: ExternalImportNotice | undefined;
+  readonly onCreateEditableCopy?: CreateEditableCopyHandler | undefined;
+  readonly showImportNotice?: boolean | undefined;
 }
 
 export interface EditorEvents<Instance> {

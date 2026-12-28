@@ -1,7 +1,9 @@
 import {
+  ExternalImportNoticeDialog as ReactExternalImportNoticeDialog,
   OfficeEditor as ReactOfficeEditor,
   OfficeViewer as ReactOfficeViewer,
   createCollaborationBinding,
+  deriveExternalImportNoticeModel,
   mountOfficeEditor,
   mountOfficeViewer,
   type CollaborationAbortSignal,
@@ -10,10 +12,15 @@ import {
   type CollaborationEditorBinding,
   type CollaborationMountRoom,
   type CollaborationRoomSnapshot,
+  type CreateEditableCopyHandler,
+  type DeriveExternalImportNoticeOptions,
+  type DerivedExternalImportNotice,
   type EditorDocument,
   type EditorMode,
   type EditorResources,
+  type ExternalImportDifferenceItem,
   type ExternalImportNotice,
+  type ExternalImportNoticeDialogProps,
   type Locale,
   type MarkupImportOptions,
   type MountedOfficeEditor,
@@ -32,6 +39,7 @@ import {
 } from "@wasmoffice/react";
 import {
   createSolidEditorComponent,
+  createSolidWidgetComponent,
   type SolidEditorSlots,
   type SolidHostStyleProps,
 } from "./editor-bridge.js";
@@ -59,7 +67,17 @@ export const OfficeViewer = createSolidEditorComponent<
   MountedOfficeViewer
 >(ReactOfficeViewer);
 
-export { createCollaborationBinding, mountOfficeEditor, mountOfficeViewer };
+export const ExternalImportNoticeDialog =
+  createSolidWidgetComponent<ExternalImportNoticeDialogProps>(
+    ReactExternalImportNoticeDialog,
+  );
+
+export {
+  createCollaborationBinding,
+  deriveExternalImportNoticeModel,
+  mountOfficeEditor,
+  mountOfficeViewer,
+};
 export {
   CollaborationConflictPanel,
   CollaborationOverlayHost,
@@ -101,10 +119,15 @@ export type {
   CollaborationEditorBinding,
   CollaborationMountRoom,
   CollaborationRoomSnapshot,
+  CreateEditableCopyHandler,
+  DeriveExternalImportNoticeOptions,
+  DerivedExternalImportNotice,
   EditorDocument,
   EditorMode,
   EditorResources,
+  ExternalImportDifferenceItem,
   ExternalImportNotice,
+  ExternalImportNoticeDialogProps,
   Locale,
   MarkupImportOptions,
   MountedOfficeEditor,

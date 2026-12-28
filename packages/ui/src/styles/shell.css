@@ -88,6 +88,55 @@
   background: var(--wasmoffice-ui-accent);
   animation: wasmoffice-pulse 1s ease-in-out infinite alternate;
 }
+.wasmoffice-caption-import {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.wasmoffice-caption-import-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 999px;
+  background: var(--wasmoffice-ui-subtle);
+  color: var(--wasmoffice-ui-muted);
+  font-size: var(--wasmoffice-ui-small);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wasmoffice-caption-import-trigger:enabled:hover {
+  background: var(--wasmoffice-ui-hover);
+  color: var(--wasmoffice-ui-ink);
+}
+.wasmoffice-caption-import-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--wasmoffice-ui-accent);
+}
+.wasmoffice-caption-import[data-preview-only="true"]
+  .wasmoffice-caption-import-dot {
+  background: #e3a008;
+}
+.wasmoffice-caption-import-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.wasmoffice-caption-import-trigger svg {
+  flex: none;
+  color: var(--wasmoffice-ui-faint);
+}
 @keyframes wasmoffice-pulse {
   to {
     opacity: 0.25;

@@ -114,6 +114,9 @@ export function editorSlices<E extends EditorHost>(
       onOpen: options.onOpen,
       onSave: options.onSave,
       commentAuthor: options.commentAuthor,
+      importNotice: options.importNotice,
+      onCreateEditableCopy: options.onCreateEditableCopy,
+      showImportNotice: options.showImportNotice,
     },
     status: {
       recoveryBlocked: !!file?.recoveryStatus?.().blocked,

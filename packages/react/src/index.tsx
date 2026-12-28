@@ -1,8 +1,26 @@
+import { probeDocumentSource } from "./probe-source.js";
 import {
-  probeDocumentSource,
+  ExternalImportNoticeDialog,
+  type CreateEditableCopyHandler,
+  type ExternalImportNoticeDialogProps,
+} from "@wasmoffice/ui/import-notice";
+import {
+  deriveExternalImportNoticeModel,
+  type DeriveExternalImportNoticeOptions,
+  type DerivedExternalImportNotice,
+  type ExternalImportDifferenceItem,
   type ExternalImportNotice,
-} from "./probe-source.js";
-export type { ExternalImportNotice };
+} from "@wasmoffice/ui/import-notice-model";
+export {
+  ExternalImportNoticeDialog,
+  deriveExternalImportNoticeModel,
+  type CreateEditableCopyHandler,
+  type DeriveExternalImportNoticeOptions,
+  type DerivedExternalImportNotice,
+  type ExternalImportDifferenceItem,
+  type ExternalImportNotice,
+  type ExternalImportNoticeDialogProps,
+};
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import type { OfficeFormat } from "@wasmoffice/wasm";
@@ -114,6 +132,8 @@ type BaseOfficeEditorOptions = Omit<
 > & {
   readonly previewOnly?: boolean | undefined;
   readonly onImport?: ((result: ExternalImportNotice) => void) | undefined;
+  readonly onCreateEditableCopy?: CreateEditableCopyHandler | undefined;
+  readonly showImportNotice?: boolean | undefined;
 };
 
 export type OfficeEditorOptions =
@@ -229,6 +249,7 @@ function toHostOptions(
   options: OfficeEditorOptions,
   readOnlyLocked: boolean,
   collaborationMode: boolean,
+  importNotice?: ExternalImportNotice,
 ): CommonOptions {
   const {
     document: _doc,
@@ -245,13 +266,14 @@ function toHostOptions(
     readonly onSave?: CommonOptions["onSave"];
   };
   if (readOnlyLocked) {
-    return { ...rest, mode: "view", allowDropOpen: false };
+    return { ...rest, importNotice, mode: "view", allowDropOpen: false };
   }
   if (collaborationMode) {
-    return { ...rest, allowDropOpen: false };
+    return { ...rest, importNotice, allowDropOpen: false };
   }
   return {
     ...rest,
+    importNotice,
     ...(onSave !== undefined ? { onSave } : {}),
     ...(allowDropOpen !== undefined ? { allowDropOpen } : {}),
   };
@@ -264,8 +286,14 @@ function forwardOptions(
   collaborationMode: boolean,
   signal?: AbortSignal,
   resolved?: ResolvedDocumentInput,
+  importNotice?: ExternalImportNotice,
 ): ForwardedEditorOptions {
-  const hostOptions = toHostOptions(options, readOnlyLocked, collaborationMode);
+  const hostOptions = toHostOptions(
+    options,
+    readOnlyLocked,
+    collaborationMode,
+    importNotice,
+  );
   return {
     ...hostOptions,
     document,
@@ -472,6 +500,7 @@ async function mountInternal(
       target.room !== undefined,
       options.signal,
       target.resolved,
+      target.externalImport,
     ),
   );
   if (target.externalImport) options.onImport?.(target.externalImport);
@@ -588,7 +617,6 @@ function OfficeEditorClient({
   const unmountedRef = useRef(false);
   const [activeEntry, setActiveEntry] = useState<MountedEntry | null>(null);
   const [failure, setFailure] = useState<string>();
-  const [importNotice, setImportNotice] = useState<ExternalImportNotice>();
 
   const sourceKey: OfficeDocument | File | CollaborationMountRoom | undefined =
     getCollaborationRoom(options) ?? getSourceDocument(options);
@@ -714,7 +742,12 @@ function OfficeEditorClient({
         try {
           const opened = await active.instance.open(mountDocument, {
             signal: controller.signal,
-            options: toHostOptions(candidateOptions, effectiveReadOnly, false),
+            options: toHostOptions(
+              candidateOptions,
+              effectiveReadOnly,
+              false,
+              externalImport,
+            ),
             ...(resolved !== undefined ? { resolved } : {}),
           });
           if (opened && !isStale()) {
@@ -734,7 +767,6 @@ function OfficeEditorClient({
               }
             }
             setFailure(undefined);
-            setImportNotice(externalImport);
             if (externalImport) eventsRef.current.onImport?.(externalImport);
           }
           return;
@@ -763,6 +795,7 @@ function OfficeEditorClient({
             room !== undefined,
             controller.signal,
             resolved,
+            externalImport,
           ),
         );
       } catch (error) {
@@ -850,7 +883,6 @@ function OfficeEditorClient({
       }
       flushSync(() => {
         setFailure(undefined);
-        setImportNotice(externalImport);
         setActiveEntry(nextEntry);
       });
       if (externalImport) eventsRef.current.onImport?.(externalImport);
@@ -892,78 +924,6 @@ function OfficeEditorClient({
           room={activeEntry.room}
           slot={activeEntry.slot}
         />
-      )}
-      {importNotice && (
-        <aside
-          role="status"
-          aria-live="polite"
-          className="wasmoffice-import-notice"
-          style={{
-            position: "absolute",
-            top: 8,
-            right: 8,
-            zIndex: 20,
-            maxWidth: 420,
-            padding: "8px 12px",
-            fontSize: 12,
-            lineHeight: 1.4,
-            background: "rgba(255,251,235,0.96)",
-            color: "#1f2937",
-            border: "1px solid #d97706",
-            borderRadius: 6,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 8,
-              alignItems: "center",
-            }}
-          >
-            <strong>
-              {importNotice.previewOnly
-                ? `Read-only preview (${importNotice.sourceName})`
-                : `Imported copy: ${importNotice.displayName} (original read-only)`}
-            </strong>
-            <button
-              type="button"
-              onClick={() => setImportNotice(undefined)}
-              aria-label="Dismiss import notice"
-              style={{
-                cursor: "pointer",
-                border: "none",
-                background: "transparent",
-                color: "inherit",
-                fontSize: 14,
-              }}
-            >
-              ×
-            </button>
-          </div>
-          {(importNotice.lossReport.length > 0 ||
-            importNotice.diagnostics.length > 0) && (
-            <details style={{ marginTop: 4 }}>
-              <summary style={{ cursor: "pointer" }}>
-                {importNotice.lossReport.length} fidelity loss item(s),{" "}
-                {importNotice.diagnostics.length} diagnostic(s)
-              </summary>
-              <ul style={{ margin: "4px 0 0", paddingLeft: 16 }}>
-                {importNotice.lossReport.map((item, idx) => (
-                  <li key={`loss-${idx}`}>
-                    {item.sourceObject}: {item.reason}
-                  </li>
-                ))}
-                {importNotice.diagnostics.map((item, idx) => (
-                  <li key={`diag-${idx}`}>
-                    [{item.severity}] {item.part ? `${item.part}: ` : ""}
-                    {item.message}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </aside>
       )}
       {failure && !activeEntry && (
         <p role="alert" style={{ margin: 0 }}>
