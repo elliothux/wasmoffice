@@ -50,7 +50,6 @@ fn reflow_notes(
   pending : Array[NoteLine],
   page : PageSetup,
   cache : ParagraphCache,
-  profile : Map[String, String],
   images : Images,
 ) -> Array[NoteLine] raise @failure.Failure {
   if pending.is_empty() {
@@ -71,7 +70,6 @@ fn reflow_notes(
       cache,
       probe,
       { ..p, before: if seen.length() == 1 { line.y } else { p.before }, },
-      profile,
       images,
       flow.additiveSpacing,
       startOffset=line.start,

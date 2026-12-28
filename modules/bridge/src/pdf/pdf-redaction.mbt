@@ -38,7 +38,6 @@ let redaction_handlers : Map[
       revision,
       command.regions.map(redaction_region_value),
       context.probe,
-      Map([]),
       decoded=context.images,
     )
     ToJson::to_json(result).stringify()
@@ -49,7 +48,6 @@ let redaction_handlers : Map[
       revision,
       command.regions.map(redaction_region_value),
       context.probe,
-      Map([]),
       decoded=context.images,
     )
     let output : @proto.PdfExportOutput = {

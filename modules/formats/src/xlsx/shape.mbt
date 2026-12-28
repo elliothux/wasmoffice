@@ -214,14 +214,13 @@ pub fn Session::shapes(
   revision : Int32,
   sheet : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
-  self.font_context = Some((probe, profile.copy()))
+  self.font_context = Some(probe)
   let current = self.sheets[self.sheet_index(sheet)]
   let mut reason = self.dimension_reason(current)
   let items = self
-    .sheet_objects(current, self.resolved_dimensions(current, probe, profile))
+    .sheet_objects(current, self.resolved_dimensions(current, probe))
     .filter(object => object.shape is Some(_))
     .map(SheetObject::shape_query) catch {
       @failure.Failure(code="limit-exceeded", ..) as error => raise error

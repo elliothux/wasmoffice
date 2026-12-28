@@ -209,7 +209,6 @@ let p31_p35_handlers : Map[
         command.label,
         command.commands,
         context.probe,
-        Map([]),
         images=Some(context.images),
         attachments~,
         dry_run=true,
@@ -234,7 +233,6 @@ let p31_p35_handlers : Map[
       command.label,
       command.commands,
       context.probe,
-      Map([]),
       images=Some(context.images),
       attachments~,
       dry_run~,
@@ -376,7 +374,7 @@ let p31_p35_handlers : Map[
         "stale-diff", "Document changed since diff was created; compare again",
       )
     }
-    diff.diff_geometry(command.itemId, session, layout, context.probe, Map([]))
+    diff.diff_geometry(command.itemId, session, layout, context.probe)
   },
   "closeDocxDiff": (context, _session, input) => {
     let command : @proto.CloseDocxDiffRequest = @common.request(input)

@@ -243,7 +243,6 @@ fn batch_apply_object_change(
   candidate : Session,
   change : Map[String, Json],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   attachments : Array[Bytes],
 ) -> Unit raise @failure.Failure {
   let action = batch_req_str(change, "action")
@@ -276,7 +275,7 @@ fn batch_apply_object_change(
         query=false,
       ),
     )
-    ignore(candidate.finish(rev, gid, probe, profile))
+    ignore(candidate.finish(rev, gid, probe))
     return
   }
   let edit : ObjectEdit = match action {
@@ -449,7 +448,7 @@ fn batch_apply_object_change(
         "Unsupported batch object action '\{action}'",
       )
   }
-  ignore(candidate.edit_objects(candidate.revision, edit, probe, profile))
+  ignore(candidate.edit_objects(candidate.revision, edit, probe))
 }
 
 ///|
@@ -458,7 +457,6 @@ fn batch_apply_slide_change(
   slide : String,
   change : Map[String, Json],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   attachments : Array[Bytes],
 ) -> Unit raise @failure.Failure {
   let action = batch_req_str(change, "action")
@@ -511,9 +509,7 @@ fn batch_apply_slide_change(
         "Unsupported batch slide action '\{action}'",
       )
   }
-  ignore(
-    candidate.edit_slides(candidate.revision, slide, edit, probe~, profile~),
-  )
+  ignore(candidate.edit_slides(candidate.revision, slide, edit, probe~))
 }
 
 ///|
@@ -522,7 +518,6 @@ fn batch_apply_step(
   operation : String,
   fields : Map[String, Json],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   attachments : Array[Bytes],
 ) -> Unit raise @failure.Failure {
   match operation {
@@ -549,7 +544,6 @@ fn batch_apply_step(
             candidate.revision,
             batch_opt_bool(fields, "backward").unwrap_or(true),
             probe,
-            profile,
           ),
         )
       } else {
@@ -558,7 +552,6 @@ fn batch_apply_step(
             candidate.revision,
             batch_req_str(fields, "text"),
             probe,
-            profile,
           ),
         )
       }
@@ -569,7 +562,7 @@ fn batch_apply_step(
       } else {
         TextFormat(batch_parse_text_format(batch_req_obj(fields, "format")))
       }
-      ignore(candidate.edit_objects(candidate.revision, edit, probe, profile))
+      ignore(candidate.edit_objects(candidate.revision, edit, probe))
     }
     "formatPptxParagraph" =>
       if batch_opt_bool(fields, "clear").unwrap_or(false) {
@@ -578,18 +571,12 @@ fn batch_apply_step(
             candidate.revision,
             ClearParagraphFormat,
             probe,
-            profile,
           ),
         )
       } else {
         if batch_opt_str(fields, "alignment") is Some(align) {
           ignore(
-            candidate.edit_objects(
-              candidate.revision,
-              TextAlign(align),
-              probe,
-              profile,
-            ),
+            candidate.edit_objects(candidate.revision, TextAlign(align), probe),
           )
         }
         if fields.get("format") is Some(Object(fmt)) {
@@ -598,7 +585,6 @@ fn batch_apply_step(
               candidate.revision,
               TextParagraph(batch_parse_paragraph_format(fmt)),
               probe,
-              profile,
             ),
           )
         }
@@ -608,7 +594,6 @@ fn batch_apply_step(
         candidate,
         batch_req_obj(fields, "change"),
         probe,
-        profile,
         attachments,
       )
     "editPptxSlides" =>
@@ -617,7 +602,6 @@ fn batch_apply_step(
         batch_req_str(fields, "slide"),
         batch_req_obj(fields, "change"),
         probe,
-        profile,
         attachments,
       )
     _ =>

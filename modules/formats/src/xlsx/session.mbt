@@ -48,7 +48,7 @@ struct Session {
   theme : Array[String]
   normal_font : String
   normal_size : Double
-  mut font_context : (@layout.TextProbe, Map[String, String])?
+  mut font_context : @layout.TextProbe?
   date1904 : Bool
   random : @random.Rand?
   mut calendar_date : (Int32, Int32, Int32)?

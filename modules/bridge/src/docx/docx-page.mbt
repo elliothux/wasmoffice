@@ -100,7 +100,6 @@ let page_handlers : Map[
       command.cover.value.map(cover => cover.title),
       command.cover.value.map(cover => cover.subtitle).unwrap_or(""),
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -162,7 +161,6 @@ let page_handlers : Map[
         revision,
         edit,
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     }
@@ -197,7 +195,6 @@ let page_handlers : Map[
         revision,
         edit,
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     }
@@ -217,14 +214,12 @@ let page_handlers : Map[
             revision,
             tag,
             probe=self.probe,
-            profile=Map([]),
             images=self.images,
           )
         ({ "action": String("update"), .. }, 1) =>
           session.update_citations(
             revision,
             probe=self.probe,
-            profile=Map([]),
             images=self.images,
           )
         _ => @failure.reject("invalid-operation", "Invalid citation fields")
@@ -307,13 +302,7 @@ let page_handlers : Map[
         _ =>
           @failure.reject("invalid-operation", "Invalid index command fields")
       }
-      session.edit_index(
-        revision,
-        edit,
-        probe=self.probe,
-        profile=Map([]),
-        images=self.images,
-      )
+      session.edit_index(revision, edit, probe=self.probe, images=self.images)
     }
     self.clear_edit_layout(result, previous=revision)
   },
@@ -341,7 +330,6 @@ let page_handlers : Map[
         input.position == "before",
         input.format.unwrap_or(""),
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
         chapterLevel~,
         separator~,
@@ -356,7 +344,6 @@ let page_handlers : Map[
       revision,
       command.kind,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -373,7 +360,6 @@ let page_handlers : Map[
     let result = session.update_body_page_fields(
       revision,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -389,7 +375,6 @@ let page_handlers : Map[
       command.section.value,
       command.columns.value.map(page_columns_value),
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -408,7 +393,6 @@ let page_handlers : Map[
       command.section.value,
       command.numbering.value.map(page_numbering_value),
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -423,7 +407,6 @@ let page_handlers : Map[
       command.variant,
       command.linked,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -437,7 +420,6 @@ let page_handlers : Map[
       command.first,
       command.even,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -453,7 +435,6 @@ let page_handlers : Map[
       command.content.value,
       command.distance.value,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)
@@ -505,7 +486,6 @@ let page_handlers : Map[
       command.section.value,
       watermark_value(self.inputs, command.value),
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     self.clear_edit_layout(result, previous=revision)

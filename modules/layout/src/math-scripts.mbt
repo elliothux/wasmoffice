@@ -5,9 +5,8 @@ fn measure_math_scripts(
   upper : MathBox?,
   style : TextStyle,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> MathBox raise @failure.Failure {
-  let index = probe.math_font_index(style, profile)
+  let index = probe.math_font_index(style)
   let placeholder = probe.math_glyph_height(index, 0x2b1a, style.size)
   let center = 0.6 * probe.math_glyph_height(index, 0x2217, style.size)
   // ONLYOFFICE degree.js distinguishes a trailing text run from a structured base.

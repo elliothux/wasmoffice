@@ -113,7 +113,7 @@ pub fn Session::clone_candidate(
 // Internal fork sharing immutable opc and XML Documents so compound History edits stay valid on live self.
 fn Session::fork_batch_candidate(
   self : Session,
-  font_context : (@layout.TextProbe, Map[String, String])?,
+  font_context : @layout.TextProbe?,
 ) -> Session raise @failure.Failure {
   self.finish_row_blocks()
   let measured_rows : Map[String, MeasuredRows] = Map([])
@@ -481,7 +481,7 @@ pub fn Session::execute_batch(
   revision : Int32,
   label : String,
   commands : Array[Json],
-  font_context~ : (@layout.TextProbe, Map[String, String])? = None,
+  font_context~ : @layout.TextProbe? = None,
   attachments~ : Array[Bytes] = [],
   dry_run~ : Bool = false,
 ) -> XlsxBatchResult raise @failure.Failure {

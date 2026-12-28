@@ -139,7 +139,6 @@ pub fn Session::preview_table_divider(
   dx : Double,
   dy : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let candidate = self.gesture(revision, id)
   guard candidate.table_divider is Some(divider) &&
@@ -160,13 +159,7 @@ pub fn Session::preview_table_divider(
   let (slide, edit) = if changes.is_empty() {
     (original, None)
   } else {
-    let (slide, edit) = self.prepare_table(
-      original,
-      changes,
-      object.id,
-      probe,
-      profile,
-    ) catch {
+    let (slide, edit) = self.prepare_table(original, changes, object.id, probe) catch {
       @failure.Failure(
         code="limit-exceeded",
         message="Table height exceeds budget"

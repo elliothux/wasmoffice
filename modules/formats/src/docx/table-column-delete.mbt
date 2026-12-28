@@ -3,7 +3,6 @@ fn Session::delete_table_column(
   self : Session,
   selection : Selection,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Json raise @failure.Failure {
   let document = self.document()
@@ -13,11 +12,11 @@ fn Session::delete_table_column(
     .map(range => range.grid)
     .unwrap_or_else(() => self.table_grid(tree, selection, notes=true))
   tree.check_table_structure(grid, columns=true)
-  check_table_layout(self.flow(), grid.model, None, profile, None)
+  check_table_layout(self.flow(), grid.model, None, None)
   let flow = self.flow()
-  let available = table_column_width(flow, grid.model, probe, profile, images)
+  let available = table_column_width(flow, grid.model, probe, images)
   let model = if probe is Some(probe) {
-    grid.model.fit_widths(probe, profile, available)
+    grid.model.fit_widths(probe, available)
   } else {
     grid.model
   }
@@ -98,7 +97,6 @@ fn Session::delete_table_column(
       0,
       true,
       probe,
-      profile,
       images,
     )
   }
@@ -201,7 +199,6 @@ fn Session::delete_table_column(
     deleted_cell.min(cells[target].length() - 1),
     false,
     probe,
-    profile,
     images,
   )
 }

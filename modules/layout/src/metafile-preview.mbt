@@ -266,9 +266,8 @@ fn Metafile::prepare_preview(
   self : Metafile,
   frame : DrawingFrame,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> DrawingFrame raise @failure.Failure {
-  let prepared = self.prepare(frame, probe, profile)
+  let prepared = self.prepare(frame, probe)
   guard prepared.content is Metafile(file) else { return prepared }
   // ONLYOFFICE's stored-preview texture uses 300dpi, capped at 2000 pixels per edge.
   let nominal_width = (frame.width * 300 / 72).max(1)

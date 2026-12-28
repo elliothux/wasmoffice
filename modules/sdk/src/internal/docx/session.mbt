@@ -273,7 +273,6 @@ pub fn DocxCore::export_pdf(
   let raw_layout = @layout.paginate(
     self.probe,
     flow,
-    Map([]),
     active_images,
     source_versions=true,
     share_geometry=true,

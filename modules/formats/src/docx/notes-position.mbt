@@ -19,7 +19,6 @@ pub fn Session::set_endnote_position(
   revision : Int32,
   position : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -100,7 +99,6 @@ pub fn Session::set_endnote_position(
     edits,
     created,
     probe~,
-    profile~,
     images~,
   )
 }

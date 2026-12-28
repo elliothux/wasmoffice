@@ -345,7 +345,7 @@ pub fn XlsxCore::export_pdf(
     Some(v) => v
     None => session.current_revision()
   }
-  let document = session.print_layout(rev, sheet_id, None, self.probe, Map([]))
+  let document = session.print_layout(rev, sheet_id, None, self.probe)
   let image_keys = @pdf.collect_document_images(document)
   let mut export_images = active_images
   let mut copied = false

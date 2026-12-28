@@ -117,7 +117,6 @@ pub fn Session::edit_index(
   revision : Int32,
   change : IndexEdit,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -127,7 +126,6 @@ pub fn Session::edit_index(
         revision,
         Insert(3),
         probe~,
-        profile~,
         images~,
         kind=Index,
       )
@@ -136,7 +134,6 @@ pub fn Session::edit_index(
         revision,
         Update(id),
         probe~,
-        profile~,
         images~,
         kind=Index,
       )
@@ -145,7 +142,6 @@ pub fn Session::edit_index(
         revision,
         Delete(id),
         probe~,
-        profile~,
         images~,
         kind=Index,
       )
@@ -222,7 +218,7 @@ pub fn Session::edit_index(
   }
   let (candidate, edit) = original.edit_source(changes)
   let view = { ..self, document: Some(candidate), }
-  let layout = @layout.paginate(probe, view.flow(), profile, images)
+  let layout = @layout.paginate(probe, view.flow(), images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Index entries require a complete layout",

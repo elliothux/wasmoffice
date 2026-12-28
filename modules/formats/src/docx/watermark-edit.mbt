@@ -76,7 +76,6 @@ pub fn Session::set_watermark(
   sectionIndex : Int32,
   value : Watermark?,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -149,13 +148,7 @@ pub fn Session::set_watermark(
     return self.edit_state()
   }
   let (width, height) = if value is Some(Text(value)) {
-    let block = probe.text_block(
-      value.text,
-      value.style(),
-      profile,
-      14400,
-      false,
-    )
+    let block = probe.text_block(value.text, value.style(), 14400, false)
     guard block.widths is [width] &&
       width > 0 &&
       width <= 14400 &&
@@ -353,7 +346,6 @@ pub fn Session::set_watermark(
     part_edits,
     created,
     probe~,
-    profile~,
     images~,
     media~,
     created_media~,

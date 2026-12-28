@@ -49,7 +49,6 @@ fn PdfSession::range_result(
   focusPage : String,
   focus : Int32,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> PdfRangeSelection raise @failure.Failure {
   ignore(self.page(anchorPage))
   ignore(self.page(focusPage))
@@ -75,12 +74,7 @@ fn PdfSession::range_result(
     let mut units = 0
     for index in startPage..<=endPage {
       let page = self.pages[index]
-      let display = self.build_display(
-        page.id,
-        supplied,
-        profile,
-        @layout.Images::new(),
-      )
+      let display = self.build_display(page.id, supplied, @layout.Images::new())
       defer display.probe.close()
       let low = if index == startPage { start } else { 0 }
       let high = if index == endPage { end } else { display.text.length() }
@@ -118,12 +112,9 @@ pub fn PdfSession::select_range(
   focusPage : String,
   focus : Int32,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> PdfRangeSelection raise @failure.Failure {
   self.check(revision)
-  let result = self.range_result(
-    anchorPage, anchor, focusPage, focus, supplied, profile,
-  )
+  let result = self.range_result(anchorPage, anchor, focusPage, focus, supplied)
   self.textRange = Some((anchorPage, anchor, focusPage, focus))
   result
 }
@@ -133,11 +124,10 @@ pub fn PdfSession::selected_range(
   self : PdfSession,
   revision : Int32,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> PdfRangeSelection raise @failure.Failure {
   self.check(revision)
   guard self.textRange is Some((a, b, c, d)) else {
     @failure.reject("invalid-selection", "No cross-page PDF selection")
   }
-  self.range_result(a, b, c, d, supplied, profile)
+  self.range_result(a, b, c, d, supplied)
 }

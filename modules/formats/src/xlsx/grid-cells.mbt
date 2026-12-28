@@ -109,7 +109,6 @@ fn Session::paint_cells(
   dx : Double,
   dy : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   printing : Bool,
   mirror_width : Double,
   conditional : ConditionalRules,
@@ -119,8 +118,8 @@ fn Session::paint_cells(
   extra_cells~ : Map[(Int32, Int32), Cell]? = None,
   extra_row_styles~ : Map[Int32, Int32]? = None,
 ) -> Array[PaintedCell] raise @failure.Failure {
-  let indent_unit = self.indent_unit(probe, profile)
-  let digit_unit = self.digit_width(probe, profile) * 0.75
+  let indent_unit = self.indent_unit(probe)
+  let digit_unit = self.digit_width(probe) * 0.75
   guard rows.length().to_int64() * columns.length().to_int64() <= 4096L else {
     @failure.reject("limit-exceeded", "Visible cells exceed 4096 cells")
   }
@@ -453,7 +452,6 @@ fn Session::paint_cells(
         }
         let mut block = style.cell_text_block(
           probe,
-          profile,
           text,
           spans,
           available.min(14400),
@@ -480,7 +478,6 @@ fn Session::paint_cells(
               text = candidate
               block = style.cell_text_block(
                 probe,
-                profile,
                 text,
                 spans,
                 available.min(14400),
@@ -521,7 +518,6 @@ fn Session::paint_cells(
           let hash = probe.text_block(
             "#",
             style.text_style(),
-            profile,
             14400,
             false,
             cell=true,
@@ -536,7 +532,6 @@ fn Session::paint_cells(
           block = probe.text_block(
             text,
             style.text_style(),
-            profile,
             available.min(14400),
             false,
             cell=true,

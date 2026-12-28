@@ -6,7 +6,6 @@ fn Pagination::place_drop_cap(
   paragraph : Paragraph,
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
@@ -69,7 +68,7 @@ fn Pagination::place_drop_cap(
       style: { ..span.style, size: (span.style.size * scale).min(1024), },
     }),
   }
-  let measured = cache.lines(probe, projected, profile, available, wrap=false)
+  let measured = cache.lines(probe, projected, available, wrap=false)
   guard measured is [item] else {
     @failure.reject("layout-overflow", "Drop cap requires one source line")
   }

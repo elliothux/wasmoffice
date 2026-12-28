@@ -4,9 +4,7 @@ pub struct ChartFrame {
   primitives : Array[PositionedPrimitive]
   priv native : (
     String,
-    (Double, Double, TextProbe, Map[String, String]) -> Array[
-      PositionedPrimitive,
-    ] raise @failure.Failure,
+    (Double, Double, TextProbe) -> Array[PositionedPrimitive] raise @failure.Failure,
   )?
 }
 
@@ -19,9 +17,7 @@ pub fn ChartFrame::new(data : ChartData) -> ChartFrame {
 pub fn ChartFrame::native(
   data : ChartData,
   identity : String,
-  paint : (Double, Double, TextProbe, Map[String, String]) -> Array[
-    PositionedPrimitive,
-  ] raise @failure.Failure,
+  paint : (Double, Double, TextProbe) -> Array[PositionedPrimitive] raise @failure.Failure,
 ) -> ChartFrame {
   { data: data.copy(), primitives: [], native: Some((identity, paint)), }
 }
@@ -60,11 +56,10 @@ fn ChartFrame::prepare(
   self : ChartFrame,
   frame : DrawingFrame,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> DrawingFrame raise @failure.Failure {
   let primitives = match self.native {
-    Some((_, paint)) => paint(frame.width, frame.height, probe, profile)
-    None => self.data.paint(frame.width, frame.height, probe, profile)
+    Some((_, paint)) => paint(frame.width, frame.height, probe)
+    None => self.data.paint(frame.width, frame.height, probe)
   }
   { ..frame, content: Chart({ ..self, primitives, }), }
 }

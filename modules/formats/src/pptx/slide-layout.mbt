@@ -272,7 +272,6 @@ fn Session::apply_layout(
   id : String,
   reset~ : Bool = false,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
 ) -> Json raise @failure.Failure {
   let original = self.slides[index]
   let current = slide_layout(self.opc, original.tree.part, self.parts)
@@ -450,7 +449,7 @@ fn Session::apply_layout(
     parts~,
     media=self.media,
   )
-  let fitted = candidate.layout_table_fit(tables, probe, profile)
+  let fitted = candidate.layout_table_fit(tables, probe)
   if !fitted.is_empty() {
     let (document, edit) = candidate.tree.document.edit_source(fitted)
     edits.push((tree.part, edit))

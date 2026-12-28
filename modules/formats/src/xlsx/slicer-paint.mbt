@@ -19,14 +19,12 @@ fn SlicerDrawing::geometry(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> SlicerGeometry raise @failure.Failure {
   let control = self.control
   let header = if control.show_caption {
     let block = probe.text_block(
       control.caption,
       @layout.TextStyle::new(self.font + "|bold", self.size, self.palette.text),
-      profile,
       (width - 46.2).max(0.01),
       false,
     )
@@ -144,7 +142,6 @@ fn SlicerDrawing::paint_text(
   color : String,
   bold : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   if text.is_empty() || rect.width <= 0 || rect.height <= 0 {
     return
@@ -156,7 +153,6 @@ fn SlicerDrawing::paint_text(
       self.size,
       color,
     ),
-    profile,
     rect.width,
     false,
   )
@@ -185,10 +181,9 @@ fn SlicerDrawing::paint(
   primitives : Array[@layout.PositionedPrimitive],
   rect : @layout.Border,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   hover~ : Int32? = None,
 ) -> Unit raise @failure.Failure {
-  let geometry = self.geometry(rect.width, rect.height, probe, profile)
+  let geometry = self.geometry(rect.width, rect.height, probe)
   primitives.push(Clip(rect))
   primitives.push(Transform({ a: 1, b: 0, c: 0, d: 1, e: rect.x, f: rect.y, }))
   let frame : @layout.Border = {
@@ -220,7 +215,6 @@ fn SlicerDrawing::paint(
       self.palette.text,
       true,
       probe,
-      profile,
     )
     primitives.push(
       Stroke(
@@ -270,7 +264,6 @@ fn SlicerDrawing::paint(
       style.color,
       false,
       probe,
-      profile,
     )
   }
   if geometry.scroll is Some(track) {

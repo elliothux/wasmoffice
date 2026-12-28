@@ -453,7 +453,6 @@ test "Wave 1 A-03 host fonts, A-04 rotated word grouping, A-07 block paging/budg
     "../../examples/web-sdk/fonts/LiberationSans-Regular.ttf",
   )
   ignore(probe.add_font(font_bytes, "host-sans"))
-  let profile = Map([("Helvetica", "host-sans"), ("*", "host-sans")])
   let images = @layout.Images::new()
   let (meta_no_font, scene_no_font) = session.render_target(1)
   guard meta_no_font is { "fontSubstitutions": [{ "kind": "missing", .. }], .. } else {
@@ -462,7 +461,6 @@ test "Wave 1 A-03 host fonts, A-04 rotated word grouping, A-07 block paging/budg
   let (meta_host_font, scene_host_font) = session.render_target(
     1,
     probe~,
-    profile~,
     images~,
   )
   assert_true(scene_host_font.length() > scene_no_font.length())

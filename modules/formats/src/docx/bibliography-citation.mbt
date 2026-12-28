@@ -56,16 +56,9 @@ pub fn Session::insert_citation(
   revision : Int32,
   tag : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
-  self.insert_body_page_field(
-    revision,
-    "CITATION:" + tag,
-    probe~,
-    profile~,
-    images~,
-  )
+  self.insert_body_page_field(revision, "CITATION:" + tag, probe~, images~)
 }
 
 ///|
@@ -74,7 +67,6 @@ pub fn Session::update_citations(
   self : Session,
   revision : Int32,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -127,7 +119,6 @@ pub fn Session::update_citations(
   let layout = @layout.paginate(
     probe,
     { ..self, document: Some(candidate), }.flow(),
-    profile,
     images,
   )
   guard layout.diagnostics.is_empty() else {

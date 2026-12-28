@@ -144,7 +144,6 @@ let p31_p35_handlers : Map[
         command.label,
         command.commands,
         probe=Some(context.probe),
-        profile=Map([]),
         attachments~,
         dry_run=true,
       )
@@ -166,7 +165,6 @@ let p31_p35_handlers : Map[
       command.label,
       command.commands,
       probe=Some(context.probe),
-      profile=Map([]),
       attachments~,
       dry_run~,
     )

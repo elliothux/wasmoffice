@@ -68,7 +68,6 @@ test "PPTX InsertSvgImage rejects invalid SVG payload" {
         session.revision,
         InsertSvgImage(png, b"not an svg", 20, 20, 60, 60),
         probe,
-        Map([]),
       ),
     )
     ""

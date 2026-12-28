@@ -637,77 +637,6 @@ pub fn TextProbe::font_snapshot_json(
 }
 
 ///|
-fn TextProbe::fallback_loaded_identity(
-  self : TextProbe,
-  key : String,
-  family : String,
-  bold : Bool,
-  italic : Bool,
-) -> String? {
-  // Exact identity lookup always checks all loaded faces (including source-scoped PDF fonts).
-  for font in self.fonts {
-    if font.identity == key {
-      return Some(font.identity)
-    }
-  }
-  if !self.catalog.is_empty() && self.policy.mode is Strict {
-    return None
-  }
-  let norm_family = @fonts.normalize_family_name(family)
-  let mut exact_family_id : String? = None
-  let mut exact_family_score : Int32 = 99
-  if !norm_family.is_empty() {
-    for idx, font in self.fonts {
-      if font.source_scoped {
-        continue
-      }
-      let fam_name = self.font_family(idx) catch { _ => "" }
-      if @fonts.normalize_family_name(font.identity) == norm_family ||
-        (
-          !fam_name.is_empty() &&
-          @fonts.normalize_family_name(fam_name) == norm_family
-        ) {
-        let (fb, fi) = self.font_style(idx) catch { _ => (false, false) }
-        let score = (if fb == bold { 0 } else { 2 }) +
-          (if fi == italic { 0 } else { 1 })
-        if score < exact_family_score {
-          exact_family_score = score
-          exact_family_id = Some(font.identity)
-        }
-      }
-    }
-    if exact_family_id is Some(id) {
-      return Some(id)
-    }
-  }
-  let wildcard_key = "*" +
-    (if bold { "|bold" } else { "" }) +
-    (if italic { "|italic" } else { "" })
-  for candidate in [wildcard_key, "*"] {
-    for font in self.fonts {
-      if !font.source_scoped && font.identity == candidate {
-        return Some(font.identity)
-      }
-    }
-  }
-  let mut best_id : String? = None
-  let mut best_score : Int32 = 99
-  for idx, font in self.fonts {
-    if font.source_scoped {
-      continue
-    }
-    let (fb, fi) = self.font_style(idx) catch { _ => (false, false) }
-    let score = (if fb == bold { 0 } else { 2 }) +
-      (if fi == italic { 0 } else { 1 })
-    if score < best_score {
-      best_score = score
-      best_id = Some(font.identity)
-    }
-  }
-  best_id
-}
-
-///|
 /// Resolve a logical font key against the registered catalog, policy, and loaded faces.
 /// Records a deduplicated `FontResourceRequest` when a matched catalog face is unloaded.
 pub fn TextProbe::resolve_font_identity(
@@ -772,7 +701,7 @@ pub fn TextProbe::resolve_font_identity(
       return None
     }
   }
-  self.fallback_loaded_identity(key, family, bold, italic)
+  self.fallback_loaded_identity(key, family, bold, italic, generic)
 }
 
 ///|

@@ -17,11 +17,11 @@ fn Session::move_drawing(
       @failure.reject("protected-content", reason)
     }
   }
-  guard self.font_context is Some((probe, profile)) else {
+  guard self.font_context is Some(probe) else {
     @failure.reject("missing-font", "Measure worksheet drawings before moving")
   }
-  let before = self.resolved_dimensions(source, probe, profile)
-  let dimensions = self.resolved_dimensions(target, probe, profile)
+  let before = self.resolved_dimensions(source, probe)
+  let dimensions = self.resolved_dimensions(target, probe)
   let object = self
     .sheet_objects(source, before)
     .iter()

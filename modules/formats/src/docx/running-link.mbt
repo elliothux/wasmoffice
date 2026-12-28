@@ -42,7 +42,6 @@ pub fn Session::set_running_link(
   variant : String,
   linked : Bool,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -81,7 +80,6 @@ pub fn Session::set_running_link(
       Map([]),
       Map([]),
       probe~,
-      profile~,
       images~,
     )
   }
@@ -129,7 +127,6 @@ pub fn Session::set_running_link(
     edits,
     created,
     probe~,
-    profile~,
     images~,
   )
 }

@@ -17,10 +17,10 @@ fn Session::duplicate_drawing(
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  guard self.font_context is Some((probe, profile)) else {
+  guard self.font_context is Some(probe) else {
     @failure.reject("missing-font", "Measure worksheet drawings before copying")
   }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let objects = self.sheet_objects(current, dimensions)
   guard objects.length() < 256 else {
     @failure.reject("limit-exceeded", "Worksheet drawings exceed 256 entries")

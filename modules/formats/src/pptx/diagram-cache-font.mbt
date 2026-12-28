@@ -124,7 +124,6 @@ fn cached_font_body(
 fn cached_font_fits(
   candidate : Object,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Bool raise @failure.Failure {
   let (body, geometry, _) = candidate.text_plane(candidate.geometry.unwrap())
   let candidate = { ..candidate, body, }
@@ -132,11 +131,11 @@ fn cached_font_fits(
   for index in 0..<candidate.paragraphs.length() {
     let (_, minimum, _) = candidate
       .paragraph_flow(index, 1)
-      .content_widths(probe, profile, ligatures=false)
+      .content_widths(probe, ligatures=false)
     if minimum > width {
       return false
     }
   }
-  let (_, height) = measure_text(candidate, geometry, probe, profile, 1)
+  let (_, height) = measure_text(candidate, geometry, probe, 1)
   height < geometry.height
 }

@@ -47,12 +47,10 @@ let p36_handlers : Map[
       .bind(b => b.maxBytes)
       .map(v => v.value)
       .unwrap_or(524288)
-    let profile : Map[String, String] = Map([])
     session.audit(
       command.revision.value,
       slide_id=command.slide,
       probe=Some(context.probe),
-      profile~,
       max_findings~,
       max_objects~,
       max_bytes~,

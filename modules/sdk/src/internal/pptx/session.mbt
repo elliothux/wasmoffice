@@ -143,7 +143,6 @@ pub fn PptxCore::add_slide(self : PptxCore) -> Json raise @failure.Failure {
     slide,
     @model.AddSlide,
     probe=self.probe,
-    profile=Map([]),
   )
 }
 
@@ -193,7 +192,6 @@ pub fn PptxCore::replace_all_text(
     replacement,
     None,
     self.probe,
-    Map([]),
   )
   (replacements, state)
 }
@@ -255,14 +253,7 @@ pub fn PptxCore::export_pdf(
     Some(existing) => existing
     None => @layout.Images::new()
   }
-  let document = session.print_layout(
-    rev,
-    all,
-    hidden,
-    self.probe,
-    Map([]),
-    paper?,
-  )
+  let document = session.print_layout(rev, all, hidden, self.probe, paper?)
   let image_keys = @pdf.collect_document_images(
     document,
     white_transparent_rgb=true,

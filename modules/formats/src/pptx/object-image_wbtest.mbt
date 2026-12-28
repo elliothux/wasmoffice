@@ -26,7 +26,6 @@ test "PPTX replace_object_image restores selection on no-op and preserves before
         session.selection.slide,
         AddSlide,
         probe~,
-        profile=Map([]),
       ),
     )
   }

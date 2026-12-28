@@ -6,7 +6,6 @@ pub fn Session::remove_note(
   kind : String,
   key : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -115,7 +114,6 @@ pub fn Session::remove_note(
     after,
     paragraphs,
     probe~,
-    profile~,
     images~,
   )
 }

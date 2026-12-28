@@ -397,7 +397,6 @@ pub(all) struct Layout {
   reusedPages : Int32
   comparedBlocks : Int32
   translatedPositions : Int32
-  profile : Map[String, String]
   pages : Array[PageFrame]
   running : Array[PageFrame]
   sectionNumbering : Array[PageNumbering]

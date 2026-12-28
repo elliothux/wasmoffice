@@ -418,7 +418,6 @@ fn Session::edit_diagram_structure(
   action : String,
   text : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard self.selection.mode == "object" &&
     self.selection.objects is [object_id] &&
@@ -498,7 +497,6 @@ fn Session::edit_diagram_structure(
     parts~,
     created_parts=created,
     probe~,
-    profile~,
   )
   self.query()
 }

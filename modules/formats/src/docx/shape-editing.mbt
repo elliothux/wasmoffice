@@ -298,7 +298,6 @@ pub fn Session::edit_shape(
   stroke : String,
   line_width : Double,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -306,7 +305,7 @@ pub fn Session::edit_shape(
     id, width, height, fill, stroke, line_width,
   )
   if prepared is Some(prepared) {
-    self.check_picture_layout(prepared.document, probe, profile, images)
+    self.check_picture_layout(prepared.document, probe, images)
     self.commit_edit(prepared.edit, prepared.document)
   }
   self.edit_result(prepared.map(value => value.edit.paragraphs).unwrap_or([]))

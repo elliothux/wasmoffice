@@ -14,7 +14,7 @@ priv struct GridKey {
   height : Double
   extent_width : Double
   extent_height : Double
-  profile : Array[(String, String)]
+  font_epoch : Int32
   fonts : Array[@layout.FontInfo]
   screen_scale : Double?
   compact_cells : Bool
@@ -29,7 +29,7 @@ priv struct Grid {
   sheet : String
   key : GridKey
   dimensions : Dimensions
-  dimension_fonts : (@layout.TextProbe, Int32, Map[String, String])
+  dimension_fonts : (@layout.TextProbe, Int32, Int32)
   scroll_x : Double
   scroll_y : Double
   width : Double
@@ -62,9 +62,7 @@ fn Sheet::cell_range(self : Sheet, address : Address) -> Range {
 fn Session::digit_width(
   self : Session,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Double raise @failure.Failure {
-  ignore(profile)
   guard probe.resolve_font_identity(self.normal_font) is Some(identity) else {
     @failure.reject(
       "missing-font",
@@ -95,10 +93,11 @@ fn Grid::measured_dimensions(
   self : Grid,
   probe : @layout.TextProbe,
   font_count : Int32,
-  profile : Map[String, String],
 ) -> Dimensions? {
-  let (previous, count, fonts) = self.dimension_fonts
-  if physical_equal(previous, probe) && count == font_count && fonts == profile {
+  let (previous, count, epoch) = self.dimension_fonts
+  if physical_equal(previous, probe) &&
+    count == font_count &&
+    epoch == probe.font_epoch() {
     Some(self.dimensions)
   } else {
     None
@@ -110,16 +109,15 @@ fn Session::resolved_dimensions(
   self : Session,
   sheet : Sheet,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Dimensions raise @failure.Failure {
-  if self.measured_row_entry(sheet, probe, profile) is Some(entry) {
+  if self.measured_row_entry(sheet, probe) is Some(entry) {
     return entry.dimensions
   }
   let dimensions = sheet.dimensions.resolved(
-    self.digit_width(probe, profile),
+    self.digit_width(probe),
     sheet.view.formulas,
   )
-  self.initial_row_dimensions(sheet, dimensions, probe, profile)
+  self.initial_row_dimensions(sheet, dimensions, probe)
 }
 
 ///|
@@ -131,7 +129,6 @@ pub fn Session::viewport(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   reveal~ : Bool = false,
   images~ : @layout.Images = @layout.Images::new(),
   slicer_hover~ : (String, Int32)? = None,
@@ -148,7 +145,6 @@ pub fn Session::viewport(
     width,
     height,
     probe,
-    profile,
     reveal~,
     images~,
     slicer_hover~,
@@ -169,7 +165,6 @@ fn Session::build_viewport(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   reveal~ : Bool = false,
   images~ : @layout.Images,
   slicer_hover~ : (String, Int32)? = None,
@@ -220,13 +215,13 @@ fn Session::build_viewport(
         grid.revision == self.revision &&
         grid.window_version == current_window_version &&
         grid.sheet == sheet {
-        grid.measured_dimensions(probe, fonts.length(), profile)
+        grid.measured_dimensions(probe, fonts.length())
       } else {
         None
       }
   }
   let mut dimensions = measured.unwrap_or_else(() => {
-    self.resolved_dimensions(current, probe, profile)
+    self.resolved_dimensions(current, probe)
   })
   if !current.is_chart() && self.is_sparse_sheet(current.id) {
     if self.row_blocks is Some(blocks) &&
@@ -400,14 +395,14 @@ fn Session::build_viewport(
     height,
     extent_width,
     extent_height,
-    profile: profile.iter().collect(),
+    font_epoch: probe.font_epoch(),
     fonts,
     screen_scale,
     compact_cells,
     binary_scene: save_scene is Some(_),
   }
   if preview_objects is None && self.grid is Some(grid) && grid.key == key {
-    self.font_context = Some((probe, profile.copy()))
+    self.font_context = Some(probe)
     return grid.presentation(save_scene)
   }
   let columns = if current.is_chart() {
@@ -446,7 +441,6 @@ fn Session::build_viewport(
           width,
           height,
           probe,
-          profile,
           reveal~,
           images~,
           slicer_hover~,
@@ -509,7 +503,6 @@ fn Session::build_viewport(
     width,
     height,
     probe,
-    profile,
     notes,
     objects,
     slicer_hover,
@@ -557,7 +550,6 @@ fn Session::build_viewport(
       }
     }
   }
-  let profile_snapshot = profile.copy()
   self.prepare_render_pictures(primitives, images, diagnostics)
   let regions = document.drawing(
     images,
@@ -581,7 +573,7 @@ fn Session::build_viewport(
       fonts: fonts.map(font => { ..font, bbox: font.bbox.copy(), }),
     },
     dimensions,
-    dimension_fonts: (probe, fonts.length(), profile_snapshot),
+    dimension_fonts: (probe, fonts.length(), probe.font_epoch()),
     scroll_x: x,
     scroll_y: y,
     width,
@@ -637,7 +629,6 @@ fn Session::build_viewport(
         self.drawing_selection == Some((sheet, picture.id)),
         drawing_editable,
         probe,
-        profile,
       )
     }),
     "rows": row_headers,
@@ -658,7 +649,7 @@ fn Session::build_viewport(
   let result = Json::object(fields)
   let grid = { ..grid, result, }
   self.grid = Some(grid)
-  self.font_context = Some((probe, profile_snapshot))
+  self.font_context = Some(probe)
   grid.presentation(save_scene)
 }
 

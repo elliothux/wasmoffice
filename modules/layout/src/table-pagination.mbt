@@ -132,7 +132,6 @@ fn Pagination::table_rows(
   table : Table,
   first_row : Int32,
   last_row : Int32,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
@@ -153,7 +152,6 @@ fn Pagination::table_rows(
     self.page,
     first_row,
     last_row,
-    profile,
     additive,
     decorations~,
     nested~,
@@ -186,15 +184,15 @@ fn Pagination::table_rows(
     !table.exactHeights[first_row] &&
     self.y + total + bottom > self.page.height - self.page.bottom {
     self.split_table_row(
-      cache, probe, table, first_row, cells, profile, images, additive,
+      cache, probe, table, first_row, cells, images, additive,
     )
     return
   }
   if (contained || first_row < last_row) &&
     self.y + total + bottom > self.page.height - self.page.bottom {
     self.continue_table_group(
-      cache, probe, table, first_row, last_row, heights, cells, profile, images,
-      additive, nested,
+      cache, probe, table, first_row, last_row, heights, cells, images, additive,
+      nested,
     )
     return
   }
@@ -205,7 +203,6 @@ fn Pagination::table_rows(
     table,
     first_row,
     total + bottom,
-    profile,
     images,
     additive,
   )
@@ -290,7 +287,6 @@ fn Pagination::repeat_table_header(
   table : Table,
   first_row : Int32,
   required : Double,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
@@ -311,7 +307,6 @@ fn Pagination::repeat_table_header(
         table,
         0,
         table.headerRows - 1,
-        profile,
         images,
         additive,
       )

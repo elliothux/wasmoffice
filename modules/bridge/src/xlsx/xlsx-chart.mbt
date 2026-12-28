@@ -37,12 +37,7 @@ let chart_handlers : Map[
 ] = {
   "getXlsxChart": (context, session, input) => {
     let command : @proto.XlsxSheetProfileRequest = @common.request(input)
-    session.charts(
-      command.revision.value,
-      command.sheet,
-      context.probe,
-      Map([]),
-    )
+    session.charts(command.revision.value, command.sheet, context.probe)
   },
   "insertXlsxChart": (context, session, input) => {
     guard input is { "settings": settings_json, .. } else {
@@ -59,7 +54,6 @@ let chart_handlers : Map[
       command.width.value,
       command.height.value,
       context.probe,
-      Map([]),
     )
   },
   "setXlsxChart": (context, session, input) => {
@@ -76,7 +70,6 @@ let chart_handlers : Map[
       command.id,
       settings,
       context.probe,
-      Map([]),
     )
   },
   "setXlsxChartColor": (context, session, input) => {
@@ -89,7 +82,6 @@ let chart_handlers : Map[
       command.point.value.map(index => index.value),
       command.color.value,
       context.probe,
-      Map([]),
     )
   },
   "insertRangeXlsxChart": (context, session, input) => {
@@ -103,7 +95,6 @@ let chart_handlers : Map[
       command.width.value,
       command.height.value,
       context.probe,
-      Map([]),
     )
   },
   "frameXlsxChart": (context, session, input) => {
@@ -118,7 +109,6 @@ let chart_handlers : Map[
       frame.name,
       frame.description,
       context.probe,
-      Map([]),
     )
   },
   "deleteXlsxChart": (context, session, input) => {
@@ -128,7 +118,6 @@ let chart_handlers : Map[
       command.sheet,
       command.id,
       context.probe,
-      Map([]),
     )
   },
 }

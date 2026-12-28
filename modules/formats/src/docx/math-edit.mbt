@@ -169,7 +169,6 @@ fn Session::edit_inline_math(
   content : @layout.DrawingContent,
   plain~ : Bool,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   format? : CharacterFormat,
   display~ : Bool = false,
@@ -317,12 +316,7 @@ fn Session::edit_inline_math(
     }
     (candidate, [paragraph])
   }
-  let layout = @layout.paginate(
-    probe,
-    self.flow_from(candidate),
-    profile,
-    images,
-  )
+  let layout = @layout.paginate(probe, self.flow_from(candidate), images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Math editing requires a complete layout",
@@ -362,7 +356,6 @@ pub fn Session::edit_math_fraction(
   numerator : String,
   denominator : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   format? : CharacterFormat,
 ) -> Json raise @failure.Failure {
@@ -378,7 +371,6 @@ pub fn Session::edit_math_fraction(
     ),
     probe~,
     plain=true,
-    profile~,
     images~,
     format?,
   )
@@ -395,7 +387,6 @@ pub fn Session::edit_math_script(
   subscript : String,
   superscript : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   format? : CharacterFormat,
 ) -> Json raise @failure.Failure {
@@ -423,7 +414,6 @@ pub fn Session::edit_math_script(
     ),
     probe~,
     plain=true,
-    profile~,
     images~,
     format?,
   )

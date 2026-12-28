@@ -219,7 +219,6 @@ pub fn PdfSession::create_field(
   id : String,
   spec : PdfFieldDesign,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   let page = self.page(id)
@@ -495,7 +494,6 @@ pub fn PdfSession::create_field(
             page,
             text,
             supplied,
-            profile,
             font_identity~,
           )
           tx.objects[number] = tx
@@ -503,13 +501,7 @@ pub fn PdfSession::create_field(
             .with_entry(pdf_name("AP"), dict([("N", appearance)]))
         }
       } else {
-        tx.fill_option_field(
-          field,
-          spec.value,
-          supplied,
-          profile,
-          font_identity~,
-        )
+        tx.fill_option_field(field, spec.value, supplied, font_identity~)
       }
       let ap = raw(raw(tx.object(widgets[0].0), "AP"), "N")
       guard ap is PdfIndirect(apNumber) else {

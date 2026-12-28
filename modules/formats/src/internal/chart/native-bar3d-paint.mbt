@@ -5,7 +5,6 @@ fn NativeBar3d::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   visible : @layout.ChartVisibility?,
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   source.validate_sources()
@@ -65,21 +64,15 @@ fn NativeBar3d::paint(
       line_tick(low + i.to_double() * step).to_string(),
       self.value.text,
       probe,
-      profile,
     )
   })
   let categories = data.categories.map(text => {
-    line_label(text, self.category.text, probe, profile)
+    line_label(text, self.category.text, probe)
   })
   let legend_labels = self.legend
     .map(legend => {
       data.series.map(series => {
-        line_label(
-          series.name,
-          circular_text_style(legend.text),
-          probe,
-          profile,
-        )
+        line_label(series.name, circular_text_style(legend.text), probe)
       })
     })
     .unwrap_or([])
@@ -88,8 +81,8 @@ fn NativeBar3d::paint(
   }
   let label_height = labels.fold(init=0.0, (a, b) => a.max(b.height))
   let category_height = categories.fold(init=0.0, (a, b) => a.max(b.height))
-  let value_gap = line_offset(self.value.text, probe, profile)
-  let category_gap = line_offset(self.category.text, probe, profile)
+  let value_gap = line_offset(self.value.text, probe)
+  let category_gap = line_offset(self.category.text, probe)
   let marker = self.legend
     .map(legend => circular_text_style(legend.text).size * 0.2 * 72 / 25.4)
     .unwrap_or(0)
@@ -101,9 +94,7 @@ fn NativeBar3d::paint(
   }
   let title_height = fn(title : NativeLineTitle?) raise @failure.Failure {
     title
-    .map(title => {
-      line_value_label(title.text, title.style, probe, profile).height + 2.88
-    })
+    .map(title => line_value_label(title.text, title.style, probe).height + 2.88)
     .unwrap_or(0)
   }
   let title_width = title_height(self.value.title) +
@@ -491,7 +482,7 @@ fn NativeBar3d::paint(
       }
     }
     for i, series in data.series {
-      let label = line_label(series.name, axis.text, probe, profile)
+      let label = line_label(series.name, axis.text, probe)
       let p = point(
         plot.x + plot.width,
         plot.y + plot.height,
@@ -512,7 +503,6 @@ fn NativeBar3d::paint(
         p.0,
         p.1 + category_height + category_gap,
         probe,
-        profile,
         frame=Some((width, height)),
       )
     }
@@ -527,17 +517,11 @@ fn NativeBar3d::paint(
       point(plot.x + plot.width / 2, title_y, 0).0,
       title_y,
       probe,
-      profile,
     )
   }
   if self.value.title is Some(title) {
     let label_width = value_label_right - value_label_left
-    let caption_height = line_value_label(
-        title.text,
-        title.style,
-        probe,
-        profile,
-      ).widths[0] +
+    let caption_height = line_value_label(title.text, title.style, probe).widths[0] +
       (1 + 2 * 1.016) * 72 / 25.4
     let title_x = if self.perspective == 0 {
       text_margin + 4.4 * 2.88 / 2
@@ -561,7 +545,6 @@ fn NativeBar3d::paint(
       title_x,
       title_y,
       probe,
-      profile,
     )
   }
   if self.legend is Some(legend) {

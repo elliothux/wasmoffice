@@ -249,7 +249,6 @@ pub fn Session::set_character_format(
   selection : Selection,
   patch : CharacterFormat,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.apply_format(
@@ -258,7 +257,6 @@ pub fn Session::set_character_format(
     patch,
     ParagraphFormat::new(),
     probe?,
-    profile~,
     images?,
   )
 }

@@ -3,7 +3,7 @@ priv struct ChartTiles {
   sheet : String
   probe : @layout.TextProbe
   fonts : Int32
-  profile : Map[String, String]
+  font_epoch : Int32
   scale : Double?
   objects : Array[SheetObject]
   generation : Int32
@@ -16,17 +16,17 @@ fn Session::chart_tiles(
   self : Session,
   sheet : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   scale : Double?,
   objects : Array[SheetObject],
 ) -> ChartTiles raise @failure.Failure {
   let cache = self.read_cache()
   let fonts = probe.font_info().length()
+  let font_epoch = probe.font_epoch()
   if cache.chart_tiles is Some(tiles) &&
     tiles.sheet == sheet &&
     physical_equal(tiles.probe, probe) &&
     tiles.fonts == fonts &&
-    tiles.profile == profile &&
+    tiles.font_epoch == font_epoch &&
     tiles.scale == scale &&
     physical_equal(tiles.objects, objects) {
     return tiles
@@ -35,7 +35,7 @@ fn Session::chart_tiles(
     sheet,
     probe,
     fonts,
-    profile: profile.copy(),
+    font_epoch,
     scale,
     objects,
     generation: self.grid_id,

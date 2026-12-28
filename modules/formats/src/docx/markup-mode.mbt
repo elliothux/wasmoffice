@@ -16,7 +16,6 @@ fn Session::paste_markup_fragment(
   fragment : String,
   mode : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Json raise @failure.Failure {
   check_markup_mode(mode)
@@ -26,7 +25,6 @@ fn Session::paste_markup_fragment(
       selection,
       fragment,
       probe,
-      profile,
       images~,
     )
   }
@@ -51,7 +49,6 @@ fn Session::paste_markup_fragment(
         @layout.paginate(
           probe,
           self.flow_from(prepared.document),
-          profile,
           images.unwrap_or_else(() => @layout.Images::new()),
         ),
       )
@@ -163,7 +160,6 @@ fn Session::paste_markup_fragment(
     selection,
     tree.standalone_markup(candidate, body),
     probe,
-    profile,
     images~,
   )
 }

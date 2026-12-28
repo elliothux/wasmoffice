@@ -123,7 +123,6 @@ fn Session::merge_shapes(
   self : Session,
   operation : @layout.PathBoolean,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let slide = self.current()
   let objects = self.transform_objects(action="delete")
@@ -239,7 +238,7 @@ fn Session::merge_shapes(
     anchor: 0,
     focus: 0,
   }
-  self.commit(candidate, edit, selection, probe~, profile~)
+  self.commit(candidate, edit, selection, probe~)
   self.object_sequence = next
   self.query()
 }

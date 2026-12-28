@@ -23,9 +23,7 @@ fn validate_math_style(style : TextStyle) -> Unit raise @failure.Failure {
 fn TextProbe::math_font_index(
   self : TextProbe,
   style : TextStyle,
-  profile : Map[String, String],
 ) -> Int32 raise @failure.Failure {
-  ignore(profile)
   guard self.resolve_font_identity(style.font, language=style.language)
     is Some(identity) else {
     @failure.reject(

@@ -600,7 +600,6 @@ pub fn TextProbe::text_block(
   self : TextProbe,
   text : String,
   style : TextStyle,
-  profile : Map[String, String],
   width : Double,
   wrap : Bool,
   justify~ : Bool = false,
@@ -609,7 +608,6 @@ pub fn TextProbe::text_block(
   self.span_block(
     [{ node: 0, text, style, drawing: None, field: "", }],
     style.size,
-    profile,
     width,
     wrap,
     justify~,
@@ -626,7 +624,6 @@ pub fn TextProbe::span_block(
   self : TextProbe,
   spans : Array[Span],
   nominal_size : Double,
-  profile : Map[String, String],
   width : Double,
   wrap : Bool,
   justify~ : Bool = false,
@@ -683,7 +680,7 @@ pub fn TextProbe::span_block(
     marker: None,
     readOnlyReason: "",
   }
-  let cache = ParagraphCache::new(self, profile)
+  let cache = ParagraphCache::new(self)
   let key = if paragraph.finite_geometry() {
     Some({
       source: Block(
@@ -693,7 +690,7 @@ pub fn TextProbe::span_block(
         distributed,
       ),
       width: width.reinterpret_as_uint64(),
-      profile: cache.profile,
+      fontEpoch: cache.fontEpoch,
       startOffset: 0,
       baseLevel: None,
       inTable: false,
@@ -711,9 +708,9 @@ pub fn TextProbe::span_block(
     return block.copy_geometry()
   }
   let available = if wrap { width } else { 1000000000.0 }
-  let measured = paragraph_lines(self, paragraph, profile, available, cell~) catch {
+  let measured = paragraph_lines(self, paragraph, available, cell~) catch {
     Failure(code="layout-overflow", ..) =>
-      paragraph_lines(self, paragraph, profile, 1000000000.0, cell~)
+      paragraph_lines(self, paragraph, 1000000000.0, cell~)
     error => raise error
   }
   let lines : Array[Array[PositionedPrimitive]] = []

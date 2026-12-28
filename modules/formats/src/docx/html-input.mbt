@@ -300,18 +300,15 @@ pub fn Session::paste_html(
   selection : Selection,
   html : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images~ : @layout.Images? = None,
   mode~ : String = "source",
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_document_protection()
   let fragment = self.html_fragment(html, mode, available=() => {
-    self.markup_area(selection, mode, probe, profile, images)
+    self.markup_area(selection, mode, probe, images)
   })
-  self.paste_markup_fragment(
-    revision, selection, fragment, mode, probe, profile, images,
-  )
+  self.paste_markup_fragment(revision, selection, fragment, mode, probe, images)
 }
 
 ///|

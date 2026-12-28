@@ -5,13 +5,12 @@ fn measure_math_matrix(
   rows : ReadOnlyArray[ReadOnlyArray[MathBox?]],
   style : TextStyle,
   probe : TextProbe,
-  profile : Map[String, String],
   paths : Ref[Int32],
 ) -> MathBox raise @failure.Failure {
   let placeholder = if rows
     .iter()
     .any(row => row.iter().any(cell => cell is None)) {
-    Some(MathExpression::Text("⬚").measure(style, probe, profile, paths))
+    Some(MathExpression::Text("⬚").measure(style, probe, paths))
   } else {
     None
   }
@@ -57,7 +56,7 @@ fn measure_math_matrix(
       height += minimum_gap.max(interval - descents[r] - ascents[r + 1])
     }
   }
-  let index = probe.math_font_index(style, profile)
+  let index = probe.math_font_index(style)
   let ascent = if base == "top" || boxes.length() == 1 {
     ascents[0]
   } else if base == "bottom" {

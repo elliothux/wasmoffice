@@ -46,7 +46,7 @@ pub struct Metafile {
 ///   assert_eq(file.image_keys(), ["pixel"])
 ///   let probe = @layout.TextProbe::new()
 ///   defer probe.close()
-///   assert_eq(file.positioned(20, 20, probe, Map([])).length(), 5)
+///   assert_eq(file.positioned(20, 20, probe).length(), 5)
 /// }
 /// ```
 pub fn Metafile::new(
@@ -327,7 +327,6 @@ fn Metafile::prepare(
   self : Metafile,
   frame : DrawingFrame,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> DrawingFrame raise @failure.Failure {
   let primitives : Array[PositionedPrimitive] = []
   for command in self.commands {
@@ -347,7 +346,6 @@ fn Metafile::prepare(
           ),
         )
       Label(text) => {
-        ignore(profile)
         let primary = probe.font_index(
           probe.resolve_font_identity(text.font).unwrap_or(text.font),
         )
@@ -442,7 +440,6 @@ pub fn Metafile::positioned(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
   let frame : DrawingFrame = {
     width,
@@ -452,7 +449,7 @@ pub fn Metafile::positioned(
     content: Metafile(self),
   }
   frame.validate()
-  let ready = self.prepare(frame, probe, profile)
+  let ready = self.prepare(frame, probe)
   let out = []
   if ready.content is Metafile(file) {
     file.paint(

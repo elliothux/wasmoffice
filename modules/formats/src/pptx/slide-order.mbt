@@ -244,12 +244,11 @@ pub fn Session::edit_slides(
   slide : String,
   change : SlideEdit,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
   if !self.slides.any(item => item.tree.part == slide) {
-    return self.edit_source(slide, change, probe, profile)
+    return self.edit_source(slide, change, probe)
   }
   let index = self.index(slide)
   let reason = if change is Background(_) ||
@@ -299,9 +298,9 @@ pub fn Session::edit_slides(
           "missing-font", "Theme font editing requires a font probe and profile",
         )
       }
-      return self.set_theme_font(kind, script, font, probe, profile)
+      return self.set_theme_font(kind, script, font, probe)
     }
-    ApplyLayout(id) => return self.apply_layout(index, id, probe?, profile~)
+    ApplyLayout(id) => return self.apply_layout(index, id, probe?)
     AddLayout
     | CopyLayout
     | DeleteLayout
@@ -320,7 +319,6 @@ pub fn Session::edit_slides(
         ),
         reset=true,
         probe?,
-        profile~,
       )
     Notes(text) => return self.set_notes(index, text)
     FirstSlideNumber(number) => {
@@ -329,7 +327,7 @@ pub fn Session::edit_slides(
           "missing-font", "Slide numbering requires a font probe and profile",
         )
       }
-      return self.set_first_slide_number(number, probe, profile)
+      return self.set_first_slide_number(number, probe)
     }
     Footer(content, all) => {
       guard probe is Some(probe) else {
@@ -337,7 +335,7 @@ pub fn Session::edit_slides(
           "missing-font", "Footer editing requires a font probe and profile",
         )
       }
-      return self.set_footer(index, content, all, probe, profile)
+      return self.set_footer(index, content, all, probe)
     }
     AddSlide | CopySlide => self.add_slide(index, copy=change is CopySlide)
     DeleteSlide => self.delete_slides([self.slides[index].tree.part])

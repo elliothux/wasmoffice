@@ -190,7 +190,6 @@ fn check_table_layout(
   flow : @layout.Flow,
   model : @layout.Table,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Unit raise @failure.Failure {
   guard model.rows.flatten().flatten().all(p => p.readOnlyReason.is_empty()) else {
@@ -219,18 +218,16 @@ fn check_table_layout(
       let layout = @layout.paginate(
         probe,
         flow,
-        profile,
         images.unwrap_or_else(() => @layout.Images::new()),
       )
       let fitted = model.fit_widths(
         probe,
-        profile,
         column_width_in(flow, layout, table_start_position(model)),
       )
       check_margin_layout({ ..fitted, autoFit: false, }, page)
       return
     }
-    let fitted = model.fit_widths(probe, profile, columns.width(page))
+    let fitted = model.fit_widths(probe, columns.width(page))
     check_margin_layout({ ..fitted, autoFit: false, }, page)
     ignore(
       @layout.paginate(
@@ -248,7 +245,6 @@ fn check_table_layout(
           differentFirst: false,
           differentEven: false,
         },
-        profile,
         images.unwrap_or_else(() => @layout.Images::new()),
       ),
     )
@@ -317,7 +313,6 @@ fn Session::commit_table_structure(
   column : Int32,
   whole : Bool,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
   tracking~ : Bool = false,
 ) -> Json raise @failure.Failure {
@@ -357,7 +352,7 @@ fn Session::commit_table_structure(
   let affected = grid.model.rows.flatten().flatten().map(p => p.id)
   if !whole {
     let model = result.tables.iter().find_first(t => t.id == table).unwrap()
-    check_table_layout(result, model, probe, profile, images)
+    check_table_layout(result, model, probe, images)
     affected.append(model.rows.flatten().flatten().map(p => p.id))
   }
   let position = table_position(target)

@@ -904,7 +904,6 @@ pub fn DocxDiffSession::diff_geometry(
   left_session : Session,
   left_layout : @layout.Layout,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard !self.closed else {
     @failure.reject("closed-session", "Diff session is closed")
@@ -938,7 +937,6 @@ pub fn DocxDiffSession::diff_geometry(
         @layout.paginate(
           forked,
           rflow,
-          profile,
           images,
           source_versions=false,
           share_geometry=true,

@@ -4,9 +4,8 @@ fn measure_math_fraction(
   denominator : MathBox,
   style : TextStyle,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> MathBox raise @failure.Failure {
-  let index = probe.math_font_index(style, profile)
+  let index = probe.math_font_index(style)
   let (ascent, descent) = probe.line_metrics(index, style.size)
   let height = ascent + descent
   let axis = 0.6 * probe.math_glyph_height(index, 0x2217, style.size)

@@ -143,7 +143,6 @@ fn Session::write_chart(
   source : String,
   placement : (Double, Double, Double, Double)?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   fill~ : Bool = false,
   hole_size~ : Int32? = None,
   legend~ : String? = None,
@@ -392,7 +391,7 @@ fn Session::write_chart(
   let chart = slide.object(identity).chart.unwrap_or_else(() => {
     @failure.reject("invalid-chart", slide.object(identity).diagnostic)
   })
-  ignore(chart.paint(width, height, probe, profile))
+  ignore(chart.paint(width, height, probe))
   self.commit_page(
     slide,
     edits,
@@ -413,7 +412,6 @@ fn Session::write_chart(
       Map([])
     },
     probe~,
-    profile~,
   )
   if target is None && slot is None {
     self.object_sequence = number(id, 1, 4294967295).to_int64() + 1

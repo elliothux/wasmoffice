@@ -246,10 +246,10 @@ fn Session::sheet_rename_reason(
       }
       let root = tree.root("worksheet")
       if pictures && tree.one(root.id, "drawing") is Some(_) {
-        guard self.font_context is Some((probe, profile)) else {
+        guard self.font_context is Some(probe) else {
           return "Measure worksheet picture anchors with an explicit font profile before structural editing"
         }
-        self.check_sheet_pictures(sheet, probe, profile, charts~)
+        self.check_sheet_pictures(sheet, probe, charts~)
       }
       ignore(read_filter(sheet, tree~))
       self.check_sort_metadata(tree)

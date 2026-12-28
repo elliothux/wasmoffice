@@ -474,7 +474,6 @@ pub fn PdfSession::set_field(
   id : String,
   value : Json,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   pdf_bound(self.budget, () => {
@@ -485,7 +484,7 @@ pub fn PdfSession::set_field(
       @failure.reject("protected-content", field.reason)
     }
     if field.kind == "radio" || field.kind == "choice" || field.kind == "list" {
-      tx.fill_option_field(field, value, supplied, profile)
+      tx.fill_option_field(field, value, supplied)
     } else if field.kind == "checkbox" {
       guard value is (True | False) else {
         @failure.reject("invalid-operation", "Checkbox requires a boolean")
@@ -525,7 +524,6 @@ pub fn PdfSession::set_field(
           self.page(page),
           text,
           supplied,
-          profile,
         )
         tx.objects[number] = tx
           .object(number)

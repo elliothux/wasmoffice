@@ -64,7 +64,6 @@ fn Context::ink_operation(
         page,
         ink_stroke(request),
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     "erase" => {

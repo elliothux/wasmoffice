@@ -14,7 +14,6 @@ priv struct MeasuredMarker {
 fn TextProbe::paragraph_marker(
   self : TextProbe,
   paragraph : Paragraph,
-  profile : Map[String, String],
   available : Double,
   missing_glyphs~ : Bool = false,
 ) -> MeasuredMarker? raise @failure.Failure {
@@ -56,7 +55,6 @@ fn TextProbe::paragraph_marker(
     }.validate()
     None
   } else {
-    ignore(profile)
     guard self.resolve_font_identity(style.font, language=style.language)
       is Some(identity) else {
       @failure.reject(

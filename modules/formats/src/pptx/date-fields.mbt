@@ -175,7 +175,6 @@ pub fn Session::set_date_time(
   revision : Int32,
   value : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -199,7 +198,7 @@ pub fn Session::set_date_time(
         guard object.geometry is Some(geometry) else {
           @failure.reject("layout-overflow", "Missing date field geometry")
         }
-        let (_, _, reason, _) = fit_text(object, geometry, probe, profile)
+        let (_, _, reason, _) = fit_text(object, geometry, probe)
         guard reason.is_empty() else {
           @failure.reject("layout-overflow", reason)
         }

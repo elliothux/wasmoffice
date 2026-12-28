@@ -6,7 +6,6 @@ fn render_standard_widget_appearance(
   page : SourcePage,
   text : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> @syntax.PdfObject raise {
   let probe = @layout.TextProbe::new(embedded_faces=true)
   defer probe.close()
@@ -18,7 +17,6 @@ fn render_standard_widget_appearance(
     text,
     probe,
     supplied,
-    profile,
     strict=true,
   )
   tx.add(result)
@@ -30,7 +28,6 @@ fn PdfSession::set_standard_text_field(
   field : FormField,
   value : Json,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   guard value is String(text) else {
     @failure.reject("invalid-operation", "Text field requires a string")
@@ -53,7 +50,6 @@ fn PdfSession::set_standard_text_field(
         self.page(page_id),
         text,
         supplied,
-        profile,
       )
       tx.objects[number] = widget.with_entry(
         pdf_name("AP"),
@@ -73,23 +69,18 @@ fn apply_pdf_field_value(
   field : FormField,
   value : Json,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   guard field.reason.is_empty() else {
     @failure.reject("protected-content", field.reason)
   }
   if field.kind == "text" {
-    ignore(
-      session.set_field(session.revision, field.id, value, supplied, profile),
-    ) catch {
+    ignore(session.set_field(session.revision, field.id, value, supplied)) catch {
       @failure.Failure(code="missing-font", ..) =>
-        session.set_standard_text_field(field, value, supplied, profile)
+        session.set_standard_text_field(field, value, supplied)
       error => raise error
     }
   } else {
-    ignore(
-      session.set_field(session.revision, field.id, value, supplied, profile),
-    )
+    ignore(session.set_field(session.revision, field.id, value, supplied))
   }
 }
 
@@ -325,7 +316,6 @@ pub fn PdfTemplatePlan::generate(
   check_pdf_template_writable(session)
   let probe = @layout.TextProbe::new()
   defer probe.close()
-  let profile : Map[String, String] = Map([])
   let expected : Array[(String, String, String, Json)] = []
   for idx, binding in self.bindings {
     ctx.spend_unit()
@@ -382,7 +372,7 @@ pub fn PdfTemplatePlan::generate(
       session.pages,
       effective_missing,
     )
-    apply_pdf_field_value(session, field, target_value, probe, profile) catch {
+    apply_pdf_field_value(session, field, target_value, probe) catch {
       @failure.Failure(code~, message~, ..) =>
         pdf_template_reject(code, message, part, offset=idx, anchor~)
     }

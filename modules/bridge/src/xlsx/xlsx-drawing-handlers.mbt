@@ -10,7 +10,6 @@ let drawing_handlers : Map[
       command.sheet,
       command.objectId,
       context.probe,
-      Map([]),
     )
   },
   "drawingFragmentImageXlsx": (context, session, input) => {
@@ -34,7 +33,6 @@ let drawing_handlers : Map[
       command.sheet,
       command.fragment,
       context.probe,
-      Map([]),
       images=context.images,
     )
   },
@@ -67,7 +65,6 @@ let drawing_handlers : Map[
       command.id,
       command.rotation.value,
       context.probe,
-      Map([]),
     )
   },
   "drawingGestureXlsx": (context, session, input) => {
@@ -85,7 +82,6 @@ let drawing_handlers : Map[
       command.dy.value,
       command.commit,
       context.probe,
-      Map([]),
       images=context.images,
       viewport=xlsx_drawing_viewport(input),
       rotation=command.rotation.map(angle => angle.value),
@@ -106,7 +102,6 @@ let drawing_handlers : Map[
       command.additive,
       command.commit,
       context.probe,
-      Map([]),
       images=context.images,
       save_scene=bytes => context.output.add(bytes),
     )
@@ -124,19 +119,13 @@ let drawing_handlers : Map[
       command.y.value,
       command.commit,
       context.probe,
-      Map([]),
       images=context.images,
       save_scene=bytes => context.output.add(bytes),
     )
   },
   "picturesXlsx": (context, session, input) => {
     let command : @proto.XlsxSheetProfileRequest = @common.request(input)
-    session.pictures(
-      command.revision.value,
-      command.sheet,
-      context.probe,
-      Map([]),
-    )
+    session.pictures(command.revision.value, command.sheet, context.probe)
   },
   "pictureResourceXlsx": (context, session, input) => {
     let command : @proto.PictureResourceXlsxRequest = @common.request(input)
@@ -219,7 +208,6 @@ let drawing_handlers : Map[
       command.height.value,
       context.inputs.read(command.bytes.slot, @model.ImageInputBytes),
       context.probe,
-      Map([]),
       name=command.name,
       description=command.description,
       images=context.images,
@@ -233,7 +221,6 @@ let drawing_handlers : Map[
       command.id,
       context.inputs.read(command.bytes.slot, @model.ImageInputBytes),
       context.probe,
-      Map([]),
       images=context.images,
     )
   },
@@ -254,7 +241,6 @@ let drawing_handlers : Map[
       settings.name,
       settings.description,
       context.probe,
-      Map([]),
       crop=picture_crop_values(settings.crop),
     )
   },
@@ -265,7 +251,6 @@ let drawing_handlers : Map[
       command.sheet,
       command.id,
       context.probe,
-      Map([]),
     )
   },
 }

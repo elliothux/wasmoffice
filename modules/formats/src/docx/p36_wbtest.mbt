@@ -71,7 +71,6 @@ test "p36 docx outline, scope reading, deterministic audit, and batch trackingAu
     "ai-fix",
     cmds,
     probe,
-    Map([]),
     tracking_author=Some("AI Assistant"),
     tracking_date=Some("2026-12-23T00:00:00Z"),
   )

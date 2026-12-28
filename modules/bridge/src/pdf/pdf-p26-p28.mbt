@@ -14,7 +14,6 @@ let p26_p28_handlers : Map[
     })
     let transparent = command.transparent.unwrap_or(false)
     let strict_fonts = command.strictFonts.unwrap_or(false)
-    let profile : Map[String, String] = Map([])
     let max_image_bytes = command.maxImageBytes.map(v => v.value)
     let max_scene_bytes = command.maxSceneBytes.map(v => v.value)
     let defer_flate_decode = command.deferFlateDecode.unwrap_or(false)
@@ -24,7 +23,6 @@ let p26_p28_handlers : Map[
       transparent~,
       strict_fonts~,
       probe=context.probe,
-      profile~,
       images=context.images,
       max_image_bytes?,
       max_scene_bytes?,

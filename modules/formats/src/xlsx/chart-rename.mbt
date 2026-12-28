@@ -15,14 +15,14 @@ fn Session::sheet_chart_references(
     if self.picture_drawing(sheet) is None {
       continue
     }
-    guard self.font_context is Some((probe, profile)) else {
+    guard self.font_context is Some(probe) else {
       @failure.reject(
         "missing-font", "Measure worksheet drawings before renaming",
       )
     }
     let objects = self.sheet_objects(
       sheet,
-      self.resolved_dimensions(sheet, probe, profile),
+      self.resolved_dimensions(sheet, probe),
     )
     for object in objects {
       guard object.chart is Some((part, _)) && !seen.contains(part) else {

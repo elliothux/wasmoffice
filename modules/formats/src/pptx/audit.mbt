@@ -66,7 +66,6 @@ pub fn Session::audit(
   revision : Int32,
   slide_id~ : String? = None,
   probe~ : @layout.TextProbe? = None,
-  profile~ : Map[String, String] = Map([]),
   max_findings~ : Int32 = 256,
   max_objects~ : Int32 = 4096,
   max_bytes~ : Int32 = 524288,
@@ -185,7 +184,7 @@ pub fn Session::audit(
       if !text_val.is_empty() && geom.width > 0.0 && geom.height > 0.0 {
         let measured_height = match probe {
           Some(p) => {
-            let (_lines, height) = measure_text(obj, geom, p, profile, 1.0) catch {
+            let (_lines, height) = measure_text(obj, geom, p, 1.0) catch {
               _ => ([], 0.0)
             }
             height

@@ -5,7 +5,6 @@ fn NativeBubble::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   visible : @layout.ChartVisibility?,
   after_bar3d : Bool,
   print : Bool,
@@ -114,7 +113,7 @@ fn NativeBubble::paint(
     numeric_categories: true,
   }
   let painted = display.paint(
-    source, width, height, probe, profile, visible, after_bar3d, print,
+    source, width, height, probe, visible, after_bar3d, print,
   )
   if print {
     painted

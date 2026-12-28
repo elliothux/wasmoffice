@@ -20,7 +20,6 @@ fn measure_text(
   object : Object,
   geometry : Geometry,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   scale : Double,
   missing_glyphs~ : Bool = false,
 ) -> (Array[@layout.Line], Double) raise @failure.Failure {
@@ -43,7 +42,6 @@ fn measure_text(
     }
     let measured = probe.paragraph_lines(
       flow,
-      profile,
       layout_width,
       object.body.wrap,
       baseLevel=if paragraph.rtl { 1 } else { 0 },
@@ -55,7 +53,6 @@ fn measure_text(
         measured[0],
         flow,
         probe,
-        profile,
       )
       // Native paragraphs merge adjacent gaps; percentages use natural text height.
       top += (paragraph.before.points(
@@ -66,9 +63,7 @@ fn measure_text(
     for line in measured {
       let left = line.x + object.body.left
       // Native presentations normalize each font before combining line extents.
-      let (ascent, descent) = presentation_text_metrics(
-        line, flow, probe, profile,
-      )
+      let (ascent, descent) = presentation_text_metrics(line, flow, probe)
       let height = presentation_line_height(line, ascent + descent, spacing)
       let advance = match spacing {
         Auto(value) => height * value / 240
@@ -91,8 +86,7 @@ fn measure_text(
         natural_baseline * height / line.height
       }
       let baseline_shift = if spacing is Exact(_) {
-        presentation_exact_baseline(line, flow, probe, profile) -
-        natural_baseline
+        presentation_exact_baseline(line, flow, probe) - natural_baseline
       } else {
         // Negative automatic line gaps shift the whole baseline.
         let baseline = if advance > height {
@@ -160,7 +154,6 @@ fn measure_text(
         measured.last().unwrap(),
         flow,
         probe,
-        profile,
       )
       previous_after = paragraph.after.points(
         presentation_line_height(
@@ -187,7 +180,6 @@ fn fit_text(
   object : Object,
   geometry : Geometry,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   recalculate~ : Bool = false,
   missing_glyphs~ : Bool = false,
 ) -> (Array[@layout.Line], Double, String, @layout.Matrix) raise @failure.Failure {
@@ -212,7 +204,6 @@ fn fit_text(
     object,
     geometry,
     probe,
-    profile,
     scale,
     missing_glyphs~,
   ) catch {
@@ -223,7 +214,6 @@ fn fit_text(
         { ..object, body: { ..object.body, wrap: false, }, },
         geometry,
         probe,
-        profile,
         scale,
         missing_glyphs~,
       )
@@ -253,7 +243,6 @@ fn fit_text(
         candidate,
         geometry,
         probe,
-        profile,
         trial,
         missing_glyphs~,
       ) catch {

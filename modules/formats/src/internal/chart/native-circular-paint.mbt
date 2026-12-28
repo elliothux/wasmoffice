@@ -3,18 +3,17 @@ fn circular_text(
   text : String,
   style : @layout.TextStyle,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> @layout.TextBlock raise @failure.Failure {
   if !text.contains("\n") {
-    return line_label(text, style, probe, profile)
+    return line_label(text, style, probe)
   }
-  let block = probe.text_block(text, style, profile, 14400, false)
+  let block = probe.text_block(text, style, 14400, false)
   {
     ..block,
     widths: text
     .split("\n")
     .to_array()
-    .map(line => line_label(line.to_owned(), style, probe, profile).widths[0]),
+    .map(line => line_label(line.to_owned(), style, probe).widths[0]),
   }
 }
 
@@ -133,7 +132,6 @@ fn NativeCircular::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   visible : @layout.ChartVisibility?,
   after_bar3d : Bool,
   print : Bool,
@@ -194,7 +192,6 @@ fn NativeCircular::paint(
           },
           legend.text,
           probe,
-          profile,
         )
       })
     })
@@ -242,7 +239,7 @@ fn NativeCircular::paint(
     )
   }
   let title = self.title.map(pair => {
-    let block = circular_text(pair.0, pair.1, probe, profile)
+    let block = circular_text(pair.0, pair.1, probe)
     let left = (width - block.widths[0] - 2.25 * 72 / 25.4) / 2 +
       1.016 * 72 / 25.4
     (block, left)
@@ -352,7 +349,6 @@ fn NativeCircular::paint(
           fields.join(labels.separator),
           labels.text,
           probe,
-          profile,
         )
         // Native label bounds include the content-width guard and fixed body insets.
         let w = block.widths.fold(init=0.0, (a, b) => a.max(b)) +

@@ -213,7 +213,6 @@ fn Context::edit_picture_command(
           command.drawing.value,
           command.handle.value,
           probe=self.probe,
-          profile=Map([]),
           images=self.images,
         )
       }
@@ -286,7 +285,6 @@ fn Context::edit_picture_command(
         command.height.value,
         command.crop.map(value => value.value),
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     }
@@ -335,7 +333,6 @@ fn Context::position_drawing(
     anchor,
     target?=drawing.target.map(position_value),
     probe=self.probe,
-    profile=Map([]),
     images=self.images,
   )
 }

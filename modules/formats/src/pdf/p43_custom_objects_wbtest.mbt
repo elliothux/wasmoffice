@@ -189,18 +189,12 @@ test "p43 pdf custom objects lifecycle, undo/redo, save/reopen, and redaction cl
     width: 70.0,
     height: 50.0,
   }
-  let preview = reopened.preview_redaction(
-    reopened.revision,
-    [region],
-    probe,
-    Map([]),
-  )
+  let preview = reopened.preview_redaction(reopened.revision, [region], probe)
   assert_true(preview.affected.any(a => a.kind == "custom-object"))
   let (redacted_bytes, _) = reopened.export_redaction(
     reopened.revision,
     [region],
     probe,
-    Map([]),
   )
   let redacted = PdfSession::open(redacted_bytes, PdfBudget::default())
   defer redacted.close()

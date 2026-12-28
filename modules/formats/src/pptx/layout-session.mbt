@@ -2,12 +2,11 @@
 pub fn Session::layout(
   self : Session,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
 ) -> (Json, Bytes) raise @failure.Failure {
   let slide = self.current()
   let fonts = probe.font_info()
-  let font_key = Json::array([Json(profile), Json(fonts)]).stringify()
+  let font_key = Json::array([Json(probe.font_epoch()), Json(fonts)]).stringify()
   let key = Json::array([
     Json(self.revision),
     Json(slide.tree.part),
@@ -23,7 +22,6 @@ pub fn Session::layout(
     self.width,
     self.height,
     probe,
-    profile,
     self.view_tile_sizes(slide),
     cache=Some(cache),
     missing_glyphs=true,

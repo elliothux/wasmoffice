@@ -284,7 +284,7 @@ test "A-01 and B-02 ranged XLSX image render and RGBA decode propagate ranges, a
           budget,
         )
         let s = Session::open_indexed(opc, budget)
-        s.font_context = Some((probe, Map([("*", "sans")])))
+        s.font_context = Some(probe)
         Some(s)
       } catch {
         @failure.Failure(code="source-range-required", part~, offset~, ..) => {
@@ -509,7 +509,7 @@ test "A-01 large Stored sparse worksheet discovers trailing <drawing>, decodes P
   let opc = @opc.Package::open(zip, budget)
   let session = Session::open_indexed(opc, budget)
   defer session.close()
-  session.font_context = Some((probe, Map([("*", "sans")])))
+  session.font_context = Some(probe)
   let store = @layout.Images::new()
   let (meta, _scene) = session.render_sheet_target(
     "xl/worksheets/sheet1.xml",
@@ -564,7 +564,7 @@ test "A-26 sparse print pagination pumps large Deflate and Stored sheets for exa
     let opc = @opc.Package::open(zip, budget)
     let session = Session::open_indexed(opc, budget)
     defer session.close()
-    session.font_context = Some((probe, Map([("*", "sans")])))
+    session.font_context = Some(probe)
     let (meta, scene) = session.render_sheet_target(
       "xl/worksheets/sheet1.xml",
       page_1based=1,

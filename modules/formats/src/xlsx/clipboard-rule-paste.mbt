@@ -183,7 +183,7 @@ fn Session::prepare_copied_rules(
   guard compiled.reason.is_empty() else {
     @failure.reject("protected-content", compiled.reason)
   }
-  if self.font_context is Some((probe, profile)) {
+  if self.font_context is Some(probe) {
     for row in target.top..<=target.bottom {
       for column in target.left..<=target.right {
         work.spend()
@@ -205,14 +205,14 @@ fn Session::prepare_copied_rules(
           plan.calculation.values,
           work,
         )
-        let identity = profile
-          .get(style.font)
-          .unwrap_or_else(() => {
+        let identity = match probe.resolve_font_identity(style.font) {
+          Some(identity) => identity
+          None =>
             @failure.reject(
               "missing-font",
               "Missing copied conditional font: " + style.font,
             )
-          })
+        }
         ignore(probe.font_index(identity))
       }
     }

@@ -169,7 +169,6 @@ pub fn Session::edit_body_page_field(
   selection : Selection,
   field : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -210,7 +209,7 @@ pub fn Session::edit_body_page_field(
   ])
   let steps = [edit]
   let view = { ..self, document: Some(candidate), }
-  let layout = @layout.paginate(probe, view.flow(), profile, images)
+  let layout = @layout.paginate(probe, view.flow(), images)
   let changes = self.field_cache_changes(WordTree::new(candidate), [id], layout)
   let candidate = if changes.is_empty() {
     candidate
@@ -252,7 +251,6 @@ pub fn Session::update_body_page_fields(
   self : Session,
   revision : Int32,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -260,7 +258,7 @@ pub fn Session::update_body_page_fields(
   let tree = WordTree::new(original)
   ignore(self.editable_page_section(tree))
   let flow = self.flow()
-  let layout = @layout.paginate(probe, flow, profile, images)
+  let layout = @layout.paginate(probe, flow, images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Body field update requires a complete layout",

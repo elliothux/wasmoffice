@@ -15,7 +15,6 @@ priv struct ParagraphSource {
 fn prepare_paragraph(
   probe : TextProbe,
   paragraph : Paragraph,
-  profile : Map[String, String],
   available : Double,
   baseLevel? : Int32,
   inTable~ : Bool = false,
@@ -31,7 +30,7 @@ fn prepare_paragraph(
   }
   validate_tabs(paragraph.tabs)
   let marker = if startOffset == 0 {
-    probe.paragraph_marker(paragraph, profile, available, missing_glyphs~)
+    probe.paragraph_marker(paragraph, available, missing_glyphs~)
   } else {
     None
   }
@@ -70,7 +69,7 @@ fn prepare_paragraph(
     }
     let span = {
       ..span,
-      drawing: span.drawing.map(image => image.prepare_text(probe, profile)),
+      drawing: span.drawing.map(image => image.prepare_text(probe)),
     }
     guard ["baseline", "subscript", "superscript"].contains(span.style.script) &&
       ["all", "words", "none"].contains(span.style.kerning) &&
@@ -89,7 +88,6 @@ fn prepare_paragraph(
     let font = if span.drawing is Some({ anchor: None, .. }) {
       -1
     } else {
-      ignore(profile)
       guard probe.resolve_font_identity(
           span.style.font,
           language=span.style.language,

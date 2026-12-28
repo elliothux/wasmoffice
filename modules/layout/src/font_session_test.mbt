@@ -143,4 +143,16 @@ test "TextProbe resolves catalog fonts, deduplicates pending requests, supplies,
   assert_eq(fb.resolve_font_identity("Unknown"), Some("*"))
   assert_eq(fb.resolve_font_identity("Unknown|bold"), Some("*|bold"))
   assert_eq(fb.resolve_font_identity("Unknown|italic"), Some("*"))
+
+  // Strict mode rejects unknown families even without a catalog; Math prefers math face.
+  let math_probe = @layout.TextProbe::new()
+  defer math_probe.close()
+  ignore(math_probe.add_font(font, "latin"))
+  ignore(math_probe.add_font(font, "DejaVu Math TeX Gyre"))
+  assert_eq(
+    math_probe.resolve_font_identity("Cambria Math"),
+    Some("DejaVu Math TeX Gyre"),
+  )
+  math_probe.set_policy("{\"mode\":\"strict\"}")
+  assert_eq(math_probe.resolve_font_identity("Unknown Family"), None)
 }

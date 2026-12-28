@@ -153,10 +153,8 @@ fn font_resource(
   name : @pdfcore.PdfName,
   probe : @layout.TextProbe,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   diagnostics : Array[String],
 ) -> SourceFont raise {
-  ignore(profile)
   let fonts = get(document, resources, "Font")
   let object = get(
     document,

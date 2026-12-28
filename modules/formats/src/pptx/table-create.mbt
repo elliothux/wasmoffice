@@ -63,7 +63,6 @@ fn Session::insert_table(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard rows >= 1 &&
     rows <= TableRowCount &&
@@ -82,7 +81,6 @@ fn Session::insert_table(
     [object_insertion(original.tree, markup)],
     identity,
     probe,
-    profile,
   )
   self.commit(
     candidate,
@@ -96,7 +94,6 @@ fn Session::insert_table(
       focus: 0,
     },
     probe~,
-    profile~,
   )
   self.object_sequence = number(id, 1, 4294967295).to_int64() + 1
   self.query()

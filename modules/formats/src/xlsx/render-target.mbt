@@ -297,7 +297,7 @@ fn Session::render_sheet_page_target(
     self.styles.map(s => s.font),
     strict_fonts,
   )
-  guard font_res is Some((probe, eff_profile)) else {
+  guard font_res is Some(probe) else {
     @failure.reject(
       "missing-font",
       "Font context is required to render print pages",
@@ -392,7 +392,7 @@ fn Session::render_sheet_page_target(
     destinations: Map([]),
     formulas: self.formula_work(),
   }
-  let printed = self.print_sheet(index, range, probe, eff_profile, None, work)
+  let printed = self.print_sheet(index, range, probe, None, work)
   let page_count = printed.pages.length()
   guard page_1based >= 1 && page_1based <= page_count else {
     @failure.reject(
@@ -412,7 +412,6 @@ fn Session::render_sheet_page_target(
     printed.first_page + ordinal,
     work.pages,
     probe,
-    eff_profile,
   )
   guard printed.units[ordinal] + units <= 262144 else {
     @failure.reject(
@@ -697,8 +696,7 @@ pub fn Session::render_sheet_target(
     degradations.push("trailing-sheet-metadata-deferred")
   }
   let mut dimensions = match font_res {
-    Some((probe, eff_profile)) =>
-      self.resolved_dimensions(current, probe, eff_profile)
+    Some(probe) => self.resolved_dimensions(current, probe)
     None => current.dimensions.resolved(7.0, current.view.formulas)
   }
   if is_sparse {
@@ -783,7 +781,7 @@ pub fn Session::render_sheet_target(
   let visible_objects = objects.filter(o => o.visible)
   let object_primitives : Array[@layout.PositionedPrimitive] = []
   match font_res {
-    Some((probe, eff_profile)) => {
+    Some(probe) => {
       let saved = self.sheets[index]
       if saved.view.headings {
         self.sheets[index] = {
@@ -802,7 +800,6 @@ pub fn Session::render_sheet_target(
           -x0,
           -y0,
           probe,
-          eff_profile,
           false,
           width,
           conditional,
@@ -813,15 +810,7 @@ pub fn Session::render_sheet_target(
         ),
       )
       let chart_tiles = if visible_objects.any(o => o.chart is Some(_)) {
-        Some(
-          self.chart_tiles(
-            current.id,
-            probe,
-            eff_profile,
-            None,
-            visible_objects,
-          ),
-        )
+        Some(self.chart_tiles(current.id, probe, None, visible_objects))
       } else {
         None
       }
@@ -837,14 +826,7 @@ pub fn Session::render_sheet_target(
             degradations.push("uncalculated-chart:" + current.id + ":" + obj.id)
           }
           object_primitives.push(Clip(region_clip))
-          obj.paint(
-            object_primitives,
-            rect,
-            probe,
-            eff_profile,
-            view=true,
-            chart_tiles~,
-          )
+          obj.paint(object_primitives, rect, probe, view=true, chart_tiles~)
           object_primitives.push(Restore)
         }
       }
@@ -885,7 +867,7 @@ pub fn Session::render_sheet_target(
     ..object_primitives,
   ]
   let fonts = match font_res {
-    Some((probe, _)) => probe.font_info()
+    Some(probe) => probe.font_info()
     None => []
   }
   let target_json : Json = {
@@ -908,7 +890,7 @@ pub fn Session::render_sheet_target(
     primitives,
     fonts,
     images,
-    probe?=font_res.map(pair => pair.0),
+    probe?=font_res,
     trailing_metadata_complete=trailing_meta_complete,
   )
 }

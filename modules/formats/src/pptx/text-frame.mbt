@@ -126,7 +126,6 @@ fn Session::frame_objects(
   self : Session,
   change : ObjectEdit,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   guard !self.selection.objects.is_empty() else {
     @failure.reject("invalid-operation", "Select a text frame first")
@@ -299,7 +298,7 @@ fn Session::frame_objects(
     }
     let target = { ..object, body, }
     let geometry = if body.fit == "resize" {
-      resize_text_frame(target, probe, profile)
+      resize_text_frame(target, probe)
     } else {
       object.geometry.unwrap()
     }
@@ -315,7 +314,6 @@ fn Session::frame_objects(
       target,
       geometry,
       probe,
-      profile,
       recalculate=true,
     )
     guard body.fit == "none" || diagnostic.is_empty() else {

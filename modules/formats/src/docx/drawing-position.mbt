@@ -79,7 +79,6 @@ pub fn Session::set_drawing_anchor(
   anchor : @layout.DrawingAnchor?,
   target? : Position,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -88,7 +87,6 @@ pub fn Session::set_drawing_anchor(
     anchor,
     target?,
     probe?,
-    profile~,
     images?,
   )
   if prepared is Some(prepared) {
@@ -103,7 +101,6 @@ fn Session::prepare_drawing_placement(
   id : Int32,
   anchor : @layout.DrawingAnchor?,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> PreparedEdit? raise @failure.Failure {
   if anchor is Some(anchor) {
@@ -311,7 +308,7 @@ fn Session::prepare_drawing_placement(
   }
   let (candidate, xml) = document.edit_source(changes)
   ignore(self.drawing_frame(WordTree::new(candidate), id))
-  self.check_picture_layout(candidate, probe, profile, images)
+  self.check_picture_layout(candidate, probe, images)
   Some({
     edit: {
       xml: [xml],

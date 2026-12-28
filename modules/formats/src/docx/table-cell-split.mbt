@@ -84,7 +84,6 @@ fn Session::split_table_cell(
   rows : Int32,
   columns : Int32,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -135,8 +134,7 @@ fn Session::split_table_cell(
   let flow = self.flow()
   let fitted = grid.model.fit_widths(
     probe,
-    profile,
-    table_column_width(flow, grid.model, Some(probe), profile, images),
+    table_column_width(flow, grid.model, Some(probe), images),
   )
   let positions : Array[Int32] = [0]
   for width in fitted.widths {
@@ -367,5 +365,5 @@ fn Session::split_table_cell(
       xml: added.to_string(),
     })
   }
-  self.commit_table_merge(tree, grid, changes.items, probe~, profile~, images?)
+  self.commit_table_merge(tree, grid, changes.items, probe~, images?)
 }

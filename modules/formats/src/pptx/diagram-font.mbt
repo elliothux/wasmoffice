@@ -44,7 +44,6 @@ fn diagram_font_object(object : Object, size : Double) -> Object {
 fn fit_diagram_text(
   objects : Array[Object],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[Object] raise @failure.Failure {
   let sizes : Map[String, Double] = Map([])
   let maximums : Map[String, Double] = Map([])
@@ -62,11 +61,9 @@ fn fit_diagram_text(
       let candidate = diagram_font_object(object, middle.to_double())
       let fits = try {
         match font {
-          Cached(_, _) => cached_font_fits(candidate, probe, profile)
+          Cached(_, _) => cached_font_fits(candidate, probe)
           Layout(_, _, _) => {
-            let (lines, height) = measure_text(
-              candidate, geometry, probe, profile, 1,
-            )
+            let (lines, height) = measure_text(candidate, geometry, probe, 1)
             height <= geometry.height &&
             !lines.is_empty() &&
             lines.all(line => line.content_width() <= line.areaWidth + 0.01)

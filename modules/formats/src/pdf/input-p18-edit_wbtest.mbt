@@ -94,7 +94,7 @@ test "PDF P18 reflow isolates one of two calls to a shared source Form" {
   let probe = @layout.TextProbe::new()
   defer probe.close()
   let page = source.pages[0].id
-  let objects = source.objects(0, page, probe, Map([])).objects
+  let objects = source.objects(0, page, probe).objects
   assert_eq(objects.length(), 4)
   let before = objects[0]
   assert_eq(before.readOnlyReason, "")
@@ -107,11 +107,11 @@ test "PDF P18 reflow isolates one of two calls to a shared source Form" {
     foreground: true,
     role: "text",
   }
-  ignore(source.replace_source_text(0, page, before.id, spec, probe, Map([])))
+  ignore(source.replace_source_text(0, page, before.id, spec, probe))
   let saved = source.save(1)
   let reopened = PdfSession::open(saved, PdfBudget::default())
   defer reopened.close()
-  let shown = reopened.extract(0, page, probe, Map([])).text
+  let shown = reopened.extract(0, page, probe).text
   assert_true(shown.contains("Reflow"))
   assert_true(shown.contains("The first original line"))
   assert_eq(shown.split("Unchanged footer").count(), 3)
@@ -136,7 +136,7 @@ test "PDF P18 reflow preserves the original font, following text, and undo" {
   let probe = @layout.TextProbe::new()
   defer probe.close()
   let page = source.pages[0].id
-  let objects = source.objects(0, page, probe, Map([]))
+  let objects = source.objects(0, page, probe)
   assert_eq(objects.objects.length(), 2)
   let selection = objects.objects[0]
   assert_eq(selection.readOnlyReason, "")
@@ -160,7 +160,6 @@ test "PDF P18 reflow preserves the original font, following text, and undo" {
         selection.id,
         { ..spec, text: bad, },
         probe,
-        Map([]),
       )
     catch {
       @failure.Failure(code="invalid-text" | "text-overflow", ..) => ()
@@ -170,15 +169,13 @@ test "PDF P18 reflow preserves the original font, following text, and undo" {
     }
     assert_eq(source.save(0), original)
   }
-  ignore(
-    source.replace_source_text(0, page, selection.id, spec, probe, Map([])),
-  ) catch {
+  ignore(source.replace_source_text(0, page, selection.id, spec, probe)) catch {
     @failure.Failure(code~, message~, ..) => fail("\{code}: \{message}")
   }
   let updated = source.save(1)
   let reopened = PdfSession::open(updated, PdfBudget::default())
   defer reopened.close()
-  let shown = reopened.extract(0, page, probe, Map([])).text
+  let shown = reopened.extract(0, page, probe).text
   assert_true(shown.contains("Reflow"))
   assert_true(shown.contains("Unchanged footer"))
   assert_false(shown.contains("Second line"))
@@ -274,23 +271,17 @@ test "PDF P18 upstream NeedAppearances saves a populated normal stream" {
   let probe = @layout.TextProbe::new()
   defer probe.close()
   ignore(probe.add_font(@fs.read_file_to_bytes(font_path), "test-arimo"))
-  let profile = Map([("*", "test-arimo")])
   let field = source.fields()[0]
   assert_true(field.needAppearances)
   assert_eq(field.value, Json("tx annotation"))
   let widget = source.document.lookup_object_or_null(field.widgets[0].0)
   assert_true(widget_normal(source.document, widget) is PdfNull)
   let page = source.pages[0].id
-  let display = source.build_display(
-    page,
-    probe,
-    profile,
-    @layout.Images::new(),
-  )
+  let display = source.build_display(page, probe, @layout.Images::new())
   assert_true(display.displayComplete)
   display.probe.close()
   assert_eq(source.save(0), original)
-  ignore(source.set_field(0, field.id, Json("new value"), probe, profile))
+  ignore(source.set_field(0, field.id, Json("new value"), probe))
   let saved = source.save(1)
   let reopened = PdfSession::open(saved, PdfBudget::default())
   defer reopened.close()

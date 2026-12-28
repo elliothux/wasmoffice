@@ -46,10 +46,9 @@ fn Table::measure_nested(
   cache : ParagraphCache,
   probe : TextProbe,
   page : PageSetup,
-  profile : Map[String, String],
   additive : Bool,
 ) -> (Array[(Line, Double, Line)], Double, PageFrame) raise @failure.Failure {
-  let table = self.fit_widths(probe, profile, page.width)
+  let table = self.fit_widths(probe, page.width)
   table.check_grid()
   let decorations : Map[(Int32, Int32), PageFrame] = Map([])
   let (heights, cells) = table.measure_rows(
@@ -58,7 +57,6 @@ fn Table::measure_nested(
     page,
     0,
     table.rows.length() - 1,
-    profile,
     additive,
     decorations~,
   )

@@ -106,7 +106,6 @@ pub fn Session::set_cover_page(
   title : String?,
   subtitle : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -181,7 +180,7 @@ pub fn Session::set_cover_page(
       )
     }
   }
-  let layout = @layout.paginate(probe, flow, profile, images)
+  let layout = @layout.paginate(probe, flow, images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject("protected-content", "Cover page requires supported layout")
   }

@@ -241,7 +241,6 @@ fn Session::finish_adjustment(
   self : Session,
   candidate : Candidate,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Slide, @xml.Edit)? raise @failure.Failure {
   let original = self.source_slide(self.selection.slide)
   let initial = original.object(self.selection.object)
@@ -252,13 +251,7 @@ fn Session::finish_adjustment(
       None
     } else {
       Some(
-        self.prepare_fitted(
-          original,
-          changes,
-          self.selection.objects,
-          probe,
-          profile,
-        ),
+        self.prepare_fitted(original, changes, self.selection.objects, probe),
       )
     }
   }
@@ -284,15 +277,7 @@ fn Session::finish_adjustment(
   if changes.is_empty() {
     None
   } else {
-    Some(
-      self.prepare_fitted(
-        original,
-        changes,
-        self.selection.objects,
-        probe,
-        profile,
-      ),
-    )
+    Some(self.prepare_fitted(original, changes, self.selection.objects, probe))
   }
 }
 

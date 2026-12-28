@@ -4,7 +4,6 @@ fn running_lines(
   probe : TextProbe,
   flow : Flow,
   cache : ParagraphCache,
-  profile : Map[String, String],
   images : Images,
   page~ : Int32 = -1,
   total~ : Int32 = 1,
@@ -86,7 +85,7 @@ fn running_lines(
         continue table.beforeParagraph
       }
       for block in content.body_blocks() {
-        block.place(area, cache, probe, profile, images, flow.additiveSpacing)
+        block.place(area, cache, probe, images, flow.additiveSpacing)
       }
       guard area.pages.length() == 1 else {
         @failure.reject("layout-overflow", "Header or footer exceeds one page")

@@ -3,7 +3,6 @@ fn Session::set_table_direction(
   self : Session,
   rtl : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard self.selection.objects.length() == 1 else {
     @failure.reject(
@@ -44,9 +43,8 @@ fn Session::set_table_direction(
     changes,
     object.id,
     probe,
-    profile,
   )
-  self.commit(candidate, edit, self.selection, probe~, profile~)
+  self.commit(candidate, edit, self.selection, probe~)
   self.query()
 }
 

@@ -132,7 +132,6 @@ pub fn PdfSession::objects(
   revision : Int32,
   id : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> PdfObjects raise @failure.Failure {
   self.check(revision)
   pdf_bound(self.budget, () => {
@@ -182,12 +181,7 @@ pub fn PdfSession::objects(
         },
       }
     })
-    let display = self.build_display(
-      id,
-      supplied,
-      profile,
-      @layout.Images::new(),
-    )
+    let display = self.build_display(id, supplied, @layout.Images::new())
     defer display.probe.close()
     for target in display.sources {
       entries.push(source_object_entry(self, display, target))
@@ -256,10 +250,9 @@ pub fn PdfSession::replace_text(
   id : String,
   spec : PdfTextSpec,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   if id.contains("/source/") {
-    return self.replace_source_text(revision, page, id, spec, supplied, profile)
+    return self.replace_source_text(revision, page, id, spec, supplied)
   }
   let tx = self.transaction(revision)
   let page = self.page(page)
@@ -268,7 +261,7 @@ pub fn PdfSession::replace_text(
     @failure.reject("invalid-operation", "Choose a PDF text object")
   }
   pdf_bound(self.budget, () => {
-    let form = tx.text_form(spec, supplied, profile)
+    let form = tx.text_form(spec, supplied)
     let contents = page_contents(self.document, tx.object(page.number)).filter(reference => {
       reference != object.reference
     })
@@ -296,7 +289,6 @@ pub fn PdfSession::move_object(
   id : String,
   placement : PdfPlacement,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   if id.contains("/source/") {
     return self.change_source_object(
@@ -305,7 +297,6 @@ pub fn PdfSession::move_object(
       id,
       Some(placement),
       supplied,
-      profile,
     )
   }
   let tx = self.transaction(revision)
@@ -324,17 +315,9 @@ pub fn PdfSession::delete_object(
   page : String,
   id : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   if id.contains("/source/") {
-    return self.change_source_object(
-      revision,
-      page,
-      id,
-      None,
-      supplied,
-      profile,
-    )
+    return self.change_source_object(revision, page, id, None, supplied)
   }
   let tx = self.transaction(revision)
   let page = self.page(page)

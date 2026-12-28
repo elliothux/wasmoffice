@@ -212,7 +212,6 @@ fn presentation_text_metrics(
   line : @layout.Line,
   paragraph : @layout.Paragraph,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Double, Double) raise @failure.Failure {
   let (ascent, descent) = presentation_run_metrics(line, probe)
   if ascent + descent == 0 {
@@ -225,7 +224,6 @@ fn presentation_text_metrics(
         break
       }
     }
-    ignore(profile)
     guard probe.resolve_font_identity(style.font) is Some(identity) else {
       @failure.reject("missing-font", "Missing empty presentation line font")
     }
@@ -239,11 +237,8 @@ fn presentation_exact_baseline(
   line : @layout.Line,
   paragraph : @layout.Paragraph,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Double raise @failure.Failure {
-  let (ascent, descent) = presentation_text_metrics(
-    line, paragraph, probe, profile,
-  )
+  let (ascent, descent) = presentation_text_metrics(line, paragraph, probe)
   // Native non-document paragraphs keep at least three quarters of the line above its baseline.
   (line.height * 0.75).max(ascent.min(line.height - descent))
 }

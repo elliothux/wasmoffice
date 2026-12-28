@@ -7,7 +7,6 @@ pub fn Session::insert_picture(
   height : Double,
   bytes : Bytes,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   name~ : String = "Picture",
   description~ : String = "",
   images? : @layout.Images,
@@ -18,7 +17,7 @@ pub fn Session::insert_picture(
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   check_picture_text(name, description)
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let pictures = self.sheet_objects(current, dimensions)
   let range = if self.selection.0 == sheet {
     self.selection.1
@@ -103,7 +102,7 @@ pub fn Session::insert_picture(
     media~,
     added_media=Map([(media_part, bytes)]),
     drawing_selection=Some((sheet, identity)),
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }
@@ -195,7 +194,6 @@ pub fn Session::set_picture(
   name : String,
   description : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   crop~ : Array[Double],
 ) -> Json raise @failure.Failure {
   self.update_picture(
@@ -207,7 +205,6 @@ pub fn Session::set_picture(
     name,
     description,
     probe,
-    profile,
     crop~,
   )
   self.query()
@@ -224,7 +221,6 @@ fn Session::update_picture(
   name : String,
   description : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   crop~ : Array[Double],
   measured~ : Dimensions? = None,
   from_resize_handle~ : Bool = false,
@@ -235,7 +231,7 @@ fn Session::update_picture(
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
   check_picture_text(name, description)
   let dimensions = measured.unwrap_or_else(() => {
-    self.resolved_dimensions(current, probe, profile)
+    self.resolved_dimensions(current, probe)
   })
   check_picture_rect(anchor, rect, dimensions)
   let crop = checked_picture_crop(crop, rect)
@@ -294,7 +290,7 @@ fn Session::update_picture(
     self.selection,
     drawing_selection=self.drawing_selection,
     parts~,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
 }
 
@@ -305,9 +301,8 @@ pub fn Session::delete_picture(
   sheet : String,
   id : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
-  self.delete_sheet_object(revision, sheet, id, false, probe, profile)
+  self.delete_sheet_object(revision, sheet, id, false, probe)
 }
 
 ///|
@@ -317,9 +312,8 @@ pub fn Session::delete_shape(
   sheet : String,
   id : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
-  self.delete_sheet_object(revision, sheet, id, true, probe, profile)
+  self.delete_sheet_object(revision, sheet, id, true, probe)
 }
 
 ///|
@@ -330,13 +324,12 @@ fn Session::delete_sheet_object(
   id : String,
   shape : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
   let reason = self.dimension_reason(current)
   guard reason.is_empty() else { @failure.reject("protected-content", reason) }
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let picture = self
     .sheet_objects(current, dimensions)
     .iter()

@@ -6,7 +6,6 @@ fn Session::edit_table_rows(
   change : TableEdit,
   append~ : Bool = false,
   probe~ : @layout.TextProbe? = None,
-  profile~ : Map[String, String] = Map([]),
   images~ : @layout.Images? = None,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -182,7 +181,6 @@ fn Session::edit_table_rows(
     0,
     whole,
     probe,
-    profile,
     images,
     tracking=true,
   )

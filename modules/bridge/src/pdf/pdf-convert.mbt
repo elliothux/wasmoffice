@@ -32,7 +32,6 @@ let conversion_handlers : Map[
       command.acceptLoss,
       @common.archive_budget_value(command.budget),
       context.probe,
-      Map([]),
       decoded=context.images,
     )
     let output : ConversionResponse = {

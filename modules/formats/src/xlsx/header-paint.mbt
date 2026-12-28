@@ -74,7 +74,6 @@ fn Session::paint_header_footer(
   number : Int32,
   total : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Array[@layout.PositionedPrimitive], Int32) raise @failure.Failure {
   let (header, footer) = if settings.differentFirst && ordinal == 0 {
     (settings.firstHeader, settings.firstFooter)
@@ -125,7 +124,6 @@ fn Session::paint_header_footer(
       let block = probe.text_block(
         text,
         @layout.TextStyle::new(self.normal_font, self.normal_size, "000000"),
-        profile,
         width,
         true,
       )

@@ -9,7 +9,6 @@ pub fn Session::edit_text_box(
   id : Int32,
   properties : @layout.DrawingTextBoxProperties,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -125,7 +124,7 @@ pub fn Session::edit_text_box(
   }
   let (candidate, xml) = document.edit_source(changes)
   ignore(self.drawing_frame(WordTree::new(candidate), id))
-  self.check_picture_layout(candidate, probe, profile, images)
+  self.check_picture_layout(candidate, probe, images)
   let paragraphs = [paragraph, ..text.paragraphs().map(p => p.id)]
   self.commit_edit(
     {

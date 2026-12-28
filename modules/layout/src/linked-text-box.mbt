@@ -9,7 +9,6 @@ priv struct LinkedFrameLayout {
 fn DrawingFrame::prepare_linked_text(
   self : DrawingFrame,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> DrawingFrame raise @failure.Failure {
   guard self.content is TextBox(shape, text) else { return self }
   let area = self.text_box_rect(shape, text)
@@ -95,7 +94,7 @@ fn DrawingFrame::prepare_linked_text(
         flowFrames: [],
       }),
     }
-    guard frame.prepare_text(probe, profile, linked_limit=Some(height)).content
+    guard frame.prepare_text(probe, linked_limit=Some(height)).content
       is TextBox(_, prepared) else {
       abort("Text box expected")
     }

@@ -145,7 +145,6 @@ fn Context::edit_page_field(
       field_selection(request),
       code,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
   } else {
@@ -153,7 +152,6 @@ fn Context::edit_page_field(
       revision,
       code,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
   }

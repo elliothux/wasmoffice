@@ -21,7 +21,7 @@ test "PPTX imported gradient without direction retains linear RGB, gamma and opa
   assert_true(source_xml(object.source).contains(gradient))
   let probe = @layout.TextProbe::new()
   defer probe.close()
-  let print = session.print_layout(0, false, false, probe, Map([]))
+  let print = session.print_layout(0, false, false, probe)
   assert_true(
     print.pages[0].primitives.any(primitive => {
       primitive is GradientRectangle(_, actual) && actual == stops
@@ -57,7 +57,7 @@ test "PPTX imported gradient outline paints the lowest stop and retains native g
   assert_eq(object.read_only, "Gradient outline uses the first stop color")
   let probe = @layout.TextProbe::new()
   defer probe.close()
-  let print = session.print_layout(0, false, false, probe, Map([]))
+  let print = session.print_layout(0, false, false, probe)
   assert_true(
     print.pages[0].primitives.any(p => p is Path(_, _, "153a67", 1.0, _)),
   )
@@ -101,7 +101,7 @@ test "PPTX paints a bounded radial target as a read-only gradient" {
   assert_true(source_xml(object.source).contains(fill))
   let probe = @layout.TextProbe::new()
   defer probe.close()
-  let print = session.print_layout(0, false, false, probe, Map([]))
+  let print = session.print_layout(0, false, false, probe)
   assert_true(
     print.pages[0].primitives.any(primitive => {
       primitive is RadialGradientRectangle(_, stops) &&
@@ -159,7 +159,7 @@ test "PPTX prints an inert click sound without treating it as a PDF navigation l
   let source = session.save(0)
   let probe = @layout.TextProbe::new()
   defer probe.close()
-  let print = session.print_layout(0, false, false, probe, Map([]))
+  let print = session.print_layout(0, false, false, probe)
   assert_eq(print.pages.length(), 1)
   assert_eq(print.links.length(), 0)
   assert_eq(session.save(0), source)
@@ -172,7 +172,7 @@ test "PPTX prints an inert click sound without treating it as a PDF navigation l
     budget,
   )
   defer navigation.close()
-  try navigation.print_layout(0, false, false, probe, Map([])) catch {
+  try navigation.print_layout(0, false, false, probe) catch {
     @failure.Failure(code="unsupported-pdf", message~, ..) =>
       assert_eq(message, "Extended hyperlink actions are protected")
     error => raise error

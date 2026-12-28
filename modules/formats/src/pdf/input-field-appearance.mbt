@@ -210,7 +210,6 @@ fn field_appearance(
   page : SourcePage,
   text : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   font_identity~ : String? = None,
 ) -> @syntax.PdfObject raise {
   let document = tx.session.document
@@ -227,7 +226,6 @@ fn field_appearance(
         text,
         probe,
         supplied,
-        profile,
         strict=true,
       ),
     )
@@ -267,15 +265,7 @@ fn field_appearance(
       ignore(probe.add_font(supplied.font_bytes(index), info.identity))
     }
     let resources = field_resources(document, page)
-    let font = font_resource(
-      document,
-      resources,
-      font_name,
-      probe,
-      supplied,
-      profile,
-      [],
-    )
+    let font = font_resource(document, resources, font_name, probe, supplied, [])
     guard font.index is Some(index) else {
       @failure.reject(
         "missing-font", "Text field requires an explicit embeddable font",
@@ -283,7 +273,6 @@ fn field_appearance(
     }
     probe.font_info()[index].identity
   }
-  let font_profile : Map[String, String] = Map([])
   // A blank variable-text widget still needs an embedded default font.
   let text = if text.is_empty() { " " } else { text }
   let mut chosen : @layout.TextBlock? = None
@@ -307,13 +296,7 @@ fn field_appearance(
           })
         _ => []
       }
-      rowHeight = probe.text_block(
-          "M",
-          style,
-          font_profile,
-          width - padding * 2,
-          false,
-        ).height
+      rowHeight = probe.text_block("M", style, width - padding * 2, false).height
       let count = ((height - padding * 2) / rowHeight).to_int().max(1)
       let mut start = 0
       for index, option in field.options {
@@ -333,7 +316,6 @@ fn field_appearance(
     let block = probe.text_block(
       text,
       style,
-      font_profile,
       width - padding * 2,
       field.multiline && field.kind != "list",
     )

@@ -185,7 +185,6 @@ pub fn PdfSession::update_field_design(
   spec : PdfFieldDesign,
   widgets : Array[PdfFieldWidgetDesign],
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   pdf_bound(self.budget, () => {
@@ -347,7 +346,6 @@ pub fn PdfSession::update_field_design(
             page,
             text,
             supplied,
-            profile,
             font_identity~,
           )
           object = tx

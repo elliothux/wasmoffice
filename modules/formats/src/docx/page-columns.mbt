@@ -128,7 +128,6 @@ pub fn Session::set_page_columns(
   sectionIndex : Int32,
   value : @layout.Columns?,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -206,7 +205,6 @@ pub fn Session::set_page_columns(
     Map([]),
     Map([]),
     probe~,
-    profile~,
     images~,
   )
 }

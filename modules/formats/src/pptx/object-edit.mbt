@@ -343,7 +343,6 @@ pub fn Session::edit_objects(
   revision : Int32,
   change : ObjectEdit,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -375,15 +374,13 @@ pub fn Session::edit_objects(
     @failure.reject("protected-content", original.read_only)
   }
   if change is DiagramText(node, text) {
-    return self.edit_diagram_text(original, node, text, probe, profile)
+    return self.edit_diagram_text(original, node, text, probe)
   }
   if change is GraphicEffect(kind, value) {
     return self.edit_graphic_effect(kind, value)
   }
   if change is DiagramStructure(node, action, text) {
-    return self.edit_diagram_structure(
-      original, node, action, text, probe, profile,
-    )
+    return self.edit_diagram_structure(original, node, action, text, probe)
   }
   if change
     is InsertChart(kind, title, data, x, y, width, height, hole_size, legend) {
@@ -393,25 +390,15 @@ pub fn Session::edit_objects(
       data,
       Some((x, y, width, height)),
       probe,
-      profile,
       hole_size~,
       legend~,
     )
   }
   if change is ChartData(kind, title, data, hole_size, legend) {
-    return self.write_chart(
-      kind,
-      title,
-      data,
-      None,
-      probe,
-      profile,
-      hole_size~,
-      legend~,
-    )
+    return self.write_chart(kind, title, data, None, probe, hole_size~, legend~)
   }
   if change is ChartWorkbook(sheet, range, values) {
-    return self.edit_chart_workbook(sheet, range, values, probe, profile)
+    return self.edit_chart_workbook(sheet, range, values, probe)
   }
   if change is FillChart(kind, title, data, hole_size, legend) {
     return self.write_chart(
@@ -420,35 +407,34 @@ pub fn Session::edit_objects(
       data,
       None,
       probe,
-      profile,
       fill=true,
       hole_size~,
       legend~,
     )
   }
   if change is Duplicate(dx, dy) {
-    return self.duplicate_objects(dx, dy, probe, profile)
+    return self.duplicate_objects(dx, dy, probe)
   }
   if change is InsertDiagram(settings) {
-    return self.insert_diagram(settings, probe, profile)
+    return self.insert_diagram(settings, probe)
   }
   if change is MergeShapes(operation) {
-    return self.merge_shapes(operation, probe, profile)
+    return self.merge_shapes(operation, probe)
   }
   if change is InsertWordArt(preset, text) {
-    return self.insert_word_art(preset, text, probe, profile)
+    return self.insert_word_art(preset, text, probe)
   }
   if change is InsertMath(latex, style, x, y, width, height) {
-    return self.insert_math(latex, style, (x, y, width, height), probe, profile)
+    return self.insert_math(latex, style, (x, y, width, height), probe)
   }
   if change is AppendMath(latex, style, start) {
-    return self.append_math(latex, style, start, probe, profile)
+    return self.append_math(latex, style, start, probe)
   }
   if change is UpdateMath(target, latex, style) {
-    return self.change_math(target, Some((latex, style)), probe, profile)
+    return self.change_math(target, Some((latex, style)), probe)
   }
   if change is DeleteMath(target) {
-    return self.change_math(target, None, probe, profile)
+    return self.change_math(target, None, probe)
   }
   if self.selection.objects.length() == 1 &&
     original.object(self.selection.object).table is Some(_) &&
@@ -463,14 +449,14 @@ pub fn Session::edit_objects(
       change is TextAnchor(_) ||
       change is TextDirection(_)
     ) {
-    return self.format_table_cells(change, probe, profile)
+    return self.format_table_cells(change, probe)
   }
   if change is TextFormat(_) ||
     change is TextAlign(_) ||
     change is TextParagraph(_) ||
     change is ClearTextFormat ||
     change is ClearParagraphFormat {
-    return self.format_objects(change, probe, profile)
+    return self.format_objects(change, probe)
   }
   if change is MediaPlayback(value) {
     return self.set_media_playback(value)
@@ -505,31 +491,30 @@ pub fn Session::edit_objects(
     )
   }
   if change is InsertTable(rows, columns, x, y, width, height) {
-    return self.insert_table(rows, columns, x, y, width, height, probe, profile)
+    return self.insert_table(rows, columns, x, y, width, height, probe)
   }
   if change is FillTable(rows, columns) {
-    return self.fill_table(rows, columns, probe, profile)
+    return self.fill_table(rows, columns, probe)
   }
   if change is TableStructure(operation) {
-    return self.edit_table_structure(operation, probe, profile)
+    return self.edit_table_structure(operation, probe)
   }
   if change is SplitTableCell(rows, columns) {
-    return self.split_table_cell(rows, columns, probe, profile)
+    return self.split_table_cell(rows, columns, probe)
   }
   if change is TableRowHeight(value) {
-    return self.resize_table_axis(true, value, probe, profile)
+    return self.resize_table_axis(true, value, probe)
   }
   if change is TableColumnWidth(value) {
-    return self.resize_table_axis(false, value, probe, profile)
+    return self.resize_table_axis(false, value, probe)
   }
   if change is TableDirection(rtl) {
-    return self.set_table_direction(rtl, probe, profile)
+    return self.set_table_direction(rtl, probe)
   }
   match change {
-    TableStyle(settings) =>
-      return self.set_table_style(settings, false, probe, profile)
+    TableStyle(settings) => return self.set_table_style(settings, false, probe)
     TableStyleFlags(settings) =>
-      return self.set_table_style(settings, true, probe, profile)
+      return self.set_table_style(settings, true, probe)
     _ => ()
   }
   if change is ImageFillMode(mode) {
@@ -594,9 +579,8 @@ pub fn Session::edit_objects(
       changes,
       self.selection.objects,
       probe,
-      profile,
     )
-    self.commit(candidate, edit, self.selection, probe~, profile~)
+    self.commit(candidate, edit, self.selection, probe~)
     return self.query()
   }
   let mut issued : String? = None
@@ -664,8 +648,7 @@ pub fn Session::edit_objects(
     | TextColumnsPatch(_, _, _)
     | TextDirection(_)
     | TextRotation(_)
-    | TextUpright(_) =>
-      (self.frame_objects(change, probe, profile), self.selection)
+    | TextUpright(_) => (self.frame_objects(change, probe), self.selection)
     Fill(_) | Stroke(_, _) => (self.paint_objects(change), self.selection)
     GradientFill(stops, angle, scaled) =>
       (self.gradient_objects(Linear(stops, angle, scaled)), self.selection)
@@ -800,7 +783,7 @@ pub fn Session::edit_objects(
     for id in after.objects {
       let object = candidate.object(id)
       if object.table is Some(_) {
-        let (_, _, warnings, _) = object.paint_table(probe, profile)
+        let (_, _, warnings, _) = object.paint_table(probe)
         guard warnings.is_empty() else {
           @failure.reject("layout-overflow", warnings.join("; "))
         }
@@ -810,14 +793,13 @@ pub fn Session::edit_objects(
         object,
         object.geometry.unwrap(),
         probe,
-        profile,
       )
       guard diagnostic.is_empty() else {
         @failure.reject("layout-overflow", diagnostic)
       }
     }
   }
-  self.commit(candidate, edit, after, probe~, profile~)
+  self.commit(candidate, edit, after, probe~)
   if issued is Some(id) {
     self.object_sequence = number(id, 1, 4294967295).to_int64() + 1
   }

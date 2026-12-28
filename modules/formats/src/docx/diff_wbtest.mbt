@@ -322,17 +322,15 @@ test "p35 diff preserves zero-write invariant and resolves diff_geometry" {
 
   let probe = p27_load_probe()
   defer probe.close()
-  let profile : Map[String, String] = Map([("*", "preview-sans")])
   let flow = left.flow(retain_text=true)
   let layout = @layout.paginate(
     probe,
     flow,
-    profile,
     @layout.Images::new(),
     source_versions=true,
     share_geometry=true,
   )
-  let geom = diff.diff_geometry(diff.items[0].id, left, layout, probe, profile)
+  let geom = diff.diff_geometry(diff.items[0].id, left, layout, probe)
   guard geom
     is {
       "locatable": True,
@@ -356,7 +354,7 @@ test "p35 diff preserves zero-write invariant and resolves diff_geometry" {
   ignore(left.select_all(left.revision))
   ignore(left.replace_range(left.revision, left.selection.unwrap(), "Edited"))
   let mut stale_code = ""
-  ignore(diff.diff_geometry(diff.items[0].id, left, layout, probe, profile)) catch {
+  ignore(diff.diff_geometry(diff.items[0].id, left, layout, probe)) catch {
     @failure.Failure(code~, ..) => stale_code = code
   }
   assert_eq(stale_code, "stale-diff")

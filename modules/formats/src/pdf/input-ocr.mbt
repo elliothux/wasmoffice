@@ -392,7 +392,6 @@ fn PdfSession::native_display_spans_for_ocr(
   self : PdfSession,
   page_id : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[TextSpan] raise @failure.Failure {
   let saved = self.ocrLayers.get(page_id)
   if saved is Some(_) {
@@ -402,7 +401,6 @@ fn PdfSession::native_display_spans_for_ocr(
   let display = self.build_display(
     page_id,
     supplied,
-    profile,
     @layout.Images::new(),
     search_only=true,
   )
@@ -420,7 +418,6 @@ pub fn PdfSession::apply_ocr_layer(
   page_id : String,
   items : Array[PdfOcrInputItem],
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   language~ : String? = None,
 ) -> PdfOcrApplyResult raise @failure.Failure {
   self.check(revision)
@@ -506,9 +503,7 @@ pub fn PdfSession::apply_ocr_layer(
       a.1.compare(b.1)
     }
   })
-  let native_spans = self.native_display_spans_for_ocr(
-    page_id, supplied, profile,
-  )
+  let native_spans = self.native_display_spans_for_ocr(page_id, supplied)
   let kept : Array[PdfOcrItem] = []
   let mut dropped = 0
   for entry in prepared {

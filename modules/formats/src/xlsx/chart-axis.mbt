@@ -11,14 +11,14 @@ fn Session::axis_chart_references(
     if self.picture_drawing(sheet) is None {
       continue
     }
-    guard self.font_context is Some((probe, profile)) else {
+    guard self.font_context is Some(probe) else {
       @failure.reject(
         "missing-font", "Measure worksheet charts before structural editing",
       )
     }
     let objects = self.sheet_objects(
       sheet,
-      self.resolved_dimensions(sheet, probe, profile),
+      self.resolved_dimensions(sheet, probe),
     )
     for object in objects {
       guard object.chart is Some((part, chart)) && !seen.contains(part) else {

@@ -210,7 +210,6 @@ pub fn Session::set_running_area(
   content : Array[RunningContent],
   distance : Double,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -382,7 +381,6 @@ pub fn Session::set_running_area(
     part_edits,
     created,
     probe~,
-    profile~,
     images~,
     refresh=if has_fields && (!same_content || old_distance == distance) {
       Some((part, variant, sectionIndex))

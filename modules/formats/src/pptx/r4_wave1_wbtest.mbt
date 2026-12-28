@@ -14,7 +14,6 @@ test "R4 A-29 PPTX render_target keeps distinct identities and RGBA pixels for o
       session.revision,
       InsertImage(png, 20, 20, 80, 40),
       probe,
-      Map([]),
     ),
   )
   ignore(session.select(session.revision, slide_part, "", "object", 0, 0))
@@ -23,16 +22,10 @@ test "R4 A-29 PPTX render_target keeps distinct identities and RGBA pixels for o
       session.revision,
       InsertImage(png, 140, 20, 80, 40),
       probe,
-      Map([]),
     ),
   )
   ignore(
-    session.edit_objects(
-      session.revision,
-      ImageRecolor([Grayscale]),
-      probe,
-      Map([]),
-    ),
+    session.edit_objects(session.revision, ImageRecolor([Grayscale]), probe),
   )
   let store = @layout.Images::new()
   let (meta, scene) = session.render_target(1, probe~, images=store)
@@ -88,23 +81,12 @@ test "R4 C-12 measure_text_range honors explicit bold font profile matching sele
   defer probe.close()
   ignore(probe.add_font(regular_bytes, "liberation-sans"))
   ignore(probe.add_font(bold_bytes, "liberation-sans-bold"))
-  let profile = Map([
-    ("Liberation Sans", "liberation-sans"),
-    ("Liberation Sans|bold", "liberation-sans-bold"),
-  ])
   let slide = session.source_slide(session.slides[0].tree.part)
   let paths = slide_object_paths(slide)
   let object_path = paths.get(slide.objects[0].id).unwrap()
-  let measured = session.measure_text_range(
-    1,
-    object_path,
-    55,
-    59,
-    probe~,
-    profile~,
-  )
+  let measured = session.measure_text_range(1, object_path, 55, 59, probe~)
   assert_eq(measured.length(), 4)
-  let (layout, _) = session.layout(probe, profile, @layout.Images::new())
+  let (layout, _) = session.layout(probe, @layout.Images::new())
   let layout_id = match layout {
     { "id": Number(n, ..), .. } => n.to_int()
     { "layoutId": Number(n, ..), .. } => n.to_int()
@@ -174,7 +156,6 @@ test "R4 C-12 measure_text_range honors explicit bold font profile matching sele
     55,
     59,
     probe=reg_probe,
-    profile=Map([("Liberation Sans", "liberation-sans")]),
   )
   assert_true(reg_measured != measured)
 }

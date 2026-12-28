@@ -84,7 +84,6 @@ pub fn Session::print_layout(
   sheet : String,
   range : String?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   setup? : @layout.PageSetup,
   sheets~ : PrintSheets = CurrentSheet,
 ) -> @layout.PositionedDocument raise @failure.Failure {
@@ -129,7 +128,7 @@ pub fn Session::print_layout(
     formulas: self.formula_work(),
   }
   let planned = indices.map(index => {
-    self.print_sheet(index, range, probe, profile, setup, work)
+    self.print_sheet(index, range, probe, setup, work)
   })
   let pages : Array[@layout.PositionedPage] = []
   for printed in planned {
@@ -143,7 +142,6 @@ pub fn Session::print_layout(
         printed.first_page + ordinal,
         work.pages,
         probe,
-        profile,
       )
       guard printed.units[ordinal] + units <= 262144 else {
         @failure.reject(
@@ -158,7 +156,7 @@ pub fn Session::print_layout(
       "unsupported-print", "Selected worksheets have no printable content",
     )
   }
-  self.font_context = Some((probe, profile.copy()))
+  self.font_context = Some(probe)
   {
     pages,
     fonts: probe.font_info(),

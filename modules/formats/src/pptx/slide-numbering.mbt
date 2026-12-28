@@ -3,7 +3,6 @@ fn Session::set_first_slide_number(
   self : Session,
   value : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   guard !value.is_nan() &&
     !value.is_inf() &&
@@ -61,12 +60,12 @@ fn Session::set_first_slide_number(
         guard object.geometry is Some(geometry) else {
           @failure.reject("layout-overflow", "Missing slide number geometry")
         }
-        let (_, _, reason, _) = fit_text(object, geometry, probe, profile)
+        let (_, _, reason, _) = fit_text(object, geometry, probe)
         guard reason.is_empty() else {
           @failure.reject("layout-overflow", reason)
         }
       }
-      let updates = derived_frame_changes(object, probe, profile)
+      let updates = derived_frame_changes(object, probe)
       if !updates.is_empty() {
         let entry = changes.get_or_init(object.source.tree.part, () => {
           (object.source.tree, [])

@@ -17,7 +17,6 @@ fn filled_block(
   probe : @layout.TextProbe,
   spans : Array[@layout.Span],
   size : Double,
-  profile : Map[String, String],
   width : Double,
   original : @layout.TextBlock,
 ) -> @layout.TextBlock raise @failure.Failure {
@@ -41,7 +40,6 @@ fn filled_block(
     probe.span_block(
       Array::makei(count, _ => spans).flatten(),
       size,
-      profile,
       width,
       false,
       cell=true,

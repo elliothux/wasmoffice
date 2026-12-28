@@ -18,7 +18,6 @@ fn PdfSession::search_text(
   revision : Int32,
   page : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> PdfText raise @failure.Failure {
   if self.searchCache.get(page) is Some(cached) && cached.revision == revision {
     return cached
@@ -35,7 +34,6 @@ fn PdfSession::search_text(
   let display = self.build_display(
     page,
     supplied,
-    profile,
     @layout.Images::new(),
     search_only=true,
   )
@@ -82,7 +80,6 @@ pub fn PdfSession::search(
   page : String,
   query : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   match_case~ : Bool = true,
 ) -> PdfSearch raise @failure.Failure {
   self.check(revision)
@@ -93,7 +90,7 @@ pub fn PdfSession::search(
     )
   }
   check_pdf_text(query)
-  let text = self.search_text(revision, page, supplied, profile)
+  let text = self.search_text(revision, page, supplied)
   search_result(text, query, match_case~)
 }
 

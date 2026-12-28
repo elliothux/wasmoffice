@@ -382,17 +382,11 @@ pub fn PdfSession::replace_source_text(
   id : String,
   spec : PdfTextSpec,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   let page = self.page(page)
   pdf_bound(self.budget, () => {
-    let display = self.build_display(
-      page.id,
-      supplied,
-      profile,
-      @layout.Images::new(),
-    )
+    let display = self.build_display(page.id, supplied, @layout.Images::new())
     defer display.probe.close()
     let target = source_checked_target(self, display, id)
     guard target.kind.has_prefix("text") else {
@@ -440,7 +434,7 @@ pub fn PdfSession::replace_source_text(
     } else {
       None
     }
-    let form = tx.text_form(spec, combined, profile, baseline?)
+    let form = tx.text_form(spec, combined, baseline?)
     let (ops, resources) = tx.source_form_ops(target, form, spec.placement)
     tx.write_source_object(page, target, ops, resources)
     tx.commit(self.current)
@@ -546,17 +540,11 @@ pub fn PdfSession::change_source_object(
   id : String,
   placement : PdfPlacement?,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let tx = self.transaction(revision)
   let page = self.page(page)
   pdf_bound(self.budget, () => {
-    let display = self.build_display(
-      page.id,
-      supplied,
-      profile,
-      @layout.Images::new(),
-    )
+    let display = self.build_display(page.id, supplied, @layout.Images::new())
     defer display.probe.close()
     let target = source_checked_target(self, display, id)
     guard !(target.textRun is Some({ lineCount, .. }) && lineCount > 1) ||
@@ -584,12 +572,10 @@ fn PdfTransaction::replace_source_image(
   form : @syntax.PdfObject,
   placement : PdfPlacement,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise {
   let display = self.session.build_display(
     page.id,
     supplied,
-    profile,
     @layout.Images::new(),
   )
   defer display.probe.close()

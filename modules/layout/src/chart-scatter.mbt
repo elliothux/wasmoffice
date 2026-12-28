@@ -40,7 +40,6 @@ fn ChartData::paint_scatter(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
   colors : Array[String],
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
   let (low, high, step) = self.scatter_axis()
@@ -74,7 +73,6 @@ fn ChartData::paint_scatter(
         9,
         true,
         probe,
-        profile,
       ),
     )
   }

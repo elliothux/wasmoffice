@@ -261,7 +261,6 @@ fn line_trend_text(
   fit : LinePolynomial,
   chart_width : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> @layout.TextBlock raise @failure.Failure {
   let spans : Array[@layout.Span] = []
   let add = fn(text : String, superscript : Bool) {
@@ -318,7 +317,7 @@ fn line_trend_text(
   }
   // Native trend labels use four fifths of the chart width minus both text insets.
   let width = (chart_width * 0.8 - 2 * 2.88).clamp(min=1, max=14400)
-  let block = probe.span_block(spans, trend.text.size, profile, width, true)
+  let block = probe.span_block(spans, trend.text.size, width, true)
   line_centered_block(block)
 }
 

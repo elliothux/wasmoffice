@@ -2,7 +2,6 @@
 fn CellStyle::cell_text_block(
   self : CellStyle,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   text : String,
   spans : Array[@layout.Span]?,
   width : Double,
@@ -23,7 +22,7 @@ fn CellStyle::cell_text_block(
         )
       }
       return self.section_block(
-        section, probe, profile, spans, width, shrink, repeat_fill,
+        section, probe, spans, width, shrink, repeat_fill,
       )
     }
     let style = {
@@ -32,7 +31,6 @@ fn CellStyle::cell_text_block(
     }
     return self.cell_text_block(
       probe,
-      profile,
       text,
       Some(section_spans(section.parts, style, spans, section.color)),
       width,
@@ -73,7 +71,6 @@ fn CellStyle::cell_text_block(
   let mut block = probe.span_block(
     spans,
     nominal,
-    profile,
     width,
     wrap,
     justify~,
@@ -81,7 +78,7 @@ fn CellStyle::cell_text_block(
     cell=true,
   )
   if fill && !wrap {
-    return filled_block(probe, spans, nominal, profile, width, block)
+    return filled_block(probe, spans, nominal, width, block)
   }
   if !shrink || wrap {
     return block
@@ -110,7 +107,6 @@ fn CellStyle::cell_text_block(
     block = probe.span_block(
       spans,
       nominal,
-      profile,
       width,
       false,
       justify~,
@@ -254,9 +250,7 @@ fn CellStyle::text_alignment(
 fn Session::indent_unit(
   self : Session,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Double raise @failure.Failure {
-  ignore(profile)
   guard probe.resolve_font_identity(self.normal_font) is Some(identity) else {
     @failure.reject(
       "missing-font",

@@ -5,7 +5,6 @@ fn NativeArea::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   visible : @layout.ChartVisibility?,
   after_bar3d : Bool,
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
@@ -89,24 +88,17 @@ fn NativeArea::paint(
       },
       self.value_text,
       probe,
-      profile,
     )
   })
   let category_labels = data.categories.map(text => {
-    line_label(text, self.category_text, probe, profile)
+    line_label(text, self.category_text, probe)
   })
   let category_title = line_label(
     self.category_title.0,
     self.category_title.1,
     probe,
-    profile,
   )
-  let value_title = line_label(
-    self.value_title.0,
-    self.value_title.1,
-    probe,
-    profile,
-  )
+  let value_title = line_label(self.value_title.0, self.value_title.1, probe)
   let label_width = value_labels.fold(init=0.0, (width, label) => {
       width.max(label.widths[0])
     }) +
@@ -124,8 +116,8 @@ fn NativeArea::paint(
   let inset = 1.016 * 72 / 25.4
   let value_title_width = value_title.height + 4.4 * inset
   let category_title_height = category_title.height + inset
-  let value_gap = line_offset(self.value_text, probe, profile) * 1.5
-  let category_gap = line_offset(self.category_text, probe, profile)
+  let value_gap = line_offset(self.value_text, probe) * 1.5
+  let category_gap = line_offset(self.category_text, probe)
   let top = self.flat_plot
     .map(rect => rect.y * height)
     .unwrap_or(label_height / 2 + margin / 3)

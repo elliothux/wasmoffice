@@ -13,7 +13,6 @@ pub fn Session::paste_body_fragment(
   selection : Selection,
   fragment : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images~ : @layout.Images? = None,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -199,7 +198,6 @@ pub fn Session::paste_body_fragment(
   let layout = @layout.paginate(
     probe,
     flow,
-    profile,
     images.unwrap_or_else(() => @layout.Images::new()),
   )
   let tree = WordTree::new(candidate)

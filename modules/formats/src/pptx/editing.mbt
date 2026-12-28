@@ -91,7 +91,6 @@ fn Session::commit(
   edit : @xml.Edit,
   after : Selection,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   input_group~ : Int32? = None,
 ) -> Unit raise @failure.Failure {
   self.commit_page(
@@ -99,7 +98,6 @@ fn Session::commit(
     [(slide.tree.part, edit)],
     after,
     probe?,
-    profile~,
     input_group~,
   )
 }
@@ -686,7 +684,6 @@ pub fn Session::finish(
   revision : Int32,
   id : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let candidate = self.gesture(revision, id)
   if candidate.guide is Some(guide) {
@@ -722,15 +719,15 @@ pub fn Session::finish(
       // commit_page validates the final geometry before recording history.
       Some(self.prepare(original, changes, for_commit=true))
     } else {
-      Some(self.prepare_fitted(original, changes, refit, probe, profile))
+      Some(self.prepare_fitted(original, changes, refit, probe))
     }
   } else if candidate.kind == "adjustment" {
-    self.finish_adjustment(candidate, probe, profile)
+    self.finish_adjustment(candidate, probe)
   } else {
     candidate.edit.map(edit => (candidate.slide, edit))
   }
   if prepared is Some((slide, edit)) {
-    self.commit(slide, edit, candidate.selection, probe~, profile~)
+    self.commit(slide, edit, candidate.selection, probe~)
   }
   self.candidate = None
   self.view = None

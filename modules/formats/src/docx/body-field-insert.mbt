@@ -137,7 +137,6 @@ fn Session::prepare_body_page_field(
   self : Session,
   field : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
   parts~ : Map[String, @xml.Document] = self.parts,
   part_edits~ : Map[String, Array[@xml.Edit]] = Map([]),
@@ -177,7 +176,7 @@ fn Session::prepare_body_page_field(
     })
     .unwrap()
   let flow = { ..working, document: Some(candidate), }.flow()
-  let layout = @layout.paginate(probe, flow, profile, images)
+  let layout = @layout.paginate(probe, flow, images)
   guard layout.diagnostics.is_empty() else {
     @failure.reject(
       "unsupported-layout", "Field insertion requires a complete layout",
@@ -233,16 +232,10 @@ pub fn Session::insert_body_page_field(
   revision : Int32,
   field : String,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
-  let (edit, candidate) = self.prepare_body_page_field(
-    field,
-    probe~,
-    profile~,
-    images~,
-  )
+  let (edit, candidate) = self.prepare_body_page_field(field, probe~, images~)
   self.commit_edit(edit, candidate)
   self.edit_result(edit.paragraphs)
 }

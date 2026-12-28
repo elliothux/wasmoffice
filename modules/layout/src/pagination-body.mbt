@@ -4,7 +4,6 @@ fn Pagination::body(
   probe : TextProbe,
   flow : Flow,
   cache : ParagraphCache,
-  profile : Map[String, String],
   images : Images,
   previous : PaginationCache?,
 ) -> (Int32, Int32, PaginationCache?) raise @failure.Failure {
@@ -29,7 +28,7 @@ fn Pagination::body(
     self.balance
     .map(value => Json::array([Json(value.0), Json(value.1)]))
     .unwrap_or(Json::null()),
-    Json(cache.profile.source),
+    Json(cache.fontEpoch),
   ]).stringify()
   let previous = match previous {
     Some(old) if old.context == context && keys is Some(_) => Some(old)
@@ -69,7 +68,6 @@ fn Pagination::body(
             old.retain_position(index + 1, 0),
             cache,
             probe,
-            profile,
           )
         }
         self.comparedBlocks = compared_blocks
@@ -101,7 +99,6 @@ fn Pagination::body(
             old.retain_position(index + 1, 0),
             cache,
             probe,
-            profile,
           )
         }
         self.comparedBlocks = compared_blocks
@@ -138,7 +135,6 @@ fn Pagination::body(
         positions[index + 1],
         cache,
         probe,
-        profile,
       )
     }
   } else if keys is Some(_) {
@@ -216,21 +212,13 @@ fn Pagination::body(
             old.retain_position(old_pos_index + (next - index) + 1, page_delta),
             cache,
             probe,
-            profile,
           )
         }
         index = blocks.length()
         break
       }
     }
-    blocks[index].place(
-      self,
-      cache,
-      probe,
-      profile,
-      images,
-      flow.additiveSpacing,
-    )
+    blocks[index].place(self, cache, probe, images, flow.additiveSpacing)
     index += 1
     if keys is Some(_) {
       positions.push(self.position())

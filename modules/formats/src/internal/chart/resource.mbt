@@ -14,12 +14,11 @@ pub fn Resource::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   if self.combination is Some(chart) {
-    chart.paint(self.data, width, height, probe, profile)
+    chart.paint(self.data, width, height, probe)
   } else if self.extended is Some(chart) {
-    chart.paint(self.data, width, height, probe, profile)
+    chart.paint(self.data, width, height, probe)
   } else if self.native_pie is Some(pie) {
     self.data.paint_native_pie(
       width,
@@ -29,6 +28,6 @@ pub fn Resource::paint(
       pie.first_angle,
     )
   } else {
-    self.data.paint(width, height, probe, profile)
+    self.data.paint(width, height, probe)
   }
 }

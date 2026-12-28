@@ -24,7 +24,6 @@ fn Session::insert_table_column(
   selection : Selection,
   before : Bool,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Json raise @failure.Failure {
   let document = self.document()
@@ -35,9 +34,9 @@ fn Session::insert_table_column(
     .unwrap_or_else(() => self.table_grid(tree, selection, notes=true))
   tree.check_table_structure(grid, columns=true)
   let flow = self.flow()
-  let available = table_column_width(flow, grid.model, probe, profile, images)
+  let available = table_column_width(flow, grid.model, probe, images)
   let model = if probe is Some(probe) {
-    grid.model.fit_widths(probe, profile, available)
+    grid.model.fit_widths(probe, available)
   } else {
     grid.model
   }
@@ -246,7 +245,6 @@ fn Session::insert_table_column(
     insertions[0],
     false,
     probe,
-    profile,
     images,
   )
 }

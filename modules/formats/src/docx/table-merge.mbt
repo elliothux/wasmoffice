@@ -268,7 +268,6 @@ fn Session::commit_table_merge(
   grid : TableGrid,
   changes : Array[@xml.SourceChange],
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   let (candidate, edit) = self.document().edit_source(changes)
@@ -277,7 +276,7 @@ fn Session::commit_table_merge(
   let paragraph = updated.child(cell, "p").unwrap()
   let result = self.flow_from(candidate)
   let model = result.tables.iter().find_first(t => t.id == grid.table).unwrap()
-  check_table_layout(result, model, probe, profile, images)
+  check_table_layout(result, model, probe, images)
   let before = grid.cells
     .flatten()
     .map(cell => tree.table_children(cell, "p"))
@@ -464,7 +463,6 @@ fn Session::unmerge_table_cells(
   revision : Int32,
   selection : Selection,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -538,5 +536,5 @@ fn Session::unmerge_table_cells(
   if changes.items.is_empty() {
     return self.edit_state()
   }
-  self.commit_table_merge(tree, grid, changes.items, probe?, profile~, images?)
+  self.commit_table_merge(tree, grid, changes.items, probe?, images?)
 }

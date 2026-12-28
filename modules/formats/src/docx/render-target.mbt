@@ -38,11 +38,9 @@ fn validate_render_rect(
 ///|
 fn resolve_render_fonts(
   flow : @layout.Flow,
-  profile : Map[String, String],
   probe : @layout.TextProbe,
   strict_fonts : Bool,
 ) -> Array[RenderFontSubstitution] raise @failure.Failure {
-  ignore(profile)
   let substitutions : Array[RenderFontSubstitution] = []
   let seen : Set[String] = Set([])
   for font_key in collect_flow_fonts(flow) {
@@ -139,7 +137,6 @@ fn prepare_render_image_headers(
 pub fn Session::render_target(
   self : Session,
   page_1based : Int32,
-  profile~ : Map[String, String] = Map([]),
   rect? : (Double, Double, Double, Double),
   transparent~ : Bool = false,
   strict_fonts~ : Bool = false,
@@ -171,9 +168,7 @@ pub fn Session::render_target(
     }
     render_probe.close()
   })
-  let substitutions = resolve_render_fonts(
-    flow, profile, render_probe, strict_fonts,
-  )
+  let substitutions = resolve_render_fonts(flow, render_probe, strict_fonts)
   let active_images = match images {
     Some(existing) => existing
     None => @layout.Images::new()
@@ -190,7 +185,6 @@ pub fn Session::render_target(
   let raw_layout = @layout.paginate(
     render_probe,
     flow,
-    profile,
     active_images,
     source_versions=true,
     share_geometry=true,

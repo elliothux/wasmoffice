@@ -110,7 +110,6 @@ pub fn Session::import_slides(
   indices : Array[Int32],
   after : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -441,12 +440,12 @@ pub fn Session::import_slides(
     }
     for object in slide.objects {
       if object.table is Some(_) {
-        ignore(object.paint_table(probe, profile))
+        ignore(object.paint_table(probe))
       } else if object.chart is Some(chart) {
         let geometry = object.geometry.unwrap()
-        ignore(chart.paint(geometry.width, geometry.height, probe, profile))
+        ignore(chart.paint(geometry.width, geometry.height, probe))
       } else if object.kind != "group" && object.geometry is Some(geometry) {
-        ignore(fit_text(object, geometry, probe, profile))
+        ignore(fit_text(object, geometry, probe))
       }
     }
     added.push((slide, parts[relationship_part(target)]))

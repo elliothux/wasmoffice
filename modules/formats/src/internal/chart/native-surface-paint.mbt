@@ -32,7 +32,6 @@ fn NativeSurface::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   visible : @layout.ChartVisibility?,
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   source.validate_sources()
@@ -68,32 +67,29 @@ fn NativeSurface::paint(
     @failure.reject("limit-exceeded", "Surface bands exceed axis budget")
   }
   let categories = data.categories.map(text => {
-    line_label(text, self.category.text, probe, profile)
+    line_label(text, self.category.text, probe)
   })
   let labels = Array::makei(count + 1, i => {
     line_value_label(
       line_tick(low + i.to_double() * step).to_string(),
       self.value.text,
       probe,
-      profile,
     )
   })
   let series_labels = data.series.map(series => {
-    line_value_label(series.name, self.series_axis.text, probe, profile)
+    line_value_label(series.name, self.series_axis.text, probe)
   })
   let title_height = fn(title : NativeLineTitle?) raise @failure.Failure {
     title
-    .map(title => {
-      line_value_label(title.text, title.style, probe, profile).height + 2.88
-    })
+    .map(title => line_value_label(title.text, title.style, probe).height + 2.88)
     .unwrap_or(0)
   }
   let maximum = fn(blocks : Array[@layout.TextBlock]) {
     blocks.fold(init=0.0, (v, b) => v.max(b.widths[0]))
   }
   let category_height = categories.fold(init=0.0, (v, b) => v.max(b.height))
-  let category_gap = line_offset(self.category.text, probe, profile)
-  let value_gap = line_offset(self.value.text, probe, profile)
+  let category_gap = line_offset(self.category.text, probe)
+  let value_gap = line_offset(self.value.text, probe)
   let value_title_width = title_height(self.value.title) +
     (if self.value.title is Some(_) { 3.4 * 2.88 } else { 0 })
   let colors = Array::makei(count, i => {
@@ -118,7 +114,6 @@ fn NativeSurface::paint(
           line_tick(low + (i + 1).to_double() * step).to_string(),
           circular_text_style(legend.text),
           probe,
-          profile,
         )
       })
     })
@@ -152,7 +147,7 @@ fn NativeSurface::paint(
   let right = right.min(
     width -
     maximum(series_labels) / 2 -
-    line_offset(self.series_axis.text, probe, profile) * 1.5,
+    line_offset(self.series_axis.text, probe) * 1.5,
   )
   let top = self.plot.map(rect => rect.y * height).unwrap_or(margin)
   let bottom = self.plot
@@ -393,22 +388,10 @@ fn NativeSurface::paint(
   let text_margin = 17.0 * 0.75
   if self.category.title is Some(title) {
     let y = height - text_margin - title_height(Some(title))
-    line_caption_place(
-      out,
-      title,
-      point((left + right) / 2, y, 0).0,
-      y,
-      probe,
-      profile,
-    )
+    line_caption_place(out, title, point((left + right) / 2, y, 0).0, y, probe)
   }
   if self.value.title is Some(title) {
-    let caption_height = line_value_label(
-        title.text,
-        title.style,
-        probe,
-        profile,
-      ).widths[0] +
+    let caption_height = line_value_label(title.text, title.style, probe).widths[0] +
       (1 + 2 * 1.016) * 72 / 25.4
     let y = point(text_margin, (top + bottom - caption_height) / 2, 0).1 +
       caption_height / 2 +
@@ -419,7 +402,6 @@ fn NativeSurface::paint(
       text_margin + 4.4 * 2.88 / 2,
       y,
       probe,
-      profile,
     )
   }
   if self.series_axis.title is Some(title) && title.position is Some(_) {
@@ -430,7 +412,6 @@ fn NativeSurface::paint(
       (left + right) / 2,
       y,
       probe,
-      profile,
       frame=Some((width, height)),
     )
   }

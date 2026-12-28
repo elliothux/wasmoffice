@@ -35,7 +35,6 @@ pub fn Session::insert_chart_range(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let current = self.sheets[self.sheet_index(sheet)]
@@ -84,5 +83,5 @@ pub fn Session::insert_chart_range(
       })
     }),
   }
-  self.insert_chart(revision, sheet, settings, width, height, probe, profile)
+  self.insert_chart(revision, sheet, settings, width, height, probe)
 }

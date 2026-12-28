@@ -367,7 +367,6 @@ fn Pagination::paragraph(
   cache : ParagraphCache,
   probe : TextProbe,
   paragraph : Paragraph,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
   startOffset~ : Int32 = 0,
@@ -400,7 +399,6 @@ fn Pagination::paragraph(
     let initial_lines = cache.lines(
       probe,
       paragraph,
-      profile,
       width,
       startOffset=start_offset,
     )
@@ -421,7 +419,7 @@ fn Pagination::paragraph(
         .map(anchor => fragmented_wrap(anchor.wrapping))
         .unwrap_or(false)
       }) {
-      Some(self.square_lines(probe, paragraph, profile, start_offset, first))
+      Some(self.square_lines(probe, paragraph, start_offset, first))
     } else {
       None
     }
@@ -466,9 +464,7 @@ fn Pagination::paragraph(
       (plan is Some(_) && origin != (self.pages.length() - 1, self.y)) {
       continue
     }
-    let breaks = self.widow_breaks(
-      paragraph, measured_lines, cache, probe, profile,
-    )
+    let breaks = self.widow_breaks(paragraph, measured_lines, cache, probe)
     if available() != width ||
       (plan is Some(_) && origin != (self.pages.length() - 1, self.y)) {
       continue
@@ -618,7 +614,6 @@ fn Table::left(
 pub fn paginate(
   probe : TextProbe,
   flow : Flow,
-  profile : Map[String, String],
   images : Images,
   source_versions~ : Bool = false,
   share_geometry~ : Bool = false,
@@ -645,12 +640,7 @@ pub fn paginate(
   }
   flow.validate_floating_images()
   flow.validate_notes()
-  let cache = ParagraphCache::new(
-    probe,
-    profile,
-    source_versions~,
-    share_geometry~,
-  )
+  let cache = ParagraphCache::new(probe, source_versions~, share_geometry~)
   if !flow.sectionBreaks.is_empty() {
     let (
       pages,
@@ -660,7 +650,7 @@ pub fn paginate(
       page_sections,
       reused,
       next,
-    ) = paginate_sections(probe, flow, cache, profile, images)
+    ) = paginate_sections(probe, flow, cache, images)
     let pages = flow.number_lines(probe, pages)
     cache.commit(probe)
     probe.pagination = None
@@ -674,7 +664,6 @@ pub fn paginate(
       reusedPages: reused,
       comparedBlocks: 0,
       translatedPositions: 0,
-      profile: profile.copy(),
       pages,
       running,
       sectionNumbering: section_numbering,
@@ -688,7 +677,6 @@ pub fn paginate(
     probe,
     flow,
     cache,
-    profile,
     images,
     previous=probe.pagination,
   )
@@ -724,7 +712,6 @@ pub fn paginate(
     reusedPages: reused,
     comparedBlocks: pagination.comparedBlocks,
     translatedPositions: pagination.translatedPositions,
-    profile: profile.copy(),
     running,
     pages,
     diagnostics: flow.diagnostics + diagnostics,

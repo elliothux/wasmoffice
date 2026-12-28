@@ -12,7 +12,6 @@ pub fn Session::slicer_gesture(
   additive : Bool,
   commit : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images~ : @layout.Images,
   save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
@@ -46,14 +45,9 @@ pub fn Session::slicer_gesture(
     slicer.control.columns
   let projected = { ..slicer, control: { ..slicer.control, start, }, }
   if commit {
-    projected.paint([], object.rect, probe, profile)
+    projected.paint([], object.rect, probe)
   }
-  let visible = projected.geometry(
-    object.rect.width,
-    object.rect.height,
-    probe,
-    profile,
-  )
+  let visible = projected.geometry(object.rect.width, object.rect.height, probe)
   let mut last = anchor
   let mut distance = 1000000000000.0
   for (index, rect) in visible.buttons {
@@ -133,7 +127,6 @@ pub fn Session::slicer_gesture(
       grid.width,
       grid.height,
       probe,
-      profile,
       images~,
       save_scene?,
     )

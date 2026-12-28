@@ -166,7 +166,6 @@ fn Session::set_master_text_style(
   level : Int32,
   format : TextFormat?,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let original = self.source_slide(part)
   let format = format.map(f => f.normalized())
@@ -197,7 +196,7 @@ fn Session::set_master_text_style(
       )
     }
   }
-  self.commit_master_style(original, change, probe, profile)
+  self.commit_master_style(original, change, probe)
 }
 
 ///|
@@ -206,11 +205,10 @@ fn Session::commit_master_style(
   original : Slide,
   change : @xml.SourceChange,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let part = original.tree.part
   let prepared = self.prepare(original, [change])
-  check_changed_source_fonts(original, prepared.0, probe, profile)
+  check_changed_source_fonts(original, prepared.0, probe)
   let affected = prepared.0.objects
     .filter(object => {
       object.source.tree.part == part &&
@@ -226,8 +224,8 @@ fn Session::commit_master_style(
         "missing-font", "Master text reflow requires a font probe and profile",
       )
     }
-    self.prepare_fitted(original, [change], affected, probe, profile)
+    self.prepare_fitted(original, [change], affected, probe)
   }
-  self.commit_page(candidate, [(part, edit)], self.selection, probe?, profile~)
+  self.commit_page(candidate, [(part, edit)], self.selection, probe?)
   self.query()
 }

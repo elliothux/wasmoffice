@@ -196,7 +196,6 @@ pub fn Session::render_target(
   transparent~ : Bool = false,
   strict_fonts~ : Bool = false,
   probe? : @layout.TextProbe,
-  profile? : Map[String, String],
   images? : @layout.Images,
 ) -> (Json, Bytes) raise @failure.Failure {
   self.check()
@@ -258,8 +257,6 @@ pub fn Session::render_target(
     None => @layout.TextProbe::new()
   }
   defer (if owns_probe { effective_probe.close() })
-  let base_profile = profile.unwrap_or(Map([]))
-  let render_profile = base_profile.copy()
   let loaded_fonts = effective_probe.font_info()
   let font_keys = slide_font_keys([slide])
   let font_substitutions : Array[Json] = []
@@ -281,28 +278,22 @@ pub fn Session::render_target(
             let loaded_family = effective_probe.font_family(idx) catch {
               _ => ""
             }
-            let exact = base_profile.get(key) is Some(_)
-            let family_mismatch = !loaded_family.is_empty() &&
-              loaded_family.to_lower() != base_family.to_lower()
-            if !exact && (loaded_family.is_empty() || family_mismatch) {
+            if loaded_family.is_empty() ||
+              loaded_family.to_lower() != base_family.to_lower() {
               font_substitutions.push({
                 "requested": key,
                 "resolved": identity,
-                "reason": "Profile wildcard fallback",
-              })
-            } else if exact && family_mismatch {
-              font_substitutions.push({
-                "requested": key,
-                "resolved": identity,
-                "reason": "Substituted font family: " + loaded_family,
+                "reason": if loaded_family.is_empty() {
+                  "Policy fallback font"
+                } else {
+                  "Substituted font family: " + loaded_family
+                },
               })
             }
           }
           None => {
             let fallback_id = loaded_fonts.get(0).map(f => f.identity)
-            if fallback_id is Some(id) {
-              render_profile[key] = id
-            } else {
+            if fallback_id is None {
               has_unloaded_font = true
             }
             font_substitutions.push({
@@ -327,25 +318,20 @@ pub fn Session::render_target(
             break
           }
         }
-        match matched {
-          Some(id) => render_profile[key] = id
-          None => {
-            let fallback_id = loaded_fonts.get(0).map(f => f.identity)
-            if fallback_id is Some(id) {
-              render_profile[key] = id
-            } else {
-              has_unloaded_font = true
-            }
-            font_substitutions.push({
-              "requested": key,
-              "resolved": nullable_json(fallback_id),
-              "reason": if fallback_id is Some(_) {
-                "Fallback to loaded probe font"
-              } else {
-                "No font loaded for requested font key"
-              },
-            })
+        if matched is None {
+          let fallback_id = loaded_fonts.get(0).map(f => f.identity)
+          if fallback_id is None {
+            has_unloaded_font = true
           }
+          font_substitutions.push({
+            "requested": key,
+            "resolved": nullable_json(fallback_id),
+            "reason": if fallback_id is Some(_) {
+              "Fallback to loaded probe font"
+            } else {
+              "No font loaded for requested font key"
+            },
+          })
         }
       }
     }
@@ -504,7 +490,6 @@ pub fn Session::render_target(
       render_slide,
       self.revision,
       effective_probe,
-      render_profile,
       effective_images,
       keys=visible_keys,
       save_scene=bytes => {
@@ -528,7 +513,6 @@ pub fn Session::render_target(
       self.width,
       self.height,
       effective_probe,
-      render_profile,
       self.tile_sizes(render_slide),
       missing_glyphs=true,
       render_approximations~,

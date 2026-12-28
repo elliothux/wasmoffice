@@ -314,8 +314,8 @@ fn Session::resolve_render_fonts(
   self : Session,
   requested_fonts : Array[String],
   strict_fonts : Bool,
-) -> ((@layout.TextProbe, Map[String, String])?, Array[Json], Array[String]) raise @failure.Failure {
-  guard self.font_context is Some((probe, profile)) else {
+) -> (@layout.TextProbe?, Array[Json], Array[String]) raise @failure.Failure {
+  guard self.font_context is Some(probe) else {
     if strict_fonts {
       @failure.reject(
         "missing-font", "Font context is required in strict_fonts mode",
@@ -341,7 +341,6 @@ fn Session::resolve_render_fonts(
     )
   }
   let fallback_id = infos[0].identity
-  let eff_profile = profile.copy()
   let subs : Array[Json] = []
   let seen : Set[String] = Set([])
   let check_one = fn(fk : String) -> Unit raise @failure.Failure {
@@ -349,65 +348,43 @@ fn Session::resolve_render_fonts(
       return
     }
     seen.insert(fk)
-    match profile.get(fk) {
-      Some(id) =>
-        if !probe_has_font(probe, id) {
-          if strict_fonts {
-            @failure.reject(
-              "missing-font",
-              "Mapped font face is not loaded: " + id,
-            )
-          }
-          eff_profile[fk] = fallback_id
-          subs.push(make_font_sub(fk, fallback_id, "missing-mapped-face"))
+    match probe.resolve_font_identity(fk) {
+      Some(id) => {
+        let loaded_family = match
+          (Some(probe.font_index(id)) catch { _ => None }) {
+          Some(idx) => probe.font_family(idx) catch { _ => "" }
+          None => ""
         }
-      None =>
-        match probe.resolve_font_identity(fk) {
-          Some(id) => {
-            if strict_fonts {
-              let loaded_family = match
-                (Some(probe.font_index(id)) catch { _ => None }) {
-                Some(idx) => probe.font_family(idx) catch { _ => "" }
-                None => ""
-              }
-              let base_family = fk
-                .split("|")
-                .next()
-                .map(v => v.to_owned())
-                .unwrap_or(fk)
-              if id != fk &&
-                (
-                  loaded_family.is_empty() ||
-                  loaded_family.to_lower() != base_family.to_lower()
-                ) {
-                @failure.reject(
-                  "missing-font",
-                  "Missing exact font mapping in strict_fonts mode: " + fk,
-                )
-              }
-            }
-            if probe_has_font(probe, id) {
-              subs.push(make_font_sub(fk, id, "profile-fallback"))
-            } else {
-              eff_profile[fk] = fallback_id
-              eff_profile["*"] = fallback_id
-              subs.push(make_font_sub(fk, fallback_id, "probe-fallback"))
-            }
-          }
-          None => {
-            if strict_fonts {
-              @failure.reject(
-                "missing-font",
-                "Missing font profile mapping: " + fk,
-              )
-            }
-            eff_profile[fk] = fallback_id
-            if !eff_profile.contains("*") {
-              eff_profile["*"] = fallback_id
-            }
-            subs.push(make_font_sub(fk, fallback_id, "probe-fallback"))
-          }
+        let base_family = fk
+          .split("|")
+          .next()
+          .map(v => v.to_owned())
+          .unwrap_or(fk)
+        let mismatch = id != fk &&
+          (
+            loaded_family.is_empty() ||
+            loaded_family.to_lower() != base_family.to_lower()
+          )
+        if strict_fonts && mismatch {
+          @failure.reject(
+            "missing-font",
+            "Missing exact font mapping in strict_fonts mode: " + fk,
+          )
         }
+        if probe_has_font(probe, id) {
+          if mismatch {
+            subs.push(make_font_sub(fk, id, "profile-fallback"))
+          }
+        } else {
+          subs.push(make_font_sub(fk, fallback_id, "probe-fallback"))
+        }
+      }
+      None => {
+        if strict_fonts {
+          @failure.reject("missing-font", "Missing font profile mapping: " + fk)
+        }
+        subs.push(make_font_sub(fk, fallback_id, "probe-fallback"))
+      }
     }
   }
   check_one(self.normal_font)
@@ -415,7 +392,7 @@ fn Session::resolve_render_fonts(
   for fk in requested_fonts {
     check_one(fk)
   }
-  (Some((probe, eff_profile)), subs, [])
+  (Some(probe), subs, [])
 }
 
 ///|
@@ -440,8 +417,7 @@ fn Session::render_chart_target(
     strict_fonts,
   )
   let dimensions = match font_res {
-    Some((probe, eff_profile)) =>
-      self.resolved_dimensions(current, probe, eff_profile)
+    Some(probe) => self.resolved_dimensions(current, probe)
     None => current.dimensions.resolved(7.0, current.view.formulas)
   }
   let objects = self.sheet_objects(current, dimensions) catch {
@@ -469,30 +445,21 @@ fn Session::render_chart_target(
     )
   }
   primitives.push(Clip(region_clip))
-  if font_res is Some((probe, eff_profile)) {
+  if font_res is Some(probe) {
     let chart_tiles = if visible_objects.any(o => o.chart is Some(_)) {
-      Some(
-        self.chart_tiles(current.id, probe, eff_profile, None, visible_objects),
-      )
+      Some(self.chart_tiles(current.id, probe, None, visible_objects))
     } else {
       None
     }
     for obj in visible_objects {
-      obj.paint(
-        primitives,
-        obj.rect,
-        probe,
-        eff_profile,
-        view=true,
-        chart_tiles~,
-      )
+      obj.paint(primitives, obj.rect, probe, view=true, chart_tiles~)
     }
   } else if !visible_objects.is_empty() {
     degradations.push("objects-skipped-missing-fonts")
   }
   primitives.push(Restore)
   let fonts = match font_res {
-    Some((probe, _)) => probe.font_info()
+    Some(probe) => probe.font_info()
     None => []
   }
   let target_json : Json = {

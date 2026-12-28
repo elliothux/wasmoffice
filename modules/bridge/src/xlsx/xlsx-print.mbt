@@ -195,7 +195,6 @@ let print_handlers : Map[
       command.sheet,
       range,
       context.probe,
-      Map([]),
       setup?,
       sheets~,
     )

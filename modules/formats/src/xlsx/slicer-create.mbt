@@ -16,7 +16,6 @@ pub fn Session::insert_slicer(
   sheet : String,
   settings : SlicerSettings,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let index = self.sheet_index(sheet)
@@ -33,7 +32,7 @@ pub fn Session::insert_slicer(
   }
   let uid = self.slicer_creation_identity(settings.name)
   let controls = self.read_slicers(sheet)
-  let dimensions = self.resolved_dimensions(current, probe, profile)
+  let dimensions = self.resolved_dimensions(current, probe)
   let objects = self.sheet_objects(current, dimensions)
   guard controls.length() < 64 && objects.length() < 256 else {
     @failure.reject(
@@ -151,7 +150,7 @@ pub fn Session::insert_slicer(
   let objects = candidate.sheet_objects(sheets[index], dimensions)
   let painted : Array[@layout.PositionedPrimitive] = []
   let object = objects.iter().find_first(object => object.id == id).unwrap()
-  object.paint(painted, object.rect, probe, profile)
+  object.paint(painted, object.rect, probe)
   self.commit(
     sheets,
     workbook,
@@ -160,7 +159,7 @@ pub fn Session::insert_slicer(
     self.selection,
     parts~,
     created_parts=created,
-    font_context=Some((probe, profile.copy())),
+    font_context=Some(probe),
   )
   self.query()
 }

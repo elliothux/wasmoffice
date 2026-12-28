@@ -870,7 +870,6 @@ test "P55 UAX #29 cluster fallback keeps emoji ZWJ and VS together without spuri
   assert_eq(missing.diagnostics[0].codepoint, 0x1f600)
   let lines = probe.paragraph_lines(
     p55_paragraph("A\u{1F600}", @layout.TextStyle::new("latin", 12.0, "000000")),
-    { "*": "latin" },
     200.0,
     true,
     missingGlyphs=true,
@@ -934,7 +933,6 @@ test "P55 real BCP-47 language propagates and triggers OpenType locl shaping" {
         { node: 3, text: "i", style: empty_style, drawing: None, field: "", },
       ],
     },
-    { "*": "trk-font" },
     200.0,
     true,
   )
@@ -960,7 +958,6 @@ test "P55 synthetic bold formula, elastic budget (>8 faces), and source_scoped f
   // Synthetic bold stroke formula: upem * 0.343 / 12
   let bold_lines = probe.paragraph_lines(
     p55_paragraph("A", @layout.TextStyle::new("face-0|bold", 12.0, "000000")),
-    { "*": "face-0" },
     200.0,
     true,
   )

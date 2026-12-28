@@ -107,7 +107,7 @@ fn Session::reflow_pictures(
   sheets : Array[Sheet],
   parts : Map[String, @xml.Document],
   edits : Array[(String, @xml.Edit)],
-  context : (@layout.TextProbe, Map[String, String])?,
+  context : @layout.TextProbe?,
 ) -> Unit raise @failure.Failure {
   for sheet in sheets {
     guard self.sheets.iter().find_first(old => old.id == sheet.id) is Some(old) &&
@@ -124,13 +124,13 @@ fn Session::reflow_pictures(
     if tree.one(tree.root("worksheet").id, "drawing") is None {
       continue
     }
-    guard context is Some((probe, profile)) else {
+    guard context is Some(probe) else {
       @failure.reject(
         "missing-font", "Measure worksheet picture anchors with an explicit font profile before editing dimensions",
       )
     }
     let view = { ..self, sheets, parts, }
-    let after = view.resolved_dimensions(sheet, probe, profile)
+    let after = view.resolved_dimensions(sheet, probe)
     let next_pictures = view.sheet_objects(sheet, after) catch {
       @failure.Failure(code="unsupported-drawing", ..) => []
       error => raise error
@@ -143,7 +143,7 @@ fn Session::reflow_pictures(
     let previous = if edits.any(edit => edit.0 == first.part) {
       Map([])
     } else {
-      let before = original.resolved_dimensions(old, probe, profile)
+      let before = original.resolved_dimensions(old, probe)
       let pictures = original.sheet_objects(old, before) catch {
         @failure.Failure(code="unsupported-drawing", ..) => []
         error => raise error

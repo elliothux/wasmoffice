@@ -47,9 +47,8 @@ pub fn Session::set_chart_color(
   point : Int32?,
   color : String?,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
-  let object = self.editable_chart(revision, sheet, id, probe, profile)
+  let object = self.editable_chart(revision, sheet, id, probe)
   let (part, display) = object.chart.unwrap()
   guard !display.has_native_format() else {
     @failure.reject(
@@ -102,5 +101,5 @@ pub fn Session::set_chart_color(
     colors[index] = value
     { ..old, colors, }
   }
-  self.commit_chart(sheet, object, next, next.markup(), probe, profile)
+  self.commit_chart(sheet, object, next, next.markup(), probe)
 }

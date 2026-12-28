@@ -5,11 +5,10 @@ fn Session::prepare_drawing_anchor(
   anchor : @layout.DrawingAnchor?,
   target? : Position,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> PreparedEdit? raise @failure.Failure {
   guard target is Some(target) else {
-    return self.prepare_drawing_placement(id, anchor, probe?, profile~, images?)
+    return self.prepare_drawing_placement(id, anchor, probe?, images?)
   }
   let original = self.document()
   let tree = WordTree::new(original)
@@ -48,7 +47,7 @@ fn Session::prepare_drawing_anchor(
   }
   if paragraph == target.paragraph &&
     (target.offset == offset || target.offset == offset + 1) {
-    return self.prepare_drawing_placement(id, anchor, probe?, profile~, images?)
+    return self.prepare_drawing_placement(id, anchor, probe?, images?)
   }
   tree.check_structure_paragraph(paragraph)
   let frame = tree.nodes[tree.children[id][0]]
@@ -115,7 +114,7 @@ fn Session::prepare_drawing_anchor(
     @failure.reject("invalid-image", "Moved drawing has no logical anchor")
   }
   ignore(self.drawing_frame(WordTree::new(candidate), placed))
-  self.check_picture_layout(candidate, probe, profile, images)
+  self.check_picture_layout(candidate, probe, images)
   let xml = placement.map(value => value.edit.xml.copy()).unwrap_or([])
   xml.append([removal, addition])
   let start = { ..target, affinity: "after", }

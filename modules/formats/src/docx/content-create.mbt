@@ -153,7 +153,6 @@ pub fn Session::create_content(
   page : @layout.PageSetup,
   budget : @archive.Budget,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Session, Array[Int32]) raise @failure.Failure {
   guard !blocks.is_empty() && blocks.length() <= 1024 else {
     @failure.reject(
@@ -249,7 +248,6 @@ pub fn Session::create_content(
       { anchor: position, focus: position, },
       fragment,
       probe,
-      profile,
       images=Some(images),
     ),
   )
@@ -257,7 +255,7 @@ pub fn Session::create_content(
     session.content_sections(section_ends, column_breaks, page, body_count)
   }
   let flow = session.flow()
-  let layout = @layout.paginate(probe, flow, profile, images)
+  let layout = @layout.paginate(probe, flow, images)
   let pages = [1]
   for paragraph in flow.paragraphs {
     if paragraph.pageBreakBefore {

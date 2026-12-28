@@ -93,7 +93,6 @@ fn Session::delete_master(
   self : Session,
   part : String,
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   let (paths, node, id) = self.master_deletion(part)
   let parts = self.parts.copy()
@@ -147,9 +146,7 @@ fn Session::delete_master(
     ..self.removed,
     ..paths.filter(path => self.opc.names.contains(path.to_lower())),
   ]
-  let slides = self.rebind_master_slides(
-    part, paths, parts, edits, probe, profile,
-  )
+  let slides = self.rebind_master_slides(part, paths, parts, edits, probe)
   self.validate_source_target(
     after.slide,
     parts,

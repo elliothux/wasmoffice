@@ -174,7 +174,6 @@ fn column_body(
   probe : TextProbe,
   flow : Flow,
   cache : ParagraphCache,
-  profile : Map[String, String],
   images : Images,
   setups : Array[PageSetup],
   page_setups : Array[PageSetup],
@@ -185,7 +184,7 @@ fn column_body(
   continuation~ : SectionContinuation? = None,
 ) -> (Pagination, Array[Array[Line]], Int32, Int32, PaginationCache?) raise @failure.Failure {
   let columns = flow.columns
-  let note_references = note_references(probe, flow, cache, profile, images)
+  let note_references = note_references(probe, flow, cache, images)
   ignore(columns.width(flow.page))
   for setup in setups + page_setups {
     ignore(columns.width(setup))
@@ -250,7 +249,7 @@ fn column_body(
         avoidAnchorOverlap=avoid_overlap,
         noteReferences=note_references,
         noteReflow=Some((pending, page) => {
-          reflow_notes(probe, flow, pending, page, cache, profile, images)
+          reflow_notes(probe, flow, pending, page, cache, images)
         }),
         pendingNotes~,
         continuation~,
@@ -262,7 +261,6 @@ fn column_body(
           pendingNotes,
           pagination.page,
           cache,
-          profile,
           images,
         )
         pagination.notePending.clear()
@@ -272,7 +270,6 @@ fn column_body(
         probe,
         { ..flow, page: pagination.page, },
         cache,
-        profile,
         images,
         previous,
       )
@@ -281,7 +278,6 @@ fn column_body(
         flow,
         cache,
         probe,
-        profile,
         images,
         endnotes~,
         flushFootnotes~,

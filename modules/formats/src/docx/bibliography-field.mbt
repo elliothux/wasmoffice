@@ -114,7 +114,6 @@ pub fn Session::edit_bibliography(
   revision : Int32,
   change : BibliographyFieldEdit,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -141,7 +140,6 @@ pub fn Session::edit_bibliography(
     },
     kind=Bibliography,
     probe~,
-    profile~,
     images~,
   )
 }

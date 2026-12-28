@@ -99,7 +99,6 @@ fn Context::edit_chart_command(
       hole_size=data.holeSize.map(size => size.value),
       legend=data.legend,
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
   }

@@ -133,7 +133,6 @@ fn watermark_paint(
     value.style(
       color=watermark_color(value.color, value.opacity, layout.background),
     ),
-    layout.profile,
     14400,
     false,
   )

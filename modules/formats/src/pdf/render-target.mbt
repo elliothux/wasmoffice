@@ -87,7 +87,6 @@ pub fn PdfSession::render_target(
   transparent~ : Bool = false,
   strict_fonts~ : Bool = false,
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
   max_image_bytes? : Int32,
   max_scene_bytes? : Int32,
@@ -154,7 +153,6 @@ pub fn PdfSession::render_target(
   let display = self.build_display(
     page.id,
     supplied,
-    profile,
     images_store,
     max_image_bytes?=max_image_bytes.map(v => v.to_int64()),
     defer_flate_decode~,

@@ -246,7 +246,6 @@ pub fn Session::show_layout(
   revision : Int32,
   time : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -260,7 +259,7 @@ pub fn Session::show_layout(
     Json(show.route),
     Json(show.position),
     Json(show.from),
-    Json(profile),
+    Json(probe.font_epoch()),
     Json(probe.font_info()),
   ]).stringify()
   let drawing = if self.show_drawing is Some(drawing) && drawing.key == key {
@@ -285,7 +284,6 @@ pub fn Session::show_layout(
           self.width,
           self.height,
           probe,
-          profile,
           self.tile_sizes(slide),
           missing_glyphs=true,
           parts=if role == 2 ||

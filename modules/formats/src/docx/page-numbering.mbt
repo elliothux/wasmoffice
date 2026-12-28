@@ -108,7 +108,6 @@ pub fn Session::set_page_numbering(
   sectionIndex : Int32,
   value : SectionNumbering?,
   probe~ : @layout.TextProbe,
-  profile~ : Map[String, String],
   images~ : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -179,7 +178,6 @@ pub fn Session::set_page_numbering(
     Map([]),
     Map([]),
     probe~,
-    profile~,
     images~,
   )
 }

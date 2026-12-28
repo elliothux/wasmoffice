@@ -6,7 +6,6 @@
 pub fn TextProbe::paragraph_lines(
   self : TextProbe,
   paragraph : Paragraph,
-  profile : Map[String, String],
   width : Double,
   wrap : Bool,
   baseLevel? : Int32,
@@ -27,11 +26,10 @@ pub fn TextProbe::paragraph_lines(
   guard width > 0 && width <= 14400 else {
     @failure.reject("layout-overflow", "Text frame has no usable line width")
   }
-  let cache = ParagraphCache::new(self, profile)
+  let cache = ParagraphCache::new(self)
   let lines = cache.lines(
     self,
     paragraph,
-    profile,
     width,
     baseLevel?,
     wrap~,
@@ -47,7 +45,6 @@ pub fn TextProbe::paragraph_lines(
 fn paragraph_lines(
   probe : TextProbe,
   paragraph : Paragraph,
-  profile : Map[String, String],
   available : Double,
   baseLevel? : Int32,
   inTable~ : Bool = false,
@@ -61,7 +58,6 @@ fn paragraph_lines(
   let source = prepare_paragraph(
     probe,
     paragraph,
-    profile,
     available,
     baseLevel?,
     inTable~,

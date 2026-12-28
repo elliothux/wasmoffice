@@ -12,7 +12,6 @@ pub fn Session::timeline_gesture(
   y : Double,
   commit : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images~ : @layout.Images,
   save_scene? : (Bytes) -> Int32,
 ) -> Json raise @failure.Failure {
@@ -144,7 +143,6 @@ pub fn Session::timeline_gesture(
       grid.width,
       grid.height,
       probe,
-      profile,
       images~,
       save_scene?,
     )

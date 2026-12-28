@@ -5,7 +5,6 @@ pub fn Session::print_layout(
   all : Bool,
   hidden : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   paper? : PrintPaper,
 ) -> @layout.PositionedDocument raise @failure.Failure {
   self.check_revision(revision)
@@ -44,7 +43,6 @@ pub fn Session::print_layout(
           text,
           paper.width - 2 * paper.margin,
           probe,
-          profile,
         )
         paper.notes_placement(
           first,
@@ -90,7 +88,6 @@ pub fn Session::print_layout(
       self.width,
       self.height,
       probe,
-      profile,
       self.tile_sizes(slide),
       missing_glyphs=true,
       render_approximations~,

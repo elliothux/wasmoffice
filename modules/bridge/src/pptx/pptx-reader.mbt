@@ -117,7 +117,6 @@ fn Context::export_pptx_pdf(
             command.all,
             command.hidden,
             self.probe,
-            Map([]),
             paper?,
           )
           let state : PdfExportState = {

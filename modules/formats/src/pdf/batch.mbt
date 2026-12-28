@@ -355,7 +355,6 @@ fn apply_pdf_batch_step(
   obj : Map[String, Json],
   part : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Unit raise @failure.Failure {
   match op {
     "addPdfAnnotation" => apply_pdf_batch_add_annotation(candidate, obj, part)
@@ -400,7 +399,6 @@ fn apply_pdf_batch_step(
         resolve_pdf_batch_field(candidate, field_ref),
         value,
         probe,
-        profile,
       )
     }
     "setPdfCheckbox" => {
@@ -434,13 +432,7 @@ fn apply_pdf_batch_step(
           part="\{part}.field",
         )
       }
-      apply_pdf_field_value(
-        candidate,
-        field,
-        Json::boolean(checked),
-        probe,
-        profile,
-      )
+      apply_pdf_field_value(candidate, field, Json::boolean(checked), probe)
     }
     "rotatePdfPages" => {
       let pages = batch_require_string_array(obj, "pages", part)
@@ -722,11 +714,10 @@ pub fn PdfSession::execute_batch(
   defer candidate.close()
   let probe = @layout.TextProbe::new()
   defer probe.close()
-  let profile : Map[String, String] = Map([])
   for idx, step in parsed_steps {
     let (op, obj) = step
     let part = "commands[\{idx}]"
-    apply_pdf_batch_step(candidate, op, obj, part, probe, profile) catch {
+    apply_pdf_batch_step(candidate, op, obj, part, probe) catch {
       @failure.Failure(code~, message~, part=err_part, offset=err_offset) =>
         return self.batch_error_result(
           dry_run,

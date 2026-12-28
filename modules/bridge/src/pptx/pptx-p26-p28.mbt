@@ -39,7 +39,6 @@ let p26_p28_handlers : Map[
       transparent~,
       strict_fonts~,
       probe=context.probe,
-      profile=Map([]),
       images=context.images,
     )
     let slot = context.output.add(scene_bytes)
@@ -140,7 +139,6 @@ let p26_p28_handlers : Map[
           mr.startUtf16.value,
           mr.endUtf16.value,
           probe=context.probe,
-          profile=Map([]),
         )
         match result {
           Object(fields) => {

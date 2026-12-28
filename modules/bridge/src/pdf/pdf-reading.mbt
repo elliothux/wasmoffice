@@ -50,7 +50,6 @@ let reading_handlers : Map[
       command.revision.value,
       command.page,
       context.probe,
-      Map([]),
     )
     ToJson::to_json(result).stringify()
   },
@@ -61,7 +60,6 @@ let reading_handlers : Map[
       command.page,
       command.query,
       context.probe,
-      Map([]),
       match_case=command.matchCase.unwrap_or(true),
     )
     ToJson::to_json(result).stringify()
@@ -75,17 +73,12 @@ let reading_handlers : Map[
       command.focusPage,
       command.focus.value,
       context.probe,
-      Map([]),
     )
     ToJson::to_json(result).stringify()
   },
   "selectedPdfRange": (context, session, input) => {
     let command : @proto.PdfRevisionProfileRequest = @common.request(input)
-    let result = session.selected_range(
-      command.revision.value,
-      context.probe,
-      Map([]),
-    )
+    let result = session.selected_range(command.revision.value, context.probe)
     ToJson::to_json(result).stringify()
   },
   "hitTestPdf": (_context, session, input) => {

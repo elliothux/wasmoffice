@@ -351,7 +351,6 @@ fn Session::size_table(
   column~ : Int32? = None,
   rule~ : String = "atLeast",
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
@@ -382,7 +381,7 @@ fn Session::size_table(
     table_start_position(grid.model),
   )
   let available = if width {
-    table_column_width(flow, grid.model, probe, profile, images)
+    table_column_width(flow, grid.model, probe, images)
   } else {
     columns.width(page)
   }
@@ -393,7 +392,6 @@ fn Session::size_table(
           "missing-font", "Automatic table resizing requires a text probe",
         )
       }),
-      profile,
       available,
     )
   } else {
@@ -579,13 +577,7 @@ fn Session::size_table(
     .find_first(t => t.id == grid.table)
     .unwrap()
   if !flow.sectionBreaks.is_empty() || !columns.custom.is_empty() {
-    check_table_layout(
-      self.flow_from(candidate),
-      updated,
-      probe,
-      profile,
-      images,
-    )
+    check_table_layout(self.flow_from(candidate), updated, probe, images)
   }
   check_margin_layout(updated, page)
   guard updated.rows.flatten().flatten().all(p => p.readOnlyReason.is_empty()) else {

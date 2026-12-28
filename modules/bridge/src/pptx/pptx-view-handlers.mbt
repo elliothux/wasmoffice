@@ -118,7 +118,7 @@ let view_handlers : Map[
         }
       }
     }
-    let (layout, scene) = session.layout(context.probe, Map([]), context.images)
+    let (layout, scene) = session.layout(context.probe, context.images)
     if layout is Object(fields) {
       let response = fields.copy()
       response["sceneSlot"] = Json(context.output.add(scene))
@@ -134,7 +134,6 @@ let view_handlers : Map[
       command.all,
       command.hidden,
       context.probe,
-      Map([]),
       context.images,
       paper?=print_paper_value(command.paper),
       save_scene=bytes => context.output.add(bytes),
@@ -283,7 +282,6 @@ let view_handlers : Map[
         command.revision.value,
         command.slide,
         context.probe,
-        Map([]),
         context.images,
         save_scene=bytes => context.output.add(bytes),
       )
@@ -295,7 +293,6 @@ let view_handlers : Map[
       command.revision.value,
       command.slide,
       context.probe,
-      Map([]),
       context.preview_images,
       save_scene=bytes => context.output.add(bytes),
     ) catch {
@@ -316,7 +313,6 @@ let view_handlers : Map[
       command.action,
       command.opacity.value,
       context.probe,
-      Map([]),
       context.images,
       save_scene=bytes => context.output.add(bytes),
     )
@@ -331,7 +327,6 @@ let view_handlers : Map[
       command.name,
       command.value.value.map(value => value.value),
       context.probe,
-      Map([]),
       context.images,
       save_scene=bytes => context.output.add(bytes),
     )
@@ -343,7 +338,6 @@ let view_handlers : Map[
       command.slide,
       command.crop.map(value => value.value),
       context.probe,
-      Map([]),
       context.images,
       resize_frame=command.resizeFrame.unwrap_or(false),
       save_scene=bytes => context.output.add(bytes),

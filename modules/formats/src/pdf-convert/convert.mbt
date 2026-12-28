@@ -51,10 +51,8 @@ fn prepare_pages(
   ids : Array[String],
   format : String,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded : @layout.Images,
   probe : @layout.TextProbe,
-  targetProfile : Map[String, String],
   warnings : Array[String],
   diagnostics : Array[ConversionDiagnostic],
 ) -> Array[Page] raise @failure.Failure {
@@ -75,7 +73,6 @@ fn prepare_pages(
       revision,
       id,
       supplied,
-      profile,
       decoded~,
       allowEffects=format == "pptx",
     )
@@ -349,7 +346,6 @@ fn prepare_pages(
         if run.identity.is_empty() {
           continue
         }
-        targetProfile[run.font] = run.identity
         let primary = probe.font_index(run.identity)
         let shaped = probe.shape(run.text, run.size, "en", primary~)
         guard shaped.diagnostics.is_empty() else {
@@ -368,12 +364,6 @@ fn prepare_pages(
     }
     pages.push(page)
   }
-  if !targetProfile.contains("*") {
-    let fonts = probe.font_info()
-    if !fonts.is_empty() {
-      targetProfile["*"] = fonts[0].identity
-    }
-  }
   pages
 }
 
@@ -388,7 +378,6 @@ pub fn convert(
   acceptLoss : Bool,
   budget : @archive.Budget,
   supplied : @layout.TextProbe,
-  profile : Map[String, String],
   decoded~ : @layout.Images,
 ) -> ConversionResult raise @failure.Failure {
   guard ["docx", "xlsx", "pptx"].contains(format) &&
@@ -410,10 +399,8 @@ pub fn convert(
   let diagnostics : Array[ConversionDiagnostic] = []
   let mapping : Array[PageMap] = []
   let result = conversion_budget(source.budget, () => {
-    let targetProfile = profile.copy()
     let pages = prepare_pages(
-      source, revision, ids, format, supplied, profile, decoded, probe, targetProfile,
-      warnings, diagnostics,
+      source, revision, ids, format, supplied, decoded, probe, warnings, diagnostics,
     )
     @pdf.read_warning(
       warnings, "Source font families were retained; PDF fonts are not embedded in the Office output and may be substituted when opened",
@@ -448,9 +435,9 @@ pub fn convert(
       .min(@layout.ExportBytes)
     let budget = { ..budget, output_bytes: cap.to_int64(), }
     let (bytes, targets) = match format {
-      "docx" => write_docx(pages, budget, probe, targetProfile, warnings)
-      "xlsx" => write_xlsx(pages, budget, probe, targetProfile)
-      _ => write_pptx(pages, budget, probe, targetProfile)
+      "docx" => write_docx(pages, budget, probe, warnings)
+      "xlsx" => write_xlsx(pages, budget, probe)
+      _ => write_pptx(pages, budget, probe)
     }
     guard bytes.length() <= cap else {
       @failure.reject(

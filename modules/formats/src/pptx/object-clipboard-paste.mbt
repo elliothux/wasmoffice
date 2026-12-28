@@ -5,7 +5,6 @@ pub fn Session::paste_object_fragment(
   revision : Int32,
   value : String,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   self.check_idle()
@@ -278,17 +277,12 @@ pub fn Session::paste_object_fragment(
       }
     }
     if object.table is Some(_) {
-      ignore(object.paint_table(probe, profile))
+      ignore(object.paint_table(probe))
     } else if object.chart is Some(chart) {
       let geometry = object.geometry.unwrap()
-      ignore(chart.paint(geometry.width, geometry.height, probe, profile))
+      ignore(chart.paint(geometry.width, geometry.height, probe))
     } else if object.kind != "group" {
-      let (_, _, problem, _) = fit_text(
-        object,
-        object.geometry.unwrap(),
-        probe,
-        profile,
-      )
+      let (_, _, problem, _) = fit_text(object, object.geometry.unwrap(), probe)
       guard problem.is_empty() else {
         @failure.reject("layout-overflow", problem)
       }
@@ -311,7 +305,6 @@ pub fn Session::paste_object_fragment(
     created_parts=created,
     created_media~,
     probe~,
-    profile~,
   )
   self.object_sequence = next
   self.query()

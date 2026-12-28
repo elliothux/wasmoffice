@@ -39,7 +39,6 @@ fn Context::insert_xlsx_slicer(
       height: settings.height.value,
     },
     self.probe,
-    Map([]),
   )
 }
 
@@ -62,7 +61,6 @@ fn Context::insert_xlsx_timeline(
       height: settings.height.value,
     },
     self.probe,
-    Map([]),
   )
 }
 
@@ -108,7 +106,6 @@ fn Context::set_xlsx_analysis_frame(
     frame.anchor,
     analysis_frame_rect(frame),
     self.probe,
-    Map([]),
   )
 }
 

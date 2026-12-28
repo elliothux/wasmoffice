@@ -61,7 +61,6 @@ let search_handlers : Map[
       command.replacement,
       index,
       context.probe,
-      Map([]),
     )
   },
 }

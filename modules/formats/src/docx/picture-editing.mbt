@@ -299,13 +299,12 @@ pub fn Session::edit_picture(
   height : Double,
   crop : Array[Double],
   probe? : @layout.TextProbe,
-  profile~ : Map[String, String] = Map([]),
   images? : @layout.Images,
 ) -> Json raise @failure.Failure {
   self.check_revision(revision)
   let prepared = self.prepare_picture_resize(id, width, height, crop)
   if prepared is Some(prepared) {
-    self.check_picture_layout(prepared.document, probe, profile, images)
+    self.check_picture_layout(prepared.document, probe, images)
     self.commit_edit(prepared.edit, prepared.document)
   }
   self.edit_result(prepared.map(p => p.edit.paragraphs).unwrap_or([]))

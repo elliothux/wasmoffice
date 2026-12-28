@@ -92,15 +92,11 @@ fn Session::print_headers(
   sheet : Sheet,
   last_row : Int32,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> (Double, Double) raise @failure.Failure {
   if !sheet.view.headings && !sheet.is_chart() {
     return (0, 0)
   }
   // Native chart-sheet pagination includes its implicit grid in fitting.
   let digits = last_row.to_string().length().max(3).to_double()
-  (
-    (digits * self.digit_width(probe, profile) + 5) * 0.75,
-    self.normal_row_height(probe, profile),
-  )
+  ((digits * self.digit_width(probe) + 5) * 0.75, self.normal_row_height(probe))
 }

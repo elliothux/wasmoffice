@@ -10,7 +10,6 @@ priv struct LayoutResponse {
   comparedBlocks : Int32
   translatedPositions : Int32
   generatedSceneBytes : Int32
-  profile : Map[String, String]
   sceneSlot : Int32
   images : Array[String]
   semantics : Json
@@ -81,7 +80,6 @@ fn Context::layout_document(
     let layout = @layout.paginate(
       self.probe,
       flow,
-      Map([]),
       self.images,
       source_versions=true,
       share_geometry=true,
@@ -134,7 +132,6 @@ fn Context::layout_document(
     comparedBlocks: result.comparedBlocks,
     translatedPositions: result.translatedPositions,
     generatedSceneBytes: scene_bytes.length(),
-    profile: result.profile,
     sceneSlot: self.output.add(scene_bytes),
     images,
     semantics: Json::array(semantics),

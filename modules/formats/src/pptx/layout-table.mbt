@@ -29,7 +29,6 @@ fn Slide::layout_table_fit(
   self : Slide,
   ids : Array[String],
   probe : @layout.TextProbe?,
-  profile : Map[String, String],
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   if ids.is_empty() {
     return []
@@ -49,7 +48,7 @@ fn Slide::layout_table_fit(
         "protected-content", "Target layout introduces unsupported table content",
       )
     }
-    changes.append(object.table_fit_changes(probe, profile))
+    changes.append(object.table_fit_changes(probe))
   }
   changes
 }

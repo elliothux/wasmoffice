@@ -6,7 +6,6 @@ fn Table::measure_rows(
   page : PageSetup,
   first_row : Int32,
   last_row : Int32,
-  profile : Map[String, String],
   additive : Bool,
   decorations~ : Map[(Int32, Int32), PageFrame] = Map([]),
   nested~ : Map[(Int32, Int32), Array[NestedTableMeasure]] = Map([]),
@@ -22,7 +21,7 @@ fn Table::measure_rows(
       }
       if self.vertical_cell(row, column) {
         let (lines, height) = self.measure_vertical_cell(
-          cache, probe, page, profile, row, column, additive,
+          cache, probe, page, row, column, additive,
         )
         let span = self.rowSpans[row][column]
         if span == 1 && !self.exactHeights[row] {
@@ -58,7 +57,6 @@ fn Table::measure_rows(
             cache,
             probe,
             { ..page, width, left: 0, right: 0, },
-            profile,
             additive,
           )
           guard nested_lines.length() <= 32768 - lines.length() else {
@@ -100,7 +98,6 @@ fn Table::measure_rows(
           measured in cache.lines(
             probe,
             paragraph,
-            profile,
             self.cell_width(row, column) - margins.left - margins.right,
             inTable=true,
           ) {

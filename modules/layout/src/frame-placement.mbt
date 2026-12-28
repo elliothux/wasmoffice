@@ -48,14 +48,11 @@ fn Pagination::paragraph_frame(
   blocks : Array[BodyBlock],
   cache : ParagraphCache,
   probe : TextProbe,
-  profile : Map[String, String],
   images : Images,
   additive : Bool,
 ) -> Unit raise @failure.Failure {
   if frame.dropCap is Some(cap) && blocks is [BodyParagraph(paragraph)] {
-    self.place_drop_cap(
-      frame, cap, paragraph, cache, probe, profile, images, additive,
-    )
+    self.place_drop_cap(frame, cap, paragraph, cache, probe, images, additive)
     return
   }
   guard !blocks.is_empty() &&
@@ -103,7 +100,7 @@ fn Pagination::paragraph_frame(
       }
       first_border = false
     }
-    block.place(area, cache, probe, profile, images, additive)
+    block.place(area, cache, probe, images, additive)
   }
   guard area.pages.length() == 1 else {
     @failure.reject(
@@ -117,7 +114,7 @@ fn Pagination::paragraph_frame(
       if p.align != "left" {
         // Auto-width frames use the same paragraph at its intrinsic width.
         let measured = Pagination::new({ ..area.page, width, })
-        measured.paragraph(cache, probe, p, profile, images, additive)
+        measured.paragraph(cache, probe, p, images, additive)
         content.lines.clear()
         content.lines.append(measured.pages[0].lines)
       }

@@ -44,7 +44,7 @@ fn Session::commit_conditional(
     self.strings,
     self.styles.length(),
   )
-  if self.font_context is Some((probe, profile)) &&
+  if self.font_context is Some(probe) &&
     self.grid is Some(grid) &&
     grid.sheet == sheet.id {
     let work : FormulaWork = self.formula_work()
@@ -69,7 +69,6 @@ fn Session::commit_conditional(
         values,
         work,
       )
-      ignore(profile)
       let identity = probe
         .resolve_font_identity(style.font)
         .unwrap_or_error(

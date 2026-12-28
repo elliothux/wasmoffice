@@ -14,7 +14,6 @@ fn Object::table_cell(self : Object, cell : DrawingCell) -> Object {
 fn Object::paint_table(
   self : Object,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   transforms~ : Map[Int32, @layout.Matrix] = Map([]),
   missing_glyphs~ : Bool = false,
   render_approximations? : Set[String],
@@ -94,7 +93,6 @@ fn Object::paint_table(
         self.table_cell(cell),
         geometry,
         probe,
-        profile,
         missing_glyphs~,
       )
       if !diagnostic.is_empty() {
@@ -196,7 +194,6 @@ fn Object::paint_table(
 fn Object::table_minimum_heights(
   self : Object,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   missing_glyphs~ : Bool = false,
 ) -> Array[Double] raise @failure.Failure {
   let table = self.table.unwrap()
@@ -228,7 +225,6 @@ fn Object::table_minimum_heights(
         target,
         geometry,
         probe,
-        profile,
         1,
         missing_glyphs~,
       ) catch {
@@ -237,7 +233,6 @@ fn Object::table_minimum_heights(
             { ..target, body: { ..target.body, wrap: false, }, },
             geometry,
             probe,
-            profile,
             1,
             missing_glyphs~,
           )
@@ -257,12 +252,11 @@ fn Object::table_preview(
   self : Object,
   geometry : Geometry,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   missing_glyphs~ : Bool,
 ) -> (DrawingTable, Geometry)? raise @failure.Failure {
   guard self.table is Some(table) && table.grid_mismatch else { return None }
   // When the native frame disagrees with the grid, text can also set a row minimum.
-  let heights = self.table_minimum_heights(probe, profile, missing_glyphs~)
+  let heights = self.table_minimum_heights(probe, missing_glyphs~)
   let height = heights.fold(init=0.0, (sum, value) => sum + value)
   guard height > geometry.height && height <= 14400 else { return None }
   let rows = table.rows.mapi((r, row) => { ..row, height: heights[r], })
@@ -273,10 +267,9 @@ fn Object::table_preview(
 fn Object::table_fit_changes(
   self : Object,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@xml.SourceChange] raise @failure.Failure {
   let table = self.table.unwrap()
-  let heights = self.table_minimum_heights(probe, profile)
+  let heights = self.table_minimum_heights(probe)
   let changes : Array[@xml.SourceChange] = []
   let parent = self.source.parent_matrix()
   let sy = (parent.c * parent.c + parent.d * parent.d).sqrt()

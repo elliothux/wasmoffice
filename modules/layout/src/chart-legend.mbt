@@ -10,7 +10,6 @@ fn ChartData::legend_layout(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
 ) -> ChartLegendLayout raise @failure.Failure {
   let plot : Border = { x: 0, y: 0, width, height, }
   if self.legend == "none" {
@@ -44,7 +43,6 @@ fn ChartData::legend_layout(
       let block = probe.text_block(
         item.0,
         TextStyle::new("Arial", 10, "222222"),
-        profile,
         width - 16,
         false,
       )
@@ -134,7 +132,6 @@ fn ChartData::paint_legend(
   self : ChartData,
   entries : Array[(String, Int32, Border)],
   probe : TextProbe,
-  profile : Map[String, String],
   colors : Array[String],
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
   let out : Array[PositionedPrimitive] = []
@@ -179,7 +176,6 @@ fn ChartData::paint_legend(
         10,
         false,
         probe,
-        profile,
       ),
     )
   }
@@ -211,7 +207,6 @@ pub fn ChartData::paint(
   width : Double,
   height : Double,
   probe : TextProbe,
-  profile : Map[String, String],
   visible~ : ChartVisibility? = None,
   point_colors~ : Map[(Int32, Int32), String]? = None,
 ) -> Array[PositionedPrimitive] raise @failure.Failure {
@@ -221,13 +216,9 @@ pub fn ChartData::paint(
     Rectangle({ x: 0, y: 0, width, height, color: "ffffff", }),
     Stroke({ x: 0, y: 0, width, height, }, "d9d9d9", 0.5),
   ]
-  out.append(
-    chart_label(data.title, 8, 6, width - 16, 20, 12, true, probe, profile),
-  )
+  out.append(chart_label(data.title, 8, 6, width - 16, 20, 12, true, probe))
   if ["pie", "doughnut"].contains(data.kind) {
-    out.append(
-      chart_label(data.label, 8, 26, width - 16, 18, 12, true, probe, profile),
-    )
+    out.append(chart_label(data.label, 8, 26, width - 16, 18, 12, true, probe))
   }
   if data.categories.is_empty() || data.series.is_empty() {
     return out
@@ -246,7 +237,7 @@ pub fn ChartData::paint(
     })
     point_color.unwrap_or_else(() => chart_paint_color(colors, series))
   }
-  let layout = data.legend_layout(width, height, probe, profile)
+  let layout = data.legend_layout(width, height, probe)
   out.push(Clip(layout.plot))
   out.push(
     Transform({ a: 1, b: 0, c: 0, d: 1, e: layout.plot.x, f: layout.plot.y, }),
@@ -256,13 +247,12 @@ pub fn ChartData::paint(
       layout.plot.width,
       layout.plot.height,
       probe,
-      profile,
       colors,
       bar_color,
     ),
   )
   out.push(Restore)
   out.push(Restore)
-  out.append(data.paint_legend(layout.entries, probe, profile, colors))
+  out.append(data.paint_legend(layout.entries, probe, colors))
   out
 }

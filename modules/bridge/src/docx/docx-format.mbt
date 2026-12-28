@@ -361,7 +361,6 @@ fn Context::edit_docx_style(
       character_format(character),
       paragraph_format(paragraph),
       probe=self.probe,
-      profile=Map([]),
       images=self.images,
     )
     (revision, result)

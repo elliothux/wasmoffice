@@ -18,7 +18,6 @@ let p26_p28_handlers : Map[
     let command : @proto.RenderDocxTargetRequest = @common.request(input)
     let (meta, scene_bytes) = session.render_target(
       command.page.value,
-      profile=Map([]),
       rect?=command.rect.map(r => {
         (r.x.value, r.y.value, r.width.value, r.height.value)
       }),

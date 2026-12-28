@@ -146,7 +146,6 @@ fn CombinationGroup::paint(
   reverse : Bool,
   blanks_zero : Bool,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   output : Array[@layout.PositionedPrimitive],
 ) -> Unit raise @failure.Failure {
   let data = self.data(count)
@@ -287,7 +286,6 @@ fn CombinationGroup::paint(
         output.append(
           extended_label(
             probe,
-            profile,
             raw.to_string(),
             { x: label_x - cell / 2, y: to_y - 11, width: cell, height: 11, },
             8,
@@ -310,7 +308,6 @@ fn CombinationChart::fit_inner_plot(
   scales : Map[String, CombinationScale],
   categories : Array[String],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> @layout.Border raise @failure.Failure {
   let rect = manual.rect
   let mut x = rect.x * width
@@ -328,12 +325,10 @@ fn CombinationChart::fit_inner_plot(
       let mut extent = 0.0
       for at in 0..<=ticks {
         let label = axis.label(scale.low + step * at.to_double())
-        extent = extent.max(
-          line_value_label(label, style, probe, profile).widths[0],
-        )
+        extent = extent.max(line_value_label(label, style, probe).widths[0])
       }
       // The single-line label box reserves the native 0.1 mm content margin.
-      extent += 1.5 * line_offset(style, probe, profile) + 0.1 * 72 / 25.4
+      extent += 1.5 * line_offset(style, probe) + 0.1 * 72 / 25.4
       if axis.side == "r" {
         right = right.max(extent)
       } else {
@@ -352,9 +347,9 @@ fn CombinationChart::fit_inner_plot(
     !category.labels_hidden &&
     category.registered_style(probe) is Some(style) &&
     categories.iter().find_first(text => !text.is_empty()) is Some(text) {
-    let block = line_label(text, style, probe, profile)
+    let block = line_label(text, style, probe)
     let extent = block.height +
-      category.category_gap(style, probe, profile) +
+      category.category_gap(style, probe) +
       0.1 * 72 / 25.4
     if category.category_above() {
       let shift_y = (extent - y).max(0)
@@ -379,9 +374,8 @@ fn CombinationAxis::category_gap(
   self : CombinationAxis,
   style : @layout.TextStyle,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Double raise @failure.Failure {
-  let cap = line_offset(style, probe, profile)
+  let cap = line_offset(style, probe)
   if self.label_position is Some("low" | "high") {
     cap * self.label_offset
   } else {
@@ -396,7 +390,6 @@ fn CombinationChart::paint(
   width : Double,
   height : Double,
   probe : @layout.TextProbe,
-  profile : Map[String, String],
 ) -> Array[@layout.PositionedPrimitive] raise @failure.Failure {
   let counts = self.groups.map(group => {
     group.series.fold(init=0, (count, series) => {
@@ -451,15 +444,7 @@ fn CombinationChart::paint(
     scales[id] = self.scale(id, count)
   }
   let inner_plot = self.inner_plot.map(manual => {
-    self.fit_inner_plot(
-      manual,
-      width,
-      height,
-      scales,
-      data.categories,
-      probe,
-      profile,
-    )
+    self.fit_inner_plot(manual, width, height, scales, data.categories, probe)
   })
   let box = inner_plot.unwrap_or({
     x: left,
@@ -478,7 +463,6 @@ fn CombinationChart::paint(
   output.append(
     extended_label(
       probe,
-      profile,
       data.title,
       { x: 8, y: 4, width: width - 16, height: title, },
       16,
@@ -503,7 +487,7 @@ fn CombinationChart::paint(
     }
     let label_style = axis.registered_style(probe)
     let label_offset = label_style
-      .map(style => 1.5 * line_offset(style, probe, profile))
+      .map(style => 1.5 * line_offset(style, probe))
       .unwrap_or(0)
     for at in 0..<=ticks {
       let value = scale.low + step * at.to_double()
@@ -519,7 +503,7 @@ fn CombinationChart::paint(
       }
       let label = axis.label(value)
       if label_style is Some(style) {
-        let text = line_value_label(label, style, probe, profile)
+        let text = line_value_label(label, style, probe)
         let x = if right_axis {
           edge + label_offset
         } else {
@@ -531,7 +515,6 @@ fn CombinationChart::paint(
         output.append(
           extended_label(
             probe,
-            profile,
             label,
             { x, y: y - 5, width: 40, height: 12, },
             8,
@@ -548,7 +531,6 @@ fn CombinationChart::paint(
       self.axes[group.category_axis].reversed,
       false,
       probe,
-      profile,
       output,
     )
   }
@@ -570,14 +552,14 @@ fn CombinationChart::paint(
   if !axis.hidden && !axis.labels_hidden {
     let label_style = axis.registered_style(probe)
     let label_offset = label_style
-      .map(style => axis.category_gap(style, probe, profile))
+      .map(style => axis.category_gap(style, probe))
       .unwrap_or(3)
     for i in 0..<count {
       let at = if axis.reversed { count - 1 - i } else { i }
       let text = data.categories.get(i).unwrap_or("")
       let x = box.x + cell * at.to_double()
       if label_style is Some(style) && !text.is_empty() {
-        let label = line_label(text, style, probe, profile)
+        let label = line_label(text, style, probe)
         let y = if axis.category_above() {
           box.y - label_offset - label.height
         } else if axis.label_position == Some("nextTo") {
@@ -592,7 +574,6 @@ fn CombinationChart::paint(
       output.append(
         extended_label(
           probe,
-          profile,
           text,
           { x, y: box.y + box.height + 3, width: cell, height: 17, },
           8,
@@ -625,7 +606,6 @@ fn CombinationChart::paint(
       output.append(
         extended_label(
           probe,
-          profile,
           series.values.name,
           { x: x + 9, y, width: span - 10, height: 12, },
           8,

@@ -447,7 +447,6 @@ fn Session::execute_batch_step(
   op : String,
   map : Map[String, Json],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images : @layout.Images?,
 ) -> Unit raise @failure.Failure {
   let rev = self.revision
@@ -485,9 +484,7 @@ fn Session::execute_batch_step(
             "invalid-operation", "formatCharacter requires format",
           )
       }
-      ignore(
-        self.set_character_format(rev, sel, fmt, probe~, profile~, images?),
-      )
+      ignore(self.set_character_format(rev, sel, fmt, probe~, images?))
     }
     "formatParagraph" => {
       let sel = batch_step_selection(self, map)
@@ -498,9 +495,7 @@ fn Session::execute_batch_step(
             "invalid-operation", "formatParagraph requires format",
           )
       }
-      ignore(
-        self.set_paragraph_format(rev, sel, fmt, probe~, profile~, images?),
-      )
+      ignore(self.set_paragraph_format(rev, sel, fmt, probe~, images?))
     }
     "setStyle" => {
       let sel = batch_step_selection(self, map)
@@ -517,7 +512,6 @@ fn Session::execute_batch_step(
               sel,
               ParagraphFormat::new(style=Set(style_id)),
               probe~,
-              profile~,
               images?,
             ),
           )
@@ -528,7 +522,6 @@ fn Session::execute_batch_step(
               sel,
               CharacterFormat::new(style=Set(style_id)),
               probe~,
-              profile~,
               images?,
             ),
           )
@@ -571,12 +564,12 @@ fn Session::execute_batch_step(
       let sel = batch_step_selection(self, map)
       let rows = batch_req_i32(map, "rows")
       let cols = batch_req_i32(map, "columns")
-      ignore(self.insert_table(rev, sel, rows, cols, probe~, profile~, images?))
+      ignore(self.insert_table(rev, sel, rows, cols, probe~, images?))
     }
     "editTableCell" => {
       let sel = batch_step_selection(self, map)
       let edit = batch_parse_table_edit(map)
-      ignore(self.edit_table(rev, sel, edit, probe~, profile~, images?))
+      ignore(self.edit_table(rev, sel, edit, probe~, images?))
     }
     _ =>
       @failure.reject(
@@ -682,7 +675,6 @@ pub fn Session::execute_batch(
   label : String,
   commands : Array[Json],
   probe : @layout.TextProbe,
-  profile : Map[String, String],
   images~ : @layout.Images? = None,
   attachments~ : Array[Bytes] = [],
   dry_run~ : Bool = false,
@@ -721,7 +713,7 @@ pub fn Session::execute_batch(
         Some(String(s)) if !s.is_empty() => s
         _ => batch_req_str(map, "op")
       }
-      candidate.execute_batch_step(op_name, map, probe, profile, images)
+      candidate.execute_batch_step(op_name, map, probe, images)
     } catch {
       @failure.Failure(code~, message~, part~, offset~) =>
         return {

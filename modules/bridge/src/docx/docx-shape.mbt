@@ -65,7 +65,6 @@ fn Context::edit_shape_command(
         word_art.preset,
         word_art.text,
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     }
@@ -85,7 +84,6 @@ fn Context::edit_shape_command(
         appearance.lineWidth.value,
         text?=insert.text,
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     }
@@ -111,7 +109,6 @@ fn Context::edit_shape_command(
           direction: text_box.direction,
         },
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     }
@@ -128,7 +125,6 @@ fn Context::edit_shape_command(
         appearance.stroke,
         appearance.lineWidth.value,
         probe=self.probe,
-        profile=Map([]),
         images=self.images,
       )
     }
