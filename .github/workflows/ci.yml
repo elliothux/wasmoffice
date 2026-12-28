@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main, release]
   schedule:
-    - cron: "0 18 * * *"
+    - cron: "17 5 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -22,6 +22,7 @@ on:
 permissions:
   contents: read
   packages: read
+  actions: read
   id-token: write
 
 concurrency:
@@ -48,11 +49,12 @@ jobs:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
     timeout-minutes: 10
     outputs:
-      mode: ${{ steps.meta.outputs.mode }}
-      website_changed: ${{ steps.meta.outputs.website_changed }}
+      mode: ${{ steps.freeze.outputs.mode }}
+      website_changed: ${{ steps.freeze.outputs.website_changed }}
       internal_sha: ${{ steps.meta.outputs.internal_sha }}
       plan_hash: ${{ steps.freeze.outputs.plan_hash }}
       chromium_shards_json: ${{ steps.freeze.outputs.chromium_shards_json }}
+      chromium_only_shards_json: ${{ steps.freeze.outputs.chromium_only_shards_json }}
       expected_producers: ${{ steps.freeze.outputs.expected_producers }}
       expected_consumers: ${{ steps.freeze.outputs.expected_consumers }}
       run_moon_public: ${{ steps.freeze.outputs.run_moon_public }}
@@ -65,7 +67,9 @@ jobs:
       run_web_consumers: ${{ steps.freeze.outputs.run_web_consumers }}
       run_layer2: ${{ steps.freeze.outputs.run_layer2 }}
       run_layer3: ${{ steps.freeze.outputs.run_layer3 }}
+      run_layer3_macos: ${{ steps.freeze.outputs.run_layer3_macos }}
       run_layer4: ${{ steps.freeze.outputs.run_layer4 }}
+      run_layer4_macos: ${{ steps.freeze.outputs.run_layer4_macos }}
       run_safari: ${{ steps.freeze.outputs.run_safari }}
     steps:
       - uses: actions/checkout@v4
@@ -82,6 +86,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           DISPATCH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           internal_sha="$(git ls-tree HEAD internal | awk '$1 == "160000" && $2 == "commit" && $4 == "internal" {print $3}')"
@@ -93,10 +98,34 @@ jobs:
 
           mkdir -p .temp/plan
           : > .temp/plan/changed-paths.txt
-
+          base_internal_sha=""
           mode="full"
           website_changed="true"
-          if [[ "${GITHUB_EVENT_NAME}" == "schedule" || "${GITHUB_EVENT_NAME}" == "workflow_call" ]]; then
+          needs_internal="true"
+
+          if [[ "${GITHUB_EVENT_NAME}" == "schedule" ]]; then
+            mode="full"
+            # Skip redundant Nightly runs when main HEAD already passed full CI (including real Safari smoke).
+            if runs_json="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=30" 2>/dev/null)"; then
+              matching_ids="$(printf '%s' "${runs_json}" | jq -r --arg sha "${GITHUB_SHA}" '[.workflow_runs[] | select(.head_sha == $sha and .conclusion == "success" and (.event == "schedule" or .event == "workflow_dispatch" or .event == "push")) | .id][:5][]')"
+              while IFS= read -r run_id; do
+                [[ -z "${run_id}" ]] && continue
+                if jobs_json="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100" 2>/dev/null)"; then
+                  safari_ok="$(printf '%s' "${jobs_json}" | jq -r '[.jobs[] | select(.name == "layer4-macos-safari-smoke" and .conclusion == "success")] | length')"
+                  qualify_ok="$(printf '%s' "${jobs_json}" | jq -r '[.jobs[] | select(.name == "qualify-and-merge" and .conclusion == "success")] | length')"
+                  if [[ "${safari_ok}" -ge 1 && "${qualify_ok}" -ge 1 ]]; then
+                    echo "Skipping Nightly: main HEAD ${GITHUB_SHA} already passed full CI in run ${run_id}."
+                    mode="noop"
+                    needs_internal="false"
+                    website_changed="false"
+                    break
+                  fi
+                fi
+              done <<< "${matching_ids}"
+            else
+              echo "WARNING: failed to query prior workflow runs; proceeding with full Nightly CI."
+            fi
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_call" ]]; then
             mode="full"
           elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             if [[ "${DISPATCH_MODE}" == "fast" ]]; then
@@ -119,86 +148,128 @@ jobs:
               echo "Missing or unreachable base SHA (${base_sha}): failing closed to full CI."
               mode="full"
             else
-              git diff --name-only "${base_sha}...${head_sha}" > .temp/plan/changed-paths.txt
+              diff_base="${base_sha}"
+              if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+                diff_base="$(git merge-base "${base_sha}" "${head_sha}" 2>/dev/null || echo "${base_sha}")"
+              fi
+              base_internal_sha="$(git ls-tree "${diff_base}" internal | awk '$1 == "160000" && $2 == "commit" && $4 == "internal" {print $3}' || true)"
+              git diff --name-only "${diff_base}" "${head_sha}" > .temp/plan/changed-paths.txt
               if [[ ! -s .temp/plan/changed-paths.txt ]]; then
                 echo "Empty changed-path diff: failing closed to full CI."
                 mode="full"
               else
                 mode="website-docs"
                 website_changed="false"
+                has_internal="false"
                 while IFS= read -r file; do
                   [[ -z "${file}" ]] && continue
-                  if [[ "${file}" =~ ^apps/website/ ]]; then
+                  if [[ "${file}" == "internal" ]]; then
+                    has_internal="true"
+                    mode="fast"
+                  elif [[ "${file}" =~ ^apps/website/ ]]; then
                     website_changed="true"
                   elif [[ "${file}" =~ (^|/)README\.md$ || "${file}" =~ (^|/)AGENTS\.md$ || "${file}" == "LICENSE" || "${file}" =~ ^internal/docs/ ]]; then
                     :
                   else
                     mode="fast"
-                    break
                   fi
                 done < .temp/plan/changed-paths.txt
+                if [[ "${mode}" == "website-docs" && "${has_internal}" == "false" ]]; then
+                  needs_internal="false"
+                fi
               fi
             fi
           fi
+          echo "base_internal_sha=${base_internal_sha}" >> "${GITHUB_OUTPUT}"
           echo "mode=${mode}" >> "${GITHUB_OUTPUT}"
           echo "website_changed=${website_changed}" >> "${GITHUB_OUTPUT}"
-          echo "Classified event=${GITHUB_EVENT_NAME}, mode=${mode}, website_changed=${website_changed}, internal_sha=${internal_sha}"
+          echo "needs_internal=${needs_internal}" >> "${GITHUB_OUTPUT}"
+          echo "Classified event=${GITHUB_EVENT_NAME}, mode=${mode}, website_changed=${website_changed}, needs_internal=${needs_internal}, internal_sha=${internal_sha}"
 
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: steps.meta.outputs.mode != 'website-docs' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
+        if: steps.meta.outputs.needs_internal == 'true'
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-
-      - name: Guard private internal checkout credentials
-        if: steps.meta.outputs.mode != 'website-docs'
-        run: |
-          if [[ -z "${WASMOFFICE_GITHUB_TEST_REPO_READ_PAT:-}" ]]; then
-            echo "ERROR: WASMOFFICE_GITHUB_TEST_REPO_READ_PAT unavailable (fork PRs cannot read private internal repo)." >&2
-            exit 1
-          fi
-
-      - name: Checkout private internal at exact gitlink SHA
-        if: steps.meta.outputs.mode != 'website-docs'
-        uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ steps.meta.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ steps.meta.outputs.internal_sha }}
+          internal_fetch_depth: "0"
+          download_plan: "false"
 
       - name: Install internal/test-lab dependencies
-        if: steps.meta.outputs.mode != 'website-docs'
+        if: steps.meta.outputs.needs_internal == 'true'
         run: (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
 
       - name: Freeze immutable plan.json and derive active DAG outputs
         id: freeze
         env:
           CI_MODE: ${{ steps.meta.outputs.mode }}
+          WEBSITE_CHANGED: ${{ steps.meta.outputs.website_changed }}
+          INTERNAL_SHA: ${{ steps.meta.outputs.internal_sha }}
+          BASE_INTERNAL_SHA: ${{ steps.meta.outputs.base_internal_sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          if [[ "${CI_MODE}" == "website-docs" ]]; then
+          emit_inactive() {
+            local out_mode="$1"
+            local out_website="$2"
             {
+              echo "mode=${out_mode}"
+              echo "website_changed=${out_website}"
               echo "plan_hash=none"
               echo "chromium_shards_json=[]"
+              echo "chromium_only_shards_json=[]"
               echo "expected_producers="
               echo "expected_consumers="
-              for k in run_moon_public run_moon_private run_build_sdk_wasm run_native_linux_x64 run_native_other_3 run_layer1_node run_layer1_collab run_web_consumers run_layer2 run_layer3 run_layer4 run_safari; do
+              for k in run_moon_public run_moon_private run_build_sdk_wasm run_native_linux_x64 run_native_other_3 run_layer1_node run_layer1_collab run_web_consumers run_layer2 run_layer3 run_layer3_macos run_layer4 run_layer4_macos run_safari; do
                 echo "${k}=false"
               done
             } >> "${GITHUB_OUTPUT}"
+          }
+
+          if [[ "${CI_MODE}" == "noop" || "${CI_MODE}" == "website-docs" ]]; then
+            emit_inactive "${CI_MODE}" "${WEBSITE_CHANGED}"
             exit 0
+          fi
+
+          # Expand bare `internal` gitlink entries when both SHAs are reachable so
+          # internal/docs/ and single-layer test edits avoid full fallback runs.
+          if [[ "${CI_MODE}" == "fast" ]] && grep -qx 'internal' .temp/plan/changed-paths.txt && [[ "${BASE_INTERNAL_SHA}" =~ ^[0-9a-f]{40}$ ]] && git -C internal cat-file -e "${BASE_INTERNAL_SHA}^{commit}" 2>/dev/null; then
+            {
+              grep -vx 'internal' .temp/plan/changed-paths.txt || true
+              git -C internal diff --name-only "${BASE_INTERNAL_SHA}" "${INTERNAL_SHA}" | sed 's|^|internal/|'
+            } > .temp/plan/changed-paths.expanded.txt
+            mv .temp/plan/changed-paths.expanded.txt .temp/plan/changed-paths.txt
+            echo "Expanded internal diff (${BASE_INTERNAL_SHA}..${INTERNAL_SHA}):"
+            cat .temp/plan/changed-paths.txt
+            docs_check="$(bun -e '
+              import { readFileSync } from "node:fs";
+              import { isDocsOrWebsitePath } from "./internal/test-lab/tools/path-selection.ts";
+              const paths = readFileSync(".temp/plan/changed-paths.txt", "utf8")
+                .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+              if (paths.length === 0) {
+                console.log(JSON.stringify({ mode: "fast", website: false }));
+              } else {
+                const flags = paths.map(isDocsOrWebsitePath);
+                const allDocs = flags.every((f) => f.isDocsOrWebsite);
+                const website = flags.some((f) => f.isWebsite);
+                console.log(JSON.stringify({ mode: allDocs ? "website-docs" : "fast", website }));
+              }
+            ')"
+            if [[ "$(printf '%s' "${docs_check}" | jq -r '.mode')" == "website-docs" ]]; then
+              wc_flag="$(printf '%s' "${docs_check}" | jq -r '.website')"
+              echo "Downgraded expanded internal diff to mode=website-docs (website_changed=${wc_flag})."
+              emit_inactive "website-docs" "${wc_flag}"
+              exit 0
+            fi
           fi
 
           meta_json="$(bun -e '
             import { readFileSync } from "node:fs";
-            import { selectLayersForPaths } from "./internal/test-lab/tools/freeze-plan.ts";
+            import {
+              requiresCrossPlatformNative,
+              selectLayersForPaths,
+            } from "./internal/test-lab/tools/freeze-plan.ts";
             const mode = process.env.CI_MODE === "fast" ? "fast" : "full";
             const paths = readFileSync(".temp/plan/changed-paths.txt", "utf8")
               .split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
@@ -211,9 +282,11 @@ jobs:
             const run_web_consumers = has("web-consumers");
             const run_layer2 = has("layer2-headless-visual");
             const run_layer3 = has("layer3-parity");
+            const run_layer3_macos = mode === "full";
             const run_layer4 = has("layer4-browser");
+            const run_layer4_macos = mode === "full";
             const run_native_linux_x64 = has("layer5-native") || run_layer2;
-            const run_native_other_3 = has("layer5-native");
+            const run_native_other_3 = requiresCrossPlatformNative(mode, paths);
             const run_safari = mode === "full";
             const run_build_sdk_wasm =
               run_layer1_node || run_layer1_collab || run_web_consumers ||
@@ -228,17 +301,25 @@ jobs:
             if (run_layer1_collab) consumers.push("layer1-collab-services");
             if (run_web_consumers) consumers.push("web-consumers");
             if (run_layer2) consumers.push("layer2-headless-visual");
-            if (run_layer3) consumers.push("layer3-parity-linux-chromium", "layer3-parity-linux-firefox", "layer3-parity-macos-webkit");
+            if (run_layer3) consumers.push("layer3-parity-linux-chromium", "layer3-parity-linux-firefox");
+            if (run_layer3_macos) consumers.push("layer3-parity-macos-webkit");
             if (run_layer4) {
-              consumers.push("layer4-cross-engine-linux-firefox", "layer4-cross-engine-macos-webkit", "layer4-chromium-only");
-              consumers.push(mode === "full" ? "layer4-chromium-merged" : "layer4-chromium-smoke");
+              consumers.push("layer4-cross-engine-linux-firefox");
+              if (run_layer4_macos) consumers.push("layer4-cross-engine-macos-webkit");
+              if (mode === "full") {
+                consumers.push("layer4-chromium-merged", "layer4-chromium-only-merged");
+              } else {
+                consumers.push("layer4-chromium-smoke", "layer4-chromium-only-smoke");
+              }
             }
             console.log(JSON.stringify({
               run_moon_public, run_moon_private, run_build_sdk_wasm,
               run_native_linux_x64, run_native_other_3,
               run_layer1_node, run_layer1_collab, run_web_consumers,
-              run_layer2, run_layer3, run_layer4, run_safari,
+              run_layer2, run_layer3, run_layer3_macos,
+              run_layer4, run_layer4_macos, run_safari,
               chromium_shards: mode === "full" ? [1,2,3,4,5,6,7,8,9,10,11,12] : [1],
+              chromium_only_shards: mode === "full" ? [1,2,3,4] : [1],
               producers: producers.sort(),
               consumers: consumers.sort(),
             }));
@@ -250,9 +331,6 @@ jobs:
           if [[ "${CI_MODE}" == "fast" && -s .temp/plan/changed-paths.txt ]]; then
             changed_args=(--changed-paths "${PWD}/.temp/plan/changed-paths.txt")
           fi
-          # Decision 1 & 2: keep PR merge-commit checkout (parentSha = HEAD) while recording
-          # explicit prHeadSha for release.yml; freeze exact 1:1 browser-plan.json post-build
-          # inside build-sdk-wasm via freeze-browser-plan.
           repo_root="${PWD}"
           (cd internal/test-lab && bun tools/freeze-plan.ts freeze \
             --mode "${CI_MODE}" \
@@ -267,17 +345,20 @@ jobs:
 
           plan_hash="$(tr -d '[:space:]' < .temp/plan/plan.json.sha256)"
           {
+            echo "mode=${CI_MODE}"
+            echo "website_changed=${WEBSITE_CHANGED}"
             echo "plan_hash=${plan_hash}"
             echo "chromium_shards_json=$(printf '%s' "${meta_json}" | jq -c '.chromium_shards')"
+            echo "chromium_only_shards_json=$(printf '%s' "${meta_json}" | jq -c '.chromium_only_shards')"
             echo "expected_producers=${expected_producers}"
             echo "expected_consumers=${expected_consumers}"
-            for k in run_moon_public run_moon_private run_build_sdk_wasm run_native_linux_x64 run_native_other_3 run_layer1_node run_layer1_collab run_web_consumers run_layer2 run_layer3 run_layer4 run_safari; do
+            for k in run_moon_public run_moon_private run_build_sdk_wasm run_native_linux_x64 run_native_other_3 run_layer1_node run_layer1_collab run_web_consumers run_layer2 run_layer3 run_layer3_macos run_layer4 run_layer4_macos run_safari; do
               echo "${k}=$(printf '%s' "${meta_json}" | jq -r ".${k}")"
             done
           } >> "${GITHUB_OUTPUT}"
 
       - name: Upload frozen ci-plan
-        if: steps.meta.outputs.mode != 'website-docs'
+        if: steps.freeze.outputs.mode != 'website-docs' && steps.freeze.outputs.mode != 'noop'
         uses: actions/upload-artifact@v4
         with:
           name: ci-plan
@@ -331,7 +412,7 @@ jobs:
 
   static-checks:
     needs: [freeze-plan, build-sdk-wasm]
-    if: always() && !cancelled() && needs.freeze-plan.result == 'success' && needs.freeze-plan.outputs.mode != 'website-docs' && (needs.build-sdk-wasm.result == 'success' || needs.build-sdk-wasm.result == 'skipped')
+    if: always() && !cancelled() && needs.freeze-plan.result == 'success' && needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop' && (needs.build-sdk-wasm.result == 'success' || needs.build-sdk-wasm.result == 'skipped')
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
@@ -341,31 +422,13 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        if: needs.freeze-plan.outputs.run_build_sdk_wasm == 'true'
-        with:
-          name: sdk-dist
-          path: .
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk_dist_only: ${{ needs.freeze-plan.outputs.run_build_sdk_wasm }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -408,26 +471,12 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -466,26 +515,12 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -517,7 +552,7 @@ jobs:
               copyFileSync(resolve(lab, g.source), resolve(snapshot, g.destination));
             }
             const layoutPkg = resolve(snapshot, "modules/layout/src/moon.pkg");
-            writeFileSync(layoutPkg, readFileSync(layoutPkg, "utf8") + `\nimport {\n  "moonbitlang/core/env",\n  "moonbitlang/x/fs",\n  "wasmoffice/harfbuzz/blob",\n} for "wbtest"\n`);
+            writeFileSync(layoutPkg, readFileSync(layoutPkg, "utf8") + `\nimport {\n  "moonbitlang/core/env",\n  "moonbitlang/x/fs",\n} for "wbtest"\n`);
             const archivePkg = resolve(snapshot, "modules/core/src/archive/moon.pkg");
             writeFileSync(archivePkg, readFileSync(archivePkg, "utf8") + `\nimport {\n  "moonbit-community/flate/zip",\n} for "wbtest"\n`);
             const docxPkg = resolve(snapshot, "modules/formats/src/docx/moon.pkg");
@@ -555,26 +590,12 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -582,7 +603,7 @@ jobs:
             /opt/moon/cache
             .mooncakes
           key: mooncakes-${{ hashFiles('moon.work', 'modules/*/moon.mod', 'tools/*/moon.mod') }}
-      - name: Build 20 SDK packages, pack tarballs, examples, website, and test-lab prep
+      - name: Build 21 SDK packages, pack tarballs, examples, website, and test-lab prep
         env:
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
         run: |
@@ -600,7 +621,7 @@ jobs:
           test -s .temp/manifests/browser-plan.json
           test -s .temp/manifests/browser-plan.json.sha256
           bun run pack:sdk
-          test "$(jq '.tarballs | length' .temp/p24/tarballs-manifest.json)" -eq 20
+          test "$(jq '.tarballs | length' .temp/p24/tarballs-manifest.json)" -eq 21
           (cd examples/node-sdk && bun x tsc --noEmit)
           (cd examples/react-sdk && bun x tsc --noEmit)
           (cd examples/client-adapters/web-element && bun run typecheck && bun run build)
@@ -734,45 +755,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
       - name: Install Linux dependencies (pkg-config, nfpm, OTP runtime)
         run: |
           sudo apt-get update -qq
@@ -1068,45 +1058,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
       - name: Activate MSVC on Windows
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
@@ -1498,46 +1457,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: website-dist
-          path: apps/website/.cloudflare/output/v1/workers/default/bundle
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_website: "true"
       - uses: actions/cache@v4
         with:
           path: |
@@ -1656,42 +1583,13 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
       - name: Run P52 real PostgreSQL, RustFS (S3), and Redis tests
         env:
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
@@ -1739,46 +1637,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: website-dist
-          path: apps/website/.cloudflare/output/v1/workers/default/bundle
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_website: "true"
       - name: Verify website Worker, examples, and Vue/Svelte/Solid/Web Element tarballs
         env:
           HOME: /root
@@ -1831,50 +1697,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - uses: actions/download-artifact@v4
-        with:
-          name: native-linux-x64-bin
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: native-linux-x64-artifacts-manifest
-          path: .temp/manifests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_native_linux_x64: "true"
       - uses: actions/cache@v4
         with:
           path: |
@@ -1970,50 +1800,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - uses: actions/download-artifact@v4
-        with:
-          name: p38-baseline
-          path: .temp/p38/parity
-      - uses: actions/download-artifact@v4
-        with:
-          name: l2-baseline-artifacts-manifest
-          path: .temp/manifests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_l2: "true"
       - name: Run Layer 3 parity specs on Linux ${{ matrix.engine }}
         env:
           HOME: /root
@@ -2045,30 +1839,8 @@ jobs:
             PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
             xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
             bun x playwright test --project="${ENGINE}" --reporter=list,json "${l3_specs[@]}")
-          counts="$(bun -e '
-            import { readFileSync } from "node:fs";
-            const r = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            let selected = 0, passed = 0, failed = 0, skipped = 0, firstFail = 0;
-            const walk = (s) => {
-              for (const sp of s.specs ?? []) for (const t of sp.tests ?? []) {
-                selected += 1;
-                const rs = t.results ?? [];
-                const last = rs[rs.length - 1];
-                if (rs[0] && rs[0].status !== "passed") firstFail += 1;
-                if (!last || last.status === "skipped") skipped += 1;
-                else if (last.status === "passed") passed += 1;
-                else failed += 1;
-              }
-              for (const c of s.suites ?? []) walk(c);
-            };
-            walk(r);
-            if (selected === 0) throw new Error("Zero tests selected");
-            console.log([selected, passed, failed, skipped, firstFail].join(" "));
-          ' "${report_path}")"
-          read -r selected passed failed skipped first_fail <<< "${counts}"
-          status="passed"
-          if [[ "${failed}" -gt 0 || "${skipped}" -gt 0 || "${passed}" -ne "${selected}" ]]; then status="failed"; fi
-          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
@@ -2077,11 +1849,7 @@ jobs:
             --receipt "${PWD}/../../.temp/receipts/layer3-parity-linux-${ENGINE}.json" \
             --consumer "layer3-parity-linux-${ENGINE}" \
             --runtime-profile "${ENGINE}" \
-            --platform linux --arch x64 \
-            --status "${status}" \
-            --selected "${selected}" --executed "${selected}" --passed "${passed}" --failed "${failed}" --skipped "${skipped}" \
-            --duplicates 0 --first-attempt-failures "${first_fail}" --retry-masked 0)
-          test "${status}" = "passed"
+            --platform linux --arch x64)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -2091,7 +1859,7 @@ jobs:
 
   layer3-parity-macos-webkit:
     needs: [freeze-plan, build-sdk-wasm, layer2-headless-visual]
-    if: needs.freeze-plan.outputs.run_layer3 == 'true'
+    if: needs.freeze-plan.outputs.run_layer3_macos == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -2099,53 +1867,15 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - uses: actions/download-artifact@v4
-        with:
-          name: p38-baseline
-          path: .temp/p38/parity
-      - uses: actions/download-artifact@v4
-        with:
-          name: l2-baseline-artifacts-manifest
-          path: .temp/manifests
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          download_l2: "true"
+          setup_bun: "true"
       - uses: actions/setup-node@v4
         with:
           node-version: "26.15.1"
@@ -2188,30 +1918,8 @@ jobs:
             WASMOFFICE_RUN_DIR="${PWD}/.temp/l3-webkit" \
             PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
             bun x playwright test --project=webkit --reporter=list,json "${l3_specs[@]}")
-          counts="$(bun -e '
-            import { readFileSync } from "node:fs";
-            const r = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            let selected = 0, passed = 0, failed = 0, skipped = 0, firstFail = 0;
-            const walk = (s) => {
-              for (const sp of s.specs ?? []) for (const t of sp.tests ?? []) {
-                selected += 1;
-                const rs = t.results ?? [];
-                const last = rs[rs.length - 1];
-                if (rs[0] && rs[0].status !== "passed") firstFail += 1;
-                if (!last || last.status === "skipped") skipped += 1;
-                else if (last.status === "passed") passed += 1;
-                else failed += 1;
-              }
-              for (const c of s.suites ?? []) walk(c);
-            };
-            walk(r);
-            if (selected === 0) throw new Error("Zero tests selected");
-            console.log([selected, passed, failed, skipped, firstFail].join(" "));
-          ' "${report_path}")"
-          read -r selected passed failed skipped first_fail <<< "${counts}"
-          status="passed"
-          if [[ "${failed}" -gt 0 || "${skipped}" -gt 0 || "${passed}" -ne "${selected}" ]]; then status="failed"; fi
-          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
@@ -2220,11 +1928,7 @@ jobs:
             --receipt "${PWD}/../../.temp/receipts/layer3-parity-macos-webkit.json" \
             --consumer layer3-parity-macos-webkit \
             --runtime-profile webkit \
-            --platform darwin --arch arm64 \
-            --status "${status}" \
-            --selected "${selected}" --executed "${selected}" --passed "${passed}" --failed "${failed}" --skipped "${skipped}" \
-            --duplicates 0 --first-attempt-failures "${first_fail}" --retry-masked 0)
-          test "${status}" = "passed"
+            --platform darwin --arch arm64)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -2245,42 +1949,13 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
       - name: Run curated Layer 4 cross-engine specs on Linux Firefox
         env:
           HOME: /root
@@ -2306,30 +1981,8 @@ jobs:
             PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
             xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
             bun x playwright test --project=firefox --reporter=list,json "${l4_ce_specs[@]}")
-          counts="$(bun -e '
-            import { readFileSync } from "node:fs";
-            const r = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            let selected = 0, passed = 0, failed = 0, skipped = 0, firstFail = 0;
-            const walk = (s) => {
-              for (const sp of s.specs ?? []) for (const t of sp.tests ?? []) {
-                selected += 1;
-                const rs = t.results ?? [];
-                const last = rs[rs.length - 1];
-                if (rs[0] && rs[0].status !== "passed") firstFail += 1;
-                if (!last || last.status === "skipped") skipped += 1;
-                else if (last.status === "passed") passed += 1;
-                else failed += 1;
-              }
-              for (const c of s.suites ?? []) walk(c);
-            };
-            walk(r);
-            if (selected === 0) throw new Error("Zero tests selected");
-            console.log([selected, passed, failed, skipped, firstFail].join(" "));
-          ' "${report_path}")"
-          read -r selected passed failed skipped first_fail <<< "${counts}"
-          status="passed"
-          if [[ "${failed}" -gt 0 || "${skipped}" -gt 0 || "${passed}" -ne "${selected}" ]]; then status="failed"; fi
-          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
@@ -2337,11 +1990,7 @@ jobs:
             --receipt "${PWD}/../../.temp/receipts/layer4-cross-engine-linux-firefox.json" \
             --consumer layer4-cross-engine-linux-firefox \
             --runtime-profile firefox \
-            --platform linux --arch x64 \
-            --status "${status}" \
-            --selected "${selected}" --executed "${selected}" --passed "${passed}" --failed "${failed}" --skipped "${skipped}" \
-            --duplicates 0 --first-attempt-failures "${first_fail}" --retry-masked 0)
-          test "${status}" = "passed"
+            --platform linux --arch x64)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -2351,7 +2000,7 @@ jobs:
 
   layer4-cross-engine-macos-webkit:
     needs: [freeze-plan, build-sdk-wasm]
-    if: needs.freeze-plan.outputs.run_layer4 == 'true'
+    if: needs.freeze-plan.outputs.run_layer4_macos == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -2359,45 +2008,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
       - uses: actions/setup-node@v4
         with:
           node-version: "26.15.1"
@@ -2435,30 +2053,8 @@ jobs:
             WASMOFFICE_RUN_DIR="${PWD}/.temp/l4-webkit" \
             PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
             bun x playwright test --project=webkit --reporter=list,json "${l4_ce_specs[@]}")
-          counts="$(bun -e '
-            import { readFileSync } from "node:fs";
-            const r = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            let selected = 0, passed = 0, failed = 0, skipped = 0, firstFail = 0;
-            const walk = (s) => {
-              for (const sp of s.specs ?? []) for (const t of sp.tests ?? []) {
-                selected += 1;
-                const rs = t.results ?? [];
-                const last = rs[rs.length - 1];
-                if (rs[0] && rs[0].status !== "passed") firstFail += 1;
-                if (!last || last.status === "skipped") skipped += 1;
-                else if (last.status === "passed") passed += 1;
-                else failed += 1;
-              }
-              for (const c of s.suites ?? []) walk(c);
-            };
-            walk(r);
-            if (selected === 0) throw new Error("Zero tests selected");
-            console.log([selected, passed, failed, skipped, firstFail].join(" "));
-          ' "${report_path}")"
-          read -r selected passed failed skipped first_fail <<< "${counts}"
-          status="passed"
-          if [[ "${failed}" -gt 0 || "${skipped}" -gt 0 || "${passed}" -ne "${selected}" ]]; then status="failed"; fi
-          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
@@ -2466,11 +2062,7 @@ jobs:
             --receipt "${PWD}/../../.temp/receipts/layer4-cross-engine-macos-webkit.json" \
             --consumer layer4-cross-engine-macos-webkit \
             --runtime-profile webkit \
-            --platform darwin --arch arm64 \
-            --status "${status}" \
-            --selected "${selected}" --executed "${selected}" --passed "${passed}" --failed "${failed}" --skipped "${skipped}" \
-            --duplicates 0 --first-attempt-failures "${first_fail}" --retry-masked 0)
-          test "${status}" = "passed"
+            --platform darwin --arch arm64)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -2495,42 +2087,13 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
       - name: Run full Chromium shard ${{ matrix.shard }}/12
         if: needs.freeze-plan.outputs.mode == 'full'
         env:
@@ -2583,41 +2146,15 @@ jobs:
             tests/browser/layer4-offscreen-fallback.spec.ts \
             tests/browser/layer4-web-platform.spec.ts \
             tests/browser/layer4-framework-wrappers.spec.ts)
-          counts="$(bun -e '
-            import { readFileSync } from "node:fs";
-            const r = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            let selected = 0, passed = 0, failed = 0, skipped = 0, firstFail = 0;
-            const walk = (s) => {
-              for (const sp of s.specs ?? []) for (const t of sp.tests ?? []) {
-                selected += 1;
-                const rs = t.results ?? [];
-                const last = rs[rs.length - 1];
-                if (rs[0] && rs[0].status !== "passed") firstFail += 1;
-                if (!last || last.status === "skipped") skipped += 1;
-                else if (last.status === "passed") passed += 1;
-                else failed += 1;
-              }
-              for (const c of s.suites ?? []) walk(c);
-            };
-            walk(r);
-            if (selected === 0) throw new Error("Zero tests selected");
-            console.log([selected, passed, failed, skipped, firstFail].join(" "));
-          ' "${report_path}")"
-          read -r selected passed failed skipped first_fail <<< "${counts}"
-          status="passed"
-          if [[ "${failed}" -gt 0 || "${skipped}" -gt 0 || "${passed}" -ne "${selected}" ]]; then status="failed"; fi
-          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
             --artifact-root "${PWD}/../.." \
             --receipt "${PWD}/../../.temp/receipts/layer4-chromium-smoke.json" \
             --consumer layer4-chromium-smoke \
-            --runtime-profile chromium \
-            --status "${status}" \
-            --selected "${selected}" --executed "${selected}" --passed "${passed}" --failed "${failed}" --skipped "${skipped}" \
-            --duplicates 0 --first-attempt-failures "${first_fail}" --retry-masked 0)
-          test "${status}" = "passed"
+            --runtime-profile chromium)
       - name: Upload Chromium shard results
         if: always() && needs.freeze-plan.outputs.mode == 'full'
         uses: actions/upload-artifact@v4
@@ -2644,49 +2181,25 @@ jobs:
     container:
       image: ghcr.io/${{ github.repository_owner }}/wasmoffice-ci@sha256:eac372c037d9b105c3784edf23d5e6237b0074cdf9a3f889d9495a8c61e1872c # CI_IMAGE_DIGEST
       options: --shm-size=2g
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.freeze-plan.outputs.chromium_only_shards_json) }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - name: Run isolated chromium-only specs
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+      - name: Run full chromium-only shard ${{ matrix.shard }}/4
+        if: needs.freeze-plan.outputs.mode == 'full'
         env:
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
         run: |
@@ -2694,62 +2207,73 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
           (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
-          mkdir -p "internal/test-lab/.temp/l4-chromium-only/artifacts"
-          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-chromium-only/artifacts/"
-          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-chromium-only/"
-          mkdir -p .temp/receipts
+          mkdir -p "internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/"
           BROWSER_PLAN_PATH="${PWD}/.temp/manifests/browser-plan.json"
           BROWSER_PLAN_HASH="$(tr -d '[:space:]' < .temp/manifests/browser-plan.json.sha256)"
-          report_path="${PWD}/.temp/receipts/raw-l4-chromium-only.json"
+          P24_DIR="${PWD}/.temp/p24"
+          cd internal/test-lab
+          WASMOFFICE_PLAN_PATH="${BROWSER_PLAN_PATH}" \
+          WASMOFFICE_PLAN_HASH="${BROWSER_PLAN_HASH}" \
+          WASMOFFICE_PW_SHARD_INDEX="${{ matrix.shard }}" \
+          WASMOFFICE_PW_SHARD_TOTAL="4" \
+          WASMOFFICE_P24_DIR="${P24_DIR}" \
+          WASMOFFICE_PW_WORKERS="1" \
+          WASMOFFICE_RUN_DIR="${PWD}/.temp/chromium-only-shard-${{ matrix.shard }}" \
+            xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
+            bun x playwright test --project=chromium-only --shard=${{ matrix.shard }}/4 --workers=1
+      - name: Run fast-mode chromium-only smoke
+        if: needs.freeze-plan.outputs.mode == 'fast'
+        env:
+          PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd internal/test-lab && bun install --frozen-lockfile --ignore-scripts)
+          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs --plan "${PWD}/../../.temp/plan/plan.json" --expected-plan-hash "${PLAN_HASH}" --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" --artifact-root "${PWD}/../..")
+          mkdir -p "internal/test-lab/.temp/l4-chromium-only-smoke/artifacts"
+          cp -r internal/test-lab/.temp/ci-prep/artifacts/* "internal/test-lab/.temp/l4-chromium-only-smoke/artifacts/"
+          cp internal/test-lab/.temp/ci-prep/*-node.json "internal/test-lab/.temp/l4-chromium-only-smoke/"
+          mkdir -p .temp/receipts
+          report_path="${PWD}/.temp/receipts/raw-l4-chromium-only-smoke.json"
           (cd internal/test-lab && \
-            WASMOFFICE_PLAN_PATH="${BROWSER_PLAN_PATH}" \
-            WASMOFFICE_PLAN_HASH="${BROWSER_PLAN_HASH}" \
             WASMOFFICE_P24_DIR="${PWD}/../../.temp/p24" \
-            WASMOFFICE_RUN_DIR="${PWD}/.temp/l4-chromium-only" \
+            WASMOFFICE_RUN_DIR="${PWD}/.temp/l4-chromium-only-smoke" \
             PLAYWRIGHT_JSON_OUTPUT_NAME="${report_path}" \
             xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
-            bun x playwright test --project=chromium-only --reporter=list,json)
-          counts="$(bun -e '
-            import { readFileSync } from "node:fs";
-            const r = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            let selected = 0, passed = 0, failed = 0, skipped = 0, firstFail = 0;
-            const walk = (s) => {
-              for (const sp of s.specs ?? []) for (const t of sp.tests ?? []) {
-                selected += 1;
-                const rs = t.results ?? [];
-                const last = rs[rs.length - 1];
-                if (rs[0] && rs[0].status !== "passed") firstFail += 1;
-                if (!last || last.status === "skipped") skipped += 1;
-                else if (last.status === "passed") passed += 1;
-                else failed += 1;
-              }
-              for (const c of s.suites ?? []) walk(c);
-            };
-            walk(r);
-            if (selected === 0) throw new Error("Zero tests selected");
-            console.log([selected, passed, failed, skipped, firstFail].join(" "));
-          ' "${report_path}")"
-          read -r selected passed failed skipped first_fail <<< "${counts}"
-          status="passed"
-          if [[ "${failed}" -gt 0 || "${skipped}" -gt 0 || "${passed}" -ne "${selected}" ]]; then status="failed"; fi
-          (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+            bun x playwright test --project=chromium-only --reporter=list,json \
+            tests/browser/office-print.spec.ts \
+            tests/browser/p15-2-stream.spec.ts \
+            tests/browser/p15-3-pdf-range.spec.ts \
+            tests/browser/editor-clipboard.spec.ts)
+          (cd internal/test-lab && bun tools/playwright-receipt.ts \
+            --report "${report_path}" \
             --plan "${PWD}/../../.temp/plan/plan.json" \
             --expected-plan-hash "${PLAN_HASH}" \
             --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
             --artifact-root "${PWD}/../.." \
-            --receipt "${PWD}/../../.temp/receipts/layer4-chromium-only.json" \
-            --consumer layer4-chromium-only \
-            --runtime-profile chromium-only \
-            --status "${status}" \
-            --selected "${selected}" --executed "${selected}" --passed "${passed}" --failed "${failed}" --skipped "${skipped}" \
-            --duplicates 0 --first-attempt-failures "${first_fail}" --retry-masked 0)
-          test "${status}" = "passed"
-      - uses: actions/upload-artifact@v4
-        if: always()
+            --receipt "${PWD}/../../.temp/receipts/layer4-chromium-only-smoke.json" \
+            --consumer layer4-chromium-only-smoke \
+            --runtime-profile chromium-only)
+      - name: Upload chromium-only shard results
+        if: always() && needs.freeze-plan.outputs.mode == 'full'
+        uses: actions/upload-artifact@v4
         with:
-          name: consumer-receipt-layer4-chromium-only
+          name: chromium-only-shard-${{ matrix.shard }}
+          overwrite: true
+          retention-days: 1
+          path: |
+            internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/results.jsonl
+            internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/browser-summary.json
+            internal/test-lab/.temp/chromium-only-shard-${{ matrix.shard }}/blob-report
+      - name: Upload fast-mode chromium-only smoke receipt
+        if: always() && needs.freeze-plan.outputs.mode == 'fast'
+        uses: actions/upload-artifact@v4
+        with:
+          name: consumer-receipt-layer4-chromium-only-smoke
           retention-days: 7
-          path: .temp/receipts/layer4-chromium-only.json
+          path: .temp/receipts/layer4-chromium-only-smoke.json
 
   layer4-macos-safari-smoke:
     needs: [freeze-plan, build-sdk-wasm, layer4-cross-engine-macos-webkit]
@@ -2761,45 +2285,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-plan
-          path: .temp/plan
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dist
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-tarballs
-          path: .temp/p24
-      - uses: actions/download-artifact@v4
-        with:
-          name: test-lab-prep
-          path: internal/test-lab/.temp/ci-prep
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-artifacts-manifest
-          path: .temp/manifests
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.5.0"
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
+          download_sdk: "true"
+          setup_bun: "true"
       - name: Run real macOS Safari WebDriver smoke (honest unverified if blocked)
         env:
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
@@ -2893,9 +2386,11 @@ jobs:
           L2_RES: ${{ needs.layer2-headless-visual.result }}
           L3_RUN: ${{ needs.freeze-plan.outputs.run_layer3 }}
           L3_LNX_RES: ${{ needs.layer3-parity-linux.result }}
+          L3_MAC_RUN: ${{ needs.freeze-plan.outputs.run_layer3_macos }}
           L3_MAC_RES: ${{ needs.layer3-parity-macos-webkit.result }}
           L4_RUN: ${{ needs.freeze-plan.outputs.run_layer4 }}
           L4_FF_RES: ${{ needs.layer4-cross-engine-linux-firefox.result }}
+          L4_MAC_RUN: ${{ needs.freeze-plan.outputs.run_layer4_macos }}
           L4_WK_RES: ${{ needs.layer4-cross-engine-macos-webkit.result }}
           L4_SHARDS_RES: ${{ needs.layer4-chromium-shards.result }}
           L4_CR_ONLY_RES: ${{ needs.layer4-chromium-only.result }}
@@ -2906,6 +2401,10 @@ jobs:
           if [[ "${FREEZE_RES}" != "success" ]]; then
             echo "ERROR: freeze-plan did not succeed (${FREEZE_RES})" >&2
             exit 1
+          fi
+          if [[ "${CI_MODE}" == "noop" ]]; then
+            echo "Nightly noop: main HEAD already passed full CI."
+            exit 0
           fi
           if [[ "${CI_MODE}" == "website-docs" ]]; then
             if [[ "${WEBSITE_RES}" != "success" ]]; then
@@ -2938,40 +2437,25 @@ jobs:
           check_job web-consumers "${WEB_RUN}" "${WEB_RES}"
           check_job layer2-headless-visual "${L2_RUN}" "${L2_RES}"
           check_job layer3-parity-linux "${L3_RUN}" "${L3_LNX_RES}"
-          check_job layer3-parity-macos-webkit "${L3_RUN}" "${L3_MAC_RES}"
+          check_job layer3-parity-macos-webkit "${L3_MAC_RUN}" "${L3_MAC_RES}"
           check_job layer4-cross-engine-linux-firefox "${L4_RUN}" "${L4_FF_RES}"
-          check_job layer4-cross-engine-macos-webkit "${L4_RUN}" "${L4_WK_RES}"
+          check_job layer4-cross-engine-macos-webkit "${L4_MAC_RUN}" "${L4_WK_RES}"
           check_job layer4-chromium-shards "${L4_RUN}" "${L4_SHARDS_RES}"
           check_job layer4-chromium-only "${L4_RUN}" "${L4_CR_ONLY_RES}"
           check_job layer4-macos-safari-smoke "${SAFARI_RUN}" "${SAFARI_RES}"
 
       - uses: actions/checkout@v4
-        if: needs.freeze-plan.outputs.mode != 'website-docs'
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
         with:
           persist-credentials: false
           submodules: false
-      - name: Fetch CI secrets from Infisical (OIDC)
-        if: needs.freeze-plan.outputs.mode != 'website-docs' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: Infisical/secrets-action@d2e351f16c6ca20d17c85e6c992e04bdeb64e87d # v1.0.18
+      - uses: ./.github/actions/setup-ci-job
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
         with:
-          method: "oidc"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          project-slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
-          env-slug: "prod"
-          identity-id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
-      - uses: actions/checkout@v4
-        if: needs.freeze-plan.outputs.mode != 'website-docs'
-        with:
-          repository: elliothux/wasmoffice-internal
-          ref: ${{ needs.freeze-plan.outputs.internal_sha }}
-          path: internal
-          persist-credentials: false
-          token: ${{ env.WASMOFFICE_GITHUB_TEST_REPO_READ_PAT }}
-      - uses: actions/download-artifact@v4
-        if: needs.freeze-plan.outputs.mode != 'website-docs'
-        with:
-          name: ci-plan
-          path: .temp/plan
+          infisical_domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          infisical_project_slug: ${{ vars.INFISICAL_CI_PROJECT_SLUG }}
+          infisical_identity_id: ${{ vars.INFISICAL_CI_IDENTITY_ID }}
+          internal_sha: ${{ needs.freeze-plan.outputs.internal_sha }}
       - uses: actions/download-artifact@v4
         if: needs.freeze-plan.outputs.run_build_sdk_wasm == 'true'
         with:
@@ -2994,7 +2478,7 @@ jobs:
           name: l2-baseline-artifacts-manifest
           path: .temp/manifests
       - uses: actions/download-artifact@v4
-        if: needs.freeze-plan.outputs.mode != 'website-docs'
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
         with:
           pattern: consumer-receipt-*
           merge-multiple: true
@@ -3005,13 +2489,18 @@ jobs:
           pattern: browser-shard-*
           path: internal/test-lab/.temp/shards
       - uses: actions/download-artifact@v4
+        if: needs.freeze-plan.outputs.mode == 'full'
+        with:
+          pattern: chromium-only-shard-*
+          path: internal/test-lab/.temp/chromium-only-shards
+      - uses: actions/download-artifact@v4
         if: needs.freeze-plan.outputs.run_safari == 'true'
         continue-on-error: true
         with:
           name: safari-smoke-receipt
           path: .temp/safari-smoke
       - name: Merge full shards and write immutable qualification index (zero recomputation)
-        if: needs.freeze-plan.outputs.mode != 'website-docs'
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
         env:
           CI_MODE: ${{ needs.freeze-plan.outputs.mode }}
           PLAN_HASH: ${{ needs.freeze-plan.outputs.plan_hash }}
@@ -3059,6 +2548,33 @@ jobs:
               --failed "$((m_planned - m_merged))" --skipped "${m_skip}" \
               --duplicates "${m_dup}" --first-attempt-failures "${m_first}" --retry-masked "${m_retry}" \
               --results "${PWD}/.temp/merged-browser/results.jsonl")
+            (cd internal/test-lab && bun tools/merge-shards.ts \
+              --plan "${PWD}/../../.temp/manifests/browser-plan.json" \
+              --expected-plan-hash "${BROWSER_PLAN_HASH}" \
+              --surface browser \
+              --profile chromium-only \
+              --expected-shards 4 \
+              .temp/merged-chromium-only \
+              .temp/chromium-only-shards/chromium-only-shard-*)
+            cp internal/test-lab/.temp/merged-chromium-only/merged-browser-summary.json .temp/qualification/merged-chromium-only-summary.json
+            co_counts="$(bun -e '
+              import { readFileSync } from "node:fs";
+              const m = JSON.parse(readFileSync("internal/test-lab/.temp/merged-chromium-only/merged-browser-summary.json", "utf8"));
+              console.log([m.status, m.planned, m.merged, m.skippedCount, m.duplicateExecutions, m.firstAttemptFailureCount, m.retryMaskedCoreContractCount].join(" "));
+            ')"
+            read -r co_status co_planned co_merged co_skip co_dup co_first co_retry <<< "${co_counts}"
+            (cd internal/test-lab && bun tools/freeze-plan.ts verify-inputs \
+              --plan "${PWD}/../../.temp/plan/plan.json" \
+              --expected-plan-hash "${PLAN_HASH}" \
+              --manifest "${PWD}/../../.temp/manifests/sdk-artifacts.json" \
+              --receipt "${PWD}/../../.temp/receipts/layer4-chromium-only-merged.json" \
+              --consumer layer4-chromium-only-merged \
+              --runtime-profile chromium-only \
+              --status "${co_status}" \
+              --selected "${co_planned}" --executed "${co_merged}" --passed "${co_merged}" \
+              --failed "$((co_planned - co_merged))" --skipped "${co_skip}" \
+              --duplicates "${co_dup}" --first-attempt-failures "${co_first}" --retry-masked "${co_retry}" \
+              --results "${PWD}/.temp/merged-chromium-only/results.jsonl")
             if [[ -f .temp/safari-smoke/safari-receipt.json ]]; then
               cp .temp/safari-smoke/safari-receipt.json .temp/qualification/safari-smoke-receipt.json
             fi
@@ -3085,7 +2601,7 @@ jobs:
             "${producer_args[@]}" \
             "${receipt_args[@]}")
       - name: Upload ci-qualification-artifacts
-        if: needs.freeze-plan.outputs.mode != 'website-docs'
+        if: needs.freeze-plan.outputs.mode != 'website-docs' && needs.freeze-plan.outputs.mode != 'noop'
         uses: actions/upload-artifact@v4
         with:
           name: ci-qualification-artifacts

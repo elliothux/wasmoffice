@@ -298,7 +298,7 @@ jobs:
             moon update
           fi
 
-      - name: Build, check, and pack 20 @wasmoffice/* SDK packages
+      - name: Build, check, and pack 21 @wasmoffice/* SDK packages
         run: |
           set -euo pipefail
           bun install --frozen-lockfile --ignore-scripts
@@ -308,7 +308,7 @@ jobs:
 
           rm -rf .temp/npm-stage
           mkdir -p .temp/npm-stage/tarballs
-          packages=(wasm web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
+          packages=(wasm fonts web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
           for name in "${packages[@]}"; do
             tgz=".temp/p24/tarballs/wasmoffice-${name}-${SDK_VERSION}.tgz"
             test -s "${tgz}"
@@ -318,7 +318,7 @@ jobs:
           cp .temp/p24/tarballs-manifest.json .temp/npm-stage/tarballs-manifest.json
           (cd .temp/npm-stage && sha256sum tarballs/*.tgz tarballs-manifest.json | sort -k2 > SHA256SUMS.txt)
           test -d packages/wasm/dist/fonts
-          echo "Staged 20 npm candidate tarballs and SHA256SUMS.txt."
+          echo "Staged 21 npm candidate tarballs and SHA256SUMS.txt."
 
       - name: Strict MoonBit publish dry-run in topological order (8 public modules)
         run: |
@@ -759,8 +759,8 @@ jobs:
               files[group] = entries
 
           npm_tars = [k for k in files["npm"] if k.startswith("tarballs/") and k.endswith(".tgz")]
-          if len(npm_tars) != 20:
-              raise SystemExit(f"Expected 20 npm candidate tarballs, got {len(npm_tars)}")
+          if len(npm_tars) != 21:
+              raise SystemExit(f"Expected 21 npm candidate tarballs, got {len(npm_tars)}")
 
           manifest = {
               "schema": 1,
@@ -1289,7 +1289,7 @@ jobs:
           name: candidates-manifest
           path: .temp/candidates-manifest
 
-      - name: Verify 20 frozen npm tarballs against candidates-manifest.json
+      - name: Verify 21 frozen npm tarballs against candidates-manifest.json
         run: |
           python3 - <<'PY'
           import hashlib, json, os
@@ -1322,12 +1322,12 @@ jobs:
             echo "NPM_TOKEN is empty; relying on npm OIDC Trusted Publishing."
           fi
 
-      - name: Publish 20 frozen @wasmoffice/* packages idempotently
+      - name: Publish 21 frozen @wasmoffice/* packages idempotently
         run: |
           set -euo pipefail
           STAGING="$(mktemp -d)"
           trap 'rm -rf "${STAGING}"' EXIT
-          packages=(wasm web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
+          packages=(wasm fonts web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
           for name in "${packages[@]}"; do
             pkg="@wasmoffice/${name}"
             if [[ "${DRY_RUN}" != "true" ]]; then
@@ -2254,8 +2254,8 @@ jobs:
           echo "  live CLI version: ${cli_ver}"
           printf '%s\n' "${cli_ver}" | jq -e --arg v "${SDK_VERSION}" --argjson a "${SDK_ABI}" '.sdkVersion == $v and .abiVersion == $a' >/dev/null
 
-          echo "=== 2. Live npm registry smoke (all 20 published + install key packages) ==="
-          packages=(wasm web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
+          echo "=== 2. Live npm registry smoke (all 21 published + install key packages) ==="
+          packages=(wasm fonts web-core ui docx xlsx pptx pdf node react vue svelte solid web-element ai-review agent-core agent-mcp copilot dsh-wasmoffice collaboration collaboration-server)
           for name in "${packages[@]}"; do
             pkg="@wasmoffice/${name}"
             found=""
